@@ -54,6 +54,7 @@ import {
   pagesFor,
   peopleIn,
   rowLines,
+  webAsked,
   webGuard,
   weekday,
   wordsOf,
@@ -105,6 +106,13 @@ import { getInstanceSettings } from "./settings.js";
  * what is read after them doesn't count for them, and what is read before them does. So "add milk, and tell me what is on today" adds
  * the milk at once, while a change that rests on what was looked up waits where that isn't the person's own. The model is told what
  * became of each change, and what it writes of changes later in the same answer isn't made: the note under the changes says so.
+ *
+ * What a reply wants of the web, a search or a page, is done only with the person's yes, which the plugin knows and hands in (`web`).
+ * Without it the answer stops before anything of that reply is looked up, and says what would be sent and which sites would be read:
+ * the plugin asks the person, and has the question answered again once they have said yes or no (`answerOf`). Nothing is kept of the
+ * answer that stopped but what it changed, under the name of its question: going on with it makes no change twice. Pages of the web
+ * are read by handles that the server made, for the results of the answer's own searches and the addresses in the person's own
+ * question (ai-look.ts): what a model writes never is an address that is read.
  *
  * So that the words of others don't hold up "add milk to the shopping list", they are kept out of the first message of a question that
  * asks for something to be done, as long as something of the person's own fits it; the rows of calendars and forms always are. The model
@@ -185,10 +193,14 @@ export interface QuickQuestion {
   lookMs?: number;
   /**
    * Whether the answer may look something up on the web: the person has allowed it (for the conversation, for good, by the words of the
-   * question itself, or by a yes), or said no for this answer.
+   * question itself, or by a yes), or said no for this answer. With neither, an answer that wants the web stops to have them asked
+   * (step "pause"), where the browser shows that (`v`) and the question has a name (`askId`); elsewhere the web isn't used.
    */
   web?: { allowed: boolean; refused?: true };
-  /** The question whose answer this one goes on with, after the person was asked something: its changes are kept under that one's id. */
+  /**
+   * The question whose answer this one goes on with, after the person was asked something: its changes are kept under that one's id,
+   * so that what was changed before they were asked is this answer's too, and is made once.
+   */
   answerOf?: string | null;
 }
 
@@ -270,7 +282,10 @@ export interface QuickTurn {
   reader(): QuickReader;
   /**
    * After a reply was read to its end: does what it asks for. "again": something was looked up, and the model is to be called once
-   * more with `messages` as they are now; "end": the answer is over, and `finish` ends it; "pause": it waits for the person.
+   * more with `messages` as they are now; "end": the answer is over, and `finish` ends it; "pause": the reply wants something of the
+   * web, and the person wasn't asked yet. Nothing of that reply was looked up then: the `consent` event says what it wants, and
+   * `kept.consent` is what the conversation keeps in place of an answer. Once they have said yes or no, the question is answered
+   * again, as `answerOf` of this one.
    * `emit` is handed what happens meanwhile, `signal` stops the lookups, and `kept` is what the conversation must keep of the answer
    * whatever happens next. `note`: the text of this reply, when none of it was shown to the person as a part of the answer: if the
    * reply looks something up, it is then shown as a passing note, and the model is told to write its whole answer afterwards.
@@ -279,7 +294,8 @@ export interface QuickTurn {
   next(emit: (event: QuickEvent) => void, signal: AbortSignal, note?: string): Promise<QuickStep>;
   /**
    * Ends the answer: makes or keeps what its last reply asks for. Called without `next`, it does that for a reply as it is, and
-   * looks nothing up. Not called for an answer that was stopped or cut.
+   * looks nothing up. Not called for an answer that was stopped or cut. After a pause there is no text to end: it gives what is
+   * kept, with the question to the person in it, and nothing else.
    */
   finish(): Promise<QuickEnd>;
   /** The text of an answer as it may be kept, with what was gathered up to now: for one that broke off. */
@@ -1142,7 +1158,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     : ["create_page", "append_to_page", "add_database_row", "update_database_row", "trash_row", ...(TEMPLATE_WORDS.test(askedFor) ? (["use_template"] as const) : [])];
   const helpOn = input.help?.on === true;
   // Only a browser that shows what an answer looks up is told of the web: the searches are shown as they are made.
-  const web = { allowed: input.v === 2 && input.web?.allowed === true, refused: input.web?.refused === true };
+  // It is the person's to say, once for the answer: nothing that is looked up can change it.
+  const web = Object.freeze({ allowed: input.v === 2 && input.web?.allowed === true, refused: input.web?.refused === true });
+  /** Whether the person can be asked first: by such a browser, about a question that has a name to go on by afterwards. */
+  const canAsk = input.v === 2 && !!asking;
   /** Whether the web may be used for them now (it is asked again before each use), and why this answer looks nothing up there: the model is told, and says so when it is asked to. */
   const guard = webGuard(db, userId, app.aiRuns.provider());
   /** The addresses in their own question, by the handles they are read by: the only ones beside the results of the answer's own searches. */
@@ -1156,8 +1175,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
           ? "the person said no for this answer"
           : input.v !== 2
             ? "the app in their browser is an older version, which has to be loaded again first"
-            : !web.allowed
-              ? "the person hasn't allowed it for this answer"
+            : !web.allowed && !canAsk
+              ? "the person can't be asked for it here"
               : !guard.search && !typed.length
                 ? "no search service is set up"
                 : null;
@@ -1190,6 +1209,20 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   let asks = false;
   let closing = "";
   const turned: QuickEvent[] = [];
+  /** What the person is asked before the answer goes on, once it has stopped for that. */
+  let paused: AiWebConsent | null = null;
+  /**
+   * The changes that the answer made before it stopped to ask the person, when this one goes on with it: they are its own, whether
+   * the model writes them again or not, and the conversation is told of them once.
+   */
+  const madeBefore = input.answerOf && answerChanges(app, userId, answerId).length ? answerId : undefined;
+  let toldBefore = false;
+  const tellBefore = (emit: (event: QuickEvent) => void) => {
+    if (!madeBefore || answer || toldBefore) return;
+    toldBefore = true;
+    const note = answerNote(db, userId, madeBefore);
+    emit({ type: "changes", answer: madeBefore, changes: answerChanges(app, userId, madeBefore), ...(note ? { note } : {}) });
+  };
 
   /** Gathers the material, and writes the first message with it. */
   const compose = (): Pick<QuickTurn, "system" | "messages"> => {
@@ -1395,9 +1428,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   /** What the conversation keeps of the answer, as far as it has come; `cited`: the sources that its text refers to, once it is written. */
   const keptNow = (cited: ReadonlySet<number> = new Set()): QuickKept => {
     const sources = sourcesKept(cited);
+    const noteBefore = !answer && madeBefore ? answerNote(db, userId, madeBefore) : null;
     return {
-      ...(answer ? { answer } : {}),
-      ...(under ? { note: under } : {}),
+      ...(answer || madeBefore ? { answer: answer ?? madeBefore } : {}),
+      ...(under || noteBefore ? { note: under ?? noteBefore! } : {}),
       ...(asks ? { asks: true as const } : {}),
       outside: given.outside,
       others: [...given.others],
@@ -1406,6 +1440,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       ...(ran.size ? { ms } : {}),
       // Anything of the web that the model was given: a page, what a search said of one, or only the titles it found.
       ...(state.web.given || state.sources.list().some((source) => source.type === "web") ? { web: true as const } : {}),
+      ...(paused ? { consent: paused } : {}),
     };
   };
   const noteActivity = (entry: AiActivity) => {
@@ -1530,25 +1565,22 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     acted = true;
     const told = reading.told();
     const { over: ends, changed } = await carryOut(emit);
+    tellBefore(emit);
     const asked = ends ? [] : reading.lookups();
     // Told to answer with what it has, it is given no more.
     if (!told || !asked.length || lastCall || replies >= callsMost || signal.aborted) {
       if (shown) texts.push(shown);
       return over();
     }
-    // What it wrote before: shown as a part of the answer, or only in passing.
-    const passing = typeof note === "string" ? plain(note).replace(/\s+/g, " ").trim().slice(0, NOTE_MAX) : "";
-    if (passing) noteActivity({ kind: "note", label: passing });
-    else if (shown) texts.push(shown);
 
     /** What the model is told of each thing it asked for, in its order: what was found, or a sentence of the app's. */
     const said: { text: string; found: boolean }[] = [];
-    const run: { at: number; id: string; one: Exclude<QuickLookup, { kind: "unknown" }> }[] = [];
+    const wanted: { at: number; key: string; one: Exclude<QuickLookup, { kind: "unknown" }> }[] = [];
     /** Why something isn't looked up, in the words the model is told; null when it is. */
     const refused = (one: QuickLookup, key: string): string | null => {
       if (one.kind === "unknown") return NOT_RUN.unknown;
-      if (ran.has(key)) return NOT_RUN.again;
-      if (run.length >= AI_LOOK_LIMITS.perTurn) return NOT_RUN.many;
+      if (ran.has(key) || wanted.some((other) => other.key === key)) return NOT_RUN.again;
+      if (wanted.length >= AI_LOOK_LIMITS.perTurn) return NOT_RUN.many;
       return one.kind === "help" && !helpOn ? NOT_RUN.noHelp : null;
     };
     for (const [at, one] of asked.entries()) {
@@ -1556,10 +1588,28 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       const key = JSON.stringify(one.kind === "web" ? { ...one, words: searchQuery(one.words) } : one);
       const not = refused(one, key);
       said.push({ text: not ?? "", found: false });
-      if (not !== null || one.kind === "unknown") continue;
-      ran.add(key);
-      run.push({ at, id: `l${ran.size}`, one });
+      if (not === null && one.kind !== "unknown") wanted.push({ at, key, one });
     }
+
+    // The web, and the person hasn't said yet whether it may be used: they are asked, with the words that would be sent and the sites
+    // that would be read, and nothing of this reply is looked up. What it changed is made: that was written before anything was read.
+    if (!web.allowed && !web.refused && canAsk) {
+      const of = webAsked({ app, userId, state, provider: () => app.aiRuns.provider() }, wanted.map(({ one }) => one));
+      if (of) {
+        paused = { kind: "web", ...of, of: asking! };
+        emit({ type: "consent", consent: paused });
+        return went("pause");
+      }
+    }
+
+    // What it wrote before: shown as a part of the answer, or only in passing.
+    const passing = typeof note === "string" ? plain(note).replace(/\s+/g, " ").trim().slice(0, NOTE_MAX) : "";
+    if (passing) noteActivity({ kind: "note", label: passing });
+    else if (shown) texts.push(shown);
+    const run = wanted.map(({ at, key, one }) => {
+      ran.add(key);
+      return { at, id: `l${ran.size}`, one };
+    });
 
     const started = Date.now();
     const time = AbortSignal.timeout(Math.max(1, lookMost - ms));
@@ -1644,12 +1694,15 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
    * Then the text is looked at as a whole, and what may not stay in it is taken out: the answer is kept, and put into pages, as it is then.
    */
   async function finish(): Promise<QuickEnd> {
+    // It waits for the person: there is no answer yet, and what it wrote so far is no part of one.
+    if (paused) return { text: "", events: [], kept: keptNow() };
     const made: QuickEvent[] = [];
     if (reading && !acted) {
       acted = true;
       await carryOut((event) => made.push(event));
       if (shown) texts.push(shown);
     }
+    tellBefore((event) => made.push(event));
     const written = texts.filter(Boolean).join("\n\n");
     // Asked back without a word: that has to be said by somebody.
     const text = asks ? (written.trim() ? "" : t("ai.quick.unclear")) : closing;

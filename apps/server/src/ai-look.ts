@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, isCalendarDay, shiftDate, type AiLookFailure, type AiLookShown, type AiRunSource, type Locale } from "@whispmind/shared";
+import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, isCalendarDay, shiftDate, type AiLookFailure, type AiLookShown, type AiRunSource, type AiWebConsent, type Locale } from "@whispmind/shared";
 import { changeTargets, describeTargets, fold, type ChangeTarget, type ChangeTool } from "./ai-changes.js";
 import { above, databasesOn, isSample, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, type DatabaseNames, type NearLeft, type NearRow } from "./ai-databases.js";
 import { aiFence } from "./ai-fence.js";
@@ -943,15 +943,35 @@ const stopped = (signal: AbortSignal) =>
 const wait = (ms: number, signal: AbortSignal) => Promise.race([new Promise<void>((resolve) => setTimeout(resolve, ms)), stopped(signal)]);
 
 /**
- * Why nothing of the web is used for this lookup, or null when it may be: asked before every search and every page, by the settings
- * and the account as they are at that moment, and by what the person said. Without their yes, nothing is.
+ * Why the web is closed to this lookup, or null when it isn't: asked before every search and every page, by the settings and the
+ * account as they are at that moment, and by the person's no.
  */
-function webRefusal(ctx: LookContext, kind: "web" | "page"): LookResult | null {
+function webClosed(ctx: LookContext, kind: "web" | "page"): LookResult | null {
   const guard = webGuard(ctx.app.db, ctx.userId, ctx.provider());
   if (!guard.web) return failed("web_off", SAID.noWeb);
   if (ctx.web?.refused) return failed("refused", SAID.saidNo);
-  if (ctx.web?.allowed !== true) return failed("web_off", SAID.noWeb);
   return kind === "web" && !guard.search ? failed("no_service", SAID.noWebSearch) : null;
+}
+/**
+ * Without the person's yes, nothing of the web is used. A caller that can ask them does so before it comes to this (webAsked): here
+ * it is as if there were no web. Asked after it is clear that the lookup names something: what names nothing is told so.
+ */
+const notAllowed = (ctx: LookContext): LookResult | null => (ctx.web?.allowed === true ? null : failed("web_off", SAID.noWeb));
+
+/**
+ * What a reply wants of the web, for the person to be asked before any of it is done: the words of its searches as they would be
+ * sent, with the service they go to, and the sites of the addresses of theirs that it would read. Null when none of it could be
+ * done whatever they answer: the web is closed here, or the reply names nothing that there is.
+ */
+export function webAsked(ctx: Pick<LookContext, "app" | "userId" | "state" | "provider">, asked: readonly QuickLookup[]): Pick<AiWebConsent, "host" | "queries" | "pages"> | null {
+  const guard = webGuard(ctx.app.db, ctx.userId, ctx.provider());
+  if (!guard.web) return null;
+  const queries = guard.search ? asked.flatMap((one) => (one.kind === "web" ? searchQuery(one.words) || [] : [])) : [];
+  const pages = asked.flatMap((one) => {
+    const known = one.kind === "page" ? ctx.state.web.handles.get(one.handle) : undefined;
+    return known ? [hostOf(known.url)] : [];
+  });
+  return queries.length || pages.length ? { host: guard.searchHost, queries: [...new Set(queries)], pages: [...new Set(pages)] } : null;
 }
 
 /** The domains that the administrators allow and refuse, as they are now. */
@@ -999,10 +1019,9 @@ export async function web(ctx: LookContext, words: string): Promise<LookResult> 
   const { app, state } = ctx;
   const { db } = app;
   const known = state.web;
-  const refusal = webRefusal(ctx, "web");
-  if (refusal) return refusal;
   const query = searchQuery(words);
-  if (!query) return failed("unknown", SAID.noWords);
+  const refusal = webClosed(ctx, "web") ?? (query ? notAllowed(ctx) : failed("unknown", SAID.noWords));
+  if (refusal) return refusal;
   const room = Math.floor(ctx.room);
   if (room < LEAST_ROOM) return failed("limit", SAID.noRoom);
   const provider = ctx.provider();
@@ -1026,7 +1045,7 @@ export async function web(ctx: LookContext, words: string): Promise<LookResult> 
   if (!results) return failed("failed", SAID.searchFailed);
 
   // The search took its time: whether the web may be used is asked again before any page is read, with the lists as they are now.
-  const since = webRefusal(ctx, "web");
+  const since = webClosed(ctx, "web") ?? notAllowed(ctx);
   if (since) return since;
   const rules = hostRules(db);
   type Found = { url: string; key: string; title: string; excerpt: string };
@@ -1141,10 +1160,10 @@ export async function web(ctx: LookContext, words: string): Promise<LookResult> 
 export async function page(ctx: LookContext, handle: string): Promise<LookResult> {
   const { app, state } = ctx;
   const known = state.web;
-  const refusal = webRefusal(ctx, "page");
-  if (refusal) return refusal;
   const one = known.handles.get(handle.trim().toLowerCase());
-  if (!one) return failed("unknown", SAID.noHandle);
+  // Only what the server gave a handle is read: anything else in its place names nothing.
+  const refusal = webClosed(ctx, "page") ?? (one ? notAllowed(ctx) : failed("unknown", SAID.noHandle));
+  if (refusal || !one) return refusal ?? failed("unknown", SAID.noHandle);
   // Read before, for this answer: the model has it under its number.
   if (one.read && one.n) return gave(aiFence.block(ctx.tag, `You were given this page before, under the number ${one.n}.`, { kind: "note" }), { pages: [{ n: one.n, ...addressShown(one.url), title: one.title }] });
   /** Not read: with what the search said of it in its place, where that wasn't given yet. */
