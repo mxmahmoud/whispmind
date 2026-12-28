@@ -187,7 +187,8 @@ Under the answer stands a short card for each change:
   **Undo all** takes all of them back. What somebody has changed since stays as it is, and the card names it. A new page or
   row that somebody else has added to since stays as well: the card says what was added and what is below it, and **Move
   to the trash all the same** takes it away with them. The page behind the chat shows a change, and its undoing, at once.
-  When a change writes only what is there already, the card says **Already so**, and there is nothing to undo.
+  When a change writes only what is there already, the card says **Already so**, and there is nothing to undo. A row is
+  named with its date, so that two rows of the same name can be told apart.
 - **What waits for you**, with **Apply** and **Dismiss**. **Preview**, or **Details** once it is done, shows all of a new
   page, of a longer text or of several rows. If something changed since the card was shown, it isn't applied: the card
   shows it as it is now, and you press again.
@@ -1090,7 +1091,9 @@ A run started with suggested changes never writes anything itself. What it sugge
   whose values don't fit.
 - Templates, and the pages, rows and databases in them, are not suggested as places for changes. A question about a page
   in a template may still lead to changes of what is in that template.
-- Each suggestion names the page, row (with its database), database or space it goes to.
+- Each suggestion names the page, row (with its database), database or space it goes to. A row also has its date
+  (`place.date`, the start of the date that its database's rows are ordered by), which tells two rows of the same name
+  apart.
 - A date that the model writes as a day alone moves the row to that day: the server carries over the time that the row
   has, and moves its end by as many days. A date written with a time, or with a word on its end, is taken as written.
 - The arguments are checked with the tool's own schema when the change is suggested and again when it is applied. The
@@ -1127,7 +1130,7 @@ of the app itself starts a run: the chat does it through the plugin's `POST /api
 | `GET`, `PUT /api/ai/about-me` | the person, in the app | What they wrote [about themselves](#about-me): `{ "text", "offered" }`, with whether there is an AI service they may use. `PUT` takes `{ "text" }`, at most 2,000 characters; an empty one deletes it. Also while `aiRuns` is off. 403 for a plugin that asks in somebody's name, and for a guest who may not use the assistant (who can still delete). |
 | `POST /api/ai/runs/preview` | as for `/info` | The steps a run would take, its model calls and its time at most. The model isn't asked and nothing is stored. |
 | `GET /api/ai/runs` | the owner | Their runs, latest first (`origin`, `originId`, `open`, `unseen`, `limit` up to 200), also while `aiRuns` is off. Each has a `title` (the start of the question, or the routine's name) and a `pageId` (the page asked about, or the routine's database); both are null when there is none or the owner can't read it any more. |
-| `GET /api/ai/runs/:id` | the owner | A run with its steps, its answer and the changes it suggests, also while `aiRuns` is off (`runsOn` is then false, and the suggestions can only be read). Each suggestion has `place` (the page, row, database or space it goes to, by name; null when that is gone or out of the owner's reach), `leftOut` (`rows` and `columns` that aren't in it, or null) and `added` (rows added before one was refused). Reading a finished run marks it seen. |
+| `GET /api/ai/runs/:id` | the owner | A run with its steps, its answer and the changes it suggests, also while `aiRuns` is off (`runsOn` is then false, and the suggestions can only be read). Each suggestion has `place` (the page, row, database or space it goes to, by name, a row with its `date` when it has one; null when that is gone or out of the owner's reach), `leftOut` (`rows` and `columns` that aren't in it, or null) and `added` (rows added before one was refused). Reading a finished run marks it seen. |
 | `POST /api/ai/runs/:id/cancel` | the owner | Stops a run that isn't over. |
 | `DELETE /api/ai/runs/:id`, `DELETE /api/ai/runs` | the owner | Deletes a run, or all of them (`origin` and `originId` narrow it), with their answers. A run at work is stopped first. |
 | `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place` (null when it is gone), `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `problem` (why it can't be applied as things are, or null) and `revision`. |

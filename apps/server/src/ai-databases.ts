@@ -838,6 +838,14 @@ const nearKeys = (db: Db, databaseId: string, properties: DatabaseProperty[]) =>
   return { state, date };
 };
 
+/** The start of a row's date in that column, as it is stored; null without one. Rows of the same name are told apart by it. */
+export function rowDay(db: Db, databaseId: string, rowId: string): string | null {
+  const { date } = nearKeys(db, databaseId, listProperties(db, databaseId));
+  const stored = date && db.select({ props: pages.props }).from(pages).where(and(eq(pages.id, rowId), rowOf(databaseId))).get()?.props?.[date.id];
+  const start = (stored as { start?: unknown } | null | undefined)?.start;
+  return typeof start === "string" && /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?/.test(start) ? start : null;
+}
+
 /** Goes over the rows of one database, reading two cells of each. `rest`: those that would be near too, and aren't kept. */
 function candidatesIn(db: Db, databaseId: string, { state, date }: { state?: DatabaseProperty; date?: DatabaseProperty }, span: Span): { found: Candidate[]; rest: Rest } {
   const { today, from, to } = span;

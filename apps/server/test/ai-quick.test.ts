@@ -747,6 +747,38 @@ describe("changes of a quick answer", () => {
     expect((await quick("Move the trip")).system).toContain("To move a row to another day, write the new day alone");
   });
 
+  it("name the day of a row with its place, which tells rows of the same name apart", async () => {
+    const classes = await database("Classes", [["Booked", "date"], ["When", "date"], ["Due", "date"], ["State", "status", STATUS]]);
+    const days = [3, 10, 17, 24].map((n) => shiftDate(today(), n));
+    const ids: string[] = [];
+    // The column that the rows go by is the one that says when they are due, as in what the model reads.
+    for (const day of days) ids.push(await newRow(classes, { title: "Yoga", Booked: { start: shiftDate(today(), -30) }, When: { start: `${day}T07:00` }, Due: { start: `${day}T18:00`, end: `${day}T19:30` }, State: "todo" }));
+    const got = await answer("Set the third yoga to done", (seen) => {
+      const line = seen.text.split("\n").find((l) => l.split(" | ")[2] === "Yoga" && l.includes(`${days[2]} 18:00`))!;
+      return { changes: [change("update_database_row", { row: line.split(" | ")[0], values: { State: "Done" } })] };
+    });
+    expect(states(got)).toEqual([["applied", []]]);
+    const place = { kind: "row", id: ids[2], title: "Yoga", icon: null, database: "Classes", date: `${days[2]}T18:00` };
+    expect(got.changes[0]!.place).toEqual(place);
+    expect(got.changes[0]!.proposal.place).toEqual(place);
+    // A row without a date has none, and neither has a page or a database.
+    const undated = await newRow(classes, { title: "Pilates", State: "todo" });
+    const page = await boris.createPage(space, "Ideas");
+    const name = await titleColumn(classes);
+    const more = await answer("Set pilates to done, note an idea on the page Ideas and add tai chi to the classes", (seen) => ({
+      changes: [
+        change("update_database_row", { row: seen.ref("Pilates"), values: { State: "Done" } }),
+        change("append_to_page", { page: seen.ref("Ideas"), markdown: "An idea" }),
+        change("add_database_row", { database: seen.ref("Classes"), rows: [{ values: { [name]: "Tai chi" } }] }),
+      ],
+    }));
+    expect(more.changes.map((c) => c.place)).toEqual([
+      { kind: "row", id: undated, title: "Pilates", icon: null, database: "Classes" },
+      { kind: "page", id: page, title: "Ideas", icon: null },
+      { kind: "database", id: classes.id, title: "Classes", icon: null },
+    ]);
+  });
+
   it("aren't made when the model asks back, whatever it wrote besides", async () => {
     const base = await planner();
     await newRow(base, { title: "Dentist", When: { start: today() } });

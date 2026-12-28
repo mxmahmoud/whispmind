@@ -25,6 +25,7 @@ import {
   type DateValue,
 } from "@whispmind/shared";
 import { canFill, CHANGE_TOOLS, isChangeTool, MAX_CHANGE_ROWS, type ChangeTool } from "./ai-changes.js";
+import { rowDay } from "./ai-databases.js";
 import { scopeOfSources, type ChangeCheck } from "./ai-recipes.js";
 import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
 import { noteOutside, readsOutside } from "./ai-outside.js";
@@ -173,7 +174,9 @@ function placeOf(db: Db, userId: string, id: string): AiProposalPlace | null {
     const kind = page.kind === "database" || page.kind === "row" ? page.kind : "page";
     // A row may be shared without its database.
     const database = kind === "row" && roleFromChain(db, userId, chain.slice(1)) ? { database: chain[1]!.title } : {};
-    return { kind, id, title: page.title, icon: page.icon, ...database };
+    // With the database, the day of the row: two rows of the same name are told apart by it.
+    const day = "database" in database ? rowDay(db, chain[1]!.id, id) : null;
+    return { kind, id, title: page.title, icon: page.icon, ...database, ...(day ? { date: day } : {}) };
   }
   const space = getWorkspaceRole(db, userId, id) && db.select({ name: workspaces.name, kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, id)).get();
   return space ? { kind: "space", id, title: space.kind === "personal" ? t("workspace.personal") : space.name, icon: null } : null;
