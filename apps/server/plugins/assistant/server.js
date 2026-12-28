@@ -12,6 +12,7 @@ import { createSearch } from "./web.js";
 import {
   heardText,
   isSound,
+  languageOf,
   listenRequest,
   MAX_AUDIO,
   MAX_SECONDS as MAX_VOICE_SECONDS,
@@ -1385,8 +1386,9 @@ export function activate(whispmind) {
   }
   const badVoice = () => typed(502, "provider_error", text("voiceBad"), "refused");
 
-  // What was said in one turn, as text. The recording is the body itself; it is handed on, and kept nowhere.
-  whispmind.route("POST", "/voice/text", async ({ user, body }) => {
+  // What was said in one turn, as text. The recording is the body itself; it is handed on, and kept nowhere. `lang` says
+  // which language was spoken, where that isn't the account's: somebody may read English and speak German.
+  whispmind.route("POST", "/voice/text", async ({ user, body, query }) => {
     checkVoice(user, canHear);
     const recording = recordingOf(body);
     if (!recording) throw fail(415, "bad_recording", "voiceKind");
@@ -1394,7 +1396,7 @@ export function activate(whispmind) {
     if (tooLong(recording, body.length)) throw fail(400, "too_long", "voiceLong", { max: MAX_VOICE_SECONDS });
     const giveBack = reserve(user.id, "voice");
     try {
-      return await askSpeech(user, hearing, hearing.listen, listenRequest(hearing, recording, body, whispmind.locale()), (res) => {
+      return await askSpeech(user, hearing, hearing.listen, listenRequest(hearing, recording, body, languageOf(query?.lang, whispmind.locale())), (res) => {
         const said = heardText(res.body.toString("utf8"));
         if (said === null) throw badVoice();
         return { text: said.slice(0, MAX_MESSAGE) };

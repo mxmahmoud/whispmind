@@ -15,11 +15,13 @@ vi.hoisted(() => {
 import { aiRunKey } from "../src/lib/live";
 import { createVoiceChat, STILL_MS, type VoiceAnswer, type VoiceChatOptions } from "../src/ai/voice/chat";
 import { EarError, IDLE_MS, recognitionEar, recorderEar, type EarEvents, type Turn } from "../src/ai/voice/ear";
+import { languagesToAsk, onVoiceLanguage, setVoiceLanguage, voiceLanguage } from "../src/ai/voice/language";
 import { endVoice, onScreen, watchLeaving } from "../src/ai/voice/leaving";
 import { createMouth, deviceVoice, NotHeard, type MouthOptions } from "../src/ai/voice/mouth";
 import { createPause, PAUSE_MS } from "../src/ai/voice/pause";
 import { sentencesToRead } from "../src/ai/voice/plain";
-import { canVoice, whereTo, type VoiceInfo, type VoiceRequest } from "../src/ai/voice/means";
+import { sleepSound } from "../src/ai/voice/sound";
+import { canVoice, makeEar, whereTo, type VoiceInfo, type VoiceRequest } from "../src/ai/voice/means";
 import { ListenButton, useCanRead } from "../src/ai/voice/ListenButton";
 import { CommandLine, DictateButton, dictation, HOLD_MS, type CommandState } from "../src/ai/voice/VoiceButtons";
 import { afterwards, VoiceChat, type VoiceMessage } from "../src/ai/voice/VoiceChat";
@@ -34,6 +36,8 @@ setLocaleResolver(() => locale);
 beforeEach(() => {
   locale = "en";
   vi.useFakeTimers();
+  // A device that names no language of its own: what is spoken is taken to be the language of the interface.
+  vi.stubGlobal("navigator", { userAgent: "" });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -41,6 +45,61 @@ afterEach(() => {
 });
 /** Lets promises that are ready go on. */
 const settle = () => vi.advanceTimersByTimeAsync(0);
+/** Where the language chosen to speak in is kept. */
+const CHOSEN = "whispmind-voice-language";
+/** A device with these languages, in this order, and a browser that keeps what it is given, as `kept` shows. */
+function speaks(languages: string[], more: object = {}, kept: Record<string, string> = {}) {
+  vi.stubGlobal("navigator", { userAgent: "", languages, ...more });
+  vi.stubGlobal("localStorage", { getItem: (key: string) => kept[key] ?? null, setItem: (key: string, value: string) => void (kept[key] = value), removeItem: (key: string) => void delete kept[key] });
+  return kept;
+}
+
+describe("the language that is listened in", () => {
+  it("is the one chosen on this device, else the device's first one that the app speaks, else that of the interface", () => {
+    // Somebody reads English and speaks German: the device says so, and it is asked once which of the two it is.
+    speaks(["de-AT", "en-US"]);
+    expect([voiceLanguage(), languagesToAsk()]).toEqual(["de", ["de", "en"]]);
+    // Only the five the app speaks, and never more than two letters: the Android app adds the region itself.
+    speaks(["pt-BR", "it-CH"]);
+    expect(voiceLanguage()).toBe("it");
+    speaks(["pt-BR"]);
+    expect([voiceLanguage(), languagesToAsk()]).toEqual(["en", null]);
+    locale = "fr";
+    expect(voiceLanguage()).toBe("fr");
+    // The same on both sides: nothing to ask.
+    speaks(["fr-FR", "en"]);
+    expect([voiceLanguage(), languagesToAsk()]).toEqual(["fr", null]);
+
+    locale = "en";
+    const kept = speaks(["de-DE"]);
+    const told = vi.fn();
+    const off = onVoiceLanguage(told);
+    setVoiceLanguage("es");
+    expect([voiceLanguage(), languagesToAsk(), kept[CHOSEN], told.mock.calls.length]).toEqual(["es", null, "es", 1]);
+    off();
+    setVoiceLanguage("it");
+    expect([voiceLanguage(), told.mock.calls.length]).toEqual(["it", 1]);
+    // What is kept is read as strictly: anything else counts as nothing chosen.
+    for (const junk of ["es-MX", "ES", "xx", ""]) {
+      kept[CHOSEN] = junk;
+      expect([junk, voiceLanguage()]).toEqual([junk, "de"]);
+    }
+  });
+
+  it("holds for the page where the browser keeps nothing", () => {
+    vi.stubGlobal("navigator", { userAgent: "", languages: ["de"] });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => void 0 });
+    setVoiceLanguage("fr");
+    expect([voiceLanguage(), languagesToAsk()]).toEqual(["fr", null]);
+    // Kept after all, by a browser that does: that is what counts from then on.
+    const kept = speaks(["de"]);
+    setVoiceLanguage("it");
+    kept[CHOSEN] = "es";
+    expect(voiceLanguage()).toBe("es");
+    delete kept[CHOSEN];
+    expect(voiceLanguage()).toBe("de");
+  });
+});
 
 describe("what of an answer is read aloud", () => {
   it("is plain sentences: no signs, code, tables, citations, pictures or addresses", () => {
@@ -69,6 +128,11 @@ describe("what of an answer is read aloud", () => {
     ]);
     locale = "de";
     expect(sentencesToRead("| A |\n|---|\n| 1 |", true)).toEqual(["eine Tabelle mit einer Zeile"]);
+    // The words put in go by the language spoken, as the voice that reads them does, and not by that of the interface.
+    locale = "en";
+    speaks(["de-DE"]);
+    expect(sentencesToRead("Siehe https://example.org/x.\n\n```\nx = 1\n```", true)).toEqual(["Siehe ein Link.", "etwas Code"]);
+    expect(sentencesToRead("Voir https://example.org/x.", true, "fr")).toEqual(["Voir un lien."]);
   });
 
   it("begins while the answer is being written, and what was given stays as it is", () => {
@@ -433,6 +497,35 @@ describe("the voice chat", () => {
     expect(said({ content: "Bread goes on the list.", changes: [change("applied", "Milk", "undone")], note: "Undone. The new change wasn't made: ask for it again." })).toEqual(["Undone. The new change wasn't made: ask for it again."]);
     locale = "de";
     expect(said({ changes: [change("applied")] })).toEqual(["Zu Shopping hinzugefügt: Milk.", "Erledigt. Sag „rückgängig“, um es zurückzunehmen."]);
+  });
+
+  it("says its own sentences in the language spoken, whatever language the interface is in", async () => {
+    const s = scene({ language: "de" });
+    await s.chat.start();
+    await s.say("Setz Milch auf die Liste");
+    s.clear();
+    s.answer({ lost: true });
+    s.mouth().onDone();
+    s.answer({ text: "Milch steht auf der Liste. Siehe https://example.org/liste.", done: true, changes: 1, broke: true });
+    expect(s.log).toEqual([
+      "read Die Verbindung ist abgebrochen, und ich sehe nach, ob es erledigt wurde.",
+      "end of text",
+      "read Milch steht auf der Liste.",
+      "read Siehe ein Link.",
+      "read Es gibt einen Änderungsvorschlag. Er wird erst übernommen, wenn du auf Übernehmen drückst.",
+      "end of text",
+    ]);
+    s.chat.end();
+
+    // None named: the language spoken on this device, as it is when the chat begins.
+    speaks(["fr-FR"]);
+    const french = scene();
+    await french.chat.start();
+    await french.say("Ajoute du lait");
+    french.clear();
+    french.answer({ text: "C'est noté.", done: true, changes: 2 });
+    expect(french.log).toEqual(["read C'est noté.", "read Il y a 2 modifications suggérées. Chacune n'est faite que si vous appuyez sur Appliquer.", "end of text"]);
+    french.chat.end();
   });
 
   it("says that the speech service failed, and only then that the device has no voice", async () => {
@@ -804,7 +897,7 @@ describe("the microphone and the speech service", () => {
     expect(c.seen.value).toBe("Move the dentist to Friday");
     expect(c.seen.states).toEqual(["starting", "on", "writing", "off"]);
     expect(c.seen.said).toBe(1);
-    expect(c.request.mock.calls.map((call) => call[0])).toEqual(["/voice/text"]);
+    expect(c.request.mock.calls.map((call) => call[0])).toEqual(["/voice/text?lang=en"]);
     expect(tracks[0]!.stop).toHaveBeenCalled();
 
     // More with another press, by the keyboard: its click comes without a finger. One slid off the button before, without a click.
@@ -900,6 +993,68 @@ describe("the microphone and the speech service", () => {
     expect(line("off", true)).toContain("Look the text over, then press Send.");
     // The line is there for screen readers before anything comes into it.
     expect(line("off")).toBe('<p role="status" data-voice-says="off"></p>');
+    // Beside it, and not in the line that is read out as it changes: the language that is listened in, to be changed there.
+    expect(line("on")).toMatch(/<\/p><label data-voice-language="en"[^>]*>Listening in:<select/);
+    expect(line("off", true)).toMatch(/data-voice-language="en".*<option value="de">Deutsch<\/option>/);
+    speaks(["de-DE"]);
+    expect(line("starting")).toMatch(/data-voice-language="de".*<option value="de" selected="">Deutsch<\/option>/);
+  });
+
+  /** The microphone of a device that speaks these languages first. */
+  const microphone = (languages: string[], kept: Record<string, string> = {}) =>
+    speaks(languages, { mediaDevices: { getUserMedia: async () => ({ getTracks: () => tracks, getAudioTracks: () => tracks }) } }, kept);
+
+  it("sends a recording with the language spoken, which need not be that of the interface", async () => {
+    const kept = microphone(["de-DE", "en-US"]);
+    Object.assign(globalThis.window, { AudioContext: function () { return Object.assign(context(), { close: async () => {} }); } });
+    const request = vi.fn<VoiceRequest>(async () => Response.json({ text: "Was ist noch offen?" }));
+    const voice: VoiceInfo = { listen: "service", speak: "device", host: "speech.example.org", seconds: 60 };
+    const said = async () => {
+      const ear = makeEar(voice, request);
+      await ear.open();
+      level = 0.2;
+      const turn = ear.listen({});
+      await vi.advanceTimersByTimeAsync(500);
+      turn.finish();
+      const text = await turn.text;
+      ear.close();
+      return text;
+    };
+    expect(await said()).toBe("Was ist noch offen?");
+    // Chosen here: that one, whatever the device says first.
+    setVoiceLanguage("it");
+    await said();
+    // Something else got into what the browser keeps: it is not handed on.
+    kept[CHOSEN] = "../admin";
+    await said();
+    expect(request.mock.calls.map(([path]) => path)).toEqual(["/voice/text?lang=de", "/voice/text?lang=it", "/voice/text?lang=de"]);
+    sleepSound();
+  });
+
+  it("begins a command anew when another language is chosen while it is spoken, with an ear for that one", async () => {
+    const kept = microphone(["de-DE"]);
+    const c = await command();
+    await c.finger.down();
+    await c.finger.up();
+    level = 0.2;
+    await c.pass(500);
+    await act(async () => void (setVoiceLanguage("fr"), await settle()));
+    await c.pass(10);
+    // What the first ear heard is dropped with it: it was heard in another language.
+    expect([c.state(), kept[CHOSEN], c.request.mock.calls.length]).toEqual(["on", "fr", 0]);
+    expect(tracks[0]!.stop).toHaveBeenCalledTimes(1);
+    await c.pass(500);
+    await c.finger.down();
+    await c.finger.up();
+    await c.pass(10);
+    expect(c.request.mock.calls.map((call) => call[0])).toEqual(["/voice/text?lang=fr"]);
+    expect(c.seen.states).toEqual(["starting", "on", "off", "starting", "on", "writing", "off"]);
+    // Chosen again as it is, nothing begins anew.
+    await c.finger.down();
+    await c.finger.up();
+    await act(async () => void (setVoiceLanguage("fr"), await settle()));
+    expect(c.seen.states.slice(7)).toEqual(["starting", "on"]);
+    await c.leave();
   });
 
   /** A page to draw the voice chat on. */
@@ -910,6 +1065,86 @@ describe("the microphone and the speech service", () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     return doc;
   };
+
+  it("says in its window which language it listens in, asks once which one is spoken, and hears in another as soon as it is chosen", async () => {
+    const doc = page();
+    const kept = microphone(["de-DE", "en-US"]);
+    let sounds = 0;
+    Object.assign(globalThis.window, { AudioContext: function () { return (sounds++, Object.assign(context(), { close: async () => {} })); } });
+    const { createRoot } = await import("react-dom/client");
+    const box = doc.body.appendChild(doc.createElement("div"));
+    const root = createRoot(box as unknown as Element);
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+    const request = vi.fn<VoiceRequest>(async () => Response.json({ text: "Was ist noch offen?" }));
+    const asked: string[] = [];
+    const chat = React.createElement(VoiceChat, {
+      voice: { listen: "service", speak: "device", host: "speech.example.org", seconds: 60 },
+      request,
+      describe: (e) => (e as Error).message,
+      messages: [],
+      asks: false,
+      ready: () => true,
+      onAsk: async (question) => (asked.push(question), true),
+      onStop: () => {},
+      onEnd: () => {},
+    });
+    await act(async () => (root.render(React.createElement(QueryClientProvider, { client }, chat)), await settle()));
+    const state = () => box.querySelector("[data-voice-chat]")!.getAttribute("data-voice-chat");
+    const choice = () => box.querySelector("[data-voice-language]")!;
+    const question = () => box.querySelector("[data-voice-language-asks]");
+    const say = async () => {
+      level = 0.2;
+      await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
+      await act(async () => void (pressNode(box.querySelector("[data-voice-press]")!), await vi.advanceTimersByTimeAsync(10)));
+      level = 0.001;
+    };
+    // The device speaks German and the interface is in English: German is listened in, and it is asked which one it is.
+    expect([state(), choice().getAttribute("data-voice-language"), choice().textContent.startsWith("Listening in:")]).toEqual(["listening", "de", true]);
+    expect(choice().querySelectorAll("option").map((o) => o.textContent)).toEqual(["English", "Français", "Deutsch", "Español", "Italiano"]);
+    expect([question()!.textContent, question()!.querySelectorAll("button").map((b) => b.textContent)]).toEqual(["Which language do you speak?DeutschEnglish", ["Deutsch", "English"]]);
+    await say();
+    expect([request.mock.calls.at(-1)![0], asked]).toEqual(["/voice/text?lang=de", ["Was ist noch offen?"]]);
+
+    // "English": remembered, not asked again, and what hears is made anew for it, with the sound the page has.
+    await act(async () => void (pressNode(question()!.querySelectorAll("button")[1]), await settle()));
+    expect([kept[CHOSEN], question(), state(), choice().getAttribute("data-voice-language")]).toEqual(["en", null, "listening", "en"]);
+    expect(tracks[0]!.stop).toHaveBeenCalledTimes(1);
+    expect(sounds).toBe(1);
+    await say();
+    expect(request.mock.calls.at(-1)![0]).toBe("/voice/text?lang=en");
+
+    // Changed in the window at any time.
+    await act(async () => void (propsOf(choice().querySelector("select")!).onChange({ target: { value: "it" } }), await settle()));
+    expect([kept[CHOSEN], state(), choice().getAttribute("data-voice-language")]).toEqual(["it", "listening", "it"]);
+    await say();
+    expect(request.mock.calls.at(-1)![0]).toBe("/voice/text?lang=it");
+    // Nothing but one of the five is taken from the list.
+    await act(async () => void (propsOf(choice().querySelector("select")!).onChange({ target: { value: "tlh" } }), await settle()));
+    expect(kept[CHOSEN]).toBe("it");
+    await act(async () => root.unmount());
+    client.clear();
+  });
+
+  it("asks nothing where the device and the interface speak the same language, or one was chosen before", async () => {
+    const doc = page();
+    microphone(["en-GB", "de"]);
+    const { createRoot } = await import("react-dom/client");
+    const box = doc.body.appendChild(doc.createElement("div"));
+    const root = createRoot(box as unknown as Element);
+    const client = new QueryClient();
+    const chat = () =>
+      React.createElement(VoiceChat, { voice: { listen: "service", speak: "device", host: null, seconds: 60 }, request: async () => Response.json({ text: "" }), describe: String, messages: [], asks: false, ready: () => true, onAsk: async () => true, onStop: () => {}, onEnd: () => {} });
+    await act(async () => (root.render(React.createElement(QueryClientProvider, { client }, chat())), await settle()));
+    expect([box.querySelector("[data-voice-language-asks]"), box.querySelector("[data-voice-language]")!.getAttribute("data-voice-language")]).toEqual([null, "en"]);
+    await act(async () => root.unmount());
+
+    microphone(["de-DE"], { [CHOSEN]: "de" });
+    const again = createRoot(doc.body.appendChild(doc.createElement("div")) as unknown as Element);
+    await act(async () => (again.render(React.createElement(QueryClientProvider, { client }, chat())), await settle()));
+    expect([doc.body.querySelector("[data-voice-language-asks]"), doc.body.querySelector("[data-voice-language]")!.getAttribute("data-voice-language")]).toEqual([null, "de"]);
+    await act(async () => again.unmount());
+    client.clear();
+  });
 
   it("asks for the changes of an answer that came without them, after a broken connection, and says how to undo them", async () => {
     const doc = page();
@@ -985,7 +1220,7 @@ describe("the microphone and the speech service", () => {
     await pass(1500);
     expect(state()).toBe("off");
     expect(attempt().querySelectorAll("li").map((li) => li.textContent)).toEqual(["Understanding · 1.50 s · whisper-1, hears.example“The meeting is on Tuesday”"]);
-    expect(request.mock.calls.map(([path]) => path)).toEqual(["/voice/text"]);
+    expect(request.mock.calls.map(([path]) => path)).toEqual(["/voice/text?lang=en"]);
     expect(tracks[0]!.stop).toHaveBeenCalled();
 
     // Pressed again before anything was said: nothing is sent.
@@ -1205,9 +1440,10 @@ describe("the browser's own recognition", () => {
     vi.stubGlobal("navigator", { userAgent, mediaDevices: { getUserMedia: () => {} } });
   };
 
-  it("shows what it understands as it goes, and ends the turn at the pause", async () => {
+  it("shows what it understands as it goes, in the language spoken, and ends the turn at the pause", async () => {
     browser();
-    locale = "fr";
+    // The interface is in English and the device speaks French: French is listened in, in two letters.
+    speaks(["fr-CA", "en"], { mediaDevices: { getUserMedia: () => {} } });
     const ear = recognitionEar({ seconds: 60 });
     await ear.open();
     const heard: string[] = [];
@@ -1224,7 +1460,21 @@ describe("the browser's own recognition", () => {
     await vi.advanceTimersByTimeAsync(PAUSE_MS + 10);
     expect(await turn.text).toBe("Que reste-t-il à faire");
     expect(heard).toEqual(["Que reste", "Que reste-t-il à faire"]);
-    ear.close();
+    // An ear is one of its language. Another one is chosen: the next ear hears in that one, and with the interface's where
+    // neither the person nor the device says anything.
+    setVoiceLanguage("de");
+    void ear.listen({});
+    expect(made.at(-1)!.lang).toBe("fr");
+    const voice = { listen: "browser", speak: "device", host: null, seconds: 60 } as const;
+    const other = makeEar(voice, async () => new Response("{}"));
+    void other.listen({});
+    expect(made.at(-1)!.lang).toBe("de");
+    speaks([], { mediaDevices: { getUserMedia: () => {} } });
+    locale = "es";
+    const plain = makeEar(voice, async () => new Response("{}"));
+    void plain.listen({});
+    expect(made.at(-1)!.lang).toBe("es");
+    for (const one of [ear, other, plain]) one.close();
   });
 
   it("gives up after two minutes without a word, however often the browser ends and is begun again", async () => {
@@ -1360,10 +1610,25 @@ describe("the voice", () => {
     return { context: () => context, nodes, next: async () => (nodes.at(-1)!.onended!(), settle()) };
   };
 
-  it("of the device is one of the app's language that works without its maker's servers", async () => {
+  it("of the device is one of the language spoken that works without its maker's servers", async () => {
     expect(deviceVoice(voices, "en")?.name).toBe("A");
     expect(deviceVoice(voices, "de")?.name).toBe("B");
     expect(deviceVoice(voices, "fr")).toBeNull();
+
+    // German is spoken to an interface in English: a German voice reads, and the one named when the mouth is made.
+    device();
+    speaks(["de-DE"]);
+    const german = createMouth({ ...told().on, fetchSound: null, context: () => null as never });
+    german.add(["Eins."]);
+    await settle();
+    expect([spoken, (utterance as unknown as { voice: { name: string } }).voice.name]).toEqual([["Eins."], "B"]);
+    german.stop();
+    const named = createMouth({ ...told().on, language: "en", fetchSound: null, context: () => null as never });
+    named.add(["One."]);
+    await settle();
+    expect((utterance as unknown as { voice: { name: string } }).voice.name).toBe("A");
+    named.stop();
+    vi.stubGlobal("navigator", { userAgent: "" });
 
     device();
     const { log, on } = told();

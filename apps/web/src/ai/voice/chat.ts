@@ -2,8 +2,9 @@
  * The voice chat, without its picture: it listens, sends what was said when the person pauses, reads the answer and
  * listens again, until it is ended. What is said is only ever sent as a question: nothing said does what a press does.
  */
-import { t } from "@whispmind/shared";
+import { tIn, type Locale, type MessageKey } from "@whispmind/shared";
 import { EarError, type Ear, type Turn } from "./ear";
+import { voiceLanguage } from "./language";
 import { failedText, silentText, type Mouth, type MouthOptions } from "./mouth";
 import { sentencesToRead } from "./plain";
 
@@ -48,7 +49,9 @@ export interface VoiceShown {
 
 export interface VoiceChatOptions {
   ear: Ear;
-  mouth: (on: Omit<MouthOptions, "fetchSound" | "context">) => Mouth;
+  mouth: (on: Omit<MouthOptions, "fetchSound" | "context" | "language">) => Mouth;
+  /** The language its own sentences are said in, and answers are cut into sentences for; absent: the one listened in now. */
+  language?: Locale;
   /** Whether the conversation takes a question now. It says itself why not. */
   ready: () => boolean;
   /** Sends a question to the conversation; false when it was refused, which the conversation shows. */
@@ -74,6 +77,9 @@ const SENTENCE_END = /\p{L}{3}[.!?…]["”“»)]?$/u;
 
 export function createVoiceChat(options: VoiceChatOptions) {
   const { ear } = options;
+  const language = options.language ?? voiceLanguage();
+  /** A sentence of its own, in the language it speaks: that of the interface may be another one. */
+  const words = (key: MessageKey, params?: Record<string, string | number>) => tIn(language, key, params);
   let shown: VoiceShown = { state: "starting", heard: "", problem: null, note: null };
   const listeners = new Set<() => void>();
   let turn: Turn | null = null;
@@ -206,7 +212,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
       card = true;
       // It says so and waits; what it asks about begins with a press, or is taken back.
       const voice = speaker();
-      voice.add([t("ai.voice.needsPress")]);
+      voice.add([words("ai.voice.needsPress")]);
       return voice.end();
     }
     if (card) {
@@ -220,7 +226,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
       toldLost = true;
       aside = !mouth;
       const voice = speaker();
-      voice.add([t("ai.voice.lost")]);
+      voice.add([words("ai.voice.lost")]);
       if (aside) voice.end();
       return;
     }
@@ -233,12 +239,12 @@ export function createVoiceChat(options: VoiceChatOptions) {
       const mine = round;
       still = setTimeout(() => mine === round && answer({ ...a, written: true }), STILL_MS);
     }
-    const ready = sentencesToRead(a.text, a.done || !!a.written);
+    const ready = sentencesToRead(a.text, a.done || !!a.written, language);
     const more = ready.slice(given);
     given = Math.max(given, ready.length);
     if (a.done) answered = true;
     if (a.done) more.push(...(a.after ?? []));
-    if (a.done && a.changes) more.push(t("ai.voice.changes", { count: a.changes }));
+    if (a.done && a.changes) more.push(words("ai.voice.changes", { count: a.changes }));
     if (!more.length && !a.done) return;
     // The answer is here: it isn't kept waiting for the words that it is being looked for.
     if (aside) hush();

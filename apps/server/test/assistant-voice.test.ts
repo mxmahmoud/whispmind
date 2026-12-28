@@ -98,7 +98,32 @@ const guest = async () => {
 };
 
 describe("what is said, as text", () => {
-  it("goes from the server to the speech service, in the person's language, and nothing of the key comes back", async () => {
+  it("is understood in the language the browser says is spoken, and in the account's when that is anything but one of the app's", async () => {
+    await enable();
+    const a = await alice();
+    /** The language the speech service is told for a recording sent to this address. */
+    const heardIn = async (who: Client, query: string) => {
+      const before = received.length;
+      const res = await who.request("POST", `${A}/voice/text${query}`, wav(2), { "content-type": "audio/wav" });
+      expect(res.statusCode, res.body).toBe(200);
+      expect(received).toHaveLength(before + 1);
+      const { headers, body } = received.at(-1)!;
+      const mark = /^multipart\/form-data; boundary=(\S+)$/.exec(headers["content-type"]!)![1]!;
+      const form = await new Response(new Uint8Array(body), { headers: { "content-type": `multipart/form-data; boundary=${mark}` } }).formData();
+      return [...form.keys()].join() === "model,language,response_format,file" ? form.get("language") : `other fields: ${[...form.keys()].join()}`;
+    };
+    // An account in French whose owner speaks German, and one in German whose owner speaks Italian.
+    expect(await heardIn(boris, "?lang=de")).toBe("de");
+    expect(await heardIn(a, "?lang=it")).toBe("it");
+    expect(await heardIn(a, "")).toBe("de");
+    // Two letters of the five, written exactly so. Anything else is not handed on: a region, other letters, two values,
+    // a line break that would begin another field of the form.
+    for (const bad of ["?lang=DE", "?lang=de-DE", "?lang=deu", "?lang=nl", "?lang=", "?lang=de&lang=it", "?lang=de%0D%0Ax", "?lang=%20de", "?lang[]=de", "?language=it"]) {
+      expect([bad, await heardIn(boris, bad)]).toEqual([bad, "fr"]);
+    }
+  });
+
+  it("goes from the server to the speech service, in the account's language when no other is said, and nothing of the key comes back", async () => {
     await enable({ voiceModel: "whisper-large" });
     const res = await say(await alice());
     expect(res.statusCode, res.body).toBe(200);

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type PointerEvent, type Ref } from "react"
 import { AudioLines, Loader2, Mic, Square } from "lucide-react";
 import { t } from "@whispmind/shared";
 import type { Ear } from "./ear";
+import { onVoiceLanguage, voiceLanguage } from "./language";
+import { LanguageChoice } from "./LanguageChoice";
 import { onScreen, watchLeaving } from "./leaving";
 import { stopReading } from "./ListenButton";
 import { agreed, asksFirst, hearer, makeEar, type VoiceInfo, type VoiceRequest } from "./means";
@@ -97,7 +99,7 @@ export function DictateButton({ voice, request, describe, value, onChange, onPro
   now.current = { value, onChange, request, onState, onLevel, onSaid };
   const button = useRef<HTMLButtonElement>(null);
   /** What to do to end the one under way: `finish` writes what was said so far, `stop` forgets it. */
-  const under = useRef<{ finish: () => void; stop: () => void; hears: () => boolean } | null>(null);
+  const under = useRef<{ finish: () => void; stop: () => void; hears: () => boolean; language: string } | null>(null);
   /** The press that began it: when, and when it was let go of (null: the finger is still down). Null once its click has come. */
   const press = useRef<{ at: number; up: number | null } | null>(null);
   useEffect(() => () => under.current?.stop(), []);
@@ -106,6 +108,8 @@ export function DictateButton({ voice, request, describe, value, onChange, onPro
     stopReading();
     wakeSound();
     if (!(await agreed(voice)) || under.current) return;
+    // The ear is one of the language spoken now.
+    const language = voiceLanguage();
     const ear: Ear = makeEar(voice, (path, init) => now.current.request(path, init), {
       pauseMs: COMMAND_PAUSE,
       // Held, it is the hand that says when it is over, and no pause.
@@ -128,7 +132,7 @@ export function DictateButton({ voice, request, describe, value, onChange, onPro
       move("off");
     };
     const unwatch = watchLeaving(stop, { busy: () => phase === "starting", within: () => button.current?.closest("aside") ?? null });
-    under.current = { finish: stop, stop, hears: () => phase === "on" };
+    under.current = { finish: stop, stop, hears: () => phase === "on", language };
     onProblem(null);
     move("starting");
     try {
@@ -160,6 +164,18 @@ export function DictateButton({ voice, request, describe, value, onChange, onPro
       stop();
     }
   };
+  const again = useRef(start);
+  again.current = start;
+  useEffect(
+    () =>
+      onVoiceLanguage(() => {
+        // Another language was chosen while a command is spoken: it begins anew with an ear for that one, at the press that chose it.
+        if (!under.current || under.current.language === voiceLanguage()) return;
+        under.current.stop();
+        void again.current();
+      }),
+    [],
+  );
 
   const down = (e: PointerEvent<HTMLButtonElement>) => {
     press.current = null;
@@ -234,20 +250,28 @@ export interface CommandLineProps {
   meter: Ref<HTMLSpanElement>;
 }
 
-/** The line above the field while a command is spoken, and after it: what is going on, how loud it is, what to do next. */
+/**
+ * The line above the field while a command is spoken, and after it: what is going on, how loud it is, what to do next. Beside
+ * it the language that is listened in, to be changed there: words heard in another language are the first thing to look for
+ * when the text in the field is not what was said.
+ */
 export function CommandLine({ voice, state, said, meter }: CommandLineProps) {
   const words = state === "off" ? (said ? t("ai.voice.check") : "") : SAYS[state]();
   return (
-    // Always there, also empty: a screen reader tells what comes into a line it knows.
-    <p role="status" data-voice-says={state} className={words ? "mb-1.5 flex items-center gap-2 text-sm font-medium" : undefined}>
-      {state === "on" && <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-600 motion-reduce:animate-none dark:bg-red-400" />}
-      {words}
-      {/* The browser's own recognition doesn't say how loud it is. */}
-      {state === "on" && (voice.listen === "service" || hearer(voice) === "phone") && (
-        <span aria-hidden="true" className="h-2 max-w-40 flex-1 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-700">
-          <span ref={meter} data-voice-level className="block h-full w-full origin-left rounded-full bg-violet-600 dark:bg-violet-400" style={{ transform: "scaleX(var(--voice-level, 0))" }} />
-        </span>
-      )}
-    </p>
+    <>
+      {/* Always there, also empty: a screen reader tells what comes into a line it knows. */}
+      <p role="status" data-voice-says={state} className={words ? "mb-1.5 flex items-center gap-2 text-sm font-medium" : undefined}>
+        {state === "on" && <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-600 motion-reduce:animate-none dark:bg-red-400" />}
+        {words}
+        {/* The browser's own recognition doesn't say how loud it is. */}
+        {state === "on" && (voice.listen === "service" || hearer(voice) === "phone") && (
+          <span aria-hidden="true" className="h-2 max-w-40 flex-1 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-700">
+            <span ref={meter} data-voice-level className="block h-full w-full origin-left rounded-full bg-violet-600 dark:bg-violet-400" style={{ transform: "scaleX(var(--voice-level, 0))" }} />
+          </span>
+        )}
+      </p>
+      {/* Not in the line that is read out as it changes. */}
+      {words && <LanguageChoice className="mb-1.5" />}
+    </>
   );
 }

@@ -1,9 +1,10 @@
 /**
  * Reads sentences aloud, one after the other, as they come: with the speech service (through our server) or with a voice of
- * the device in the language of the app, which the browser has or the Android app gives (phone.ts). Voices that work on their
+ * the device in the language listened in, which the browser has or the Android app gives (phone.ts). Voices that work on their
  * maker's servers are left alone: the answer may hold what is in somebody's pages, and nobody was asked about sending it there.
  */
-import { currentLocale, t } from "@whispmind/shared";
+import { t } from "@whispmind/shared";
+import { voiceLanguage } from "./language";
 import { phoneRead, phoneSilence, phoneSpeech } from "./phone";
 
 /** The first piece asked of the service is short, so that the reading begins soon; the next ones are longer (characters). */
@@ -25,6 +26,8 @@ export interface MouthOptions {
   /** The service's sound of a text; null: a voice of the device reads. */
   fetchSound: ((text: string, signal: AbortSignal) => Promise<ArrayBuffer>) | null;
   context: () => AudioContext;
+  /** The language a voice of the device reads in, in two letters; absent: the one listened in. */
+  language?: string;
   /** The first sound is heard. */
   onStart: () => void;
   onDone: () => void;
@@ -53,7 +56,7 @@ export const failedText = (error: unknown, describe: (error: unknown) => string)
 /** Why nothing is heard: that the service failed, where there is one, and only then that the device has no voice. */
 export const silentText = (failed: unknown, describe: (error: unknown) => string) => [failed ? failedText(failed, describe) : "", t("ai.voice.notRead")].filter(Boolean).join(" ");
 
-/** A voice of the device in the language of the app: the one it prefers, else any. */
+/** A voice of the device in a language: the one it prefers, else any. */
 export function deviceVoice(voices: SpeechSynthesisVoice[], locale: string): SpeechSynthesisVoice | null {
   const mine = voices.filter((v) => v.localService && v.lang.replace("_", "-").toLowerCase().split("-")[0] === locale);
   return mine.find((v) => v.default) ?? mine[0] ?? null;
@@ -81,8 +84,8 @@ const reader = (voice: SpeechSynthesisVoice): Reader => ({
   stop: () => window.speechSynthesis.cancel(),
 });
 
-async function findReader(): Promise<Reader | null> {
-  if (phoneSpeech()?.read) return { read: phoneRead, stop: phoneSilence };
+async function findReader(language: string): Promise<Reader | null> {
+  if (phoneSpeech(language)?.read) return { read: (text) => phoneRead(text, language), stop: phoneSilence };
   const synthesis = window.speechSynthesis;
   if (!synthesis || typeof SpeechSynthesisUtterance === "undefined") return null;
   if (!synthesis.getVoices().length) {
@@ -96,13 +99,15 @@ async function findReader(): Promise<Reader | null> {
       synthesis.addEventListener?.("voiceschanged", known);
     });
   }
-  const voice = deviceVoice(synthesis.getVoices(), currentLocale());
+  const voice = deviceVoice(synthesis.getVoices(), language);
   return voice && reader(voice);
 }
 
 export function createMouth(options: MouthOptions): Mouth {
   const queue: string[] = [];
   const asked = new AbortController();
+  // As it is when the mouth is made: another language needs another mouth.
+  const language = options.language ?? voiceLanguage();
   let service = !!options.fetchSound;
   let failed: unknown;
   let started = false;
@@ -182,7 +187,7 @@ export function createMouth(options: MouthOptions): Mouth {
         continue;
       }
       if (!queue.length) break;
-      const found = await (device ??= findReader());
+      const found = await (device ??= findReader(language));
       if (stopped) return;
       if (!found) {
         queue.length = 0;

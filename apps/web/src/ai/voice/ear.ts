@@ -3,7 +3,8 @@
  * recognition: the browser's own, or the phone's through the Android app (phone.ts). All are the same to the voice chat
  * and to the voice command: an Ear.
  */
-import { currentLocale, t } from "@whispmind/shared";
+import { t } from "@whispmind/shared";
+import { voiceLanguage } from "./language";
 import { createPause, PAUSE_MS } from "./pause";
 import { wakeSound } from "./sound";
 
@@ -287,7 +288,14 @@ const browserRecognizer: Recognizer = {
 /** An end that comes sooner than this, again and again, is a recognition that doesn't work (ms, times). */
 const TOO_SOON = { ms: 1000, times: 3 };
 
-export function recognitionEar({ pauseMs = PAUSE_MS, holds = () => false, seconds, by = browserRecognizer }: TurnEnd & { seconds: number; by?: Recognizer }): Ear {
+/** `language`: the one it listens in, in two letters, as it is when the ear is made: another language needs another ear. */
+export function recognitionEar({
+  pauseMs = PAUSE_MS,
+  holds = () => false,
+  seconds,
+  by = browserRecognizer,
+  language = voiceLanguage(),
+}: TurnEnd & { seconds: number; by?: Recognizer; language?: string }): Ear {
   let turn: Turn | null = null;
   let closed = false;
 
@@ -337,7 +345,7 @@ export function recognitionEar({ pauseMs = PAUSE_MS, holds = () => false, second
     };
     const start = () => {
       const r = (recognizer = by.make());
-      r.lang = currentLocale();
+      r.lang = language;
       r.continuous = by.continuous();
       r.interimResults = true;
       startedAt = Date.now();

@@ -3,8 +3,9 @@ import { t } from "@whispmind/shared";
 import { askConfirm } from "../../lib/confirm";
 import { keptFor } from "../../lib/offline";
 import { browserCanHear, canAskMicrophone, canRecord, recognitionEar, recorderEar, type Ear, type TurnEnd } from "./ear";
+import { chosenLanguage, voiceLanguage } from "./language";
 import { createMouth, readable, type Mouth, type MouthOptions } from "./mouth";
-import { phoneRecognizer, phoneSpeech } from "./phone";
+import { phoneAnswers, phoneRecognizer, phoneSpeech } from "./phone";
 import { sound } from "./sound";
 
 /** What the assistant's plugin says of the voice (GET /info, `voice`). */
@@ -27,7 +28,8 @@ export type VoiceRequest = (path: string, init: { method: string; body: unknown;
 
 /**
  * What turns speech into text here: the speech service, else the phone through the Android app, else the browser. A
- * service gets nothing from a page that isn't given the microphone (no HTTPS), where the phone still hears.
+ * service gets nothing from a page that isn't given the microphone (no HTTPS), where the phone still hears. The phone
+ * is asked about the language listened in.
  */
 export function hearer(voice: VoiceInfo): "service" | "phone" | "browser" | null {
   const service = voice.listen === "service" && canRecord();
@@ -38,8 +40,14 @@ export function hearer(voice: VoiceInfo): "service" | "phone" | "browser" | null
   return voice.listen === "browser" && browserCanHear() ? "browser" : null;
 }
 
+/**
+ * The phone is there and can't hear the language that was chosen on it. The voice stays offered: what it opens says what is
+ * missing, and is where another language is chosen. Without it, a choice the phone can't hear would take the way back away.
+ */
+const unheard = (voice: VoiceInfo) => !hearer(voice) && (voice.own || voice.listen === "browser") && !!chosenLanguage() && phoneAnswers();
+
 /** Whether the voice chat and the voice command are offered here. */
-export const canVoice = (voice: VoiceInfo | null | undefined): voice is VoiceInfo => !!voice && !!hearer(voice);
+export const canVoice = (voice: VoiceInfo | null | undefined): voice is VoiceInfo => !!voice && (!!hearer(voice) || unheard(voice));
 
 /** Where the service is that reads aloud; null where a voice of the device does. */
 export const readerHost = (voice: VoiceInfo) => (voice.speak === "service" ? (voice.speakHost ?? voice.host) : null);
@@ -53,25 +61,35 @@ export function whereTo(voice: VoiceInfo): string {
   return heard ? t("ai.voice.sentTo", { host: heard }) : "";
 }
 
+/** What hears, in the language listened in as it is now: another language needs another ear. */
 export function makeEar(voice: VoiceInfo, request: VoiceRequest, end: TurnEnd = {}): Ear {
-  const by = hearer(voice);
-  if (by === "phone") return recognitionEar({ ...end, seconds: voice.seconds, by: phoneRecognizer(undefined, () => agreed(voice)) });
-  if (by === "browser") return recognitionEar({ ...end, seconds: voice.seconds });
+  const language = voiceLanguage();
+  const by = hearer(voice) ?? (unheard(voice) ? "phone" : null);
+  if (by === "phone") {
+    // What the person knows to hear them is the phone itself, until they were told of its maker's service: in another
+    // language that service may take the phone's place, and is then asked about first.
+    const knows = told("phone").includes(keptFor() ?? "") ? phoneSpeech(language)?.listen : "device";
+    return recognitionEar({ ...end, seconds: voice.seconds, language, by: phoneRecognizer(language, knows, () => agreed(voice)) });
+  }
+  if (by === "browser") return recognitionEar({ ...end, seconds: voice.seconds, language });
   return recorderEar({
     ...end,
     context: sound,
     seconds: voice.seconds,
     transcribe: async (recording, signal) => {
-      const res = await request("/voice/text", { method: "POST", body: recording, signal });
+      // The service is told the language spoken, which may not be the account's.
+      const res = await request(`/voice/text?lang=${language}`, { method: "POST", body: recording, signal });
       return (await readable(res.json() as Promise<{ text: string }>)).text;
     },
   });
 }
 
-export const makeMouth = (voice: VoiceInfo, request: VoiceRequest, on: Omit<MouthOptions, "fetchSound" | "context">): Mouth =>
+/** What reads, with a voice of the device in the language listened in as it is now. */
+export const makeMouth = (voice: VoiceInfo, request: VoiceRequest, on: Omit<MouthOptions, "fetchSound" | "context" | "language">): Mouth =>
   createMouth({
     ...on,
     context: sound,
+    language: voiceLanguage(),
     fetchSound:
       voice.speak === "service" ? async (text, signal) => readable((await request("/voice/speech", { method: "POST", body: { text }, signal })).arrayBuffer()) : null,
   });

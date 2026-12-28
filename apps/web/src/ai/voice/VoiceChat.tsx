@@ -8,6 +8,8 @@ import { useRun } from "../hooks";
 import { answerResult } from "../runState";
 import { changesKey } from "../UndoChange";
 import { createVoiceChat, type VoiceAnswer, type VoiceChatEngine, type VoiceShown, type VoiceState } from "./chat";
+import { onVoiceLanguage, spoken, voiceLanguage } from "./language";
+import { LanguageChoice, LanguageQuestion } from "./LanguageChoice";
 import { onScreen, watchLeaving } from "./leaving";
 import { makeEar, makeMouth, whereTo, type VoiceInfo, type VoiceRequest } from "./means";
 import { sleepSound } from "./sound";
@@ -46,11 +48,11 @@ export function afterwards({ content, changes = [], note, steps, way, broke, err
   return [
     ...(content.trim() ? [] : made.slice(0, NAMED).map((c) => `${changeText(c)}.`)),
     ...changes.filter((c) => c.proposal.status === "applied" && changesNothing(c)).map((c) => `${changeText(c)}.`),
-    ...(made.length ? [t("ai.voice.made")] : []),
+    ...(made.length ? [spoken("ai.voice.made")] : []),
     // The text may speak of more changes than were made: the line under the cards says so, and is read like them.
     ...(note?.trim() ? [note.trim()] : []),
-    ...(changes.some((c) => c.proposal.status === "failed") ? [t("ai.voice.notMade")] : []),
-    ...(steps ? [t("ai.voice.steps")] : []),
+    ...(changes.some((c) => c.proposal.status === "failed") ? [spoken("ai.voice.notMade")] : []),
+    ...(steps ? [spoken("ai.voice.steps")] : []),
     // Its text may say that something is done, and nothing was: what failed is said too.
     ...((way === "quick" || broke) && error ? [error] : []),
   ];
@@ -139,35 +141,55 @@ export function VoiceChat(props: VoiceChatProps) {
   const [chat, setChat] = useState<VoiceChatEngine | null>(null);
   const { state, heard, problem, note } = useSyncExternalStore(chat?.subscribe ?? nothing, chat?.shown ?? (() => AT_FIRST), () => AT_FIRST);
   useEffect(() => {
-    let here = true;
     const request: VoiceRequest = (path, init) => now.current.request(path, init);
-    const mine = createVoiceChat({
-      ear: makeEar(now.current.voice, request),
-      mouth: (on) => makeMouth(now.current.voice, request, on),
-      ready: () => now.current.ready(),
-      ask: (question) => {
-        setAsked({ from: now.current.messages.length });
-        return now.current.onAsk(question);
-      },
-      stopAnswer: () => now.current.onStop(),
-      describe: (e) => now.current.describe(e),
-      onLevel: (level) => button.current?.style.setProperty("--voice-level", level.toFixed(2)),
-      onScreen,
-      onOver: () => {
-        // At once, and not when it is taken away: by then the sound may be another's, whose start ended this one.
-        sleepSound();
-        // Taken away with the chat around it, there is nobody to tell.
-        if (here) now.current.onEnd();
-      },
-    });
-    const stopWatching = watchLeaving(mine.end, { busy: () => mine.shown().state === "starting", within: () => root.current?.closest("aside") ?? root.current });
-    setChat(mine);
+    /** Begins a chat that hears and reads in the language spoken now. Returns how to end it; `again`: another one follows at once. */
+    const begin = () => {
+      let here = true;
+      let more = false;
+      const language = voiceLanguage();
+      const mine = createVoiceChat({
+        ear: makeEar(now.current.voice, request),
+        mouth: (on) => makeMouth(now.current.voice, request, on),
+        language,
+        ready: () => now.current.ready(),
+        ask: (question) => {
+          setAsked({ from: now.current.messages.length });
+          return now.current.onAsk(question);
+        },
+        stopAnswer: () => now.current.onStop(),
+        describe: (e) => now.current.describe(e),
+        onLevel: (level) => button.current?.style.setProperty("--voice-level", level.toFixed(2)),
+        onScreen,
+        onOver: () => {
+          // At once, and not when it is taken away: by then the sound may be another's, whose start ended this one. The
+          // chat that follows in another language keeps it: it was woken by a press, and this is none.
+          if (!more) sleepSound();
+          // Taken away with the chat around it, there is nobody to tell.
+          if (here) now.current.onEnd();
+        },
+      });
+      const stopWatching = watchLeaving(mine.end, { busy: () => mine.shown().state === "starting", within: () => root.current?.closest("aside") ?? root.current });
+      setChat(mine);
+      void mine.start();
+      const end = (again = false) => {
+        here = false;
+        more = again;
+        stopWatching();
+        mine.end();
+      };
+      return { language, end };
+    };
+    let open = begin();
     button.current?.focus({ preventScroll: true });
-    void mine.start();
+    // Another language was chosen: what hears and what reads are made anew for it, and the phone is asked again.
+    const unwatch = onVoiceLanguage(() => {
+      if (voiceLanguage() === open.language) return;
+      open.end(true);
+      open = begin();
+    });
     return () => {
-      here = false;
-      stopWatching();
-      mine.end();
+      unwatch();
+      open.end();
     };
   }, []);
 
@@ -187,6 +209,7 @@ export function VoiceChat(props: VoiceChatProps) {
   const sent = whereTo(props.voice);
   return (
     <div ref={root} role="group" aria-label={t("ai.voice.chat")} data-voice-chat={state} className="flex flex-col items-center gap-2 py-1 text-sm">
+      <LanguageQuestion />
       <p data-voice-heard className="max-h-24 min-h-5 w-full overflow-y-auto text-center break-words text-neutral-600 dark:text-neutral-300">
         {heard || (state === "listening" && t("ai.voice.hint"))}
       </p>
@@ -225,6 +248,7 @@ export function VoiceChat(props: VoiceChatProps) {
         </p>
       )}
       {note && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{note}</p>}
+      <LanguageChoice className="justify-center" />
       {sent && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{sent}</p>}
     </div>
   );
