@@ -526,7 +526,8 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   which nothing is missing. A question that holds the whole name of a database ("What is on the shopping list?") also
   gets the table of that database, of two at most: the counts over all its rows and up to 60 of them, as for a question
   on everything. For Ollama, and for a model at an address of the server itself or of your local network (`localhost`,
-  a name without a dot or ending in `.local`, `.lan` or `.home.arpa`, a private address such as `192.168.1.20`), it is
+  a name without a dot or ending in `.local`, `.lan`, `.internal` (such as `host.docker.internal`), `.home.arpa` or
+  `.fritz.box`, a private address such as `192.168.1.20`), it is
   less than half of that: such a model takes long to read a long message. A service on the internet that is set up with
   its address, like DeepSeek, OpenRouter or Groq, is sent as much as the others. When the model asks to look something
   up, passages and rows found for its words go with a second request, with the tables of the two databases whose names
