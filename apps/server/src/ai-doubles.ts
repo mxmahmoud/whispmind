@@ -227,7 +227,9 @@ export function verdict(a: Compared, b: Compared, { lists, byPage }: Comparing =
 
 /**
  * The links that don't say which thing an entry is: two of these entries name one with titles that aren't alike, as those from a page
- * "What's on" do, or it is the address of a whole site. Entries without a title say nothing of it.
+ * "What's on" do, or with one title at two places, as the markets of a region; or it is the address of a whole site. Entries without a
+ * title say nothing of it. Only two of one answer, or two of the database: the page of a thing that is there is read again, and may word
+ * its place anew.
  */
 export function listPages(...groups: (readonly Compared[])[]): Set<string> {
   const lists = new Set<string>();
@@ -241,8 +243,9 @@ export function listPages(...groups: (readonly Compared[])[]): Set<string> {
           continue;
         }
         const others = named.get(link);
+        const apart = (other: Compared) => other.words.length > 0 && (alike(one, other).level <= 1 || places(one, other) === "conflict");
         if (!others) named.set(link, [one]);
-        else if (one.words.length && others.some((other) => other.words.length && alike(one, other).level <= 1)) lists.add(link);
+        else if (one.words.length && others.some(apart)) lists.add(link);
         else others.push(one);
       }
     }

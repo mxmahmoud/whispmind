@@ -104,6 +104,19 @@ describe("whether two entries are the same thing", () => {
     expect([...listPages([e("Jazz night", null, null, "example.org")])]).toEqual(["example.org"]);
   });
 
+  it("knows a page that lists one name at several places", () => {
+    const list = "example.org/markets";
+    const [here, there] = [e("Christmas market", "2027-12-04", "Springfield", list), e("Christmas market", "2027-12-04", "Riverside", list)];
+    expect(verdict(here, there)).toBe("same");
+    expect([...listPages([here, there])]).toEqual([list]);
+    expect([...listPages([], [here, there])]).toEqual([list]);
+    expect(verdict(here, there, { lists: listPages([here, there]) })).toBe("no");
+    // The same place in other words, or no place, says nothing of it.
+    expect([...listPages([here, e("Christmas market", "2027-12-05", "Springfield, Market square", list), e("Christmas market", "2027-12-06", null, list)])]).toEqual([]);
+    // One of an answer and one of the database don't make a list: the page of a thing that is there is read again and again.
+    expect([...listPages([here], [there])]).toEqual([]);
+  });
+
   it("goes by the link of entries without a title, whose routine gives them all one", () => {
     const untitled = [e("", null, null, "example.org/news"), e("", null, null, "example.org/news")];
     expect(settle(untitled.map((thing) => ({ item: 0, thing })), [], { today: "2027-01-01" }).kept).toHaveLength(1);
@@ -152,6 +165,18 @@ describe("what becomes of doubles", () => {
     // And none of them a second time, though the link is there: the page was read again.
     expect(at(things, things)).toEqual({ kept: [], doubles: things.map(({ title }) => ({ title })) });
     expect(at([e("Book fair", "2027-03-06", null, list)], things).kept).toHaveLength(1);
+  });
+
+  it("adds each of the places at which a page lists one name", () => {
+    const list = "example.org/markets";
+    const markets = ["Springfield", "Riverside"].map((place) => e("Christmas market", "2027-12-04", place, list));
+    expect(settle(markets.map((thing) => ({ item: thing.place, thing })), [], { today }).kept.map((one) => one.items)).toEqual([["Springfield"], ["Riverside"]]);
+    // And neither a second time, nor one of them at a place that isn't named.
+    expect(at(markets, markets).kept).toEqual([]);
+    expect(at([e("Christmas market", "2027-12-04", null, list)], markets).kept).toEqual([]);
+    expect(at([e("Christmas market", "2027-12-04", "Hill quarter", list)], markets).kept).toHaveLength(1);
+    // One that is there keeps out the other when that is found later: a page that is read again may word the place of one thing anew.
+    expect(at(markets.slice(1), markets.slice(0, 1)).kept).toEqual([]);
   });
 
   it("knows from its text that a page lists several, when one of it is there and one is new", () => {

@@ -258,7 +258,8 @@ fixed rule: the words of the titles without fillers, days and years, then the da
   that isn't over is added, and the note names the others.
 - What is there already is left out, and the note names it. Once an entry is over, the next one of its kind can be
   added: next year's festival.
-- Several entries from one page that lists them ("What's on this week") are told apart by their titles.
+- Several entries from one page that lists them ("What's on this week") are told apart by their titles, and those with
+  one name by their places: the Christmas markets of a region.
 - "Museum tour" and "Museum tour for children" are two things, and so are "Christmas market" and "Christmas market craft
   workshop": a word for whom it is, or two more words after a short name, set them apart.
 - The issues of a series, such as a weekly roundup, have one title and a page each. A routine that neither looks for each
@@ -268,7 +269,8 @@ fixed rule: the words of the titles without fillers, days and years, then the da
 The rule has limits. The same thing under two quite different names, or in two languages, can still be added twice. Two
 different things count as one when they have the same name, on the same day and without a place, or when the longer name
 only adds a word: "Summer concert" and "Summer concert brass", on the same day. A German compound such as "Flohmarkt"
-counts as two words here.
+counts as two words here. Of one name at two places from one page, the second is left out when it is found in a later
+run than the first.
 
 **Dates and prices.** A date gets its end when the page gives one. A price goes into a column of the type **Amount
 (currency)**, in that column's currency, the lowest one when there are several, and 0 when the page says that it is
