@@ -525,6 +525,9 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
 - While the model thinks before its first word, the panel and the chat say **Thinking…** with the time waited (screen
   readers hear "Thinking…" once). What it thinks is never shown nor kept: the server only notes that it thinks
   (Anthropic's thinking blocks, the `reasoning_content` of DeepSeek and other compatible servers, Ollama's `thinking`).
+  A server that writes the thinking into the answer itself, between `<think>` and `</think>` or `<thinking>` and
+  `</thinking>` before the answer, is treated the same: the answer starts after the closing tag, and thinking that
+  never ends leaves no answer. Later in an answer these tags stay as they are.
   Until the first word, the server sends a short mark every 10 seconds, also when the service sends nothing, so that a
   proxy on the way doesn't end an answer that seems silent. The longest time for an answer still applies.
 - The service's prompt caching isn't used: the system texts sent with each request are short, and hold the tag drawn

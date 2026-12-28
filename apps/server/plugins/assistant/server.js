@@ -1689,7 +1689,7 @@ export async function* answer(stream, format, late, head, deadline) {
   timer.unref?.();
   // The events are read one at a time. Until the answer's first character, the wait for the next one is raced against
   // the time of the next mark: a model may think for minutes and send nothing of it (or only that it thinks).
-  const reader = events(stream, format)[Symbol.asyncIterator]();
+  const reader = withoutThoughts(events(stream, format))[Symbol.asyncIterator]();
   const started = Date.now();
   let marked = 0;
   let next = null;
@@ -1751,6 +1751,79 @@ export async function* answer(stream, format, late, head, deadline) {
     // A read still waited for ends with the stream.
     stream.destroy();
   }
+}
+
+/** The tags between which some services write what the model thought, into the answer itself. */
+const THOUGHT_TAGS = ["<think>", "<thinking>"];
+/** The most characters held back at the start of an answer that is white space so far. */
+const BLANK_START = 200;
+
+/**
+ * The events of an answer without what the model thought, for the services that write it into the answer itself, before
+ * it: <think>…</think> or <thinking>…</thinking> (the others send it apart, see `events`). Until the answer begins, a
+ * text that opens such a tag, or may still do so, is held back: thoughts become { thinking: true }, and the answer starts
+ * after their closing tag. Thoughts never closed leave no text. Any other start passes as it came, and later in the
+ * answer the tags stay: they may be what it is about.
+ */
+export async function* withoutThoughts(source) {
+  /** The start of the answer while it may still open thoughts; once it did, the closing tag waited for. */
+  let held = "";
+  let closing = null;
+  /** The end of the thoughts read so far: a closing tag may come in two pieces. */
+  let tail = "";
+  let thought = false;
+  let begun = false;
+  /** What of a piece belongs to the answer: nothing while it is thoughts, or may still become some. */
+  const answerIn = (piece) => {
+    let rest = piece;
+    for (;;) {
+      if (closing) {
+        const seen = tail + rest;
+        const at = seen.toLowerCase().indexOf(closing);
+        if (at < 0) {
+          tail = seen.slice(1 - closing.length);
+          return "";
+        }
+        rest = seen.slice(at + closing.length);
+        closing = null;
+        tail = "";
+      }
+      held += rest;
+      const lead = held.trimStart();
+      const start = lead.slice(0, 10).toLowerCase();
+      const tag = THOUGHT_TAGS.find((one) => start.startsWith(one));
+      if (tag) {
+        thought = true;
+        closing = `</${tag.slice(1)}`;
+        rest = lead.slice(tag.length);
+        held = "";
+        continue;
+      }
+      if (THOUGHT_TAGS.some((one) => one.startsWith(start)) && held.length <= BLANK_START) return "";
+      return begin();
+    }
+  };
+  /** The answer begins, or ends, with what was held back: nothing of thoughts, and no blank lines left after them. */
+  const begin = () => {
+    begun = true;
+    const text = closing ? "" : thought ? held.trimStart() : held;
+    held = "";
+    return text;
+  };
+  for await (const event of source) {
+    if (begun) {
+      yield event;
+      continue;
+    }
+    const { text, ...rest } = event;
+    let said = text ? answerIn(text) : "";
+    if (!begun && (rest.stop || rest.error)) said = begin();
+    const thinking = !!text && !said && (thought || !!closing);
+    const out = { ...rest, ...(said ? { text: said } : {}), ...(thinking ? { thinking: true } : {}) };
+    if (Object.keys(out).length) yield out;
+  }
+  const left = begun ? "" : begin();
+  if (left) yield { text: left };
 }
 
 /** Reads a small answer whole (an error message). */

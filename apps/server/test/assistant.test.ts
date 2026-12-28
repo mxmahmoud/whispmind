@@ -16,6 +16,7 @@ import {
   limits,
   MAX_ANSWER,
   PER_MINUTE,
+  storedAnswer,
   THINK_EVERY,
   THINK_MARK,
   withoutImages,
@@ -694,6 +695,28 @@ describe("AI assistant plugin", () => {
     );
     expect(marks).toEqual([THINK_MARK, "Oui"]);
     expect(THINK_MARK).toBe(CLIENT_THINK_MARK);
+  });
+
+  it("holds back what a model thought when its service writes that into the answer itself", async () => {
+    // One mark while it thinks, then the answer: nothing of the thoughts is sent, nor kept with the conversation.
+    const written = await readAnswer(lines([sse("<think>Secret"), sse(" plan</think>Oui"), sse("", "stop"), "data: [DONE]\n\n"]));
+    expect(written).toEqual([THINK_MARK, "Oui"]);
+    expect(storedAnswer(written.join(""))).toEqual({ content: "Oui" });
+    // The other tag, cut between pieces, with white space around it and a second round of thoughts.
+    const pieces = [sse("\n<Thin"), sse("king>Secret\nplan</thin"), sse("king>\n\n<think>More secrets</think>\n"), sse("Oui, "), sse("bien sûr.", "stop")];
+    expect(await readAnswer(lines(pieces))).toEqual([THINK_MARK, "Oui, ", "bien sûr."]);
+    // Thoughts that never end leave no text: the browser then says that the model gave no answer.
+    expect(await readAnswer(lines([sse("<think>Secret plan"), sse(" goes on"), sse("", "stop")]))).toEqual([THINK_MARK]);
+    expect(await readAnswer(lines([sse("<think>Secret plan"), sse(" goes on", "length")]))).toEqual([THINK_MARK, `${ERROR_MARK}cut`]);
+    // Any other start passes as it came, and an answer that names the tag later stays whole.
+    const about = [sse("Write "), sse("<think> before "), sse("your thoughts and </think> after them.", "stop")];
+    expect(await readAnswer(lines(about))).toEqual(["Write ", "<think> before ", "your thoughts and </think> after them."]);
+    expect((await readAnswer(lines([sse("<"), sse("b>Bold</b>"), sse(" text", "stop")]))).join("")).toBe("<b>Bold</b> text");
+    expect((await readAnswer(lines([sse("<thinks>No thoughts</thinks>", "stop")]))).join("")).toBe("<thinks>No thoughts</thinks>");
+    expect((await readAnswer(lines([sse("\n"), sse("Oui", "stop")]))).join("")).toBe("\nOui");
+    // What only looked like the start of the tag is shown when the answer ends, or is cut.
+    expect(await readAnswer(lines([sse("<thin")]))).toEqual(["<thin"]);
+    expect(await readAnswer(lines([sse("<thin", "length")]))).toEqual(["<thin", `${ERROR_MARK}cut`]);
   });
 
   it("tells, every ten seconds, that a model still thinks until it writes, within the time an answer may take", async () => {
