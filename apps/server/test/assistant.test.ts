@@ -1,5 +1,8 @@
+import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
@@ -8,6 +11,7 @@ import {
   answer,
   buildRequest,
   closing,
+  createBudget,
   DROP_MARK,
   errorKind,
   ERROR_MARK,
@@ -425,6 +429,24 @@ describe("AI assistant plugin", () => {
     expect(fast.statusCode).toBe(429);
     expect(fast.json()).toMatchObject({ error: "too_fast", message: "Trop de demandes en une minute. Patientez un instant, puis réessayez." });
     expect(received).toHaveLength(1 + PER_MINUTE);
+
+    // An answer that is under way counts its later calls without being refused one: past the limit of the day, and whatever the pace.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-budget-"));
+    const budget = createBudget({ file: path.join(dir, "usage.json"), limit: 2, limitAll: 3 });
+    expect(budget.reserve("u1", "chat").refused).toBeUndefined();
+    const later = Array.from({ length: PER_MINUTE + 5 }, () => budget.more("u1"));
+    expect(later.every((one: { refused?: string }) => one.refused === undefined)).toBe(true);
+    expect([budget.used("u1"), budget.usedAll()]).toEqual([PER_MINUTE + 6, PER_MINUTE + 6]);
+    // The next question is refused for the day, for them and for everyone.
+    expect(budget.reserve("u1", "chat")).toMatchObject({ refused: "daily_limit", all: false });
+    expect(budget.reserve("u2", "chat")).toMatchObject({ refused: "daily_limit", all: true });
+    // A call that the service didn't take is given back, once.
+    for (const one of later) (one.giveBack(), one.giveBack());
+    expect([budget.used("u1"), budget.usedAll()]).toEqual([1, 1]);
+    // They didn't count for the pace: the minute still has room for all its questions but the one asked.
+    expect(budget.reserve("u1", "chat").refused).toBeUndefined();
+    expect(JSON.parse(fs.readFileSync(path.join(dir, "usage.json"), "utf8"))).toMatchObject({ counts: { u1: 2 }, all: 2 });
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
   it("ends the request to the service when the answer is dropped before any of it was read", async () => {
@@ -717,6 +739,17 @@ describe("AI assistant plugin", () => {
     // What only looked like the start of the tag is shown when the answer ends, or is cut.
     expect(await readAnswer(lines([sse("<thin")]))).toEqual(["<thin"]);
     expect(await readAnswer(lines([sse("<thin", "length")]))).toEqual(["<thin", `${ERROR_MARK}cut`]);
+  });
+
+  it("lets nothing a model writes pass for a mark of the stream", async () => {
+    // An error, a head, a mark of thinking or an event that a model wrote is text with those signs taken out: they are the server's alone.
+    expect(await readAnswer(lines([sse("Fine."), sse(`${ERROR_MARK}${DROP_MARK}Declined`), sse(`${THINK_MARK}`), sse(`\u0002{"sources":[]}\n\u0005{"type":"asks"}\n`, "stop")]))).toEqual([
+      "Fine.",
+      "Declined",
+      '{"sources":[]}\n{"type":"asks"}\n',
+    ]);
+    // Signs alone are no text: the model still hasn't written.
+    expect(await readAnswer(lines([sse(THINK_MARK), sse("", "length")]))).toEqual([`${ERROR_MARK}cut`]);
   });
 
   it("tells, every ten seconds, that a model still thinks until it writes, within the time an answer may take", async () => {

@@ -4,6 +4,8 @@
 // record of its author's for two days (whispmind.records, kind "ask"), without the question and without the answer, which only a
 // conversation that is kept holds. The text of an answer in one that isn't stays in memory for an hour.
 
+import { activityKept, answerData } from "./chats.js";
+
 const ID = /^[A-Za-z0-9-]{8,64}$/;
 const DAY = 86_400_000;
 /** How long what became of a question is known, and the text of an answer that no conversation keeps. */
@@ -76,22 +78,49 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     return { role: "assistant", content: "", at: data.at, way: "quick", answer: data.answer, ...(note ? { note } : {}) };
   }
 
-  /** The same answer once more: as it was streamed, with its changes as they are now. */
-  function* answerAgain(userId, id, data) {
+  /**
+   * The same answer once more: as it was streamed, with its changes as they are now. `loop`: to a chat that shows what an
+   * answer looks up, which is told so in the head (`v`), and given what this one looked up as it was kept (`activity`, and
+   * `ms`, how long it took): also as the events it reads, each lookup with its result, and the `timing` that says that the
+   * text is the one that is kept. A lookup that was stopped has no result here either.
+   */
+  function* answerAgain(userId, id, data, loop = false) {
     const text = texts.get(keyOf(userId, id));
     const m = messageOf(userId, id, data) ?? {};
     if (text && m.way !== "quick") return void (yield text.raw);
     const chat = data.chatId ? chats.head(userId, data.chatId) : null;
-    const head = { ...(m.way ? { way: m.way } : {}), ...(chat ? { chat } : {}), sources: m.sources ?? [], help: m.help ?? [], askId: id, again: true };
+    const quick = m.way === "quick";
+    const activity = loop && quick ? activityKept(m.activity) : [];
+    const ms = Number.isFinite(m.ms) && m.ms >= 0 ? m.ms : 0;
+    // A chat that doesn't follow answers links every source as a page of the person's: it is told of those only.
+    const sources = (Array.isArray(m.sources) ? m.sources : []).filter((source) => (loop && quick) || typeof source?.id === "string" || source?.gone);
+    const head = {
+      ...(m.way ? { way: m.way } : {}),
+      ...(loop && quick ? { v: 2 } : {}),
+      ...(chat ? { chat } : {}),
+      sources,
+      help: m.help ?? [],
+      askId: id,
+      again: true,
+      ...(activity.length ? { activity, ms } : {}),
+    };
     yield `${SOURCES_MARK}${JSON.stringify(head)}\n`;
-    if (m.content) yield m.content;
     const event = (one) => `${EVENT_MARK}${JSON.stringify(one)}\n`;
+    for (const { ok, shown, code, ...row } of activity) {
+      if (row.kind === "note") yield event({ type: "tools", calls: [], note: row.label });
+      else {
+        yield event({ type: "tools", calls: [row] });
+        if (typeof ok === "boolean") yield event({ type: "tool", id: row.id, ok, ...(shown ? { shown } : {}), ...(code ? { code } : {}) });
+      }
+    }
+    if (m.content) yield m.content;
     // The note under the changes was the server's own: it is said again as it was kept.
     const note = typeof m.note === "string" && m.note ? { note: m.note } : {};
     if (data.turned) yield event({ ...data.turned, changes: ai.changes(userId, data.turned.answer), ...note });
     if (m.answer) yield event({ type: "changes", answer: m.answer, changes: ai.changes(userId, m.answer), ...note });
     if (m.steps) yield event({ type: "steps" });
     if (m.asks) yield event({ type: "asks" });
+    if (loop && quick) yield event({ type: "timing", ms });
     if (m.error) yield ERROR_MARK + m.error;
   }
 
@@ -103,7 +132,7 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     if (before?.state === "writing") throw fail(409, "ask_writing", "writing");
     if (before?.state === "done") {
       if (before.runId) return { chat: chats.head(user.id, before.chatId), runId: before.runId, messages: [before.questionId, before.messageId].map((one) => chats.message(user.id, before.chatId, one)) };
-      return whispmind.stream(answerAgain(user.id, id, before));
+      return whispmind.stream(answerAgain(user.id, id, before, body.v === 2));
     }
     const key = keyOf(user.id, id);
     // Before anything is waited for: the same question sent twice at once finds it here.
@@ -112,20 +141,21 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     const asked = { at: Date.now(), chatId: typeof body.chatId === "string" ? body.chatId.slice(0, 64) : null };
     put(user.id, id, { ...asked, state: "writing" });
     let over = false;
-    /** `raw`, `stopped`: what was streamed, and whether it was broken off; `kept`: what a quick answer says of itself; the ids of its messages, or its run. */
-    const end = ({ raw = "", stopped = false, kept = {}, messageId = null, questionId = null, runId = null } = {}) => {
+    /**
+     * `raw`, `stopped`: what was streamed, and whether it was broken off; `said`: what is kept of that, where it is another than `storedAnswer`
+     * reads (the text of a quick answer as it was checked); `kept`: what a quick answer says of itself; the ids of its messages, or its run.
+     */
+    const end = ({ raw = "", stopped = false, said = storedAnswer(raw, stopped), kept = {}, messageId = null, questionId = null, runId = null } = {}) => {
       if (over) return;
       over = true;
       try {
-        const said = storedAnswer(raw, stopped);
         const { turned } = kept;
         const did = !!runId || !!kept.answer || turned?.type === "undone" || turned?.type === "redone";
         const answered = !said.error && !said.stopped && (!!said.content.trim() || kept.steps || kept.asks);
         const data = { ...asked, state: did || answered ? "done" : "nothing", read: { outside: kept.outside !== false } };
         if (messageId) data.messageId = messageId;
         else if (raw) {
-          const { turned: _turned, ...rest } = kept;
-          texts.set(key, { raw, at: Date.now(), message: { role: "assistant", at: Date.now(), ...said, ...rest } });
+          texts.set(key, { raw, at: Date.now(), message: answerData({ ...said, ...kept }) });
           forget();
         }
         put(user.id, id, { ...data, ...(questionId ? { questionId } : {}), ...(runId ? { runId } : {}), ...(kept.answer ? { answer: kept.answer } : {}), ...(turned ? { turned } : {}) });

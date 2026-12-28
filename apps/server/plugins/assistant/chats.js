@@ -114,7 +114,8 @@ export function turns(messages) {
 /**
  * The same turns, each answer with what is known of what it was given to read: whether that held something from outside (`outside`) or
  * of spaces that others write in (`others`). Of one worked out in steps, its run; of one kept before that was noted, the pages it cites,
- * the page of the conversation (`pageId`) among them.
+ * the page of the conversation (`pageId`) among them. A quick answer also says whether it looked something up on the web (`web`), and
+ * one of an earlier version whether it said that it couldn't look things up without work in steps (`steps`).
  */
 export function turnsRead(messages, pageId = null) {
   const answers = messages.filter((m) => m?.role === "assistant");
@@ -123,10 +124,107 @@ export function turnsRead(messages, pageId = null) {
     if (turn.role !== "assistant") return turn;
     while (next < answers.length && answers[next].content !== turn.content) next++;
     const m = answers[next++] ?? {};
-    if (m.way === "quick" || typeof m.outside === "boolean") return { ...turn, outside: m.outside !== false, ...(Array.isArray(m.others) ? { others: m.others } : {}) };
+    if (m.way === "quick" || typeof m.outside === "boolean") {
+      const said = m.way === "quick" ? { ...(m.web === true ? { web: true } : {}), ...(m.steps ? { steps: true } : {}) } : {};
+      return { ...turn, outside: m.outside !== false, ...(Array.isArray(m.others) ? { others: m.others } : {}), ...said };
+    }
     if (typeof m.runId === "string") return { ...turn, runId: m.runId };
     return { ...turn, sources: [...(Array.isArray(m.sources) ? m.sources.map((s) => ({ id: s?.id })) : []), ...(pageId ? [{ id: pageId }] : [])] };
   });
+}
+
+/**
+ * What a message keeps of what its answer looked up: ACTIVITY_MAX lookups at most. Of each, how it went (`ok`; none for one
+ * that was stopped before it had a result), and what it may show: SHOWN_MAX pages and as many results of a search, each with
+ * a title of at most 200 characters and, of the web, an address of at most 500 (a longer one is left out: cut, it would be
+ * another address). Never the text of anything that was read.
+ */
+export const ACTIVITY_MAX = 30;
+const SHOWN_MAX = 10;
+const cutText = (value, most) => (typeof value === "string" ? value.slice(0, most) : "");
+const webAddress = (url) => (typeof url === "string" && url.length <= 500 && /^https?:\/\/\S+$/i.test(url) ? url : null);
+function shownKept(shown) {
+  if (!shown || typeof shown !== "object") return null;
+  const some = (list) => (Array.isArray(list) ? list.filter((one) => one && typeof one === "object").slice(0, SHOWN_MAX) : []);
+  const pages = some(shown.pages).map((p) => ({
+    ...(Number.isInteger(p.n) ? { n: p.n } : {}),
+    ...(typeof p.id === "string" && ID.test(p.id) ? { id: p.id } : {}),
+    ...(webAddress(p.url) ? { url: p.url } : {}),
+    title: cutText(p.title, 200),
+    // Why it couldn't be read, and the number its site answered with.
+    ...(typeof p.error === "string" && p.error ? { error: p.error.slice(0, 60) } : {}),
+    ...(Number.isInteger(p.status) ? { status: p.status } : {}),
+    ...(p.inPart ? { inPart: true } : {}),
+    // The person can no longer read it (see withReadableSources): it is named, and not linked.
+    ...(p.gone ? { gone: true } : {}),
+  }));
+  const results = some(shown.results).flatMap((r) => (webAddress(r.url) ? [{ url: r.url, title: cutText(r.title, 200) }] : []));
+  const kept = { ...(pages.length ? { pages } : {}), ...(results.length ? { results } : {}), ...(Number.isInteger(shown.rows) && shown.rows >= 0 ? { rows: shown.rows } : {}) };
+  return Object.keys(kept).length ? kept : null;
+}
+export function activityKept(list) {
+  const out = [];
+  for (const row of Array.isArray(list) ? list : []) {
+    if (out.length >= ACTIVITY_MAX) break;
+    if (!row || typeof row !== "object") continue;
+    if (row.kind === "note") {
+      // What the assistant wrote before it looked something up, in passing.
+      const label = typeof row.label === "string" ? row.label.trim().slice(0, 200) : "";
+      if (label) out.push({ kind: "note", label });
+      continue;
+    }
+    if (typeof row.id !== "string" || !ID.test(row.id) || typeof row.kind !== "string" || !/^[a-z]{1,20}$/.test(row.kind)) continue;
+    const shown = shownKept(row.shown);
+    out.push({
+      id: row.id,
+      kind: row.kind,
+      label: cutText(row.label, 200),
+      ...(typeof row.ok === "boolean" ? { ok: row.ok } : {}),
+      ...(shown ? { shown } : {}),
+      ...(typeof row.code === "string" && row.code ? { code: row.code.slice(0, 40) } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * An answer as a message keeps it, from { content, error?, stopped?, sources?, help?, outside?, others? } and, of a quick one
+ * (`way`), what came of it. `at`: when it was written.
+ */
+export function answerData(answer, at = Date.now()) {
+  const quick = answer?.way === "quick";
+  const activity = quick ? activityKept(answer.activity) : [];
+  return {
+    role: "assistant",
+    content: typeof answer?.content === "string" ? answer.content : "",
+    at,
+    ...(Array.isArray(answer?.sources) && answer.sources.length ? { sources: answer.sources } : {}),
+    ...(Array.isArray(answer?.help) && answer.help.length ? { help: answer.help } : {}),
+    ...(answer?.error ? { error: String(answer.error).slice(0, 2000) } : {}),
+    ...(answer?.stopped ? { stopped: true } : {}),
+    // Of a quick answer: its changes (the id the core keeps them under), and what it said of itself.
+    ...(quick
+      ? {
+          way: "quick",
+          // Asked by a chat that shows what an answer looks up: it is drawn so again. `spoken`: it was asked by voice, and names no source in its text.
+          ...(answer.v === 2 ? { v: 2 } : {}),
+          ...(answer.spoken === true ? { spoken: true } : {}),
+          ...(typeof answer.answer === "string" ? { answer: answer.answer } : {}),
+          // What the server says under its changes: that some were left out, or what an undo came to.
+          ...(typeof answer.note === "string" && answer.note ? { note: answer.note.slice(0, 2000) } : {}),
+          ...(answer.steps ? { steps: true } : {}),
+          ...(answer.asks ? { asks: true } : {}),
+          // What it looked up, how long that took (ms), and whether anything of it came from the web.
+          ...(activity.length ? { activity } : {}),
+          ...(Number.isFinite(answer.ms) && answer.ms >= 0 ? { ms: Math.round(answer.ms) } : {}),
+          ...(answer.web === true ? { web: true } : {}),
+        }
+      : {}),
+    // What a quick one read is said by the core, as it goes. Of one that broke off before anything was said, the worst is taken.
+    ...(quick || typeof answer?.outside === "boolean" ? { outside: answer.outside !== false } : {}),
+    // The spaces that others write in and that it was given texts of: whether they are trusted is asked when it is read again.
+    ...(Array.isArray(answer?.others) && answer.others.length ? { others: answer.others } : {}),
+  };
 }
 
 /** The days conversations are kept for (0: until their author deletes them). */
@@ -228,15 +326,27 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
       .map((r) => ({ id: r.id, ...(r.data && typeof r.data === "object" ? r.data : {}) }));
   }
 
-  /** Pages cited by earlier answers that the person may no longer read: their number and title stay, not the link. */
+  /**
+   * Pages cited by earlier answers, or read for them, that the person may no longer read: their number and title stay, not
+   * the link.
+   */
   function withReadableSources(userId, list) {
-    const ids = [...new Set(list.flatMap((m) => (Array.isArray(m.sources) ? m.sources.map((s) => s?.id).filter((x) => typeof x === "string") : [])))];
+    const cited = (m) => (Array.isArray(m.sources) ? m.sources : []);
+    const looked = (m) => (Array.isArray(m.activity) ? m.activity.flatMap((row) => (Array.isArray(row?.shown?.pages) ? row.shown.pages : [])) : []);
+    const ids = [...new Set(list.flatMap((m) => [...cited(m), ...looked(m)].map((s) => s?.id).filter((x) => typeof x === "string")))];
     const readable = new Set(ids.length ? pages.readable(userId, ids) : []);
-    return list.map((m) =>
-      Array.isArray(m.sources)
-        ? { ...m, sources: m.sources.map((s) => (s && typeof s.id === "string" && !readable.has(s.id) ? { n: s.n, title: s.title, gone: true } : s)) }
-        : m,
-    );
+    const gone = (s) => s && typeof s.id === "string" && !readable.has(s.id);
+    const titled = (s) => ({ ...(s.n === undefined ? {} : { n: s.n }), title: s.title, gone: true });
+    return list.map((m) => {
+      if (!Array.isArray(m.sources) && !Array.isArray(m.activity)) return m;
+      return {
+        ...m,
+        ...(Array.isArray(m.sources) ? { sources: m.sources.map((s) => (gone(s) ? titled(s) : s)) } : {}),
+        ...(Array.isArray(m.activity)
+          ? { activity: m.activity.map((row) => (Array.isArray(row?.shown?.pages) ? { ...row, shown: { ...row.shown, pages: row.shown.pages.map((p) => (gone(p) ? titled(p) : p)) } } : row)) }
+          : {}),
+      };
+    });
   }
 
   /** The messages with the text of the answers worked out in steps (the last turns: what a model is given). */
@@ -414,37 +524,13 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
 
   /** Keeps an answer and gives its id; one too large for a record (a text of characters that take four bytes each) is kept cut. */
   function keepAnswer(userId, chatId, answer) {
-    const content = typeof answer?.content === "string" ? answer.content : "";
-    const data = {
-      role: "assistant",
-      content,
-      at: Date.now(),
-      ...(Array.isArray(answer?.sources) && answer.sources.length ? { sources: answer.sources } : {}),
-      ...(Array.isArray(answer?.help) && answer.help.length ? { help: answer.help } : {}),
-      ...(answer?.error ? { error: String(answer.error).slice(0, 2000) } : {}),
-      ...(answer?.stopped ? { stopped: true } : {}),
-      // Of a quick answer: its changes (the id the core keeps them under), and what it said of itself.
-      ...(answer?.way === "quick"
-        ? {
-            way: "quick",
-            ...(typeof answer.answer === "string" ? { answer: answer.answer } : {}),
-            // What the server says under its changes: that some were left out, or what an undo came to.
-            ...(typeof answer.note === "string" && answer.note ? { note: answer.note.slice(0, 2000) } : {}),
-            ...(answer.steps ? { steps: true } : {}),
-            ...(answer.asks ? { asks: true } : {}),
-          }
-        : {}),
-      // A quick one that was stopped didn't get to say what it had read.
-      ...(answer?.way === "quick" || typeof answer?.outside === "boolean" ? { outside: answer.outside !== false } : {}),
-      // The spaces that others write in and that it was given texts of: whether they are trusted is asked when it is read again.
-      ...(Array.isArray(answer?.others) && answer.others.length ? { others: answer.others } : {}),
-    };
+    const data = answerData(answer);
     const id = randomUUID();
     try {
       records.put(userId, "msg", id, data, { parent: chatId });
     } catch (e) {
       if (e?.code !== "record_too_large") throw e;
-      records.put(userId, "msg", id, { ...data, content: content.slice(0, 50_000) }, { parent: chatId });
+      records.put(userId, "msg", id, { ...data, content: data.content.slice(0, 50_000) }, { parent: chatId });
     }
     return id;
   }
