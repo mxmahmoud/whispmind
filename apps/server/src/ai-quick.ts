@@ -9,8 +9,10 @@ import {
   AI_QUICK,
   AI_QUICK_LIMITS,
   isTimeZone,
+  LOCALES,
   shiftDate,
   t,
+  tIn,
   zonedMinute,
   type AiActivity,
   type AiLookCall,
@@ -1003,6 +1005,12 @@ const LEAST_ROOM = 1_000;
 /** The characters of the question that the results of lookups repeat, and those of a passing note. */
 const QUESTION_AGAIN = 2_000;
 const NOTE_MAX = 200;
+/**
+ * The app's own sentence for an answer that only asked for more and said nothing, in each language, and what a model is given in
+ * place of an earlier answer that is this sentence: read as its own words, it would say them again when the person asks again.
+ */
+const NO_ANSWER_SAID: ReadonlySet<string> = new Set(LOCALES.map((locale) => tIn(locale, "ai.quick.noAnswer")));
+const NO_ANSWER_BEFORE = "(Nothing came of this answer: it looked things up until no more could be, and said nothing.)";
 /** What the model is told of something it asked for that wasn't looked up, in the app's own words. */
 const NOT_RUN = {
   unknown: "This is no lookup: use one of the forms you were given.",
@@ -1175,7 +1183,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const earlier = input.history ?? [];
   const wordsAt = wordsOfAnswers(db, userId, places, earlier);
   const first = Math.max(0, earlier.length - turns.most);
-  const history = earlier.slice(first).map((turn, i) => ({ role: turn.role, content: cut(turn.content, turns.characters), words: wordsAt(first + i), web: turn.role === "assistant" && turn.web === true }));
+  const history = earlier.slice(first).map((turn, i) => ({
+    role: turn.role,
+    content: turn.role === "assistant" && NO_ANSWER_SAID.has(turn.content.trim()) ? NO_ANSWER_BEFORE : cut(turn.content, turns.characters),
+    words: wordsAt(first + i),
+    web: turn.role === "assistant" && turn.web === true,
+  }));
   // A short message goes on from the turn before ("the later one", "make it 3 pm"): the words of their question before it, which are
   // their own, and the rows that the last answer changed or made, tell what it is about.
   const askedBefore = question.length < FOLLOW_UP.characters ? [...earlier].reverse().find((turn) => turn.role === "user")?.content : undefined;

@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { AI_LOOK_LIMITS, AI_QUICK, shiftDate, tIn, zonedMinute, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
+import { AI_LOOK_LIMITS, AI_QUICK, LOCALES, shiftDate, tIn, zonedMinute, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { changeTargets } from "../src/ai-changes.js";
 import { answerTargets } from "../src/ai-look.js";
@@ -1086,6 +1086,25 @@ describe("what an answer looks up", () => {
     );
     expect(changed.end).toMatchObject({ text: "", kept: { answer: expect.any(String) } });
     expect(await titles(list)).toEqual(["Milk"]);
+  });
+
+  it("gives the model no word of an earlier answer that came to nothing: asked again, it would say the same", async () => {
+    await planner();
+    const asked = { role: "user" as const, content: "When does the pool open?" };
+    for (const locale of LOCALES) {
+      // As the conversation keeps it: the app's sentence, and nothing else.
+      const history = [asked, { role: "assistant" as const, content: `${tIn(locale, "ai.quick.noAnswer")}\n` }, { role: "user" as const, content: "And the library?" }, { role: "assistant" as const, content: "It opens at ten." }];
+      const turn = await quick("When does the pool open?", { history });
+      expect(turn.messages.slice(0, 4).map((m) => m.content), locale).toEqual([
+        asked.content,
+        "(Nothing came of this answer: it looked things up until no more could be, and said nothing.)",
+        "And the library?",
+        "It opens at ten.",
+      ]);
+    }
+    // An answer that speaks of that sentence is an answer like any other.
+    const quoted = `The assistant said: ${tIn("en", "ai.quick.noAnswer")}`;
+    expect((await quick("What did it say?", { history: [asked, { role: "assistant", content: quoted }] })).messages[1]!.content).toBe(quoted);
   });
 
   it("gives the lookups of an answer a time and a room, and ends them when they are used up", async () => {
