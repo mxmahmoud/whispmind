@@ -1,9 +1,10 @@
 // "assistant" plugin, browser side: entries in the menu of a selection (summarise, translate, improve, continue, ask),
 // a panel under the passage where the answer is written as it comes, to accept, insert below or discard, and the chat of
 // the round button: conversations about a page or about everything, kept on the server with a history to open, rename and
-// delete, answers written as Markdown, and a choice of thinking effort. Where the server allows AI runs, a question of a
-// kept conversation can also be worked out in steps: the consent and the run's card are the app's (whispmind.ui.ai), and so
-// are the cards of what a quick answer changed, the voice chat, the voice command and the button that reads an answer aloud.
+// delete, answers written as Markdown, and a choice of thinking effort. There is one way to ask: the assistant looks into
+// pages and databases by itself, and on the web once the person has said yes, and shows what it looks into. The cards of
+// what an answer changed are the app's (whispmind.ui.ai), and so are the card of an answer that an earlier version worked
+// out in steps, the voice chat, the voice command and the button that reads an answer aloud.
 
 export const TEXTS = {
   en: {
@@ -131,7 +132,6 @@ export const TEXTS = {
     readOnly: "Conversations are not saved on this server any more: you can read this one, but not continue it.",
     chatFull: "This conversation is full ({max} messages). Start a new conversation to go on.",
     busyNote: "An answer is still being written in this conversation…",
-    runBusy: "A run is already at work in this conversation: wait for it to end, or stop it.",
     helpFrom: "From the help of the app: {titles}",
     gone: "No longer available to you",
     loading: "Loading…",
@@ -201,6 +201,17 @@ export const TEXTS = {
     keepAsking: "Keep asking",
     consentGone: "The assistant no longer waits for this answer.",
     askAgain: "Ask again",
+    askHelloLooks: "Ask anything: the assistant looks into your pages and databases.",
+    askHelloWeb: "Ask anything: the assistant looks into your pages and databases, and on the web when you allow it.",
+    w1: "Look up a pancake recipe on the web",
+    lookedSent: "What it looks up for an answer (pages and rows) is sent too.",
+    lookedSentWeb: "What it looks up for an answer (pages, rows, web pages) is sent too.",
+    searchSent: "Web searches go to {host}.",
+    webSetting: "Looking things up on the web",
+    webAsk: "Ask first",
+    webAlways: "Always allow",
+    webHere: "Allowed in this conversation",
+    takeBack: "Take back",
   },
   fr: {
     menu: "IA",
@@ -327,7 +338,6 @@ export const TEXTS = {
     readOnly: "Les conversations ne sont plus enregistrées sur ce serveur : vous pouvez lire celle-ci, mais pas la poursuivre.",
     chatFull: "Cette conversation est pleine ({max} messages). Commencez une nouvelle conversation pour continuer.",
     busyNote: "Une réponse est encore en cours d'écriture dans cette conversation…",
-    runBusy: "Une exécution est déjà en cours dans cette conversation : attendez qu'elle se termine, ou arrêtez-la.",
     helpFrom: "Tiré de l'aide de l'application : {titles}",
     gone: "Vous n'y avez plus accès",
     loading: "Chargement…",
@@ -397,6 +407,17 @@ export const TEXTS = {
     keepAsking: "Continuer à demander",
     consentGone: "L'assistant n'attend plus cette réponse.",
     askAgain: "Reposer la question",
+    askHelloLooks: "Posez n'importe quelle question : l'assistant cherche dans vos pages et vos bases de données.",
+    askHelloWeb: "Posez n'importe quelle question : l'assistant cherche dans vos pages et vos bases de données, et sur le web si vous l'y autorisez.",
+    w1: "Cherche sur le web une recette de crêpes",
+    lookedSent: "Ce qu'il consulte pour une réponse (pages et lignes) est envoyé aussi.",
+    lookedSentWeb: "Ce qu'il consulte pour une réponse (pages, lignes, pages web) est envoyé aussi.",
+    searchSent: "Les recherches sur le web sont envoyées à {host}.",
+    webSetting: "Recherches sur le web",
+    webAsk: "Demander d'abord",
+    webAlways: "Toujours autoriser",
+    webHere: "Autorisé dans cette conversation",
+    takeBack: "Retirer",
   },
   de: {
     menu: "KI",
@@ -523,7 +544,6 @@ export const TEXTS = {
     readOnly: "Unterhaltungen werden auf diesem Server nicht mehr gespeichert: Du kannst diese lesen, aber nicht fortsetzen.",
     chatFull: "Diese Unterhaltung ist voll ({max} Nachrichten). Beginne eine neue Unterhaltung, um weiterzumachen.",
     busyNote: "In dieser Unterhaltung wird noch eine Antwort geschrieben…",
-    runBusy: "In dieser Unterhaltung läuft schon eine Ausführung: Warte, bis sie endet, oder halte sie an.",
     helpFrom: "Aus der Hilfe der App: {titles}",
     gone: "Für dich nicht mehr verfügbar",
     loading: "Lädt…",
@@ -593,6 +613,17 @@ export const TEXTS = {
     keepAsking: "Weiter fragen",
     consentGone: "Der Assistent wartet nicht mehr auf diese Antwort.",
     askAgain: "Noch einmal fragen",
+    askHelloLooks: "Frag, was du willst: Der Assistent sieht in deinen Seiten und Datenbanken nach.",
+    askHelloWeb: "Frag, was du willst: Der Assistent sieht in deinen Seiten und Datenbanken nach, und im Web, wenn du es erlaubst.",
+    w1: "Such im Web ein Rezept für Pfannkuchen",
+    lookedSent: "Was er für eine Antwort nachschlägt (Seiten und Zeilen), wird ebenfalls gesendet.",
+    lookedSentWeb: "Was er für eine Antwort nachschlägt (Seiten, Zeilen, Webseiten), wird ebenfalls gesendet.",
+    searchSent: "Websuchen gehen an {host}.",
+    webSetting: "Im Web nachsehen",
+    webAsk: "Erst fragen",
+    webAlways: "Immer erlauben",
+    webHere: "In dieser Unterhaltung erlaubt",
+    takeBack: "Zurücknehmen",
   },
   es: {
     menu: "IA",
@@ -719,7 +750,6 @@ export const TEXTS = {
     readOnly: "Las conversaciones ya no se guardan en este servidor: puede leer esta, pero no continuarla.",
     chatFull: "Esta conversación está llena ({max} mensajes). Empiece una conversación nueva para continuar.",
     busyNote: "Todavía se está escribiendo una respuesta en esta conversación…",
-    runBusy: "Ya hay una ejecución en curso en esta conversación: espere a que termine o deténgala.",
     helpFrom: "De la ayuda de la aplicación: {titles}",
     gone: "Ya no está disponible para usted",
     loading: "Cargando…",
@@ -789,6 +819,17 @@ export const TEXTS = {
     keepAsking: "Seguir preguntando",
     consentGone: "El asistente ya no espera esta respuesta.",
     askAgain: "Preguntar de nuevo",
+    askHelloLooks: "Pregunta lo que quieras: el asistente busca en tus páginas y bases de datos.",
+    askHelloWeb: "Pregunta lo que quieras: el asistente busca en tus páginas y bases de datos, y en la web si se lo permites.",
+    w1: "Busca en la web una receta de tortitas",
+    lookedSent: "Lo que consulta para una respuesta (páginas y filas) también se envía.",
+    lookedSentWeb: "Lo que consulta para una respuesta (páginas, filas, páginas web) también se envía.",
+    searchSent: "Las búsquedas en la web se envían a {host}.",
+    webSetting: "Consultas en la web",
+    webAsk: "Preguntar antes",
+    webAlways: "Permitir siempre",
+    webHere: "Permitido en esta conversación",
+    takeBack: "Retirar",
   },
   it: {
     menu: "IA",
@@ -915,7 +956,6 @@ export const TEXTS = {
     readOnly: "Le conversazioni non vengono più salvate su questo server: puoi leggere questa, ma non continuarla.",
     chatFull: "Questa conversazione è piena ({max} messaggi). Inizia una nuova conversazione per continuare.",
     busyNote: "In questa conversazione si sta ancora scrivendo una risposta…",
-    runBusy: "In questa conversazione c'è già un'esecuzione in corso: attendi che finisca, oppure fermala.",
     helpFrom: "Dalla guida dell'app: {titles}",
     gone: "Non più disponibile per te",
     loading: "Caricamento…",
@@ -985,6 +1025,17 @@ export const TEXTS = {
     keepAsking: "Continua a chiedere",
     consentGone: "L'assistente non aspetta più questa risposta.",
     askAgain: "Chiedi di nuovo",
+    askHelloLooks: "Chiedi qualsiasi cosa: l'assistente cerca nelle tue pagine e nei tuoi database.",
+    askHelloWeb: "Chiedi qualsiasi cosa: l'assistente cerca nelle tue pagine e nei tuoi database, e sul web se glielo permetti.",
+    w1: "Cerca sul web una ricetta per i pancake",
+    lookedSent: "Anche ciò che consulta per una risposta (pagine e righe) viene inviato.",
+    lookedSentWeb: "Anche ciò che consulta per una risposta (pagine, righe, pagine web) viene inviato.",
+    searchSent: "Le ricerche sul web vengono inviate a {host}.",
+    webSetting: "Ricerche sul web",
+    webAsk: "Chiedere prima",
+    webAlways: "Consenti sempre",
+    webHere: "Consentito in questa conversazione",
+    takeBack: "Revoca",
   },
 };
 
@@ -1252,7 +1303,7 @@ const hasAsked = () => {
     return false;
   }
 };
-/** The width the styles call a phone, where what to ask about moves down beside how to answer. */
+/** The width the styles call a phone, where what to ask about moves down to the field. */
 const PHONE = "(max-width: 640px)";
 const isPhone = () => typeof window !== "undefined" && !!window.matchMedia?.(PHONE).matches;
 const watchPhone = (changed) => {
@@ -1465,7 +1516,8 @@ export function whenText(at, now, locale) {
  * `api(path, init)` and `stream(path, init)` call the plugin's routes (the second hands the answer over as it comes);
  * `info()` is what /info said; `onEnd(session)` is called when an answer is over; `texts.empty` says the model gave
  * no answer, `texts.nothingDone` that the connection broke and nothing was changed, `texts.consentGone` that a question of
- * the assistant is no longer asked, `texts.busy` and `texts.full` why a run can't start in the conversation; `describe(error)` puts an error in words; `remember(effort)` keeps the effort chosen; `wait(ms)` is for tests.
+ * the assistant is no longer asked; `describe(error)` puts an error in words; `remember(effort)` keeps the effort
+ * chosen; `wait(ms)` is for tests.
  */
 export function createEngine({ api, stream, info, refresh = () => {}, onEnd = () => {}, texts, describe = messageOf, effort = "default", remember = () => {}, wait }) {
   const pause = wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -1530,11 +1582,6 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     busy: false,
     // The server refused a question for want of room in the conversation.
     full: false,
-    // A run is being started for a question; the one the consent is asked for ({ id, question }), if any.
-    starting: false,
-    offer: null,
-    // The question a run is started for ({ question, askId }): kept when nobody knows whether the run has begun.
-    run: null,
     // Begun anew on purpose: not filled with a conversation whose work is under way.
     fresh: false,
     // The person's yes to looking things up on the web in this conversation, as far as the browser knows of it:
@@ -1580,7 +1627,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    */
   async function open(key, scope, pageId, id) {
     const old = sessions.get(key);
-    if (old && !old.dead && old.chatId === id && (old.running || old.starting || old.loading || old.busy)) return old;
+    if (old && !old.dead && old.chatId === id && (old.running || old.loading || old.busy)) return old;
     // The same conversation, being written in under another key: its session moves to this key.
     for (const [k, other] of sessions) {
       if (k === key || other.dead || other.chatId !== id || !other.running) continue;
@@ -1644,11 +1691,11 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
 
   /**
    * Opens, in a session with nothing in it, the conversation of what it is about whose work in steps is under way or has
-   * a new answer (a run goes on while the app is closed).
+   * a new answer (a run that an earlier version started goes on while the app is closed).
    */
   async function resume(key, scope, pageId) {
     const S = session(key, scope, pageId);
-    const untouched = () => sessions.get(key) === S && !S.fresh && !S.chatId && !S.messages.length && !S.running && !S.starting && !S.loading && !S.offer;
+    const untouched = () => sessions.get(key) === S && !S.fresh && !S.chatId && !S.messages.length && !S.running && !S.loading;
     if (!keeping() || !untouched()) return;
     let list;
     try {
@@ -1675,54 +1722,6 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     S.chatId = null;
     S.title = "";
     void api(`/chats/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
-  }
-
-  /**
-   * Starts work in steps on a question, with what the person agreed to (`choice`), in the session's conversation, made
-   * first when it is new: the server keeps the question and the run's id, which the chat shows as the run's card.
-   * Resolves false where conversations aren't kept (nothing to start in); rejects with the server's error.
-   */
-  async function startRun(S, question, { depth, web, proposals, effort }, data = {}) {
-    const q = String(question ?? "").trim();
-    if (!q || !keeping()) return false;
-    const refuse = (code, message) => Object.assign(new Error(message), { code });
-    if (S.running || S.starting || S.loading || S.busy) throw refuse("chat_busy", texts.busy);
-    if (isFull(S)) throw refuse("chat_full", texts.full);
-    S.notice = null;
-    S.starting = true;
-    bump();
-    if (S.run?.question !== q) S.run = { question: q, askId: newAskId() };
-    let created = false;
-    try {
-      if (!S.chatId) {
-        await create(S, data);
-        created = true;
-      }
-      const body = { chatId: S.chatId, question: q, askId: S.run.askId, depth, web, proposals, effort, ...(S.scope === "page" ? { pageTitle: data.title ?? "" } : {}) };
-      const r = await api("/runs", { method: "POST", body });
-      S.messages = [...S.messages, ...mapMessages(r.messages)];
-      S.title = r.chat.title || S.title;
-      S.run = null;
-      return true;
-    } catch (e) {
-      // It may have begun all the same: asked for again, the server gives that one, and its conversation stays.
-      if (brokeOff(e)) throw e;
-      S.run = null;
-      if (created) discard(S);
-      else if (failureKind(e) === "gone") {
-        S.chatId = null;
-        S.title = "";
-        S.messages = [];
-      }
-      if (failureKind(e) === "full") S.full = true;
-      throw e;
-    } finally {
-      S.starting = false;
-      bump();
-      void Promise.resolve(refresh())
-        .catch(() => {})
-        .then(bump);
-    }
   }
 
   /**
@@ -1969,7 +1968,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    */
   async function send(S, question, data = {}) {
     const q = String(question ?? "").trim();
-    if (!q || S.running || S.starting || S.loading || S.busy || isFull(S) || isReadOnly(S)) return { ok: false };
+    if (!q || S.running || S.loading || S.busy || isFull(S) || isReadOnly(S)) return { ok: false };
     S.notice = null;
     S.running = true;
     bump();
@@ -2049,7 +2048,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     const asked = paused?.consent;
     const question = S.messages[S.messages.length - 2];
     const kept = keeping() && !!S.chatId;
-    if (!asked || !["chat", "always", "no"].includes(grant) || S.running || S.starting || S.loading || S.busy || isReadOnly(S)) return { ok: false };
+    if (!asked || !["chat", "always", "no"].includes(grant) || S.running || S.loading || S.busy || isReadOnly(S)) return { ok: false };
     // Without the conversation on the server, the question is what is sent again.
     if (!kept && question?.role !== "user") return { ok: false };
     S.notice = null;
@@ -2143,7 +2142,6 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     isReadOnly,
     send,
     consent,
-    startRun,
     open,
     resume,
     fresh,
@@ -2313,9 +2311,13 @@ button.ai-source { border: 0; background: transparent; font: inherit; font-size:
 /* Yes, Always and No stand in one row, also on a phone. */
 .ai-consent-buttons { display: flex; gap: 8px; }
 .ai-consent-buttons .ai-btn { flex: 1; min-width: 0; min-height: 44px; }
+.ai-web-setting { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 10px 0; font-size: 13px; }
+.ai-web-title { font-weight: 600; }
+.ai-web-here { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ai-grey); }
 .ai-offer { display: flex; flex-direction: column; gap: 4px; max-width: 520px; margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: rgba(124,58,237,.08); font-size: 13px; }
 .ai-chat-form { display: flex; gap: 6px; align-items: flex-end; }
-.ai-chat-mode { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
+.ai-chat-scope { margin-bottom: 6px; }
+.ai-chat-scope .ai-scope { padding: 0; }
 .ai-chat-form textarea { flex: 1; resize: none; min-width: 100px; max-height: 140px; min-height: 38px; }
 /* What to ask is one line, also where it is cut: a second one would show only its upper half. */
 .ai-chat-form textarea:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2342,8 +2344,6 @@ button.ai-source { border: 0; background: transparent; font: inherit; font-size:
 }
 .ai-about { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 38px; padding: 0 6px; }
 .ai-about[aria-expanded="true"] { background: rgba(128,128,128,.12); }
-.ai-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.ai-mode-row .ai-scope { padding: 0; }
 @media (max-width: 640px) {
   .ai-chat { font-size: 16px; }
   .ai-select { font-size: 14px; }
@@ -2357,12 +2357,8 @@ button.ai-source { border: 0; background: transparent; font: inherit; font-size:
   .ai-bar .ai-bar-icon { display: block; }
   .ai-bar .ai-bar-label { display: none; }
   .ai-bar-name { ${UNSEEN} }
-  /* What to ask about and how to answer share one row. The tabs name themselves (their label would push the two apart),
-     and where the words still don't fit, they break inside the buttons rather than the row. */
-  .ai-mode-row { flex-wrap: nowrap; align-items: flex-start; }
-  .ai-mode-row .ai-scope > span { display: none; }
-  .ai-mode-row .ai-scope-tabs button { padding: 3px 8px; font-size: 12px; }
-  .ai-mode-row button { min-height: 44px; line-height: 1.25; }
+  /* What to ask about stands at the field, where the thumb is. */
+  .ai-chat-scope button { min-height: 44px; }
   /* Up to five lines; 16 px text, or a phone zooms in on the field. One line is as tall as the send button. */
   .ai-chat-form textarea { min-width: 0; font-size: 16px; line-height: 1.5; padding: 9px 10px; min-height: 44px; max-height: calc(5 * 1.5em + 20px); }
   .ai-chat-form > .ai-btn { min-width: 44px; min-height: 44px; }
@@ -2375,7 +2371,10 @@ export async function activate(whispmind) {
   migrateStorage();
   const { React } = whispmind;
   const h = React.createElement;
-  /** The app's pieces of AI runs (consent, card, hint); without them, the chat only answers directly. */
+  /**
+   * The app's pieces for the assistant (the cards of changes, the card of a run, the voice); without them, the chat only
+   * answers directly: it changes nothing and looks nothing up.
+   */
   const ai = whispmind.ui?.ai ?? null;
   const T = TEXTS[whispmind.locale] ?? TEXTS.en;
   let info = null;
@@ -2750,26 +2749,13 @@ export async function activate(whispmind) {
    * the conversation of the latest one not looked at, when it is known.
    */
   let activity = { working: false, unseen: false, chat: null };
-  /** How the next question is answered (null: nobody has chosen), and how deep work in steps goes: kept while the app is open. */
-  let answerMode = null;
-  let runDepth = "standard";
-  /** What was agreed for the conversations whose consent isn't asked again (chat id → { depth, proposals, effort }). */
-  const agreed = new Map();
-  let offers = 0;
 
   const engine = createEngine({
     api: (path, init) => whispmind.api(path, init),
     stream: (path, init) => whispmind.fetch(path, init),
     info: () => info,
     refresh,
-    texts: {
-      empty: T.empty,
-      nothingDone: T.nothingDone,
-      busy: T.busyNote,
-      get full() {
-        return fill(T.chatFull, { max: (info?.chats?.maxMessages ?? 200).toLocaleString(whispmind.locale) });
-      },
-    },
+    texts: { empty: T.empty, nothingDone: T.nothingDone, consentGone: T.consentGone },
     effort: (() => {
       try {
         return localStorage.getItem(EFFORT) ?? "default";
@@ -3045,12 +3031,48 @@ export async function activate(whispmind) {
   }
 
   /**
-   * One message of the conversation. `onSteps` asks its question again as work in steps; `listen` draws the button that reads
-   * a text aloud, where something can. `canAnswer`: whether the conversation takes an answer to the assistant's question now.
+   * The person's choice for looking things up on the web: asked first each time (a yes then counts for the conversation),
+   * or always allowed. The choice is kept by the server for the person. Where the conversation on screen has their yes,
+   * that is said too, and can be taken back.
    */
-  function Message({ m, index, last, ctx, onRetry, onSteps, stepsBlocked, copied, tools, listen, canAnswer }) {
+  function WebSetting({ S }) {
+    const [error, setError] = React.useState(null);
+    const level = info?.prefs?.web === "always" ? "always" : "ask";
+    const choose = async (web) => {
+      try {
+        const kept = await whispmind.api("/prefs", { method: "PUT", body: { web } });
+        if (info) info.prefs = { ...info.prefs, web: kept?.web === "always" ? "always" : "ask" };
+        setError(null);
+      } catch (e) {
+        setError(describe(e));
+      }
+      engine.touch();
+    };
+    // A yes holds for the search service it was given for.
+    const here = !!S.web && S.web.host === (info?.loop?.searchHost ?? null);
+    return h(
+      "div",
+      { className: "ai-web-setting", role: "group", "aria-label": T.webSetting, "data-assistant-web-setting": "" },
+      h("div", { className: "ai-web-title" }, T.webSetting),
+      h(
+        "div",
+        { className: "ai-scope-tabs", role: "group", "aria-label": T.webSetting },
+        h("button", { type: "button", "aria-pressed": String(level === "ask"), onClick: () => void choose("ask") }, T.webAsk),
+        h("button", { type: "button", "aria-pressed": String(level === "always"), onClick: () => void choose("always") }, T.webAlways),
+      ),
+      here && h("div", { className: "ai-web-here" }, h("span", null, T.webHere), h("button", { type: "button", className: "ai-btn ai-small", onClick: () => void engine.forbidWeb(S) }, T.takeBack)),
+      error && h("div", { className: "ai-error", role: "alert" }, error),
+    );
+  }
+
+  /**
+   * One message of the conversation. `listen` draws the button that reads a text aloud, where something can.
+   * `canAnswer`: whether the conversation takes an answer to the assistant's question now.
+   */
+  function Message({ m, index, last, ctx, onRetry, copied, tools, listen, canAnswer }) {
     if (m.role === "user") return h("div", { className: "ai-msg-user", "aria-label": T.you }, m.content);
-    // Worked out in steps: the app's card follows the run, and says itself what changes (the list around it must not).
+    // Worked out in steps by an earlier version: the app's card shows the run, and says itself what changes (the list
+    // around it must not). No run is started from the chat any more, so the card has no way to try again.
     if (m.runId)
       return h(
         "div",
@@ -3058,8 +3080,6 @@ export async function activate(whispmind) {
         ai &&
           h(ai.RunCard, {
             runId: m.runId,
-            onWorking: (working) => tools.working(m.runId, working),
-            onRetry: onSteps ? () => onSteps(index) : undefined,
             actions: (result) => [
               ctx.canEdit &&
                 ctx.insert &&
@@ -3109,7 +3129,6 @@ export async function activate(whispmind) {
       m.answer && ai?.ChangeCards && h(ai.ChangeCards, { answer: m.answer, changes: m.changes, ...(asks ? { asking: true } : {}) }),
       // The server's own words, as text: that some of the changes were left out, or what an undo came to.
       m.note && h("div", { className: "ai-cards-note", role: "status", "data-assistant-note": "" }, m.note),
-      !m.pending && m.steps && onSteps && h(ai.StepsButton, { kind: "needed", disabled: stepsBlocked, onClick: () => onSteps(index) }),
       asks && h(ConsentCard, { consent: m.consent, disabled: !canAnswer, onGrant: tools.consent }),
       !m.pending && m.v === 2 && unasked && h("div", { className: "ai-state", "data-assistant-unasked": "" }, T.notLooked),
       sources.length > 0 &&
@@ -3160,7 +3179,6 @@ export async function activate(whispmind) {
           m.content.trim() && h("button", { type: "button", className: "ai-btn", onClick: () => tools.copy(m, index) }, copied === index ? T.copied : T.copy),
           m.content.trim() && listen(m.content),
           last && m.error && !m.consent && h("button", { type: "button", className: "ai-btn", onClick: onRetry }, T.retry),
-          onSteps && !m.steps && m.content.trim() && h(ai.StepsButton, { kind: "after", disabled: stepsBlocked, onClick: () => onSteps(index) }),
         ),
     );
   }
@@ -3362,118 +3380,46 @@ export async function activate(whispmind) {
 
     const full = engine.isFull(S);
     const readOnly = engine.isReadOnly(S);
-    const blocked = !info?.configured || S.running || S.starting || S.loading || S.busy || full || readOnly;
-    // Work in steps: what the app says may be started, in a conversation kept on the server (the run's answer is its).
-    // `ai` never changes while the app is open, so the hook is called on every draw or on none.
-    const aiInfo = ai ? ai.useAiInfo() : null;
-    const withRuns = !!ai && !!info?.configured && !!info.chats?.keep && !readOnly;
-    const runs = withRuns ? ai.runAvailability(aiInfo.data) : { offered: false, blocked: null };
-    const [chosen, setMode] = React.useState(answerMode);
-    const [depth, setDepth] = React.useState(runDepth);
-    const stepsOn = runs.offered && !runs.blocked;
-    // Quick, where the server knows it, unless the person chose another way that is there now.
+    const blocked = !info?.configured || S.running || S.loading || S.busy || full || readOnly;
+    // The one way to ask, where the server knows it and the app has the cards for what an answer changes: the assistant
+    // looks things up by itself, and changes what it is asked to. Otherwise a direct answer, which does neither.
     const quickOn = !!info?.configured && !!info.quick && !!ai?.ChangeCards;
-    const mode = chosen === "direct" || (chosen === "steps" && stepsOn) ? chosen : quickOn ? "quick" : "direct";
-    // Changes may be suggested to someone who may edit what they are about: about everything, the server lists only that.
-    const canEdit = about === "all" || !!ctx.canEdit;
-    const pageData = () => (about === "page" ? { title: ctx.title() } : {});
     /** What a question about a page carries of it: the page as it is now. */
     const ofPage = () => (about === "page" ? { title: ctx.title(), text: (ctx.text?.() ?? "").slice(0, MAX_PAGE) } : {});
-    // The consent asked for. It stays when runs are turned off meanwhile: the card says so.
-    const offer = withRuns ? S.offer : null;
-    const card = React.useRef(null);
-    // It grows once its steps and numbers are there, without the chat being drawn again: its buttons are kept in view.
-    React.useEffect(() => {
-      if (!card.current || typeof ResizeObserver === "undefined") return;
-      const watch = new ResizeObserver(toEnd);
-      watch.observe(card.current);
-      return () => watch.disconnect();
-    }, [offer?.id, view]);
-    // The runs at work, as their cards say (see RunCard).
-    const atWork = React.useRef(new Set());
-    /** Whether a run is at work in the conversation: it takes no other until that one is over. Says so. */
-    const runAtWork = () => {
-      if (!S.messages.some((m) => atWork.current.has(m.runId))) return false;
-      S.notice = { kind: "running", text: T.runBusy };
-      engine.touch();
-      return true;
-    };
-    const openOffer = (question) => {
-      const q = question?.trim();
-      if (!q || runAtWork()) return;
-      stick.current = true;
-      // Asked again as it is: the card on screen, with what was chosen on it.
-      if (offer?.question === q && offer.depth === depth && offer.effort === S.effort) {
-        toEnd();
-        card.current?.querySelector("[data-ai-offer]")?.focus({ preventScroll: true });
-        return;
-      }
-      S.offer = { id: ++offers, question: q, depth, effort: S.effort };
-      engine.touch();
-    };
-    const closeOffer = () => {
-      S.offer = null;
-      engine.touch();
-    };
-    const startSteps = async (question, choice) => {
-      stick.current = true;
-      runDepth = choice.depth;
-      setDepth(choice.depth);
-      await engine.startRun(S, question, choice, pageData());
-      markAsked();
-      setToCheck(false);
-      // Off the text box once it is in the conversation.
-      setDraft((now) => (now.trim() === question ? "" : now));
-    };
     /**
-     * Sends a question to be worked out in steps: after the consent, unless it isn't asked again here. Says whether it
-     * was sent, or is asked about.
-     */
-    const askInSteps = async (question) => {
-      const q = question.trim();
-      if (!q || blocked || runAtWork()) return false;
-      const kept = agreed.get(S.chatId);
-      // Agreed for one depth: another one, chosen since in another conversation, is asked about.
-      if (kept?.depth !== depth || ai.needsConsent(ai.consentMemory.has(S.chatId), false)) {
-        openOffer(q);
-        return true;
-      }
-      const choice = { depth, web: false, proposals: kept.proposals && canEdit, effort: kept.effort };
-      try {
-        await startSteps(q, choice);
-        return true;
-      } catch (e) {
-        S.notice = { kind: failureKind(e), text: describe(e) };
-        engine.touch();
-        // Turned off meanwhile: work in steps is no longer offered.
-        if (e?.code === "ai_runs_off") void aiInfo.refetch();
-        return false;
-      }
-    };
-    /**
-     * Sends a question to be answered at once: quickly, or directly. `spoken`: asked by voice, and answered in few words.
-     * `askId`: that of the question, when it is asked again. Says whether it was taken, once the answer is over.
+     * Sends a question. `spoken`: asked by voice, and answered in few words. `askId`: that of the question, when it is
+     * asked again. Says whether it was taken, once the answer is over.
      */
     const ask = async (question, spoken = false, askId = undefined) => {
       const q = question.trim();
       if (!q || blocked) return false;
       markAsked();
-      setDraft("");
+      // What was said was never in the text box: what stands there stays, such as a question that was refused before.
+      if (!spoken) setDraft("");
       setToCheck(false);
       stick.current = true;
-      // A question answered directly: the consent asked for another one goes.
-      S.offer = null;
       const result = await engine.send(S, q, {
         ...(askId ? { askId } : {}),
         ...ofPage(),
-        ...(mode === "quick" ? { way: "quick", spoken, openPageId: ctx.pageId } : {}),
+        ...(quickOn ? { way: "quick", spoken, openPageId: ctx.pageId } : {}),
       });
-      if (result.restore) setDraft((now) => now || q);
+      if (result.restore && !spoken) setDraft((now) => now || q);
       return result.ok;
     };
-    /** Sends what is typed, suggested or said, the way the composer says. */
-    const submit = (question, spoken) => (mode === "steps" ? askInSteps(question) : ask(question, spoken));
-    const hinted = stepsOn && mode !== "steps" && !blocked && !offer && ai.looksComplex({ text: draft, scope: about });
+    /**
+     * Sends what is typed, suggested or said. While the assistant waits to hear whether it may look something up on the
+     * web, a short yes or no is the answer to that, in whatever language it is said: it is sent as a press on the card
+     * would be, and no question is added to the conversation. A yes by words counts for the conversation, never for good.
+     */
+    const submit = async (question, spoken = false) => {
+      const said = S.messages[S.messages.length - 1]?.consent && !blocked ? (ai?.consentWords?.(question.trim()) ?? null) : null;
+      if (!said) return ask(question, spoken);
+      if (!spoken) setDraft("");
+      setToCheck(false);
+      stick.current = true;
+      const result = await engine.consent(S, said === "yes" ? "chat" : "no", { ...ofPage(), openPageId: ctx.pageId, spoken, byWords: true });
+      return result.ok;
+    };
     const retry = () => {
       const q = [...S.messages].reverse().find((m) => m.role === "user")?.content;
       // The same question: should the server have done it after all, it isn't done twice.
@@ -3503,14 +3449,9 @@ export async function activate(whispmind) {
         setTimeout(() => setCopied(-1), 1500);
       },
       /** A press on the card of the assistant's question: yes, always or no. */
-      consent: (grant) => void engine.consent(S, grant, { ...ofPage(), openPageId: ctx.pageId }),
-      /** A card says whether its run is at work. */
-      working: (runId, working) => {
-        if (working) return void atWork.current.add(runId);
-        atWork.current.delete(runId);
-        if (S.notice?.kind !== "running") return;
-        S.notice = null;
-        engine.touch();
+      consent: (grant) => {
+        stick.current = true;
+        void engine.consent(S, grant, { ...ofPage(), openPageId: ctx.pageId });
       },
     };
 
@@ -3525,14 +3466,20 @@ export async function activate(whispmind) {
     }
 
     const efforts = Array.isArray(info?.efforts) ? info.efforts.filter((e) => EFFORT_NAMES[e]) : [];
-    const level = S.effort !== "default" ? EFFORT_NAMES[S.effort] : LEVEL_NAMES[mode === "quick" ? info.effort?.fast : info?.effort?.chat] ?? T.effortDefault;
+    // An answer that looks things up is given the effort of the chat; the quick answer of an older server had one of its own.
+    const level = S.effort !== "default" ? EFFORT_NAMES[S.effort] : LEVEL_NAMES[quickOn && !info.loop ? info.effort?.fast : info?.effort?.chat] ?? T.effortDefault;
     const ws = info?.workspace;
+    // What an answer looks up goes to the AI service like the rest; the words of a web search go to the search service.
+    const searches = info?.loop?.web && info.loop.search && info.loop.searchHost ? ` ${fill(T.searchSent, { host: info.loop.searchHost })}` : "";
+    const looked = quickOn && info.loop ? ` ${info.loop.web ? T.lookedSentWeb : T.lookedSent}${searches}` : "";
     const where = !info?.configured
       ? T.notConfigured
       : about === "all"
         ? fill(info.local ? T.askSentLocal : T.askSent, { name: info.provider, host: info.host, model: info.model }) +
+          looked +
           (ws ? ` ${fill(!ws.meaning ? T.indexWords : ws.ready ? T.indexMeaning : T.indexing, { n: ws.pages.toLocaleString(whispmind.locale) })}` : "")
         : fill(info.local ? T.chatSentLocal : T.chatSent, { name: info.provider, host: info.host, model: info.model }) +
+          looked +
           ((ctx.text?.() ?? "").length > MAX_PAGE ? ` ${fill(T.chatCut, { max: MAX_PAGE.toLocaleString(whispmind.locale) })}` : "");
     const byVoice = (voice || canListen) && info?.configured ? ai.voice.whereTo(info.voice) : "";
     const note =
@@ -3554,24 +3501,6 @@ export async function activate(whispmind) {
 
     // Shown in full until a first question; what keeps the chat from working is always said.
     const folded = asked && !!info?.configured;
-    const runMode =
-      (runs.offered || quickOn) &&
-      h(ai.RunMode, {
-        mode,
-        depth,
-        quick: quickOn,
-        runs: runs.offered,
-        blocked: runs.blocked,
-        onChange: (next) => {
-          answerMode = next.mode;
-          runDepth = next.depth;
-          setMode(next.mode);
-          setDepth(next.depth);
-          // Another choice is asked about again.
-          if (S.chatId) ai.consentMemory.forget(S.chatId);
-        },
-      });
-
     /** The button that reads an answer aloud: not while the microphone is open, which would hear it. */
     const listen = (text) =>
       canListen &&
@@ -3585,12 +3514,16 @@ export async function activate(whispmind) {
         disabled: talking || command !== "off",
         className: "ai-btn ai-listen",
       });
-    // What the person may set for the chat itself: whether what they ask for is changed at once, and what they wrote about themselves.
+    // What the person may set for the chat itself: whether what they ask for is changed at once, whether the assistant asks
+    // before it looks something up on the web, and what they wrote about themselves.
     const withAtOnce = quickOn && !!info.quick.changes && !!ai.ApplyAtOnce;
-    const withSettings = withAtOnce || !!ai?.AboutMeLink;
+    // Whether an answer looks things up by itself, and whether it may do so on the web (never for a guest).
+    const looks = quickOn && !!info.loop;
+    const withWeb = looks && !!info.loop.web;
+    const withSettings = withAtOnce || withWeb || !!ai?.AboutMeLink;
     const toSend = !!draft.trim() && !blocked;
 
-    const started = S.messages.length > 0 || S.loading || !!offer;
+    const started = S.messages.length > 0 || S.loading;
     // What is typed stays in the text box: it may be the question a full conversation had no room for.
     const startOver = () => engine.fresh(S.key);
     /** A button of the bar: its name, or an icon where that has no room: on a phone, in a narrow window for fingers, beside the effort. */
@@ -3630,17 +3563,13 @@ export async function activate(whispmind) {
                 className: "ai-select",
                 title: T.effortLabel,
                 value: S.effort,
-                onChange: (e) => {
-                  // Work in steps at another effort is asked about again.
-                  if (S.chatId) ai?.consentMemory.forget(S.chatId);
-                  void engine.setEffort(S, e.target.value);
-                },
+                onChange: (e) => void engine.setEffort(S, e.target.value),
               },
               efforts.map((e) => h("option", { key: e, value: e }, EFFORT_NAMES[e])),
             ),
           ),
         barButton(T.history, "M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5", { "data-assistant-history": "", onClick: () => onView("history") }),
-        barButton(T.newChat, "M12 5v14M5 12h14", { "data-assistant-new": "", disabled: S.running || S.starting || (!S.messages.length && !S.chatId), onClick: startOver }),
+        barButton(T.newChat, "M12 5v14M5 12h14", { "data-assistant-new": "", disabled: S.running || (!S.messages.length && !S.chatId), onClick: startOver }),
         withSettings &&
           barButton(T.settings, "M4 8h8M18 8h2M4 16h2M12 16h8M12 8a3 3 0 1 0 6 0 3 3 0 1 0-6 0M6 16a3 3 0 1 0 6 0 3 3 0 1 0-6 0", {
             "data-assistant-settings": "",
@@ -3649,7 +3578,9 @@ export async function activate(whispmind) {
             onClick: () => setSettingsOpen((open) => !open),
           }),
       ),
-      withSettings && settingsOpen && h("div", { id: settingsId, className: "ai-settings", role: "group", "aria-label": T.settings }, withAtOnce && h(ai.ApplyAtOnce), ai.AboutMeLink && h(ai.AboutMeLink)),
+      withSettings &&
+        settingsOpen &&
+        h("div", { id: settingsId, className: "ai-settings", role: "group", "aria-label": T.settings }, withAtOnce && h(ai.ApplyAtOnce), withWeb && h(WebSetting, { S }), ai.AboutMeLink && h(ai.AboutMeLink)),
       info?.effortHint &&
         hint &&
         h(
@@ -3692,66 +3623,19 @@ export async function activate(whispmind) {
             h(
               React.Fragment,
               null,
-              h("div", { className: "ai-hello" }, about === "all" ? T.askHello : T.chatHello),
+              h("div", { className: "ai-hello" }, about === "all" ? (!looks ? T.askHello : withWeb ? T.askHelloWeb : T.askHelloLooks) : T.chatHello),
               h(
                 "div",
                 { className: "ai-chips" },
-                (about === "all" ? [T.a1, T.a2, T.a3] : [T.s1, T.s2, T.s3, T.s4]).map((s) =>
+                // The last one shows that the assistant can look something up on the web: it names the web, and so needs no further yes.
+                [...(about === "all" ? [T.a1, T.a2, T.a3] : [T.s1, T.s2, T.s3, T.s4]), ...(withWeb && info.loop.search ? [T.w1] : [])].map((s) =>
                   h("button", { key: s, type: "button", className: "ai-chip", disabled: blocked, onClick: () => submit(s) }, s),
                 ),
               ),
             ),
           S.loading && h("div", { className: "ai-hello", role: "status" }, T.loading),
-          S.messages.map((m, i) => {
-            // The question an answer is to, to work it out in steps (again).
-            const asked = m.role === "assistant" && S.messages[i - 1]?.role === "user" ? S.messages[i - 1].content : "";
-            return h(Message, {
-              key: m.id ?? i,
-              m,
-              index: i,
-              last: i === S.messages.length - 1,
-              ctx,
-              onRetry: retry,
-              onSteps: runs.offered && asked ? () => openOffer(asked) : undefined,
-              stepsBlocked: !stepsOn || blocked,
-              copied,
-              tools,
-              listen,
-              canAnswer: !blocked,
-            });
-          }),
+          S.messages.map((m, i) => h(Message, { key: m.id ?? i, m, index: i, last: i === S.messages.length - 1, ctx, onRetry: retry, copied, tools, listen, canAnswer: !blocked })),
           S.busy && !S.messages[S.messages.length - 1]?.lost && !S.messages[S.messages.length - 1]?.stopping && h("div", { className: "ai-state", role: "status" }, T.busyNote),
-          offer &&
-            h(
-              "div",
-              {
-                key: "offer",
-                ref: card,
-                "aria-live": "off",
-                // A choice on the card may make it longer: nothing moves under the hand of the person then.
-                onChange: () => {
-                  stick.current = false;
-                },
-              },
-              h(ai.RunOffer, {
-                key: offer.id,
-                question: offer.question,
-                page: about === "page" ? { id: ctx.pageId } : null,
-                scope: about,
-                canEdit,
-                initial: { depth: offer.depth, effort: offer.effort },
-                onStart: async ({ dontAskAgain, ...choice }) => {
-                  // A refusal stays on the card, which shows it.
-                  await startSteps(offer.question, choice);
-                  if (dontAskAgain) {
-                    ai.consentMemory.remember(S.chatId);
-                    agreed.set(S.chatId, { depth: choice.depth, proposals: choice.proposals, effort: choice.effort });
-                  }
-                  closeOffer();
-                },
-                onCancel: closeOffer,
-              }),
-            ),
         ),
       ),
       h(
@@ -3779,11 +3663,14 @@ export async function activate(whispmind) {
             { className: "ai-notice", role: "alert" },
             h("span", null, S.notice.text),
             (S.notice.kind === "gone" || S.notice.kind === "off") && h("button", { type: "button", className: "ai-btn", onClick: startOver }, T.newChat),
+            // What the assistant had asked is no longer asked: the question it was about can be asked anew.
+            S.notice.kind === "again" && h("button", { type: "button", className: "ai-btn", "data-assistant-again": "", onClick: () => void ask(S.notice.question) }, T.askAgain),
             (S.notice.kind === "storage" || S.notice.kind === "tooMany") && h("button", { type: "button", className: "ai-btn", onClick: () => onView("history") }, T.history),
           ),
         voiceProblem && !talking && h("div", { className: "ai-notice", role: "alert", "data-assistant-voice-problem": "" }, h("span", null, voiceProblem)),
-        // Everything said is sent the way a typed question is, and everything answered is a message above. Nothing said
-        // presses a button: a suggested change waits for the hand of the person.
+        // Everything said is sent the way a typed question is, and everything answered is a message above. A yes or a no
+        // to the assistant's own question, whether it may look something up on the web, is taken from what is said. Nothing
+        // else that is said presses a button: a suggested change waits for the hand of the person.
         voice &&
           talking &&
           h(voice.VoiceChat, {
@@ -3791,9 +3678,9 @@ export async function activate(whispmind) {
             request: (path, init) => whispmind.fetch(path, init),
             describe,
             messages: S.messages,
-            asks: !!offer,
-            // A run at work takes no other question: nobody is asked to say one, and the notice tells why.
-            ready: () => !(mode === "steps" && runAtWork()),
+            // No card stands beside the conversation any more: what the assistant asks is in its message.
+            asks: false,
+            ready: () => true,
             onAsk: async (question) => {
               const taken = await submit(question, true);
               // Said, and not taken: in the text field, as a typed one stays there, to be sent again.
@@ -3803,14 +3690,7 @@ export async function activate(whispmind) {
             onStop: () => engine.stop(S),
             onEnd: () => setTalking(false),
           }),
-        !talking &&
-          (runMode || scopeRow) &&
-          h(
-            "div",
-            { className: "ai-chat-mode" },
-            hinted && h(ai.StepsButton, { kind: "hint", onClick: () => openOffer(draft) }),
-            scopeRow ? h("div", { className: "ai-mode-row" }, scopeRow, runMode) : runMode,
-          ),
+        !talking && scopeRow && h("div", { className: "ai-chat-scope" }, scopeRow),
         !talking && voice?.CommandLine && h(voice.CommandLine, { voice: info.voice, state: command, said: toCheck && !!draft.trim(), meter }),
         !talking &&
         h(

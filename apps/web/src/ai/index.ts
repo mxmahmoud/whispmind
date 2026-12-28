@@ -3,6 +3,7 @@
  * hooks use the app's React Query: draw them in a panel or a block, not in a dialog of `ui.showDialog`, which is a
  * root of its own.
  */
+import { consentWords } from "@whispmind/shared";
 import { AboutMeLink } from "./AboutMe";
 import { ApplyAtOnce } from "./ApplyAtOnce";
 import { consentMemory, needsConsent, runAvailability } from "./availability";
@@ -45,6 +46,11 @@ export const aiUi = {
   /** Whether to show the consent, and the conversations that asked not to be asked again. */
   needsConsent,
   consentMemory,
+  /**
+   * A short yes or no, in the person's own words, to the assistant's question whether it may look something up on the
+   * web; null for anything else. Typed or said, in any of the app's languages.
+   */
+  consentWords,
   /** The voice chat, the voice command and reading aloud. */
   voice: voiceUi,
 };

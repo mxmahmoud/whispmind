@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { consentWords, namesTheWeb } from "@whispmind/shared";
 // @ts-expect-error plain JavaScript plugin
 import { besideChat, chatAnswer, createEngine, CSS, effortValue, failureKind, focusLost, groupChats, mapMessages, newsElsewhere, TEXTS, THINK_MARK, waitOf, waitText, whenText } from "../plugins/assistant/client.js";
 
@@ -1604,12 +1605,12 @@ describe("the chat on a phone", () => {
     expect(rules.get(".ai-bar-name")).toMatch(/position: absolute;.*clip: rect\(0, 0, 0, 0\);/);
   });
 
-  it("puts what to ask about beside how to answer, and lets the field grow to five lines of 16 px", () => {
+  it("puts what to ask about at the field, and lets the field grow to five lines of 16 px", () => {
     const rules = phoneRules();
-    expect(CSS).toMatch(/^\.ai-mode-row \{ display: flex; flex-wrap: wrap;/m);
-    // One row also where the words are long: they break inside the buttons.
-    expect(rules.get(".ai-mode-row")).toContain("flex-wrap: nowrap;");
-    expect(rules.get(".ai-mode-row .ai-scope > span")).toContain("display: none;");
+    // Nothing chooses how to answer any more: only what to ask about stands above the field, large enough for a finger.
+    expect(CSS).toMatch(/^\.ai-chat-scope \.ai-scope \{ padding: 0; \}$/m);
+    expect(CSS).not.toMatch(/ai-mode-row|ai-chat-mode/);
+    expect(rules.get(".ai-chat-scope button")).toContain("min-height: 44px;");
     const field = rules.get(".ai-chat-form textarea")!;
     expect(field).toContain("font-size: 16px;");
     // Five lines of 1.5 em, with 9 px of padding and 1 px of border above and below.
@@ -1624,5 +1625,17 @@ describe("the chat on a phone", () => {
     expect(Object.keys(tables).sort()).toEqual(["de", "en", "es", "fr", "it"]);
     for (const [language, table] of Object.entries(tables)) expect(keys(table).sort(), language).toEqual(keys(tables.en!).sort());
     expect(keys(tables.en!)).toContain("noteAbout");
+  });
+
+  it("words the card of a web lookup so that reading its buttons aloud answers it, and its example so that it needs no card", () => {
+    for (const [language, table] of Object.entries(TEXTS as Record<string, Record<string, string>>)) {
+      // Said as they stand on the card: a yes for the conversation, and a no. "Always" needs a press to be more than that.
+      expect([table.yes, table.always, table.no].map((word) => consentWords(word!)), language).toEqual(["yes", "yes", "no"]);
+      // The example names the web, which is the person's own yes for that answer.
+      expect(namesTheWeb(table.w1!), language).toBe(true);
+      // The words of a search stand between marks of their own, and the service they go to is named.
+      expect(table.consentGoes, language).toContain("{host}");
+      expect(table.lookWeb, language).toMatch(/«\s?\{words\}\s?»/);
+    }
   });
 });
