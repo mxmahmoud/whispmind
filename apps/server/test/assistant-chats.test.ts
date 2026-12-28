@@ -506,5 +506,9 @@ describe("AI assistant: what is kept of an answer", () => {
     expect(turnsRead(list)).toEqual([asked, { role: "assistant", content: ASKED_WEB, outside: false }, { role: "user", content: "And the list?" }, { role: "assistant", content: "Milk.", outside: false }]);
     // One that failed is left out, whatever it had asked.
     expect(turns([asked, { ...waiting, error: "Refused" }])).toEqual([]);
+    // Once another question has followed, the message says only that it had asked: the model is told the same.
+    const { consent: _, ...once } = { ...waiting, asked: "web" };
+    expect(turns([asked, once, ...list.slice(2)])).toEqual(turns(list));
+    expect(turns([asked, { ...once, asked: "something" }])).toEqual([]);
   });
 });

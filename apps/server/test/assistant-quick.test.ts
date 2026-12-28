@@ -1925,10 +1925,90 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     await followed({ chatId, question: "What is on the shopping list?" });
     expect(await refused(yes)).toEqual([409, "consent_gone"]);
     expect(await refused({ ...yes, grant: "always" })).toEqual([409, "consent_gone"]);
+    expect(await refused({ ...yes, grant: "no" })).toEqual([409, "consent_gone"]);
     expect(await messagesOf(chatId)).toHaveLength(4);
+    // The message says that it once asked, and no longer asks: so it is drawn after a reload, and given by its id.
+    const overtaken = (await messagesOf(chatId))[1]!;
+    expect(overtaken).toMatchObject({ role: "assistant", content: "", way: "quick", v: 2, asked: "web" });
+    expect(overtaken).not.toHaveProperty("consent");
+    expect((await boris.get(`${A}/asks/${askId}`)).json().message).toEqual(overtaken);
     reply = searching();
     expect(types(await followed({ chatId, question: "When does the pool open?" }))).toEqual(["consent", "timing"]);
     expect(searched).toEqual([]);
+    // The model is still told of a question that was never answered, long after another one came first. (The stand-in is a
+    // model on this machine, which is given the last two turns.)
+    reply = saying("Nothing else.");
+    await followed({ chatId, question: "Anything else?" });
+    await followed({ chatId, question: "Really nothing?" });
+    expect(received.at(-1)!.messages.slice(0, -1)).toEqual([
+      { role: "user", content: "When does the pool open?" },
+      { role: "assistant", content: "(The assistant asked whether it may look this up on the web.)" },
+      { role: "user", content: "Anything else?" },
+      { role: "assistant", content: "Nothing else." },
+    ]);
+    expect((await messagesOf(chatId)).filter((m) => m.consent)).toEqual([]);
+    expect((await messagesOf(chatId)).filter((m) => m.asked === "web")).toHaveLength(2);
+  });
+
+  it("no longer asks once work in steps follows in the conversation, as a tab opened before the update starts it", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    await followed({ chatId, askId: "question-steps-01", question: "When does the pool open?" });
+    reply = saying("{}");
+    const made = ok(await boris.post(`${A}/runs`, { chatId, question: "Work out a plan for the garden" })).json();
+    const list = await messagesOf(chatId);
+    expect(list.map((m) => [m.role, !!m.consent, m.asked ?? null, m.runId ?? null])).toEqual([
+      ["user", false, null, null],
+      ["assistant", false, "web", null],
+      ["user", false, null, null],
+      ["assistant", false, null, made.runId],
+    ]);
+    const late = await consenting({ chatId, askId: "question-steps-02", of: "question-steps-01", grant: "chat" });
+    expect([late.statusCode, late.json().error]).toEqual([409, "consent_gone"]);
+    // The run goes with its conversation.
+    ok(await boris.delete(`${A}/chats/${chatId}`));
+  });
+
+  it("holds a yes only for the search service it was given for", async () => {
+    await withWeb();
+    const host = new URL(origin).host;
+    reply = searching();
+    // One conversation has the person's yes, and another one waits for it.
+    const agreed = await newChat({ scope: "all" });
+    await followed({ chatId: agreed, askId: "question-host-001", question: "When does the pool open?" });
+    await consented({ chatId: agreed, askId: "question-host-002", of: "question-host-001", grant: "chat" });
+    const waiting = await newChat({ scope: "all" });
+    await followed({ chatId: waiting, askId: "question-host-003", question: "When does the pool open?" });
+    expect((await messagesOf(waiting))[1]).toMatchObject({ consent: { host } });
+
+    // The administrators have searches go somewhere else.
+    const moved = await standIn();
+    const elsewhere = new URL(moved).host;
+    await enable({ webService: "searx", webAddress: moved, webAllowPrivate: true });
+    searched = [];
+    // The conversation's yes was not for this service: it is asked again, and the question names the new one.
+    const asked = await followed({ chatId: agreed, askId: "question-host-004", question: "And on Sundays?" });
+    expect(asked.events[0]).toMatchObject({ type: "consent", consent: { host: elsewhere } });
+    // A yes to the question that named the old service answers nothing: that question is taken off, to be asked anew. A no would still do.
+    const late = await consenting({ chatId: waiting, askId: "question-host-005", of: "question-host-003", grant: "chat" });
+    expect([late.statusCode, late.json().error]).toEqual([409, "consent_gone"]);
+    const void_ = (await messagesOf(waiting))[1]!;
+    expect(void_).toMatchObject({ content: "", asked: "web" });
+    expect(void_).not.toHaveProperty("consent");
+    expect(searched).toEqual([]);
+
+    // "Always" is given for the new one, and holds there.
+    await consented({ chatId: agreed, askId: "question-host-006", of: "question-host-004", grant: "always" });
+    expect(searched).toEqual(["pool opening hours"]);
+    const fresh = await newChat({ scope: "all" });
+    expect(types(await followed({ chatId: fresh, question: "When does the pool open?" }))).not.toContain("consent");
+    // Back at the first service, it holds no longer; the yes of the conversation was for that one, and does again.
+    await enable({ webService: "searx", webAddress: origin, webAllowPrivate: true });
+    searched = [];
+    expect((await followed({ chatId: fresh, question: "And on Sundays?" })).events[0]).toMatchObject({ type: "consent", consent: { host } });
+    expect(types(await followed({ chatId: agreed, question: "And on Mondays?" }))).not.toContain("consent");
+    expect(searched).toEqual(["pool opening hours"]);
   });
 
   it("makes a change once that was made before the answer stopped, however it goes on", async () => {

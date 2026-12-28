@@ -105,10 +105,13 @@ export function chatTitle(question) {
  */
 export const ASKED_WEB = "(The assistant asked whether it may look this up on the web.)";
 
-/** What a model is given of an answer: its text; nothing of one that failed or is empty, unless it stopped to ask. */
+/**
+ * What a model is given of an answer: its text; nothing of one that failed or is empty, unless it stopped to ask, whether
+ * it still waits for the person (`consent`) or another question came first (`asked`).
+ */
 function saidBy(answer) {
   if (answer.error || typeof answer.content !== "string") return "";
-  return answer.content.trim() ? answer.content : answer.consent ? ASKED_WEB : "";
+  return answer.content.trim() ? answer.content : answer.consent || answer.asked === "web" ? ASKED_WEB : "";
 }
 
 /** The questions of a conversation that were answered, each with the message of its answer and what that says (see `turns`). */
@@ -449,7 +452,10 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     const key = lock(userId, chat.id);
     busy.add(key);
     try {
-      const earlier = withRunAnswers(userId, messages(userId, chat.id));
+      const list = messages(userId, chat.id);
+      const earlier = withRunAnswers(userId, list);
+      // An answer that waits for a yes or a no is no longer asked once another question follows it.
+      unask(userId, list);
       records.put(userId, "msg", randomUUID(), { role: "user", content: question, at: Date.now() }, { parent: chat.id });
       const head = change(
         userId,
@@ -491,6 +497,15 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
 
   /** The answer to a question of the assistant's that is no longer asked. */
   const gone = () => fail(409, "consent_gone", "gone");
+  /**
+   * Something follows an answer that stopped to ask the person whether it may look this up on the web, or what it asked
+   * no longer holds: it is no longer asked, and no yes can go on with it. Of `list`, the messages of a conversation, those
+   * that wait lose their question and keep that they once asked (`asked`): the conversation then says why there is no
+   * answer, also where the message shows what it had changed by then.
+   */
+  function unask(userId, list) {
+    for (const { id, consent, ...data } of list) if (consent) records.put(userId, "msg", id, { ...data, asked: "web" });
+  }
   /** Where the words of a web search go today, for this person: null without a search service. */
   const searchHost = (userId) => whispmind.ai.webGuard(userId).searchHost ?? null;
 
@@ -500,8 +515,8 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
    * nothing. The message (`of`: the id that its question goes on with) has to be the newest of the conversation: a yes
    * is for what was asked last, not for a question that something else has followed since (409 `consent_gone`). A yes is
    * also for the search service that the question named: when the words of a search go elsewhere today, it answers
-   * nothing. Refused, too, while an answer is being written in the conversation, and when the person's records have no
-   * room for the longest answer.
+   * nothing, and the question is taken off the message, the one thing this changes. Refused, too, while an answer is
+   * being written in the conversation, and when the person's records have no room for the longest answer.
    */
   function waits(userId, chat, of, grant) {
     if (busy.has(lock(userId, chat.id))) throw fail(409, "chat_busy", "busy");
@@ -509,7 +524,11 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     const waiting = list.at(-1);
     const question = list.at(-2);
     if (waiting?.role !== "assistant" || !waiting.consent || waiting.consent.of !== of || question?.role !== "user") throw gone();
-    if (grant !== "no" && (waiting.consent.host ?? null) !== searchHost(userId)) throw gone();
+    // The question named where the words of a search would go, and that has changed: it is asked anew, not answered.
+    if (grant !== "no" && (waiting.consent.host ?? null) !== searchHost(userId)) {
+      unask(userId, [waiting]);
+      throw gone();
+    }
     const room = records.usage(userId);
     if (room.bytes + ANSWER_ROOM > room.maxBytes) throw fail(409, "chat_storage_full", "storageFull");
     return { list, waiting, question };
@@ -581,12 +600,14 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     let runId;
     try {
       const messageId = askId ?? randomUUID();
-      const earlier = withRunAnswers(userId, messages(userId, chat.id));
+      const list = messages(userId, chat.id);
+      const earlier = withRunAnswers(userId, list);
       runId = await start(turns(earlier), messageId, turnsRead(earlier, pageOf(chat)));
       const questionId = randomUUID();
       try {
         // Deleted while the run was started: the run goes with it.
         if (!records.get(userId, "chat", chat.id)) throw fail(404, "not_found", "noChat");
+        unask(userId, list);
         const at = Date.now();
         const asked = { role: "user", content: question, at };
         const answer = { role: "assistant", content: "", runId, at };
@@ -641,6 +662,8 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
    */
   function keepLost(userId, chatId, answer, note = null) {
     if (!records.get(userId, "chat", chatId)) return null;
+    // It may have been going on with an answer that waited: that one is followed by this message now.
+    unask(userId, messages(userId, chatId));
     const id = keepAnswer(userId, chatId, { content: "", way: "quick", answer, note });
     change(userId, chatId, (data) => ({ ...data, count: (Number(data.count) || 0) + 1, lastAt: Date.now() }));
     return id;
