@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_INSTANCE_SETTINGS, instanceSettingsInput, setLocaleResolver, t, type AiAdminRun, type AiOwnRun } from "@whispmind/shared";
+import { DEFAULT_INSTANCE_SETTINGS, instanceSettingsInput, LOCALES, setLocaleResolver, t, tIn, type AiAdminRun, type AiOwnRun, type MessageKey } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load.
 vi.hoisted(() => {
@@ -78,6 +78,32 @@ describe("Administration › AI", () => {
     expect([...keys].sort()).toEqual(ai.sort());
     const html = render(AiAdmin, {}, adminData(true, { configured: true, web: null }));
     for (const key of keys) expect(count(html, `data-ai-setting="${key}"`), key).toBe(1);
+  });
+
+  it("says what each switch opens for the chat, which goes by them as routines do", () => {
+    const html = render(AiAdmin, {}, adminData(true, { configured: true, web: null }));
+    const help = (key: string) => new RegExp(`data-ai-setting="${key}"[^>]*/>(?:<span[^>]*>)+([^<]*)</span><span[^>]*>([^<]*)<`).exec(html)!.slice(1);
+    // The first switch is the one the chat's changes and its use of the web hang on, not only the runs of routines.
+    expect(help("aiRuns")).toEqual(["Allow AI runs", expect.stringMatching(/^The chat may then make the changes a person asks for.* Off: the chat only answers, nothing is looked up on the web, no run starts/)]);
+    // The web is the chat's too: each person is asked there, and a search counts as a request of the day.
+    const [web, webHelp] = help("aiWeb");
+    expect(web).toBe("Let the chat and routines search and read the web");
+    expect(webHelp).toContain("In the chat each person is asked first, and may answer “Always”");
+    expect(webHelp).toContain("each search of the chat counts as one request of the day");
+    expect(help("aiRunGuests")[0]).toBe("Let the chat make changes for guests too");
+    // The chat starts no run any more: what bounds its answers and searches is named where the runs of a day are set.
+    expect(html).toContain("by a plugin or by a tab that was open before the update. A person can also start at most 6 an hour and have 2 under way.");
+    expect(html).toContain("The answers of the chat start none: they count toward the daily request limits set in the AI assistant plugin, and so does each of their web searches.");
+    expect(html).toContain("Set here what the AI may do beyond answering: change what a person asks for in the chat, look things up on the web, and work for routines.");
+    // No language still says that only runs use the web, or that the chat starts runs.
+    for (const locale of LOCALES) {
+      const said = (key: MessageKey) => tIn(locale, key, { perHour: 6, open: 2 });
+      expect(said("ai.admin.web"), locale).toMatch(/chat|discussion/i);
+      expect(said("ai.admin.webHelp"), locale).toMatch(/Always|Immer|Toujours|Siempre|Sempre/);
+      expect(said("ai.admin.runsPerDayHelp"), locale).toMatch(/plugin/i);
+      expect(said("ai.admin.runsPerDayHelp"), locale).not.toMatch(/[{}]/);
+      expect(said("ai.admin.intro"), locale).toMatch(/web/i);
+    }
   });
 
   it("takes the bounds of the limits from the settings", () => {
