@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { t, type AutomationHold, type AutomationRun } from "@whispmind/shared";
+import { t, tIn, type AutomationHold, type AutomationRun } from "@whispmind/shared";
 
 vi.hoisted(() => {
   const g = globalThis as Record<string, unknown>;
@@ -81,7 +81,13 @@ describe("the runs", () => {
     expect(line("ok").textContent).toContain("3 rows added");
     // Seconds and no milliseconds: words one can read.
     expect(line("ok").textContent).toContain("48 sec");
-    expect(line("queued").textContent).toContain("Waiting for its turn. This can take a minute.");
+    // Its turn may be a minute away, or a further try after an outage, which comes far later: the line says both.
+    expect(line("queued").textContent).toContain(
+      "Waiting for its turn. This can take a minute, or up to about an hour when the forecast or the AI service was not available and the run is tried again.",
+    );
+    for (const [locale, hour] of [["en", "an hour"], ["de", "einer Stunde"], ["fr", "une heure"], ["es", "una hora"], ["it", "un'ora"]] as const) {
+      expect(tIn(locale, "routine.history.queued")).toContain(hour);
+    }
     for (const status of ["queued", "running", "waiting"] as const) {
       if (status !== "queued") expect(line(status).textContent.toLowerCase()).toContain(t(`automation.state.${status}`).toLowerCase().replace(/\.$/, ""));
       expect(line(status).all().some((n) => (n.getAttribute("class") ?? "").includes("animate-spin"))).toBe(true);

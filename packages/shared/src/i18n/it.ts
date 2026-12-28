@@ -3201,7 +3201,8 @@ export const it: Catalogue = {
   "routine.history.leftOut": { one: "{count} tralasciata", other: "{count} tralasciate" },
   "routine.history.leftOutColumns": { one: "{count} colonna tralasciata", other: "{count} colonne tralasciate" },
   "routine.history.more": { one: "e {count} altra", other: "e {count} altre" },
-  "routine.history.queued": "In attesa del suo turno. Può richiedere un minuto.",
+  "routine.history.queued":
+    "In attesa del suo turno. Può richiedere un minuto, o fino a circa un'ora quando le previsioni o il servizio di IA non erano disponibili e l'esecuzione viene ritentata.",
   "routine.history.ratedAnew": { one: "Valutate di nuovo ({count})", other: "Valutate di nuovo ({count})" },
   "routine.history.ratedFromTo": "{from} → {to}",
   "routine.history.read": "Letto: {what}",

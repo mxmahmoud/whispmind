@@ -3205,7 +3205,8 @@ export const fr: Messages = {
   "routine.history.leftOut": { one: "{count} laissée de côté", other: "{count} laissées de côté" },
   "routine.history.leftOutColumns": { one: "{count} colonne laissée de côté", other: "{count} colonnes laissées de côté" },
   "routine.history.more": { one: "et {count} autre", other: "et {count} autres" },
-  "routine.history.queued": "En attente de son tour. Cela peut prendre une minute.",
+  "routine.history.queued":
+    "En attente de son tour. Cela peut prendre une minute, ou jusqu'à environ une heure lorsque les prévisions ou le service d'IA n'étaient pas disponibles et que l'exécution est tentée à nouveau.",
   "routine.history.ratedAnew": { one: "Notées à nouveau ({count})", other: "Notées à nouveau ({count})" },
   "routine.history.ratedFromTo": "{from} → {to}",
   "routine.history.read": "Lu : {what}",

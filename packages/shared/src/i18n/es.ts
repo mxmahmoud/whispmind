@@ -3200,7 +3200,8 @@ export const es: Catalogue = {
   "routine.history.leftOut": { one: "{count} omitida", other: "{count} omitidas" },
   "routine.history.leftOutColumns": { one: "{count} columna omitida", other: "{count} columnas omitidas" },
   "routine.history.more": { one: "y {count} más", other: "y {count} más" },
-  "routine.history.queued": "Esperando su turno. Puede tardar un minuto.",
+  "routine.history.queued":
+    "Esperando su turno. Puede tardar un minuto, o hasta cerca de una hora cuando la previsión o el servicio de IA no estaban disponibles y la ejecución se vuelve a intentar.",
   "routine.history.ratedAnew": { one: "Valoradas de nuevo ({count})", other: "Valoradas de nuevo ({count})" },
   "routine.history.ratedFromTo": "{from} → {to}",
   "routine.history.read": "Leído: {what}",

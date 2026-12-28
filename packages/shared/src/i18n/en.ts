@@ -3181,7 +3181,8 @@ export const en = {
   "routine.history.leftOut": { one: "{count} left out", other: "{count} left out" },
   "routine.history.leftOutColumns": { one: "{count} column left out", other: "{count} columns left out" },
   "routine.history.more": { one: "and {count} more", other: "and {count} more" },
-  "routine.history.queued": "Waiting for its turn. This can take a minute.",
+  "routine.history.queued":
+    "Waiting for its turn. This can take a minute, or up to about an hour when the forecast or the AI service was not available and the run is tried again.",
   "routine.history.ratedAnew": { one: "Rated anew ({count})", other: "Rated anew ({count})" },
   "routine.history.ratedFromTo": "{from} → {to}",
   "routine.history.read": "Read {what}",

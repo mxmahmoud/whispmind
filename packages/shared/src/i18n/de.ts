@@ -3207,7 +3207,8 @@ export const de: Catalogue = {
   "routine.history.leftOut": { one: "{count} ausgelassen", other: "{count} ausgelassen" },
   "routine.history.leftOutColumns": { one: "{count} Spalte ausgelassen", other: "{count} Spalten ausgelassen" },
   "routine.history.more": { one: "und {count} weitere", other: "und {count} weitere" },
-  "routine.history.queued": "Wartet, bis sie an der Reihe ist. Das kann eine Minute dauern.",
+  "routine.history.queued":
+    "Wartet, bis sie an der Reihe ist. Das kann eine Minute dauern, oder bis zu etwa einer Stunde, wenn die Vorhersage oder der KI-Dienst nicht erreichbar war und die Ausführung erneut versucht wird.",
   "routine.history.ratedAnew": { one: "Neu bewertet ({count})", other: "Neu bewertet ({count})" },
   "routine.history.ratedFromTo": "{from} → {to}",
   "routine.history.read": "Gelesen: {what}",

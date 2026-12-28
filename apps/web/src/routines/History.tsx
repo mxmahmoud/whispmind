@@ -20,7 +20,8 @@ const DONE = ["rows", "pages", "appended", "updated", "rated", "told"] as const;
 
 /** A run in words from its codes and counts alone. */
 function runText(run: AutomationRun, refs: RoutineRefs): string {
-  // The server says no more than that it waits: behind other runs, or for the minute between two runs of one routine.
+  // The server says no more than that it waits: behind other runs, for the minute between two AI runs of one routine, or for
+  // a further try after the forecast or the AI service was away, which may be most of an hour off.
   if (run.status === "queued") return t("routine.history.queued");
   const text = outcomeText(run, refs);
   if (run.status !== "error" || !DONE.some((key) => run.outcome?.[key])) return text;
