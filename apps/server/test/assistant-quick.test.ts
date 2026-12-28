@@ -1800,6 +1800,9 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     // The message has the changes, the lookup that ran, and the question: its cards are drawn from it after a reload.
     const kept = (await messagesOf(chatId))[1]!;
     expect(kept).toMatchObject({ content: "", answer, consent: { queries: ["pool opening hours"], of: askId }, activity: [{ id: "l1", kind: "table", label: "Shopping", ok: true }] });
+    // No list of sources under a question: nothing was said yet that could rest on one, and none was sent.
+    expect(kept).not.toHaveProperty("sources");
+    expect(types(got)).not.toContain("sources");
     expect((await boris.get(`${A}/asks/${askId}`)).json()).toMatchObject({ state: "done", changed: true, message: { answer, consent: { of: askId } } });
     // Given again, it tells of the lookup, the changes as they are now, and the question.
     const again = follow(ok(await boris.post(`${A}/ask`, { way: "quick", v: 2, tz: "Europe/Paris", chatId, askId, question: "Add milk to the shopping list, and tell me when the pool opens" })).body);

@@ -485,8 +485,17 @@ describe("AI assistant: what is kept of an answer", () => {
 
   it("keeps the question an answer stopped with in place of its text, and tells the model that the assistant had asked", () => {
     const consent = { kind: "web", host: "search.example.org", queries: ["pool opening hours"], pages: ["pool.example.org"], of: "question-0001" };
-    // No text beside it, whatever was written: it is no answer yet.
-    expect(answerData({ content: "Let me look.", way: "quick", v: 2, consent, answer: "answer-1" }, 5)).toEqual({ role: "assistant", content: "", at: 5, way: "quick", v: 2, answer: "answer-1", consent, outside: true });
+    // No text beside it, whatever was written, and no sources: it is no answer yet.
+    expect(answerData({ content: "Let me look.", way: "quick", v: 2, consent, answer: "answer-1", sources: [{ n: 1, id: "page-1", title: "Pool" }] }, 5)).toEqual({
+      role: "assistant",
+      content: "",
+      at: 5,
+      way: "quick",
+      v: 2,
+      answer: "answer-1",
+      consent,
+      outside: true,
+    });
     // Only of an answer that can stop, and only what a card shows: a few searches and sites, each of a line's length.
     expect(answerData({ content: "Fine.", consent }, 5)).toEqual({ role: "assistant", content: "Fine.", at: 5 });
     expect(consentKept({ ...consent, host: "", queries: [...Array(12).fill("w".repeat(300)), 7, " "], pages: "pool.example.org", more: true })).toEqual({

@@ -239,7 +239,8 @@ export function answerData(answer, at = Date.now()) {
     role: "assistant",
     content: !consent && typeof answer?.content === "string" ? answer.content : "",
     at,
-    ...(Array.isArray(answer?.sources) && answer.sources.length ? { sources: answer.sources } : {}),
+    // What one that waits has read so far is cited by nothing yet: its lookups say what it looked into.
+    ...(!consent && Array.isArray(answer?.sources) && answer.sources.length ? { sources: answer.sources } : {}),
     ...(Array.isArray(answer?.help) && answer.help.length ? { help: answer.help } : {}),
     ...(answer?.error ? { error: String(answer.error).slice(0, 2000) } : {}),
     ...(answer?.stopped ? { stopped: true } : {}),
