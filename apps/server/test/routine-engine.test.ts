@@ -4,7 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { and, asc, eq } from "drizzle-orm";
 import { AI_RUN_LIMITS, NOTIFY_PER_HOUR, NOTIFY_RECIPIENTS_MAX, ROUTINE_LIMITS, tIn, type AutomationRunOutcome, type ChangeOrigin, type DatabaseProperty } from "@whispmind/shared";
 import type { AiProvider } from "../src/ai-types.js";
-import { AUTOMATION_HEADER, LOOP_RUNS, PAUSE_AFTER, rowSnapshot, SLOW_WAITING_MAX } from "../src/automations.js";
+import { AUTOMATION_HEADER, createAutomations, LOOP_RUNS, PAUSE_AFTER, rowSnapshot, SLOW_WAITING_MAX } from "../src/automations.js";
 import { aiRuns, auditEvents, automationNotices, automationRuns, automations, pageMentions, users, workspaceMembers } from "../src/db/schema.js";
 import { HttpError } from "../src/http.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
@@ -1050,6 +1050,113 @@ describe("dates and set times that something stands in the way of", () => {
     expect((list.json().routines as { id: string; nextRunAt: string | null }[]).find((r) => r.id === odd)).toMatchObject({ enabled: true, nextRunAt: null });
     const one = await alex.get(`/api/automations/${odd}`);
     expect([one.statusCode, one.json().nextRunAt]).toEqual([200, null]);
+  });
+});
+
+describe("a date or a set time that meets a passing outage", () => {
+  const key = "schedule:2027-01-04T08:00:00.000Z";
+  const rain = { type: "weather", place: { name: "Lyon", latitude: 45.76, longitude: 4.84 }, day: 0, is: "rain" };
+  const wet = { current: { temperature: 4, apparentTemperature: 2, weatherCode: 61, windSpeed: 10 }, days: [{ date: "2027-01-04", weatherCode: 61, max: 9, min: 3 }] };
+  const noService = () => new HttpError(409, "ai_unavailable", "No service");
+  const umbrella = () => personal({ name: "Umbrella", trigger: daily, conditions: [rain], steps: [tell({ title: "Rain" })] });
+  const digest = () => personal({ name: "Digest", trigger: daily, steps: [ask(), tell({ title: "{{ai.text}}" })] });
+  const minutes = async (n: number) => {
+    await vi.advanceTimersByTimeAsync(n * 60_000);
+    await settle();
+  };
+  beforeEach(async () => {
+    expect((await admin.put("/api/admin/settings", { weather: true })).statusCode).toBe(200);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("is tried again a few minutes later, under the same key", async () => {
+    const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValueOnce(new Error("offline")).mockResolvedValue(wet as never);
+    const start = vi.spyOn(app.aiRuns, "start").mockRejectedValueOnce(noService()).mockResolvedValue({} as never);
+    const [forecastOne, aiOne] = [umbrella(), digest()];
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await app.automations.tick(at(4, "08:00"));
+    await settle();
+    // Not skipped: both wait, and their time is taken.
+    expect([lines(forecastOne), lines(aiOne)].map((l) => l.map(({ key, status }) => [key, status]))).toEqual([[[key, "queued"]], [[key, "queued"]]]);
+    await app.automations.tick(at(4, "08:01"));
+    await settle();
+    expect([forecast.mock.calls.length, start.mock.calls.length]).toEqual([1, 1]);
+
+    await minutes(4);
+    expect([forecast.mock.calls.length, start.mock.calls.length]).toEqual([1, 1]);
+    await minutes(1);
+    expect(lines(forecastOne)).toMatchObject([{ key, status: "ok" }]);
+    expect((await told(alex)).map((n) => n.title)).toEqual(["Rain"]);
+    // The AI run is started for the same line as before.
+    const [line] = lines(aiOne);
+    expect(line).toMatchObject({ key, status: "waiting" });
+    expect(start.mock.calls.map(([, asked]) => asked.originKey)).toEqual([line!.id, line!.id]);
+    expect(await feed(alex)).toHaveLength(1);
+  });
+
+  it("is skipped when nothing answers after three more tries, about an hour on", async () => {
+    const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValue(new Error("offline"));
+    const start = vi.spyOn(app.aiRuns, "start").mockRejectedValue(noService());
+    const [forecastOne, aiOne] = [umbrella(), digest()];
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await app.automations.tick(at(4, "08:00"));
+    await settle();
+    for (const [tries, wait] of [5, 15, 45].entries()) {
+      expect([states(forecastOne), states(aiOne)]).toEqual([["queued"], ["queued"]]);
+      expect([forecast.mock.calls.length, start.mock.calls.length]).toEqual([tries + 1, tries + 1]);
+      await minutes(wait);
+    }
+    expect([states(forecastOne), states(aiOne)]).toEqual([["skipped: weather_unavailable"], ["skipped: provider_unavailable"]]);
+    await minutes(180);
+    expect([forecast.mock.calls.length, start.mock.calls.length]).toEqual([4, 4]);
+    vi.useRealTimers();
+
+    // A run by hand has no time that could be lost: it says at once why it didn't run.
+    expect(await run(aiOne)).toMatchObject({ key: null, status: "skipped", error: "provider_unavailable" });
+    expect(start).toHaveBeenCalledTimes(5);
+    // Turned off by an administrator, the weather is no outage: nothing is asked, and nothing tried again.
+    expect((await admin.put("/api/admin/settings", { weather: false })).statusCode).toBe(200);
+    await app.automations.tick(at(5, "08:00"));
+    await settle();
+    expect(states(forecastOne)).toEqual(["skipped: weather_unavailable", "skipped: weather_unavailable"]);
+    expect(forecast).toHaveBeenCalledTimes(4);
+  });
+
+  it("is not tried again when the next try would come too late", async () => {
+    vi.spyOn(app.weather, "forecast").mockRejectedValue(new Error("offline"));
+    const due = (await alex.post(`/api/databases/${tasks}/properties`, { name: "Due", type: "date", config: {} })).json().property.id as string;
+    // A reminder ten minutes ahead of a date that is a minute or two away: five minutes on, the date has passed.
+    const soon = new Date(Date.now() + 2 * 60_000).toISOString().slice(0, 16);
+    await addRow("Call", { [due]: { start: soon, end: null } });
+    const id = routine({ trigger: { type: "date_reached", propertyId: due, offset: { n: 10, unit: "minutes" } }, timeZone: "UTC", conditions: [rain], steps: [tell()] });
+    await app.automations.tick(new Date());
+    await settle();
+    expect(states(id)).toEqual(["skipped: weather_unavailable"]);
+  });
+
+  it("stays queued when the server stops before the next try, and runs at the next start", async () => {
+    const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValueOnce(new Error("offline")).mockResolvedValue(wet as never);
+    const id = umbrella();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const engine = createAutomations(app);
+    await engine.tick(at(4, "08:00"));
+    await engine.stop();
+    await minutes(60);
+    const [left] = lines(id);
+    expect(left).toMatchObject({ key, status: "queued" });
+    expect(forecast).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+
+    // Logged at the time of the check, as it is when the clock is not a test's.
+    app.db.update(automationRuns).set({ createdAt: at(4, "08:00") }).where(eq(automationRuns.id, left!.id)).run();
+    const next = createAutomations(app);
+    try {
+      await next.tick(at(4, "09:10"));
+      await next.idle();
+      expect(lines(id)).toMatchObject([{ id: left!.id, key, status: "ok" }]);
+    } finally {
+      await next.stop();
+    }
   });
 });
 

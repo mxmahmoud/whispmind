@@ -109,6 +109,11 @@ const DAY = 24 * HOUR;
 /** A date that arrived longer ago than this (the server was off) doesn't set anything off any more. */
 const TOO_LATE = DAY;
 /**
+ * How long a date's or a set time's run waits before each further try, when the forecast or the AI service didn't answer:
+ * three tries within about an hour, for a network or a service that is away for a moment.
+ */
+const TRY_AGAIN_AFTER = [5 * 60_000, 15 * 60_000, 45 * 60_000];
+/**
  * A time this long before an automation was changed still sets it off: the minute check may not have read it yet, and
  * renaming an automation must not swallow it.
  */
@@ -465,6 +470,10 @@ interface RunOptions {
   link?: string | null;
   /** "Try it once": the run changes nothing by itself and tells only its owner. Its line says so from the start (`outcome`). */
   trial?: boolean;
+  /** A date's or a set time's run: from when on it would start too late (see due). Not known after a restart. */
+  until?: Date;
+  /** How often it was put off because the forecast or the AI service didn't answer (tryLater). */
+  tries?: number;
 }
 
 /** A run set off and waiting its turn (or under way) in a lane. */
@@ -497,8 +506,11 @@ interface Lane {
   busy: boolean;
 }
 
-/** Whether the steps may run, with the variables the conditions offer them; or why not. */
-type Verdict = { skip: null; vars: Record<string, string> } | { skip: "conditions" | "weather_unavailable" };
+/**
+ * Whether the steps may run, with the variables the conditions offer them; or why not. `outage`: the forecast was asked
+ * for and didn't answer, which may be over a moment later.
+ */
+type Verdict = { skip: null; vars: Record<string, string> } | { skip: "conditions" | "weather_unavailable"; outage?: true };
 
 /** A wall-clock time as a local Date, so that filters (which read local days) read the days of `zone`. */
 function wallDate(at: Date, zone: string): Date {
@@ -615,7 +627,7 @@ export function createAutomations(app: FastifyInstance) {
       try {
         day = (await app.weather.forecast(c.place.latitude, c.place.longitude)).days[c.day];
       } catch {
-        return { skip: "weather_unavailable" };
+        return { skip: "weather_unavailable", outage: true };
       }
       if (!day) return { skip: "weather_unavailable" };
       vars ??= weatherVars(c, day, author);
@@ -864,6 +876,8 @@ export function createAutomations(app: FastifyInstance) {
           db.delete(automationRuns).where(eq(automationRuns.id, lineId)).run();
           return;
         }
+        // The forecast didn't answer: a date or a set time, which doesn't come again, asks once more in a while.
+        if (verdict.skip === "weather_unavailable" && verdict.outage && tryLater(a, rowId, lineId, { ...opts, at })) return;
         reason = verdict.skip;
       } else if (rowId && !opts.trial && loops(a.id, rowId)) reason = "loop_guard";
       else {
@@ -1013,7 +1027,8 @@ export function createAutomations(app: FastifyInstance) {
       const details = err.details as { limit?: unknown; retryAfter?: unknown } | undefined;
       if (err.code === "ai_run_limit" && details?.limit === "cool_down") return waitTurn(a, rowId, lineId, opts, Number(details.retryAfter) * 1000 || 1000);
       if (err.statusCode === 429) return "budget";
-      if (err.code === "ai_unavailable") return "provider_unavailable";
+      // No AI run was started. A date or a set time asks again in a while: the service may only be away for a moment.
+      if (err.code === "ai_unavailable") return tryLater(a, rowId, lineId, opts) ? null : "provider_unavailable";
       // Turned off, or its author disabled, since the checks above.
       if (err.statusCode === 404) return aiStepsAllowed(db) ? "provider_unavailable" : "ai_off";
       throw err;
@@ -1051,6 +1066,32 @@ export function createAutomations(app: FastifyInstance) {
     timer.unref();
     turns.set(lineId, { automationId: a.id, rowId, removed: !!opts.removed, opts, timer });
     return null;
+  }
+
+  // Runs of dates and set times put off after an outage, with the timer of their next try: queued in the log.
+  const retries = new Map<string, NodeJS.Timeout>();
+
+  /**
+   * Puts off a run that found no forecast or no AI service, which may be a network or a service away for a moment: its
+   * line is queued again and tried after 5, 15 and 45 minutes (TRY_AGAIN_AFTER), then it is skipped. Only for a date or a
+   * set time, whose key stays with its line so that it never comes again; a change or a run by hand says at once why
+   * nothing ran. Not when the next try would come too late for it. Tells whether it was put off.
+   */
+  function tryLater(a: AutomationRow, rowId: string | null, lineId: string, opts: RunOptions & { at: Date }): boolean {
+    const line = db.select({ key: automationRuns.key }).from(automationRuns).where(eq(automationRuns.id, lineId)).get();
+    if (!line?.key) return false;
+    const tries = opts.tries ?? 0;
+    const wait = TRY_AGAIN_AFTER[tries];
+    const until = opts.until ?? new Date(opts.at.getTime() + TOO_LATE);
+    if (wait === undefined || Date.now() + wait > until.getTime()) return false;
+    db.update(automationRuns).set({ status: "queued" }).where(eq(automationRuns.id, lineId)).run();
+    const timer = setTimeout(() => {
+      retries.delete(lineId);
+      void enqueue(laneOf(a), lineId, a.id, rowId, { ...opts, tries: tries + 1 }, false);
+    }, wait);
+    timer.unref();
+    retries.set(lineId, timer);
+    return true;
   }
 
   /** The run waiting for this AI run, if it still does. */
@@ -1691,8 +1732,9 @@ export function createAutomations(app: FastifyInstance) {
    * line, written "queued", so that it runs once, even if two checks overlap or the server restarts. Deferred when its
    * lane is full: nothing is claimed, and the next minute check tries again. Limited past the automation's own limit: the
    * key isn't claimed either, so the run can still come once the window is over, if it isn't too late by then.
+   * `until`: from when on it is too late (see due), for a run that is put off (tryLater).
    */
-  function claim(a: AutomationRow, rowId: string | null, key: string, at: Date): Promise<void> | "taken" | "deferred" | "limited" {
+  function claim(a: AutomationRow, rowId: string | null, key: string, at: Date, until: Date): Promise<void> | "taken" | "deferred" | "limited" {
     const lane = laneOf(a);
     if (full(lane)) return "deferred";
     const limit = limitReached(a);
@@ -1716,7 +1758,7 @@ export function createAutomations(app: FastifyInstance) {
       .get();
     if (!claimed) return "taken";
     written();
-    return enqueue(lane, id, a.id, rowId, { at }, false);
+    return enqueue(lane, id, a.id, rowId, { at, until }, false);
   }
 
   /** Resolves once the runs are done, or after `wait` ms: a request answers with their changes when they are quick. */
@@ -2095,7 +2137,7 @@ export function createAutomations(app: FastifyInstance) {
         const since = new Date(Math.max(t - TOO_LATE, a.createdAt.getTime(), a.updatedAt ? a.updatedAt.getTime() - EDIT_GRACE : 0));
         const at = lastScheduledRun(tr, since, now);
         if (!at) return;
-        const claimed = claim(a, null, `schedule:${at.toISOString()}`, now);
+        const claimed = claim(a, null, `schedule:${at.toISOString()}`, now, new Date(at.getTime() + TOO_LATE));
         if (claimed instanceof Promise) runs.push(claimed);
         return;
       }
@@ -2138,7 +2180,8 @@ export function createAutomations(app: FastifyInstance) {
           continue;
         }
         if (limited || !due(times, tr.offset, now, since)) continue;
-        const claimed = claim(a, page.id, dateRunKey(page.id, value.start, tr.offset), now);
+        const tooLate = tr.offset?.n ? times.at : new Date(times.fireAt.getTime() + TOO_LATE);
+        const claimed = claim(a, page.id, dateRunKey(page.id, value.start, tr.offset), now, tooLate);
         // Its lane is full: tried again at the next check.
         if (claimed === "deferred") until = t;
         else if (claimed === "limited") limited = true;
@@ -2189,6 +2232,8 @@ export function createAutomations(app: FastifyInstance) {
     unfollow?.();
     for (const { timer: turn } of turns.values()) clearTimeout(turn);
     turns.clear();
+    for (const retry of retries.values()) clearTimeout(retry);
+    retries.clear();
     for (const lane of [light, slow]) for (const job of [...lane.urgent.splice(0), ...lane.later.splice(0)]) job.done();
     await Promise.race([Promise.allSettled([...pending]), new Promise((resolve) => setTimeout(resolve, 5000).unref())]);
   }

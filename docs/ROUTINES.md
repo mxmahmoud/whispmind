@@ -421,6 +421,11 @@ for a skipped run:
 A skipped run is not a failure. When three runs in a row are skipped because the AI requests are used up, AI is off, or
 the AI service or the forecast can't be had, you are told once.
 
+A date or a set time doesn't come again, so its run is not skipped at once when the request for the forecast fails or no
+AI service can be reached as it starts. It waits and is tried again after 5 minutes, then after 15 and after 45 more, as
+long as that is not too late for it, and is skipped only if there is still no answer. A change in a database and a run
+by hand are skipped at once.
+
 **For the owner only.** You also see why a run failed, and, after an AI step, what the AI did: press the run's line to
 see its steps, searches and sources. **Run again** repeats a failed or skipped run on the same row. Everyone else who
 may see the routine sees how it went, without the reason of a failure.
