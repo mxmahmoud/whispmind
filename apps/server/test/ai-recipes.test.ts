@@ -589,6 +589,39 @@ describe("questions, worked out in steps", () => {
     expect(fake.of("review")[0]!.text).not.toContain("The conversation so far");
   });
 
+  it("keeps the conversation and what was read together within the room of a small model, in the calls that check the draft", async () => {
+    fake.state.workspace = Array.from({ length: 4 }, (_, i) => ({ id: `p${i}`, title: `Page ${i}`, text: `${`Line of page ${i}. `.repeat(500).slice(0, 7_980)}END-OF-PAGE-${i}` }));
+    fake.replies.review = ['{"verdict":"revise","issues":["Shorter."]}'];
+    const history = [
+      { role: "user", content: "What was decided?" },
+      { role: "assistant", content: `${"A decision of the meeting. ".repeat(220).slice(0, 5_970)}THE-LAST-DECISION.` },
+    ];
+    /** What a call was given to work from, in characters: the passages before the draft, and the conversation after it. */
+    const given = (stage: Stage) => {
+      const { text } = fake.of(stage).at(-1)!;
+      const read = text.slice(0, text.search(/<material-[0-9a-f]{12} kind="(?:draft to review|your draft)">/));
+      const said = /The conversation so far:\n[^]*?\n\n(?=Today's date)/.exec(text)?.[0] ?? "";
+      return { read: read.length, said: said.length, pages: [...read.matchAll(/END-OF-PAGE-\d/g)].length, last: said.includes("THE-LAST-DECISION.") };
+    };
+    fake.state.info = { ...fake.state.info, provider: "ollama" };
+    await answer({ question: "Summarise that for my manager in five sentences.", history });
+    for (const stage of ["review", "revise"] as const) {
+      const { read, said, last } = given(stage);
+      // Text past a small context is dropped unsaid: the answer before this one comes out of the 16,000 characters, not on top.
+      expect(last).toBe(true);
+      expect(said).toBeGreaterThan(6_000);
+      expect(read).toBeGreaterThan(8_000);
+      expect(read + said).toBeLessThanOrEqual(16_000);
+    }
+
+    // A service with a large context has room for all of both, as before.
+    fake.calls.length = 0;
+    fake.state.info = { ...fake.state.info, provider: "anthropic" };
+    await answer({ question: "Summarise that for my manager in five sentences.", history });
+    for (const stage of ["review", "revise"] as const) expect(given(stage)).toMatchObject({ pages: 4, last: true });
+    expect(given("review").read + given("review").said).toBeGreaterThan(38_000);
+  });
+
   it("says which passages a call that checks the draft has less of than the draft had, and that only parts were read", async () => {
     // Nine pages of 16,000 characters, with a fact at character 5,150 of each: a call has room for a third of them.
     fake.state.workspace = Array.from({ length: 9 }, (_, i) => {

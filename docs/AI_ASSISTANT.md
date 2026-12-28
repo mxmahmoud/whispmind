@@ -374,7 +374,8 @@ conversation: a later question is given it, without the numbers of its sources.
 A run is given the last ten messages of the conversation: the latest answer in up to 6,000 characters, each of the
 others in up to 2,000, and 10,000 in all, with a mark where one is cut. The steps that check and correct the answer are
 given them as well, as far as there is room: a follow-up such as "Summarise that" is checked against the answer it is
-about. They are told that the conversation is no source.
+about. They are told that the conversation is no source. With Ollama, where a call is given 16,000 characters of
+material at most, the conversation is part of those in these steps, and what was read gets the rest.
 
 When there is more to read than a model call takes, each passage is given from its beginning, as far as there is room,
 and a line under the answer says that only parts were read. The steps that check the answer hold the answer too, so

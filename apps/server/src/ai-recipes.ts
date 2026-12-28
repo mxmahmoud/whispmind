@@ -1502,6 +1502,8 @@ interface Call {
   tag: string;
   system: string;
   end: string;
+  /** The conversation within `end`, when it holds one: it is counted with what was read (checkingMaterial). */
+  conversation?: string;
 }
 
 /** The call that writes the draft, and the room it has for the material: what `readSources` shares out. */
@@ -1535,9 +1537,11 @@ interface DraftOutput extends Noted {
  * room for it; `less`: when it hasn't. Of an answer, it is all that was found: the call has the draft to hold as well, so a
  * passage may be cut shorter than the draft had it, and then says so.
  */
-function checkingMaterial(ctx: AiStepContext, job: Job, { tag, system, end }: Call): Given & { less: boolean } {
+function checkingMaterial(ctx: AiStepContext, job: Job, { tag, system, end, conversation = "" }: Call): Given & { less: boolean } {
   const items = [...job.data, ...evidence(ctx.steps, { all: true, mine: job.mine })];
-  const room = roomFor(ctx, system, end);
+  // The conversation is taken off once the room is known: where a call has room for little material (Ollama), it shares that
+  // room with what was read and doesn't come on top of it. Any other call has the same room as if it were counted with `end`.
+  const room = Math.max(0, roomFor(ctx, system, end.length - conversation.length) - conversation.length);
   if (!job.checked) {
     const given = material(ctx, tag, items, room);
     // All of it is here, or the draft comes from before it kept what it was given: nothing is to be said of a passage.
@@ -1622,7 +1626,8 @@ function reviewCall(ctx: AiStepContext, job: Job, text: string): Call {
     MATERIAL(tag);
   const written = `${ctx.fence.block(tag, text, { kind: "draft to review" })}\n\n`;
   const end = `Today's date: ${job.today ?? today()}.\n\nThe request:\n${job.request}`;
-  return { tag, system, end: `${written}${conversationIn(ctx, job, tag, system, written, end)}${end}` };
+  const conversation = conversationIn(ctx, job, tag, system, written, end);
+  return { tag, system, end: `${written}${conversation}${end}`, conversation };
 }
 
 /**
@@ -1654,7 +1659,8 @@ function reviseCall(ctx: AiStepContext, job: Job, text: string, remarks: readonl
   const system = `${job.role} You wrote a draft and someone reviewed it: write it again in full with the corrections asked for, and change nothing else. ${job.rules}${job.about}${MATERIAL(tag)}`;
   const written = `${ctx.fence.block(tag, text, { kind: "your draft" })}\n\n${ctx.fence.block(tag, remarks.map((r) => `- ${r}`).join("\n"), { kind: "corrections asked for" })}\n\n`;
   const end = `Today's date: ${job.today ?? today()}.\n\n${job.request}`;
-  return { tag, system, end: `${written}${conversationIn(ctx, job, tag, system, written, end)}${end}` };
+  const conversation = conversationIn(ctx, job, tag, system, written, end);
+  return { tag, system, end: `${written}${conversation}${end}`, conversation };
 }
 
 /** Corrects the draft as the review asks. */
