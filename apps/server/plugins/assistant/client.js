@@ -140,6 +140,67 @@ export const TEXTS = {
     connectionLost: "The connection broke. Checking whether it was done…",
     nothingDone: "The connection broke before the answer was there. Nothing was changed.",
     cutOff: "The connection broke.",
+    writingAnswer: "Writing the answer…",
+    stoppedChanged: "Stopped. What was changed before stays, and can be undone.",
+    lookFind: "Searching your pages: «{words}»",
+    lookRead: "Reading «{title}»",
+    lookTable: "Reading the database «{title}»",
+    lookDays: "Reading the rows of {from} to {to}",
+    lookDay: "Reading the rows of {day}",
+    lookWeb: "Searching the web: «{words}»",
+    lookPage: "Reading {host}",
+    lookHelp: "Looking in the help",
+    lookStopped: "stopped",
+    lookedWeb: "Looked up on the web: {hosts}",
+    lookedWebNone: "Looked up on the web",
+    lookedPages: "Looked into your pages: {n} read",
+    lookedRows: "Looked into your databases",
+    lookedNone: "Looked into your pages: nothing found",
+    lookedHelp: "Looked in the help",
+    lookedTried: "Tried to look it up",
+    seconds: "{n} s",
+    lookFailedWeb: "The web search didn't work: {reason}",
+    lookNothingWeb: "Nothing found on the web for «{words}»",
+    lookNothingFind: "Nothing found in your pages for «{words}»",
+    lookPageFailed: "{host}: {reason}",
+    lookRefused: "Not looked up on the web: you said no",
+    lookFailed: "{what}: {reason}",
+    lookWhy: {
+      web_off: "the web is turned off on this server",
+      no_service: "no search service is set up",
+      failed: "it didn't work",
+      nothing: "nothing found",
+      limit: "too many lookups for now",
+      unknown: "there is no such thing to look into",
+    },
+    pageWhy: {
+      refused: "refused by the site",
+      gone: "not found on the site",
+      slow: "took too long",
+      notWeb: "not a web page",
+      notAllowed: "outside the allowed websites",
+      empty: "no text to read",
+      unreadable: "couldn't be read",
+    },
+    inPart: "read in part",
+    alsoFound: "Also found:",
+    rowsRead: "Rows: {n}",
+    notLooked: "Not looked up on the web.",
+    leaveAsk: "Open this address in a new tab?\n\n{url}",
+    consentTitle: "Look this up on the web?",
+    consentSearch: "Search for: {words}",
+    consentPages: "Read: {hosts}",
+    consentGoes: "These words go to the search service {host}.",
+    consentGoesAny: "These words go to the search service.",
+    consentWorded: "The assistant words its searches itself, after reading what you asked about.",
+    consentCovers: "Yes counts for this conversation. Always: for all; the chat's settings take it back.",
+    yes: "Yes",
+    always: "Always",
+    no: "No",
+    alwaysOffer: "Look things up on the web without asking from now on?",
+    keepAsking: "Keep asking",
+    consentGone: "The assistant no longer waits for this answer.",
+    askAgain: "Ask again",
   },
   fr: {
     menu: "IA",
@@ -275,6 +336,67 @@ export const TEXTS = {
     connectionLost: "La connexion a été coupée. Vérification de ce qui a été fait…",
     nothingDone: "La connexion a été coupée avant l'arrivée de la réponse. Rien n'a été modifié.",
     cutOff: "La connexion a été coupée.",
+    writingAnswer: "Rédaction de la réponse…",
+    stoppedChanged: "Arrêté. Ce qui a été modifié avant reste, et peut être annulé.",
+    lookFind: "Recherche dans vos pages : « {words} »",
+    lookRead: "Lecture de « {title} »",
+    lookTable: "Lecture de la base de données « {title} »",
+    lookDays: "Lecture des lignes du {from} au {to}",
+    lookDay: "Lecture des lignes du {day}",
+    lookWeb: "Recherche sur le web : « {words} »",
+    lookPage: "Lecture de {host}",
+    lookHelp: "Consultation de l'aide",
+    lookStopped: "arrêté",
+    lookedWeb: "Recherché sur le web : {hosts}",
+    lookedWebNone: "Recherché sur le web",
+    lookedPages: "Recherché dans vos pages : {n} lues",
+    lookedRows: "Recherché dans vos bases de données",
+    lookedNone: "Recherché dans vos pages : rien trouvé",
+    lookedHelp: "Aide consultée",
+    lookedTried: "Recherche tentée",
+    seconds: "{n} s",
+    lookFailedWeb: "La recherche sur le web n'a pas fonctionné : {reason}",
+    lookNothingWeb: "Rien trouvé sur le web pour « {words} »",
+    lookNothingFind: "Rien trouvé dans vos pages pour « {words} »",
+    lookPageFailed: "{host} : {reason}",
+    lookRefused: "Pas de recherche sur le web : vous avez dit non",
+    lookFailed: "{what} : {reason}",
+    lookWhy: {
+      web_off: "le web est désactivé sur ce serveur",
+      no_service: "aucun service de recherche n'est configuré",
+      failed: "cela n'a pas fonctionné",
+      nothing: "rien trouvé",
+      limit: "trop de recherches pour le moment",
+      unknown: "il n'y a rien de tel à consulter",
+    },
+    pageWhy: {
+      refused: "refusée par le site",
+      gone: "introuvable sur le site",
+      slow: "réponse trop lente",
+      notWeb: "pas une page web",
+      notAllowed: "hors des sites web autorisés",
+      empty: "aucun texte à lire",
+      unreadable: "illisible",
+    },
+    inPart: "lue en partie",
+    alsoFound: "Également trouvé :",
+    rowsRead: "Lignes : {n}",
+    notLooked: "Pas de recherche sur le web.",
+    leaveAsk: "Ouvrir cette adresse dans un nouvel onglet ?\n\n{url}",
+    consentTitle: "Chercher cela sur le web ?",
+    consentSearch: "Rechercher : {words}",
+    consentPages: "Lire : {hosts}",
+    consentGoes: "Ces mots sont envoyés au service de recherche {host}.",
+    consentGoesAny: "Ces mots sont envoyés au service de recherche.",
+    consentWorded: "L'assistant formule lui-même ses recherches, après avoir lu ce dont il s'agit.",
+    consentCovers: "Oui vaut pour cette conversation. Toujours : pour toutes ; les réglages de l'assistant permettent de revenir dessus.",
+    yes: "Oui",
+    always: "Toujours",
+    no: "Non",
+    alwaysOffer: "Chercher désormais sur le web sans demander ?",
+    keepAsking: "Continuer à demander",
+    consentGone: "L'assistant n'attend plus cette réponse.",
+    askAgain: "Reposer la question",
   },
   de: {
     menu: "KI",
@@ -410,6 +532,67 @@ export const TEXTS = {
     connectionLost: "Die Verbindung ist abgebrochen. Es wird nachgesehen, ob es erledigt wurde…",
     nothingDone: "Die Verbindung ist abgebrochen, bevor die Antwort da war. Es wurde nichts geändert.",
     cutOff: "Die Verbindung ist abgebrochen.",
+    writingAnswer: "Schreibt die Antwort…",
+    stoppedChanged: "Gestoppt. Was davor geändert wurde, bleibt und lässt sich rückgängig machen.",
+    lookFind: "Durchsucht deine Seiten: «{words}»",
+    lookRead: "Liest «{title}»",
+    lookTable: "Liest die Datenbank «{title}»",
+    lookDays: "Liest die Zeilen vom {from} bis {to}",
+    lookDay: "Liest die Zeilen vom {day}",
+    lookWeb: "Sucht im Web: «{words}»",
+    lookPage: "Liest {host}",
+    lookHelp: "Sieht in der Hilfe nach",
+    lookStopped: "gestoppt",
+    lookedWeb: "Im Web nachgesehen: {hosts}",
+    lookedWebNone: "Im Web nachgesehen",
+    lookedPages: "In deinen Seiten nachgesehen: {n} gelesen",
+    lookedRows: "In deinen Datenbanken nachgesehen",
+    lookedNone: "In deinen Seiten nachgesehen: nichts gefunden",
+    lookedHelp: "In der Hilfe nachgesehen",
+    lookedTried: "Nachsehen versucht",
+    seconds: "{n} s",
+    lookFailedWeb: "Die Websuche hat nicht funktioniert: {reason}",
+    lookNothingWeb: "Im Web nichts gefunden zu «{words}»",
+    lookNothingFind: "In deinen Seiten nichts gefunden zu «{words}»",
+    lookPageFailed: "{host}: {reason}",
+    lookRefused: "Nicht im Web nachgesehen: Du hast Nein gesagt",
+    lookFailed: "{what}: {reason}",
+    lookWhy: {
+      web_off: "das Web ist auf diesem Server abgeschaltet",
+      no_service: "es ist kein Suchdienst eingerichtet",
+      failed: "es hat nicht funktioniert",
+      nothing: "nichts gefunden",
+      limit: "vorerst zu viele Abfragen",
+      unknown: "so etwas gibt es nicht zum Nachsehen",
+    },
+    pageWhy: {
+      refused: "von der Website abgelehnt",
+      gone: "auf der Website nicht gefunden",
+      slow: "hat zu lange gedauert",
+      notWeb: "keine Webseite",
+      notAllowed: "außerhalb der erlaubten Websites",
+      empty: "kein Text zum Lesen",
+      unreadable: "konnte nicht gelesen werden",
+    },
+    inPart: "nur teilweise gelesen",
+    alsoFound: "Außerdem gefunden:",
+    rowsRead: "Zeilen: {n}",
+    notLooked: "Nicht im Web nachgesehen.",
+    leaveAsk: "Diese Adresse in einem neuen Tab öffnen?\n\n{url}",
+    consentTitle: "Im Web nachsehen?",
+    consentSearch: "Suchen nach: {words}",
+    consentPages: "Lesen: {hosts}",
+    consentGoes: "Diese Wörter gehen an den Suchdienst {host}.",
+    consentGoesAny: "Diese Wörter gehen an den Suchdienst.",
+    consentWorded: "Der Assistent formuliert seine Suchen selbst, nachdem er gelesen hat, worum es geht.",
+    consentCovers: "Ja gilt für diese Unterhaltung. Immer: für alle; in den Einstellungen des Chats nimmst du es zurück.",
+    yes: "Ja",
+    always: "Immer",
+    no: "Nein",
+    alwaysOffer: "Künftig ohne Nachfrage im Web nachsehen?",
+    keepAsking: "Weiter fragen",
+    consentGone: "Der Assistent wartet nicht mehr auf diese Antwort.",
+    askAgain: "Noch einmal fragen",
   },
   es: {
     menu: "IA",
@@ -545,6 +728,67 @@ export const TEXTS = {
     connectionLost: "Se ha cortado la conexión. Se está comprobando si se hizo…",
     nothingDone: "Se cortó la conexión antes de que llegara la respuesta. No se ha cambiado nada.",
     cutOff: "Se ha cortado la conexión.",
+    writingAnswer: "Escribiendo la respuesta…",
+    stoppedChanged: "Detenido. Lo que se cambió antes se queda, y se puede deshacer.",
+    lookFind: "Buscando en tus páginas: «{words}»",
+    lookRead: "Leyendo «{title}»",
+    lookTable: "Leyendo la base de datos «{title}»",
+    lookDays: "Leyendo las filas del {from} al {to}",
+    lookDay: "Leyendo las filas del {day}",
+    lookWeb: "Buscando en la web: «{words}»",
+    lookPage: "Leyendo {host}",
+    lookHelp: "Consultando la ayuda",
+    lookStopped: "detenido",
+    lookedWeb: "Consultado en la web: {hosts}",
+    lookedWebNone: "Consultado en la web",
+    lookedPages: "Consultado en tus páginas: {n} leídas",
+    lookedRows: "Consultado en tus bases de datos",
+    lookedNone: "Consultado en tus páginas: no se encontró nada",
+    lookedHelp: "Consultado en la ayuda",
+    lookedTried: "Se intentó consultar",
+    seconds: "{n} s",
+    lookFailedWeb: "La búsqueda en la web no funcionó: {reason}",
+    lookNothingWeb: "No se encontró nada en la web sobre «{words}»",
+    lookNothingFind: "No se encontró nada en tus páginas sobre «{words}»",
+    lookPageFailed: "{host}: {reason}",
+    lookRefused: "No se consultó la web: dijiste que no",
+    lookFailed: "{what}: {reason}",
+    lookWhy: {
+      web_off: "la web está desactivada en este servidor",
+      no_service: "no hay ningún servicio de búsqueda configurado",
+      failed: "no funcionó",
+      nothing: "no se encontró nada",
+      limit: "demasiadas consultas por ahora",
+      unknown: "no hay nada así que consultar",
+    },
+    pageWhy: {
+      refused: "rechazada por el sitio",
+      gone: "no se encontró en el sitio",
+      slow: "tardó demasiado",
+      notWeb: "no es una página web",
+      notAllowed: "fuera de los sitios web permitidos",
+      empty: "sin texto que leer",
+      unreadable: "no se pudo leer",
+    },
+    inPart: "leída en parte",
+    alsoFound: "También se encontró:",
+    rowsRead: "Filas: {n}",
+    notLooked: "No se consultó la web.",
+    leaveAsk: "¿Abrir esta dirección en una pestaña nueva?\n\n{url}",
+    consentTitle: "¿Buscar esto en la web?",
+    consentSearch: "Buscar: {words}",
+    consentPages: "Leer: {hosts}",
+    consentGoes: "Estas palabras se envían al servicio de búsqueda {host}.",
+    consentGoesAny: "Estas palabras se envían al servicio de búsqueda.",
+    consentWorded: "El asistente redacta él mismo sus búsquedas, después de leer de qué se trata.",
+    consentCovers: "Sí vale para esta conversación. Siempre: para todas; en los ajustes del chat puedes retirarlo.",
+    yes: "Sí",
+    always: "Siempre",
+    no: "No",
+    alwaysOffer: "¿Buscar en la web sin preguntar a partir de ahora?",
+    keepAsking: "Seguir preguntando",
+    consentGone: "El asistente ya no espera esta respuesta.",
+    askAgain: "Preguntar de nuevo",
   },
   it: {
     menu: "IA",
@@ -680,6 +924,67 @@ export const TEXTS = {
     connectionLost: "La connessione si è interrotta. Si sta verificando se è stato fatto…",
     nothingDone: "La connessione si è interrotta prima che arrivasse la risposta. Non è stato modificato nulla.",
     cutOff: "La connessione si è interrotta.",
+    writingAnswer: "Scrittura della risposta…",
+    stoppedChanged: "Interrotto. Ciò che è stato modificato prima resta, e si può annullare.",
+    lookFind: "Ricerca nelle tue pagine: «{words}»",
+    lookRead: "Lettura di «{title}»",
+    lookTable: "Lettura del database «{title}»",
+    lookDays: "Lettura delle righe dal {from} al {to}",
+    lookDay: "Lettura delle righe del {day}",
+    lookWeb: "Ricerca sul web: «{words}»",
+    lookPage: "Lettura di {host}",
+    lookHelp: "Consultazione della guida",
+    lookStopped: "interrotto",
+    lookedWeb: "Cercato sul web: {hosts}",
+    lookedWebNone: "Cercato sul web",
+    lookedPages: "Cercato nelle tue pagine: {n} lette",
+    lookedRows: "Cercato nei tuoi database",
+    lookedNone: "Cercato nelle tue pagine: nessun risultato",
+    lookedHelp: "Guida consultata",
+    lookedTried: "Ricerca tentata",
+    seconds: "{n} s",
+    lookFailedWeb: "La ricerca sul web non ha funzionato: {reason}",
+    lookNothingWeb: "Nessun risultato sul web per «{words}»",
+    lookNothingFind: "Nessun risultato nelle tue pagine per «{words}»",
+    lookPageFailed: "{host}: {reason}",
+    lookRefused: "Nessuna ricerca sul web: hai detto di no",
+    lookFailed: "{what}: {reason}",
+    lookWhy: {
+      web_off: "il web è disattivato su questo server",
+      no_service: "nessun servizio di ricerca è configurato",
+      failed: "non ha funzionato",
+      nothing: "nessun risultato",
+      limit: "troppe ricerche per ora",
+      unknown: "non c'è nulla del genere da consultare",
+    },
+    pageWhy: {
+      refused: "rifiutata dal sito",
+      gone: "non trovata sul sito",
+      slow: "ha impiegato troppo tempo",
+      notWeb: "non è una pagina web",
+      notAllowed: "fuori dai siti web consentiti",
+      empty: "nessun testo da leggere",
+      unreadable: "non leggibile",
+    },
+    inPart: "letta in parte",
+    alsoFound: "Trovato anche:",
+    rowsRead: "Righe: {n}",
+    notLooked: "Nessuna ricerca sul web.",
+    leaveAsk: "Aprire questo indirizzo in una nuova scheda?\n\n{url}",
+    consentTitle: "Cercare sul web?",
+    consentSearch: "Cercare: {words}",
+    consentPages: "Leggere: {hosts}",
+    consentGoes: "Queste parole vengono inviate al servizio di ricerca {host}.",
+    consentGoesAny: "Queste parole vengono inviate al servizio di ricerca.",
+    consentWorded: "L'assistente formula da sé le sue ricerche, dopo aver letto di che cosa si tratta.",
+    consentCovers: "Sì vale per questa conversazione. Sempre: per tutte; nelle impostazioni della chat puoi revocarlo.",
+    yes: "Sì",
+    always: "Sempre",
+    no: "No",
+    alwaysOffer: "D'ora in poi cercare sul web senza chiedere?",
+    keepAsking: "Continua a chiedere",
+    consentGone: "L'assistente non aspetta più questa risposta.",
+    askAgain: "Chiedi di nuovo",
   },
 };
 
@@ -758,6 +1063,7 @@ const shownOf = (shown) => {
     ...(webAddress(p.url) ? { url: p.url } : {}),
     title: textOf(p.title, 200),
     ...(typeof p.error === "string" && p.error ? { error: p.error.slice(0, 60) } : {}),
+    ...(Number.isInteger(p.status) ? { status: p.status } : {}),
     ...(p.inPart ? { inPart: true } : {}),
     ...(p.gone ? { gone: true } : {}),
   }));
@@ -937,6 +1243,8 @@ const EFFORT = "whispmind-assistant-effort";
 const HINT = "whispmind-assistant-effort-hint";
 /** Set once a question was asked from this browser: the note on what is sent where is then behind its button. */
 const ASKED = "whispmind-assistant-asked";
+/** Set once the offer to look things up on the web without asking was answered on this device. */
+const WEB_OFFERED = "whispmind-assistant-web-offered";
 const hasAsked = () => {
   try {
     return localStorage.getItem(ASKED) !== null;
@@ -1202,7 +1510,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     if (chat && typeof chat === "object" && "web" in chat) S.web = chat.web ? { host: typeof chat.web === "object" ? (chat.web.host ?? null) : searchHost() } : null;
   };
   /** What a message that stopped with a question does not take along when its answer goes on: that comes anew. What it changed before stays. */
-  const ANEW = ["consent", "error", "stopped", "late", "loose", "written", "ms", "sources", "help", "broke", "lost", "unsent", "byWords"];
+  const ANEW = ["consent", "error", "stopped", "late", "loose", "written", "ms", "sources", "help", "broke", "lost", "unsent", "unasked", "byWords", "spoken"];
   const goingOn = (paused, fields) => ({ ...Object.fromEntries(Object.entries(paused).filter(([name]) => !ANEW.includes(name))), ...fields, activity: [] });
   /** A message whose answer is over: a lookup whose result never came was stopped. */
   const still = (m) => (m.activity?.some(isRunning) ? { ...m, activity: m.activity.map((row) => (isRunning(row) ? { ...row, state: "stopped" } : row)) } : m);
@@ -1564,7 +1872,6 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * no question before it that was just added; `instead`: that message as it was (see `findOut`).
    */
   async function follow(S, c, { path, body, askId, quick, withHead, refused, begun, inPlace = false, instead = null }) {
-    const sent = Date.now();
     try {
       let res;
       for (let tries = 0; ; tries++) {
@@ -1608,7 +1915,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           const at = S.messages.length - 3;
           if (S.messages[at]?.role === "assistant" && S.messages[at + 1]?.role === "user") S.messages = [...S.messages.slice(0, at), goingOn(S.messages[at], S.messages[at + 2])];
         }
-        patch(S, { content: now.text, ...beside(now), ...(now.thinking ? { thinking: sent } : {}) });
+        patch(S, { content: now.text, ...beside(now) });
       };
       for (;;) {
         const { value, done } = await nextPiece(reader);
@@ -1688,9 +1995,12 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     const c = new AbortController();
     S.controller = c;
     const history = [...answered(before), { role: "user", content: q }];
-    // Another question follows the one an answer stopped with: that one is no longer asked.
-    const unasked = ({ consent: _, ...m }) => m;
-    S.messages = [...before.map((m) => (m.consent ? unasked(m) : m)), { role: "user", content: q }, { role: "assistant", askId, content: "", pending: true, phase: "thinking" }];
+    // Another question follows the one an answer stopped with: that one is no longer asked, and says so.
+    const unasked = ({ consent: _, ...m }) => ({ ...m, unasked: true });
+    // The time the question was sent is the browser's own: the wait is told from the first second, whatever the server
+    // tells of it. `spoken`: answered without numbers, so that its sources are found another way.
+    const pending = { role: "assistant", askId, content: "", pending: true, phase: "thinking", thinking: Date.now(), ...(data.spoken ? { spoken: true } : {}) };
+    S.messages = [...before.map((m) => (m.consent ? unasked(m) : m)), { role: "user", content: q }, pending];
     bump();
     return follow(S, c, {
       path: S.scope === "all" ? "/ask" : "/chat",
@@ -1748,8 +2058,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     const before = S.messages;
     const c = new AbortController();
     S.controller = c;
-    const marks = data.byWords && grant === "chat" ? { byWords: true } : {};
-    S.messages = [...before.slice(0, -1), goingOn(paused, { ...marks, askId, content: "", pending: true, phase: "thinking", thinking: 0 })];
+    const marks = { ...(data.byWords && grant === "chat" ? { byWords: true } : {}), ...(data.spoken ? { spoken: true } : {}) };
+    S.messages = [...before.slice(0, -1), goingOn(paused, { ...marks, askId, content: "", pending: true, phase: "thinking", thinking: Date.now() })];
     bump();
     const more = { ...data, way: "quick" };
     const { question: _q, ...again } = kept ? bodyOf(S, "", askId, more, [], true) : {};
@@ -1977,6 +2287,33 @@ export const CSS = `
 .ai-hsub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ai-grey); }
 .ai-help-from { margin-top: 4px; font-size: 12px; color: var(--ai-grey); }
 .ai-cite.ai-gone, .ai-source-gone { opacity: .6; cursor: default; }
+/* A source on the web is a button, which asks before it opens: it looks as the links to pages do. */
+button.ai-cite { border: 0; font-family: inherit; cursor: pointer; }
+button.ai-cite:disabled { cursor: default; }
+button.ai-source { border: 0; background: transparent; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.ai-link { border: 0; padding: 0; background: transparent; font: inherit; color: #6d28d9; text-decoration: underline; text-underline-offset: 2px; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.dark .ai-link { color: #c4b5fd; }
+.ai-looks { margin-bottom: 4px; font-size: 13px; color: var(--ai-grey); }
+.ai-look { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.ai-look-mark { flex: none; width: 1em; text-align: center; }
+.ai-look-run { animation: ai-blink 1s steps(1) infinite; }
+/* While it works, a row is one line, however long the words of a search are. */
+.ai-look-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-look-more { padding-left: calc(1em + 6px); }
+.ai-look-warn { color: #b45309; }
+.dark .ai-look-warn { color: #fbbf24; }
+.ai-look-fold { display: flex; gap: 6px; align-items: center; width: 100%; min-height: 44px; border: 0; border-radius: 6px; padding: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ai-look-fold:hover { background: rgba(128,128,128,.12); }
+.ai-look-list { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ai-look-list .ai-look-text { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.ai-look-pages { list-style: none; margin: 2px 0 0; padding: 0 0 0 calc(1em + 6px); display: flex; flex-direction: column; gap: 2px; }
+.ai-consent { display: flex; flex-direction: column; gap: 6px; max-width: 520px; margin-top: 6px; padding: 10px 12px; border: 1px solid rgba(124,58,237,.35); border-radius: 10px; background: rgba(124,58,237,.06); overflow-wrap: anywhere; }
+.ai-consent-title { font-weight: 600; }
+.ai-consent-note { font-size: 12px; color: var(--ai-grey); }
+/* Yes, Always and No stand in one row, also on a phone. */
+.ai-consent-buttons { display: flex; gap: 8px; }
+.ai-consent-buttons .ai-btn { flex: 1; min-width: 0; min-height: 44px; }
+.ai-offer { display: flex; flex-direction: column; gap: 4px; max-width: 520px; margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: rgba(124,58,237,.08); font-size: 13px; }
 .ai-chat-form { display: flex; gap: 6px; align-items: flex-end; }
 .ai-chat-mode { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
 .ai-chat-form textarea { flex: 1; resize: none; min-width: 100px; max-height: 140px; min-height: 38px; }
@@ -2118,19 +2455,23 @@ export async function activate(whispmind) {
 
   /**
    * "Thinking… 0:42" (the time since the question was sent) while the model thinks and nothing is written yet. Screen
-   * readers are told "Thinking…" once, not each second.
+   * readers are told "Thinking…" once, not each second. `label`: other words for what goes on. `after`: how long the
+   * wait is before anything is said of it (ms): most answers begin within a second, and a word that comes and goes at
+   * once tells nobody anything.
    */
-  function Thinking({ since }) {
+  function Thinking({ since, label = T.thinking, after = 0 }) {
     const [now, setNow] = React.useState(() => Date.now());
     React.useEffect(() => {
       const tick = setInterval(() => setNow(Date.now()), 1000);
       return () => clearInterval(tick);
     }, []);
+    // A timer of a second may come a little before the second is over.
+    if (now - since < after - 100) return null;
     return h(
       React.Fragment,
       null,
-      h("span", { "aria-hidden": true }, `${T.thinking} `, h("span", { className: "ai-clock" }, clock(now - since))),
-      h("span", { className: "ai-sr" }, T.thinking),
+      h("span", { "aria-hidden": true }, `${label} `, h("span", { className: "ai-clock" }, clock(now - since))),
+      h("span", { className: "ai-sr" }, label),
     );
   }
 
@@ -2328,29 +2669,65 @@ export async function activate(whispmind) {
     e.preventDefault();
     goTo(id);
   };
-  const citeLink = (source, key, label) =>
+  /** The host of an address on the web, which is shown beside every link to it. */
+  const hostOf = (url) => {
+    try {
+      return new URL(url).host;
+    } catch {
+      return url;
+    }
+  };
+  /**
+   * Opens an address on the web in a new tab, after the app's question, which names it in full. Never by a link with the
+   * address in it: a middle click, or "open in a new tab", would skip the question.
+   */
+  const openWeb = async (url) => {
+    if (!webAddress(url)) return;
+    if (await whispmind.ui.confirm(fill(T.leaveAsk, { url }), { confirmLabel: T.newsOpen })) window.open(url, "_blank", "noopener,noreferrer");
+  };
+  /** Whether a source is a page of this app that can be opened. */
+  const isPage = (source) => typeof source.id === "string" && /^[\w-]+$/.test(source.id);
+  /**
+   * The number of a source, as the way to it: a page of the app, or a page on the web, which opens after a question.
+   * `live` false: the answer is still being written, and nothing of it leads out of the app yet.
+   */
+  const citeLink = (source, key, label, live = true) =>
     source.gone
       ? h("span", { key, className: "ai-cite ai-gone", title: T.gone }, label ?? source.n)
-      : h("a", { key, className: "ai-cite", href: `/page/${source.id}`, title: source.title || "…", onClick: (e) => openPage(e, source.id) }, label ?? source.n);
+      : webAddress(source.url)
+        ? h("button", { key, type: "button", className: "ai-cite", title: `${source.title || "…"} (${hostOf(source.url)})`, disabled: !live, onClick: () => void openWeb(source.url) }, label ?? source.n)
+        : isPage(source)
+          ? h("a", { key, className: "ai-cite", href: `/page/${source.id}`, title: source.title || "…", onClick: (e) => openPage(e, source.id) }, label ?? source.n)
+          : h("span", { key, className: "ai-cite", title: source.title || "…" }, label ?? source.n);
 
-  /** The pages an answer cites, in order (all those sent when it cites none). */
+  /**
+   * The sources an answer cites, in order: those whose number stands in its text, or that the server says it rests on.
+   * When it cites none, all those sent; under a spoken answer, which has no numbers, only what was read on the web for it.
+   */
   const cited = (m) => {
     if (!m.sources?.length) return [];
     const used = new Set();
     for (const [, list] of m.content.matchAll(/\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/g)) for (const n of list.split(/\s*,\s*/)) used.add(Number(n));
-    const shown = m.sources.filter((x) => used.has(x.n));
-    return shown.length ? shown : m.sources;
+    const shown = m.sources.filter((x) => used.has(x.n) || x.cited === true);
+    if (shown.length) return shown;
+    return m.spoken ? m.sources.filter((x) => webAddress(x.url)) : m.sources;
   };
 
-  /** The answer's citations as links to the pages, for the page it is inserted in: [2] → [Title](address). */
-  const withLinks = (text, sources) =>
-    sources?.length
+  /**
+   * The answer's citations as links, for the page it is inserted in: [2] → [Title](address), the address being that of
+   * the page in this app, or the one on the web that was read.
+   */
+  const withLinks = (text, sources) => {
+    const address = (x) =>
+      webAddress(x.url) ? x.url.replace(/[()<>\s]/g, (c) => `%${c.charCodeAt(0).toString(16).padStart(2, "0").toUpperCase()}`) : isPage(x) ? `${window.location.origin}/page/${x.id}` : null;
+    return sources?.length
       ? text.replace(/\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/g, (all, list) => {
           const found = list.split(/\s*,\s*/).map((n) => sources.find((x) => x.n === Number(n)));
-          if (!found.every((x) => x && !x.gone)) return all;
-          return found.map((x) => `[${(x.title || "…").replace(/[[\]]/g, "")}](${window.location.origin}/page/${x.id})`).join(", ");
+          if (!found.every((x) => x && !x.gone && address(x))) return all;
+          return found.map((x) => `[${(x.title || "…").replace(/[[\]]/g, "")}](${address(x)})`).join(", ");
         })
       : text;
+  };
 
   const EFFORT_NAMES = { default: T.effortDefault, fast: T.effortFast, thorough: T.effortThorough, max: T.effortMax };
   const LEVEL_NAMES = { default: T.effortDefault, off: T.levelOff, low: T.levelLow, medium: T.levelMedium, high: T.levelHigh, max: T.levelMax };
@@ -2429,11 +2806,249 @@ export async function activate(whispmind) {
     if (next === "all") void Promise.resolve(refresh()).then(engine.touch);
   };
 
+  /** A day as people write dates here, from the way the server writes it (2027-07-01). */
+  const dayText = (iso) => {
+    const [year, month, day] = iso.split("-").map(Number);
+    try {
+      return new Date(year, month - 1, day).toLocaleDateString(whispmind.locale, { day: "numeric", month: "short", year: "numeric" });
+    } catch {
+      return iso;
+    }
+  };
+  /** What a lookup does, in a line. */
+  const lookText = (row) => {
+    switch (row.kind) {
+      case "find":
+        return fill(T.lookFind, { words: row.label });
+      case "read":
+        return fill(T.lookRead, { title: row.label || "…" });
+      case "table":
+        return fill(T.lookTable, { title: row.label || "…" });
+      case "days": {
+        const days = row.label.match(/\d{4}-\d{2}-\d{2}/g) ?? [];
+        return days.length > 1 && days[0] !== days[1] ? fill(T.lookDays, { from: dayText(days[0]), to: dayText(days[1]) }) : fill(T.lookDay, { day: days.length ? dayText(days[0]) : row.label });
+      }
+      case "web":
+        return fill(T.lookWeb, { words: row.label });
+      case "page":
+        return fill(T.lookPage, { host: row.label });
+      case "help":
+        return T.lookHelp;
+      default:
+        // A sentence of the assistant's own.
+        return row.label;
+    }
+  };
+  /** Why a page on the web could not be read, in words its reader can act on; null when it was read. */
+  const pageWhy = (page) => {
+    if (!page?.error) return null;
+    const { error, status } = page;
+    const sent = error === "http_status";
+    if (error === "refused" || (sent && (!status || [401, 403, 429].includes(status)))) return T.pageWhy.refused;
+    if (error === "gone" || (sent && (status === 404 || status === 410))) return T.pageWhy.gone;
+    if (error === "timeout" || error === "busy") return T.pageWhy.slow;
+    if (error === "unsupported_type") return T.pageWhy.notWeb;
+    if (error === "host_not_allowed") return T.pageWhy.notAllowed;
+    if (error === "unreadable") return T.pageWhy.empty;
+    return T.pageWhy.unreadable;
+  };
+  const WEB_LOOKS = ["web", "page"];
+  const OWN_LOOKS = ["find", "read", "table", "days"];
+  /** Why a lookup failed, in a line that stands by itself. */
+  const failText = (row) => {
+    if (row.code === "refused") return T.lookRefused;
+    const why = T.lookWhy[Object.hasOwn(T.lookWhy, row.code ?? "") ? row.code : "failed"];
+    if (row.kind === "web") return row.code === "nothing" ? fill(T.lookNothingWeb, { words: row.label }) : fill(T.lookFailedWeb, { reason: why });
+    if (row.kind === "page") return fill(T.lookPageFailed, { host: row.label, reason: pageWhy(row.shown?.pages?.[0]) ?? why });
+    if (row.kind === "find" && row.code === "nothing") return fill(T.lookNothingFind, { words: row.label });
+    return fill(T.lookFailed, { what: lookText(row), reason: why });
+  };
+  /** A failed lookup that is said also while the rows are folded. That the person's own pages hold nothing is no failure. */
+  const warns = (row) => row.state === "failed" && (WEB_LOOKS.includes(row.kind) || row.code !== "nothing");
+  /** What an answer looked into, in one line: the person's pages, the help, the sites of the web, and how long it took. */
+  const lookedText = (rows, ms) => {
+    const done = rows.filter((row) => row.state === "done");
+    const parts = [];
+    const own = done.filter((row) => OWN_LOOKS.includes(row.kind));
+    if (own.length) {
+      const pages = new Set(own.flatMap((row) => (row.shown?.pages ?? []).map((p) => p.id ?? `${p.n}:${p.title}`)));
+      parts.push(pages.size ? fill(T.lookedPages, { n: pages.size }) : own.some((row) => row.shown?.rows) ? T.lookedRows : T.lookedNone);
+    }
+    if (done.some((row) => row.kind === "help")) parts.push(T.lookedHelp);
+    const web = done.filter((row) => WEB_LOOKS.includes(row.kind));
+    if (web.length) {
+      // The sites that were read; when none was, those that were found.
+      const read = web.flatMap((row) => (row.shown?.pages ?? []).filter((p) => p.url && !p.error).map((p) => hostOf(p.url)));
+      const found = web.flatMap((row) => (row.shown?.results ?? []).map((r) => hostOf(r.url)));
+      const hosts = [...new Set(read.length ? read : found)];
+      parts.push(hosts.length ? fill(T.lookedWeb, { hosts: hosts.slice(0, 2).join(", ") + (hosts.length > 2 ? ` +${hosts.length - 2}` : "") }) : T.lookedWebNone);
+    }
+    const line = parts.length ? parts.join(" · ") : T.lookedTried;
+    return ms >= 500 ? `${line} · ${fill(T.seconds, { n: Math.round(ms / 1000) })}` : line;
+  };
+  const LOOK_MARKS = { running: "●", done: "✓", failed: "!", stopped: "■" };
+  /** A link to a page on the web: a button that asks before it opens, with the site beside it where the label is a title. */
+  const webLink = (url, label, withHost) =>
+    h(
+      React.Fragment,
+      null,
+      h("button", { type: "button", className: "ai-link", title: url, onClick: () => void openWeb(url) }, label),
+      withHost && h("span", { className: "ai-source-in" }, ` (${hostOf(url)})`),
+    );
+
+  /**
+   * What an answer looks into, above its text. While it works: the two newest rows, each on one line, and how many more
+   * there are. Once it is over: one line that says what was looked into and opens the rows, each with the pages it read
+   * and why one could not be read; a lookup that failed stays in sight with its reason. The block is not read out as it
+   * changes, which the list around it would do for every row.
+   */
+  function Lookups({ m }) {
+    const [open, setOpen] = React.useState(false);
+    const id = React.useId();
+    const looks = (m.activity ?? []).filter((row) => row.kind !== "note");
+    // A sentence the assistant wrote before it looked is only for the wait.
+    const rows = m.pending ? (m.activity ?? []) : looks;
+    if (!rows.length) return null;
+    const line = (row, key) => {
+      const text = row.kind === "note" ? row.label : (row.state === "failed" ? failText(row) : lookText(row)) + (row.state === "stopped" ? ` · ${T.lookStopped}` : "");
+      return h(
+        "div",
+        { key, className: `ai-look${row.state === "failed" ? " ai-look-warn" : ""}`, "data-look": row.kind, "data-look-state": row.state },
+        h("span", { className: `ai-look-mark${row.state === "running" ? " ai-look-run" : ""}`, "aria-hidden": true }, LOOK_MARKS[row.state] ?? ""),
+        h("span", { className: "ai-look-text", title: text }, text),
+      );
+    };
+    if (m.pending) {
+      return h(
+        "div",
+        { className: "ai-looks", "aria-live": "off", "data-assistant-looks": "working" },
+        rows.slice(-2).map((row, i) => line(row, row.id ?? `note-${i}`)),
+        rows.length > 2 && h("div", { className: "ai-look-more" }, `+${rows.length - 2}`),
+      );
+    }
+    const details = (row) => {
+      const pages = row.shown?.pages ?? [];
+      const read = new Set(pages.map((p) => p.url).filter(Boolean));
+      const also = (row.shown?.results ?? []).filter((r) => !read.has(r.url));
+      if (!pages.length && !also.length && !row.shown?.rows) return null;
+      return h(
+        "ul",
+        { className: "ai-look-pages" },
+        pages.map((p, i) =>
+          h(
+            "li",
+            { key: i },
+            webAddress(p.url)
+              ? webLink(p.url, p.title || hostOf(p.url), true)
+              : isPage(p) && !p.gone
+                ? h("a", { className: "ai-link", href: `/page/${p.id}`, onClick: (e) => openPage(e, p.id) }, p.title || "…")
+                : h("span", { className: p.gone ? "ai-source-gone" : undefined, title: p.gone ? T.gone : undefined }, p.title || "…"),
+            pageWhy(p) ? h("span", { className: "ai-look-warn" }, ` ${pageWhy(p)}`) : p.inPart ? h("span", null, ` ${T.inPart}`) : null,
+          ),
+        ),
+        row.shown?.rows > 0 && h("li", { key: "rows" }, fill(T.rowsRead, { n: row.shown.rows.toLocaleString(whispmind.locale) })),
+        also.length > 0 &&
+          h(
+            "li",
+            { key: "also" },
+            `${T.alsoFound} `,
+            also.map((r, i) => h(React.Fragment, { key: r.url }, i ? ", " : "", webLink(r.url, hostOf(r.url), false))),
+          ),
+      );
+    };
+    const warnings = [...new Set(looks.filter(warns).map(failText))];
+    return h(
+      "div",
+      { className: "ai-looks", "aria-live": "off", "data-assistant-looks": "done" },
+      h(
+        "button",
+        { type: "button", className: "ai-look-fold", "aria-expanded": open, "aria-controls": open ? id : undefined, onClick: () => setOpen((now) => !now) },
+        h("span", { className: "ai-look-mark", "aria-hidden": true }, open ? "▾" : "▸"),
+        h("span", { className: "ai-look-text" }, lookedText(looks, m.ms)),
+      ),
+      !open &&
+        warnings.map((text) => h("div", { key: text, className: "ai-look ai-look-warn", "data-look-warning": "" }, h("span", { className: "ai-look-mark", "aria-hidden": true }, LOOK_MARKS.failed), h("span", null, text))),
+      open &&
+        h(
+          "ul",
+          { id, className: "ai-look-list" },
+          looks.map((row) => h("li", { key: row.id }, line(row), details(row))),
+        ),
+    );
+  }
+
+  /**
+   * The question an answer stopped with: whether the assistant may look this up on the web. It shows the words of the
+   * searches, which leave this server, and the sites of addresses to read; the assistant's own sentence is not shown
+   * beside it. Yes counts for the conversation, Always for every one, No for this answer.
+   */
+  function ConsentCard({ consent, disabled, onGrant }) {
+    const quoted = consent.queries.map((words) => `«${words}»`).join(", ");
+    const goes = consent.queries.length ? (consent.host ? fill(T.consentGoes, { host: consent.host }) : T.consentGoesAny) : "";
+    const button = (grant, label, primary) => h("button", { type: "button", className: `ai-btn${primary ? " ai-primary" : ""}`, disabled, "data-consent": grant, onClick: () => onGrant(grant) }, label);
+    return h(
+      "div",
+      { className: "ai-consent", role: "group", "aria-label": T.consentTitle, "data-assistant-consent": "" },
+      h("div", { className: "ai-consent-title" }, T.consentTitle),
+      quoted && h("div", null, fill(T.consentSearch, { words: quoted })),
+      consent.pages.length > 0 && h("div", null, fill(T.consentPages, { hosts: consent.pages.join(", ") })),
+      h("div", { className: "ai-consent-note" }, [goes, T.consentWorded].filter(Boolean).join(" ")),
+      h("div", { className: "ai-consent-buttons" }, button("chat", T.yes, true), button("always", T.always), button("no", T.no)),
+      h("div", { className: "ai-consent-note" }, T.consentCovers),
+    );
+  }
+
+  /**
+   * After a yes that was typed or said: offers once to look things up on the web without asking, which a word can't
+   * give. Whoever has answered on this device isn't asked again.
+   */
+  function AlwaysOffer() {
+    const [asks, setAsks] = React.useState(() => {
+      try {
+        return localStorage.getItem(WEB_OFFERED) === null;
+      } catch {
+        return false;
+      }
+    });
+    const [error, setError] = React.useState(null);
+    if (!asks || !info?.loop?.web || info.prefs?.web === "always") return null;
+    const answered = () => {
+      setAsks(false);
+      try {
+        localStorage.setItem(WEB_OFFERED, "1");
+      } catch {
+        // Not remembered: asked again another time.
+      }
+    };
+    const always = async () => {
+      try {
+        await whispmind.api("/prefs", { method: "PUT", body: { web: "always" } });
+        answered();
+        await refresh();
+        engine.touch();
+      } catch (e) {
+        setError(describe(e));
+      }
+    };
+    return h(
+      "div",
+      { className: "ai-offer", "data-assistant-web-offer": "" },
+      h("div", null, T.alwaysOffer),
+      h(
+        "div",
+        { className: "ai-msg-tools" },
+        h("button", { type: "button", className: "ai-btn", onClick: always }, T.always),
+        h("button", { type: "button", className: "ai-btn", onClick: answered }, T.keepAsking),
+      ),
+      error && h("div", { className: "ai-error", role: "alert" }, error),
+    );
+  }
+
   /**
    * One message of the conversation. `onSteps` asks its question again as work in steps; `listen` draws the button that reads
-   * a text aloud, where something can.
+   * a text aloud, where something can. `canAnswer`: whether the conversation takes an answer to the assistant's question now.
    */
-  function Message({ m, index, last, ctx, onRetry, onSteps, stepsBlocked, copied, tools, listen }) {
+  function Message({ m, index, last, ctx, onRetry, onSteps, stepsBlocked, copied, tools, listen, canAnswer }) {
     if (m.role === "user") return h("div", { className: "ai-msg-user", "aria-label": T.you }, m.content);
     // Worked out in steps: the app's card follows the run, and says itself what changes (the list around it must not).
     if (m.runId)
@@ -2459,11 +3074,20 @@ export async function activate(whispmind) {
           }),
       );
     const sources = m.pending ? [] : cited(m);
+    const quiet = m.lost || m.stopping;
+    // The wait is the browser's own to tell: before anything came, and again between the last lookup and the first word.
+    const waiting = m.pending && !!m.thinking && (m.phase === "thinking" || m.phase === "writing") && !quiet;
+    const typing = m.pending && !m.phase && !quiet && (m.v === 2 ? !m.changing : !m.written);
+    // The question it stopped with waits only as long as nothing follows it.
+    const asks = !m.pending && !!m.consent && last;
+    // Asked, and never answered: another question came first. (A kept answer without a word and without a change was one.)
+    const unasked = m.unasked || (!!m.consent && !last) || (!m.content.trim() && !m.answer && !m.error && !m.stopped && !m.asks && !m.consent && !m.broke);
     return h(
       "div",
       { className: "ai-msg-bot" },
-      m.pending && m.thinking && !m.content && !m.lost && !m.stopping && h("div", { className: "ai-state" }, h(Thinking, { since: m.thinking })),
-      (m.content || m.pending) &&
+      h(Lookups, { m }),
+      waiting && h("div", { className: "ai-state" }, h(Thinking, { since: m.thinking, label: m.phase === "writing" ? T.writingAnswer : T.thinking, after: 1000 })),
+      (m.content || typing) &&
         h(
           "div",
           { className: "ai-answer" },
@@ -2471,18 +3095,23 @@ export async function activate(whispmind) {
             text: m.content,
             cite: (n, key) => {
               const source = m.sources?.find((x) => x.n === n);
-              return source ? citeLink(source, key) : null;
+              return source ? citeLink(source, key, undefined, !m.pending) : null;
             },
+            // While it is being written, nothing in an answer leads to another site: what stands there may not stay.
+            ...(m.pending ? { onExternalLink: () => {} } : {}),
           }),
-          m.pending && !m.written && !m.lost && !m.stopping && h("span", { className: "ai-cursor", "aria-hidden": true }),
+          typing && h("span", { className: "ai-cursor", "aria-hidden": true }),
         ),
       m.lost && h("div", { className: "ai-state", role: "status", "data-assistant-lost": "" }, T.connectionLost),
       m.stopping && h("div", { className: "ai-state", role: "status", "data-assistant-stopping": "" }, T.stopping),
-      m.pending && m.changing && !m.lost && !m.stopping && !m.changes && !m.steps && !m.asks && h("div", { className: "ai-state" }, T.changing),
-      m.answer && ai?.ChangeCards && h(ai.ChangeCards, { answer: m.answer, changes: m.changes }),
+      m.pending && m.changing && !quiet && (m.v === 2 || (!m.changes && !m.steps && !m.asks)) && h("div", { className: "ai-state" }, T.changing),
+      // While the assistant asks something itself, the cards ask nothing beside it: one question at a time.
+      m.answer && ai?.ChangeCards && h(ai.ChangeCards, { answer: m.answer, changes: m.changes, ...(asks ? { asking: true } : {}) }),
       // The server's own words, as text: that some of the changes were left out, or what an undo came to.
       m.note && h("div", { className: "ai-cards-note", role: "status", "data-assistant-note": "" }, m.note),
       !m.pending && m.steps && onSteps && h(ai.StepsButton, { kind: "needed", disabled: stepsBlocked, onClick: () => onSteps(index) }),
+      asks && h(ConsentCard, { consent: m.consent, disabled: !canAnswer, onGrant: tools.consent }),
+      !m.pending && m.v === 2 && unasked && h("div", { className: "ai-state", "data-assistant-unasked": "" }, T.notLooked),
       sources.length > 0 &&
         h(
           "div",
@@ -2496,28 +3125,41 @@ export async function activate(whispmind) {
                   h("span", { className: "ai-cite ai-gone" }, x.n),
                   h("span", null, x.title || "…"),
                 )
-              : h(
-                  "a",
-                  { key: x.id, className: "ai-source", href: `/page/${x.id}`, onClick: (e) => openPage(e, x.id) },
-                  h("span", { className: "ai-cite" }, x.n),
-                  h("span", null, `${x.icon && !/^(https?:|\/)/.test(x.icon) ? `${x.icon} ` : ""}${x.title || "…"}`),
-                  // The database a row is in, the page a sub-page is under: tells apart pages of the same name.
-                  x.in && h("span", { className: "ai-source-in" }, x.in),
-                ),
+              : webAddress(x.url)
+                ? h(
+                    "button",
+                    { key: `${x.n}-${j}`, type: "button", className: "ai-source", title: x.url, onClick: () => void openWeb(x.url) },
+                    h("span", { className: "ai-cite" }, x.n),
+                    h("span", null, x.title || hostOf(x.url)),
+                    // Where a link to another site goes is always in sight.
+                    h("span", { className: "ai-source-in" }, hostOf(x.url)),
+                  )
+                : isPage(x)
+                  ? h(
+                      "a",
+                      { key: x.id, className: "ai-source", href: `/page/${x.id}`, onClick: (e) => openPage(e, x.id) },
+                      h("span", { className: "ai-cite" }, x.n),
+                      h("span", null, `${x.icon && !/^(https?:|\/)/.test(x.icon) ? `${x.icon} ` : ""}${x.title || "…"}`),
+                      // The database a row is in, the page a sub-page is under: tells apart pages of the same name.
+                      x.in && h("span", { className: "ai-source-in" }, x.in),
+                    )
+                  : h("span", { key: `${x.n}-${j}`, className: "ai-source" }, h("span", { className: "ai-cite" }, x.n), h("span", null, x.title || "…")),
           ),
         ),
       !m.pending && m.help?.length > 0 && h("div", { className: "ai-help-from" }, fill(T.helpFrom, { titles: m.help.map((x) => x.title).join(", ") })),
-      // One that changed something was over by then.
-      m.stopped && h("div", { className: "ai-state" }, m.answer ? T.stoppedLate : T.stopped),
+      // What it changed before the stop stays; one that was over by then is not stopped at all.
+      m.stopped && h("div", { className: "ai-state" }, m.answer ? (m.late ? T.stoppedLate : T.stoppedChanged) : T.stopped),
       m.error && h("div", { className: "ai-error", role: "alert" }, m.error),
+      !m.pending && m.byWords && last && !m.error && h(AlwaysOffer),
       !m.pending &&
         h(
           "div",
           { className: "ai-msg-tools" },
-          m.content.trim() && ctx.canEdit && ctx.insert && h("button", { type: "button", className: "ai-btn", onClick: () => tools.insert(m) }, T.insertPage),
+          // A text that broke off, and that the server has not handed over as it keeps it, is not for a page.
+          m.content.trim() && !m.loose && ctx.canEdit && ctx.insert && h("button", { type: "button", className: "ai-btn", onClick: () => tools.insert(m) }, T.insertPage),
           m.content.trim() && h("button", { type: "button", className: "ai-btn", onClick: () => tools.copy(m, index) }, copied === index ? T.copied : T.copy),
           m.content.trim() && listen(m.content),
-          last && m.error && h("button", { type: "button", className: "ai-btn", onClick: onRetry }, T.retry),
+          last && m.error && !m.consent && h("button", { type: "button", className: "ai-btn", onClick: onRetry }, T.retry),
           onSteps && !m.steps && m.content.trim() && h(ai.StepsButton, { kind: "after", disabled: stepsBlocked, onClick: () => onSteps(index) }),
         ),
     );
@@ -2735,6 +3377,8 @@ export async function activate(whispmind) {
     // Changes may be suggested to someone who may edit what they are about: about everything, the server lists only that.
     const canEdit = about === "all" || !!ctx.canEdit;
     const pageData = () => (about === "page" ? { title: ctx.title() } : {});
+    /** What a question about a page carries of it: the page as it is now. */
+    const ofPage = () => (about === "page" ? { title: ctx.title(), text: (ctx.text?.() ?? "").slice(0, MAX_PAGE) } : {});
     // The consent asked for. It stays when runs are turned off meanwhile: the card says so.
     const offer = withRuns ? S.offer : null;
     const card = React.useRef(null);
@@ -2821,7 +3465,7 @@ export async function activate(whispmind) {
       S.offer = null;
       const result = await engine.send(S, q, {
         ...(askId ? { askId } : {}),
-        ...(about === "page" ? { title: ctx.title(), text: (ctx.text?.() ?? "").slice(0, MAX_PAGE) } : {}),
+        ...ofPage(),
         ...(mode === "quick" ? { way: "quick", spoken, openPageId: ctx.pageId } : {}),
       });
       if (result.restore) setDraft((now) => now || q);
@@ -2858,6 +3502,8 @@ export async function activate(whispmind) {
         setCopied(i);
         setTimeout(() => setCopied(-1), 1500);
       },
+      /** A press on the card of the assistant's question: yes, always or no. */
+      consent: (grant) => void engine.consent(S, grant, { ...ofPage(), openPageId: ctx.pageId }),
       /** A card says whether its run is at work. */
       working: (runId, working) => {
         if (working) return void atWork.current.add(runId);
@@ -3071,6 +3717,7 @@ export async function activate(whispmind) {
               copied,
               tools,
               listen,
+              canAnswer: !blocked,
             });
           }),
           S.busy && !S.messages[S.messages.length - 1]?.lost && !S.messages[S.messages.length - 1]?.stopping && h("div", { className: "ai-state", role: "status" }, T.busyNote),

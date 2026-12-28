@@ -610,6 +610,8 @@ describe("a quick question", () => {
     // The server keeps the conversation: it knows the last answer itself.
     expect(streams[0]!.init.body).not.toHaveProperty("lastAnswer");
     expect(S.messages.at(-1)).toMatchObject({ content: "Milk is on the list.", way: "quick", answer: "a1", changes, pending: false, error: null });
+    // Asked by voice, it has no numbers to find its sources by: the message says how it was asked.
+    expect(S.messages.at(-1).spoken).toBe(true);
 
     // About a page, that is the page that is open; typed, and answered directly, nothing of it is sent.
     const P = engine.session("page:p1", "page", "p1");
@@ -689,7 +691,9 @@ describe("a question whose answer looks things up by itself", () => {
     await vi.waitFor(() => expect(streams).toHaveLength(1));
     expect(streams[0]!.init.body).toMatchObject({ way: "quick", v: 2, question: "When does the pool open?" });
     expect(streams[0]!.init.body).not.toHaveProperty("webOk");
+    // The wait is told by the browser's own clock, from the moment the question was sent.
     expect(S.messages[1]).toMatchObject({ pending: true, phase: "thinking" });
+    expect(Date.now() - S.messages[1].thinking).toBeLessThan(5000);
     live.say(loop, tools);
     await vi.waitFor(() => expect(S.messages[1]).toMatchObject({ v: 2, phase: "looking", activity: [{ id: "t1", state: "running" }] }));
     live.say(found);
@@ -811,6 +815,8 @@ describe("a question whose answer looks things up by itself", () => {
     expect(S.messages[1]).toMatchObject({ consent });
     await engine.send(S, "What is left to do?", quick);
     expect(S.messages.map((m: any) => [m.content, !!m.consent])).toEqual([["When does the pool open?", false], ["", false], ["What is left to do?", false], ["Fine.", false]]);
+    // It says so in place of the question.
+    expect(S.messages.map((m: any) => !!m.unasked)).toEqual([false, true, false, false]);
   });
 
   it("reads the conversation again when the question is no longer asked, and offers to ask again unless it was answered", async () => {

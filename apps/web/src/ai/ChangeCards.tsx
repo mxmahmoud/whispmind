@@ -22,13 +22,15 @@ export interface ChangeCardsProps {
   answer: string;
   /** Its changes as they came with it; without them (an answer read again later) they are asked for. */
   changes?: AiProposalPreview[];
+  /** The answer asks the person something itself just now: the offers under the cards wait, one question at a time. */
+  asking?: boolean;
 }
 
 /**
  * What a quick answer changed, or would change: a short card for each, with Undo once it is done, or Apply and Dismiss while
  * it waits for a press, and why it waits.
  */
-export function ChangeCards({ answer, changes: given }: ChangeCardsProps) {
+export function ChangeCards({ answer, changes: given, asking = false }: ChangeCardsProps) {
   const query = useQuery({ queryKey: changesKey(answer), queryFn: () => aiRunsApi.changes(answer), placeholderData: given });
   const changes = query.data === undefined ? given : query.data;
   const section = useRef<HTMLElement>(null);
@@ -41,8 +43,8 @@ export function ChangeCards({ answer, changes: given }: ChangeCardsProps) {
         ))}
       </ul>
       <UndoAll answer={answer} proposals={changes.map((c) => c.proposal)} />
-      <AtOnceOffer changes={changes} />
-      <TrustOffer changes={changes} onTrusted={() => section.current?.focus()} />
+      {!asking && <AtOnceOffer changes={changes} />}
+      {!asking && <TrustOffer changes={changes} onTrusted={() => section.current?.focus()} />}
     </section>
   );
 }
