@@ -3,7 +3,7 @@ import { act } from "react";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CATALOGUES, consentWords, LOCALES, setLocaleResolver, t, type MessageKey } from "@whispmind/shared";
+import { CATALOGUES, consentWords, LOCALES, plainConsent, setLocaleResolver, t, type MessageKey } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load; the assistant adds its styles to the page.
 const styles = vi.hoisted(() => {
@@ -628,6 +628,7 @@ describe("the assistant's chat panel", () => {
       ChangeCards: piece("changes"),
       ApplyAtOnce: piece("setting"),
       consentWords,
+      plainConsent,
       voice: {
         canVoice: () => true,
         useCanRead: () => reads,
@@ -1582,6 +1583,7 @@ describe("the assistant's chat panel", () => {
         return p.sent.at(-1)!;
       };
       // An app that can't tell whether more was said: the words always go along.
+      ai.plainConsent = undefined;
       expect(await answersWith("Yes")).toMatchObject({ path: "/consent", body: { grant: "chat", words: "Yes" } });
       ai.plainConsent = (words) => words === "Yes" || words === "No";
       expect((await answersWith("Yes")).body).not.toHaveProperty("words");

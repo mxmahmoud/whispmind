@@ -1138,6 +1138,13 @@ export function activate(whispmind) {
    * whatever the person allowed before, and whatever address stands in it.
    */
   const webFor = (user, b, question, asked) => (whispmind.ai.refusesTheWeb(question) ? webAfter("no") : { allowed: webAllowed(user, b, question, asked) });
+  /** Characters of what was said with a yes or a no that are taken. */
+  const MAX_WORDS = 300;
+  /** What the person said with their yes or no, for the model; null for nothing more than that. */
+  const wordsOf = (b) => {
+    const said = typeof b.words === "string" ? b.words.replace(/\p{Cc}+/gu, " ").trim().slice(0, MAX_WORDS) : "";
+    return said && !whispmind.ai.plainConsent(said) ? said : null;
+  };
   /**
    * The earlier question whose answer a new question goes on with (`answerOf` of a request): one of the person's that
    * stopped to ask them something, and is no longer asked. Asked again, it is a new question under a new id, while what
@@ -1602,6 +1609,8 @@ export function activate(whispmind) {
     // How often the model may be asked for one answer, and how long its lookups may take: more at a higher effort.
     const preset = chose ? effort : spoken ? "fast" : "default";
     const { turns, lookMs } = whispmind.ai.lookLimits;
+    // "Yes, and then add it to my list": what was said beside the yes is a part of what is asked.
+    const said = going ? wordsOf(b) : null;
     const more = {
       page,
       spoken,
@@ -1613,6 +1622,7 @@ export function activate(whispmind) {
       lookMs: lookMs[preset],
       ...(v2 ? { v: 2 } : {}),
       ...(answerOf ? { answerOf } : {}),
+      ...(said ? { said } : {}),
     };
     const named = { ...(ask ? { askId: ask.id } : {}), ...(going ? { resumed: { of: going.of } } : {}) };
     /** What the answer says of itself, for the conversation: how it was asked for and, by and by, what came of it. */

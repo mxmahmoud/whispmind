@@ -2405,4 +2405,33 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     for (const webOk of [true, {}, { host: "elsewhere.example.org" }, "yes", [new URL(origin).host]]) expect(types(await followed({ messages, webOk })), JSON.stringify(webOk)).toEqual(["consent", "timing"]);
     expect(searched).toEqual([]);
   });
+
+  it("hands on what was said with the yes to the card, when it is more than that", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    const quickly = vi.spyOn(app.aiRuns, "quick");
+    let n = 0;
+    const handed = async (words: unknown) => {
+      const id = await newChat({ scope: "all" });
+      const of = `question-words-${++n}`;
+      await followed({ chatId: id, askId: of, question: "When does the pool open?" });
+      await consented({ chatId: id, askId: `${of}-yes`, of, grant: "chat", words });
+      return (quickly.mock.calls.at(-1)![1] as { said?: string }).said;
+    };
+    expect(await handed("Yes, and then add it to my list")).toBe("Yes, and then add it to my list");
+    expect(await handed(" Yes, and\n\u0000then add it ")).toBe("Yes, and then add it");
+    expect(await handed(`Yes, ${"x".repeat(400)}`)).toHaveLength(300);
+    // A bare yes says nothing more, and what is no text is left aside.
+    for (const words of ["Ja, gern", undefined, 42, { a: 1 }]) expect(await handed(words)).toBeUndefined();
+    // Beside a question that answers no card, they mean nothing.
+    await followed({ chatId, question: "And on Sundays?", words: "Yes, and more" });
+    expect(quickly.mock.calls.at(-1)![1]).not.toHaveProperty("said");
+    // The same where conversations aren't kept.
+    await enable({ keepChats: false, webService: "searx", webAddress: origin, webAllowPrivate: true });
+    const messages = [{ role: "user", content: "When does the pool open?" }];
+    await followed({ messages, askId: "question-words-90" });
+    await followed({ messages, askId: "question-words-91", consentOf: "question-words-90", grant: "chat", words: "Oui, puis note-le" });
+    expect(quickly.mock.calls.at(-1)![1]).toMatchObject({ said: "Oui, puis note-le" });
+  });
 });
