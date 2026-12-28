@@ -1010,8 +1010,8 @@ const rulesOf = (ctx: AiStepContext, only: readonly string[] = []): WebHostRules
 async function searchWeb(ctx: AiStepContext, questions: Question[], wanted: boolean, only: readonly string[] = []): Promise<AiStepResult> {
   if (!webOn(ctx, wanted)) return { output: { searches: [], notices: ["web_off"] }, skipped: true };
   const rules = rulesOf(ctx, only);
-  // Twice as many as are kept, as a page found twice is left out; and results outside the allowed domains are: more
-  // still are asked for where there are such lists. A request costs the same whatever it asks for.
+  // Twice as many as are kept, since a page found twice counts once. Results outside the allowed domains are left out
+  // too: more still are asked for where there are such lists. A request costs the same however many it asks for.
   const max = ([rules.allow, rules.deny, rules.only].some((list) => list?.length) ? 4 : 2) * WEB_GATHER.resultsPerQuestion;
   const searches: WebSearch[] = [];
   const snippets: Record<string, string> = {};
@@ -2007,7 +2007,7 @@ async function chooseQueries(ctx: AiStepContext): Promise<AiStepResult> {
   const req = taskOf(ctx.run.input);
   if (!webOn(ctx, req.web)) return { output: { queries: [], notices: ["web_off"] }, skipped: true };
   const kinds = kindsOf(req);
-  // With what a search engine can work with: it knows neither the place the author has in mind nor which week "this week" is.
+  // They ask for what a search engine can work with: it knows neither the place the author has in mind nor which week "this week" is.
   const rules =
     `at most ${WEB_GATHER.queryChars} characters, in the language the pages to find are ` +
     "likely written in. A search is a few key words, as one types them into a search engine, not a sentence. " +

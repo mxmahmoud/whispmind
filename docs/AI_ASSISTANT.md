@@ -752,10 +752,10 @@ In all cases:
 - It gives back addresses with their titles and a few lines of each. The server then reads up to 3 of the pages for each
   question itself, within the allowed and refused domains. When lists of domains are set, more results are asked for,
   since some will be left out.
-- Five results of a search are kept, out of ten asked for. A page counts once, however its address is spelled: with or
-  without `www.`, with or without a last slash, with or without the part that says where a visitor came from
-  (`utm_source` and the like). A result whose address ends in `.pdf`, `.jpg`, `.png`, `.zip`, `.ics` or `.docx` isn't
-  asked for, as only web pages and plain text are read.
+- Five results of a search are kept, out of ten asked for (twenty with lists of domains). A page counts once,
+  however its address is spelled: with or without `www.`, with or without a last slash, with or without the part that
+  says where a visitor came from (`utm_source` and the like). A result whose address ends in `.pdf`, `.jpg`, `.png`,
+  `.zip`, `.ics` or `.docx` isn't asked for, as only web pages and plain text are read.
 - Of a page with more than 8,000 characters of text, the beginning is read. The model is told that it has only a part,
   and the steps of the run say **read in part** beside that page.
 - When a page can't be read, the few lines the service gave of it may stand in for it. The model is given them as an

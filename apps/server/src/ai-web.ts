@@ -232,6 +232,11 @@ const BLOCK_TEXT = {
   noframes: false,
   title: true,
 };
+/**
+ * Elements left out with all they hold. Not <form>: some sites put the whole page into one, and a form that filters a
+ * list may hold the list. Its controls are left out one by one, and what was typed or chosen in them is in their
+ * attributes, which are never read.
+ */
 const DROPPED = new Set([
   "head",
   "title",
@@ -270,8 +275,6 @@ const DROPPED = new Set([
   "nav",
   "aside",
 ]);
-// Not "form": some sites put the whole page into one, and a form that filters a list may hold the list. Its controls
-// are left out one by one, and what was typed or chosen in them is in their attributes, which are never read.
 /** Parts of a page around its content: left out, with header and footer outside an article. */
 const DROPPED_ROLES = new Set(["navigation", "search", "complementary", "dialog", "alertdialog", "menu", "menubar", "toolbar"]);
 const OUTER_ROLES = new Set(["banner", "contentinfo"]);
