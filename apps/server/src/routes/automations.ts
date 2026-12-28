@@ -540,6 +540,8 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       // What they name is read from the steps that can be read.
       const trigger = automationTriggerSchema.safeParse(current.trigger).data;
       if (!trigger) throw incomplete();
+      // Checked when it was saved, but not when it came with a backup from a system that knows more time zones: it could never run.
+      if (trigger.type === "schedule" && !isTimeZone(trigger.timeZone)) throw new HttpError(400, "bad_time_zone", t("recurrence.badTimeZone"));
       const checked = { trigger, steps: stored.filter((s) => buttonStepSchema.safeParse(s).success), conditions: readConditions(current.conditions) ?? [] };
       checkRules(req, user, current.databaseId, checked, { ask: accessOf(current).ask, stored: true });
       // Copies and templates may bring more than a person can have: those stay off until there are few enough.

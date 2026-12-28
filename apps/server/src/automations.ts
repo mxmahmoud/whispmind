@@ -2017,9 +2017,10 @@ export function createAutomations(app: FastifyInstance) {
     sweep();
     const t = now.getTime();
     const list = db.select().from(automations).where(eq(automations.enabled, true)).all();
-    for (const a of list) {
+    /** One automation's part of the check. */
+    const check = (a: AutomationRow) => {
       const trigger = automationTriggerSchema.safeParse(a.trigger);
-      if (!trigger.success) continue;
+      if (!trigger.success) return;
       const tr = trigger.data;
       if (tr.type === "schedule") {
         // The last time it was due, unless long gone (the server was off) or from before the automation was made or, allowing
@@ -2027,19 +2028,19 @@ export function createAutomations(app: FastifyInstance) {
         // several times missed only the last one runs.
         const since = new Date(Math.max(t - TOO_LATE, a.createdAt.getTime(), a.updatedAt ? a.updatedAt.getTime() - EDIT_GRACE : 0));
         const at = lastScheduledRun(tr, since, now);
-        if (!at) continue;
+        if (!at) return;
         const claimed = claim(a, null, `schedule:${at.toISOString()}`, now);
         if (claimed instanceof Promise) runs.push(claimed);
-        continue;
+        return;
       }
       // The others wait for a change to a row, or for someone who starts them ("manual"). A date is a row's: a personal
       // routine has none.
       const { databaseId } = a;
-      if (tr.type !== "date_reached" || !databaseId) continue;
+      if (tr.type !== "date_reached" || !databaseId) return;
       const properties = listProperties(db, databaseId);
       if (!properties.some((p) => p.id === tr.propertyId && p.type === "date")) {
         scans.delete(a.id);
-        continue;
+        return;
       }
       const zone = automationZone(a, tr);
       const rows = db
@@ -2049,7 +2050,7 @@ export function createAutomations(app: FastifyInstance) {
         .get();
       const sig = JSON.stringify([rows?.n ?? 0, rows?.newest ?? null, a.createdAt.getTime(), a.updatedAt?.getTime() ?? null, zone, tr]);
       const memo = scans.get(a.id);
-      if (memo && memo.sig === sig && t >= memo.at && t < memo.until) continue;
+      if (memo && memo.sig === sig && t >= memo.at && t < memo.until) return;
       // On the date itself, as always: not for dates from before the automation was made. Ahead of it, not for times
       // from before it was made or (allowing for the minute check) last changed either: a new offset or column opens
       // no burst of windows that are already open.
@@ -2077,6 +2078,14 @@ export function createAutomations(app: FastifyInstance) {
         else if (claimed !== "taken") runs.push(claimed);
       }
       scans.set(a.id, { sig, at: t, until });
+    };
+    for (const a of list) {
+      // One that can't be checked (a schedule in a time zone this system doesn't know, say) must not hold up those after it.
+      try {
+        check(a);
+      } catch (err) {
+        app.log.warn({ err, automation: a.id }, "Couldn't check an automation");
+      }
     }
     return runs;
   }

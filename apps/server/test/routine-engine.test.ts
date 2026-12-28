@@ -1014,6 +1014,21 @@ describe("dates and set times that something stands in the way of", () => {
     expect(lines(id)).toEqual([]);
     expect(await noteOf(row)).toBeNull();
   });
+
+  it("are looked at for every other routine when one of them can't be checked", async () => {
+    // A time zone this system doesn't know, as a backup from a newer one may bring it.
+    const odd = personal({ name: "Elsewhere", trigger: { ...daily, timeZone: "Mars/Olympus" }, steps: [addsIdea("Never")] });
+    const good = personal({ name: "Morning", trigger: daily, steps: [addsIdea("At eight")] });
+    await app.automations.tick(at(4));
+    await settle();
+    expect([states(odd), states(good)]).toEqual([[], ["ok"]]);
+    // Its owner's list still opens, and says no next time for it.
+    const list = await alex.get("/api/automations");
+    expect(list.statusCode, list.body).toBe(200);
+    expect((list.json().routines as { id: string; nextRunAt: string | null }[]).find((r) => r.id === odd)).toMatchObject({ enabled: true, nextRunAt: null });
+    const one = await alex.get(`/api/automations/${odd}`);
+    expect([one.statusCode, one.json().nextRunAt]).toEqual([200, null]);
+  });
 });
 
 describe("a row that goes to the trash while its run waits its turn", () => {
