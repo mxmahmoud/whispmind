@@ -817,7 +817,7 @@ describe("what an answer looks up", () => {
       ],
     });
     // After each round the conversation is told what to keep, whatever happens next.
-    expect(got.kept).toEqual({ outside: false, others: [], ms: expect.any(Number), activity: got.end.kept.activity });
+    expect(got.kept).toEqual({ outside: false, others: [], ms: expect.any(Number), activity: got.end.kept.activity, sources: got.end.kept.sources });
   });
 
   it("only adds to what the model was sent: the system text, the first message and the tags stay as they are", async () => {
@@ -1660,6 +1660,93 @@ describe("changes of a quick answer", () => {
     expect([...states(a), ...states(b)]).toEqual([["applied", []], ["applied", []]]);
     expect((await titles(base)).sort()).toEqual(["Bread", "Milk"]);
     expect(a.answer).not.toBe(b.answer);
+  });
+});
+
+describe("the text of an answer, once it is written", () => {
+  let pool: string;
+  beforeEach(async () => {
+    pool = await boris.createPage(space, "Swimming pool");
+    ok(await boris.put(`/api/pages/${pool}/content`, { markdown: "The pool opens at nine." }));
+    searching((req) => (req.source === "help" ? [{ id: "sharing", title: "Sharing a page", text: "Open the page menu and choose Share." }] : []));
+  });
+  const reads = (): Reply => (seen, act) => `<${act}>{"tools":[{"read":"${seen.ref("Swimming pool")}"}]}`;
+  const final = (end: QuickEnd) => end.events.find((e): e is Extract<QuickEvent, { type: "final" }> => e.type === "final")?.text;
+
+  it("keeps no number that no source has, and no ref or handle", async () => {
+    // One page was read, and the model names a second source that there isn't.
+    const got = await talk("When does the pool open?", [reads(), "It opens at nine [2], every day [1][3]. The entry [P1] says so, and [w2, R4] too."]);
+    expect(got.shown[1]).toBe("It opens at nine [2], every day [1][3]. The entry [P1] says so, and [w2, R4] too.");
+    expect(got.end.events).toEqual([
+      { type: "final", text: "It opens at nine, every day [1]. The entry says so, and too." },
+      { type: "sources", sources: [{ n: 1, id: pool, title: "Swimming pool" }] },
+    ]);
+    expect(got.end.text).toBe("");
+    // Of several numbers in one pair of brackets, those that have a source stay.
+    const some = await talk("When does the pool open?", [reads(), "At nine [1, 7]."]);
+    expect(final(some.end)).toBe("At nine [1].");
+    // A text that needs nothing taken out is left alone: nothing more is sent of it.
+    const fine = await talk("When does the pool open?", [reads(), "It opens at **nine** [1].\n\n- daily\n- `[2]` is code, and stays"]);
+    expect(types(fine.end)).toEqual(["sources"]);
+    // Without any source, no number stays.
+    const none = await talk("When does the pool open?", ["At nine [1]."]);
+    expect(none.end.events).toEqual([{ type: "final", text: "At nine." }]);
+  });
+
+  it("keeps links only to what the answer was given, no image, and no number at all when it is read aloud", async () => {
+    const got = await talk("When does the pool open?", [reads(), `At nine ![clock](https://evil.example/clock.png), see [the page](/page/${pool}) and [this](https://evil.example/pool).`]);
+    const text = final(got.end)!;
+    expect(text).not.toContain("evil.example");
+    expect(text).toContain(`[the page](/page/${pool})`);
+    expect(text).toMatch(/^At nine .*see \[the page\]\(\/page\/[^)]+\) and this\.$/);
+    const spoken = await talk("When does the pool open?", [reads(), "At nine [1], every day [4]."], { spoken: true });
+    expect(final(spoken.end)).toBe("At nine, every day.");
+  });
+
+  it("is the whole answer: every reply that was shown as a part of it, and the app's own words at its end", async () => {
+    const base = await database("Shopping");
+    expect(base.id).toBeTruthy();
+    const nowhere = change("add_database_row", { database: "D9", rows: [{ values: { x: "Milk" } }] });
+    const turn = await quick("When does the pool open? And add milk to the shopping list");
+    const got = await replying(turn, [(seen, act) => `Let me read the page [5].\n<${act}>${JSON.stringify({ changes: [nowhere], tools: [{ read: seen.ref("Swimming pool") }] })}`, "It opens at nine [1]. Milk is on the list."]);
+    expect(got.end.text).toBe(tIn("en", "ai.quick.unclear"));
+    expect(final(got.end)).toBe(`Let me read the page.\n\nIt opens at nine [1]. Milk is on the list.\n\n${tIn("en", "ai.quick.unclear")}`);
+    // What was only shown in passing is no part of it.
+    const noted = await replying(await quick("When does the pool open?"), [(seen, act) => `Let me read the page.\n<${act}>{"tools":[{"read":"${seen.ref("Swimming pool")}"}]}`, "It opens at nine [3]."], { note: "Let me read the page." });
+    expect(final(noted.end)).toBe("It opens at nine.");
+  });
+
+  it("names its sources with what the text refers to, and the time of its lookups, for a browser that shows them", async () => {
+    await planner();
+    const asked = { v: 2 as const, help: { on: true }, openPageId: pool };
+    const got = await talk("When does the pool open, and how do I share that page?", [looking({ help: "share a page" }, { table: "Appointments" }), "At nine [1]. Share it from the page menu [3]."], asked);
+    const sources = [
+      { n: 1, id: pool, title: "Swimming pool", cited: true },
+      { n: 2, id: expect.any(String), title: "Appointments", cited: false },
+      // A section of the help is no page: it has no id to link.
+      { n: 3, title: "Sharing a page", cited: true },
+    ];
+    expect(got.end.events).toEqual([{ type: "sources", sources }, { type: "timing", ms: expect.any(Number), turns: 2 }]);
+    expect(got.end.kept).toMatchObject({ sources, ms: expect.any(Number), activity: [{ kind: "help" }, { kind: "table" }] });
+    expect(got.end.kept).not.toHaveProperty("web");
+    // After a round, the conversation is told of them as far as they are known.
+    expect(got.kepts[0]!.sources).toEqual(sources.map((source) => ({ ...source, cited: false })));
+    // A browser that doesn't say so is told of the person's own pages only: those that were looked up, and the open one when the text refers to it.
+    const old = await talk("When does the pool open, and how do I share that page?", [looking({ help: "share a page" }, { table: "Appointments" }), "At nine [1]. Share it from the page menu [3]."], { ...asked, v: undefined });
+    expect(old.end.events).toEqual([{ type: "sources", sources: [{ n: 1, id: pool, title: "Swimming pool" }, { n: 2, id: expect.any(String), title: "Appointments" }] }]);
+    const uncited = await talk("When does the pool open?", ["At nine."], { openPageId: pool });
+    expect(uncited.end).toEqual({ text: "", events: [], kept: { outside: false, others: [] } });
+  });
+
+  it("can be had for an answer that broke off, by what it had gathered up to then", async () => {
+    const turn = await quick("When does the pool open?");
+    await replying(turn, [reads()]);
+    expect(turn.clean("It opens at nine [1][2], see ![x](https://evil.example/x.png) [R1] and\u0003 [this](https://evil.example/pool")).toBe("It opens at nine [1], see x and [this](https://evil.example/pool");
+    expect(turn.clean("")).toBe("");
+    // Before anything was looked up, no number has a source.
+    expect((await quick("When does the pool open?")).clean("At nine [1].")).toBe("At nine.");
+    // An undo by a word has no text of a model to clean.
+    expect((await quick("Undo that")).clean("Undone [1].")).toBe("Undone [1].");
   });
 });
 

@@ -44,7 +44,7 @@ import { aiFence, UNTRUSTED } from "./ai-fence.js";
 import { firstObject } from "./ai-json.js";
 import { answerState, cut, LOOK_DAYS, lookLabel, lookUp, NOT_LISTED, notListed, pagesFor, peopleIn, rowLines, weekday, wordsOf, type LookContext, type LookResult, type LookSource } from "./ai-look.js";
 import { applyProposal, changesOf, currentChange, previewOf, proposalCheck, undoAnswer, type AtOnce, type Change, type CurrentChange } from "./ai-proposals.js";
-import { scopeOfSources } from "./ai-recipes.js";
+import { scopeOfSources, settleText } from "./ai-recipes.js";
 import { createSanitizer } from "./ai-sanitize.js";
 import type { AiMessage } from "./ai-types.js";
 import { databaseOfRow, NO_CONVERSATION, undoView } from "./ai-undo.js";
@@ -168,8 +168,11 @@ export interface QuickQuestion {
   answerOf?: string | null;
 }
 
-/** A source as an answer names it: a page, row or database of the person's by its id, a page of the web by its address. */
-export type QuickSource = Pick<AiRunSource, "n" | "title"> & { id?: string; url?: string };
+/**
+ * A source as an answer names it: a page, row or database of the person's by its id, a page of the web by its address; a section
+ * of the help has neither. `cited`: whether the text of the answer refers to it by its number.
+ */
+export type QuickSource = Pick<AiRunSource, "n" | "title"> & { id?: string; url?: string; cited?: boolean };
 
 /**
  * What is sent to the browser beside the text of an answer: what it looks up (`tools`, then a `tool` for each lookup as it ends), and
@@ -982,6 +985,13 @@ function changesSaid(made: ChangesKept, written: number): string[] {
   });
 }
 
+/** Every number that a reference to a source may hold: read aloud, an answer names none of them. */
+const ANY_NUMBER: ReadonlySet<number> = new Set(Array.from({ length: 1_000 }, (_, n) => n));
+/** Code, else refs or handles in brackets ([R4], [P1, w3]) that aren't the text of a link. */
+const NAMED = /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`)|[ \t]?\[(?:[SPRDT]\d{1,3}|[wu]\d{1,3})(?:\s?,\s?(?:[SPRDT]\d{1,3}|[wu]\d{1,3}))*\](?!\()/g;
+/** A text without the refs and handles that a model put into it: they are what it tells the server by, and mean nothing to the person. */
+const withoutRefs = (text: string): string => text.replace(NAMED, (all: string, code: string | undefined) => (code === undefined ? "" : all));
+
 /** A bound that the caller gives, as a whole number within what it may be; `instead` when it gives none. */
 const bound = (value: unknown, instead: number, least: number, most: number): number =>
   typeof value === "number" && Number.isFinite(value) ? Math.min(most, Math.max(least, Math.floor(value))) : instead;
@@ -1298,20 +1308,55 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   };
 
   /** What the conversation keeps of the answer, as far as it has come. */
-  const keptNow = (): QuickKept => ({
-    ...(answer ? { answer } : {}),
-    ...(under ? { note: under } : {}),
-    ...(asks ? { asks: true as const } : {}),
-    outside: given.outside,
-    others: [...given.others],
-    ...(activity.length ? { activity: [...activity] } : {}),
-    ...(ran.size ? { ms } : {}),
-  });
+  /**
+   * The sources of the answer as it names them under its text, each with whether the text refers to it. A browser that doesn't say
+   * that it knows more is told of the person's own pages only, which it links: those that were looked up, and of what the first
+   * message gave only what the text refers to.
+   */
+  const sourcesKept = (cited: ReadonlySet<number>): QuickSource[] =>
+    input.v === 2
+      ? state.sources.list().map(({ n, type, id, url, title }) => ({ n, title, ...(type === "page" && id ? { id } : type === "web" && url ? { url } : {}), cited: cited.has(n) }))
+      : state.sources.list().flatMap(({ n, type, id, title }) => (type === "page" && id && (n > fromStart || cited.has(n)) ? [{ n, id, title }] : []));
+  /** What the conversation keeps of the answer, as far as it has come; `cited`: the sources that its text refers to, once it is written. */
+  const keptNow = (cited: ReadonlySet<number> = new Set()): QuickKept => {
+    const sources = sourcesKept(cited);
+    return {
+      ...(answer ? { answer } : {}),
+      ...(under ? { note: under } : {}),
+      ...(asks ? { asks: true as const } : {}),
+      outside: given.outside,
+      others: [...given.others],
+      ...(sources.length ? { sources } : {}),
+      ...(activity.length ? { activity: [...activity] } : {}),
+      ...(ran.size ? { ms } : {}),
+      ...(state.sources.list().some((source) => source.type === "web") ? { web: true as const } : {}),
+    };
+  };
   const noteActivity = (entry: AiActivity) => {
     if (activity.length < AI_ACTIVITY_MAX) activity.push(entry);
   };
-  /** The pages and rows that were looked up, as the answer names them under its text. */
-  const sourcesKept = (): QuickSource[] => state.sources.list().flatMap(({ n, type, id, title }) => (n > fromStart && type === "page" && id ? [{ n, id, title }] : []));
+
+  /**
+   * A text of the answer as it may be kept and shown, by what the answer has gathered up to now: links only to the pages and
+   * addresses among its sources, no image, no number that no source has, and no ref or handle, which mean nothing to the person.
+   * Read aloud, it names no source at all. Also gives the sources that it refers to.
+   */
+  const cleaned = (text: string): { text: string; cited: Set<number> } => {
+    const sources = state.sources.list();
+    const sanitizer = createSanitizer(scopeOfSources(sources, app.config.appUrl));
+    const spoken = input.spoken === true;
+    const numbers = spoken ? ANY_NUMBER : new Set(sources.map((source) => source.n));
+    let now = text;
+    let cited = new Set<number>();
+    // Taking something out can join what stood around it into something else: until nothing changes, a few times at most.
+    for (let pass = 0; pass < 4; pass++) {
+      const settled = settleText(withoutRefs(now), sanitizer, numbers, !spoken);
+      cited = settled.cited;
+      if (settled.text === now) break;
+      now = settled.text;
+    }
+    return { text: now, cited };
+  };
 
   /**
    * A reply as the model is given it again: its text, the mark, and what it told the server. Never its thoughts, never nothing, and no
@@ -1515,7 +1560,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     return true;
   }
 
-  /** The answer is over. A reply that `next` didn't see is dealt with as it is: what it says is done, and nothing is looked up for it. */
+  /**
+   * The answer is over. A reply that `next` didn't see is dealt with as it is: what it says is done, and nothing is looked up for it.
+   * Then the text is looked at as a whole, and what may not stay in it is taken out: the answer is kept, and put into pages, as it is then.
+   */
   async function finish(): Promise<QuickEnd> {
     const made: QuickEvent[] = [];
     if (reading && !acted) {
@@ -1523,12 +1571,26 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       await carryOut((event) => made.push(event));
       if (shown) texts.push(shown);
     }
-    const sources = sourcesKept();
+    const written = texts.filter(Boolean).join("\n\n");
+    // Asked back without a word: that has to be said by somebody.
+    const text = asks ? (written.trim() ? "" : t("ai.quick.unclear")) : closing;
+    const clean = cleaned(written);
+    /** The whole answer as the person reads it: the model's text, then the app's own words. */
+    const whole = (body: string) => [body, text].filter(Boolean).join("\n\n");
+    const kept = keptNow(clean.cited);
+    // For a conversation that isn't kept: what this answer said, by which it is known again, with what it had read.
+    if (!kept.outside) for (const said of new Set([whole(written), whole(clean.text)])) noteAnswer(db, userId, said, kept.others);
     return {
-      // Asked back without a word: that has to be said by somebody.
-      text: asks ? (texts.join("").trim() ? "" : t("ai.quick.unclear")) : closing,
-      events: [...(sources.length ? [{ type: "sources" as const, sources }] : []), ...made, ...turned, ...(asks ? [{ type: "asks" as const }] : [])],
-      kept: { ...keptNow(), ...(sources.length ? { sources } : {}) },
+      text,
+      events: [
+        ...(clean.text !== written ? [{ type: "final" as const, text: whole(clean.text) }] : []),
+        ...(kept.sources ? [{ type: "sources" as const, sources: kept.sources }] : []),
+        ...made,
+        ...turned,
+        ...(asks ? [{ type: "asks" as const }] : []),
+        ...(input.v === 2 ? [{ type: "timing" as const, ms, turns: replies }] : []),
+      ],
+      kept,
     };
   }
 
@@ -1557,13 +1619,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       };
     },
     next: (emit, signal, note) => as(() => next(emit, signal, note)),
-    finish: () =>
-      as(async () => {
-        const end = await finish();
-        if (!end.kept.outside) noteAnswer(db, userId, [...texts, end.text].join("\n\n"), end.kept.others);
-        return end;
-      }),
-    clean: (text) => text,
+    finish: () => as(finish),
+    clean: (text) => cleaned(plain(text)).text,
     shrink,
   };
 }
