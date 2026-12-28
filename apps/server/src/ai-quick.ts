@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
+  AI_LOOK_KINDS,
   AI_QUICK,
   AI_QUICK_LIMITS,
   isCalendarDay,
@@ -187,9 +188,65 @@ export interface QuickTurn {
 
 // --- Reading what the model writes -------------------------------------------------------------------------------------------------
 
-const KEYS = ["changes", "look", "steps", "asks", "undo", "redo"];
-/** What follows the mark once a first change is on its way. */
-const CHANGES_COME = /^>?\s*(?:`{3}(?:json)?\s*)?\{\s*"changes"\s*:\s*\[\s*\{/;
+const KEYS = ["changes", "tools", "look", "steps", "asks", "undo", "redo"];
+/** What may stand between the mark and the object after it. */
+const OBJECT_START = /^>?\s*(?:`{3}(?:json)?\s*)?\{/;
+/** After a text of the object: what comes next, and what follows the key of the changes once the first of them has begun, or while it may still. */
+const NEXT_SIGN = /\s*(\S)/y;
+const FIRST_CHANGE = /\s*:\s*\[\s*\{/y;
+const NO_CHANGE_YET = /\s*:\s*(?:\[\s*)?$/y;
+const follows = (after: string, at: number, sign: RegExp) => {
+  sign.lastIndex = at;
+  return sign.exec(after);
+};
+
+/**
+ * Tells when a first change is on its way in what follows the mark, which it reads as it comes and each part once: where the changes
+ * open the object, or stand after the lookups that are asked for beside them (`tools`). After any other key they aren't announced: it
+ * may say that they aren't made. What only looks like the key, in a text of the object or further inside it, is none.
+ */
+function changesWatch(): (after: string) => boolean {
+  /** How far it was read, and how deep in the object that is; 0 before it. */
+  let at = 0;
+  let depth = 0;
+  let come: boolean | null = null;
+  return (after) => {
+    if (come !== null) return come;
+    if (!depth) {
+      const start = OBJECT_START.exec(after);
+      if (!start) return false;
+      at = start[0].length;
+      depth = 1;
+    }
+    while (at < after.length) {
+      const sign = after[at]!;
+      if (sign === '"') {
+        let end = at + 1;
+        while (end < after.length && after[end] !== '"') end += after[end] === "\\" ? 2 : 1;
+        // The text isn't over: it is read again once more has come.
+        if (end >= after.length) return false;
+        if (depth === 1) {
+          const next = follows(after, end + 1, NEXT_SIGN)?.[1];
+          if (!next) return false;
+          const key = next === ":" ? after.slice(at + 1, end) : null;
+          if (key === "changes") {
+            if (follows(after, end + 1, FIRST_CHANGE)) return (come = true);
+            if (follows(after, end + 1, NO_CHANGE_YET)) return false;
+          }
+          if (key !== null && key !== "tools") return (come = false);
+        }
+        at = end + 1;
+        continue;
+      }
+      if (sign === "{" || sign === "[") depth++;
+      // The object is over.
+      else if ((sign === "}" || sign === "]") && --depth < 1) return (come = false);
+      at++;
+    }
+    return false;
+  };
+}
+
 const isTold = (value: Record<string, unknown> | null): value is Record<string, unknown> => !!value && KEYS.some((key) => key in value);
 /** After a text, a line that starts like the object, in a fence or not, or like a mark that isn't the request's. */
 const UNMARKED_FROM = new RegExp(`\\n[ \\t]*(?:(?:\`{3}(?:json)?\\s*)?\\{\\s*"(?:${KEYS.join("|")})"|<act-)`, "i");
@@ -202,14 +259,16 @@ const UNMARKED = /^\s*(?:<act-[^>\s]*>?\s*)?(?:`{3}(?:json)?\s*)?(\{[\s\S]*\})\s
 const unmarkedFrom = (text: string): number => text.slice(0, (UNMARKED_FROM.exec(text) ?? UNMARKED_YET.exec(text))?.index ?? text.length).trimEnd().length;
 
 /**
- * Whether the values of an object have the form of the reply: changes as a list of tools, the words of a look or true, yes or no for the
- * rest; null for what doesn't apply. An example in an answer may have such a key too ({"steps":["Pack","Clean"]}), with other values.
+ * Whether the values of an object have the form of the reply: changes as a list of tools, lookups as a list that names a kind of them
+ * each, the words of a look or true, yes or no for the rest; null for what doesn't apply. An example in an answer may have such a key
+ * too ({"steps":["Pack","Clean"]}, {"tools":["Spade","Rake"]}), with other values.
  */
 const hasReplyForm = (value: Record<string, unknown>): boolean =>
   KEYS.every((key) => {
     const told = value[key];
     if (!(key in value)) return true;
     if (key === "changes") return Array.isArray(told) && told.every((one) => !!one && typeof one === "object" && typeof (one as { tool?: unknown }).tool === "string");
+    if (key === "tools") return Array.isArray(told) && told.every((one) => !!one && typeof one === "object" && !Array.isArray(one) && AI_LOOK_KINDS.some((kind) => kind in one));
     return told === null || typeof told === "boolean" || (key === "look" && typeof told === "string");
   });
 
@@ -234,13 +293,14 @@ function unmarked(text: string): Record<string, unknown> | null {
  * After a text, the object counts only with the mark: a page quoted in the answer may hold one. A model that forgot the mark there, or
  * miswrote it, has its object neither shown nor carried out: when it asked for a change, `unread` says that something was lost.
  */
-export function quickReader(tag: string): QuickReader & { told(): Record<string, unknown> | null; unread(): boolean } {
+export function quickReader(tag: string): QuickReader & { told(): Record<string, unknown> | null; lookups(): QuickLookup[]; unread(): boolean } {
   const mark = `<${tag}`;
   let waiting = "";
   let after: string | null = null;
   let started = false;
   let told: Record<string, unknown> | null = null;
   let broken = false;
+  const changesCome = changesWatch();
 
   /** Where the end of the text begins that could be the start of the mark, with the space before it. */
   const heldFrom = (text: string): number => {
@@ -280,7 +340,7 @@ export function quickReader(tag: string): QuickReader & { told(): Record<string,
       waiting = waiting.slice(from);
       return show(text);
     },
-    changing: () => after !== null && CHANGES_COME.test(after),
+    changing: () => after !== null && changesCome(after),
     end() {
       let text = "";
       if (after !== null) {
@@ -300,6 +360,7 @@ export function quickReader(tag: string): QuickReader & { told(): Record<string,
       return { text, look };
     },
     told: () => told,
+    lookups: () => lookupsIn(told),
     // Something came after the mark, and it can't be read: changes, most likely. Or changes came without the mark.
     unread: () => broken,
   };
@@ -308,15 +369,88 @@ export function quickReader(tag: string): QuickReader & { told(): Record<string,
 /** The most days a look may ask the rows of. */
 const LOOK_DAYS = 92;
 
-function lookOf(told: Record<string, unknown>): QuickLook | null {
-  const words = typeof told.look === "string" ? told.look.replace(/\s+/g, " ").trim().slice(0, 300) : "";
-  const outside = told.outside === true;
-  // Days are dates of the calendar and nothing else. One alone stands for both, and a span that is too long is cut.
-  const days = [told.from, told.to].flatMap((value) => dayOf(value)?.slice(0, 10) ?? []).filter((day) => day >= "1900-01-01" && day <= "2200-12-31").sort();
+/** Words to look for, on one line. */
+const wordsAsked = (value: unknown): string => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 300) : "");
+
+/**
+ * The days that are asked for, the first and the last. Days are dates of the calendar and nothing else. One alone stands for both, they
+ * are put in their order, and a span that is too long is cut. Null when neither is a day.
+ */
+function daysAsked(first: unknown, last: unknown): { from: string; to: string } | null {
+  const days = [first, last].flatMap((value) => dayOf(value)?.slice(0, 10) ?? []).filter((day) => day >= "1900-01-01" && day <= "2200-12-31").sort();
   const [from] = days;
-  const last = from ? shiftDate(from, LOOK_DAYS - 1) : "";
-  const span = from ? { from, to: days.at(-1)! < last ? days.at(-1)! : last } : {};
-  return words || outside || from || told.look === true ? { words, outside, ...span } : null;
+  if (!from) return null;
+  const most = shiftDate(from, LOOK_DAYS - 1);
+  return { from, to: days.at(-1)! < most ? days.at(-1)! : most };
+}
+
+function lookOf(told: Record<string, unknown>): QuickLook | null {
+  const words = wordsAsked(told.look);
+  const outside = told.outside === true;
+  const span = daysAsked(told.from, told.to) ?? {};
+  return words || outside || "from" in span || told.look === true ? { words, outside, ...span } : null;
+}
+
+/**
+ * Something the model wants looked up before it goes on, its shape read. Whether there is such a page, database or web page, and
+ * whether the person may read it, is for the lookup to say: nothing here is an id or an address.
+ */
+export type QuickLookup =
+  | { kind: "find" | "web" | "help"; words: string }
+  /** A page or row by its ref, or by the number of the source it was given as. */
+  | { kind: "read"; ref: string }
+  | { kind: "read"; n: number }
+  /** A database by its ref or by its title; with days, its rows of those days. */
+  | { kind: "table"; name: string; from?: string; to?: string }
+  | { kind: "days"; from: string; to: string }
+  /** A page of the web by the handle the app gave it. */
+  | { kind: "page"; handle: string }
+  /** What can't be read as a lookup, as it was written. */
+  | { kind: "unknown"; written: string };
+
+/** Lookups read of one reply: of more than a reply may run, the model is told that they weren't. */
+const LOOKUPS_READ = 12;
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * The lookups a reply asks for, in its order: `tools`, a list of objects that name one kind each ({"find":"words"}, {"read":"P1"} or
+ * {"read":3}, {"table":"D1"} with or without "from" and "to", {"days":{"from":"…","to":"…"}}, {"web":"words"}, {"page":"w3"},
+ * {"help":"words"}). What has another form stays in the list as unknown, for the model to be told. Without that key, the `look` of
+ * earlier versions is read as what it meant: its words as a search, its days as the rows of those days.
+ */
+export function lookupsIn(told: Record<string, unknown> | null): QuickLookup[] {
+  if (!told) return [];
+  if (!("tools" in told)) {
+    const look = lookOf(told);
+    return look ? [...(look.words ? [{ kind: "find" as const, words: look.words }] : []), ...(look.from && look.to ? [{ kind: "days" as const, from: look.from, to: look.to }] : [])] : [];
+  }
+  // One alone, without its list, is as good.
+  const asked = Array.isArray(told.tools) ? told.tools : isObject(told.tools) ? [told.tools] : [];
+  return asked.slice(0, LOOKUPS_READ).flatMap((one: unknown): QuickLookup[] => {
+    const unknown: QuickLookup = { kind: "unknown", written: (JSON.stringify(one) ?? "").slice(0, 120) };
+    if (!isObject(one)) return [unknown];
+    // Days beside the name of a database are those of its rows; with no database, they are asked for alone.
+    const days = "from" in one || "to" in one ? daysAsked(one.from, one.to) : null;
+    const named = typeof one.table === "number" ? String(one.table) : wordsAsked(one.table).slice(0, 200);
+    const found = AI_LOOK_KINDS.filter((kind) => kind in one).map((kind): QuickLookup => {
+      const value = one[kind];
+      if (kind === "find" || kind === "web" || kind === "help") return wordsAsked(value) ? { kind, words: wordsAsked(value) } : unknown;
+      if (kind === "read") {
+        const n = typeof value === "number" ? value : typeof value === "string" ? Number(/^\s*\[?(\d{1,3})\]?\s*$/.exec(value)?.[1] ?? NaN) : NaN;
+        if (Number.isInteger(n) && n > 0 && n < 1_000) return { kind, n };
+        const ref = typeof value === "string" ? value.trim().toUpperCase() : "";
+        return ref && ref.length <= 40 ? { kind, ref } : unknown;
+      }
+      if (kind === "table") return named ? { kind, name: named, ...days } : days ? { kind: "days", ...days } : unknown;
+      if (kind === "days") {
+        const span = isObject(value) ? daysAsked(value.from, value.to) : daysAsked(value, undefined);
+        return span ? { kind, ...span } : unknown;
+      }
+      const handle = typeof value === "string" ? value.trim().toLowerCase() : "";
+      return /^[wu]\d{1,3}$/.test(handle) ? { kind: "page", handle } : unknown;
+    });
+    return found.length ? found : days ? [{ kind: "days", ...days }] : [unknown];
+  });
 }
 
 /** The changes a model wrote, their shape read. */

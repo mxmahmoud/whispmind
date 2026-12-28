@@ -687,6 +687,166 @@ describe("reading what the model writes", () => {
     expect(read([`Fine.<${TAG}>{"changes":[{"tool":"create_page"`]).told).toBeNull();
   });
 
+  /** What a reply asks to be looked up, the reply read in pieces of this size. */
+  const lookups = (reply: string, size = 1000) => {
+    const reader = quickReader(TAG);
+    const shown = reply.match(new RegExp(`[\\s\\S]{1,${size}}`, "g"))!.map((piece) => reader.push(piece));
+    return { shown: shown.join("") + reader.end().text, lookups: reader.lookups(), unread: reader.unread() };
+  };
+  const asked = (told: object) => lookups(`<${TAG}>${JSON.stringify(told)}`).lookups;
+
+  it("reads the lookups that a reply asks for, each by its kind, with or without a sentence before them", () => {
+    const tools = [
+      { find: " opening   hours\nof the pool " },
+      { read: "p2" },
+      { read: 3 },
+      { read: "[4]" },
+      { table: "d1" },
+      { table: "Shopping list", from: "2027-07-31T18:00", to: "2027-07-01" },
+      { days: { from: "2027-07-01", to: "2027-07-31" } },
+      { web: "swimming pool opening hours" },
+      { page: "W3" },
+      { page: "u1" },
+      { help: "share a page" },
+    ];
+    const read = [
+      { kind: "find", words: "opening hours of the pool" },
+      { kind: "read", ref: "P2" },
+      { kind: "read", n: 3 },
+      { kind: "read", n: 4 },
+      { kind: "table", name: "d1" },
+      { kind: "table", name: "Shopping list", from: "2027-07-01", to: "2027-07-31" },
+      { kind: "days", from: "2027-07-01", to: "2027-07-31" },
+      { kind: "web", words: "swimming pool opening hours" },
+      { kind: "page", handle: "w3" },
+      { kind: "page", handle: "u1" },
+      { kind: "help", words: "share a page" },
+    ];
+    expect(asked({ tools })).toEqual(read);
+    for (const size of [1, 2, 3, 7, 1000]) {
+      expect(lookups(`I'll look that up.\n<${TAG}>${JSON.stringify({ tools })}`, size), `pieces of ${size}`).toEqual({ shown: "I'll look that up.", lookups: read, unread: false });
+      // Smaller models forget the mark: a reply that is the object alone is read all the same.
+      expect(lookups(JSON.stringify({ tools: [{ find: "pool" }] }), size), `pieces of ${size}`).toEqual({ shown: "", lookups: [{ kind: "find", words: "pool" }], unread: false });
+    }
+    // One alone, without its list; and two kinds in one object are two lookups.
+    expect(asked({ tools: { help: "share a page" } })).toEqual([{ kind: "help", words: "share a page" }]);
+    expect(asked({ tools: [{ find: "pool", help: "share" }] })).toEqual([{ kind: "find", words: "pool" }, { kind: "help", words: "share" }]);
+    // Beside changes, both are read.
+    const both = lookups(`Milk goes on the list.\n<${TAG}>${JSON.stringify({ changes: [{ tool: "x" }], tools: [{ web: "price of milk" }] })}`);
+    expect(both.lookups).toEqual([{ kind: "web", words: "price of milk" }]);
+    expect(asked({ changes: [{ tool: "x" }] })).toEqual([]);
+    expect(asked({ tools: [] })).toEqual([]);
+  });
+
+  it("reads the days of a lookup as dates of the calendar in their order, 92 at most, for one database or for all", () => {
+    expect(asked({ tools: [{ days: { from: "2027-01-01", to: "2027-12-31" } }] })).toEqual([{ kind: "days", from: "2027-01-01", to: "2027-04-02" }]);
+    expect(asked({ tools: [{ days: { to: "2027-02-14" } }] })).toEqual([{ kind: "days", from: "2027-02-14", to: "2027-02-14" }]);
+    expect(asked({ tools: [{ days: "2027-02-14" }] })).toEqual([{ kind: "days", from: "2027-02-14", to: "2027-02-14" }]);
+    expect(asked({ tools: [{ table: "Appointments", from: "2027-01-01", to: "2027-12-31" }] })).toEqual([{ kind: "table", name: "Appointments", from: "2027-01-01", to: "2027-04-02" }]);
+    // What is no day is left out of a database's lookup, which then gives its table.
+    expect(asked({ tools: [{ table: "Appointments", from: "next week" }] })).toEqual([{ kind: "table", name: "Appointments" }]);
+    // Days with no database beside them are the rows of those days in all of them.
+    expect(asked({ tools: [{ table: null, from: "2027-05-01", to: "2027-05-31" }] })).toEqual([{ kind: "days", from: "2027-05-01", to: "2027-05-31" }]);
+    expect(asked({ tools: [{ from: "2027-05-01", to: "2027-05-31" }] })).toEqual([{ kind: "days", from: "2027-05-01", to: "2027-05-31" }]);
+  });
+
+  it("keeps what is no lookup in the list as unknown, and reads no more than twelve of a reply", () => {
+    const unknown = (one: unknown) => ({ kind: "unknown", written: JSON.stringify(one) });
+    for (const one of [
+      // An address is never taken from the model: a page of the web is named by its handle alone.
+      { page: "https://example.org/pool" },
+      { page: "w" },
+      { page: 3 },
+      { find: "" },
+      { find: ["pool"] },
+      { web: null },
+      { read: 0 },
+      { read: 3.5 },
+      { read: "" },
+      { table: "" },
+      { table: {} },
+      { days: "soon" },
+      { days: { from: "next week", to: "2027-02-30" } },
+      { fetch: "https://example.org" },
+      "find",
+      7,
+      null,
+      ["find", "pool"],
+    ])
+      expect(asked({ tools: [one] }), JSON.stringify(one)).toEqual([unknown(one)]);
+    expect(asked({ tools: [{ fetch: "x".repeat(500) }] })[0]).toMatchObject({ kind: "unknown", written: expect.stringMatching(/^\{"fetch":"x{110}$/) });
+    // Among others, it keeps its place.
+    expect(asked({ tools: [{ find: "pool" }, { open: "w1" }, { help: "share" }] }).map((one) => one.kind)).toEqual(["find", "unknown", "help"]);
+    expect(asked({ tools: Array.from({ length: 30 }, (_, i) => ({ find: `word ${i}` })) })).toHaveLength(12);
+    expect(asked({ tools: "find the pool" })).toEqual([]);
+  });
+
+  it("reads the look of earlier versions as what it meant: its words as a search, its days as the rows of those days", () => {
+    expect(asked({ look: "dentist" })).toEqual([{ kind: "find", words: "dentist" }]);
+    expect(asked({ look: "", from: "2027-05-01", to: "2027-05-31" })).toEqual([{ kind: "days", from: "2027-05-01", to: "2027-05-31" }]);
+    expect(asked({ look: "birthday", from: "2027-05-01" })).toEqual([
+      { kind: "find", words: "birthday" },
+      { kind: "days", from: "2027-05-01", to: "2027-05-01" },
+    ]);
+    // There is nothing left out for a lookup to ask for, and no words to look for.
+    expect(asked({ look: "", outside: true })).toEqual([]);
+    expect(asked({ look: true })).toEqual([]);
+    // Where both are written, the list counts.
+    expect(asked({ look: "dentist", tools: [{ help: "share a page" }] })).toEqual([{ kind: "help", words: "share a page" }]);
+  });
+
+  it("neither shows nor takes lookups that end a text without the mark, and shows an example that only has their key", () => {
+    for (const size of [1, 7, 1000]) {
+      expect(lookups('I\'ll look that up.\n{"tools":[{"find":"pool"}]}', size)).toEqual({ shown: "I'll look that up.", lookups: [], unread: false });
+      expect(lookups('I\'ll look that up.\n```json\n{"tools":[{"web":"pool"},{"read":3}]}\n```', size)).toEqual({ shown: "I'll look that up.", lookups: [], unread: false });
+      for (const example of ['You need these:\n{"tools":["Spade","Rake"]}', 'You need these:\n```json\n{"tools":[{"name":"Spade"}]}\n```', 'You need these:\n{"tools":{"find":"pool"}}'])
+        expect(lookups(example, size), example).toEqual({ shown: example, lookups: [], unread: false });
+    }
+  });
+
+  it("tells that changes are on their way where they open the object or follow its lookups, once the first of them begins", () => {
+    /** After how many characters of what follows the mark the changes are announced, read in pieces of this size; null when they never are. */
+    const announced = (after: string, size: number) => {
+      const reader = quickReader(TAG);
+      reader.push(`Fine.\n<${TAG}`);
+      let read = 0;
+      for (const piece of after.match(new RegExp(`[\\s\\S]{1,${size}}`, "g"))!) {
+        reader.push(piece);
+        read += piece.length;
+        if (reader.changing()) return read;
+      }
+      return null;
+    };
+    const first = '[{"tool":"add_database_row","arguments":{"database":"D1"}}]';
+    for (const before of [
+      '{"changes":',
+      '\n```json\n{ "changes" : ',
+      '{"tools":[{"find":"milk"}],"changes":',
+      '{ "tools" : [ {"days":{"from":"2027-07-01","to":"2027-07-31"}}, {"table":"D1"} ] , "changes" : ',
+      // A text that looks like the key, among the lookups, isn't it.
+      '{"tools":[{"find":"the \\"changes\\":[{ of last week"},{"find":"a } and a ]"}],"changes":',
+    ]) {
+      const whole = `>${before}${first},"asks":false}`;
+      // Not before the first change has begun: an empty list announces nothing.
+      for (const size of [1, 2, 3, 7, 1000]) expect(announced(whole, size), `${before} in pieces of ${size}`).toBe(size === 1000 ? whole.length : Math.ceil((before.length + 3) / size) * size);
+    }
+    for (const none of [
+      '{"tools":[{"find":"milk"}]}',
+      '{"tools":[{"find":"milk"}],"changes":[]}',
+      '{"tools":[],"changes":[',
+      '{"changes":null,"tools":[{"find":"milk"}]}',
+      // Further inside, or in a text, it is no key of the reply.
+      '{"tools":[{"changes":[{"tool":"x"}]}]}',
+      '{"tools":[{"find":"\\"changes\\":[{"}]}',
+      // After another key they aren't announced: it may say that they aren't made.
+      `{"asks":true,"changes":${first}}`,
+      `{"undo":true,"changes":${first}}`,
+      `{"tools":[{"find":"milk"}],"asks":true,"changes":${first}}`,
+      `["changes",${first}]`,
+    ])
+      for (const size of [1, 2, 3, 7, 1000]) expect(announced(`>${none}`, size), `${none} in pieces of ${size}`).toBeNull();
+  });
+
   it("neither shows nor takes the object that ends a text without its mark, and says that something was lost", () => {
     /** Read in pieces of every size: what was shown, and whether something was lost that asked for a change. */
     const pieces = (whole: string) =>
