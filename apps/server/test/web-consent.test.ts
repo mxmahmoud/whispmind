@@ -1,93 +1,127 @@
 import { describe, expect, it } from "vitest";
-import { consentWords, namesTheWeb } from "@whispmind/shared";
+import { consentWords, namesTheWeb, plainConsent } from "@whispmind/shared";
 
 // A person's own words about looking something up on the web: their yes or no to the assistant's question, and a question
-// that names the web itself. Read without a model, in the five languages of the app at once.
+// that asks for the web itself. Read without a model, in the five languages of the app at once.
+
+/** The lines that a reading takes for something else than expected: a failure names them all. */
+const misread = <T>(read: (line: string) => T, expected: T, lines: string[]) => lines.filter((line) => read(line) !== expected).map((line) => [line, read(line)]);
+
+/** Messages that are a yes and nothing more. */
+const YES: Record<string, string[]> = {
+  German: ["Ja", "ja!", "JA.", "Jo", "Jep", "Klar", "na klar", "aber sicher", "Gern", "Gerne", "In Ordnung", "Einverstanden", "Gut", "Passt", "Bitte ja", "Oh ja", "Ja, mach das bitte", "mach", "mach nur", "tu das", "Schlag nach", "such", "nur zu", "ja ja, mach das"],
+  English: ["yes", "Yes, please", "yeah", "yep", "Sure", "ok", "Okay", "Hm, okay", "fine", "alright", "of course", "go ahead", "do it", "please do it", "Please do", "look it up", "Yes, thank you", "OK 👍"],
+  French: ["Oui", "oui, merci", "mais oui", "D'accord", "d’accord", "bien", "bien sûr", "s'il vous plaît, oui", "vas-y", "Allez-y", "fais-le"],
+  Spanish: ["Sí", "si", "si, por favor", "Vale", "claro", "de acuerdo", "hazlo", "Adelante, gracias", "búscalo"],
+  Italian: ["Sì", "va bene", "certo", "D'accordo", "per favore sì", "fallo", "vai pure", "Sì grazie"],
+  "the button for good": ["Immer", "Always", "Toujours", "Siempre", "Sempre"],
+};
+
+/** Sentences that begin with a yes and say more. */
+const YES_AND_MORE = [
+  "ja das würde ich eben gerne haben wollen dass du das nachschlägst bitte",
+  "Ja, schlag das bitte für mich nach",
+  "Klar, das wäre toll",
+  "gerne, sieh dort nach",
+  "yes, that would be great, please look it up",
+  "Sure, find the opening hours",
+  "Oui, je voudrais que tu cherches",
+  "Sí, quiero que lo busques",
+  "Si, quiero que lo busques",
+  "Sì, cercalo per me",
+  "Ja, und trag es dann in die Einkaufsliste ein",
+  "yes and then add it to my shopping list",
+];
+
+/** Messages that are a no and nothing more. */
+const NO: Record<string, string[]> = {
+  German: ["Nein", "nein danke", "Nö", "nee, lass mal", "aber nein", "lieber nicht", "bitte nicht", "Besser nicht", "auf keinen Fall", "Nicht jetzt", "Lass es", "Vergiss es", "kein Internet"],
+  English: ["No", "no thanks", "nope", "oh no", "don't", "Do not do that", "not now", "never", "Never mind.", "Stop"],
+  French: ["Non", "non merci", "plutôt pas", "pas maintenant", "jamais", "laisse tomber"],
+  Spanish: ["no, gracias", "mejor no", "ahora no", "nunca", "Déjalo"],
+  Italian: ["No, grazie", "meglio di no", "mai", "Lascia stare"],
+};
+
+/** Neither: a yes taken back, limited or put off, a question, a no that goes on, and what only sounds like one of them. */
+const NEITHER: Record<string, string[]> = {
+  "a yes that is called off": ["ok stop", "Okay, stopp", "ok, forget it", "Ok, vergiss es", "okay vergiss es", "okay, lass es", "okay, cancel", "ok, abbrechen", "fine, skip it", "bien, laisse tomber", "vale, déjalo", "Bueno, olvídalo", "va bene, lascia stare", "Va bene, lascia perdere", "ja, vergiss es", "yes, forget it", "oui, laisse tomber", "sí, olvídalo", "sì, lascia stare", "sure, never mind", "Okay, undo that", "Ja, mach das rückgängig", "No worries, forget it"],
+  "a yes that is limited or taken back": ["ok, aber nicht im Internet", "ja, aber nicht im Internet", "ja, aber nur in meinen Seiten", "ja, aber nur dieses eine Mal", "yes, but only this once", "yes but ask me first", "ok but ask before each search", "yes search my notes instead", "ok, aber ohne Google", "oui, mais pas maintenant", "oui, sauf sur Google", "sí, pero no ahora", "sí, solo en mis páginas", "sì, ma non adesso", "sì, solo nelle mie pagine", "ja nein", "doch lieber in meinen Seiten", "Sure, but first tell me what time it is"],
+  "a yes that is put off": ["ja Moment", "ja warte mal", "Ja, später", "gern später", "Okay, later", "do it later", "Okay wait", "Si tu veux, mais plus tard"],
+  "a question": ["Ja? Was meinst du?", "Ja?", "Okay?", "sicher?", "yes or no?", "Okay, aber warum?", "ok, what would you search for?", "Okay, what is on my list today?", "gut und wie spät ist es", "ja und wie spät ist es", "yes and what time is it", "oui et quelle heure est-il", "sí y qué hora es", "si, y que hora es", "sì e che ore sono", "Gut, und was steht morgen an?", "Sure? Is that safe?", "Sicher, dass das stimmt?", "Passt das Schwimmbad in meinen Plan?", "Si llueve mañana, ¿qué hago?", "Ok, andere Frage: wann ist mein Zahnarzttermin?"],
+  "an if": ["Si puedes, mira en mis páginas", "si tu veux", "si vuoi"],
+  "a sentence that begins with a word that can agree": ["genau das wollte ich vermeiden", "gut zu wissen", "mach es aus", "passt schon, danke", "Alright, thanks anyway", "ok, delete the row Milk afterwards", "Fine, I'll look myself", "Fine, I'll do it myself", "Gut, dann zeig mir meine Aufgaben", "OK Google", "Immer wenn ich frage", "always ask me first", "mach eine Liste", "na ja"],
+  "a no that goes on": ["Nein, ich meinte das Freibad", "No, search for the outdoor pool instead", "nicht das Hallenbad, das Freibad", "Nicht vergessen: Milch auf die Einkaufsliste", "No, just add milk to the shopping list", "Not sure, what would you search for?", "Never mind, what is on my list today?", "Halt, ich meinte nächste Woche", "No, undo that", "nein, mach das rückgängig", "Non, annule ça", "No, deshaz eso", "No, annulla tutto", "Nein, schau in meiner Seite Urlaub nach", "Non, regarde plutôt dans mes pages", "Stop the timer on my page", "Mai 2027 bitte"],
+  "what agrees with the words of a no": ["no problem", "no problem, I'll do it myself", "No. Problem solved.", "Kein Problem, ich mach das selbst", "Kein Problem, lass es", "Kein Problem mehr, hat sich erledigt", "No hay problema", "Non c'è problema", "pas de problème", "Lass uns nachsehen", "lass mal schauen", "lass hören", "nichts dagegen", "kein Thema", "don't worry, go ahead", "not bad, do it", "No doubt", "why not in my pages"],
+  "words of another script": ["不 ok", "不OK", "не ok", "OKではない", "Όχι ok", "לא ok", "لا ok", "ja не", "no 不"],
+  "a sign that turns down": ["👎 ok", "ok ❌", "ja 🚫"],
+  "nothing of the kind": ["Das ist ja interessant", "I said yes yesterday", "what does okay mean", "Was ist mit morgen?", "bitte", "please", "danke", "hm", "", "   ", "?", "Jacke kaufen", "yesterday", "oktober", "sicherheit", "sinon", "jaø"],
+};
 
 describe("a yes or a no to looking something up on the web", () => {
-  it("takes a yes that begins a short message, in every language of the app", () => {
-    for (const said of ["Ja", "ja!", "JA.", "Jo", "Klar", "Gerne", "na klar", "aber sicher", "In Ordnung", "Okay", "ok", "yes", "Yes, please", "yeah", "Sure", "of course", "go ahead", "Oui", "oui, merci", "D'accord", "d’accord", "bien sûr", "Sí", "si, por favor", "Vale", "claro", "Sì", "va bene", "certo", "D'accordo"])
-      expect(consentWords(said), said).toBe("yes");
-    // What people really say, typed or heard by a microphone: a whole sentence that begins with the yes.
-    expect(consentWords("ja das würde ich eben gerne haben wollen dass du das nachschlägst bitte")).toBe("yes");
-    expect(consentWords("yes, that is what I would like, please look it up")).toBe("yes");
-    expect(consentWords("Ja, mach das bitte")).toBe("yes");
-    // Politeness and a sound before it change nothing.
-    for (const said of ["Bitte ja", "please do it", "Oh ja", "Hm, okay", "s'il vous plaît, oui", "per favore sì"]) expect(consentWords(said), said).toBe("yes");
+  it.each(Object.entries(YES))("takes a yes that is all of the message: %s", (_language, lines) => {
+    expect(misread(consentWords, "yes", lines)).toEqual([]);
+    expect(misread(plainConsent, true, lines)).toEqual([]);
   });
 
-  it("takes no yes that is taken back in the same breath, and none from the middle of a sentence", () => {
-    for (const said of ["ja, aber nicht im Internet", "yes, but not on the web", "ok, aber ohne Google", "oui, mais pas maintenant", "sí, pero no ahora", "sì, ma non adesso", "yes or no?", "ja nein", "sure, never mind"])
-      expect(consentWords(said), said).toBeNull();
-    for (const said of ["Das ist ja interessant", "I said yes yesterday", "what does okay mean", "Was ist mit morgen?", "bitte", "please", "", "   ", "?"]) expect(consentWords(said), said).toBeNull();
-    // A word that only begins like a yes is none.
-    for (const said of ["Jacke kaufen", "yesterday", "oktober", "sicherheit", "sinon"]) expect(consentWords(said), said).toBeNull();
+  it("takes a sentence that begins with a plain yes, and tells that it says more", () => {
+    expect(misread(consentWords, "yes", YES_AND_MORE)).toEqual([]);
+    expect(misread(plainConsent, false, YES_AND_MORE)).toEqual([]);
   });
 
-  it("takes a no that begins the message, also one that only turns it down", () => {
-    for (const said of ["Nein", "nein danke", "Nö", "nee, lass mal", "No", "no thanks", "nope", "Non", "non merci", "no, gracias", "No, grazie", "Nicht jetzt", "bitte nicht", "lieber nicht", "auf keinen Fall", "kein Internet", "don't", "Do not do that", "not now", "never", "pas maintenant", "jamais", "nunca", "mai", "Stop", "aber nein", "oh no"])
-      expect(consentWords(said), said).toBe("no");
+  it.each(Object.entries(NO))("takes a no that is all of the message: %s", (_language, lines) => {
+    expect(misread(consentWords, "no", lines)).toEqual([]);
+    expect(misread(plainConsent, true, lines)).toEqual([]);
   });
 
-  it("knows the ways to agree that sound like a no", () => {
-    for (const said of ["Why not", "sure, why not", "Warum nicht", "ja, warum nicht", "pourquoi pas", "¿por qué no?", "perché no", "No problem", "Kein Problem, mach das", "pas de problème"]) expect(consentWords(said), said).toBe("yes");
-    // Further on in a sentence, "why not" asks something.
-    expect(consentWords("ja, aber warum nicht in meinen Seiten")).toBeNull();
-    expect(consentWords("why not in my pages")).toBeNull();
+  it.each(Object.entries(NEITHER))("takes for neither: %s", (_kind, lines) => {
+    expect(misread(consentWords, null, lines)).toEqual([]);
+    expect(misread(plainConsent, false, lines)).toEqual([]);
   });
 
-  it("takes some words as a yes only when nothing else is said", () => {
-    for (const said of ["Immer", "always", "toujours", "siempre", "sempre", "mach"]) expect(consentWords(said), said).toBe("yes");
-    for (const said of ["Immer wenn ich frage", "always ask me first", "mach eine Liste"]) expect(consentWords(said), said).toBeNull();
-  });
-
-  it("reads nothing into a long message", () => {
-    const long = "ja, und wenn du schon dabei bist, sieh bitte auch gleich nach, wann das Schwimmbad am Sonntag öffnet";
-    expect(long.length).toBeGreaterThan(80);
-    expect(consentWords(long)).toBeNull();
-    expect(consentWords(`  ${"ja ".repeat(26)} `)).toBe("yes");
-    expect(consentWords("no ".repeat(28))).toBeNull();
+  it("reads no yes into a long sentence", () => {
+    const sentence = "ja, und wenn du schon dabei bist, sieh bitte auch gleich nach dem Schwimmbad und den Karten";
+    expect(consentWords(sentence)).toBe("yes");
+    expect(consentWords(`${sentence} und dem Parkplatz`)).toBeNull();
+    // Said over and over, it is still nothing but a yes.
+    expect(consentWords("ja ".repeat(60))).toBe("yes");
   });
 });
 
-describe("a question that names the web", () => {
-  it("knows the web by its names, as whole words, in every language of the app", () => {
-    for (const asked of [
-      "Search the web for the opening hours of the swimming pool",
-      "look that up on the internet please",
-      "Is there anything online about it?",
-      "google the opening hours",
-      "Can you google that?",
-      "Such im Internet nach den Öffnungszeiten",
-      "Was steht dazu im Netz?",
-      "Mach bitte eine Websuche",
-      "kannst du das googeln",
-      "Hast du das gegoogelt?",
-      "eine Internetrecherche zum Schwimmbad",
-      "cherche sur internet les horaires de la piscine",
-      "regarde en ligne",
-      "busca en internet el horario de la piscina",
-      "míralo en línea",
-      "cerca su internet gli orari della piscina",
-      "guarda in rete",
-      "What does www.example.org say?",
-    ])
-      expect(namesTheWeb(asked), asked).toBe(true);
-  });
+/** Questions that ask for the web. */
+const WEB: Record<string, string[]> = {
+  German: ["Such im Internet nach den Öffnungszeiten", "Such im Web ein Rezept", "Was steht dazu im Netz?", "Hol mir die Zahlen aus dem Netz", "Mach bitte eine Websuche", "Mach eine Web-Suche", "eine Internetrecherche zum Schwimmbad", "Durchsuche das Internet", "schau online nach", "kannst du das googeln", "Googel das mal", "Google das bitte", "Hast du das gegoogelt?", "Such bei Google nach dem Schwimmbad", "Such stattdessen im Internet", "Such im Internet nach Konzerten im Mai"],
+  English: ["Search the web for the opening hours of the swimming pool", "look that up on the internet please", "Look it up online", "Do a web search for it", "google the opening hours", "Can you google that?", "search on Google", "Search the web instead"],
+  French: ["cherche sur internet les horaires de la piscine", "Cherche sur le web une recette", "regarde en ligne", "fais une recherche internet", "cherche sur Google"],
+  Spanish: ["busca en internet el horario de la piscina", "Busca en la web una receta", "míralo en línea", "googlea el horario", "Búscalo en Google"],
+  Italian: ["cerca su internet gli orari della piscina", "Cerca sul web una ricetta", "guarda in rete", "Cercalo online", "cerca su Google"],
+  "an address": ["What does www.example.org say?", "What does www.example.org/no-smoking say?", "Read https://example.org/hours", "(http://example.org)", "WWW.example.org"],
+  "a sentence of its own": ["I can't find it in my notes. Search the web.", "Das steht nicht in meinen Seiten.\nSuch im Internet"],
+};
 
-  it("finds none in a question that only looks like it", () => {
-    for (const asked of ["When does the swimming pool open?", "Wann ist das Webinar?", "a cobweb in the corner", "Das Stromnetz der Stadt", "die Vernetzung", "Was kostet die Karte?", "Look that up please", "kannst du das nachschlagen"])
-      expect(namesTheWeb(asked), asked).toBe(false);
-    expect(namesTheWeb("")).toBe(false);
-  });
+/** Questions that don't. */
+const NO_WEB: Record<string, string[]> = {
+  "no word of the web": ["", "When does the swimming pool open?", "Wann ist das Webinar?", "a cobweb in the corner", "Das Stromnetz der Stadt", "die Vernetzung", "Look that up please", "kannst du das nachschlagen"],
+  "a website, an app or a page": ["what is on our website page?", "die Seite Website-Relaunch", "Was steht auf meiner Seite Website-Relaunch?", "Add a task: update our website", "Neue Zeile: Website relaunch, fällig Freitag", "Which tasks are open in the database Website?", "Was steht auf unserer Webseite?", "What is on the web page?", "Who works on the web app?", "Create a page called Web design ideas", "Welche Aufgaben hat das Projekt Web?", "qu'y a-t-il sur le site web", "qué hay en la página web", "che cosa c'è nella pagina web"],
+  "something online": ["Füge 'Online-Banking einrichten' zur Aufgabenliste hinzu", "Look in my notes for online banking", "Such meine Notiz zum Online-Banking", "Summarise my page Online marketing", "Ist der Termin online oder vor Ort?", "Wer ist online?", "Is there anything online about it?"],
+  "the connection, or another net": ["Wann ist die Internetrechnung fällig?", "Was kostet unser Internetanschluss laut meinen Notizen?", "Add the row 'Pay the internet bill' to my tasks", "Find the internet bill in my notes", "What is my wifi password? It is in my notes under Internet.", "Das Netz ist heute langsam", "la rete di contatti", "Qual è la rete di vendita nelle mie note?"],
+  "something of Google": ["Trag den Termin aus meinem Google Kalender ein", "How much is the Google Ads budget in my notes?", "Summarise my page about Google Ads", "Find the file on Google Drive", "Google-Kalender"],
+  "part of an address": ["mein Konto bei web.de", "schreib an max@googlemail.com", "mail to office@www.example.org"],
+  "a not": ["Don't search the web for this", "Don't do this: search the web", "Such bitte nicht im Internet", "ohne Internet, nur in meinen Seiten", "answer without the internet", "Answer without going online", "ne cherche pas sur internet", "sans internet", "no busques en internet", "sin buscar en internet", "non cercare su internet", "senza cercare su internet", "Don't open www.example.org"],
+  "an instead of": ["Suche nur in meinen Seiten statt im Internet", "Look in my pages instead of the web", "Search my pages rather than on the web", "Rather than googling, check my notes", "Keep it off the internet", "lieber in meinen Notizen als im Internet", "nur lokal, Internet ist tabu", "Finger weg vom Internet", "cherche dans mes pages au lieu de chercher sur internet", "busca en mis páginas en vez de en internet", "cerca nelle mie pagine invece che su internet"],
+};
 
-  it("allows nothing when the sentence that names the web says not to", () => {
-    for (const asked of ["Don't search the web for this", "Such bitte nicht im Internet", "ohne Internet, nur in meinen Seiten", "ne cherche pas sur internet", "no busques en internet", "non cercare su internet", "Answer without going online"])
-      expect(namesTheWeb(asked), asked).toBe(false);
-    // Another sentence may say no to something else.
-    expect(namesTheWeb("I can't find it in my notes. Search the web.")).toBe(true);
-    expect(namesTheWeb("Das steht nicht in meinen Seiten.\nSuch im Internet")).toBe(true);
-    // An address keeps its dots, and is one sentence with what stands around it.
-    expect(namesTheWeb("Don't read example.org/internet for me")).toBe(false);
+describe("a question that asks for the web", () => {
+  it.each(Object.entries(WEB))("knows it: %s", (_kind, lines) => expect(misread(namesTheWeb, true, lines)).toEqual([]));
+  it.each(Object.entries(NO_WEB))("finds none in %s", (_kind, lines) => expect(misread(namesTheWeb, false, lines)).toEqual([]));
+
+  it("reads a crafted text in no time", () => {
+    const started = performance.now();
+    for (const piece of ["!", "www", "web-", "http://", "a.", " ", "online ", "ja ", "'", "é"]) {
+      const text = piece.repeat(100_000);
+      namesTheWeb(`${text}x`);
+      consentWords(`${text}x`);
+      plainConsent(`${text}x`);
+    }
+    expect(performance.now() - started).toBeLessThan(5_000);
   });
 });
