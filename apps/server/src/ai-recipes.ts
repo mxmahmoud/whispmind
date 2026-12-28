@@ -1960,7 +1960,7 @@ async function propose(ctx: AiStepContext): Promise<AiStepResult> {
     ...(sources.length ? [{ text: sources.map((s) => `[${s.n}] ${s.title}`).join("\n"), attributes: { kind: "web sources of the answer" } }] : []),
   ];
   // The answer comes first: it is all that this step knows of what to write, and half of it gives a page that stops midway. What
-  // may be changed gets half of the room as before when the answer leaves it, else what it leaves, and a quarter at least.
+  // may be changed gets half of the room when the answer leaves it, else what it leaves, and a quarter at least.
   const needed = said.reduce((n, item) => n + item.text.length + frameOf(ctx, tag, item), 0);
   const known = describeTargets(targets, ctx.fence, tag, Math.max(Math.min(Math.floor(room / 2), room - needed), Math.floor(room / 4)));
   if (!known.listed.length) return LEFT_OUT.propose;
@@ -1969,7 +1969,8 @@ async function propose(ctx: AiStepContext): Promise<AiStepResult> {
   if (!changes) return LEFT_OUT.propose;
   const kept: Suggested = { targets: known.listed, changes };
   // The call had no room for all of the answer even so: what its end names can't be among the changes, which the result says.
-  return { output: { count: changes.length, ...(given.short ? { notices: ["suggestions_in_part"] } : {}) }, detail: JSON.stringify(kept) };
+  const notices: AiRunNotice[] = given.short ? ["suggestions_in_part"] : [];
+  return { output: { count: changes.length, ...(notices.length ? { notices } : {}) }, detail: JSON.stringify(kept) };
 }
 
 /** What the server that applies suggestions adds to their check (its tools' own schemas): the draft to keep, or null. */
