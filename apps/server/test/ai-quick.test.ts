@@ -830,7 +830,7 @@ describe("changes of a quick answer", () => {
       Party: { start: `${back}T21:00`, end: `${shiftDate(back, 1)}T03:00` },
     });
     expect(timed.changes[0]!.changes).toMatchObject([{ kind: "cells", cells: [{ current: { start: `${to}T09:00`, end: `${to}T16:30` }, proposed: { start: `${back}T10:00`, end: `${back}T17:30` }, effect: "replace" }] }]);
-    // A word on the end says otherwise: it is taken as written. And days without a time have no length that a time could keep.
+    // A word on the end says otherwise: it is taken as written.
     const said = await answer("The workshop starts at 11 and has no end, the trip is one day, the dentist all day and the party two whole days", (seen) => ({
       changes: [
         move(seen, "Workshop", { start: `${back}T11:00`, end: null }),
@@ -849,9 +849,23 @@ describe("changes of a quick answer", () => {
       Party: { start: back, end: shiftDate(back, 1) },
       Birthday: { start: to, end: null },
     });
-    const days = await answer("The party starts at 6", (seen) => ({ changes: [move(seen, "Party", `${back}T18:00`)] }));
-    expect(states(days)).toEqual([["applied", []]]);
-    expect((await stored()).Party).toEqual({ start: `${back}T18:00`, end: null });
+    // Whole days keep their length as well when a time is named: the end stays a day, as many days on. One day alone has no end to keep.
+    await newRow(base, { title: "Fair", When: { start: day, end: shiftDate(day, 2) } });
+    await newRow(base, { title: "Open day", When: { start: day, end: day } });
+    const days = await answer("The party and the trip start at 6, the fair and the open day are on Friday from 3", (seen) => ({
+      changes: [move(seen, "Party", `${back}T18:00`), move(seen, "Trip", { start: `${back}T18:00` }), move(seen, "Fair", `${to}T15:00`), move(seen, "Open day", `${to}T15:00`)],
+    }));
+    expect(states(days)).toEqual(Array.from({ length: 4 }, () => ["applied", []]));
+    expect(await stored()).toMatchObject({
+      Party: { start: `${back}T18:00`, end: shiftDate(back, 1) },
+      Trip: { start: `${back}T18:00`, end: null },
+      Fair: { start: `${to}T15:00`, end: shiftDate(to, 2) },
+      "Open day": { start: `${to}T15:00`, end: null },
+    });
+    // And once more from a start that has a time by now: the days stay as many.
+    const again = await answer("Move the fair to Saturday at 10", (seen) => ({ changes: [move(seen, "Fair", `${back}T10:00`)] }));
+    expect(states(again)).toEqual([["applied", []]]);
+    expect((await stored()).Fair).toEqual({ start: `${back}T10:00`, end: shiftDate(back, 2) });
     const { system } = await quick("Move the trip");
     expect(system).toContain("To move a row to another day or time, write its new start alone: the row keeps its length.");
     expect(system).toContain('{"start":"…","end":null} drops the end');

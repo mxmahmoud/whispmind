@@ -1187,8 +1187,8 @@ A run started with suggested changes never writes anything itself. What it sugge
   apart.
 - A date that the model writes as a day alone moves the row to that day: the server carries over the time that the row
   has, and moves its end by as many days. A new start written with a time, alone, keeps the length of a row whose start and
-  end both have a time: the end comes as long after it as before. A date written with a word on its end (`null` too) is
-  taken as written.
+  end both have a time: the end comes as long after it as before. An end that is a day without a time stays one, and is
+  moved by as many days as the start. A date written with a word on its end (`null` too) is taken as written.
 - The arguments are checked with the tool's own schema when the change is suggested and again when it is applied. The
   texts are cleaned both times, with the sources of the run.
 - The request is made as the owner, through the same routes as in the app: their rights and the locks at that moment
