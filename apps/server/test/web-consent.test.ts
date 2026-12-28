@@ -87,44 +87,41 @@ describe("a yes or a no to looking something up on the web", () => {
   });
 });
 
-describe("a question that names the web", () => {
-  it("knows the web by its names, as whole words, in every language of the app", () => {
-    for (const asked of [
-      "Search the web for the opening hours of the swimming pool",
-      "look that up on the internet please",
-      "Is there anything online about it?",
-      "google the opening hours",
-      "Can you google that?",
-      "Such im Internet nach den Öffnungszeiten",
-      "Was steht dazu im Netz?",
-      "Mach bitte eine Websuche",
-      "kannst du das googeln",
-      "Hast du das gegoogelt?",
-      "eine Internetrecherche zum Schwimmbad",
-      "cherche sur internet les horaires de la piscine",
-      "regarde en ligne",
-      "busca en internet el horario de la piscina",
-      "míralo en línea",
-      "cerca su internet gli orari della piscina",
-      "guarda in rete",
-      "What does www.example.org say?",
-    ])
-      expect(namesTheWeb(asked), asked).toBe(true);
-  });
+/** Questions that ask for the web. */
+const WEB: Record<string, string[]> = {
+  German: ["Such im Internet nach den Öffnungszeiten", "Such im Web ein Rezept", "Was steht dazu im Netz?", "Hol mir die Zahlen aus dem Netz", "Mach bitte eine Websuche", "Mach eine Web-Suche", "eine Internetrecherche zum Schwimmbad", "Durchsuche das Internet", "schau online nach", "kannst du das googeln", "Googel das mal", "Google das bitte", "Hast du das gegoogelt?", "Such bei Google nach dem Schwimmbad", "Such stattdessen im Internet", "Such im Internet nach Konzerten im Mai"],
+  English: ["Search the web for the opening hours of the swimming pool", "look that up on the internet please", "Look it up online", "Do a web search for it", "google the opening hours", "Can you google that?", "search on Google", "Search the web instead"],
+  French: ["cherche sur internet les horaires de la piscine", "Cherche sur le web une recette", "regarde en ligne", "fais une recherche internet", "cherche sur Google"],
+  Spanish: ["busca en internet el horario de la piscina", "Busca en la web una receta", "míralo en línea", "googlea el horario", "Búscalo en Google"],
+  Italian: ["cerca su internet gli orari della piscina", "Cerca sul web una ricetta", "guarda in rete", "Cercalo online", "cerca su Google"],
+  "an address": ["What does www.example.org say?", "What does www.example.org/no-smoking say?", "Read https://example.org/hours", "(http://example.org)", "WWW.example.org"],
+  "a sentence of its own": ["I can't find it in my notes. Search the web.", "Das steht nicht in meinen Seiten.\nSuch im Internet"],
+};
 
-  it("finds none in a question that only looks like it", () => {
-    for (const asked of ["When does the swimming pool open?", "Wann ist das Webinar?", "a cobweb in the corner", "Das Stromnetz der Stadt", "die Vernetzung", "Was kostet die Karte?", "Look that up please", "kannst du das nachschlagen"])
-      expect(namesTheWeb(asked), asked).toBe(false);
-    expect(namesTheWeb("")).toBe(false);
-  });
+/** Questions that don't. */
+const NO_WEB: Record<string, string[]> = {
+  "no word of the web": ["", "When does the swimming pool open?", "Wann ist das Webinar?", "a cobweb in the corner", "Das Stromnetz der Stadt", "die Vernetzung", "Look that up please", "kannst du das nachschlagen"],
+  "a website, an app or a page": ["what is on our website page?", "die Seite Website-Relaunch", "Was steht auf meiner Seite Website-Relaunch?", "Add a task: update our website", "Neue Zeile: Website relaunch, fällig Freitag", "Which tasks are open in the database Website?", "Was steht auf unserer Webseite?", "What is on the web page?", "Who works on the web app?", "Create a page called Web design ideas", "Welche Aufgaben hat das Projekt Web?", "qu'y a-t-il sur le site web", "qué hay en la página web", "che cosa c'è nella pagina web"],
+  "something online": ["Füge 'Online-Banking einrichten' zur Aufgabenliste hinzu", "Look in my notes for online banking", "Such meine Notiz zum Online-Banking", "Summarise my page Online marketing", "Ist der Termin online oder vor Ort?", "Wer ist online?", "Is there anything online about it?"],
+  "the connection, or another net": ["Wann ist die Internetrechnung fällig?", "Was kostet unser Internetanschluss laut meinen Notizen?", "Add the row 'Pay the internet bill' to my tasks", "Find the internet bill in my notes", "What is my wifi password? It is in my notes under Internet.", "Das Netz ist heute langsam", "la rete di contatti", "Qual è la rete di vendita nelle mie note?"],
+  "something of Google": ["Trag den Termin aus meinem Google Kalender ein", "How much is the Google Ads budget in my notes?", "Summarise my page about Google Ads", "Find the file on Google Drive", "Google-Kalender"],
+  "part of an address": ["mein Konto bei web.de", "schreib an max@googlemail.com", "mail to office@www.example.org"],
+  "a not": ["Don't search the web for this", "Don't do this: search the web", "Such bitte nicht im Internet", "ohne Internet, nur in meinen Seiten", "answer without the internet", "Answer without going online", "ne cherche pas sur internet", "sans internet", "no busques en internet", "sin buscar en internet", "non cercare su internet", "senza cercare su internet", "Don't open www.example.org"],
+  "an instead of": ["Suche nur in meinen Seiten statt im Internet", "Look in my pages instead of the web", "Search my pages rather than on the web", "Rather than googling, check my notes", "Keep it off the internet", "lieber in meinen Notizen als im Internet", "nur lokal, Internet ist tabu", "Finger weg vom Internet", "cherche dans mes pages au lieu de chercher sur internet", "busca en mis páginas en vez de en internet", "cerca nelle mie pagine invece che su internet"],
+};
 
-  it("allows nothing when the sentence that names the web says not to", () => {
-    for (const asked of ["Don't search the web for this", "Such bitte nicht im Internet", "ohne Internet, nur in meinen Seiten", "ne cherche pas sur internet", "no busques en internet", "non cercare su internet", "Answer without going online"])
-      expect(namesTheWeb(asked), asked).toBe(false);
-    // Another sentence may say no to something else.
-    expect(namesTheWeb("I can't find it in my notes. Search the web.")).toBe(true);
-    expect(namesTheWeb("Das steht nicht in meinen Seiten.\nSuch im Internet")).toBe(true);
-    // An address keeps its dots, and is one sentence with what stands around it.
-    expect(namesTheWeb("Don't read example.org/internet for me")).toBe(false);
+describe("a question that asks for the web", () => {
+  it.each(Object.entries(WEB))("knows it: %s", (_kind, lines) => expect(misread(namesTheWeb, true, lines)).toEqual([]));
+  it.each(Object.entries(NO_WEB))("finds none in %s", (_kind, lines) => expect(misread(namesTheWeb, false, lines)).toEqual([]));
+
+  it("reads a crafted text in no time", () => {
+    const started = performance.now();
+    for (const piece of ["!", "www", "web-", "http://", "a.", " ", "online ", "ja ", "'", "é"]) {
+      const text = piece.repeat(100_000);
+      namesTheWeb(`${text}x`);
+      consentWords(`${text}x`);
+      plainConsent(`${text}x`);
+    }
+    expect(performance.now() - started).toBeLessThan(5_000);
   });
 });

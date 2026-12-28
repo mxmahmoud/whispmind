@@ -167,27 +167,124 @@ export function plainConsent(message: string): boolean {
   return onlyWords(message) !== null;
 }
 
-const NOT_WORDS = new Set([...NOT, "mai"]);
-const wordsOf = (text: string) => spelled(text).map(plain);
+/** Looking something up, in the forms in which people ask for it: "online" asks for the web only beside one of these. */
+const LOOKING = new Set(
+  list(
+    "such, suche, suchen, suchst, sucht, finde, finden, findest, schau, schaue, schauen, schaust, guck, gucke, gucken, sieh, schlag, schlage, nachsehen, nachschauen, nachschlagen, nachgucken, recherchier, recherchiere, recherchieren",
+    "search, searching, look, looking, lookup, find, check, research, browse",
+    "cherche, cherches, cherchez, chercher, recherche, rechercher, regarde, regardez, regarder, trouve, trouver, verifie, verifier",
+    "busca, buscas, busque, buscar, buscalo, buscala, buscame, mira, mirar, miralo, encuentra, encontrar, averigua, investiga, consulta",
+    "cerca, cerchi, cercare, cercalo, cercala, cercami, guarda, guardare, trova, trovare, controlla, verifica",
+  ),
+);
+/** What is done with the web itself: "search the web", "nutze das Internet", "une recherche internet". */
+const SEARCHES = new Set(
+  list(
+    "durchsuch, durchsuche, durchsuchen, nutz, nutze, benutze, verwende, frag, frage",
+    "search, searching, browse, check, use, ask, scan",
+    "recherche, consulte, utilise, fouille, parcours, demande",
+    "busqueda, usa, utiliza, consulta, explora, pregunta",
+    "ricerca, utilizza, esplora, chiedi",
+  ),
+);
+const ARTICLES = new Set(list("the, das, le, la, il, el"));
 
-/** Words made with "web" that name it too; "webinar" and the like do not. */
-const WEB_WORDS = new Set(list("web, www, website, websites, webseite, webseiten, webpage, webpages, websuche, websearch, webrecherche, online, onlinesuche, onlinerecherche, netz, rete"));
-/** A word that names the web: one of the list, anything made with "internet", and "google" as a noun or a verb ("googeln", "gegoogelt", "googled"). */
-const isWebWord = (word: string) => WEB_WORDS.has(word) || word.startsWith("internet") || /^(?:ge|er)?goog(?:el|l[aeio])/.test(word);
-const WEB_PHRASES = ["en ligne", "en linea"];
+/** The names of the web, and what stands right before one that asks for it: "on the web", "im Netz", "sur internet". */
+const WEB = new Set(list("web, internet, linternet"));
+const IN_THE_WEB = new Set(
+  list(
+    "im, ins, in das, aus dem, ubers, uber das",
+    "on the, from the, in the, across the, over the, through the",
+    "sur, sur le, dans le",
+    "en, en el, en la, por",
+    "su, sul, nel, dal, da, in",
+  ),
+);
+/** Nets of other kinds have the same names ("das Netz ist langsam", "la rete di vendita"): these are the web. */
+const WEB_PHRASES = list("im netz, ins netz, aus dem netz, ubers netz, in rete, sullinternet, dallinternet, nellinternet");
+const ONLINE = list("online, en ligne, en linea, in linea, en la red");
+
+/** Words that are a search of the web by themselves. */
+const WEB_SEARCH = new Set(
+  list(
+    "websuche, webrecherche, websearch, internetsuche, internetrecherche, internetsearch, onlinesuche, onlinerecherche, onlinesearch, googlesuche, googlesearch",
+    "googel, googele, googeln, googelst, googelt, gegoogelt, ergoogeln, googled, googling",
+    "googler, googlez, googlea, googlear, googlealo, googleame, googla, googlare, googlalo, googlami",
+  ),
+);
+const SEARCH = new Set(list("search, suche, recherche"));
+/** Before "web search" as a thing to do; "my page Web search" is a name. */
+const ONE = new Set(list("a, the, eine, die, per, by, via, with, une, una"));
+
+/** "Google" as something to do ("google it", "can you google that"), and as the place to look ("such bei Google"). */
+const BEFORE_VERB = new Set(list("please, to, you, and, then, just, now, ok, okay, yes, lets, bitte, und, dann, du, ja"));
+const AT_GOOGLE = new Set(list("on, with, using, via, auf, bei, mit, uber, sur, avec, en, con, su"));
+
+/** What follows "web", "internet", "online" or "Google" in the name of something else: "web page", "Google Calendar". */
+const OF_ANOTHER_NAME = new Set(
+  list(
+    "page, pages, site, sites, app, apps, application, applications, design, designer, developer, development, server, shop, store, address, browser, client, interface, link, links, team, project, projekt, seite, seiten, adresse",
+    "bill, bills, connection, provider, access, speed, contract, service, services, security, radio, rechnung, anschluss, vertrag, anbieter",
+    "banking, marketing, course, courses, kurs, kurse, meeting, meetings, event, events, order, orders, booking, status, payment, payments, account, accounts, konto, class, classes, training, form",
+    "ads, adwords, calendar, kalender, calendrier, calendario, agenda, drive, docs, doc, sheets, sheet, slides, forms, maps, mail, photos, fotos, play, analytics, workspace, cloud, chrome, meet, pay, wallet, home, pixel, keep, tasks, chat, fonts, classroom",
+  ),
+);
+
+const NOT_WORDS = new Set(NOT);
+/** Names the web as the place not to look. "Search the web instead" asks for it: only an "instead of" doesn't. */
+const NOT_THERE = list(
+  "statt, anstatt, anstelle, ausser, als im, als das, als aus",
+  "instead of, rather than, than the, than on, except, off, avoid, stop",
+  "au lieu, plutot que, sauf, que sur",
+  "en lugar, en vez, excepto, salvo, que en",
+  "invece di, invece che, invece del, anziche, piuttosto che, tranne, eccetto, che su",
+);
+
+const ADDRESS = /(?:^|[^a-z0-9@./-])(?:https?:\/\/|www\.)[a-z0-9[]/i;
+/** A piece of a text that is an address, of a page or for mail: its parts are no words of the sentence. */
+const isAddress = (piece: string) => /[\p{L}\p{N}][.@][\p{L}\p{N}]|:\/\//u.test(piece);
+
+/** Whether a sentence, given as its words, asks for the web by naming it. */
+function asksForTheWeb(words: string[]): boolean {
+  const text = ` ${words.join(" ")} `;
+  if (WEB_PHRASES.some((phrase) => text.includes(` ${phrase} `))) return true;
+  const looks = words.some((word) => LOOKING.has(word));
+  return words.some((word, at) => {
+    if (WEB_SEARCH.has(word)) return true;
+    const before = words[at - 1] ?? "";
+    const twoBefore = `${words[at - 2] ?? ""} ${before}`;
+    const after = words[at + 1] ?? "";
+    if (OF_ANOTHER_NAME.has(after)) return false;
+    if (looks && ONLINE.some((phrase) => phrase === word || phrase === `${before} ${word}` || phrase === `${twoBefore} ${word}`)) return true;
+    const google = word === "google";
+    if (!google && !WEB.has(word)) return false;
+    if (SEARCH.has(after) && (ONE.has(before) || at === 0)) return true;
+    if (SEARCHES.has(before) || (ARTICLES.has(before) && SEARCHES.has(words[at - 2] ?? ""))) return true;
+    if (google) return (after !== "" && (at === 0 || BEFORE_VERB.has(before))) || (looks && AT_GOOGLE.has(before));
+    return IN_THE_WEB.has(before) || IN_THE_WEB.has(twoBefore);
+  });
+}
 
 /**
- * Whether a question itself asks for the web, by naming it as a whole word ("search the web for…", "google…", "im Netz",
- * "en ligne"): the person then needs no further question before a lookup. Read sentence by sentence; a sentence that names
- * the web and also holds a "not" ("don't search the internet") counts for nothing, so that the assistant asks.
+ * Whether a question itself asks for the web, by naming it as the place to look ("search the web for…", "google…", "im
+ * Netz", "cherche en ligne") or by an address: the person then needs no further question before a lookup. A website, a
+ * web app or online banking is something else. Read sentence by sentence; one that also holds a "not" or an "instead of"
+ * counts for nothing, so that the assistant asks.
  */
 export function namesTheWeb(message: string): boolean {
   // An address keeps its dots: only a mark followed by a space, or the end, closes a sentence.
-  for (const sentence of message.split(/[.!?…;:]+(?=\s|$)|\n+/)) {
-    const words = wordsOf(sentence);
-    const text = words.join(" ");
-    if (!words.some(isWebWord) && !WEB_PHRASES.some((phrase) => ` ${text} `.includes(` ${phrase} `))) continue;
-    if (!words.some((word) => NOT_WORDS.has(word))) return true;
+  for (const sentence of message.split(/[.!?…;](?=\s|$)|\n/)) {
+    const words = spelled(
+      sentence
+        .split(/\s/)
+        .filter((piece) => !isAddress(piece))
+        .join(" ")
+        // "Online-Banking" is one word, and so is "Web-Suche".
+        .replace(/(web|internet|online|google)-(?=\p{L})/giu, "$1"),
+    ).map(plain);
+    if (!ADDRESS.test(sentence) && !asksForTheWeb(words)) continue;
+    const text = ` ${words.join(" ")} `;
+    if (!words.some((word) => NOT_WORDS.has(word)) && !NOT_THERE.some((phrase) => text.includes(` ${phrase} `))) return true;
   }
   return false;
 }
