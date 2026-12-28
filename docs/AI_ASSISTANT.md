@@ -684,7 +684,8 @@ are not reachable with API tokens):
   undone because others had added to it), `steps` (it takes work in steps) and `asks` (it is a question back). An answer that
   ends in an error changes nothing, nor does one that is stopped before its changes are begun. Once they are, all of them are
   made: `GET /asks/:askId` tells which it was. When a change can't be read, or `changing` was sent and none came of it, the
-  answer ends with a sentence that nothing was changed, as its text or, after `changing`, as its error.
+  answer ends with a sentence that nothing was changed, as its text or, after `changing`, as its error. So it does when the
+  model wrote its changes after the text without the mark of the request: they are neither sent on nor made.
 - `askId` (8 to 64 letters, digits and hyphens, a new one for each question) in the body of `/chat`, `/ask` and `/runs` makes sure
   that a question is worked once. Sent again with the same id, it is refused with 409 `ask_writing` while it is being answered, and
   then gets the answer of the first time (the head has `again: true`), with its changes as they are now: the model isn't asked
@@ -925,7 +926,9 @@ tomorrow?", "Move the dentist to Friday at 3", "Add milk and bread to the shoppi
   person chose for the conversation, else **Fast**.
 - **Short names.** What can be changed has a short name in the material (R1, D1, P1…). The model writes its answer first and
   then, after a mark drawn at random for the request, one JSON object for the server, which is never shown. It names places by
-  these names only, and the server turns them into the calls of the table below.
+  these names only, and the server turns them into the calls of the table below. After a text, the object counts only with
+  that mark, as a page quoted in the answer may hold one: an object that ends the text without it, or with another mark,
+  is hidden and not carried out, and when it asked for a change the answer says that nothing was changed.
 - **It asks back** when more than one row could be meant; whatever changes it wrote besides are dropped. It says so when a
   question takes more than it was given, and the chat offers [work in steps](#work-in-steps).
 - **Limits.** It counts as one question of the chat, also with two calls. Changes need AI runs to be allowed (for guests

@@ -228,6 +228,16 @@ describe("AI assistant: quick answers", () => {
     expect((await messagesOf(chatId))[1]).toMatchObject({ way: "quick", stopped: true, outside: true });
   });
 
+  it("neither shows nor makes changes that the model wrote without the mark of the request, and says so", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    reply = (res, seen) => write(res, `Milk goes on the list.\n\`\`\`json\n${JSON.stringify(adding(list, "Milk")(seen))}\n\`\`\``);
+    const got = await quick({ messages: [{ role: "user", content: "Add milk to the shopping list" }] });
+    expect(got).toEqual({ head: expect.any(Object), text: `Milk goes on the list.\n\n${tIn("fr", "ai.quick.unclear")}`, events: [], error: null });
+    expect(await titles(list.id)).toEqual([]);
+  });
+
   it("answers about the open page, with the text the browser has of it", async () => {
     await enable();
     const page = await boris.createPage(await boris.personalWorkspace(), "Trip");

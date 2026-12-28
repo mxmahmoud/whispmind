@@ -184,11 +184,35 @@ const KEYS = ["changes", "look", "steps", "asks", "undo", "redo"];
 /** What follows the mark once a first change is on its way. */
 const CHANGES_COME = /^>?\s*(?:`{3}(?:json)?\s*)?\{\s*"changes"\s*:\s*\[\s*\{/;
 const isTold = (value: Record<string, unknown> | null): value is Record<string, unknown> => !!value && KEYS.some((key) => key in value);
+/** After a text, a line that starts like the object, in a fence or not, or like a mark that isn't the request's. */
+const UNMARKED_FROM = new RegExp(`\\n[ \\t]*(?:(?:\`{3}(?:json)?\\s*)?\\{\\s*"(?:${KEYS.join("|")})"|<act-)`);
+/** The end of a text that may still come to start so. */
+const UNMARKED_YET = /\n[ \t]*(?:`{1,3}(?:j(?:s(?:on?)?)?)?|(?:`{3}(?:json)?\s*)?(?:\{\s*(?:"[a-z]{0,7}"?)?)?)$/;
+/** Such lines when they are all that follows: the object alone, whatever mark, fence or closing tag is around it. */
+const UNMARKED = /^\s*(?:<act-[^>\s]*>?\s*)?(?:`{3}(?:json)?\s*)?(\{[\s\S]*\})\s*(?:`{3}\s*)?(?:<\/act-[^>\s]*>\s*)?$/;
+
+/** Where a text begins to look like the object without its mark, or may come to, with the space before it: from there on it is held back until its end tells. */
+const unmarkedFrom = (text: string): number => text.slice(0, (UNMARKED_FROM.exec(text) ?? UNMARKED_YET.exec(text))?.index ?? text.length).trimEnd().length;
+
+/** The object that a text ends with, when it came without the mark of the request; null for anything else, which is text. */
+function unmarked(text: string): Record<string, unknown> | null {
+  const written = UNMARKED.exec(text)?.[1];
+  if (!written) return null;
+  try {
+    const value: unknown = JSON.parse(written);
+    return value && typeof value === "object" && !Array.isArray(value) && isTold(value as Record<string, unknown>) ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Tells the text of an answer from the object after it, which starts with the mark of the request (`tag`). Nothing of the mark
  * is ever shown, also when it comes in pieces. An answer that starts like an object or like thoughts is held back until it is
  * clear what it is: smaller models forget the mark.
+ *
+ * After a text, the object counts only with the mark: a page quoted in the answer may hold one. A model that forgot the mark there, or
+ * miswrote it, has its object neither shown nor carried out: when it asked for a change, `unread` says that something was lost.
  */
 export function quickReader(tag: string): QuickReader & { told(): Record<string, unknown> | null; unread(): boolean } {
   const mark = `<${tag}`;
@@ -231,7 +255,7 @@ export function quickReader(tag: string): QuickReader & { told(): Record<string,
         waiting = "";
         return this.push(lead.slice(thought[0].length));
       }
-      const from = heldFrom(waiting);
+      const from = Math.min(heldFrom(waiting), unmarkedFrom(waiting));
       const text = waiting.slice(0, from);
       waiting = waiting.slice(from);
       return show(text);
@@ -244,7 +268,10 @@ export function quickReader(tag: string): QuickReader & { told(): Record<string,
         broken = !told && /[{[\w]/.test(after);
       } else if (waiting) {
         const value = started ? null : firstObject(waiting);
+        const lost = started ? unmarked(waiting) : null;
         if (isTold(value)) told = value;
+        // Without its mark it isn't shown. It is said only when it asked for a change: the text sounds as if that were made.
+        else if (lost) broken = (Array.isArray(lost.changes) && lost.changes.length > 0) || lost.undo === true || lost.redo === true;
         else text = show(waiting.trimEnd());
         waiting = "";
       }
@@ -253,7 +280,7 @@ export function quickReader(tag: string): QuickReader & { told(): Record<string,
       return { text, look };
     },
     told: () => told,
-    // Something came after the mark, and it can't be read: changes, most likely.
+    // Something came after the mark, and it can't be read: changes, most likely. Or changes came without the mark.
     unread: () => broken,
   };
 }

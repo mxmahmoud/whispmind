@@ -606,6 +606,42 @@ describe("reading what the model writes", () => {
   it("takes no half object for a whole one", () => {
     expect(read([`Fine.<${TAG}>{"changes":[{"tool":"create_page"`]).told).toBeNull();
   });
+
+  it("neither shows nor takes the object that ends a text without its mark, and says that something was lost", () => {
+    /** Read in pieces of every size: what was shown, and whether something was lost that asked for a change. */
+    const pieces = (whole: string) =>
+      [1, 2, 3, 7, 1000].map((size) => {
+        const reader = quickReader(TAG);
+        const shown = whole.match(new RegExp(`[\\s\\S]{1,${size}}`, "g"))!.map((piece) => reader.push(piece));
+        const { text, look } = reader.end();
+        return { shown: shown.join("") + text, look, told: reader.told(), unread: reader.unread(), changing: reader.changing() };
+      });
+    const lost = { shown: "Milk goes on the list.", look: null, told: null, unread: true, changing: false };
+    const changes = '{"changes":[{"tool":"add_database_row","arguments":{"database":"D1","rows":[{"values":{"Name":"Milk"}}]}}]}';
+    for (const whole of [
+      `Milk goes on the list.\n\`\`\`json\n${changes}\n\`\`\``,
+      `Milk goes on the list.\n\n${changes}\n`,
+      `Milk goes on the list.\n\`\`\`\n{\n  "changes": [{ "tool": "x" }]\n}\n\`\`\`\n`,
+      // One digit of the mark is wrong: it is no mark, so what follows it is no order.
+      `Milk goes on the list.\n<act-0123456789ac>${changes}`,
+      `Milk goes on the list.\n<act-0123456789ac>\n\`\`\`json\n${changes}\n\`\`\`\n</act-0123456789ac>`,
+      'Milk goes on the list.\n{"undo":true}',
+    ])
+      for (const got of pieces(whole)) expect(got, whole).toEqual(lost);
+    // What only says something of the answer is hidden too, and nothing has to be said of it.
+    for (const told of ['{"asks":true}', '{"steps":true}', '```json\n{"changes":[]}\n```', '{"look":"dentist"}'])
+      for (const got of pieces(`Which dentist do you mean?\n${told}`)) expect(got, told).toEqual({ shown: "Which dentist do you mean?", look: null, told: null, unread: false, changing: false });
+    // Code in an answer is text, also when it looks like the object: only what ends the answer can be one.
+    for (const text of [
+      'Use this formula:\n```\nprop("Price") * 2\n```\nThat doubles it.',
+      'The app reads this:\n```json\n{"changes":[]}\n```\nNothing else.',
+      'An example:\n{"steps": ["one", "two"], "look": "x"}\n\nThe first key lists them.',
+      "A mark looks like this:\n<act-…> and then an object.",
+      'It is cut here:\n{"changes":[{"tool":"create_page"',
+      'Other objects stay:\n```json\n{"name":"Milk"}\n```',
+    ])
+      for (const got of pieces(text)) expect(got, text).toEqual({ shown: text, look: null, told: null, unread: false, changing: false });
+  });
 });
 
 describe("changes of a quick answer", () => {
@@ -681,6 +717,20 @@ describe("changes of a quick answer", () => {
     const more = await answer("Compare all my notes on heat pumps", { steps: true });
     expect(types(more)).toEqual(["steps"]);
     expect(more.kept).toMatchObject({ steps: true });
+  });
+
+  it("say so when the model wrote them without the mark of the request: they aren't shown, and aren't made", async () => {
+    const base = await database("Shopping");
+    const name = await titleColumn(base);
+    const turn = await quick("Add milk to the shopping list");
+    const written = { changes: [change("add_database_row", { database: seenIn(turn).ref("Shopping"), rows: [{ values: { [name]: "Milk" } }] })] };
+    const reader = turn.reader();
+    const shown = reader.push(`Milk goes on the list.\n\`\`\`json\n${JSON.stringify(written)}\n\`\`\``) + reader.end().text;
+    const end = await turn.finish();
+    expect(shown).toBe("Milk goes on the list.");
+    expect(end).toMatchObject({ text: tIn("en", "ai.quick.unclear"), events: [] });
+    expect(await titles(base)).toEqual([]);
+    expect(app.db.select().from(aiRuns).all()).toEqual([]);
   });
 
   it("reach nothing that wasn't listed, whatever a row's text says", async () => {
