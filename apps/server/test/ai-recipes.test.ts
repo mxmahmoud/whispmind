@@ -1580,6 +1580,32 @@ describe("what a run tells its model", () => {
     expect(fake.of("review")[1]!.text.endsWith(".\n\nThe request:\nThe instructions:\nList the garden shows of the season.")).toBe(true);
   });
 
+  it("tells the step that writes changes how to move a row, where rows may be changed", async () => {
+    const plans = await newDatabase("Plans", [["When", "date"]]);
+    const row = await newRow(plans.id, { [plans.ids.title!]: "Dentist", [plans.ids.When!]: { start: "2027-01-05T14:00", end: "2027-01-05T15:30" } });
+    fake.state.workspace = [{ id: row, title: "Dentist", text: "Dentist" }];
+    fake.replies.plan = [plan(undefined, { changes: ["update_database_row"] })];
+    const moved = async (When: unknown) => {
+      fake.calls.length = 0;
+      fake.replies.propose = [JSON.stringify({ proposals: [{ tool: "update_database_row", arguments: { row: "R1", values: { When } }, summary: "Moved" }] })];
+      const { view } = await answer({ question: "Move the dentist to Friday.", proposals: true });
+      return (proposalsOf(view.id)[0]!.arguments as { values: Record<string, unknown> }).values[plans.ids.When!];
+    };
+    // As the sentence says: the new day alone keeps the time and the length, and an end written as null is dropped.
+    expect(await moved("2027-01-08")).toEqual({ start: "2027-01-08T14:00", end: "2027-01-08T15:30" });
+    const { system } = fake.of("propose")[0]!;
+    expect(system).toContain('To move a row to another day or time, write its new start alone ("2027-01-08", or "2027-01-08T15:00" for another time)');
+    expect(system).toContain('the row keeps its length, and its time when a day alone is written; {"start":"…","end":null} drops the end.');
+    expect(await moved({ start: "2027-01-08T15:00", end: null })).toEqual({ start: "2027-01-08T15:00", end: null });
+
+    // Not where the step may change no row.
+    fake.calls.length = 0;
+    fake.replies.plan = [plan(undefined, { changes: ["create_page"] })];
+    await answer({ question: "Write a page about the dentist.", proposals: true });
+    expect(fake.of("propose")[0]!.system).toContain("- create_page:");
+    expect(fake.of("propose")[0]!.system).not.toContain("To move a row");
+  });
+
   it("tells orders to an assistant from the tasks and requests that notes are full of", async () => {
     fake.state.workspace = [GARDEN];
     await answer();

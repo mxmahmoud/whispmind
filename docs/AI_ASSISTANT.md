@@ -361,7 +361,8 @@ than the lowest effort administrators chose for any use.
 The step that writes the suggestions has room for the whole answer first. The list of what may be changed takes up to
 half of the call, less when the answer needs more, and a quarter at least. When a call can't hold all of the answer
 even so, as with a small model and a long answer, the suggestions are written from its beginning, and a line under the
-answer says so.
+answer says so. As with a quick answer, a row that a suggestion moves to another day keeps its time, and one with an end
+its length, unless you say otherwise.
 
 When the model writes nothing for the answer, it is asked once more, with what the run has read already, if a call can be
 spared. The call kept for the suggested changes isn't taken for that.

@@ -1945,6 +1945,11 @@ async function propose(ctx: AiStepContext): Promise<AiStepResult> {
     `The tools and their arguments:\n${describeTools(tools)}\n` +
     "What they may change is listed as material: name a space, page, row, database or template by its ref (S1, P1, R1, D1, T1), nothing else.\n" +
     `${VALUES_HELP}\n` +
+    // What the server makes of a date written for a row that has one (ai-changes.ts, keepTimes).
+    (tools.includes("update_database_row")
+      ? 'To move a row to another day or time, write its new start alone ("2027-01-08", or "2027-01-08T15:00" for another time): the row ' +
+        'keeps its length, and its time when a day alone is written; {"start":"…","end":null} drops the end.\n'
+      : "") +
     "summary: one short sentence that says what the change does. Texts are Markdown, complete and ready to use, in the language of the " +
     `request (${languageOf(ctx)} when it isn't clear), without reference numbers, links or images.${MATERIAL(tag)}`;
   const end = `Today's date: ${today()}.\n\nTheir request:\n${req.question}`;
