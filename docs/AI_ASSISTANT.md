@@ -489,19 +489,20 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   be indexed, and each question to be compared.
 - With **Help about Whispmind** on, each chat question also carries a short list of the app's features and, when the
   question may be about the app, up to six sections of the built-in help (the same for everyone, never anyone's pages).
-- A quick answer sends your question with the last 8 messages of the conversation (1,500 characters each), the date, the time
-  and your time zone, the open page (its first 14,000 characters; of a database, the counts over all its rows and the rows
-  nearest in time), up to 60 rows (those due or happening from 14 days back to
-  60 days ahead, still to be done, or whose title fits your words), and the names, columns and options of up to 8 databases
-  and of the pages and spaces it may change. Where more rows are near than are listed (of one database, 12 without a date
-  at most), a note says so: which databases have more, how many and of which days, and from which day to which nothing
-  is missing. A question that holds the whole name of a database ("What is on the shopping list?") also gets the table
-  of that database, of two at most: the counts over all its rows and up to 60 of them, as for a question on everything.
-  For a model on a server of your own it is less than half of that. When the model
-  asks to look something up, passages and rows found for its words go with a second request, with the tables of the two
-  databases whose names fit these words best (a whole name before single words of it); when it asks for other
-  days (92 at most), the rows of those days go with it in place of those near today. With changes made at once,
-  a request leaves out what others wrote as long as something of your own fits it. See [Quick answers](#quick-answers).
+- A quick answer sends your question with the last 8 messages of the conversation (1,500 characters each), the date, the
+  time and your time zone, the open page (its first 14,000 characters; of a database, the counts over all its rows and
+  the rows nearest in time), up to 60 rows (those due or happening from 14 days back to 60 days ahead, still to be done,
+  or whose title fits your words; after a short message that goes on from the turn before, also those that fit your
+  question before it and those that the last answer changed or made), and the names, columns and options of up to 8
+  databases and of the pages and spaces it may change. Where more rows are near than are listed (of one database, 12
+  without a date at most), a note says so: which databases have more, how many and of which days, and from which day to
+  which nothing is missing. A question that holds the whole name of a database ("What is on the shopping list?") also
+  gets the table of that database, of two at most: the counts over all its rows and up to 60 of them, as for a question
+  on everything. For a model on a server of your own it is less than half of that. When the model asks to look something
+  up, passages and rows found for its words go with a second request, with the tables of the two databases whose names
+  fit these words best (a whole name before single words of it); when it asks for other days (92 at most), the rows of
+  those days go with it in place of those near today. With changes made at once, a request leaves out what others wrote
+  as long as something of your own fits it. See [Quick answers](#quick-answers).
 - What you wrote [about yourself](#about-me) goes with each question of the chat, with the draft and the corrections of
   an answer worked out in steps, and with the draft, the corrections and the rating of a routine that uses it. Never
   with what chooses the words of a search.

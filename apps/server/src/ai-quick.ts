@@ -88,6 +88,8 @@ const TURNS = { most: 8, characters: 1_500 };
 const SMALL_TURNS = { most: 4, characters: 700 };
 /** Rows and pages found by the words of the question. */
 const FOUND = 12;
+/** A message shorter than this is taken for a follow-up: rows are also found by the words of the question before it, this many at most. */
+const FOLLOW_UP = { characters: 120, rows: 6 };
 /** Databases looked at for what is near, and listed as places. */
 const DATABASES = 40;
 const PLACES = 8;
@@ -488,6 +490,21 @@ function lastAnswerOf(db: Db, userId: string, input: Pick<QuickQuestion, "chatId
   return run?.id ?? null;
 }
 
+/** What the changes of an answer were about, and what they made: a short message after it most likely means one of these. */
+function touchedBy(db: Db, answer: string): string[] {
+  const changes = db
+    .select({ targetId: aiRunProposals.targetId, appliedRef: aiRunProposals.appliedRef, undo: aiRunProposals.undo })
+    .from(aiRunProposals)
+    .where(eq(aiRunProposals.runId, answer))
+    .orderBy(aiRunProposals.seq)
+    .all();
+  const ids = changes.flatMap(({ targetId, appliedRef, undo }) => {
+    const made = (undo as { made?: { ids?: unknown; rowId?: unknown } } | null)?.made;
+    return [targetId, appliedRef, made?.rowId, ...(Array.isArray(made?.ids) ? (made.ids as unknown[]) : [])];
+  });
+  return [...new Set(ids.filter((id): id is string => typeof id === "string" && !!id))];
+}
+
 // --- What an answer read, in conversations that aren't kept ---------------------------------------------------------------------------
 
 /**
@@ -608,6 +625,11 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const wordsAt = wordsOfAnswers(db, userId, places, earlier);
   const first = Math.max(0, earlier.length - turns.most);
   const history = earlier.slice(first).map((turn, i) => ({ role: turn.role, content: cut(turn.content, turns.characters), words: wordsAt(first + i) }));
+  // A short message goes on from the turn before ("the later one", "make it 3 pm"): the words of their question before it, which are
+  // their own, and the rows that the last answer changed or made, tell what it is about.
+  const askedBefore = question.length < FOLLOW_UP.characters ? [...earlier].reverse().find((turn) => turn.role === "user")?.content : undefined;
+  const wordsBefore = wordsOf(askedBefore ?? "").filter((w) => !words.includes(w));
+  const touched = last ? touchedBy(db, last) : [];
 
   /** What was looked up, for the second call. */
   let looked: { look: QuickLook; passages: readonly AiPassage[] } | null = null;
@@ -668,7 +690,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const near = rowsNear(db, userId, inside, days, AI_QUICK_LIMITS.rowsRead, may, may);
     for (const d of inside) if (near.left.includes(d.title)) giveWords(given, places.names(d.id));
     const homes = new Set(inside.map((d) => d.id));
-    const matching = rowsFound(db, userId, inside, matches.filter((p) => p.kind === "row" && homes.has(databaseOfRow(db, p.id) ?? "") && may(p.id)).map((p) => p.id).slice(0, FOUND), may);
+    const isHere = (id: string) => homes.has(databaseOfRow(db, id) ?? "");
+    // After the rows that fit the message itself: those of the turn before, each asked about like any row that was found.
+    const before = everything ? pagesFor(db, userId, wordsBefore, { body: false, most: FOUND * 2 }).flatMap((p) => (p.kind === "row" ? [p.id] : [])) : [];
+    const earlierRows = [...touched.filter(isHere).slice(0, FOUND), ...before.filter(isHere).slice(0, FOLLOW_UP.rows)].filter((id) => may(id));
+    const fitting = matches.filter((p) => p.kind === "row" && isHere(p.id) && may(p.id)).map((p) => p.id).slice(0, FOUND);
+    const matching = rowsFound(db, userId, inside, [...new Set([...fitting, ...earlierRows])], may);
     const rows = [...new Map([...matching, ...near.rows].map((row) => [row.id, row])).values()].slice(0, AI_QUICK_LIMITS.rowsRead);
 
     const passages = (looked?.passages ?? []).filter((p) => getPageRole(db, userId, p.id) && may(p.id));
