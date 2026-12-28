@@ -453,6 +453,20 @@ describe("what a quick question is given to read", () => {
     expect(await tables("What is in C++ (notes)2?")).toEqual([]);
   });
 
+  it("gives it for a name in a script that puts nothing between its words, whatever letter follows", async () => {
+    for (const title of ["買い物リスト", "Art", "Дом", "C++ (notes)"]) await newRow(await database(title, [["State", "status", STATUS]]), { title: `One of ${title}`, State: "todo" });
+    const tables = async (question: string) => blocks(seenIn(await quick(question)).text, ' kind="database" ref="').map((b) => /title="([^"]*)"/.exec(b.head)![1]);
+    // The name is followed by a letter that is a word of its own.
+    expect(await tables("買い物リストに何がある?")).toEqual(["買い物リスト"]);
+    expect(await tables("Artに何がある?")).toEqual(["Art"]);
+    // Where words stand apart, a name inside one is still none: Latin and Cyrillic letters, and digits.
+    expect(await tables("When does the party start?")).toEqual([]);
+    expect(await tables("Где мой домик?")).toEqual([]);
+    expect(await tables("Что есть в «Дом»?")).toEqual(["Дом"]);
+    expect(await tables("What is in C++ (notes)?")).toEqual(["C++ (notes)"]);
+    expect(await tables("What is in C++ (notes)2?")).toEqual([]);
+  });
+
   it("gives such a table of a place that others write in only to a question, and makes changes wait for it", async () => {
     const base = await planner();
     await newRow(base, { title: "Dentist", When: { start: today() }, State: "todo" });

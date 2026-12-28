@@ -536,7 +536,9 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   told so, and that it can ask for the database or for the days.
   A question that holds the whole name of a database as words of its own ("What is on the shopping list?") also
   gets the table of that database, of two at most: the counts over all its rows and up to 60 of them, as for a question
-  on everything. For Ollama, and for a model at an address of the server itself or of your local network (`localhost`,
+  on everything. A name stands as words of its own when no Latin, Greek or Cyrillic letter and no digit comes right
+  before or after it; in Chinese, Japanese or Thai, which put nothing between words, it counts wherever it stands.
+  For Ollama, and for a model at an address of the server itself or of your local network (`localhost`,
   a name without a dot or ending in `.local`, `.lan`, `.internal` (such as `host.docker.internal`), `.home.arpa` or
   `.fritz.box`, a private address such as `192.168.1.20`), it is
   less than half of that: such a model takes long to read a long message. A service on the internet that is set up with

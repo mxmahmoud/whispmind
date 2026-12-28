@@ -435,9 +435,11 @@ function clock(now: Date, zone: string): string {
  */
 const withWeekday = (date: string): string => (isCalendarDay(date.slice(0, 10)) ? `${weekday(date.slice(0, 10), "short")} ${date}` : date);
 
-/** Whether a folded text holds a folded name as words of its own: with no letter or digit before or after it. */
+/** The letters that stand apart from the next word, and the digits: Chinese, Japanese or Thai put nothing between two words. */
+const WORD_SIGN = "[\\p{Script=Latin}\\p{Script=Greek}\\p{Script=Cyrillic}\\p{N}]";
+/** Whether a folded text holds a folded name as words of its own: with no such letter or digit before or after it. */
 const holdsName = (text: string, name: string): boolean =>
-  new RegExp(`(?:^|[^\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[^\\p{L}\\p{N}]|$)`, "u").test(text);
+  new RegExp(`(?<!${WORD_SIGN})${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!${WORD_SIGN})`, "u").test(text);
 
 /** A text cut at a length, saying so. */
 const cut = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 4).replace(/[\uD800-\uDBFF]$/, "")} […]`);
