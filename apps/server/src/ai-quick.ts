@@ -682,7 +682,9 @@ function systemText(opts: {
   /** Why nothing is looked up on the web, where that is so; `noSearch`: pages of it can be read, and it can't be searched. */
   noWeb: string | null;
   noSearch: boolean;
+  /** What the plugin that brings the help says of it; `helpOn`: sections of it may reach the model, at once or looked up. */
   help: string;
+  helpOn: boolean;
   about: string;
 }): string {
   const { tag, act, tools, looks } = opts;
@@ -742,6 +744,10 @@ function systemText(opts: {
     `- asks: true when you ask back. When more than one row, page or database could be meant, or a needed detail is missing, ask for it in one short sentence that names the candidates${tools.length ? ", and write no changes: never guess between two" : ""}.`,
     ...(tools.length ? ["- undo: true when they want what you changed last taken back, in whatever words."] : []),
     ...(opts.help ? [opts.help] : []),
+    // The app speaks five languages and its help one: a name that the model translates itself may be none that the person finds.
+    ...(opts.helpOn
+      ? ["The help is written in English. In an answer in another language, give the names of buttons, menus and settings as the help has them, and don't pass off a translation of your own as what the app shows."]
+      : []),
   ].join("\n") + aboutPrompt(opts.about).trimEnd();
 }
 
@@ -1445,6 +1451,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       noWeb: noWeb ?? (lastCall ? "there is no room in it to look anything up" : null),
       noSearch: looks.includes("page") && !looks.includes("web"),
       help: input.help?.system ?? "",
+      helpOn,
       about: input.about ?? "",
     });
     return { system, messages };
