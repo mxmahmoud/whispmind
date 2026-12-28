@@ -1,12 +1,14 @@
 import * as React from "react";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { consentWords } from "@whispmind/shared";
 import { FakeDocument, press, type FakeNode } from "./fakeDom";
 import { settled } from "./settled";
 
-// Work in steps in the assistant's chat, drawn for real into a page that is just enough for React: what stays on screen,
-// what is refused at once, and where the focus and the view go. The app's own pieces are stubs here (see runCard*.test and
-// runOffer.test).
+// What is left of work in steps in the assistant's chat, drawn for real into a page that is just enough for React: the
+// chat starts no run any more, and still shows those of earlier conversations. And what took the place of the card that
+// asked before a run: the assistant's own question in its message, and where the focus goes once it is answered. The
+// app's own pieces are stubs here (see runCard*.test and runOffer.test).
 const CLIENT = pathToFileURL(fileURLToPath(new URL("../../server/plugins/assistant/client.js", import.meta.url))).href;
 
 const info = {
@@ -21,28 +23,21 @@ const info = {
   efforts: ["default", "fast"],
   chats: { keep: true, max: 500, maxMessages: 200, days: 0 },
   workspace: null,
+  quick: { changes: true },
+  loop: { v: 2, web: true, search: true, searchHost: "search.example.org" },
+  prefs: { web: "ask" },
 };
-const OFF = "An administrator turned AI runs off.";
-const BUSY = "A run is already at work in this conversation: wait for it to end, or stop it.";
+const consent = { kind: "web", host: "search.example.org", queries: ["swimming pool opening hours"], pages: [], of: "q1" };
+const HEAD = `\u0002${JSON.stringify({ way: "quick", v: 2, chat: { id: "c1", title: "Plan" }, sources: [], help: [] })}\n`;
+const TIMING = `\u0005${JSON.stringify({ type: "timing", ms: 900, turns: 1 })}\n`;
 
 let doc: FakeDocument;
 let leave = async () => {};
-/** What the page tells when the size of something watched changes. */
-let resized: (() => void)[] = [];
 beforeEach(() => {
   doc = new FakeDocument();
-  resized = [];
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc }));
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      constructor(private told: () => void) {}
-      observe = () => void resized.push(this.told);
-      disconnect = () => void (resized = resized.filter((r) => r !== this.told));
-    },
-  );
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 });
 afterEach(async () => {
@@ -56,90 +51,91 @@ async function act(fn: () => unknown) {
 }
 const propsOf = (node: FakeNode) => (node as unknown as Record<string, any>)[Object.keys(node).find((k) => k.startsWith("__reactProps$"))!];
 
-/** The chat open beside a page, set to work in steps. `runs.on`: what an administrator has set. */
-async function open() {
+/** A piece of work in steps that the chat must not draw, or ask, any more. */
+const gone = (name: string) => () => {
+  throw new Error(`the chat no longer uses ${name}`);
+};
+
+/**
+ * The chat open beside a page. `kept`: the conversation the server has for it, with the state of its run, if any;
+ * `working`: what the app says of the person's runs before the chat is drawn.
+ */
+async function open(kept: { run?: "working" | "unseen"; messages: unknown[] } | null = null, working = false) {
   const { createRoot } = await import("react-dom/client");
   const { activate } = (await import(/* @vite-ignore */ CLIENT)) as { activate: (w: unknown) => Promise<void> };
-  const runs = { on: true, started: [] as { question: string; depth: string }[], asked: 0 };
   let panel: any;
-  let offered: object | null = {};
-  let working = (_: boolean) => {};
-  let mode: any;
-  const agreed = new Set<string>();
-  const refusal = () => Object.assign(new Error(OFF), { code: "ai_runs_off" });
-  /** The consent, as far as the chat knows it: it keeps what is chosen on it, and shows a refusal. */
-  function RunOffer({ initial, onStart, onCancel }: any) {
-    const [changes, setChanges] = React.useState(false);
-    const [refused, setRefused] = React.useState("");
-    const start = (dontAskAgain: boolean) => onStart({ depth: initial.depth, web: false, proposals: changes, effort: "default", dontAskAgain }).catch((e: Error) => setRefused(e.message));
-    return (
-      <div data-ai-offer="" tabIndex={-1}>
-        {`${initial.depth} ${changes ? "with changes" : "without changes"} ${refused}`}
-        <button onClick={() => setChanges(true)}>Suggest changes</button>
-        <button onClick={() => start(false)}>Start</button>
-        <button onClick={() => start(true)}>Start, and don't ask again</button>
-        <button onClick={onCancel}>Cancel</button>
-      </div>
-    );
-  }
+  let watched = (_: { working: boolean; unseen: boolean }) => {};
+  let card: any = null;
+  const asked: string[] = [];
+  const sent: { path: string; body: any }[] = [];
+  let answer = [HEAD, "Done.", TIMING];
   await activate({
     id: "assistant",
     React,
     locale: "en",
     api: async (path: string, init?: { method?: string; body?: any }) => {
+      asked.push(`${init?.method ?? "GET"} ${path}`);
       if (path === "/info") return info;
-      if (path === "/runs") {
-        if (!runs.on) throw refusal();
-        runs.started.push(init!.body);
-        const id = runs.started.length;
-        return { chat: { id: "c1", title: "Plan" }, runId: `r${id}`, messages: [{ id: `q${id}`, role: "user", content: init!.body.question }, { id: `a${id}`, role: "assistant", content: "", runId: `r${id}` }] };
-      }
-      return init?.method === "POST" ? { chat: { id: "c1", title: "" } } : { chats: [], keep: true };
+      if (path === "/chats" && !init?.method) return { chats: kept ? [{ id: "c1", scope: "page", pageId: "p1", title: "Plan", count: kept.messages.length, updatedAt: 1, createdAt: 1, ...(kept.run ? { run: kept.run } : {}) }] : [], keep: true };
+      if (path === "/chats/c1" && !init?.method) return { chat: { id: "c1", title: "Plan", effort: "default", busy: false }, messages: kept?.messages ?? [] };
+      return init?.method === "POST" ? { chat: { id: "c1", title: "" } } : {};
     },
-    fetch: async () => {
-      throw new Error("no direct answer in this test");
+    fetch: async (path: string, init: { body: unknown }) => {
+      sent.push({ path, body: init.body });
+      return {
+        body: new ReadableStream({
+          start(c) {
+            for (const part of answer) c.enqueue(new TextEncoder().encode(part));
+            c.close();
+          },
+        }),
+      };
     },
     registerPagePanel: (p: unknown) => ((panel = p), { refresh: () => {} }),
     registerSelectionMenu: () => {},
     ui: {
       Markdown: ({ text }: { text: string }) => text,
+      confirm: async () => true,
       ai: {
-        useAiInfo: () => ({ data: offered, refetch: () => (runs.asked++, (offered = runs.on ? {} : null)) }),
-        runAvailability: (now: object | null) => ({ offered: !!now, blocked: null }),
-        looksComplex: () => false,
-        watchRuns: () => () => {},
-        consentMemory: { has: (id: string) => agreed.has(id), remember: (id: string) => void agreed.add(id), forget: (id: string) => void agreed.delete(id) },
-        needsConsent: (dontAsk: boolean) => !dontAsk,
-        RunMode: (props: any) => ((mode = props), "How to answer"),
-        RunOffer,
-        RunCard: ({ runId, onWorking }: any) => ((working = onWorking), `Card of ${runId}`),
-        StepsButton: () => null,
+        useAiInfo: gone("useAiInfo"),
+        runAvailability: gone("runAvailability"),
+        looksComplex: gone("looksComplex"),
+        needsConsent: gone("needsConsent"),
+        consentMemory: { has: gone("consentMemory"), remember: gone("consentMemory"), forget: gone("consentMemory") },
+        RunMode: gone("RunMode"),
+        RunOffer: gone("RunOffer"),
+        StepsButton: gone("StepsButton"),
+        watchRuns: (listener: typeof watched) => ((watched = listener), () => {}),
+        RunCard: (props: any) => ((card = props), `Card of ${props.runId}`),
+        ChangeCards: () => null,
+        consentWords,
       },
     },
   });
+  if (working) watched({ working: true, unseen: false });
   const box = doc.body.appendChild(doc.createElement("div"));
   const root = createRoot(box as unknown as Element);
   leave = () => act(() => root.unmount());
   const ctx = { pageId: "p1", title: () => "Notes", text: () => "Some text", canEdit: true, insert: () => {}, close: () => {} };
   await act(() => root.render(panel.render(ctx)));
-  await act(() => mode.onChange({ mode: "steps", depth: "standard" }));
   const area = () => box.all().find((n) => n.nodeName === "TEXTAREA")!;
   const button = (label: string) => box.all().find((n) => n.nodeName === "BUTTON" && n.textContent === label);
-  const list = box.all().find((n) => n.getAttribute("class") === "ai-chat-list")!;
-  const scrolled = vi.fn();
-  list.scrollTo = scrolled;
   return {
-    runs,
+    panel,
+    asked,
+    sent,
     area,
-    scrolled,
+    card: () => card,
     text: () => box.textContent,
+    find: (selector: string) => box.querySelector(selector),
+    answers: (...parts: string[]) => void (answer = [HEAD, ...parts]),
     type: (text: string, height: number) =>
       act(() => {
         Object.assign(area(), { scrollHeight: height, value: text });
         propsOf(area()).onChange({ target: area() });
       }),
     enter: () => act(() => propsOf(area()).onKeyDown({ key: "Enter", nativeEvent: {}, preventDefault: () => {} })),
-    /** Presses a button of the card, which has the focus by then, as the chat is told. */
+    /** Presses a button of a message, which has the focus by then, as the chat is told. */
     press: (label: string) =>
       act(() => {
         const node = button(label)!;
@@ -147,113 +143,77 @@ async function open() {
         propsOf(box.querySelectorAll("[data-assistant-chat]")[0]!).onFocus({ target: node });
         press(node);
       }),
-    choose: (what: { mode: string; depth: string }) => act(() => mode.onChange(what)),
-    working: (now: boolean) => act(() => working(now)),
-    change: () => propsOf(box.all().find((n) => n.getAttribute("aria-live") === "off" && n.textContent.includes("Suggest changes"))!).onChange(),
     message: () => box.all().find((n) => n.textContent.startsWith("Card of"))!,
     focused: () => doc.activeElement,
   };
 }
 
-describe("work in steps in the assistant's chat", () => {
+describe("work in steps and what took its place, in the assistant's chat", () => {
+  const ran = [
+    { id: "q1", role: "user", content: "Plan the year" },
+    { id: "a1", role: "assistant", content: "", runId: "r1" },
+  ];
+
+  it("opens the conversation of a run that is still at work, and shows its card as wide as the conversation", async () => {
+    const chat = await open({ run: "working", messages: ran }, true);
+    expect(chat.panel.badge()).toBe("working");
+    expect(chat.asked).toContain("GET /chats/c1");
+    expect(chat.text()).toContain("Card of r1");
+    expect(chat.message().getAttribute("class")?.split(" ")).toEqual(["ai-msg-bot", "ai-msg-run"]);
+    // The card follows its run by itself, and has nothing to start one anew with.
+    expect(Object.keys(chat.card()).sort()).toEqual(["actions", "runId"]);
+  });
+
+  it("starts no run: a question in a conversation that holds one is asked like any other", async () => {
+    const chat = await open({ run: "working", messages: ran }, true);
+    // Nothing chooses a kind of answer; the stubs would say so if the chat drew or asked one.
+    expect(chat.text()).not.toMatch(/How to answer|Work in steps/);
+    await chat.type("Plan the month", 38);
+    await chat.enter();
+    expect(chat.sent).toEqual([{ path: "/chat", body: expect.objectContaining({ chatId: "c1", question: "Plan the month", way: "quick", v: 2 }) }]);
+    expect(chat.asked.some((call) => call.includes("/runs"))).toBe(false);
+    expect(chat.text()).toContain("Card of r1");
+    expect(chat.text()).toContain("Done.");
+  });
+
   it("empties the text box and gives it one line again once the question is in the conversation", async () => {
     const chat = await open();
     await chat.type("Plan the year\nwith all\nits holidays", 94);
     expect(chat.area().style.height).toBe("94px");
     await chat.enter();
-    expect(chat.area().style.height).toBe("94px");
-    await chat.press("Start");
-    expect(chat.runs.started).toHaveLength(1);
+    expect(chat.sent).toHaveLength(1);
     expect(chat.area().value).toBe("");
     expect(chat.area().style.height).toBe("auto");
-    // A run's card is as wide as the conversation, whatever its answer.
-    expect(chat.message().getAttribute("class")?.split(" ")).toContain("ai-msg-run");
   });
 
-  it("keeps the focus in the chat after Cancel and Start", async () => {
-    const chat = await open();
-    for (const label of ["Cancel", "Start"]) {
-      await chat.type("Plan the year", 38);
-      await chat.enter();
+  it("keeps the focus in the chat once the assistant's question is answered on its card", async () => {
+    const paused = [
+      { id: "q2", role: "user", content: "When does the pool open?" },
+      { id: "a2", role: "assistant", content: "", way: "quick", v: 2, consent },
+    ];
+    for (const [label, grant] of [["Yes", "chat"], ["No", "no"]] as const) {
+      // Found again by its run, which an earlier version had started in the same conversation.
+      const chat = await open({ run: "unseen", messages: [...ran, ...paused] }, true);
+      expect(chat.find("[data-assistant-consent]")).not.toBeNull();
+      chat.answers("At nine.", TIMING);
       await chat.press(label);
-      expect(chat.text()).not.toContain("Suggest changes");
+      expect(chat.sent).toEqual([{ path: "/consent", body: expect.objectContaining({ of: "q1", grant }) }]);
+      expect(chat.find("[data-assistant-consent]")).toBeNull();
+      expect(chat.text()).toContain("At nine.");
+      // The button is gone with its card: the chat itself has the focus, so that Escape still closes the panel.
       expect(chat.focused().hasAttribute("data-assistant-chat")).toBe(true);
+      await leave();
+      leave = async () => {};
     }
   });
 
-  it("goes to the card on screen when the same question is sent again, with what was chosen on it", async () => {
-    const chat = await open();
-    await chat.type("Plan the year", 38);
+  it("takes a typed yes for the answer to the assistant's question, and leaves the text box empty", async () => {
+    const chat = await open({ run: "unseen", messages: [...ran, { id: "q2", role: "user", content: "When does the pool open?" }, { id: "a2", role: "assistant", content: "", way: "quick", v: 2, consent }] }, true);
+    chat.answers("At nine.", TIMING);
+    await chat.type("ja, bitte", 38);
     await chat.enter();
-    await chat.press("Suggest changes");
-    await chat.enter();
-    expect(chat.text()).toContain("standard with changes");
-    expect(chat.focused().hasAttribute("data-ai-offer")).toBe(true);
-    // Another depth, or another question, is another card.
-    await chat.choose({ mode: "steps", depth: "thorough" });
-    await chat.enter();
-    expect(chat.text()).toContain("thorough without changes");
-    await chat.press("Suggest changes");
-    await chat.type("Plan the month", 38);
-    await chat.enter();
-    expect(chat.text()).toContain("thorough without changes");
-  });
-
-  it("keeps the buttons of the card in view while it fills in, until the person chooses on it", async () => {
-    const chat = await open();
-    await chat.type("Plan the year", 38);
-    await chat.enter();
-    expect(resized).toHaveLength(1);
-    chat.scrolled.mockClear();
-    resized[0]!();
-    expect(chat.scrolled).toHaveBeenCalledOnce();
-    chat.change();
-    resized[0]!();
-    expect(chat.scrolled).toHaveBeenCalledOnce();
-    await chat.press("Cancel");
-    expect(resized).toHaveLength(0);
-  });
-
-  it("refuses a second run before the consent while one is at work, and keeps the question", async () => {
-    const chat = await open();
-    await chat.type("Plan the year", 38);
-    await chat.enter();
-    await chat.press("Start");
-    await chat.working(true);
-    await chat.type("Plan the month", 38);
-    await chat.enter();
-    expect(chat.text()).toContain(BUSY);
-    expect(chat.text()).not.toContain("Suggest changes");
-    expect(chat.area().value).toBe("Plan the month");
-    // Over: nothing stands in the way any more, and nothing says so.
-    await chat.working(false);
-    expect(chat.text()).not.toContain(BUSY);
-    await chat.enter();
-    expect(chat.text()).toContain("Suggest changes");
-  });
-
-  it("says that runs were turned off meanwhile, on the card or, without one, above the text box", async () => {
-    const chat = await open();
-    await chat.type("Plan the year", 38);
-    await chat.enter();
-    chat.runs.on = false;
-    await chat.press("Start");
-    expect(chat.text()).toContain(OFF);
-    expect(chat.area().value).toBe("Plan the year");
-
-    // On again, and agreed for the conversation.
-    chat.runs.on = true;
-    await chat.press("Start, and don't ask again");
-    expect(chat.runs.started).toHaveLength(1);
-    chat.runs.on = false;
-    await chat.type("Plan the month", 38);
-    await chat.enter();
-    expect(chat.text()).toContain(OFF);
-    expect(chat.text()).toContain("Card of r1");
-    expect(chat.area().value).toBe("Plan the month");
-    expect(chat.runs.asked).toBe(1);
-    // No longer offered.
-    await chat.type("Plan the week", 38);
-    expect(chat.text()).not.toContain("How to answer");
+    expect(chat.sent).toEqual([{ path: "/consent", body: expect.objectContaining({ of: "q1", grant: "chat" }) }]);
+    expect(chat.area().value).toBe("");
+    expect(chat.text()).not.toContain("ja, bitte");
   });
 });

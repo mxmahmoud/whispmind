@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { consentWords, namesTheWeb } from "@whispmind/shared";
 // @ts-expect-error plain JavaScript plugin
 import { besideChat, chatAnswer, createEngine, CSS, effortValue, failureKind, focusLost, groupChats, mapMessages, newsElsewhere, TEXTS, THINK_MARK, waitOf, waitText, whenText } from "../plugins/assistant/client.js";
 
@@ -55,7 +56,7 @@ function engineWith(opts: { info?: any; api?: (path: string, init: any) => any; 
     info: () => opts.info ?? KEPT_INFO,
     ...(opts.refresh ? { refresh: opts.refresh } : {}),
     ...(opts.describe ? { describe: opts.describe } : {}),
-    texts: { empty: "No answer.", nothingDone: "Broken off. Nothing was changed." },
+    texts: { empty: "No answer.", nothingDone: "Broken off. Nothing was changed.", consentGone: "No longer asked." },
     onEnd: (S: any) => ended.push(S),
     remember: (v: string) => remembered.push(v),
     wait: async () => {},
@@ -142,6 +143,94 @@ describe("the answer of the chat", () => {
   });
 });
 
+describe("the answer of a chat that looks things up by itself", () => {
+  const loop = head({ way: "quick", v: 2, askId: "q1", sources: [], help: [] });
+  const calls = [
+    { id: "t1", kind: "find", label: "swimming pool" },
+    { id: "t2", kind: "web", label: "swimming pool opening hours" },
+  ];
+  const found = { pages: [{ n: 1, id: "p1", title: "Swimming" }] };
+  const tools = event({ type: "tools", calls, note: "I'll look that up." });
+  const sources = [{ n: 1, id: "p1", title: "Swimming" }, { n: 2, title: "Opening hours", url: "https://example.org/pool" }];
+  const changes = [{ proposal: { id: "p1", status: "applied" } }];
+
+  it("reads text and events in any order once the head says so, and tells what is going on where they end", () => {
+    const steps = [
+      [`${loop}${THINK_MARK}`, { text: "", phase: "thinking", activity: [] }],
+      [tools, { text: "", phase: "looking", activity: [{ kind: "note", label: "I'll look that up." }, { ...calls[0], state: "running" }, { ...calls[1], state: "running" }] }],
+      [event({ type: "tool", id: "t1", ok: true, shown: found }), { phase: "looking", activity: [{ kind: "note" }, { id: "t1", state: "done", shown: found }, { id: "t2", state: "running" }] }],
+      // All are over, and nothing is written yet: the answer is on its way.
+      [event({ type: "tool", id: "t2", ok: false, code: "nothing" }), { phase: "writing", activity: [{ kind: "note" }, { state: "done" }, { id: "t2", kind: "web", label: "swimming pool opening hours", state: "failed", code: "nothing" }] }],
+      [`${THINK_MARK}The pool opens `, { text: "The pool opens ", phase: null }],
+      ["at nine [1].", { text: "The pool opens at nine [1].", phase: null }],
+      [event({ type: "sources", sources }), { text: "The pool opens at nine [1].", sources, written: true }],
+      [event({ type: "timing", ms: 2400, turns: 2 }), { way: "quick", v: 2, text: "The pool opens at nine [1].", error: null, phase: null, written: true, ms: 2400, sources, help: [] }],
+    ] as const;
+    let raw = "";
+    for (const [part, shows] of steps) {
+      raw += part;
+      expect(chatAnswer(raw, true), part).toMatchObject(shows);
+    }
+    // A lookup is no sign that the text is whole: it goes on after it.
+    expect(chatAnswer(steps.slice(0, 4).map(([part]) => part).join(""), true).written).toBeUndefined();
+    // What stands before an event and what comes after it are one text. (The server writes the blank line between them.)
+    expect(chatAnswer(`${loop}It is in your pages.\n\n${tools}${event({ type: "tool", id: "t1", ok: true })}The web says more.`, true)).toMatchObject({ text: "It is in your pages.\n\nThe web says more.", phase: "looking" });
+  });
+
+  it("shows nothing of an event whose line is cut in the middle, and never takes text back", () => {
+    const raw = `${loop}Milk is on the list.\n\n${event({ type: "changing" })}${event({ type: "changes", answer: "a1", changes })}${tools}${event({ type: "tool", id: "t1", ok: true, shown: found })}${event({ type: "tool", id: "t2", ok: true })}The pool opens at nine.${event({ type: "sources", sources })}${event({ type: "timing", ms: 900, turns: 2 })}`;
+    const whole = chatAnswer(raw, true);
+    expect(whole).toMatchObject({ text: "Milk is on the list.\n\nThe pool opens at nine.", answer: "a1", changes, ms: 900, phase: null });
+    let before = "";
+    for (let i = loop.length; i <= raw.length; i++) {
+      const now = chatAnswer(raw.slice(0, i), true);
+      expect(now.text).not.toMatch(/[\u0005{}"]|type/);
+      expect(whole.text.startsWith(now.text) && now.text.startsWith(before), `at ${i}`).toBe(true);
+      before = now.text;
+    }
+    // The change list of a turn is being written until it has come; lookups may follow it.
+    const at = (end: string) => chatAnswer(raw.slice(0, raw.indexOf(end) + end.length), true);
+    expect(at(event({ type: "changing" }))).toMatchObject({ changing: true, written: true, phase: null });
+    expect(at(event({ type: "changes", answer: "a1", changes }))).toMatchObject({ answer: "a1", written: true });
+    expect(at(event({ type: "changes", answer: "a1", changes })).changing).toBeUndefined();
+    expect(at(tools)).toMatchObject({ answer: "a1", phase: "looking" });
+  });
+
+  it("takes the text of the end in place of what was written, and passes over what it does not know", () => {
+    expect(chatAnswer(`${loop}The pool opens at nine [7]. See http://bad.example.${event({ type: "final", text: "The pool opens at nine." })}`, true)).toMatchObject({ text: "The pool opens at nine.", written: true, phase: null });
+    const odd = chatAnswer(`${loop}Hello.${event({ type: "later" })}${EVENT_MARK}{oops}\n${EVENT_MARK}null\n${event({ type: "tool", id: "nobody", ok: true })}${event({ type: "tools", calls: [{ id: "x1", kind: "shell", label: "rm" }, { kind: "find", label: "no id" }, null] })} Again.`, true);
+    expect(odd).toMatchObject({ text: "Hello. Again.", activity: [], phase: null });
+    expect(odd.written).toBeUndefined();
+    // Of what a lookup shows, only addresses on the web are kept as addresses.
+    const shown = { pages: [{ n: 3, url: "javascript:alert(1)", title: "A" }, { n: 4, url: "https://example.org/a", title: "B", error: "refused" }], results: [{ url: "data:text/html,x", title: "C" }, { url: "http://example.org/b", title: "D" }], rows: 12 };
+    expect(chatAnswer(`${loop}${event({ type: "tools", calls: [calls[1]] })}${event({ type: "tool", id: "t2", ok: true, shown })}`, true).activity).toEqual([
+      { ...calls[1], state: "done", shown: { pages: [{ n: 3, title: "A" }, { n: 4, url: "https://example.org/a", title: "B", error: "refused" }], results: [{ url: "http://example.org/b", title: "D" }], rows: 12 } },
+    ]);
+  });
+
+  it("reads the question an answer stops with, an error at any place, and the answer that goes on", () => {
+    const consent = { kind: "web", host: "search.example.org", queries: ["swimming pool opening hours"], pages: [], of: "q1" };
+    const paused = chatAnswer(`${loop}${event({ type: "consent", consent })}`, true);
+    expect(paused).toMatchObject({ text: "", consent, phase: null, error: null });
+    expect(paused.written).toBeUndefined();
+    // Nothing else can be asked this way.
+    for (const other of [{ ...consent, kind: "files" }, { ...consent, of: "" }, "yes", null]) expect(chatAnswer(`${loop}${event({ type: "consent", consent: other })}`, true).consent).toBeUndefined();
+    expect(chatAnswer(`${loop}Half${tools}${ERROR_MARK}The service stopped.`, true)).toMatchObject({ text: "Half", error: "The service stopped.", phase: null, activity: [{ kind: "note" }, { state: "running" }, { state: "running" }] });
+    // Declined after it had begun: the text goes, what was looked into stays.
+    expect(chatAnswer(`${loop}Half${tools}${ERROR_MARK}\u0003Declined.`, true)).toMatchObject({ text: "", error: "Declined.", activity: [{ kind: "note" }, { id: "t1" }, { id: "t2" }] });
+    expect(chatAnswer(`${head({ way: "quick", v: 2, resumed: { of: "q1" }, sources: [], help: [] })}Now `, true)).toMatchObject({ resumed: "q1", text: "Now ", phase: null });
+    expect(chatAnswer(`${loop}Now `, true)).not.toHaveProperty("resumed");
+  });
+
+  it("reads an answer the old way unless its head says otherwise, whatever was asked for", () => {
+    const old = chatAnswer(`${head({ way: "quick", sources: [], help: [] })}Friday.${tools}More.`, true);
+    expect(old).toMatchObject({ way: "quick", text: "Friday.", written: true });
+    expect([old.v, old.activity, old.phase]).toEqual([undefined, undefined, undefined]);
+    // Nor from the text of an answer that is not a quick one.
+    expect(chatAnswer(`${head({ v: 2, sources: [], help: [] })}Friday.${tools}`, true).text).toBe(`Friday.${tools}`);
+  });
+});
+
 describe("what the chat shows", () => {
   it("offers only the efforts the server lists", () => {
     expect(effortValue(["default", "fast"], "fast")).toBe("fast");
@@ -190,6 +279,40 @@ describe("what the chat shows", () => {
     expect(mapMessages([{ role: "assistant", content: "Done.", way: "quick", answer: "a1", note: "1 more change was left out." }, { role: "assistant", content: "Done.", way: "quick", note: 5 }])).toEqual([
       { role: "assistant", content: "Done.", way: "quick", answer: "a1", note: "1 more change was left out." },
       { role: "assistant", content: "Done.", way: "quick" },
+    ]);
+    // One that looked things up: its rows as they ended, how long they took, and the question it waits with.
+    const consent = { kind: "web", host: "search.example.org", queries: ["swimming pool opening hours"], pages: ["example.org"], of: "q1" };
+    const results = { results: [{ url: "https://example.org/pool", title: "Pool" }] };
+    const activity = [
+      { kind: "note", label: "I'll look that up." },
+      { id: "t1", kind: "web", label: "pool", ok: true, shown: results },
+      { id: "t2", kind: "page", label: "example.org", ok: false, code: "refused" },
+      // Its result never came: the answer was stopped.
+      { id: "t3", kind: "find", label: "pool" },
+      { id: "t4", kind: "shell", label: "x", ok: true },
+    ];
+    expect(
+      mapMessages([
+        { role: "assistant", content: "", way: "quick", v: 2, ms: 1200, web: true, consent, activity },
+        { role: "assistant", content: "Old.", way: "quick", v: 3, ms: -1, web: "yes", consent: { kind: "web" }, activity: "none" },
+      ]),
+    ).toEqual([
+      {
+        role: "assistant",
+        content: "",
+        way: "quick",
+        v: 2,
+        ms: 1200,
+        web: true,
+        consent,
+        activity: [
+          { kind: "note", label: "I'll look that up." },
+          { id: "t1", kind: "web", label: "pool", state: "done", shown: results },
+          { id: "t2", kind: "page", label: "example.org", state: "failed", code: "refused" },
+          { id: "t3", kind: "find", label: "pool", state: "stopped" },
+        ],
+      },
+      { role: "assistant", content: "Old.", way: "quick" },
     ]);
   });
 
@@ -289,7 +412,7 @@ describe("a conversation kept on the server", () => {
     expect(S).toMatchObject({ chatId: "c1", title: "When?", running: false, notice: null });
     expect(S.messages).toEqual([
       { role: "user", content: "When?" },
-      { role: "assistant", askId: streams[0]!.init.body.askId, content: "On March 12.", help: [{ id: "views", title: "Views" }], pending: false, thinking: 0, error: null },
+      { role: "assistant", askId: streams[0]!.init.body.askId, content: "On March 12.", help: [{ id: "views", title: "Views" }], pending: false, thinking: 0, phase: null, error: null },
     ]);
     expect(ended).toHaveLength(1);
     // The next question goes to the same conversation, without making one.
@@ -488,6 +611,8 @@ describe("a quick question", () => {
     // The server keeps the conversation: it knows the last answer itself.
     expect(streams[0]!.init.body).not.toHaveProperty("lastAnswer");
     expect(S.messages.at(-1)).toMatchObject({ content: "Milk is on the list.", way: "quick", answer: "a1", changes, pending: false, error: null });
+    // Asked by voice, it has no numbers to find its sources by: the message says how it was asked.
+    expect(S.messages.at(-1).spoken).toBe(true);
 
     // About a page, that is the page that is open; typed, and answered directly, nothing of it is sent.
     const P = engine.session("page:p1", "page", "p1");
@@ -520,6 +645,309 @@ describe("a quick question", () => {
     expect(S.messages.at(-1)).toMatchObject({ content: "", answer: "a1", error: null });
     await engine.send(S, "Undo that", { way: "quick", title: "List", text: "" });
     expect(streams[1]!.init.body.lastAnswer).toBe("a1");
+  });
+});
+
+describe("a question whose answer looks things up by itself", () => {
+  const page = { title: "Notes", text: "Launch on March 12." };
+  const quick = { ...page, way: "quick" };
+  const LOOP_INFO = { ...KEPT_INFO, loop: { v: 2, web: true, search: true, searchHost: "search.example.org" }, prefs: { web: "ask" } };
+  const loop = head({ way: "quick", v: 2, chat: { id: "c1", title: "Pool" }, sources: [], help: [] });
+  const tools = event({ type: "tools", calls: [{ id: "t1", kind: "find", label: "swimming pool" }] });
+  const shown = { pages: [{ n: 1, id: "p1", title: "Swimming" }] };
+  const found = event({ type: "tool", id: "t1", ok: true, shown });
+  const sources = [{ n: 1, id: "p1", title: "Swimming" }];
+  const timing = event({ type: "timing", ms: 1800, turns: 2 });
+  const consent = { kind: "web", host: "search.example.org", queries: ["swimming pool opening hours"], pages: [], of: "q1" };
+  const asks = event({ type: "consent", consent });
+  const changes = [{ proposal: { id: "p1", status: "applied" } }];
+  const made = { chat: { id: "c1", title: "" } };
+  const gone = refused(404, "not_found", "Not found.");
+  /** An answer whose parts come when the test says so, until it ends it one way or another. */
+  const stepwise = () => {
+    let c!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start: (controller) => void (c = controller) });
+    return { body, say: (...parts: string[]) => parts.forEach((part) => c.enqueue(enc.encode(part))), end: () => c.close(), stop: () => c.error(new DOMException("aborted", "AbortError")) };
+  };
+  /** An engine whose requests are answered in turn, each by the parts given, an error to throw, or an answer made by hand. */
+  function asked(answers: unknown[], over: { info?: any; api?: (path: string, init: any) => any } = {}) {
+    let n = 0;
+    const made = engineWith({
+      info: over.info ?? LOOP_INFO,
+      api: over.api ?? (() => ({ chat: { id: "c1", title: "" } })),
+      stream: () => {
+        const next = answers[n++];
+        if (next instanceof Error) throw next;
+        return Array.isArray(next) ? answer(...next) : next;
+      },
+    });
+    return made;
+  }
+
+  it("asks for it where the server gives it, and keeps what is looked into, what goes on and the time as they come", async () => {
+    const live = stepwise();
+    const { engine, streams } = asked([live]);
+    const S = engine.session("all", "all", null);
+    const sent = engine.send(S, "When does the pool open?", { way: "quick" });
+    await vi.waitFor(() => expect(streams).toHaveLength(1));
+    expect(streams[0]!.init.body).toMatchObject({ way: "quick", v: 2, question: "When does the pool open?" });
+    expect(streams[0]!.init.body).not.toHaveProperty("webOk");
+    // The wait is told by the browser's own clock, from the moment the question was sent.
+    expect(S.messages[1]).toMatchObject({ pending: true, phase: "thinking" });
+    expect(Date.now() - S.messages[1].thinking).toBeLessThan(5000);
+    live.say(loop, tools);
+    await vi.waitFor(() => expect(S.messages[1]).toMatchObject({ v: 2, phase: "looking", activity: [{ id: "t1", state: "running" }] }));
+    live.say(found);
+    await vi.waitFor(() => expect(S.messages[1]).toMatchObject({ phase: "writing", activity: [{ id: "t1", state: "done", shown }] }));
+    live.say("At nine [1].");
+    await vi.waitFor(() => expect(S.messages[1]).toMatchObject({ content: "At nine [1].", phase: null, pending: true }));
+    live.say(event({ type: "sources", sources }), timing);
+    live.end();
+    expect(await sent).toEqual({ ok: true });
+    expect(S.messages[1]).toMatchObject({ way: "quick", v: 2, content: "At nine [1].", sources, ms: 1800, written: true, phase: null, pending: false, error: null });
+    expect(S.messages[1].loose).toBeUndefined();
+    expect(S.title).toBe("Pool");
+  });
+
+  it("takes a question the answer stops with for an answer, and goes on in the same message once the person has answered", async () => {
+    const goesOn = head({ way: "quick", v: 2, resumed: { of: "q1" }, chat: { id: "c1", title: "Pool", web: { host: "search.example.org", at: 1 } }, sources: [], help: [] });
+    const { engine, streams } = asked([[loop, asks], [goesOn, tools, found, "At nine.", timing], [loop, asks], [loop, "Not looked up.", timing]]);
+    const S = engine.session("page:p1", "page", "p1");
+    expect(await engine.send(S, "When does the pool open?", quick)).toEqual({ ok: true });
+    // No words and no failure: it waits for the person.
+    expect(S.messages[1]).toMatchObject({ content: "", consent, pending: false, phase: null, error: null });
+    const first = S.messages[1].askId;
+    expect(await engine.consent(S, "once", page)).toEqual({ ok: false });
+    expect(await engine.consent(S, "chat", page)).toEqual({ ok: true });
+    expect(streams).toHaveLength(2);
+    expect(streams[1]).toMatchObject({ path: "/consent", init: { body: { v: 2, chatId: "c1", of: "q1", grant: "chat", askId: expect.stringMatching(ASK_ID), way: "quick", title: "Notes", text: "Launch on March 12." } } });
+    expect(streams[1]!.init.body).not.toHaveProperty("question");
+    expect(streams[1]!.init.body.askId).not.toBe(first);
+    // No question was added, and none is kept: the answer stands where the question of the assistant stood.
+    expect(S.messages.map((m: any) => [m.role, m.content])).toEqual([["user", "When does the pool open?"], ["assistant", "At nine."]]);
+    expect(S.messages[1]).toMatchObject({ askId: streams[1]!.init.body.askId, activity: [{ id: "t1", state: "done" }], pending: false, error: null });
+    expect(S.messages[1]).not.toHaveProperty("consent");
+    expect(S.web).toEqual({ host: "search.example.org" });
+    // Nothing waits any more.
+    expect(await engine.consent(S, "chat", page)).toEqual({ ok: false });
+    expect(streams).toHaveLength(2);
+
+    // A no is sent the same way, and allows nothing.
+    S.web = null;
+    await engine.send(S, "And on Sunday?", quick);
+    expect(await engine.consent(S, "no", page)).toEqual({ ok: true });
+    expect(streams[3]).toMatchObject({ path: "/consent", init: { body: { grant: "no", of: "q1" } } });
+    expect(S.messages.at(-1)).toMatchObject({ content: "Not looked up.", pending: false });
+    expect(S.web).toBeNull();
+  });
+
+  it("answers the assistant's question also in a conversation that has no room for another question", async () => {
+    const { engine, streams } = asked([[loop, "At nine.", timing]]);
+    const S = engine.session("page:p1", "page", "p1");
+    S.chatId = "c1";
+    S.messages = [...Array.from({ length: 198 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: "x" })), { role: "user", content: "When does the pool open?" }, { role: "assistant", content: "", way: "quick", v: 2, consent }];
+    expect(engine.isFull(S)).toBe(true);
+    expect(await engine.send(S, "yes", quick)).toEqual({ ok: false });
+    expect(await engine.consent(S, "always", page)).toEqual({ ok: true });
+    expect(streams).toHaveLength(1);
+    expect(streams[0]!.init.body).toMatchObject({ grant: "always", of: "q1" });
+    // "Always" is the person's choice, which the server keeps: it is not this conversation's yes, to be taken back here.
+    expect(S.web).toBeNull();
+    expect(S.messages).toHaveLength(200);
+    expect(S.messages.at(-1)).toMatchObject({ content: "At nine." });
+  });
+
+  it("asks the question again with the answer to it where conversations aren't kept, and remembers a yes for the search service it was given for", async () => {
+    const info = { ...LOOP_INFO, chats: { ...KEPT_INFO.chats, keep: false } };
+    const { engine, streams, calls } = asked([[loop, "It is in your notes.", timing], [loop, asks], [loop, "At nine.", timing], [loop, "At ten.", timing], [loop, "Closed.", timing], [loop, "Yes.", timing]], { info });
+    const S = engine.session("page:p1", "page", "p1");
+    await engine.send(S, "Where is the plan?", quick);
+    await engine.send(S, "When does the pool open?", quick);
+    expect(await engine.consent(S, "chat", page)).toEqual({ ok: true });
+    expect(streams[2]).toMatchObject({ path: "/chat", init: { body: { pageId: "p1", way: "quick", v: 2, consentOf: "q1", grant: "chat", title: "Notes", text: "Launch on March 12." } } });
+    // Its own turns, without the answer that only asked.
+    expect(streams[2]!.init.body.messages).toEqual([
+      { role: "user", content: "Where is the plan?" },
+      { role: "assistant", content: "It is in your notes." },
+      { role: "user", content: "When does the pool open?" },
+    ]);
+    expect(streams[2]!.init.body).not.toHaveProperty("webOk");
+    expect(S.messages.map((m: any) => m.content)).toEqual(["Where is the plan?", "It is in your notes.", "When does the pool open?", "At nine."]);
+    // The browser is the one to remember the yes: said with each question from now on.
+    await engine.send(S, "And on Sunday?", quick);
+    expect(streams[3]!.init.body.webOk).toBe(true);
+    // Not for another search service than the one it was given for, and not once it is taken back.
+    info.loop = { ...info.loop, searchHost: "other.example.org" };
+    await engine.send(S, "And on Monday?", quick);
+    expect(streams[4]!.init.body).not.toHaveProperty("webOk");
+    info.loop = LOOP_INFO.loop;
+    await engine.forbidWeb(S);
+    expect(S.web).toBeNull();
+    await engine.send(S, "Really?", quick);
+    expect(streams[5]!.init.body).not.toHaveProperty("webOk");
+    expect(calls).toEqual([]);
+  });
+
+  it("takes back a yes for a conversation on the server, and learns of one from it", async () => {
+    const { engine, calls } = asked([], { api: (path, init) => (init?.method === "PATCH" ? { chat: { id: "c7", title: "Pool" } } : { chat: { id: "c7", title: "Pool", effort: "default", busy: false, web: { host: "search.example.org", at: 5 } }, messages: [] }) });
+    const S = await engine.open("all", "all", null, "c7");
+    expect(S.web).toEqual({ host: "search.example.org" });
+    await engine.forbidWeb(S);
+    expect(calls.at(-1)).toEqual({ path: "/chats/c7", init: { method: "PATCH", body: { web: false } } });
+    expect(S.web).toBeNull();
+  });
+
+  it("goes on in the message that waits when the server takes the words of a question for the answer to it", async () => {
+    const goesOn = head({ way: "quick", v: 2, resumed: { of: "q1" }, chat: { id: "c1", title: "Pool" }, sources: [], help: [] });
+    const { engine, streams } = asked([[loop, asks], [goesOn, "At ", "nine.", timing]]);
+    const S = engine.session("page:p1", "page", "p1");
+    await engine.send(S, "When does the pool open?", quick);
+    expect(await engine.send(S, "yes please", quick)).toEqual({ ok: true });
+    expect(streams[1]).toMatchObject({ path: "/chat", init: { body: { question: "yes please" } } });
+    expect(S.messages.map((m: any) => [m.role, m.content])).toEqual([["user", "When does the pool open?"], ["assistant", "At nine."]]);
+    expect(S.messages[1]).toMatchObject({ askId: streams[1]!.init.body.askId, pending: false, error: null });
+    expect(S.messages[1]).not.toHaveProperty("consent");
+  });
+
+  it("no longer asks once another question follows, unless that one is refused", async () => {
+    const { engine } = asked([[loop, asks], refused(409, "chat_busy", "Still writing."), [loop, "Fine.", timing]]);
+    const S = engine.session("page:p1", "page", "p1");
+    await engine.send(S, "When does the pool open?", quick);
+    expect(await engine.send(S, "What is left to do?", quick)).toEqual({ ok: false, restore: true });
+    expect(S.messages).toHaveLength(2);
+    expect(S.messages[1]).toMatchObject({ consent });
+    await engine.send(S, "What is left to do?", quick);
+    expect(S.messages.map((m: any) => [m.content, !!m.consent])).toEqual([["When does the pool open?", false], ["", false], ["What is left to do?", false], ["Fine.", false]]);
+    // It says so in place of the question.
+    expect(S.messages.map((m: any) => !!m.unasked)).toEqual([false, true, false, false]);
+  });
+
+  it("reads the conversation again when the question is no longer asked, and offers to ask again unless it was answered", async () => {
+    const question = { id: "m1", role: "user", content: "When does the pool open?" };
+    let kept: unknown[] = [];
+    const over = { api: (path: string, init: any) => (init?.method === "POST" ? made : { chat: { id: "c1", title: "Pool" }, messages: kept }) };
+    const noLonger = refused(409, "consent_gone", "This is no longer asked.");
+    // Another window asked something else meanwhile.
+    kept = [question, { id: "m2", role: "assistant", content: "", way: "quick", v: 2 }, { id: "m3", role: "user", content: "What is left to do?" }, { id: "m4", role: "assistant", content: "Two tasks." }];
+    const left = asked([[loop, asks], noLonger], over);
+    const S = left.engine.session("page:p1", "page", "p1");
+    await left.engine.send(S, question.content, quick);
+    expect(await left.engine.consent(S, "chat", page)).toEqual({ ok: false });
+    expect(S.messages.map((m: any) => m.id)).toEqual(["m1", "m2", "m3", "m4"]);
+    expect(S.notice).toEqual({ kind: "again", text: "No longer asked.", question: question.content });
+    expect(S).toMatchObject({ running: false, web: null });
+    // What it had changed before it asked is no answer to the question: that can still be asked again.
+    kept = [question, { id: "m2", role: "assistant", content: "", way: "quick", v: 2, answer: "a1" }, { id: "m3", role: "user", content: "What is left to do?" }, { id: "m4", role: "assistant", content: "Two tasks." }];
+    const changed = asked([[loop, asks], noLonger], over);
+    const C = changed.engine.session("page:p1", "page", "p1");
+    await changed.engine.send(C, question.content, quick);
+    await changed.engine.consent(C, "chat", page);
+    expect(C.notice).toMatchObject({ kind: "again", question: question.content });
+    // Another window answered it.
+    kept = [question, { id: "m2", role: "assistant", content: "At nine.", way: "quick", v: 2 }];
+    const answered = asked([[loop, asks], noLonger], over);
+    const A = answered.engine.session("page:p1", "page", "p1");
+    await answered.engine.send(A, question.content, quick);
+    await answered.engine.consent(A, "chat", page);
+    expect(A.messages.at(-1)).toMatchObject({ id: "m2", content: "At nine." });
+    expect(A.notice).toBeNull();
+    // Any other refusal leaves the question of the assistant where it was, and says why.
+    kept = [question, { id: "m2", role: "assistant", content: "", way: "quick", v: 2, consent }];
+    const limit = asked([[loop, asks], refused(429, "daily_limit", "No requests left today.")], over);
+    const L = limit.engine.session("page:p1", "page", "p1");
+    await limit.engine.send(L, question.content, quick);
+    expect(await limit.engine.consent(L, "chat", page)).toEqual({ ok: false });
+    expect(L.messages.at(-1)).toMatchObject({ id: "m2", consent });
+    expect(L.notice).toEqual({ kind: "error", text: "No requests left today." });
+  });
+
+  it("shows the question of the assistant again when the answer to it never arrived", async () => {
+    const over = { api: (path: string, init: any) => {
+      if (init?.method === "POST") return made;
+      if (path.startsWith("/asks/")) throw gone;
+      return { chat: { id: "c1", title: "Pool" }, messages: [] };
+    } };
+    const { engine } = asked([[loop, asks], refused(0, "offline", "You're offline.")], over);
+    const S = engine.session("page:p1", "page", "p1");
+    await engine.send(S, "When does the pool open?", quick);
+    const paused = S.messages[1];
+    expect(await engine.consent(S, "chat", page)).toEqual({ ok: true });
+    expect(S.messages).toHaveLength(2);
+    expect(S.messages[1]).toMatchObject({ askId: paused.askId, consent, pending: false, error: "Broken off. Nothing was changed." });
+    expect(S).toMatchObject({ busy: false, running: false, web: null });
+  });
+
+  it("marks what was being looked up as stopped, and says what became of a change made before the stop", async () => {
+    const begun = [loop, "Milk is on the list.\n\n", event({ type: "changes", answer: "a1", changes }), tools];
+    async function stoppedWith(state: unknown) {
+      const live = stepwise();
+      const made = asked([live], { api: (path, init) => {
+        if (init?.method === "POST") return { chat: { id: "c1", title: "" } };
+        if (!path.startsWith("/asks/")) return { chat: { id: "c1", title: "Pool" }, messages: [] };
+        if (state instanceof Error) throw state;
+        return state;
+      } });
+      const S = made.engine.session("page:p1", "page", "p1");
+      const sent = made.engine.send(S, "Add milk, and when does the pool open?", quick);
+      await vi.waitFor(() => expect(made.streams).toHaveLength(1));
+      live.say(...begun);
+      await vi.waitFor(() => expect(S.messages[1]).toMatchObject({ answer: "a1", phase: "looking" }));
+      made.engine.stop(S);
+      live.stop();
+      expect(await sent).toEqual({ ok: true });
+      return S;
+    }
+    const keptRows = [{ id: "t1", kind: "find", label: "swimming pool" }];
+    const kept = { id: "m2", role: "assistant", content: "Milk is on the list.", way: "quick", v: 2, answer: "a1", activity: keptRows };
+    // Stopped after the change: it stays, and the lookup is shown as stopped.
+    const after = await stoppedWith({ state: "done", chatId: "c1", changed: true, message: { ...kept, stopped: true } });
+    expect(after.messages[1]).toMatchObject({ content: "Milk is on the list.", answer: "a1", stopped: true, pending: false, phase: null, activity: [{ id: "t1", state: "stopped" }] });
+    expect(after.messages[1].late).toBeUndefined();
+    // Over before the stop came.
+    const late = await stoppedWith({ state: "done", chatId: "c1", changed: true, message: { ...kept, content: "Milk is on the list.\n\nAt nine." } });
+    expect(late.messages[1]).toMatchObject({ content: "Milk is on the list.\n\nAt nine.", stopped: true, late: true });
+    // Nothing came of it: the text is the one the server kept, which may hold less than what was written.
+    const nothing = await stoppedWith({ state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "Milk is", way: "quick", v: 2, stopped: true } });
+    expect(nothing.messages[1]).toMatchObject({ content: "Milk is", stopped: true, pending: false, activity: [{ id: "t1", state: "stopped" }] });
+    expect(nothing.messages[1].loose).toBeUndefined();
+    // The server knows nothing of it: what was written stays, and is not offered for a page.
+    const unknown = await stoppedWith(gone);
+    expect(unknown.messages[1]).toMatchObject({ content: "Milk is on the list.\n\n", stopped: true, loose: true });
+  });
+
+  it("asks what became of an answer that ended in the middle of a lookup as if all were well", async () => {
+    let looks = 0;
+    const over = { api: (path: string, init: any) => {
+      if (init?.method === "POST") return made;
+      if (!path.startsWith("/asks/")) return { chat: { id: "c1", title: "Pool" }, messages: [] };
+      looks++;
+      return { state: "done", chatId: "c1", changed: false, message: { id: "m2", role: "assistant", content: "At nine.", way: "quick", v: 2 } };
+    } };
+    const { engine } = asked([[loop, tools]], over);
+    const S = engine.session("page:p1", "page", "p1");
+    expect(await engine.send(S, "When does the pool open?", quick)).toEqual({ ok: true });
+    expect(looks).toBe(1);
+    expect(S.messages[1]).toMatchObject({ id: "m2", content: "At nine.", pending: false, error: null });
+  });
+
+  it("takes the text the server kept of an answer that broke off, and offers none for a page while it can't be had", async () => {
+    const half = [loop, "See [the plan](https://elsewhere.example/plan).", `${ERROR_MARK}The service stopped.`];
+    const state = { state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "See the plan.", way: "quick", v: 2, error: "The service stopped." } };
+    const api = (says: () => unknown) => ({ api: (path: string, init: any) => (init?.method === "POST" ? made : path.startsWith("/asks/") ? says() : { chat: { id: "c1", title: "Pool" }, messages: [] }) });
+    const read = asked([half], api(() => state));
+    const S = read.engine.session("page:p1", "page", "p1");
+    expect(await read.engine.send(S, "Where is the plan?", quick)).toEqual({ ok: true });
+    expect(S.messages[1]).toMatchObject({ content: "See the plan.", error: "The service stopped.", loose: false, pending: false });
+    expect(read.calls.filter((c) => c.path.startsWith("/asks/"))).toEqual([{ path: `/asks/${read.streams[0]!.init.body.askId}`, init: undefined }]);
+    const away = asked([half], api(() => { throw refused(0, "offline", "You're offline."); }));
+    const A = away.engine.session("page:p1", "page", "p1");
+    await away.engine.send(A, "Where is the plan?", quick);
+    expect(A.messages[1]).toMatchObject({ content: "See [the plan](https://elsewhere.example/plan).", error: "The service stopped.", loose: true });
+    // One that came to its end was read through before it was sent.
+    const whole = asked([[loop, "See the plan.", timing]]);
+    const W = whole.engine.session("page:p1", "page", "p1");
+    await whole.engine.send(W, "Where is the plan?", quick);
+    expect(whole.calls.some((c) => c.path.startsWith("/asks/"))).toBe(false);
   });
 });
 
@@ -1186,12 +1614,12 @@ describe("the chat on a phone", () => {
     expect(rules.get(".ai-bar-name")).toMatch(/position: absolute;.*clip: rect\(0, 0, 0, 0\);/);
   });
 
-  it("puts what to ask about beside how to answer, and lets the field grow to five lines of 16 px", () => {
+  it("puts what to ask about at the field, and lets the field grow to five lines of 16 px", () => {
     const rules = phoneRules();
-    expect(CSS).toMatch(/^\.ai-mode-row \{ display: flex; flex-wrap: wrap;/m);
-    // One row also where the words are long: they break inside the buttons.
-    expect(rules.get(".ai-mode-row")).toContain("flex-wrap: nowrap;");
-    expect(rules.get(".ai-mode-row .ai-scope > span")).toContain("display: none;");
+    // Nothing chooses how to answer any more: only what to ask about stands above the field, large enough for a finger.
+    expect(CSS).toMatch(/^\.ai-chat-scope \.ai-scope \{ padding: 0; \}$/m);
+    expect(CSS).not.toMatch(/ai-mode-row|ai-chat-mode/);
+    expect(rules.get(".ai-chat-scope button")).toContain("min-height: 44px;");
     const field = rules.get(".ai-chat-form textarea")!;
     expect(field).toContain("font-size: 16px;");
     // Five lines of 1.5 em, with 9 px of padding and 1 px of border above and below.
@@ -1206,5 +1634,17 @@ describe("the chat on a phone", () => {
     expect(Object.keys(tables).sort()).toEqual(["de", "en", "es", "fr", "it"]);
     for (const [language, table] of Object.entries(tables)) expect(keys(table).sort(), language).toEqual(keys(tables.en!).sort());
     expect(keys(tables.en!)).toContain("noteAbout");
+  });
+
+  it("words the card of a web lookup so that reading its buttons aloud answers it, and its example so that it needs no card", () => {
+    for (const [language, table] of Object.entries(TEXTS as Record<string, Record<string, string>>)) {
+      // Said as they stand on the card: a yes for the conversation, and a no. "Always" needs a press to be more than that.
+      expect([table.yes, table.always, table.no].map((word) => consentWords(word!)), language).toEqual(["yes", "yes", "no"]);
+      // The example names the web, which is the person's own yes for that answer.
+      expect(namesTheWeb(table.w1!), language).toBe(true);
+      // The words of a search stand between marks of their own, and the service they go to is named.
+      expect(table.consentGoes, language).toContain("{host}");
+      expect(table.lookWeb, language).toMatch(/«\s?\{words\}\s?»/);
+    }
   });
 });

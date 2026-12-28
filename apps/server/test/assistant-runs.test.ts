@@ -302,9 +302,8 @@ describe("AI assistant: work in steps from the chat", () => {
   });
 });
 
-describe("AI assistant: work in steps, in the browser", () => {
+describe("AI assistant: answers worked out in steps, in the browser", () => {
   const KEPT = { chats: { keep: true, maxMessages: 200 }, efforts: ["default", "thorough"] };
-  const refusal = (code: string, message: string) => Object.assign(new Error(message), { code });
 
   /** An engine of the chat over a fake server; what it asks is recorded. */
   function engineWith(api: (path: string, init?: any) => unknown, info: unknown = KEPT) {
@@ -318,11 +317,10 @@ describe("AI assistant: work in steps, in the browser", () => {
         throw new Error("nothing is streamed");
       },
       info: () => info,
-      texts: { empty: "No answer.", busy: "Busy.", full: "Full." },
+      texts: { empty: "No answer." },
     });
     return { engine, calls };
   }
-  const CHOICE = { depth: "thorough", web: true, proposals: false, effort: "default" };
   const messages = [
     { id: "q1", role: "user", content: "Plan the garden", at: 1 },
     { id: "a1", role: "assistant", content: "", runId: "run-1", at: 1 },
@@ -335,80 +333,14 @@ describe("AI assistant: work in steps, in the browser", () => {
     ]);
   });
 
-  it("starts work in steps in a conversation made for the question, and leaves none behind when it is refused", async () => {
-    let refuse = false;
-    const { engine, calls } = engineWith((path, init) => {
-      if (path === "/chats" && init?.method === "POST") return { chat: { id: "c1", title: "" } };
-      if (path === "/runs") {
-        if (refuse) throw refusal("ai_run_limit", "Too many runs.");
-        return { chat: { id: "c1", title: "Plan the garden" }, runId: "run-1", messages };
-      }
-      return { ok: true };
-    });
+  it("starts no run from the chat any more", async () => {
+    const { engine, calls } = engineWith(() => ({ chat: { id: "c1", title: "" }, messages: [] }));
+    // The route of the runs stays on the server, for earlier tabs and for routines: the chat of today has no way to it.
+    expect(Object.keys(engine)).not.toContain("startRun");
     const S = engine.session("page:p1", "page", "p1");
-    expect(await engine.startRun(S, " Plan the garden ", CHOICE, { title: "Garden" })).toBe(true);
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /chats", "POST /runs"]);
-    expect(calls[1]!.body).toEqual({ chatId: "c1", question: "Plan the garden", askId: expect.stringMatching(/^[A-Za-z0-9-]{8,64}$/), ...CHOICE, pageTitle: "Garden" });
-    expect(S).toMatchObject({ chatId: "c1", title: "Plan the garden", starting: false });
-    expect(S.messages.at(-1)).toMatchObject({ runId: "run-1" });
-
-    refuse = true;
-    const other = engine.session("all", "all", null);
-    await expect(engine.startRun(other, "Plan the year", CHOICE)).rejects.toThrow("Too many runs.");
-    expect(other).toMatchObject({ chatId: null, messages: [], starting: false });
-    expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/chats/c1" });
-  });
-
-  it("asks for the same run again when the answer to the start was lost, in the same conversation", async () => {
-    let lost = true;
-    const { engine, calls } = engineWith((path, init) => {
-      if (path === "/chats" && init?.method === "POST") return { chat: { id: "c1", title: "" } };
-      if (lost) throw refusal("offline", "You're offline.");
-      return { chat: { id: "c1", title: "Plan the garden" }, runId: "run-1", messages };
-    });
-    const S = engine.session("page:p1", "page", "p1");
-    await expect(engine.startRun(S, "Plan the garden", CHOICE)).rejects.toThrow("You're offline.");
-    // The run may have begun: its conversation isn't deleted, and the server knows the question by its id.
-    expect(S.chatId).toBe("c1");
-    lost = false;
-    expect(await engine.startRun(S, "Plan the garden", CHOICE)).toBe(true);
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /chats", "POST /runs", "POST /runs"]);
-    const ids = () => calls.filter((c) => c.path === "/runs").map((c) => (c.body as { askId: string }).askId);
-    expect(ids()[1]).toBe(ids()[0]);
-    // Begun: the same words are another question.
-    await engine.startRun(S, "Plan the garden", CHOICE);
-    expect(ids()[2]).not.toBe(ids()[0]);
-  });
-
-  it("starts again when the conversation is gone, and keeps one that is there when only the runs are off", async () => {
-    let gone = false;
-    const { engine } = engineWith((path, init) => {
-      if (path === "/chats" && init?.method === "POST") return { chat: { id: "c1", title: "" } };
-      if (path === "/runs") {
-        if (gone) throw refusal("not_found", "Not found.");
-        if (S.messages.length) throw refusal("ai_runs_off", "An administrator turned AI runs off.");
-        return { chat: { id: "c1", title: "Plan the garden" }, runId: "run-1", messages };
-      }
-      return {};
-    });
-    const S = engine.session("page:p1", "page", "p1");
-    await engine.startRun(S, "Plan the garden", CHOICE);
-
-    // Runs turned off: the conversation is there.
-    await expect(engine.startRun(S, "Plan the year", CHOICE)).rejects.toMatchObject({ code: "ai_runs_off" });
-    expect(S).toMatchObject({ chatId: "c1", title: "Plan the garden" });
-    expect(S.messages).toHaveLength(2);
-
-    // Deleted in another window: the session starts again, so that the next question can be asked.
-    gone = true;
-    await expect(engine.startRun(S, "Plan the year", CHOICE)).rejects.toMatchObject({ code: "not_found" });
-    expect(S).toMatchObject({ chatId: null, title: "", messages: [], starting: false });
-  });
-
-  it("starts nothing where conversations aren't kept", async () => {
-    const { engine, calls } = engineWith(() => ({}), { chats: { keep: false } });
-    expect(await engine.startRun(engine.session("all", "all", null), "Plan", CHOICE)).toBe(false);
-    expect(calls).toEqual([]);
+    expect(Object.keys(S).filter((name) => ["starting", "offer", "run"].includes(name))).toEqual([]);
+    await engine.send(S, "Plan the garden", { title: "Garden", text: "" });
+    expect(calls.some((c) => c.path === "/runs")).toBe(false);
   });
 
   it("shows the conversation whose work is under way in a chat with nothing in it", async () => {
