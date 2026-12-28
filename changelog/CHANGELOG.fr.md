@@ -7,7 +7,7 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 Whispmind 6.3.5 améliore les routines avec IA et l'assistant. Une routine qui cherche des entrées laisse de côté ce que
 vous avez mis à la corbeille, ce qui attend encore votre accord et ce qui est déjà passé, et elle distingue le même nom
-dans deux villes ou sur deux années. Une date ou un horaire fixe est retenté après une courte panne, et une routine dont
+dans deux villes ou sur deux années. Une date ou une heure fixe est retentée après une courte panne, et une routine dont
 la colonne a été supprimée est mise en pause et dit pourquoi. Les réponses rapides de l'assistant lisent le tableau
 d'une base de données sur laquelle porte votre question, peuvent demander les lignes d'autres jours et disent quand une
 modification a été omise. Le travail par étapes reçoit davantage de ce dont il a besoin, et les étapes d'une exécution
@@ -15,26 +15,40 @@ disent quand une page web a été lue en partie et pourquoi une autre ne l'a pas
 
 À savoir avant la mise à jour : faites une sauvegarde du dossier de données. Il n'y a pas de migration : vos pages, vos
 bases de données et vos réglages restent tels quels, et personne n'a besoin de se reconnecter. Certaines choses se
-comportent ensuite autrement. Une routine n'ajoute plus une entrée que vous avez mise à la corbeille, et si vous l'avez
-supprimée avant que son jour soit passé, elle laisse aussi de côté la même chose à d'autres jours, jusqu'à trois mois
-après son dernier jour ; supprimez-la définitivement, et la routine l'oublie. Une routine est mise en pause, et son
-propriétaire prévenu, quand une colonne qui la déclenche a été supprimée ou a pris un type qui ne peut pas la
-déclencher. Une date ou un horaire fixe qui ne trouve pas les prévisions ou le service d'IA est retenté après 5 minutes,
-puis 15 minutes plus tard et encore 45 minutes plus tard. L'exécution d'IA d'une routine retente une étape quatre fois
-quand le service d'IA est trop sollicité ou en panne : elle peut donc attendre environ 19 minutes avant d'être ignorée,
-au lieu d'une demi-minute. Les réponses rapides envoient à un service sur internet réglé avec son adresse, comme
-DeepSeek, OpenRouter ou Groq, autant de texte qu'aux autres services : au plus trois à quatre fois plus qu'avant, ce qui
-peut coûter un peu plus par question. Une question qui contient le nom entier d'une base de données envoie aussi le
-tableau de cette base. **Ajouter des colonnes utiles** ajoute désormais aussi une colonne **Ce que c'est**. Après la
-mise à jour, rechargez tous les onglets ouverts : un onglet plus ancien ne montre aucune des nouvelles notes, et appelle
-« En pause après des erreurs » une routine mise en pause à cause d'une colonne. L'application Android et l'application
-de bureau de la 6.3.4 continuent de fonctionner avec le nouveau serveur.
+comportent ensuite autrement. Une routine n'ajoute plus une entrée que vous avez mise à la corbeille, et ne propose plus
+de nouveau ce qui attend encore votre accord. Si vous avez supprimé une entrée avant son jour, la routine laisse aussi
+de côté la même chose à d'autres jours, jusqu'à trois mois après son dernier jour ; supprimez-la définitivement, et la
+routine l'oublie. Quand une routine dit après quelle date une entrée est passée, elle n'ajoute plus ce qui est déjà
+passé d'après cette date. Quand l'adresse web d'une ligne ne peut pas être ouverte, comme dans un essai ou quand un
+formulaire l'a écrite, une routine qui devait ajouter des lignes à partir d'elle n'en ajoute aucune, sauf si elle a lu
+une autre page web, et son exécution est ignorée. Un résultat qui doit être vérifié attend votre accord quand les
+corrections qu'il lui fallait n'ont pas pu être faites. Une routine est mise en pause, et son propriétaire prévenu,
+quand une colonne qui la déclenche a été supprimée ou a pris un type qui ne peut pas la déclencher. Une date ou une
+heure fixe est retentée après 5 minutes, puis 15 minutes plus tard et encore 45 minutes plus tard, quand la demande des
+prévisions échoue ou qu'aucun service d'IA n'est en place au moment où elle démarre. L'exécution d'IA d'une routine
+retente une étape quatre fois quand le service d'IA est trop sollicité ou en panne : elle peut donc attendre environ 19
+minutes avant d'être ignorée, au lieu d'une demi-minute. Les réponses rapides envoient à un service sur internet réglé
+avec son adresse, comme DeepSeek, OpenRouter ou Groq, autant de texte qu'aux autres services : jusqu'à environ quatre
+fois plus qu'avant, ce qui peut coûter un peu plus par question. Un modèle à vous en reçoit autant, sauf s'il est réglé
+comme Ollama ou si son adresse est celle du serveur lui-même ou de votre réseau local (voir « Modifications »). Une
+question qui contient le nom d'une base de données en mots entiers envoie aussi le tableau de cette base. Le travail par
+étapes envoie lui aussi plus de texte : avec **Approfondi**, ce qui a été lu accompagne les notes, et une question de
+suivi emporte davantage de la réponse précédente. Une question sur tout l'espace attend au plus 15 secondes la recherche
+par le sens, 45 avec Ollama ou une adresse à vous, puis reçoit sa réponse par les mots. **Ajouter des colonnes utiles**
+ajoute désormais aussi une colonne **Ce que c'est**. Après la mise à jour, rechargez tous les onglets ouverts : un
+onglet plus ancien ne montre aucune des nouvelles notes du chat et des étapes d'une exécution, et appelle « En pause
+après des erreurs » une routine mise en pause à cause d'une colonne. L'application Android et l'application de bureau de
+la 6.3.4 continuent de fonctionner avec le nouveau serveur.
 
 Revenir à la 6.3.4 est possible, et cette sauvegarde n'est pas nécessaire pour cela : la 6.3.4 démarre avec le dossier
 de données tel qu'il est. Les routines retrouvent alors les entrées de la corbeille, proposent de nouveau ce qui attend
-votre accord, et ignorent aussitôt une date ou un horaire fixe quand les prévisions ou le service d'IA manquent. Une
-routine mise en pause à cause d'une colonne y reste désactivée, et la liste la montre comme désactivée, sans la raison.
-La colonne **Ce que c'est** reste, comme une colonne de texte ordinaire.
+votre accord, et ignorent aussitôt une date ou une heure fixe quand les prévisions ou le service d'IA manquent. Une
+routine mise en pause à cause d'une colonne y reste désactivée : la liste la montre comme désactivée, sans la raison, et
+le journal d'activité note sa pause comme « Routine mise en pause après des erreurs répétées ». Une exécution ignorée à
+cause de l'adresse web de sa ligne apparaît comme « Rien à exécuter. » dans l'historique. Un résultat qui attend votre
+accord peut aussi y être appliqué : sa note nomme alors ce qui a été laissé de côté à cause de la corbeille, de sa date
+ou d'un résultat précédent comme déjà présent dans la base. La colonne **Ce que c'est** reste, comme une colonne de
+texte ordinaire.
 
 ### Added
 
@@ -45,12 +59,13 @@ La colonne **Ce que c'est** reste, comme une colonne de texte ordinaire.
   peut pas la déclencher : la date qu'elle attend, la colonne qui doit prendre une valeur, ou l'une des colonnes dont
   elle suit les modifications. Son propriétaire est prévenu une fois, et la liste, l'éditeur et le journal d'activité
   disent pourquoi. Choisissez une colonne sous **Quand** et réactivez-la (docs/ROUTINES.md).
-- Routines : vous recevez une notification quand un redémarrage du serveur a interrompu l'une de vos exécutions, pour
-  vérifier ce qu'elle a fait. Vous êtes aussi prévenu une fois quand trois exécutions de suite ont été ignorées parce
-  que 20 résultats attendent votre accord, ou parce qu'aucune page web n'a pu être lue (docs/ROUTINES.md).
-- Assistant : une question rapide qui contient le nom entier d'une base de données, comme « Qu'y a-t-il sur la liste de
-  courses ? » ou « Combien de tâches sont ouvertes ? », reçoit sa réponse à partir du tableau de cette base, avec des
-  décomptes sur toutes ses lignes. Deux bases au plus sont lues ainsi (docs/AI_ASSISTANT.md).
+- Routines : vous recevez une notification quand l'une de vos exécutions est retrouvée inachevée au redémarrage du
+  serveur, comme après un plantage ou quand une étape a duré plus longtemps que n'attend un arrêt, pour vérifier ce
+  qu'elle a fait. Vous êtes aussi prévenu une fois quand trois exécutions de suite ont été ignorées parce que 20
+  résultats attendent votre accord, ou parce qu'aucune page web n'a pu être lue (docs/ROUTINES.md).
+- Assistant : une question rapide qui contient le nom complet d'une base de données en mots entiers, comme « Qu'y a-t-il
+  sur la liste de courses ? » ou « Combien de tâches sont ouvertes ? », reçoit sa réponse à partir du tableau de cette
+  base, avec des décomptes sur toutes ses lignes. Deux bases au plus sont lues ainsi (docs/AI_ASSISTANT.md).
 - Assistant : une réponse rapide peut demander les lignes d'autres jours que ceux proches d'aujourd'hui, 92 jours au
   plus : « Qu'ai-je de prévu en mai ? » reçoit sa réponse à partir des lignes de mai (docs/AI_ASSISTANT.md).
 - Assistant : la carte d'une modification nomme la date de sa ligne, pour distinguer deux lignes du même nom
@@ -64,32 +79,41 @@ La colonne **Ce que c'est** reste, comme une colonne de texte ordinaire.
 
 ### Changed
 
-- Routines qui cherchent des entrées : une entrée que vous avez mise à la corbeille n'est plus retrouvée ni ajoutée de
-  nouveau, et la note de l'exécution dit qu'elle est dans la corbeille. Si vous l'avez supprimée avant que son jour soit
-  passé, la même chose à d'autres jours est laissée de côté aussi, jusqu'à trois mois après son dernier jour.
-  Supprimez-la définitivement, et la routine l'oublie (docs/ROUTINES.md).
+- Routines qui cherchent des entrées : une entrée que vous avez mise à la corbeille n'est plus ajoutée de nouveau, et la
+  note de l'exécution dit qu'elle est dans la corbeille. Si vous l'avez supprimée avant son jour, la même chose à
+  d'autres jours est laissée de côté aussi, jusqu'à trois mois après son dernier jour. Supprimez-la définitivement, et
+  la routine l'oublie. Comme ce qui est dans la corbeille ou attend votre accord prendrait la place de quelque chose de
+  nouveau, l'IA est priée de donner autant d'entrées en plus, 10 au maximum (docs/ROUTINES.md).
 - Routines qui cherchent des entrées : avec une colonne de villes sous **Chercher chaque type de**, le même nom dans
   deux villes le même jour donne une entrée pour chaque ville. Cela vaut quand la colonne porte un nom de lieu, comme
-  « Ville », et qu'aucune colonne de type Texte ou Sélection ne dit le lieu (docs/ROUTINES.md).
+  « Ville », et qu'aucune colonne de type Texte ou Sélection ne dit le lieu. Une telle ville ne fait que distinguer les
+  entrées : deux noms trouvés pour la même ville sont comparés comme s'il n'y avait pas de lieu (docs/ROUTINES.md).
 - Routines qui cherchent des entrées : l'IA qui écrit les lignes reçoit jusqu'à 200 choix d'une colonne, au lieu des 40
   premiers, tant que leurs noms laissent de la place.
 - Routines et assistant : une valeur que l'IA donne pour une cellule est lue comme les gens l'écrivent : un jour comme
-  15.01.2027 ou 15 janvier 2027, deux jours comme une période, un nombre comme 2,5 ou 1.200,50, ainsi que ja, nein, oui,
-  non, sí et sì. Un jour sans son année n'est toujours pas accepté.
-- Routines : une date ou un horaire fixe qui ne trouve pas les prévisions ou le service d'IA n'est plus ignoré aussitôt.
-  Il est retenté après 5 minutes, puis 15 minutes plus tard et encore 45 minutes plus tard, tant que ce n'est pas trop
-  tard pour lui. Une modification dans une base de données et une exécution à la main sont ignorées aussitôt, comme
-  avant (docs/ROUTINES.md).
+  15.01.2027 ou 15 janvier 2027, deux jours comme une période, un nombre comme 2,5, 1 200 ou 1.200,50, ainsi que ja,
+  nein, oui, non, sí et sì. Un jour sans son année n'est toujours pas accepté. Un seul groupe de trois chiffres après
+  une virgule, comme 3,141 ou 1,000, ne l'est pas non plus : ce peut être un millier ou trois décimales.
+- Routines : une date ou une heure fixe n'est plus ignorée aussitôt quand la demande des prévisions échoue, ou qu'aucun
+  service d'IA n'est en place au moment où elle démarre, comme lorsque l'assistant est désactivé ou redémarre. Elle est
+  retentée après 5 minutes, puis 15 minutes plus tard et encore 45 minutes plus tard, tant que ce n'est pas trop tard
+  pour elle. Entre-temps, l'historique dit que l'exécution attend son tour, ce qui peut prendre environ une heure. Si
+  une heure plus tardive de la même routine arrive avant l'une de ces tentatives, seule la plus tardive s'exécute. Si la
+  routine est désactivée, reprise par quelqu'un d'autre ou modifiée dans ce qui la déclenche ou dans ce qu'elle fait
+  pendant que l'exécution attend, cette exécution est ignorée. Une modification dans une base de données et une
+  exécution à la main sont ignorées aussitôt, comme avant (docs/ROUTINES.md).
 - Routines : l'exécution d'IA d'une routine retente une étape quatre fois quand le service d'IA est trop sollicité ou en
   panne : après 5 et 30 secondes, 3 minutes et 15 minutes, ou après le délai que demande le service, jusqu'à 15 minutes.
-  Elle essayait deux fois, en une demi-minute. La notification après trois exécutions ignorées dit que le service n'a
-  pas répondu ou était trop sollicité (docs/AI_ASSISTANT.md).
+  Elle essayait deux fois, en une demi-minute. Une date ou une heure fixe n'a ensuite plus d'autre tentative. La
+  notification après trois exécutions ignorées dit que le service n'a pas répondu ou était trop sollicité
+  (docs/AI_ASSISTANT.md).
 - Routines : quand l'adresse web d'une ligne ne peut pas être ouverte, comme dans un essai ou quand un formulaire l'a
-  écrite, la note de l'exécution dit qu'elle n'a pas été lue. Une routine qui ajoute des lignes à partir de cette
-  adresse n'en ajoute alors aucune, et son exécution est ignorée ; auparavant, elle créait des lignes à partir des
-  seules valeurs de la ligne (docs/BUTTONS.md).
+  écrite, la note de l'exécution dit qu'elle n'a pas été lue. Une routine qui devait ajouter des lignes à partir de
+  cette adresse, et n'a lu aucune autre page web, n'en ajoute alors aucune : son exécution est ignorée, et l'historique
+  dit pourquoi. Auparavant, une telle exécution se poursuivait et pouvait ajouter des lignes à partir des seules valeurs
+  de la ligne (docs/BUTTONS.md).
 - Assistant : une ligne qu'une réponse rapide déplace à un autre jour garde son heure, et celle qui a une fin sa durée,
-  sauf indication contraire de votre part (docs/AI_ASSISTANT.md).
+  y compris quand vous donnez une nouvelle heure, sauf indication contraire de votre part (docs/AI_ASSISTANT.md).
 - Assistant : les lignes que lit une réponse rapide portent leur jour de la semaine, et hier est nommé, si bien que les
   questions sur un week-end ou sur « vendredi dernier » ne demandent aucun calcul. Quand il cherche quelque chose, il
   lit les bases de données dont les noms correspondent le mieux à ses mots, et non les deux modifiées en dernier.
@@ -99,14 +123,17 @@ La colonne **Ce que c'est** reste, comme une colonne de texte ordinaire.
   « Peux-tu… ».
 - Travail par étapes : quand une exécution peut suggérer des modifications, le modèle est prié de nommer dans sa réponse
   chaque chose à ajouter ou à modifier, avec ses valeurs, car les suggestions sont écrites à partir de cette seule
-  réponse. Une suggestion peut aussi modifier les lignes que l'exécution a lues dans une base de données, 60 au plus,
-  avec leurs dates et leurs cases à cocher sous les yeux ; auparavant, elle ajoutait de nouvelles lignes à côté ou ne
-  suggérait rien (docs/AI_ASSISTANT.md).
+  réponse. Quand la réponse ne tient pas en entier dans une demande, comme avec un petit modèle et une longue réponse,
+  elles sont écrites à partir de son début, et une ligne sous la réponse le dit. Une suggestion peut aussi modifier les
+  lignes que l'exécution a lues dans une base de données, 60 au plus, réparties entre les bases lues, avec leurs dates
+  et leurs cases à cocher sous les yeux ; auparavant, elle ajoutait de nouvelles lignes à côté ou ne suggérait rien. Une
+  ligne qu'une suggestion déplace à un autre jour garde son heure, et celle qui a une fin sa durée
+  (docs/AI_ASSISTANT.md).
 - Travail par étapes : avec **Approfondi**, la réponse est écrite à partir de ce qui a été lu autant que des notes,
   chaque fois que les deux tiennent dans une seule demande au modèle (docs/AI_ASSISTANT.md).
 - Travail par étapes : une question de suivi reçoit la réponse précédente en long, jusqu'à 6 000 caractères, et un
-  message coupé le dit. Les étapes qui vérifient et corrigent la réponse reçoivent aussi la conversation, si bien que
-  « Résume ça » n'est plus jugé comme ne reposant sur rien (docs/AI_ASSISTANT.md).
+  message coupé le dit. Les étapes qui vérifient et corrigent la réponse reçoivent aussi la conversation, tant qu'il y a
+  de la place, si bien que « Résume ça » n'est plus jugé comme ne reposant sur rien (docs/AI_ASSISTANT.md).
 - Web : une recherche garde une page une seule fois, quelle que soit l'écriture de son adresse, avec ou sans `www.`,
   barre finale ou `utm_source`, et demande dix résultats pour qu'il en reste cinq. Les adresses qui finissent par
   `.pdf`, `.jpg`, `.png`, `.zip`, `.ics` ou `.docx` ne sont plus demandées, car seuls les pages web et le texte brut
@@ -114,14 +141,17 @@ La colonne **Ce que c'est** reste, comme une colonne de texte ordinaire.
 - Web : pour une routine, le modèle est prié de formuler ses recherches en mots-clés plutôt qu'en phrase, de garder un
   lieu que nomment les instructions, et d'écrire « cette semaine » comme le mois et l'année où elle tombe
   (docs/AI_ASSISTANT.md).
-- Web : un site web de la liste propre à une routine vaut aussi pour le même site sans `www.` au début
+- Web : un site web écrit avec `www.` dans la liste propre à une routine vaut aussi pour le même site sans `www.`
   (docs/BUTTONS.md).
 - Web : quand une page ne peut pas être lue, les quelques lignes que le service de recherche en a données vont au modèle
   comme un extrait d'un résultat de recherche, et non comme une page web. Une routine n'écrit plus de lignes à partir
   d'un tel extrait, et ne les relie plus à cette page (docs/AI_ASSISTANT.md).
 - Service d'IA : les réponses rapides envoient la page et la conversation entières à un service sur internet réglé avec
   son adresse, comme DeepSeek, OpenRouter ou Groq. Seuls Ollama et les adresses du serveur lui-même ou de votre réseau
-  local reçoivent le message plus court, car un modèle y met longtemps à en lire un long (docs/AI_ASSISTANT.md).
+  local reçoivent le message plus court, car un modèle y met longtemps à en lire un long : `localhost`, une adresse
+  privée comme `192.168.1.20`, et un nom sans point ou finissant par `.local`, `.lan`, `.internal`, `.home.arpa` ou
+  `.fritz.box`. Toute autre adresse reçoit le message entier, même quand le modèle qui s'y trouve est le vôtre
+  (docs/AI_ASSISTANT.md).
 - Service d'IA : le chat et le menu de la sélection redemandent d'eux-mêmes, une fois, à un service occupé pour un
   instant : après l'attente qu'il indique si elle est de 3 secondes au plus, ou après une seconde et demie. La demande
   compte une fois, et une attente plus longue est dite aussitôt (docs/AI_ASSISTANT.md).
@@ -134,24 +164,28 @@ La colonne **Ce que c'est** reste, comme une colonne de texte ordinaire.
 
 - Routines qui cherchent des entrées : une routine qui demande d'abord ne propose plus les mêmes lignes dans chaque
   nouveau résultat tant qu'un résultat précédent attend votre accord : seul ce qui est nouveau attend à côté, et il en
-  va de même quand une entrée est notée à nouveau. Quand un résultat en attente est appliqué et que l'une de ses lignes
-  a été ajoutée entre-temps à un autre jour, la note de l'exécution nomme ce jour (docs/ROUTINES.md).
+  va de même quand une entrée est notée à nouveau. La note de l'exécution dit combien de propositions ont été laissées
+  de côté parce qu'elles attendent, et n'en nomme aucune. Quand un résultat en attente est appliqué et que l'une de ses
+  lignes a été ajoutée entre-temps à un autre jour, la note de l'exécution nomme ce jour (docs/ROUTINES.md).
 - Routines qui cherchent des entrées : une routine qui dit après quelle date une entrée est passée, sous **Passée après
-  la date de**, n'ajoute plus les entrées dont la date est déjà passée. La note de l'exécution les nomme
-  (docs/ROUTINES.md).
+  la date de**, n'ajoute plus les entrées dont la date dans cette colonne est déjà passée. La note de l'exécution les
+  nomme (docs/ROUTINES.md).
 - Routines qui cherchent des entrées : une page qui liste un même nom en plusieurs lieux, comme les marchés de Noël
   d'une région, donne une entrée pour chaque lieu, et plus seulement pour le premier. Un marché qui dure des semaines
-  n'écarte plus tous les autres dont le nom compte un mot de plus. Une limite demeure : d'un nom en deux lieux, le
-  second est laissé de côté quand c'est une exécution ultérieure qui le trouve (docs/ROUTINES.md).
+  n'écarte plus tous les autres dont le nom compte un mot de plus. Des limites demeurent. Quand une colonne de type
+  Texte ou Sélection dit le lieu, un nom de trois mots ou plus en deux lieux le même jour compte toujours pour un seul.
+  Et d'un nom en deux lieux, le second est laissé de côté quand c'est une exécution ultérieure qui le trouve
+  (docs/ROUTINES.md).
 - Routines qui cherchent des entrées : les entrées sans date qui ne diffèrent que par l'année de leur titre, comme
   « Guide fiscal 2026 » et « Guide fiscal 2027 », sont ajoutées comme deux entrées. La même chose trouvée sous « Bal du
   village » et sous « Bals du village » est ajoutée une seule fois.
 - Routines qui cherchent des entrées : une routine dont toutes les entrées sont dans le passé, comme une collection
-  d'articles, ne propose plus les mêmes articles à chaque exécution. L'IA est maintenant informée aussi des entrées
-  passées venues des pages qu'elle relit (docs/ROUTINES.md).
-- Routines qui cherchent des entrées : avec plusieurs types, les lignes d'un type ne sont plus perdues quand l'IA
-  numérote les types à sa façon ou omet le numéro. Une entrée trouvée pour deux types est ajoutée au second quand le
-  premier a déjà ses lignes.
+  d'articles, pouvait retrouver les mêmes articles à chaque exécution et n'arriver ainsi à rien de nouveau : l'IA
+  n'était informée d'aucune d'elles. Elle est maintenant informée aussi des entrées passées venues des pages qu'elle
+  relit, et priée d'en chercher d'autres (docs/ROUTINES.md).
+- Routines qui cherchent des entrées : avec plusieurs types, les lignes d'un type cherché à part ne sont plus perdues
+  quand l'IA le numérote à sa façon ou laisse son numéro vide. Une entrée trouvée pour deux types est ajoutée au second
+  quand le premier a déjà ses lignes.
 - Routines qui cherchent des entrées : quand une réponse contenant des lignes est coupée, les lignes entières sont
   gardées, et le résultat dit qu'il a été coupé. Auparavant, l'exécution redemandait ou échouait (docs/AI_ASSISTANT.md).
 - Routines : l'IA d'une routine reçoit le jour de la routine comme date d'aujourd'hui, avec son jour de la semaine ;
@@ -162,11 +196,11 @@ La colonne **Ce que c'est** reste, comme une colonne de texte ordinaire.
 - Routines : tant qu'une base de données est dans la corbeille, ses routines ne s'exécutent pas, et rien ne compte comme
   un échec ; auparavant, elles échouaient et étaient mises en pause. Une exécution dont la ligne a été mise à la
   corbeille avant que son tour vienne ne fait rien non plus (docs/ROUTINES.md).
-- Routines : une date ou un horaire fixe qui a trouvé trop d'exécutions en attente de leur tour auprès de l'IA n'est
-  plus perdu : il s'exécute à la vérification suivante. Un horaire fixe ne s'exécute plus une seconde fois après vingt
-  autres exécutions de la routine le même jour, et après un arrêt de plus d'un jour, ceux qui attendaient encore ne
+- Routines : une date ou une heure fixe qui a trouvé trop d'exécutions en attente de leur tour auprès de l'IA n'est plus
+  perdue : elle s'exécute à la vérification suivante. Une heure fixe ne s'exécute plus une seconde fois après vingt
+  autres exécutions de la routine le même jour, et après un arrêt de plus d'un jour, celles qui attendaient encore ne
   s'exécutent plus en retard (docs/ROUTINES.md).
-- Routines : une routine à horaires fixes dans un fuseau horaire que le serveur ne connaît pas n'arrête plus la
+- Routines : une routine à heures fixes dans un fuseau horaire que le serveur ne connaît pas n'arrête plus la
   vérification de toutes les routines qui la suivent, et ne casse plus la liste de son propriétaire. Elle ne peut être
   activée que lorsque son fuseau horaire est connu.
 - Assistant : avec une base de données ouverte derrière le chat, une réponse rapide lit ses lignes et les compte. Elle
@@ -178,12 +212,12 @@ La colonne **Ce que c'est** reste, comme une colonne de texte ordinaire.
 - Assistant : dans une réponse rapide, « aujourd'hui » et ce qui est en retard dans les décomptes d'une base de données
   suivent le jour du fuseau horaire de votre appareil, même quand le serveur est dans un autre (docs/AI_ASSISTANT.md).
 - Assistant : quand le modèle a demandé plus de modifications qu'il n'en était utilisable, une ligne sous les cartes dit
-  combien ont été omises ; le texte parlait de toutes. Le chat vocal ne lit pas cette ligne à voix haute. Quand
-  l'assistant annule la dernière modification et que la nouvelle n'est pas faite (« Non, prends du lait d'avoine »), la
-  réponse le dit (docs/AI_ASSISTANT.md).
+  combien ont été omises ; le texte parlait de toutes. Le chat vocal lit cette ligne à voix haute. Quand l'assistant
+  annule la dernière modification et que la nouvelle n'est pas faite (« Non, prends du lait d'avoine »), la réponse le
+  dit (docs/AI_ASSISTANT.md).
 - Assistant : une annulation que le modèle a écrite après ses modifications n'est plus affichée comme une erreur. Les
-  modifications qu'il a écrites sans la marque du format de réponse n'apparaissent plus en JSON brut dans le chat : la
-  réponse dit que rien n'a été modifié.
+  modifications qu'il a écrites après son texte sans la marque demandée n'apparaissent plus en JSON brut dans le chat :
+  la réponse dit que rien n'a été modifié.
 - Assistant : la suggestion de travailler par étapes ne prend plus une date comme « am 3. Mai » ou une abréviation comme
   « z. B. » pour la fin d'une phrase.
 - Travail par étapes : les suggestions comportant une longue page ou beaucoup de lignes ne sont plus coupées ni perdues
