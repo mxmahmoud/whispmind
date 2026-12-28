@@ -346,8 +346,9 @@ routine with this step, set up in a shorter form.
 - **What it reads** is set in the row "What it may read": chosen pages and databases, the web, the row that set the
   routine off, or everything you can read. [What it may read](ROUTINES.md#what-it-may-read) says how much of each is
   read, and what is left out. The websites a search may read, up to 20, are listed under **More options**: one per line,
-  each a full domain or an address. An entry that isn't one is refused when you save. A website stands for its
-  subdomains too, and is the same with or without `www.` at its start.
+  each a full domain or an address. An entry that isn't one is refused when you save. An entry without `www.` stands
+  for its subdomains too; one typed with `www.` stands for that address and for the same site without `www.`, not for
+  its other subdomains.
 - **Depth**: quick, or reviewed and corrected. The server takes the second whatever the step says when the step reads
   more than its own row and the result goes to others (see [How a result is
   checked](ROUTINES.md#how-a-result-is-checked)).
