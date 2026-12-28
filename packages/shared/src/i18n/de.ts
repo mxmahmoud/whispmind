@@ -547,6 +547,7 @@ export const de: Catalogue = {
   "ai.voice.changes": { one: "Es gibt einen Änderungsvorschlag. Er wird erst übernommen, wenn du auf Übernehmen drückst.", other: "Es gibt {count} Änderungsvorschläge. Jeder wird erst übernommen, wenn du auf Übernehmen drückst." },
   "ai.voice.chat": "Sprachchat",
   "ai.voice.check": "Sieh den Text durch und drücke dann auf Senden.",
+  "ai.voice.chooseLanguage": "Wähle die Sprache, die du sprichst, dann höre ich zu.",
   "ai.voice.code": "etwas Code",
   "ai.voice.consent": "Dein Browser macht aus dem, was du sagst, Text. Sein Hersteller kann das Gesagte auf seinen eigenen Servern verarbeiten, wie Chrome bei Google.",
   "ai.voice.consentOk": "Weiter",

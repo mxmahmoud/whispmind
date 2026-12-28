@@ -547,6 +547,7 @@ export const es: Catalogue = {
   "ai.voice.changes": { one: "Hay un cambio sugerido. Solo se hace cuando pulsas Aplicar.", other: "Hay {count} cambios sugeridos. Cada uno solo se hace cuando pulsas Aplicar." },
   "ai.voice.chat": "Chat de voz",
   "ai.voice.check": "Repasa el texto y pulsa Enviar.",
+  "ai.voice.chooseLanguage": "Elige el idioma que hablas y te escucho.",
   "ai.voice.code": "algo de código",
   "ai.voice.consent": "Tu navegador convierte en texto lo que dices. Su fabricante puede procesar lo que dices en sus propios servidores, como hace Chrome con Google.",
   "ai.voice.consentOk": "Continuar",

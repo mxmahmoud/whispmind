@@ -8,7 +8,7 @@ import { changesKey } from "../UndoChange";
 import { keepAwake } from "./awake";
 import { createVoiceChat, type VoiceAnswer, type VoiceChatEngine, type VoiceShown, type VoiceState } from "./chat";
 import { createFollower, type Followed } from "./follow";
-import { onVoiceLanguage, spoken, voiceLanguage } from "./language";
+import { languagesToAsk, onVoiceLanguage, spoken, useVoiceLanguage, voiceLanguage } from "./language";
 import { LanguageChoice, LanguageQuestion } from "./LanguageChoice";
 import { onScreen, watchLeaving } from "./leaving";
 import { makeEar, makeMouth, whereTo, type VoiceInfo, type VoiceRequest } from "./means";
@@ -163,8 +163,11 @@ export function VoiceChat(props: VoiceChatProps) {
   const had = useRef(false);
   /** What was said is a no to the answer that waits, which then goes on without the web. */
   const without = useRef(false);
-  /** The chat, and the language it speaks. */
+  /** The chat, and the language it speaks: another one chosen meanwhile holds from when it listens next. */
   const [{ chat, language }, setOpen] = useState<{ chat: VoiceChatEngine | null; language?: Locale }>({ chat: null });
+  // Drawn again when one is chosen: before that, nobody is listened to where two are asked about.
+  useVoiceLanguage();
+  const choose = !!languagesToAsk();
   const { state, heard, problem, note, aside } = useSyncExternalStore(chat?.subscribe ?? nothing, chat?.shown ?? (() => AT_FIRST), () => AT_FIRST);
   useEffect(() => {
     const request: VoiceRequest = (path, init) => now.current.request(path, init);
@@ -188,7 +191,12 @@ export function VoiceChat(props: VoiceChatProps) {
         ear: makeEar(now.current.voice, request),
         mouth: (on) => makeMouth(now.current.voice, request, on, language),
         language,
-        ready: () => now.current.ready(),
+        ready: () => !languagesToAsk() && now.current.ready(),
+        another: () => {
+          if (voiceLanguage() === language) return false;
+          change();
+          return true;
+        },
         ask: (question) => {
           const { messages } = now.current;
           without.current = waitsIn(messages) && consentWords(question) === "no";
@@ -222,15 +230,25 @@ export function VoiceChat(props: VoiceChatProps) {
         stopWatching();
         mine.end();
       };
-      return { language, end };
+      return { language, chat: mine, end };
     };
+    let unchosen = !!languagesToAsk();
     let open = begin();
-    button.current?.focus({ preventScroll: true });
-    // Another language was chosen: what hears and what reads are made anew for it, and the phone is asked again.
-    const unwatch = onVoiceLanguage(() => {
-      if (voiceLanguage() === open.language) return;
+    /** Another language was chosen: what hears and what reads are made anew for it, and the phone is asked again. */
+    function change() {
       open.end(true);
       open = begin();
+    }
+    const first = unchosen ? root.current?.querySelector("[data-voice-language-asks]")?.querySelector("button") : null;
+    (first ?? button.current)?.focus({ preventScroll: true });
+    const unwatch = onVoiceLanguage(() => {
+      const answered = unchosen && !languagesToAsk();
+      if (answered) unchosen = false;
+      // The buttons that asked are taken away.
+      if (answered) button.current?.focus({ preventScroll: true });
+      if (voiceLanguage() === open.language) return void (answered && open.chat.start());
+      // An answer that is awaited or read goes on to its end: the conversation takes no other question before.
+      if (!open.chat.answering()) change();
     });
     return () => {
       unwatch();
@@ -242,8 +260,8 @@ export function VoiceChat(props: VoiceChatProps) {
   // Looked for each time it is drawn: what is found stays found, so that looking twice changes nothing.
   const found = follow.current.of(props.messages);
   const answer = useAnswer(found?.message, language);
-  // While the microphone is asked for there is nothing to press.
-  const off = state === "starting";
+  // While the microphone is asked for, or the language, there is nothing to press.
+  const off = state === "starting" || (choose && state === "paused");
   const said = JSON.stringify([answer, found?.part]);
   useEffect(() => {
     if (!chat) return;
@@ -273,7 +291,7 @@ export function VoiceChat(props: VoiceChatProps) {
     <div ref={root} role="group" aria-label={t("ai.voice.chat")} data-voice-chat={state} className="flex flex-col items-center gap-2 py-1 text-sm">
       <LanguageQuestion />
       <p data-voice-heard className="max-h-24 min-h-5 w-full overflow-y-auto text-center break-words text-neutral-600 dark:text-neutral-300">
-        {heard || (state === "listening" && t(waits ? "ai.voice.yesOrNo" : "ai.voice.hint"))}
+        {choose && state === "paused" ? t("ai.voice.chooseLanguage") : heard || (state === "listening" && t(waits ? "ai.voice.yesOrNo" : "ai.voice.hint"))}
       </p>
       <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-3">
         <p role="status" className="text-right font-medium">

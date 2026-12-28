@@ -546,6 +546,7 @@ export const fr: Messages = {
   "ai.voice.changes": { one: "Il y a une modification suggérée. Elle n'est faite que si vous appuyez sur Appliquer.", other: "Il y a {count} modifications suggérées. Chacune n'est faite que si vous appuyez sur Appliquer." },
   "ai.voice.chat": "Chat vocal",
   "ai.voice.check": "Relisez le texte, puis appuyez sur Envoyer.",
+  "ai.voice.chooseLanguage": "Choisissez la langue que vous parlez, et je vous écoute.",
   "ai.voice.code": "du code",
   "ai.voice.consent": "Votre navigateur transforme en texte ce que vous dites. Son éditeur peut traiter ce que vous dites sur ses propres serveurs, comme Chrome le fait avec Google.",
   "ai.voice.consentOk": "Continuer",

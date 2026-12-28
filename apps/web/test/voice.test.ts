@@ -1948,24 +1948,28 @@ describe("the microphone and the speech service", () => {
       await act(async () => void (pressNode(box.querySelector("[data-voice-press]")!), await vi.advanceTimersByTimeAsync(10)));
       level = 0.001;
     };
-    // The device speaks German and the interface is in English: German is listened in, and it is asked which one it is.
-    expect([state(), choice().getAttribute("data-voice-language"), choice().textContent.startsWith("Listening in:")]).toEqual(["listening", "de", true]);
+    // The device speaks German and the interface is in English: it is asked which one it is, and nobody is listened to before.
+    expect([state(), choice().getAttribute("data-voice-language"), choice().textContent.startsWith("Listening in:")]).toEqual(["paused", "de", true]);
+    const large = box.querySelector("[data-voice-press]")!;
+    expect([box.querySelector("[data-voice-heard]")!.textContent, large.getAttribute("aria-disabled")]).toEqual(["Choose the language you speak, and I'll listen.", "true"]);
+    await say();
+    expect([state(), request.mock.calls, asked, recorders.length]).toEqual(["paused", [], [], 0]);
     expect(choice().querySelectorAll("option").map((o) => o.textContent)).toEqual(["English", "Français", "Deutsch", "Español", "Italiano"]);
     expect([question()!.textContent, question()!.querySelectorAll("button").map((b) => b.textContent)]).toEqual(["Which language do you speak?DeutschEnglish", ["Deutsch", "English"]]);
+    // "Deutsch", the one it would have taken itself: remembered, not asked again, and it listens.
+    await act(async () => void (pressNode(question()!.querySelectorAll("button")[0]), await settle()));
+    expect([kept[CHOSEN], question(), state(), choice().getAttribute("data-voice-language")]).toEqual(["de", null, "listening", "de"]);
     await say();
     expect([request.mock.calls.at(-1)![0], asked]).toEqual(["/voice/text?lang=de", ["Was ist noch offen?"]]);
-
-    // "English": remembered, not asked again, and what hears is made anew for it, with the sound the page has.
-    await act(async () => void (pressNode(question()!.querySelectorAll("button")[1]), await settle()));
-    expect([kept[CHOSEN], question(), state(), choice().getAttribute("data-voice-language")]).toEqual(["en", null, "listening", "en"]);
-    expect(tracks[0]!.stop).toHaveBeenCalledTimes(1);
-    expect(sounds).toBe(1);
-    await say();
-    expect(request.mock.calls.at(-1)![0]).toBe("/voice/text?lang=en");
+    // This conversation shows no answer to it: it listens again.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(NOTHING_MS)));
 
     // Changed in the window at any time.
     await act(async () => void (propsOf(choice().querySelector("select")!).onChange({ target: { value: "it" } }), await settle()));
     expect([kept[CHOSEN], state(), choice().getAttribute("data-voice-language")]).toEqual(["it", "listening", "it"]);
+    // What hears is made anew for it, with the sound the page has.
+    expect(tracks[0]!.stop).toHaveBeenCalledTimes(1);
+    expect(sounds).toBe(1);
     await say();
     expect(request.mock.calls.at(-1)![0]).toBe("/voice/text?lang=it");
     // Nothing but one of the five is taken from the list.
@@ -2192,6 +2196,41 @@ describe("the microphone and the speech service", () => {
     expect([v.state(), v.spoken.length]).toEqual(["thinking", 2]);
     await v.shows([...before, prices({ askId: "a9", content: "Five francs." })]);
     expect([v.spoken.slice(2), v.state()]).toEqual([["Okay.", "Five francs."], "listening"]);
+    await v.leave();
+  });
+
+  it("goes on with an answer to its end when another language is chosen meanwhile, and then listens in that one", async () => {
+    speaks(["en"], { mediaDevices: { getUserMedia: async () => ({ getTracks: () => tracks, getAudioTracks: () => tracks }) } });
+    const lang: string[] = [];
+    let said = "";
+    const v = await talk({ request: async (path) => (lang.push(path), Response.json({ text: said })) });
+    const say = async (words: string) => ((said = words), await v.say(words));
+    // As the chat does: nothing is taken while an answer is written.
+    v.c.onAsk = (words) => {
+      if (v.c.messages.at(-1)?.pending) return false;
+      v.c.messages = [...v.c.messages, { role: "user", content: words }, { role: "assistant", askId: `a${v.c.messages.length}`, content: "", pending: true }];
+      return true;
+    };
+    const answers = (over: Partial<VoiceMessage>) => v.shows([...v.c.messages.slice(0, -1), { ...v.c.messages.at(-1)!, ...over }]);
+    await say("When does the pool open?");
+    await act(async () => void (setVoiceLanguage("de"), await settle()));
+    expect(v.state()).toBe("thinking");
+    v.c.slow = true;
+    await answers({ content: "The pool opens at nine. It" });
+    await act(async () => void (setVoiceLanguage("fr"), await settle()));
+    expect([v.state(), v.c.cancelled]).toEqual(["speaking", 0]);
+    v.c.slow = false;
+    await act(async () => void (v.c.read(), await settle()));
+    await answers({ content: "The pool opens at nine. It closes at eight.", pending: false });
+    expect([v.spoken, v.state()]).toEqual([["The pool opens at nine.", "It closes at eight."], "listening"]);
+    await say("Et demain ?");
+    expect([lang, v.state(), v.c.asked]).toEqual([["/voice/text?lang=en", "/voice/text?lang=fr"], "thinking", ["When does the pool open?", "Et demain ?"]]);
+    // The large button stops that answer, as always, and the next words are heard in the language chosen then.
+    await act(async () => void (setVoiceLanguage("it"), await settle()));
+    await act(async () => void (pressNode(v.large()), await settle()));
+    expect([v.c.stopped, v.state()]).toEqual([1, "listening"]);
+    await say("E domani?");
+    expect(lang.at(-1)).toBe("/voice/text?lang=it");
     await v.leave();
   });
 

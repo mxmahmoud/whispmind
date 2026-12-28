@@ -68,6 +68,11 @@ export interface VoiceChatOptions {
   language?: Locale;
   /** Whether the conversation takes a question now. It says itself why not. */
   ready: () => boolean;
+  /**
+   * Asked each time before it listens: true when another chat takes the place of this one, as another language was chosen.
+   * Whoever says so has ended this one.
+   */
+  another?: () => boolean;
   /** Sends a question to the conversation; false when it was refused, which the conversation shows. */
   ask: (question: string) => Promise<boolean>;
   /** Stops the answer being written. */
@@ -180,7 +185,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
   };
 
   function listen() {
-    if (is("over")) return;
+    if (is("over") || options.another?.()) return;
     deaf();
     hush();
     round++;
@@ -291,6 +296,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
   }
 
   async function start() {
+    if (options.another?.()) return;
     // Nobody is asked to say what would be refused.
     if (!options.ready()) return pause({ problem: null, note: null });
     show({ state: "starting", problem: null, note: null });
@@ -418,6 +424,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
       return () => void listeners.delete(listener);
     },
     shown: () => shown,
+    /** Whether an answer is awaited or read, or it asks for a yes or a no, and nobody is listened to. */
+    answering: () => (is("thinking") || is("speaking")) && !turn,
 
     /** Asks for the microphone and begins to listen; also after it was refused, or let go of. */
     start,

@@ -545,6 +545,7 @@ export const en = {
   "ai.voice.changes": { one: "There is a suggested change. It is only made when you press Apply.", other: "There are {count} suggested changes. Each is only made when you press Apply." },
   "ai.voice.chat": "Voice chat",
   "ai.voice.check": "Look the text over, then press Send.",
+  "ai.voice.chooseLanguage": "Choose the language you speak, and I'll listen.",
   "ai.voice.code": "some code",
   "ai.voice.consent": "Your browser turns what you say into text. Its maker may process what you say on its own servers, as Chrome does with Google.",
   "ai.voice.consentOk": "Go on",

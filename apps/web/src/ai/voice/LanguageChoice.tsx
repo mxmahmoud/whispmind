@@ -27,7 +27,8 @@ export function LanguageChoice({ className = "" }: { className?: string }) {
 
 /**
  * Asks which language is spoken, where the device and the interface say two different ones and none was chosen here. The
- * answer is remembered on this device, so it is asked once. Meanwhile the device's language is listened in.
+ * answer is remembered on this device, so it is asked once. Nobody is listened to before it: what is said would be understood
+ * in the wrong language, and sent.
  */
 export function LanguageQuestion() {
   // Drawn again once one is chosen: then there is nothing more to ask.
