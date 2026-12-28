@@ -128,9 +128,11 @@ export interface AiLookCall {
 export interface AiLookShown {
   /**
    * The pages it read, 10 at most, each under the number the answer refers to it with: one of the person's by `id`, one of the web by
-   * `url` (500 characters at most). `title`: 200 characters at most. `error`: why it couldn't be read. `inPart`: only a part of it was read.
+   * `url` (500 characters at most). `title`: 200 characters at most. `error`: why it couldn't be read, with the `status` that the
+   * site answered with, where it did; such a page has a number only when what the search said of it was given in its place.
+   * `inPart`: only a part of it was read.
    */
-  pages?: { n: number; id?: string; url?: string; title: string; error?: string; inPart?: true }[];
+  pages?: { n?: number; id?: string; url?: string; title: string; error?: string; status?: number; inPart?: true }[];
   /** What a search of the web found, 10 at most. */
   results?: { url: string; title: string }[];
   /** How many rows it gave. */

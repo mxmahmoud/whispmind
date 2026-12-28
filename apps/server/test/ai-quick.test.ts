@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
@@ -133,6 +135,8 @@ interface Talked {
   events: QuickEvent[];
   kepts: QuickKept[];
   kept: QuickKept | null;
+  /** How often the web was searched for each reply. */
+  searches: number[];
   end: QuickEnd;
   changes: AiProposalPreview[];
   /** All that the model was given. */
@@ -144,6 +148,7 @@ async function replying(turn: QuickTurn, replies: Reply[], opts: { signal?: Abor
   const shown: string[] = [];
   const steps: string[] = [];
   const kepts: QuickKept[] = [];
+  const searches: number[] = [];
   for (const reply of replies) {
     const reader = turn.reader();
     const said = typeof reply === "function" ? reply(seenIn(turn, true), tagOf(turn)) : reply;
@@ -151,11 +156,12 @@ async function replying(turn: QuickTurn, replies: Reply[], opts: { signal?: Abor
     const went = await turn.next((event) => events.push(event), opts.signal ?? new AbortController().signal, opts.note);
     steps.push(went.step);
     kepts.push(went.kept);
+    searches.push(went.searches);
     if (went.step !== "again") break;
   }
   const end = await turn.finish();
   const made = [...events, ...end.events].filter((e): e is Extract<QuickEvent, { type: "changes" }> => e.type === "changes").at(-1);
-  return { turn, shown, steps, events, kepts, kept: kepts.at(-1) ?? null, end, changes: made?.changes ?? [], seen: seenIn(turn, true) };
+  return { turn, shown, steps, events, kepts, kept: kepts.at(-1) ?? null, searches, end, changes: made?.changes ?? [], seen: seenIn(turn, true) };
 }
 /** Asks, and answers reply after reply as a model would. */
 const talk = async (question: string, replies: Reply[], more: Partial<QuickQuestion> = {}, userId = borisId) => replying(await quick(question, more, userId), replies);
@@ -340,17 +346,59 @@ describe("what a quick question sends", () => {
     const closed = (await quick("When does the pool open?", { everything: false, help: { on: true } })).system;
     expect(listed(closed)).toEqual(["help"]);
     expect(closed).toContain("in no note: when they may count, say which days your answer is about.");
-    // The web is never among them here. One line says why, for the model to say so when it is asked for.
-    const why = (system: string) => /^Nothing can be looked up on the web for this answer: (.+)\. Say so in one sentence when they ask for the web\.$/m.exec(system)?.[1];
+    // The web is among them only where it may be used: see below. Here it isn't.
     expect(listed(all)).not.toContain("web");
-    expect(why(all)).toBe("the administrators haven't allowed it");
-    await settings({ aiWeb: true });
-    expect(why((await quick("When does the pool open?")).system)).toBe("no search service is set up");
-    expect(why((await quick("When does the pool open?", { web: { allowed: false, refused: true } })).system)).toBe("the person said no for this answer");
-    // Where nothing can be looked up at all, the line is there all the same.
+    expect(all).toContain("Nothing can be looked up on the web for this answer: the administrators haven't allowed it. Say so in one sentence when they ask for the web.");
+    // Where nothing can be looked up at all, nothing is said of results.
     const one = (await quick("When does the pool open?", { turns: 1 })).system;
-    expect([listed(one), why(one)]).toEqual([[], "no search service is set up"]);
+    expect(listed(one)).toEqual([]);
     expect(one).not.toContain("Results of what you asked for:");
+  });
+
+  it("lists the web where it may be used, and says the true reason where it may not", async () => {
+    await planner();
+    const listed = (system: string) => [...system.matchAll(/^ {2}\{"(\w+)":/gm)].map((m) => m[1]);
+    const why = (system: string) => /^Nothing can be looked up on the web for this answer: (.+)\. Say so in one sentence when they ask for the web\.$/m.exec(system)?.[1];
+    const asked = async (more: Partial<QuickQuestion> = {}, userId = borisId) => (await quick("When does the pool open?", { v: 2, web: { allowed: true }, ...more }, userId)).system;
+    /** A service of the assistant, with or without a search of the web. */
+    const service = (search: boolean) =>
+      app.aiRuns.provide({
+        info: () => ({ available: true, provider: "test", model: "test", service: "test", guests: true, efforts: ["default"], search, searchHost: "search.example.org" }),
+        budget: () => ({ limit: 0, used: 0 }),
+        complete: async () => Promise.reject(new Error("No model is asked here")),
+        ...(search ? { search: async () => ({ results: [] }) } : {}),
+      } as unknown as AiProvider);
+    service(true);
+    // The administrators' two switches: AI runs are on here, the web for them isn't yet.
+    expect(why(await asked())).toBe("the administrators haven't allowed it");
+    await settings({ aiWeb: true });
+    const on = await asked();
+    expect(listed(on)).toEqual(["find", "read", "table", "days", "web"]);
+    expect(why(on)).toBeUndefined();
+    expect(on).not.toContain("Nothing can be looked up on the web");
+    expect(on).toContain('  {"web":"search words"} searches the web and reads the best pages. A search leaves this server: put no name of a person and nothing private in it.');
+    // The person said no, or was never asked.
+    expect(why(await asked({ web: { allowed: false, refused: true } }))).toBe("the person said no for this answer");
+    expect(why(await asked({ web: { allowed: true, refused: true } }))).toBe("the person said no for this answer");
+    expect(why(await asked({ web: { allowed: false } }))).toBe("the person hasn't allowed it for this answer");
+    expect(why(await asked({ web: undefined }))).toBe("the person hasn't allowed it for this answer");
+    // A browser that doesn't show what an answer looks up is never given the web, whatever it says.
+    expect(why(await asked({ v: undefined }))).toBe("the app in their browser is an older version, which has to be loaded again first");
+    // No room to look anything up: the line is there all the same.
+    const one = await asked({ turns: 1 });
+    expect([listed(one), why(one)]).toEqual([[], "there is no room in it to look anything up"]);
+    // No service that searches.
+    service(false);
+    expect(why(await asked())).toBe("no search service is set up");
+    service(true);
+    // Never a guest.
+    await settings({ aiRunGuests: true });
+    app.db.$client.prepare("INSERT INTO users (id, email, name, password_hash, role) VALUES ('g', 'guest@example.com', 'Guest', 'x', 'guest')").run();
+    expect(why(await asked({}, "g"))).toBe("it isn't open to guests");
+    // With AI runs turned off, the web is too.
+    await settings({ aiRuns: false });
+    const off = await asked();
+    expect([listed(off).includes("web"), why(off)]).toEqual([false, "the administrators haven't allowed it"]);
   });
 
   it("tells who may change something how to, also when nothing of theirs can be changed yet", async () => {
@@ -862,7 +910,7 @@ describe("what an answer looks up", () => {
     expect([asks.steps, asks.events, types(asks.end)]).toEqual([["end"], [], ["asks"]]);
     expect(asks.turn.messages).toHaveLength(1);
     // A second look at a reply does nothing more.
-    expect(await plain.turn.next(() => {}, new AbortController().signal)).toEqual({ step: "end", kept: { outside: false, others: [] } });
+    expect(await plain.turn.next(() => {}, new AbortController().signal)).toEqual({ step: "end", kept: { outside: false, others: [] }, searches: 0 });
   });
 
   it("runs four lookups of a reply at most, none twice in an answer, and says what it made of the rest", async () => {
@@ -900,7 +948,7 @@ describe("what an answer looks up", () => {
     expect(base.id).toBe(got.end.kept.sources!.at(-1)!.id);
   });
 
-  it("looks into the help only where it is on, and never on the web: the model is told why not", async () => {
+  it("looks into the help only where it is on, and not on the web where that isn't allowed: the model is told so", async () => {
     await planner();
     searching((req) => (req.source === "help" ? [{ id: "sharing", title: "Sharing a page", text: "Open the page menu and choose Share." }] : []));
     const tools = [{ help: "share a page" }, { web: "swimming pool opening hours" }, { page: "w1" }, { table: "Appointments" }];
@@ -916,13 +964,13 @@ describe("what an answer looks up", () => {
     expect(fenced(results(on.turn), ' kind="help"')[0]).toEqual({ head: ' n="2" kind="help" title="Sharing a page"', text: "Open the page menu and choose Share." });
     // A section of the help is no page of theirs: it isn't listed as one.
     expect(on.end.kept.sources).toEqual([{ n: 1, id: expect.any(String), title: "Appointments" }]);
-    // With the help turned off, and once the person has said no to the web for this answer, neither is tried.
-    const off = await talk("How do I share a page?", [looking(...tools)], { help: null, web: { allowed: false, refused: true } });
-    expect(off.events).toMatchObject([{ type: "tools", calls: [{ kind: "table" }] }, { type: "tool", ok: true }]);
+    // With the help turned off it isn't tried. The web is asked for like anything else, and says itself that it can't be used.
+    const off = await talk("How do I share a page?", [looking(...tools)], { help: null });
+    expect(off.events[0]).toMatchObject({ type: "tools", calls: [{ kind: "web" }, { kind: "page" }, { kind: "table" }] });
     expect(said(off.turn).slice(1, 5)).toEqual([
       "Lookup 1 (help): The help can't be searched here.",
-      "Lookup 2 (web): The person doesn't want this looked up on the web.",
-      "Lookup 3 (page): The person doesn't want this looked up on the web.",
+      "Lookup 2 (web): The web can't be used here.",
+      "Lookup 3 (page): The web can't be used here.",
       "Lookup 4 (table):",
     ]);
   });
@@ -1075,6 +1123,155 @@ describe("what an answer looks up", () => {
     expect(times).toBeGreaterThan(2);
     expect(times).toBeLessThan(12);
     expect(said(other).filter((line) => line.startsWith("Parts of"))).toHaveLength(1);
+  });
+});
+
+describe("what an answer looks up on the web", () => {
+  const GO_ON = "Go on: answer now, or look up what is still missing.";
+  const servers: http.Server[] = [];
+  type Result = { url: string; title: string; snippet?: string };
+  /** A stand-in site whose pages say what their address is ("/hours" holds "The page hours."), a search service that finds what the test says, and the app with both: the web is allowed by its administrators. */
+  async function withWeb(results: (query: string, origin: string) => Result[], page?: (name: string) => string) {
+    const seen: string[] = [];
+    const server = http.createServer((req, res) => {
+      seen.push(req.url ?? "");
+      const name = (req.url ?? "/").slice(1);
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(page?.(name) ?? `<title>Title of ${name}</title><main><p>The page ${name}.</p></main>`);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    servers.push(server);
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    await app.close();
+    app = await makeApp(undefined, {}, { testPrivateOrigins: [origin] });
+    boris = await setupAdmin(app);
+    borisId = await boris.id();
+    space = await boris.personalWorkspace();
+    await settings({ aiRuns: true, aiWeb: true });
+    await atOnce(true);
+    const searched: string[] = [];
+    app.aiRuns.provide({
+      info: () => ({ available: true, provider: "test", model: "test", service: "test", guests: true, efforts: ["default"], search: true, searchHost: "search.example.org" }),
+      budget: () => ({ limit: 0, used: 0 }),
+      complete: async () => Promise.reject(new Error("No model is asked here")),
+      search: async (req: { query: string }) => {
+        searched.push(req.query);
+        return { results: results(req.query, origin) };
+      },
+    } as unknown as AiProvider);
+    return { origin, seen, searched, at: (path: string) => `${origin}${path}` };
+  }
+  afterEach(async () => {
+    for (const server of servers.splice(0)) {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+  /** A question of somebody who has allowed the web, from a browser that shows what is looked up. */
+  const allowed = (more: Partial<QuickQuestion> = {}): Partial<QuickQuestion> => ({ v: 2, askId: randomUUID(), web: { allowed: true }, ...more });
+  const said = (turn: QuickTurn, at = -1) => unfenced(turn.messages.at(at)!.content);
+  const ended = (events: QuickEvent[]) => events.filter((e): e is Extract<QuickEvent, { type: "tool" }> => e.type === "tool").sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
+
+  it("searches with the model's words, reads the best pages, and gives it what was found between the tags of the answer", async () => {
+    const pool = await withWeb((_query, origin) => ["/hours", "/prices", "/lanes", "/sauna"].map((path) => ({ url: `${origin}${path}`, title: `About ${path.slice(1)}`, snippet: "Says the search." })));
+    const question = "When does the swimming pool open?";
+    const turn = await quick(question, allowed());
+    expect(turn.system).toContain('  {"web":"search words"} searches the web');
+    const got = await replying(turn, [
+      (_seen, act) => `I'll look that up.\n<${act}>${JSON.stringify({ tools: [{ web: "swimming pool\nopening hours" }] })}`,
+      (_seen) => `It opens at nine [1], and costs four euros [2]. See [its page](${pool.at("/hours")}), not [this one](https://elsewhere.example/hours) [7].`,
+    ]);
+    expect(got.steps).toEqual(["again", "end"]);
+    expect(pool.searched).toEqual(["swimming pool opening hours"]);
+    expect([...pool.seen].sort()).toEqual(["/hours", "/lanes", "/prices"]);
+    // The search is shown with its words as they were sent, then what it found and read: never the text of a page.
+    expect(got.events).toEqual([
+      { type: "tools", calls: [{ id: "l1", kind: "web", label: "swimming pool opening hours" }] },
+      {
+        type: "tool",
+        id: "l1",
+        ok: true,
+        shown: {
+          results: ["hours", "prices", "lanes", "sauna"].map((name) => ({ url: pool.at(`/${name}`), title: `About ${name}` })),
+          pages: ["hours", "prices", "lanes"].map((name, i) => ({ n: i + 1, url: pool.at(`/${name}`), title: `Title of ${name}` })),
+        },
+      },
+    ]);
+    // What the app says itself names nothing of it: titles, addresses and texts stand between the tags.
+    expect(said(turn)).toEqual(["Results of what you asked for:", "Lookup 1 (web):", `Their question was: ${question}`, GO_ON]);
+    const found = results(turn);
+    expect(fenced(found, ' kind="web page"').map((block) => block.text)).toEqual(["The page hours.", "The page prices.", "The page lanes."]);
+    expect(fenced(found, ' kind="web page"')[0]!.head).toBe(` n="1" kind="web page" title="Title of hours" url="${pool.at("/hours")}"`);
+    expect(fenced(found, ' kind="more results of this search')[0]!.text).toBe(`w4 "About sauna" ${new URL(pool.origin).host}`);
+    // Each search is counted for whoever pays for it, with the reply that asked for it.
+    expect(got.searches).toEqual([1, 0]);
+    // The conversation keeps that the answer rests on the web, from the moment anything of it was given.
+    expect(got.kepts[0]).toMatchObject({ outside: true, web: true });
+    expect(got.end.kept).toMatchObject({ outside: true, web: true, activity: [{ id: "l1", kind: "web", label: "swimming pool opening hours", ok: true, shown: expect.any(Object) }] });
+    // Its sources are the pages that were read, by their addresses, and the text keeps links to these only, and no number without a source.
+    expect(got.end.kept.sources).toEqual([
+      { n: 1, title: "Title of hours", url: pool.at("/hours"), cited: true },
+      { n: 2, title: "Title of prices", url: pool.at("/prices"), cited: true },
+      { n: 3, title: "Title of lanes", url: pool.at("/lanes"), cited: false },
+    ]);
+    expect(got.end.events.find((e) => e.type === "final")).toEqual({
+      type: "final",
+      text: `I'll look that up.\n\nIt opens at nine [1], and costs four euros [2]. See [its page](${pool.at("/hours")}), not this one.`,
+    });
+  });
+
+  it("counts every search of a reply, and none of what is refused before it is sent", async () => {
+    const pool = await withWeb((query, origin) => [{ url: `${origin}/${query.split(" ")[0]}`, title: query }]);
+    const got = await talk(
+      "What do the pool and the sauna cost?",
+      [looking({ web: "pool prices" }, { web: "sauna prices" }, { web: "pool   prices" }, { web: " " }), looking({ web: "pool prices" }, { web: "cafe prices" }), "They cost little [1][2][3]."],
+      allowed(),
+    );
+    expect(got.steps).toEqual(["again", "again", "end"]);
+    expect(got.searches).toEqual([2, 1, 0]);
+    expect(pool.searched).toEqual(["pool prices", "sauna prices", "cafe prices"]);
+    // The same words again, however they are spaced, are the search that was made; words that are none aren't one.
+    expect(said(got.turn, 2).slice(1, 5)).toEqual(["Lookup 1 (web):", "Lookup 2 (web):", "Lookup 3 (web): You have this already.", "Lookup 4: This is no lookup: use one of the forms you were given."]);
+    expect(said(got.turn, 4).slice(1, 3)).toEqual(["Lookup 1 (web): You have this already.", "Lookup 2 (web):"]);
+    expect(got.end.kept.sources!.map((source) => source.url)).toEqual([pool.at("/pool"), pool.at("/sauna"), pool.at("/cafe")]);
+  });
+
+  it("makes a change that is written beside a search at once, and lets one wait that is written after anything of the web was read", async () => {
+    await withWeb((_query, origin) => [{ url: `${origin}/hours`, title: "Opening hours" }]);
+    const list = await database("Shopping");
+    const name = await titleColumn(list);
+    const add = (title: string) => (seen: Seen) => change("add_database_row", { database: seen.ref("Shopping"), rows: [{ values: { [name]: title } }] });
+    const beside = await talk(
+      "Add milk to the shopping list, and look up when the pool opens",
+      [(seen) => ({ changes: [add("Milk")(seen)], tools: [{ web: "swimming pool opening hours" }] }), "Milk is on the list, and the pool opens at nine [1]."],
+      allowed(),
+    );
+    expect(states(beside)).toEqual([["applied", []]]);
+    expect(await titles(list)).toEqual(["Milk"]);
+    // The model is told what became of it, before what the web said.
+    expect(said(beside.turn).slice(0, 3)).toEqual(["Results of what you asked for:", "Change 1: made.", "Lookup 1 (web):"]);
+    // Written after the search, on what a page of the web may have said: it waits to be confirmed.
+    const after = await talk(
+      "Look up when the pool opens, and note it on the shopping list",
+      [looking({ web: "swimming pool opening hours" }), (seen) => ({ changes: [add("Pool opens at nine")(seen)] })],
+      allowed(),
+    );
+    expect(states(after)).toEqual([["open", ["outside"]]]);
+    expect(await titles(list)).toEqual(["Milk"]);
+    expect(after.end.kept).toMatchObject({ outside: true, web: true });
+  });
+
+  it("gives nothing of the web to a browser that doesn't show what is looked up, nor without the person's yes", async () => {
+    const pool = await withWeb((_query, origin) => [{ url: `${origin}/hours`, title: "Opening hours" }]);
+    for (const more of [{ v: undefined }, { web: { allowed: false } }, { web: undefined }] as Partial<QuickQuestion>[]) {
+      const got = await talk("When does the pool open?", [looking({ web: "swimming pool opening hours" }), "I can't look that up."], allowed(more));
+      expect(got.turn.system).not.toContain('{"web":');
+      expect(ended(got.events)).toEqual([{ type: "tool", id: "l1", ok: false, code: "web_off" }]);
+      expect(said(got.turn)[1]).toBe("Lookup 1 (web): The web can't be used here.");
+      expect(got.searches).toEqual([0, 0]);
+      expect(got.end.kept).toMatchObject({ outside: false });
+      expect(got.end.kept).not.toHaveProperty("web");
+    }
+    expect([pool.searched, pool.seen]).toEqual([[], []]);
   });
 });
 

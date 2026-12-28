@@ -50,6 +50,7 @@ import type { AiMessage } from "./ai-types.js";
 import { databaseOfRow, NO_CONVERSATION, undoView } from "./ai-undo.js";
 import { undoWords } from "./ai-undo-words.js";
 import { waitOf, waitsOf, type AskedChange, type AskedChanges, type Waits } from "./ai-waits.js";
+import { searchQuery } from "./ai-web.js";
 import { askingWords, giveAll, giveText, giveWords, nothingGiven, placesOf, trustedSpaces, untrusted, withoutNames, type GivenWords, type Places, type Words } from "./ai-words.js";
 import { withoutTokenScope } from "./api-tokens.js";
 import { serverTimeZone } from "./automations.js";
@@ -231,6 +232,16 @@ export interface QuickReader {
   end(): { text: string };
 }
 
+/**
+ * What came of a reply: whether the model is to be called again, and what the conversation keeps of the answer so far. `searches`:
+ * how often the web was searched for this reply. Each of them went to the search service, and counts as a request of the person's.
+ */
+export interface QuickStep {
+  step: "again" | "pause" | "end";
+  kept: QuickKept;
+  searches: number;
+}
+
 export interface QuickTurn {
   /** Set when no model is needed ("undo that"): the whole answer. */
   said: QuickEnd | null;
@@ -245,8 +256,9 @@ export interface QuickTurn {
    * `emit` is handed what happens meanwhile, `signal` stops the lookups, and `kept` is what the conversation must keep of the answer
    * whatever happens next. `note`: the text of this reply, when none of it was shown to the person as a part of the answer: if the
    * reply looks something up, it is then shown as a passing note, and the model is told to write its whole answer afterwards.
+   * `searches` says how often the web was searched meanwhile.
    */
-  next(emit: (event: QuickEvent) => void, signal: AbortSignal, note?: string): Promise<{ step: "again" | "pause" | "end"; kept: QuickKept }>;
+  next(emit: (event: QuickEvent) => void, signal: AbortSignal, note?: string): Promise<QuickStep>;
   /**
    * Ends the answer: makes or keeps what its last reply asks for. Called without `next`, it does that for a reply as it is, and
    * looks nothing up. Not called for an answer that was stopped or cut.
@@ -948,7 +960,6 @@ const NOT_RUN = {
   unknown: "This is no lookup: use one of the forms you were given.",
   again: "You have this already.",
   many: "Not run: too many at once.",
-  noWeb: "The person doesn't want this looked up on the web.",
   noHelp: "The help can't be searched here.",
   noTime: "There was no time left to look this up.",
 } as const;
@@ -1050,7 +1061,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     system: "",
     messages: [],
     reader: () => quickReader(aiFence.tag("act")),
-    next: async () => ({ step: "end" as const, kept: nothingKept() }),
+    next: async () => ({ step: "end" as const, kept: nothingKept(), searches: 0 }),
     finish: async (): Promise<QuickEnd> => ({ text: "", events: [], kept: nothingKept() }),
     clean: (text: string) => text,
     shrink: () => false,
@@ -1110,7 +1121,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     ? []
     : ["create_page", "append_to_page", "add_database_row", "update_database_row", "trash_row", ...(TEMPLATE_WORDS.test(askedFor) ? (["use_template"] as const) : [])];
   const helpOn = input.help?.on === true;
-  const web = { allowed: input.web?.allowed === true, refused: input.web?.refused === true };
+  // Only a browser that shows what an answer looks up is told of the web: the searches are shown as they are made.
+  const web = { allowed: input.v === 2 && input.web?.allowed === true, refused: input.web?.refused === true };
   /** Whether the web may be used for them now (it is asked again before each use), and why this answer looks nothing up there: the model is told, and says so when it is asked to. */
   const guard = webGuard(db, userId, app.aiRuns.provider());
   const noWeb =
@@ -1120,9 +1132,13 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         ? "the administrators haven't allowed it"
         : web.refused
           ? "the person said no for this answer"
-          : !guard.search
-            ? "no search service is set up"
-            : "it can't be reached from this chat";
+          : input.v !== 2
+            ? "the app in their browser is an older version, which has to be loaded again first"
+            : !web.allowed
+              ? "the person hasn't allowed it for this answer"
+              : !guard.search
+                ? "no search service is set up"
+                : null;
   /** How often the model may be called for this answer, and how long its lookups may take together. */
   const callsMost = bound(input.turns, AI_LOOK_LIMITS.turns.default, 1, Math.max(...Object.values(AI_LOOK_LIMITS.turns)));
   const lookMost = bound(input.lookMs, AI_LOOK_LIMITS.lookMs.default, 0, Math.max(...Object.values(AI_LOOK_LIMITS.lookMs)));
@@ -1309,10 +1325,29 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // A small model reads slowly: what it is given at first and what is looked up for it share one room.
     room = input.small ? Math.max(0, AI_LOOK_LIMITS.roomSmall - message.length) : AI_LOOK_LIMITS.room;
     lastCall = callsMost < 2 || lookMost < 1 || room < LEAST_ROOM;
-    // What can be looked up at all: their other pages only where questions on everything are on, and the help where it is.
-    const looks: AiLookKind[] = lastCall ? [] : [...(everything ? (["find"] as const) : []), ...(everything || current ? (["read", "table"] as const) : []), ...(everything ? (["days"] as const) : []), ...(helpOn ? (["help"] as const) : [])];
+    // What can be looked up at all: their other pages only where questions on everything are on, the web where it may be used, and
+    // the help where it is on.
+    const looks: AiLookKind[] = lastCall
+      ? []
+      : [
+          ...(everything ? (["find"] as const) : []),
+          ...(everything || current ? (["read", "table"] as const) : []),
+          ...(everything ? (["days"] as const) : []),
+          ...(noWeb === null ? (["web"] as const) : []),
+          ...(helpOn ? (["help"] as const) : []),
+        ];
     // The part on changes is there whenever they may change anything: what is looked up may be the first thing that can be changed.
-    const system = systemText({ locale, tag, act, spoken: input.spoken === true, tools, looks, noWeb, help: input.help?.system ?? "", about: input.about ?? "" });
+    const system = systemText({
+      locale,
+      tag,
+      act,
+      spoken: input.spoken === true,
+      tools,
+      looks,
+      noWeb: noWeb ?? (lastCall ? "there is no room in it to look anything up" : null),
+      help: input.help?.system ?? "",
+      about: input.about ?? "",
+    });
     return { system, messages };
   };
 
@@ -1337,7 +1372,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       ...(sources.length ? { sources } : {}),
       ...(activity.length ? { activity: [...activity] } : {}),
       ...(ran.size ? { ms } : {}),
-      ...(state.sources.list().some((source) => source.type === "web") ? { web: true as const } : {}),
+      // Anything of the web that the model was given: a page, what a search said of one, or only the titles it found.
+      ...(state.web.given || state.sources.list().some((source) => source.type === "web") ? { web: true as const } : {}),
     };
   };
   const noteActivity = (entry: AiActivity) => {
@@ -1454,8 +1490,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
    * the model is then called again. Without anything to look up, or once no more may be looked up, the answer is over, and
    * `finish` ends it.
    */
-  async function next(emit: (event: QuickEvent) => void, signal: AbortSignal, note?: string): Promise<{ step: "again" | "pause" | "end"; kept: QuickKept }> {
-    const over = () => ({ step: "end" as const, kept: keptNow() });
+  async function next(emit: (event: QuickEvent) => void, signal: AbortSignal, note?: string): Promise<QuickStep> {
+    const searchedBefore = state.web.searches;
+    const went = (step: QuickStep["step"]): QuickStep => ({ step, kept: keptNow(), searches: state.web.searches - searchedBefore });
+    const over = () => went("end");
     if (!reading || acted) return over();
     acted = true;
     const told = reading.told();
@@ -1479,11 +1517,11 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       if (one.kind === "unknown") return NOT_RUN.unknown;
       if (ran.has(key)) return NOT_RUN.again;
       if (run.length >= AI_LOOK_LIMITS.perTurn) return NOT_RUN.many;
-      if ((one.kind === "web" || one.kind === "page") && web.refused) return NOT_RUN.noWeb;
       return one.kind === "help" && !helpOn ? NOT_RUN.noHelp : null;
     };
     for (const [at, one] of asked.entries()) {
-      const key = JSON.stringify(one);
+      // A search is known by the words that are sent.
+      const key = JSON.stringify(one.kind === "web" ? { ...one, words: searchQuery(one.words) } : one);
       const not = refused(one, key);
       said.push({ text: not ?? "", found: false });
       if (not !== null || one.kind === "unknown") continue;
@@ -1510,6 +1548,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       room: Math.floor(room / Math.max(1, run.length)),
       signal: AbortSignal.any([signal, time]),
       provider: () => app.aiRuns.provider(),
+      web,
     };
     const calls: AiLookCall[] = run.map(({ id, one }) => ({ id, kind: one.kind, label: plain(lookLabel(ctx, one)) }));
     if (calls.length || passing) emit({ type: "tools", calls, ...(passing ? { note: passing } : {}) });
@@ -1549,7 +1588,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     ];
     messages.push({ role: "assistant", content: replyGiven(shown, told) }, { role: "user", content: results.join("\n\n") });
     lastResults = messages.length - 1;
-    return { step: "again", kept: keptNow() };
+    return went("again");
   }
 
   /** Halves each text that was looked up last. The first message and the earlier results stay as they are. */

@@ -6,8 +6,9 @@ import { above, databasesOn, isSample, readableDatabases, readDatabaseRows, read
 import { aiFence } from "./ai-fence.js";
 import { linkKey } from "./ai-links.js";
 import type { QuickLookup } from "./ai-quick.js";
-import type { AiPassage, AiProvider } from "./ai-types.js";
+import { AI_PASSING_ERRORS, providerErrorOf, type AiPassage, type AiProvider } from "./ai-types.js";
 import { databaseOfRow } from "./ai-undo.js";
+import { pageFetcher, searchQuery, webAddress, WebFetchError, webFile, webHostAllowed, webLine, type WebHostRules } from "./ai-web.js";
 import { askingWords, giveText, giveWords, nothingGiven, spacesNamed, withoutNames, type GivenWords, type Places } from "./ai-words.js";
 import { peopleNames } from "./buttons.js";
 import { prosemirrorToText, readContent } from "./collab.js";
@@ -34,6 +35,12 @@ import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
  *
  * What is returned is other people's text: it stands between the tags of the answer (ai-fence.ts). The sentences beside it are the
  * app's own, and hold no title and no text of anybody.
+ *
+ * The web is looked into only where the administrators allow it (webGuard, asked before each search and each page) and the person
+ * has agreed to it, which the caller says. A search sends its words to the search service, one line of 120 characters at most; a
+ * page is read by the reader of ai-web.ts, with all its rules. That reader is never handed an address that a model wrote: the model
+ * names a page by a handle, and the handles are made here, for the results of the answer's own searches and for the addresses in
+ * the person's own question. All that comes from the web counts as text from outside.
  */
 
 // --- What an answer gathers ---------------------------------------------------------------------------------------------------------
@@ -137,15 +144,47 @@ export function answerTargets(): AnswerTargets {
   };
 }
 
+/** A page of the web that an answer may read, under the handle its model names it by. The address is the server's to know. */
+export interface WebHandle {
+  /** w1, w2…: a result of a search of this answer. */
+  handle: string;
+  url: string;
+  /** The title the search gave it, and what it said of the page. */
+  title: string;
+  excerpt: string;
+  /** The number it has among the sources of the answer, once its text or what the search said of it was given; `read`: the page itself was. */
+  n?: number;
+  read?: boolean;
+}
+
+/**
+ * What an answer knows of the web: the pages it may read, by their handles, how often it has searched and how many pages it has
+ * asked for, which are bounded for one answer, and whether anything of the web was given to its model.
+ */
+export interface AnswerWeb {
+  handles: Map<string, WebHandle>;
+  searches: number;
+  pages: number;
+  given: boolean;
+  /** The search under way, which the next one waits for: search services count the requests of a second. */
+  searching: Promise<void>;
+}
+
 /** What an answer has gathered so far. It only grows while the answer is worked out: each lookup adds to it what it gave. */
 export interface AnswerState {
   sources: AnswerSources;
   targets: AnswerTargets;
   /** What the model was given that isn't the person's own words (ai-words.ts): it decides whether a change may be made without a press. */
   given: GivenWords;
+  web: AnswerWeb;
 }
 
-export const answerState = (): AnswerState => ({ sources: answerSources(), targets: answerTargets(), given: nothingGiven() });
+export const answerState = (): AnswerState => ({
+  sources: answerSources(),
+  targets: answerTargets(),
+  given: nothingGiven(),
+  web: { handles: new Map(), searches: 0, pages: 0, given: false, searching: Promise.resolve() },
+});
 
 // --- Who may use the web ----------------------------------------------------------------------------------------------------------------
 
@@ -362,8 +401,13 @@ export interface LookContext {
   room: number;
   /** Aborted when the answer is stopped. */
   signal: AbortSignal;
-  /** The AI service of the moment, which searches the pages and the help; null without one. */
+  /** The AI service of the moment, which searches the pages, the help and the web; null without one. */
   provider(): AiProvider | null;
+  /**
+   * What the person said of the web for this answer: that it may be looked into, or that it may not. It is theirs to say, and
+   * nothing that is looked up changes it. Left out, nothing of the web is used.
+   */
+  web?: { allowed: boolean; refused?: boolean };
 }
 
 /** What came of a lookup. */
@@ -404,6 +448,14 @@ const SAID = {
   several: "More than one database has this name. Read the one that is meant by the number it has here.",
   noDays: "These are no days of the calendar.",
   noWeb: "The web can't be used here.",
+  saidNo: "The person doesn't want this looked up on the web.",
+  noWebSearch: "No search service is set up here: the web can't be searched.",
+  noWords: "These are no words to search for.",
+  searchesUsed: "No more searches of the web can be made for this answer.",
+  searchesOfHour: "They have had the web searched very often in the last hour: no more for now.",
+  searchFailed: "The search of the web didn't work.",
+  nothingOnWeb: "The search of the web found nothing for these words.",
+  pagesNotRead: "The search found pages, and none of them could be read.",
   noLookup: "This is no lookup.",
   failed: "This couldn't be looked up.",
 } as const;
@@ -578,7 +630,7 @@ export async function find(ctx: LookContext, words: string): Promise<LookResult>
     });
     after.push(aiFence.block(ctx.tag, ["More pages hold these words. One can be read in full by its number:", ...named].join("\n"), { kind: "note" }));
   }
-  const shown: AiLookShown = { pages: [...pagesShown.values()].sort((a, b) => a.n - b.n).slice(0, 10), ...(listed ? { rows: listed } : {}) };
+  const shown: AiLookShown = { pages: [...pagesShown.entries()].sort(([a], [b]) => a - b).map(([, page]) => page).slice(0, 10), ...(listed ? { rows: listed } : {}) };
   const text = fitted([...blocks, ...after], room);
   return text ? gave(text, shown) : failed("limit", SAID.noRoom);
 }
@@ -810,6 +862,232 @@ export async function help(ctx: LookContext, words: string): Promise<LookResult>
   return blocks.length ? gave(blocks.join("\n\n"), { pages: shown }) : failed(sections.length ? "limit" : "nothing", sections.length ? SAID.noRoom : SAID.nothingInHelp);
 }
 
+// --- The web -----------------------------------------------------------------------------------------------------------------------------
+
+/** How many results a search is asked for, how many of them are kept, how many of those are read at once, and the characters kept of what the search says of one. */
+const WEB = { asked: 10, kept: 5, read: 3, excerpt: 1_000 } as const;
+/** The longest address that an answer shows (AiLookShown). */
+const ADDRESS_SHOWN = 500;
+/** How a block names what the search said of a page that wasn't read, and a page that was. */
+const EXCERPT = "excerpt of a search result, page not read";
+const WEB_PAGE = "web page";
+/** Why a page wasn't read, where asking for it again may help: the others are refused for good. */
+const MAY_PASS: readonly string[] = ["timeout", "busy", "unreachable", "http_status"];
+
+/** The searches of the web that each person caused in the last hour, by when: in memory, forgotten with a restart. */
+const searchesMade = new WeakMap<Db, Map<string, number[]>>();
+const HOUR = 3_600_000;
+/** Counts one more search of a person, unless they have had as many in the last hour as one may: then it says no. */
+function countSearch(db: Db, userId: string): boolean {
+  let all = searchesMade.get(db);
+  if (!all) searchesMade.set(db, (all = new Map()));
+  const now = Date.now();
+  const mine = (all.get(userId) ?? []).filter((at) => now - at < HOUR);
+  const may = mine.length < AI_LOOK_LIMITS.searchesPerHour;
+  if (may) mine.push(now);
+  all.set(userId, mine);
+  return may;
+}
+
+/** Rejects once the signal says stop. */
+const stopped = (signal: AbortSignal) =>
+  new Promise<never>((_, reject) => {
+    if (signal.aborted) reject(signal.reason);
+    else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+const wait = (ms: number, signal: AbortSignal) => Promise.race([new Promise<void>((resolve) => setTimeout(resolve, ms)), stopped(signal)]);
+
+/**
+ * Why nothing of the web is used for this lookup, or null when it may be: asked before every search and every page, by the settings
+ * and the account as they are at that moment, and by what the person said. Without their yes, nothing is.
+ */
+function webRefusal(ctx: LookContext, kind: "web" | "page"): LookResult | null {
+  const guard = webGuard(ctx.app.db, ctx.userId, ctx.provider());
+  if (!guard.web) return failed("web_off", SAID.noWeb);
+  if (ctx.web?.refused) return failed("refused", SAID.saidNo);
+  if (ctx.web?.allowed !== true) return failed("web_off", SAID.noWeb);
+  return kind === "web" && !guard.search ? failed("no_service", SAID.noWebSearch) : null;
+}
+
+/** The domains that the administrators allow and refuse, as they are now. */
+function hostRules(db: Db): WebHostRules {
+  const { aiWebAllow, aiWebDeny } = getInstanceSettings(db);
+  return { allow: aiWebAllow, deny: aiWebDeny };
+}
+
+/** An address as an answer shows it: one that is too long for that is left out. */
+const addressShown = (url: string): { url?: string } => (url.length <= ADDRESS_SHOWN ? { url } : {});
+const hostOf = (url: string): string => new URL(url).host;
+
+/**
+ * Asks the search service, once more when it refuses for a moment. Null when it didn't work. A stop goes on to whoever waits.
+ */
+async function searched(ctx: LookContext, provider: AiProvider, query: string): Promise<{ url?: unknown; title?: unknown; snippet?: unknown }[] | null> {
+  for (let tries = 0; ; tries++) {
+    try {
+      ctx.signal.throwIfAborted();
+      const found = await provider.search!({ userId: ctx.userId, query, max: WEB.asked, language: ctx.locale, signal: ctx.signal });
+      ctx.signal.throwIfAborted();
+      return Array.isArray(found?.results) ? found.results.filter((one) => !!one && typeof one === "object") : [];
+    } catch (err) {
+      if (ctx.signal.aborted) throw err;
+      const refusal = providerErrorOf(err);
+      if (tries === 0 && refusal && AI_PASSING_ERRORS.includes(refusal.kind) && refusal.retryAfterMs <= 10_000) {
+        await wait(refusal.retryAfterMs || 1_500, ctx.signal);
+        continue;
+      }
+      // Without the words: they are the person's.
+      ctx.app.log.warn({ err }, "The assistant couldn't search the web");
+      return null;
+    }
+  }
+}
+
+/**
+ * Searches the web and reads the best pages it finds, at the same time and within a few seconds. The words go to the search service
+ * as one line of 120 characters at most. Of the results, those are kept that the administrators' lists allow, each page once; the
+ * first ones are read, and what the search said of a page stands for one that couldn't be read in time. The others are listed by
+ * handles, with their titles and sites, for the model to ask for one more. A search and each page it reads count against the
+ * bounds of the answer, and a search against those of the person.
+ */
+export async function web(ctx: LookContext, words: string): Promise<LookResult> {
+  const { app, state } = ctx;
+  const { db } = app;
+  const known = state.web;
+  const refusal = webRefusal(ctx, "web");
+  if (refusal) return refusal;
+  const query = searchQuery(words);
+  if (!query) return failed("unknown", SAID.noWords);
+  const room = Math.floor(ctx.room);
+  if (room < LEAST_ROOM) return failed("limit", SAID.noRoom);
+  const provider = ctx.provider();
+  if (!provider?.search) return failed("no_service", SAID.noWebSearch);
+
+  // One search after the other: this one waits for the one before it, and frees the way when it is over.
+  const before = known.searching;
+  let free!: () => void;
+  known.searching = new Promise<void>((resolve) => (free = resolve));
+  let results: Awaited<ReturnType<typeof searched>>;
+  try {
+    await Promise.race([before, stopped(ctx.signal)]);
+    // Counted once it is its turn, with the searches before it: and before it is sent, as it costs whatever comes back.
+    if (known.searches >= AI_LOOK_LIMITS.searches) return failed("limit", SAID.searchesUsed);
+    if (!countSearch(db, ctx.userId)) return failed("limit", SAID.searchesOfHour);
+    known.searches++;
+    results = await searched(ctx, provider, query);
+  } finally {
+    free();
+  }
+  if (!results) return failed("failed", SAID.searchFailed);
+
+  // The search took its time: whether the web may be used is asked again before any page is read, with the lists as they are now.
+  const since = webRefusal(ctx, "web");
+  if (since) return since;
+  const rules = hostRules(db);
+  type Found = { url: string; key: string; title: string; excerpt: string };
+  const found: Found[] = [];
+  for (const result of results) {
+    const url = typeof result.url === "string" ? webAddress(result.url) : null;
+    const key = url && linkKey(url.href);
+    // The same page under another spelling of its address (www., a last slash, where the visitor came from) is one result.
+    if (!url || !key || !webHostAllowed(rules, url) || found.some((one) => one.key === key)) continue;
+    const title = typeof result.title === "string" ? webLine(result.title) : "";
+    const excerpt = typeof result.snippet === "string" ? cut(webLine(result.snippet), WEB.excerpt) : "";
+    found.push({ url: url.href, key, title: titleShown(title || url.hostname), excerpt });
+    if (found.length >= WEB.kept) break;
+  }
+  if (!found.length) return failed("nothing", SAID.nothingOnWeb);
+
+  /** The handle that a page has from an earlier search of this answer. */
+  const had = (one: Found): WebHandle | undefined => [...known.handles.values()].find((handle) => linkKey(handle.url) === one.key);
+  // The first ones that are pages, as far as the answer may still read any: a file (a PDF, a picture) is known by its name, and
+  // a page that was read for this answer isn't read again.
+  const reading = found.filter((one) => !had(one)?.read && !webFile(new URL(one.url))).slice(0, Math.max(0, Math.min(WEB.read, AI_LOOK_LIMITS.webPages - known.pages)));
+  known.pages += reading.length;
+  const time = AbortSignal.timeout(AI_LOOK_LIMITS.webMs);
+  const signal = AbortSignal.any([ctx.signal, time]);
+  const fetcher = pageFetcher(app);
+  type Read = { url: string; title: string; text: string; cut: boolean } | { error: string; status?: number };
+  const pagesRead = await Promise.all(
+    reading.map((one) =>
+      fetcher.fetch(one.url, { rules, signal, language: ctx.locale, chat: true }).then(
+        (page): Read => (page.text.trim() ? { url: page.url, title: page.title, text: page.text, cut: page.truncated } : { error: "unreadable" }),
+        // Not in time: the search has only so long to read its pages.
+        (err: unknown): Read => (err instanceof WebFetchError ? { error: err.code === "cancelled" && time.aborted ? "timeout" : err.code, ...(err.status ? { status: err.status } : {}) } : { error: "unreachable" }),
+      ),
+    ),
+  );
+  ctx.signal.throwIfAborted();
+
+  // From here on in one go: the handles, the sources and what is given are noted together, or not at all.
+  const blocks: string[] = [];
+  const pagesShown: NonNullable<AiLookShown["pages"]> = [];
+  const listed: WebHandle[] = [];
+  const numbers = new Set<number>();
+  const again: number[] = [];
+  // A line for each result that is only listed is kept free.
+  let left = room - 300 - found.length * 240;
+  for (const one of found) {
+    let handle = had(one);
+    if (!handle) {
+      handle = { handle: `w${[...known.handles.keys()].filter((name) => name.startsWith("w")).length + 1}`, url: one.url, title: one.title, excerpt: one.excerpt };
+      known.handles.set(handle.handle, handle);
+    }
+    // Given before, for this answer: the model has it under its number.
+    if (handle.read) {
+      if (handle.n) again.push(handle.n);
+      continue;
+    }
+    const at = reading.indexOf(one);
+    const got = at < 0 ? null : pagesRead[at]!;
+    if (got && "text" in got && left >= 500) {
+      const title = titleShown(webLine(got.title) || one.title);
+      const n = state.sources.number({ type: "web", url: got.url, title });
+      Object.assign(handle, { n, read: true });
+      const most = Math.min(AI_LOOK_LIMITS.chars.webPage, left - 400);
+      const inPart = got.cut || got.text.length > most;
+      pagesShown.push({ n, ...addressShown(one.url), title, ...(inPart ? { inPart: true as const } : {}) });
+      // Two results that lead to one page: it is given once.
+      if (numbers.has(n)) continue;
+      numbers.add(n);
+      const block = aiFence.block(ctx.tag, cut(got.cut ? `${got.text} […]` : got.text, most), { n, kind: WEB_PAGE, title: titleGiven(title), url: got.url, given: inPart ? "in part: its beginning" : null });
+      blocks.push(block);
+      left -= block.length + 2;
+      continue;
+    }
+    const failure = got && "error" in got ? got : at < 0 && webFile(new URL(one.url)) ? { error: "unsupported_type" } : null;
+    // What the search said of a page that couldn't be read stands for it, once.
+    if (failure && one.excerpt && !handle.n && left >= 300) {
+      const n = state.sources.number({ type: "web", url: one.url, title: one.title });
+      handle.n = n;
+      if (!numbers.has(n)) {
+        numbers.add(n);
+        const block = aiFence.block(ctx.tag, cut(one.excerpt, left - 200), { n, kind: EXCERPT, title: titleGiven(one.title), url: one.url });
+        blocks.push(block);
+        left -= block.length + 2;
+      }
+    }
+    if (failure) pagesShown.push({ ...(handle.n ? { n: handle.n } : {}), ...addressShown(one.url), title: one.title, ...failure });
+    // Asked for by its handle, it may be read yet: unless it is refused for good.
+    if (!failure || MAY_PASS.includes(failure.error)) listed.push(handle);
+  }
+  if (listed.length) {
+    const lines = listed.map((handle) => `${handle.handle} "${cut(handle.title, 120).replace(/"/g, "'")}" ${hostOf(handle.url).slice(0, 80)}`);
+    blocks.push(aiFence.block(ctx.tag, lines.join("\n"), { kind: "more results of this search, not read: one can be read by its handle" }));
+  }
+  if (again.length) blocks.push(aiFence.block(ctx.tag, `This search also found what you were given before, under ${again.length > 1 ? "the numbers" : "the number"} ${again.join(", ")}.`, { kind: "note" }));
+  const shown: AiLookShown = {
+    results: found.filter((one) => one.url.length <= ADDRESS_SHOWN).map(({ url, title }) => ({ url, title })),
+    ...(pagesShown.length ? { pages: pagesShown.slice(0, 10) } : {}),
+  };
+  const text = fitted(blocks, Math.max(room, LEAST_ROOM));
+  if (!text) return failed("failed", SAID.pagesNotRead, shown);
+  // Whatever it is: titles, texts and what a search says of them are written by anybody.
+  state.given.outside = true;
+  known.given = true;
+  return gave(text, shown);
+}
+
 /**
  * Looks one thing up for an answer. It never fails the answer: a lookup that throws gives nothing, and says so. Only when the answer
  * was stopped does the stop go on to whoever waits for it.
@@ -829,6 +1107,7 @@ export async function lookUp(ctx: LookContext, asked: QuickLookup): Promise<Look
       case "help":
         return await help(ctx, asked.words);
       case "web":
+        return await web(ctx, asked.words);
       case "page":
         return failed("web_off", SAID.noWeb);
       default:
@@ -843,7 +1122,8 @@ export async function lookUp(ctx: LookContext, asked: QuickLookup): Promise<Look
 
 /**
  * What an answer shows of a lookup while it runs: the words, the title of what is read, or the days ("2027-07-01 – 2027-07-31"), in
- * 200 characters at most. A title is given only of what the person may read now.
+ * 200 characters at most. A title is given only of what the person may read now. Of a search of the web, the words are those that
+ * are sent to the search service.
  */
 export function lookLabel(ctx: LookContext, asked: QuickLookup): string {
   const { db } = ctx.app;
@@ -852,9 +1132,11 @@ export function lookLabel(ctx: LookContext, asked: QuickLookup): string {
   const label = ((): string => {
     switch (asked.kind) {
       case "find":
-      case "web":
       case "help":
         return asked.words;
+      case "web":
+        // As they are sent: every search is shown.
+        return searchQuery(asked.words) || asked.words;
       case "days":
         return asked.from === asked.to ? asked.from : `${asked.from} – ${asked.to}`;
       case "read": {
