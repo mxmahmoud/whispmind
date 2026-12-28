@@ -824,7 +824,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         // It can't be told whether one of those names is in it.
         if (text === null) given.outside = true;
         // With the ref of a row or page that can be changed: it is among the targets, and may be listed nowhere else.
-        const block = aiFence.block(tag, cut(text ?? passage.text, left), { n: number(passage.id, passage.title), ref: refs.get(passage.id) ?? null, title: passage.title, in: passage.in || null, updated: passage.updated || null });
+        const block = aiFence.block(tag, cut(text ?? passage.text, left), { n: number(passage.id, passage.title), title: passage.title, ref: refs.get(passage.id) ?? null, in: passage.in || null, updated: passage.updated || null });
         parts.push(block);
         left -= block.length;
       }

@@ -431,7 +431,7 @@ describe("what a quick question is given to read", () => {
     expect(read(seen.text)).toEqual(["Garden tasks", "Tasks"]);
     // What the search found can be changed by the name its passage carries.
     const [passage] = blocks(seen.text, ' title="Prune the hedge"');
-    expect(passage!.head).toMatch(/^ n="3" ref="R\d+" title="Prune the hedge" in="Garden tasks"/);
+    expect(passage!.head).toMatch(/^ n="3" title="Prune the hedge" ref="R\d+" in="Garden tasks"/);
     const reader = turn.reader();
     reader.push(`Fine.\n<${tagOf(turn)}>${JSON.stringify({ changes: [change("update_database_row", { row: /ref="(R\d+)"/.exec(passage!.head)![1], values: { State: "To do" } })] })}`);
     reader.end();
