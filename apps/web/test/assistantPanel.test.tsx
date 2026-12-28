@@ -1049,6 +1049,14 @@ describe("the assistant's chat panel", () => {
       await answer.say("At nine.");
       expect(p.box.textContent).not.toMatch(/Writing the answer|Thinking/);
       expect(p.box.querySelector(".ai-cursor")).not.toBeNull();
+      // It looks once more: the wait is then told under what is written already, where the next words will come.
+      await answer.say(event({ type: "tools", calls: [{ id: "t2", kind: "page", label: "example.org" }] }), event({ type: "tool", id: "t2", ok: true }));
+      expect(p.box.querySelector(".ai-cursor")).toBeNull();
+      const order = p.box.all().flatMap((n) => (["ai-answer", "ai-state"].includes(n.getAttribute("class") ?? "") ? [n.getAttribute("class")] : []));
+      expect(order).toEqual(["ai-answer", "ai-state"]);
+      expect(p.texts(".ai-state")[0]).toMatch(/^Writing the answer… 0:\d\d/);
+      await answer.say(" On Sundays at ten.");
+      expect(p.box.textContent).not.toMatch(/Writing the answer|Thinking/);
       await answer.say(timing);
       await answer.end();
       expect(p.box.querySelector(".ai-cursor")).toBeNull();

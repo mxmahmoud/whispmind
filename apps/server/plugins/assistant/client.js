@@ -3097,8 +3097,14 @@ export async function activate(whispmind) {
       );
     const sources = m.pending ? [] : cited(m);
     const quiet = m.lost || m.stopping;
-    // The wait is the browser's own to tell: before anything came, and again between the last lookup and the first word.
-    const waiting = m.pending && !!m.thinking && (m.phase === "thinking" || m.phase === "writing") && !quiet;
+    // The wait is the browser's own to tell: before anything came, and again between the last lookup and the next word,
+    // where the words will come: under what is written already.
+    const waiting =
+      m.pending &&
+      !!m.thinking &&
+      (m.phase === "thinking" || m.phase === "writing") &&
+      !quiet &&
+      h("div", { className: "ai-state" }, h(Thinking, { since: m.thinking, label: m.phase === "writing" ? T.writingAnswer : T.thinking, after: 1000 }));
     const typing = m.pending && !m.phase && !quiet && (m.v === 2 ? !m.changing : !m.written);
     // The question it stopped with waits only as long as nothing follows it.
     const asks = !m.pending && !!m.consent && last;
@@ -3108,7 +3114,7 @@ export async function activate(whispmind) {
       "div",
       { className: "ai-msg-bot" },
       h(Lookups, { m }),
-      waiting && h("div", { className: "ai-state" }, h(Thinking, { since: m.thinking, label: m.phase === "writing" ? T.writingAnswer : T.thinking, after: 1000 })),
+      !m.content && waiting,
       (m.content || typing) &&
         h(
           "div",
@@ -3124,6 +3130,7 @@ export async function activate(whispmind) {
           }),
           typing && h("span", { className: "ai-cursor", "aria-hidden": true }),
         ),
+      !!m.content && waiting,
       m.lost && h("div", { className: "ai-state", role: "status", "data-assistant-lost": "" }, T.connectionLost),
       m.stopping && h("div", { className: "ai-state", role: "status", "data-assistant-stopping": "" }, T.stopping),
       m.pending && m.changing && !quiet && (m.v === 2 || (!m.changes && !m.steps && !m.asks)) && h("div", { className: "ai-state" }, T.changing),
