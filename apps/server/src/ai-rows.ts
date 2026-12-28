@@ -1,3 +1,4 @@
+import type { AiDouble } from "@whispmind/shared";
 import { cellsOf } from "./ai-changes.js";
 import { settle } from "./ai-doubles.js";
 import { comparedBy, comparedEntries, entriesOf, thingOf } from "./ai-finds.js";
@@ -27,12 +28,13 @@ export interface AiRows {
  * columns as they are now: what no longer fits (an option that was deleted, an address the run didn't gather) stays
  * empty. A row that the database has by now is left out, also under another name or from another page (ai-doubles.ts), as is one
  * that a unique column refuses. What was there when the run compared them isn't looked at again: the run knew more, such as what else
- * a page lists, and what it proposed is what its owner said yes to. Gives the rows added, each with the cells that were found, and the titles of those left out.
+ * a page lists, and what it proposed is what its owner said yes to. Gives the rows added, each with the cells that were found, and those
+ * left out: with the days (`days`) of what is there by now on another one.
  */
 export async function addAiRows(
   db: Db,
   { output, rows, values, scope, today, comparedAt, add }: AiRows,
-): Promise<{ added: { id: string; title: string; cells: Record<string, unknown> }[]; known: string[] }> {
+): Promise<{ added: { id: string; title: string; cells: Record<string, unknown> }[]; doubles: AiDouble[] }> {
   const entries = entriesOf(db, output.databaseId);
   const columns = foundColumns(entries.properties, output);
   const by = comparedBy(columns, output.rate?.overId);
@@ -48,15 +50,14 @@ export async function addAiRows(
   const { kept, doubles } = settle(found, there, { today, dated: !!output.rate?.overId, byPage: !output.each && !output.rate, before });
 
   const added: { id: string; title: string; cells: Record<string, unknown> }[] = [];
-  const known = doubles.filter((one) => !one.days).map((one) => one.title);
   for (const { items } of kept) {
     const cells = items[0]!;
     try {
       added.push({ ...(await add({ ...cells, ...values })), cells });
     } catch (err) {
       if (!(err instanceof HttpError) || err.code !== "unique_violation") throw err;
-      known.push(by.title && typeof cells[by.title] === "string" ? (cells[by.title] as string) : "");
+      doubles.push({ title: by.title && typeof cells[by.title] === "string" ? (cells[by.title] as string) : "" });
     }
   }
-  return { added, known };
+  return { added, doubles };
 }

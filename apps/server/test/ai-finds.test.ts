@@ -528,6 +528,24 @@ describe("what becomes of what is found", () => {
     expect(await titles()).toEqual(["Cake baking course", "Open stage", "Bread baking course", "Harbour jazz night"]);
   });
 
+  it("names the day at Apply of what was added since on another one", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const id = await routine();
+    const { automation } = await detail(id);
+    const saved = await boris.put(`/api/automations/${id}`, { name: "Finds", enabled: true, trigger: automation.trigger, steps: automation.steps, access: { edit: "owner", ask: true } });
+    expect(saved.statusCode, saved.body).toBe(200);
+    draftOf({ [cols.title!]: "Weekly market", Date: inDays(10) });
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+    const [hold] = (await boris.get(`/api/automations/${id}/holds`)).json().holds as { runId: string; seen: string }[];
+    await boris.post(`/api/databases/${db}/rows`, { title: "Weekly market", values: { [cols.Date!]: { start: inDays(3), end: null } } });
+    const applied = await boris.post(`/api/automations/${id}/runs/${hold!.runId}/apply`, { seen: hold!.seen });
+    expect(applied.statusCode, applied.body).toBe(200);
+    const day = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(inDays(10)));
+    expect(applied.json().run.note).toBe(`“Weekly market” also takes place on ${day}: only one date was entered.`);
+    expect((await rowsOf()).map((row) => row.values[cols.Date!])).toEqual([{ start: inDays(3), end: null }]);
+  });
+
   it("goes on adding each issue of a series for a routine from before", async () => {
     whatsOn();
     results = () => [{ url: `${origin}/music`, title: "Music" }];
