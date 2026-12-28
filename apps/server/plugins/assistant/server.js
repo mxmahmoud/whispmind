@@ -333,11 +333,14 @@ const ASK_SYSTEM = (tag) =>
 /**
  * Ends the system texts of the chat when the help of the app goes with the questions: its passages describe the app,
  * not the person's notes, and the app is said to do nothing that neither they nor the list of its features say.
+ * `looks`: the answer can look into the help itself. What it finds there comes back as a source like any other, with a
+ * number, and is cited by it; only the passages that go with the question have none.
  */
-const HELP_SYSTEM = (tag, features) =>
+const HELP_SYSTEM = (tag, features, looks = false) =>
   ` Passages between <${tag} title="…"> and </${tag}>, when there are some, come from the help of Whispmind, the app ` +
-  "they are using, not from their notes: use them for questions about the app, and cite them as [Help]. What the app " +
-  `can do, in short: ${features} Never say that the app can do something that neither this list nor a help passage ` +
+  "they are using, not from their notes: use them for questions about the app, and cite them as [Help]. " +
+  (looks ? 'Sections of the help that you had looked up come with a number (n="…", kind="help"), as every source does: cite those by their number, like [1], never as [Help]. ' : "") +
+  `What the app can do, in short: ${features} Never say that the app can do something that neither this list nor a help passage ` +
   "says. When they don't tell, say that the help you were given doesn't tell: never that the app can't do it, or that " +
   "something doesn't exist in it.";
 
@@ -1164,7 +1167,7 @@ export function activate(whispmind) {
       everything: !!knowledge,
       small,
       // Where the help is on, the model can look into it; the sections that are clearly about the question go with it at once.
-      help: help ? { on: true, system: HELP_SYSTEM(tag, help.features), ...(found.length ? { text: helpPassages(found, tag) } : {}) } : null,
+      help: help ? { on: true, system: HELP_SYSTEM(tag, help.features, true), ...(found.length ? { text: helpPassages(found, tag) } : {}) } : null,
       // Whether the web may be used is for whoever asks to say (see `webAllowed`): without their word, nothing is looked up there.
       web: { allowed: false },
       ...more,

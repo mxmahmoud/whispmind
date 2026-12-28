@@ -231,6 +231,9 @@ describe("AI assistant: quick answers", () => {
     const got = await followed({ chatId, askId, question: "How do I share a page with a guest?" });
     const sources = got.events.find((event) => event.type === "sources")!.sources as { n: number; title: string; id?: string; cited?: boolean }[];
     expect(sources[0]).toEqual({ n: 1, title: expect.any(String), cited: true });
+    // The model was told so: what it looks up in the help has a number to cite, and comes back with one.
+    expect(received[0]!.system).toContain('Sections of the help that you had looked up come with a number (n="…", kind="help"), as every source does: cite those by their number, like [1], never as [Help].');
+    expect(received[1]!.messages.at(-1)!.content).toMatch(/<material-[0-9a-f]{12} n="1" kind="help" title="[^"]+">/);
     expect((await messagesOf(chatId))[1]!.sources).toEqual(sources);
     // The other kind of chat makes a link to a page of each source: it isn't given what is none, the first time or again.
     const again = read(ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", askId, chatId, question: "How do I share a page with a guest?" })).body);

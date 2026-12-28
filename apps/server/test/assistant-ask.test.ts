@@ -1032,6 +1032,8 @@ describe("AI assistant: help about the app itself", () => {
     expect(last.endsWith("Wie stelle ich eine Erinnerung ein?")).toBe(true);
     expect(system).toContain(`Passages between <${tag} title="…"> and </${tag}>`);
     expect(system).toContain("cite them as [Help]");
+    // An answer that looks nothing up itself is told nothing of sections with a number.
+    expect(system).not.toContain("looked up");
     expect(system).toContain("self-hosted workspace for notes and databases");
     expect(system).toContain("Never say that the app can do something");
     expect(system).toContain("never that the app can't do it");
