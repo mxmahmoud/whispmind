@@ -603,11 +603,11 @@ describe("AI assistant: effort per use", () => {
     expect(received).toHaveLength(2);
     expect(performance.now() - started).toBeGreaterThan(1_400);
     // The wait the service asks for, when it is short.
-    busyOnce(429, { "retry-after": "1" });
+    busyOnce(429, { "retry-after": "0.2" });
     started = performance.now();
     expect((await run()).statusCode).toBe(200);
     expect(received).toHaveLength(2);
-    expect(performance.now() - started).toBeGreaterThan(900);
+    expect(performance.now() - started).toBeGreaterThan(150);
     expect(performance.now() - started).toBeLessThan(1_400);
     expect((await boris.get(`${A}/info`)).json().used).toBe(2);
     // Still busy at the second try: said then, and not counted.
