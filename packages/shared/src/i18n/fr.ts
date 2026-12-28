@@ -3207,7 +3207,7 @@ export const fr: Messages = {
   "routine.hold.title": "« {name} » attend votre accord",
   "routine.hold.trialBody": "Rien n'a été modifié. Consultez le résultat dans l'historique : vous pouvez l'appliquer dans les {days} jours, ou l'ignorer.",
   "routine.hold.trialTitle": "L'essai de « {name} » est terminé",
-  "routine.hold.unchecked": "Ce résultat n'a pas pu être vérifié : il attend donc votre accord.",
+  "routine.hold.unchecked": "Ce résultat n'a pas pu être vérifié ou corrigé : il attend donc votre accord.",
   "routine.hold.waits": { one: "{count} résultat attend votre accord", other: "{count} résultats attendent votre accord" },
   "routine.home.empty": "Pas encore de routine. Commencez par l'une de celles-ci.",
   "routine.home.more.ai": "IA",

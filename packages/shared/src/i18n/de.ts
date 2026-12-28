@@ -3210,7 +3210,7 @@ export const de: Catalogue = {
   "routine.hold.trialBody":
     "Es wurde nichts geändert. Sieh dir das Ergebnis im Verlauf an: Du kannst es innerhalb von {days} Tagen übernehmen oder verwerfen.",
   "routine.hold.trialTitle": "Der Probelauf von „{name}“ ist fertig",
-  "routine.hold.unchecked": "Dieses Ergebnis konnte nicht geprüft werden und wartet deshalb auf dein OK.",
+  "routine.hold.unchecked": "Dieses Ergebnis konnte nicht geprüft oder nicht korrigiert werden und wartet deshalb auf dein OK.",
   "routine.hold.waits": { one: "{count} Ergebnis wartet auf dein OK", other: "{count} Ergebnisse warten auf dein OK" },
   "routine.home.empty": "Noch keine Routinen. Fang mit einer davon an.",
   "routine.home.more.ai": "KI",

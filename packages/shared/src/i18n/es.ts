@@ -3202,7 +3202,7 @@ export const es: Catalogue = {
   "routine.hold.title": "«{name}» espera tu visto bueno",
   "routine.hold.trialBody": "No se ha cambiado nada. Mira el resultado en el historial: puedes aplicarlo en un plazo de {days} días o descartarlo.",
   "routine.hold.trialTitle": "La prueba de «{name}» ha terminado",
-  "routine.hold.unchecked": "Este resultado no se ha podido revisar, así que espera tu visto bueno.",
+  "routine.hold.unchecked": "Este resultado no se ha podido revisar o corregir, así que espera tu visto bueno.",
   "routine.hold.waits": { one: "{count} resultado espera tu visto bueno", other: "{count} resultados esperan tu visto bueno" },
   "routine.home.empty": "Aún no hay rutinas. Empieza con una de estas.",
   "routine.home.more.ai": "la IA",

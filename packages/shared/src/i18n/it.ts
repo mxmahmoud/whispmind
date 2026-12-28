@@ -3203,7 +3203,7 @@ export const it: Catalogue = {
   "routine.hold.title": "«{name}» attende il tuo OK",
   "routine.hold.trialBody": "Non è stato modificato nulla. Guarda il risultato nella cronologia: puoi applicarlo entro {days} giorni, oppure ignorarlo.",
   "routine.hold.trialTitle": "La prova di «{name}» è terminata",
-  "routine.hold.unchecked": "Non è stato possibile controllare questo risultato, quindi attende il tuo OK.",
+  "routine.hold.unchecked": "Non è stato possibile controllare o correggere questo risultato, quindi attende il tuo OK.",
   "routine.hold.waits": { one: "{count} risultato attende il tuo OK", other: "{count} risultati attendono il tuo OK" },
   "routine.home.empty": "Ancora nessuna routine. Inizia da una di queste.",
   "routine.home.more.ai": "IA",

@@ -3183,7 +3183,7 @@ export const en = {
   "routine.hold.title": "“{name}” waits for your OK",
   "routine.hold.trialBody": "Nothing has been changed. Look at the result under History: you can apply it within {days} days, or dismiss it.",
   "routine.hold.trialTitle": "The trial of “{name}” is done",
-  "routine.hold.unchecked": "This result could not be checked, so it waits for your OK.",
+  "routine.hold.unchecked": "This result could not be checked or corrected, so it waits for your OK.",
   "routine.hold.waits": { one: "{count} result waits for your OK", other: "{count} results wait for your OK" },
   "routine.home.empty": "No routines yet. Start with one of these.",
   "routine.home.more.ai": "AI",

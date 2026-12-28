@@ -808,7 +808,8 @@ Other limits are fixed:
   because the AI service went away and wasn't back after 10 minutes. A run of a routine fails instead: nobody is there
   to read that its result wasn't checked. One that looks for several kinds keeps the parts that are done, and says that
   some are missing or weren't checked; a rating that can't be made is only said. When the review gives no answer that can be read, or was given less of the
-  sources than the draft, a result that has to be checked waits for the owner's OK (see [Routines](#routines)).
+  sources than the draft, or asked for corrections that could not be made, a result that has to be checked waits for the
+  owner's OK (see [Routines](#routines)).
 - A run whose turn comes more than 24 hours after it was asked for expires, whether it had started or not. One that has
   written its answer ends with it.
 - A run ends before its next step or model call when its owner's account is disabled, or becomes a guest where guests
@@ -877,7 +878,8 @@ own, in its owner's name and with their rights at that moment.
   owner's day, and a longer run. Elsewhere a task takes the quick way; in fixed steps, the owner chooses.
 - **Results that wait.** The result of a run is kept until the owner applies it, for 14 days, when the routine asks
   first; in a trial; when the review found text addressed to an AI in what a checked routine read; and when that review
-  could not be made or saw less than the draft did. Until then nothing is written. Only the owner is shown the result.
+  could not be made, saw less than the draft did, or asked for corrections that could not be made. Until then nothing is
+  written. Only the owner is shown the result.
   See [Results that wait for your OK](ROUTINES.md#results-that-wait-for-your-ok).
 - **Who learns the result.** The model's text is sent in messages to the owner only. When the result goes to others, the
   row the routine is about, and the rows of a view that an older routine reads, are given to the model without what

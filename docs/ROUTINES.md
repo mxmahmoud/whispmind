@@ -374,7 +374,8 @@ The result of a task or an AI step waits when
   or sent, the run simply ends;
 - the run is a trial;
 - the [check of the result](#how-a-result-is-checked) found text addressed to an AI in what was read, or could not be
-  made, or not against everything the result was written from. Only a routine that reads chosen pages or databases, a
+  made, or not against everything the result was written from, or asked for corrections that could not be made. Only a
+  routine that reads chosen pages or databases, a
   view or everything, and whose result goes anywhere but to you, is checked, also when it doesn't ask first. One that
   reads only its own row or the web is not.
 
