@@ -188,7 +188,8 @@ export function checkAiStep(req: FastifyRequest, user: UserRow, databaseId: stri
   const unreadable = sources.domains.find((entry) => webDomain(entry) === null);
   if (unreadable !== undefined) throw new HttpError(400, "bad_step", t("error.aiWebDomain", { entry: unreadable }));
   const refused = namedPageProblem(req.server, sources);
-  if (refused) throw new HttpError(400, "bad_step", t(refused.key, { entry: entryShown(refused.entry) }));
+  // `details` says that it is one of these addresses: they are typed in another row of the editor than the rest of the step.
+  if (refused) throw new HttpError(400, "bad_step", t(refused.key, { entry: entryShown(refused.entry) }), { address: entryShown(refused.entry) });
   if (databaseId && sources.rowUrl && !listProperties(db, databaseId).some((p) => p.id === sources.rowUrl && p.type === "url"))
     throw new HttpError(400, "bad_step", t("automation.aiUrlColumn"));
   if (sources.viewId) {
@@ -218,7 +219,7 @@ const entryShown = (entry: string) => (entry.length > 200 ? `${entry.slice(0, 20
  * The first of the web pages an AI step's author named that no run could read, with the message that says why: it is no http(s)
  * address or holds a user name, asks for another port, is the server itself or an address of a local network written as numbers,
  * or, while the step uses the web, lies outside the author's own list of websites. That list is only compared while the web is
- * on: turned off, the pages aren't read, and their box isn't shown to be corrected.
+ * on: turned off, the pages aren't read.
  *
  * This is what can be told from the address alone, so that a page that could never be read is refused when it is typed. Every run
  * has the reader check all of it again (ai-web.ts), with what a name leads to and the administrators' lists as they are then.

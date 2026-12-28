@@ -349,10 +349,11 @@ routine with this step, set up in a shorter form.
   each a full domain or an address. An entry that isn't one is refused when you save. An entry without `www.` stands for
   its subdomains too; one typed with `www.` stands for that address and for the same site without `www.`, not for its
   other subdomains. An address in this list only limits the search: its page is not read because of it. The pages to
-  read at every run are named in the box below, **Always read these pages**, shown while the step searches the web: up
-  to 5 addresses, one per line, each a full `http://` or `https://` address of a public page. They are read together
-  with what the search finds, also when the search service doesn't answer, and nothing but this list ever adds one: no
-  row, no form and no text of the AI (see [What it may read](ROUTINES.md#what-it-may-read)).
+  read at every run are named in the box below, **Always read these pages**, shown while the step searches the web and
+  as long as it holds an address: up to 5 addresses, one per line, each a full `http://` or `https://` address of a
+  public page. They are read together with what the search finds, also when the search service doesn't answer, and
+  nothing but this list ever adds one: no row, no form and no text of the AI (see [What it may
+  read](ROUTINES.md#what-it-may-read)).
 - **Depth**: quick, or reviewed and corrected. The server takes the second whatever the step says when the step reads
   more than its own row and the result goes to others (see [How a result is
   checked](ROUTINES.md#how-a-result-is-checked)).

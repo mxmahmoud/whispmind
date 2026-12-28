@@ -786,15 +786,75 @@ describe("more options", () => {
     expect(body().steps[0].sources).not.toHaveProperty("addresses");
   });
 
-  it("of a task that doesn't use the web asks for no page to read", async () => {
+  it("of a task says under the box what is wrong with the pages to read, and saves nothing until it is right", async () => {
+    const sources = { row: false, rowUrl: null, viewId: null, workspace: false, web: true, domains: [] };
+    const output = { kind: "rows" as const, databaseId: "db1", max: 5, values: {} };
+    const steps: Automation["steps"] = [{ type: "ai", instructions: "Find news", sources, depth: "quick", output }];
+    await open(automation({ databaseId: "db1", steps, access: { edit: "owner", ask: true } }));
+    const box = () => field("[data-routine-addresses]");
+    const problem = () => all("[data-ai-addresses-problem]", section("more"))[0]?.textContent;
+    const writes = () => standIn.calls.filter((c) => c.method !== "GET").length;
+    await toggleRow("more");
+    // Nothing is said of an entry that is still being typed.
+    await type(box(), "h");
+    expect(problem()).toBeUndefined();
+    await does(() => void propsOf(box()).onBlur());
+    expect(problem()).toBe(t("error.aiWebAddress", { entry: "h" }));
+    expect(propsOf(box())["aria-invalid"]).toBe(true);
+
+    // More than are read: all of them stay, and a word says so at once.
+    const seven = Array.from({ length: 7 }, (_, i) => `https://example.org/${i + 1}`);
+    await type(box(), seven.join("\n"));
+    const tooMany = t("automation.aiAddressesTooMany", { count: 7, max: 5 });
+    expect(problem()).toBe(tooMany);
+    await toggleRow("what");
+    await save();
+    expect(writes()).toBe(0);
+    expect(openRows()).toEqual(["more"]);
+    expect(alertIn("more")).toBe(tooMany);
+    expect(propsOf(box()).value).toBe(seven.join("\n"));
+
+    // Two on a line with a comma between them.
+    await type(box(), "https://example.org/x, https://example.com/y");
+    await save();
+    expect(writes()).toBe(0);
+    expect(alertIn("more")).toBe(t("automation.aiAddressesSplit", { entry: "https://example.org/x," }));
+
+    await type(box(), "https://example.org/x\nhttps://example.com/y");
+    expect(problem()).toBeUndefined();
+    await save();
+    expect(body().steps[0].sources).toEqual({ ...sources, addresses: ["https://example.org/x", "https://example.com/y"] });
+  });
+
+  it("of a task opens where the pages to read are when the server refuses one, also with the web turned off", async () => {
+    const sources = { row: true, rowUrl: null, viewId: null, workspace: false, web: false, domains: [], addresses: ["http://10.0.0.8/status"] };
+    const output = { kind: "rows" as const, databaseId: "db1", max: 5, values: {} };
+    const steps: Automation["steps"] = [{ type: "ai", instructions: "Find news", sources, depth: "quick", output }];
+    await open(automation({ databaseId: "db1", trigger: { type: "row_added" }, timeZone: null, steps, access: { edit: "owner", ask: true } }));
+    const text = t("error.aiWebAddress", { entry: "http://10.0.0.8/status" });
+    standIn.refusal = new ApiError(400, "bad_step", text, { address: "http://10.0.0.8/status" });
+    await type(name(), "Another name");
+    await save();
+    expect(openRows()).toEqual(["more"]);
+    expect(alertIn("more")).toBe(text);
+    await type(field("[data-routine-addresses]"), "");
+    await save();
+    expect(body().steps[0].sources).not.toHaveProperty("addresses");
+  });
+
+  it("of a task that doesn't use the web asks for no page to read, and shows a list that is there", async () => {
     const sources = { row: true, rowUrl: null, viewId: null, workspace: false, web: false, domains: [], addresses: ["https://example.org/pool/hours"] };
     const output = { kind: "rows" as const, databaseId: "db1", max: 5, values: {} };
     const steps: Automation["steps"] = [{ type: "ai", instructions: "Find news", sources, depth: "quick", output }];
     await open(automation({ databaseId: "db1", trigger: { type: "row_added" }, timeZone: null, steps, access: { edit: "owner", ask: true } }));
     expect(value("more")).not.toContain(t("routine.line.addresses", { count: 1 }));
     await toggleRow("more");
-    expect(all("[data-routine-addresses]", section("more"))).toHaveLength(0);
+    expect(propsOf(field("[data-routine-addresses]")).value).toBe("https://example.org/pool/hours");
+    expect(section("more").textContent).toContain(t("automation.aiAddressesOff"));
+    expect(section("more").textContent).not.toContain(t("automation.aiAddressesHint"));
     expect(all("[data-routine-domains]", section("more"))).toHaveLength(0);
+    await type(field("[data-routine-addresses]"), "");
+    expect(all("[data-routine-addresses]", section("more"))).toHaveLength(0);
   });
 });
 

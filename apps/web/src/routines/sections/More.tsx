@@ -11,7 +11,8 @@ import {
   type ScheduleTrigger,
   type WeatherCondition,
 } from "@whispmind/shared";
-import { domainsFromText, withAddresses } from "../../buttons/aiStepForm";
+import { AddressesBox } from "../../buttons/AddressesBox";
+import { domainsFromText } from "../../buttons/aiStepForm";
 import { VariableFields, variableNames } from "../../buttons/InsertVariable";
 import { GROUND, HINT, LABEL } from "../../buttons/StepParts";
 import { ColumnValues } from "../../buttons/StepsEditor";
@@ -43,7 +44,15 @@ export function More(props: SectionProps) {
       <Zone {...props} />
       {result?.to === "rows" && result.databaseId && <FixedValues {...props} databaseId={result.databaseId} database={ctx.database} />}
       {sources?.web && <Websites {...props} />}
-      {sources?.web && <Addresses {...props} />}
+      {sources && (
+        <AddressesBox
+          sources={sources}
+          onChange={(next) => props.set(withSources(form, next))}
+          rows={3}
+          classes={{ label: LABEL, input: `${input} w-full`, hint: HINT }}
+          data-routine-addresses
+        />
+      )}
     </div>
   );
 }
@@ -206,30 +215,6 @@ function Websites({ form, set }: SectionProps) {
         data-routine-domains
       />
       <span className={`block ${HINT}`}>{t("automation.aiDomainsHint")}</span>
-    </label>
-  );
-}
-
-/** The pages read at every run, whatever the search finds. Only while the web is on: turned off, none of them is read. */
-function Addresses({ form, set }: SectionProps) {
-  const sources = sourcesOf(form)!;
-  // The text as typed, as for the websites.
-  const [text, setText] = useState(() => (sources.addresses ?? []).join("\n"));
-  return (
-    <label className="block">
-      <span className={LABEL}>{t("automation.aiAddresses")}</span>
-      <textarea
-        rows={3}
-        className={`${input} w-full`}
-        value={text}
-        spellCheck={false}
-        onChange={(e) => {
-          setText(e.target.value);
-          set(withSources(form, withAddresses(sources, e.target.value)));
-        }}
-        data-routine-addresses
-      />
-      <span className={`block ${HINT}`}>{t("automation.aiAddressesHint")}</span>
     </label>
   );
 }

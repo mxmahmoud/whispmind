@@ -21,7 +21,8 @@ import { aiInfoQuery } from "../ai/hooks";
 import { Button, Select } from "../components/ui";
 import { fieldToFill, FOCUS_RING, useNextFocus } from "../lib/nextFocus";
 import { ownColumns } from "../routines/rowsFound";
-import { aiStepWarning, domainsFromText, withAddresses } from "./aiStepForm";
+import { AddressesBox } from "./AddressesBox";
+import { aiStepWarning, domainsFromText } from "./aiStepForm";
 import { RowsFound } from "./RowsFound";
 import { BehindInfo } from "./StepParts";
 
@@ -70,7 +71,6 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
   const setSources = (patch: Partial<AiStepSources>) => onChange({ ...step, sources: { ...sources, ...patch } });
   const setOutput = (next: AiStepOutput) => onChange({ ...step, output: next });
   const [domains, setDomains] = useState(() => sources.domains.join("\n"));
-  const [addresses, setAddresses] = useState(() => (sources.addresses ?? []).join("\n"));
   const [viewDatabase, setViewDatabase] = useState(databaseId ?? "");
   const views = useDatabase(viewDatabase || null).data?.views ?? null;
   const target = useDatabase(output.kind === "rows" && output.databaseId ? output.databaseId : null).data ?? null;
@@ -215,26 +215,17 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
                 {hint(t("automation.aiDomainsHint"))}
               </div>
             )}
-            {/* Only while the web is on: turned off, none of these pages is read. */}
-            {sources.web && (
-              <div className="space-y-1">
-                {label(
-                  t("automation.aiAddresses"),
-                  <textarea
-                    className={inputClass}
-                    rows={2}
-                    value={addresses}
-                    spellCheck={false}
-                    data-ai-addresses
-                    onChange={(e) => {
-                      setAddresses(e.target.value);
-                      onChange({ ...step, sources: withAddresses(sources, e.target.value) });
-                    }}
-                  />,
-                )}
-                {hint(t("automation.aiAddressesHint"))}
-              </div>
-            )}
+            <AddressesBox
+              sources={sources}
+              onChange={(next) => onChange({ ...step, sources: next })}
+              rows={2}
+              classes={{
+                label: "mb-0.5 block text-xs text-neutral-500 dark:text-neutral-400",
+                input: inputClass,
+                hint: "mt-1 text-xs text-neutral-500 dark:text-neutral-400",
+              }}
+              data-ai-addresses
+            />
           </fieldset>,
         )}
 

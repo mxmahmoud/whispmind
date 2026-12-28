@@ -1,9 +1,11 @@
 import {
+  AI_STEP_ADDRESS_MAX,
   AI_STEP_ADDRESSES_MAX,
   AI_STEP_DOMAINS_MAX,
   AI_STEP_VARIABLES,
   aiStepProblem,
   NO_AI_SOURCES,
+  t,
   type AiInfo,
   type AiStep,
   type AiStepSources,
@@ -71,11 +73,11 @@ export const websitesFromText = (text: string): string[] => [
 export const domainsFromText = (text: string): string[] => websitesFromText(text).slice(0, AI_STEP_DOMAINS_MAX);
 
 /**
- * The addresses of the pages a step always reads, as typed: one per line, without doubles, at most as many as it keeps. Only white
- * space separates them, which no address holds: a comma or a semicolon may be part of one. The server refuses what it can't read,
- * and names it as it was typed.
+ * The addresses of the pages a step always reads, as typed: one per line, without doubles. Only white space separates
+ * them, which no address holds: a comma or a semicolon may be part of one. Nothing is left out or changed, also of what can't be
+ * kept: addressesProblem says what is wrong.
  */
-export const addressesFromText = (text: string): string[] => [...new Set(text.split(/\s+/).filter(Boolean))].slice(0, AI_STEP_ADDRESSES_MAX);
+export const addressesFromText = (text: string): string[] => [...new Set(text.split(/\s+/).filter(Boolean))];
 
 /**
  * What a step reads, with the pages it always reads as typed. An empty list is left out, as the server keeps it: a step with none
@@ -85,6 +87,32 @@ export function withAddresses(sources: AiStepSources, text: string): AiStepSourc
   const { addresses: _before, ...rest } = sources;
   const addresses = addressesFromText(text);
   return addresses.length ? { ...rest, addresses } : rest;
+}
+
+/** Whether an entry is an address the reader of web pages takes, as far as that can be told here. The server also looks at where it leads. */
+function isPageAddress(entry: string): boolean {
+  if (entry.length > AI_STEP_ADDRESS_MAX) return false;
+  try {
+    const { protocol, username, password } = new URL(entry);
+    return (protocol === "http:" || protocol === "https:") && !username && !password;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * What is wrong with the pages a step always reads, in words: more than it keeps, two on one line with a comma or a semicolon
+ * between them (which the server would take for a part of the first), or an entry that is no address. Null when nothing is.
+ */
+export function addressesProblem(sources: Pick<AiStepSources, "addresses"> | null): string | null {
+  const entries = sources?.addresses ?? [];
+  if (entries.length > AI_STEP_ADDRESSES_MAX) return t("automation.aiAddressesTooMany", { count: entries.length, max: AI_STEP_ADDRESSES_MAX });
+  for (const entry of entries) {
+    const shown = entry.length > 200 ? `${entry.slice(0, 200)}…` : entry;
+    if (/[,;]$|[,;]https?:\/\//i.test(entry)) return t("automation.aiAddressesSplit", { entry: shown });
+    if (!isPageAddress(entry)) return t("error.aiWebAddress", { entry: shown });
+  }
+  return null;
 }
 
 /** Every text in a step, however deep. */
