@@ -1347,6 +1347,8 @@ const KNOWN_EFFORTS = ["default", "fast", "thorough", "max"];
 const SETTLE = 8000;
 /** The app's event after a run was looked at (which the watch of the runs reads again on). */
 const AI_SEEN = "whispmind:ai-seen";
+/** What the model is given of an answer that stopped to ask about the web, as the server says it for a conversation it keeps (chats.js). */
+const ASKED_WEB = "(The assistant asked whether it may look this up on the web.)";
 /** How often a conversation another tab, or an earlier visit, is writing an answer in is looked at again, ms. */
 const WATCH_EVERY = 3000;
 /** The waits between two looks at what became of a question whose answer broke off, ms: the last one for as long as it takes. */
@@ -1877,10 +1879,14 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     ended(S);
     return result;
   };
-  /** What the model is given again when conversations are not kept: the questions that were answered (one asked again after an error or a stop is sent once). */
+  /**
+   * What the model is given again when conversations are not kept: the questions that were answered (one asked again after an
+   * error or a stop is sent once). An answer that stopped with a question has no text: that it asked is said in its place.
+   */
   const answered = (list) => {
-    const unanswered = (m) => m?.role === "assistant" && (m.error || !m.content.trim());
-    return list.filter((m, i) => !unanswered(m) && !unanswered(list[i + 1]));
+    const said = (m) => (m.content.trim() || !(m.consent || m.unasked) ? m : { ...m, content: ASKED_WEB });
+    const unanswered = (m) => m?.role === "assistant" && (m.error || !said(m).content.trim());
+    return list.filter((m, i) => !unanswered(m) && !unanswered(list[i + 1])).map(said);
   };
 
   /**

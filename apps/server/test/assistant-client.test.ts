@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { consentWords, namesTheWeb } from "@whispmind/shared";
 // @ts-expect-error plain JavaScript plugin
 import { besideChat, chatAnswer, createEngine, CSS, effortValue, failureKind, focusLost, groupChats, mapMessages, newsElsewhere, TEXTS, THINK_MARK, waitOf, waitText, whenText } from "../plugins/assistant/client.js";
+// @ts-expect-error plain JavaScript plugin
+import { ASKED_WEB } from "../plugins/assistant/chats.js";
 
 // The browser side of the assistant's chat, apart from the screen: what the server sends is read, and the conversations
 // are kept the way the server's routes (assistant-chats.test.ts) expect them.
@@ -999,6 +1001,23 @@ describe("a question whose answer looks things up by itself", () => {
     expect(await engine.send(S, "Add milk", { ...quick, answerOf: "q1" })).toEqual({ ok: false, restore: true });
     expect(S.notice).toMatchObject({ kind: "full" });
     expect(streams).toHaveLength(2);
+  });
+
+  it("gives the model the question again that the assistant had asked something about, where conversations aren't kept", async () => {
+    const info = { ...LOOP_INFO, chats: { ...KEPT_INFO.chats, keep: false } };
+    const { engine, streams } = asked([[loop, asks], [loop, "Not there.", timing], [loop, "Two tasks.", timing]], { info });
+    const S = engine.session("page:p1", "page", "p1");
+    await engine.send(S, "When does the pool open?", quick);
+    await engine.send(S, "Look on the page of the town", quick);
+    const asked1 = [
+      { role: "user", content: "When does the pool open?" },
+      // In the words the server gives it in a conversation that is kept.
+      { role: "assistant", content: ASKED_WEB },
+      { role: "user", content: "Look on the page of the town" },
+    ];
+    expect(streams[1]!.init.body.messages).toEqual(asked1);
+    await engine.send(S, "What is left to do?", quick);
+    expect(streams[2]!.init.body.messages).toEqual([...asked1, { role: "assistant", content: "Not there." }, { role: "user", content: "What is left to do?" }]);
   });
 });
 
