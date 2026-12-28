@@ -12,6 +12,7 @@ import {
   aiStepKey,
   t,
   type AiAnswerResult,
+  type AiStepShown,
   type AiTaskResult,
   type DatabaseProperty,
 } from "@whispmind/shared";
@@ -1693,6 +1694,59 @@ describe("the web", () => {
     // A routine's text keeps it too, under the same name.
     await taskResult({ web: true });
     expect(fake.of("draft").at(-1)!.text).toContain(excerpt);
+  });
+
+  it("takes two spellings of an address for one page, asks for more results than it keeps, and asks for no file", async () => {
+    const shows = await site((req, res) => {
+      if (req.url === "/closed/?utm_source=mail") return void res.writeHead(500).end();
+      res.writeHead(200, { "content-type": "text/html" }).end(page(`Show ${req.url}`, `Open in May. ${req.url}`));
+    });
+    await withWeb(shows.origin);
+    const at = (path: string, snippet?: string) => ({ url: `${shows.origin}${path}`, title: path, ...(snippet ? { snippet } : {}) });
+    const found: Record<string, { url: string; title: string; snippet?: string }[]> = {
+      shows: [at("/events"), at("/events/?utm_source=mail"), at("/a"), at("/b"), at("/c"), at("/d"), at("/e")],
+      dates: [at("/events/"), at("/programme.pdf", "The programme of the season."), at("/closed/?utm_source=mail", "Closed, says the search.")],
+      places: [at("/closed")],
+    };
+    const asked: number[] = [];
+    fake.provider.search = async (req) => {
+      asked.push(req.max);
+      return { results: found[req.query] ?? [] };
+    };
+    fake.replies.plan = [plan(Object.keys(found).map((query) => ({ text: `Which ${query}?`, source: "web", query })))];
+    const { view, result } = await answer({ web: true });
+
+    // Twice as many as are kept are asked for: five remain without the page that is there twice.
+    expect(asked).toEqual([10, 10, 10]);
+    const path = (url: string) => url.slice(shows.origin.length);
+    const { searches } = shownOf(view, "search_web") as AiStepShown["search_web"];
+    const kept = searches.map((s) => s.results.map((r) => path(r.url)));
+    expect(kept).toEqual([["/events", "/a", "/b", "/c", "/d"], ["/events/", "/programme.pdf", "/closed/?utm_source=mail"], ["/closed"]]);
+    // A file is known by its name: it isn't asked for, and what the search said of it is kept.
+    expect([...shows.seen].sort()).toEqual(["/a", "/b", "/closed", "/closed/?utm_source=mail", "/events", "/events/"]);
+    // One source for a page, whatever the spelling it was found under; the page that was read stands for its excerpt.
+    expect(result.sources.map((s) => [s.n, path(s.url!), s.title])).toEqual([
+      [1, "/events", "Show /events"],
+      [2, "/a", "Show /a"],
+      [3, "/b", "Show /b"],
+      [4, "/programme.pdf", "/programme.pdf"],
+      [5, "/closed", "Show /closed"],
+    ]);
+    const { pages } = shownOf(view, "read_web") as AiStepShown["read_web"];
+    expect(pages.map((p) => [p.n, path(p.url), p.error])).toEqual([
+      [1, "/events", null],
+      [2, "/a", null],
+      [3, "/b", null],
+      [1, "/events/", null],
+      [4, "/programme.pdf", "unsupported_type"],
+      [5, "/closed/?utm_source=mail", "http_status"],
+      [5, "/closed", null],
+    ]);
+    const given = fake.of("draft")[0]!.text;
+    expect(given).toContain('kind="excerpt of a search result, page not read" title="/programme.pdf"');
+    expect(given).toContain(`kind="web page" title="Show /closed" url="${shows.origin}/closed">\nOpen in May. /closed\n`);
+    expect(given).not.toContain("Closed, says the search.");
+    expect(given.split("Open in May. /events").length - 1).toBe(1);
   });
 
   it("follows the administrators' lists, falls back on what the search said, and copes with its failures", async () => {

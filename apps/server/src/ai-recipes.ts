@@ -86,7 +86,7 @@ import {
   type AiStepRecord,
   type AiStepResult,
 } from "./ai-types.js";
-import { searchQuery, WEB_GATHER, webAddress, webDomain, WebFetchError, webHostAllowed, type WebHostRules } from "./ai-web.js";
+import { searchQuery, WEB_GATHER, webAddress, webDomain, WebFetchError, webFile, webHostAllowed, type WebHostRules } from "./ai-web.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { pages } from "./db/schema.js";
 import { HttpError } from "./http.js";
@@ -1010,8 +1010,9 @@ const rulesOf = (ctx: AiStepContext, only: readonly string[] = []): WebHostRules
 async function searchWeb(ctx: AiStepContext, questions: Question[], wanted: boolean, only: readonly string[] = []): Promise<AiStepResult> {
   if (!webOn(ctx, wanted)) return { output: { searches: [], notices: ["web_off"] }, skipped: true };
   const rules = rulesOf(ctx, only);
-  // Results outside the allowed domains are left out: more are asked for where there are such lists.
-  const max = [rules.allow, rules.deny, rules.only].some((list) => list?.length) ? 4 * WEB_GATHER.resultsPerQuestion : WEB_GATHER.resultsPerQuestion;
+  // Twice as many as are kept, as a page found twice is left out; and results outside the allowed domains are: more
+  // still are asked for where there are such lists. A request costs the same whatever it asks for.
+  const max = ([rules.allow, rules.deny, rules.only].some((list) => list?.length) ? 4 : 2) * WEB_GATHER.resultsPerQuestion;
   const searches: WebSearch[] = [];
   const snippets: Record<string, string> = {};
   for (const q of questions.filter((one) => one.source === "web")) {
@@ -1029,7 +1030,8 @@ async function searchWeb(ctx: AiStepContext, questions: Question[], wanted: bool
         const found = await ctx.provider.search!({ userId: ctx.run.userId, query, max, language: ctx.run.input.locale, signal: ctx.signal });
         for (const r of found.results) {
           const url = typeof r?.url === "string" ? webAddress(r.url) : null;
-          if (!url || !webHostAllowed(rules, url) || one.results.some((known) => known.url === url.href)) continue;
+          // The same page under another spelling of its address (www., a last slash, where the visitor came from) is one result.
+          if (!url || !webHostAllowed(rules, url) || one.results.some((known) => linkKey(known.url) === linkKey(url.href))) continue;
           one.results.push({ url: url.href, title: titleOf(r.title, url.hostname) });
           if (typeof r.snippet === "string" && r.snippet.trim()) snippets[url.href] = cut(r.snippet.trim(), 1_000);
           if (one.results.length >= WEB_GATHER.resultsPerQuestion) break;
@@ -1096,7 +1098,8 @@ async function readWeb(
       found.set(i, list);
       for (const result of job.results) {
         if (list.filter((p) => !p.error).length >= WEB_GATHER.pagesPerQuestion) break;
-        const page = await read(result.url);
+        // A file that a search found (a PDF, a picture) is known by its name: it isn't asked for, and the search's words on it are kept.
+        const page: Read = result.url !== own?.href && webFile(new URL(result.url)) ? { error: "unsupported_type" } : await read(result.url);
         stopIfAborted(ctx);
         if ("error" in page) list.push({ url: result.url, from: result.url, title: result.title, text: snippets[result.url] ?? "", error: page.error });
         else list.push({ url: page.url, from: result.url, title: titleOf(page.title, result.title), text: page.text, error: null, cut: page.cut });
@@ -1115,16 +1118,28 @@ async function readWeb(
     let room = WEB_GATHER.pagesPerQuestion;
     // Pages read first, then what the search service said of those that couldn't be.
     for (const page of [...list.filter((p) => !p.error), ...list.filter((p) => p.error)]) {
-      let source = sources.find((s) => s.url === page.url);
+      // One source for a page, whatever the spelling of the address it was found under: the first one is kept.
+      let source = sources.find((s) => linkKey(s.url) === linkKey(page.url));
       if (page.text && room > 0) {
         room--;
+        // A page the reader cut says so where it ends, as every other cut text does.
+        const text = cut(page.cut ? `${page.text} […]` : page.text, MAX_PASSAGE);
+        const how = { ...(page.cut ? { cut: true as const } : {}), ...(page.error ? { excerpt: true as const } : {}) };
         if (!source) {
           sources.push((source = { n: start + sources.length, type: "web", url: page.url, title: titleOf(page.title) }));
-          // A page the reader cut says so where it ends, as every other cut text does.
-          const text = page.cut ? `${page.text} […]` : page.text;
-          const how = { ...(page.cut ? { cut: true as const } : {}), ...(page.error ? { excerpt: true as const } : {}) };
-          passages.push({ n: source.n, type: "web", q: [...job.ids], title: source.title, url: page.url, text: cut(text, MAX_PASSAGE), ...how });
-        } else for (const p of passages) if (p.n === source.n) p.q = [...new Set([...p.q, ...job.ids])];
+          passages.push({ n: source.n, type: "web", q: [...job.ids], title: source.title, url: page.url, text, ...how });
+        } else {
+          for (const p of passages) {
+            if (p.n !== source.n) continue;
+            p.q = [...new Set([...p.q, ...job.ids])];
+            // Read after all, under another address than the one that failed: the page stands for what the search said of it.
+            if (!p.excerpt || page.error) continue;
+            delete p.excerpt;
+            source.url = page.url;
+            source.title = titleOf(page.title);
+            Object.assign(p, { title: source.title, url: source.url, text, ...how });
+          }
+        }
       }
       if (!shown.some((s) => s.url === page.from)) {
         shown.push({ n: source?.n ?? null, url: page.from, title: titleOf(page.title), error: page.error, ...(page.cut ? { inPart: true as const } : {}) });

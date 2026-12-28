@@ -45,6 +45,8 @@ const MAX_ADDRESS = 2048;
 const DEFAULT_PORTS = new Set(["", "80", "443"]);
 const HTML_TYPES = new Set(["text/html", "application/xhtml+xml"]);
 const TEXT_TYPES = new Set(["text/plain", "text/markdown", "text/x-markdown"]);
+/** How the path of a file ends that is neither: a search result with such an address needn't be asked for to know it. */
+const FILE_ENDING = /\.(?:pdf|jpg|png|zip|ics|docx)$/i;
 const TITLE_MAX = 300;
 const USER_AGENT = "Whispmind";
 
@@ -148,6 +150,9 @@ export function webAddress(raw: string): URL | null {
   url.hash = "";
   return url;
 }
+
+/** Whether an address names a file that isn't read (a PDF, a picture, an archive, a calendar file, a Word document). */
+export const webFile = (url: URL): boolean => FILE_ENDING.test(url.pathname);
 
 /** A part of a host's name between two dots, as addresses spell it ("bücher" is "xn--bcher-kva"). Some names hold a "_". */
 const HOST_LABEL = /^[a-z0-9_-]{1,63}$/;
