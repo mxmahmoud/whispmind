@@ -360,6 +360,16 @@ when **Questions on everything one can read** is off. About a row, it reads the 
 are now, and not the other rows of its database, unless the row's page shows a view of it. Its answer is part of the
 conversation: a later question is given it, without the numbers of its sources.
 
+A run is given the last ten messages of the conversation: the latest answer in up to 6,000 characters, each of the
+others in up to 2,000, and 10,000 in all, with a mark where one is cut. The steps that check and correct the answer are
+given them as well, as far as there is room: a follow-up such as "Summarise that" is checked against the answer it is
+about. They are told that the conversation is no source.
+
+When there is more to read than a model call takes, each passage is given from its beginning, as far as there is room,
+and a line under the answer says that only parts were read. The steps that check the answer hold the answer too, so
+they have room for less. A passage they are given less of than the answer was written from says so, and a fact from the
+rest of it isn't taken for made up.
+
 ### Questions on everything you can read
 
 At the top of the chat, **Everything** (instead of **This page**) asks about all the pages, databases and rows you may
@@ -695,7 +705,7 @@ are not reachable with API tokens):
 - `POST /placed { pageId, chatId?, messageId?, runId?, askId? }` says that an answer was inserted in a page. When it had read something
   from outside, the page is noted, so that its text causes no change at once later.
 - `POST /runs { chatId, question, depth?, web?, proposals?, effort?, pageTitle? }` works a question of a kept
-  conversation out in steps. It starts an AI run with the last 10 messages of the conversation (2,000 characters each)
+  conversation out in steps. It starts an AI run with the last 10 messages of the conversation (8,000 characters each)
   and returns `{ chat, runId, messages }`; the answer's message holds `runId` and no text. `depth` is `standard` or
   `thorough`. Errors: those of `/chat`, and 409 `ai_unavailable`, `ai_run_busy`, 429 `ai_run_limit`, `ai_daily_limit`,
   404 `ai_runs_off` while runs are off.

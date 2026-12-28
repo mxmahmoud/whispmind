@@ -181,6 +181,13 @@ describe("AI assistant: work in steps from the chat", () => {
       { role: "assistant" },
     ]);
     await app.aiRuns.idle();
+
+    // A long message goes with a run as long as the server keeps one, not cut to a quarter of that.
+    const long = `And the leeks? ${"They were sown late this year. ".repeat(200)}`.slice(0, 5_000).trim();
+    expect((await boris.post(`${A}/chat`, { chatId: chat.id, question: long, title: "Garden", text: "Leeks in June." })).statusCode).toBe(200);
+    const last = await started(boris, chat.id, { question: "And the chard?" });
+    expect((inputOf(last.runId).request.history as { role: string; content: string }[]).find((m) => m.content.startsWith("And the leeks?"))?.content).toBe(long);
+    await app.aiRuns.idle();
   });
 
   it("runs one at a time in a conversation, and stops and deletes the runs of a deleted conversation", async () => {

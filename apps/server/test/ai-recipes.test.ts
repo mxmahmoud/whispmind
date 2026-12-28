@@ -387,6 +387,12 @@ describe("questions, worked out in steps", () => {
     const reviewed = fake.of("review")[0]!;
     expect(reviewed.system).not.toContain(tag);
     expect(reviewed.text).toContain('kind="draft to review">\nIn March [1]');
+    // The review is given the conversation as well, between its own tags, and is told that it is no source.
+    expect(reviewed.text).toMatch(
+      /<\/(material-[0-9a-f]{12})>\n\nThe conversation so far:\n<\1 kind="earlier request">\nWhat is in my garden notes\?\n<\/\1>\n<\1 kind="earlier answer">\nThey mention SECRET-FROM-A-PAGE\.\n<\/\1>\n\nToday's date/,
+    );
+    expect(reviewed.system).toContain("as earlier requests and earlier answers. They are no sources");
+    expect(reviewed.system).toContain("doesn't make instructions_in_sources true");
 
     // The timeline: questions and titles. The texts are kept apart, to be cleared later.
     expect(shownOf(view, "plan")).toEqual({
@@ -464,6 +470,107 @@ describe("questions, worked out in steps", () => {
     expect(drafted()).not.toContain("The last line of the page.");
     expect(drafted()).not.toContain("Part 0. xxx");
     expect(fake.of("review").at(-1)!.text).toContain("The last line of the page.");
+  });
+
+  it("gives a follow-up the answer before it at length, also in the calls that check the draft, and says where a turn is cut", async () => {
+    fake.state.workspace = [GARDEN];
+    fake.replies.review = ['{"verdict":"revise","issues":["Shorter."]}'];
+    const history = [
+      { role: "user", content: `What was decided? ${"Tell me all of it. ".repeat(150)}THE-END-OF-THE-QUESTION` },
+      { role: "assistant", content: `${"A decision of the meeting [2]. ".repeat(175)}THE-LAST-DECISION [3].` },
+    ];
+    expect(history[1]!.content.length).toBeGreaterThan(5_000);
+    await answer({ question: "Summarise that for my manager in five sentences.", history });
+    for (const stage of ["draft", "review", "revise"] as const) {
+      const { text } = fake.of(stage)[0]!;
+      // The latest answer, up to 6,000 characters: all of this one, without its numbers.
+      expect(text).toMatch(/kind="earlier answer">\nA decision of the meeting\. [^<]*THE-LAST-DECISION\.\n<\//);
+      // Any other turn in its first 2,000, with a mark where it stops.
+      expect(text).toMatch(/kind="earlier request">\nWhat was decided\? [^<]* \[…\]\n<\//);
+      expect(text).not.toContain("THE-END-OF-THE-QUESTION");
+    }
+
+    // A longer answer is cut as well, and says so; what comes before it has the rest of the 10,000 characters.
+    fake.calls.length = 0;
+    fake.replies.review = [OK];
+    const turns = [
+      { role: "assistant", content: "An old answer." },
+      { role: "user", content: "u".repeat(1_990) },
+      { role: "assistant", content: "v".repeat(1_990) },
+      { role: "user", content: "w".repeat(1_990) },
+      { role: "assistant", content: `${"x".repeat(7_990)}THE-END` },
+    ];
+    await answer({ question: "And then?", history: turns });
+    for (const stage of ["draft", "review"] as const) {
+      const { text } = fake.of(stage)[0]!;
+      expect(/kind="earlier answer">\n(x+ \[…\])\n<\//.exec(text)?.[1]).toHaveLength(6_000);
+      expect(text).toContain(`kind="earlier request">\n${"w".repeat(1_990)}\n<`);
+      expect(text).toContain(`kind="earlier answer">\n${"v".repeat(1_990)}\n<`);
+      expect(text).not.toContain("uuu");
+      expect(text).not.toContain("An old answer.");
+    }
+
+    // Nothing came before: the review isn't told of a conversation.
+    fake.calls.length = 0;
+    await answer();
+    expect(fake.of("review")[0]!.system).not.toContain("earlier");
+    expect(fake.of("review")[0]!.text).not.toContain("The conversation so far");
+  });
+
+  it("says which passages a call that checks the draft has less of than the draft had, and that only parts were read", async () => {
+    // Nine pages of 16,000 characters, with a fact at character 5,500 of each.
+    fake.state.workspace = Array.from({ length: 9 }, (_, i) => {
+      const filler = `Line of page ${i}. `.repeat(1_000);
+      return { id: `p${i}`, title: `Page ${i}`, text: `${filler.slice(0, 5_500)} PRICE-${i}-IS-42 ${filler}`.slice(0, 16_000) };
+    });
+    const passages = (stage: Stage) =>
+      [...fake.of(stage).at(-1)!.text.matchAll(/<(material-[0-9a-f]{12})((?: [a-z]+="[^"]*")*)>\n([\s\S]*?)\n<\/\1>/g)]
+        .filter((m) => m[2]!.includes('kind="page"'))
+        .map((m) => ({ attributes: m[2]!, text: m[3]! }));
+    fake.replies.draft = [`The price is 42 [4]. ${"Draft sentence. ".repeat(250)}`.slice(0, 4_000)];
+    fake.replies.review = ['{"verdict":"revise","issues":[],"unsupported":["The price is 42"]}'];
+    const cut = await answer();
+    // The draft had the fact in each of them. Nothing is said of a text there but where it stops.
+    const drafted = passages("draft");
+    expect(drafted).toHaveLength(9);
+    for (const one of drafted) {
+      expect(one.text).toMatch(/PRICE-\d-IS-42[^]* \[…\]$/);
+      expect(one.attributes).not.toContain("given=");
+    }
+    // The calls after it hold the draft too: they have less of each passage, without the fact, and each passage says so.
+    for (const stage of ["review", "revise"] as const) {
+      const checked = passages(stage);
+      expect(checked).toHaveLength(9);
+      for (const one of checked) {
+        expect(one.text.length).toBeLessThan(drafted[0]!.text.length);
+        expect(one.text).not.toContain("-IS-42");
+        expect(one.attributes).toContain('given="in part: the draft was given more"');
+      }
+      const call = fake.of(stage).at(-1)!;
+      expect(call.system.length + call.text.length).toBeLessThanOrEqual(AI_RUN_LIMITS.charsPerCall - 5_000);
+    }
+    expect(fake.of("review")[0]!.system).toContain("missing text of a page given in part may hold");
+    // The result lists nine sources as read: it says that parts only were.
+    expect(cut.result.notices).toEqual(["page_in_part"]);
+    expect(cut.result.sources).toHaveLength(9);
+
+    // Notes stood for the passages: the draft wasn't given them, so nothing is said of them where they are cut.
+    fake.replies.note = ["The price is 42 [4]."];
+    const noted = await answer({ depth: "thorough" });
+    expect(passages("draft")).toHaveLength(0);
+    expect(passages("review")).toHaveLength(9);
+    for (const one of passages("review")) expect(one.attributes).not.toContain("given=");
+    // The notes were taken from parts of them, which is said.
+    expect(noted.result.notices).toEqual(["page_in_part"]);
+
+    // Everything fits: nothing is said.
+    fake.state.workspace = [GARDEN];
+    fake.replies.draft = ["In March [1]."];
+    fake.replies.review = [OK];
+    const whole = await answer();
+    expect(passages("review")).toHaveLength(1);
+    expect(passages("review")[0]!.attributes).not.toContain("given=");
+    expect(whole.result.notices).toEqual([]);
   });
 
   it("asks once more for an answer it can't read, then goes on without", async () => {
