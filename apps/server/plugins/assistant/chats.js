@@ -428,6 +428,8 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
         ? {
             way: "quick",
             ...(typeof answer.answer === "string" ? { answer: answer.answer } : {}),
+            // What the server says under its changes: that some were left out, or what an undo came to.
+            ...(typeof answer.note === "string" && answer.note ? { note: answer.note.slice(0, 2000) } : {}),
             ...(answer.steps ? { steps: true } : {}),
             ...(answer.asks ? { asks: true } : {}),
           }

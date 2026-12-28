@@ -957,7 +957,7 @@ export function activate(whispmind) {
 
   /**
    * A quick answer as it is streamed: the head, the text as the model writes it, an event once its changes are being written,
-   * then one for each thing that came of it.
+   * then one for each thing that came of it. One for changes may hold a `note` of the server's, shown under them.
    * The model may first say what it wants looked up: it is then asked once more, with what was found. An answer that failed or
    * was cut, or that nobody waits for any more, changes nothing. `state.stream` is the model's answer being read, `state.kept`
    * gets what the conversation keeps.
@@ -1006,10 +1006,14 @@ export function activate(whispmind) {
     Object.assign(state.kept, end.kept);
     const turned = end.events.find((event) => ["undone", "redone", "stays"].includes(event.type));
     if (turned) state.kept.turned = { type: turned.type, answer: turned.answer, left: turned.left };
+    // Changes were announced, and an undo came instead (the model wrote both): what is said of it is no error. It goes with that
+    // event as its note, since no text can follow, and is kept as one.
+    const said = changing && turned ? end.text : "";
+    if (said) state.kept.note = said;
     if (end.text && !changing) yield wrote ? `\n\n${end.text}` : end.text;
-    for (const event of end.events) yield `${EVENT_MARK}${JSON.stringify(event)}\n`;
+    for (const event of end.events) yield `${EVENT_MARK}${JSON.stringify(said && event === turned ? { ...event, note: said } : event)}\n`;
     // None of the changes that were announced could be used.
-    if (end.text && changing) yield ERROR_MARK + end.text;
+    if (end.text && changing && !turned) yield ERROR_MARK + end.text;
     if (!wrote && !end.text && !end.events.length) yield ERROR_MARK + nothing;
   }
 

@@ -192,6 +192,9 @@ Under the answer stands a short card for each change:
 - **What waits for you**, with **Apply** and **Dismiss**. **Preview**, or **Details** once it is done, shows all of a new
   page, of a longer text or of several rows. If something changed since the card was shown, it isn't applied: the card
   shows it as it is now, and you press again.
+- **What was left out**: when the assistant asked for more changes than could be used (a row that isn't in what it was
+  given, a value that a column doesn't take, or more than ten changes at a time), a line under the cards says how many
+  are missing. Look at the cards, and ask again for what isn't there.
 
 At first every change waits for your press. With **Apply the assistant's changes at once**, what you ask for in a quick
 answer is done without it, but only where nobody but you can read it, or in a space you trust. Turn it on under the
@@ -666,9 +669,10 @@ are not reachable with API tokens):
 - `POST /chats { scope: "page"|"all", pageId?, pageTitle?, title?, effort? }` → `{ chat }`. A page conversation needs
   read access to the page; "all" needs questions on everything turned on.
 - `GET /chats/:id` → `{ chat, messages: [{ id, role, content, at, sources?, help?, error?, stopped?, runId?, way?, answer?,
-  steps?, asks?, outside?, others? }] }`. `runId` is on an answer worked out in steps, whose `content` is empty. A quick answer
+  note?, steps?, asks?, outside?, others? }] }`. `runId` is on an answer worked out in steps, whose `content` is empty. A quick answer
   has `way` (`quick`) and, when it changed or would change something, `answer`, the id of its changes (see [Routes of AI
-  runs](#routes-of-ai-runs)). `outside` and `others` say of quick and direct answers whether they were given something from outside,
+  runs](#routes-of-ai-runs)), with the `note` that stands under them, if any.
+  `outside` and `others` say of quick and direct answers whether they were given something from outside,
   and which spaces that others write in they were given texts of, the conversation before them included. Of an answer worked out
   in steps, its result says so.
 - `PATCH /chats/:id { title?, effort? }` → `{ chat }`. Effort is one of `default`, `fast`, `thorough`, `max`.
@@ -682,12 +686,15 @@ are not reachable with API tokens):
   open page) and `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that"). The
   head has `way: "quick"`. After the text come events, each `\u0005` + JSON on one line + a new line: `changing`
   (changes are being written), `sources` (pages found on the way), `changes` (`answer`, and `changes` as the preview of
-  a suggested change gives them), `undone` and `redone` (`answer`, `changes`, `left`), `stays` (the same, when nothing was
+  a suggested change gives them; `note` when the model wrote more changes than could be used: a sentence of the server's
+  with their number, to show under them), `undone` and `redone` (`answer`, `changes`, `left`), `stays` (the same, when nothing was
   undone because others had added to it), `steps` (it takes work in steps) and `asks` (it is a question back). An answer that
   ends in an error changes nothing, nor does one that is stopped before its changes are begun. Once they are, all of them are
   made: `GET /asks/:askId` tells which it was. When a change can't be read, or `changing` was sent and none came of it, the
   answer ends with a sentence that nothing was changed, as its text or, after `changing`, as its error. So it does when the
-  model wrote its changes after the text without the mark of the request: they are neither sent on nor made.
+  model wrote its changes after the text without the mark of the request: they are neither sent on nor made. What an undo
+  came to that the model asked for is said as text too; when `changing` was sent before (the model wrote changes and an
+  undo), it is the `note` of that event instead, and no error.
 - `askId` (8 to 64 letters, digits and hyphens, a new one for each question) in the body of `/chat`, `/ask` and `/runs` makes sure
   that a question is worked once. Sent again with the same id, it is refused with 409 `ask_writing` while it is being answered, and
   then gets the answer of the first time (the head has `again: true`), with its changes as they are now: the model isn't asked
@@ -933,6 +940,11 @@ tomorrow?", "Move the dentist to Friday at 3", "Add milk and bread to the shoppi
   is hidden and not carried out, and when it asked for a change the answer says that nothing was changed.
 - **It asks back** when more than one row could be meant; whatever changes it wrote besides are dropped. It says so when a
   question takes more than it was given, and the chat offers [work in steps](#work-in-steps).
+- **What it couldn't use is counted.** An answer keeps at most 10 changes, the first ones that can be used. When the
+  model wrote more (a ref that isn't listed, values that fit no column, an eleventh change), their number goes with the
+  changes as a note, is kept with the answer and with its result (`leftOut`), and is said again when the question is
+  sent again under the same `askId`. The same change written twice counts once. Nothing of a change that was left out
+  is repeated: the note is the server's sentence with a number.
 - **Limits.** It counts as one question of the chat, also with two calls. Changes need AI runs to be allowed (for guests
   too, as for runs), but a quick answer is no run: it isn't listed with them and doesn't count in their limits.
 - **What it costs the server.** At most 15,000 rows are gone over for one question, 6,000 of one database (those changed last),
@@ -1068,7 +1080,8 @@ takes for that is kept with the change (`ai-undo.ts`), goes with its conversatio
 - "Undo that", "Mach das rückgängig", "Annule ça", "Deshazlo", "Annulla" and their like, as the whole message, undo the
   changes of the last answer that had any, without asking the model. In other words, the model understands it. When it was
   given texts of others in a space that isn't trusted, or from outside, the chat only says to press **Undo**, whether or not
-  changes are made at once.
+  changes are made at once. Changes that the model writes beside an undo ("No, make it oat milk") aren't made: the answer
+  says so, and they are asked for again.
 - A change applied before this was kept (up to version 6.2.2) can't be undone.
 
 ### Suggested changes

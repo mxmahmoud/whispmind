@@ -83,8 +83,10 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     yield `${SOURCES_MARK}${JSON.stringify(head)}\n`;
     if (m.content) yield m.content;
     const event = (one) => `${EVENT_MARK}${JSON.stringify(one)}\n`;
-    if (data.turned) yield event({ ...data.turned, changes: ai.changes(userId, data.turned.answer) });
-    if (m.answer) yield event({ type: "changes", answer: m.answer, changes: ai.changes(userId, m.answer) });
+    // The note under the changes was the server's own: it is said again as it was kept.
+    const note = typeof m.note === "string" && m.note ? { note: m.note } : {};
+    if (data.turned) yield event({ ...data.turned, changes: ai.changes(userId, data.turned.answer), ...note });
+    if (m.answer) yield event({ type: "changes", answer: m.answer, changes: ai.changes(userId, m.answer), ...note });
     if (m.steps) yield event({ type: "steps" });
     if (m.asks) yield event({ type: "asks" });
     if (m.error) yield ERROR_MARK + m.error;

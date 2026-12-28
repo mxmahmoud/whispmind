@@ -228,6 +228,70 @@ describe("AI assistant: quick answers", () => {
     expect((await messagesOf(chatId))[1]).toMatchObject({ way: "quick", stopped: true, outside: true });
   });
 
+  it("says beside the changes how many of them were left out, keeps that, and says it again", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const note = tIn("fr", "ai.quick.someLeft", { count: 1 });
+    // One change that can be used, and one for a database that isn't listed.
+    const told = (seen: Seen) => ({ changes: [...adding(list, "Milk")(seen).changes, { tool: "add_database_row", arguments: { database: "D99", rows: [{ values: { x: "Bread" } }] } }] });
+    reply = saying("Milk and bread go on the list.", told);
+    for (const [n, body] of [{ chatId, question: "Add milk and bread to the shopping list" }, { messages: [{ role: "user", content: "Add milk and bread to the shopping list" }] }].entries()) {
+      const askId = `question-left-${n}-0000`;
+      const got = await quick({ ...body, askId });
+      // No error: the answer stands, and is given again in the turns after it.
+      expect(got).toMatchObject({ text: "Milk and bread go on the list.", error: null, events: [{ type: "changing" }, { type: "changes", note, changes: [{ proposal: { status: "applied" } }] }] });
+      const again = await quick({ ...body, askId });
+      expect(again.head).toMatchObject({ again: true });
+      expect(again.events).toMatchObject([{ type: "changes", answer: got.events[1]!.answer, note }]);
+      expect((await boris.get(`${A}/asks/${askId}`)).json().message).toMatchObject({ content: "Milk and bread go on the list.", answer: got.events[1]!.answer, note });
+    }
+    expect(await titles(list.id)).toEqual(["Milk", "Milk"]);
+    const [, answered] = await messagesOf(chatId);
+    expect(answered).toMatchObject({ role: "assistant", content: "Milk and bread go on the list.", way: "quick", note });
+    expect(answered).not.toHaveProperty("error");
+    // An answer of which all could be used has none.
+    reply = saying("Eggs go on the list.", adding(list, "Eggs"));
+    expect((await quick({ chatId, question: "Add eggs to the shopping list" })).events[1]).not.toHaveProperty("note");
+    expect((await messagesOf(chatId))[3]).not.toHaveProperty("note");
+    reply = saying("Fine.");
+    await quick({ chatId, question: "Thanks" });
+    expect(received.at(-1)!.messages.map((m) => m.content).slice(0, -1)).toEqual(["Add milk and bread to the shopping list", "Milk and bread go on the list.", "Add eggs to the shopping list", "Eggs go on the list."]);
+  });
+
+  it("takes an undo that the model wrote after its changes for what it is: no error, and no change beside it", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    reply = saying("Milk goes on the list.", adding(list, "Milk"));
+    const added = await quick({ chatId, question: "Add milk to the shopping list" });
+    // The changes come first in what it writes, so they are announced before the undo is read.
+    reply = saying("Oat milk goes on the list instead.", (seen) => ({ ...adding(list, "Oat milk")(seen), undo: true }));
+    const got = await quick({ chatId, question: "No, make it oat milk" });
+    const note = `${tIn("fr", "ai.quick.undone")} ${tIn("fr", "ai.quick.newNotMade")}`;
+    expect(got).toMatchObject({ text: "Oat milk goes on the list instead.", error: null });
+    expect(got.events).toMatchObject([{ type: "changing" }, { type: "undone", answer: added.events[1]!.answer, left: [], note }]);
+    expect(await titles(list.id)).toEqual([]);
+    const answered = (await messagesOf(chatId))[3]!;
+    expect(answered).toMatchObject({ role: "assistant", content: "Oat milk goes on the list instead.", way: "quick", note });
+    expect(answered).not.toHaveProperty("error");
+    // Written the other way round, nothing was announced: the same words end the text.
+    reply = saying("Milk goes on the list.", adding(list, "Milk"));
+    await quick({ chatId, question: "Add milk to the shopping list" });
+    reply = saying("Oat milk goes on the list instead.", (seen) => ({ undo: true, ...adding(list, "Oat milk")(seen) }));
+    const other = await quick({ chatId, question: "No, make it oat milk" });
+    expect(other).toMatchObject({ text: `Oat milk goes on the list instead.\n\n${note}`, error: null });
+    expect(other.events).toMatchObject([{ type: "undone" }]);
+    expect(other.events[0]).not.toHaveProperty("note");
+    expect(await titles(list.id)).toEqual([]);
+    // With nothing to undo, nothing came of what was announced: that is an error, as before.
+    reply = saying("Oat milk goes on the list instead.", (seen) => ({ ...adding(list, "Oat milk")(seen), undo: true }));
+    const none = await quick({ messages: [{ role: "user", content: "No, make it oat milk" }] });
+    expect(none).toMatchObject({ events: [{ type: "changing" }], error: `${tIn("fr", "ai.quick.nothingToUndo")} ${tIn("fr", "ai.quick.newNotMade")}` });
+  });
+
   it("neither shows nor makes changes that the model wrote without the mark of the request, and says so", async () => {
     await enable();
     await atOnce();

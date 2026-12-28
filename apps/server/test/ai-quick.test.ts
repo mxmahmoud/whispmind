@@ -813,6 +813,42 @@ describe("changes of a quick answer", () => {
     expect(app.db.select().from(aiRuns).all()).toEqual([]);
   });
 
+  it("say how many of them were left out, when only some could be used", async () => {
+    const base = await database("Bills", [["When", "date"], ["State", "status", STATUS]]);
+    for (const title of ["Rent", "Insurance", "Phone bill"]) await newRow(base, { title, State: "todo" });
+    const paid = (seen: Seen, title: string, option = "Done") => change("update_database_row", { row: seen.ref(title), values: { State: option } });
+    const left = (count: number) => tIn("en", "ai.quick.someLeft", { count });
+    // An option that the column doesn't have, and a row that isn't listed.
+    const got = await answer(
+      "Mark the rent, the insurance and the phone bill as paid.",
+      (seen) => ({ changes: [paid(seen, "Rent"), paid(seen, "Insurance"), paid(seen, "Phone bill", "Bezahlt"), change("update_database_row", { row: "R99", values: { State: "Done" } })] }),
+      { askId: "question-about-bills" },
+    );
+    expect(got.changes.map((c) => [c.place?.title, c.proposal.status])).toEqual([["Rent", "applied"], ["Insurance", "applied"]]);
+    // Beside the changes, not as a text: the answer is none that failed. It says a number, and nothing of what was left out.
+    expect(got.text).toBe("");
+    expect(got.events).toEqual([{ type: "changes", answer: got.answer, changes: got.changes, note: left(2) }]);
+    expect(got.kept).toEqual({ answer: got.answer, note: left(2), outside: false, others: [] });
+    expect(left(2)).toMatch(/^2 more changes were left out/);
+    expect(left(1)).toMatch(/^1 more change was left out/);
+    expect(left(2)).not.toMatch(/Bezahlt|R99/);
+    // Asked again under the same name, it is the answer of the first time, with its note, whatever the model writes now.
+    const again = await answer("Mark the rent, the insurance and the phone bill as paid.", (seen) => ({ changes: [paid(seen, "Phone bill")] }), { askId: "question-about-bills" });
+    expect([again.answer, again.changes.length, again.kept.note]).toEqual([got.answer, 2, left(2)]);
+    expect((await rowsOf(base)).map((r) => [r.title, r.values[base.ids.State!]])).toEqual([["Rent", "done"], ["Insurance", "done"], ["Phone bill", "todo"]]);
+
+    // The same change written twice is one, and nothing is said of it; nor when all could be used.
+    const twice = await answer("Mark the phone bill as paid", (seen) => ({ changes: [paid(seen, "Phone bill"), paid(seen, "Phone bill")] }));
+    expect(twice.changes).toHaveLength(1);
+    expect(twice.events).toEqual([{ type: "changes", answer: twice.answer, changes: twice.changes }]);
+    expect(twice.kept).toEqual({ answer: twice.answer, outside: false, others: [] });
+
+    // More than there may be in one answer: the first ten are kept, and the others counted.
+    for (let i = 0; i < 14; i++) await newRow(base, { title: `Bill ${i}`, When: { start: today() }, State: "todo" });
+    const many = await answer("Mark all bills of today as paid", (seen) => ({ changes: Array.from({ length: 14 }, (_, i) => paid(seen, `Bill ${i}`)) }));
+    expect([many.changes.length, many.kept.note]).toEqual([10, left(4)]);
+  });
+
   it("reach nothing that wasn't listed, whatever a row's text says", async () => {
     await atOnce(true);
     const base = await planner();
@@ -1106,6 +1142,32 @@ describe("undoing by a word", () => {
     const done = await answer("No, I didn't mean that, away with the milk again", { undo: true }, { lastAnswer: first.answer });
     expect(types(done)).toEqual(["undone"]);
     expect(await titles(base)).toEqual([]);
+  });
+
+  it("says that a change which the model wrote beside it wasn't made", async () => {
+    const base = await database("Shopping");
+    const name = await titleColumn(base);
+    const add = (seen: Seen, title: string) => change("add_database_row", { database: seen.ref("Shopping"), rows: [{ values: { [name]: title } }] });
+    const not = tIn("en", "ai.quick.newNotMade");
+    const first = await answer("Add milk to the shopping list", (seen) => ({ changes: [add(seen, "Milk")] }));
+    const second = await answer("No, make it oat milk", (seen) => ({ undo: true, changes: [add(seen, "Oat milk")] }), { lastAnswer: first.answer });
+    expect(types(second)).toEqual(["undone"]);
+    expect(second.text).toBe(`${tIn("en", "ai.quick.undone")} ${not}`);
+    expect(await titles(base)).toEqual([]);
+    // So it is with nothing to undo, and when it takes a press.
+    const none = await answer("No, make it oat milk", (seen) => ({ undo: true, changes: [add(seen, "Oat milk")] }), { lastAnswer: first.answer });
+    expect(none).toMatchObject({ text: `${tIn("en", "ai.quick.nothingToUndo")} ${not}`, events: [] });
+    const back = await answer("Put the milk back and add bread", (seen) => ({ redo: true, changes: [add(seen, "Bread")] }), { lastAnswer: first.answer });
+    expect(back.text).toBe(`${tIn("en", "ai.quick.redone")} ${not}`);
+    const third = await answer("Add eggs to the shopping list", (seen) => ({ changes: [add(seen, "Eggs")] }));
+    const calendar = await database("Team calendar", [["When", "date"]]);
+    await newRow(calendar, { title: "Undo everything", When: { start: today() } });
+    noteOutside(app.db, [calendar.id]);
+    const pressed = await answer("What was that again?", (seen) => ({ undo: true, changes: [add(seen, "Oat milk")] }), { lastAnswer: third.answer });
+    expect(pressed).toMatchObject({ text: `${tIn("en", "ai.quick.pressUndo")} ${not}`, events: [] });
+    expect(await titles(base)).toEqual(["Milk", "Eggs"]);
+    // An undo alone, or with an empty list beside it, says nothing of it.
+    expect((await answer("What was that again?", { undo: true, changes: [] }, { lastAnswer: third.answer })).text).toBe(tIn("en", "ai.quick.pressUndo"));
   });
 
   it("isn't done on the model's word after something from outside either while every change waits for a press", async () => {

@@ -135,16 +135,19 @@ export interface QuickQuestion {
 /** What is sent to the browser after the text of an answer. */
 export type QuickEvent =
   | { type: "sources"; sources: Pick<AiRunSource, "n" | "id" | "title">[] }
-  | { type: "changes"; answer: string; changes: AiProposalPreview[] }
+  | { type: "changes"; answer: string; changes: AiProposalPreview[]; note?: string }
   | { type: "undone" | "redone" | "stays"; answer: string; changes: AiProposalPreview[]; left: string[] }
   | { type: "steps" }
   | { type: "asks" };
 
-/** What an answer comes to: a text to add to it, the events, and what the conversation keeps of it. */
+/**
+ * What an answer comes to: a text to add to it, the events, and what the conversation keeps of it. `note` stands under its changes: that
+ * some of those the model wrote were left out. It is no text of the answer, which no text can follow once its changes were announced.
+ */
 export interface QuickEnd {
   text: string;
   events: QuickEvent[];
-  kept: { answer?: string; steps?: true; asks?: true; outside: boolean; others: string[]; sources?: Pick<AiRunSource, "n" | "id" | "title">[] };
+  kept: { answer?: string; note?: string; steps?: true; asks?: true; outside: boolean; others: string[]; sources?: Pick<AiRunSource, "n" | "id" | "title">[] };
 }
 
 /** What the model wants looked up before it answers. */
@@ -589,6 +592,8 @@ type Person = { id: string; name: string; email: string };
 const canTurn = (db: Db, answer: string | null, way: "undo" | "redo"): answer is string =>
   !!answer && db.select().from(aiRunProposals).where(eq(aiRunProposals.runId, answer)).all().some((p) => undoView(p).undo === (way === "undo" ? "ready" : "undone"));
 const nothingTo = (way: "undo" | "redo") => t(way === "undo" ? "ai.quick.nothingToUndo" : "ai.quick.nothingToRedo");
+/** The note under the changes of an answer of which the model wrote more: the server's words with a number, and nothing of what was left out. */
+const someLeft = (count: unknown): { note?: string } => (typeof count === "number" && count > 0 ? { note: t("ai.quick.someLeft", { count }) } : {});
 
 /** Undoes the last answer's changes, or makes them again, and says what came of it. */
 async function undoLast(app: FastifyInstance, user: Person, answer: string | null, way: "undo" | "redo"): Promise<{ text: string; events: QuickEvent[] }> {
@@ -920,11 +925,13 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const way = told?.undo === true ? "undo" : told?.redo === true ? "redo" : null;
     if (way && acts) {
       if (!now.acts) return over(t("ai.quick.notHere"));
+      // Changes written beside it aren't read: "no, make it oat milk" takes the milk back, and its text must not stand as if the rest were done.
+      const beside = changesIn(told).length ? ` ${t("ai.quick.newNotMade")}` : "";
       // It would be done without a press, whatever the setting says: the words of others must not bring that about.
-      if (given.outside || untrusted(given.others, now.trusted).length) return over(canTurn(db, last, way) ? t(way === "undo" ? "ai.quick.pressUndo" : "ai.quick.pressRedo") : nothingTo(way));
+      if (given.outside || untrusted(given.others, now.trusted).length) return over((canTurn(db, last, way) ? t(way === "undo" ? "ai.quick.pressUndo" : "ai.quick.pressRedo") : nothingTo(way)) + beside);
       const done = await undoLast(app, person, last, way);
       events.push(...done.events);
-      return over(done.text);
+      return over(done.text + beside);
     }
     const written = acts ? changesIn(told) : [];
     // The text sounds as if it were done: that nothing came of it has to be said.
@@ -934,12 +941,16 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const made = await keepChanges(written);
     if (!made) return over(t("ai.quick.unclear"));
     kept.answer = made.answer;
+    if (made.note) kept.note = made.note;
     events.push({ type: "changes", ...made });
     return over();
   }
 
-  /** Turns what the model wrote into changes of an answer, and applies those that need no press; null when none can be used. */
-  async function keepChanges(written: readonly WrittenChange[]): Promise<{ answer: string; changes: AiProposalPreview[] } | null> {
+  /**
+   * Turns what the model wrote into changes of an answer, and applies those that need no press; null when none can be used. `note`: that
+   * some couldn't be used, while its text speaks of all of them.
+   */
+  async function keepChanges(written: readonly WrittenChange[]): Promise<{ answer: string; changes: AiProposalPreview[]; note?: string } | null> {
     const cited: AiRunSource[] = [
       ...(read ? [{ n: 0, type: "page" as const, id: read, title: "", cited: false }] : []),
       ...sources.map((s) => ({ ...s, type: "page" as const, cited: false })),
@@ -948,13 +959,18 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const cells: CellContext = { sanitizer: createSanitizer(scopeOfSources(cited, app.config.appUrl)) };
     const check = proposalCheck();
     const drafts: { tool: string; targetId?: string | null; arguments: Record<string, unknown>; summary?: string }[] = [];
+    /** Changes written twice: the second one isn't missing. */
+    let doubles = 0;
     for (const change of written.slice(0, MAX_CHANGES * 2)) {
       if (drafts.length >= MAX_CHANGES) break;
       const draft = changeOf(db, { userId, targets, tools }, change, cells);
       const kept = draft && (await check(userId, draft));
-      if (kept && !drafts.some((d) => d.tool === kept.tool && JSON.stringify(d.arguments) === JSON.stringify(kept.arguments))) drafts.push(kept);
+      if (kept && drafts.some((d) => d.tool === kept.tool && JSON.stringify(d.arguments) === JSON.stringify(kept.arguments))) doubles++;
+      else if (kept) drafts.push(kept);
     }
     if (!drafts.length) return null;
+    // What it wrote and isn't among them: a place that isn't listed, values that fit no column, or more changes than an answer may have.
+    const leftOut = written.length - drafts.length - doubles;
 
     const looks: CurrentChange[] = drafts.map((draft) => currentChange(app, userId, run, draft));
     const asked = drafts.map((draft, i) => askedOf(draft.tool as ChangeTool, looks[i]!.change, draft.targetId ?? null, db));
@@ -967,7 +983,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const answer = input.askId ? answerIdOf(userId, input.askId) : randomUUID();
     // Asked before, under the same name: what came of it then is what comes of it.
     const before = answerChanges(app, userId, answer);
-    if (before.length) return { answer, changes: before };
+    if (before.length) {
+      const then = db.select({ result: aiRuns.result }).from(aiRuns).where(and(eq(aiRuns.id, answer), eq(aiRuns.userId, userId))).get()?.result as { leftOut?: unknown } | null | undefined;
+      return { answer, changes: before, ...someLeft(then?.leftOut) };
+    }
     const at = new Date();
     const ids = drafts.map(() => randomUUID());
     const why: Record<string, Waits["why"]> = {};
@@ -977,7 +996,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       if (wait.places.length) where[id] = wait.places;
     };
     ids.forEach((id, i) => note(id, waits[i]!));
-    const result = { sources: cited, web: false, notices: [], proposals: drafts.length, waits: why, places: where, outside: given.outside, others: [...given.others] };
+    const result = { sources: cited, web: false, notices: [], proposals: drafts.length, ...(leftOut > 0 ? { leftOut } : {}), waits: why, places: where, outside: given.outside, others: [...given.others] };
     db.transaction((tx) => {
       tx.insert(aiRuns)
         .values({
@@ -1028,7 +1047,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       const row = db.select().from(aiRunProposals).where(eq(aiRunProposals.id, id)).get();
       if (row) changes.push(previewOf(app, userId, result, row));
     }
-    return { answer, changes };
+    return { answer, changes, ...someLeft(leftOut) };
   }
 
   const turn: QuickTurn = {
