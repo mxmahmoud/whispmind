@@ -459,9 +459,9 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     try {
       const list = messages(userId, chat.id);
       const earlier = withRunAnswers(userId, list);
-      // An answer that waits for a yes or a no is no longer asked once another question follows it.
-      unask(userId, list);
       records.put(userId, "msg", randomUUID(), { role: "user", content: question, at: Date.now() }, { parent: chat.id });
+      // An answer that waited for a yes or a no is no longer asked, now that another question follows it.
+      unask(userId, list);
       const head = change(
         userId,
         chat.id,
@@ -612,12 +612,13 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
       try {
         // Deleted while the run was started: the run goes with it.
         if (!records.get(userId, "chat", chat.id)) throw fail(404, "not_found", "noChat");
-        unask(userId, list);
         const at = Date.now();
         const asked = { role: "user", content: question, at };
         const answer = { role: "assistant", content: "", runId, at };
         records.put(userId, "msg", questionId, asked, { parent: chat.id });
         records.put(userId, "msg", messageId, answer, { parent: chat.id });
+        // An answer that waited for a yes or a no is no longer asked, now that this question follows it.
+        unask(userId, list);
         head = change(
           userId,
           chat.id,
