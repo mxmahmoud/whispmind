@@ -3,6 +3,211 @@
 Traducción de las notas de versión de [CHANGELOG.md](../CHANGELOG.md), mostrada en la ventana «Novedades de Whispmind»
 tras una actualización. Una versión que falta aquí se muestra en inglés.
 
+## [6.3.5] - 2026-12-28
+
+Whispmind 6.3.5 mejora las rutinas con IA y el asistente. Una rutina que busca entradas deja fuera lo que moviste a la
+papelera, lo que todavía espera tu visto bueno y lo que ya ha pasado, y distingue el mismo nombre en dos ciudades o en
+dos años. Una fecha o una hora fija se vuelve a intentar tras una caída breve, y una rutina cuya columna se eliminó se
+pone en pausa y dice por qué. Las respuestas rápidas del asistente leen la tabla de una base de datos por la que
+preguntas, pueden pedir las filas de otros días y dicen cuándo se dejó fuera un cambio. El trabajo por pasos recibe más
+de lo que necesita, y los pasos de una ejecución dicen cuándo una página web se leyó en parte y por qué otra no se leyó.
+
+Qué saber antes de actualizar: haz una copia de seguridad de la carpeta de datos. No hay migraciones: tus páginas, bases
+de datos y ajustes se quedan como están, y nadie tiene que volver a iniciar sesión. Algunas cosas se comportan de otro
+modo después. Una rutina ya no vuelve a añadir una entrada que moviste a la papelera, y si la eliminaste antes de que
+pasara su día, deja fuera lo mismo también en otros días, hasta tres meses después de su último día; elimínala
+definitivamente y la rutina la olvida. Una rutina se pone en pausa, y se avisa a su propietario, cuando una columna que
+la activa se eliminó o pasó a un tipo que no puede activarla. Una fecha o una hora fija que no encuentra el pronóstico o
+el servicio de IA se vuelve a intentar a los 5 minutos, luego 15 minutos después y otros 45 después. La ejecución de IA
+de una rutina reintenta un paso cuatro veces cuando el servicio de IA está demasiado ocupado o caído, así que puede
+esperar unos 19 minutos antes de omitirse, donde antes esperaba medio minuto. Las respuestas rápidas envían a un
+servicio de internet configurado con su dirección, como DeepSeek, OpenRouter o Groq, tanto texto como a los demás
+servicios: como máximo entre tres y cuatro veces más que antes, lo que puede costar un poco más por pregunta. Una
+pregunta que contiene el nombre completo de una base de datos envía también la tabla de esa base de datos. **Añadir
+columnas útiles** añade ahora también una columna **Qué es**. Después de actualizar, recarga todas las pestañas
+abiertas: una pestaña antigua no muestra ninguna de las notas nuevas y llama «En pausa tras errores» a una rutina que se
+puso en pausa por una columna. La aplicación de Android y la de escritorio de la 6.3.4 siguen funcionando con el nuevo
+servidor.
+
+Se puede volver a la 6.3.4, y para ello no necesitas esa copia: la 6.3.4 arranca con la carpeta de datos tal como está.
+Las rutinas vuelven entonces a encontrar las entradas de la papelera, proponen de nuevo lo que espera tu visto bueno y
+omiten enseguida una fecha o una hora fija cuando falta el pronóstico o el servicio de IA. Una rutina que se puso en
+pausa por una columna sigue desactivada allí, y la lista la muestra como desactivada, sin el motivo. La columna **Qué
+es** se queda, como una columna de texto cualquiera.
+
+### Added
+
+- Rutinas que buscan entradas: **Añadir columnas útiles** añade también una columna de texto **Qué es**, para unas pocas
+  palabras sencillas sobre cada entrada, que la valoración lee. No se añade cuando la base de datos ya tiene una columna
+  de texto que no es ni el motivo ni el lugar (docs/ROUTINES.md).
+- Rutinas: una rutina se pone en pausa cuando una columna que la activa se eliminó o pasó a un tipo que no puede
+  activarla: la fecha que espera, la columna que debe tomar un valor o una de las columnas cuyos cambios sigue. Se avisa
+  una vez a su propietario, y la lista, el editor y el registro de actividad dicen por qué. Elige una columna en
+  **Cuándo** y vuelve a activarla (docs/ROUTINES.md).
+- Rutinas: recibes un aviso cuando un reinicio del servidor cortó una de tus ejecuciones, para que compruebes qué hizo.
+  También se te avisa una vez cuando tres ejecuciones seguidas se omitieron porque 20 resultados esperan tu visto bueno
+  o porque no se pudo leer ninguna página web (docs/ROUTINES.md).
+- Asistente: una pregunta rápida que contiene el nombre completo de una base de datos, como «¿Qué hay en la lista de la
+  compra?» o «¿Cuántas tareas están abiertas?», se responde con la tabla de esa base de datos, con recuentos sobre todas
+  sus filas. Así se leen dos bases de datos como máximo (docs/AI_ASSISTANT.md).
+- Asistente: una respuesta rápida puede pedir también las filas de otros días, no solo las de los días cercanos a hoy,
+  92 días como máximo: «¿Qué tengo en mayo?» se responde con las filas de mayo (docs/AI_ASSISTANT.md).
+- Asistente: la tarjeta de un cambio nombra la fecha de su fila, para poder distinguir dos filas con el mismo nombre
+  (docs/AI_ASSISTANT.md).
+- Web: los pasos de una ejecución dicen **leída en parte** junto a una página web más larga que los 8000 caracteres que
+  se leen de una, y al modelo se le dice que solo tiene el principio (docs/AI_ASSISTANT.md).
+- Web: junto a una página que no se leyó, los pasos dicen por qué: el sitio la rechazó, la página no se encontró, tardó
+  demasiado, no es una página web, está fuera de los sitios web permitidos o no tiene texto. Una búsqueda que funcionó y
+  no encontró ninguna página dice **No se encontró nada.**, y una rutina que debía añadir filas de la web dice entonces
+  que la búsqueda no encontró nada, y no que no funcionó (docs/AI_ASSISTANT.md).
+
+### Changed
+
+- Rutinas que buscan entradas: una entrada que moviste a la papelera ya no se encuentra ni se añade de nuevo, y la nota
+  de la ejecución dice que está en la papelera. Si la eliminaste antes de que pasara su día, lo mismo se deja fuera
+  también en otros días, hasta tres meses después de su último día. Elimínala definitivamente y la rutina la olvida
+  (docs/ROUTINES.md).
+- Rutinas que buscan entradas: con una columna de ciudades en **Buscar cada tipo de**, el mismo nombre en dos ciudades
+  el mismo día es una entrada para cada ciudad. Esto vale cuando la columna se llama como un lugar, por ejemplo
+  «Ciudad», y ninguna columna de tipo Texto o Selección dice el lugar (docs/ROUTINES.md).
+- Rutinas que buscan entradas: a la IA que escribe las filas se le dicen hasta 200 opciones de una columna, en lugar de
+  las 40 primeras, mientras sus nombres dejen sitio.
+- Rutinas y asistente: un valor que la IA da para una celda se lee como lo escribe la gente: un día como 15.01.2027 o 15
+  de enero de 2027, dos días como un periodo, un número como 2,5 o 1.200,50, y ja, nein, oui, non, sí y sì. Un día sin
+  su año sigue sin aceptarse.
+- Rutinas: una fecha o una hora fija que no encuentra el pronóstico o el servicio de IA ya no se omite enseguida. Se
+  vuelve a intentar a los 5 minutos, luego 15 minutos después y otros 45 después, mientras no sea demasiado tarde para
+  ella. Un cambio en una base de datos y una ejecución a mano se omiten enseguida, como antes (docs/ROUTINES.md).
+- Rutinas: la ejecución de IA de una rutina reintenta un paso cuatro veces cuando el servicio de IA está demasiado
+  ocupado o caído: a los 5 y 30 segundos, a los 3 minutos y a los 15 minutos, o tras el tiempo que pida el servicio,
+  hasta 15 minutos. Antes lo intentaba dos veces, en medio minuto. El aviso tras tres ejecuciones omitidas dice que el
+  servicio no respondió o estaba demasiado ocupado (docs/AI_ASSISTANT.md).
+- Rutinas: cuando la dirección web de una fila no se puede abrir, como en una prueba o cuando la escribió un formulario,
+  la nota de la ejecución dice que no se leyó. Una rutina que añade filas a partir de esa dirección no añade entonces
+  ninguna, y su ejecución se omite; antes creaba filas solo con los valores de la fila (docs/BUTTONS.md).
+- Asistente: una fila que una respuesta rápida pasa a otro día conserva su hora, y una con final su duración, salvo que
+  digas otra cosa (docs/AI_ASSISTANT.md).
+- Asistente: las filas que lee una respuesta rápida llevan su día de la semana, y se nombra el día de ayer, de modo que
+  las preguntas sobre un fin de semana o «el viernes pasado» no exigen contar. Cuando busca algo, lee las bases de datos
+  cuyos nombres encajan mejor con sus palabras, no las dos que se cambiaron por última vez.
+- Asistente: «Dime…», «Muéstrame…» y, en inglés, alemán y francés, una pregunta sin signo de interrogación, como «Do I
+  have anything on Friday», se toman por preguntas. Las peticiones corteses como «Können Sie…», «Tu peux…», «Me puedes…»
+  y «Mi puoi…» se toman por peticiones, como ya pasaba con «Puedes…».
+- Trabajo por pasos: cuando una ejecución puede sugerir cambios, se pide al modelo que nombre en su respuesta cada cosa
+  que hay que añadir o cambiar, con sus valores, porque las sugerencias se escriben solo a partir de esa respuesta. Una
+  sugerencia también puede cambiar las filas que la ejecución leyó en una base de datos, 60 como máximo, con sus fechas
+  y casillas a la vista; antes añadía filas nuevas junto a ellas o no sugería nada (docs/AI_ASSISTANT.md).
+- Trabajo por pasos: con **A fondo**, la respuesta se escribe a partir de lo leído además de las notas, siempre que
+  ambas cosas quepan en una sola solicitud al modelo (docs/AI_ASSISTANT.md).
+- Trabajo por pasos: una pregunta de seguimiento recibe la respuesta anterior por extenso, hasta 6000 caracteres, y un
+  mensaje recortado lo dice. Los pasos que revisan y corrigen la respuesta reciben también la conversación, de modo que
+  «Resume eso» ya no se juzga como si no se apoyara en nada (docs/AI_ASSISTANT.md).
+- Web: una búsqueda conserva una página una sola vez, se escriba como se escriba su dirección, con o sin `www.`, barra
+  final o `utm_source`, y pide diez resultados para que queden cinco. Las direcciones que terminan en `.pdf`, `.jpg`,
+  `.png`, `.zip`, `.ics` o `.docx` ya no se piden, porque solo se leen páginas web y texto sin formato
+  (docs/AI_ASSISTANT.md).
+- Web: para una rutina, se pide al modelo que formule sus búsquedas como palabras clave y no como una frase, que
+  mantenga un lugar que nombren las instrucciones y que escriba «esta semana» como el mes y el año en que cae
+  (docs/AI_ASSISTANT.md).
+- Web: un sitio web de la lista propia de una rutina vale también para el mismo sitio sin `www.` al principio
+  (docs/BUTTONS.md).
+- Web: cuando una página no se puede leer, las pocas líneas que el servicio de búsqueda dio de ella llegan al modelo
+  como un extracto de un resultado de búsqueda, no como una página web. Una rutina ya no escribe filas a partir de un
+  extracto así, ni las enlaza con esa página (docs/AI_ASSISTANT.md).
+- Servicio de IA: las respuestas rápidas envían la página y la conversación completas a un servicio de internet
+  configurado con su dirección, como DeepSeek, OpenRouter o Groq. Solo Ollama y las direcciones del propio servidor o de
+  tu red local reciben el mensaje más corto, porque un modelo allí tarda en leer uno largo (docs/AI_ASSISTANT.md).
+- Servicio de IA: el chat y el menú de la selección vuelven a preguntar por sí solos, una vez, a un servicio que está
+  ocupado un momento: tras la espera que indique, si es de 3 segundos como máximo, o tras un segundo y medio. La
+  solicitud cuenta una vez, y una espera más larga se dice enseguida (docs/AI_ASSISTANT.md).
+- Servicio de IA: una pregunta sobre todo espera como máximo 15 segundos a la búsqueda por significado, 45 con Ollama o
+  con una dirección propia, y después se responde por palabras, igual que las preguntas del minuto siguiente. Una
+  indexación que falla espera más cada vez, hasta 15 minutos; antes lo intentaba de nuevo cada 15 segundos
+  (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- Rutinas que buscan entradas: una rutina que pregunta antes ya no propone las mismas filas en cada resultado nuevo
+  mientras uno anterior espera tu visto bueno: solo lo nuevo espera a su lado, y lo mismo vale para una valoración
+  nueva. Cuando se aplica un resultado en espera y una de sus filas se añadió entretanto en otro día, la nota nombra ese
+  día (docs/ROUTINES.md).
+- Rutinas que buscan entradas: una rutina que dice después de qué fecha ha pasado una entrada, en **Pasada después de la
+  fecha de**, ya no añade entradas cuya fecha ya ha pasado. La nota de la ejecución las nombra (docs/ROUTINES.md).
+- Rutinas que buscan entradas: una página que enumera un mismo nombre en varios lugares, como los mercados navideños de
+  una región, da una entrada para cada lugar, y no solo para el primero. Un mercado que dura semanas ya no deja fuera a
+  todos los demás cuyo nombre tiene una palabra más. Queda un límite: de un nombre en dos lugares, el segundo se deja
+  fuera cuando lo encuentra una ejecución posterior (docs/ROUTINES.md).
+- Rutinas que buscan entradas: las entradas sin fecha que solo se distinguen por el año de su título, como «Guía fiscal
+  2026» y «Guía fiscal 2027», se añaden como dos. Lo mismo encontrado como «Cine de verano» y como «Cines de verano» se
+  añade una sola vez.
+- Rutinas que buscan entradas: una rutina cuyas entradas están todas en el pasado, como una colección de artículos, ya
+  no propone los mismos artículos en cada ejecución. A la IA se le dicen ahora también las entradas pasadas que vinieron
+  de las páginas que vuelve a leer (docs/ROUTINES.md).
+- Rutinas que buscan entradas: con varios tipos, las filas de un tipo ya no se pierden cuando la IA numera los tipos a
+  su manera u omite el número. Una entrada encontrada para dos tipos se añade al segundo cuando el primero ya tiene sus
+  filas.
+- Rutinas que buscan entradas: cuando una respuesta con filas se corta, las filas completas se conservan, y el resultado
+  dice que se cortó. Antes, la ejecución preguntaba de nuevo o fallaba (docs/AI_ASSISTANT.md).
+- Rutinas: a la IA de una rutina se le dice el día de la rutina como fecha de hoy, con su día de la semana; antes se le
+  decía el del servidor. «Mañana» y «el sábado» cuentan ahora desde el mismo día que `{{today}}` (docs/BUTTONS.md).
+- Rutinas: un resultado que hay que revisar espera tu visto bueno cuando la revisión pidió correcciones que no se
+  pudieron hacer. Antes se escribía y se enviaba el texto sin corregir (docs/ROUTINES.md).
+- Rutinas: mientras una base de datos está en la papelera, sus rutinas no se ejecutan, y nada cuenta como fallo; antes
+  fallaban y se ponían en pausa. Una ejecución cuya fila se movió a la papelera antes de que le llegara el turno tampoco
+  hace nada (docs/ROUTINES.md).
+- Rutinas: una fecha o una hora fija que encontró demasiadas ejecuciones esperando su turno con la IA ya no se pierde:
+  se ejecuta con la siguiente comprobación. Una hora fija ya no se ejecuta una segunda vez después de otras veinte
+  ejecuciones de la rutina el mismo día, y tras una parada de más de un día, las que seguían esperando ya no se ejecutan
+  con retraso (docs/ROUTINES.md).
+- Rutinas: una rutina a horas fijas en una zona horaria que el servidor no conoce ya no detiene la comprobación de todas
+  las rutinas que van después, ni estropea la lista de su propietario. No se puede activar hasta que se conozca su zona
+  horaria.
+- Asistente: con una base de datos abierta detrás del chat, una respuesta rápida lee sus filas y las cuenta. Antes
+  tomaba la página abierta por vacía.
+- Asistente: una respuesta rápida ya no toma una parte por el todo. Cuando hay más filas cercanas de las que recibió, se
+  le dice cuántas, de qué base de datos y de qué días (docs/AI_ASSISTANT.md).
+- Asistente: una continuación breve como «la de más tarde» o «ponla a las 15» encuentra las filas de las que trataba el
+  turno anterior, también la que el asistente acaba de añadir o cambiar.
+- Asistente: en una respuesta rápida, «hoy» y lo atrasado en los recuentos de una base de datos van por el día de la
+  zona horaria de tu dispositivo, también cuando el servidor está en otra (docs/AI_ASSISTANT.md).
+- Asistente: cuando el modelo pidió más cambios de los que se podían utilizar, una línea bajo las tarjetas dice cuántos
+  se omitieron; antes el texto hablaba de todos. El chat de voz no lee esa línea en voz alta. Cuando el asistente
+  deshace el último cambio y el nuevo no se hace («No, que sea leche de avena»), la respuesta lo dice
+  (docs/AI_ASSISTANT.md).
+- Asistente: un deshacer que el modelo escribió después de sus cambios ya no se muestra como un error. Los cambios que
+  escribió sin la marca del formato de respuesta ya no aparecen como JSON en bruto en el chat: la respuesta dice que no
+  se cambió nada.
+- Asistente: la sugerencia de trabajar por pasos ya no toma una fecha como «am 3. Mai» o una abreviatura como «z. B.»
+  por el final de una frase.
+- Trabajo por pasos: las sugerencias con una página larga o muchas filas ya no se cortan ni se pierden a los 16 000
+  caracteres: el paso que las escribe tiene ahora sitio para 30 000.
+- Trabajo por pasos: cuando el modelo no escribe nada como respuesta, se le pregunta una vez más antes de que la
+  ejecución se rinda, si queda una solicitud disponible (docs/AI_ASSISTANT.md).
+- Trabajo por pasos y rutinas: un dato correcto ya no se quita de una respuesta porque el paso que la revisa recibió
+  menos de una fuente que aquello con lo que se escribió la respuesta. El resultado dice «Solo se leyeron algunas
+  partes» siempre que una fuente se recortó por falta de sitio, también una fila de más de 30 000 caracteres, así que
+  una rutina que lee muchas páginas web muestra esa línea más a menudo (docs/AI_ASSISTANT.md).
+- Web: las páginas que un creador de sitios mete en un solo formulario, y las listas dentro de un formulario de filtros,
+  volvían vacías y se mostraban como ilegibles. Ahora se leen, igual que los títulos de un acordeón escritos como
+  botones.
+- Web: una página que no indica su codificación y no es UTF-8 se leía con las tildes y las diéresis rotas. Ahora se lee
+  como los navegadores leen una página así.
+- Servicio de IA: una solicitud con más texto del que el modelo puede leer de una vez lo dice en el chat y en el menú de
+  la selección, y qué ayuda: seleccionar menos texto o empezar una conversación nueva. Antes decía «HTTP 400» o que no
+  quedaba crédito (docs/AI_ASSISTANT.md).
+- Servicio de IA: el razonamiento que un servidor escribe en la propia respuesta, entre `<think>` y `</think>` antes de
+  la respuesta, ya no aparece en el chat ni en el menú de la selección. Tampoco se inserta en la página ni se guarda con
+  la conversación (docs/AI_ASSISTANT.md).
+- Servicio de IA: cuando se rechaza la segunda solicitud de una respuesta rápida, la respuesta termina con el motivo, y
+  no se cambia nada. Antes terminaba como una conexión cortada (docs/AI_ASSISTANT.md).
+
+### Security
+
+- Un servicio para la búsqueda por significado puede repetir en su mensaje de error la clave que se le envió. Ese
+  mensaje se muestra a los administradores en el chat y se escribe en el registro del servidor, así que ahora la clave
+  se sustituye antes por puntos. El registro anota una búsqueda por significado que falla cuando cambia su motivo, y ya
+  no en cada pregunta (docs/AI_ASSISTANT.md).
+
 ## [6.3.4] - 2026-12-28
 
 Whispmind 6.3.4 hace las páginas más cómodas en el teléfono: los botones pueden estar lado a lado o en mosaico, y las
