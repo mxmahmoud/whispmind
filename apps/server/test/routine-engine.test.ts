@@ -4,8 +4,9 @@ import type { FastifyInstance } from "fastify";
 import { and, asc, eq } from "drizzle-orm";
 import { AI_RUN_LIMITS, NOTIFY_PER_HOUR, NOTIFY_RECIPIENTS_MAX, ROUTINE_LIMITS, tIn, type AutomationRunOutcome, type ChangeOrigin, type DatabaseProperty } from "@whispmind/shared";
 import type { AiProvider } from "../src/ai-types.js";
-import { AUTOMATION_HEADER, LOOP_RUNS, PAUSE_AFTER, rowSnapshot } from "../src/automations.js";
+import { AUTOMATION_HEADER, LOOP_RUNS, PAUSE_AFTER, rowSnapshot, SLOW_WAITING_MAX } from "../src/automations.js";
 import { aiRuns, automationNotices, automationRuns, automations, pageMentions, users, workspaceMembers } from "../src/db/schema.js";
+import { HttpError } from "../src/http.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { countTold } from "../src/notifications.js";
 import { originHeader } from "../src/origin.js";
@@ -956,6 +957,82 @@ describe("how much a routine may run", () => {
     await settle();
     expect(states(id)).toEqual(["ok"]);
     expect((await alex.get(`/api/pages/${own}/content`)).json().markdown).toContain("By a script");
+  });
+});
+
+describe("dates and set times that something stands in the way of", () => {
+  const dueColumn = async () => (await alex.post(`/api/databases/${tasks}/properties`, { name: "Due", type: "date", config: {} })).json().property.id as string;
+  const timed = (id: string) => lines(id).filter((l) => l.key?.startsWith("schedule:"));
+  const noteOf = async (row: string) => (await alex.get(`/api/databases/${tasks}/rows/${row}`)).json().row.values[col.Note!] as unknown;
+
+  it("are known to have run for a day, however many runs came after them", async () => {
+    const id = personal({ trigger: daily, steps: [addsIdea("At eight")] });
+    await app.automations.tick(at(4, "08:00"));
+    await settle();
+    const [first] = lines(id);
+    expect(first).toMatchObject({ key: "schedule:2027-01-04T08:00:00.000Z", status: "ok" });
+    // The runs by hand come later in the day: more of them than the history keeps.
+    app.db.update(automationRuns).set({ createdAt: new Date(Date.now() - 60_000) }).where(eq(automationRuns.id, first!.id)).run();
+    for (let i = 0; i < 21; i++) await run(id);
+    await app.automations.tick(at(4, "15:00"));
+    await settle();
+    expect(timed(id).map((l) => l.id)).toEqual([first!.id]);
+    expect(await titlesOf(ideas)).toHaveLength(22);
+
+    // A day later no check looks back that far, and the line goes like any other.
+    app.db.update(automationRuns).set({ createdAt: new Date(Date.now() - 25 * HOUR) }).where(eq(automationRuns.id, first!.id)).run();
+    await run(id);
+    expect(timed(id)).toEqual([]);
+  });
+
+  it("come again at the next check when too many runs waited for their AI turn", async () => {
+    const onRows = routine({ steps: [ask(), tell({ title: "{{ai.text}}" })] });
+    const morning = personal({ name: "Morning", trigger: daily, steps: [ask(), tell({ title: "{{ai.text}}" })] });
+    // Every start meets the routine's pause between two AI runs, as all but the first of rows added together do.
+    const start = vi.spyOn(app.aiRuns, "start").mockRejectedValue(new HttpError(429, "ai_run_limit", "Later", { limit: "cool_down", retryAfter: 60 }));
+    for (let i = 0; i < SLOW_WAITING_MAX; i++) await addRow(`Row ${i}`);
+    expect(lines(onRows).map((l) => l.status)).toEqual(Array(SLOW_WAITING_MAX).fill("queued"));
+    await app.automations.tick(at(4, "08:00"));
+    await settle();
+    // Nothing says that it ran, or that it was skipped: its time is still to come.
+    expect(lines(morning)).toEqual([]);
+
+    start.mockRestore();
+    await app.automations.tick(at(4, "08:01"));
+    await settle();
+    expect(lines(morning)).toMatchObject([{ key: "schedule:2027-01-04T08:00:00.000Z", status: "ok" }]);
+  });
+
+  it("are left to the check when a stop left their run queued more than a day ago", async () => {
+    const due = await dueColumn();
+    const row = await addRow("Rent", { [due]: { start: "2027-01-04", end: null } });
+    const id = routine({ trigger: { type: "date_reached", propertyId: due }, timeZone: "UTC", steps: [setsNote("due")] });
+    app.db.insert(automationRuns).values({ id: "left", automationId: id, rowId: row, key: `${row}:2027-01-04`, status: "queued", createdAt: at(4, "09:00") }).run();
+    // Two days on, the date is too long ago to set anything off: so says the check, and no line is left.
+    await app.automations.tick(at(6, "09:30"));
+    await settle();
+    expect(lines(id)).toEqual([]);
+    expect(await noteOf(row)).toBeNull();
+  });
+});
+
+describe("a row that goes to the trash while its run waits its turn", () => {
+  it("has no fixed steps done about it, which is no failure of the routine", async () => {
+    const row = await addRow("Dentist");
+    const copies = routine({ name: "Copy", steps: [addsIdea("Got {{row.title}}")] });
+    const marks = routine({ name: "Mark", steps: [setsNote()] });
+    // As a stop, or a slow run before them, leaves them: queued, and the row goes before their turn.
+    for (const id of [copies, marks]) app.db.insert(automationRuns).values({ id: `left-${id}`, automationId: id, rowId: row, status: "queued" }).run();
+    expect((await alex.delete(`/api/pages/${row}`)).statusCode).toBe(200);
+    await app.automations.tick();
+    await settle();
+    for (const id of [copies, marks]) {
+      expect(states(id)).toEqual(["error: The row of this run no longer exists."]);
+      expect(lines(id).map((l) => [l.durationMs, l.outcome])).toEqual([[null, null]]);
+      expect(stored(id)).toMatchObject({ enabled: true, pausedReason: null });
+    }
+    expect(await titlesOf(ideas)).toEqual([]);
+    expect(await feed(alex)).toEqual([]);
   });
 });
 

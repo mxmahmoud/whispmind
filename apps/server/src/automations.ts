@@ -859,6 +859,9 @@ export function createAutomations(app: FastifyInstance) {
           reason = await asAuthor(author, () => askAi(a, author, steps, rowId, lineId, { ...opts, at }, verdict.vars));
           // The rest comes with the AI run's result; or its turn comes later.
           if (!reason) return;
+        } else if (rowGone(a, rowId, opts)) {
+          // Removed while the run waited its turn (behind a slow one, or through a stop): its steps have no row to work on.
+          return endWithoutRow(a, lineId);
         } else {
           countRun(a);
           db.update(automationRuns).set({ status: "running" }).where(eq(automationRuns.id, lineId)).run();
@@ -997,7 +1000,8 @@ export function createAutomations(app: FastifyInstance) {
   /**
    * An automation starts one AI run at a time, a moment apart (AI_RUN_LIMITS.automationCoolDownMs): rows added
    * together take turns instead of being skipped. A second change to a row that has a turn already needs none: the
-   * row is read when its turn comes.
+   * row is read when its turn comes. When too many wait already, a change is skipped (busy); a date or a schedule's time
+   * gives its key back instead, and the next minute check sets it off again, as it does when its lane is full (claim).
    */
   function waitTurn(a: AutomationRow, rowId: string | null, lineId: string, opts: RunOptions, wait: number): AutomationSkipReason | null {
     const line = db.select({ key: automationRuns.key }).from(automationRuns).where(eq(automationRuns.id, lineId)).get();
@@ -1009,7 +1013,13 @@ export function createAutomations(app: FastifyInstance) {
       db.delete(automationRuns).where(eq(automationRuns.id, lineId)).run();
       return null;
     }
-    if (turns.size >= SLOW_WAITING_MAX) return "busy";
+    if (turns.size >= SLOW_WAITING_MAX) {
+      if (!line.key) return "busy";
+      // Nothing ran: without its line, the key is free again, and the rows of a date are read at the next check.
+      db.delete(automationRuns).where(eq(automationRuns.id, lineId)).run();
+      scans.delete(a.id);
+      return null;
+    }
     db.update(automationRuns).set({ status: "queued" }).where(eq(automationRuns.id, lineId)).run();
     const timer = setTimeout(() => {
       turns.delete(lineId);
@@ -1516,7 +1526,8 @@ export function createAutomations(app: FastifyInstance) {
    * Keeps an automation's latest runs, its dates' runs (so a date doesn't go off again) for KEPT_DAYS, and for an hour
    * the runs the loop guard counts: when many rows loop at once (a sync that rewrites them all), the latest runs alone
    * would hold too few of each row's for it to stop them. Runs still to come or under way stay, and results that wait for an
-   * OK.
+   * OK. A schedule's run stays for TOO_LATE, as long as the minute check looks back to its time: without its line, the
+   * time would run again.
    */
   function prune(automationId: string) {
     const now = Date.now();
@@ -1536,9 +1547,13 @@ export function createAutomations(app: FastifyInstance) {
           or(
             lt(automationRuns.createdAt, new Date(now - KEPT_DAYS * DAY)),
             and(
-              // Past the latest: runs without a key (a change, "Run now"), a schedule's past times and the lines that say
-              // that a limit was reached.
-              or(isNull(automationRuns.key), like(automationRuns.key, "schedule:%"), like(automationRuns.key, "limit:%")),
+              // Past the latest: runs without a key (a change, "Run now"), a schedule's times that no check looks back to
+              // any more and the lines that say that a limit was reached.
+              or(
+                isNull(automationRuns.key),
+                and(like(automationRuns.key, "schedule:%"), lt(automationRuns.createdAt, new Date(now - TOO_LATE))),
+                like(automationRuns.key, "limit:%"),
+              ),
               latest.length ? notInArray(automationRuns.id, latest) : undefined,
               // But for those the loop guard counts (loops).
               or(
@@ -1989,6 +2004,12 @@ export function createAutomations(app: FastifyInstance) {
     const runs: Promise<void>[] = [];
     recover();
     for (const line of stale!.splice(0)) {
+      if (line.status === "queued" && line.key && now.getTime() - line.createdAt.getTime() > TOO_LATE) {
+        // A date or a time from before a long stop: nothing ran, and whether it still sets anything off is the check's to say.
+        db.delete(automationRuns).where(eq(automationRuns.id, line.id)).run();
+        scans.delete(line.automationId);
+        continue;
+      }
       const queued = requeue(line, line.status === "waiting" ? aiRunOf(line.automationId, line.id) : undefined);
       if (queued) runs.push(queued);
     }
