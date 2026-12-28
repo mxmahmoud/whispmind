@@ -1134,6 +1134,11 @@ export function activate(whispmind) {
   /** What their answer means for the answer that goes on: the web may be used, or they have said no for it and aren't asked again. */
   const webAfter = (grant) => (grant === "no" ? { allowed: false, refused: true } : { allowed: true });
   /**
+   * Whether the answer to a question may use the web: see `webAllowed`. A question that says not to is a no for its answer,
+   * whatever the person allowed before, and whatever address stands in it.
+   */
+  const webFor = (user, b, question, asked) => (whispmind.ai.refusesTheWeb(question) ? webAfter("no") : { allowed: webAllowed(user, b, question, asked) });
+  /**
    * The earlier question whose answer a new question goes on with (`answerOf` of a request): one of the person's that
    * stopped to ask them something, and is no longer asked. Asked again, it is a new question under a new id, while what
    * the first try changed before it stopped is kept under the old one: there it is found, instead of being made twice.
@@ -1624,7 +1629,7 @@ export function activate(whispmind) {
       const question = questionOf(b);
       // "Undo that" needs neither a model nor a request of the day.
       const free = whispmind.ai.isUndo(question);
-      const web = { allowed: webAllowed(user, b, question, { chat, session }) };
+      const web = webFor(user, b, question, { chat, session });
       return inChat(user, chat, question, "chat", { pageTitle: page?.title, free, ask }, async (turn, giveBack) => {
         const ready = await prepareQuick(user, question, turn.asked, { ...more, web, chatId: chat.id });
         if (ready.turn.said) giveBack();
@@ -1642,7 +1647,7 @@ export function activate(whispmind) {
       if (!waits || (going.grant !== "no" && waits.host !== (searchHostOf(user) ?? null))) throw chats.gone();
       if (going.grant === "always") keepChoice(user, "always");
     }
-    const web = going ? webAfter(going.grant) : { allowed: webAllowed(user, b, question, { session }) };
+    const web = going ? webAfter(going.grant) : webFor(user, b, question, { session });
     const ready = await prepareQuick(user, question, messages, { ...more, web });
     const giveBack = ready.turn.said ? () => {} : reserve(user.id, "chat");
     try {

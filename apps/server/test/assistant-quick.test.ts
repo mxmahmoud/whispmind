@@ -2372,4 +2372,29 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     expect(no.text).toBe("I couldn't find out.");
     expect(searched).toEqual([]);
   });
+
+  it("looks nothing up on the web for a question that says not to, whatever stands in it and was allowed before", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    const plain = async (question: string, more: object = {}) => {
+      received = [];
+      const got = await followed({ chatId, question, ...more });
+      expect(received[0]!.system, question).toContain("the person said no for this answer");
+      expect([types(got).includes("consent"), got.text, searched, fetched], question).toEqual([false, "I couldn't find out.", [], []]);
+    };
+    // The address in it is no yes.
+    await plain(`Don't search the web: what did I write about ${origin}/hours?`);
+    await plain(`Speichere ${origin}/hours auf meiner Liste, aber such nichts im Internet.`);
+    // Nor is a yes for the conversation, or the choice never to be asked.
+    await followed({ chatId, askId: "question-refuse-1", question: "When does the pool open?" });
+    await consented({ chatId, askId: "question-refuse-2", of: "question-refuse-1", grant: "chat" });
+    ok(await boris.put(`${A}/prefs`, { web: "always" }));
+    searched = [];
+    fetched = [];
+    await plain("Don't search the web: when does the pool open?");
+    // It was for that answer.
+    await followed({ chatId, question: "And on Sundays?" });
+    expect(searched).toEqual(["pool opening hours"]);
+  });
 });
