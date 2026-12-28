@@ -92,11 +92,13 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     const quick = m.way === "quick";
     const activity = loop && quick ? activityKept(m.activity) : [];
     const ms = Number.isFinite(m.ms) && m.ms >= 0 ? m.ms : 0;
+    // A chat that doesn't follow answers links every source as a page of the person's: it is told of those only.
+    const sources = (Array.isArray(m.sources) ? m.sources : []).filter((source) => (loop && quick) || typeof source?.id === "string" || source?.gone);
     const head = {
       ...(m.way ? { way: m.way } : {}),
       ...(loop && quick ? { v: 2 } : {}),
       ...(chat ? { chat } : {}),
-      sources: m.sources ?? [],
+      sources,
       help: m.help ?? [],
       askId: id,
       again: true,

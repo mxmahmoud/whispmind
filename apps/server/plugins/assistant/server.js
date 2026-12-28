@@ -1038,7 +1038,8 @@ export function activate(whispmind) {
    * it is clear what it is: once it is longer than HELD characters or goes over a line, it is the answer, and is sent as it
    * comes from then on; so is the text before changes, which says what is to change. A reply that ends before that, and asks
    * for something to be looked up, has its words handed to the core as a passing note (see `turn.next`), and the model
-   * writes its whole answer afterwards. Any other reply ends with its text.
+   * writes its whole answer afterwards. Any other reply ends with its text, which is then sent as it may be kept: a short
+   * answer arrives whole, and checked.
    *
    * `stop` ends all of it: the request to the service, the reply being read and what is looked up. Once it has, nothing more is
    * begun, and nothing more is sent. The person stops it by leaving; so does the time the whole answer may take (`deadline`),
@@ -1192,9 +1193,13 @@ export function activate(whispmind) {
           began = wrote = true;
           return lead + written;
         };
-        /** Sends what was held back of the reply: it is a part of the answer. */
-        const flush = () => {
-          const written = held;
+        /**
+         * Sends what was held back of the reply: it is a part of the answer. `whole`: the text of the reply is over, so what was
+         * held back is all of it, and is sent as it may be kept (see `turn.clean`): a chat that doesn't read the text again at the
+         * end of the answer never shows another.
+         */
+        const flush = (whole = false) => {
+          const written = whole ? turn.clean(held) : held;
           held = "";
           return show(written);
         };
@@ -1217,7 +1222,7 @@ export function activate(whispmind) {
             break;
           } else {
             // Changes are being written: the text before them says what is to change.
-            const shown = take(reader.push(piece)) + (reader.changing() ? flush() : "");
+            const shown = take(reader.push(piece)) + (reader.changing() ? flush(true) : "");
             if (shown) yield out(shown);
             changing ||= wrote && reader.changing();
             if (v2 && !announced && reader.changing()) {
@@ -1227,7 +1232,7 @@ export function activate(whispmind) {
           }
         }
         // A reply that broke off, like one that writes changes, has said what it wrote.
-        const rest = take(reader.end().text) + (failed || reader.changing() ? flush() : "");
+        const rest = take(reader.end().text) + (failed || reader.changing() ? flush(true) : "");
         if (failed) {
           yield out(rest + owed() + failed);
           return;
@@ -1247,7 +1252,7 @@ export function activate(whispmind) {
         if (step === "again") continue;
         // The answer ends with this reply: what was held back of it is its text. (An answer that stops to ask the person
         // something, step "pause", ends here like any other for now.)
-        const tail = flush();
+        const tail = flush(true);
         if (tail) yield out(tail);
         pending = turn.finish().then(ended);
         end = yield* until(pending);

@@ -219,6 +219,25 @@ describe("AI assistant: quick answers", () => {
     expect(await titles(list.id)).toEqual(["Milk"]);
   });
 
+  it("names to a chat that reads events after the text only the sources it can link, also when the answer is given again", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) => (received.length === 1 ? write(res, `<${seen.act}>{"tools":[{"help":"share a page with a guest"}]}`) : write(res, "Open the page's menu and choose Share [1]."));
+    // Told while it happens, a section of the help is a source like any other, with its number.
+    const askId = "question-help-0001";
+    const got = await followed({ chatId, askId, question: "How do I share a page with a guest?" });
+    const sources = got.events.find((event) => event.type === "sources")!.sources as { n: number; title: string; id?: string; cited?: boolean }[];
+    expect(sources[0]).toEqual({ n: 1, title: expect.any(String), cited: true });
+    expect((await messagesOf(chatId))[1]!.sources).toEqual(sources);
+    // The other kind of chat makes a link to a page of each source: it isn't given what is none, the first time or again.
+    const again = read(ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", askId, chatId, question: "How do I share a page with a guest?" })).body);
+    expect(again.head).toMatchObject({ way: "quick", again: true, sources: [] });
+    expect(again.text).toBe("Open the page's menu and choose Share [1].");
+    received = [];
+    const first = await quick({ chatId, question: "How do I share a page with a guest?" });
+    expect(first).toMatchObject({ text: "Open the page's menu and choose Share [1].", events: [], error: null });
+  });
+
   it("looks up what the model asks for, asks it again with what was found, and cites the page", async () => {
     await enable();
     const page = await boris.createPage(await boris.personalWorkspace(), "Heat pump");
@@ -237,9 +256,9 @@ describe("AI assistant: quick answers", () => {
     expect(received[1]!.messages[0]).toEqual(received[0]!.messages[0]);
     expect(received[1]!.messages[1]!.content).toMatch(/^<act-[0-9a-f]{12}>\{"tools":\[\{"find":"heat pump offer"\}\]\}$/);
     expect(received[1]!.messages[2]!.content.startsWith("Results of what you asked for:\n\nLookup 1 (find):\n<material-")).toBe(true);
-    expect(got.text).toBe("It is 14,200 euros [1][2].");
+    // A short answer is sent once it is whole, as it is kept: a number that no source has is taken out of it.
+    expect(got.text).toBe("It is 14,200 euros [1].");
     expect(got.events).toEqual([{ type: "sources", sources: [{ n: 1, id: page, title: "Heat pump" }] }]);
-    // The answer is kept as it was checked at its end: a number that no source has is taken out of it.
     expect((await messagesOf(chatId))[1]).toMatchObject({ content: "It is 14,200 euros [1].", sources: [{ n: 1, id: page, title: "Heat pump" }] });
     // Both calls belong to one question.
     expect((await boris.get(`${A}/info`)).json().used).toBe(1);
@@ -266,23 +285,50 @@ describe("AI assistant: quick answers", () => {
     expect((await quick({ chatId, question: "And when exactly?" })).text).toBe("On 12 July.");
   });
 
-  it("makes a change at once and looks up the rest: the text of each reply, then all that came of the answer", async () => {
+  it("gives a chat that reads events after the text all of them at the end, in the order it knows, and none it doesn't know", async () => {
     await enable();
     await atOnce();
     const list = await shopping();
     const chatId = await newChat({ scope: "all" });
-    reply = (res, seen) =>
-      received.length === 1
-        ? write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ table: "Shopping" }] })}`)
-        : write(res, /^Change 1: made\.$/m.test(seen.text) && /\| Milk \|/.test(seen.text) ? "It holds milk now [1]." : "I can't tell.");
-    const got = await quick({ chatId, question: "Add milk to the shopping list, and tell me what is on it then" });
+    // A change with a lookup beside it, then the answer, with a change more that isn't made: the changes of an answer are taken once.
+    let milk = { changes: [{}] };
+    reply = (res, seen) => {
+      if (received.length % 2 === 1) return write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...(milk = adding(list, "Milk")(seen)), tools: [{ table: "Shopping" }] })}`);
+      const said = /^Change 1: made\.$/m.test(seen.text) && /\| Milk \|/.test(seen.text) ? "It holds milk now [1]." : "I can't tell.";
+      write(res, `${said}\n<${seen.act}>${JSON.stringify({ changes: [{ ...milk.changes[0], summary: "Adds more milk" }] })}`);
+    };
+    const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "Add milk to the shopping list, and tell me what is on it then" }));
+    const got = read(res.body);
     expect(received).toHaveLength(2);
-    // The chat reads no text after the first event: they all come once the text is over, in the order it knows.
+    // The head is the one it knows, and says nothing of a newer form.
+    expect(got.head).toEqual({ chat: expect.objectContaining({ id: chatId }), way: "quick", sources: [], help: [] });
+    // It reads no text after the first event: all the text first, each reply in a paragraph of its own.
     expect(got.text).toBe("Milk goes on the list.\n\nIt holds milk now [1].");
-    expect(got.events).toMatchObject([{ type: "changing" }, { type: "sources", sources: [{ n: 1, id: list.id, title: "Shopping" }] }, { type: "changes", changes: [{ proposal: { status: "applied", summary: "Adds Milk" } }] }]);
+    // Then that changes were written, the pages that were read, and what became of the changes: once, as they are at the end.
+    const note = tIn("fr", "ai.quick.someLeft", { count: 1 });
+    expect(got.events).toEqual([
+      { type: "changing" },
+      { type: "sources", sources: [{ n: 1, id: list.id, title: "Shopping" }] },
+      { type: "changes", answer: expect.any(String), note, changes: [expect.objectContaining({ proposal: expect.objectContaining({ status: "applied", summary: "Adds Milk" }) })] },
+    ]);
     expect(got.error).toBeNull();
+    // Nothing of what a chat is told that follows the answer: no lookup, no text to put in place of the one sent, no time.
+    for (const type of ["tools", "tool", "final", "timing", "consent"]) expect(res.body).not.toContain(`"type":"${type}"`);
+    // The code of such a chat reads it as before.
+    expect(chatAnswer(res.body, true)).toMatchObject({ way: "quick", text: got.text, written: true, changing: true, answer: got.events[2]!.answer, note, error: null });
+    expect(chatAnswer(res.body, true)).not.toHaveProperty("activity");
     expect(await titles(list.id)).toEqual(["Milk"]);
-    expect((await messagesOf(chatId))[1]).toMatchObject({ content: "Milk goes on the list.\n\nIt holds milk now [1].", way: "quick", answer: got.events[2]!.answer, sources: [{ n: 1, id: list.id, title: "Shopping" }] });
+    // What it looked up is kept all the same: the conversation shows it once the page is loaded anew.
+    const kept = (await messagesOf(chatId))[1]!;
+    expect(kept).toMatchObject({ content: "Milk goes on the list.\n\nIt holds milk now [1].", way: "quick", answer: got.events[2]!.answer, note, sources: [{ n: 1, id: list.id, title: "Shopping" }] });
+    expect(kept.activity).toMatchObject([{ id: "l1", kind: "table", label: "Shopping", ok: true }]);
+    expect(kept).not.toHaveProperty("v");
+    // A chat that follows the answer is told both times what became of the changes, each when it happened.
+    received = [];
+    const followedIt = await followed({ chatId, question: "Add milk to the shopping list, and tell me what is on it then" });
+    expect(named(followedIt.parts)).toEqual(["Milk goes on the list.", "changing", "changes", "tools", "tool", "\n\nIt holds milk now [1].", "changing", "changes", "sources", "timing"]);
+    expect(followedIt.parts[2]).not.toHaveProperty("note");
+    expect(followedIt.parts[7]).toMatchObject({ answer: (followedIt.parts[2] as { answer: string }).answer, note });
   });
 
   it("says why when the service refuses a later call, and keeps what the answer changed before it", async () => {
@@ -768,7 +814,8 @@ describe("AI assistant: a chat that follows what an answer looks up", () => {
     const list = await shopping();
     const chatId = await newChat({ scope: "all" });
     const hold = held("oat milk");
-    const text = "Milk goes on the list. More at [the shop](https://shop.example.org/milk).";
+    // Two lines are sent as they are written.
+    const text = "Milk goes on the list.\nMore at [the shop](https://shop.example.org/milk).";
     reply = (res, seen) => write(res, `${text}\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ find: "oat milk" }, { table: "Shopping" }] })}`);
     const askId = "question-followed-left";
     const got = await asking({ chatId, askId, question: "Add milk to the shopping list, and tell me whether oat milk is on it" });
@@ -782,8 +829,8 @@ describe("AI assistant: a chat that follows what an answer looks up", () => {
     await waitFor(async () => (await messagesOf(chatId)).length === 2);
     expect(received).toHaveLength(1);
     const kept = (await messagesOf(chatId))[1]!;
-    // It was written before anything was read on the web or of the shop: the address is none the answer was given, and goes.
-    expect(kept).toMatchObject({ role: "assistant", content: "Milk goes on the list. More at the shop.", way: "quick", v: 2, stopped: true, answer: before.events[1]!.answer });
+    // The answer never came to the end at which its text is checked: it is checked now. The address is none it was given, and goes.
+    expect(kept).toMatchObject({ role: "assistant", content: "Milk goes on the list.\nMore at the shop.", way: "quick", v: 2, stopped: true, answer: before.events[1]!.answer });
     // The lookup that had no result yet has none: the chat shows it as stopped.
     expect(kept.activity).toEqual([{ id: "l1", kind: "find", label: "oat milk" }, { id: "l2", kind: "table", label: "Shopping", ok: true, shown: (before.parts[4] as { shown: object }).shown }]);
     expect((await boris.get(`${A}/asks/${askId}`)).json()).toMatchObject({ state: "done", changed: true, message: { content: kept.content, stopped: true, answer: kept.answer } });
@@ -851,8 +898,9 @@ describe("AI assistant: a chat that follows what an answer looks up", () => {
     const chatId = await newChat({ scope: "all" });
     reply = (res, seen) => (received.length % 2 === 1 ? write(res, `<${seen.act}>{"tools":[{"find":"heat pump offer"}]}`) : write(res, "It is 14,200 euros [1][2]."));
     const got = await followed({ chatId, question: "How much was the offer of the installer?" });
-    // The text is checked when the answer ends: a number that no source has isn't in what is kept, and the chat is told that text.
-    expect(named(got.parts)).toEqual(["tools", "tool", "It is 14,200 euros [1][2].", "final", "sources", "timing"]);
+    // A short answer is sent once it is whole, as it is kept: a number that no source has isn't in it. The text as it was
+    // checked is said at the end all the same, for an answer of which more had been sent by then.
+    expect(named(got.parts)).toEqual(["tools", "tool", "It is 14,200 euros [1].", "final", "sources", "timing"]);
     expect(got.events.find((event) => event.type === "final")).toEqual({ type: "final", text: "It is 14,200 euros [1]." });
     expect(got.events.find((event) => event.type === "sources")).toEqual({ type: "sources", sources: [{ n: 1, title: "Heat pump", id: page, cited: true }] });
     expect(got.shown).toMatchObject({ text: "It is 14,200 euros [1].", whole: true });
