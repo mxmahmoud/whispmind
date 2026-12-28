@@ -1314,7 +1314,6 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     return { system, messages };
   };
 
-  /** What the conversation keeps of the answer, as far as it has come. */
   /**
    * The sources of the answer as it names them under its text, each with whether the text refers to it. A browser that doesn't say
    * that it knows more is told of the person's own pages only, which it links: those that were looked up, and of what the first

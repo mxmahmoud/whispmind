@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { AI_LOOK_LIMITS, AI_QUICK, shiftDate, tIn, zonedMinute, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
@@ -987,6 +987,27 @@ describe("what an answer looks up", () => {
     expect(results(large.turn).length).toBeGreaterThan(AI_LOOK_LIMITS.roomSmall);
     expect(results(large.turn).length).toBeLessThan(AI_LOOK_LIMITS.chars.read + 500);
     expect(said(large.turn).at(-1)).toBe(GO_ON);
+  });
+
+  it("tells the model the day again once it has changed since the first message, and not otherwise", async () => {
+    await planner();
+    // Half a minute before midnight where the person is, whatever the season.
+    const day = today();
+    const late = [1, 2].map((hours) => new Date(Date.parse(`${day}T23:59:30Z`) - hours * 3_600_000)).find((at) => zonedMinute(at, ZONE).slice(0, 10) === day && zonedMinute(at, ZONE).endsWith("23:59"))!;
+    vi.useFakeTimers({ toFake: ["Date"], now: late });
+    try {
+      const turn = await quick("What is on?");
+      expect(seenIn(turn).text).toContain(`Now it is ${new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`))}, ${day}, 23:59 (${ZONE}).`);
+      await replying(turn, [looking({ table: "Appointments" })]);
+      expect(said(turn).some((line) => line.startsWith("Now it is"))).toBe(false);
+      vi.setSystemTime(new Date(late.getTime() + 60_000));
+      const next = shiftDate(day, 1);
+      await replying(turn, [looking({ days: { from: next, to: next } })]);
+      expect(said(turn)[2]).toMatch(new RegExp(`^Now it is \\w+, ${next}, 00:00 \\(${ZONE}\\)\\. Yesterday was \\w+ ${day}\\.`));
+      expect(turn.messages[0]!.content).toContain(`${day}, 23:59`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("gives the model its reply again no longer than a reply may be, with what it asked for", async () => {
