@@ -1024,6 +1024,53 @@ describe("what an answer looks up", () => {
     expect((await quick("When does the pool open?")).system).toContain('"tools":[…]');
   });
 
+  it("says so itself when the model was told to answer and only asks for more: nobody else has a word for it", async () => {
+    await planner();
+    await note("Swimming pool", "The pool opens at nine.");
+    const NO_ANSWER = "I couldn't work that out within the bounds of one answer. Ask again, or ask for less at once.";
+    const more = (seen: Seen, act: string) => `<${act}>{"tools":[{"read":"${seen.ref("Swimming pool")}"}]}`;
+    // Two calls: told to answer with what it has, the model asks for one more page, and writes nothing.
+    const got = await talk("When does the pool open?", [looking({ table: "Appointments" }), more], { turns: 2, v: 2 });
+    expect(got.steps).toEqual(["again", "end"]);
+    expect(said(got.turn).at(-1)).toBe(ANSWER_NOW);
+    expect(got.events.filter((e) => e.type === "tools")).toHaveLength(1);
+    expect(got.end.text).toBe(NO_ANSWER);
+    expect(tIn("en", "ai.quick.noAnswer")).toBe(NO_ANSWER);
+    // The model wrote nothing that would have to be checked: the sentence is the app's own, and all there is.
+    expect(types(got.end)).toEqual(["sources", "timing"]);
+    // In the person's language.
+    const german = await replying(await app.aiRuns.quick(borisId, { question: "Wann öffnet das Schwimmbad?", tz: ZONE, turns: 2 }, "de"), [looking({ table: "Appointments" }), looking({ days: { from: today(), to: today() } })]);
+    expect(german.end.text).toBe("Das habe ich im Rahmen einer Antwort nicht geschafft. Frag noch einmal, oder frag nach weniger auf einmal.");
+    // What was shown in passing before a lookup is no word of the answer.
+    const noted = await replying(await quick("When does the pool open?", { turns: 2 }), [(_seen, act) => `Let me see.\n<${act}>{"tools":[{"table":"Appointments"}]}`, more], { note: "Let me see." });
+    expect(noted.end.text).toBe(NO_ANSWER);
+    // Where one call is all there is, and where the reply is ended as it stands, without a look at what it asks for.
+    expect((await talk("When does the pool open?", [looking({ table: "Appointments" })], { turns: 1 })).end.text).toBe(NO_ANSWER);
+    const ended = await quick("When does the pool open?");
+    const reader = ended.reader();
+    reader.push(`<${tagOf(ended)}>{"tools":[{"table":"Appointments"}]}`);
+    reader.end();
+    expect(await ended.finish()).toEqual({ text: NO_ANSWER, events: [], kept: { outside: false, others: [] } });
+    // With a word of its own, the answer has one: nothing is added to it.
+    const worded = await talk("When does the pool open?", [looking({ table: "Appointments" }), (seen, act) => `The page may say.\n${more(seen, act)}`], { turns: 2 });
+    expect([worded.steps, worded.end.text]).toEqual([["again", "end"], ""]);
+    // A reply that says nothing and asks for nothing is no answer at all: that is for whoever asked the model to say.
+    expect((await talk("When does the pool open?", [looking({ table: "Appointments" }), ""], { turns: 2 })).end.text).toBe("");
+    // Neither after asking back, which has its own sentence when it came without a word,
+    const asked = await talk("When does the pool open?", [looking({ table: "Appointments" }), (_seen, act) => `<${act}>{"asks":true,"tools":[{"read":1}]}`], { turns: 2 });
+    expect([types(asked.end), asked.end.text]).toEqual([["sources", "asks"], tIn("en", "ai.quick.unclear")]);
+    // nor when the answer changed something: the change speaks for it.
+    const list = await database("Shopping");
+    const name = await titleColumn(list);
+    const changed = await talk(
+      "Add milk to the shopping list, and tell me when the pool opens",
+      [(seen, act) => `<${act}>${JSON.stringify({ changes: [change("add_database_row", { database: seen.ref("Shopping"), rows: [{ values: { [name]: "Milk" } }] })], tools: [{ table: "Appointments" }] })}`, more],
+      { turns: 2 },
+    );
+    expect(changed.end).toMatchObject({ text: "", kept: { answer: expect.any(String) } });
+    expect(await titles(list)).toEqual(["Milk"]);
+  });
+
   it("gives the lookups of an answer a time and a room, and ends them when they are used up", async () => {
     await note("Committee minutes", "The committee met and talked for a long time. ".repeat(600));
     // A search that never answers: it is left when the time of the lookups is over, and the model is told to answer.

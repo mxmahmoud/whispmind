@@ -472,6 +472,7 @@ export const fr: Messages = {
   "ai.origin.automation": "Routine",
   "ai.origin.chat": "Discussion",
   "ai.quick.newNotMade": "La nouvelle modification n'a pas été faite : demandez-la à nouveau.",
+  "ai.quick.noAnswer": "Je n'y suis pas arrivé dans les limites d'une seule réponse. Reposez la question, ou demandez-en moins à la fois.",
   "ai.quick.notHere": "Rien n'a été modifié, car l'assistant n'a plus le droit de faire des modifications ici.",
   "ai.quick.nothingToRedo": "Il n'y a rien à rétablir ici.",
   "ai.quick.nothingToUndo": "Il n'y a rien à annuler ici.",

@@ -473,6 +473,7 @@ export const es: Catalogue = {
   "ai.origin.automation": "Rutina",
   "ai.origin.chat": "Chat",
   "ai.quick.newNotMade": "El cambio nuevo no se ha hecho: pídelo otra vez.",
+  "ai.quick.noAnswer": "No he podido resolverlo dentro de los límites de una sola respuesta. Pregunta otra vez, o pide menos cosas a la vez.",
   "ai.quick.notHere": "No se ha cambiado nada, porque el asistente ya no puede hacer cambios aquí.",
   "ai.quick.nothingToRedo": "Aquí no hay nada que rehacer.",
   "ai.quick.nothingToUndo": "Aquí no hay nada que deshacer.",

@@ -1225,6 +1225,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   let asks = false;
   let closing = "";
   const turned: QuickEvent[] = [];
+  /** Whether the reply that ends the answer still asked for something to be looked up, when no more could be. */
+  let wanting = false;
   /** What the person is asked before the answer goes on, once it has stopped for that. */
   let paused: AiWebConsent | null = null;
   /**
@@ -1585,6 +1587,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const asked = ends ? [] : reading.lookups();
     // Told to answer with what it has, it is given no more.
     if (!told || !asked.length || lastCall || replies >= callsMost || signal.aborted) {
+      wanting = asked.length > 0 && !signal.aborted;
       if (shown) texts.push(shown);
       return over();
     }
@@ -1715,13 +1718,16 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const made: QuickEvent[] = [];
     if (reading && !acted) {
       acted = true;
-      await carryOut((event) => made.push(event));
+      const { over } = await carryOut((event) => made.push(event));
+      wanting = !over && reading.lookups().length > 0;
       if (shown) texts.push(shown);
     }
     tellBefore((event) => made.push(event));
     const written = texts.filter(Boolean).join("\n\n");
+    // It only went on asking for more, to the last: there is no word of an answer, and nothing was changed that would speak for it.
+    const unanswered = wanting && !written.trim() && !answer && !madeBefore;
     // Asked back without a word: that has to be said by somebody.
-    const text = asks ? (written.trim() ? "" : t("ai.quick.unclear")) : closing;
+    const text = asks ? (written.trim() ? "" : t("ai.quick.unclear")) : closing || (unanswered ? t("ai.quick.noAnswer") : "");
     const clean = cleaned(written);
     /** The whole answer as the person reads it: the model's text, then the app's own words. */
     const whole = (body: string) => [body, text].filter(Boolean).join("\n\n");
