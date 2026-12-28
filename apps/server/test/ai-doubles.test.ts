@@ -72,6 +72,13 @@ const PAIRS: [want: "same" | "showing" | "no", a: Compared, b: Compared, list?: 
   ["no", e("Weihnachtsmarkt", "2027-11-23", null, null, "2027-12-23"), e("Weihnachtsmarkt Riverside", "2027-12-05", null, null, "2027-12-06")],
   ["no", e("Christmas market", "2027-11-23", null, null, "2027-12-23"), e("Christmas market Riverside", "2027-12-05")],
   ["same", e("Weihnachtsmarkt", "2027-11-23", "Riverside", null, "2027-12-23"), e("Weihnachtsmarkt Riverside", "2027-12-05", "Riverside")],
+  // a short word with an ending, and one that is another word
+  ["same", e("Tag der offenen Tür", "2027-05-08", null, "example.org/a"), e("Tage der offenen Tür", "2027-05-08", null, "example.net/b")],
+  ["same", e("Harbour Jazz Day", "2027-05-08", null, "example.org/a"), e("Harbour Jazz Days", "2027-05-08", null, "example.net/b")],
+  ["same", e("Bike tour", "2027-05-08"), e("Bike tours", "2027-05-08")],
+  ["same", e("Film im Park", "2027-05-08"), e("Filme im Park", "2027-05-08")],
+  ["no", e("Tea evening", "2027-05-08"), e("Team evening", "2027-05-08")],
+  ["no", e("Go evening", "2027-05-08"), e("Gos evening", "2027-05-08")],
   // one page, and hardly a word in common
   ["no", e("Pottery course", null, null, "example.org/on"), e("Harbour jazz night", null, null, "example.org/on")],
   ["no", e("Pottery course", "2027-06-12", null, "example.org/on"), e("Harbour jazz night", "2027-06-12", null, "example.org/on")],

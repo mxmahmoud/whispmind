@@ -113,11 +113,15 @@ export function compared(thing: Thing): Compared {
   };
 }
 
-/** Whether two words are one: from five letters on also with one letter that differs, or one that goes on with up to two more. */
+/**
+ * Whether two words are one: from five letters on also with one letter that differs, or one that goes on with up to two more. A word of
+ * three or four letters only when the other is that word with s, e or n at its end: "Tag" and "Tage", "tour" and "tours".
+ */
 function near(a: string, b: string): boolean {
   if (a === b) return true;
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  if (short.length < 5 || long.length - short.length > 2 || /\d/.test(a) || /\d/.test(b)) return false;
+  if (short.length < 5) return short.length >= 3 && long.length === short.length + 1 && long.startsWith(short) && /^\D+[sen]$/.test(long);
+  if (long.length - short.length > 2 || /\d/.test(a) || /\d/.test(b)) return false;
   if (long.startsWith(short)) return true;
   if (long.length - short.length > 1) return false;
   let start = 0;
