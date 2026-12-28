@@ -11,7 +11,7 @@ import {
   type ScheduleTrigger,
   type WeatherCondition,
 } from "@whispmind/shared";
-import { domainsFromText } from "../../buttons/aiStepForm";
+import { domainsFromText, withAddresses } from "../../buttons/aiStepForm";
 import { VariableFields, variableNames } from "../../buttons/InsertVariable";
 import { GROUND, HINT, LABEL } from "../../buttons/StepParts";
 import { ColumnValues } from "../../buttons/StepsEditor";
@@ -43,6 +43,7 @@ export function More(props: SectionProps) {
       <Zone {...props} />
       {result?.to === "rows" && result.databaseId && <FixedValues {...props} databaseId={result.databaseId} database={ctx.database} />}
       {sources?.web && <Websites {...props} />}
+      {sources?.web && <Addresses {...props} />}
     </div>
   );
 }
@@ -205,6 +206,30 @@ function Websites({ form, set }: SectionProps) {
         data-routine-domains
       />
       <span className={`block ${HINT}`}>{t("automation.aiDomainsHint")}</span>
+    </label>
+  );
+}
+
+/** The pages read at every run, whatever the search finds. Only while the web is on: turned off, none of them is read. */
+function Addresses({ form, set }: SectionProps) {
+  const sources = sourcesOf(form)!;
+  // The text as typed, as for the websites.
+  const [text, setText] = useState(() => (sources.addresses ?? []).join("\n"));
+  return (
+    <label className="block">
+      <span className={LABEL}>{t("automation.aiAddresses")}</span>
+      <textarea
+        rows={3}
+        className={`${input} w-full`}
+        value={text}
+        spellCheck={false}
+        onChange={(e) => {
+          setText(e.target.value);
+          set(withSources(form, withAddresses(sources, e.target.value)));
+        }}
+        data-routine-addresses
+      />
+      <span className={`block ${HINT}`}>{t("automation.aiAddressesHint")}</span>
     </label>
   );
 }

@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { aiStepProblem, buttonStepSchema, t, type AiStep, type AutomationTrigger, type ButtonStep } from "@whispmind/shared";
 import { answerResult, taskAnswer } from "../src/ai/runState";
-import { aiStepFormProblem, aiStepWarning, aiVariableNames, canMoveStep, domainsFromText, newAiStep, unknownAiVariable } from "../src/buttons/aiStepForm";
+import {
+  addressesFromText,
+  aiStepFormProblem,
+  aiStepWarning,
+  aiVariableNames,
+  canMoveStep,
+  domainsFromText,
+  newAiStep,
+  unknownAiVariable,
+  withAddresses,
+} from "../src/buttons/aiStepForm";
 import { automationBody, canRunAgain, triggerStepsProblem } from "../src/database/automationForm";
 
 const ai = (patch: Partial<AiStep> = {}): AiStep => ({ ...newAiStep(true), instructions: "Sum up.", ...patch });
@@ -57,6 +67,29 @@ describe("the AI step of an automation", () => {
     expect(domainsFromText("  ")).toEqual([]);
     // Words that are no website stay as they were typed, for the server to refuse.
     expect(domainsFromText("not a domain!!\r\nexample.org")).toEqual(["not a domain!!", "example.org"]);
+  });
+
+  it("reads the pages to read always one address per line, once each, at most 5", () => {
+    expect(addressesFromText(" https://example.org/pool/hours \r\n\nhttps://example.org/pool/prices\nhttps://example.org/pool/hours ")).toEqual([
+      "https://example.org/pool/hours",
+      "https://example.org/pool/prices",
+    ]);
+    // A comma and a semicolon are part of an address; a space never is, so two on one line are two.
+    expect(addressesFromText("https://example.org/a,b;c https://example.org/d")).toEqual(["https://example.org/a,b;c", "https://example.org/d"]);
+    expect(addressesFromText(Array.from({ length: 8 }, (_, i) => `https://example.org/${i}`).join("\n"))).toHaveLength(5);
+    expect(addressesFromText(" \n ")).toEqual([]);
+    // What is no address stays as typed, for the server to refuse.
+    expect(addressesFromText("example.org/pool")).toEqual(["example.org/pool"]);
+  });
+
+  it("keeps the pages to read always with what the step reads, and leaves an empty list out", () => {
+    const { sources } = newAiStep(false);
+    const named = withAddresses({ ...sources, web: true }, "https://example.org/pool/hours");
+    expect(named).toEqual({ ...sources, web: true, addresses: ["https://example.org/pool/hours"] });
+    // Emptied again, the step is as one that never had any: an older server and an older app read it alike.
+    expect(withAddresses(named, "  ")).toStrictEqual({ ...sources, web: true });
+    expect(withAddresses(sources, "")).toStrictEqual(sources);
+    expect(named).toHaveProperty("addresses");
   });
 
   it("says what stops saving it", () => {

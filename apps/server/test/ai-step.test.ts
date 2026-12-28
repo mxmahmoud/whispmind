@@ -330,6 +330,81 @@ describe("setting up an AI step", () => {
     expect(await refusal({ sources: { viewId: hers.ids.view } })).toEqual([200, undefined]);
   });
 
+  it("takes pages to read at every run, and refuses an address that no run could read", async () => {
+    const save = (sources: Record<string, unknown>) => boris.post(`/api/databases/${db}/automations`, body({ enabled: false, steps: [step({ sources })] }));
+    const refusal = async (sources: Record<string, unknown>) => {
+      const res = await save(sources);
+      return [res.statusCode, res.json().error];
+    };
+    const [bad, fine] = [
+      [400, "bad_step"],
+      [200, undefined],
+    ];
+    const named = (...addresses: string[]) => ({ web: true, addresses });
+    // Kept as they were typed, in their order.
+    const pool = ["https://example.org/pool/hours", "http://www.example.org/pool/prices?year=2027&sort=a,b"];
+    const saved = await save(named(...pool));
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect((saved.json().automation as Automation).steps[0]).toMatchObject({ sources: { web: true, addresses: pool } });
+    // Five at most.
+    expect(await refusal(named(...[1, 2, 3, 4, 5].map((n) => `https://example.org/${n}`)))).toEqual(fine);
+    expect((await save(named(...[1, 2, 3, 4, 5, 6].map((n) => `https://example.org/${n}`)))).statusCode).toBe(400);
+
+    // No address of the web: without http(s), of another kind, or with a name and a password in it.
+    const noAddress = ["example.org/pool", "pool hours", "ftp://example.org/hours.txt", "file:///etc/hosts", "javascript:alert(1)", "https://alex:secret@example.org/"];
+    for (const entry of noAddress) expect(await refusal(named(entry)), entry).toEqual(bad);
+    // A port that isn't the web's.
+    const otherPort = ["https://example.org:8443/pool", "http://example.org:8080/", "http://example.org:22/"];
+    for (const entry of otherPort) expect(await refusal(named(entry)), entry).toEqual(bad);
+    // The server itself and the networks around it, however the numbers are written.
+    const local = [
+      "http://127.0.0.1/",
+      "http://localhost/admin",
+      "https://files.localhost/",
+      "http://10.0.0.8/status",
+      "http://192.168.1.1/",
+      "http://172.16.4.2/",
+      "http://169.254.169.254/latest/meta-data/",
+      "http://[::1]/",
+      "http://[fd00::8]/",
+      "http://[::ffff:10.0.0.8]/",
+      "http://2130706433/",
+      "http://0x7f.1/",
+      "http://0/",
+    ];
+    for (const entry of local) expect(await refusal(named(entry)), entry).toEqual(bad);
+    // One bad address among good ones is enough, and the message names it.
+    const mixed = await save(named("https://example.org/pool/hours", "http://10.0.0.8/status"));
+    expect(code(mixed)).toEqual(bad);
+    expect(mixed.json().message).toContain("http://10.0.0.8/status");
+    expect(mixed.json().message).not.toContain("example.org");
+    // Whether the step uses the web or not: such an address is never kept.
+    expect(await refusal({ web: false, addresses: ["http://127.0.0.1/"] })).toEqual(bad);
+
+    // The author's own websites hold for these pages too, with or without "www.".
+    expect(await refusal({ web: true, domains: ["example.org"], addresses: ["https://www.example.org/pool", "https://news.example.org/"] })).toEqual(fine);
+    const outside = await save({ web: true, domains: ["example.org"], addresses: ["https://example.org/pool", "https://example.com/pool"] });
+    expect(code(outside)).toEqual(bad);
+    expect(outside.json().message).toContain("https://example.com/pool");
+    // Not while the step doesn't use the web: none of them is read then, and the list isn't shown to be corrected.
+    expect(await refusal({ web: false, domains: ["example.org"], addresses: ["https://example.com/pool"] })).toEqual(fine);
+
+    // A step with none is kept without the list.
+    const plain = await save({ web: true });
+    expect((plain.json().automation as Automation).steps[0]).toMatchObject({ type: "ai" });
+    expect((plain.json().automation as { steps: { sources: object }[] }).steps[0]!.sources).not.toHaveProperty("addresses");
+
+    // Written past the checks of the routes: it can't be turned on.
+    const id = saved.json().automation.id as string;
+    app.db
+      .update(automations)
+      .set({ steps: [buttonStepSchema.parse(step({ sources: named("http://10.0.0.8/status") }))] })
+      .where(eq(automations.id, id))
+      .run();
+    expect(code(await boris.post(`/api/automations/${id}/enabled`, { enabled: true }))).toEqual(bad);
+    expect((await listed(id)).enabled).toBe(false);
+  });
+
   it("shows its instructions and its runs to those who may see them", async () => {
     const steps = [step({ instructions: "SECRET-INSTRUCTIONS", sources: { row: true, web: true, domains: ["example.org"] } })];
     const id = await made({ steps, access: { edit: "editors", ask: false } });

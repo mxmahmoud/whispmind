@@ -1,5 +1,6 @@
+import net from "node:net";
 import { eq } from "drizzle-orm";
-import type { FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
   AI_STEP_KINDS_MAX,
   AI_STEP_ROWS_ALL_MAX,
@@ -19,6 +20,7 @@ import {
   type AiStep,
   type AiStepEach,
   type AiStepOutput,
+  type AiStepSources,
   type AiTaskResult,
   type AutomationSkipReason,
   type ButtonStep,
@@ -38,7 +40,7 @@ import { rateColumns, toRate, writtenCells } from "./ai-rate.js";
 import { scopeOfSources, type TaskResult } from "./ai-recipes.js";
 import { createSanitizer, endsInTag, type SanitizeScope } from "./ai-sanitize.js";
 import { blockLivesIn, inScope, isSource, scopeSet } from "./ai-scope.js";
-import { webDomain } from "./ai-web.js";
+import { webAddress, webDomain, webHostAllowed } from "./ai-web.js";
 import type { ProseMirrorNode } from "./collab.js";
 import {
   canReadAs,
@@ -57,6 +59,7 @@ import { guestForbidden, isGuest } from "./guests.js";
 import { HttpError, notFound } from "./http.js";
 import { toMarkdown } from "./markdown.js";
 import { parseMarkdown } from "./markdown-in.js";
+import { isPrivateAddress } from "./net.js";
 import { changeOrigin } from "./origin.js";
 import { getPageRole, requirePageRole } from "./permissions.js";
 import { columnsOutside } from "./reach.js";
@@ -184,6 +187,8 @@ export function checkAiStep(req: FastifyRequest, user: UserRow, databaseId: stri
   const { sources, output } = steps[0] as AiStep;
   const unreadable = sources.domains.find((entry) => webDomain(entry) === null);
   if (unreadable !== undefined) throw new HttpError(400, "bad_step", t("error.aiWebDomain", { entry: unreadable }));
+  const refused = namedPageProblem(req.server, sources);
+  if (refused) throw new HttpError(400, "bad_step", t(refused.key, { entry: entryShown(refused.entry) }));
   if (databaseId && sources.rowUrl && !listProperties(db, databaseId).some((p) => p.id === sources.rowUrl && p.type === "url"))
     throw new HttpError(400, "bad_step", t("automation.aiUrlColumn"));
   if (sources.viewId) {
@@ -202,6 +207,32 @@ export function checkAiStep(req: FastifyRequest, user: UserRow, databaseId: stri
     checkKinds(properties, output);
     checkRating(db, properties, output);
   }
+}
+
+/** The ports on which the reader of web pages asks for one (ai-web.ts): those of http and https. */
+const PAGE_PORTS: readonly string[] = ["", "80", "443"];
+/** An entry as an error names it: its beginning, when it is as long as an address may be. */
+const entryShown = (entry: string) => (entry.length > 200 ? `${entry.slice(0, 200)}…` : entry);
+
+/**
+ * The first of the web pages an AI step's author named that no run could read, with the message that says why: it is no http(s)
+ * address or holds a user name, asks for another port, is the server itself or an address of a local network written as numbers,
+ * or, while the step uses the web, lies outside the author's own list of websites. That list is only compared while the web is
+ * on: turned off, the pages aren't read, and their box isn't shown to be corrected.
+ *
+ * This is what can be told from the address alone, so that a page that could never be read is refused when it is typed. Every run
+ * has the reader check all of it again (ai-web.ts), with what a name leads to and the administrators' lists as they are then.
+ * Tests' stand-in sites count as on the internet here as they do there.
+ */
+function namedPageProblem(app: FastifyInstance, sources: AiStepSources): { entry: string; key: MessageKey } | null {
+  for (const entry of sources.addresses ?? []) {
+    const url = webAddress(entry);
+    const host = (url?.hostname ?? "").replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
+    const local = host === "localhost" || host.endsWith(".localhost") || (net.isIP(host) !== 0 && isPrivateAddress(host));
+    if (!url || (!app.allowTestOrigin(url) && (local || !PAGE_PORTS.includes(url.port)))) return { entry, key: "error.aiWebAddress" };
+    if (sources.web && !webHostAllowed({ only: sources.domains }, url)) return { entry, key: "error.aiWebAddressOutside" };
+  }
+  return null;
 }
 
 /** Checks the kinds that rows are looked for by: choices that the column has, and no more rows than a run may add. */

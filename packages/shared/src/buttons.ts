@@ -45,6 +45,9 @@ export const AI_STEP_ROWS_MAX = 10;
 /** The pages and the databases an AI step's author may choose for it to read, at most. */
 export const AI_STEP_PAGES_MAX = 5;
 export const AI_STEP_DATABASES_MAX = 3;
+/** The web pages an AI step's author may name for it to read at every run, and the characters of an address, at most. */
+export const AI_STEP_ADDRESSES_MAX = 5;
+export const AI_STEP_ADDRESS_MAX = 2048;
 /** Rows looked for by kind (AiStepOutput rows `each`): the choices of a column looked for one by one, and the rows of a run, at most. */
 export const AI_STEP_KINDS_MAX = 10;
 export const AI_STEP_ROWS_ALL_MAX = 30;
@@ -143,6 +146,12 @@ export const aiStepSourcesSchema = z.object({
     .optional(),
   /** What the owner wrote about themselves (My account) is given too. Written as true or left out, never as false. */
   about: z.boolean().optional(),
+  /**
+   * Web pages the author named, by their addresses: read at every run, before the search, while `web` is on. Left out when
+   * there are none, as the pages and databases above: an older client that drops the list has the run read fewer pages,
+   * never more. The server checks each address when the step is saved (ai-step.ts); nothing else ever adds one.
+   */
+  addresses: z.array(z.string().trim().min(1).max(AI_STEP_ADDRESS_MAX)).max(AI_STEP_ADDRESSES_MAX).optional(),
 });
 export type AiStepSources = z.infer<typeof aiStepSourcesSchema>;
 export const NO_AI_SOURCES: AiStepSources = { row: false, rowUrl: null, viewId: null, workspace: false, web: false, domains: [] };

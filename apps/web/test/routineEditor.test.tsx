@@ -761,6 +761,40 @@ describe("more options", () => {
     await type(all("input", section("more")).find((i) => i.getAttribute("aria-label") === "Date"), "{{today}}");
     await save();
     expect(body().steps[0]).toMatchObject({ sources: { domains: ["example.org"] }, output: { values: { date: "{{today}}" } } });
+    // No page to read always was named: the step is saved without such a list.
+    expect(body().steps[0].sources).not.toHaveProperty("addresses");
+  });
+
+  it("of a task that searches the web has the pages to read at every run", async () => {
+    const sources = { row: false, rowUrl: null, viewId: null, workspace: false, web: true, domains: [] };
+    const output = { kind: "rows" as const, databaseId: "db1", max: 5, values: {} };
+    const steps: Automation["steps"] = [{ type: "ai", instructions: "Find news", sources, depth: "quick", output }];
+    await open(automation({ databaseId: "db1", steps, access: { edit: "owner", ask: true } }));
+    await toggleRow("more");
+    expect(section("more").textContent).toContain(t("automation.aiAddressesHint"));
+    await type(field("[data-routine-addresses]"), "https://example.org/pool/hours\nhttps://example.org/pool/prices");
+    await save();
+    expect(body().steps[0].sources).toEqual({ ...sources, addresses: ["https://example.org/pool/hours", "https://example.org/pool/prices"] });
+    // The closed row says so.
+    await toggleRow("more");
+    expect(value("more")).toContain(t("routine.line.addresses", { count: 2 }));
+    // Emptied, the list is left out again.
+    await toggleRow("more");
+    await type(field("[data-routine-addresses]"), "");
+    await save();
+    expect(body().steps[0].sources).toEqual(sources);
+    expect(body().steps[0].sources).not.toHaveProperty("addresses");
+  });
+
+  it("of a task that doesn't use the web asks for no page to read", async () => {
+    const sources = { row: true, rowUrl: null, viewId: null, workspace: false, web: false, domains: [], addresses: ["https://example.org/pool/hours"] };
+    const output = { kind: "rows" as const, databaseId: "db1", max: 5, values: {} };
+    const steps: Automation["steps"] = [{ type: "ai", instructions: "Find news", sources, depth: "quick", output }];
+    await open(automation({ databaseId: "db1", trigger: { type: "row_added" }, timeZone: null, steps, access: { edit: "owner", ask: true } }));
+    expect(value("more")).not.toContain(t("routine.line.addresses", { count: 1 }));
+    await toggleRow("more");
+    expect(all("[data-routine-addresses]", section("more"))).toHaveLength(0);
+    expect(all("[data-routine-domains]", section("more"))).toHaveLength(0);
   });
 });
 
