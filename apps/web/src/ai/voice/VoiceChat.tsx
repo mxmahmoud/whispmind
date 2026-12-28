@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Mic, Send, Square, VolumeX } from "lucide-react";
-import { t, type AiProposalPreview } from "@whispmind/shared";
+import { consentWords, t, type AiProposalPreview, type Locale } from "@whispmind/shared";
 import { aiRunsApi } from "../api";
 import { changesNothing, changeText } from "../changeText";
 import { changesKey } from "../UndoChange";
@@ -47,25 +47,26 @@ export function searchWords(consent: NonNullable<VoiceMessage["consent"]>): stri
   return words && words.length <= SAYABLE ? words : null;
 }
 
+/** Whether a change was made and can be taken back; one that "undo that" has just taken back is applied too. */
+const canBeUndone = (c: AiProposalPreview) => c.proposal.status === "applied" && c.proposal.undo === "ready";
+
 /** The most changes named one by one, when the answer says nothing itself. */
 const NAMED = 3;
 
 /**
- * What to say of the changes of an answer, once they are there: what was changed and how to take it back, and what
- * wasn't. Said when they come, and not at the end of the answer, which may go on for a while or never get there.
+ * What to say of the changes of an answer, once they are there: what was changed, and what wasn't. Said when they come,
+ * and not at the end of the answer, which may go on for a while or never get there. `language`: the one that is spoken.
  */
-export function ofChanges({ content, changes = [], note }: VoiceMessage): string[] {
-  // One that "undo that" has just taken back is applied too.
-  const made = changes.filter((c) => c.proposal.status === "applied" && c.proposal.undo === "ready");
+export function ofChanges({ content, changes = [], note }: VoiceMessage, language: Locale = voiceLanguage()): string[] {
+  const made = changes.filter(canBeUndone);
   // Named in the language that is spoken, like the sentences around it: the cards on the screen keep the interface's.
-  const language = voiceLanguage();
   return [
     ...(content.trim() ? [] : made.slice(0, NAMED).map((c) => `${changeText(c, language)}.`)),
     ...changes.filter((c) => c.proposal.status === "applied" && changesNothing(c)).map((c) => `${changeText(c, language)}.`),
-    ...(made.length ? [spoken("ai.voice.made")] : []),
+    ...(made.length ? [spoken("ai.voice.made", undefined, language)] : []),
     // The text may speak of more changes than were made: the line under the cards says so, and is read like them.
     ...(note?.trim() ? [note.trim()] : []),
-    ...(changes.some((c) => c.proposal.status === "failed") ? [spoken("ai.voice.notMade")] : []),
+    ...(changes.some((c) => c.proposal.status === "failed") ? [spoken("ai.voice.notMade", undefined, language)] : []),
   ];
 }
 
@@ -90,7 +91,7 @@ export interface VoiceChatProps {
 }
 
 /** A message as the answer the voice reads; null while there is none. */
-function useAnswer(m: VoiceMessage | undefined): VoiceAnswer | null {
+function useAnswer(m: VoiceMessage | undefined, language: Locale | undefined): VoiceAnswer | null {
   // Asked for after a broken connection, an answer comes without its changes: they are read as its cards read them.
   const without = m?.answer && !m.pending && !m.changes ? m.answer : null;
   const read = useQuery({ queryKey: changesKey(without ?? ""), queryFn: () => aiRunsApi.changes(without!), enabled: !!without });
@@ -109,13 +110,17 @@ function useAnswer(m: VoiceMessage | undefined): VoiceAnswer | null {
     lost: m.lost,
     broke: m.broke,
     changes: waiting,
-    made: ofChanges(whole),
+    made: ofChanges(whole, language),
+    undo: whole.changes?.some(canBeUndone) ? spoken("ai.voice.undo", undefined, language) : undefined,
     after: afterwards(whole),
     consent: m.consent ? { words: searchWords(m.consent) } : null,
   };
 }
 
-const AT_FIRST: VoiceShown = { state: "starting", heard: "", problem: null, note: null };
+/** Whether the newest answer waits to be allowed to look something up. */
+const waitsIn = (messages: VoiceMessage[]) => !!messages.filter((m) => m.role === "assistant").at(-1)?.consent;
+
+const AT_FIRST: VoiceShown = { state: "starting", heard: "", problem: null, note: null, aside: false };
 const nothing = () => () => {};
 
 const WORDS: Record<VoiceState, () => string> = {
@@ -129,12 +134,12 @@ const WORDS: Record<VoiceState, () => string> = {
 
 /**
  * What the large button does now, in words. `waits`: an answer waits for a yes or a no, which the voice asks for or listens
- * to: while it asks, a press goes straight to the answer.
+ * to: while it asks, a press goes straight to the answer. `aside`: nothing of the answer itself is read yet.
  */
-function pressOf(state: VoiceState, waits: boolean): { label: string; Icon: typeof Mic } {
+function pressOf(state: VoiceState, waits: boolean, aside: boolean): { label: string; Icon: typeof Mic } {
   if (state === "listening") return { label: t("ai.voice.sendNow"), Icon: Send };
   // Also while something is looked up: there is no work any more that the voice can't stop.
-  if (state === "thinking") return { label: t("ai.voice.stopAnswer"), Icon: Square };
+  if (state === "thinking" || (state === "speaking" && aside)) return { label: t("ai.voice.stopAnswer"), Icon: Square };
   if (state === "speaking" && !waits) return { label: t("ai.voice.stopReading"), Icon: VolumeX };
   return { label: t("ai.voice.talk"), Icon: Mic };
 }
@@ -156,8 +161,11 @@ export function VoiceChat(props: VoiceChatProps) {
   /** How often the answer went on, as the voice was last told, and whether there was an answer then. */
   const part = useRef(0);
   const had = useRef(false);
-  const [chat, setChat] = useState<VoiceChatEngine | null>(null);
-  const { state, heard, problem, note } = useSyncExternalStore(chat?.subscribe ?? nothing, chat?.shown ?? (() => AT_FIRST), () => AT_FIRST);
+  /** What was said is a no to the answer that waits, which then goes on without the web. */
+  const without = useRef(false);
+  /** The chat, and the language it speaks. */
+  const [{ chat, language }, setOpen] = useState<{ chat: VoiceChatEngine | null; language?: Locale }>({ chat: null });
+  const { state, heard, problem, note, aside } = useSyncExternalStore(chat?.subscribe ?? nothing, chat?.shown ?? (() => AT_FIRST), () => AT_FIRST);
   useEffect(() => {
     const request: VoiceRequest = (path, init) => now.current.request(path, init);
     // The screen stays on for as long as the voice chat is open, in whatever language: a page that is hidden ends it.
@@ -169,11 +177,13 @@ export function VoiceChat(props: VoiceChatProps) {
       const language = voiceLanguage();
       const mine = createVoiceChat({
         ear: makeEar(now.current.voice, request),
-        mouth: (on) => makeMouth(now.current.voice, request, on),
+        mouth: (on) => makeMouth(now.current.voice, request, on, language),
         language,
         ready: () => now.current.ready(),
         ask: (question) => {
-          follow.current!.asked(now.current.messages);
+          const { messages } = now.current;
+          without.current = waitsIn(messages) && consentWords(question) === "no";
+          follow.current!.asked(messages);
           had.current = false;
           setAsked((n) => n + 1);
           return now.current.onAsk(question);
@@ -194,7 +204,7 @@ export function VoiceChat(props: VoiceChatProps) {
         },
       });
       const stopWatching = watchLeaving(mine.end, { busy: () => mine.shown().state === "starting", within: () => root.current?.closest("aside") ?? root.current });
-      setChat(mine);
+      setOpen({ chat: mine, language });
       void mine.start();
       const end = (again = false) => {
         here = false;
@@ -221,7 +231,7 @@ export function VoiceChat(props: VoiceChatProps) {
 
   // Looked for each time it is drawn: what is found stays found, so that looking twice changes nothing.
   const found = follow.current.of(props.messages);
-  const answer = useAnswer(found?.message);
+  const answer = useAnswer(found?.message, language);
   // While the microphone is asked for there is nothing to press.
   const off = state === "starting";
   const said = JSON.stringify([answer, found?.part]);
@@ -237,7 +247,8 @@ export function VoiceChat(props: VoiceChatProps) {
     // It goes on in its place after it had stopped to ask: said first, as what it says now is read from the beginning.
     if (found && found.part !== part.current) {
       part.current = found.part;
-      chat.resumed();
+      chat.resumed(without.current);
+      without.current = false;
     }
     chat.answer(answer);
     // Told each time something of it changes, or a question is asked, and not each time it is drawn.
@@ -245,8 +256,8 @@ export function VoiceChat(props: VoiceChatProps) {
   }, [chat, said, asked]);
 
   // The answer on screen that waits to be allowed to look something up: what is said now is taken for the yes or the no.
-  const waits = !!props.messages.filter((m) => m.role === "assistant").at(-1)?.consent;
-  const { label, Icon } = pressOf(state, waits);
+  const waits = waitsIn(props.messages);
+  const { label, Icon } = pressOf(state, waits, aside);
   const sent = whereTo(props.voice);
   return (
     <div ref={root} role="group" aria-label={t("ai.voice.chat")} data-voice-chat={state} className="flex flex-col items-center gap-2 py-1 text-sm">
