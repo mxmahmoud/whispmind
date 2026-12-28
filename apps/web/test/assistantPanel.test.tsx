@@ -1424,6 +1424,69 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("tries an answer again that failed after it had changed something, so that nothing is changed twice", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const changed = event({ type: "changes", answer: "a1", changes: [] });
+      const failure = "\u0000The service stopped.";
+      const again = () => act(async () => pressNode(p.button("Try again")!));
+      p.loops("Milk goes on the list.", changed, failure);
+      await p.type("Add milk, and tell me what is on the list then");
+      await p.send();
+      const first = p.sent[0]!.body.askId;
+      expect(p.sent[0]!.body).not.toHaveProperty("answerOf");
+      // Under its own id the server would only give the failed answer again: it is a new question, which goes on with that one.
+      await again();
+      expect(p.sent[1]).toMatchObject({ path: "/chat", body: { question: "Add milk, and tell me what is on the list then", answerOf: first } });
+      expect(p.sent[1]!.body.askId).not.toBe(first);
+      // The changes stay under the id of the first one, however often it is tried.
+      p.loops(failure);
+      await again();
+      expect(p.sent[2]!.body.answerOf).toBe(first);
+      expect(p.sent[2]!.body.askId).not.toBe(p.sent[1]!.body.askId);
+      // One that came to nothing is asked again under its own id, and still names the first.
+      p.loops("Milk and bread.", timing);
+      await again();
+      expect(p.sent[3]!.body).toMatchObject({ askId: p.sent[2]!.body.askId, answerOf: first });
+      expect(p.button("Try again")).toBeUndefined();
+      await p.leave();
+
+      // An answer that stopped with a question, and failed once it went on.
+      const paused = await drawnPanel(LOOP);
+      paused.loops(changed, event({ type: "consent", consent }));
+      await paused.type("Add milk, and when does the pool open?");
+      await paused.send();
+      paused.loops(failure);
+      await act(async () => pressNode(paused.button("Yes")!));
+      expect(paused.box.textContent).toContain("The service stopped.");
+      await act(async () => pressNode(paused.button("Try again")!));
+      expect(paused.sent[2]).toMatchObject({ path: "/chat", body: { answerOf: "q1" } });
+      expect(paused.sent[2]!.body.askId).not.toBe(paused.sent[1]!.body.askId);
+      await paused.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("offers no second try where nobody knows any more under which question something was changed", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const messages = (more: object) => [{ id: "m1", role: "user", content: "Add milk, and what is on the list?" }, { id: "m2", role: "assistant", content: "Milk goes on the list.", way: "quick", v: 2, error: "The service stopped.", ...more }];
+      p.keeps(messages({ answer: "a1" }));
+      await p.opens();
+      expect(p.button("Try again")).toBeUndefined();
+      expect(p.texts("[data-assistant-changed-stays]")).toEqual(["What was changed stays. Ask again only for what is missing."]);
+      // Nothing was changed: it can be asked again.
+      p.keeps(messages({}));
+      await p.opens();
+      expect(p.button("Try again")).toBeDefined();
+      expect(p.texts("[data-assistant-changed-stays]")).toEqual([]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("still shows the answers of an earlier version: the card of a run, and one that said it needed steps", async () => {
     try {
       const insert = vi.fn();

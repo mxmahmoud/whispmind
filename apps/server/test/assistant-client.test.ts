@@ -971,6 +971,35 @@ describe("a question whose answer looks things up by itself", () => {
     await whole.engine.send(W, "Where is the plan?", quick);
     expect(whole.calls.some((c) => c.path.startsWith("/asks/"))).toBe(false);
   });
+
+  it("keeps in mind under which question the changes of an answer are kept, when that is another than its own", async () => {
+    // The connection breaks while it goes on with an earlier answer, and it failed on the server.
+    const failed = { state: "done", chatId: "c1", changed: true, message: { id: "m2", role: "assistant", content: "", way: "quick", v: 2, answer: "a1", error: "The service stopped." } };
+    const over = { api: (path: string, init: any) => (init?.method === "POST" ? made : path.startsWith("/asks/") ? failed : { chat: { id: "c1", title: "Pool" }, messages: [] }) };
+    const broken = asked([refused(0, "offline", "You're offline.")], over);
+    const S = broken.engine.session("page:p1", "page", "p1");
+    await broken.engine.send(S, "Add milk", { ...quick, answerOf: "q1" });
+    expect(S.messages[1]).toMatchObject({ answer: "a1", error: "The service stopped.", answerOf: "q1" });
+    // The answer to the assistant's question is refused, and the server kept why in place of the answer.
+    const kept = [{ id: "m1", role: "user", content: "Add milk" }, { id: "m2", role: "assistant", content: "", way: "quick", v: 2, answer: "a1", error: "The service stopped." }];
+    const paused = asked([[loop, asks], refused(429, "rate_limited", "Too many requests.")], { api: (_path, init) => (init?.method === "POST" ? made : { chat: { id: "c1", title: "Pool" }, messages: kept }) });
+    const P = paused.engine.session("page:p1", "page", "p1");
+    await paused.engine.send(P, "Add milk", quick);
+    await paused.engine.consent(P, "chat", page);
+    expect(P.messages[1]).toMatchObject({ id: "m2", answer: "a1", answerOf: "q1" });
+  });
+
+  it("offers a question again that goes on with an earlier answer and was refused, instead of putting it back in the field", async () => {
+    const { engine, streams } = asked([refused(429, "daily_limit", "No requests left today."), refused(409, "chat_full", "Full.")], { api: (_path, init) => (init?.method === "POST" ? made : { chat: { id: "c1", title: "Pool" }, messages: [] }) });
+    const S = engine.session("page:p1", "page", "p1");
+    // From the field it would be sent as a new question, and what was changed before would be changed twice.
+    expect(await engine.send(S, "Add milk", { ...quick, answerOf: "q1" })).toEqual({ ok: false });
+    expect(S.notice).toEqual({ kind: "again", text: "No requests left today.", question: "Add milk", answerOf: "q1" });
+    expect(S.messages).toEqual([]);
+    expect(await engine.send(S, "Add milk", { ...quick, answerOf: "q1" })).toEqual({ ok: false, restore: true });
+    expect(S.notice).toMatchObject({ kind: "full" });
+    expect(streams).toHaveLength(2);
+  });
 });
 
 describe("a connection that breaks before the answer is over", () => {
