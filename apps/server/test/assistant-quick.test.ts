@@ -1087,6 +1087,14 @@ describe("AI assistant: what is kept and what is shown", () => {
       { role: "assistant", content: "c", runId: "r" },
       { role: "assistant", content: "d", sources: [{ id: "p1" }, { id: "page" }] },
     ]);
+    // A quick answer also says that it looked something up on the web, and that it asked for work in steps; no other kind does.
+    const more = turnsRead([q, said("e", { way: "quick", outside: true, web: true, v: 2 }), q, said("f", { way: "quick", outside: false, steps: true }), q, said("g", { outside: false, web: true, steps: true }), q, said("h", { way: "quick", web: "yes" })]);
+    expect(more.filter((t: { role: string }) => t.role === "assistant")).toEqual([
+      { role: "assistant", content: "e", outside: true, web: true },
+      { role: "assistant", content: "f", outside: false, steps: true },
+      { role: "assistant", content: "g", outside: false },
+      { role: "assistant", content: "h", outside: true },
+    ]);
   });
 
   it("puts dots in the place of a key that a service repeats, for administrators too", async () => {
@@ -1389,6 +1397,42 @@ describe("AI assistant: what an earlier answer holds of others", () => {
     expect(own).not.toHaveProperty("others");
     expect(await placed({ chatId: mine, messageId: own.id })).toBe(false);
     expect(await obeyed(list, { chatId: mine, ...page }, undefined, "/chat")).toEqual([]);
+  });
+
+  it("gives the model an earlier answer that looked on the web, as text from outside, and none that said it couldn't look things up", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    /** Marks the answers of a conversation, as an answer of that kind is kept. */
+    const mark = (chatId: string, field: string) =>
+      app.db.$client.prepare(`UPDATE plugin_records SET data = json_set(data, '$.${field}', json('true')) WHERE kind = 'msg' AND parent = ? AND json_extract(data, '$.role') = 'assistant'`).run(chatId).changes;
+    const given = () => received.at(-1)!.messages.slice(0, -1).map((m) => m.content);
+
+    // An answer of one's own words: what is asked next is done at once.
+    const plain = await newChat({ scope: "all" });
+    reply = saying("The pool opens at nine.");
+    await quick({ chatId: plain, question: "When does the pool open?" });
+    expect(await obeyed(list, { chatId: plain }, "Put that on the shopping list")).toEqual([]);
+    expect(given()).toEqual(["When does the pool open?", "The pool opens at nine."]);
+
+    // One that looked it up on the web says so. The model is given it, since "that" is what it said, and the change waits to be confirmed.
+    const web = await newChat({ scope: "all" });
+    reply = saying("The pool opens at nine.");
+    await quick({ chatId: web, question: "When does the pool open?" });
+    expect(mark(web, "web")).toBe(1);
+    expect(await obeyed(list, { chatId: web }, "Put that on the shopping list")).toEqual(["outside"]);
+    expect(given()).toEqual(["When does the pool open?", "The pool opens at nine."]);
+
+    // An answer of an earlier version that asked for work in steps: the model isn't given the words in which it said it couldn't.
+    const steps = await newChat({ scope: "all" });
+    reply = saying("I can't look that up here. Working on it in steps would do it.");
+    await quick({ chatId: steps, question: "When does the pool open?" });
+    expect(mark(steps, "steps")).toBe(1);
+    reply = saying("It opens at nine.");
+    await quick({ chatId: steps, question: "And now?" });
+    expect(given()).toEqual(["When does the pool open?", "(An earlier version could not look this up.)"]);
+    // The conversation itself keeps what was said.
+    expect((await messagesOf(steps))[1]).toMatchObject({ content: "I can't look that up here. Working on it in steps would do it.", steps: true });
   });
 
   it("goes on into work in steps, its result and what is made of that", async () => {

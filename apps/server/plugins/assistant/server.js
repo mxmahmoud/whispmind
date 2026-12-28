@@ -999,8 +999,15 @@ export function activate(whispmind) {
   const short = (value) => (typeof value === "string" ? value.slice(0, 64) : null);
 
   /**
+   * What the model is given in place of an earlier answer which said that it couldn't look something up without work in steps.
+   * It can now: given its own words, it would say the same again.
+   */
+  const NO_LOOKUP = "(An earlier version could not look this up.)";
+
+  /**
    * Prepares a quick answer: what the core gives for the model, with the sections of the app's help that are clearly about the
-   * question. `history`: the conversation so far, each answer with what is known of what it read.
+   * question. `history`: the conversation so far, each answer with what is known of what it read (see turnsRead), and whether
+   * it looked something up on the web: the core then gives it to the model whatever is asked, as text from outside.
    */
   async function prepareQuick(user, question, history, more) {
     const found = helpFor(question)
@@ -1009,7 +1016,7 @@ export function activate(whispmind) {
     const tag = fence.tag("help");
     const turn = await whispmind.ai.quick(user.id, {
       question,
-      history: history.map((m) => (m.role === "assistant" ? { ...m, content: withoutCitations(m.content) } : m)),
+      history: history.map(({ steps, ...m }) => (m.role === "assistant" ? { ...m, content: steps ? NO_LOOKUP : withoutCitations(m.content) } : m)),
       everything: !!knowledge,
       small,
       // Where the help is on, the model can look into it; the sections that are clearly about the question go with it at once.

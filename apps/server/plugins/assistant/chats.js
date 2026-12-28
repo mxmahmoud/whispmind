@@ -114,7 +114,8 @@ export function turns(messages) {
 /**
  * The same turns, each answer with what is known of what it was given to read: whether that held something from outside (`outside`) or
  * of spaces that others write in (`others`). Of one worked out in steps, its run; of one kept before that was noted, the pages it cites,
- * the page of the conversation (`pageId`) among them.
+ * the page of the conversation (`pageId`) among them. A quick answer also says whether it looked something up on the web (`web`), and
+ * one of an earlier version whether it said that it couldn't look things up without work in steps (`steps`).
  */
 export function turnsRead(messages, pageId = null) {
   const answers = messages.filter((m) => m?.role === "assistant");
@@ -123,7 +124,10 @@ export function turnsRead(messages, pageId = null) {
     if (turn.role !== "assistant") return turn;
     while (next < answers.length && answers[next].content !== turn.content) next++;
     const m = answers[next++] ?? {};
-    if (m.way === "quick" || typeof m.outside === "boolean") return { ...turn, outside: m.outside !== false, ...(Array.isArray(m.others) ? { others: m.others } : {}) };
+    if (m.way === "quick" || typeof m.outside === "boolean") {
+      const said = m.way === "quick" ? { ...(m.web === true ? { web: true } : {}), ...(m.steps ? { steps: true } : {}) } : {};
+      return { ...turn, outside: m.outside !== false, ...(Array.isArray(m.others) ? { others: m.others } : {}), ...said };
+    }
     if (typeof m.runId === "string") return { ...turn, runId: m.runId };
     return { ...turn, sources: [...(Array.isArray(m.sources) ? m.sources.map((s) => ({ id: s?.id })) : []), ...(pageId ? [{ id: pageId }] : [])] };
   });
