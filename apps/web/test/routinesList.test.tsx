@@ -421,6 +421,20 @@ describe("the list", () => {
     expect(opener("monthly").getAttribute("class")).not.toContain("opacity");
   });
 
+  it("says on the chip of a paused routine why it was paused", async () => {
+    server.lists["/automations"] = listOf([
+      routine("rain", { name: "Rain", enabled: false, pausedReason: "errors" }),
+      routine("due", { name: "Due", enabled: false, pausedReason: "column" }),
+    ]);
+    const page = await draw(list());
+    // Both need a look, whatever the reason.
+    expect(page.rows()).toEqual(["due", "rain"]);
+    expect(page.all("h2").map((h) => h.textContent)).toEqual([t("routine.list.attention")]);
+    const chip = (id: string) => page.one(`[data-routine='${id}']`).querySelectorAll("[data-tone]").map((c) => [c.getAttribute("data-tone"), c.textContent]);
+    expect(chip("rain")).toEqual([["red", "Paused after errors"]]);
+    expect(chip("due")).toEqual([["red", "Paused: a column changed"]]);
+  });
+
   it("keeps the chip beside the name, in a word or two on a phone in every language", async () => {
     phone = true;
     const words = {

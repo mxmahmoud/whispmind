@@ -353,7 +353,7 @@ describe("automation queue", () => {
           .where(like(auditEvents.action, "automation.%"))
           .orderBy(asc(auditEvents.createdAt), asc(auditEvents.id))
           .all();
-      expect(logged().at(-1)).toEqual({ action: "automation.paused", actorId: null, targetType: "automation", targetId: failing, details: { database: db } });
+      expect(logged().at(-1)).toEqual({ action: "automation.paused", actorId: null, targetType: "automation", targetId: failing, details: { database: db, reason: "errors" } });
 
       // Turned on again, it counts from zero: the next failure tells the author again (an entry of its own, unread),
       // and doesn't pause it.

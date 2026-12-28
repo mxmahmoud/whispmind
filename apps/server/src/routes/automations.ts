@@ -7,7 +7,6 @@ import {
   automationSaveInput,
   automationTriggerSchema,
   buttonStepSchema,
-  COMPUTED_TYPES,
   currentLocale,
   filterGroupLeaves,
   isActiveFilter,
@@ -37,7 +36,7 @@ import { automationRuns, automations } from "../db/schema.js";
 import { forbidden, HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { requirePageRole } from "../permissions.js";
 import { listProperties } from "../databases.js";
-import { accessOf, auditPlace, canTry, CONDITION_REFUSED_TYPES, forgetRunTexts, SHOWN_RUNS, toAutomation, triggerOf } from "../automations.js";
+import { accessOf, auditPlace, canTry, CONDITION_REFUSED_TYPES, forgetRunTexts, SHOWN_RUNS, toAutomation, triggerFits, triggerOf } from "../automations.js";
 import { hasNoRow, knownNames, listRoutines, ownedBy, reducedView, rightsOf, routineDetail, shownTo, type Standing } from "../routine-list.js";
 import { dismissHold, listHolds } from "../routine-holds.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
@@ -173,25 +172,8 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       throw new HttpError(400, "needs_database", t("error.routine.needs_database"));
   }
 
-  /** Whether the columns a trigger names exist and fit it: a date to wait for, or one that people fill in to change. */
-  function columnsFit(databaseId: string | null, trigger: AutomationTrigger): boolean {
-    const typeOf = (id: string) => columnsOf(databaseId).find((p) => p.id === id)?.type;
-    switch (trigger.type) {
-      case "row_added":
-      case "row_removed":
-      case "schedule":
-      case "manual":
-        return true;
-      case "property_changed":
-        return typeOf(trigger.propertyId) !== undefined;
-      case "date_reached":
-        return typeOf(trigger.propertyId) === "date";
-      case "row_changed": {
-        const types = trigger.propertyIds.map(typeOf);
-        return types.every((type) => type !== undefined && !COMPUTED_TYPES.includes(type));
-      }
-    }
-  }
+  /** Whether the columns a trigger names exist and fit it: the rule the engine asks again when it would go off (triggerFits). */
+  const columnsFit = (databaseId: string | null, trigger: AutomationTrigger): boolean => triggerFits(columnsOf(databaseId), trigger);
 
   /** The trigger's columns must fit it, the steps what it has, and the time zone must be one the server knows. */
   function checkTrigger(databaseId: string | null, { trigger, steps, timeZone }: Checked) {

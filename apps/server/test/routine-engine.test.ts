@@ -5,7 +5,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { AI_RUN_LIMITS, NOTIFY_PER_HOUR, NOTIFY_RECIPIENTS_MAX, ROUTINE_LIMITS, tIn, type AutomationRunOutcome, type ChangeOrigin, type DatabaseProperty } from "@whispmind/shared";
 import type { AiProvider } from "../src/ai-types.js";
 import { AUTOMATION_HEADER, LOOP_RUNS, PAUSE_AFTER, rowSnapshot, SLOW_WAITING_MAX } from "../src/automations.js";
-import { aiRuns, automationNotices, automationRuns, automations, pageMentions, users, workspaceMembers } from "../src/db/schema.js";
+import { aiRuns, auditEvents, automationNotices, automationRuns, automations, pageMentions, users, workspaceMembers } from "../src/db/schema.js";
 import { HttpError } from "../src/http.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { countTold } from "../src/notifications.js";
@@ -1070,6 +1070,69 @@ describe("a row that goes to the trash while its run waits its turn", () => {
     }
     expect(await titlesOf(ideas)).toEqual([]);
     expect(await feed(alex)).toEqual([]);
+  });
+});
+
+describe("a routine that waits for a column that was deleted or became another type", () => {
+  const column = async (name: string) => (await alex.post(`/api/databases/${tasks}/properties`, { name, type: "date", config: {} })).json().property.id as string;
+  const gone = async (id: string) => expect((await alex.delete(`/api/databases/${tasks}/properties/${id}`)).statusCode).toBe(200);
+  const logged = (id: string) => app.db.select().from(auditEvents).where(eq(auditEvents.targetId, id)).all();
+
+  it("is paused at the next check of its date, and its owner told once, without the column's name", async () => {
+    const { client: sam, id: samId } = await person("Sam");
+    await share(tasks, samId, "editor");
+    const [due, paid, start] = [await column("Due"), await column("Paid"), await column("Start")];
+    const day = { start: "2027-01-04", end: null };
+    await addRow("Rent", { [due]: day, [paid]: day, [start]: day });
+    const on = (name: string, propertyId: string) => routine({ name, trigger: { type: "date_reached", propertyId }, timeZone: "UTC", steps: [addsIdea(name)] });
+    const [reminder, receipt, fine] = [on("Reminder", due), on("Receipt", paid), on("Begin", start)];
+    // Another editor of the database deletes one column and makes text of another.
+    expect((await sam.delete(`/api/databases/${tasks}/properties/${due}`)).statusCode).toBe(200);
+    expect((await sam.patch(`/api/databases/${tasks}/properties/${paid}`, { type: "text" })).statusCode).toBe(200);
+    await app.automations.tick(at(4, "09:01"));
+    await settle();
+    for (const id of [reminder, receipt]) {
+      expect(stored(id)).toMatchObject({ enabled: false, pausedReason: "column" });
+      expect(lines(id)).toEqual([]);
+      expect(logged(id)).toMatchObject([{ action: "automation.paused", actorId: null, details: { database: tasks, reason: "column" } }]);
+    }
+    expect(states(fine)).toEqual(["ok"]);
+    const notices = await feed(alex);
+    expect(notices.map((n) => [n.kind, n.title, n.link, n.read]).sort()).toEqual([
+      ["system", "Routine “Receipt” was paused", `/routines/${receipt}?tab=history`, false],
+      ["system", "Routine “Reminder” was paused", `/routines/${reminder}?tab=history`, false],
+    ]);
+    for (const n of notices) {
+      expect(n.excerpt).toBe("A column that sets it off was deleted or has another type now.\nChoose a column under “When”, then turn it on again.");
+      expect(n.excerpt).not.toMatch(/Due|Paid/);
+    }
+    expect(await feed(sam)).toEqual([]);
+    // The lists say why it is off.
+    const listed = (await alex.get(`/api/automations?database=${tasks}`)).json().routines as { id: string; pausedReason: string | null }[];
+    expect(listed.find((r) => r.id === reminder)).toMatchObject({ enabled: false, pausedReason: "column" });
+
+    // Said once: it is off from then on, until its owner chooses a column and turns it on.
+    await alex.post("/api/comments/notifications/read", {});
+    await app.automations.tick(at(4, "09:02"));
+    await settle();
+    expect((await feed(alex)).map((n) => n.read)).toEqual([true, true]);
+    expect((await alex.post(`/api/automations/${reminder}/enabled`, { enabled: true })).json().error).toBe("incomplete");
+  });
+
+  it("is paused by the next change in its database when it waits for changes", async () => {
+    const becomes = routine({ name: "Done", trigger: { type: "property_changed", propertyId: col.Status!, to: "done" }, steps: [addsIdea("Done")] });
+    const edited = routine({ name: "Edited", trigger: { type: "row_changed", propertyIds: [col.Note!, col.Link!] }, steps: [addsIdea("Edited")] });
+    const any = routine({ name: "Any", trigger: { type: "row_changed", propertyIds: [] }, steps: [addsIdea("Any")] });
+    const row = await addRow("Bins");
+    await gone(col.Status!);
+    await gone(col.Link!);
+    // Nothing tells the engine of a column: the next change of a row does.
+    expect(stored(becomes)).toMatchObject({ enabled: true, pausedReason: null });
+    await setCells(row, { [col.Note!]: "tonight" });
+    for (const id of [becomes, edited]) expect(stored(id)).toMatchObject({ enabled: false, pausedReason: "column" });
+    expect(stored(any)).toMatchObject({ enabled: true, pausedReason: null });
+    expect([states(becomes), states(edited), states(any)]).toEqual([[], [], ["ok"]]);
+    expect((await feed(alex)).map((n) => n.title).sort()).toEqual(["Routine “Done” was paused", "Routine “Edited” was paused"]);
   });
 });
 

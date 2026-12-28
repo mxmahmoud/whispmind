@@ -188,6 +188,29 @@ export const CONDITION_REFUSED_TYPES: readonly PropertyType[] = ["formula", "rol
 /** Column types that hold what a person entered, rather than what the server or a plugin works out. */
 const isFilledIn = (type: PropertyType) => !COMPUTED_TYPES.includes(type) && type !== "plugin";
 
+/**
+ * Whether the columns a trigger names exist and fit it: a date to wait for, or one that people fill in to change. Asked when
+ * an automation is saved or turned on, and again when it would go off: a column may be deleted or become another type since.
+ */
+export function triggerFits(properties: readonly Pick<DatabaseProperty, "id" | "type">[], trigger: AutomationTrigger): boolean {
+  const typeOf = (id: string) => properties.find((p) => p.id === id)?.type;
+  switch (trigger.type) {
+    case "row_added":
+    case "row_removed":
+    case "schedule":
+    case "manual":
+      return true;
+    case "property_changed":
+      return typeOf(trigger.propertyId) !== undefined;
+    case "date_reached":
+      return typeOf(trigger.propertyId) === "date";
+    case "row_changed": {
+      const types = trigger.propertyIds.map(typeOf);
+      return types.every((type) => type !== undefined && !COMPUTED_TYPES.includes(type));
+    }
+  }
+}
+
 /** How many of the latest runs the app shows; the API may ask for up to the number kept. */
 export const SHOWN_RUNS = 5;
 
@@ -1380,7 +1403,7 @@ export function createAutomations(app: FastifyInstance) {
       .get();
     if (!paused) return;
     app.log.warn({ automation: a.id }, "An automation failed too many times in a row and was paused");
-    audit(db, null, { action: "automation.paused", actor: null, target: automationTarget(paused), details: auditPlace(paused) });
+    audit(db, null, { action: "automation.paused", actor: null, target: automationTarget(paused), details: { ...auditPlace(paused), reason: "errors" } });
     tellAuthor(
       paused,
       `paused:${paused.id}`,
@@ -1394,6 +1417,25 @@ export function createAutomations(app: FastifyInstance) {
           app.log.warn({ err, automation: a.id }, "Couldn't tell those who can take over a paused automation"),
         ),
       );
+  }
+
+  /**
+   * Turns off an automation whose trigger names a column that was deleted, or that became a type it can't wait for
+   * (triggerFits): it would stay on and never go off again, without a line or a word. Its owner is told once, as it is off
+   * from then on; the notice names no column, and the editor shows which one is missing.
+   */
+  function pauseForColumn(a: AutomationRow) {
+    const paused = db
+      .update(automations)
+      .set({ enabled: false, pausedReason: "column" })
+      .where(and(eq(automations.id, a.id), eq(automations.enabled, true)))
+      .returning()
+      .get();
+    if (!paused) return;
+    scans.delete(a.id);
+    app.log.warn({ automation: a.id }, "An automation's trigger names a column that is gone or of another type: it was paused");
+    audit(db, null, { action: "automation.paused", actor: null, target: automationTarget(paused), details: { ...auditPlace(paused), reason: "column" } });
+    tellAuthor(paused, `paused:${paused.id}`, (l) => pausedTitle(paused, l), (l) => tIn(l, "routine.notice.pausedColumn"));
   }
 
   /** Whether an automation still has an owner who may run it. */
@@ -1709,6 +1751,11 @@ export function createAutomations(app: FastifyInstance) {
       const trigger = automationTriggerSchema.safeParse(a.trigger);
       if (!trigger.success) return false;
       const tr: AutomationTrigger = trigger.data;
+      // A column it names went, or is of another type now: no change could set it off any more.
+      if (!triggerFits(properties, tr)) {
+        pauseForColumn(a);
+        return false;
+      }
       if (isRowTrigger(tr) && tr.from && !tr.from.includes(change.origin)) return false;
       if (tr.type === "row_added") return change.before === null;
       if (change.before === null) return false;
@@ -2057,8 +2104,9 @@ export function createAutomations(app: FastifyInstance) {
       const { databaseId } = a;
       if (tr.type !== "date_reached" || !databaseId) return;
       const properties = listProperties(db, databaseId);
-      if (!properties.some((p) => p.id === tr.propertyId && p.type === "date")) {
-        scans.delete(a.id);
+      // Its column went, or holds no dates any more: there is nothing left to wait for.
+      if (!triggerFits(properties, tr)) {
+        pauseForColumn(a);
         return;
       }
       const zone = automationZone(a, tr);

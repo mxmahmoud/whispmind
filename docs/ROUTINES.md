@@ -50,7 +50,7 @@ The steps, their values and formulas, the conditions and the AI step are describ
 - **Remind before…** in the menu of a date column sets up a reminder in a short form (see [Remind before a
   date](#remind-before-a-date)).
 
-What needs a look stands first in the list: a routine paused after errors, one whose last run failed, and one whose
+What needs a look stands first in the list: a routine that Whispmind paused, one whose last run failed, and one whose
 result waits for your OK.
 
 A routine without a database is yours alone: nobody else sees it, administrators included. Guests have no Routines page
@@ -466,6 +466,11 @@ most.
 The first time a routine fails after a good run, its owner is told, with the reason. After five failed runs in a row it
 is paused, and the owner is told again. Skipped runs and trials don't count, nor do runs that a restart cut off. Fix the
 problem and turn the routine on again; counting starts from zero, as it does after each change.
+
+A routine is also paused when a column that sets it off was deleted or became another type: the date it waits for, the
+column that is to become a value, or one of the columns whose changes it follows. This is noticed at the next check of
+its dates, or at the next change in its database, and its owner is told once. Choose a column under **When** and turn
+the routine on again.
 
 A routine that ran six times on the same row in an hour skips its next runs on that row, for example when a sync keeps
 changing the rows it changes. It runs on the other rows as usual.

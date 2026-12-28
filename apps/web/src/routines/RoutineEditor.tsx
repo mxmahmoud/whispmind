@@ -643,6 +643,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     if (enabled && skipped) return t(skipped);
     if (manual) return t("routine.editor.manual");
     if (enabled) return held.status ? t("routine.editor.on") : null;
+    if (automation.pausedReason === "column") return t("routine.editor.pausedColumn");
     return t(automation.pausedReason ? "routine.editor.paused" : justSaved ? "routine.editor.savedOff" : "routine.editor.off");
   }
 

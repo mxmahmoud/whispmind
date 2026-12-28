@@ -7,7 +7,7 @@ import { useIsMobile } from "../lib/mobile";
 import { useRoutineEnabled, useRunRoutine } from "./api";
 import type { EditorTab } from "./EditorHeader";
 import { useRoutines, type RoutinePage } from "./listApi";
-import { CHIPS, chipText, groupRoutines, isLive, isOff, rowState, secondLine } from "./listText";
+import { chipOf, chipText, groupRoutines, isLive, isOff, rowState, secondLine } from "./listText";
 import { NewRoutineChooser } from "./NewRoutineChooser";
 import { useAiOff, useWeatherOff } from "./offers";
 import { StateChip } from "./StateChip";
@@ -139,7 +139,7 @@ function Row({
   const run = useRunRoutine();
   const name = r.name || t("routine.list.untitled");
   const state = rowState(r, noAi, noWeather);
-  const chip = CHIPS[state];
+  const chip = chipOf(r, state);
   const phone = useIsMobile();
   const manual = r.trigger.type === "manual";
   // On a phone several times need a second line: what one line cuts off is the time on the other days.
