@@ -159,6 +159,27 @@ describe("AI assistant: quick answers", () => {
     expect((await boris.get(`${A}/info`)).json().used).toBe(1);
   });
 
+  it("says why when the service refuses the second call, after something was looked up", async () => {
+    await enable();
+    const page = await boris.createPage(await boris.personalWorkspace(), "Heat pump");
+    ok(await boris.post(`/api/pages/${page}/content`, { markdown: "The offer of the installer is 14,200 euros." }));
+    await app.collab.flushPendingStores();
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) => {
+      if (received.length === 1) return write(res, `<${seen.act}>{"look":"heat pump offer"}`);
+      res.writeHead(429, { "content-type": "application/json", "retry-after": "20" });
+      res.end(JSON.stringify({ error: { message: "Rate limit reached for org-123" } }));
+    };
+    const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "How much was the offer of the installer?" }));
+    expect(received).toHaveLength(2);
+    // The answer ends with the reason, in the person's language: for an administrator with the service's own words.
+    const reason = "Le service n'accepte plus de demandes pour le moment (sa limite de débit). Réessayez dans un instant. (Rate limit reached for org-123 (HTTP 429))";
+    expect(res.body.endsWith(`${ERROR_MARK}${reason}`)).toBe(true);
+    expect(read(res.body)).toMatchObject({ text: "", events: [], error: reason });
+    // It is kept with the question, and nothing was changed.
+    expect((await messagesOf(chatId))[1]).toMatchObject({ role: "assistant", content: "", error: reason });
+  });
+
   it("changes nothing when the answer fails, is cut, or nobody waits for it", async () => {
     await enable();
     await atOnce();

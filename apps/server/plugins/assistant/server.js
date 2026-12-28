@@ -973,9 +973,10 @@ export function activate(whispmind) {
    * then one for each thing that came of it.
    * The model may first say what it wants looked up: it is then asked once more, with what was found. An answer that failed or
    * was cut, or that nobody waits for any more, changes nothing. `state.stream` is the model's answer being read, `state.kept`
-   * gets what the conversation keeps.
+   * gets what the conversation keeps. When the service refuses the second request, the answer ends with the reason (`down` when
+   * it isn't known), as an answer that failed while it was written does.
    */
-  async function* quickAnswer({ turn, head, nothing, state, ask, find }) {
+  async function* quickAnswer({ turn, head, nothing, down, state, ask, find }) {
     yield `${SOURCES_MARK}${JSON.stringify(head)}\n`;
     let wrote = false;
     const show = (said) => {
@@ -988,7 +989,15 @@ export function activate(whispmind) {
     /** Whether the browser was told that changes are on their way: no text can follow then. */
     let changing = false;
     for (let calls = 0; !end; calls++) {
-      if (calls) state.stream = await ask();
+      if (calls) {
+        try {
+          state.stream = await ask();
+        } catch (e) {
+          // The answer has begun: the refusal is its end, in the words `send` chose for the person.
+          yield ERROR_MARK + (e?.kind && e instanceof Error ? e.message : down);
+          return;
+        }
+      }
       const reader = turn.reader();
       for await (const piece of state.stream) {
         if (piece === THINK_MARK) yield piece;
@@ -1035,6 +1044,7 @@ export function activate(whispmind) {
       state,
       head: { ...head, way: "quick", sources: [], help: cited },
       nothing: text("nothing"),
+      down: text("down"),
       // The answer is read once the request is over: what is still asked then keeps its language.
       ask: AsyncResource.bind(call),
       find: AsyncResource.bind(async (words) =>
