@@ -1710,7 +1710,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       // Only when the day has changed since the first message, which holds the time.
       ...(day !== today ? [clock(new Date(), zone)] : []),
       `Their question was: ${cut(question, QUESTION_AGAIN)}`,
-      lastCall ? "Answer now with what you have." : "Go on: answer now, or look up what is still missing.",
+      // Told only to answer, a model may still ask for what it lacks: it has to know that this is no longer looked up.
+      lastCall ? "Nothing more can be looked up for this answer: where something is still missing, say so. Answer now with what you have." : "Go on: answer now, or look up what is still missing.",
     ];
     messages.push({ role: "assistant", content: replyGiven(shown, told) }, { role: "user", content: results.join("\n\n") });
     lastResults = messages.length - 1;

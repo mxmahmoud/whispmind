@@ -825,7 +825,7 @@ describe("what a quick question is given to read", () => {
 
 describe("what an answer looks up", () => {
   const GO_ON = "Go on: answer now, or look up what is still missing.";
-  const ANSWER_NOW = "Answer now with what you have.";
+  const ANSWER_NOW = "Nothing more can be looked up for this answer: where something is still missing, say so. Answer now with what you have.";
   /** A page of Boris's own with this text. */
   async function note(title: string, markdown: string): Promise<string> {
     const id = await boris.createPage(space, title);
@@ -1023,7 +1023,7 @@ describe("what an answer looks up", () => {
   it("calls the model no more often than the answer may, and tells it when to answer with what it has", async () => {
     await planner();
     await note("Swimming pool", "The pool opens at nine.");
-    // Two calls: after the first round the model is told to answer, and what it asks for then isn't looked up.
+    // Two calls: after the first round the model is told that nothing more is looked up, and what it asks for then isn't.
     const two = await talk("When does the pool open?", [looking({ table: "Appointments" }), (seen, act) => `One more look.\n<${act}>{"tools":[{"read":"${seen.ref("Swimming pool")}"}]}`, "Never read."], { turns: 2 });
     expect(two.steps).toEqual(["again", "end"]);
     expect(said(two.turn).at(-1)).toBe(ANSWER_NOW);
