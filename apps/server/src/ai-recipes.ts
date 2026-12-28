@@ -2341,7 +2341,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
           `"from", "0 ${currency}" only when the material says that it is free. Leave it out when no price is given: never guess one. `
         : "") +
       (there ? "Look for other entries than those listed as already there, also when a page names them differently. " : "") +
-      (output.over ? "Leave out what is over by today's date. " : "") +
+      (by.dated ? "Leave out what is over by today's date. " : "") +
       "Say plainly what a thing is; leave out the praise of the page. " +
       '{"rows":[]} when there is nothing to add. ' +
       `Texts are written in the language of the instructions (${languageOf(ctx)} when it isn't clear), without reference numbers.`,
@@ -2502,7 +2502,7 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
   const known = entries ? [...comparedEntries(entries, by), ...comparedTrash(entries, by, routine ? routineZone(ctx.db, routine) : undefined), ...held] : [];
   const settled = settle(found, known, {
     today: dayOfTask(req),
-    dated: !!output.over,
+    dated: !!by.dated,
     byPage: !output.each && !output.rate && !output.unrated,
     pages: new Map(passages.flatMap((p) => (p.type === "web" && linkKey(p.url) ? [[linkKey(p.url)!, p.text] as const] : []))),
   });
@@ -2512,7 +2512,8 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
   const doubles: AiDouble[] = [...settled.doubles];
   const titleOf = (cells: Record<string, unknown>) => (by.title && typeof cells[by.title] === "string" ? (cells[by.title] as string) : "");
   type Kept = (typeof settled.kept)[number];
-  const isOver = ({ span }: Kept) => !!output.over && !!span && (span.end ?? span.start).slice(0, 10) < dayOfTask(req);
+  // Only by the date that the routine names: where its author writes that one, the date compared is another, such as the day an article came out.
+  const isOver = ({ span }: Kept) => !!by.dated && !!span && (span.end ?? span.start).slice(0, 10) < dayOfTask(req);
   // Each kind takes what was found for it in the order its part gave. A thing that several parts found is one row, of the first of its
   // kinds that has room when its turn there comes: a kind that is full doesn't cost another what was found for that one too.
   const groupOf = new Map(settled.kept.flatMap((group) => (isOver(group) ? [] : group.items.map((item) => [item, group] as const))));

@@ -52,7 +52,7 @@ export async function addAiRows(
   const before = Number.isNaN(since)
     ? undefined
     : new Set([...there.filter((_, i) => entries.rows[i]!.addedAt.getTime() < since), ...gone.filter((_, i) => entries.trashed[i]!.addedAt.getTime() < since)]);
-  const { kept, doubles } = settle(found, [...there, ...gone], { today, dated: !!output.rate?.overId, byPage: !output.each && !output.rate, before });
+  const { kept, doubles } = settle(found, [...there, ...gone], { today, dated: !!by.dated, byPage: !output.each && !output.rate, before });
 
   const added: { id: string; title: string; cells: Record<string, unknown> }[] = [];
   for (const { items } of kept) {

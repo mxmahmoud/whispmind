@@ -813,6 +813,21 @@ describe("what becomes of what is found", () => {
     expect((await rowsOf()).map((row) => row.title)).toEqual(["Fair", "Open stage", "Flea market", "Climbing hall"]);
   });
 
+  it("takes nothing for over by another date than the one its routine names", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const rating = (await boris.post(`/api/databases/${db}/properties`, { name: "Rating", type: "number", config: {} })).json().property.id as string;
+    const published = (await boris.post(`/api/databases/${db}/properties`, { name: "Published", type: "date", config: {} })).json().property.id as string;
+    reply.rate = (call) => JSON.stringify({ ratings: [...given(call, "entries").matchAll(/^(\d+)\. /gm)].map((m) => ({ n: Number(m[1]), rating: 50 })) });
+    // The date that tells is the author's own, the day an entry is added: the AI fills in when an article came out, which may be yesterday.
+    draftOf({ [cols.title!]: "A new bridge for the harbour", Published: inDays(-1) });
+    const done = await run(await routine({ max: 2, values: { [cols.Date!]: "{{today}}" }, rate: { propertyId: rating, overId: cols.Date! } }));
+    expect(done).toMatchObject({ outcome: { rows: 1 }, note: null });
+    expect((await rowsOf()).map((row) => [row.title, row.values[published]])).toEqual([["A new bridge for the harbour", { start: inDays(-1), end: null }]]);
+    expect(outputOf()).not.toHaveProperty("doubles");
+    expect(of("draft")[0]!.system).not.toContain("what is over");
+  });
+
   it("takes the kinds for the place when their column is called so: one thing in each town is two", async () => {
     // No other column says where: the towns do.
     await boris.delete(`/api/databases/${db}/properties/${cols.Place}`);

@@ -17,6 +17,8 @@ import { automationRuns, automations } from "./db/schema.js";
 export interface ComparedBy {
   title?: string;
   date?: string;
+  /** `date` is the one after which the routine says that an entry is over: its days are those on which things take place. */
+  dated?: true;
   place?: string;
   /** `place` is the column of the kinds: it says for which town something was looked for, and nothing of a venue. */
   kindPlace?: true;
@@ -24,15 +26,18 @@ export interface ComparedBy {
 }
 
 /**
- * The columns to compare by, of those a model fills in. `over`: the date after which an entry is over, where its routine says so. `each`:
+ * The columns to compare by, of those a model fills in. `over`: the date after which an entry is over, where its routine says so. Where
+ * the author gives that column a value of their own, another date is compared, and says nothing of what is over (`dated`). `each`:
  * the column of the kinds that a routine looks for one by one. It is the place when it is called so and no other column is: the same
  * name in two towns is two things. Such a place only tells apart (`kindPlace`): two names found for one town are no more alike for it.
  */
 export function comparedBy(columns: readonly Pick<FillColumn, "id" | "name" | "type">[], over?: string, each?: Pick<FillColumn, "id" | "name"> | null): ComparedBy {
   const place = columns.find((c) => (c.type === "text" || c.type === "select") && isPlaceName(c.name))?.id ?? (each && isPlaceName(each.name) ? each.id : undefined);
+  const own = columns.find((c) => c.type === "date" && c.id === over)?.id;
   return {
     title: columns.find((c) => c.type === "title")?.id,
-    date: columns.find((c) => c.type === "date" && c.id === over)?.id ?? columns.find((c) => c.type === "date")?.id,
+    date: own ?? columns.find((c) => c.type === "date")?.id,
+    ...(own ? { dated: true as const } : {}),
     place,
     ...(place && place === each?.id ? { kindPlace: true as const } : {}),
     links: columns.filter((c) => c.type === "url").map((c) => c.id),

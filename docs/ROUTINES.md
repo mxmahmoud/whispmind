@@ -318,7 +318,8 @@ reason goes with it.
   a person, and no routine changes it any more. Empty the cell to have the entry rated again. In a copy of a database
   nothing is remembered: its numbers count as typed.
 - **Over.** An entry whose date, in the column you choose, has passed gets 0, and "Over" as its reason. What the AI
-  finds with a date that has passed already is not added, and the note names it.
+  finds with a date that has passed already is not added, and the note names it. That goes by this column alone: when
+  you give it a value of your own, such as today's date, no other date of an entry makes it count as over.
 
 A rating is a model's judgement, not a fact, and the next run may see it otherwise. The numbers and reasons are in the
 database, for everyone who can open it. A rating that couldn't be made, or not for all entries, is said in the run's
