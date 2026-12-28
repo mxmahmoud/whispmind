@@ -518,6 +518,24 @@ describe("what an AI step is given", () => {
     }
   });
 
+  it("says that the view of an older routine has more rows than were given", async () => {
+    const rules = await newDatabase("Rules", []);
+    const { workspaceId } = app.db.select().from(pages).where(eq(pages.id, rules.id)).get()!;
+    const row = (i: number) => ({ id: `rule-${i}`, workspaceId, parentId: rules.id, kind: "row" as const, title: `Rule ${i}`, position: i, createdBy: borisId });
+    app.db.insert(pages).values(Array.from({ length: 200 }, (_, i) => row(i))).run();
+    const id = await made({ steps: [step({ sources: { row: false, viewId: rules.ids.view } }), { type: "notify", to: [{ kind: "runner" }], title: "Rules", body: "{{ai.text}}" }] });
+    const notices = () => (runsOf(id).at(-1)!.result as AiTaskResult).notices;
+    await addRow("All of them");
+    await settle();
+    expect(fake.calls.at(-1)!.text).toContain("Rule 199");
+    expect(notices()).toEqual([]);
+    app.db.insert(pages).values(row(200)).run();
+    await addRow("One too many");
+    await settle();
+    expect(fake.calls.at(-1)!.text).toContain("(1 more rows aren't given.)");
+    expect(notices()).toEqual(["page_in_part"]);
+  });
+
   it("says the currency of amounts, which only their columns know", async () => {
     const payments = await newDatabase("Payments", [
       ["Amount", "currency", { currency: "CHF", decimals: 2 }],
