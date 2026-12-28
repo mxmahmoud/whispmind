@@ -340,7 +340,8 @@ in a Person column of the row. In fixed steps, the step **Notify people** says i
 - **Only when something was added** tells nobody when the run wrote nothing. It is offered when the result has a place.
   A result that is only a message is sent every time: to hear only of news, collect it as rows in a database.
 - **Quietly** puts the message in the notification list and nowhere else: no push, no e-mail.
-- You are told when a routine begins to fail, when it is paused, and when a restart cut one of its runs off. After 30
+- You are told when a routine begins to fail, when it is paused, and when one of its runs is found unfinished after a
+  restart (see [Order, restarts and missed times](#order-restarts-and-missed-times)). After 30
   notices in an hour none of these comes either; the list of routines still puts it first, under **Needs a look**.
 
 How people are told is their own choice, not the routine's. Every message is listed under **Notifications**. It also
@@ -478,7 +479,9 @@ If the server stops, runs that had not started run after the restart, and result
 run whose AI is still at work goes on too, and writes its result once: there is no need to start it again. It is given
 up when more than a day has passed since the AI was asked, or when the server stopped three times during its work. A run
 whose steps were being carried out, or whose AI result was just being handed over, is logged as failed and not repeated,
-as part of its steps may have happened: its owner gets a notice to check what it did. A date or a set time that had
+as part of its steps may have happened. Its owner gets a notice to check what it did when the run is found unfinished at
+the next start: after a crash, or when a step took longer than the few seconds a stop waits. A run that the stop itself
+ended between two of its steps says the same in the history, without a notice. A date or a set time that had
 waited for its turn for more than a day is not run after the restart: the next paragraph says whether it is made up for.
 
 A time that comes while the server is off still runs once, within a day. Of [several times](#several-times) missed, only
