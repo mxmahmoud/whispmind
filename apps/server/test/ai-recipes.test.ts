@@ -603,7 +603,8 @@ describe("questions, worked out in steps", () => {
       const said = /The conversation so far:\n[^]*?\n\n(?=Today's date)/.exec(text)?.[0] ?? "";
       return { read: read.length, said: said.length, pages: [...read.matchAll(/END-OF-PAGE-\d/g)].length, last: said.includes("THE-LAST-DECISION.") };
     };
-    fake.state.info = { ...fake.state.info, provider: "ollama" };
+    const large = fake.state.info;
+    fake.state.info = { ...large, provider: "ollama" };
     await answer({ question: "Summarise that for my manager in five sentences.", history });
     for (const stage of ["review", "revise"] as const) {
       const { read, said, last } = given(stage);
@@ -616,7 +617,7 @@ describe("questions, worked out in steps", () => {
 
     // A service with a large context has room for all of both, as before.
     fake.calls.length = 0;
-    fake.state.info = { ...fake.state.info, provider: "anthropic" };
+    fake.state.info = large;
     await answer({ question: "Summarise that for my manager in five sentences.", history });
     for (const stage of ["review", "revise"] as const) expect(given(stage)).toMatchObject({ pages: 4, last: true });
     expect(given("review").read + given("review").said).toBeGreaterThan(38_000);
@@ -1871,7 +1872,8 @@ describe("suggested changes", () => {
   });
 
   it("are written from the whole answer before anything else has room, and say so when a call can't hold it", async () => {
-    fake.state.info = { ...fake.state.info, provider: "ollama" };
+    const service = fake.state.info;
+    fake.state.info = { ...service, provider: "ollama" };
     const notes = await newDatabase("Notes", [["Topic", "text"]]);
     for (let i = 0; i < 60; i++) await newRow(notes.id, { [notes.ids.title!]: `Note ${i + 1}`, [notes.ids.Topic!]: "Beds and tools" });
     fake.state.workspace = [GARDEN];
@@ -1901,7 +1903,7 @@ describe("suggested changes", () => {
     expect(part.notices).toEqual(["suggestions_in_part"]);
     expect(t(aiNoticeKey("suggestions_in_part"))).toContain("beginning of the answer");
     // A service with room for both is given both.
-    fake.state.info = { ...fake.state.info, provider: "anthropic" };
+    fake.state.info = service;
     const large = await suggest(15_000);
     expect(large.asked).toContain("Its last line: water the beds.");
     expect([...large.asked.matchAll(/kind="row"/g)]).toHaveLength(60);
