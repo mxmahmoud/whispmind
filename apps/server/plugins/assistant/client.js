@@ -1425,12 +1425,16 @@ export const mapMessages = (list) =>
       ...(m.steps ? { steps: true } : {}),
       ...(m.asks ? { asks: true } : {}),
       // One that looked things up by itself: what it looked into, how long that took, whether anything of it came from
-      // the web, and the question it stopped with, while that waits for the person.
+      // the web, and the question it stopped with, while that waits for the person. Once another question has followed,
+      // the server keeps only that it had asked: the message then says that nothing was looked up.
       ...(m.v === 2 ? { v: 2 } : {}),
       ...(keptRows(m.activity).length ? { activity: keptRows(m.activity) } : {}),
       ...(Number.isFinite(m.ms) && m.ms >= 0 ? { ms: m.ms } : {}),
       ...(m.web === true ? { web: true } : {}),
       ...(consentOf(m.consent) ? { consent: consentOf(m.consent) } : {}),
+      ...(m.asked === "web" && !consentOf(m.consent) ? { unasked: true } : {}),
+      // Asked by voice: it names no source in its text, so that its sources are found another way.
+      ...(m.spoken === true ? { spoken: true } : {}),
     }));
 
 /**
@@ -1814,8 +1818,12 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     }
   }
 
-  /** What a quick question says besides the question: how it was asked, the day it is there, and what "undo that" is about. */
-  function quickBody(S, { spoken, openPageId }, kept) {
+  /**
+   * What a quick question says besides the question: how it was asked, the day it is there, and what "undo that" is about.
+   * `answerOf`: the question whose answer it goes on with, when it is asked again after that one stopped to ask
+   * something and is no longer asked: what was changed then is found again, and not made twice.
+   */
+  function quickBody(S, { spoken, openPageId, answerOf }, kept) {
     const last = kept ? null : [...S.messages].reverse().find((m) => m.answer);
     return {
       way: "quick",
@@ -1824,6 +1832,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       ...(spoken ? { spoken: true } : {}),
       ...(S.scope === "all" && openPageId ? { openPageId } : {}),
       ...(last ? { lastAnswer: last.answer } : {}),
+      ...(loops() && typeof answerOf === "string" && answerOf ? { answerOf } : {}),
       // Where conversations aren't kept, the browser is the one to remember the person's yes to the web.
       ...(!kept && loops() && S.web && S.web.host === searchHost() ? { webOk: true } : {}),
     };
@@ -1962,7 +1971,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   /**
    * Asks a question in the session: `data` is the page's { title, text } for a question about a page, and for a quick answer
    * also `way` "quick", `spoken` and `openPageId` (the page that is open, for a question about everything). `data.askId`: that
-   * of the question when it is asked again (the one its answer has). Resolves { ok } and, when the question was refused and left
+   * of the question when it is asked again (the one its answer has); `data.answerOf`: the question whose answer it goes on with
+   * (see `quickBody`). Resolves { ok } and, when the question was refused and left
    * no trace, `restore` (put it back in the text box). When the connection breaks, it resolves once it is known what became of
    * the question.
    */
@@ -2099,8 +2109,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
             if (now?.error) S.notice = null;
             if (now?.error && waitOf(e)) now.error = describe(e);
           } else if (done) S.notice = null;
-          // No longer asked: the question can be asked again.
-          else if (question?.role === "user") S.notice = { kind: "again", text: texts.consentGone ?? describe(e), question: question.content };
+          // No longer asked: the question can be asked again, as one that goes on with the answer that had asked.
+          else if (question?.role === "user") S.notice = { kind: "again", text: texts.consentGone ?? describe(e), question: question.content, answerOf: asked.of };
         } catch {
           // Not reachable now: as it was, with the server's words.
         }
@@ -3397,9 +3407,10 @@ export async function activate(whispmind) {
     const ofPage = () => (about === "page" ? { title: ctx.title(), text: (ctx.text?.() ?? "").slice(0, MAX_PAGE) } : {});
     /**
      * Sends a question. `spoken`: asked by voice, and answered in few words. `askId`: that of the question, when it is
-     * asked again. Says whether it was taken, once the answer is over.
+     * asked again; `answerOf`: the question whose answer it goes on with, when that one is no longer asked. Says whether
+     * it was taken, once the answer is over.
      */
-    const ask = async (question, spoken = false, askId = undefined) => {
+    const ask = async (question, spoken = false, askId = undefined, answerOf = undefined) => {
       const q = question.trim();
       if (!q || blocked) return false;
       markAsked();
@@ -3410,7 +3421,7 @@ export async function activate(whispmind) {
       const result = await engine.send(S, q, {
         ...(askId ? { askId } : {}),
         ...ofPage(),
-        ...(quickOn ? { way: "quick", spoken, openPageId: ctx.pageId } : {}),
+        ...(quickOn ? { way: "quick", spoken, openPageId: ctx.pageId, ...(answerOf ? { answerOf } : {}) } : {}),
       });
       if (result.restore && !spoken) setDraft((now) => now || q);
       return result.ok;
@@ -3673,7 +3684,8 @@ export async function activate(whispmind) {
             h("span", null, S.notice.text),
             (S.notice.kind === "gone" || S.notice.kind === "off") && h("button", { type: "button", className: "ai-btn", onClick: startOver }, T.newChat),
             // What the assistant had asked is no longer asked: the question it was about can be asked anew.
-            S.notice.kind === "again" && h("button", { type: "button", className: "ai-btn", "data-assistant-again": "", onClick: () => void ask(S.notice.question) }, T.askAgain),
+            S.notice.kind === "again" &&
+              h("button", { type: "button", className: "ai-btn", "data-assistant-again": "", onClick: () => void ask(S.notice.question, false, undefined, S.notice.answerOf) }, T.askAgain),
             (S.notice.kind === "storage" || S.notice.kind === "tooMany") && h("button", { type: "button", className: "ai-btn", onClick: () => onView("history") }, T.history),
           ),
         voiceProblem && !talking && h("div", { className: "ai-notice", role: "alert", "data-assistant-voice-problem": "" }, h("span", null, voiceProblem)),

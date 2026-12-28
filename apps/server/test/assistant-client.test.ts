@@ -314,6 +314,18 @@ describe("what the chat shows", () => {
       },
       { role: "assistant", content: "Old.", way: "quick" },
     ]);
+    // Another question followed the one it had asked: the server keeps that it asked, and the message says that nothing was
+    // looked up, also where it shows what it had changed by then. While it still waits, it only asks.
+    expect(mapMessages([{ role: "assistant", content: "", way: "quick", v: 2, answer: "a1", asked: "web" }, { role: "assistant", content: "", way: "quick", v: 2, asked: "mail" }, { role: "assistant", content: "", way: "quick", v: 2, consent, asked: "web" }])).toEqual([
+      { role: "assistant", content: "", way: "quick", v: 2, answer: "a1", unasked: true },
+      { role: "assistant", content: "", way: "quick", v: 2 },
+      { role: "assistant", content: "", way: "quick", v: 2, consent },
+    ]);
+    // One that was asked by voice says so after a reload too: its text names no source.
+    expect(mapMessages([{ role: "assistant", content: "At nine.", way: "quick", v: 2, spoken: true }, { role: "assistant", content: "At nine.", way: "quick", v: 2, spoken: "yes" }])).toEqual([
+      { role: "assistant", content: "At nine.", way: "quick", v: 2, spoken: true },
+      { role: "assistant", content: "At nine.", way: "quick", v: 2 },
+    ]);
   });
 
   it("groups the history: what the chat is about now first, the most recent first, empty ones left out", () => {
@@ -829,13 +841,23 @@ describe("a question whose answer looks things up by itself", () => {
     const noLonger = refused(409, "consent_gone", "This is no longer asked.");
     // Another window asked something else meanwhile.
     kept = [question, { id: "m2", role: "assistant", content: "", way: "quick", v: 2 }, { id: "m3", role: "user", content: "What is left to do?" }, { id: "m4", role: "assistant", content: "Two tasks." }];
-    const left = asked([[loop, asks], noLonger], over);
+    const left = asked([[loop, asks], noLonger, [loop, "At nine.", timing]], over);
     const S = left.engine.session("page:p1", "page", "p1");
     await left.engine.send(S, question.content, quick);
     expect(await left.engine.consent(S, "chat", page)).toEqual({ ok: false });
     expect(S.messages.map((m: any) => m.id)).toEqual(["m1", "m2", "m3", "m4"]);
-    expect(S.notice).toEqual({ kind: "again", text: "No longer asked.", question: question.content });
+    // The question can be asked again, as one that goes on with the answer that had asked.
+    expect(S.notice).toEqual({ kind: "again", text: "No longer asked.", question: question.content, answerOf: "q1" });
     expect(S).toMatchObject({ running: false, web: null });
+    // Asked again so, it says whose answer it goes on with: what that one had changed is not made twice.
+    expect(await left.engine.send(S, S.notice.question, { ...quick, answerOf: S.notice.answerOf })).toEqual({ ok: true });
+    expect(left.streams[2]).toMatchObject({ path: "/chat", init: { body: { chatId: "c1", question: question.content, way: "quick", v: 2, answerOf: "q1" } } });
+    expect(left.streams[2]!.init.body.askId).not.toBe("q1");
+    expect(S.messages.at(-1)).toMatchObject({ content: "At nine.", pending: false, error: null });
+    // A server that doesn't give such answers is not told of it.
+    const old = asked([[head({ way: "quick", chat: { id: "c1", title: "Pool" }, sources: [], help: [] }), "At nine."]], { info: KEPT_INFO });
+    await old.engine.send(old.engine.session("page:p1", "page", "p1"), question.content, { ...quick, answerOf: "q1" });
+    expect(old.streams[0]!.init.body).not.toHaveProperty("answerOf");
     // What it had changed before it asked is no answer to the question: that can still be asked again.
     kept = [question, { id: "m2", role: "assistant", content: "", way: "quick", v: 2, answer: "a1" }, { id: "m3", role: "user", content: "What is left to do?" }, { id: "m4", role: "assistant", content: "Two tasks." }];
     const changed = asked([[loop, asks], noLonger], over);
