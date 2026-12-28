@@ -365,7 +365,7 @@ describe("AI assistant: quick answers", () => {
     expect((await boris.get(`${A}/asks/${askId}`)).json()).toMatchObject({ state: "done", changed: true });
   });
 
-  it("changes nothing when the answer fails, is cut, or nobody waits for it", async () => {
+  it("changes nothing when the reply that writes the changes fails, is cut, or nobody waits for its end", async () => {
     await enable();
     await atOnce();
     const list = await shopping();
@@ -757,6 +757,51 @@ describe("AI assistant: an answer that looks things up", () => {
       const res = ok(await asking);
       expect(THINK_EVERY).toBe(10_000);
       expect(res.body.slice(res.body.indexOf("\n") + 1)).toBe(`${THINK_MARK}${THINK_MARK}Nothing of the kind is on it.`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says so once every ten seconds while the model thinks, and while the first words of a reply are held back", async () => {
+    await enable();
+    const marks = (body: string) => body.split(THINK_MARK).length - 1;
+    const text = (body: string) => body.slice(body.indexOf("\n") + 1).split(THINK_MARK).join("");
+    let go = () => {};
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      // A model that says that it thinks, and then nothing for a while: the reply tells by its own clock, and the answer doesn't say it twice.
+      reply = (res) => {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { role: "assistant", reasoning_content: "Hm" }, finish_reason: null }] })}\n\n`);
+        go = () => res.end(`${chunk("At nine.")}${chunk("", "stop")}data: [DONE]\n\n`);
+      };
+      let asking = boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", messages: [{ role: "user", content: "When does the pool open?" }] });
+      for (let i = 0; i < 400 && received.length < 1; i++) await settle();
+      for (let s = 0; s < 25; s++) {
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+      }
+      go();
+      let body = ok(await asking).body;
+      expect([marks(body), text(body)]).toEqual([3, "At nine."]);
+
+      // A model that writes two words and then takes its time: the words are held back, as it isn't clear yet what they are, and
+      // the reply itself tells no more that it is at work, as it has begun to write.
+      reply = (res) => {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.write(chunk("At nine"));
+        go = () => res.end(`${chunk(" o'clock.")}${chunk("", "stop")}data: [DONE]\n\n`);
+      };
+      asking = boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", messages: [{ role: "user", content: "When does the pool open?" }] });
+      for (let i = 0; i < 400 && received.length < 2; i++) await settle();
+      for (let s = 0; s < 25; s++) {
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+      }
+      go();
+      body = ok(await asking).body;
+      expect([marks(body), text(body)]).toEqual([2, "At nine o'clock."]);
+      expect(body.endsWith(`${THINK_MARK}At nine o'clock.`)).toBe(true);
     } finally {
       vi.useRealTimers();
     }

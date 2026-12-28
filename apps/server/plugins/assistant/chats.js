@@ -155,6 +155,8 @@ function shownKept(shown) {
     ...(typeof p.error === "string" && p.error ? { error: p.error.slice(0, 60) } : {}),
     ...(Number.isInteger(p.status) ? { status: p.status } : {}),
     ...(p.inPart ? { inPart: true } : {}),
+    // The person can no longer read it (see withReadableSources): it is named, and not linked.
+    ...(p.gone ? { gone: true } : {}),
   }));
   const results = some(shown.results).flatMap((r) => (webAddress(r.url) ? [{ url: r.url, title: cutText(r.title, 200) }] : []));
   const kept = { ...(pages.length ? { pages } : {}), ...(results.length ? { results } : {}), ...(Number.isInteger(shown.rows) && shown.rows >= 0 ? { rows: shown.rows } : {}) };

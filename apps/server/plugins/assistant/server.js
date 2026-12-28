@@ -1021,7 +1021,7 @@ export function activate(whispmind) {
       small,
       // Where the help is on, the model can look into it; the sections that are clearly about the question go with it at once.
       help: help ? { on: true, system: HELP_SYSTEM(tag, help.features), ...(found.length ? { text: helpPassages(found, tag) } : {}) } : null,
-      // Nothing is looked up on the web for a quick answer.
+      // Nothing is looked up on the web for an answer of the chat: nobody is asked yet whether it may be.
       web: { allowed: false },
       ...more,
     });
@@ -1073,11 +1073,16 @@ export function activate(whispmind) {
   async function* quickAnswer({ turn, head, late, state, ask, stop, deadline, v2 = false }) {
     const { signal } = stop;
     const line = (event) => `${EVENT_MARK}${JSON.stringify(event)}\n`;
-    /** When something was sent last. */
+    /** When something was sent last, and when it was said last that the answer is at work. */
     let sentAt = Date.now();
+    let markedAt = 0;
     const out = (piece) => {
       sentAt = Date.now();
       return piece;
+    };
+    const mark = () => {
+      markedAt = Date.now();
+      return out(THINK_MARK);
     };
     /** What happened for the answer and is yet to be sent, to a chat that is told as it happens; `wake` says that there is something. */
     const queue = [];
@@ -1114,7 +1119,7 @@ export function activate(whispmind) {
           if (timed && !overtime && Date.now() >= deadline) {
             overtime = true;
             stop.abort();
-          } else yield out(THINK_MARK);
+          } else yield mark();
         }
       } finally {
         clearTimeout(timer);
@@ -1233,8 +1238,10 @@ export function activate(whispmind) {
           if (signal.aborted) return;
           if (got.done) break;
           const piece = got.value;
-          if (piece === THINK_MARK) yield out(piece);
-          else if (piece.startsWith(ERROR_MARK)) {
+          if (piece === THINK_MARK) {
+            // The reply says so by its own clock, which runs beside this one: said a moment ago, it isn't said twice.
+            if (Date.now() - markedAt >= THINK_EVERY / 2) yield mark();
+          } else if (piece.startsWith(ERROR_MARK)) {
             failed = piece;
             break;
           } else {
@@ -1295,9 +1302,11 @@ export function activate(whispmind) {
       if (end.text && changing && !turned) yield out(ERROR_MARK + end.text);
       if (!wrote && !end.text && !events.some((event) => Object.hasOwn(QUICK_EVENTS, event.type))) yield out(ERROR_MARK + late.nothing);
     } catch (e) {
+      // Whoever read the answer has left, with an error or without: there is nobody to tell.
+      if (signal.aborted && !overtime) return;
       // Something of the server's own went wrong: the answer ends as one whose service failed does, and says so.
       whispmind.log.warn(`answer: ${e instanceof Error ? e.message : e}`);
-      yield out(ERROR_MARK + late.down);
+      yield out(owed() + ERROR_MARK + late.down);
     } finally {
       // Whoever leaves now, and whatever happened: nothing goes on for an answer that nobody reads. The reply being read is
       // ended first: stopped while nobody reads it, the service's stream would fail with nobody to hear of it.
