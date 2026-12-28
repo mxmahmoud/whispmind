@@ -155,11 +155,19 @@ function comparedHolds(db: Db, automationId: string) {
     });
 }
 
+/** The rows that such a result would add. */
+function rowsHeld(held: { ai: unknown } | null): Record<string, unknown>[] {
+  const output = (held?.ai as { output?: { kind?: unknown; rows?: unknown } } | null | undefined)?.output;
+  const rows = output?.kind === "rows" && Array.isArray(output.rows) ? (output.rows as unknown[]) : [];
+  return rows.filter((row): row is Record<string, unknown> => !!row && typeof row === "object" && !Array.isArray(row));
+}
+
 /**
- * Whether such a result of a routine waits beside the run of this line. A note may then say how many finds wait in an earlier result;
- * when the line's own result is applied later, that one may be decided, and nothing waits any more.
+ * How many rows such results of a routine hold that wait beside the run of this line. A note may say of no more finds than that that
+ * they wait in an earlier result: when the line's own result is applied later, some of those may be decided, and their rows wait no more.
  */
-export const waitsBeside = (db: Db, automationId: string, runId: string): boolean => comparedHolds(db, automationId).some((line) => line.id !== runId);
+export const waitsBeside = (db: Db, automationId: string, runId: string): number =>
+  comparedHolds(db, automationId).reduce((sum, line) => sum + (line.id === runId ? 0 : rowsHeld(line.held).length), 0);
 
 /**
  * What waits for the OK of a routine's owner (routine-holds.ts), for a run of that same routine which works for them: for anybody else,
@@ -174,7 +182,7 @@ export function waitingOf(db: Db, automationId: string, userId: string): Waiting
   for (const { held } of comparedHolds(db, automationId)) {
     const output = (held?.ai as { output?: { kind?: unknown; rows?: unknown; rated?: unknown } } | null | undefined)?.output;
     if (output?.kind !== "rows") continue;
-    for (const row of Array.isArray(output.rows) ? (output.rows as unknown[]) : []) if (row && typeof row === "object" && !Array.isArray(row)) rows.push(row as Record<string, unknown>);
+    rows.push(...rowsHeld(held));
     for (const one of Array.isArray(output.rated) ? (output.rated as { rowId?: unknown }[]) : []) if (typeof one?.rowId === "string") rated.add(one.rowId);
   }
   return { rows, rated };

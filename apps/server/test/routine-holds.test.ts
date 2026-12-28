@@ -346,6 +346,21 @@ describe("a routine that asks first", () => {
     expect((await titlesOf(ideas)).sort()).toEqual(["Five", "Four", "One", "Two"]);
   });
 
+  it("counts no more of them than the earlier results still hold, when they are applied out of their order", async () => {
+    const id = await made([intoIdeas()]);
+    for (const [names, proposed] of [[["One", "Two"], 2], [["One", "Two", "Four"], 1], [["One", "Two", "Four", "Five"], 1]] as const) {
+      fake.state.replies = [suggests(...names)];
+      expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed } } });
+    }
+    const holds = await holdsOf(id);
+    const applied = async (title: string) => (await apply(id, holds.find((hold) => (hold.preview as { titles: string[] }).titles.includes(title))!)).json().run;
+    expect(await applied("One")).toMatchObject({ status: "ok", outcome: { rows: 2 }, note: null });
+    // One and Two are in the database by now: of the three finds that waited beside Five, only Four still does.
+    expect(await applied("Five")).toMatchObject({ status: "ok", outcome: { rows: 1 }, note: "1 suggestion was left out: it waits for an OK in an earlier result." });
+    expect(await applied("Four")).toMatchObject({ status: "ok", outcome: { rows: 1 }, note: null });
+    expect((await titlesOf(ideas)).sort()).toEqual(["Five", "Four", "One", "Two"]);
+  });
+
   it("goes on proposing what only a trial holds, or a result that waits because of instructions in a source", async () => {
     const title = (await alex.get(`/api/databases/${ideas}`)).json().database.properties[0].id as string;
     const id = await made([intoIdeas()]);

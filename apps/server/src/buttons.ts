@@ -1064,11 +1064,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
           });
           // What the run left out, and what was left out since: it is there already, in the trash, over, or takes place on other days too.
           // What waits for an OK in an earlier result, which only its owner is shown, is named by no note: one says how many there are,
-          // as long as such a result waits. Applied later, this one may be the last, and what it left out is there or was dismissed.
+          // and no more than such results still hold. Applied later, this one may be the last, and what it left out is there or was dismissed.
           const found = [...doubles, ...since];
           const out = found.filter((one) => !one.waiting);
           const waiting = found.length - out.length;
-          const waits = waiting && (!ctx.routine || waitsBeside(db, ctx.routine.automationId, ctx.routine.runId)) ? waiting : 0;
+          const waits = waiting && ctx.routine ? Math.min(waiting, waitsBeside(db, ctx.routine.automationId, ctx.routine.runId)) : waiting;
           const [gone, over] = [out.filter((one) => one.trashed), out.filter((one) => one.over)];
           const left = out.filter((one) => !one.days && !one.trashed && !one.over);
           // The names stand inside the sentence.
