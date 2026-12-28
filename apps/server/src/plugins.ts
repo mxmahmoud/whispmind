@@ -28,6 +28,7 @@ import {
   currentLocale,
   type Locale,
   atLeast,
+  namesTheWeb,
 } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { attachments, pluginUserData, plugins } from "./db/schema.js";
@@ -357,6 +358,12 @@ export interface PluginAi {
   read: (userId: string, turns: readonly QuickHistory[]) => { outside: boolean; others: string[] };
   /** Whether a message only says, in plain words, that the last change is to be undone or redone: `quick` then needs no model. */
   isUndo: (message: string) => boolean;
+  /**
+   * Whether a question itself asks for the web, by naming it in plain words of the app's five languages ("search the web for…",
+   * "google…"): the person then needs no further question before `quick` looks something up there. A sentence that names the web and
+   * holds a "not" counts for nothing.
+   */
+  namesTheWeb: (message: string) => boolean;
   /** The id under which the changes are kept that a question caused, by the id the browser gave it (`askId`); null when it caused none. */
   asked: (userId: string, askId: string) => string | null;
   /** The changes of an answer as they are now, by that id; none for somebody else's. */
@@ -967,6 +974,7 @@ export class PluginManager {
         about: (userId) => aboutPrompt(aboutOf(userId)),
         read: (userId, turns) => aiRunsOf(this.db)?.answerRead(userId, turns) ?? { outside: true, others: [] },
         isUndo: (message) => typeof message === "string" && undoWords(message) !== null,
+        namesTheWeb: (message) => typeof message === "string" && namesTheWeb(message),
         asked: (userId, askId) => aiRunsOf(this.db)?.asked(userId, askId) ?? null,
         changes: (userId, answer) => aiRunsOf(this.db)?.changes(userId, answer) ?? [],
         noteOf: (userId, answer) => answerNote(this.db, userId, answer),

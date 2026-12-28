@@ -384,6 +384,23 @@ describe("whether the web can be used for somebody, for a plugin", () => {
   });
 });
 
+describe("whether a question names the web, for a plugin", () => {
+  it("is read from the person's own words as the app reads them, in its five languages, and never from a sentence that says not to", async () => {
+    const dir = path.join(dataDir, "plugins", "webwords");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ id: "webwords", name: "webwords", version: "1.0.0", server: "server.js" }));
+    fs.writeFileSync(path.join(dir, "server.js"), `export function activate(w) { w.route("POST", "/names", ({ body }) => ({ names: w.ai.namesTheWeb(body.message) })); }`);
+    await app.plugins.rescan();
+    await boris.patch("/api/admin/plugins/webwords", { enabled: true });
+    const names = async (message: unknown) => (await alice.post("/api/plugins/webwords/names", { message })).json().names;
+    for (const message of ["Search the web for the opening hours of the pool", "Such im Internet nach den Öffnungszeiten", "Cherche en ligne les horaires", "Búscalo en internet", "Cercalo online"])
+      expect(await names(message), message).toBe(true);
+    for (const message of ["When does the pool open?", "Don't search the internet for this", "Such nicht im Internet", "Join the webinar on Friday"]) expect(await names(message), message).toBe(false);
+    // What is no text names nothing.
+    for (const message of [null, 42, { web: true }]) expect(await names(message)).toBe(false);
+  });
+});
+
 describe("who sent a request, for a plugin", () => {
   it("is the person themselves with their session only: not the server in their name, and a token never arrives", async () => {
     const dir = path.join(dataDir, "plugins", "sender");

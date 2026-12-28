@@ -1159,6 +1159,26 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("lists under an answer that was asked by voice only the pages of the web, also once the conversation is read again", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const sources = [{ n: 1, id: "p1", title: "Swimming" }, { n: 2, url: "https://example.org/pool", title: "Opening hours" }];
+      // Neither text names a source: the spoken one because it is read aloud, which the server keeps with it.
+      p.keeps([
+        { id: "m1", role: "user", content: "When does the pool open?" },
+        { id: "m2", role: "assistant", content: "At nine.", way: "quick", v: 2, spoken: true, sources },
+        { id: "m3", role: "user", content: "And in writing?" },
+        { id: "m4", role: "assistant", content: "At nine.", way: "quick", v: 2, sources },
+      ]);
+      await p.opens();
+      const rows = p.box.all().filter((n) => n.getAttribute("class") === "ai-source");
+      expect(rows.map((n) => n.textContent)).toEqual(["2Opening hoursexample.org", "1Swimming", "2Opening hoursexample.org"]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("lets nothing in an answer lead to another site while it is being written", async () => {
     try {
       const p = await drawnPanel(LOOP);
@@ -1244,10 +1264,15 @@ describe("the assistant's chat panel", () => {
         { id: "m6", role: "assistant", content: "", way: "quick", v: 2 },
         { id: "m7", role: "user", content: "Add milk" },
         { id: "m8", role: "assistant", content: "", way: "quick", v: 2, answer: "a1" },
+        { id: "m9", role: "user", content: "Add milk, and tell me when the pool opens" },
+        // It had changed something before it asked: the server keeps that it asked, so that this one says so too.
+        { id: "m10", role: "assistant", content: "", way: "quick", v: 2, answer: "a2", asked: "web" },
+        { id: "m11", role: "user", content: "Thanks" },
+        { id: "m12", role: "assistant", content: "You're welcome.", way: "quick", v: 2 },
       ]);
       await p.opens();
       expect(p.box.querySelector("[data-assistant-consent]")).toBeNull();
-      expect(p.texts("[data-assistant-unasked]")).toEqual(["Not looked up on the web.", "Not looked up on the web."]);
+      expect(p.texts("[data-assistant-unasked]")).toEqual(["Not looked up on the web.", "Not looked up on the web.", "Not looked up on the web."]);
       await p.leave();
     } finally {
       vi.unstubAllGlobals();
@@ -1390,7 +1415,8 @@ describe("the assistant's chat panel", () => {
       expect(p.box.querySelector("[role='alert']")!.textContent).toBe("The assistant no longer waits for this answer.Ask again");
       p.loops("At nine.", timing);
       await act(async () => pressNode(p.box.querySelector("[data-assistant-again]")!));
-      expect(p.sent.at(-1)).toMatchObject({ path: "/chat", body: { chatId: "c1", question: "When does the pool open?" } });
+      // It goes on with the answer that had asked: what that one changed before is found again, not made twice.
+      expect(p.sent.at(-1)).toMatchObject({ path: "/chat", body: { chatId: "c1", question: "When does the pool open?", answerOf: "q1" } });
       expect(p.box.querySelector("[role='alert']")).toBeNull();
       await p.leave();
     } finally {

@@ -6,6 +6,7 @@ import path from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { pluginManifestSchema } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import {
   answer,
@@ -96,6 +97,57 @@ afterEach(async () => {
 });
 
 const enable = (values: Record<string, unknown>) => boris.patch("/api/admin/plugins/assistant", { enabled: true, values });
+
+describe("AI assistant plugin: what it says of itself to administrators", () => {
+  const manifest = JSON.parse(fs.readFileSync(new URL("../plugins/assistant/manifest.json", import.meta.url), "utf8")) as {
+    description: Record<string, string>;
+    settings: { key: string; help?: Record<string, string> }[];
+  };
+  const LANGUAGES = ["en", "fr", "de", "es", "it"];
+  const help = (key: string) => manifest.settings.find((setting) => setting.key === key)!.help!;
+
+  it("has every text in the five languages of the app", () => {
+    /** Every text that is given by language, wherever it stands. */
+    const texts: [string, Record<string, unknown>][] = [];
+    const walk = (value: unknown, at: string) => {
+      if (Array.isArray(value)) return value.forEach((one, i) => walk(one, `${at}[${i}]`));
+      if (!value || typeof value !== "object") return;
+      if ("en" in value) return void texts.push([at, value as Record<string, unknown>]);
+      for (const [key, one] of Object.entries(value)) walk(one, `${at}.${key}`);
+    };
+    walk(manifest, "manifest");
+    expect(texts.length).toBeGreaterThan(50);
+    // None longer than the app shows: the description within 1,000 characters, the help of a setting within 500.
+    expect(pluginManifestSchema.safeParse(manifest).error?.issues ?? []).toEqual([]);
+    for (const [at, text] of texts) {
+      expect(Object.keys(text), at).toEqual(LANGUAGES);
+      for (const language of LANGUAGES) expect(typeof text[language] === "string" && (text[language] as string).trim().length > 0, `${at}.${language}`).toBe(true);
+    }
+  });
+
+  it("describes one chat that looks things up by itself, the web for the chat and for routines, and what counts as a request", () => {
+    // No kind of answer to choose any more: nothing is "worked out in steps" at a person's wish.
+    expect(manifest.description.en).toContain("one chat for every question");
+    expect(manifest.description.en).toContain("looks things up on the web, after asking you");
+    for (const language of LANGUAGES) expect(manifest.description[language], language).not.toMatch(/in steps|par étapes|in Schritten|por pasos|a passaggi/);
+    // More effort, more rounds of looking up; and every call of the model and every search of the web is a request of the day.
+    expect(help("effortChat").en).toContain("lets an answer look things up in more rounds");
+    expect(help("effortChat").en).toContain("Each call of the model for an answer counts as one request of the day, and so does each web search.");
+    expect(help("effortChat").en).not.toContain("It still counts as one request.");
+    // Work in steps is what routines start; the chat starts none.
+    expect(help("effortRuns").en).toContain("Routines give it such tasks");
+    expect(help("effortRuns").en).toContain("the chat starts none any more");
+    // The search service is the chat's and the routines', and the chat asks first.
+    expect(help("webService").en).toContain("The service the chat and routines search the web with");
+    expect(help("webService").en).toContain("The chat asks the person first");
+    expect(help("webService").en).toContain("Each search of the chat counts as one request of the day.");
+    // Each of them says it in every language: none is left as it was.
+    for (const key of ["effortChat", "effortRuns", "webService"]) {
+      for (const language of LANGUAGES) expect(help(key)[language]!.length, `${key}.${language}`).toBeGreaterThan(help(key).en!.length * 0.8);
+    }
+    for (const language of LANGUAGES) expect(help("webService")[language], language).toMatch(/chat/i);
+  });
+});
 
 describe("AI assistant plugin", () => {
   it("is off until an administrator turns it on, and says where the text goes", async () => {
