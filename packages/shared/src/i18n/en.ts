@@ -878,7 +878,7 @@ export const en = {
   "automation.skip.ai_off": "Skipped: AI steps were off.",
   "automation.skip.budget": "Skipped: the AI budget is used up.",
   "automation.skip.busy": "Skipped: too many runs were waiting.",
-  "automation.skip.changed": "Skipped: the routine was changed or turned off while the AI was working.",
+  "automation.skip.changed": "Skipped: the routine was changed or turned off while its run was waiting or the AI was working.",
   "automation.skip.conditions": "Skipped: the conditions did not hold.",
   "automation.skip.daily_limit": "Skipped: daily limit reached.",
   "automation.skip.dismissed": "Result dismissed: nothing was changed.",

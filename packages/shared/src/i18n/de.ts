@@ -882,7 +882,7 @@ export const de: Catalogue = {
   "automation.skip.ai_off": "Übersprungen: KI-Schritte waren aus.",
   "automation.skip.budget": "Übersprungen: Das KI-Budget ist aufgebraucht.",
   "automation.skip.busy": "Übersprungen: Zu viele Ausführungen warteten.",
-  "automation.skip.changed": "Übersprungen: Die Routine wurde geändert oder ausgeschaltet, während die KI arbeitete.",
+  "automation.skip.changed": "Übersprungen: Die Routine wurde geändert oder ausgeschaltet, während ihre Ausführung wartete oder die KI arbeitete.",
   "automation.skip.conditions": "Übersprungen: Die Bedingungen trafen nicht zu.",
   "automation.skip.daily_limit": "Übersprungen: Tageslimit erreicht.",
   "automation.skip.dismissed": "Ergebnis verworfen: Es wurde nichts geändert.",

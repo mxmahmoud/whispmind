@@ -436,7 +436,7 @@ for a skipped run:
 - a [limit](#limits) was reached, or too many runs were waiting;
 - AI in routines is off, the AI service didn't answer, or your AI requests of the day are used up;
 - it was to add rows from the web, and no web page could be read;
-- it was changed or turned off while the AI worked.
+- it was changed or turned off while the AI worked, or while it waited for another try (see below).
 
 A skipped run is not a failure. When three runs in a row are skipped for the same one of these reasons, you are told
 once: the AI requests are used up, AI is off, the AI service or the forecast can't be had, too many results wait for
@@ -446,7 +446,9 @@ A date or a set time doesn't come again, so its run is not skipped at once when 
 AI service is set up as it starts (the assistant is off or restarting). It waits and is tried again after 5 minutes,
 then after 15 and after 45 more, as long as that is not too late for it, and is skipped only if there is still no
 answer. If a later time of the same schedule comes before one of these tries, the earlier time is skipped at that try
-and only the later one runs. A change in a database and a run by hand are skipped at once.
+and only the later one runs. If the routine is turned off, taken over, or changed in when it runs or what it does while
+it waits, the run is skipped at once, and its date or time doesn't come again. A change in a database and a run by hand
+are skipped at once.
 
 An AI service that is set up but too busy or down is another case, whatever set the routine off: the run starts, and
 its AI step is tried again four times within about 19 minutes. If the service still doesn't answer, the run is skipped,

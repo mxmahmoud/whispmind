@@ -881,7 +881,7 @@ export const fr: Messages = {
   "automation.skip.ai_off": "Ignorée : étapes d'IA désactivées.",
   "automation.skip.budget": "Ignorée : le budget d'IA est épuisé.",
   "automation.skip.busy": "Ignorée : trop d'exécutions étaient en attente.",
-  "automation.skip.changed": "Ignorée : la routine a été modifiée ou désactivée pendant que l'IA travaillait.",
+  "automation.skip.changed": "Ignorée : la routine a été modifiée ou désactivée pendant que son exécution attendait ou que l'IA travaillait.",
   "automation.skip.conditions": "Ignorée : les conditions n'étaient pas remplies.",
   "automation.skip.daily_limit": "Ignorée : limite quotidienne atteinte.",
   "automation.skip.dismissed": "Résultat ignoré : rien n'a été modifié.",

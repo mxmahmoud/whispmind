@@ -881,7 +881,7 @@ export const it: Catalogue = {
   "automation.skip.ai_off": "Saltata: passaggi IA disattivati.",
   "automation.skip.budget": "Saltata: il budget dell'IA è esaurito.",
   "automation.skip.busy": "Saltata: c'erano troppe esecuzioni in attesa.",
-  "automation.skip.changed": "Saltata: la routine è stata modificata o disattivata mentre l'IA lavorava.",
+  "automation.skip.changed": "Saltata: la routine è stata modificata o disattivata mentre la sua esecuzione era in attesa o l'IA lavorava.",
   "automation.skip.conditions": "Saltata: le condizioni non erano soddisfatte.",
   "automation.skip.daily_limit": "Saltata: limite giornaliero raggiunto.",
   "automation.skip.dismissed": "Risultato ignorato: non è stato modificato nulla.",

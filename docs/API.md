@@ -526,7 +526,7 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   | `provider_unavailable` | The AI service can't be used. |
   | `budget` | The AI requests or runs of the day are used up. |
   | `no_web` | Its AI step was to add rows from the web but could read no web page. |
-  | `changed` | The automation was changed or turned off while its AI step worked, or changed while a trial waited its turn. |
+  | `changed` | The automation was changed or turned off while its AI step worked or while its run waited for another try after an outage, or changed while a trial waited its turn. |
   | `loop_guard` | It already ran six times on the row in the past hour, not counting trials. |
   | `daily_limit`, `hourly_limit` | It reached its own limit of runs: 200 in 24 hours and, for a trigger about rows, 60 in an hour. |
   | `holds_full` | 20 of its results were waiting for an OK already. No AI run was started. |

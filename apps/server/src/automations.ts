@@ -1309,8 +1309,10 @@ export function createAutomations(app: FastifyInstance) {
 
   /**
    * An automation was turned off, or its trigger, its steps or the person it runs as changed: its runs waiting for the
-   * AI end here, and their AI runs are stopped. What they work out would answer a question nobody asks any more. Results that
-   * wait for an OK stay when it is only turned off (dismissHolds).
+   * AI end here, and their AI runs are stopped. What they work out would answer a question nobody asks any more. Its runs
+   * put off after an outage (tryLater) end too, as they would be tried with the automation as it is by then: their lines
+   * stay, skipped, so that the change doesn't set their date or time off again. Results that wait for an OK stay when it is
+   * only turned off (dismissHolds).
    */
   function abandon(automationId: string) {
     recover();
@@ -1324,6 +1326,19 @@ export function createAutomations(app: FastifyInstance) {
       db.update(automationRuns).set({ status: "skipped", error: "changed" }).where(eq(automationRuns.id, id)).run();
       const run = aiRunOf(automationId, id);
       if (run) app.aiRuns.adminCancel(run.id);
+    }
+    const queued = db
+      .select({ id: automationRuns.id })
+      .from(automationRuns)
+      .where(and(eq(automationRuns.automationId, automationId), eq(automationRuns.status, "queued")))
+      .all();
+    for (const { id } of queued) {
+      const retry = retries.get(id);
+      // Queued for its turn in a lane: that comes in a moment, with the automation as it is then (execute).
+      if (!retry) continue;
+      clearTimeout(retry);
+      retries.delete(id);
+      db.update(automationRuns).set({ status: "skipped", error: "changed" }).where(eq(automationRuns.id, id)).run();
     }
   }
 

@@ -883,7 +883,7 @@ export const es: Catalogue = {
   "automation.skip.ai_off": "Omitida: pasos de IA desactivados.",
   "automation.skip.budget": "Omitida: el presupuesto de IA está agotado.",
   "automation.skip.busy": "Omitida: había demasiadas ejecuciones en espera.",
-  "automation.skip.changed": "Omitida: la rutina se cambió o se desactivó mientras la IA trabajaba.",
+  "automation.skip.changed": "Omitida: la rutina se cambió o se desactivó mientras su ejecución esperaba o la IA trabajaba.",
   "automation.skip.conditions": "Omitida: no se cumplieron las condiciones.",
   "automation.skip.daily_limit": "Omitida: límite diario alcanzado.",
   "automation.skip.dismissed": "Resultado descartado: no se cambió nada.",

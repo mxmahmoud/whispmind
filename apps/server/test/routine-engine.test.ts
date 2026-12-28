@@ -1169,6 +1169,36 @@ describe("a date or a set time that meets a passing outage", () => {
     expect((await told(alex)).map((n) => n.title)).toEqual(["Rain"]);
   });
 
+  it("is not made after all when the routine was changed or turned off while it was put off", async () => {
+    const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValue(new Error("offline"));
+    const start = vi.spyOn(app.aiRuns, "start").mockRejectedValue(noService());
+    const [rewritten, paused] = [umbrella(), digest()];
+    clockAt(at(4, "08:00"));
+    await app.automations.tick(at(4, "08:00"));
+    await settle();
+    expect([states(rewritten), states(paused)]).toEqual([["queued"], ["queued"]]);
+    // Two minutes on its owner writes another message for the one, and turns the other off and on again.
+    await minutes(2);
+    const saved = await alex.put(`/api/automations/${rewritten}`, { name: "Umbrella", trigger: daily, steps: [tell({ title: "Take a coat" })] });
+    expect(saved.statusCode, saved.body).toBe(200);
+    for (const enabled of [false, true]) {
+      const turned = await alex.post(`/api/automations/${paused}/enabled`, { enabled });
+      expect(turned.statusCode, turned.body).toBe(200);
+    }
+    expect([states(rewritten), states(paused)]).toEqual([["skipped: changed"], ["skipped: changed"]]);
+
+    // Everything answers again, and nothing is asked: the try was for the routine as it was at eight.
+    forecast.mockResolvedValue(wet as never);
+    start.mockResolvedValue({} as never);
+    await minutes(180);
+    expect([forecast.mock.calls.length, start.mock.calls.length]).toEqual([1, 1]);
+    // Nor does the time come again for the change, which the check looks ten minutes back from: its line is still there.
+    await app.automations.tick(at(4, "08:03"));
+    await settle();
+    expect([lines(rewritten), lines(paused)]).toMatchObject([[{ key, status: "skipped", error: "changed" }], [{ key, status: "skipped", error: "changed" }]]);
+    expect(await feed(alex)).toEqual([]);
+  });
+
   it("is not tried again when the next try would come too late", async () => {
     vi.spyOn(app.weather, "forecast").mockRejectedValue(new Error("offline"));
     const due = (await alex.post(`/api/databases/${tasks}/properties`, { name: "Due", type: "date", config: {} })).json().property.id as string;
