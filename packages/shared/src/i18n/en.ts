@@ -443,6 +443,7 @@ export const en = {
   "ai.notice.failed": "The assistant couldn't finish your question",
   "ai.notice.instructions_in_sources": "A source holds instructions meant for an AI. Check the text, and any suggested changes, with extra care.",
   "ai.notice.kinds_missed": "Not all kinds could be looked for.",
+  "ai.notice.link_not_read": "The web address in the row wasn't opened.",
   "ai.notice.links_removed": "Images, or links to addresses that aren't among the sources, were removed.",
   "ai.notice.not_rated": "The entries couldn't be rated this time, or not all of them.",
   "ai.notice.not_reviewed": "The text couldn't be reviewed.",

@@ -585,7 +585,8 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
   }
   const leftOut = columnsLeft + (own?.blocks ?? 0);
   const address = sources.rowUrl && row && input.databaseId ? row.values[sources.rowUrl] : null;
-  const rowUrl = typeof address === "string" && address.trim() && address.length <= 2048 && input.mayReadUrl() ? address.trim() : null;
+  const written = typeof address === "string" && address.trim() && address.length <= 2048 ? address.trim() : null;
+  const rowUrl = written && input.mayReadUrl() ? written : null;
   const given: Record<(typeof AI_INSTRUCTION_VARIABLES)[number], string> = { today: input.now.slice(0, 10), now: input.now };
   let asked: Record<string, unknown> = output;
   if (output.kind === "rows") {
@@ -610,6 +611,8 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
     today: given.today,
     data,
     rowUrl,
+    // There is an address, which may not be read: the run says that it went without it. An empty cell holds nothing to miss.
+    ...(written && !rowUrl ? { rowUrlLeft: true } : {}),
     scope: { ...scope, ...(read ? { given: read } : {}), ...(leftOut ? { leftOut } : {}), ...(columnsLeft ? { columns: columnsLeft } : {}) },
     workspace: sources.workspace,
     web: sources.web,
@@ -690,8 +693,8 @@ export function lacksWeb(step: ButtonStep | undefined, result: unknown): boolean
   if (step?.type !== "ai" || step.output.kind !== "rows") return false;
   const { webRead, notices, output } = (result ?? {}) as Partial<AiTaskResult>;
   if (output?.kind === "rows" && !output.rows.length && output.rated?.length) return false;
-  // The address of the row's own column is only missed when there was one to read.
-  const missed = Array.isArray(notices) && (notices.includes("web_failed") || notices.includes("web_off"));
+  // The address of the row's own column is only missed when there was one to read, or one that might not be.
+  const missed = Array.isArray(notices) && (notices.includes("web_failed") || notices.includes("web_off") || notices.includes("link_not_read"));
   return webRead !== true && (step.sources.web || missed);
 }
 

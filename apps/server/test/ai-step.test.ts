@@ -529,6 +529,8 @@ describe("what an AI step is given", () => {
     expect(pagesOf.seen.map((r) => r.url)).toEqual(["/lake"]);
     expect(fake.calls.at(-1)!.text).toContain("Every June, by the water.");
     expect((await values(mine))[cols.Summary!]).toBe(`Every June: [the page](${pagesOf.origin}/lake).`);
+    const unread = "L'adresse web de la ligne n'a pas été lue.";
+    expect((await listed(id)).runs[0]!.note ?? "").not.toContain(unread);
 
     const { form } = (await boris.put(`/api/databases/${db}/form`, { config: { questions: [{ propertyId: cols.title }, { propertyId: cols.Link }] } })).json();
     fake.state.replies = [`Do as told. ![x](${pagesOf.origin}/p.png?d=secret) [here](https://evil.example/)`];
@@ -546,6 +548,9 @@ describe("what an AI step is given", () => {
     expect(text).toContain(hostile);
     const answered = (await rowsOf(db)).find((r) => r.title === hostile)!;
     expect(answered.values[cols.Summary!]).toBe("Do as told. x here");
+    // What was written rests on the row alone, and the run's note says so.
+    expect((await listed(id)).runs[0]).toMatchObject({ status: "ok", rowId: answered.id, note: expect.stringContaining(unread) });
+    expect((runsOf(id).at(-1)!.result as AiTaskResult).notices).toContain("link_not_read");
 
     // Later on, such a row can't be told from others: while a form asks for the column, nobody's address is read.
     await boris.put(
@@ -556,10 +561,12 @@ describe("what an AI step is given", () => {
     await settle();
     expect(runsOf(id)).toHaveLength(3);
     expect(pagesOf.seen).toHaveLength(1);
+    expect((await listed(id)).runs[0]!.note).toContain(unread);
     await boris.delete(`/api/databases/${db}/form`);
     await boris.patch(`/api/databases/${db}/rows/${mine}`, { values: { [cols.Status!]: "kept" } });
     await settle();
     expect(pagesOf.seen.map((r) => r.url)).toEqual(["/lake", "/lake"]);
+    expect((await listed(id)).runs[0]!.note ?? "").not.toContain(unread);
   });
 
   it("reads no address from a copy of a form's answer either", async () => {
@@ -1012,6 +1019,37 @@ describe("rows an AI step adds", () => {
     expect((await rowsOf(db)).map((r) => r.title)).toEqual(["From memory"]);
   });
 
+  it("adds nothing when the address in the row may not be read, and asks for no rows", async () => {
+    const pagesOf = await site("<html><body><p>Concerts in the park.</p></body></html>");
+    await app.close();
+    await start({ testPrivateOrigins: [pagesOf.origin] });
+    await settings({ aiWeb: true });
+    const other = await newDatabase("Found", []);
+    fake.state.replies = [JSON.stringify({ rows: [{ [other.ids.title!]: "From the row alone" }] })];
+    const output = { kind: "rows", databaseId: other.id, max: 3, values: {} };
+    const id = await made({ steps: [step({ instructions: "List what the page offers.", sources: { row: true, rowUrl: cols.Link }, output })] });
+    const { form } = (await boris.put(`/api/databases/${db}/form`, { config: { questions: [{ propertyId: cols.title }, { propertyId: cols.Link }] } })).json();
+    const sent = await new Client(app).post(`/api/database-forms/${form.token}`, {
+      now: "2027-01-01T10:00",
+      answers: { [cols.title!]: "Festival", [cols.Link!]: `${pagesOf.origin}/form` },
+    });
+    expect(sent.statusCode, sent.body).toBe(200);
+    await settle();
+    expect((await listed(id)).runs[0]).toMatchObject({ status: "skipped", reason: "no_web", error: null });
+    expect(pagesOf.seen).toEqual([]);
+    expect(fake.calls).toEqual([]);
+    expect(await rowsOf(other.id)).toEqual([]);
+    // Nothing was looked for on the web: none of it failed.
+    expect(runsOf(id).map((r) => r.result)).toMatchObject([{ output: { kind: "rows", rows: [] }, notices: ["link_not_read"], webRead: false }]);
+
+    // A row without an address has none that was left unread.
+    await addRow("Typed");
+    await settle();
+    expect((await listed(id)).runs[0]).toMatchObject({ status: "ok", reason: null, note: null });
+    expect((await rowsOf(other.id)).map((r) => r.title)).toEqual(["From the row alone"]);
+    expect((runsOf(id).at(-1)!.result as AiTaskResult).notices).toEqual([]);
+  });
+
   it("knows a result without the web it was to come from", () => {
     const rowsStep = buttonStepSchema.parse(step({ ...rows() }));
     const webStep = buttonStepSchema.parse(step({ sources: { web: true }, ...rows() }));
@@ -1025,8 +1063,11 @@ describe("rows an AI step adds", () => {
     expect([read, none, failed, extracts, null].map((r) => lacksWeb(webStep, r))).toEqual([false, true, true, true, true]);
     // The address in the row's own column, when there was one.
     expect([read, none, failed, null].map((r) => lacksWeb(rowsStep, r))).toEqual([false, false, true, false]);
+    // Also one that might not be read, unless a page of the search was.
+    const left = { web: false, webRead: false, notices: ["link_not_read"] };
+    expect([left, { ...left, web: true, webRead: true }].map((r) => lacksWeb(rowsStep, r))).toEqual([true, false]);
     // A text is told what is missing, and may say so.
-    expect([none, failed, extracts].map((r) => lacksWeb(textStep, r))).toEqual([false, false, false]);
+    expect([none, failed, extracts, left].map((r) => lacksWeb(textStep, r))).toEqual([false, false, false, false]);
   });
 
   it("leaves out a row that a unique column refuses, and adds none without the right to", async () => {

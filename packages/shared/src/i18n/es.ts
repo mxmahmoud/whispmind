@@ -445,6 +445,7 @@ export const es: Catalogue = {
   "ai.notice.failed": "El asistente de IA no pudo completar tu pregunta",
   "ai.notice.instructions_in_sources": "Una fuente contiene instrucciones dirigidas a una IA. Revisa con especial cuidado el texto y los cambios sugeridos.",
   "ai.notice.kinds_missed": "No se pudieron buscar todos los tipos.",
+  "ai.notice.link_not_read": "No se leyó la dirección web de la fila.",
   "ai.notice.links_removed": "Se quitaron imágenes o enlaces a direcciones que no están entre las fuentes.",
   "ai.notice.not_rated": "Esta vez no se pudieron valorar las entradas, o no todas.",
   "ai.notice.not_reviewed": "No se pudo revisar el texto.",

@@ -376,6 +376,9 @@ address in one of the row's URL columns. This can be taken out, but no longer ad
 - when it isn't known who made the change: after a restart, in a trial, and with **Run again**, unless it is the very
   address the first run was given.
 
+The run then goes on without it, and its note says that the address wasn't opened. A step that adds rows adds none
+then: the run is skipped.
+
 When a date set the routine off, the address in its row is opened whoever wrote it, unless a public form fills in the
 column. Rows keep no trace of where their values came from, so an address that a form collected can be read once the
 form is gone or no longer asks for the column, or once someone copied it to another column or database.

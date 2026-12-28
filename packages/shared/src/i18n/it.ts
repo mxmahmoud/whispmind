@@ -444,6 +444,7 @@ export const it: Catalogue = {
   "ai.notice.failed": "L'assistente IA non è riuscito a completare la tua domanda",
   "ai.notice.instructions_in_sources": "Una fonte contiene istruzioni rivolte a un'IA. Controlla con particolare attenzione il testo e le modifiche suggerite.",
   "ai.notice.kinds_missed": "Non è stato possibile cercare tutti i tipi.",
+  "ai.notice.link_not_read": "L'indirizzo web della riga non è stato letto.",
   "ai.notice.links_removed": "Sono state rimosse immagini o link a indirizzi che non fanno parte delle fonti.",
   "ai.notice.not_rated": "Questa volta non è stato possibile valutare le voci, o non tutte.",
   "ai.notice.not_reviewed": "Non è stato possibile rivedere il testo.",

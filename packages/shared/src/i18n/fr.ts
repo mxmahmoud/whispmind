@@ -444,6 +444,7 @@ export const fr: Messages = {
   "ai.notice.failed": "L'assistant IA n'a pas pu traiter votre question jusqu'au bout",
   "ai.notice.instructions_in_sources": "Une source contient des instructions destinées à une IA. Vérifiez avec une attention particulière le texte et les modifications suggérées.",
   "ai.notice.kinds_missed": "Tous les types n'ont pas pu être cherchés.",
+  "ai.notice.link_not_read": "L'adresse web de la ligne n'a pas été lue.",
   "ai.notice.links_removed": "Des images, ou des liens vers des adresses qui ne font pas partie des sources, ont été retirés.",
   "ai.notice.not_rated": "Les entrées n'ont pas pu être notées cette fois, ou pas toutes.",
   "ai.notice.not_reviewed": "Le texte n'a pas pu être relu.",

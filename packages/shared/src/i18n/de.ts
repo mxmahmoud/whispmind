@@ -445,6 +445,7 @@ export const de: Catalogue = {
   "ai.notice.failed": "Der KI-Assistent konnte deine Frage nicht fertig bearbeiten",
   "ai.notice.instructions_in_sources": "Eine Quelle enthält Anweisungen an eine KI. Prüfe den Text und vorgeschlagene Änderungen besonders sorgfältig.",
   "ai.notice.kinds_missed": "Es konnte nicht nach allen Arten gesucht werden.",
+  "ai.notice.link_not_read": "Die Webadresse in der Zeile wurde nicht gelesen.",
   "ai.notice.links_removed": "Bilder oder Links zu Adressen, die nicht zu den Quellen gehören, wurden entfernt.",
   "ai.notice.not_rated": "Die Einträge konnten diesmal nicht bewertet werden, oder nicht alle.",
   "ai.notice.not_reviewed": "Der Text konnte nicht geprüft werden.",
