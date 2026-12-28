@@ -529,9 +529,9 @@ describe("HTML to text", () => {
   });
 
   it("keeps a button that is a heading: the title of a part it opens", () => {
-    const accordion = `<body><h3><button aria-expanded="false">Jazz night</button></h3><div>14 March, 20:00, Blue Note</div>
+    const accordion = `<body><h3><button aria-expanded="false">Jazz night</button></h3><div>14 March, 20:00, Town hall</div>
       <h3><button><span>Market</span> <svg><title>Open</title></svg></button></h3><div hidden>15 March</div></body>`;
-    expect(htmlToText(accordion).text).toBe("### Jazz night\n\n14 March, 20:00, Blue Note\n\n### Market");
+    expect(htmlToText(accordion).text).toBe("### Jazz night\n\n14 March, 20:00, Town hall\n\n### Market");
     // Any other button is a control of the page: one that opens a menu carries the same attributes as a title that opens a part.
     const controls = `<body><button aria-expanded="false" aria-controls="menu">Menu</button><h2>Shows</h2><p>Open in May. <button>Buy</button></p>
       <div role="tablist"><button role="tab">Saturday</button></div><h2><button hidden>Hidden</button>Dates</h2></body>`;
