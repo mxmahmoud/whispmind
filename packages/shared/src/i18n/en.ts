@@ -462,6 +462,7 @@ export const en = {
   "ai.notice.suggestions": { one: "The assistant suggests {count} change", other: "The assistant suggests {count} changes" },
   "ai.notice.suggestionsBody": "Your answer is ready. Nothing changes until you apply it.",
   "ai.notice.suggestions_failed": "No usable change could be suggested.",
+  "ai.notice.suggestions_in_part": "Only the beginning of the answer was read for the suggested changes: it was too long. Some may be missing or incomplete.",
   "ai.notice.suggestions_left_out": "Some suggested changes were left out: they couldn't be used, or there were too many.",
   "ai.notice.web_failed": "The web search didn't work, or the pages found couldn't be read.",
   "ai.notice.web_nothing": "The web search found nothing: no page for the search words, or none on the allowed websites.",

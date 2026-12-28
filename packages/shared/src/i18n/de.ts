@@ -464,6 +464,7 @@ export const de: Catalogue = {
   "ai.notice.suggestions": { one: "Der KI-Assistent schlägt {count} Änderung vor", other: "Der KI-Assistent schlägt {count} Änderungen vor" },
   "ai.notice.suggestionsBody": "Deine Antwort ist fertig. Nichts ändert sich, bevor du es übernimmst.",
   "ai.notice.suggestions_failed": "Es konnte keine brauchbare Änderung vorgeschlagen werden.",
+  "ai.notice.suggestions_in_part": "Für die vorgeschlagenen Änderungen wurde nur der Anfang der Antwort gelesen: Sie war zu lang. Einige können fehlen oder unvollständig sein.",
   "ai.notice.suggestions_left_out": "Einige vorgeschlagene Änderungen wurden weggelassen: Sie waren nicht brauchbar, oder es waren zu viele.",
   "ai.notice.web_failed": "Die Websuche hat nicht funktioniert, oder die gefundenen Seiten konnten nicht gelesen werden.",
   "ai.notice.web_nothing": "Die Websuche hat nichts gefunden: keine Seite zu den Suchwörtern oder keine auf den erlaubten Websites.",

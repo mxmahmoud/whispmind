@@ -1502,6 +1502,8 @@ interface Call {
   tag: string;
   system: string;
   end: string;
+  /** The conversation within `end`, when it holds one: it is counted with what was read (checkingMaterial). */
+  conversation?: string;
 }
 
 /** The call that writes the draft, and the room it has for the material: what `readSources` shares out. */
@@ -1526,6 +1528,8 @@ interface DraftOutput extends Noted {
    * were. `noted`: notes stood for the passages they were taken from, which it wasn't given.
    */
   passages?: { longest?: number; noted?: true };
+  /** Rows kept of an answer that was cut off: those after them are missing, and a correction is given these alone. */
+  rowsCut?: true;
 }
 
 /**
@@ -1533,9 +1537,11 @@ interface DraftOutput extends Noted {
  * room for it; `less`: when it hasn't. Of an answer, it is all that was found: the call has the draft to hold as well, so a
  * passage may be cut shorter than the draft had it, and then says so.
  */
-function checkingMaterial(ctx: AiStepContext, job: Job, { tag, system, end }: Call): Given & { less: boolean } {
+function checkingMaterial(ctx: AiStepContext, job: Job, { tag, system, end, conversation = "" }: Call): Given & { less: boolean } {
   const items = [...job.data, ...evidence(ctx.steps, { all: true, mine: job.mine })];
-  const room = roomFor(ctx, system, end);
+  // The conversation is taken off once the room is known: where a call has room for little material (Ollama), it shares that
+  // room with what was read and doesn't come on top of it. Any other call has the same room as if it were counted with `end`.
+  const room = Math.max(0, roomFor(ctx, system, end.length - conversation.length) - conversation.length);
   if (!job.checked) {
     const given = material(ctx, tag, items, room);
     // All of it is here, or the draft comes from before it kept what it was given: nothing is to be said of a passage.
@@ -1580,7 +1586,7 @@ async function draft(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
     const text = await askObject(ctx, { system, user, maxChars: job.maxChars }, job.read, partial);
     if (text === null) throw new AiAnswerError();
     if (short) notices.push("cut");
-    return { output: output(text), detail: text };
+    return { output: { ...output(text), ...(short ? { rowsCut: true } : {}) }, detail: text };
   }
   const ask = () => ctx.call({ system, messages: [{ role: "user", content: user }], maxChars: MAX_DRAFT });
   let answer = await ask();
@@ -1594,6 +1600,8 @@ async function draft(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
 }
 
 const REVIEW_FORM = '{"verdict":"ok","issues":["…"],"unsupported":["…"],"instructions_in_sources":false}';
+/** Heads what a review is asked about: the instructions of a routine too. The request of an answer comes with it already. */
+const REQUEST = "The request:\n";
 
 /** The call that judges a draft. */
 function reviewCall(ctx: AiStepContext, job: Job, text: string): Call {
@@ -1619,8 +1627,9 @@ function reviewCall(ctx: AiStepContext, job: Job, text: string): Call {
     (job.fine?.length ? `\nNot faults here:\n${job.fine.map((f) => `- ${f}`).join("\n")}` : "") +
     MATERIAL(tag);
   const written = `${ctx.fence.block(tag, text, { kind: "draft to review" })}\n\n`;
-  const end = `Today's date: ${job.today ?? today()}.\n\nThe request:\n${job.request}`;
-  return { tag, system, end: `${written}${conversationIn(ctx, job, tag, system, written, end)}${end}` };
+  const end = `Today's date: ${job.today ?? today()}.\n\n${job.request.startsWith(REQUEST) ? "" : REQUEST}${job.request}`;
+  const conversation = conversationIn(ctx, job, tag, system, written, end);
+  return { tag, system, end: `${written}${conversation}${end}`, conversation };
 }
 
 /**
@@ -1652,7 +1661,8 @@ function reviseCall(ctx: AiStepContext, job: Job, text: string, remarks: readonl
   const system = `${job.role} You wrote a draft and someone reviewed it: write it again in full with the corrections asked for, and change nothing else. ${job.rules}${job.about}${MATERIAL(tag)}`;
   const written = `${ctx.fence.block(tag, text, { kind: "your draft" })}\n\n${ctx.fence.block(tag, remarks.map((r) => `- ${r}`).join("\n"), { kind: "corrections asked for" })}\n\n`;
   const end = `Today's date: ${job.today ?? today()}.\n\n${job.request}`;
-  return { tag, system, end: `${written}${conversationIn(ctx, job, tag, system, written, end)}${end}` };
+  const conversation = conversationIn(ctx, job, tag, system, written, end);
+  return { tag, system, end: `${written}${conversation}${end}`, conversation };
 }
 
 /** Corrects the draft as the review asks. */
@@ -1693,8 +1703,10 @@ const finalText = (steps: readonly AiStepRecord[]) => stepOf(steps, "revise")?.d
 function noticesOf(steps: readonly AiStepRecord[], more: AiRunNotice[]): AiRunNotice[] {
   const said = new Set<string>(more);
   for (const step of steps) for (const notice of (step.output as Noted | null)?.notices ?? []) said.add(notice);
-  // The draft was cut, but its corrected version ends as it should.
-  if (stepOf(steps, "revise")?.detail) said.delete("cut");
+  // The draft was cut, but its corrected version ends as it should. Not so the rows kept of a cut answer: a correction writes
+  // those again and no others, of whichever part it is, so the rows after them are still missing.
+  const rowsCut = steps.some((s) => s.kind === "draft" && (s.output as DraftOutput | null)?.rowsCut);
+  if (stepOf(steps, "revise")?.detail && !rowsCut) said.delete("cut");
   return AI_RUN_NOTICES.filter((notice) => said.has(notice));
 }
 
@@ -1857,7 +1869,7 @@ function answerJob(ctx: AiStepContext): Job {
   const changes = req.proposals ? changeTools(ctx.steps) : [];
   const about = aboutPrompt(aboutMe(ctx.db, ctx.run.userId));
   return {
-    request: `The request:\n${req.question}`,
+    request: `${REQUEST}${req.question}`,
     before: (tag) =>
       conversation(ctx, req.history, tag) + (outline.length ? `Parts the answer was planned to have:\n${outline.map((o) => `- ${o}`).join("\n")}\n\n` : ""),
     ...(req.history.some((turn) => turn.content.trim()) ? { conversation: (tag: string, room: number) => conversation(ctx, req.history, tag, room) } : {}),
@@ -1889,6 +1901,17 @@ interface Suggested {
 /** Rows of the databases that were read which a suggested change may be about, beside the pages found: what one table lists at most. */
 const MAX_ROW_TARGETS = 60;
 
+/**
+ * The rows that take those places: of each table in turn its first, then of each its second, and so on. The long table of the
+ * database read first doesn't leave the others without a row that can be changed.
+ */
+function rowsInTurn(tables: readonly (readonly string[])[], most: number): string[] {
+  const rows = new Set<string>();
+  for (let i = 0; rows.size < most && tables.some((table) => i < table.length); i++)
+    for (const table of tables) if (i < table.length && rows.size < most) rows.add(table[i]!);
+  return [...rows];
+}
+
 /** Changes to the workspace, as the model writes them; `check` turns them into suggestions. */
 async function propose(ctx: AiStepContext): Promise<AiStepResult> {
   const req = answerOf(ctx.run.input);
@@ -1896,7 +1919,10 @@ async function propose(ctx: AiStepContext): Promise<AiStepResult> {
   if (callsLeft(ctx, []) < 1) return LEFT_OUT.propose;
   // The rows that the answer was given in the tables of databases: it names them, so a change must be able to as well. A row
   // is a target only when the search happened to find its own page otherwise.
-  const rows = [...new Set(passagesOf(ctx.steps).flatMap((p) => p.rows ?? []))].slice(0, MAX_ROW_TARGETS);
+  const rows = rowsInTurn(
+    passagesOf(ctx.steps).flatMap((p) => (p.rows?.length ? [p.rows] : [])),
+    MAX_ROW_TARGETS,
+  );
   const targets = changeTargets(ctx.db, {
     userId: ctx.run.userId,
     guest: ctx.run.input.guest,
@@ -1919,26 +1945,32 @@ async function propose(ctx: AiStepContext): Promise<AiStepResult> {
     `The tools and their arguments:\n${describeTools(tools)}\n` +
     "What they may change is listed as material: name a space, page, row, database or template by its ref (S1, P1, R1, D1, T1), nothing else.\n" +
     `${VALUES_HELP}\n` +
+    // What the server makes of a date written for a row that has one (ai-changes.ts, keepTimes).
+    (tools.includes("update_database_row")
+      ? 'To move a row to another day or time, write its new start alone ("2027-01-08", or "2027-01-08T15:00" for another time): the row ' +
+        'keeps its length, and its time when a day alone is written; {"start":"…","end":null} drops the end.\n'
+      : "") +
     "summary: one short sentence that says what the change does. Texts are Markdown, complete and ready to use, in the language of the " +
     `request (${languageOf(ctx)} when it isn't clear), without reference numbers, links or images.${MATERIAL(tag)}`;
   const end = `Today's date: ${today()}.\n\nTheir request:\n${req.question}`;
   const room = roomFor(ctx, system, end);
-  const known = describeTargets(targets, ctx.fence, tag, Math.floor(room / 2));
-  if (!known.listed.length) return LEFT_OUT.propose;
   const sources = sourcesOf(ctx.steps).filter((s) => s.url);
-  const given = material(
-    ctx,
-    tag,
-    [
-      { text: finalText(ctx.steps), attributes: { kind: "the answer given" } },
-      ...(sources.length ? [{ text: sources.map((s) => `[${s.n}] ${s.title}`).join("\n"), attributes: { kind: "web sources of the answer" } }] : []),
-    ],
-    room - known.text.length,
-  );
+  const said: Material[] = [
+    { text: finalText(ctx.steps), attributes: { kind: "the answer given" } },
+    ...(sources.length ? [{ text: sources.map((s) => `[${s.n}] ${s.title}`).join("\n"), attributes: { kind: "web sources of the answer" } }] : []),
+  ];
+  // The answer comes first: it is all that this step knows of what to write, and half of it gives a page that stops midway. What
+  // may be changed gets half of the room when the answer leaves it, else what it leaves, and a quarter at least.
+  const needed = said.reduce((n, item) => n + item.text.length + frameOf(ctx, tag, item), 0);
+  const known = describeTargets(targets, ctx.fence, tag, Math.max(Math.min(Math.floor(room / 2), room - needed), Math.floor(room / 4)));
+  if (!known.listed.length) return LEFT_OUT.propose;
+  const given = material(ctx, tag, said, room - known.text.length);
   const changes = await askObject(ctx, { system, user: `${known.text}\n\n${given.text}\n\n${end}`, maxChars: MAX_ROWS_JSON }, changesSchema);
   if (!changes) return LEFT_OUT.propose;
   const kept: Suggested = { targets: known.listed, changes };
-  return { output: { count: changes.length }, detail: JSON.stringify(kept) };
+  // The call had no room for all of the answer even so: what its end names can't be among the changes, which the result says.
+  const notices: AiRunNotice[] = given.short ? ["suggestions_in_part"] : [];
+  return { output: { count: changes.length, ...(notices.length ? { notices } : {}) }, detail: JSON.stringify(kept) };
 }
 
 /** What the server that applies suggestions adds to their check (its tools' own schemas): the draft to keep, or null. */

@@ -354,8 +354,15 @@ from these notes and from what was read. Only when that is too much for one call
 When you let a run suggest changes, its answer names each thing to add or change, with its values: the suggestions
 below it are written from the answer alone, not from the pages again. A suggestion can change the rows that the run read
 in the table of a database, 60 of them at most: the step that writes it is given their values as they are now, dates and
-checkboxes included. Checking a short answer takes one effort less than writing it, but never less than the lowest
-effort administrators chose for any use.
+checkboxes included. When the run read several databases, the 60 places go to them in turn, a row of each at a time, so
+that each has rows that can be changed. Checking a short answer takes one effort less than writing it, but never less
+than the lowest effort administrators chose for any use.
+
+The step that writes the suggestions has room for the whole answer first. The list of what may be changed takes up to
+half of the call, less when the answer needs more, and a quarter at least. When a call can't hold all of the answer
+even so, as with a small model and a long answer, the suggestions are written from its beginning, and a line under the
+answer says so. As with a quick answer, a row that a suggestion moves to another day keeps its time, and one with an end
+its length, unless you say otherwise.
 
 When the model writes nothing for the answer, it is asked once more, with what the run has read already, if a call can be
 spared. The call kept for the suggested changes isn't taken for that.
@@ -368,7 +375,8 @@ conversation: a later question is given it, without the numbers of its sources.
 A run is given the last ten messages of the conversation: the latest answer in up to 6,000 characters, each of the
 others in up to 2,000, and 10,000 in all, with a mark where one is cut. The steps that check and correct the answer are
 given them as well, as far as there is room: a follow-up such as "Summarise that" is checked against the answer it is
-about. They are told that the conversation is no source.
+about. They are told that the conversation is no source. With Ollama, where a call is given 16,000 characters of
+material at most, the conversation is part of those in these steps, and what was read gets the rest.
 
 When there is more to read than a model call takes, each passage is given from its beginning, as far as there is room,
 and a line under the answer says that only parts were read. The steps that check the answer hold the answer too, so
