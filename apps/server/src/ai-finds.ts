@@ -1,4 +1,4 @@
-import type { CellValue, DatabaseProperty, DateValue } from "@whispmind/shared";
+import { isPlaceName, type CellValue, type DatabaseProperty, type DateValue } from "@whispmind/shared";
 import type { FillColumn } from "./ai-changes.js";
 import { compared, type Compared } from "./ai-doubles.js";
 import { linkKey } from "./ai-links.js";
@@ -18,32 +18,12 @@ export interface ComparedBy {
   links: string[];
 }
 
-/** What a column for a place is called, in the five languages. */
-const PLACE = new Set(
-  (
-    "place location venue where address town city hall " +
-    "ort veranstaltungsort wo adresse anschrift stadt " +
-    "lieu endroit salle ville " +
-    "lugar sitio donde direccion ciudad sala " +
-    "luogo posto dove indirizzo citta sede"
-  ).split(" "),
-);
-const isPlace = (name: string) =>
-  // "Où" on its own: with other words it may be "ou".
-  /^\s*où\s*\??\s*$/iu.test(name) ||
-  name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .split(/[^a-z]+/)
-    .some((word) => PLACE.has(word));
-
 /** The columns to compare by, of those a model fills in. `over`: the date after which an entry is over, where its routine says so. */
 export function comparedBy(columns: readonly Pick<FillColumn, "id" | "name" | "type">[], over?: string): ComparedBy {
   return {
     title: columns.find((c) => c.type === "title")?.id,
     date: columns.find((c) => c.type === "date" && c.id === over)?.id ?? columns.find((c) => c.type === "date")?.id,
-    place: columns.find((c) => (c.type === "text" || c.type === "select") && isPlace(c.name))?.id,
+    place: columns.find((c) => (c.type === "text" || c.type === "select") && isPlaceName(c.name))?.id,
     links: columns.filter((c) => c.type === "url").map((c) => c.id),
   };
 }

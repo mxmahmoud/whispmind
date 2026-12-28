@@ -3123,6 +3123,7 @@ export const en = {
   "routine.find.column.opinion": "Opinion",
   "routine.find.column.price": "Price",
   "routine.find.column.rating": "Rating",
+  "routine.find.column.what": "What it is",
   "routine.find.column.why": "Why",
   "routine.find.disliked": "Not for me",
   "routine.find.good": "Good",

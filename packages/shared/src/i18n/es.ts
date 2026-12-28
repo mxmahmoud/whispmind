@@ -3142,6 +3142,7 @@ export const es: Catalogue = {
   "routine.find.column.opinion": "Opinión",
   "routine.find.column.price": "Precio",
   "routine.find.column.rating": "Valoración",
+  "routine.find.column.what": "Qué es",
   "routine.find.column.why": "Por qué",
   "routine.find.disliked": "No es para mí",
   "routine.find.good": "Bien",

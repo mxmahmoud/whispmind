@@ -276,10 +276,12 @@ free. An amount in another currency stays out, as nothing is converted, and so d
 read from the web. Web pages can be wrong, and so can what the AI takes from them: look at the page before you rely on
 it. When an entry was added is what a column of the type **Created time** says.
 
-**Add columns that help** adds what the database lacks for this with one press: Date, Price, Link (the page an entry was
+**Add columns that help** adds what the database lacks for this with one press: What it is (a few plain words on each
+entry, which the [rating](#ratings) reads), Date, Price, Link (the page an entry was
 found on), Added on, Rating, Why, [Opinion](#ratings), and a view **Best first**. It is offered to those who may change
 the database's columns. When a column called "Rating" holds numbers of your own up to 10, such as 1 to 5, it is left
-alone, and "Rating (0–100)" is added beside it.
+alone, and "Rating (0–100)" is added beside it. What it is isn't added when the database has a Text column already,
+other than the reason and the place.
 
 ### Ratings
 

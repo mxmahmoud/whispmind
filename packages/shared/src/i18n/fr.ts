@@ -3147,6 +3147,7 @@ export const fr: Messages = {
   "routine.find.column.opinion": "Avis",
   "routine.find.column.price": "Prix",
   "routine.find.column.rating": "Note",
+  "routine.find.column.what": "Ce que c'est",
   "routine.find.column.why": "Pourquoi",
   "routine.find.disliked": "Pas pour moi",
   "routine.find.good": "Bien",
