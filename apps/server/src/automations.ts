@@ -80,7 +80,7 @@ import { rowOf } from "./pages.js";
 import { actingAs, caller, cellText, countsOf, nothingDone, peopleNames, publicFormFills, runButton, type StepsDone } from "./buttons.js";
 import type { AiRuns } from "./ai-runs.js";
 import type { AiRunRecord } from "./ai-types.js";
-import { AI_STEP_PROBLEMS, aiFailure, aiOutcome, aiStepRequest, aiStepsAllowed, lacksWeb, type AiOutcome } from "./ai-step.js";
+import { AI_STEP_PROBLEMS, aiFailure, aiOutcome, aiStepRequest, aiStepsAllowed, lacksWeb, onlyLinkLeft, type AiOutcome } from "./ai-step.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { HttpError } from "./http.js";
 import { withLocale } from "./i18n.js";
@@ -126,7 +126,10 @@ export const SLOW_WAITING_MAX = 20;
 export const LOOP_RUNS = 6;
 /** After this many failed runs in a row, an automation is paused (turned off) and its author told. */
 export const PAUSE_AFTER = 5;
-/** What the owner is told when its latest runs were skipped for one of these reasons: somebody has to act for it to run again. */
+/**
+ * What the owner is told when its latest runs were skipped for one of these reasons: somebody has to act for it to run again.
+ * Not for an address in the row that may not be opened (link_not_read): that is a rule, and nothing is to be set right.
+ */
 const LOOKS: Partial<Record<AutomationSkipReason, MessageKey>> = {
   budget: "routine.look.budget",
   ai_off: "routine.look.ai_off",
@@ -1161,7 +1164,7 @@ export function createAutomations(app: FastifyInstance) {
       // Turned off or taken over meanwhile (see abandon, which ends those it can at once).
       if ((!a.enabled && !opts.manual) || author.id !== run.userId || !readable(a)) reason = "changed";
       else if (isGuest(author)) throw guestForbidden();
-      else if (lacksWeb(stepsOf(a)[0], run.result)) reason = "no_web";
+      else if (lacksWeb(stepsOf(a)[0], run.result)) reason = onlyLinkLeft(stepsOf(a)[0], run.result) ? "link_not_read" : "no_web";
       else {
         const at = opts.at ?? new Date();
         const result = (ai = aiOutcome(run.result, app.config.appUrl));

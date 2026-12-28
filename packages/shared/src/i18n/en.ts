@@ -885,6 +885,8 @@ export const en = {
   "automation.skip.expired": "Result expired: it was not applied in time.",
   "automation.skip.holds_full": "Skipped: too many results were waiting for an OK.",
   "automation.skip.hourly_limit": "Skipped: hourly limit reached.",
+  "automation.skip.link_not_read":
+    "Skipped: the web address in the row is not opened when a form or a connected service may have written it, nor in a trial, so nothing was added.",
   "automation.skip.loop_guard": "Skipped: it already ran too often for this row.",
   "automation.skip.no_web": "Skipped: no web page could be read, so nothing was added.",
   "automation.skip.provider_unavailable": "Skipped: the AI service was not available.",

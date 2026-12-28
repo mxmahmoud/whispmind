@@ -890,6 +890,8 @@ export const es: Catalogue = {
   "automation.skip.expired": "Resultado caducado: no se aplicó a tiempo.",
   "automation.skip.holds_full": "Omitida: había demasiados resultados esperando el visto bueno.",
   "automation.skip.hourly_limit": "Omitida: límite por hora alcanzado.",
+  "automation.skip.link_not_read":
+    "Omitida: la dirección web de la fila no se lee cuando un formulario o un servicio conectado ha podido escribirla, ni en una prueba, así que no se añadió nada.",
   "automation.skip.loop_guard": "Omitida: ya se ejecutó demasiadas veces para esta fila.",
   "automation.skip.no_web": "Omitida: no se pudo leer ninguna página web, así que no se añadió nada.",
   "automation.skip.provider_unavailable": "Omitida: el servicio de IA no estaba disponible.",

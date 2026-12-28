@@ -436,6 +436,8 @@ for a skipped run:
 - a [limit](#limits) was reached, or too many runs were waiting;
 - AI in routines is off, the AI service didn't answer, or your AI requests of the day are used up;
 - it was to add rows from the web, and no web page could be read;
+- it was to add rows from the web address in its row, which is [not opened](BUTTONS.md#ai-step) when a form or a
+  connected service may have written it, nor in a trial;
 - it was changed or turned off while the AI worked, or while it waited for another try (see below).
 
 A skipped run is not a failure. When three runs in a row are skipped for the same one of these reasons, you are told

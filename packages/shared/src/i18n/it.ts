@@ -888,6 +888,8 @@ export const it: Catalogue = {
   "automation.skip.expired": "Risultato scaduto: non è stato applicato in tempo.",
   "automation.skip.holds_full": "Saltata: c'erano troppi risultati in attesa di un OK.",
   "automation.skip.hourly_limit": "Saltata: limite orario raggiunto.",
+  "automation.skip.link_not_read":
+    "Saltata: l'indirizzo web della riga non viene letto quando può averlo scritto un modulo o un servizio collegato, né in una prova, quindi non è stato aggiunto nulla.",
   "automation.skip.loop_guard": "Saltata: è già stata eseguita troppe volte per questa riga.",
   "automation.skip.no_web": "Saltata: non è stato possibile leggere nessuna pagina web, quindi non è stato aggiunto nulla.",
   "automation.skip.provider_unavailable": "Saltata: il servizio di IA non era disponibile.",

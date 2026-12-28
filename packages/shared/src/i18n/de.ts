@@ -889,6 +889,8 @@ export const de: Catalogue = {
   "automation.skip.expired": "Ergebnis abgelaufen: Es wurde nicht rechtzeitig übernommen.",
   "automation.skip.holds_full": "Übersprungen: Zu viele Ergebnisse warteten auf ein OK.",
   "automation.skip.hourly_limit": "Übersprungen: Stundenlimit erreicht.",
+  "automation.skip.link_not_read":
+    "Übersprungen: Die Webadresse in der Zeile wird nicht gelesen, wenn ein Formular oder ein verbundener Dienst sie geschrieben haben könnte, und auch nicht in einem Probelauf; daher wurde nichts hinzugefügt.",
   "automation.skip.loop_guard": "Übersprungen: Sie lief für diese Zeile schon zu oft.",
   "automation.skip.no_web": "Übersprungen: Keine Webseite konnte gelesen werden, daher wurde nichts hinzugefügt.",
   "automation.skip.provider_unavailable": "Übersprungen: Der KI-Dienst war nicht erreichbar.",

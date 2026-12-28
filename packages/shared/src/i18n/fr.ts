@@ -888,6 +888,8 @@ export const fr: Messages = {
   "automation.skip.expired": "Résultat expiré : il n'a pas été appliqué à temps.",
   "automation.skip.holds_full": "Ignorée : trop de résultats attendaient un accord.",
   "automation.skip.hourly_limit": "Ignorée : limite horaire atteinte.",
+  "automation.skip.link_not_read":
+    "Ignorée : l'adresse web de la ligne n'est pas lue lorsqu'un formulaire ou un service connecté a pu l'écrire, ni lors d'un essai ; rien n'a donc été ajouté.",
   "automation.skip.loop_guard": "Ignorée : elle s'est déjà exécutée trop souvent pour cette ligne.",
   "automation.skip.no_web": "Ignorée : aucune page web n'a pu être lue, rien n'a donc été ajouté.",
   "automation.skip.provider_unavailable": "Ignorée : le service d'IA n'était pas disponible.",

@@ -15,7 +15,7 @@ import {
 import { isOutside, noteOutside } from "../src/ai-outside.js";
 import { createAiRuns } from "../src/ai-runs.js";
 import { linkKey } from "../src/ai-links.js";
-import { aiAddress, aiMarkdown, aiUrlCell, lacksWeb, plainText } from "../src/ai-step.js";
+import { aiAddress, aiMarkdown, aiUrlCell, lacksWeb, onlyLinkLeft, plainText } from "../src/ai-step.js";
 import { AiProviderError, type AiProvider } from "../src/ai-types.js";
 import { createAutomations } from "../src/automations.js";
 import { aiRuns, automationRuns, automations, carriedWords, pages, pastPageWriters } from "../src/db/schema.js";
@@ -1089,12 +1089,25 @@ describe("rows an AI step adds", () => {
     });
     expect(sent.statusCode, sent.body).toBe(200);
     await settle();
-    expect((await listed(id)).runs[0]).toMatchObject({ status: "skipped", reason: "no_web", error: null });
+    // Said as what it is: no page of the web failed, the address in the row is one that is never opened.
+    expect((await listed(id)).runs[0]).toMatchObject({ status: "skipped", reason: "link_not_read", error: null });
     expect(pagesOf.seen).toEqual([]);
     expect(fake.calls).toEqual([]);
     expect(await rowsOf(other.id)).toEqual([]);
     // Nothing was looked for on the web: none of it failed.
     expect(runsOf(id).map((r) => r.result)).toMatchObject([{ output: { kind: "rows", rows: [] }, notices: ["link_not_read"], webRead: false }]);
+    // Answer after answer is skipped for it, and nobody is sent to look into the web search, where nothing is amiss.
+    for (const title of ["Fair", "Market"]) {
+      const next = await new Client(app).post(`/api/database-forms/${form.token}`, {
+        now: "2027-01-01T10:00",
+        answers: { [cols.title!]: title, [cols.Link!]: `${pagesOf.origin}/form` },
+      });
+      expect(next.statusCode, next.body).toBe(200);
+      await settle();
+    }
+    expect((await listed(id)).runs.map((r) => [r.status, r.reason])).toEqual(Array(3).fill(["skipped", "link_not_read"]));
+    expect((await boris.get("/api/comments/notifications")).json().notifications).toEqual([]);
+    expect(pagesOf.seen).toEqual([]);
 
     // A row without an address has none that was left unread.
     await addRow("Typed");
@@ -1120,6 +1133,9 @@ describe("rows an AI step adds", () => {
     // Also one that might not be read, unless a page of the search was.
     const left = { web: false, webRead: false, notices: ["link_not_read"] };
     expect([left, { ...left, web: true, webRead: true }].map((r) => lacksWeb(rowsStep, r))).toEqual([true, false]);
+    // That alone is told apart from a web that gave nothing: it is a rule about the row, which nothing on the web changes.
+    expect([left, failed, none, { ...left, notices: ["link_not_read", "web_failed"] }, null].map((r) => onlyLinkLeft(rowsStep, r))).toEqual([true, false, false, false, false]);
+    expect([left, failed].map((r) => onlyLinkLeft(webStep, r))).toEqual([false, false]);
     // A text is told what is missing, and may say so.
     expect([none, failed, extracts, left].map((r) => lacksWeb(textStep, r))).toEqual([false, false, false, false]);
   });

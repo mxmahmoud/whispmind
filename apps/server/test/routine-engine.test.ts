@@ -285,6 +285,19 @@ describe("changes by a calendar sync", () => {
     expect(lines(id)[0]!.rowId).toBe(byHand);
   });
 
+  it("add no rows from that address, which is said as the reason and brings no call to look at the web search", async () => {
+    const id = routine({ name: "From the link", steps: [ask({ ...reads({ row: true, rowUrl: col.Link }), ...intoIdeas() })] });
+    for (const title of ["Dentist", "Meeting", "Lunch"]) {
+      await synced(title);
+      await settle();
+    }
+    expect(states(id)).toEqual(Array(3).fill("skipped: link_not_read"));
+    expect(fake.calls).toEqual([]);
+    expect(await titlesOf(ideas)).toEqual([]);
+    // Three in a row, and no notice: the address is never opened, whatever its owner or an administrator sets up.
+    expect(await feed(alex)).toEqual([]);
+  });
+
   const readsLink = (more: Partial<typeof automations.$inferInsert> = {}) => routine({ steps: [ask(reads({ row: true, rowUrl: col.Link }))], ...more });
   /** The links the AI runs of a routine were given to read, in turn. */
   const linksGiven = (id: string) =>
