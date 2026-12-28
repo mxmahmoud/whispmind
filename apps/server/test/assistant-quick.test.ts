@@ -1258,7 +1258,8 @@ describe("AI assistant: a question is worked once", () => {
           res.on("error", () => {});
         });
         req.on("error", () => resolve());
-        req.end(JSON.stringify({ way: "quick", chatId, question: "Add milk to the shopping list", askId: id(n) }));
+        // Asked as a chat does that is told at once that changes are being written: it can leave while they are made.
+        req.end(JSON.stringify({ way: "quick", v: 2, chatId, question: "Add milk to the shopping list", askId: id(n) }));
       });
       let now = await state(id(n));
       for (let i = 0; now.state === "writing" && i < 200; i++) {
