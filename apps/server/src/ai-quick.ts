@@ -122,6 +122,11 @@ export interface QuickHistory extends AiMessage {
   /** Whether it was given something from outside, and of which spaces that others write in: the conversation before it included. */
   outside?: boolean;
   others?: readonly string[];
+  /**
+   * Whether it looked something up on the web. Such an answer is given to the model whatever is asked next ("write that down" has to
+   * know what that is), and counts as text from outside: what is changed after it waits to be confirmed.
+   */
+  web?: boolean;
   /** Where that wasn't noted: the run that wrote it, or the pages it was given. The conversation before it then counts as given too. */
   runId?: string;
   sources?: readonly { id?: string; type?: AiRunSource["type"] }[];
@@ -1085,7 +1090,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const earlier = input.history ?? [];
   const wordsAt = wordsOfAnswers(db, userId, places, earlier);
   const first = Math.max(0, earlier.length - turns.most);
-  const history = earlier.slice(first).map((turn, i) => ({ role: turn.role, content: cut(turn.content, turns.characters), words: wordsAt(first + i) }));
+  const history = earlier.slice(first).map((turn, i) => ({ role: turn.role, content: cut(turn.content, turns.characters), words: wordsAt(first + i), web: turn.role === "assistant" && turn.web === true }));
   // A short message goes on from the turn before ("the later one", "make it 3 pm"): the words of their question before it, which are
   // their own, and the rows that the last answer changed or made, tell what it is about.
   const askedBefore = question.length < FOLLOW_UP.characters ? [...earlier].reverse().find((turn) => turn.role === "user")?.content : undefined;
@@ -1287,7 +1292,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     fromStart = state.sources.list().length;
 
     const messages: AiMessage[] = history.map((turn) => {
-      if (all || (!turn.words.outside && (wide || !untrusted(turn.words.others, trusted).length))) {
+      // What an answer found on the web is given whatever is asked now: it is what the person saw last, and may be what they speak of.
+      // It is noted like any text from outside, so that nothing is changed on its word without a press.
+      if (turn.web || all || (!turn.words.outside && (wide || !untrusted(turn.words.others, trusted).length))) {
         giveAll(given, turn.words);
         return { role: turn.role, content: turn.content };
       }
@@ -1659,6 +1666,8 @@ function wordsOfAnswers(db: Db, userId: string, places: Places, turns: readonly 
       const others = spacesRead(db, userId, turn.content);
       giveAll(given, { outside: !others, others });
     }
+    // Whatever else is said of it: what was read on the web is from outside.
+    if (turn.web === true) given.outside = true;
     return given;
   };
   return wordsAt;

@@ -2070,6 +2070,32 @@ describe("changes that always wait for a press", () => {
     expect(await texts("Note the place", said({ runId: "web" }))).not.toContain("stranger's words");
   });
 
+  it("an earlier answer that looked something up on the web: it is given all the same, and what is changed after it waits", async () => {
+    const found = "The pool opens at nine, says the page of the town.";
+    const said = (more: object) => [
+      { role: "user" as const, content: "When does the pool open?" },
+      { role: "assistant" as const, content: found, ...more },
+    ];
+    const texts = (got: Answered) => got.turn.messages.map((m) => m.content).join("\n");
+    // "Write that down": the model has to know what that is, so the answer isn't left out as other texts from outside are.
+    const noted = await answer("Write that down as the place of the dentist", place("Opens at nine"), { history: said({ outside: true, web: true }) });
+    expect(texts(noted)).toContain(found);
+    expect(states(noted)).toEqual([["open", ["outside"]]]);
+    expect(noted.kept.outside).toBe(true);
+    expect((await boris.get(`/api/databases/${base.id}/rows/${dentist}`)).json().row.values[base.ids.Place!] ?? null).toBeNull();
+    // Without the mark, an answer that read something from outside is left out when something is to be done, and nothing waits for it.
+    const plain = await answer("Write that down as the place of the dentist", place("Somewhere"), { history: said({ outside: true }) });
+    expect(texts(plain)).not.toContain(found);
+    expect(states(plain)).toEqual([["applied", []]]);
+    // The mark counts whatever else is said of the answer, and for the answers after it in the conversation.
+    expect(states(await answer("Write that down as the place of the dentist", place("Elsewhere"), { history: said({ outside: false, web: true }) }))).toEqual([["open", ["outside"]]]);
+    const later = [...said({ outside: true, web: true }), { role: "user" as const, content: "Thanks" }, { role: "assistant" as const, content: "You're welcome.", outside: true }];
+    expect(texts(await answer("And note it as the place of the dentist", place("Another place"), { history: later }))).toContain(found);
+    // Nothing is undone on the model's word after it either.
+    const last = (await answer("Note the place of the dentist", place("Main street"))).answer;
+    expect(await answer("No, not that one", { undo: true }, { history: said({ outside: true, web: true }), lastAnswer: last })).toMatchObject({ text: tIn("en", "ai.quick.pressUndo"), events: [] });
+  });
+
   it("a change that can't be made as things are, and all of them while the setting is off", async () => {
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     expect(await alice.id()).toBeTruthy();
