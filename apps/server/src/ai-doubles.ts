@@ -62,18 +62,20 @@ const FREE_ENTRY = /\b(?:eintritt (?:ist )?frei|freier eintritt|free (?:entry|ad
 const MOST_TEXT = 300;
 const MOST_WORDS = 30;
 
+/** A text without the days and hours that it gives in numbers: "2027-06-12", "12.06.2027", "19:30", "8 pm". */
+const undated = (text: string) =>
+  text
+    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, " ")
+    .replace(/\b\d{1,2}[./]\d{1,2}[./](?:\d{2,4})?(?!\d)/g, " ")
+    .replace(/\b\d{1,2}[:.]\d{2}\s*(?:uhr|h|am|pm)?\b/g, " ")
+    .replace(/\b\d{1,2}\s*(?:uhr|h|am|pm)\b/g, " ");
+const YEAR = /\b(?:19|20)\d{2}\b/g;
+
 /** The words that say what a thing is: without fillers, days, months, dates, times and years; all of them when nothing else is left. */
 export function titleWords(text: string): string[] {
   const all = plain(text.slice(0, MOST_TEXT));
   const wordsOf = (from: string) => from.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const bare = all
-    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, " ")
-    .replace(/\b\d{1,2}[./]\d{1,2}[./](?:\d{2,4})?(?!\d)/g, " ")
-    .replace(/\b\d{1,2}[:.]\d{2}\s*(?:uhr|h|am|pm)?\b/g, " ")
-    .replace(/\b\d{1,2}\s*(?:uhr|h|am|pm)\b/g, " ")
-    .replace(/\b(?:19|20)\d{2}\b/g, " ")
-    .replace(DATED, " ")
-    .replace(FREE_ENTRY, " ");
+  const bare = undated(all).replace(YEAR, " ").replace(DATED, " ").replace(FREE_ENTRY, " ");
   const kept = wordsOf(bare).filter((w) => !FILLER.has(w) && !DAYS.has(w) && !MONTHS.has(w));
   return [...new Set(kept.length ? kept : wordsOf(all))].slice(0, MOST_WORDS);
 }
@@ -93,6 +95,8 @@ export interface Compared extends Thing {
   words: readonly string[];
   /** The words of its title that hold a number, as one text. */
   numbers: string;
+  /** The years that its title names, which are none of its words: "Tax guide 2027". */
+  years: readonly string[];
   at: readonly string[];
   from: string | null;
   to: string | null;
@@ -107,6 +111,7 @@ export function compared(thing: Thing): Compared {
     ...thing,
     words,
     numbers: words.filter((w) => /\d/.test(w)).sort().join(),
+    years: [...new Set(undated(plain(thing.title.slice(0, MOST_TEXT))).match(YEAR))],
     at: thing.place ? titleWords(thing.place).filter((w) => !/\d/.test(w)) : [],
     from,
     to: dayOf(thing.end) ?? from,
@@ -210,6 +215,8 @@ export interface Comparing {
 
 export function verdict(a: Compared, b: Compared, { lists, byPage }: Comparing = {}): Verdict {
   const day = days(a, b);
+  // With no day to go by, the years tell the editions of a thing apart, on one page too: "Tax guide 2026" and "Tax guide 2027".
+  if (day === "unknown" && a.years.length && b.years.length && !a.years.some((year) => b.years.includes(year))) return "no";
   const title = alike(a, b);
   const own = (one: Compared) => one.links?.filter((link) => !lists?.has(link)) ?? [];
   if (own(a).some((link) => b.links?.includes(link))) {

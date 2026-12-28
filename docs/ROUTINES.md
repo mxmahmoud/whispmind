@@ -250,7 +250,8 @@ columns, who can also change the choices later, in the [menu of the column](DATA
   by then are added, and the note says that some are missing.
 
 **Doubles.** The AI is told what is in the database already, and asked for other entries. Then Whispmind compares by a
-fixed rule: the words of the titles without fillers, days and years, then the days, the place and the link.
+fixed rule: the words of the titles without fillers, days and years, then the days, the place and the link. Where no
+day is known, two titles that name different years are two things: "Tax guide 2026" and "Tax guide 2027".
 
 - The same thing under a slightly different name, or from another page, is added once. What one of the pages leaves out,
   such as the price, is taken from the other.

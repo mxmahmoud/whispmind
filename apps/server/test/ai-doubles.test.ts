@@ -79,6 +79,14 @@ const PAIRS: [want: "same" | "showing" | "no", a: Compared, b: Compared, list?: 
   ["same", e("Film im Park", "2027-05-08"), e("Filme im Park", "2027-05-08")],
   ["no", e("Tea evening", "2027-05-08"), e("Team evening", "2027-05-08")],
   ["no", e("Go evening", "2027-05-08"), e("Gos evening", "2027-05-08")],
+  // editions that a year tells apart, with no day to go by; with one year in common, or one that names none, as without years
+  ["no", e("Global Energy Outlook 2026", null, null, "example.org/2026"), e("Global Energy Outlook 2027", null, null, "example.org/2027")],
+  ["no", e("Tax guide 2026", null), e("Tax guide 2027", null)],
+  ["no", e("Tax guide 2026", null, null, "example.org/tax"), e("Tax guide 2027", null, null, "example.org/tax")],
+  ["no", e("Harbour Festival 2026", "2026-08-01", null, "example.org/h"), e("Harbour Festival 2027", null, null, "example.org/h")],
+  ["same", e("Global Energy Outlook", null), e("Global Energy Outlook 2027", null)],
+  ["same", e("Tax guide 2026/2027", null), e("Tax guide 2027", null)],
+  ["same", e("Tax guide 2027", null, null, "example.org/tax"), e("The tax guide for 2027", null, null, "example.org/tax")],
   // one page, and hardly a word in common
   ["no", e("Pottery course", null, null, "example.org/on"), e("Harbour jazz night", null, null, "example.org/on")],
   ["no", e("Pottery course", "2027-06-12", null, "example.org/on"), e("Harbour jazz night", "2027-06-12", null, "example.org/on")],
@@ -105,6 +113,9 @@ describe("whether two entries are the same thing", () => {
     expect(titleWords("May Day")).toEqual(["day"]);
     expect(titleWords("On Sunday")).toEqual(["on", "sunday"]);
     expect(titleWords("")).toEqual([]);
+    // The years are no words, and are kept beside them; the year of a date in numbers is none.
+    expect(compared({ title: "Harbour Festival 2026/2027, 12.06.2028" }).years).toEqual(["2026", "2027"]);
+    expect(compared({ title: "Harbour Festival" }).years).toEqual([]);
     expect(verdict(e("", "2027-06-12"), e("", "2027-06-12"))).toBe("no");
   });
 
@@ -250,6 +261,14 @@ describe("what becomes of doubles", () => {
     expect(at([one], [season])).toEqual({ kept: [{ items: [one.title], span: { start: "2027-12-05", end: "2027-12-06" } }], doubles: [] });
     // The season itself is there, whatever days of it are found.
     expect(at([e("Weihnachtsmarkt", "2027-12-05", null, "example.net/riverside", "2027-12-06")], [season]).kept).toEqual([]);
+  });
+
+  it("adds the edition of another year when no day is known", () => {
+    const [last, next] = [e("Global Energy Outlook 2026", null, null, "example.org/2026"), e("Global Energy Outlook 2027", null, null, "example.org/2027")];
+    expect(at([next], [last]).kept).toEqual([{ items: [next.title], span: null }]);
+    expect(at([next], [last, next])).toEqual({ kept: [], doubles: [{ title: next.title }] });
+    // Two of one answer, from one page.
+    expect(at(["Tax guide 2026", "Tax guide 2027"].map((title) => e(title, null, null, "example.org/tax"))).kept).toHaveLength(2);
   });
 
   it("doesn't take the day of the search for another day of what is there, unless the days are known to be those of the things", () => {
