@@ -11,10 +11,10 @@ import { failedText, silentText, type Mouth, type MouthOptions } from "./mouth";
 import { sentencesToRead } from "./plain";
 
 /**
- * listening; thinking: what was said is being understood, or answered; waiting: the assistant's card asks for a press;
- * speaking; paused: the microphone is let go of until the person wants to go on; over: ended for good.
+ * listening; thinking: what was said is being understood, or the answer is thought about or looked up; speaking; paused:
+ * the microphone is let go of until the person wants to go on; over: ended for good.
  */
-export type VoiceState = "starting" | "listening" | "thinking" | "waiting" | "speaking" | "paused" | "over";
+export type VoiceState = "starting" | "listening" | "thinking" | "speaking" | "paused" | "over";
 
 /** The answer to the last question, as the conversation shows it now. */
 export interface VoiceAnswer {
@@ -44,8 +44,6 @@ export interface VoiceAnswer {
    * search for, when that is one search and short enough to be said.
    */
   consent?: { words: string | null } | null;
-  /** Nothing is answered yet: a card asks whether to begin. */
-  asks: boolean;
 }
 
 /** What the picture shows. */
@@ -86,6 +84,11 @@ export const THINKS_MS = 6000;
  * twice as long each time: often enough that nobody takes it for gone, and not so often that it is all one hears.
  */
 export const QUIET_MS = 8000;
+/**
+ * The conversation took what was said and shows no answer to it this long (ms) after it said that all is over: the person
+ * is listened to again. An answer has its place in the conversation as soon as its question is taken.
+ */
+export const NOTHING_MS = 2000;
 
 export function createVoiceChat(options: VoiceChatOptions) {
   const { ear } = options;
@@ -98,8 +101,10 @@ export function createVoiceChat(options: VoiceChatOptions) {
   let mouth: Mouth | null = null;
   /** How many sentences of the answer were given to the mouth. */
   let given = 0;
+  /** The answer is over, or it waits for a yes or a no that the voice has asked for: nothing more of it is read. */
   let answered = false;
-  let card = false;
+  /** The conversation showed an answer to what was said. */
+  let seen = false;
   /** The reading was stopped while the answer was still being written: the rest of it is only shown. */
   let silenced = false;
   /** Said once for an answer: that the connection broke, and that it is looking on the web. */
@@ -115,6 +120,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
   /** Waits to say that the answer takes longer, and how long it waits before it says so again. */
   let quiet: ReturnType<typeof setTimeout> | undefined;
   let patience = QUIET_MS;
+  /** Waits whether an answer is shown at all (see NOTHING_MS). */
+  let nothing: ReturnType<typeof setTimeout> | undefined;
   /** Counts the questions: what comes for an earlier one is not listened to. */
   let round = 0;
 
@@ -126,13 +133,14 @@ export function createVoiceChat(options: VoiceChatOptions) {
   };
   const hush = () => {
     clearTimeout(quiet);
+    clearTimeout(nothing);
     mouth?.stop();
     mouth = null;
   };
   /** Begins the reading of another answer, or of the same one from its beginning. */
   const anew = () => {
     given = 0;
-    answered = card = silenced = toldLost = toldWeb = toldMade = rests = false;
+    answered = seen = silenced = toldLost = toldWeb = toldMade = rests = false;
     claimed = 0;
     wholeAt = -1;
     patience = QUIET_MS;
@@ -188,8 +196,11 @@ export function createVoiceChat(options: VoiceChatOptions) {
     show({ state: "thinking", heard: question, note: null });
     later(THINKS_MS, () => voice().add([words("ai.voice.stillThinking")]));
     const sent = await options.ask(question).catch(() => false);
+    if (mine !== round || answered) return;
     // Refused: the conversation says why, and has what was said in its text field, to be sent again.
-    if (!sent && mine === round && !answered) pause();
+    if (!sent) return pause();
+    // Taken, and over by now, and the conversation never showed an answer to it: nobody is kept waiting for one.
+    if (!seen) nothing = setTimeout(() => mine === round && !seen && is("thinking") && listen(), NOTHING_MS);
   }
 
   /**
@@ -211,7 +222,6 @@ export function createVoiceChat(options: VoiceChatOptions) {
       onDone: () => {
         mouth = null;
         if (rests) pause();
-        else if (card) show({ state: "waiting" });
         else listen();
       },
       onFallback: (e) => show({ note: failedText(e, options.describe) }),
@@ -221,7 +231,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
   function later(ms: number, then: () => void) {
     clearTimeout(quiet);
     quiet = setTimeout(() => {
-      if (!answered && !silenced && !card && !turn && (is("thinking") || is("speaking"))) then();
+      if (!answered && !silenced && !turn && (is("thinking") || is("speaking"))) then();
     }, ms);
   }
   /** Gives the voice sentences of the answer, or about it. */
@@ -256,22 +266,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
 
   /** The answer as it is now; to be called each time it changes. */
   function answer(a: VoiceAnswer) {
-    if (!is("thinking") && !is("speaking") && !is("waiting")) return;
+    if (!is("thinking") && !is("speaking")) return;
     if (turn || answered) return;
-    if (a.asks) {
-      if (card) return;
-      card = true;
-      // It says so and waits; what it asks about begins with a press, or is taken back.
-      clearTimeout(quiet);
-      voice().add([words("ai.voice.needsPress")]);
-      return voice().end();
-    }
-    if (card) {
-      // Pressed: the work has begun.
-      card = false;
-      hush();
-      show({ state: "thinking" });
-    }
+    seen = true;
     if (a.consent) {
       // The voice asks what the card on screen asks, and then listens: what is said next is handed to the conversation as
       // any words are, and the conversation knows a yes and a no. What the answer wrote before it stopped is not read on:
@@ -344,7 +341,11 @@ export function createVoiceChat(options: VoiceChatOptions) {
     /** Asks for the microphone and begins to listen; also after it was refused, or let go of. */
     start,
 
-    /** The large button: ends the turn, interrupts the answer or its reading, or goes on after a pause. */
+    /**
+     * The large button. Listening, also for a yes or a no: what was heard is sent now. Thinking, or looking something up:
+     * the answer is stopped, and the person is listened to. Speaking: the reading stops. Asking whether it may look
+     * something up: the question is skipped, and the answer to it is listened for. Off: on again.
+     */
     press() {
       switch (shown.state) {
         case "listening":
@@ -353,13 +354,12 @@ export function createVoiceChat(options: VoiceChatOptions) {
           if (!answered) options.stopAnswer();
           return listen();
         case "speaking":
-          if (answered || card) return listen();
+          // All of it is written, or it is the question whether it may look something up: straight to the microphone.
+          if (answered) return listen();
           // It is still being written: only the voice stops, and the person can read the rest.
           silenced = true;
           hush();
           return show({ state: "thinking" });
-        case "waiting":
-          return listen();
         case "paused":
           return void start();
       }
@@ -377,14 +377,18 @@ export function createVoiceChat(options: VoiceChatOptions) {
       deaf();
       hush();
       anew();
+      seen = true;
       show({ state: "thinking", problem: null });
       // So that the person knows it was taken: the answer itself may be a while.
       say([words("ai.voice.okay")]);
     },
 
-    /** The card that asked for a press was taken back: nothing is answered. */
-    cardGone() {
-      if (card && (is("waiting") || is("speaking"))) listen();
+    /**
+     * The answer that was read is no longer in the conversation: that was read anew after an error, or emptied, or is another
+     * one. What it shows now says what became of the question, and the microphone rests until the person goes on.
+     */
+    gone() {
+      if ((is("thinking") || is("speaking")) && !turn && !answered) pause();
     },
 
     /** Ends it: the microphone and the voice stop at once. */
