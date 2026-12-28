@@ -1029,6 +1029,31 @@ describe("the answer that is followed", () => {
     const fresh = answer("a2", { pending: true });
     expect(next.of([asks, left, user("Never mind. What is on today?"), fresh])).toEqual({ message: fresh, part: 0 });
   });
+
+  it("is that of a typed question from when its card is pressed, and not one that is left for another question", () => {
+    const waits = answer("a1", { consent });
+    const on = answer("a9", { pending: true });
+    const typed = createFollower<VoiceMessage>();
+    expect(typed.of([asks, waits])).toBeNull();
+    expect(typed.of([asks, on])).toEqual({ message: on, part: 1 });
+    expect(typed.of([asks, on])).toEqual({ message: on, part: 1 });
+    const end = answer("a9", { content: "At nine." });
+    expect(typed.of([asks, end])).toEqual({ message: end, part: 1 });
+    // Typed after an answer that was spoken: that one is no longer the one to follow.
+    const later = createFollower<VoiceMessage>();
+    later.asked([]);
+    const first = answer("a0", { content: "Hello." });
+    later.of([user("Hello"), first]);
+    expect(later.of([user("Hello"), first, asks, waits])?.message).toBe(first);
+    expect(later.of([user("Hello"), first, asks, on])).toEqual({ message: on, part: 1 });
+    // Left for a question of its own, it stays where it is; and another conversation read in its place is none that goes on.
+    const left = createFollower<VoiceMessage>();
+    left.of([asks, waits]);
+    expect(left.of([asks, answer("a1", { content: "I can look." }), user("Never mind"), answer("a2", { pending: true })])).toBeNull();
+    const other = createFollower<VoiceMessage>();
+    other.of([asks, waits]);
+    expect(other.of([user("Last week?"), answer("b1", { content: "The dentist." })])).toBeNull();
+  });
 });
 
 describe("what ends the voice", () => {

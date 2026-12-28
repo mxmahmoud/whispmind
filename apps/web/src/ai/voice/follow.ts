@@ -51,6 +51,29 @@ export function createFollower<M extends Followed>() {
   let waited = false;
   /** How often an answer was seen to go on after it had waited. */
   let part = 0;
+  /** The newest answer of the conversation, if it waited for a yes or a no when it was last looked at, whoever had asked. */
+  let open: Place | null = null;
+
+  const newest = (messages: M[]): number => {
+    let last = messages.length - 1;
+    while (last >= 0 && !answers(messages[last])) last--;
+    return last;
+  };
+  const waitingIn = (messages: M[]): Place | null => {
+    const last = newest(messages);
+    return messages[last]?.consent ? { id: messages[last]!.askId ?? null, at: last } : null;
+  };
+  /**
+   * The newest answer, if it waited and is written again now, and is none that is followed already: its card was pressed.
+   * An answer that is left for another question stands before that one, and doesn't go on.
+   */
+  function pressed(messages: M[]): Place | null {
+    const last = newest(messages);
+    const m = messages[last];
+    const it = open && at(messages, open) === m && m?.pending && goesOn(m) ? { id: m.askId ?? null, at: last } : null;
+    open = waitingIn(messages);
+    return it && !(found && at(messages, found) === m) ? it : null;
+  }
 
   return {
     /** To be called when words are handed to the conversation, with the messages as they are then. */
@@ -60,18 +83,16 @@ export function createFollower<M extends Followed>() {
       waited = false;
       known = new Set(messages.flatMap((m) => (answers(m) && m.askId ? [m.askId] : [])));
       from = messages.length;
-      let last = messages.length - 1;
-      while (last >= 0 && !answers(messages[last])) last--;
-      paused = last >= 0 && messages[last]!.consent ? { id: messages[last]!.askId ?? null, at: last } : null;
+      paused = waitingIn(messages);
     },
 
     /**
      * The answer to what was said last, as the conversation has it now; null while there is none. `part` grows each time an
      * answer goes on after it had waited for a yes or a no: what it says then is another text, to be read from its beginning.
+     * An answer to a typed question is followed too, from when its card is pressed.
      */
     of(messages: M[]): { message: M; part: number } | null {
-      if (!said) return null;
-      if (!found) {
+      if (!found && said) {
         // An answer whose id was not there before: the words were a question.
         const fresh = messages.find((m) => answers(m) && !!m.askId && !known.has(m.askId));
         // The words were the yes or the no: the answer that waited goes on where it is.
@@ -79,12 +100,20 @@ export function createFollower<M extends Followed>() {
         const again = goesOn(waiting) ? waiting : undefined;
         // Else an answer without an id, added after the words.
         const now = fresh ?? again ?? messages.slice(from).find((m) => answers(m));
-        if (!now) return null;
-        const place = messages.lastIndexOf(now);
-        found = { id: now.askId ?? null, at: place };
-        // Also when the answer that goes on was given another id for it: it stands where the one that waited stood.
-        if (again || (fresh && paused?.at === place)) part++;
+        if (now) {
+          const place = messages.lastIndexOf(now);
+          found = { id: now.askId ?? null, at: place };
+          // Also when the answer that goes on was given another id for it: it stands where the one that waited stood.
+          if (again || (fresh && paused?.at === place)) part++;
+        }
       }
+      const on = pressed(messages);
+      if (on) {
+        found = on;
+        waited = false;
+        part++;
+      }
+      if (!found) return null;
       const message = at(messages, found);
       if (!message) return null;
       const waits = !!message.consent;
