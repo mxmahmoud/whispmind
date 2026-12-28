@@ -32,7 +32,8 @@ export interface ComparedBy {
  * name in two towns is two things. Such a place only tells apart (`kindPlace`): two names found for one town are no more alike for it.
  */
 export function comparedBy(columns: readonly Pick<FillColumn, "id" | "name" | "type">[], over?: string, each?: Pick<FillColumn, "id" | "name"> | null): ComparedBy {
-  const place = columns.find((c) => (c.type === "text" || c.type === "select") && isPlaceName(c.name))?.id ?? (each && isPlaceName(each.name) ? each.id : undefined);
+  const named = columns.find((c) => (c.type === "text" || c.type === "select") && isPlaceName(c.name))?.id;
+  const place = named ?? (each && isPlaceName(each.name) ? each.id : undefined);
   const own = columns.find((c) => c.type === "date" && c.id === over)?.id;
   return {
     title: columns.find((c) => c.type === "title")?.id,

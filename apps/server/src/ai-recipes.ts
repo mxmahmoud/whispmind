@@ -2523,7 +2523,8 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
   const doubles: AiDouble[] = [...settled.doubles];
   const titleOf = (cells: Record<string, unknown>) => (by.title && typeof cells[by.title] === "string" ? (cells[by.title] as string) : "");
   type Kept = (typeof settled.kept)[number];
-  // Only by the date that the routine names: where its author writes that one, the date compared is another, such as the day an article came out.
+  // Only by the date that the routine names: where its author writes that one, the date compared is another, such as the day an
+  // article came out.
   const isOver = ({ span }: Kept) => !!by.dated && !!span && (span.end ?? span.start).slice(0, 10) < dayOfTask(req);
   // Each kind takes what was found for it in the order its part gave. A thing that several parts found is one row, of the first of its
   // kinds that has room when its turn there comes: a kind that is full doesn't cost another what was found for that one too.

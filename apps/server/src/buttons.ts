@@ -1067,7 +1067,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
           // as long as such a result waits. Applied later, this one may be the last, and what it left out is there or was dismissed.
           const found = [...doubles, ...since];
           const out = found.filter((one) => !one.waiting);
-          const waits = found.length > out.length && (!ctx.routine || waitsBeside(db, ctx.routine.automationId, ctx.routine.runId)) ? found.length - out.length : 0;
+          const waiting = found.length - out.length;
+          const waits = waiting && (!ctx.routine || waitsBeside(db, ctx.routine.automationId, ctx.routine.runId)) ? waiting : 0;
           const [gone, over] = [out.filter((one) => one.trashed), out.filter((one) => one.over)];
           const left = out.filter((one) => !one.days && !one.trashed && !one.over);
           // The names stand inside the sentence.
