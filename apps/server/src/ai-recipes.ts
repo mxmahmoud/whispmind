@@ -1927,22 +1927,22 @@ async function propose(ctx: AiStepContext): Promise<AiStepResult> {
     `request (${languageOf(ctx)} when it isn't clear), without reference numbers, links or images.${MATERIAL(tag)}`;
   const end = `Today's date: ${today()}.\n\nTheir request:\n${req.question}`;
   const room = roomFor(ctx, system, end);
-  const known = describeTargets(targets, ctx.fence, tag, Math.floor(room / 2));
-  if (!known.listed.length) return LEFT_OUT.propose;
   const sources = sourcesOf(ctx.steps).filter((s) => s.url);
-  const given = material(
-    ctx,
-    tag,
-    [
-      { text: finalText(ctx.steps), attributes: { kind: "the answer given" } },
-      ...(sources.length ? [{ text: sources.map((s) => `[${s.n}] ${s.title}`).join("\n"), attributes: { kind: "web sources of the answer" } }] : []),
-    ],
-    room - known.text.length,
-  );
+  const said: Material[] = [
+    { text: finalText(ctx.steps), attributes: { kind: "the answer given" } },
+    ...(sources.length ? [{ text: sources.map((s) => `[${s.n}] ${s.title}`).join("\n"), attributes: { kind: "web sources of the answer" } }] : []),
+  ];
+  // The answer comes first: it is all that this step knows of what to write, and half of it gives a page that stops midway. What
+  // may be changed gets half of the room as before when the answer leaves it, else what it leaves, and a quarter at least.
+  const needed = said.reduce((n, item) => n + item.text.length + frameOf(ctx, tag, item), 0);
+  const known = describeTargets(targets, ctx.fence, tag, Math.max(Math.min(Math.floor(room / 2), room - needed), Math.floor(room / 4)));
+  if (!known.listed.length) return LEFT_OUT.propose;
+  const given = material(ctx, tag, said, room - known.text.length);
   const changes = await askObject(ctx, { system, user: `${known.text}\n\n${given.text}\n\n${end}`, maxChars: MAX_ROWS_JSON }, changesSchema);
   if (!changes) return LEFT_OUT.propose;
   const kept: Suggested = { targets: known.listed, changes };
-  return { output: { count: changes.length }, detail: JSON.stringify(kept) };
+  // The call had no room for all of the answer even so: what its end names can't be among the changes, which the result says.
+  return { output: { count: changes.length, ...(given.short ? { notices: ["suggestions_in_part"] } : {}) }, detail: JSON.stringify(kept) };
 }
 
 /** What the server that applies suggestions adds to their check (its tools' own schemas): the draft to keep, or null. */

@@ -1767,6 +1767,44 @@ describe("suggested changes", () => {
     ]);
   });
 
+  it("are written from the whole answer before anything else has room, and say so when a call can't hold it", async () => {
+    fake.state.info = { ...fake.state.info, provider: "ollama" };
+    const notes = await newDatabase("Notes", [["Topic", "text"]]);
+    for (let i = 0; i < 60; i++) await newRow(notes.id, { [notes.ids.title!]: `Note ${i + 1}`, [notes.ids.Topic!]: "Beds and tools" });
+    fake.state.workspace = [GARDEN];
+    fake.state.databases = [notes.id];
+    fake.replies.plan = [plan(undefined, { changes: ["create_page", "update_database_row"] })];
+    fake.replies.databases = ['{"databases":[1]}'];
+    const suggest = async (chars: number) => {
+      fake.calls.length = 0;
+      fake.replies.draft = [`# Handbook\n\n${"A line of the handbook.\n".repeat(1_000).slice(0, chars - 40)}\nIts last line: water the beds.`];
+      const { result } = await answer({ question: "Write a handbook page from my notes.", proposals: true });
+      const [asked] = fake.of("propose");
+      // The room of a small model is kept to: 16,000 characters beside the system text and the request.
+      if (fake.state.info.provider === "ollama") expect(asked!.text.length).toBeLessThanOrEqual(16_200);
+      return { asked: asked!.text, notices: result.notices };
+    };
+    // The answer holds all that the step knows of the page to write: the rows that may be changed get what it leaves.
+    const whole = await suggest(11_000);
+    expect(whole.asked).toContain("Its last line: water the beds.");
+    expect(whole.asked).toContain('kind="space"');
+    expect(whole.asked).toContain('kind="row" title="Note 1"');
+    expect(whole.notices).toEqual([]);
+    // Longer than the call has room for beside a quarter for what may be changed: its beginning, and the result says so.
+    const part = await suggest(15_000);
+    expect(part.asked).toContain("A line of the handbook.");
+    expect(part.asked).not.toContain("Its last line");
+    expect(part.asked).toContain('kind="space"');
+    expect(part.notices).toEqual(["suggestions_in_part"]);
+    expect(t(aiNoticeKey("suggestions_in_part"))).toContain("beginning of the answer");
+    // A service with room for both is given both.
+    fake.state.info = { ...fake.state.info, provider: "anthropic" };
+    const large = await suggest(15_000);
+    expect(large.asked).toContain("Its last line: water the beds.");
+    expect([...large.asked.matchAll(/kind="row"/g)]).toHaveLength(60);
+    expect(large.notices).toEqual([]);
+  });
+
   it("say what was left out of them: whole changes, rows and values", async () => {
     const colours = { options: ["Red", "Blue"].map((name) => ({ id: name.toLowerCase(), name })) };
     const plants = await newDatabase("Plants", [

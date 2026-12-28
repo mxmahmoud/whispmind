@@ -464,6 +464,7 @@ export const es: Catalogue = {
   "ai.notice.suggestions": { one: "El asistente de IA sugiere {count} cambio", other: "El asistente de IA sugiere {count} cambios" },
   "ai.notice.suggestionsBody": "Tu respuesta está lista. Nada cambia hasta que lo apliques.",
   "ai.notice.suggestions_failed": "No se pudo sugerir ningún cambio utilizable.",
+  "ai.notice.suggestions_in_part": "Para los cambios sugeridos solo se leyó el principio de la respuesta: era demasiado larga. Pueden faltar algunos o estar incompletos.",
   "ai.notice.suggestions_left_out": "Se omitieron algunos cambios sugeridos: no se podían utilizar o eran demasiados.",
   "ai.notice.web_failed": "La búsqueda en la web no funcionó o no se pudieron leer las páginas encontradas.",
   "ai.notice.web_nothing": "La búsqueda en la web no encontró nada: ninguna página para las palabras buscadas, o ninguna en los sitios web permitidos.",

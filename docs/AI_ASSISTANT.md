@@ -357,6 +357,11 @@ in the table of a database, 60 of them at most: the step that writes it is given
 checkboxes included. Checking a short answer takes one effort less than writing it, but never less than the lowest
 effort administrators chose for any use.
 
+The step that writes the suggestions has room for the whole answer first. The list of what may be changed takes up to
+half of the call, less when the answer needs more, and a quarter at least. When a call can't hold all of the answer
+even so, as with a small model and a long answer, the suggestions are written from its beginning, and a line under the
+answer says so.
+
 When the model writes nothing for the answer, it is asked once more, with what the run has read already, if a call can be
 spared. The call kept for the suggested changes isn't taken for that.
 

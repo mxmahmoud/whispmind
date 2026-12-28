@@ -463,6 +463,7 @@ export const fr: Messages = {
   "ai.notice.suggestions": { one: "L'assistant IA suggère {count} modification", other: "L'assistant IA suggère {count} modifications" },
   "ai.notice.suggestionsBody": "Votre réponse est prête. Rien ne change tant que vous n'appliquez rien.",
   "ai.notice.suggestions_failed": "Aucune modification utilisable n'a pu être suggérée.",
+  "ai.notice.suggestions_in_part": "Seul le début de la réponse a été lu pour les modifications suggérées : elle était trop longue. Certaines peuvent manquer ou être incomplètes.",
   "ai.notice.suggestions_left_out": "Certaines modifications suggérées ont été omises : elles étaient inutilisables ou trop nombreuses.",
   "ai.notice.web_failed": "La recherche sur le web n'a pas fonctionné, ou les pages trouvées n'ont pas pu être lues.",
   "ai.notice.web_nothing": "La recherche sur le web n'a rien trouvé : aucune page pour les mots recherchés, ou aucune sur les sites web autorisés.",

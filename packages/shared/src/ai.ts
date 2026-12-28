@@ -305,7 +305,8 @@ export function aiStepKey(kind: string | null | undefined): MessageKey {
  * - links_removed: images, or links to addresses the run didn't gather, were taken out;
  * - references_removed: references to sources that don't exist were taken out;
  * - suggestions_failed: changes were asked for, but none could be suggested; suggestions_left_out: some of those the
- *   model wrote couldn't be used, or were too many;
+ *   model wrote couldn't be used, or were too many; suggestions_in_part: the call that wrote them had no room for all of
+ *   the answer, which is all it knows of what to change;
  * - not_rated: the rows couldn't be rated, or not all of them; kinds_missed: not every kind of rows could be looked for;
  * - about_left_out: a text that repeated what the person wrote about themselves was left out, as others would read it.
  */
@@ -326,6 +327,7 @@ export const AI_RUN_NOTICES = [
   "references_removed",
   "suggestions_failed",
   "suggestions_left_out",
+  "suggestions_in_part",
   "not_rated",
   "kinds_missed",
   "about_left_out",
