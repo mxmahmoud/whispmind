@@ -403,11 +403,11 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
 
   /**
    * Keeps an answer of which the server was stopped before it could: all that is left of it is what it changed (`answer`, the id the core
-   * keeps that under). Gives the id of its message; null when the conversation is gone.
+   * keeps that under) and, if some changes were left out, the `note` on that. Gives the id of its message; null when the conversation is gone.
    */
-  function keepLost(userId, chatId, answer) {
+  function keepLost(userId, chatId, answer, note = null) {
     if (!records.get(userId, "chat", chatId)) return null;
-    const id = keepAnswer(userId, chatId, { content: "", way: "quick", answer });
+    const id = keepAnswer(userId, chatId, { content: "", way: "quick", answer, note });
     change(userId, chatId, (data) => ({ ...data, count: (Number(data.count) || 0) + 1, lastAt: Date.now() }));
     return id;
   }

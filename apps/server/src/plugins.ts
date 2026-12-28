@@ -43,7 +43,7 @@ import { databasesOn, readableDatabases, readDatabaseRows, type DatabaseNames, t
 import { aiFence, type AiFence } from "./ai-fence.js";
 import { isOutside, noteOutside, readsOutside } from "./ai-outside.js";
 import { noteKeptCalendars } from "./calendars-kept.js";
-import type { QuickHistory, QuickQuestion, QuickTurn } from "./ai-quick.js";
+import { answerNote, type QuickHistory, type QuickQuestion, type QuickTurn } from "./ai-quick.js";
 import { aiRunsOf, type AiRuns } from "./ai-runs.js";
 import { undoWords } from "./ai-undo-words.js";
 import { aboutMe, aboutPrompt } from "./about-me.js";
@@ -343,6 +343,11 @@ export interface PluginAi {
   asked: (userId: string, askId: string) => string | null;
   /** The changes of an answer as they are now, by that id; none for somebody else's. */
   changes: (userId: string, answer: string) => AiProposalPreview[];
+  /**
+   * The note that stood under the changes of a quick answer, by that id: the server's sentence that some of those the model wrote were
+   * left out, with their number. For a message that is made again from what it changed; null when all were used, or for somebody else's.
+   */
+  noteOf: (userId: string, answer: string) => string | null;
   /**
    * An answer was put into a page by hand: `read` says what it had read (`web`, `outside`, or its `sources`). When something of it came from
    * outside, the page is noted, and what stands there causes no change at once later. Nothing for a page that the person can't edit.
@@ -940,6 +945,7 @@ export class PluginManager {
         isUndo: (message) => typeof message === "string" && undoWords(message) !== null,
         asked: (userId, askId) => aiRunsOf(this.db)?.asked(userId, askId) ?? null,
         changes: (userId, answer) => aiRunsOf(this.db)?.changes(userId, answer) ?? [],
+        noteOf: (userId, answer) => answerNote(this.db, userId, answer),
         placed: (userId, pageId, read) => {
           if (atLeast(getPageRole(this.db, userId, pageId), "editor") && !isOutside(this.db, pageId) && readsOutside(this.db, read)) noteOutside(this.db, [pageId], "answer");
         },

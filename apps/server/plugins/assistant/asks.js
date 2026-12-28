@@ -56,7 +56,7 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     if (data.state === "writing") {
       // The server stopped in the middle of it: what was changed by then is there, under this id, and else nothing was.
       const answer = ai.asked(userId, id);
-      const messageId = answer && data.chatId ? chats.keepLost(userId, data.chatId, answer) : null;
+      const messageId = answer && data.chatId ? chats.keepLost(userId, data.chatId, answer, ai.noteOf(userId, answer)) : null;
       const now = { ...data, state: answer ? "done" : "nothing", ...(answer ? { answer } : {}), ...(messageId ? { messageId } : {}) };
       put(userId, id, now);
       return now;
@@ -70,7 +70,10 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
   function messageOf(userId, id, data) {
     if (data.messageId && data.chatId) return chats.message(userId, data.chatId, data.messageId);
     const { message } = texts.get(keyOf(userId, id)) ?? {};
-    return message ?? (data.answer ? { role: "assistant", content: "", at: data.at, way: "quick", answer: data.answer } : null);
+    if (message || !data.answer) return message ?? null;
+    // Only what it changed is left of it, and what the core keeps with that: how many changes were left out.
+    const note = ai.noteOf(userId, data.answer);
+    return { role: "assistant", content: "", at: data.at, way: "quick", answer: data.answer, ...(note ? { note } : {}) };
   }
 
   /** The same answer once more: as it was streamed, with its changes as they are now. */

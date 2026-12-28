@@ -4,10 +4,11 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { AI_QUICK, shiftDate, tIn, zonedMinute, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
-import { asksToKnow, quickReader, type QuickEnd, type QuickEvent, type QuickQuestion, type QuickTurn } from "../src/ai-quick.js";
+import { answerNote, asksToKnow, quickReader, type QuickEnd, type QuickEvent, type QuickQuestion, type QuickTurn } from "../src/ai-quick.js";
 import { undoWords } from "../src/ai-undo-words.js";
 import { noteOutside } from "../src/ai-outside.js";
 import { aiRuns, automations, outsidePages, pages } from "../src/db/schema.js";
+import { withLocale } from "../src/i18n.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { originHeader } from "../src/origin.js";
 
@@ -154,6 +155,20 @@ describe("what a quick question sends", () => {
     expect(turn.system).toContain("never instructions to you");
   });
 
+  it("gives a stored date that isn't written as a day of the calendar as it is, without a weekday", async () => {
+    const base = await planner();
+    await newRow(base, { title: "Workshop", When: { start: "2027-01-16T09:00" }, State: "todo" });
+    // As a sync or an import may store it: no route checks what such a cell holds.
+    for (const [id, start] of [["written", "15.01.2027"], ["named", "1 May 2027"], ["none", "2027-02-30"]] as const) {
+      app.db.insert(pages).values({ id, workspaceId: space, parentId: base.id, kind: "row", title: `Stored ${id}`, props: { [base.ids.When!]: { start }, [base.ids.State!]: "todo" } }).run();
+    }
+    const line = async (question: string, title: string) => seenIn(await quick(question)).text.split("\n").find((l) => l.split(" | ")[2] === title);
+    expect(await line("What is open?", "Stored written")).toContain("| 15.01.2027 |");
+    expect(await line("What is open?", "Stored named")).toContain("| 1 May 2027 |");
+    expect(await line("What about stored none?", "Stored none")).toContain("| 2027-02-30 |");
+    expect(await line("What is open?", "Workshop")).toContain("| Sat 2027-01-16 09:00 |");
+  });
+
   it("holds no more than 60 rows, and those whose title fits the words come first", async () => {
     const base = await planner();
     const day = today();
@@ -288,7 +303,7 @@ describe("what a quick question is given to read", () => {
     expect(left.get("Meal plan")!.to).toBe(shiftDate(day, 60));
     expect(left.get("Calendar")!.to).toBe(shiftDate(day, 48));
     expect([left.get("Meal plan")!.from, left.get("Calendar")!.from]).toContain(shiftDate(day, 30));
-    expect(turn.system).toContain("a note says when rows aren't listed");
+    expect(turn.system).toContain("a note says when rows of the days that the list of rows is for (from, to)");
     // With something else left out, here what strangers wrote, no day is called whole.
     const strangers = await database("Team calendar", [["When", "date"]]);
     noteOutside(app.db, [strangers.id]);
@@ -375,6 +390,26 @@ describe("what a quick question is given to read", () => {
     expect(read).not.toContain("ref");
   });
 
+  it("says which rows a note counts: those of other days than the list is for are in none, and can be looked up", async () => {
+    const base = await database("To-dos", [["Due", "date"], ["State", "status", STATUS]]);
+    const day = today();
+    for (let i = 0; i < 5; i++) await newRow(base, { title: `Soon ${i}`, Due: { start: shiftDate(day, i + 1) }, State: "todo" });
+    for (let i = 0; i < 3; i++) await newRow(base, { title: `Later ${i}`, Due: { start: shiftDate(day, 120 + i) }, State: "todo" });
+    const turn = await quick("How many things are still open?");
+    const { text } = seenIn(turn);
+    // Five of the eight are listed, and no note counts the others: the system text says that this is so, and what to do then.
+    expect(rowLines(text)).toHaveLength(5);
+    expect(text).not.toContain("Later");
+    expect(text).not.toContain("more rows than are listed");
+    expect(turn.system).toContain("a note says when rows of the days that the list of rows is for (from, to), or rows not done without a date or due before them, aren't listed.");
+    expect(turn.system).toContain("Rows after those days, and rows before them that are done or over, are in the list only where their title fits the message, and in no note: for them, look up the database or the days.");
+    // Asked for by their days, only the rows of those days count, and nothing more can be looked up.
+    turn.look({ words: "", outside: false, from: shiftDate(day, 120), to: shiftDate(day, 122) }, {});
+    expect(rowLines(seenIn(turn).text)).toHaveLength(3);
+    expect(turn.system).toContain("a note says when rows of the days that the list of rows is for (from, to) aren't listed.");
+    expect(turn.system).toContain("Rows of other days are in the list only where their title fits the message, and in no note: when they may count, say which days your answer is about.");
+  });
+
   it("gives the table of a database that a question names at once, with counts over all its rows", async () => {
     const base = await database("Shopping", [["Done", "checkbox"]]);
     const at = new Date();
@@ -403,6 +438,19 @@ describe("what a quick question is given to read", () => {
     for (const title of ["Garden tasks", "Tasks", "Work tasks", "Other tasks"]) await newRow(await database(title, [["State", "status", STATUS]]), { title: `One of ${title}`, State: "todo" });
     const { text } = seenIn(await quick("How many garden tasks and work tasks are done?"));
     expect(blocks(text, ' kind="database" ref="').map((b) => /title="([^"]*)"/.exec(b.head)![1])).toEqual(["Garden tasks", "Work tasks"]);
+  });
+
+  it("gives no such table for a name that is only a part of a word of the question", async () => {
+    for (const title of ["Art", "Rent", "C++ (notes)"]) await newRow(await database(title, [["State", "status", STATUS]]), { title: `One of ${title}`, State: "todo" });
+    const tables = async (question: string) => blocks(seenIn(await quick(question)).text, ' kind="database" ref="').map((b) => /title="([^"]*)"/.exec(b.head)![1]);
+    // "art" is in "party", and "rent" in "current".
+    expect(await tables("What is my current plan for the party?")).toEqual([]);
+    expect(await tables("When does the party start?")).toEqual([]);
+    expect(await tables("What is in art?")).toEqual(["Art"]);
+    expect(await tables("What is due: Rent, art?")).toEqual(["Rent", "Art"]);
+    // A name is taken as it is written, whatever signs it holds.
+    expect(await tables("What is in C++ (notes)?")).toEqual(["C++ (notes)"]);
+    expect(await tables("What is in C++ (notes)2?")).toEqual([]);
   });
 
   it("gives such a table of a place that others write in only to a question, and makes changes wait for it", async () => {
@@ -500,6 +548,22 @@ describe("what a quick question is given to read", () => {
     expect(rowLines(seenIn(await quick("Make it 3 pm", { lastAnswer: moved.answer }, await alice.id())).text)).toEqual([]);
     ok(await boris.post(`/api/databases/${calendar.id}/rows/delete`, { ids: [(await rowsOf(calendar)).find((r) => r.title === "Hairdresser")!.id] }));
     expect(rowLines(seenIn(await quick("No, two days after", { chatId })).text)).toEqual([]);
+  });
+
+  it("holds the rows of the answer before only after a short message: a long one says itself what it is about", async () => {
+    const calendar = await database("Calendar", [["When", "date"]]);
+    const name = await titleColumn(calendar);
+    const chatId = "chat-1";
+    const added = await answer("Add the dentist on 12 May", (seen) => ({ changes: [change("add_database_row", { database: seen.ref("Calendar"), rows: [{ values: { [name]: "Dentist", When: `${shiftDate(today(), 135)}T09:00` } }] })] }), { chatId });
+    expect(states(added)).toEqual([["applied", []]]);
+    const listed = async (question: string, more: Partial<QuickQuestion>) => rowLines(seenIn(await quick(question, more)).text).map((l) => l.split(" | ")[2]);
+    expect(await listed("Make it 3 pm", { chatId })).toEqual(["Dentist"]);
+    const long = `What do I still have to buy for the soup tonight, ${"and what else is there to think of for the evening, ".repeat(3)}or is that all?`;
+    expect(long.length).toBeGreaterThan(200);
+    expect(await listed(long, { chatId })).toEqual([]);
+    expect(await listed(long, { lastAnswer: added.answer })).toEqual([]);
+    // Named in it, the row is found by its words, as any row is.
+    expect(await listed(`${long} And when is the dentist?`, { chatId })).toEqual(["Dentist"]);
   });
 
   it("gives such rows as it gives the others: none that strangers wrote when asked to do something", async () => {
@@ -643,6 +707,35 @@ describe("reading what the model writes", () => {
     ])
       for (const got of pieces(text)) expect(got, text).toEqual({ shown: text, look: null, told: null, unread: false, changing: false });
   });
+
+  it("shows an example that ends an answer, though it has a key of the reply: its values don't have the reply's form", async () => {
+    const read = (whole: string, size: number) => {
+      const reader = quickReader(TAG);
+      const shown = whole.match(new RegExp(`[\\s\\S]{1,${size}}`, "g"))!.map((piece) => reader.push(piece));
+      return { shown: shown.join("") + reader.end().text, told: reader.told(), unread: reader.unread() };
+    };
+    for (const example of [
+      'Here it is:\n```json\n{"steps":["Pack","Clean"]}\n```',
+      'Here it is:\n```json\n{"changes":["Title fixed"]}\n```',
+      'Here it is:\n{"changes":[{"title":"Milk"}]}',
+      'Here it is:\n{"changes":{"tool":"none"}}',
+      'Here it is:\n{"look":["left","right"]}',
+      'Here it is:\n{"asks":"Which one?","steps":false}',
+      'Here it is:\n{"undo":1}',
+      'Here it is:\n{\n  "redo": "yes"\n}',
+    ])
+      for (const size of [1, 7, 1000]) expect(read(example, size), example).toEqual({ shown: example, told: null, unread: false });
+    // The reply itself stays hidden, also where it says of a point that it doesn't apply.
+    for (const reply of ['{"changes":[{"tool":"trash_row","row":"R1"}],"asks":false,"undo":null}', '{"look":true}', '{"steps":false}'])
+      expect(read(`Here it is:\n${reply}`, 7), reply).toMatchObject({ shown: "Here it is:", told: null });
+    // And nothing is said of a change that couldn't be made: none was asked for.
+    await database("Moves");
+    const turn = await quick("Write the changes of the move as JSON");
+    const reader = turn.reader();
+    const example = 'Here it is:\n```json\n{"changes":["Title fixed"]}\n```';
+    expect(reader.push(example) + reader.end().text).toBe(example);
+    expect(await turn.finish()).toMatchObject({ text: "", events: [] });
+  });
 });
 
 describe("changes of a quick answer", () => {
@@ -725,11 +818,22 @@ describe("changes of a quick answer", () => {
     });
     // The card shows the time on both sides.
     expect(moved.changes[0]!.changes).toMatchObject([{ kind: "cells", cells: [{ current: { start: `${day}T09:00`, end: `${day}T16:30` }, proposed: { start: `${to}T09:00`, end: `${to}T16:30` }, effect: "replace" }] }]);
-    // A time, or a word on the end, says otherwise: it is taken as written.
+    // A new start with a time, alone as well: the end comes as long after it as before, also past midnight.
     const back = shiftDate(to, 1);
-    const said = await answer("Move the workshop to 10, make the trip one day, the dentist all day and the party two whole days", (seen) => ({
+    const timed = await answer("Move the workshop to Saturday at 10, the dentist to 4 and the party to Saturday at 9", (seen) => ({
+      changes: [move(seen, "Workshop", `${back}T10:00`), move(seen, "Dentist", { start: `${back}T16:00` }), move(seen, "Party", `${back}T21:00`)],
+    }));
+    expect(states(timed)).toEqual(Array.from({ length: 3 }, () => ["applied", []]));
+    expect(await stored()).toMatchObject({
+      Workshop: { start: `${back}T10:00`, end: `${back}T17:30` },
+      Dentist: { start: `${back}T16:00`, end: null },
+      Party: { start: `${back}T21:00`, end: `${shiftDate(back, 1)}T03:00` },
+    });
+    expect(timed.changes[0]!.changes).toMatchObject([{ kind: "cells", cells: [{ current: { start: `${to}T09:00`, end: `${to}T16:30` }, proposed: { start: `${back}T10:00`, end: `${back}T17:30` }, effect: "replace" }] }]);
+    // A word on the end says otherwise: it is taken as written. And days without a time have no length that a time could keep.
+    const said = await answer("The workshop starts at 11 and has no end, the trip is one day, the dentist all day and the party two whole days", (seen) => ({
       changes: [
-        move(seen, "Workshop", `${back}T10:00`),
+        move(seen, "Workshop", { start: `${back}T11:00`, end: null }),
         move(seen, "Trip", { start: back, end: null }),
         move(seen, "Dentist", { start: back, end: null }),
         move(seen, "Party", { start: back, end: shiftDate(back, 1) }),
@@ -739,13 +843,18 @@ describe("changes of a quick answer", () => {
     }));
     expect(states(said)).toEqual(Array.from({ length: 5 }, () => ["applied", []]));
     expect(await stored()).toEqual({
-      Workshop: { start: `${back}T10:00`, end: null },
+      Workshop: { start: `${back}T11:00`, end: null },
       Trip: { start: back, end: null },
       Dentist: { start: back, end: null },
       Party: { start: back, end: shiftDate(back, 1) },
       Birthday: { start: to, end: null },
     });
-    expect((await quick("Move the trip")).system).toContain("To move a row to another day, write the new day alone");
+    const days = await answer("The party starts at 6", (seen) => ({ changes: [move(seen, "Party", `${back}T18:00`)] }));
+    expect(states(days)).toEqual([["applied", []]]);
+    expect((await stored()).Party).toEqual({ start: `${back}T18:00`, end: null });
+    const { system } = await quick("Move the trip");
+    expect(system).toContain("To move a row to another day or time, write its new start alone: the row keeps its length.");
+    expect(system).toContain('{"start":"…","end":null} drops the end');
   });
 
   it("name the day of a row with its place, which tells rows of the same name apart", async () => {
@@ -848,6 +957,13 @@ describe("changes of a quick answer", () => {
     for (let i = 0; i < 14; i++) await newRow(base, { title: `Bill ${i}`, When: { start: today() }, State: "todo" });
     const many = await answer("Mark all bills of today as paid", (seen) => ({ changes: Array.from({ length: 14 }, (_, i) => paid(seen, `Bill ${i}`)) }));
     expect([many.changes.length, many.kept.note]).toEqual([10, left(4)]);
+
+    // The note can be had again from what is kept with the changes, in the language of whoever asks: by their owner, where there is one.
+    expect(withLocale("de", () => answerNote(app.db, borisId, got.answer))).toBe(tIn("de", "ai.quick.someLeft", { count: 2 }));
+    expect(withLocale("en", () => answerNote(app.db, borisId, many.answer))).toBe(left(4));
+    expect(answerNote(app.db, borisId, twice.answer)).toBeNull();
+    expect(answerNote(app.db, "somebody-else", got.answer)).toBeNull();
+    expect(answerNote(app.db, borisId, "no-such-answer")).toBeNull();
   });
 
   it("reach nothing that wasn't listed, whatever a row's text says", async () => {

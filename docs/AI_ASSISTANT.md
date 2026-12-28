@@ -176,9 +176,9 @@ can be seen; the round button brings the conversation back.
 The switch above the field says how the next question is answered. **Quick** comes first and is used unless you choose
 another way: one request that answers at once and also makes what you ask for. "What is on tomorrow?", "Move the dentist
 to Friday at 3", "Add milk and bread to the shopping list" and "Tick off the rent" work like that. A row that is moved to
-another day keeps its time, and one with an end its length, unless you say otherwise. **Direct answer** only
-answers, and [Work in steps](#work-in-steps) takes its time over a bigger task. When a quick answer isn't enough, it says
-so, with the button **Work in steps** under it. The choice is kept while the app is open.
+another day keeps its time, and one with an end its length, also when you name a new time, unless you say otherwise.
+**Direct answer** only answers, and [Work in steps](#work-in-steps) takes its time over a bigger task. When a quick
+answer isn't enough, it says so, with the button **Work in steps** under it. The choice is kept while the app is open.
 
 Under the answer stands a short card for each change:
 
@@ -253,7 +253,8 @@ about, and end it in the panel. An answer being written goes on in the chat, as 
 
 Everything you say is an ordinary question of the conversation, sent the way the control above the field says, and counts
 as one. With **Quick**, the answer is kept short, and what you ask for is changed as it would be if you had typed it. The
-voice then says that it is done and that "undo" takes it back. "Undo that" and its like, in English, French, German,
+voice then says that it is done and that "undo" takes it back, and reads the line under the cards that says when some
+changes were left out. "Undo that" and its like, in English, French, German,
 Spanish and Italian, undo what the last answer changed. Nothing you say presses a button: a change that waits still waits
 for **Apply**, and work in steps for **Start** on its card. The voice tells you so. While work in steps goes on in the
 conversation, it takes no other question, so the voice chat doesn't listen; it reads the answer to what you asked when it
@@ -531,7 +532,9 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   question before it and those that the last answer changed or made), and the names, columns and options of up to 8
   databases and of the pages and spaces it may change. Where more rows are near than are listed (of one database, 12
   without a date at most), a note says so: which databases have more, how many and of which days, and from which day to
-  which nothing is missing. A question that holds the whole name of a database ("What is on the shopping list?") also
+  which nothing is missing. Rows after those 60 days, and those done or over before the 14, are in no note: the model is
+  told so, and that it can ask for the database or for the days.
+  A question that holds the whole name of a database as words of its own ("What is on the shopping list?") also
   gets the table of that database, of two at most: the counts over all its rows and up to 60 of them, as for a question
   on everything. For Ollama, and for a model at an address of the server itself or of your local network (`localhost`,
   a name without a dot or ending in `.local`, `.lan`, `.internal` (such as `host.docker.internal`), `.home.arpa` or
@@ -747,7 +750,8 @@ are not reachable with API tokens):
   that a question is worked once. Sent again with the same id, it is refused with 409 `ask_writing` while it is being answered, and
   then gets the answer of the first time (the head has `again: true`), with its changes as they are now: the model isn't asked
   again, and nothing is changed twice. After an answer that failed or was stopped before anything was changed, it is worked anew.
-  That holds after a restart, for two days.
+  That holds after a restart, for two days. An answer that the server was stopped in the middle of comes back without its
+  text: with what it changed and, when some of its changes were left out, the note on that.
 - `GET /asks/:askId` → `{ state, chatId, message, changed }`, for a browser whose connection broke: `writing`, `done` or `nothing`
   (it was stopped, it failed or the server was restarted: nothing was changed). `message` is the answer as `GET /chats/:id` gives
   it. 404 when the question never came. The text of an answer in a conversation that isn't kept is there for an hour, in memory.
@@ -1008,14 +1012,17 @@ tomorrow?", "Move the dentist to Friday at 3", "Add milk and bread to the shoppi
   then, after a mark drawn at random for the request, one JSON object for the server, which is never shown. It names places by
   these names only, and the server turns them into the calls of the table below. After a text, the object counts only with
   that mark, as a page quoted in the answer may hold one: an object that ends the text without it, or with another mark,
-  is hidden and not carried out, and when it asked for a change the answer says that nothing was changed.
+  is hidden and not carried out, and when it asked for a change the answer says that nothing was changed. It is taken
+  for that object only when its values have the reply's form (changes as a list of tools, the words of a look, yes or
+  no for the rest): an example that the answer ends with, such as `{"steps":["Pack","Clean"]}`, is text and is shown.
 - **It asks back** when more than one row could be meant; whatever changes it wrote besides are dropped. It says so when a
   question takes more than it was given, and the chat offers [work in steps](#work-in-steps).
 - **What it couldn't use is counted.** An answer keeps at most 10 changes, the first ones that can be used. When the
   model wrote more (a ref that isn't listed, values that fit no column, an eleventh change), their number goes with the
   changes as a note, is kept with the answer and with its result (`leftOut`), and is said again when the question is
   sent again under the same `askId`. The same change written twice counts once. Nothing of a change that was left out
-  is repeated: the note is the server's sentence with a number.
+  is repeated: the note is the server's sentence with a number. An answer that is made again from its changes, as the
+  server was stopped before it was kept, gets its note from that number (`ai.noteOf` for a plugin).
 - **Limits.** It counts as one question of the chat, also with two calls. Changes need AI runs to be allowed (for guests
   too, as for runs), but a quick answer is no run: it isn't listed with them and doesn't count in their limits.
 - **What it costs the server.** At most 15,000 rows are gone over for one question, 6,000 of one database (those changed last),
@@ -1179,7 +1186,9 @@ A run started with suggested changes never writes anything itself. What it sugge
   (`place.date`, the start of the date that its database's rows are ordered by), which tells two rows of the same name
   apart.
 - A date that the model writes as a day alone moves the row to that day: the server carries over the time that the row
-  has, and moves its end by as many days. A date written with a time, or with a word on its end, is taken as written.
+  has, and moves its end by as many days. A new start written with a time, alone, keeps the length of a row whose start and
+  end both have a time: the end comes as long after it as before. A date written with a word on its end (`null` too) is
+  taken as written.
 - The arguments are checked with the tool's own schema when the change is suggested and again when it is applied. The
   texts are cleaned both times, with the sources of the run.
 - The request is made as the owner, through the same routes as in the app: their rights and the locks at that moment
