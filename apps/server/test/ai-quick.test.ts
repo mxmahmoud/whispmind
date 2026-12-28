@@ -2559,6 +2559,26 @@ describe("changes of an answer that looks things up", () => {
     expect(withLocale("en", () => answerNote(app.db, borisId, first!.answer))).toBe(left(3));
   });
 
+  it("written once more are no other changes, and a reply that says it changes nothing is none that failed", async () => {
+    const twice = await talk("Add milk to the shopping list and tell me what is on it", [
+      (seen) => ({ changes: [add("Milk")(seen)], tools: [{ table: "Shopping" }] }),
+      (seen) => ({ changes: [add("Milk")(seen), add("Eggs")(seen)], tools: [days()] }),
+      (seen) => ({ changes: [add("Milk")(seen)] }),
+    ]);
+    expect(said(twice.turn).slice(1, 3)).toEqual(["Change 1: not made twice (this answer has it already).", "Change 2: left out (the changes of this answer were written before)."]);
+    expect(twice.end.kept.note).toBe(tIn("en", "ai.quick.someLeft", { count: 1 }));
+    expect(await titles(list)).toEqual(["Milk"]);
+    for (const nothing of [null, []]) {
+      const got = await talk("Add bread to the shopping list, and tell me what is on it", [
+        (seen) => ({ changes: [add("Bread")(seen)], tools: [{ table: "Shopping" }] }),
+        (_seen, act) => `Bread is on it.\n<${act}>${JSON.stringify({ changes: nothing, asks: false, undo: false })}`,
+      ]);
+      expect([got.end.text, got.end.kept.note]).toEqual(["", undefined]);
+      const read = await talk("What is on the shopping list?", [(_seen, act) => `<${act}>${JSON.stringify({ tools: [{ table: "Shopping" }], changes: nothing, asks: false, undo: false })}`, "Milk is on it."]);
+      expect([read.steps, read.end.text]).toEqual([["again", "end"], ""]);
+    }
+  });
+
   it("may be written again once a lookup has brought what they need, when nothing could be made of them at first", async () => {
     const nowhere = change("add_database_row", { database: "D9", rows: [{ values: { x: "Milk" } }] });
     const got = await talk("Add milk to the shopping list", [{ changes: [nowhere], tools: [{ table: "Shopping" }] }, (seen) => ({ changes: [add("Milk")(seen)] })]);
@@ -2584,7 +2604,12 @@ describe("changes of an answer that looks things up", () => {
     // Once something was looked up, an undo is no longer read: nothing that was found there may bring it about.
     const bread = await answer("Add bread to the shopping list", (seen) => ({ changes: [add("Bread")(seen)] }));
     const later = await talk("What is on the list?", [looking({ table: "Shopping" }), { undo: true }], { lastAnswer: bread.answer });
-    expect([later.steps, types(later.end), later.end.text]).toEqual([["again", "end"], ["sources"], ""]);
+    // The text sounds as if it were done, so the person is told how to do it.
+    expect([later.steps, types(later.end), later.end.text]).toEqual([["again", "end"], ["sources"], tIn("en", "ai.quick.pressUndo")]);
+    expect(await titles(list)).toEqual(["Bread"]);
+    // A change beside it isn't made either: the list would hold both.
+    const instead = await talk("I meant rolls", [looking({ table: "Shopping" }), (seen) => ({ undo: true, changes: [add("Rolls")(seen)] })], { lastAnswer: bread.answer });
+    expect([instead.end.text, instead.changes]).toEqual([`${tIn("en", "ai.quick.pressUndo")} ${tIn("en", "ai.quick.newNotMade")}`, []]);
     expect(await titles(list)).toEqual(["Bread"]);
     // Nor of an answer that goes on with one which changed something: "that" would be its own changes.
     const eggs = await answer("Add eggs to the shopping list", (seen) => ({ changes: [add("Eggs")(seen)] }), { askId: "question-eggs" });

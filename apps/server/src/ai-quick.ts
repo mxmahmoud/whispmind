@@ -889,7 +889,50 @@ export interface ChangesKept {
    * one before it; "unusable": a place that isn't listed, or nothing in it that fits; "many": more than an answer may have). Null where
    * the changes were kept before under this id: what was written then isn't known any more.
    */
-  became: (number | "double" | "unusable" | "many")[] | null;
+  became: ChangeWritten[] | null;
+  /** Then: how many of those that were written now aren't among them, more than were left out before. */
+  fresh?: number;
+}
+
+/** What a change that a model wrote is good for: its place among those that can be used, or why it has none (see ChangesKept). */
+type ChangeWritten = number | "double" | "unusable" | "many";
+interface ChangeDraft {
+  tool: string;
+  targetId?: string | null;
+  arguments: Record<string, unknown>;
+  summary?: string;
+}
+
+/** Reads the changes that a model wrote: those that can be used, each once and as many as an answer may have, and what became of each. */
+async function draftsOf(app: FastifyInstance, opts: Pick<ChangesWritten, "written" | "targets" | "tools" | "sources"> & { userId: string }): Promise<{ drafts: ChangeDraft[]; became: ChangeWritten[] }> {
+  const { userId, written, targets, tools, sources } = opts;
+  const cited: AiRunSource[] = sources.map((s) => ({ ...s, cited: false }));
+  // An address is taken only from a page of the web that the answer was given, by its number.
+  const cells: CellContext = { sanitizer: createSanitizer(scopeOfSources(cited, app.config.appUrl)), address: (n) => cited.find((s) => s.n === n)?.url };
+  const check = proposalCheck();
+  const drafts: ChangeDraft[] = [];
+  const became: ChangeWritten[] = [];
+  for (const change of written.slice(0, MAX_CHANGES * 2)) {
+    if (drafts.length >= MAX_CHANGES) break;
+    const draft = changeOf(app.db, { userId, targets, tools }, change, cells);
+    const kept = draft && (await check(userId, draft));
+    if (!kept) became.push("unusable");
+    else became.push(drafts.some((d) => sameChange(d, kept)) ? "double" : drafts.push(kept) - 1);
+  }
+  // Those that weren't looked at any more.
+  while (became.length < written.length) became.push("many");
+  return { drafts, became };
+}
+
+const sameChange = (a: Pick<ChangeDraft, "tool" | "arguments">, b: Pick<ChangeDraft, "tool" | "arguments">): boolean => a.tool === b.tool && JSON.stringify(a.arguments) === JSON.stringify(b.arguments);
+
+/**
+ * Which of the changes that a model wrote, by their places, an answer that has changes already doesn't hold: one that is written
+ * once more is no other change. One that can't be used counts, as nobody knows what it was meant to be.
+ */
+function notAmong(db: Db, answer: string, { drafts, became }: Awaited<ReturnType<typeof draftsOf>>): number[] {
+  const had = db.select({ tool: aiRunProposals.tool, arguments: aiRunProposals.arguments }).from(aiRunProposals).where(eq(aiRunProposals.runId, answer)).all();
+  return became.flatMap((one, i) => (one === "double" || (typeof one === "number" && had.some((kept) => sameChange({ tool: kept.tool, arguments: kept.arguments as Record<string, unknown> }, drafts[one]!))) ? [] : [i]));
 }
 
 /**
@@ -902,28 +945,19 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
   const userId = person.id;
   const cited: AiRunSource[] = sources.map((s) => ({ ...s, cited: false }));
   const run = { sources: cited, web: cited.some((s) => s.type === "web") };
-  // An address is taken only from a page of the web that the answer was given, by its number.
-  const cells: CellContext = { sanitizer: createSanitizer(scopeOfSources(cited, app.config.appUrl)), address: (n) => cited.find((s) => s.n === n)?.url };
-  const check = proposalCheck();
-  const drafts: { tool: string; targetId?: string | null; arguments: Record<string, unknown>; summary?: string }[] = [];
-  /** Changes written twice: the second one isn't missing. */
-  let doubles = 0;
-  const became: NonNullable<ChangesKept["became"]> = [];
-  for (const change of written.slice(0, MAX_CHANGES * 2)) {
-    if (drafts.length >= MAX_CHANGES) break;
-    const draft = changeOf(db, { userId, targets, tools }, change, cells);
-    const kept = draft && (await check(userId, draft));
-    if (!kept) became.push("unusable");
-    else if (drafts.some((d) => d.tool === kept.tool && JSON.stringify(d.arguments) === JSON.stringify(kept.arguments))) {
-      doubles++;
-      became.push("double");
-    } else became.push(drafts.push(kept) - 1);
+  const { drafts, became } = await draftsOf(app, { userId, written, targets, tools, sources });
+  // Asked before, under the same name: what came of it then is what comes of it, whatever can be used of this.
+  const before = answerChanges(app, userId, answer);
+  if (before.length) {
+    const then = db.select({ result: aiRuns.result }).from(aiRuns).where(and(eq(aiRuns.id, answer), eq(aiRuns.userId, userId))).get()?.result as { leftOut?: unknown } | null | undefined;
+    // The same list written once more has the same ones that can't be used: those were counted then.
+    const fresh = Math.max(0, notAmong(db, answer, { drafts, became }).length - (typeof then?.leftOut === "number" ? then.leftOut : 0));
+    return { answer, changes: before, ...someLeft(then?.leftOut), became: null, ...(fresh ? { fresh } : {}) };
   }
-  // Those that weren't looked at any more.
-  while (became.length < written.length) became.push("many");
   if (!drafts.length) return null;
   // What it wrote and isn't among them: a place that isn't listed, values that fit no column, or more changes than an answer may have.
-  const leftOut = written.length - drafts.length - doubles;
+  // Of a change written twice, the second one isn't missing.
+  const leftOut = became.filter((one) => one === "unusable" || one === "many").length;
 
   const looks: CurrentChange[] = drafts.map((draft) => currentChange(app, userId, run, draft));
   const asked = drafts.map((draft, i) => askedOf(draft.tool as ChangeTool, looks[i]!.change, draft.targetId ?? null, db));
@@ -933,12 +967,6 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
     return { userId, applies, outside: given.outside, others: given.others, trusted, changes: asked };
   };
   const waits = waitsOf(db, askedNow());
-  // Asked before, under the same name: what came of it then is what comes of it.
-  const before = answerChanges(app, userId, answer);
-  if (before.length) {
-    const then = db.select({ result: aiRuns.result }).from(aiRuns).where(and(eq(aiRuns.id, answer), eq(aiRuns.userId, userId))).get()?.result as { leftOut?: unknown } | null | undefined;
-    return { answer, changes: before, ...someLeft(then?.leftOut), became: null };
-  }
   const at = new Date();
   const ids = drafts.map(() => randomUUID());
   const why: Record<string, Waits["why"]> = {};
@@ -1056,23 +1084,30 @@ const LEFT_OUT = { double: "the same as one before it", unusable: "it names noth
  * words. Nothing of what a change holds is in these lines: a title or a summary may be anybody's text.
  */
 function changesSaid(made: ChangesKept, written: number): string[] {
-  const state = (change: AiProposalPreview | undefined): string => {
-    if (!change) return "left out (the conversation is gone)";
-    const { status, waits } = change.proposal;
-    if (status === "applied") return "made";
-    if (status === "failed") return "could not be made (the app refused it as things are)";
-    if (status === "dismissed") return "left out (the person dismissed it)";
-    return `shown to be confirmed (${waits.length ? WAITS_SAID[waits[0]!] : "the person decides"})`;
-  };
-  const { became } = made;
+  const { became, fresh } = made;
   // Kept before under the name of this question: what it writes now isn't made again.
-  if (!became) return ["The changes of this question were kept before, and are not made twice. They are now:", ...made.changes.map((change, i) => `Change ${i + 1}: ${state(change)}.`)];
+  if (!became)
+    return [
+      "The changes of this question were kept before, and are not made twice. They are now:",
+      ...made.changes.map((change, i) => `Change ${i + 1}: ${changeState(change)}.`),
+      ...(fresh ? [`Of the changes you wrote now, ${fresh} ${fresh === 1 ? "is" : "are"} not among them: left out, as the changes of an answer are taken once.`] : []),
+    ];
   return Array.from({ length: written }, (_, i) => {
     const at = became[i] ?? "many";
-    return `Change ${i + 1}: ${typeof at === "number" ? state(made.changes[at]) : `left out (${LEFT_OUT[at]})`}.`;
+    return `Change ${i + 1}: ${typeof at === "number" ? changeState(made.changes[at]) : `left out (${LEFT_OUT[at]})`}.`;
   });
 }
 
+/** How a change stands now, in the app's own words. */
+function changeState(change: AiProposalPreview | undefined): string {
+  if (!change) return "left out (the conversation is gone)";
+  const { status, waits, undo } = change.proposal;
+  if (undo === "undone") return "made, and undone since";
+  if (status === "applied") return "made";
+  if (status === "failed") return "could not be made (the app refused it as things are)";
+  if (status === "dismissed") return "left out (the person dismissed it)";
+  return `shown to be confirmed (${waits.length ? WAITS_SAID[waits[0]!] : "the person decides"})`;
+}
 const CODE = /```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`/;
 /** A ref of something that can be changed, or a handle of a page of the web, as a model is given them. */
 const REF = /[SPRDT]\d{1,3}|[wu]\d{1,3}/;
@@ -1728,11 +1763,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
   /**
    * Does what a reply says besides its text, in the order that counts. It asks back: nothing else of it is read. It wants the last
-   * changes taken back, which is read of the first reply of an answer only. Or it writes changes: they are kept at once, and made
-   * where no press is needed, by what the answer was given up to this moment. What is looked up beside them, or after them, doesn't
-   * count for them. Gives whether the answer is over with it, and what the model is told of its changes.
+   * changes taken back, which is done for the first reply of an answer only: later on, the person is told to press for it. Or it
+   * writes changes: they are kept at once, and made where no press is needed, by what the answer was given up to this moment. What
+   * is looked up beside them, or after them, doesn't count for them. Gives whether the answer is over with it, what the model is told
+   * of its changes, and whether the reply meant to write some that can't be read.
    */
-  async function carryOut(emit: (event: QuickEvent) => void): Promise<{ over: boolean; changed: string[] }> {
+  async function carryOut(emit: (event: QuickEvent) => void): Promise<{ over: boolean; changed: string[]; tried?: boolean }> {
     const told = reading?.told() ?? null;
     if (told?.asks === true) {
       // It asks which one is meant: whatever it wrote besides would be a guess.
@@ -1741,11 +1777,14 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     }
     const now = rules();
     const way = told?.undo === true ? "undo" : told?.redo === true ? "redo" : null;
-    // "Undo that" is about the answer before this one: once this one has changes itself, or goes on with one that has, it would take those back.
-    if (way && acts && replies === 1 && !answerChanges(app, userId, answerId).length) {
+    if (way && acts) {
       // Changes written beside it aren't read: "no, make it oat milk" takes the milk back, and its text must not stand as if the rest were done.
       const beside = changesIn(told).length ? ` ${t("ai.quick.newNotMade")}` : "";
       if (!now.acts) closing = t("ai.quick.notHere");
+      // "Undo that" is about the answer before this one: once this one has changes itself, or goes on with one that has, it would take
+      // those back. And nothing that was looked up may bring it about. Its text sounds as if it were done, so it has to be said.
+      else if (replies > 1 || answerChanges(app, userId, answerId).length)
+        closing = (canTurn(db, answerId, way) || canTurn(db, last, way) ? t(way === "undo" ? "ai.quick.pressUndo" : "ai.quick.pressRedo") : nothingTo(way)) + beside;
       // It would be done without a press, whatever the setting says: the words of others must not bring that about.
       else if (given.outside || untrusted(given.others, now.trusted).length) closing = (canTurn(db, last, way) ? t(way === "undo" ? "ai.quick.pressUndo" : "ai.quick.pressRedo") : nothingTo(way)) + beside;
       else {
@@ -1756,18 +1795,22 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       return { over: true, changed: [] };
     }
     const written = acts ? changesIn(told) : [];
-    // The text sounds as if it were done: that nothing came of it has to be said.
-    const tried = reading?.unread() || reading?.changing() || (told?.changes !== undefined && !(Array.isArray(told.changes) && !told.changes.length));
     if (!written.length) {
-      if (acts && tried && answer) leaveOut(1, emit);
-      else if (acts && tried) closing = t("ai.quick.unclear");
-      return { over: false, changed: [] };
+      // The text sounds as if it were done: that nothing came of it has to be said. Not where the reply only says that it changes nothing.
+      const nothing = told?.changes === undefined || told.changes === null || (Array.isArray(told.changes) && !told.changes.length);
+      const tried = acts && (reading?.unread() || reading?.changing() || !nothing);
+      if (tried) answer ??= madeBefore;
+      if (tried && answer) leaveOut(1, emit);
+      else if (tried) closing = t("ai.quick.unclear");
+      return { over: false, changed: [], tried };
     }
     const line = (said: string) => written.map((_, i) => `Change ${i + 1}: ${said}.`);
-    // The changes of an answer are taken once: the rules were asked for those, with what it had read by then.
+    // The changes of an answer are taken once: the rules were asked for those, with what it had read by then. The same ones once more
+    // are no others.
     if (answer) {
-      leaveOut(written.length, emit);
-      return { over: false, changed: line("left out (the changes of this answer were written before)") };
+      const others = notAmong(db, answer, await draftsOf(app, { userId, written, targets: state.targets.usable(), tools, sources: state.sources.list() }));
+      if (others.length) leaveOut(others.length, emit);
+      return { over: false, changed: written.map((_, i) => `Change ${i + 1}: ${others.includes(i) ? "left out (the changes of this answer were written before)" : "not made twice (this answer has it already)"}.`) };
     }
     if (!now.acts) {
       closing = t("ai.quick.notHere");
@@ -1781,7 +1824,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     closing = "";
     answer = made.answer;
     under = made.note;
-    emit({ type: "changes", answer: made.answer, changes: made.changes, ...(made.note ? { note: made.note } : {}) });
+    if (made.fresh) leaveOut(made.fresh, emit);
+    else emit({ type: "changes", answer: made.answer, changes: made.changes, ...(made.note ? { note: made.note } : {}) });
     return { over: false, changed: changesSaid(made, written.length) };
   }
 
