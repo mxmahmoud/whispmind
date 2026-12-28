@@ -730,6 +730,38 @@ describe("questions, worked out in steps", () => {
     expect((await answer()).result).toMatchObject({ text: "In March [1], and then", notices: ["cut", "not_revised"] });
   });
 
+  it("asks once more for an answer that came back empty, when a call can be spared", async () => {
+    fake.state.workspace = [GARDEN];
+    for (const empty of ["   ", "<think>Hm"]) {
+      fake.calls.length = 0;
+      fake.replies.draft = [empty, "In March [1]."];
+      const { view, result } = await answer();
+      // The same request again: what was read and planned isn't worked out anew.
+      expect(fake.calls.map((c) => c.stage)).toEqual(["plan", "draft", "draft", "review"]);
+      expect(fake.of("draft")[1]!.text).toBe(fake.of("draft")[0]!.text);
+      expect(view.stepList.find((s) => s.kind === "draft")).toMatchObject({ status: "done", calls: 2 });
+      expect(result).toMatchObject({ text: "In March [1].", notices: [] });
+    }
+    // An answer the model declined isn't asked for again.
+    fake.calls.length = 0;
+    fake.replies.draft = [{ text: "", ended: "declined" }, "In March [1]."];
+    expect(await run(question())).toMatchObject({ status: "failed", error: "bad_answer" });
+    expect(fake.of("draft")).toHaveLength(1);
+
+    // With the fewest calls, the second try takes the call of the review, and the result says so.
+    await settings({ aiRunCalls: 3 });
+    fake.calls.length = 0;
+    fake.replies.draft = ["   ", "In March [1]."];
+    expect((await answer()).result).toMatchObject({ text: "In March [1].", notices: ["not_reviewed"] });
+    expect(fake.calls.map((c) => c.stage)).toEqual(["plan", "draft", "draft"]);
+    // But not the call kept for the suggested changes: the bound told before the run is kept.
+    fake.calls.length = 0;
+    fake.replies.plan = [plan(undefined, { changes: ["create_page"] })];
+    fake.replies.draft = ["   ", "In March [1]."];
+    expect(await run(question({ proposals: true }))).toMatchObject({ status: "failed", error: "bad_answer" });
+    expect(fake.calls.map((c) => c.stage)).toEqual(["plan", "draft"]);
+  });
+
   it("works with the notes it has when the service refuses the others, and tries again without any", async () => {
     fake.state.workspace = [GARDEN];
     fake.replies.plan = [

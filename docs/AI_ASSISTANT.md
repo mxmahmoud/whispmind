@@ -349,6 +349,9 @@ in the table of a database, 60 of them at most: the step that writes it is given
 checkboxes included. Checking a short answer takes one effort less than writing it, but never less than the lowest
 effort administrators chose for any use.
 
+When the model writes nothing for the answer, it is asked once more, with what the run has read already, if a call can be
+spared. The call kept for the suggested changes isn't taken for that.
+
 A run about a page reads that page and what is under it with your rights, and the databases in it or shown on it, also
 when **Questions on everything one can read** is off. About a row, it reads the page of that row with its values as they
 are now, and not the other rows of its database, unless the row's page shows a view of it. Its answer is part of the

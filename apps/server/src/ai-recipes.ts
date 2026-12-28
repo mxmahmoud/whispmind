@@ -1450,7 +1450,11 @@ async function draft(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
     if (text === null) throw new AiAnswerError();
     return { output: output(text), detail: text };
   }
-  const answer = await ctx.call({ system, messages: [{ role: "user", content: user }], maxChars: MAX_DRAFT });
+  const ask = () => ctx.call({ system, messages: [{ role: "user", content: user }], maxChars: MAX_DRAFT });
+  let answer = await ask();
+  // Nothing, or thoughts alone: asked for once more when a call can be spared, as a JSON answer that can't be read is. All that
+  // was read and planned would be lost with the run otherwise. The call kept for the suggested changes isn't taken.
+  if (answer.ended !== "declined" && !withoutThinking(answer.text) && callsLeft(ctx, ["propose"]) >= 1) answer = await ask();
   const text = withoutThinking(answer.text);
   if (answer.ended === "declined" || !text) throw new AiAnswerError();
   if (answer.ended === "cut") notices.push("cut");
