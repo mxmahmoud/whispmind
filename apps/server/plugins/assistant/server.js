@@ -509,10 +509,10 @@ const today = () => {
  * own numbers per minute. `read(userId, characters)` does the same for a text read aloud, which comes in small pieces:
  * only each SPEECH_PER_REQUEST characters are a request of the day.
  *
- * `more(userId)` counts one more request of the day for an answer that is under way: a later call of its model. It is
- * never refused: the answer was begun within the limits, and breaking it off in the middle would lose what was asked and
- * looked up so far. So a person can end a day a few requests over the limit, by as many as one answer has calls after
- * its first. It gives { giveBack } like `reserve`.
+ * `more(userId)` counts one more request of the day for an answer that is under way: a later call of its model, or a
+ * search of the web that was made for it. It is never refused: the answer was begun within the limits, and breaking it
+ * off in the middle would lose what was asked and looked up so far. So a person can end a day a few requests over the
+ * limit, by as many as one answer has calls after its first, and searches. It gives { giveBack } like `reserve`.
  */
 export function createBudget({ file, limit = 0, limitAll = 0, warn = () => {} }) {
   let usage = { day: "", counts: {}, all: 0 };
@@ -1128,6 +1128,19 @@ export function activate(whispmind) {
   };
   /** What their answer means for the answer that goes on: the web may be used, or they have said no for it and aren't asked again. */
   const webAfter = (grant) => (grant === "no" ? { allowed: false, refused: true } : { allowed: true });
+  /**
+   * The earlier question whose answer a new question goes on with (`answerOf` of a request): one of the person's that
+   * stopped to ask them something, and is no longer asked. Asked again, it is a new question under a new id, while what
+   * the first try changed before it stopped is kept under the old one: there it is found, instead of being made twice.
+   * Null without one, and for an id under which no answer of theirs stopped and nothing was changed: nothing could be
+   * made twice then, and the question is its own.
+   */
+  const earlierOf = (user, b) => {
+    const of = b.answerOf;
+    if (of === undefined || of === null) return null;
+    if (typeof of !== "string" || !ASK_ID.test(of)) throw new whispmind.HttpError(400, "bad_ask_id", "The id of a question is 8 to 64 letters, digits and hyphens.");
+    return asks.paused(user.id, of) || whispmind.ai.asked(user.id, of) ? of : null;
+  };
 
   /**
    * What the model is given in place of an earlier answer which said that it couldn't look something up without work in steps.
@@ -1206,8 +1219,9 @@ export function activate(whispmind) {
    * kept, when that is another than was sent. When the service refuses a later request, the answer ends with the reason
    * (`late.down` when it isn't known), as an answer that failed while it was written does. `late`: the texts of the server that
    * the answer may end with, picked when the request came: it is read once that is over, and its language with it.
+   * `searched(n)` is told how often the web was searched for a reply: each search went to a service, and is counted.
    */
-  async function* quickAnswer({ turn, head, late, state, ask, stop, deadline, v2 = false }) {
+  async function* quickAnswer({ turn, head, late, state, ask, stop, deadline, v2 = false, searched = () => {} }) {
     const { signal } = stop;
     const line = (event) => `${EVENT_MARK}${JSON.stringify(event)}\n`;
     /** When something was sent last, and when it was said last that the answer is at work. */
@@ -1301,6 +1315,7 @@ export function activate(whispmind) {
      * stopped are kept as they were told: those that had no result yet have none, and are shown as stopped.
      */
     const keep = (result) => {
+      if (result.searches > 0) searched(result.searches);
       Object.assign(state.kept, result.kept);
       const counted = new Set((result.kept.activity ?? []).map((row) => row.id));
       const cut = round.filter((row) => !counted.has(row.id));
@@ -1468,7 +1483,8 @@ export function activate(whispmind) {
    * Answers a question quickly, once `prepareQuick` has made it ready: gives the stream, and `settle(said)`, which says what is
    * kept of the answer once the stream is over (`said`: what was streamed, see storedAnswer). Throws when the service refuses
    * it. The answer has one time for all of it, counted from now, whatever its effort and however often its model is asked.
-   * The first call of the model was counted by whoever calls this; each later one is counted here.
+   * The first call of the model was counted by whoever calls this; each later one is counted here, and so is every search
+   * of the web: as one more request of the person's day each, since each is one to a service that may charge for it.
    * `v2`: the chat is told of what happens as it does (see `quickAnswer`).
    */
   async function streamQuick(user, { turn, help: cited }, { level, head, kept, v2 = false }) {
@@ -1496,6 +1512,10 @@ export function activate(whispmind) {
       stop,
       deadline,
       v2,
+      // Never refused, like a later call of the model: the answer is under way. Counted whatever came of the search.
+      searched: (times) => {
+        for (let i = 0; i < times; i++) budget.more(user.id);
+      },
       head: { ...head, way: "quick", ...(v2 ? { v: 2 } : {}), sources: [], help: cited },
       late: { nothing: text("nothing"), down: text("down"), slow: text("slow") },
       // The answer is read once the request is over: what is still asked then keeps its language. More than the service reads
@@ -1559,6 +1579,10 @@ export function activate(whispmind) {
     const going = resumed ?? (answers ? grantOf(user, b, b.consentOf) : null);
     // Only a chat that shows the question can have been asked it.
     if (going && !v2) throw new whispmind.HttpError(400, "no_version", "An answer to the question of the assistant says v: 2.");
+    // The question whose answer this one goes on with: the one that waited or, for a question asked again once that is no
+    // longer asked, the one the request names. Sent once more under the same id, it goes on with the same one.
+    const answerOf = going ? going.of : v2 ? (earlierOf(user, b) ?? ask.of) : null;
+    if (answerOf) ask.goesOn(answerOf);
     const spoken = b.spoken === true;
     const effort = b.effort ?? chat?.data.effort;
     // A typed question is answered at the effort of the conversation, as any answer of the chat is: the administrators' for
@@ -1578,13 +1602,14 @@ export function activate(whispmind) {
       turns: turns[preset],
       lookMs: lookMs[preset],
       ...(v2 ? { v: 2 } : {}),
+      ...(answerOf ? { answerOf } : {}),
     };
     const named = { ...(ask ? { askId: ask.id } : {}), ...(going ? { resumed: { of: going.of } } : {}) };
     /** What the answer says of itself, for the conversation: how it was asked for and, by and by, what came of it. */
     const marked = (ready) => ({ way: "quick", ...(v2 ? { v: 2 } : {}), ...(spoken ? { spoken: true } : {}), help: ready.help });
     if (chat && going) {
       return inPaused(user, chat, going, ask, async (turn, giveBack) => {
-        const ready = await prepareQuick(user, turn.question, turn.asked, { ...more, web: webAfter(going.grant), answerOf: going.of, chatId: chat.id });
+        const ready = await prepareQuick(user, turn.question, turn.asked, { ...more, web: webAfter(going.grant), chatId: chat.id });
         if (ready.turn.said) giveBack();
         const kept = marked(ready);
         return { ...(await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept, v2 })), kept };
@@ -1612,8 +1637,8 @@ export function activate(whispmind) {
       if (!waits || (going.grant !== "no" && waits.host !== (searchHostOf(user) ?? null))) throw chats.gone();
       if (going.grant === "always") keepChoice(user, "always");
     }
-    const web = going ? { web: webAfter(going.grant), answerOf: going.of } : { web: { allowed: webAllowed(user, b, question) } };
-    const ready = await prepareQuick(user, question, messages, { ...more, ...web });
+    const web = going ? webAfter(going.grant) : { allowed: webAllowed(user, b, question) };
+    const ready = await prepareQuick(user, question, messages, { ...more, web });
     const giveBack = ready.turn.said ? () => {} : reserve(user.id, "chat");
     try {
       const kept = marked(ready);

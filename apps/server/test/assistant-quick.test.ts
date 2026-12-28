@@ -2178,4 +2178,103 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     ok(await boris.delete(`${A}/chats`));
     expect(await prefs()).toEqual({ web: "always" });
   });
+
+  it("counts every search of the web as a request of the person's day, and never refuses one in the middle of an answer", async () => {
+    await withWeb({ dailyLimit: 2 });
+    const used = async () => (await boris.get(`${A}/info`)).json().used as number;
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    // Two calls of the model, and one search between them: the answer was begun within the limit, and is brought to its end.
+    const got = await followed({ chatId, question: "Search the web: when does the pool open?" });
+    expect(got.text).toBe("It opens at nine [1].");
+    expect(searched).toHaveLength(1);
+    expect(await used()).toBe(3);
+    // The day is used up for the next question.
+    const refused = await boris.post(`${A}/ask`, { way: "quick", v: 2, chatId, askId: "question-count-01", question: "And on Sundays?" });
+    expect([refused.statusCode, refused.json().error]).toEqual([429, "daily_limit"]);
+    // An answer that stops to ask has searched nothing: its one call is all that is counted.
+    await enable({ webService: "searx", webAddress: origin, webAllowPrivate: true, dailyLimit: 0 });
+    const before = await used();
+    await followed({ chatId, question: "And on Mondays?" });
+    expect((await used()) - before).toBe(1);
+  });
+
+  it("makes a change once that was made before the answer stopped, also when the question is asked again later", async () => {
+    await withWeb();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const question = "Add milk to the shopping list, and tell me when the pool opens";
+    reply = (res, seen) =>
+      RESULTS.test(seen.text)
+        ? write(res, /The pool opens at nine/.test(seen.text) ? "The pool opens at nine [1]." : "I couldn't find out.")
+        : write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ web: "pool opening hours" }] })}`);
+    const first = await followed({ chatId, askId: "question-again-01", question });
+    const answer = first.events.find((event) => event.type === "changes")!.answer as string;
+    // Something else is asked meanwhile: the answer that waited is no longer asked.
+    const other = reply;
+    reply = saying("It holds milk.");
+    await followed({ chatId, question: "What is on the shopping list?" });
+    reply = other;
+    const late = await consenting({ chatId, askId: "question-again-02", of: "question-again-01", grant: "chat" });
+    expect([late.statusCode, late.json().error]).toEqual([409, "consent_gone"]);
+
+    // "Ask again" is a new question, which says whose answer it goes on with: the change is found, and told as it is.
+    const again = await followed({ chatId, askId: "question-again-03", question, answerOf: "question-again-01" });
+    expect(again.events.filter((event) => event.type === "changes").map((event) => event.answer)).toEqual([answer]);
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    // It asks about the web as the first one did, under the id of the first: a yes goes on with that answer.
+    expect(again.events.find((event) => event.type === "consent")!.consent).toMatchObject({ of: "question-again-01" });
+    const got = await consented({ chatId, askId: "question-again-04", of: "question-again-01", grant: "chat" });
+    expect(got.text).toBe("Milk goes on the list.\n\nThe pool opens at nine [1].");
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    const kept = await messagesOf(chatId);
+    expect(kept).toHaveLength(6);
+    expect(kept[5]).toMatchObject({ content: "Milk goes on the list.\n\nThe pool opens at nine [1].", answer, web: true });
+
+    // Without that word it would be its own question, and the same wish a second change: here one that waits to be
+    // confirmed, as the conversation has read the web by now.
+    const fresh = await followed({ chatId, askId: "question-again-05", question });
+    const second = fresh.events.find((event) => event.type === "changes")!;
+    expect(second.answer).not.toBe(answer);
+    expect(second.changes).toMatchObject([{ proposal: { summary: "Adds Milk", waits: ["outside"] } }]);
+    expect(await titles(list.id)).toEqual(["Milk"]);
+  });
+
+  it("goes on with the same answer when a question that named one is sent once more, and with none that isn't the person's", async () => {
+    await withWeb();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const question = "Add milk to the shopping list, and tell me when the pool opens";
+    const wanting = (res: http.ServerResponse, seen: Seen, finish = "stop") =>
+      write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ web: "pool opening hours" }] })}`, { finish });
+    reply = wanting;
+    const first = await followed({ chatId, askId: "question-twice-01", question });
+    const answer = first.events.find((event) => event.type === "changes")!.answer as string;
+    reply = saying("It holds milk.");
+    await followed({ chatId, question: "What is on the shopping list?" });
+    // Asked again, the service cuts the reply short: nothing came of it, and the browser sends the question once more as it has it.
+    reply = (res, seen) => wanting(res, seen, "length");
+    const cut = await followed({ chatId, askId: "question-twice-02", question, answerOf: "question-twice-01" });
+    expect(cut.error).toBeTruthy();
+    reply = wanting;
+    const again = await followed({ chatId, askId: "question-twice-02", question });
+    expect(again.events.find((event) => event.type === "consent")!.consent).toMatchObject({ of: "question-twice-01" });
+    expect(again.events.filter((event) => event.type === "changes").map((event) => event.answer)).toEqual([answer]);
+    expect(await titles(list.id)).toEqual(["Milk"]);
+
+    // What names no answer of theirs is left aside, and what is no id is refused.
+    const alone = await followed({ chatId, askId: "question-twice-03", question: "When does the pool open?", answerOf: "question-twice-99" });
+    expect(alone.events.find((event) => event.type === "consent")!.consent).toMatchObject({ of: "question-twice-03" });
+    const bad = await boris.post(`${A}/ask`, { way: "quick", v: 2, chatId, askId: "question-twice-04", question: "When does the pool open?", answerOf: "?" });
+    expect([bad.statusCode, bad.json().error]).toEqual([400, "bad_ask_id"]);
+    // Somebody else's question is none of theirs.
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    const hers = await newChat({ scope: "all" }, alice);
+    reply = searching();
+    const other = await followed({ chatId: hers, askId: "question-twice-05", question: "When does the pool open?", answerOf: "question-twice-01" }, "/ask", alice);
+    expect(other.events.find((event) => event.type === "consent")!.consent).toMatchObject({ of: "question-twice-05" });
+    expect(other.events.some((event) => event.type === "changes")).toBe(false);
+  });
 });
