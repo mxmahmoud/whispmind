@@ -93,7 +93,9 @@ import { getInstanceSettings } from "./settings.js";
  * When something is missing, the model says what it wants looked up (ai-look.ts), several things at once if it likes. They are looked
  * up with the person's rights, and it is asked again with what was found: as often as the answer needs, within bounds of calls, time
  * and room (AI_LOOK_LIMITS). The exchange only grows on the way: the first message, the system text and the tag of the fence stay as
- * they are for the whole answer, and each round adds the reply and one message with its results.
+ * they are for the whole answer, and each round adds the reply and one message with its results. Before its last call the model
+ * is told that nothing more is looked up. When it still only asks for more, and the answer has no word and no change to show, the
+ * answer ends with a sentence of the app's that says so.
  *
  * The changes are those of the work in steps, with the same lists, checks, cleaning and routes (ai-changes.ts, ai-proposals.ts): the
  * model names places by short names, never by ids, and what it can do is a closed list. When the person has changes applied at
@@ -1513,8 +1515,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
   /**
    * A text of the answer as it may be kept and shown, by what the answer has gathered up to now: links only to the pages and
-   * addresses among its sources, no image, no number that no source has, and no ref or handle, which mean nothing to the person.
-   * Read aloud, it names no source at all. Also gives the sources that it refers to.
+   * addresses among its sources, no image, no number that no source has, and no ref, handle or name of the tags, which mean
+   * nothing to the person (see withoutRefs for where a text of theirs holds the same). Read aloud, it names no source at all.
+   * Also gives the sources that it refers to.
    */
   const cleaned = (text: string): { text: string; cited: Set<number> } => {
     const sources = state.sources.list();
