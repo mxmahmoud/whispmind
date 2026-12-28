@@ -221,10 +221,12 @@ administrators allow, its beginning when it is long, and only as a web page or p
 One that can't be read is named in the AI run in the history, with the reason, and the run goes on with the others. A
 routine that adds rows from the web adds none when no page at all could be read.
 
-Only you name these pages. No address is taken from a row, from the answer of a form or from what the AI writes, and
-values such as `{{today}}` are not filled in in an address. With **Search the web** turned off the list is kept, and
-none of its pages is read. The websites above it stay what they were: an address typed there limits the search to its
-site, and its page is not read because of that.
+Only people name these pages, when they save the routine. Whoever saves somebody else's routine takes its list over with
+the rest of it, as its task and its websites: it runs as them from then on and goes on reading those pages, so look at
+the list under **More options** first. No address is taken from a row, from the answer of a form or from what the AI
+writes, and values such as `{{today}}` are not filled in in an address. With **Search the web** turned off the list is
+kept, and none of its pages is read. The websites above it stay what they were: an address typed there limits the search
+to its site, and its page is not read because of that.
 
 **Values in messages and steps.** A `{{= formula}}` or `{{calc…}}` in a message or a step takes from another database
 only when everyone who can open the routine's database can open that one too, and, for a step that writes or tells
