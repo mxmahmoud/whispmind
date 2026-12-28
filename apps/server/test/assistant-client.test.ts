@@ -1028,6 +1028,23 @@ describe("a question whose answer looks things up by itself", () => {
     expect(calls.filter((c) => c.path.startsWith("/asks/"))).toHaveLength(1);
     expect(S.messages[1]).toMatchObject({ id: "m2", content: "At nine, and on Sundays at ten.", pending: false, error: null, broke: true });
   });
+
+  it("goes on asking when another question never arrived, which is put back in the field", async () => {
+    const over = { api: (path: string, init: any) => {
+      if (init?.method === "POST") return made;
+      if (path.startsWith("/asks/")) throw gone;
+      return { chat: { id: "c1", title: "Pool" }, messages: [] };
+    } };
+    const { engine } = asked([[loop, asks], refused(0, "offline", "You're offline.")], over);
+    const S = engine.session("page:p1", "page", "p1");
+    await engine.send(S, "When does the pool open?", quick);
+    // On the server the first question still waits.
+    expect(await engine.send(S, "What is left to do?", quick)).toEqual({ ok: false, restore: true });
+    expect(S.messages).toHaveLength(2);
+    expect(S.messages[1]).toMatchObject({ consent, pending: false, error: null });
+    expect(S.messages[1].unasked).toBeUndefined();
+    expect(S).toMatchObject({ busy: false, running: false, notice: { kind: "error", text: "Broken off. Nothing was changed." } });
+  });
 });
 
 describe("a connection that breaks before the answer is over", () => {

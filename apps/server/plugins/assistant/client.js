@@ -1746,9 +1746,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * was changed. Until then the message is `lost` (`broke` stays), and the conversation takes no other question.
    * `stop`: the person stopped it, which may have come too late: the message is `stopping` until that is known, and what was
    * made is shown. `instead`: the message to show again when the server never got the request (the one that waits for a
-   * yes or a no, for a request that answered it).
+   * yes or a no, for a request that answered it). `before`: the messages to show again then, when the question came after
+   * one that waits so: on the server that one still waits.
    */
-  async function findOut(S, askId, { stop = false, instead = null } = {}) {
+  async function findOut(S, askId, { stop = false, instead = null, before = null } = {}) {
     const put = (fields, over = {}) => {
       const last = S.messages[S.messages.length - 1];
       // No lookup goes on for this browser any more, whatever the server does.
@@ -1788,6 +1789,12 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         put({ lost: false, ...(stop ? { stopping: true } : {}) });
       } catch (e) {
         if (e?.status === 404 && !notThere(e) && ++missing > 1) {
+          if (before) {
+            S.messages = before;
+            S.busy = false;
+            S.notice = stop ? null : { kind: "error", text: texts.nothingDone };
+            return { ok: false, restore: true };
+          }
           if (instead) put({ ...instead, pending: false, lost: false, stopping: false, ...(stop ? {} : { error: texts.nothingDone }) }, { anew: true });
           else if (stop) stopped();
           else put({ pending: false, lost: false, unsent: true, error: texts.nothingDone }, { anew: true });
@@ -1894,9 +1901,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * the id of the request), until it is over or the person stops it. `quick`: the answer may change things, so that what
    * became of one that broke off is asked for. `refused(e)`: what to do with a refusal of the server; it resolves what
    * the caller gives back. `begun()`: the server took the request. `inPlace`: the newest message is one that goes on, with
-   * no question before it that was just added; `instead`: that message as it was (see `findOut`).
+   * no question before it that was just added; `instead`: that message as it was, `before`: the messages as they were (see
+   * `findOut`).
    */
-  async function follow(S, c, { path, body, askId, quick, withHead, refused, begun, inPlace = false, instead = null }) {
+  async function follow(S, c, { path, body, askId, quick, withHead, refused, begun, inPlace = false, instead = null, before = null }) {
     try {
       let res;
       for (let tries = 0; ; tries++) {
@@ -1955,7 +1963,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       // that asks back is whole: what was being written beside the question is dropped. One that looks things up says that it
       // has come to its end, and none ends in the middle of a lookup.
       const cut = end.v === 2 ? !end.whole || end.changing || end.activity.some(isRunning) : end.changing && !end.changes;
-      if (quick && (end.way !== "quick" || (cut && !end.asks && !end.consent && !end.error))) return settle(S, await findOut(S, askId, { instead }));
+      if (quick && (end.way !== "quick" || (cut && !end.asks && !end.consent && !end.error))) return settle(S, await findOut(S, askId, { instead, before }));
       show(end);
       // An answer that broke off was not read through by the server before it was sent: see `keptText`.
       const loose = end.v === 2 && !end.whole && !end.consent && !!end.text.trim();
@@ -1977,11 +1985,11 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       if (c.signal.aborted) {
         S.settleUntil = Date.now() + SETTLE;
         // Its changes may be made by now, or be under way: "stopped" is said once the server says so.
-        if (quick) return settle(S, await findOut(S, askId, { stop: true, instead }));
+        if (quick) return settle(S, await findOut(S, askId, { stop: true, instead, before }));
         patch(S, { pending: false, thinking: 0, phase: null, error: null, stopped: true });
         return settle(S, { ok: true });
       }
-      if (brokeOff(e) || e?.code === "ask_writing") return settle(S, await findOut(S, askId, { instead }));
+      if (brokeOff(e) || e?.code === "ask_writing") return settle(S, await findOut(S, askId, { instead, before }));
       return settle(S, await refused(e));
     }
   }
@@ -2042,6 +2050,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       askId,
       quick: data.way === "quick",
       withHead: kept || S.scope === "all" || data.way === "quick",
+      before: before[before.length - 1]?.consent ? before : null,
       async refused(e) {
         // Whether the server kept the question (and the error as its answer) is read from the server.
         if (S.chatId && !NOTHING_KEPT.has(failureKind(e))) {
