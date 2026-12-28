@@ -854,8 +854,9 @@ describe("what becomes of what is found", () => {
     // Each is there by now, in its town, and the model is told which.
     expect(await looked(town, ["Springfield", "Riverside"], "Christmas market")).toEqual([0, "2 suggestions were left out: they are in the database already (“Christmas market”)."]);
     expect(given(of("draft")[1]!, "already there").split("\n")).toEqual([`Christmas market; ${inDays(5)}; Riverside`, `Christmas market; ${inDays(5)}; Springfield`]);
-    // All that one town's part finds is of that town, which makes no two names one.
-    expect(await looked(town, ["Springfield", "Riverside"], "Concert", "Organ concert")).toEqual([4, null]);
+    // All that one town's part finds is of that town, which makes no two names one. And a name of three words is one of each town too.
+    expect(await looked(town, ["Springfield", "Riverside"], "Concert", "Organ concert", "Tag der offenen Tür")).toEqual([6, null]);
+    expect((await rowsOf()).filter((row) => row.title === "Tag der offenen Tür").map((row) => row.values[town])).toEqual(["springfield", "riverside"]);
     // So it is where an entry may be in several towns.
     const towns = await column("Where", "multi_select", "Springfield", "Riverside");
     await boris.delete(`/api/databases/${db}/properties/${town}`);

@@ -124,6 +124,11 @@ describe("whether two entries are the same thing", () => {
     const roundup = (n: number, town?: string) => inTown(e("Weekly roundup", null, null, `example.org/${n}`), town);
     expect([verdict(roundup(1), roundup(2)), verdict(roundup(1), roundup(2, "Riverside"))]).toEqual(["same", "no"]);
     expect(verdict(inTown(e("Christmas market", "2027-12-04")), inTown(e("Christmas market", "2027-12-04"), "Riverside"))).toBe("no");
+    // So are they under a name of three words: two choices of one column are never one place in other words, as a hall and its town are.
+    const open = (town?: string) => inTown(e("Tag der offenen Tür", day), town);
+    expect([verdict(open(), open("Riverside")), verdict(open("Bad Springfield"), open("Bad Riverside")), verdict(open(), open())]).toEqual(["no", "no", "same"]);
+    expect(settle([open(), open("Riverside")].map((thing) => ({ item: thing.place, thing })), [], { today: "2027-01-01" }).kept).toHaveLength(2);
+    expect(verdict(e("Tag der offenen Tür", day, "Concert Hall"), e("Tag der offenen Tür", day, "Springfield"))).toBe("same");
   });
 
   it("goes by words that say what a thing is", () => {

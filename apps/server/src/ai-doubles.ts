@@ -233,13 +233,15 @@ export function verdict(a: Compared, b: Compared, { lists, byPage }: Comparing =
   if (!title.level) return "no";
   const place = places(a, b);
   // A place that is the kind looked for tells two towns apart and no more: that two names were found for one town doesn't make them one.
-  const agree = place === "agree" && !(a.kindPlace && b.kindPlace);
+  const kinds = !!a.kindPlace && !!b.kindPlace;
+  const agree = place === "agree" && !kinds;
   if (day !== "same" && own(a).length && own(b).length) {
     if (byPage) return "no";
     if (day === "unknown" && place !== "agree" && !(title.level === 3 && title.shared >= 3)) return "no";
   }
-  // One page names the hall, the other the town: only a title of three words or more says that it is the same all the same.
-  if ((place === "conflict" || place === "unsure") && !(title.level === 3 && title.shared >= 3 && day !== "other")) return "no";
+  // One page names the hall, the other the town: only a title of three words or more says that it is the same all the same. Two kinds
+  // are two choices of one column, never one place in other words: there each town has its own, whatever it is called.
+  if ((place === "conflict" || place === "unsure") && (kinds || !(title.level === 3 && title.shared >= 3 && day !== "other"))) return "no";
   if (title.level >= 2) {
     // "Christmas market" and "Christmas market craft workshop": two shared words say little when more are added.
     const sure = title.level === 3 || agree || title.shared >= 3;
