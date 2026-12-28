@@ -1526,6 +1526,8 @@ interface DraftOutput extends Noted {
    * were. `noted`: notes stood for the passages they were taken from, which it wasn't given.
    */
   passages?: { longest?: number; noted?: true };
+  /** Rows kept of an answer that was cut off: those after them are missing, and a correction is given these alone. */
+  rowsCut?: true;
 }
 
 /**
@@ -1580,7 +1582,7 @@ async function draft(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
     const text = await askObject(ctx, { system, user, maxChars: job.maxChars }, job.read, partial);
     if (text === null) throw new AiAnswerError();
     if (short) notices.push("cut");
-    return { output: output(text), detail: text };
+    return { output: { ...output(text), ...(short ? { rowsCut: true } : {}) }, detail: text };
   }
   const ask = () => ctx.call({ system, messages: [{ role: "user", content: user }], maxChars: MAX_DRAFT });
   let answer = await ask();
@@ -1693,8 +1695,10 @@ const finalText = (steps: readonly AiStepRecord[]) => stepOf(steps, "revise")?.d
 function noticesOf(steps: readonly AiStepRecord[], more: AiRunNotice[]): AiRunNotice[] {
   const said = new Set<string>(more);
   for (const step of steps) for (const notice of (step.output as Noted | null)?.notices ?? []) said.add(notice);
-  // The draft was cut, but its corrected version ends as it should.
-  if (stepOf(steps, "revise")?.detail) said.delete("cut");
+  // The draft was cut, but its corrected version ends as it should. Not so the rows kept of a cut answer: a correction writes
+  // those again and no others, of whichever part it is, so the rows after them are still missing.
+  const rowsCut = steps.some((s) => s.kind === "draft" && (s.output as DraftOutput | null)?.rowsCut);
+  if (stepOf(steps, "revise")?.detail && !rowsCut) said.delete("cut");
   return AI_RUN_NOTICES.filter((notice) => said.has(notice));
 }
 

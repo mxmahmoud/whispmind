@@ -2280,6 +2280,41 @@ describe("an automation's instructions", () => {
     expect((await taskResult({ output: { ...output, each } })).result).toMatchObject({ output: { rows: [{ t: "E", k: "music" }] }, notices: ["cut"] });
   });
 
+  it("go on saying that rows were cut off once they are corrected: a correction brings none of them back", async () => {
+    const output = { kind: "rows", max: 5, columns: [{ id: "t", name: "Name", type: "title" }] };
+    const kept = '{"Name":"Rose show"},{"Name":"Seed market"},{"Name":"Orchard walk"}';
+    // The answer ends at its length inside the fourth row; the correction is given the three that were kept, and changes one.
+    fake.replies.draft = [{ text: `{"rows":[${kept},{"Name":"Harvest fa`, ended: "cut" }];
+    fake.replies.review = ['{"verdict":"revise","issues":["The market is a plant market."]}'];
+    fake.replies.revise = ['{"rows":[{"Name":"Rose show"},{"Name":"Plant market"},{"Name":"Orchard walk"}]}'];
+    const corrected = await taskResult({ depth: "checked", output });
+    expect(fake.of("revise")[0]!.text).not.toContain("Harvest");
+    expect(corrected.result).toMatchObject({ output: { rows: [{ t: "Rose show" }, { t: "Plant market" }, { t: "Orchard walk" }] }, notices: ["cut"] });
+
+    // With kinds, the correction of another part doesn't take it away either.
+    const each = { propertyId: "k", kinds: ["Music", "Markets"].map((name) => ({ id: name.toLowerCase(), name })) };
+    fake.replies.draft = [{ text: '{"rows":[{"kind":1,"values":{"Name":"Organ night"}},{"kind":1,"val', ended: "cut" }, '{"rows":[{"kind":2,"values":{"Name":"Seed market"}}]}'];
+    fake.replies.review = [OK, '{"verdict":"revise","issues":["The market is a plant market."]}'];
+    fake.replies.revise = ['{"rows":[{"kind":2,"values":{"Name":"Plant market"}}]}'];
+    const parts = await taskResult({ depth: "checked", output: { ...output, each } });
+    expect(parts.view.stepList.map((s) => [s.kind, s.calls])).toEqual([
+      ["draft", 1],
+      ["review", 1],
+      ["revise", 0],
+      ["draft", 1],
+      ["review", 1],
+      ["revise", 1],
+      ["check", 0],
+    ]);
+    expect(parts.result).toMatchObject({ output: { rows: [{ t: "Organ night", k: "music" }, { t: "Plant market", k: "markets" }] }, notices: ["cut"] });
+
+    // A text is written anew in full by its correction: nothing of it is missing then.
+    fake.replies.draft = [{ text: "The shows of the season are the rose show and", ended: "cut" }];
+    fake.replies.review = ['{"verdict":"revise","issues":["It stops early."]}'];
+    fake.replies.revise = ["The shows of the season are the rose show and the orchard walk."];
+    expect((await taskResult({ depth: "checked" })).result).toMatchObject({ output: { text: "The shows of the season are the rose show and the orchard walk." }, notices: [] });
+  });
+
   it("are told how to word a search: key words, the place, a month for a time, other words each time", async () => {
     await settings({ aiWeb: true });
     const rules = [
