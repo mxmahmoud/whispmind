@@ -38,6 +38,12 @@ export function deviceLanguage(): Locale | null {
 /** The language listened in: the one chosen here, else the device's, else that of the interface. */
 export const voiceLanguage = (): Locale => chosenLanguage() ?? deviceLanguage() ?? currentLocale();
 
+/**
+ * The language an answer is read aloud in at a press: the one chosen here, else that of the interface, which the conversation
+ * was written in. The device's own languages say what somebody speaks, and not what their answers are written in.
+ */
+export const readingLanguage = (): Locale => chosenLanguage() ?? currentLocale();
+
 /** Chooses the language, for this device, and tells whoever hears or reads to begin anew. */
 export function setVoiceLanguage(language: Locale) {
   unkept = language;

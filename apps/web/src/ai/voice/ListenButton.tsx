@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Square, Volume2 } from "lucide-react";
 import { t } from "@whispmind/shared";
-import { onVoiceLanguage, voiceLanguage } from "./language";
+import { onVoiceLanguage, readingLanguage, voiceLanguage } from "./language";
 import { watchLeaving } from "./leaving";
 import { makeMouth, type VoiceInfo, type VoiceRequest } from "./means";
 import { deviceVoice, failedText, silentText } from "./mouth";
@@ -17,8 +17,8 @@ export const stopReading = () => reading?.();
 export const nowReading = (end: (() => void) | null) => void (reading = end);
 
 const synthesis = () => (typeof window === "undefined" ? undefined : window.speechSynthesis);
-/** Whether this device has a voice of its own for the language listened in. */
-export const deviceCanRead = () => !!phoneSpeech()?.read || (!!synthesis() && !!deviceVoice(synthesis()!.getVoices(), voiceLanguage()));
+/** Whether this device has a voice of its own for the language that answers are read in. */
+export const deviceCanRead = () => !!phoneSpeech(readingLanguage())?.read || (!!synthesis() && !!deviceVoice(synthesis()!.getVoices(), readingLanguage()));
 /**
  * Browsers know their voices only a moment after they are first asked, and so does the Android app what the phone can do.
  * Another language chosen to speak in is another voice, and on a phone another answer.
@@ -78,16 +78,18 @@ export function ListenButton({ voice, request, describe, text, onProblem, disabl
       sleepSound();
       setOn(false);
     };
-    const mouth = makeMouth(voice, request, {
+    const language = readingLanguage();
+    const on = {
       onStart: () => {},
       onDone: end,
-      onFallback: (e) => onProblem(failedText(e, describe)),
-      onSilent: (failed) => onProblem(silentText(failed, describe)),
-    });
+      onFallback: (e: unknown) => onProblem(failedText(e, describe)),
+      onSilent: (failed?: unknown) => onProblem(silentText(failed, describe)),
+    };
+    const mouth = makeMouth(voice, request, on, language);
     const unwatch = watchLeaving(end, { busy: () => false, within: () => button.current?.closest("aside") ?? null });
     stop.current = reading = end;
     setOn(true);
-    mouth.add(sentencesToRead(text, true));
+    mouth.add(sentencesToRead(text, true, language));
     mouth.end();
   };
 

@@ -60,6 +60,11 @@ function phone() {
     answer,
     /** Which messages came, without the numbers. */
     done: () => asked.map((m) => m.do),
+    /** Answers what was asked about this language, whatever was asked since. */
+    canIn: (lang: string, listen: "device" | "service" | null, read = false) => {
+      const { id } = asked.filter((m) => m.do === "can" && m.lang === lang).at(-1)!;
+      for (const l of listeners) l({ data: JSON.stringify({ id, is: "can", ...(listen ? { listen } : {}), read }) });
+    },
     can: (listen: "device" | "service" | null, read = false) => answer("can", "can", { ...(listen ? { listen } : {}), read }),
     opened: (listen: "device" | "service" | null, read = false) => answer("open", "can", { ...(listen ? { listen } : {}), read }),
   };
@@ -93,21 +98,24 @@ describe("whether the phone is used", () => {
     // region itself.
     speaks(["de-DE", "en-US"]);
     const app = phone();
-    const { canVoice, deviceCanRead } = await page();
+    const { canVoice, deviceCanRead, phoneSpeech } = await page();
     expect(canVoice(browser)).toBe(false);
     expect(canVoice(browser)).toBe(false);
     expect(app.asked).toEqual([{ id: 1, do: "can", lang: "de" }]);
     app.can("device");
+    // An answer is read in the language of the interface, unless one was chosen here: that is another question.
     expect([canVoice(browser), deviceCanRead()]).toEqual([true, false]);
-    // Its voices take a moment to be known: it answers once more.
-    app.can("device", true);
-    expect(deviceCanRead()).toBe(true);
+    expect(app.asked.slice(1)).toEqual([{ id: 2, do: "can", lang: "en" }]);
+    app.can(null);
+    expect(deviceCanRead()).toBe(false);
+    // Its voices take a moment to be known: it answers once more about each of the two, and neither answer is lost.
+    app.canIn("en", null, true);
+    app.canIn("de", "device", true);
+    expect([deviceCanRead(), phoneSpeech("de")]).toEqual([true, { listen: "device", read: true }]);
     // A phone in a language the app doesn't speak: it is the interface's then.
     speaks(["pt-BR"]);
     expect(canVoice(browser)).toBe(false);
     expect(app.latest("can").lang).toBe("en");
-    app.can(null);
-    expect(canVoice(browser)).toBe(false);
     locale = "de";
     expect(canVoice(browser)).toBe(true);
     expect(app.asked).toHaveLength(2);

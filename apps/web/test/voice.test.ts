@@ -2498,6 +2498,27 @@ describe("an answer read aloud at a press", () => {
     await leave();
   });
 
+  it("is read in the language of the interface, whatever the device names first, unless one was chosen here", async () => {
+    const en = { ...de, lang: "en-US" };
+    voices = [en, de];
+    speaks(["en-US", "de-DE"]);
+    const { buttons, click, leave } = await answers();
+    const voice = () => (spoken.at(-1) as unknown as { voice: { lang: string } }).voice.lang;
+    await click(0);
+    expect(voice()).toBe("de-DE");
+    await click(0);
+    await act(async () => void setVoiceLanguage("en"));
+    await click(0);
+    expect(voice()).toBe("en-US");
+    await leave();
+    // The device's own language takes no button away.
+    speaks(["en-US", "de-DE"]);
+    voices = [de];
+    const again = await answers();
+    expect([buttons().length, again.buttons().length]).toEqual([0, 2]);
+    await again.leave();
+  });
+
   it("says first that the service failed, and only then that the device has no voice", async () => {
     voices = [];
     const refused = vi.fn(async () => Promise.reject(new Error("Der Dienst ist gerade überlastet.")));

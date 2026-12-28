@@ -58,11 +58,11 @@ function ask(message: Record<string, unknown>, on: (answer: Answer) => void): nu
 
 const known = new Map<string, PhoneSpeech>();
 const watching = new Set<() => void>();
-/** The latest question about it: the app may answer it twice, as its voices take a moment to be known. */
-let looking: { id: number; lang: string } | null = null;
+/** The latest question about each language: the app may answer it twice, as its voices take a moment to be known. */
+const looking = new Map<string, number>();
 
 function look(how: "can" | "open", lang: string, on?: (answer: Answer) => void) {
-  if (looking) asked.delete(looking.id);
+  asked.delete(looking.get(lang) ?? 0);
   const id = ask({ do: how, lang }, (answer) => {
     if (answer.is === "can") {
       known.set(lang, { listen: answer.listen ?? null, read: answer.read === true });
@@ -70,16 +70,16 @@ function look(how: "can" | "open", lang: string, on?: (answer: Answer) => void) 
     }
     on?.(answer);
   });
-  looking = { id, lang };
+  looking.set(lang, id);
 }
 
 /**
  * What the phone can do in a language, the one listened in unless another is named; null where there is nothing to ask, and
- * until it has answered. It is asked about one language at a time: the app goes by the last one it was asked about.
+ * until it has answered. It is asked once for each language: what is listened in and what is read may be two.
  */
 export function phoneSpeech(lang: string = voiceLanguage()): PhoneSpeech | null {
   if (!connect()) return null;
-  if (!known.has(lang) && looking?.lang !== lang) look("can", lang);
+  if (!known.has(lang) && !looking.has(lang)) look("can", lang);
   return known.get(lang) ?? null;
 }
 
