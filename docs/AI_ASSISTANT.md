@@ -343,6 +343,9 @@ plan. It may ask for the open rows alone, those before or after today, or those 
 to most is read in any case. No model call is made for this when nothing is looked for in the pages, when a run about a
 page finds three databases or fewer there (it reads them all), or when calls run short.
 
+At **Thorough**, the run first takes notes on each part of the request, each in a call of its own. The answer is written
+from these notes and from what was read. Only when that is too much for one call is it written from the notes alone.
+
 When you let a run suggest changes, its answer names each thing to add or change, with its values: the suggestions
 below it are written from the answer alone, not from the pages again. A suggestion can change the rows that the run read
 in the table of a database, 60 of them at most: the step that writes it is given their values as they are now, dates and

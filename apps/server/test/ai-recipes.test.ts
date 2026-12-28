@@ -429,16 +429,41 @@ describe("questions, worked out in steps", () => {
     expect(fake.of("draft")[0]!.effort).toBe("high");
     expect(fake.of("note")[0]!.text).toContain("planted in March");
     expect(fake.of("note")[1]!.text).not.toContain("planted in March");
-    // The draft works from the notes, the review from what was read as well.
+    // The draft works from the notes and, as there is room for it, from what was read as well, like the review.
     expect(fake.of("draft")[0]!.text).toContain('kind="notes" about="First?">\nNote one: March [1].');
-    expect(fake.of("draft")[0]!.text).toContain("[1] Garden");
-    expect(fake.of("draft")[0]!.text).not.toContain("The garden is planted in March.");
+    expect(fake.of("draft")[0]!.text).toContain("The garden is planted in March.");
     expect(fake.of("review")[0]!.text).toContain("The garden is planted in March.");
     // The second correction is about the reference that leads nowhere.
     expect(fake.of("revise").map((c) => c.text.includes("The year is missing."))).toEqual([true, false]);
     expect(fake.of("revise")[1]!.text).toContain("There is no source 8");
     expect(view.calls).toBe(7);
     expect(shownOf(view, "review")).toEqual({ verdict: "revise", issues: ["The year is missing."], unsupported: ["April"], instructionsInSources: false });
+  });
+
+  it("gives a thorough draft what was read beside the notes on it, and the notes alone when a call hasn't room for both", async () => {
+    const points = Array.from({ length: 40 }, (_, i) => `- Open point ${i + 1}: owner P${i + 1}`).join("\n");
+    const page = (await boris.post("/api/pages", { workspaceId: space, title: "Project", markdown: `# Open points\n\n${points}\n\nThe last line of the page.` }))
+      .json().page.id as string;
+    const about = { question: "List every open point of this page with its owner.", page: { id: page }, scope: "page", depth: "thorough" };
+    const drafted = () => fake.of("draft").at(-1)!.text;
+    fake.replies.plan = [plan([{ text: "Which points are open?", source: "workspace", query: "open points" }])];
+    fake.replies.note = ["Fifteen of the points [1]."];
+
+    // The page is tagged with every question, so each has a note: the page is given all the same.
+    const fits = await answer(about);
+    expect(drafted()).toContain('kind="notes" about="Which points are open?">\nFifteen of the points [1].');
+    expect(drafted()).toContain("- Open point 40: owner P40\n\nThe last line of the page.");
+    expect(drafted()).not.toContain('kind="sources of the notes"');
+    expect(fits.result.notices).toEqual([]);
+
+    // Too much for one call: the notes stand for what they were taken from, which is listed by its titles.
+    fake.state.workspace = Array.from({ length: 6 }, (_, i) => ({ id: `part${i}`, title: `Part ${i}`, text: `Part ${i}. ${"x".repeat(15_000)}` }));
+    await answer(about);
+    expect(drafted()).toContain('kind="notes" about="Which points are open?">\nFifteen of the points [1].');
+    expect(drafted()).toContain('kind="sources of the notes">\n[1] Project\n[2] Part 0\n');
+    expect(drafted()).not.toContain("The last line of the page.");
+    expect(drafted()).not.toContain("Part 0. xxx");
+    expect(fake.of("review").at(-1)!.text).toContain("The last line of the page.");
   });
 
   it("asks once more for an answer it can't read, then goes on without", async () => {

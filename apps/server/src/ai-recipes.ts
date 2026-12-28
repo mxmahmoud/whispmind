@@ -500,6 +500,8 @@ interface Given {
   part: boolean;
   /** The length of each text given, in their order. Beginnings are kept, so that it tells whether two calls were given the same. */
   lengths: number[];
+  /** Whether there was no room for all of it: a text is shorter than it was found, or isn't given at all. */
+  short: boolean;
 }
 
 const block = (ctx: AiStepContext, tag: string, item: Material) => ctx.fence.block(tag, item.text, item.attributes);
@@ -555,6 +557,9 @@ function fitted(ctx: AiStepContext, tag: string, items: readonly Material[], roo
   });
 }
 
+/** Whether fitting left less of texts than there was: one of them is shorter now, or the last ones are missing. */
+const shortened = (from: readonly Material[], to: readonly Material[]) => to.length < from.length || to.some((item, i) => item.text.length < from[i]!.text.length);
+
 /**
  * Material between the tags of the request, within `room` characters. The page being read is given whole when it fits.
  * When it doesn't, its beginning is, and the passages found in it, the best first, get up to half of the room before
@@ -569,7 +574,7 @@ function material(ctx: AiStepContext, tag: string, items: readonly Material[], r
   const all = fitted(ctx, tag, others, room);
   // The first ones are kept, in their order: a chosen one that is missing isn't given whole either.
   const part = others.some((item, i) => item.chosen && all[i]?.chosen !== "whole");
-  if (!others.some((item) => item.reading) || all.some((item) => item.reading === "whole")) return { ...asGiven(all), part };
+  if (!others.some((item) => item.reading) || all.some((item) => item.reading === "whole")) return { ...asGiven(all), part, short: shortened(others, all) };
 
   const within: Material[] = [];
   let left = Math.floor(room / 2);
@@ -585,7 +590,7 @@ function material(ctx: AiStepContext, tag: string, items: readonly Material[], r
   const partly = others.map((item) => (item.reading ? { ...item, attributes: { ...item.attributes, given } } : item));
   const rest = fitted(ctx, tag, partly, room - within.reduce((n, item) => n + block(ctx, tag, item).length + 2, 0));
   const at = rest.findIndex((item) => item.reading) + 1 || rest.length;
-  return { ...asGiven([...rest.slice(0, at), ...within, ...rest.slice(at)]), part: true };
+  return { ...asGiven([...rest.slice(0, at), ...within, ...rest.slice(at)]), part: true, short: true };
 }
 
 /**
@@ -1273,8 +1278,8 @@ interface Note {
 }
 
 /**
- * What the draft works from: the notes on the questions that have some, and the passages found for the others (all of
- * them without notes; for the review, always).
+ * What the draft works from: the notes on the questions that have some, and the passages found for the others. With `all`,
+ * every passage beside the notes: for the draft when its call has room for them, for the review always.
  */
 function evidence(steps: readonly AiStepRecord[], opts: { all: boolean; mine?: (p: Passage) => boolean }): Material[] {
   const notes = detailOf<Note[]>(steps, "note") ?? [];
@@ -1440,8 +1445,13 @@ function checkingMaterial(ctx: AiStepContext, job: Job, { tag, system, end }: Ca
 
 async function draft(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
   const { tag, system, end, room } = draftCall(ctx, job);
-  const items = [...job.data, ...evidence(ctx.steps, { all: false, mine: job.mine }), ...(job.known ?? [])];
-  const given = material(ctx, tag, items, room);
+  const list = (all: boolean) => [...job.data, ...evidence(ctx.steps, { all, mine: job.mine }), ...(job.known ?? [])];
+  // Notes (of a thorough run) stand for the passages they were taken from only when the call has no room for both: 250 words on
+  // a page hold less than the page, which a run about that page would write without otherwise.
+  const notes = !!detailOf<Note[]>(ctx.steps, "note")?.length;
+  let items = list(notes);
+  let given = material(ctx, tag, items, room);
+  if (notes && given.short) given = material(ctx, tag, (items = list(false)), room);
   const user = `${given.text ? `${given.text}\n\n` : job.searched ? "Nothing was found for this request.\n\n" : ""}${end}`;
   const notices: AiRunNotice[] = given.part ? ["page_in_part"] : [];
   const output = (text: string): DraftOutput => ({ chars: text.length, notices, ...(job.checked ? { given: given.lengths.slice(0, items.length - (job.known?.length ?? 0)) } : {}) });
