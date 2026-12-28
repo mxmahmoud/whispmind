@@ -614,6 +614,31 @@ describe("what becomes of what is found", () => {
     expect((await rowsOf()).map((one) => one.title)).toEqual(["Choir evening"]);
   });
 
+  it("adds nothing that is over already, for a routine that says which date tells", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const rating = (await boris.post(`/api/databases/${db}/properties`, { name: "Rating", type: "number", config: {} })).json().property.id as string;
+    reply.rate = (call) => JSON.stringify({ ratings: [...given(call, "entries").matchAll(/^(\d+)\. /gm)].map((m) => ({ n: Number(m[1]), rating: 50 })) });
+    draftOf(
+      { [cols.title!]: "Flea market", Date: inDays(-2) },
+      { [cols.title!]: "Fair", Date: { start: inDays(-3), end: inDays(0) } },
+      { [cols.title!]: "Open stage", Date: inDays(3) },
+      { [cols.title!]: "Climbing hall" },
+    );
+    const dated = await run(await routine({ max: 2, rate: { propertyId: rating, overId: cols.Date! } }));
+    // It takes none of the places: the two after it are added, also the one that ends today.
+    expect(dated).toMatchObject({ outcome: { rows: 2 }, note: "1 suggestion was left out: it is over already (“Flea market”)." });
+    expect((await rowsOf()).map((row) => row.title)).toEqual(["Fair", "Open stage"]);
+    expect(outputOf().doubles).toEqual([{ title: "Flea market", over: true }]);
+    expect(of("draft")[0]!.system).toContain("Leave out what is over by today's date.");
+    // For any other routine a date may be the day an article came out: nothing is over then.
+    calls = [];
+    const plain = await run(await routine({ max: 2 }));
+    expect(of("draft")[0]!.system).not.toContain("what is over");
+    expect(plain).toMatchObject({ outcome: { rows: 2 }, note: "2 suggestions were left out: they are in the database already (“Fair”, “Open stage”)." });
+    expect((await rowsOf()).map((row) => row.title)).toEqual(["Fair", "Open stage", "Flea market", "Climbing hall"]);
+  });
+
   it("goes on adding each issue of a series for a routine from before", async () => {
     whatsOn();
     results = () => [{ url: `${origin}/music`, title: "Music" }];

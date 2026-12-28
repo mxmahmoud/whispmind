@@ -794,6 +794,7 @@ export const de: Catalogue = {
   "automation.aiNothing": "Die KI hat nichts zum Hinzufügen gefunden.",
   "automation.aiOff": "KI-Schritte sind auf diesem Server ausgeschaltet. Ein Administrator kann KI-Ausführungen und KI in Routinen erlauben.",
   "automation.aiOtherDays": "{title} findet auch am {days} statt: Nur ein Termin wurde eingetragen.",
+  "automation.aiOver": { one: "{count} Vorschlag wurde ausgelassen: Er ist schon vorbei.", other: "{count} Vorschläge wurden ausgelassen: Sie sind schon vorbei." },
   "automation.aiRatedCell": { one: "{count} Bewertung wurde nicht eingetragen: Der Eintrag hat sich geändert oder lässt sich nicht ändern.", other: "{count} Bewertungen wurden nicht eingetragen: Die Einträge haben sich geändert oder lassen sich nicht ändern." },
   "automation.aiToken": "Ein KI-Schritt kann nicht mit einem API-Token, von einer App oder von einem Plugin eingerichtet werden: Richte ihn in Whispmind ein.",
   "automation.aiTrashed": { one: "{count} Vorschlag wurde ausgelassen: Er liegt im Papierkorb.", other: "{count} Vorschläge wurden ausgelassen: Sie liegen im Papierkorb." },

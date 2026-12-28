@@ -382,12 +382,13 @@ export interface AiRated {
 
 /**
  * Something found that wasn't added. `days`: it is there already, or among the new rows, on another day than these. `trashed`: all
- * that is there of it is in the trash.
+ * that is there of it is in the trash. `over`: it isn't there, but its days have passed, for a routine that says which date tells.
  */
 export interface AiDouble {
   title: string;
   days?: string[];
   trashed?: true;
+  over?: true;
 }
 
 /** What the timeline shows of a step (AiRunStepView.shown), by its kind; null for the kinds not listed. */

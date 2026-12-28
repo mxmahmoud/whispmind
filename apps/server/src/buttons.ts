@@ -1061,12 +1061,12 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
             "ai.count": String(added.length),
             "ai.text": sanitizeText(added.flatMap((row) => (row.title ? [`- ${row.title}`] : [])).join("\n"), ai.scope),
           });
-          // What the run left out, and what was left out since: it is there already, in the trash, or takes place on other days too.
+          // What the run left out, and what was left out since: it is there already, in the trash, over, or takes place on other days too.
           const out = [...doubles, ...since];
-          const gone = out.filter((one) => one.trashed);
-          const left = out.filter((one) => !one.days && !one.trashed);
+          const [gone, over] = [out.filter((one) => one.trashed), out.filter((one) => one.over)];
+          const left = out.filter((one) => !one.days && !one.trashed && !one.over);
           // The names stand inside the sentence.
-          const leftOut = (key: "automation.aiKnown" | "automation.aiTrashed", list: readonly { title: string }[]) => {
+          const leftOut = (key: "automation.aiKnown" | "automation.aiOver" | "automation.aiTrashed", list: readonly { title: string }[]) => {
             const names = namesOf(list.map((one) => one.title));
             const text = t(key, { count: list.length });
             return names ? t("automation.aiKnownNames", { text: text.replace(/\.$/, ""), names }) : text;
@@ -1074,6 +1074,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
           if (left.length) note(leftOut("automation.aiKnown", left));
           else if (!added.length && !out.length) note(t("automation.aiNothing"));
           if (gone.length) note(leftOut("automation.aiTrashed", gone));
+          if (over.length) note(leftOut("automation.aiOver", over));
           for (const { title, days } of out.filter((one) => one.title && one.days && !one.trashed).slice(0, NAMES_MAX))
             note(t("automation.aiOtherDays", { title: t("automation.aiNamed", { name: title }), days: daysText(days!) }));
           if (unread.length) {

@@ -2152,6 +2152,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
           `"from", "0 ${currency}" only when the material says that it is free. Leave it out when no price is given: never guess one. `
         : "") +
       (there ? "Look for other entries than those listed as already there, also when a page names them differently. " : "") +
+      (output.over ? "Leave out what is over by today's date. " : "") +
       "Say plainly what a thing is; leave out the praise of the page. " +
       '{"rows":[]} when there is nothing to add. ' +
       `Texts are written in the language of the instructions (${languageOf(ctx)} when it isn't clear), without reference numbers.`,
@@ -2282,8 +2283,16 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
   const type = entries?.properties.find((p) => p.id === output.each?.propertyId)?.type;
   const counted = new Map<string, number>();
   const rows: Finds["rows"] = [];
+  const doubles: AiDouble[] = [...settled.doubles];
+  const titleOf = (cells: Record<string, unknown>) => (by.title && typeof cells[by.title] === "string" ? (cells[by.title] as string) : "");
   for (const { items, span } of settled.kept) {
     const { kind } = items[0]!;
+    // Over already, where the routine says which date tells: it is left out here, before it takes the place of another. Not when the
+    // finds are settled: what a result showed its owner is added when they apply it, also a day later.
+    if (output.over && span && (span.end ?? span.start).slice(0, 10) < dayOfTask(req)) {
+      doubles.push({ title: items.map((one) => titleOf(one.cells)).find(Boolean) ?? "", over: true });
+      continue;
+    }
     const many = counted.get(kind?.id ?? "") ?? 0;
     if (many >= output.max) continue;
     counted.set(kind?.id ?? "", many + 1);
@@ -2293,7 +2302,7 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
     if (kind) cells[output.each!.propertyId] = type === "multi_select" ? [kind.id] : kind.id;
     rows.push(cells);
   }
-  return { rows, doubles: settled.doubles, repeated, sanitizer, entries, at };
+  return { rows, doubles, repeated, sanitizer, entries, at };
 }
 
 // --- The rating of what was found, and of what is there --------------------------------------------------------------------------

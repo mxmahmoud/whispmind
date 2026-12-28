@@ -793,6 +793,7 @@ export const it: Catalogue = {
   "automation.aiNothing": "L'IA non ha trovato nulla da aggiungere.",
   "automation.aiOff": "I passaggi IA sono disattivati su questo server. Un amministratore può consentire le esecuzioni di IA e l'IA nelle routine.",
   "automation.aiOtherDays": "{title} si tiene anche il {days}: è stata inserita una sola data.",
+  "automation.aiOver": { one: "{count} proposta è stata tralasciata: è già passata.", other: "{count} proposte sono state tralasciate: sono già passate." },
   "automation.aiRatedCell": { one: "{count} valutazione non è stata inserita: la voce è cambiata o non può essere modificata.", other: "{count} valutazioni non sono state inserite: le voci sono cambiate o non possono essere modificate." },
   "automation.aiToken": "Un passaggio IA non si può configurare con un token API, né da un'app o da un plugin: configuralo in Whispmind.",
   "automation.aiTrashed": { one: "{count} proposta è stata tralasciata: è nel cestino.", other: "{count} proposte sono state tralasciate: sono nel cestino." },

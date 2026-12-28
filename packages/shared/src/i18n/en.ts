@@ -790,6 +790,7 @@ export const en = {
   "automation.aiNothing": "The AI found nothing to add.",
   "automation.aiOff": "AI steps are turned off on this server. An administrator can allow AI runs, and AI in routines.",
   "automation.aiOtherDays": "{title} also takes place on {days}: only one date was entered.",
+  "automation.aiOver": { one: "{count} suggestion was left out: it is over already.", other: "{count} suggestions were left out: they are over already." },
   "automation.aiRatedCell": { one: "{count} rating wasn't written: the entry has changed, or can't be changed.", other: "{count} ratings weren't written: the entries have changed, or can't be changed." },
   "automation.aiToken": "An AI step can't be set up with an API token, or by an app or a plugin: set it up in Whispmind.",
   "automation.aiTrashed": { one: "{count} suggestion was left out: it is in the trash.", other: "{count} suggestions were left out: they are in the trash." },
