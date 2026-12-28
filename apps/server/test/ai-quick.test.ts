@@ -1148,6 +1148,53 @@ describe("what an answer looks up", () => {
     expect(said(large.turn).at(-1)).toBe(GO_ON);
   });
 
+  it("tells the model once that its reply held no form the app reads, and says so itself when that fails too", async () => {
+    await planner();
+    const NO_ANSWER = tIn("en", "ai.quick.noAnswer");
+    for (const nothing of ['{"answer":"At nine"}', "{}", '{"asks":false,"undo":false}', '{"tools":[]}', '{"changes":null}', '{"tools":[{"table":"Appoi', "table D1"]) {
+      const got = await talk("When does the pool open?", [(_seen, act) => `<${act}>${nothing}`, "At nine."]);
+      expect([got.steps, got.shown, got.end.text], nothing).toEqual([["again", "end"], ["", "At nine."], ""]);
+      const [, line, , last] = said(got.turn);
+      expect(line, nothing).toBe(
+        `Nothing of your last reply was done: what it held for the app was no form that it reads. Answer in text, or end it with <${tagOf(got.turn)}> and one object of these forms, with what you need of them: ` +
+          '{"tools":[{"find":"words"},{"read":"P1"},{"table":"D1"},{"days":{"from":"2027-07-01","to":"2027-07-31"}}]}, {"changes":[{"tool":"…","arguments":{…},"summary":"…"}]}, {"asks":true}.',
+      );
+      expect(last).toBe(GO_ON);
+      expect(got.turn.messages[1]!.content).toMatch(new RegExp(`^<${tagOf(got.turn)}>\\{`));
+    }
+    // It counts as a call of the model, and isn't said twice.
+    const twice = await talk("When does the pool open?", [(_seen, act) => `<${act}>{}`, (_seen, act) => `<${act}>{}`, "Never asked."], { v: 2 });
+    expect([twice.steps, twice.end.text]).toEqual([["again", "end"], NO_ANSWER]);
+    expect(twice.end.events.at(-1)).toMatchObject({ type: "timing", turns: 2 });
+    expect((await talk("When does the pool open?", [(_seen, act) => `<${act}>{}`, ""])).end.text).toBe(NO_ANSWER);
+    const once = await talk("When does the pool open?", [(_seen, act) => `<${act}>{}`, "Never asked."], { turns: 1 });
+    expect([once.steps, once.end.text]).toEqual([["end"], NO_ANSWER]);
+    // Before the last call, only what can still be done is named.
+    const last = await talk("When does the pool open?", [(_seen, act) => `<${act}>{}`, "At nine."], { turns: 2 });
+    expect(said(last.turn)[1]).not.toContain('"tools"');
+    expect(said(last.turn).at(-1)).toBe(ANSWER_NOW);
+    // With words for the person, the reply is an answer.
+    const worded = await talk("When does the pool open?", [(_seen, act) => `At nine.\n<${act}>{"sure":true}`]);
+    expect([worded.steps, worded.end.text]).toEqual([["end"], ""]);
+  });
+
+  it("tells the model when it asked for lookups without the mark, and runs nothing of them", async () => {
+    await planner();
+    for (const lost of ['Let me look.\n<act>{"tools":[{"table":"Appointments"}]}', 'Let me look.\n{"tools":[{"table":"Appointments"}]}']) {
+      const got = await talk("What is on?", [lost, looking({ table: "Appointments" }), "Nothing is on."]);
+      expect(got.shown[0]).toBe("Let me look.");
+      expect(got.steps).toEqual(["again", "again", "end"]);
+      expect(got.events.filter((e) => e.type === "tools")).toHaveLength(1);
+      expect(got.turn.messages[1]!.content).toBe('Let me look.\n{"tools":[{"table":"Appointments"}]}');
+      expect(said(got.turn, 2)[1]).toContain("Nothing of your last reply was done");
+    }
+    // In passing, the words before it are a note like those before any lookup.
+    const passing = await replying(await quick("What is on?"), ['Let me look.\n<act>{"tools":[{"table":"Appointments"}]}'], { note: "Let me look." });
+    expect(passing.events).toEqual([{ type: "tools", calls: [], note: "Let me look." }]);
+    expect(said(passing.turn)).toContain("What you wrote before looking up was shown only as a passing note: write the whole answer now.");
+  });
+
+
   it("tells the model the day again once it has changed since the first message, and not otherwise", async () => {
     await planner();
     // Half a minute before midnight where the person is, whatever the season.
@@ -1178,6 +1225,18 @@ describe("what an answer looks up", () => {
     expect(again.length).toBeLessThanOrEqual(AI_LOOK_LIMITS.reply);
     expect(again.startsWith("I will look into this at length.")).toBe(true);
     expect(again.endsWith(`[…]\n<${tagOf(turn)}>{"tools":[{"table":"Appointments"}]}`)).toBe(true);
+    // What it told the server stays whole: only the long texts in it are cut.
+    const list = await database("Shopping");
+    const name = await titleColumn(list);
+    const change_ = (seen: Seen, title: string) => change("add_database_row", { database: seen.ref("Shopping"), rows: [{ values: { [name]: title }, content: "Oat milk from the farm. ".repeat(180) }] });
+    for (const count of [1, 10]) {
+      const long = await talk("Add milk to the shopping list with this note", [(seen) => ({ changes: Array.from({ length: count }, (_, i) => change_(seen, `Milk ${i}`)), tools: [{ table: "Shopping" }] })]);
+      const given = long.turn.messages[1]!.content;
+      expect(given.length).toBeLessThanOrEqual(AI_LOOK_LIMITS.reply);
+      const object = JSON.parse(given.slice(given.indexOf(">") + 1)) as { changes: { tool: string }[]; tools: unknown };
+      expect(object.changes.map((one) => one.tool)).toEqual(Array.from({ length: count }, () => "add_database_row"));
+      expect(object.tools).toEqual([{ table: "Shopping" }]);
+    }
     // A reply that was only what it asked for is given as that: never as nothing.
     const bare = await talk("What is on?", [looking({ table: "Appointments" })]);
     expect(bare.turn.messages[1]!.content).toBe(`<${tagOf(bare.turn)}>{"tools":[{"table":"Appointments"}]}`);
@@ -1730,6 +1789,47 @@ describe("reading what the model writes", () => {
     expect(asked({ tools: [] })).toEqual([]);
   });
 
+  it("reads a lookup that stands in the reply itself, without the list around it", () => {
+    expect(asked({ web: "swimming pool" })).toEqual([{ kind: "web", words: "swimming pool" }]);
+    expect(asked({ find: "pool", asks: false })).toEqual([{ kind: "find", words: "pool" }]);
+    expect(asked({ read: 3 })).toEqual([{ kind: "read", n: 3 }]);
+    expect(asked({ table: "D1", from: "2027-07-01", to: "2027-07-02" })).toEqual([{ kind: "table", name: "D1", from: "2027-07-01", to: "2027-07-02" }]);
+    expect(asked({ days: { from: "2027-07-01", to: "2027-07-02" } })).toEqual([{ kind: "days", from: "2027-07-01", to: "2027-07-02" }]);
+    expect(asked({ page: "W3" })).toEqual([{ kind: "page", handle: "w3" }]);
+    expect(asked({ help: "share", tools: [{ find: "pool" }] })).toEqual([{ kind: "find", words: "pool" }, { kind: "help", words: "share" }]);
+    // Not in a form that can be read: the model is told, unless the reply says something else.
+    expect(asked({ page: "https://example.org/" })).toEqual([{ kind: "unknown", written: '{"page":"https://example.org/"}' }]);
+    expect(asked({ changes: [{ tool: "x" }], page: "P1" })).toEqual([]);
+    for (const size of [1, 7, 1000]) {
+      expect(lookups('{"web":"swimming pool"}', size)).toEqual({ shown: "", lookups: [{ kind: "web", words: "swimming pool" }], unread: false });
+      // An object with more in it is an answer.
+      for (const answer of ['{"page":"Home","title":"Welcome"}', '{"read":true}']) expect(lookups(answer, size), answer).toEqual({ shown: answer, lookups: [], unread: false });
+      const example = 'Here it is:\n{"web":"swimming pool"}';
+      expect(lookups(example, size)).toEqual({ shown: example, lookups: [], unread: false });
+    }
+  });
+
+  it("knows a mark that lacks its number: what follows it is neither shown nor taken, and it says that lookups were lost", () => {
+    for (const size of [1, 2, 7, 1000])
+      for (const [told, unread, unasked] of [
+        ['{"tools":[{"table":"Shopping"}]}', false, true],
+        ['{"web":"pool"}', false, true],
+        ['{"changes":[{"tool":"x"}]}', true, false],
+        ['{"asks":true}', false, false],
+      ] as const) {
+        const reader = quickReader(TAG);
+        const shown = `Let me look.\n<act>${told}`.match(new RegExp(`[\\s\\S]{1,${size}}`, "g"))!.map((piece) => reader.push(piece)).join("") + reader.end().text;
+        expect([shown, reader.told(), reader.unread(), reader.unasked()], `${told} in pieces of ${size}`).toEqual(["Let me look.", null, unread, unasked]);
+      }
+    // What breaks off after the mark is told apart in the same way.
+    for (const [after, unread, unasked] of [['{"tools":[{"table":"Shop', false, true], ['{"tools":[],"changes":[{"tool":"add', true, false], ['{"changes":null,"asks":fal', false, false], ['{"undo":true,', true, false], ["hm", false, false]] as const) {
+      const reader = quickReader(TAG);
+      reader.push(`Fine.\n<${TAG}>${after}`);
+      reader.end();
+      expect([reader.unread(), reader.unasked(), reader.object()], after).toEqual([unread, unasked, {}]);
+    }
+  });
+
   it("reads the days of a lookup as dates of the calendar in their order, 92 at most, for one database or for all", () => {
     expect(asked({ tools: [{ days: { from: "2027-01-01", to: "2027-12-31" } }] })).toEqual([{ kind: "days", from: "2027-01-01", to: "2027-04-02" }]);
     expect(asked({ tools: [{ days: { to: "2027-02-14" } }] })).toEqual([{ kind: "days", from: "2027-02-14", to: "2027-02-14" }]);
@@ -1770,7 +1870,9 @@ describe("reading what the model writes", () => {
     // Among others, it keeps its place.
     expect(asked({ tools: [{ find: "pool" }, { open: "w1" }, { help: "share" }] }).map((one) => one.kind)).toEqual(["find", "unknown", "help"]);
     expect(asked({ tools: Array.from({ length: 30 }, (_, i) => ({ find: `word ${i}` })) })).toHaveLength(12);
-    expect(asked({ tools: "find the pool" })).toEqual([]);
+    // What is no list and no object is told to the model as well.
+    expect(asked({ tools: "find the pool" })).toEqual([unknown("find the pool")]);
+    expect(asked({ tools: null })).toEqual([]);
   });
 
   it("reads the look of earlier versions as what it meant: its words as a search, its days as the rows of those days", () => {
