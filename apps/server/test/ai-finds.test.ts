@@ -859,6 +859,37 @@ describe("what becomes of what is found", () => {
     expect(holds.flatMap((hold) => hold.preview.titles).sort()).toEqual(["Brass on the square", "Organ recital"]);
   });
 
+  it("asks each kind of a part for as many rows more as the kind with the most in the trash needs, not for all of them together", async () => {
+    whatsOn(["Music", "Food"]);
+    await settings({ aiRunCalls: 3 });
+    const trash = async (kind: string, ...titles: string[]) => {
+      for (const title of titles) {
+        const { id } = (await boris.post(`/api/databases/${db}/rows`, { title, values: { [cols.Kind!]: kinds[kind] } })).json().row as { id: string };
+        expect((await boris.delete(`/api/pages/${id}`)).statusCode).toBe(200);
+      }
+    };
+    /** How many rows the one draft for both kinds is asked for at most, of each kind. */
+    const asked = async () => {
+      calls = [];
+      await run(await routine({ max: 1, each: eachOf(["Music", "Food"]) }));
+      expect(of("draft").map((call) => call.kinds)).toEqual([[1, 2]]);
+      return Number(/at most (\d+) for each of the kinds/.exec(of("draft")[0]!.system)![1]);
+    };
+    expect(await asked()).toBe(2);
+    // One of each kind: one row more of each reaches past it.
+    await trash("Music", "Open stage");
+    await trash("Food", "Soup festival");
+    expect(await asked()).toBe(3);
+    // Three of one kind: three more, whatever the other has.
+    await trash("Music", "Choir evening", "Organ recital");
+    expect(await asked()).toBe(5);
+    // What is of a kind that the part doesn't look for counts for none, and ten is the most.
+    await trash("Theatre", "Puppet show", "Shadow theatre");
+    expect(await asked()).toBe(5);
+    await trash("Food", ...Array.from({ length: 11 }, (_, i) => `Tasting ${i + 1}`));
+    expect(await asked()).toBe(12);
+  });
+
   it("leaves out at Apply what was added and moved to the trash since", async () => {
     whatsOn();
     results = () => [{ url: `${origin}/music`, title: "Music" }];
