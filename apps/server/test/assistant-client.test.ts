@@ -142,6 +142,94 @@ describe("the answer of the chat", () => {
   });
 });
 
+describe("the answer of a chat that looks things up by itself", () => {
+  const loop = head({ way: "quick", v: 2, askId: "q1", sources: [], help: [] });
+  const calls = [
+    { id: "t1", kind: "find", label: "swimming pool" },
+    { id: "t2", kind: "web", label: "swimming pool opening hours" },
+  ];
+  const found = { pages: [{ n: 1, id: "p1", title: "Swimming" }] };
+  const tools = event({ type: "tools", calls, note: "I'll look that up." });
+  const sources = [{ n: 1, id: "p1", title: "Swimming" }, { n: 2, title: "Opening hours", url: "https://example.org/pool" }];
+  const changes = [{ proposal: { id: "p1", status: "applied" } }];
+
+  it("reads text and events in any order once the head says so, and tells what is going on where they end", () => {
+    const steps = [
+      [`${loop}${THINK_MARK}`, { text: "", phase: "thinking", activity: [] }],
+      [tools, { text: "", phase: "looking", activity: [{ kind: "note", label: "I'll look that up." }, { ...calls[0], state: "running" }, { ...calls[1], state: "running" }] }],
+      [event({ type: "tool", id: "t1", ok: true, shown: found }), { phase: "looking", activity: [{ kind: "note" }, { id: "t1", state: "done", shown: found }, { id: "t2", state: "running" }] }],
+      // All are over, and nothing is written yet: the answer is on its way.
+      [event({ type: "tool", id: "t2", ok: false, code: "nothing" }), { phase: "writing", activity: [{ kind: "note" }, { state: "done" }, { id: "t2", kind: "web", label: "swimming pool opening hours", state: "failed", code: "nothing" }] }],
+      [`${THINK_MARK}The pool opens `, { text: "The pool opens ", phase: null }],
+      ["at nine [1].", { text: "The pool opens at nine [1].", phase: null }],
+      [event({ type: "sources", sources }), { text: "The pool opens at nine [1].", sources, written: true }],
+      [event({ type: "timing", ms: 2400, turns: 2 }), { way: "quick", v: 2, text: "The pool opens at nine [1].", error: null, phase: null, written: true, ms: 2400, sources, help: [] }],
+    ] as const;
+    let raw = "";
+    for (const [part, shows] of steps) {
+      raw += part;
+      expect(chatAnswer(raw, true), part).toMatchObject(shows);
+    }
+    // A lookup is no sign that the text is whole: it goes on after it.
+    expect(chatAnswer(steps.slice(0, 4).map(([part]) => part).join(""), true).written).toBeUndefined();
+    // What stands before an event and what comes after it are one text. (The server writes the blank line between them.)
+    expect(chatAnswer(`${loop}It is in your pages.\n\n${tools}${event({ type: "tool", id: "t1", ok: true })}The web says more.`, true)).toMatchObject({ text: "It is in your pages.\n\nThe web says more.", phase: "looking" });
+  });
+
+  it("shows nothing of an event whose line is cut in the middle, and never takes text back", () => {
+    const raw = `${loop}Milk is on the list.\n\n${event({ type: "changing" })}${event({ type: "changes", answer: "a1", changes })}${tools}${event({ type: "tool", id: "t1", ok: true, shown: found })}${event({ type: "tool", id: "t2", ok: true })}The pool opens at nine.${event({ type: "sources", sources })}${event({ type: "timing", ms: 900, turns: 2 })}`;
+    const whole = chatAnswer(raw, true);
+    expect(whole).toMatchObject({ text: "Milk is on the list.\n\nThe pool opens at nine.", answer: "a1", changes, ms: 900, phase: null });
+    let before = "";
+    for (let i = loop.length; i <= raw.length; i++) {
+      const now = chatAnswer(raw.slice(0, i), true);
+      expect(now.text).not.toMatch(/[\u0005{}"]|type/);
+      expect(whole.text.startsWith(now.text) && now.text.startsWith(before), `at ${i}`).toBe(true);
+      before = now.text;
+    }
+    // The change list of a turn is being written until it has come; lookups may follow it.
+    const at = (end: string) => chatAnswer(raw.slice(0, raw.indexOf(end) + end.length), true);
+    expect(at(event({ type: "changing" }))).toMatchObject({ changing: true, written: true, phase: null });
+    expect(at(event({ type: "changes", answer: "a1", changes }))).toMatchObject({ answer: "a1", written: true });
+    expect(at(event({ type: "changes", answer: "a1", changes })).changing).toBeUndefined();
+    expect(at(tools)).toMatchObject({ answer: "a1", phase: "looking" });
+  });
+
+  it("takes the text of the end in place of what was written, and passes over what it does not know", () => {
+    expect(chatAnswer(`${loop}The pool opens at nine [7]. See http://bad.example.${event({ type: "final", text: "The pool opens at nine." })}`, true)).toMatchObject({ text: "The pool opens at nine.", written: true, phase: null });
+    const odd = chatAnswer(`${loop}Hello.${event({ type: "later" })}${EVENT_MARK}{oops}\n${EVENT_MARK}null\n${event({ type: "tool", id: "nobody", ok: true })}${event({ type: "tools", calls: [{ id: "x1", kind: "shell", label: "rm" }, { kind: "find", label: "no id" }, null] })} Again.`, true);
+    expect(odd).toMatchObject({ text: "Hello. Again.", activity: [], phase: null });
+    expect(odd.written).toBeUndefined();
+    // Of what a lookup shows, only addresses on the web are kept as addresses.
+    const shown = { pages: [{ n: 3, url: "javascript:alert(1)", title: "A" }, { n: 4, url: "https://example.org/a", title: "B", error: "refused" }], results: [{ url: "data:text/html,x", title: "C" }, { url: "http://example.org/b", title: "D" }], rows: 12 };
+    expect(chatAnswer(`${loop}${event({ type: "tools", calls: [calls[1]] })}${event({ type: "tool", id: "t2", ok: true, shown })}`, true).activity).toEqual([
+      { ...calls[1], state: "done", shown: { pages: [{ n: 3, title: "A" }, { n: 4, url: "https://example.org/a", title: "B", error: "refused" }], results: [{ url: "http://example.org/b", title: "D" }], rows: 12 } },
+    ]);
+  });
+
+  it("reads the question an answer stops with, an error at any place, and the answer that goes on", () => {
+    const consent = { kind: "web", host: "search.example.org", queries: ["swimming pool opening hours"], pages: [], of: "q1" };
+    const paused = chatAnswer(`${loop}${event({ type: "consent", consent })}`, true);
+    expect(paused).toMatchObject({ text: "", consent, phase: null, error: null });
+    expect(paused.written).toBeUndefined();
+    // Nothing else can be asked this way.
+    for (const other of [{ ...consent, kind: "files" }, { ...consent, of: "" }, "yes", null]) expect(chatAnswer(`${loop}${event({ type: "consent", consent: other })}`, true).consent).toBeUndefined();
+    expect(chatAnswer(`${loop}Half${tools}${ERROR_MARK}The service stopped.`, true)).toMatchObject({ text: "Half", error: "The service stopped.", phase: null, activity: [{ kind: "note" }, { state: "running" }, { state: "running" }] });
+    // Declined after it had begun: the text goes, what was looked into stays.
+    expect(chatAnswer(`${loop}Half${tools}${ERROR_MARK}\u0003Declined.`, true)).toMatchObject({ text: "", error: "Declined.", activity: [{ kind: "note" }, { id: "t1" }, { id: "t2" }] });
+    expect(chatAnswer(`${head({ way: "quick", v: 2, resumed: { of: "q1" }, sources: [], help: [] })}Now `, true)).toMatchObject({ resumed: "q1", text: "Now ", phase: null });
+    expect(chatAnswer(`${loop}Now `, true)).not.toHaveProperty("resumed");
+  });
+
+  it("reads an answer the old way unless its head says otherwise, whatever was asked for", () => {
+    const old = chatAnswer(`${head({ way: "quick", sources: [], help: [] })}Friday.${tools}More.`, true);
+    expect(old).toMatchObject({ way: "quick", text: "Friday.", written: true });
+    expect([old.v, old.activity, old.phase]).toEqual([undefined, undefined, undefined]);
+    // Nor from the text of an answer that is not a quick one.
+    expect(chatAnswer(`${head({ v: 2, sources: [], help: [] })}Friday.${tools}`, true).text).toBe(`Friday.${tools}`);
+  });
+});
+
 describe("what the chat shows", () => {
   it("offers only the efforts the server lists", () => {
     expect(effortValue(["default", "fast"], "fast")).toBe("fast");
@@ -190,6 +278,40 @@ describe("what the chat shows", () => {
     expect(mapMessages([{ role: "assistant", content: "Done.", way: "quick", answer: "a1", note: "1 more change was left out." }, { role: "assistant", content: "Done.", way: "quick", note: 5 }])).toEqual([
       { role: "assistant", content: "Done.", way: "quick", answer: "a1", note: "1 more change was left out." },
       { role: "assistant", content: "Done.", way: "quick" },
+    ]);
+    // One that looked things up: its rows as they ended, how long they took, and the question it waits with.
+    const consent = { kind: "web", host: "search.example.org", queries: ["swimming pool opening hours"], pages: ["example.org"], of: "q1" };
+    const results = { results: [{ url: "https://example.org/pool", title: "Pool" }] };
+    const activity = [
+      { kind: "note", label: "I'll look that up." },
+      { id: "t1", kind: "web", label: "pool", ok: true, shown: results },
+      { id: "t2", kind: "page", label: "example.org", ok: false, code: "refused" },
+      // Its result never came: the answer was stopped.
+      { id: "t3", kind: "find", label: "pool" },
+      { id: "t4", kind: "shell", label: "x", ok: true },
+    ];
+    expect(
+      mapMessages([
+        { role: "assistant", content: "", way: "quick", v: 2, ms: 1200, web: true, consent, activity },
+        { role: "assistant", content: "Old.", way: "quick", v: 3, ms: -1, web: "yes", consent: { kind: "web" }, activity: "none" },
+      ]),
+    ).toEqual([
+      {
+        role: "assistant",
+        content: "",
+        way: "quick",
+        v: 2,
+        ms: 1200,
+        web: true,
+        consent,
+        activity: [
+          { kind: "note", label: "I'll look that up." },
+          { id: "t1", kind: "web", label: "pool", state: "done", shown: results },
+          { id: "t2", kind: "page", label: "example.org", state: "failed", code: "refused" },
+          { id: "t3", kind: "find", label: "pool", state: "stopped" },
+        ],
+      },
+      { role: "assistant", content: "Old.", way: "quick" },
     ]);
   });
 

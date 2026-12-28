@@ -740,11 +740,159 @@ const quickAnswer = (body) => {
   }
   return now;
 };
+/** What an answer may look into; a row of any other kind is left out. */
+const LOOK_KINDS = ["find", "read", "table", "days", "web", "page", "help"];
+/** The most rows of lookups kept for one answer, and the most pages or results shown of one lookup. */
+const MOST_ROWS = 30;
+const MOST_SHOWN = 10;
+/** An address on the web, or null: nothing else is ever opened, whoever wrote it. */
+const webAddress = (url) => (typeof url === "string" && /^https?:\/\/[^\s]+$/i.test(url) ? url : null);
+const textOf = (value, most) => (typeof value === "string" ? value.slice(0, most) : "");
+/** What a lookup may show of what it read: pages by their titles, the results of a web search, a number of rows. Never their text. */
+const shownOf = (shown) => {
+  if (!shown || typeof shown !== "object") return null;
+  const some = (list) => (Array.isArray(list) ? list.filter((x) => x && typeof x === "object").slice(0, MOST_SHOWN) : []);
+  const pages = some(shown.pages).map((p) => ({
+    ...(Number.isInteger(p.n) ? { n: p.n } : {}),
+    ...(typeof p.id === "string" && /^[\w-]+$/.test(p.id) ? { id: p.id } : {}),
+    ...(webAddress(p.url) ? { url: p.url } : {}),
+    title: textOf(p.title, 200),
+    ...(typeof p.error === "string" && p.error ? { error: p.error.slice(0, 60) } : {}),
+    ...(p.inPart ? { inPart: true } : {}),
+    ...(p.gone ? { gone: true } : {}),
+  }));
+  const results = some(shown.results).flatMap((r) => (webAddress(r.url) ? [{ url: r.url, title: textOf(r.title, 200) }] : []));
+  const told = { ...(pages.length ? { pages } : {}), ...(results.length ? { results } : {}), ...(Number.isInteger(shown.rows) && shown.rows >= 0 ? { rows: shown.rows } : {}) };
+  return Object.keys(told).length ? told : null;
+};
+/**
+ * A row of what an answer looked into, as the chat keeps it: `state` is "running" until its result came, then "done" or
+ * "failed"; "stopped" for one whose result never came. A sentence the assistant wrote before looking is a row of kind
+ * "note". Null for what is no row.
+ */
+const rowOf = (entry, state) => {
+  if (!entry || typeof entry !== "object") return null;
+  if (entry.kind === "note") return textOf(entry.label, 200).trim() ? { kind: "note", label: textOf(entry.label, 200).trim() } : null;
+  if (typeof entry.id !== "string" || !entry.id || !LOOK_KINDS.includes(entry.kind)) return null;
+  const shown = shownOf(entry.shown);
+  return {
+    id: entry.id,
+    kind: entry.kind,
+    label: textOf(entry.label, 200),
+    state,
+    ...(shown ? { shown } : {}),
+    ...(typeof entry.code === "string" && entry.code ? { code: entry.code.slice(0, 40) } : {}),
+  };
+};
+/** The rows a kept answer has: each over, as it ended. */
+const keptRows = (list) =>
+  (Array.isArray(list) ? list : []).flatMap((entry) => rowOf(entry, entry?.ok === true ? "done" : entry?.ok === false ? "failed" : "stopped") ?? []).slice(0, MOST_ROWS);
+/** The question an answer stopped with: whether it may look something up on the web. Null for anything else. */
+const consentOf = (consent) => {
+  if (!consent || typeof consent !== "object" || consent.kind !== "web" || typeof consent.of !== "string" || !consent.of) return null;
+  const texts = (list, most) => (Array.isArray(list) ? list.filter((x) => typeof x === "string" && x.trim()).slice(0, 8).map((x) => x.trim().slice(0, most)) : []);
+  return { kind: "web", host: typeof consent.host === "string" && consent.host ? consent.host.slice(0, 200) : null, queries: texts(consent.queries, 200), pages: texts(consent.pages, 200), of: consent.of };
+};
+/** A lookup whose result has not come. */
+const isRunning = (row) => row.state === "running";
+
+/**
+ * What came of an answer whose head says `v: 2`: text, marks of thinking and events in any order, read anew from all that
+ * came each time something comes. The text before an event and the text after it are one text, which only grows; an
+ * event is read once its line is whole, and until then nothing of it shows. `final` gives the text as it is kept, in
+ * place of what was written. An event this version doesn't know is passed over.
+ *
+ * Besides what `quickAnswer` tells: `activity`, the rows of what was looked into (see `rowOf`); `consent`, the question
+ * the answer stopped with; `ms`, how long the lookups took; and `phase`, what is going on where the text ends:
+ * "thinking" before anything came, "looking" while a lookup runs, "writing" once all are over and no text has come
+ * since, null while text comes or nothing more will. `written` says that the changes, the sources or the end have come:
+ * never a lookup, after which the text goes on.
+ */
+const loopAnswer = (sent) => {
+  const body = sent.split(THINK_MARK).join("");
+  const cut = body.indexOf(ERROR_MARK);
+  const whole = cut < 0 ? body : body.slice(0, cut);
+  const failure = cut < 0 ? null : body.slice(cut + 1);
+  const dropped = !!failure?.startsWith(DROP_MARK);
+  const now = { way: "quick", v: 2, text: "", error: dropped ? failure.slice(1) : failure };
+  const activity = [];
+  // Whether anything was looked into, whether text came after the last sign of it, and whether the end has come.
+  let looked = false;
+  let since = false;
+  let over = false;
+  for (let at = 0; at < whole.length; ) {
+    const mark = whole.indexOf(EVENT_MARK, at);
+    const text = whole.slice(at, mark < 0 ? whole.length : mark);
+    now.text += text;
+    if (text.trim()) since = true;
+    if (mark < 0) break;
+    const end = whole.indexOf("\n", mark);
+    // The rest of the line is on its way.
+    if (end < 0) break;
+    at = end + 1;
+    let event;
+    try {
+      event = JSON.parse(whole.slice(mark + 1, end));
+    } catch {
+      continue;
+    }
+    if (!event || typeof event !== "object") continue;
+    if (event.type === "tools" && Array.isArray(event.calls)) {
+      const note = rowOf({ kind: "note", label: event.note });
+      if (note) activity.push(note);
+      for (const call of event.calls) {
+        const row = rowOf(call, "running");
+        if (row && !activity.some((a) => a.id === row.id)) activity.push(row);
+      }
+      looked = true;
+      since = false;
+    } else if (event.type === "tool" && typeof event.id === "string") {
+      const i = activity.findIndex((a) => a.id === event.id);
+      if (i < 0) continue;
+      activity[i] = rowOf({ id: event.id, kind: activity[i].kind, label: activity[i].label, shown: event.shown, code: event.code }, event.ok === true ? "done" : "failed");
+      since = false;
+    } else if (["changes", "undone", "redone", "stays"].includes(event.type) && typeof event.answer === "string" && Array.isArray(event.changes)) {
+      now.answer = event.answer;
+      now.changes = event.changes;
+      if (typeof event.note === "string" && event.note) now.note = event.note;
+      delete now.changing;
+      now.written = true;
+    } else if (event.type === "changing") {
+      now.changing = true;
+      now.written = true;
+    } else if (event.type === "asks") {
+      // One that asks back is whole: what was being written beside the question is dropped.
+      now.asks = true;
+      delete now.changing;
+    } else if (event.type === "sources") {
+      if (Array.isArray(event.sources)) now.sources = event.sources;
+      if (Array.isArray(event.help)) now.help = event.help;
+      now.written = true;
+    } else if (event.type === "consent") {
+      const consent = consentOf(event.consent);
+      if (consent) now.consent = consent;
+    } else if (event.type === "final" && typeof event.text === "string") {
+      now.text = event.text;
+      now.written = over = true;
+    } else if (event.type === "timing") {
+      if (Number.isFinite(event.ms) && event.ms >= 0) now.ms = event.ms;
+      now.written = over = true;
+    }
+  }
+  if (dropped) now.text = "";
+  now.activity = activity.slice(0, MOST_ROWS);
+  const quiet = over || now.error !== null || !!now.consent || !!now.asks || !!now.changing;
+  now.phase = quiet ? null : activity.some(isRunning) ? "looking" : looked && !since ? "writing" : !looked && !now.text && !now.written ? "thinking" : null;
+  return now;
+};
+
 /**
  * What the chat shows of what the server sent so far: with `withSources` (a question on everything, or in a conversation
  * kept on the server), the head first, on a line of its own (null until that line is whole): the pages cited (`sources`),
  * the sections of the app's help cited (`help`) and the conversation as it is now (`chat`); then the answer as `ended`
- * reads it. Only the head says that the answer is a quick one, with events after its text (see `quickAnswer`).
+ * reads it. Only the head says that the answer is a quick one, with events after its text (see `quickAnswer`), or one
+ * that looks things up by itself, with events anywhere (`v: 2`, see `loopAnswer`): never what was asked for. `resumed`
+ * names the answer that had stopped with a question, when this one goes on in its place.
  */
 export const chatAnswer = (raw, withSources) => {
   if (!withSources || !raw.startsWith(SOURCES_MARK)) return ended(raw);
@@ -757,14 +905,16 @@ export const chatAnswer = (raw, withSources) => {
     head = {};
   }
   if (!head || typeof head !== "object") head = {};
-  const said = ended(raw.slice(nl + 1));
+  const loop = head.way === "quick" && head.v === 2;
+  const said = loop ? loopAnswer(raw.slice(nl + 1)) : ended(raw.slice(nl + 1));
   return {
-    ...said,
+    ...(loop ? {} : said),
     sources: Array.isArray(head.sources) ? head.sources : [],
     ...(Array.isArray(head.help) ? { help: head.help } : {}),
     // After the head's: what a quick answer found on its way counts.
-    ...(head.way === "quick" ? quickAnswer(said.text) : {}),
+    ...(loop ? said : head.way === "quick" ? quickAnswer(said.text) : {}),
     ...(head.chat && typeof head.chat === "object" ? { chat: head.chat } : {}),
+    ...(loop && typeof head.resumed?.of === "string" && head.resumed.of ? { resumed: head.resumed.of } : {}),
   };
 };
 /** A time waited, as 0:42. */
@@ -907,6 +1057,13 @@ export const mapMessages = (list) =>
       ...(typeof m.note === "string" && m.note ? { note: m.note } : {}),
       ...(m.steps ? { steps: true } : {}),
       ...(m.asks ? { asks: true } : {}),
+      // One that looked things up by itself: what it looked into, how long that took, whether anything of it came from
+      // the web, and the question it stopped with, while that waits for the person.
+      ...(m.v === 2 ? { v: 2 } : {}),
+      ...(keptRows(m.activity).length ? { activity: keptRows(m.activity) } : {}),
+      ...(Number.isFinite(m.ms) && m.ms >= 0 ? { ms: m.ms } : {}),
+      ...(m.web === true ? { web: true } : {}),
+      ...(consentOf(m.consent) ? { consent: consentOf(m.consent) } : {}),
     }));
 
 /**
