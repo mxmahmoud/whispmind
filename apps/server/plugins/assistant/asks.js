@@ -161,7 +161,9 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
           texts.set(key, { raw, at: Date.now(), message: answerData({ ...said, ...kept }) });
           forget();
         }
-        put(user.id, id, { ...data, ...(questionId ? { questionId } : {}), ...(runId ? { runId } : {}), ...(kept.answer ? { answer: kept.answer } : {}), ...(turned ? { turned } : {}) });
+        // It stopped to ask the person something: under which id its question goes on, and where the words of a search would have gone.
+        const paused = kept.consent ? { paused: { of: kept.consent.of, host: kept.consent.host ?? null } } : {};
+        put(user.id, id, { ...data, ...(questionId ? { questionId } : {}), ...(runId ? { runId } : {}), ...(kept.answer ? { answer: kept.answer } : {}), ...(turned ? { turned } : {}), ...paused });
       } finally {
         live.delete(key);
       }
@@ -187,6 +189,16 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     return { state: data.state, chatId: data.chatId ?? null, message, changed: !!(data.answer ?? message?.answer) };
   }
 
+  /**
+   * Whether the answer to a question stopped to ask the person something, by the id that the question goes on with: { host }, where
+   * the words of a search would have gone; null when no such answer is known. For a conversation that isn't kept, where nothing else
+   * says that the assistant had asked.
+   */
+  function paused(userId, of) {
+    const noted = typeof of === "string" && ID.test(of) ? records.get(userId, "ask", of)?.data?.paused : null;
+    return noted?.of === of ? { host: noted.host ?? null } : null;
+  }
+
   /** What the answer to a question had read, for whispmind.ai.placed: { outside }; null when nothing is known of it. */
   const readBy = (userId, id) => (typeof id === "string" && ID.test(id) ? (records.get(userId, "ask", id)?.data?.read ?? null) : null);
 
@@ -198,5 +210,5 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     }
   }
 
-  return { once, find, readBy, sweep };
+  return { once, find, paused, readBy, sweep };
 }

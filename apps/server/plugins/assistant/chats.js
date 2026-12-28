@@ -36,6 +36,7 @@ const TEXTS = {
     full: "This conversation is full ({max} messages). Start a new conversation to go on.",
     storageFull: "Your saved conversations take up all the room allowed. Delete some of them to go on.",
     tooMany: "You have {max} conversations, the most allowed. Delete some to start a new one.",
+    gone: "The assistant no longer waits for this answer.",
   },
   fr: {
     off: "Les conversations ne sont pas conservées sur ce serveur.",
@@ -46,6 +47,7 @@ const TEXTS = {
     full: "Cette conversation est pleine ({max} messages). Commencez une nouvelle conversation pour continuer.",
     storageFull: "Vos conversations enregistrées occupent toute la place permise. Supprimez-en quelques-unes pour continuer.",
     tooMany: "Vous avez {max} conversations, le maximum permis. Supprimez-en pour en commencer une nouvelle.",
+    gone: "L'assistant n'attend plus cette réponse.",
   },
   de: {
     off: "Unterhaltungen werden auf diesem Server nicht gespeichert.",
@@ -56,6 +58,7 @@ const TEXTS = {
     full: "Diese Unterhaltung ist voll ({max} Nachrichten). Beginne eine neue Unterhaltung, um weiterzumachen.",
     storageFull: "Deine gespeicherten Unterhaltungen belegen den ganzen erlaubten Platz. Lösche einige davon, um weiterzumachen.",
     tooMany: "Du hast {max} Unterhaltungen, mehr sind nicht erlaubt. Lösche einige, um eine neue zu beginnen.",
+    gone: "Der Assistent wartet nicht mehr auf diese Antwort.",
   },
   es: {
     off: "Las conversaciones no se guardan en este servidor.",
@@ -66,6 +69,7 @@ const TEXTS = {
     full: "Esta conversación está llena ({max} mensajes). Empiece una conversación nueva para continuar.",
     storageFull: "Sus conversaciones guardadas ocupan todo el espacio permitido. Elimine algunas para continuar.",
     tooMany: "Tiene {max} conversaciones, el máximo permitido. Elimine algunas para empezar una nueva.",
+    gone: "El asistente ya no espera esta respuesta.",
   },
   it: {
     off: "Le conversazioni non vengono conservate su questo server.",
@@ -76,6 +80,7 @@ const TEXTS = {
     full: "Questa conversazione è piena ({max} messaggi). Inizia una nuova conversazione per continuare.",
     storageFull: "Le tue conversazioni salvate occupano tutto lo spazio consentito. Eliminane alcune per continuare.",
     tooMany: "Hai {max} conversazioni, il massimo consentito. Eliminane alcune per iniziarne una nuova.",
+    gone: "L'assistente non aspetta più questa risposta.",
   },
 };
 
@@ -484,6 +489,83 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     }
   }
 
+  /** The answer to a question of the assistant's that is no longer asked. */
+  const gone = () => fail(409, "consent_gone", "gone");
+  /** Where the words of a web search go today, for this person: null without a search service. */
+  const searchHost = (userId) => whispmind.ai.webGuard(userId).searchHost ?? null;
+
+  /**
+   * Whether an answer of the conversation that stopped to ask the person something can go on now, once they have said yes
+   * or no (`grant`: "chat", "always" or "no"): gives the message that waits and the question before it, and changes
+   * nothing. The message (`of`: the id that its question goes on with) has to be the newest of the conversation: a yes
+   * is for what was asked last, not for a question that something else has followed since (409 `consent_gone`). A yes is
+   * also for the search service that the question named: when the words of a search go elsewhere today, it answers
+   * nothing. Refused, too, while an answer is being written in the conversation, and when the person's records have no
+   * room for the longest answer.
+   */
+  function waits(userId, chat, of, grant) {
+    if (busy.has(lock(userId, chat.id))) throw fail(409, "chat_busy", "busy");
+    const list = messages(userId, chat.id);
+    const waiting = list.at(-1);
+    const question = list.at(-2);
+    if (waiting?.role !== "assistant" || !waiting.consent || waiting.consent.of !== of || question?.role !== "user") throw gone();
+    if (grant !== "no" && (waiting.consent.host ?? null) !== searchHost(userId)) throw gone();
+    const room = records.usage(userId);
+    if (room.bytes + ANSWER_ROOM > room.maxBytes) throw fail(409, "chat_storage_full", "storageFull");
+    return { list, waiting, question };
+  }
+
+  /**
+   * Goes on with an answer that stopped to ask the person something (see `waits`, which is asked again here), and marks
+   * the conversation busy until `end(answer)` keeps the answer. No question is kept and none is counted: the question is
+   * the one before the message that waits, and the answer is written over that message, in its place. What it changed
+   * before it stopped stays its own, also when the answer breaks off before it says so. A yes for the conversation
+   * (`grant` "chat") is noted with its head, with the search service it was given for.
+   *
+   * Returns the question (`question`), the conversation before it (`history`, `asked`: see `begin`), the head as it is now
+   * (`chat`), `end`, which never throws and gives the id of the message, and `leave()`, for an answer that never began:
+   * the message then waits as before.
+   */
+  function resume(userId, chat, of, grant) {
+    const { list, waiting, question } = waits(userId, chat, of, grant);
+    const key = lock(userId, chat.id);
+    busy.add(key);
+    try {
+      const head = grant === "chat" ? change(userId, chat.id, (data) => ({ ...data, web: { host: searchHost(userId), at: Date.now() } })) : null;
+      const earlier = withRunAnswers(userId, list.slice(0, -2));
+      const before = { ...(typeof waiting.answer === "string" ? { answer: waiting.answer } : {}), ...(typeof waiting.note === "string" ? { note: waiting.note } : {}) };
+      let ended = false;
+      const end = (answer) => {
+        if (ended) return null;
+        ended = true;
+        try {
+          // Deleted meanwhile: the answer goes with it, as one to a question does.
+          if (!records.get(userId, "chat", chat.id)) {
+            if (answer?.answer) runs.delete(userId, { id: answer.answer });
+            return null;
+          }
+          const id = keepAnswer(userId, chat.id, { ...before, ...answer }, { id: waiting.id });
+          change(userId, chat.id, (data) => ({ ...data, lastAt: Date.now() }));
+          return id;
+        } catch (e) {
+          whispmind.log.warn(`answer not kept: ${e instanceof Error ? e.message : e}`);
+          return null;
+        } finally {
+          busy.delete(key);
+        }
+      };
+      const leave = () => {
+        if (ended) return;
+        ended = true;
+        busy.delete(key);
+      };
+      return { question: String(question.content ?? ""), history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), chat: view(userId, head ?? chat), end, leave };
+    } catch (e) {
+      busy.delete(key);
+      throw e;
+    }
+  }
+
   /**
    * Keeps a question worked out in steps: `start(history, messageId, asked)` starts the run, with the conversation so far
    * (`turns` and `turnsRead`), and gives its id, which is all the answer's message holds. The conversation is busy meanwhile,
@@ -564,10 +646,12 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     return id;
   }
 
-  /** Keeps an answer and gives its id; one too large for a record (a text of characters that take four bytes each) is kept cut. */
-  function keepAnswer(userId, chatId, answer) {
+  /**
+   * Keeps an answer and gives its id; one too large for a record (a text of characters that take four bytes each) is kept cut.
+   * `id`: the message that it is written over, which keeps its place in the conversation.
+   */
+  function keepAnswer(userId, chatId, answer, { id = randomUUID() } = {}) {
     const data = answerData(answer);
-    const id = randomUUID();
     try {
       records.put(userId, "msg", id, data, { parent: chatId });
     } catch (e) {
@@ -663,5 +747,5 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
   /** The head of a conversation the person may see. */
   const head = (userId, id) => view(userId, find(userId, id));
 
-  return { keep, open, check, begin, addRun, sweep, view, head, message, upTo, keepLost };
+  return { keep, open, check, begin, waits, resume, gone, addRun, sweep, view, head, message, upTo, keepLost };
 }
