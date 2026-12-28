@@ -6,7 +6,6 @@ import {
   AI_LOOK_KINDS,
   AI_QUICK,
   AI_QUICK_LIMITS,
-  isCalendarDay,
   isTimeZone,
   shiftDate,
   t,
@@ -31,9 +30,10 @@ import {
   type WrittenChange,
 } from "./ai-changes.js";
 import { aboutPrompt } from "./about-me.js";
-import { databasesOn, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, type NearLeft, type NearRow } from "./ai-databases.js";
+import { databasesOn, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear } from "./ai-databases.js";
 import { aiFence, UNTRUSTED } from "./ai-fence.js";
 import { firstObject } from "./ai-json.js";
+import { answerState, cut, LOOK_DAYS, NOT_LISTED, notListed, pagesFor, passageWithout, peopleIn, rowLines, weekday, wordsOf, type LookSource } from "./ai-look.js";
 import { applyProposal, changesOf, currentChange, previewOf, proposalCheck, undoAnswer, type AtOnce, type Change, type CurrentChange } from "./ai-proposals.js";
 import { scopeOfSources } from "./ai-recipes.js";
 import { createSanitizer } from "./ai-sanitize.js";
@@ -44,15 +44,12 @@ import { waitOf, waitsOf, type AskedChange, type AskedChanges, type Waits } from
 import { askingWords, giveAll, giveText, giveWords, nothingGiven, placesOf, trustedSpaces, untrusted, withoutNames, type GivenWords, type Places, type Words } from "./ai-words.js";
 import { withoutTokenScope } from "./api-tokens.js";
 import { serverTimeZone } from "./automations.js";
-import { peopleNames } from "./buttons.js";
 import { prosemirrorToText, readContent } from "./collab.js";
-import { listProperties } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { aiRunProposals, aiRuns, pages, users, workspaces } from "./db/schema.js";
 import { HttpError, notFound } from "./http.js";
 import { withLocale } from "./i18n.js";
-import { getChain, getPageRole, isTrashed, memberWorkspaceIds, pageReader } from "./permissions.js";
-import { refreshCellsText, rowCellsText } from "./search-index.js";
+import { getChain, getPageRole, isTrashed, memberWorkspaceIds } from "./permissions.js";
 import { getInstanceSettings } from "./settings.js";
 
 /**
@@ -366,9 +363,6 @@ export function quickReader(tag: string): QuickReader & { told(): Record<string,
   };
 }
 
-/** The most days a look may ask the rows of. */
-const LOOK_DAYS = 92;
-
 /** Words to look for, on one line. */
 const wordsAsked = (value: unknown): string => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 300) : "");
 
@@ -509,54 +503,11 @@ export function asksToKnow(question: string): boolean {
   return !ASKING_FOR.test(text) && (VERB_FIRST.test(text) || /[?\uFF1F\u061F]\s*$/.test(text));
 }
 
-/** Words that name nothing, in the app's languages: a title isn't looked for because of them. */
-const COMMON = new Set(
-  (
-    "the and for with from that this what when where who which how are was were will have has can could please add put move set make new not all any off tick mark done " +
-    "today tomorrow yesterday week month der die das den dem des ein eine einen einem und oder ist sind war mit von fur auf bei wie wann was wer bitte fuge neue neuen " +
-    "mach mache setze stell heute morgen gestern woche monat nicht alle les des une est sont dans pour avec sur par que qui quoi ajoute mets deplace nouveau aujourd'hui " +
-    "demain hier semaine mois los las una unos con por para del como cuando pon anade mueve nuevo hoy manana ayer semana mes gli della delle dei nel con per che " +
-    "come quando chi metti aggiungi sposta nuovo oggi domani ieri settimana mese"
-  ).split(" "),
-);
-/** Words of a question worth looking for in titles, each once. */
-const wordsOf = (text: string): string[] => [...new Set((fold(text).match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => w.length >= 3 && !COMMON.has(w)))].slice(0, 16);
-
-/** A word found in more pages than this tells none of them apart, and would cost the search too much. */
-const TOO_COMMON = 2_000;
-
-/**
- * Rows and pages of the person's whose title holds words of the question (with `body`: or whose text does), the best first.
- * Rare words count more than common ones, as in the search, and the most common ones only when all are.
- */
-function pagesFor(db: Db, userId: string, words: readonly string[], opts: { body: boolean; most: number }): { id: string; kind: "page" | "row" }[] {
-  if (!words.length) return [];
-  refreshCellsText(db, 500);
-  const where = (expression: string) => (opts.body ? expression : `title : (${expression})`);
-  // Also in a longer word that starts with it, unless it is so short that it starts too many.
-  const asked = words.map((w) => `"${w}"${w.length > 3 ? "*" : ""}`);
-  const matches = db.$client.prepare(`SELECT count(*) FROM (SELECT 1 FROM pages_fts WHERE pages_fts MATCH ? LIMIT ${TOO_COMMON + 1})`).pluck();
-  const telling = asked.filter((w) => (matches.get(where(w)) as number) <= TOO_COMMON);
-  const found = db.$client
-    .prepare(
-      `SELECT p.id, p.kind
-         FROM (SELECT page_id, bm25(pages_fts, 0, 8, 1, 2) AS score FROM pages_fts WHERE pages_fts MATCH ? LIMIT ${TOO_COMMON * 4}) f
-         JOIN pages p ON p.id = f.page_id
-        WHERE p.deleted_at IS NULL AND p.template = 0 AND p.kind IN ('page', 'row')
-        ORDER BY f.score
-        LIMIT 60`,
-    )
-    .all(where(telling.length ? telling.join(" OR ") : asked.join(" AND "))) as { id: string; kind: "page" | "row" }[];
-  const reader = pageReader(db, userId);
-  return found.filter((p) => !!reader.role(p.id)).slice(0, opts.most);
-}
-
 /** Days ahead that are named with their weekday: models count weekdays badly. */
 const DAYS_NAMED = 13;
-const weekday = (day: string, style: "long" | "short") => new Intl.DateTimeFormat("en-US", { weekday: style, timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 
 /** The date, the time and the zone, for a model. Yesterday is named too: what was is asked about by it. */
-function clock(now: Date, zone: string): string {
+export function clock(now: Date, zone: string): string {
   const at = zonedMinute(now, zone);
   const today = at.slice(0, 10);
   const days = Array.from({ length: DAYS_NAMED }, (_, i) => shiftDate(today, i + 1)).map((day, i) => `${weekday(day, "short")} ${day}${i === 0 ? " (tomorrow)" : ""}`);
@@ -564,20 +515,11 @@ function clock(now: Date, zone: string): string {
   return `Now it is ${weekday(today, "long")}, ${today}, ${at.slice(11)} (${zone}). Yesterday was ${weekday(yesterday, "short")} ${yesterday}. The days ahead: ${days.join(", ")}.`;
 }
 
-/**
- * The date of a row with the weekday of its first day before it ("Sat 2027-01-16 09:00"), where it starts with a day of the calendar
- * written like that. A cell may hold any text ("15.01.2027"), which stays as it is stored.
- */
-const withWeekday = (date: string): string => (isCalendarDay(date.slice(0, 10)) ? `${weekday(date.slice(0, 10), "short")} ${date}` : date);
-
 /** The letters that stand apart from the next word, and the digits: Chinese, Japanese or Thai put nothing between two words. */
 const WORD_SIGN = "[\\p{Script=Latin}\\p{Script=Greek}\\p{Script=Cyrillic}\\p{N}]";
 /** Whether a folded text holds a folded name as words of its own: with no such letter or digit before or after it. */
 const holdsName = (text: string, name: string): boolean =>
   new RegExp(`(?<!${WORD_SIGN})${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!${WORD_SIGN})`, "u").test(text);
-
-/** A text cut at a length, saying so. */
-const cut = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 4).replace(/[\uD800-\uDBFF]$/, "")} […]`);
 
 const TEMPLATE_WORDS = /template|vorlage|modele|plantilla|modello/;
 
@@ -641,61 +583,6 @@ function systemText(opts: {
   ].join("\n") + aboutPrompt(opts.about).trimEnd();
 }
 
-/** Rows as lines of a table, with the refs of those that can be changed: as many as there is room for, the first ones. */
-function rowLines(rows: readonly NearRow[], refs: ReadonlyMap<string, string>, room: number): { text: string; listed: number } {
-  const plain = (text: string) => text.replace(/\|/g, "/");
-  const lines = ["ref | date | title | database | done | other cells"];
-  let length = 0;
-  for (const row of rows) {
-    const place = refs.get(row.databaseId);
-    const line = [
-      refs.get(row.id) ?? "-",
-      row.date ? withWeekday(row.date) : "-",
-      plain(row.title),
-      `${plain(row.database).slice(0, 60)}${place ? ` (${place})` : ""}`,
-      row.done === null ? "-" : row.done ? "yes" : "no",
-      plain(row.cells),
-    ].join(" | ");
-    if (length + line.length > room) break;
-    lines.push(line);
-    length += line.length + 1;
-  }
-  return { text: lines.join("\n"), listed: lines.length - 1 };
-}
-
-/** Databases named in the note on what isn't listed. */
-const NOT_LISTED = 10;
-
-/**
- * Says which near rows aren't listed, a line for each database, and for which days the list is whole: one that was cut must not be taken
- * for all there is, neither to count the rows nor to change "all of them". Null when nothing is missing. `unfit`: rows whose title fits
- * the message that found no room.
- */
-function notListed(
-  { databases, whole }: { databases: readonly NearLeft[]; whole: { from: string; to: string } | null },
-  span: { from: string; to: string },
-  opts: { unfit: number; refs: boolean; look: boolean },
-): string | null {
-  if (!databases.length && !opts.unfit) return null;
-  const rows = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
-  return [
-    `There are more rows than are listed above.${whole && !opts.unfit && databases.some((d) => d.rows) ? ` The list is whole from ${whole.from} to ${whole.to} only.` : ""} Not listed:`,
-    ...databases.slice(0, NOT_LISTED).map((d) => {
-      const dated = d.rows ? [`${rows(d.rows)} ${d.from === d.to ? `on ${d.from}` : `from ${d.from} to ${d.to}`}`] : [];
-      const open = d.open ? [`${rows(d.open)} not done, without a date or due before ${span.from}`] : [];
-      return `- ${cut(d.title, 60)}: ${[...dated, ...open].join(", and ")}`;
-    }),
-    ...(databases.length > NOT_LISTED ? [`- rows of ${databases.length - NOT_LISTED} more databases`] : []),
-    ...(opts.unfit ? [`- ${rows(opts.unfit)} whose title fits the message`] : []),
-    [
-      ...(opts.refs ? ["A row that isn't listed has no ref and can't be changed in this answer: when all of them are meant, say that only those listed are reached."] : []),
-      ...(opts.look ? ['For more, look up the name of a database (its counts and more of its rows) or the days ("from", "to").'] : []),
-    ].join(" "),
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
 // --- Undoing by a word ----------------------------------------------------------------------------------------------------------------
 
 /** The last quick answer or run of a conversation that had changes: what "undo that" is about. */
@@ -751,7 +638,8 @@ export const answerIdOf = (userId: string, askId: string): string => {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 };
 
-type Person = { id: string; name: string; email: string };
+/** Who asks: what a change that is made in their name needs of them. */
+export type Person = { id: string; name: string; email: string };
 
 /** Whether an answer has changes that can be undone, or that were undone and can be made again. */
 const canTurn = (db: Db, answer: string | null, way: "undo" | "redo"): answer is string =>
@@ -789,6 +677,157 @@ export function answerChanges(app: FastifyInstance, userId: string, answer: stri
 export function answerNote(db: Db, userId: string, answer: string): string | null {
   const run = db.select({ result: aiRuns.result }).from(aiRuns).where(and(eq(aiRuns.id, answer), eq(aiRuns.userId, userId), eq(aiRuns.recipe, AI_QUICK))).get();
   return someLeft((run?.result as { leftOut?: unknown } | null | undefined)?.leftOut).note ?? null;
+}
+
+// --- The changes of an answer ---------------------------------------------------------------------------------------------------------
+
+/** What it takes to keep the changes that a model wrote for an answer. */
+export interface ChangesWritten {
+  person: Person;
+  /** The id the changes are kept under. Where an answer has changes under it already, those are what comes of it: they are made once. */
+  answer: string;
+  written: readonly WrittenChange[];
+  /** What a change may name, and the tools it may use. */
+  targets: readonly ChangeTarget[];
+  tools: readonly ChangeTool[];
+  /** What the answer was given up to now: its sources, the page that is open once it was given, and whose words all of it is. */
+  sources: readonly LookSource[];
+  read: string | null;
+  given: GivenWords;
+  /** Whether the person has changes applied at once, and the spaces they trust: asked again before each change, and as it is written. */
+  rules(): { applies: boolean; trusted: ReadonlySet<string> };
+  /** For the record of the answer: its conversation (null for one that isn't kept), the question, and the page that is open. */
+  chatId: string | null;
+  question: string;
+  current: string | null;
+}
+
+/** What came of the changes of an answer. */
+export interface ChangesKept {
+  answer: string;
+  /** Those that were kept, as they are now: made, or waiting for a press. */
+  changes: AiProposalPreview[];
+  /** That some couldn't be used, while the text of the answer speaks of all of them. */
+  note?: string;
+  /**
+   * What became of each change as it was written, in that order: its place among `changes`, or why it isn't there ("double": the same as
+   * one before it; "unusable": a place that isn't listed, or nothing in it that fits; "many": more than an answer may have). Null where
+   * the changes were kept before under this id: what was written then isn't known any more.
+   */
+  became: (number | "double" | "unusable" | "many")[] | null;
+}
+
+/**
+ * Turns what the model wrote into changes of an answer, and applies those that need no press; null when none can be used. What the
+ * answer was given up to this moment decides on them: what it is given later doesn't count for them.
+ */
+export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): Promise<ChangesKept | null> {
+  const { db } = app;
+  const { person, answer, written, targets, tools, sources, read, given, rules, chatId, question, current } = opts;
+  const userId = person.id;
+  const cited: AiRunSource[] = [
+    ...(read ? [{ n: 0, type: "page" as const, id: read, title: "", cited: false }] : []),
+    ...sources.map((s) => ({ ...s, cited: false })),
+  ];
+  const run = { sources: cited, web: cited.some((s) => s.type === "web") };
+  // An address is taken only from a page of the web that the answer was given, by its number.
+  const cells: CellContext = { sanitizer: createSanitizer(scopeOfSources(cited, app.config.appUrl)), address: (n) => cited.find((s) => s.n === n)?.url };
+  const check = proposalCheck();
+  const drafts: { tool: string; targetId?: string | null; arguments: Record<string, unknown>; summary?: string }[] = [];
+  /** Changes written twice: the second one isn't missing. */
+  let doubles = 0;
+  const became: NonNullable<ChangesKept["became"]> = [];
+  for (const change of written.slice(0, MAX_CHANGES * 2)) {
+    if (drafts.length >= MAX_CHANGES) break;
+    const draft = changeOf(db, { userId, targets, tools }, change, cells);
+    const kept = draft && (await check(userId, draft));
+    if (!kept) became.push("unusable");
+    else if (drafts.some((d) => d.tool === kept.tool && JSON.stringify(d.arguments) === JSON.stringify(kept.arguments))) {
+      doubles++;
+      became.push("double");
+    } else became.push(drafts.push(kept) - 1);
+  }
+  // Those that weren't looked at any more.
+  while (became.length < written.length) became.push("many");
+  if (!drafts.length) return null;
+  // What it wrote and isn't among them: a place that isn't listed, values that fit no column, or more changes than an answer may have.
+  const leftOut = written.length - drafts.length - doubles;
+
+  const looks: CurrentChange[] = drafts.map((draft) => currentChange(app, userId, run, draft));
+  const asked = drafts.map((draft, i) => askedOf(draft.tool as ChangeTool, looks[i]!.change, draft.targetId ?? null, db));
+  /** What decides on them, with the settings and the trust as they are at this moment. */
+  const askedNow = (): AskedChanges => {
+    const { applies, trusted } = rules();
+    return { userId, applies, outside: given.outside, others: given.others, trusted, changes: asked };
+  };
+  const waits = waitsOf(db, askedNow());
+  // Asked before, under the same name: what came of it then is what comes of it.
+  const before = answerChanges(app, userId, answer);
+  if (before.length) {
+    const then = db.select({ result: aiRuns.result }).from(aiRuns).where(and(eq(aiRuns.id, answer), eq(aiRuns.userId, userId))).get()?.result as { leftOut?: unknown } | null | undefined;
+    return { answer, changes: before, ...someLeft(then?.leftOut), became: null };
+  }
+  const at = new Date();
+  const ids = drafts.map(() => randomUUID());
+  const why: Record<string, Waits["why"]> = {};
+  const where: Record<string, Waits["places"]> = {};
+  const note = (id: string, wait: Waits) => {
+    why[id] = wait.why;
+    if (wait.places.length) where[id] = wait.places;
+  };
+  ids.forEach((id, i) => note(id, waits[i]!));
+  const result = { sources: cited, web: run.web, notices: [], proposals: drafts.length, ...(leftOut > 0 ? { leftOut } : {}), waits: why, places: where, outside: given.outside, others: [...given.others] };
+  db.transaction((tx) => {
+    tx.insert(aiRuns)
+      .values({
+        id: answer,
+        userId,
+        origin: "chat",
+        originId: chatId ?? NO_CONVERSATION,
+        recipe: AI_QUICK,
+        input: { request: { question: question.slice(0, 2_000), page: current ? { id: current } : null } },
+        status: "done",
+        result,
+        seenAt: at,
+        createdAt: at,
+        startedAt: at,
+        finishedAt: at,
+      })
+      .run();
+    tx.insert(aiRunProposals)
+      .values(drafts.map((d, seq) => ({ id: ids[seq]!, runId: answer, seq, tool: d.tool, targetId: d.targetId ?? null, arguments: d.arguments, summary: d.summary ?? "", createdAt: at })))
+      .run();
+  });
+  const changes: AiProposalPreview[] = [];
+  for (const [i, id] of ids.entries()) {
+    const stored = db.select().from(aiRunProposals).where(eq(aiRunProposals.id, id)).get();
+    // The conversation was deleted meanwhile: nothing more is done for it.
+    if (!stored) break;
+    if (waits[i]!.why.length) {
+      changes.push(previewOf(app, userId, result, stored));
+      continue;
+    }
+    // Asked again for each: those before it may have taken their time, and the person may have turned it off. And once more as it is
+    // written, with all that it writes to.
+    let wait = waitOf(db, askedNow(), asked[i]!);
+    const atOnce: AtOnce = (written) => (wait = waitOf(db, askedNow(), asked[i]!, written));
+    if (!wait.why.length) {
+      try {
+        // As things are now: a change before it may have changed them.
+        await applyProposal(app, person, stored, currentChange(app, userId, run, stored), null, atOnce);
+      } catch (err) {
+        // Decided in another tab at this very moment.
+        if (!(err instanceof HttpError)) throw err;
+      }
+    }
+    if (wait.why.length) {
+      note(id, wait);
+      db.update(aiRuns).set({ result }).where(eq(aiRuns.id, answer)).run();
+    }
+    const row = db.select().from(aiRunProposals).where(eq(aiRunProposals.id, id)).get();
+    if (row) changes.push(previewOf(app, userId, result, row));
+  }
+  return { answer, changes, ...someLeft(leftOut), became };
 }
 
 // --- A question ---------------------------------------------------------------------------------------------------------------------
@@ -866,12 +905,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
   /** What was looked up, for the second call. */
   let looked: { look: QuickLook; passages: readonly AiPassage[] } | null = null;
-  let sources: Pick<AiRunSource, "n" | "id" | "title">[] = [];
-  /** What the model was given that isn't the person's own, in both calls: what it asks to be looked up rests on the first. */
-  const given = nothingGiven();
-  /** The open page, once it was given. */
-  let read: string | null = null;
-  let targets: ChangeTarget[] = [];
+  /**
+   * What the answer has gathered: its sources by their numbers, what it may change by its refs, and what the model was given that isn't the
+   * person's own, in both calls: what it asks to be looked up rests on the first.
+   */
+  const state = answerState();
+  const { given } = state;
   let tag = "";
   let act = "";
   const tools: readonly ChangeTool[] = !acts
@@ -934,7 +973,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const passages = (looked?.passages ?? []).filter((p) => getPageRole(db, userId, p.id) && may(p.id));
     const openIsGiven = !!current && (!!input.page || may(current));
     const openDatabase = openIsGiven ? databaseOfRow(db, current) : null;
-    targets = acts
+    // The message is written anew each time, and so are its refs and the numbers of its sources.
+    state.targets.clear();
+    state.sources.clear();
+    const found = acts
       ? changeTargets(db, {
           userId,
           guest,
@@ -953,11 +995,13 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
           },
         })
       : [];
+    const targets = state.targets.add(found);
     // The rows are listed below, with their cells: here only where something can go.
     const listing = targets.filter((target) => target.kind !== "row");
     const listed = describeTargets(listing, aiFence, tag, room.places);
-    const refs = new Map(targets.map((target) => [target.id, target.ref]));
-    targets = targets.filter((target) => target.kind === "row" || listed.listed.includes(target));
+    const refs = state.targets.refs();
+    // A place that found no room here keeps its ref, and can't be named in a change.
+    state.targets.tell([...targets.filter((target) => target.kind === "row"), ...listed.listed]);
     for (const target of listed.listed) if (target.kind === "database") giveWords(given, places.names(target.id));
 
     const parts: string[] = [];
@@ -1005,7 +1049,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
     if (current && openIsGiven) {
       giveWords(given, places.page(current));
-      read = current;
+      state.read = current;
       const own = readRowCells(db, userId, current, may);
       const page = getChain(db, current)[0];
       const content = page?.kind === "database" ? null : readContent(app.collab, db, current);
@@ -1018,16 +1062,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       const title = input.page?.title || page?.title || "Untitled";
       parts.push(aiFence.block(tag, cut([own, text].filter(Boolean).join("\n\n"), room.page) || "(empty)", { kind: "the page they have open", ref: refs.get(current) ?? null, title }));
     }
-    sources = [];
     if (looked) {
-      const seen = new Map<string, number>();
-      const number = (id: string, title: string) => {
-        if (!seen.has(id)) {
-          seen.set(id, seen.size + 1);
-          sources.push({ n: seen.size, id, title: title || "Untitled" });
-        }
-        return seen.get(id)!;
-      };
+      const number = (id: string, title: string) => state.sources.number({ type: "page", id, title });
       let left = room.found;
       // What was found is given with the names of others in it, but for those of strangers, as long as these are left out.
       const giveFound = (words: Words): boolean => {
@@ -1063,7 +1099,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         parts.push(block);
         left -= block.length;
       }
-      parts.push(aiFence.block(tag, sources.length ? "What was found is given above. Cite a page after what you take from it, with its number like [2]." : "Nothing else was found.", { kind: "note" }));
+      parts.push(aiFence.block(tag, state.sources.list().length ? "What was found is given above. Cite a page after what you take from it, with its number like [2]." : "Nothing else was found.", { kind: "note" }));
     }
 
     const messages: AiMessage[] = history.map((turn) => {
@@ -1076,13 +1112,14 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // A conversation starts with a question.
     while (messages[0]?.role === "assistant") messages.shift();
     messages.push({ role: "user", content: `${parts.join("\n\n")}${input.help?.text ? `\n\n${input.help.text}` : ""}\n\n${clock(now, zone)}\n\n${question}` });
-    const system = systemText({ locale, tag, act, spoken: input.spoken === true, tools: targets.length ? tools : [], steps: acts, mayLook: !looked, asked: days !== span, help: input.help?.system ?? "", about: input.about ?? "" });
+    const system = systemText({ locale, tag, act, spoken: input.spoken === true, tools: state.targets.usable().length ? tools : [], steps: acts, mayLook: !looked, asked: days !== span, help: input.help?.system ?? "", about: input.about ?? "" });
     return { system, messages };
   };
 
   /** The answer is over: what the model wants done is done, or kept. */
   async function finish(): Promise<QuickEnd> {
     const told = reading?.told() ?? null;
+    const sources = state.sources.list().map(({ n, id, title }) => ({ n, id, title }));
     const events: QuickEvent[] = sources.length ? [{ type: "sources", sources }] : [];
     const kept: QuickEnd["kept"] = { outside: given.outside, others: [...given.others], ...(sources.length ? { sources } : {}) };
     const over = (text = ""): QuickEnd => {
@@ -1113,116 +1150,26 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const tried = reading?.unread() || reading?.changing() || (told?.changes !== undefined && !(Array.isArray(told.changes) && !told.changes.length));
     if (!written.length) return over(acts && tried ? t("ai.quick.unclear") : "");
     if (!now.acts) return over(t("ai.quick.notHere"));
-    const made = await keepChanges(written);
+    const made = await keepChanges(app, {
+      person,
+      // Under the name of the question, where it has one: asked again, it changes nothing twice.
+      answer: input.askId ? answerIdOf(userId, input.askId) : randomUUID(),
+      written,
+      targets: state.targets.usable(),
+      tools,
+      sources: state.sources.list(),
+      read: state.read,
+      given,
+      rules,
+      chatId,
+      question,
+      current,
+    });
     if (!made) return over(t("ai.quick.unclear"));
     kept.answer = made.answer;
     if (made.note) kept.note = made.note;
-    events.push({ type: "changes", ...made });
+    events.push({ type: "changes", answer: made.answer, changes: made.changes, ...(made.note ? { note: made.note } : {}) });
     return over();
-  }
-
-  /**
-   * Turns what the model wrote into changes of an answer, and applies those that need no press; null when none can be used. `note`: that
-   * some couldn't be used, while its text speaks of all of them.
-   */
-  async function keepChanges(written: readonly WrittenChange[]): Promise<{ answer: string; changes: AiProposalPreview[]; note?: string } | null> {
-    const cited: AiRunSource[] = [
-      ...(read ? [{ n: 0, type: "page" as const, id: read, title: "", cited: false }] : []),
-      ...sources.map((s) => ({ ...s, type: "page" as const, cited: false })),
-    ];
-    const run = { sources: cited, web: false };
-    const cells: CellContext = { sanitizer: createSanitizer(scopeOfSources(cited, app.config.appUrl)) };
-    const check = proposalCheck();
-    const drafts: { tool: string; targetId?: string | null; arguments: Record<string, unknown>; summary?: string }[] = [];
-    /** Changes written twice: the second one isn't missing. */
-    let doubles = 0;
-    for (const change of written.slice(0, MAX_CHANGES * 2)) {
-      if (drafts.length >= MAX_CHANGES) break;
-      const draft = changeOf(db, { userId, targets, tools }, change, cells);
-      const kept = draft && (await check(userId, draft));
-      if (kept && drafts.some((d) => d.tool === kept.tool && JSON.stringify(d.arguments) === JSON.stringify(kept.arguments))) doubles++;
-      else if (kept) drafts.push(kept);
-    }
-    if (!drafts.length) return null;
-    // What it wrote and isn't among them: a place that isn't listed, values that fit no column, or more changes than an answer may have.
-    const leftOut = written.length - drafts.length - doubles;
-
-    const looks: CurrentChange[] = drafts.map((draft) => currentChange(app, userId, run, draft));
-    const asked = drafts.map((draft, i) => askedOf(draft.tool as ChangeTool, looks[i]!.change, draft.targetId ?? null, db));
-    /** What decides on them, with the settings and the trust as they are at this moment. */
-    const askedNow = (): AskedChanges => {
-      const { applies, trusted } = rules();
-      return { userId, applies, outside: given.outside, others: given.others, trusted, changes: asked };
-    };
-    const waits = waitsOf(db, askedNow());
-    const answer = input.askId ? answerIdOf(userId, input.askId) : randomUUID();
-    // Asked before, under the same name: what came of it then is what comes of it.
-    const before = answerChanges(app, userId, answer);
-    if (before.length) {
-      const then = db.select({ result: aiRuns.result }).from(aiRuns).where(and(eq(aiRuns.id, answer), eq(aiRuns.userId, userId))).get()?.result as { leftOut?: unknown } | null | undefined;
-      return { answer, changes: before, ...someLeft(then?.leftOut) };
-    }
-    const at = new Date();
-    const ids = drafts.map(() => randomUUID());
-    const why: Record<string, Waits["why"]> = {};
-    const where: Record<string, Waits["places"]> = {};
-    const note = (id: string, wait: Waits) => {
-      why[id] = wait.why;
-      if (wait.places.length) where[id] = wait.places;
-    };
-    ids.forEach((id, i) => note(id, waits[i]!));
-    const result = { sources: cited, web: false, notices: [], proposals: drafts.length, ...(leftOut > 0 ? { leftOut } : {}), waits: why, places: where, outside: given.outside, others: [...given.others] };
-    db.transaction((tx) => {
-      tx.insert(aiRuns)
-        .values({
-          id: answer,
-          userId,
-          origin: "chat",
-          originId: chatId ?? NO_CONVERSATION,
-          recipe: AI_QUICK,
-          input: { request: { question: question.slice(0, 2_000), page: current ? { id: current } : null } },
-          status: "done",
-          result,
-          seenAt: at,
-          createdAt: at,
-          startedAt: at,
-          finishedAt: at,
-        })
-        .run();
-      tx.insert(aiRunProposals)
-        .values(drafts.map((d, seq) => ({ id: ids[seq]!, runId: answer, seq, tool: d.tool, targetId: d.targetId ?? null, arguments: d.arguments, summary: d.summary ?? "", createdAt: at })))
-        .run();
-    });
-    const changes: AiProposalPreview[] = [];
-    for (const [i, id] of ids.entries()) {
-      const stored = db.select().from(aiRunProposals).where(eq(aiRunProposals.id, id)).get();
-      // The conversation was deleted meanwhile: nothing more is done for it.
-      if (!stored) break;
-      if (waits[i]!.why.length) {
-        changes.push(previewOf(app, userId, result, stored));
-        continue;
-      }
-      // Asked again for each: those before it may have taken their time, and the person may have turned it off. And once more as it is
-      // written, with all that it writes to.
-      let wait = waitOf(db, askedNow(), asked[i]!);
-      const atOnce: AtOnce = (written) => (wait = waitOf(db, askedNow(), asked[i]!, written));
-      if (!wait.why.length) {
-        try {
-          // As things are now: a change before it may have changed them.
-          await applyProposal(app, person, stored, currentChange(app, userId, run, stored), null, atOnce);
-        } catch (err) {
-          // Decided in another tab at this very moment.
-          if (!(err instanceof HttpError)) throw err;
-        }
-      }
-      if (wait.why.length) {
-        note(id, wait);
-        db.update(aiRuns).set({ result }).where(eq(aiRuns.id, answer)).run();
-      }
-      const row = db.select().from(aiRunProposals).where(eq(aiRunProposals.id, id)).get();
-      if (row) changes.push(previewOf(app, userId, result, row));
-    }
-    return { answer, changes, ...someLeft(leftOut) };
   }
 
   const turn: QuickTurn = {
@@ -1301,43 +1248,6 @@ function wordsOfAnswers(db: Db, userId: string, places: Places, turns: readonly 
 type ReadResult = { sources?: QuickHistory["sources"]; web?: boolean; outside?: boolean; others?: string[] };
 const resultOf = (db: Db, userId: string, runId: string) =>
   db.select({ result: aiRuns.result }).from(aiRuns).where(and(eq(aiRuns.id, runId), eq(aiRuns.userId, userId))).get()?.result as ReadResult | null | undefined;
-
-/** The accounts that a row names in its person columns. */
-function peopleIn(db: Db, pageId: string): string[] {
-  const row = db.select({ kind: pages.kind, databaseId: pages.parentId, props: pages.props }).from(pages).where(eq(pages.id, pageId)).get();
-  if (row?.kind !== "row" || !row.databaseId || !row.props) return [];
-  return listProperties(db, row.databaseId).flatMap((p) => (p.type === "person" && Array.isArray(row.props![p.id]) ? (row.props![p.id] as unknown[]).map(String) : []));
-}
-
-/** Between two passages of one page (the plugin's index). */
-const BETWEEN = "[…]";
-/** Stands for each character of a name that may not be given. */
-const HIDDEN = "\0";
-
-/**
- * A passage of a page without the titles and names in it that may not be given. It was cut out of the text the search has of the page,
- * maybe within such a name, and its spaces may be others: so each of its lines is looked for in that text, by its other characters. Null
- * when one of them isn't there: then nothing can be said of it.
- */
-function passageWithout({ db, collab }: FastifyInstance, { id, text }: AiPassage, may: ReturnType<typeof askingWords>): string | null {
-  const content = readContent(collab, db, id);
-  const shown = withoutNames(content, may, (name) => name.replace(/\S/g, HIDDEN));
-  const people = peopleIn(db, id);
-  // All of them are asked about: what may be given is noted.
-  if (!people.filter((one) => !may.person(one)).length && shown === content) return text;
-  const row = db.select({ databaseId: pages.parentId, props: pages.props }).from(pages).where(eq(pages.id, id)).get();
-  const cells = row?.databaseId && row.props ? rowCellsText(listProperties(db, row.databaseId), row.props, peopleNames(db, people)) : "";
-  const bare = (part: string) => part.replace(/\s+/g, "");
-  const [whole, without] = [content, shown].map((one) => bare(cells + prosemirrorToText(one))) as [string, string];
-  const lines: string[] = [];
-  for (const line of text.split("\n")) {
-    let at = whole.indexOf(bare(line));
-    if (line === BETWEEN) lines.push(line);
-    else if (at < 0) return null;
-    else lines.push(line.replace(/\S/g, (c) => (without[at++] === HIDDEN ? HIDDEN : c)).replace(/\0(?:\s*\0)*/g, "…"));
-  }
-  return lines.join("\n");
-}
 
 /**
  * What an answer of a conversation was given that isn't the person's own, for one that isn't a quick answer: the last of `turns`, with the

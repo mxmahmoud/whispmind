@@ -4,9 +4,12 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { AI_QUICK, shiftDate, tIn, zonedMinute, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
-import { answerNote, asksToKnow, quickReader, type QuickEnd, type QuickEvent, type QuickQuestion, type QuickTurn } from "../src/ai-quick.js";
+import { changeTargets } from "../src/ai-changes.js";
+import { answerTargets } from "../src/ai-look.js";
+import { answerNote, asksToKnow, keepChanges, quickReader, type QuickEnd, type QuickEvent, type QuickQuestion, type QuickTurn } from "../src/ai-quick.js";
 import { undoWords } from "../src/ai-undo-words.js";
 import { noteOutside } from "../src/ai-outside.js";
+import { nothingGiven } from "../src/ai-words.js";
 import { aiRuns, automations, outsidePages, pages } from "../src/db/schema.js";
 import { withLocale } from "../src/i18n.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
@@ -1162,6 +1165,46 @@ describe("changes of a quick answer", () => {
     expect(answerNote(app.db, borisId, twice.answer)).toBeNull();
     expect(answerNote(app.db, "somebody-else", got.answer)).toBeNull();
     expect(answerNote(app.db, borisId, "no-such-answer")).toBeNull();
+  });
+
+  it("tell what became of each one as it was written, and are kept under the id they are given", async () => {
+    const base = await database("Shopping", [["Amount", "number"]]);
+    const name = await titleColumn(base);
+    const targets = answerTargets();
+    targets.tell(targets.add(changeTargets(app.db, { userId: borisId, guest: false, locale: "en", request: "", current: null, pageIds: [base.id], tools: ["add_database_row"], templates: false })));
+    const list = targets.usable().find((target) => target.id === base.id)!.ref;
+    const add = (title: string, database = list) => change("add_database_row", { database, rows: [{ values: { [name]: title } }] });
+    const keep = (written: ReturnType<typeof add>[], answer: string = randomUUID()) =>
+      withLocale("en", () =>
+        keepChanges(app, {
+          person: { id: borisId, name: "Boris", email: "boris@example.com" },
+          answer,
+          written,
+          targets: targets.usable(),
+          tools: ["add_database_row"],
+          sources: [],
+          read: null,
+          given: nothingGiven(),
+          rules: () => ({ applies: false, trusted: new Set() }),
+          chatId: null,
+          question: "Put this on the shopping list",
+          current: null,
+        }),
+      );
+    // The same one twice, a database that isn't listed, and one more that can be used.
+    const kept = (await keep([add("Milk"), add("Milk"), add("Bread", "D9"), add("Eggs")]))!;
+    expect(kept.became).toEqual([0, "double", "unusable", 1]);
+    expect(kept.changes.map((c) => c.proposal.status)).toEqual(["open", "open"]);
+    expect(kept.note).toBe(tIn("en", "ai.quick.someLeft", { count: 1 }));
+    // More than an answer may have: those after the tenth aren't looked at.
+    const many = (await keep(Array.from({ length: 25 }, (_, i) => add(`Thing ${i}`))))!;
+    expect(many.became).toEqual([...Array.from({ length: 10 }, (_, i) => i), ...Array.from({ length: 15 }, () => "many")]);
+    expect(many.changes).toHaveLength(10);
+    // Under an id that has changes, those are what comes of it: what was written then isn't known any more.
+    const again = (await keep([add("Butter")], kept.answer))!;
+    expect([again.answer, again.changes.map((c) => c.proposal.id), again.became, again.note]).toEqual([kept.answer, kept.changes.map((c) => c.proposal.id), null, kept.note]);
+    expect(await keep([add("Bread", "D9")])).toBeNull();
+    expect(await titles(base)).toEqual([]);
   });
 
   it("reach nothing that wasn't listed, whatever a row's text says", async () => {
