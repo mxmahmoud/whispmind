@@ -292,6 +292,36 @@ describe("safe page fetch", () => {
     expect(await failure(read("/broken"))).toBe("http_status");
   });
 
+  it("reads a page that names no encoding and isn't UTF-8 as browsers do, as windows-1252", async () => {
+    const latin = (text: string) => Buffer.from(text, "latin1");
+    const pages: Record<string, [type: string, body: Buffer]> = {
+      "/undeclared": ["text/html", latin("<html><body><p>Frühjahrsmarkt in Köln</p></body></html>")],
+      // The euro sign is one of the characters windows-1252 has and ISO-8859-1 hasn't.
+      "/text": ["text/plain", Buffer.concat([latin("Frühjahrsmarkt in Köln, 12 "), Buffer.from([0x80])])],
+      "/utf8": ["text/html", Buffer.from("<p>Köln</p>")],
+      // UTF-8 with one byte that isn't: still UTF-8, as its other characters say.
+      "/mixed": ["text/html", Buffer.concat([Buffer.from("<p>Köln "), Buffer.from([0xe4]), Buffer.from(" Straße</p>")])],
+      // UTF-8 that holds the sign for a character lost earlier, and else ASCII only.
+      "/lost": ["text/html", Buffer.from("<p>Caf\uFFFD Central</p>")],
+      // What a page says of itself holds, also when it is wrong.
+      "/declared": ["text/html; charset=utf-8", latin("<p>Köln</p>")],
+      "/meta": ["text/html", latin('<meta charset="utf-8"><p>Köln</p>')],
+    };
+    const s = await site((req, res) => {
+      const [type, body] = pages[req.url ?? ""]!;
+      res.writeHead(200, { "content-type": type }).end(body);
+    });
+    const fetcher = s.fetcher();
+    const read = async (path: string) => (await fetcher.fetch(`${s.origin}${path}`, open)).text;
+    expect(await read("/undeclared")).toBe("Frühjahrsmarkt in Köln");
+    expect(await read("/text")).toBe("Frühjahrsmarkt in Köln, 12 €");
+    expect(await read("/utf8")).toBe("Köln");
+    expect(await read("/mixed")).toBe("Köln \uFFFD Straße");
+    expect(await read("/lost")).toBe("Caf\uFFFD Central");
+    expect(await read("/declared")).toBe("K\uFFFDln");
+    expect(await read("/meta")).toBe("K\uFFFDln");
+  });
+
   it("asks like a cautious visitor: no cookies, nothing compressed, the reader's language", async () => {
     let headers: http.IncomingHttpHeaders = {};
     const s = await site((req, res) => {

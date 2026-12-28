@@ -578,21 +578,34 @@ function metaCharset(body: Buffer): string | null {
   return found && /^utf-?16/i.test(found) ? "utf-8" : found;
 }
 
-/** The body as text: a byte order mark first, else the declared encoding, else UTF-8. */
+/** The sign a decoder puts where bytes are no character (U+FFFD), and its own bytes in UTF-8. */
+const NO_CHARACTER = "\uFFFD";
+const NO_CHARACTER_BYTES = Buffer.from(NO_CHARACTER);
+
+/**
+ * The body as text: a byte order mark first, else the declared encoding, else UTF-8. A body that says nothing of its
+ * encoding and isn't UTF-8 is read as windows-1252, which browsers take for such a page: older sites write "Köln" in
+ * one byte for the "ö" and declare nothing.
+ */
 function decode(body: Buffer, charset: string | null, html: boolean, cut: boolean): string {
-  let label: string;
+  let label: string | null;
   if (body[0] === 0xef && body[1] === 0xbb && body[2] === 0xbf) label = "utf-8";
   else if (body[0] === 0xff && body[1] === 0xfe) label = "utf-16le";
   else if (body[0] === 0xfe && body[1] === 0xff) label = "utf-16be";
-  else label = charset ?? (html ? metaCharset(body) : null) ?? "utf-8";
+  else label = charset ?? (html ? metaCharset(body) : null);
   let decoder: TextDecoder;
   try {
-    decoder = new TextDecoder(label);
+    decoder = new TextDecoder(label ?? "utf-8");
   } catch {
     decoder = new TextDecoder("utf-8");
   }
   // Read as the start of a longer text: a character whose bytes were cut off at the end is left out, not replaced.
-  return decoder.decode(body, { stream: cut });
+  const text = decoder.decode(body, { stream: cut });
+  if (label !== null || !text.includes(NO_CHARACTER)) return text;
+  // Not when any character beyond ASCII was read: that is UTF-8 with a byte gone wrong, which windows-1252 would turn
+  // into "KÃ¶ln" all over. Nor when the sign itself is written in the page.
+  if (/[^\u0000-\u007F\uFFFD]/.test(text) || body.includes(NO_CHARACTER_BYTES)) return text;
+  return new TextDecoder("windows-1252").decode(body);
 }
 
 /** Turns for the whole server: `take` waits for one (at most `waitMs`) and gives back the function that returns it. */
