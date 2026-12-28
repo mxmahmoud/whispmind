@@ -296,6 +296,7 @@ export const es: Catalogue = {
   "ai.card.failed": "No se pudo terminar",
   "ai.card.gone": "Esta ejecución ya no existe.",
   "ai.card.hideSteps": "Ocultar pasos",
+  "ai.card.inPart": "leída en parte",
   "ai.card.nothingFound": "No se encontró nada.",
   "ai.card.outline": "Esquema",
   "ai.card.queued": "Esperando su turno…",

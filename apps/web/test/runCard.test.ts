@@ -256,6 +256,16 @@ describe("a source in a list", () => {
     const listed = card(run({ status: "done", result: answer }));
     expect(listed).toMatch(/\[1\]<\/span><span[^>]*>Pages<span[^>]*>\(help\)<\/span><\/span>/);
   });
+
+  it("says which web pages were read in part", () => {
+    const pages = [
+      { n: 1, url: "https://example.org/long", title: "Calendar", error: null, inPart: true },
+      { n: 2, url: "https://example.org/short", title: "Note", error: null },
+    ];
+    const html = renderToStaticMarkup(createElement("div", null, stepDetails({ kind: "read_web", shown: { pages } })));
+    expect(count(html, "read in part")).toBe(1);
+    expect(html).toMatch(/Calendar.*read in part.*Note/);
+  });
 });
 
 describe("what a check took out", () => {

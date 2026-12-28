@@ -296,6 +296,7 @@ export const de: Catalogue = {
   "ai.card.failed": "Nicht fertig geworden",
   "ai.card.gone": "Diese Ausführung gibt es nicht mehr.",
   "ai.card.hideSteps": "Schritte ausblenden",
+  "ai.card.inPart": "nur teilweise gelesen",
   "ai.card.nothingFound": "Nichts gefunden.",
   "ai.card.outline": "Gliederung",
   "ai.card.queued": "Wartet, bis sie an der Reihe ist…",

@@ -1644,6 +1644,35 @@ describe("the web", () => {
     expect(JSON.stringify(view.stepList)).not.toContain("Open in May");
   });
 
+  it("says of a page longer than is read that it was read in part, to the model and in the timeline", async () => {
+    const shows = await site((req, res) =>
+      res
+        .writeHead(200, { "content-type": "text/html" })
+        .end(page(`Show ${req.url}`, `${req.url === "/long" ? "A rose show on a day in May. ".repeat(700) : "Open in May."} THE END`)),
+    );
+    await withWeb(shows.origin);
+    fake.state.results = [
+      { url: `${shows.origin}/long`, title: "Long" },
+      { url: `${shows.origin}/short`, title: "Short" },
+    ];
+    fake.replies.plan = [plan([{ text: "Which shows?", source: "web", query: "shows" }])];
+    const { view, result } = await answer({ web: true });
+    for (const stage of ["draft", "review"] as const) {
+      const given = fake.of(stage)[0]!.text;
+      // The page of 20,000 characters ends where the reader stopped, and says so.
+      expect(given).toMatch(/kind="web page" title="Show \/long" url="[^"]*\/long" given="in part: its beginning">\nA rose show[^\n]* \[…\]\n<\/material/);
+      expect(given).toContain(`kind="web page" title="Show /short" url="${shows.origin}/short">\nOpen in May. THE END\n`);
+    }
+    expect(shownOf(view, "read_web")).toEqual({
+      pages: [
+        { n: 1, url: `${shows.origin}/long`, title: "Show /long", error: null, inPart: true },
+        { n: 2, url: `${shows.origin}/short`, title: "Show /short", error: null },
+      ],
+    });
+    // Most long pages a search finds are cut: no notice is made of it.
+    expect(result.notices).not.toContain("page_in_part");
+  });
+
   it("follows the administrators' lists, falls back on what the search said, and copes with its failures", async () => {
     const down = await site((_req, res) => res.writeHead(500).end());
     const other = await site((_req, res) => res.writeHead(200, { "content-type": "text/plain" }).end("never"));

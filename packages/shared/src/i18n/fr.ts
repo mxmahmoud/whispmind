@@ -295,6 +295,7 @@ export const fr: Messages = {
   "ai.card.failed": "Impossible de terminer",
   "ai.card.gone": "Cette exécution n'existe plus.",
   "ai.card.hideSteps": "Masquer les étapes",
+  "ai.card.inPart": "lue en partie",
   "ai.card.nothingFound": "Rien trouvé.",
   "ai.card.outline": "Plan de la réponse",
   "ai.card.queued": "En attente de son tour…",

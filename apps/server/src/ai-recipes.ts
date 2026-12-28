@@ -321,6 +321,8 @@ interface Passage extends Reading {
   /** The rows of a database (ai-databases.ts), rather than text of a page. */
   database?: true;
   chosen?: Chosen;
+  /** A web page longer than the reader keeps (ai-web.ts): its text is the beginning, and ends with the mark of a cut text. */
+  cut?: true;
 }
 
 /** A source an automation's author chose: whether all of it is in the text, which the run must say when it isn't. */
@@ -359,7 +361,8 @@ interface WebSearch {
   failed: boolean;
 }
 interface ReadOutput extends SearchOutput {
-  pages: { n: number | null; url: string; title: string; error: string | null }[];
+  /** `inPart`: only on a page that was longer than the reader keeps. */
+  pages: { n: number | null; url: string; title: string; error: string | null; inPart?: true }[];
 }
 interface ReviewOutput extends Noted {
   verdict: "ok" | "revise";
@@ -1060,13 +1063,13 @@ async function readWeb(
   const rules = rulesOf(ctx, opts.only);
   const searches = outputOf<{ searches: WebSearch[] }>(ctx.steps, "search_web")?.searches ?? [];
   const snippets = detailOf<Record<string, string>>(ctx.steps, "search_web") ?? {};
-  type Read = { url: string; title: string; text: string } | { error: string };
+  type Read = { url: string; title: string; text: string; cut: boolean } | { error: string };
   const reading = new Map<string, Promise<Read>>();
   const read = (address: string) => {
     let one = reading.get(address);
     if (!one) {
       one = ctx.web.fetch(address, { rules, signal: ctx.signal, language: ctx.run.input.locale }).then(
-        (page): Read => (page.text.trim() ? { url: page.url, title: page.title, text: page.text } : { error: "unreadable" }),
+        (page): Read => (page.text.trim() ? { url: page.url, title: page.title, text: page.text, cut: page.truncated } : { error: "unreadable" }),
         (err: unknown): Read => ({ error: err instanceof WebFetchError ? err.code : "unreachable" }),
       );
       reading.set(address, one);
@@ -1079,21 +1082,22 @@ async function readWeb(
     ...(own ? [{ ids: [opts.q ?? "row"], results: [{ url: own.href, title: own.hostname }] }] : []),
     ...(wanted ? searches.map((s) => ({ ids: [s.id, ...(s.also ?? [])], results: s.results })) : []),
   ];
-  const found = new Map<number, { url: string; from: string; title: string; text: string; error: string | null }[]>();
+  type Found = { url: string; from: string; title: string; text: string; error: string | null; cut?: boolean };
+  const found = new Map<number, Found[]>();
   let next = 0;
   const worker = async () => {
     for (;;) {
       const i = next++;
       const job = jobs[i];
       if (!job) return;
-      const list: { url: string; from: string; title: string; text: string; error: string | null }[] = [];
+      const list: Found[] = [];
       found.set(i, list);
       for (const result of job.results) {
         if (list.filter((p) => !p.error).length >= WEB_GATHER.pagesPerQuestion) break;
         const page = await read(result.url);
         stopIfAborted(ctx);
         if ("error" in page) list.push({ url: result.url, from: result.url, title: result.title, text: snippets[result.url] ?? "", error: page.error });
-        else list.push({ url: page.url, from: result.url, title: titleOf(page.title, result.title), text: page.text, error: null });
+        else list.push({ url: page.url, from: result.url, title: titleOf(page.title, result.title), text: page.text, error: null, cut: page.cut });
       }
     }
   };
@@ -1114,10 +1118,14 @@ async function readWeb(
         room--;
         if (!source) {
           sources.push((source = { n: start + sources.length, type: "web", url: page.url, title: titleOf(page.title) }));
-          passages.push({ n: source.n, type: "web", q: [...job.ids], title: source.title, url: page.url, text: cut(page.text, MAX_PASSAGE) });
+          // A page the reader cut says so where it ends, as every other cut text does.
+          const text = page.cut ? `${page.text} […]` : page.text;
+          passages.push({ n: source.n, type: "web", q: [...job.ids], title: source.title, url: page.url, text: cut(text, MAX_PASSAGE), ...(page.cut ? { cut: true as const } : {}) });
         } else for (const p of passages) if (p.n === source.n) p.q = [...new Set([...p.q, ...job.ids])];
       }
-      if (!shown.some((s) => s.url === page.from)) shown.push({ n: source?.n ?? null, url: page.from, title: titleOf(page.title), error: page.error });
+      if (!shown.some((s) => s.url === page.from)) {
+        shown.push({ n: source?.n ?? null, url: page.from, title: titleOf(page.title), error: page.error, ...(page.cut ? { inPart: true as const } : {}) });
+      }
     }
   }
   const failed = shown.length > 0 && !passages.length;
@@ -1232,8 +1240,8 @@ const passageMaterial = (p: Passage): Material => ({
     in: p.in,
     updated: p.updated,
     url: p.url,
-    // The rows of a database say themselves how many aren't listed.
-    ...(p.chosen === "part" && !p.database ? IN_PART : {}),
+    // The rows of a database say themselves how many aren't listed. A web page that was cut is its beginning too.
+    ...((p.chosen === "part" && !p.database) || p.cut ? IN_PART : {}),
   },
 });
 

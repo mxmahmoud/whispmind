@@ -749,6 +749,8 @@ In all cases:
 - It gives back addresses with their titles and a few lines of each. The server then reads up to 3 of the pages for each
   question itself, within the allowed and refused domains. When lists of domains are set, more results are asked for,
   since some will be left out.
+- Of a page with more than 8,000 characters of text, the beginning is read. The model is told that it has only a part,
+  and the steps of the run say **read in part** beside that page.
 - Redirections of the service aren't followed: give its final address.
 - A search that doesn't work doesn't stop the run: the answer is written without it, and says so. Only a routine that
   adds rows from the web adds none then (see [BUTTONS.md](BUTTONS.md#ai-step)). The reason is also in the server's log

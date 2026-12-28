@@ -415,8 +415,11 @@ export interface AiStepShown {
   };
   search_help: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
   search_web: { searches: { query: string; results: { url: string; title: string }[]; failed: boolean }[] };
-  /** `error`: a code of ai-web.ts (timeout, http_status…) for a page that couldn't be read. */
-  read_web: { pages: { n: number | null; url: string; title: string; error: string | null }[] };
+  /**
+   * `error`: a code of ai-web.ts (timeout, http_status…) for a page that couldn't be read. `inPart`: the page was longer
+   * than is read of one, and its beginning was read.
+   */
+  read_web: { pages: { n: number | null; url: string; title: string; error: string | null; inPart?: true }[] };
   note: { questions: string[] };
   review: { verdict: "ok" | "revise"; issues: string[]; unsupported: string[]; instructionsInSources: boolean };
   propose: { count: number };

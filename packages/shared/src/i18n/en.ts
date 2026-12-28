@@ -294,6 +294,7 @@ export const en = {
   "ai.card.failed": "Couldn't finish",
   "ai.card.gone": "This run isn't here any more.",
   "ai.card.hideSteps": "Hide steps",
+  "ai.card.inPart": "read in part",
   "ai.card.nothingFound": "Nothing found.",
   "ai.card.outline": "Outline",
   "ai.card.queued": "Waiting for its turn…",

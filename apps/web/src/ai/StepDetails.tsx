@@ -158,6 +158,7 @@ export function stepDetails(step: Pick<AiRunStepView, "kind" | "shown">): ReactN
             <li key={i}>
               <WebLink n={page.n} url={page.url} title={page.title} />
               {page.error && <span className="text-red-600">{t("ai.card.unreadable")}</span>}
+              {page.inPart && <span className="text-neutral-500">{t("ai.card.inPart")}</span>}
             </li>
           ))}
         </ul>
