@@ -1,108 +1,174 @@
 /**
  * A person's own words about looking something up on the web, read without a model: a short yes or no to the assistant's
- * question "Look this up on the web?", typed or spoken, and whether a question itself names the web. All five languages
- * of the app count at once, whatever the language of the interface: people answer in the one they speak, and a voice is
- * not always heard in the language that was set.
+ * question "Look this up on the web?", typed or spoken, and whether a question itself asks for the web. All five
+ * languages of the app count at once, whatever the language of the interface: people answer in the one they speak, and a
+ * voice is not always heard in the language that was set.
  *
  * Both err on the side of asking: what is not plainly a yes is none, and a sentence that names the web and holds a
  * "not" allows nothing.
  */
 
-/** The words of a text: small letters without accents, apostrophes closed ("don't" is "dont", "d'accord" is "daccord"). */
-const wordsOf = (text: string): string[] =>
+/** The words of a text in small letters, accents kept, apostrophes closed ("don't" is "dont", "d'accord" is "daccord"). */
+const spelled = (text: string): string[] =>
   text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFC")
     .toLowerCase()
-    .replace(/ß/g, "ss")
     .replace(/['’‘`´]/g, "")
-    .split(/[^a-z0-9]+/)
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
     .filter(Boolean);
+/** A word without its accents. */
+const plain = (word: string) => word.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/œ/g, "oe");
 
 const list = (...lines: string[]) => lines.flatMap((line) => line.split(",").map((entry) => entry.trim())).filter(Boolean);
-/** Whether a text begins with a phrase, as whole words. */
-const begins = (text: string, phrase: string) => text === phrase || text.startsWith(`${phrase} `);
 
-/** Said before the answer, and meaning nothing: politeness, a sound, a "but" as in "aber ja" or "mais non". */
-const SOFT = list(
-  "please, bitte, sil vous plait, sil te plait, svp, stp, por favor, porfa, per favore, per piacere",
-  "oh, ah, ach, ahm, hm, hmm, um, uh, eh, na, nun, also, well, alors, ben, bah, pues, allora, beh, ecco",
-  "aber, but, mais, pero, ma",
-);
-
-/** What a yes begins with. */
-const YES = list(
-  // German
-  "ja, jaja, jo, joa, jap, jep, jup, jawohl, klar, logo, gern, gerne, sicher, sicherlich, naturlich, unbedingt, doch, gut, in ordnung, einverstanden, passt, genau",
-  "mach das, mach es, mach mal, mach ruhig, mach nur, tu das, auf jeden fall, von mir aus, meinetwegen",
-  // English
-  "yes, yeah, yea, yep, yup, aye, sure, ok, okay, okey, alright, all right, fine, of course, certainly, absolutely, definitely",
-  "go ahead, go on, go for it, do it, do that, do so",
-  // French
-  "oui, ouais, ouaip, si, daccord, d accord, bien, bien sur, volontiers, avec plaisir, vas y, allez y, fais le, faites le, entendu, parfait, ca marche",
-  // Spanish
-  "vale, claro, de acuerdo, por supuesto, bueno, adelante, hazlo, venga, dale, perfecto, con gusto",
-  // Italian
-  "va bene, certo, certamente, daccordo, d accordo, volentieri, bene, fallo, vai pure, vai avanti, procedi, perfetto",
-);
-/** A yes only when nothing else is said: with more words these begin something else ("always when I ask…"). */
-const YES_ALONE = new Set(list("immer, always, toujours, siempre, sempre, mach, vai"));
-
-/** What a no begins with: a no word, or a word that turns down what follows ("nicht jetzt", "don't", "pas maintenant"). */
-const NO = list(
-  "nein, nee, ne, nicht, nichts, nie, niemals, kein, keine, keinen, keinesfalls, lieber nicht, besser nicht, bloss nicht, auf keinen fall, lass, stopp, halt, abbrechen",
-  "no, nope, nah, not, never, dont, do not, rather not, better not, stop, cancel",
-  "non, pas, jamais, surtout pas, plutot pas",
-  "nunca, jamas, mejor no",
-  "mai, meglio di no",
-);
-
-/** A word that takes a yes back, wherever it stands: "ja, aber nicht im Internet" is no yes. */
-const NOT = new Set(
+/** Politeness, or a sound: it goes with a yes as well as with a no, and is neither. */
+const FILLER = new Set(
   list(
-    "nicht, nichts, nie, niemals, nein, nee, ne, kein, keine, keinen, keinem, keiner, keines, keinesfalls, ohne",
-    "not, no, nope, never, dont, doesnt, wont, cant, cannot, shouldnt, without, neither, nor",
-    "non, pas, jamais, sans, rien, aucun, aucune",
-    "nunca, jamas, sin, ni, tampoco, ningun, ninguna, nada",
-    "mai, senza, nessun, nessuna, niente, neanche, nemmeno",
+    "bitte, bitte schon, danke, danke dir, danke schon, dankeschon, vielen dank, ach, ahm, also",
+    "please, pls, thanks, thx, thank you, thanks a lot, oh, ah, hm, hmm, um, uh, eh",
+    "sil vous plait, sil te plait, svp, stp, merci, merci beaucoup, alors",
+    "por favor, porfavor, porfa, gracias, muchas gracias, pues",
+    "per favore, per piacere, per cortesia, grazie, grazie mille, mille grazie, allora",
   ),
 );
 
-/** Said to agree, though it holds a no word. */
-const NO_OBJECTION = list("no problem, no worries, kein problem, pas de probleme, pas de souci, aucun probleme, sin problema, ningun problema, nessun problema");
-/** The same, where it ends what is said: further on in a sentence it asks something ("why not in my pages?"). */
-const WHY_NOT = list("why not, warum nicht, wieso nicht, warum denn nicht, pourquoi pas, por que no, perche no");
+/** Agrees where nothing but these and filler is said. Many of them also begin other sentences ("ok, forget it"). */
+const YES = new Set(
+  list(
+    // German
+    "ja, jaja, jo, joa, jap, jep, jup, jawohl, klar, na klar, logo, gern, gerne, sicher, na sicher, sicherlich, naturlich, unbedingt, doch, gut, na gut, in ordnung, einverstanden, passt, genau, perfekt, immer",
+    "aber ja, aber klar, aber sicher, aber gern, aber gerne, auf jeden fall, von mir aus, meinetwegen",
+    "mach, mach das, mach es, mach mal, mach das mal, mach ruhig, mach nur, tu das, tu es, nur zu, leg los, los, such, suche, such mal, such das, such es, such danach, schlag nach, schlag es nach, schlag das nach, schau nach, sieh nach",
+    // English
+    "yes, yeah, yea, yep, yup, aye, sure, ok, okay, okey, alright, all right, fine, of course, certainly, absolutely, definitely, perfect, always",
+    "go ahead, go on, go for it, do it, do that, do so, please do, search, search it, search for it, look it up, look that up, look this up",
+    // French
+    "oui, ouais, ouaip, mais oui, si, daccord, d accord, bien, bien sur, mais bien sur, volontiers, avec plaisir, entendu, parfait, ca marche, toujours",
+    "vas y, allez y, fais le, faites le, cherche, cherche le, cherche ca, cherchez, regarde",
+    // Spanish
+    "vale, claro, claro que si, pero claro, de acuerdo, por supuesto, bueno, perfecto, con gusto, siempre",
+    "adelante, hazlo, venga, dale, busca, buscalo",
+    // Italian
+    "va bene, certo, ma certo, ma si, certamente, daccordo, d accordo, volentieri, bene, perfetto, sempre",
+    "fallo, vai, vai pure, fai pure, vai avanti, procedi, cerca, cercalo",
+  ),
+);
 
-/** The longest message read as an answer to the question: anything longer says more than yes or no. */
-const LONGEST = 80;
+/** Turns the question down where nothing but these and filler is said: "no, undo that" asks for something else. */
+const NO = new Set(
+  list(
+    "nein, nee, ne, aber nein, lieber nicht, bitte nicht, besser nicht, bloss nicht, jetzt nicht, nicht jetzt, auf keinen fall, keinesfalls, nie, niemals, lass es, lass das, lass mal, vergiss es, stopp, abbrechen, kein internet, ohne internet",
+    "no, nope, nah, never, no way, not now, rather not, better not, dont, dont do it, dont do that, do not, do not do it, do not do that, never mind, nevermind, forget it, stop, cancel, no internet",
+    "non, mais non, surtout pas, plutot pas, pas maintenant, jamais, laisse tomber, oublie, annule, pas dinternet",
+    "mejor no, ahora no, nunca, jamas, dejalo, olvidalo, cancela, sin internet",
+    "meglio di no, ma no, non ora, non adesso, mai, lascia stare, lascia perdere, annulla, senza internet",
+  ),
+);
 
-/**
- * Whether a short message says yes or no to "Look this up on the web?": a yes begins it (after polite words) and nothing
- * in it takes the yes back; a no begins it. Anything else, and anything long, is null: a new question.
- */
-export function consentWords(message: string): "yes" | "no" | null {
-  const said = message.trim();
-  if (!said || said.length > LONGEST) return null;
-  let text = ` ${wordsOf(said).join(" ")} `;
-  for (const phrase of NO_OBJECTION) text = text.split(` ${phrase} `).join(" yes ");
-  text = text.trim();
-  for (const phrase of WHY_NOT) {
-    if (text === phrase || text.endsWith(` ${phrase}`)) text = `${text.slice(0, text.length - phrase.length)}yes`;
-  }
-  for (let skipped = true; skipped; ) {
-    skipped = false;
-    for (const phrase of SOFT) {
-      if (!begins(text, phrase)) continue;
-      text = text.slice(phrase.length).trimStart();
-      skipped = true;
+/** The most words in one entry of the lists above. */
+const LONGEST_PHRASE = Math.max(...[...FILLER, ...YES, ...NO].map((phrase) => phrase.split(" ").length));
+
+/** Whether words are made only of the phrases asked for and of filler, with one of those phrases at least. */
+function madeOf(words: string[], phrases: Set<string>): boolean {
+  // For each place between two words: how it can be reached, 1 by filler alone and 2 with one of the phrases.
+  const reached = new Array<number>(words.length + 1).fill(0);
+  reached[0] = 1;
+  for (let at = 0; at < words.length; at++) {
+    if (!reached[at]) continue;
+    for (let end = at + 1; end <= Math.min(words.length, at + LONGEST_PHRASE); end++) {
+      const phrase = words.slice(at, end).join(" ");
+      if (phrases.has(phrase)) reached[end]! |= 2;
+      if (FILLER.has(phrase)) reached[end]! |= reached[at]!;
     }
   }
-  if (!text) return null;
-  if (NO.some((phrase) => begins(text, phrase))) return "no";
-  if (YES_ALONE.has(text)) return "yes";
-  if (!YES.some((phrase) => begins(text, phrase))) return null;
-  return text.split(" ").some((word) => NOT.has(word)) ? null : "yes";
+  return (reached[words.length]! & 2) !== 0;
 }
+
+/** What agrees whatever follows, unless something of the sentence takes it back. */
+const PLAIN_YES = new Set(list("ja, jo, jep, klar, gern, gerne, yes, yeah, yep, sure, oui, si"));
+
+/** A "not", in any form. */
+const NOT = list(
+  "nicht, nichts, nie, niemals, nein, nee, ne, kein, keine, keinen, keinem, keiner, keines, keinesfalls, ohne",
+  "not, no, nope, never, dont, doesnt, didnt, isnt, arent, wasnt, wont, wouldnt, cant, cannot, couldnt, shouldnt, mustnt, havent, hasnt, without, neither, nor",
+  "non, pas, jamais, sans, rien, aucun, aucune",
+  "nunca, jamas, sin, ni, tampoco, ningun, ninguna, nada",
+  "senza, nessun, nessuna, niente, neanche, nemmeno",
+);
+
+/** Takes a yes back, wherever it stands: a "not", a "but" or a limit, what calls it off or puts it off, and a word that asks. */
+const TAKES_BACK = new Set([
+  ...NOT,
+  ...list(
+    "mai",
+    // A contrast or a limit
+    "aber, jedoch, sondern, statt, anstatt, stattdessen, lieber, ausser, nur, bloss, diesmal",
+    "but, however, instead, rather, except, only, once",
+    "mais, sauf, plutot, seulement, uniquement, lieu, fois",
+    "pero, sino, excepto, salvo, solo, solamente, unicamente, mejor, lugar, vez",
+    "ma, pero, tranne, eccetto, soltanto, invece, meglio, volta",
+    // Calling it off, putting it off, or doing it oneself
+    "vergiss, vergesst, lass, lasst, egal, stopp, halt, abbrechen, abbruch, ruckgangig, warte, moment, spater, selbst, selber",
+    "forget, stop, cancel, abort, skip, undo, revert, wait, hold, later, myself, nevermind",
+    "oublie, oubliez, laisse, laissez, annule, annuler, annulez, arrete, attends, attendez, tard",
+    "olvida, olvidalo, deja, dejalo, cancela, cancelalo, deshaz, deshazlo, espera, luego, tarde",
+    "lascia, lascialo, dimentica, dimenticalo, annulla, annullalo, ferma, fermati, aspetta, momento, tardi",
+    // Asking
+    "wie, was, wann, wo, wohin, woher, wozu, warum, wieso, weshalb, wer, wen, wem, welche, welcher, welches, welchen, welchem",
+    "what, whats, when, where, why, who, whos, whose, how, hows, which",
+    "comment, quoi, quand, ou, pourquoi, qui, quel, quelle, quels, quelles, combien",
+    "cuando, donde, como, quien, quienes, cual, cuales, cuanto, cuanta, cuantos, cuantas",
+    "che, cosa, quando, dove, come, perche, chi, quale, quali, quanto, quanta, quanti, quante",
+  ),
+]);
+
+/** The longest sentence read as a yes: a longer one says more than that. */
+const LONGEST = 100;
+
+/** A letter of a script that the lists don't know, or a sign that turns down: left out, "не ok" would read "ok". */
+const UNREAD = /[^\p{Script=Latin}\P{L}]|[👎❌🚫🙅]/u;
+const ASKS = /[?¿？]/;
+
+/** The yes or no of a message that says nothing else. */
+function onlyWords(message: string): "yes" | "no" | null {
+  if (UNREAD.test(message) || ASKS.test(message)) return null;
+  const words = spelled(message).map(plain);
+  return madeOf(words, YES) ? "yes" : madeOf(words, NO) ? "no" : null;
+}
+
+/** Whether a sentence begins with a plain yes and holds nothing that takes it back. */
+function sentenceAgrees(message: string): boolean {
+  const said = message.trim();
+  if (said.length > LONGEST || UNREAD.test(said) || ASKS.test(said)) return false;
+  const written = spelled(said);
+  const words = written.map(plain);
+  if (!words.length || !PLAIN_YES.has(words[0]!)) return false;
+  // Without its accent and with no mark after it, "si" is an "if": "si puedes, mira en mis páginas".
+  if (written[0] === "si" && !/^[^\p{L}]*si\s*[,.!;:…–-]/iu.test(said)) return false;
+  // "Que" is a "that" in the middle of a yes ("sí, quiero que lo busques"); it asks with its accent, or after an "and".
+  if (written.includes("qué") || words.some((word, at) => word === "que" && (words[at - 1] === "y" || words[at - 1] === "por"))) return false;
+  return !words.some((word) => TAKES_BACK.has(word));
+}
+
+/**
+ * Whether a message says yes or no to "Look this up on the web?". A yes is a message made only of words that agree, or a
+ * short sentence that begins with a plain yes and holds nothing that takes it back, limits it or asks. A no is a message
+ * made only of words that turn it down. Anything else is null: a new question.
+ */
+export function consentWords(message: string): "yes" | "no" | null {
+  return onlyWords(message) ?? (sentenceAgrees(message) ? "yes" : null);
+}
+
+/**
+ * Whether a message is a yes or a no and nothing more. Where `consentWords` says "yes" and this is false, the person's
+ * words hold more than the yes ("yes, and then add it to my list") and have to be handed on with it.
+ */
+export function plainConsent(message: string): boolean {
+  return onlyWords(message) !== null;
+}
+
+const NOT_WORDS = new Set([...NOT, "mai"]);
+const wordsOf = (text: string) => spelled(text).map(plain);
 
 /** Words made with "web" that name it too; "webinar" and the like do not. */
 const WEB_WORDS = new Set(list("web, www, website, websites, webseite, webseiten, webpage, webpages, websuche, websearch, webrecherche, online, onlinesuche, onlinerecherche, netz, rete"));
@@ -121,7 +187,7 @@ export function namesTheWeb(message: string): boolean {
     const words = wordsOf(sentence);
     const text = words.join(" ");
     if (!words.some(isWebWord) && !WEB_PHRASES.some((phrase) => ` ${text} `.includes(` ${phrase} `))) continue;
-    if (!words.some((word) => NOT.has(word))) return true;
+    if (!words.some((word) => NOT_WORDS.has(word))) return true;
   }
   return false;
 }
