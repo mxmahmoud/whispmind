@@ -681,9 +681,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       const own = readRowCells(db, userId, current, may);
       const page = getChain(db, current)[0];
       const content = page?.kind === "database" ? null : readContent(app.collab, db, current);
+      // A database has no text of its own, in the browser neither: it is given as a look brings it, with counts over all its rows. Whose
+      // words its names are is noted above, and each row that is shown is asked about.
+      const table = page?.kind === "database" ? readDatabaseRows(db, userId, current, { room: room.page / 2, now, today: span.today, within: current, only: may, row: may }) : null;
       const shown = content && withoutNames(content, askingWords(places, give, current));
       // In the text that the browser has of it, titles and names can't be told from the rest: with one that may not be given, the page's own is.
-      const text = shown && (shown !== content || input.page?.text === undefined) ? cut(prosemirrorToText(shown), input.page ? room.page : room.page / 2) : (input.page?.text ?? "");
+      const text = table ? table.text : shown && (shown !== content || input.page?.text === undefined) ? cut(prosemirrorToText(shown), input.page ? room.page : room.page / 2) : (input.page?.text ?? "");
       const title = input.page?.title || page?.title || "Untitled";
       parts.push(aiFence.block(tag, cut([own, text].filter(Boolean).join("\n\n"), room.page) || "(empty)", { kind: "the page they have open", ref: refs.get(current) ?? null, title }));
     }

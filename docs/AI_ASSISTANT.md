@@ -490,7 +490,8 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
 - With **Help about Whispmind** on, each chat question also carries a short list of the app's features and, when the
   question may be about the app, up to six sections of the built-in help (the same for everyone, never anyone's pages).
 - A quick answer sends your question with the last 8 messages of the conversation (1,500 characters each), the date, the time
-  and your time zone, the open page (its first 14,000 characters), up to 60 rows (those due or happening from 14 days back to
+  and your time zone, the open page (its first 14,000 characters; of a database, the counts over all its rows and the rows
+  nearest in time), up to 60 rows (those due or happening from 14 days back to
   60 days ahead, still to be done, or whose title fits your words), and the names, columns and options of up to 8 databases
   and of the pages and spaces it may change. For a model on a server of your own it is less than half of that. When the model
   asks to look something up, passages and rows found for its words go with a second request. With changes made at once,
