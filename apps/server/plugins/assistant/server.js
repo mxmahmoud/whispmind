@@ -1097,7 +1097,8 @@ export function activate(whispmind) {
    * before it is, and each result (`tool`) as it comes; that a reply is writing changes (`changing`), and what became of them
    * the moment they are made; at the end the text as it is kept, if that is another than was written (`final`), the sources, and
    * how long the lookups took (`timing`: such an answer always ends with it, and one that broke off never does). There the
-   * app's own words that end an answer are a part of its text, whatever was announced before. Any other chat reads no text
+   * app's own words that end an answer are a part of its text, whatever was announced before. Such an answer may also stop
+   * before it uses the web, to have the person asked whether it may (`consent`, then `timing`): see below. Any other chat reads no text
    * after the first event, so it is sent all of them once the text is over, and only those it knows: also that changes were
    * written, and what became of those that the core made at once, in the middle of the answer.
    *
@@ -1108,6 +1109,11 @@ export function activate(whispmind) {
    * for something to be looked up, has its words handed to the core as a passing note (see `turn.next`), and the model
    * writes its whole answer afterwards. Any other reply ends with its text, which is then sent as it may be kept: a short
    * answer arrives whole, and checked.
+   *
+   * An answer that stops to ask the person (the core says "pause") is no answer yet: once they have said yes or no, the
+   * question is answered anew, in the same message. So what the reply wrote is not sent, and what went out before is taken
+   * back (`final`, with no text): the question stands alone, as the conversation keeps it. What it changed before stays, and
+   * was told when it was made.
    *
    * `stop` ends all of it: the request to the service, the reply being read and what is looked up. Once it has, nothing more is
    * begun, and nothing more is sent. The person stops it by leaving; so does the time the whole answer may take (`deadline`),
@@ -1204,6 +1210,8 @@ export function activate(whispmind) {
       }
       // What it changed is the conversation's from this moment, whoever leaves now.
       else if (event.type === "changes") Object.assign(state.kept, { answer: event.answer }, event.note ? { note: event.note } : {});
+      // The question to the person ends the answer for now: it is sent as its end, from what the conversation keeps.
+      else if (event.type === "consent") return;
       if (!v2) return void came.push(event);
       queue.push(event);
       wake?.();
@@ -1319,20 +1327,27 @@ export function activate(whispmind) {
         pending = turn.next(emit, signal, held || undefined).then(keep);
         const { step } = yield* until(pending, true);
         pending = null;
-        if (overtime) {
+        // It stops to ask the person: nothing more is waited for, so the time that ran out meanwhile ends nothing.
+        const asks = step === "pause";
+        if (overtime && !asks) {
           yield out(owed() + ERROR_MARK + late.slow);
           return;
         }
         // The person left while something was looked up: the model isn't asked again.
-        if (signal.aborted) return;
+        if (signal.aborted && !overtime) return;
         if (step === "again") continue;
-        // The answer ends with this reply: what was held back of it is its text. (An answer that stops to ask the person
-        // something, step "pause", ends here like any other for now.)
-        const tail = flush(true);
+        // The answer ends with this reply: what was held back of it is its text. Not where it stops to ask: those words
+        // belong to no answer.
+        const tail = asks ? "" : flush(true);
         if (tail) yield out(tail);
         pending = turn.finish().then(ended);
         end = yield* until(pending);
         pending = null;
+      }
+      if (v2 && state.kept.consent) {
+        const events = [...(wrote ? [{ type: "final", text: "" }] : []), { type: "consent", consent: state.kept.consent }, { type: "timing", ms: state.kept.ms ?? 0, turns: calls }];
+        yield out(events.map(line).join(""));
+        return;
       }
       if (v2) {
         if (end.text) yield out(wrote ? `\n\n${end.text}` : end.text);
@@ -1435,9 +1450,10 @@ export function activate(whispmind) {
     /**
      * The text that is kept is the one the core checked when the answer ended: links only to what it was given, no image, no
      * number without a source. An answer that never came to its end (stopped, failed, cut) wasn't checked: what was written of
-     * it is, now, with what it had gathered by then.
+     * it is, now, with what it had gathered by then. One that stopped to ask the person keeps no text, and is whole as it is:
+     * neither stopped nor failed, whoever left when.
      */
-    const settle = (said) => ({ ...said, content: state.done ? (state.final ?? said.content) : said.content && turn.clean(said.content) });
+    const settle = (said) => (kept.consent ? { content: "" } : { ...said, content: state.done ? (state.final ?? said.content) : said.content && turn.clean(said.content) });
     return { stream, settle };
   }
 

@@ -82,7 +82,8 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
    * The same answer once more: as it was streamed, with its changes as they are now. `loop`: to a chat that shows what an
    * answer looks up, which is told so in the head (`v`), and given what this one looked up as it was kept (`activity`, and
    * `ms`, how long it took): also as the events it reads, each lookup with its result, and the `timing` that says that the
-   * text is the one that is kept. A lookup that was stopped has no result here either.
+   * text is the one that is kept. A lookup that was stopped has no result here either. An answer that stopped to ask the
+   * person something asks it again (`consent`) for as long as it waits.
    */
   function* answerAgain(userId, id, data, loop = false) {
     const text = texts.get(keyOf(userId, id));
@@ -120,6 +121,7 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     if (m.answer) yield event({ type: "changes", answer: m.answer, changes: ai.changes(userId, m.answer), ...note });
     if (m.steps) yield event({ type: "steps" });
     if (m.asks) yield event({ type: "asks" });
+    if (loop && quick && m.consent) yield event({ type: "consent", consent: m.consent });
     if (loop && quick) yield event({ type: "timing", ms });
     if (m.error) yield ERROR_MARK + m.error;
   }
@@ -151,7 +153,8 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
       try {
         const { turned } = kept;
         const did = !!runId || !!kept.answer || turned?.type === "undone" || turned?.type === "redone";
-        const answered = !said.error && !said.stopped && (!!said.content.trim() || kept.steps || kept.asks);
+        // One that stopped to ask the person something is answered for now: the question is not worked anew under this id.
+        const answered = !said.error && !said.stopped && (!!said.content.trim() || kept.steps || kept.asks || !!kept.consent);
         const data = { ...asked, state: did || answered ? "done" : "nothing", read: { outside: kept.outside !== false } };
         if (messageId) data.messageId = messageId;
         else if (raw) {

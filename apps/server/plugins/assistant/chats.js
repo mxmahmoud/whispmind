@@ -95,20 +95,42 @@ export function chatTitle(question) {
 }
 
 /**
- * The turns of a conversation the model is given again, from its messages in order: each question with its answer, left
- * out when the answer failed or is empty (a question asked again after an error is then sent once).
+ * What the model is given in place of an answer that stopped to ask the person whether it may look something up on the
+ * web: it has no text, and the question it was about is still a part of the conversation.
  */
-export function turns(messages) {
+export const ASKED_WEB = "(The assistant asked whether it may look this up on the web.)";
+
+/** What a model is given of an answer: its text; nothing of one that failed or is empty, unless it stopped to ask. */
+function saidBy(answer) {
+  if (answer.error || typeof answer.content !== "string") return "";
+  return answer.content.trim() ? answer.content : answer.consent ? ASKED_WEB : "";
+}
+
+/** The questions of a conversation that were answered, each with the message of its answer and what that says (see `turns`). */
+function answered(messages) {
   const out = [];
   for (let i = 0; i < messages.length; i++) {
     const question = messages[i];
     const answer = messages[i + 1];
     if (question?.role !== "user" || answer?.role !== "assistant") continue;
-    if (answer.error || typeof answer.content !== "string" || !answer.content.trim()) continue;
-    out.push({ role: "user", content: String(question.content ?? "") }, { role: "assistant", content: answer.content });
+    const said = saidBy(answer);
+    if (!said) continue;
+    out.push({ question, answer, said });
     i++;
   }
   return out;
+}
+
+/**
+ * The turns of a conversation the model is given again, from its messages in order: each question with its answer, left
+ * out when the answer failed or is empty (a question asked again after an error is then sent once). An answer that
+ * stopped to ask the person something says that it did (ASKED_WEB).
+ */
+export function turns(messages) {
+  return answered(messages).flatMap(({ question, said }) => [
+    { role: "user", content: String(question.content ?? "") },
+    { role: "assistant", content: said },
+  ]);
 }
 
 /**
@@ -118,19 +140,15 @@ export function turns(messages) {
  * one of an earlier version whether it said that it couldn't look things up without work in steps (`steps`).
  */
 export function turnsRead(messages, pageId = null) {
-  const answers = messages.filter((m) => m?.role === "assistant");
-  let next = 0;
-  return turns(messages).map((turn) => {
-    if (turn.role !== "assistant") return turn;
-    while (next < answers.length && answers[next].content !== turn.content) next++;
-    const m = answers[next++] ?? {};
+  const read = (m, turn) => {
     if (m.way === "quick" || typeof m.outside === "boolean") {
       const said = m.way === "quick" ? { ...(m.web === true ? { web: true } : {}), ...(m.steps ? { steps: true } : {}) } : {};
       return { ...turn, outside: m.outside !== false, ...(Array.isArray(m.others) ? { others: m.others } : {}), ...said };
     }
     if (typeof m.runId === "string") return { ...turn, runId: m.runId };
     return { ...turn, sources: [...(Array.isArray(m.sources) ? m.sources.map((s) => ({ id: s?.id })) : []), ...(pageId ? [{ id: pageId }] : [])] };
-  });
+  };
+  return answered(messages).flatMap(({ question, answer, said }) => [{ role: "user", content: String(question.content ?? "") }, read(answer, { role: "assistant", content: said })]);
 }
 
 /**
@@ -188,15 +206,30 @@ export function activityKept(list) {
 }
 
 /**
+ * The question an answer stopped with, as a message keeps it while it waits for the person: whether it may look this up
+ * on the web. The searches it wants to make, each as it would be sent, with the service they would go to (`host`), the
+ * sites of the addresses it wants to read (`pages`), and the id of the question that it goes on with (`of`). Null for
+ * anything else.
+ */
+const CONSENT_MAX = 8;
+export function consentKept(consent) {
+  if (!consent || typeof consent !== "object" || consent.kind !== "web" || typeof consent.of !== "string" || !ID.test(consent.of)) return null;
+  const some = (list) => (Array.isArray(list) ? list.filter((one) => typeof one === "string" && one.trim()).slice(0, CONSENT_MAX).map((one) => one.slice(0, 200)) : []);
+  return { kind: "web", host: typeof consent.host === "string" && consent.host ? consent.host.slice(0, 200) : null, queries: some(consent.queries), pages: some(consent.pages), of: consent.of };
+}
+
+/**
  * An answer as a message keeps it, from { content, error?, stopped?, sources?, help?, outside?, others? } and, of a quick one
- * (`way`), what came of it. `at`: when it was written.
+ * (`way`), what came of it. `at`: when it was written. One that stopped to ask the person something (`consent`) keeps no
+ * text: it is no answer yet.
  */
 export function answerData(answer, at = Date.now()) {
   const quick = answer?.way === "quick";
   const activity = quick ? activityKept(answer.activity) : [];
+  const consent = quick ? consentKept(answer.consent) : null;
   return {
     role: "assistant",
-    content: typeof answer?.content === "string" ? answer.content : "",
+    content: !consent && typeof answer?.content === "string" ? answer.content : "",
     at,
     ...(Array.isArray(answer?.sources) && answer.sources.length ? { sources: answer.sources } : {}),
     ...(Array.isArray(answer?.help) && answer.help.length ? { help: answer.help } : {}),
@@ -218,6 +251,8 @@ export function answerData(answer, at = Date.now()) {
           ...(activity.length ? { activity } : {}),
           ...(Number.isFinite(answer.ms) && answer.ms >= 0 ? { ms: Math.round(answer.ms) } : {}),
           ...(answer.web === true ? { web: true } : {}),
+          // While it waits for the person's yes or no.
+          ...(consent ? { consent } : {}),
         }
       : {}),
     // What a quick one read is said by the core, as it goes. Of one that broke off before anything was said, the worst is taken.
