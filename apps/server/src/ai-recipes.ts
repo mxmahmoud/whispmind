@@ -188,8 +188,8 @@ const taskRequest = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
   /**
-   * What the automation gives to work on (the row, rows of a view): untrusted text. `chosen`: a view chosen as a source,
-   * and whether all of its rows are in the text; the run says so when they aren't.
+   * What the automation gives to work on (the row, rows of a view): untrusted text. `chosen`: whether all of the row, or
+   * all rows of a view, are in the text; the run says so when they aren't.
    */
   data: z
     .array(z.object({ title: z.string().max(300).default(""), text: z.string().max(50_000), chosen: z.enum(["whole", "part"]).optional() }))
@@ -197,6 +197,8 @@ const taskRequest = z.object({
     .default([]),
   /** The address in the url column the author chose, unless a public form fills in that column. */
   rowUrl: z.string().max(2048).nullable().default(null),
+  /** Whether that column holds an address that may not be read: the result says that it was written without it. */
+  rowUrlLeft: z.boolean().optional(),
   /**
    * The pages and databases the author chose, read by the run itself with their rights then: only ids are kept with the
    * run. A view chosen as a source isn't here, its rows are in `data`; `skipped` counts those that couldn't be read.
@@ -2245,7 +2247,8 @@ function withoutWeb(ctx: AiStepContext): boolean {
   if (req.output.kind !== "rows") return false;
   const read = outputOf<ReadOutput>(ctx.steps, "read_web");
   if (read?.pages.some((p) => !p.error)) return false;
-  return req.web || (!!req.rowUrl && (!ctx.run.input.web || !!read?.notices?.includes("web_failed")));
+  // Nor are there rows from an address in the row that might not be read.
+  return req.web || !!req.rowUrlLeft || (!!req.rowUrl && (!ctx.run.input.web || !!read?.notices?.includes("web_failed")));
 }
 
 /** Whether there is nothing to write the rows of this part from. */
@@ -2601,15 +2604,17 @@ function checkTask(ctx: AiStepContext): AiStepResult {
   const linked = new Set(linksOf(req, output));
   const cited = new Set(sources.filter((s) => s.url && linked.has(s.url)).map((s) => s.n));
   const { removed, ...base } = closing(ctx, [sanitizer], { cited, removed: 0 }, [
-    // Without a web page there are no rows either: nothing "rests on what the model knows".
+    // Without a web page there are no rows either: nothing "rests on what the model knows". Nor did the web fail where only the
+    // address of the row was left unread.
     ...(withoutWeb(ctx)
-      ? ctx.run.input.web
+      ? ctx.run.input.web && (req.web || req.rowUrl)
         ? (["web_failed"] as const)
         : []
       : (req.workspace || req.web || (hasScope(req) && !req.data.length)) && !sources.length
         ? (["nothing_found"] as const)
         : []),
     ...((req.web || req.rowUrl) && !ctx.run.input.web ? (["web_off"] as const) : []),
+    ...(req.rowUrlLeft ? (["link_not_read"] as const) : []),
     ...(repeated || own.repeated() ? (["about_left_out"] as const) : []),
     ...(req.output.kind === "rows" && req.output.unrated ? (["not_rated"] as const) : []),
   ]);

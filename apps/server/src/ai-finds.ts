@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { dayIn, isTimeZone, type CellValue, type DatabaseProperty, type DateValue } from "@whispmind/shared";
+import { dayIn, isPlaceName, isTimeZone, type CellValue, type DatabaseProperty, type DateValue } from "@whispmind/shared";
 import type { FillColumn } from "./ai-changes.js";
 import { compared, type Compared } from "./ai-doubles.js";
 import { linkKey } from "./ai-links.js";
@@ -21,26 +21,6 @@ export interface ComparedBy {
   links: string[];
 }
 
-/** What a column for a place is called, in the five languages. */
-const PLACE = new Set(
-  (
-    "place location venue where address town city hall " +
-    "ort veranstaltungsort wo adresse anschrift stadt " +
-    "lieu endroit salle ville " +
-    "lugar sitio donde direccion ciudad sala " +
-    "luogo posto dove indirizzo citta sede"
-  ).split(" "),
-);
-const isPlace = (name: string) =>
-  // "Où" on its own: with other words it may be "ou".
-  /^\s*où\s*\??\s*$/iu.test(name) ||
-  name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .split(/[^a-z]+/)
-    .some((word) => PLACE.has(word));
-
 /**
  * The columns to compare by, of those a model fills in. `over`: the date after which an entry is over, where its routine says so. `each`:
  * the column of the kinds that a routine looks for one by one. It is the place when it is called so and no other column is: the same
@@ -50,7 +30,7 @@ export function comparedBy(columns: readonly Pick<FillColumn, "id" | "name" | "t
   return {
     title: columns.find((c) => c.type === "title")?.id,
     date: columns.find((c) => c.type === "date" && c.id === over)?.id ?? columns.find((c) => c.type === "date")?.id,
-    place: columns.find((c) => (c.type === "text" || c.type === "select") && isPlace(c.name))?.id ?? (each && isPlace(each.name) ? each.id : undefined),
+    place: columns.find((c) => (c.type === "text" || c.type === "select") && isPlaceName(c.name))?.id ?? (each && isPlaceName(each.name) ? each.id : undefined),
     links: columns.filter((c) => c.type === "url").map((c) => c.id),
   };
 }

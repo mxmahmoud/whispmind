@@ -411,11 +411,12 @@ describe("which rows are looked for", () => {
     server.columns.push({ id: "seats", name: "Seats", type: "number", config: {} });
     const row = await draw(rows());
     const add = () => row.all("[data-rows-found-add-columns]")[0];
-    expect(add()!.textContent).toBe("Add columns that help: Date, Price, Link, Added on, Rating, Why, Opinion, Best first");
+    expect(add()!.textContent).toBe("Add columns that help: What it is, Date, Price, Link, Added on, Rating, Why, Opinion, Best first");
     add()!.focus();
     await does(() => press(add()));
     await settled(200);
     expect(server.wrote).toEqual([
+      { path: "POST /databases/db1/properties", body: { name: "What it is", type: "text", config: {} } },
       { path: "POST /databases/db1/properties", body: { name: "Date", type: "date", config: {} } },
       { path: "POST /databases/db1/properties", body: { name: "Price", type: "currency", config: { currency: "EUR" } } },
       { path: "POST /databases/db1/properties", body: { name: "Link", type: "url", config: {} } },
@@ -427,10 +428,10 @@ describe("which rows are looked for", () => {
       { path: "PATCH /databases/db1/views/v_new", body: { config: { sorts: [{ propertyId: "p_Rating", direction: "desc" }, { propertyId: "p_Date", direction: "asc" }] } } },
     ]);
     expect(result(row).rate).toEqual({ propertyId: "p_Rating", reasonId: "p_Why", overId: "p_Date", marks: { propertyId: "p_Opinion", liked: ["good"], disliked: ["not_for_me"] } });
-    expect(row.text()).toContain("Added: Date, Price, Link, Added on, Rating, Why, Opinion, Best first");
+    expect(row.text()).toContain("Added: What it is, Date, Price, Link, Added on, Rating, Why, Opinion, Best first");
     expect(add()).toBeUndefined();
     // The button is gone: the keyboard goes on from what it did.
-    expect(doc.activeElement.textContent).toBe("Added: Date, Price, Link, Added on, Rating, Why, Opinion, Best first");
+    expect(doc.activeElement.textContent).toBe("Added: What it is, Date, Price, Link, Added on, Rating, Why, Opinion, Best first");
   });
 
   it("says which one failed, and adds the rest at the next press", async () => {
@@ -442,7 +443,7 @@ describe("which rows are looked for", () => {
     };
     await press1();
     expect(row.text()).toContain("Rating couldn't be added: The server is full.");
-    expect(row.text()).toContain("Added: Date, Price, Link, Added on");
+    expect(row.text()).toContain("Added: What it is, Date, Price, Link, Added on");
     expect(result(row)).not.toHaveProperty("rate");
     server.refuse = "";
     server.wrote = [];

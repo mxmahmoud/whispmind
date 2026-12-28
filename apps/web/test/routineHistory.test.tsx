@@ -359,7 +359,7 @@ describe("a result that waits", () => {
 
   it("says that a result could not be checked, and nothing of instructions", async () => {
     await waiting({ why: "unchecked" });
-    expect(all("[role='note']", card()).map((note) => note.textContent)).toEqual(["This result could not be checked, so it waits for your OK."]);
+    expect(all("[role='note']", card()).map((note) => note.textContent)).toEqual(["This result could not be checked or corrected, so it waits for your OK."]);
     // After what it is about, before the buttons.
     const parts = one("[role='note']", card()).parentNode!.children;
     const at = (mark: string) => parts.findIndex((n) => n.hasAttribute(mark) || all(`[${mark}]`, n).length > 0);

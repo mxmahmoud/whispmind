@@ -88,6 +88,7 @@ describe("columns that help", () => {
     const bare = helpfulFor([column("Name", "title")], [], []);
     expect(bare).toEqual({
       columns: [
+        { key: "what", type: "text", config: {} },
         { key: "date", type: "date", config: {} },
         { key: "price", type: "currency", config: { currency: "EUR" } },
         { key: "link", type: "url", config: {} },
@@ -98,11 +99,22 @@ describe("columns that help", () => {
       ],
       view: true,
     });
-    const columns = [column("Name", "title"), column("Quand", "date"), column("Cost", "currency", { currency: "CHF" }), column("Page", "url"), column("Made", "created_time"), column("Note", "number"), column("Raison", "text"), column("Avis", "select", options(2))];
+    const columns = [column("Name", "title"), column("En bref", "text"), column("Quand", "date"), column("Cost", "currency", { currency: "CHF" }), column("Page", "url"), column("Made", "created_time"), column("Note", "number"), column("Raison", "text"), column("Avis", "select", options(2))];
     expect(helpfulFor(columns, [{ config: {} }], [])).toEqual({ columns: [], view: true });
     expect(helpfulFor(columns, [{ config: { sorts: [{ propertyId: "note", direction: "desc" }] } }], [])).toEqual({ columns: [], view: false });
     // The columns of a rating that was set up otherwise count, whatever they are called.
-    expect(helpfulFor([column("Name", "title"), column("Seats", "number"), column("Memo", "text")], [], rows({ seats: 1 }), { propertyId: "seats", reasonId: "memo" }).columns.map((c) => c.key)).toEqual(["date", "price", "link", "added", "opinion"]);
+    expect(helpfulFor([column("Name", "title"), column("Seats", "number"), column("Memo", "text")], [], rows({ seats: 1 }), { propertyId: "seats", reasonId: "memo" }).columns.map((c) => c.key)).toEqual(["what", "date", "price", "link", "added", "opinion"]);
+  });
+
+  it("add a text for what a thing is, unless a text column other than the reason and the place is there", () => {
+    const keys = (columns: DatabaseProperty[], rate?: Parameters<typeof helpfulFor>[3]) => helpfulFor(columns, [], [], rate).columns.map((c) => c.key);
+    // The rating reads the first such text of an entry: the reason and the place are no word on what it is.
+    for (const name of ["Why", "Warum", "Place", "Veranstaltungsort", "Où ?", "Luogo"]) expect([name, keys([column("Name", "title"), column(name, "text")])[0]]).toEqual([name, "what"]);
+    expect(keys([column("Name", "title"), column("Memo", "text")], { propertyId: "", reasonId: "memo" })[0]).toBe("what");
+    for (const name of ["Notes", "Description", "Was es ist", "Memo"]) expect([name, keys([column("Name", "title"), column("Place", "text"), column(name, "text")])]).toEqual([name, expect.not.arrayContaining(["what"])]);
+    // Before the reason, so that it is an entry's first text also where no reason was chosen.
+    expect(keys([column("Name", "title")]).indexOf("what")).toBeLessThan(keys([column("Name", "title")]).indexOf("why"));
+    expect(nameToAdd("what", [])).toBe("What it is");
   });
 });
 

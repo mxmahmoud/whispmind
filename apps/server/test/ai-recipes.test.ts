@@ -343,6 +343,56 @@ describe("references and values", () => {
     expect(cell("person", "someone")).toBeNull();
     expect(cell("title", "Two\nlines ![x](https://evil.example/)")).toBe("Two lines x");
   });
+
+  it("reads a model's days, numbers and yes or no as people write them, and guesses none", () => {
+    const ctx = { sanitizer: createSanitizer({ sources: [] }) };
+    const cell = (type: string, value: unknown) => cellOf({ id: "c", name: "C", type: type as "text" }, value, ctx);
+    const day = (start: string, end: string | null = null) => ({ start, end });
+    // A day with its year: the day first where it is all numbers, or the month by its name in the app's languages.
+    for (const [written, read] of [
+      ["15.01.2027", "2027-01-15"],
+      ["5.1.2027", "2027-01-05"],
+      ["15 January 2027", "2027-01-15"],
+      ["15th of January 2027", "2027-01-15"],
+      ["January 15, 2027", "2027-01-15"],
+      ["15. Januar 2027", "2027-01-15"],
+      ["1er février 2027", "2027-02-01"],
+      ["15 de enero de 2027", "2027-01-15"],
+      ["15 gennaio 2027", "2027-01-15"],
+      ["15.01.2027 20:00", "2027-01-15T20:00"],
+      ["15. Januar 2027, 19:30 Uhr", "2027-01-15T19:30"],
+      ["January 15, 2027 at 8pm", "2027-01-15T20:00"],
+    ])
+      expect([written, cell("date", written)]).toEqual([written, day(read!)]);
+    expect(dayOf(" 15.01.2027 ")).toBe("2027-01-15");
+    // Not a day of the calendar, or one that would have to be guessed: without its year, by its weekday, or with the month maybe first.
+    for (const vague of ["31.02.2027", "15.13.2027", "15.01.27", "12.03.", "15 January", "January 2027", "in May", "Saturday", "Saturday 20:00", "tomorrow", "next week", "20:00", "03/04/2027", "03-04-2027", "2027", "15 Foo 2027", "in 2027 days"])
+      expect([vague, cell("date", vague)]).toEqual([vague, null]);
+
+    // From a day to another: as a list of two, or in one text.
+    const span = day("2027-01-05", "2027-01-07");
+    expect(cell("date", ["2027-01-05", "2027-01-07"])).toEqual(span);
+    for (const written of ["2027-01-05 to 2027-01-07", "2027-01-05 – 2027-01-07", "2027-01-05–2027-01-07", "2027-01-05 - 2027-01-07", "2027-01-05 bis 2027-01-07", "2027-01-05/2027-01-07", "5.1.2027 bis 7.1.2027"])
+      expect([written, cell("date", written)]).toEqual([written, span]);
+    expect(cell("date", "2027-01-05T10:00 to 2027-01-05T12:00")).toEqual(day("2027-01-05T10:00", "2027-01-05T12:00"));
+    expect(cell("date", ["2027-01-05"])).toEqual(day("2027-01-05"));
+    // An end before the start is none, as in { start, end }.
+    expect(cell("date", "2027-01-07 to 2027-01-05")).toEqual(day("2027-01-07"));
+    // Several days are no span, and neither are two with a word that doesn't say so.
+    expect(cell("date", ["2027-01-05", "2027-01-07", "2027-01-09"])).toBeNull();
+    expect(cell("date", "2027-01-05 and 2027-01-07")).toBeNull();
+    expect(cell("date", "2027-01-05 to soon")).toBeNull();
+
+    // A number alone, with a comma or with its thousands set apart.
+    for (const [written, read] of [["2,5", 2.5], ["12,50", 12.5], ["-2,5", -2.5], ["1,000", 1000], ["1.200,50", 1200.5], ["1 200", 1200], ["1,234,567", 1234567], [" 7 ", 7], ["1.234", 1.234]] as const)
+      expect([written, cell("number", written)]).toEqual([written, read]);
+    for (const vague of ["about 12", "12 km", "12 %", "12-15", "1,2,3", "12.03.", "0,125", "1,5 to 2", ","]) expect([vague, cell("number", vague)]).toEqual([vague, null]);
+
+    // Yes and no in the app's languages.
+    for (const yes of ["yes", "Ja", "oui", "Sí", "sì", "si", "TRUE"]) expect([yes, cell("checkbox", yes)]).toEqual([yes, true]);
+    for (const no of ["no", "Nein", "non", "false"]) expect([no, cell("checkbox", no)]).toEqual([no, false]);
+    for (const vague of ["maybe", "x", "1", "yes, on Sundays"]) expect([vague, cell("checkbox", vague)]).toEqual([vague, null]);
+  });
 });
 
 describe("questions, worked out in steps", () => {

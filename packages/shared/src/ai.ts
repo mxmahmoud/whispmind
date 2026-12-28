@@ -291,7 +291,8 @@ export function aiStepKey(kind: string | null | undefined): MessageKey {
  * - page_in_part: there is more to read than a model call takes, or than a run reads: it got parts of a page, or of the pages,
  *   databases and views that a routine's author chose;
  * - workspace_unavailable: the pages couldn't be searched; web_off: the web was asked for but isn't allowed (any more);
- *   web_failed: a web search didn't work, or none of the pages found could be read;
+ *   web_failed: a web search didn't work, or none of the pages found could be read; link_not_read: the row of a routine holds
+ *   a web address that may not be opened (a form or a sync wrote it, or it isn't known who did);
  * - links_removed: images, or links to addresses the run didn't gather, were taken out;
  * - references_removed: references to sources that don't exist were taken out;
  * - suggestions_failed: changes were asked for, but none could be suggested; suggestions_left_out: some of those the
@@ -310,6 +311,7 @@ export const AI_RUN_NOTICES = [
   "workspace_unavailable",
   "web_off",
   "web_failed",
+  "link_not_read",
   "links_removed",
   "references_removed",
   "suggestions_failed",
