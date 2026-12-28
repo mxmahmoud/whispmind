@@ -293,13 +293,38 @@ function changesIn(told: Record<string, unknown> | null): WrittenChange[] {
 /** Words a question starts with that asks to be told something, in the app's languages. */
 const ASKING =
   /^(?:what|when|where|who|whom|whose|which|why|how|was|wann|wo|wer|wem|wen|wessen|welche[rsnm]?|warum|wieso|wie|wieviele?|woher|wohin|que|quoi|quand|ou|qui|quel(?:le)?s?|pourquoi|combien|comment|qu|cuando|donde|quien(?:es)?|cual(?:es)?|cuant[oa]s?|como|che|cosa|quando|dove|chi|quale|quali|quant[oaie]|perche|come|cos)(?=[\s'’]|$)/;
-/** Words that ask politely for something to be done, also with a question mark. */
-const ASKING_FOR = /^(?:can|could|would|will|please|kannst|konntest|wurdest|magst|bitte|peux|pourrais|pouvez|pourriez|veux|puedes|podrias|quieres|puoi|potresti|vuoi)\b/;
+/** Words that ask politely for something to be done, also with a question mark: the formal ones, and those with the person before the verb. */
+const ASKING_FOR =
+  /^(?:can|could|would|will|please|kannst|konntest|wurdest|magst|bitte|(?:konnen|konnten|wurden) sie|peux|pourrais|pouvez|pourriez|veux|(?:est-ce que )?(?:tu (?:peux|pourrais)|vous (?:pouvez|pourriez))|puedes|podrias|puede|podria|quieres|me (?:puedes|podrias|puede|podria)|puoi|potresti|puo|potrebbe|vuoi|mi (?:puoi|potresti|puo|potrebbe))\b/;
+/** Who is asked, and how politely: what may stand before the verb of a request ("could you please …", "können Sie …", "est-ce que tu peux …"). */
+const POLITE =
+  "can|could|would|will|please|you|kannst|konntest|wurdest|magst|konnen|konnten|wurden|bitte|du|sie|est-ce que|peux|pourrais|pouvez|pourriez|veux|tu|vous|" +
+  "puedes|podrias|puede|podria|quieres|por favor|puoi|potresti|puo|potrebbe|vuoi|per favore";
+/**
+ * A verb that asks to be told, with its pronoun ("tell me", "zeig mir", "dis-moi", "dime", "dimmi"), also in the form it has after polite
+ * words ("can you tell me", "kannst du mir sagen", "peux-tu me dire", "puedes decirme", "mi puoi dire"). Without the pronoun such a verb
+ * may ask for anything ("list", "liste"): it isn't taken.
+ */
+const TELL_ME = new RegExp(
+  `^(?:(?:${POLITE})[ ,-]+){0,5}(?:` +
+    "(?:tell|show) (?:me|us)" +
+    "|(?:zeige?|sage?|nenne?) (?:mir|uns)|(?:zeigen|sagen|nennen) sie (?:mir|uns)|(?:mir|uns)(?: bitte)? (?:sagen|zeigen|nennen)" +
+    "|(?:dis|dites|montre|montrez)[ -](?:moi|nous)|(?:me|nous) (?:dire|montrer)" +
+    "|dime|dinos|digame|muestrame|muestreme|(?:decir|mostrar)(?:me|nos)|me (?:dices|(?:puedes|podrias|puede|podria) (?:decir|mostrar))" +
+    "|dimmi|dicci|mostrami|mostraci|(?:dir|mostrar)(?:mi|ci)|mi (?:dici|dica|mostri|(?:puoi|potresti|puo|potrebbe) (?:dire|mostrare))" +
+    ")\\b",
+);
+/**
+ * A verb before its subject asks a question in English, German and French, also without the mark, which a question said aloud doesn't
+ * have. Not in Spanish or Italian, where a statement starts the same way ("tengo", "devo").
+ */
+const VERB_FIRST = /^(?:do i|did i|am i|have i|is there|are there|habe? ich|bin ich|muss ich|gibt es|ai-je|suis-je|dois-je|est-ce que?|y a[ -]t[ -]il)(?=[\s'’]|$)/;
 
 /** Whether somebody asks to be told something, rather than for something to be done. In doubt they don't. */
 export function asksToKnow(question: string): boolean {
   const text = fold(question).replace(/^[^\p{L}]+/u, "");
-  return ASKING.test(text) || (/\?\s*$/.test(text) && !ASKING_FOR.test(text));
+  if (ASKING.test(text) || TELL_ME.test(text)) return true;
+  return !ASKING_FOR.test(text) && (VERB_FIRST.test(text) || /\?\s*$/.test(text));
 }
 
 /** Words that name nothing, in the app's languages: a title isn't looked for because of them. */

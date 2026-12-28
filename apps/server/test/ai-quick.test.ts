@@ -1016,6 +1016,63 @@ describe("asking and telling", () => {
     for (const q of ["Add milk and bread", "Move the dentist to Friday at 3", "Can you add milk?", "Könntest du Milch hinzufügen?", "Hake die Miete ab", "Peux-tu ajouter du lait ?", "¿Puedes añadir leche?", "Puoi aggiungere il latte?", "Tick off the rent"])
       expect(asksToKnow(q), q).toBe(false);
   });
+
+  it("takes \"tell me\" and \"show me\" for a question, also after polite words", () => {
+    const questions = [
+      "Tell me what is on tomorrow",
+      "Show me my tasks",
+      "Can you tell me what's on tomorrow?",
+      "Could you please show me my open tasks",
+      "Zeig mir meine Termine für morgen",
+      "Sag mir bitte, wann der Zahnarzt ist",
+      "Kannst du mir sagen, wann der Zahnarzt ist?",
+      "Können Sie mir bitte sagen, was morgen ansteht?",
+      "Dis-moi ce qui est prévu demain",
+      "Montre-moi mes tâches",
+      "Peux-tu me dire ce qui est prévu demain ?",
+      "Est-ce que tu peux me dire quand est le dentiste ?",
+      "Dime qué hay mañana",
+      "Muéstrame mis tareas",
+      "¿Puedes decirme qué hay mañana?",
+      "¿Me puedes decir qué hay mañana?",
+      "Dimmi cosa c'è domani",
+      "Mostrami le mie attività",
+      "Puoi dirmi cosa c'è domani?",
+      "Mi puoi dire quando è il dentista?",
+    ];
+    for (const q of questions) expect(asksToKnow(q), q).toBe(true);
+    // Without the pronoun the verb may ask for anything, and a word that only begins like one is another word.
+    for (const q of ["List my open tasks", "Liste die offenen Aufgaben auf", "Tell Sam that the dentist is on Friday", "Show the column Place", "Please add milk and tell me when it is done", "Dimension the table"])
+      expect(asksToKnow(q), q).toBe(false);
+  });
+
+  it("takes a verb before its subject for a question without its mark, as one says it aloud, in English, German and French", () => {
+    for (const q of ["Do I have anything on Friday", "Is there anything on tomorrow", "Am I free on Monday", "Habe ich morgen Termine", "Hab ich morgen was vor", "Gibt es morgen Termine", "Muss ich morgen etwas erledigen", "Ai-je un rendez-vous demain", "Est-ce que j'ai un rendez-vous demain", "Est-ce qu'il y a quelque chose demain", "Y a-t-il quelque chose demain"])
+      expect(asksToKnow(q), q).toBe(true);
+    // In Spanish and Italian such a start is a statement as well, and "do it" is no "do I".
+    for (const q of ["Tengo que comprar leche", "Hay que añadir leche", "Ho comprato il latte", "Devo comprare il latte", "Do it again for Friday", "Kann ich Milch haben"]) expect(asksToKnow(q), q).toBe(false);
+  });
+
+  it("takes the formal and the turned polite forms for a request too", () => {
+    const orders = [
+      "Können Sie Milch hinzufügen?",
+      "Könnten Sie die Miete abhaken?",
+      "Würden Sie Milch hinzufügen?",
+      "Tu peux ajouter du lait ?",
+      "Vous pouvez ajouter du lait ?",
+      "Est-ce que tu peux ajouter du lait ?",
+      "Est-ce que vous pouvez ajouter du lait",
+      "¿Me puedes añadir leche?",
+      "¿Podría añadir leche?",
+      "¿Puede añadir leche?",
+      "Mi puoi aggiungere il latte?",
+      "Può aggiungere il latte?",
+      "Potrebbe aggiungere il latte?",
+    ];
+    for (const q of orders) expect(asksToKnow(q), q).toBe(false);
+    // Whoever the verb is about, if it isn't the one asked: a question.
+    for (const q of ["Können wir morgen ins Kino?", "Is the dentist on Friday?"]) expect(asksToKnow(q), q).toBe(true);
+  });
 });
 
 describe("databases with rows from outside", () => {
