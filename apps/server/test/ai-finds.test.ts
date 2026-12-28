@@ -444,6 +444,45 @@ describe("what a run is told and what it isn't", () => {
     expect(searched.join()).not.toContain("mushrooms");
   });
 
+  it("writes rows from the pages that were read, and not from what the search says of one that couldn't be", async () => {
+    site1["/music"] = "What's on: Music. Harbour jazz night on 3 May, 9 EUR.";
+    site1["/food"] = "What's on: Food. Soup festival.";
+    results = (query) => [
+      ...(query.includes("Food") ? [] : [{ url: `${origin}/gone`, title: "Gone", snippet: "Puppet show on 3 May, 14 EUR, says the search." }]),
+      { url: `${origin}/${query.includes("Food") ? "food" : "music"}`, title: "On" },
+    ];
+    // A model that writes of it all the same, with the number that its source has.
+    reply.draft = () =>
+      JSON.stringify({
+        rows: [
+          { kind: 1, values: { [cols.title!]: "Harbour jazz night", Price: "9 EUR", Link: 1 } },
+          { kind: 1, values: { [cols.title!]: "Puppet show", Price: "14 EUR", Link: 2 } },
+        ],
+      });
+    const told = (stage: Stage) => of(stage).map((call) => [call.text.includes("Harbour jazz night on 3 May"), /says the search|\/gone/.test(call.text)]);
+    const added = async () => (await rowsOf()).map((row) => [row.title, row.values[cols.Price!] ?? null, row.values[cols.Link!] ?? null]);
+    for (const each of [undefined, eachOf(["Music", "Food"])]) {
+      calls = [];
+      reply.queries = () => (each ? '{"searches":[{"kind":1,"queries":["Music Springfield"]},{"kind":2,"queries":["Food Springfield"]}]}' : '{"queries":["Springfield"]}');
+      await run(await routine(each ? { each } : {}, { depth: "checked" }));
+      expect(resultOf().sources.map((source) => source.url)).toEqual([`${origin}/music`, `${origin}/gone`, ...(each ? [`${origin}/food`] : [])]);
+      // The draft and its review are given the page that was read, and nothing of the other: neither its words nor its address.
+      expect(told("draft")).toEqual(each ? [[true, false], [false, false]] : [[true, false]]);
+      expect(told("review")).toEqual(told("draft"));
+      // A price that only the search names is none, and the number of that source is no link.
+      expect((await added()).slice(0, 2)).toEqual([
+        ["Harbour jazz night", 9, `${origin}/music`],
+        ["Puppet show", null, null],
+      ]);
+      for (const one of await rowsOf()) for (const path of ["", "/permanent"]) await boris.delete(`/api/pages/${one.id}${path}`);
+    }
+    // A text names what it rests on, and may still use it.
+    calls = [];
+    reply.draft = () => "Two things are on.";
+    await run(await routine({}, { output: { kind: "text" } }));
+    expect(of("draft")[0]!.text).toContain("Puppet show on 3 May, 14 EUR, says the search.");
+  });
+
   it("is told what is over too when it came from a page that the draft reads again", async () => {
     whatsOn(["Music", "Food"]);
     const past = { start: inDays(-20), end: null };

@@ -2045,11 +2045,18 @@ function writtenParts(req: TaskRequest, steps: readonly AiStepRecord[]): Part[] 
 /** Whether the rows are to come from the web, and there is one to read. */
 const fromWeb = (ctx: AiStepContext) => taskOf(ctx.run.input).web && ctx.run.input.web;
 
+/**
+ * The numbers of the web pages that were read. One that couldn't be is a source too, with what the search service says of it: a
+ * text or values may use that, rows are written from the pages read alone.
+ */
+const pagesRead = (steps: readonly AiStepRecord[]) =>
+  new Set((outputOf<ReadOutput>(steps, "read_web")?.pages ?? []).flatMap((p) => (p.error || p.n === null ? [] : [p.n])));
+
 /** The kinds for which no web page could be read: there is nothing to write their rows from. */
 function unreadKinds(ctx: AiStepContext): Kind[] {
   const kinds = kindsOf(taskOf(ctx.run.input));
   if (!kinds.length || !fromWeb(ctx)) return [];
-  const read = new Set((outputOf<ReadOutput>(ctx.steps, "read_web")?.pages ?? []).flatMap((p) => (p.error || p.n === null ? [] : [p.n])));
+  const read = pagesRead(ctx.steps);
   const pages = passagesOf(ctx.steps).filter((p) => p.type === "web" && read.has(p.n));
   // A page that wasn't looked for by kind, the one of the row's own link, may hold any of them.
   return kinds.filter((kind) => !pages.some((p) => !kindsFor(p).length || kindsFor(p).includes(kind.n)));
@@ -2141,8 +2148,13 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
   const currency = output.columns.find((c) => c.currency)?.currency;
   const entries = entriesThere(ctx, output);
   const by = comparedBy(output.columns, output.over, entries?.properties.find((p) => p.id === output.each?.propertyId));
-  /** Whether a passage is given to this draft: one that was looked for by kind, when it is of one of these. */
-  const mine = (p: Passage) => !output.each || !kindsFor(p).length || kindsFor(p).some((n) => kinds.some((kind) => kind.n === n));
+  const webRead = pagesRead(ctx.steps);
+  /**
+   * Whether a passage is given to this draft: of the web, a page that was read, and not what the search service says of one that
+   * couldn't be; one that was looked for by kind, when it is of one of these.
+   */
+  const mine = (p: Passage) =>
+    (p.type !== "web" || webRead.has(p.n)) && (!output.each || !kindsFor(p).length || kindsFor(p).some((n) => kinds.some((kind) => kind.n === n)));
   const there = entries
     ? thereLines(entries, by, {
         today: dayOfTask(req),
@@ -2160,7 +2172,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
       { text: columnsTold(output.columns), attributes: { kind: "columns of the database" } },
     ],
     ...(there ? { known: [{ text: there, attributes: { kind: "already there" } }] } : {}),
-    ...(output.each ? { mine } : {}),
+    mine,
     rules:
       `Work out the rows to add to a database, at most ${asked}${output.each ? " for each of the kinds listed as material" : ""}, the most relevant first. ${JSON_ONLY}\n` +
       (output.each
@@ -2275,7 +2287,10 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
   const columns: FillColumn[] = output.columns;
   const sources = sourcesOf(ctx.steps);
   const sanitizer = createSanitizer(scopeOfSources(sources, ctx.appUrl));
-  const address = (n: number) => sources.find((s) => s.n === n)?.url;
+  // Rows rest on the web pages that were read: what the search service says of another is no ground for a price or a day, and
+  // that page is none to link to.
+  const webRead = pagesRead(ctx.steps);
+  const address = (n: number) => (webRead.has(n) ? sources.find((s) => s.n === n)?.url : undefined);
   const at = new Date().toISOString();
   const entries = entriesThere(ctx, output);
   // The kinds may be the place: then a find is of the town it was looked for in, by the name of that choice.
@@ -2285,7 +2300,7 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
   const about = req.about === "choose" ? aboutMe(ctx.db, ctx.run.userId) : "";
   const amounts = columns.filter((c) => c.currency).map((c) => c.id);
   const worded = columns.filter((c) => WORDED.includes(c.type)).map((c) => c.id);
-  const passages = passagesOf(ctx.steps);
+  const passages = passagesOf(ctx.steps).filter((p) => p.type !== "web" || webRead.has(p.n));
   const unread = unreadKinds(ctx);
   let repeated = false;
 
