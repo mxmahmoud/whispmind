@@ -70,6 +70,7 @@ import { addNotification, countTold, toldLately } from "./notifications.js";
 import { addRoutineNotice } from "./routine-notices.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { noteWritten } from "./ai-rate.js";
+import { waitsBeside } from "./ai-finds.js";
 import { addAiRows } from "./ai-rows.js";
 import { aiMarkdown, aiUrlCell, aiVariables, conditionsOf, fixedValues, foundColumns, holdsAi, kindsOf, noticeVariables, type AiOutcome } from "./ai-step.js";
 import { sanitizeText } from "./ai-sanitize.js";
@@ -1062,8 +1063,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
             "ai.text": sanitizeText(added.flatMap((row) => (row.title ? [`- ${row.title}`] : [])).join("\n"), ai.scope),
           });
           // What the run left out, and what was left out since: it is there already, in the trash, over, or takes place on other days too.
-          // Not what waits for an OK in an earlier result, which only its owner is shown: no note speaks of that.
-          const out = [...doubles, ...since].filter((one) => !one.waiting);
+          // What waits for an OK in an earlier result, which only its owner is shown, is named by no note: one says how many there are,
+          // as long as such a result waits. Applied later, this one may be the last, and what it left out is there or was dismissed.
+          const found = [...doubles, ...since];
+          const out = found.filter((one) => !one.waiting);
+          const waits = found.length > out.length && (!ctx.routine || waitsBeside(db, ctx.routine.automationId, ctx.routine.runId)) ? found.length - out.length : 0;
           const [gone, over] = [out.filter((one) => one.trashed), out.filter((one) => one.over)];
           const left = out.filter((one) => !one.days && !one.trashed && !one.over);
           // The names stand inside the sentence.
@@ -1073,9 +1077,10 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
             return names ? t("automation.aiKnownNames", { text: text.replace(/\.$/, ""), names }) : text;
           };
           if (left.length) note(leftOut("automation.aiKnown", left));
-          else if (!added.length && !out.length) note(t("automation.aiNothing"));
+          else if (!added.length && !out.length && !waits) note(t("automation.aiNothing"));
           if (gone.length) note(leftOut("automation.aiTrashed", gone));
           if (over.length) note(leftOut("automation.aiOver", over));
+          if (waits) note(t("automation.aiWaiting", { count: waits }));
           for (const { title, days } of out.filter((one) => one.title && one.days && !one.trashed).slice(0, NAMES_MAX))
             note(t("automation.aiOtherDays", { title: t("automation.aiNamed", { name: title }), days: daysText(days!) }));
           if (unread.length) {

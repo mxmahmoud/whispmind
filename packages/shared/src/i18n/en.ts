@@ -810,6 +810,7 @@ export const en = {
   "automation.aiUrlColumn": "The address the AI step reads has to come from a URL column of this database.",
   "automation.aiVariables": "An AI step's instructions can only use the values Today and Now. For the row's values, let the step read the row.",
   "automation.aiView": "The view the AI step reads no longer exists, or you can't open it.",
+  "automation.aiWaiting": { one: "{count} suggestion was left out: it waits for an OK in an earlier result.", other: "{count} suggestions were left out: they wait for an OK in an earlier result." },
   "automation.aiAddField": "Add a value",
   "automation.aiCost": "The step runs in the background and counts towards your daily limits; the steps after it run once it is done. What it reads is sent to the AI service set up for this server.",
   "automation.aiDepth": "Depth",

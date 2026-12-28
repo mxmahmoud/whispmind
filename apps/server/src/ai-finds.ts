@@ -139,24 +139,38 @@ export interface Waiting {
 }
 
 /**
+ * The lines of a routine whose results wait and are compared with what its next runs find. Not the result of a trial, which is there to
+ * be looked at, nor one that waits because something it read held instructions for an AI, nor one whose time is up.
+ */
+function comparedHolds(db: Db, automationId: string) {
+  return db
+    .select({ id: automationRuns.id, outcome: automationRuns.outcome, held: automationRuns.held })
+    .from(automationRuns)
+    .where(and(eq(automationRuns.automationId, automationId), eq(automationRuns.status, "held")))
+    .all()
+    .filter(({ outcome }) => {
+      const hold = outcome?.hold;
+      return !!hold && !outcome.trial && hold.why !== "trial" && hold.why !== "instructions" && Date.parse(hold.until) > Date.now();
+    });
+}
+
+/**
+ * Whether such a result of a routine waits beside the run of this line. A note may then say how many finds wait in an earlier result;
+ * when the line's own result is applied later, that one may be decided, and nothing waits any more.
+ */
+export const waitsBeside = (db: Db, automationId: string, runId: string): boolean => comparedHolds(db, automationId).some((line) => line.id !== runId);
+
+/**
  * What waits for the OK of a routine's owner (routine-holds.ts), for a run of that same routine which works for them: for anybody else,
  * nothing. It is there to be compared with (ai-doubles.ts), so that the next run doesn't propose the same once more: no model is told of
- * it, no note names it, and the results themselves stay as they are. Not the result of a trial, which is there to be looked at, nor one
- * that waits because something it read held instructions for an AI, nor one whose time is up.
+ * it, no note names it, and the results themselves stay as they are. Which results count: comparedHolds.
  */
 export function waitingOf(db: Db, automationId: string, userId: string): Waiting {
   const rows: Record<string, unknown>[] = [];
   const rated = new Set<string>();
   const routine = db.select({ owner: automations.createdBy }).from(automations).where(eq(automations.id, automationId)).get();
   if (routine?.owner !== userId) return { rows, rated };
-  const lines = db
-    .select({ outcome: automationRuns.outcome, held: automationRuns.held })
-    .from(automationRuns)
-    .where(and(eq(automationRuns.automationId, automationId), eq(automationRuns.status, "held")))
-    .all();
-  for (const { outcome, held } of lines) {
-    const hold = outcome?.hold;
-    if (!hold || outcome.trial || hold.why === "trial" || hold.why === "instructions" || !(Date.parse(hold.until) > Date.now())) continue;
+  for (const { held } of comparedHolds(db, automationId)) {
     const output = (held?.ai as { output?: { kind?: unknown; rows?: unknown; rated?: unknown } } | null | undefined)?.output;
     if (output?.kind !== "rows") continue;
     for (const row of Array.isArray(output.rows) ? (output.rows as unknown[]) : []) if (row && typeof row === "object" && !Array.isArray(row)) rows.push(row as Record<string, unknown>);

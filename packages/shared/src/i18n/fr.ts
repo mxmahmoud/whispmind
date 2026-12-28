@@ -813,6 +813,7 @@ export const fr: Messages = {
   "automation.aiUrlColumn": "L'adresse que lit l'étape d'IA doit venir d'une colonne URL de cette base.",
   "automation.aiVariables": "Les instructions d'une étape d'IA ne peuvent utiliser que les valeurs Aujourd'hui et Maintenant. Pour les valeurs de la ligne, laissez l'étape lire la ligne.",
   "automation.aiView": "La vue que lit l'étape d'IA n'existe plus, ou vous ne pouvez pas l'ouvrir.",
+  "automation.aiWaiting": { one: "{count} proposition a été laissée de côté : elle attend un accord dans un résultat précédent.", other: "{count} propositions ont été laissées de côté : elles attendent un accord dans un résultat précédent." },
   "automation.aiAddField": "Ajouter une valeur",
   "automation.aiCost": "L'étape s'exécute en arrière-plan et compte dans vos limites quotidiennes ; les étapes suivantes s'exécutent une fois qu'elle est terminée. Ce qu'elle lit est envoyé au service d'IA configuré pour ce serveur.",
   "automation.aiDepth": "Profondeur",
