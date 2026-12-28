@@ -302,7 +302,7 @@ describe("what a quick question is given to read", () => {
     expect(left.get("Meal plan")!.to).toBe(shiftDate(day, 60));
     expect(left.get("Calendar")!.to).toBe(shiftDate(day, 48));
     expect([left.get("Meal plan")!.from, left.get("Calendar")!.from]).toContain(shiftDate(day, 30));
-    expect(turn.system).toContain("a note says when rows aren't listed");
+    expect(turn.system).toContain("a note says when rows of the days that the list of rows is for (from, to)");
     // With something else left out, here what strangers wrote, no day is called whole.
     const strangers = await database("Team calendar", [["When", "date"]]);
     noteOutside(app.db, [strangers.id]);
@@ -387,6 +387,26 @@ describe("what a quick question is given to read", () => {
     const read = blocks(seenIn(await quick("Which things are open?")).text, ' kind="note"')[0]!.text;
     expect(read).toContain("- Shopping: 18 rows not done");
     expect(read).not.toContain("ref");
+  });
+
+  it("says which rows a note counts: those of other days than the list is for are in none, and can be looked up", async () => {
+    const base = await database("To-dos", [["Due", "date"], ["State", "status", STATUS]]);
+    const day = today();
+    for (let i = 0; i < 5; i++) await newRow(base, { title: `Soon ${i}`, Due: { start: shiftDate(day, i + 1) }, State: "todo" });
+    for (let i = 0; i < 3; i++) await newRow(base, { title: `Later ${i}`, Due: { start: shiftDate(day, 120 + i) }, State: "todo" });
+    const turn = await quick("How many things are still open?");
+    const { text } = seenIn(turn);
+    // Five of the eight are listed, and no note counts the others: the system text says that this is so, and what to do then.
+    expect(rowLines(text)).toHaveLength(5);
+    expect(text).not.toContain("Later");
+    expect(text).not.toContain("more rows than are listed");
+    expect(turn.system).toContain("a note says when rows of the days that the list of rows is for (from, to), or rows not done without a date or due before them, aren't listed.");
+    expect(turn.system).toContain("Rows after those days, and rows before them that are done or over, are in the list only where their title fits the message, and in no note: for them, look up the database or the days.");
+    // Asked for by their days, only the rows of those days count, and nothing more can be looked up.
+    turn.look({ words: "", outside: false, from: shiftDate(day, 120), to: shiftDate(day, 122) }, {});
+    expect(rowLines(seenIn(turn).text)).toHaveLength(3);
+    expect(turn.system).toContain("a note says when rows of the days that the list of rows is for (from, to) aren't listed.");
+    expect(turn.system).toContain("Rows of other days are in the list only where their title fits the message, and in no note: when they may count, say which days your answer is about.");
   });
 
   it("gives the table of a database that a question names at once, with counts over all its rows", async () => {
