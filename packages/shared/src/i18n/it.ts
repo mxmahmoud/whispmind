@@ -830,7 +830,7 @@ export const it: Catalogue = {
   "automation.aiDomains": "Solo questi siti web (uno per riga)",
   "automation.aiDomainsHint": "Fino a 20. Vuoto: qualsiasi sito.",
   "automation.aiAddresses": "Leggi sempre queste pagine (un indirizzo per riga)",
-  "automation.aiAddressesHint": "Lette a ogni esecuzione, prima della ricerca. Fino a 5.",
+  "automation.aiAddressesHint": "Lette a ogni esecuzione, qualunque cosa trovi la ricerca. Fino a 5.",
   "automation.aiEmpty": "Scrivi le istruzioni per il passaggio IA.",
   "automation.aiFieldHint": "Cosa mettere (facoltativo)",
   "automation.aiFieldName": "Nome",

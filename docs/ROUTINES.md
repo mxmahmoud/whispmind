@@ -208,9 +208,10 @@ read them; of a chosen view, what comes from a database you didn't choose is sti
 
 **Pages that are always read.** Where a routine searches the web, **More options** also takes the addresses of up to 5
 web pages, one per line: the opening hours of a swimming pool, say, or the page on which a club lists its dates. They
-are read at every run, before the search and whatever it finds, and are listed among the sources like the pages of a
-search. A routine about rows reads them once for each row that sets it off. They are read where administrators allow the
-web, also when the search service doesn't answer or is no longer set up.
+are read at every run, together with the pages that the search finds and whatever those are, and are listed among the
+sources like them. The searches are made first, and know nothing of these pages. A routine about rows reads them once
+for each row that sets it off. They are read where administrators allow the web, also when the search service doesn't
+answer or is no longer set up.
 
 An address starts with `http://` or `https://`, has no user name or password in it, names no port of its own, and is
 neither this server nor a device of its local network. An entry that isn't such an address is refused when you save the

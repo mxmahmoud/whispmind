@@ -831,7 +831,7 @@ export const de: Catalogue = {
   "automation.aiDomains": "Nur diese Websites (eine pro Zeile)",
   "automation.aiDomainsHint": "Bis zu 20. Leer: jede Website.",
   "automation.aiAddresses": "Diese Seiten immer lesen (eine Adresse pro Zeile)",
-  "automation.aiAddressesHint": "Werden bei jedem Lauf gelesen, vor der Suche. Höchstens 5.",
+  "automation.aiAddressesHint": "Werden bei jedem Lauf gelesen, egal, was die Suche findet. Höchstens 5.",
   "automation.aiEmpty": "Schreibe Anweisungen für den KI-Schritt.",
   "automation.aiFieldHint": "Was dort stehen soll (optional)",
   "automation.aiFieldName": "Name",

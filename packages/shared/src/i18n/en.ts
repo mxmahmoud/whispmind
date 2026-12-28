@@ -827,7 +827,7 @@ export const en = {
   "automation.aiDomains": "Only these websites (one per line)",
   "automation.aiDomainsHint": "Up to 20. Empty: any website.",
   "automation.aiAddresses": "Always read these pages (one address per line)",
-  "automation.aiAddressesHint": "Read at every run, before the search. Up to 5.",
+  "automation.aiAddressesHint": "Read at every run, whatever the search finds. Up to 5.",
   "automation.aiEmpty": "Write instructions for the AI step.",
   "automation.aiFieldHint": "What to put there (optional)",
   "automation.aiFieldName": "Name",

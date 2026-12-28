@@ -830,7 +830,7 @@ export const fr: Messages = {
   "automation.aiDomains": "Uniquement ces sites web (un par ligne)",
   "automation.aiDomainsHint": "20 au maximum. Vide : n'importe quel site.",
   "automation.aiAddresses": "Toujours lire ces pages (une adresse par ligne)",
-  "automation.aiAddressesHint": "Lues à chaque exécution, avant la recherche. 5 au maximum.",
+  "automation.aiAddressesHint": "Lues à chaque exécution, quoi que trouve la recherche. 5 au maximum.",
   "automation.aiEmpty": "Rédigez des consignes pour l'étape d'IA.",
   "automation.aiFieldHint": "Ce qu'il faut y mettre (facultatif)",
   "automation.aiFieldName": "Nom",
