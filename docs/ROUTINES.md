@@ -451,6 +451,9 @@ that had already passed when you set it, or changed the routine, isn't made up f
 runs the next day (only the ten minutes before the change still count). The same goes for a time that came while the
 routine was turned off: turned on again, it waits for its next one.
 
+While a database is in the trash, its routines don't run, and nothing counts as a failure. Once it is restored, a date
+or a set time that came meanwhile is made up for like one that came while the server was off.
+
 A time of day stays the same when the clocks change. When they go forward, a time in the hour that is skipped runs up to
 an hour earlier or later that day, and once if it then meets another one. When they go back, a time in the hour that
 comes twice runs once.

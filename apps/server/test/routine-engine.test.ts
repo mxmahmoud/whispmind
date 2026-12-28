@@ -1015,6 +1015,28 @@ describe("dates and set times that something stands in the way of", () => {
     expect(await noteOf(row)).toBeNull();
   });
 
+  it("are passed over while their database is in the trash, and come by the usual rules once it is back", async () => {
+    const due = await dueColumn();
+    await addRow("Rent", { [due]: { start: "2027-01-05", end: null } });
+    const timedOne = routine({ name: "Daily", trigger: daily, steps: [addsIdea("At eight")] });
+    const dated = routine({ name: "On the date", trigger: { type: "date_reached", propertyId: due }, timeZone: "UTC", steps: [addsIdea("Due")] });
+    expect((await alex.delete(`/api/pages/${tasks}`)).statusCode).toBe(200);
+    for (const day of [4, 5]) {
+      await app.automations.tick(at(day, "09:01"));
+      await settle();
+    }
+    expect([lines(timedOne), lines(dated), await feed(alex)]).toEqual([[], [], []]);
+    expect(stored(timedOne)).toMatchObject({ enabled: true, pausedReason: null });
+
+    // Back the same day: the set time of that morning runs once, and so does the date that came.
+    expect((await alex.post(`/api/pages/${tasks}/restore`, {})).statusCode).toBe(200);
+    await app.automations.tick(at(5, "09:02"));
+    await settle();
+    expect(lines(timedOne)).toMatchObject([{ key: "schedule:2027-01-05T08:00:00.000Z", status: "ok" }]);
+    expect(states(dated)).toEqual(["ok"]);
+    expect((await titlesOf(ideas)).sort()).toEqual(["At eight", "Due"]);
+  });
+
   it("are looked at for every other routine when one of them can't be checked", async () => {
     // A time zone this system doesn't know, as a backup from a newer one may bring it.
     const odd = personal({ name: "Elsewhere", trigger: { ...daily, timeZone: "Mars/Olympus" }, steps: [addsIdea("Never")] });

@@ -75,7 +75,7 @@ import {
   users,
 } from "./db/schema.js";
 import { listProperties, getRowPage, listRowPages, toRow } from "./databases.js";
-import { getChain, getPageRole } from "./permissions.js";
+import { getChain, getPageRole, isTrashed } from "./permissions.js";
 import { rowOf } from "./pages.js";
 import { actingAs, caller, cellText, countsOf, nothingDone, peopleNames, publicFormFills, runButton, type StepsDone } from "./buttons.js";
 import type { AiRuns } from "./ai-runs.js";
@@ -2017,8 +2017,17 @@ export function createAutomations(app: FastifyInstance) {
     sweep();
     const t = now.getTime();
     const list = db.select().from(automations).where(eq(automations.enabled, true)).all();
+    // Whether a database is in the trash, itself or with a page above it: asked once for each in a check.
+    const trash = new Map<string, boolean>();
+    const trashed = (databaseId: string) => {
+      if (!trash.has(databaseId)) trash.set(databaseId, isTrashed(getChain(db, databaseId)));
+      return trash.get(databaseId)!;
+    };
     /** One automation's part of the check. */
     const check = (a: AutomationRow) => {
+      // Like one that is off, while its database is in the trash: nothing is claimed, and nothing fails. Once the database is
+      // back, its dates and times come by the rules below.
+      if (a.databaseId && trashed(a.databaseId)) return;
       const trigger = automationTriggerSchema.safeParse(a.trigger);
       if (!trigger.success) return;
       const tr = trigger.data;
