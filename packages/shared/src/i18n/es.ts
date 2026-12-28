@@ -815,6 +815,7 @@ export const es: Catalogue = {
   "automation.aiUrlColumn": "La dirección que lee el paso de IA tiene que venir de una columna URL de esta base de datos.",
   "automation.aiVariables": "Las instrucciones de un paso de IA solo pueden usar los valores Hoy y Ahora. Para los valores de la fila, deja que el paso lea la fila.",
   "automation.aiView": "La vista que lee el paso de IA ya no existe, o no puedes abrirla.",
+  "automation.aiWaiting": { one: "Se dejó fuera {count} sugerencia: espera el visto bueno en un resultado anterior.", other: "Se dejaron fuera {count} sugerencias: esperan el visto bueno en un resultado anterior." },
   "automation.aiAddField": "Añadir un valor",
   "automation.aiCost": "El paso se ejecuta en segundo plano y cuenta para tus límites diarios; los pasos siguientes se ejecutan cuando termina. Lo que lee se envía al servicio de IA configurado en este servidor.",
   "automation.aiDepth": "Profundidad",

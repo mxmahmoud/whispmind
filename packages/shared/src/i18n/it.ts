@@ -813,6 +813,7 @@ export const it: Catalogue = {
   "automation.aiUrlColumn": "L'indirizzo che il passaggio IA legge deve venire da una colonna URL di questo database.",
   "automation.aiVariables": "Le istruzioni di un passaggio IA possono usare solo i valori Oggi e Adesso. Per i valori della riga, fai leggere la riga al passaggio.",
   "automation.aiView": "La vista che il passaggio IA legge non esiste più, o non puoi aprirla.",
+  "automation.aiWaiting": { one: "{count} proposta è stata tralasciata: attende un OK in un risultato precedente.", other: "{count} proposte sono state tralasciate: attendono un OK in un risultato precedente." },
   "automation.aiAddField": "Aggiungi un valore",
   "automation.aiCost": "Il passaggio viene eseguito in background e conta nei tuoi limiti giornalieri; i passaggi successivi partono quando ha finito. Ciò che legge viene inviato al servizio di IA configurato su questo server.",
   "automation.aiDepth": "Profondità",

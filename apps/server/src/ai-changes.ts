@@ -371,9 +371,11 @@ export function dayOf(value: unknown): string | null {
   return m[2] ? `${m[1]}T${m[2]}` : m[1]!;
 }
 
-/** A number alone as people write it, with a comma or with its thousands set apart: "2,5", "1,000", "1.200,50". No unit, no word. */
+/** A number alone as people write it, with a comma or with its thousands set apart: "2,5", "1 200", "1.200,50". No unit, no word. */
 const WRITTEN_NUMBER = /^-?(?:[1-9]\d{0,2}(?:[ \u00a0\u202f'’.,]\d{3})+|\d+)(?:[.,]\d{1,2})?$/;
-const writtenNumber = (text: string) => (WRITTEN_NUMBER.test(text) ? (readNumber(text) ?? NaN) : NaN);
+/** One group of three digits behind a comma, "3,141": a thousand in English, three decimals in the other languages. It isn't read. */
+const ONE_GROUP = /^-?\d{1,3},\d{3}$/;
+const writtenNumber = (text: string) => (WRITTEN_NUMBER.test(text) && !ONE_GROUP.test(text) ? (readNumber(text) ?? NaN) : NaN);
 
 /** A number a model wrote, also as a text ("12.5", or as people write it: "12,5"); null when it isn't one. */
 export function numberOf(value: unknown): number | null {

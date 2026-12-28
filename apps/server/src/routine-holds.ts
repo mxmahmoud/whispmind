@@ -26,7 +26,8 @@ import { HttpError, notFound } from "./http.js";
  * (`held`), which nobody but the owner is shown, and only by listHolds: what everyone else who may see the line learns is that
  * something waits, and how much (`outcome.hold`). It is decided once. Applying it runs the steps that are left (automations.ts,
  * applyHold); otherwise it is dismissed, by the owner or because the routine changed, or runs out after ROUTINE_LIMITS.holdDays.
- * The result is gone from the line as soon as it no longer waits.
+ * The result is gone from the line as soon as it no longer waits. The routine's next runs for its owner read it too, to compare
+ * what they find with it (ai-finds.ts, waitingOf): no model and no note is told what it holds.
  */
 
 type AutomationRow = typeof automations.$inferSelect;

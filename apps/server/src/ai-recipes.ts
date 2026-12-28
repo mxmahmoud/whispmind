@@ -66,7 +66,7 @@ import {
 } from "./ai-databases.js";
 import { settle, type Found } from "./ai-doubles.js";
 import { UNTRUSTED } from "./ai-fence.js";
-import { comparedBy, comparedEntries, comparedTrash, entriesOf, routineZone, thereLines, thingOf, waitingOf, type Entries } from "./ai-finds.js";
+import { comparedBy, comparedEntries, comparedTrash, entriesOf, routineZone, thereLines, thingOf, unseenAhead, waitingOf, type Entries } from "./ai-finds.js";
 import { cutList, readObject, withoutThinking } from "./ai-json.js";
 import { linkKey } from "./ai-links.js";
 import { marksOf, OVER_MAX, rateColumns, ratedAnew, writtenCells } from "./ai-rate.js";
@@ -2295,10 +2295,21 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
 
   const unread = unreadKinds(ctx);
   const kinds = part.filter((kind) => !unread.some((one) => one.n === kind.n));
-  const asked = askedFor(output.max);
   const currency = output.columns.find((c) => c.currency)?.currency;
   const entries = entriesThere(ctx, output);
   const by = comparedBy(output.columns, output.over, entries?.properties.find((p) => p.id === output.each?.propertyId));
+  const ofKinds = output.each ? { propertyId: output.each.propertyId, ids: kinds.map((kind) => kind.id) } : null;
+  // What is in the trash, or waits for the owner's OK, is found again and left out, and the draft isn't told of it: it is asked for as
+  // many rows more, so that something new is reached. That number is all it learns of them.
+  const routine = ctx.run.origin === "automation" ? ctx.run.originId : null;
+  const unseen = entries
+    ? unseenAhead(entries, by, routine ? waitingOf(ctx.db, routine, ctx.run.userId).rows : [], {
+        today: dayOfTask(req),
+        zone: routine ? routineZone(ctx.db, routine) : undefined,
+        kinds: ofKinds,
+      })
+    : 0;
+  const asked = askedFor(output.max) + unseen;
   const webRead = pagesRead(ctx.steps);
   /**
    * Whether a passage is given to this draft: of the web, a page that was read, and not what the search service says of one that
@@ -2309,7 +2320,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
   const there = entries
     ? thereLines(entries, by, {
         today: dayOfTask(req),
-        kinds: output.each ? { propertyId: output.each.propertyId, ids: kinds.map((kind) => kind.id) } : null,
+        kinds: ofKinds,
         room: Math.min(MAX_THERE, Math.floor(roomFor(ctx) / 5)),
         read: new Set(passagesOf(ctx.steps).flatMap((p) => (p.type === "web" && mine(p) ? (linkKey(p.url) ?? []) : []))),
       })
@@ -2341,7 +2352,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
           `"from", "0 ${currency}" only when the material says that it is free. Leave it out when no price is given: never guess one. `
         : "") +
       (there ? "Look for other entries than those listed as already there, also when a page names them differently. " : "") +
-      (output.over ? "Leave out what is over by today's date. " : "") +
+      (by.dated ? "Leave out what is over by today's date. " : "") +
       "Say plainly what a thing is; leave out the praise of the page. " +
       '{"rows":[]} when there is nothing to add. ' +
       `Texts are written in the language of the instructions (${languageOf(ctx)} when it isn't clear), without reference numbers.`,
@@ -2502,7 +2513,7 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
   const known = entries ? [...comparedEntries(entries, by), ...comparedTrash(entries, by, routine ? routineZone(ctx.db, routine) : undefined), ...held] : [];
   const settled = settle(found, known, {
     today: dayOfTask(req),
-    dated: !!output.over,
+    dated: !!by.dated,
     byPage: !output.each && !output.rate && !output.unrated,
     pages: new Map(passages.flatMap((p) => (p.type === "web" && linkKey(p.url) ? [[linkKey(p.url)!, p.text] as const] : []))),
   });
@@ -2512,7 +2523,9 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
   const doubles: AiDouble[] = [...settled.doubles];
   const titleOf = (cells: Record<string, unknown>) => (by.title && typeof cells[by.title] === "string" ? (cells[by.title] as string) : "");
   type Kept = (typeof settled.kept)[number];
-  const isOver = ({ span }: Kept) => !!output.over && !!span && (span.end ?? span.start).slice(0, 10) < dayOfTask(req);
+  // Only by the date that the routine names: where its author writes that one, the date compared is another, such as the day an
+  // article came out.
+  const isOver = ({ span }: Kept) => !!by.dated && !!span && (span.end ?? span.start).slice(0, 10) < dayOfTask(req);
   // Each kind takes what was found for it in the order its part gave. A thing that several parts found is one row, of the first of its
   // kinds that has room when its turn there comes: a kind that is full doesn't cost another what was found for that one too.
   const groupOf = new Map(settled.kept.flatMap((group) => (isOver(group) ? [] : group.items.map((item) => [item, group] as const))));

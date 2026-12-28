@@ -260,18 +260,24 @@ day is known, two titles that name different years are two things: "Tax guide 20
   that isn't over is added, and the note names the others.
 - What is there already is left out, and the note names it. Once an entry is over, the next one of its kind can be
   added: next year's festival.
-- An entry that was moved to the trash isn't added again, and the note says so. When it was deleted before its day had
-  passed, the same thing on other days is left out as well, until three months after its last day. Delete it for good,
-  and the routine forgets it. The AI is not told what is in the trash.
+- An entry that was moved to the trash isn't added again, and the note says so. When it was deleted before its day,
+  the same thing on other days is left out as well, until three months after its last day. So it is when it was deleted
+  on that day, where the routine says after which date an entry is [over](#ratings). Delete it for good, and the
+  routine forgets it. The AI is not told what is in the trash.
 - What a routine that asks first proposed is not proposed again by its next runs while it waits for your OK: only what
   is new waits beside it, and a run that finds nothing new ends without a result. The same goes for a new rating of an
-  entry. Nothing is kept of a result that you dismiss: its rows can be found again. What a trial left doesn't count,
+  entry. So it is for a routine that doesn't ask, while a result of it waits because it could not be checked: its next
+  run adds only what is new. The note says how many suggestions were left out because they wait, and names none of
+  them. Nothing is kept of a result that you dismiss: its rows can be found again. What a trial left doesn't count,
   nor a result that waits because of text addressed to an AI.
+- What is in the trash or waits for your OK would be found again and take the place of something new. So the AI is
+  asked for as many entries more, 10 at most. It is told how many, never which.
 - Several entries from one page that lists them ("What's on this week") are told apart by their titles, and those with
   one name by their places: the Christmas markets of a region.
 - The place is what a Text or Select column says whose name means it, such as "Place", "Venue" or "Town". When there is
   none and the column of the kinds you look for is called so, the kind is the place: with "Look for each kind in: Town",
-  the Christmas market of each town is an entry of its own.
+  the Christmas market of each town is an entry of its own. Such a town only tells things apart: two names found for
+  the same town are compared as they are without a place.
 - "Museum tour" and "Museum tour for children" are two things, and so are "Christmas market" and "Christmas market craft
   workshop": a word for whom it is, or two more words after a short name, set them apart.
 - The issues of a series, such as a weekly roundup, have one title and a page each. A routine that neither looks for each
@@ -317,7 +323,8 @@ reason goes with it.
   a person, and no routine changes it any more. Empty the cell to have the entry rated again. In a copy of a database
   nothing is remembered: its numbers count as typed.
 - **Over.** An entry whose date, in the column you choose, has passed gets 0, and "Over" as its reason. What the AI
-  finds with a date that has passed already is not added, and the note names it.
+  finds with a date that has passed already is not added, and the note names it. That goes by this column alone: when
+  you give it a value of your own, such as today's date, no other date of an entry makes it count as over.
 
 A rating is a model's judgement, not a fact, and the next run may see it otherwise. The numbers and reasons are in the
 database, for everyone who can open it. A rating that couldn't be made, or not for all entries, is said in the run's

@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { dayIn, isPlaceName, isTimeZone, type CellValue, type DatabaseProperty, type DateValue } from "@whispmind/shared";
 import type { FillColumn } from "./ai-changes.js";
-import { compared, type Compared } from "./ai-doubles.js";
+import { compared, overOn, type Compared } from "./ai-doubles.js";
 import { linkKey } from "./ai-links.js";
 import { listProperties, listRowPages, listTrashedRowPages, toRow } from "./databases.js";
 import type { Db } from "./db/index.js";
@@ -17,20 +17,30 @@ import { automationRuns, automations } from "./db/schema.js";
 export interface ComparedBy {
   title?: string;
   date?: string;
+  /** `date` is the one after which the routine says that an entry is over: its days are those on which things take place. */
+  dated?: true;
   place?: string;
+  /** `place` is the column of the kinds: it says for which town something was looked for, and nothing of a venue. */
+  kindPlace?: true;
   links: string[];
 }
 
 /**
- * The columns to compare by, of those a model fills in. `over`: the date after which an entry is over, where its routine says so. `each`:
+ * The columns to compare by, of those a model fills in. `over`: the date after which an entry is over, where its routine says so. Where
+ * the author gives that column a value of their own, another date is compared, and says nothing of what is over (`dated`). `each`:
  * the column of the kinds that a routine looks for one by one. It is the place when it is called so and no other column is: the same
- * name in two towns is two things.
+ * name in two towns is two things. Such a place only tells apart (`kindPlace`): two names found for one town are no more alike for it.
  */
 export function comparedBy(columns: readonly Pick<FillColumn, "id" | "name" | "type">[], over?: string, each?: Pick<FillColumn, "id" | "name"> | null): ComparedBy {
+  const named = columns.find((c) => (c.type === "text" || c.type === "select") && isPlaceName(c.name))?.id;
+  const place = named ?? (each && isPlaceName(each.name) ? each.id : undefined);
+  const own = columns.find((c) => c.type === "date" && c.id === over)?.id;
   return {
     title: columns.find((c) => c.type === "title")?.id,
-    date: columns.find((c) => c.type === "date" && c.id === over)?.id ?? columns.find((c) => c.type === "date")?.id,
-    place: columns.find((c) => (c.type === "text" || c.type === "select") && isPlaceName(c.name))?.id ?? (each && isPlaceName(each.name) ? each.id : undefined),
+    date: own ?? columns.find((c) => c.type === "date")?.id,
+    ...(own ? { dated: true as const } : {}),
+    place,
+    ...(place && place === each?.id ? { kindPlace: true as const } : {}),
     links: columns.filter((c) => c.type === "url").map((c) => c.id),
   };
 }
@@ -48,6 +58,7 @@ export function thingOf(by: ComparedBy, columns: readonly { id: string; options?
     start: typeof date?.start === "string" ? date.start : null,
     end: typeof date?.end === "string" ? date.end : null,
     place: placeIn(by.place ? cells[by.place] : null, columns.find((c) => c.id === by.place)?.options),
+    ...(by.kindPlace ? { kindPlace: true } : {}),
     links: by.links.flatMap((id) => linkKey(cells[id]) ?? []),
   });
 }
@@ -108,14 +119,16 @@ export function routineZone(db: Db, automationId: string): string | undefined {
 
 /**
  * The entries in the trash as they are compared with what was found: they keep it out as those that are there do (ai-doubles.ts). One that
- * was moved there before its last day had passed wasn't wanted, and says so; one without a day says nothing of it. `zone`: the time zone
- * in which the routine counts its days; the server's when it isn't known.
+ * was moved there before its last day wasn't wanted, and says so; one without a day says nothing of it. Moved there on that day, it wasn't
+ * wanted where the routine says which date tells (`by.dated`): any other date may be the day on which it was found, or came out. `zone`:
+ * the time zone in which the routine counts its days; the server's when it isn't known.
  */
 export function comparedTrash({ properties, trashed }: Entries, by: ComparedBy, zone?: string): Compared[] {
   const columns = properties.map((p) => ({ id: p.id, options: p.config.options }));
   return trashed.map((row) => {
     const thing = thingOf(by, columns, row.values);
-    const unwanted = !!thing.to && dayIn(row.deletedAt, zone ?? serverZone()) <= thing.to;
+    const deleted = dayIn(row.deletedAt, zone ?? serverZone());
+    const unwanted = !!thing.to && (deleted < thing.to || (!!by.dated && deleted === thing.to));
     return { ...thing, where: "trash", ...(unwanted ? { unwanted } : {}) };
   });
 }
@@ -127,30 +140,64 @@ export interface Waiting {
 }
 
 /**
+ * The lines of a routine whose results wait and are compared with what its next runs find. Not the result of a trial, which is there to
+ * be looked at, nor one that waits because something it read held instructions for an AI, nor one whose time is up.
+ */
+function comparedHolds(db: Db, automationId: string) {
+  return db
+    .select({ id: automationRuns.id, outcome: automationRuns.outcome, held: automationRuns.held })
+    .from(automationRuns)
+    .where(and(eq(automationRuns.automationId, automationId), eq(automationRuns.status, "held")))
+    .all()
+    .filter(({ outcome }) => {
+      const hold = outcome?.hold;
+      return !!hold && !outcome.trial && hold.why !== "trial" && hold.why !== "instructions" && Date.parse(hold.until) > Date.now();
+    });
+}
+
+/**
+ * Whether such a result of a routine waits beside the run of this line. A note may then say how many finds wait in an earlier result;
+ * when the line's own result is applied later, that one may be decided, and nothing waits any more.
+ */
+export const waitsBeside = (db: Db, automationId: string, runId: string): boolean => comparedHolds(db, automationId).some((line) => line.id !== runId);
+
+/**
  * What waits for the OK of a routine's owner (routine-holds.ts), for a run of that same routine which works for them: for anybody else,
  * nothing. It is there to be compared with (ai-doubles.ts), so that the next run doesn't propose the same once more: no model is told of
- * it, no note names it, and the results themselves stay as they are. Not the result of a trial, which is there to be looked at, nor one
- * that waits because something it read held instructions for an AI, nor one whose time is up.
+ * it, no note names it, and the results themselves stay as they are. Which results count: comparedHolds.
  */
 export function waitingOf(db: Db, automationId: string, userId: string): Waiting {
   const rows: Record<string, unknown>[] = [];
   const rated = new Set<string>();
   const routine = db.select({ owner: automations.createdBy }).from(automations).where(eq(automations.id, automationId)).get();
   if (routine?.owner !== userId) return { rows, rated };
-  const lines = db
-    .select({ outcome: automationRuns.outcome, held: automationRuns.held })
-    .from(automationRuns)
-    .where(and(eq(automationRuns.automationId, automationId), eq(automationRuns.status, "held")))
-    .all();
-  for (const { outcome, held } of lines) {
-    const hold = outcome?.hold;
-    if (!hold || outcome.trial || hold.why === "trial" || hold.why === "instructions" || !(Date.parse(hold.until) > Date.now())) continue;
+  for (const { held } of comparedHolds(db, automationId)) {
     const output = (held?.ai as { output?: { kind?: unknown; rows?: unknown; rated?: unknown } } | null | undefined)?.output;
     if (output?.kind !== "rows") continue;
     for (const row of Array.isArray(output.rows) ? (output.rows as unknown[]) : []) if (row && typeof row === "object" && !Array.isArray(row)) rows.push(row as Record<string, unknown>);
     for (const one of Array.isArray(output.rated) ? (output.rated as { rowId?: unknown }[]) : []) if (typeof one?.rowId === "string") rated.add(one.rowId);
   }
   return { rows, rated };
+}
+
+/** How many rows more than its routine wants a draft is asked for at most, for what no model is told of. */
+const MOST_UNSEEN = 10;
+
+/**
+ * How many finds may be kept out by what no model is told of: the entries in the trash and the rows that wait for an OK (`waiting`), of
+ * those that aren't over; for a routine that looks for kinds, of these kinds. A draft would name them once more, they would be left out,
+ * and nothing new were reached: it is asked for as many rows more, 10 at most. Their number is all that a request says of them.
+ */
+export function unseenAhead(
+  entries: Entries,
+  by: ComparedBy,
+  waiting: readonly Record<string, unknown>[],
+  opts: { today: string; zone?: string; kinds?: { propertyId: string; ids: readonly string[] } | null },
+): number {
+  const mine = (cells: Record<string, unknown>) => !opts.kinds || [cells[opts.kinds.propertyId]].flat().some((id) => opts.kinds!.ids.includes(id as string));
+  const gone = comparedTrash(entries, by, opts.zone).filter((one, i) => !overOn(one, opts.today) && mine(entries.trashed[i]!.values));
+  const held = waiting.filter((cells) => mine(cells) && !overOn(thingOf(by, [], cells), opts.today));
+  return Math.min(MOST_UNSEEN, gone.length + held.length);
 }
 
 /** The last day of an entry's date, "2027-03-05"; null without one. */

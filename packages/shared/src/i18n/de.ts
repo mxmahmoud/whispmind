@@ -814,6 +814,7 @@ export const de: Catalogue = {
   "automation.aiUrlColumn": "Die Adresse, die der KI-Schritt liest, muss aus einer URL-Spalte dieser Datenbank kommen.",
   "automation.aiVariables": "Die Anweisungen eines KI-Schritts können nur die Werte Heute und Jetzt verwenden. Für die Werte der Zeile lass den Schritt die Zeile lesen.",
   "automation.aiView": "Die Ansicht, die der KI-Schritt liest, gibt es nicht mehr, oder du kannst sie nicht öffnen.",
+  "automation.aiWaiting": { one: "{count} Vorschlag wurde ausgelassen: Er wartet in einem früheren Ergebnis auf ein OK.", other: "{count} Vorschläge wurden ausgelassen: Sie warten in einem früheren Ergebnis auf ein OK." },
   "automation.aiAddField": "Wert hinzufügen",
   "automation.aiCost": "Der Schritt läuft im Hintergrund und zählt zu deinen Tageslimits; die Schritte danach laufen, sobald er fertig ist. Was er liest, wird an den KI-Dienst dieses Servers gesendet.",
   "automation.aiDepth": "Tiefe",

@@ -30,7 +30,7 @@ export interface AiRows {
  * that a unique column refuses, and one that was added and moved to the trash since. What was there when the run compared them isn't
  * looked at again, in the trash or not: the run knew more, such as what else a page lists, and what it proposed is what its owner said
  * yes to. Gives the rows added, each with the cells that were found, and those left out: with the days (`days`) of what is there by now
- * on another one, and whether all that is there of it is in the trash (`trashed`).
+ * on another one, and whether what keeps it out is in the trash (`trashed`).
  */
 export async function addAiRows(
   db: Db,
@@ -52,7 +52,7 @@ export async function addAiRows(
   const before = Number.isNaN(since)
     ? undefined
     : new Set([...there.filter((_, i) => entries.rows[i]!.addedAt.getTime() < since), ...gone.filter((_, i) => entries.trashed[i]!.addedAt.getTime() < since)]);
-  const { kept, doubles } = settle(found, [...there, ...gone], { today, dated: !!output.rate?.overId, byPage: !output.each && !output.rate, before });
+  const { kept, doubles } = settle(found, [...there, ...gone], { today, dated: !!by.dated, byPage: !output.each && !output.rate, before });
 
   const added: { id: string; title: string; cells: Record<string, unknown> }[] = [];
   for (const { items } of kept) {
