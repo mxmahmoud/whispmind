@@ -106,6 +106,26 @@ describe("whether two entries are the same thing", () => {
         expect([x.title, y.title, verdict(x, y, { lists: new Set(list ? x.links : []) })]).toEqual([x.title, y.title, want]);
   });
 
+  it("takes a place that is only the kind looked for to tell things apart, and for no more", () => {
+    /** Found for this town, of which nothing but the column of the kinds says where it is. */
+    const inTown = (one: Compared, town = "Springfield") => compared({ ...one, place: town, kindPlace: true });
+    // All that is found for one town shares it: that makes no two names one, so each pair without a place is what it was.
+    for (const [want, a, b, list] of PAIRS) {
+      if (a.place || b.place || a.title === "Weekly roundup") continue;
+      expect([a.title, b.title, verdict(inTown(a), inTown(b), { lists: new Set(list ? a.links : []) })]).toEqual([a.title, b.title, want]);
+    }
+    const day = "2027-06-12";
+    expect(verdict(inTown(e("Concert", day)), inTown(e("Organ concert", day)))).toBe("no");
+    expect(verdict(inTown(e("Christmas market", "2027-12-04")), inTown(e("Christmas market choir singing", "2027-12-11")))).toBe("no");
+    expect(settle([{ item: 0, thing: inTown(e("Organ concert", day)) }], [inTown(e("Concert", day))], { today: "2027-01-01" }).kept).toHaveLength(1);
+    // A hall or a town that a column of its own names says more: there they are one.
+    expect(verdict(e("Concert", day, "Springfield"), e("Organ concert", day, "Springfield"))).toBe("same");
+    // One name without a day on two pages is one thing of that town all the same, and two towns are two things.
+    const roundup = (n: number, town?: string) => inTown(e("Weekly roundup", null, null, `example.org/${n}`), town);
+    expect([verdict(roundup(1), roundup(2)), verdict(roundup(1), roundup(2, "Riverside"))]).toEqual(["same", "no"]);
+    expect(verdict(inTown(e("Christmas market", "2027-12-04")), inTown(e("Christmas market", "2027-12-04"), "Riverside"))).toBe("no");
+  });
+
   it("goes by words that say what a thing is", () => {
     expect(titleWords("The Harbour Jazz Days 2027, Saturday 5 June at 19:30")).toEqual(["harbour", "jazz", "days"]);
     expect(titleWords("Straßenfest am 12.06.2027, 14 Uhr")).toEqual(["strassenfest"]);

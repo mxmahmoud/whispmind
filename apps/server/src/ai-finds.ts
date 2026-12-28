@@ -18,19 +18,23 @@ export interface ComparedBy {
   title?: string;
   date?: string;
   place?: string;
+  /** `place` is the column of the kinds: it says for which town something was looked for, and nothing of a venue. */
+  kindPlace?: true;
   links: string[];
 }
 
 /**
  * The columns to compare by, of those a model fills in. `over`: the date after which an entry is over, where its routine says so. `each`:
  * the column of the kinds that a routine looks for one by one. It is the place when it is called so and no other column is: the same
- * name in two towns is two things.
+ * name in two towns is two things. Such a place only tells apart (`kindPlace`): two names found for one town are no more alike for it.
  */
 export function comparedBy(columns: readonly Pick<FillColumn, "id" | "name" | "type">[], over?: string, each?: Pick<FillColumn, "id" | "name"> | null): ComparedBy {
+  const place = columns.find((c) => (c.type === "text" || c.type === "select") && isPlaceName(c.name))?.id ?? (each && isPlaceName(each.name) ? each.id : undefined);
   return {
     title: columns.find((c) => c.type === "title")?.id,
     date: columns.find((c) => c.type === "date" && c.id === over)?.id ?? columns.find((c) => c.type === "date")?.id,
-    place: columns.find((c) => (c.type === "text" || c.type === "select") && isPlaceName(c.name))?.id ?? (each && isPlaceName(each.name) ? each.id : undefined),
+    place,
+    ...(place && place === each?.id ? { kindPlace: true as const } : {}),
     links: columns.filter((c) => c.type === "url").map((c) => c.id),
   };
 }
@@ -48,6 +52,7 @@ export function thingOf(by: ComparedBy, columns: readonly { id: string; options?
     start: typeof date?.start === "string" ? date.start : null,
     end: typeof date?.end === "string" ? date.end : null,
     place: placeIn(by.place ? cells[by.place] : null, columns.find((c) => c.id === by.place)?.options),
+    ...(by.kindPlace ? { kindPlace: true } : {}),
     links: by.links.flatMap((id) => linkKey(cells[id]) ?? []),
   });
 }

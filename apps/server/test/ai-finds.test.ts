@@ -806,12 +806,12 @@ describe("what becomes of what is found", () => {
       const config = { options: options.map((option) => ({ id: option.toLowerCase(), name: option, color: "blue" })) };
       return (await boris.post(`/api/databases/${db}/properties`, { name, type, config })).json().property.id as string;
     };
-    /** A run that finds one thing of this name for each of the kinds, on one day. */
-    const looked = async (propertyId: string, names: string[], title: string) => {
-      for (const name of names) site1[`/${name.toLowerCase()}`] = `What's on: ${name}. ${title}.`;
+    /** A run that finds one thing of each of these names for each of the kinds, on one day. */
+    const looked = async (propertyId: string, names: string[], ...titles: string[]) => {
+      for (const name of names) site1[`/${name.toLowerCase()}`] = `What's on: ${name}. ${titles.join(". ")}.`;
       results = (query) => names.filter((name) => query.includes(name)).map((name) => ({ url: `${origin}/${name.toLowerCase()}`, title: name }));
-      reply.queries = () => JSON.stringify({ searches: names.map((name, i) => ({ kind: i + 1, queries: [`${name} ${title}`] })) });
-      reply.draft = (call) => JSON.stringify({ rows: call.kinds.map((n) => ({ kind: n, values: { [cols.title!]: title, Date: inDays(5) } })) });
+      reply.queries = () => JSON.stringify({ searches: names.map((name, i) => ({ kind: i + 1, queries: [`${name} ${titles[0]}`] })) });
+      reply.draft = (call) => JSON.stringify({ rows: call.kinds.flatMap((n) => titles.map((title) => ({ kind: n, values: { [cols.title!]: title, Date: inDays(5) } }))) });
       calls = [];
       const done = await run(await routine({ each: { propertyId } }));
       return [done.outcome?.rows ?? 0, done.note];
@@ -825,6 +825,8 @@ describe("what becomes of what is found", () => {
     // Each is there by now, in its town, and the model is told which.
     expect(await looked(town, ["Springfield", "Riverside"], "Christmas market")).toEqual([0, "2 suggestions were left out: they are in the database already (“Christmas market”)."]);
     expect(given(of("draft")[1]!, "already there").split("\n")).toEqual([`Christmas market; ${inDays(5)}; Riverside`, `Christmas market; ${inDays(5)}; Springfield`]);
+    // All that one town's part finds is of that town, which makes no two names one.
+    expect(await looked(town, ["Springfield", "Riverside"], "Concert", "Organ concert")).toEqual([4, null]);
     // So it is where an entry may be in several towns.
     const towns = await column("Where", "multi_select", "Springfield", "Riverside");
     await boris.delete(`/api/databases/${db}/properties/${town}`);

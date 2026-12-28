@@ -86,6 +86,8 @@ export interface Thing {
   start?: string | null;
   end?: string | null;
   place?: string | null;
+  /** Its place is the kind that it was looked for, a choice of a column: all that is found for one town shares it, whatever it is. */
+  kindPlace?: boolean;
   /** The addresses of its url columns, as linkKey (ai-links.ts) writes them. */
   links?: readonly string[];
   /** Of one that is known and isn't among the entries: it is in the trash, or waits for its owner's OK. */
@@ -230,6 +232,8 @@ export function verdict(a: Compared, b: Compared, { lists, byPage }: Comparing =
   }
   if (!title.level) return "no";
   const place = places(a, b);
+  // A place that is the kind looked for tells two towns apart and no more: that two names were found for one town doesn't make them one.
+  const agree = place === "agree" && !(a.kindPlace && b.kindPlace);
   if (day !== "same" && own(a).length && own(b).length) {
     if (byPage) return "no";
     if (day === "unknown" && place !== "agree" && !(title.level === 3 && title.shared >= 3)) return "no";
@@ -238,12 +242,12 @@ export function verdict(a: Compared, b: Compared, { lists, byPage }: Comparing =
   if ((place === "conflict" || place === "unsure") && !(title.level === 3 && title.shared >= 3 && day !== "other")) return "no";
   if (title.level >= 2) {
     // "Christmas market" and "Christmas market craft workshop": two shared words say little when more are added.
-    const sure = title.level === 3 || place === "agree" || title.shared >= 3;
+    const sure = title.level === 3 || agree || title.shared >= 3;
     if (day === "other") return sure ? "showing" : "no";
     // One word more says little too, and nothing at all of what lasts for weeks: any day is a day of the Christmas market.
     return sure || (day === "same" && title.more <= 1 && withinWeek(a) && withinWeek(b)) ? "same" : "no";
   }
-  return title.within && day === "same" && place === "agree" ? "same" : "no";
+  return title.within && day === "same" && agree ? "same" : "no";
 }
 
 /**

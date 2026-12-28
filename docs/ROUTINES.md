@@ -271,7 +271,8 @@ day is known, two titles that name different years are two things: "Tax guide 20
   one name by their places: the Christmas markets of a region.
 - The place is what a Text or Select column says whose name means it, such as "Place", "Venue" or "Town". When there is
   none and the column of the kinds you look for is called so, the kind is the place: with "Look for each kind in: Town",
-  the Christmas market of each town is an entry of its own.
+  the Christmas market of each town is an entry of its own. Such a town only tells things apart: two names found for
+  the same town are compared as they are without a place.
 - "Museum tour" and "Museum tour for children" are two things, and so are "Christmas market" and "Christmas market craft
   workshop": a word for whom it is, or two more words after a short name, set them apart.
 - The issues of a series, such as a weekly roundup, have one title and a page each. A routine that neither looks for each
