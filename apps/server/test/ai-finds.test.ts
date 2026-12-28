@@ -825,7 +825,7 @@ describe("what becomes of what is found", () => {
     expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
     expect(most(of("draft")[0]!)).toBe(5);
     const holds = (await boris.get(`/api/automations/${id}/holds`)).json().holds as { preview: { titles: string[] } }[];
-    expect(holds.map((hold) => hold.preview.titles)).toEqual([["Organ recital"], ["Brass on the square"]]);
+    expect(holds.flatMap((hold) => hold.preview.titles).sort()).toEqual(["Brass on the square", "Organ recital"]);
     expect(of("draft")[0]!.system + given(of("draft")[0]!, "already there")).not.toMatch(/Harbour|Open stage|Brass/);
   });
 

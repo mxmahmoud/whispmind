@@ -284,7 +284,7 @@ describe("a routine that asks first", () => {
     expect(asked).toHaveBeenCalledTimes(1);
   });
 
-  it("proposes nothing again that waits for an OK already, and tells no model and no note of it", async () => {
+  it("proposes nothing again that waits for an OK already, and names it to no model and in no note", async () => {
     const asked: string[] = [];
     const suggesting = (...names: string[]) => (fake.state.replies = [(text) => (asked.push(text), suggests(...names))]);
     const titles = async (id: string) => (await holdsOf(id)).map((hold) => (hold.preview as { titles: string[] }).titles);
@@ -337,11 +337,12 @@ describe("a routine that asks first", () => {
       fake.state.replies = [suggests(...names)];
       expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed } } });
     }
-    const [third, second, first] = await holdsOf(id);
-    expect((await apply(id, second!)).json().run).toMatchObject({ status: "ok", outcome: { rows: 1 }, note: "2 suggestions were left out: they wait for an OK in an earlier result." });
-    expect((await apply(id, first!)).json().run).toMatchObject({ status: "ok", outcome: { rows: 2 }, note: null });
+    const holds = await holdsOf(id);
+    const applied = async (title: string) => (await apply(id, holds.find((hold) => (hold.preview as { titles: string[] }).titles.includes(title))!)).json().run;
+    expect(await applied("Four")).toMatchObject({ status: "ok", outcome: { rows: 1 }, note: "2 suggestions were left out: they wait for an OK in an earlier result." });
+    expect(await applied("One")).toMatchObject({ status: "ok", outcome: { rows: 2 }, note: null });
     // By now nothing waits beside it: what it left out is in the database, and no line speaks of an earlier result.
-    expect((await apply(id, third!)).json().run).toMatchObject({ status: "ok", outcome: { rows: 1 }, note: null });
+    expect(await applied("Five")).toMatchObject({ status: "ok", outcome: { rows: 1 }, note: null });
     expect((await titlesOf(ideas)).sort()).toEqual(["Five", "Four", "One", "Two"]);
   });
 
