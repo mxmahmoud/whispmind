@@ -1605,6 +1605,22 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("lets a screen reader say that a lookup failed, but not the lookups themselves", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      p.loops(event({ type: "tools", calls: [{ id: "t1", kind: "web", label: "swimming pool" }] }), event({ type: "tool", id: "t1", ok: false, code: "failed" }), "I couldn't find it.", timing);
+      await p.type("When does the pool open?");
+      await p.send();
+      expect(p.texts("[data-look-warning]")).toEqual(["!The web search didn't work: it didn't work"]);
+      const looks = p.box.querySelector("[data-assistant-looks='done']")!;
+      expect(looks.getAttribute("aria-live")).toBe("off");
+      expect(looks.textContent).not.toContain("didn't work");
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("still shows the answers of an earlier version: the card of a run, and one that said it needed steps", async () => {
     try {
       const insert = vi.fn();

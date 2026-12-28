@@ -2941,7 +2941,7 @@ export async function activate(whispmind) {
    * What an answer looks into, above its text. While it works: the two newest rows, each on one line, and how many more
    * there are. Once it is over: one line that says what was looked into and opens the rows, each with the pages it read
    * and why one could not be read; a lookup that failed stays in sight with its reason. The block is not read out as it
-   * changes, which the list around it would do for every row.
+   * changes, which the list around it would do for every row: only what failed is, and so stands beside it.
    */
   function Lookups({ m }) {
     const [open, setOpen] = React.useState(false);
@@ -2999,21 +2999,30 @@ export async function activate(whispmind) {
     };
     const warnings = [...new Set(looks.filter(warns).map(failText))];
     return h(
-      "div",
-      { className: "ai-looks", "aria-live": "off", "data-assistant-looks": "done" },
+      React.Fragment,
+      null,
       h(
-        "button",
-        { type: "button", className: "ai-look-fold", "aria-expanded": open, "aria-controls": open ? id : undefined, onClick: () => setOpen((now) => !now) },
-        h("span", { className: "ai-look-mark", "aria-hidden": true }, open ? "▾" : "▸"),
-        h("span", { className: "ai-look-text" }, lookedText(looks, m.ms)),
+        "div",
+        { className: "ai-looks", "aria-live": "off", "data-assistant-looks": "done" },
+        h(
+          "button",
+          { type: "button", className: "ai-look-fold", "aria-expanded": open, "aria-controls": open ? id : undefined, onClick: () => setOpen((now) => !now) },
+          h("span", { className: "ai-look-mark", "aria-hidden": true }, open ? "▾" : "▸"),
+          h("span", { className: "ai-look-text" }, lookedText(looks, m.ms)),
+        ),
+        open &&
+          h(
+            "ul",
+            { id, className: "ai-look-list" },
+            looks.map((row) => h("li", { key: row.id }, line(row), details(row))),
+          ),
       ),
       !open &&
-        warnings.map((text) => h("div", { key: text, className: "ai-look ai-look-warn", "data-look-warning": "" }, h("span", { className: "ai-look-mark", "aria-hidden": true }, LOOK_MARKS.failed), h("span", null, text))),
-      open &&
+        warnings.length > 0 &&
         h(
-          "ul",
-          { id, className: "ai-look-list" },
-          looks.map((row) => h("li", { key: row.id }, line(row), details(row))),
+          "div",
+          { className: "ai-looks" },
+          warnings.map((text) => h("div", { key: text, className: "ai-look ai-look-warn", "data-look-warning": "" }, h("span", { className: "ai-look-mark", "aria-hidden": true }, LOOK_MARKS.failed), h("span", null, text))),
         ),
     );
   }
