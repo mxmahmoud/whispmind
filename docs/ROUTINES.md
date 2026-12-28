@@ -262,6 +262,10 @@ day is known, two titles that name different years are two things: "Tax guide 20
 - An entry that was moved to the trash isn't added again, and the note says so. When it was deleted before its day had
   passed, the same thing on other days is left out as well, until three months after its last day. Delete it for good,
   and the routine forgets it. The AI is not told what is in the trash.
+- What a routine that asks first proposed is not proposed again by its next runs while it waits for your OK: only what
+  is new waits beside it, and a run that finds nothing new ends without a result. The same goes for a new rating of an
+  entry. Nothing is kept of a result that you dismiss: its rows can be found again. A trial is not counted, nor a
+  result that waits because of text addressed to an AI.
 - Several entries from one page that lists them ("What's on this week") are told apart by their titles, and those with
   one name by their places: the Christmas markets of a region.
 - "Museum tour" and "Museum tour for children" are two things, and so are "Christmas market" and "Christmas market craft

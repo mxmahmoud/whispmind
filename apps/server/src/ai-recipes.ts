@@ -65,7 +65,7 @@ import {
 } from "./ai-databases.js";
 import { settle, type Found } from "./ai-doubles.js";
 import { UNTRUSTED } from "./ai-fence.js";
-import { comparedBy, comparedEntries, comparedTrash, entriesOf, routineZone, thereLines, thingOf, type Entries } from "./ai-finds.js";
+import { comparedBy, comparedEntries, comparedTrash, entriesOf, routineZone, thereLines, thingOf, waitingOf, type Entries } from "./ai-finds.js";
 import { readObject, withoutThinking } from "./ai-json.js";
 import { linkKey } from "./ai-links.js";
 import { marksOf, OVER_MAX, rateColumns, ratedAnew, writtenCells } from "./ai-rate.js";
@@ -2216,6 +2216,8 @@ interface Finds {
   entries: Entries | null;
   /** When `entries` were read. */
   at: string;
+  /** The entries that a result of this routine which waits for an OK rates anew already: they aren't rated once more. */
+  waiting: ReadonlySet<string>;
 }
 
 /**
@@ -2271,9 +2273,12 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
 
   const at = new Date().toISOString();
   const entries = entriesThere(ctx, output);
-  // What is in the trash is known too, to this rule alone: no model is told of it.
-  const zone = ctx.run.origin === "automation" ? routineZone(ctx.db, ctx.run.originId) : undefined;
-  const known = entries ? [...comparedEntries(entries, by), ...comparedTrash(entries, by, zone)] : [];
+  // What is in the trash is known too, and what this routine proposed before and its owner hasn't decided on: to this rule alone, no
+  // model is told of either.
+  const routine = ctx.run.origin === "automation" ? ctx.run.originId : null;
+  const waiting = entries && routine ? waitingOf(ctx.db, routine, ctx.run.userId) : null;
+  const held = (waiting?.rows ?? []).map((cells) => ({ ...thingOf(by, columns, cells), where: "held" as const }));
+  const known = entries ? [...comparedEntries(entries, by), ...comparedTrash(entries, by, routine ? routineZone(ctx.db, routine) : undefined), ...held] : [];
   const settled = settle(found, known, {
     today: dayOfTask(req),
     dated: !!output.over,
@@ -2302,7 +2307,7 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
     if (kind) cells[output.each!.propertyId] = type === "multi_select" ? [kind.id] : kind.id;
     rows.push(cells);
   }
-  return { rows, doubles, repeated, sanitizer, entries, at };
+  return { rows, doubles, repeated, sanitizer, entries, at, waiting: waiting?.rated ?? new Set() };
 }
 
 // --- The rating of what was found, and of what is there --------------------------------------------------------------------------
@@ -2332,10 +2337,10 @@ async function rateFinds(ctx: AiStepContext): Promise<AiStepResult> {
   const { output } = req;
   if (output.kind !== "rows" || !output.rate) return { skipped: true };
   const { rate } = output;
-  const { rows, entries } = findsOf(ctx, output);
+  const { rows, entries, waiting } = findsOf(ctx, output);
   const columns = entries && rateColumns(entries.properties, rate);
   if (!columns) return NOT_RATED;
-  const there = rate.rows.flatMap((id) => entries.rows.find((row) => row.id === id) ?? []);
+  const there = rate.rows.flatMap((id) => (waiting.has(id) ? [] : (entries.rows.find((row) => row.id === id) ?? [])));
   if (!rows.length && !there.length) return { output: { rated: 0 }, skipped: true };
   if (callsLeft(ctx, []) < 1) return NOT_RATED;
 
@@ -2426,7 +2431,7 @@ async function rateFinds(ctx: AiStepContext): Promise<AiStepResult> {
 }
 
 /** The rows found with their ratings, and what changes of the entries there: those that are over sink to 0, which takes no model. */
-function withRatings(ctx: AiStepContext, output: RowsAsked, { rows, entries }: Finds): { rows: Record<string, unknown>[]; rated: AiRated[] } {
+function withRatings(ctx: AiStepContext, output: RowsAsked, { rows, entries, waiting }: Finds): { rows: Record<string, unknown>[]; rated: AiRated[] } {
   const { rate } = output;
   const columns = rate && entries && rateColumns(entries.properties, rate);
   if (!rate || !entries || !columns) return { rows, rated: [] };
@@ -2439,7 +2444,7 @@ function withRatings(ctx: AiStepContext, output: RowsAsked, { rows, entries }: F
       const found = ratings.found.find((one) => one.cells === JSON.stringify(cells));
       return found ? { ...cells, [columns.rating.id]: found.rating, ...(columns.reason && found.reason ? { [columns.reason.id]: found.reason } : {}) } : cells;
     }),
-    rated: [...ratings.there, ...over].flatMap(({ rowId, ...given }) => (entry.has(rowId) ? (ratedAnew(entry.get(rowId)!, columns, written, given) ?? []) : [])),
+    rated: [...ratings.there, ...over].flatMap(({ rowId, ...given }) => (entry.has(rowId) && !waiting.has(rowId) ? (ratedAnew(entry.get(rowId)!, columns, written, given) ?? []) : [])),
   };
 }
 

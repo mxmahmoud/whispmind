@@ -1,15 +1,16 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { dayIn, isTimeZone, type CellValue, type DatabaseProperty, type DateValue } from "@whispmind/shared";
 import type { FillColumn } from "./ai-changes.js";
 import { compared, type Compared } from "./ai-doubles.js";
 import { linkKey } from "./ai-links.js";
 import { listProperties, listRowPages, listTrashedRowPages, toRow } from "./databases.js";
 import type { Db } from "./db/index.js";
-import { automations } from "./db/schema.js";
+import { automationRuns, automations } from "./db/schema.js";
 
 /**
  * The entries of a database as a routine that looks for new ones reads them: the few columns by which two are told apart (ai-doubles.ts),
  * and a line of each for the model, which is then to look for others. Stored cells of this database only: whoever can read it reads them.
+ * What is in its trash, and what a routine proposed and its owner hasn't decided on, is compared with as well, and goes to no model.
  */
 
 /** By which columns entries are compared, by their ids. */
@@ -130,6 +131,39 @@ export function comparedTrash({ properties, trashed }: Entries, by: ComparedBy, 
     const unwanted = !!thing.to && dayIn(row.deletedAt, zone ?? serverZone()) <= thing.to;
     return { ...thing, where: "trash", ...(unwanted ? { unwanted } : {}) };
   });
+}
+
+/** What the results of a routine that wait for an OK hold. `rows`: the cells of each row they would add; `rated`: the entries they rate anew. */
+export interface Waiting {
+  rows: Record<string, unknown>[];
+  rated: ReadonlySet<string>;
+}
+
+/**
+ * What waits for the OK of a routine's owner (routine-holds.ts), for a run of that same routine which works for them: for anybody else,
+ * nothing. It is there to be compared with (ai-doubles.ts), so that the next run doesn't propose the same once more: no model is told of
+ * it, no note names it, and the results themselves stay as they are. Not the result of a trial, which is there to be looked at, nor one
+ * that waits because something it read held instructions for an AI, nor one whose time is up.
+ */
+export function waitingOf(db: Db, automationId: string, userId: string): Waiting {
+  const rows: Record<string, unknown>[] = [];
+  const rated = new Set<string>();
+  const routine = db.select({ owner: automations.createdBy }).from(automations).where(eq(automations.id, automationId)).get();
+  if (routine?.owner !== userId) return { rows, rated };
+  const lines = db
+    .select({ outcome: automationRuns.outcome, held: automationRuns.held })
+    .from(automationRuns)
+    .where(and(eq(automationRuns.automationId, automationId), eq(automationRuns.status, "held")))
+    .all();
+  for (const { outcome, held } of lines) {
+    const hold = outcome?.hold;
+    if (!hold || outcome.trial || hold.why === "trial" || hold.why === "instructions" || !(Date.parse(hold.until) > Date.now())) continue;
+    const output = (held?.ai as { output?: { kind?: unknown; rows?: unknown; rated?: unknown } } | null | undefined)?.output;
+    if (output?.kind !== "rows") continue;
+    for (const row of Array.isArray(output.rows) ? (output.rows as unknown[]) : []) if (row && typeof row === "object" && !Array.isArray(row)) rows.push(row as Record<string, unknown>);
+    for (const one of Array.isArray(output.rated) ? (output.rated as { rowId?: unknown }[]) : []) if (typeof one?.rowId === "string") rated.add(one.rowId);
+  }
+  return { rows, rated };
 }
 
 /** The last day of an entry's date, "2027-03-05"; null without one. */

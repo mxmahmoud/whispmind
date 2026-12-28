@@ -1062,7 +1062,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
             "ai.text": sanitizeText(added.flatMap((row) => (row.title ? [`- ${row.title}`] : [])).join("\n"), ai.scope),
           });
           // What the run left out, and what was left out since: it is there already, in the trash, over, or takes place on other days too.
-          const out = [...doubles, ...since];
+          // Not what waits for an OK in an earlier result, which only its owner is shown: no note speaks of that.
+          const out = [...doubles, ...since].filter((one) => !one.waiting);
           const [gone, over] = [out.filter((one) => one.trashed), out.filter((one) => one.over)];
           const left = out.filter((one) => !one.days && !one.trashed && !one.over);
           // The names stand inside the sentence.
