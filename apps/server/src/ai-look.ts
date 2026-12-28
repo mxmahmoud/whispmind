@@ -1,0 +1,838 @@
+import type { FastifyInstance } from "fastify";
+import { eq } from "drizzle-orm";
+import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, isCalendarDay, shiftDate, type AiLookFailure, type AiLookShown, type AiRunSource, type Locale } from "@whispmind/shared";
+import { changeTargets, describeTargets, fold, type ChangeTarget, type ChangeTool } from "./ai-changes.js";
+import { above, databasesOn, isSample, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, type DatabaseNames, type NearLeft, type NearRow } from "./ai-databases.js";
+import { aiFence } from "./ai-fence.js";
+import { linkKey } from "./ai-links.js";
+import type { QuickLookup } from "./ai-quick.js";
+import type { AiPassage, AiProvider } from "./ai-types.js";
+import { databaseOfRow } from "./ai-undo.js";
+import { askingWords, giveText, giveWords, nothingGiven, spacesNamed, withoutNames, type GivenWords, type Places } from "./ai-words.js";
+import { peopleNames } from "./buttons.js";
+import { prosemirrorToText, readContent } from "./collab.js";
+import { listProperties } from "./databases.js";
+import type { Db } from "./db/index.js";
+import { pages } from "./db/schema.js";
+import { toMarkdown } from "./markdown.js";
+import { getChain, isTrashed, pageReader, roleFromChain } from "./permissions.js";
+import { refreshCellsText, rowCellsText } from "./search-index.js";
+import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
+
+/**
+ * What the assistant looks up while it answers a question of the chat (ai-quick.ts), and what an answer gathers that way.
+ *
+ * A lookup reads the person's pages, rows and databases as they are at that moment, with the rights they have then: what they may
+ * not read, what is in the trash and what is a template is as good as not there. Which page, row or database is meant is never taken
+ * from the model as an id: it names a ref or a number that the server gave, or a title, which is looked for among what the person may
+ * read. Where the plugin's setting keeps questions to the page that is open, so are the lookups.
+ *
+ * Other than the first message of an answer, a lookup leaves nothing out because of who wrote it. Instead, all that it returns is
+ * noted as given (ai-words.ts): from then on, the changes of the answer wait for a press wherever one of those words isn't the
+ * person's own, or from a place they trust. A lookup changes nothing itself.
+ *
+ * What is returned is other people's text: it stands between the tags of the answer (ai-fence.ts). The sentences beside it are the
+ * app's own, and hold no title and no text of anybody.
+ */
+
+// --- What an answer gathers ---------------------------------------------------------------------------------------------------------
+
+/** Something an answer was given to read, under the number its text refers to it with: a page or row of the person's, a section of the help, a page of the web. */
+export type LookSource = Omit<AiRunSource, "cited">;
+
+/** What gets a number: a page, row or database of the person's or a section of the help by its id, a page of the web by its address. */
+export type LookSourceGiven = { type: "page" | "help"; id: string; title: string } | { type: "web"; url: string; title: string };
+
+/**
+ * The sources of one answer, in one list. Whatever is given to the model again keeps its number, so that a number means one thing for the
+ * whole answer; a page of the web is known by its address without what only tells where a visitor came from (linkKey).
+ */
+export interface AnswerSources {
+  /** The number of a source: the one it has, or the next one. */
+  number(source: LookSourceGiven): number;
+  /** The source that has this number. */
+  of(n: number): LookSource | undefined;
+  /** All of them, by their numbers. */
+  list(): LookSource[];
+  /** Starts the numbers anew. */
+  clear(): void;
+}
+
+export function answerSources(): AnswerSources {
+  const byKey = new Map<string, LookSource>();
+  return {
+    number(source) {
+      const key = source.type === "web" ? `web ${linkKey(source.url) ?? source.url}` : `${source.type} ${source.id}`;
+      let known = byKey.get(key);
+      if (!known) {
+        const { title, ...where } = source;
+        known = { n: byKey.size + 1, ...where, title: title || "Untitled" };
+        byKey.set(key, known);
+      }
+      return known.n;
+    },
+    of: (n) => [...byKey.values()][n - 1],
+    list: () => [...byKey.values()],
+    clear: () => byKey.clear(),
+  };
+}
+
+/** The letter a ref starts with, by what it names. */
+const REF_LETTERS: Record<ChangeTarget["kind"], string> = { space: "S", page: "P", row: "R", database: "D", template: "T" };
+
+/**
+ * What one answer may change, in one list. changeTargets (ai-changes.ts) numbers what it finds anew at each call: here a page, row,
+ * database, space or template keeps the ref it got first, and what comes later gets the next number of its kind, so that a ref means
+ * one thing for the whole answer. A change can name only what the model was told of (`tell`): a ref alone, without the columns of its
+ * database or the place it is in, is of no use to it.
+ */
+export interface AnswerTargets {
+  /** Takes in what changeTargets found, and gives it as it is kept, in the same order: what is known with the ref it has, what is new with the next one. */
+  add(found: readonly ChangeTarget[]): ChangeTarget[];
+  /** Says that the model was told of these. */
+  tell(told: Iterable<Pick<ChangeTarget, "id">>): void;
+  /** Those a change may name: all that the model was told of. */
+  usable(): ChangeTarget[];
+  /** Those that have a ref and that the model wasn't told of: there was no room for them, or a row was found whose database wasn't given yet. */
+  untold(): ChangeTarget[];
+  /** The one that has this ref, told of or not. */
+  of(ref: string): ChangeTarget | undefined;
+  /** The ref of each by its id. */
+  refs(): ReadonlyMap<string, string>;
+  /** Starts the refs anew. */
+  clear(): void;
+}
+
+export function answerTargets(): AnswerTargets {
+  const byId = new Map<string, ChangeTarget>();
+  const refs = new Map<string, string>();
+  const told = new Set<string>();
+  const counts = new Map<ChangeTarget["kind"], number>();
+  return {
+    add: (found) =>
+      found.map((target) => {
+        const known = byId.get(target.id);
+        if (known) return known;
+        const n = (counts.get(target.kind) ?? 0) + 1;
+        counts.set(target.kind, n);
+        const kept = { ...target, ref: `${REF_LETTERS[target.kind]}${n}` };
+        byId.set(kept.id, kept);
+        refs.set(kept.id, kept.ref);
+        return kept;
+      }),
+    tell(targets) {
+      for (const { id } of targets) if (byId.has(id)) told.add(id);
+    },
+    usable: () => [...byId.values()].filter((target) => told.has(target.id)),
+    untold: () => [...byId.values()].filter((target) => !told.has(target.id)),
+    of: (ref) => [...byId.values()].find((target) => target.ref === ref.trim().toUpperCase()),
+    refs: () => refs,
+    clear() {
+      byId.clear();
+      refs.clear();
+      told.clear();
+      counts.clear();
+    },
+  };
+}
+
+/** What an answer has gathered so far. It only grows while the answer is worked out: each lookup adds to it what it gave. */
+export interface AnswerState {
+  sources: AnswerSources;
+  targets: AnswerTargets;
+  /** What the model was given that isn't the person's own words (ai-words.ts): it decides whether a change may be made without a press. */
+  given: GivenWords;
+}
+
+export const answerState = (): AnswerState => ({ sources: answerSources(), targets: answerTargets(), given: nothingGiven() });
+
+// --- Finding pages and rows, and writing them for a model -------------------------------------------------------------------------------
+
+/** Words that name nothing, in the app's languages: a title isn't looked for because of them. */
+const COMMON = new Set(
+  (
+    "the and for with from that this what when where who which how are was were will have has can could please add put move set make new not all any off tick mark done " +
+    "today tomorrow yesterday week month der die das den dem des ein eine einen einem und oder ist sind war mit von fur auf bei wie wann was wer bitte fuge neue neuen " +
+    "mach mache setze stell heute morgen gestern woche monat nicht alle les des une est sont dans pour avec sur par que qui quoi ajoute mets deplace nouveau aujourd'hui " +
+    "demain hier semaine mois los las una unos con por para del como cuando pon anade mueve nuevo hoy manana ayer semana mes gli della delle dei nel con per che " +
+    "come quando chi metti aggiungi sposta nuovo oggi domani ieri settimana mese"
+  ).split(" "),
+);
+/** Words of a question worth looking for in titles, each once. */
+export const wordsOf = (text: string): string[] => [...new Set((fold(text).match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => w.length >= 3 && !COMMON.has(w)))].slice(0, 16);
+
+/** A word found in more pages than this tells none of them apart, and would cost the search too much. */
+const TOO_COMMON = 2_000;
+
+/**
+ * Rows and pages of the person's whose title holds words of the question (with `body`: or whose text does), the best first.
+ * Rare words count more than common ones, as in the search, and the most common ones only when all are.
+ */
+export function pagesFor(db: Db, userId: string, words: readonly string[], opts: { body: boolean; most: number }): { id: string; kind: "page" | "row" }[] {
+  if (!words.length) return [];
+  refreshCellsText(db, 500);
+  const where = (expression: string) => (opts.body ? expression : `title : (${expression})`);
+  // Also in a longer word that starts with it, unless it is so short that it starts too many.
+  const asked = words.map((w) => `"${w}"${w.length > 3 ? "*" : ""}`);
+  const matches = db.$client.prepare(`SELECT count(*) FROM (SELECT 1 FROM pages_fts WHERE pages_fts MATCH ? LIMIT ${TOO_COMMON + 1})`).pluck();
+  const telling = asked.filter((w) => (matches.get(where(w)) as number) <= TOO_COMMON);
+  const found = db.$client
+    .prepare(
+      `SELECT p.id, p.kind
+         FROM (SELECT page_id, bm25(pages_fts, 0, 8, 1, 2) AS score FROM pages_fts WHERE pages_fts MATCH ? LIMIT ${TOO_COMMON * 4}) f
+         JOIN pages p ON p.id = f.page_id
+        WHERE p.deleted_at IS NULL AND p.template = 0 AND p.kind IN ('page', 'row')
+        ORDER BY f.score
+        LIMIT 60`,
+    )
+    .all(where(telling.length ? telling.join(" OR ") : asked.join(" AND "))) as { id: string; kind: "page" | "row" }[];
+  const reader = pageReader(db, userId);
+  return found.filter((p) => !!reader.role(p.id)).slice(0, opts.most);
+}
+
+/** A text cut at a length, saying so. */
+export const cut = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 4).replace(/[\uD800-\uDBFF]$/, "")} […]`);
+
+/** The weekday of a day of the calendar, in English as all that a model is told. */
+export const weekday = (day: string, style: "long" | "short") => new Intl.DateTimeFormat("en-US", { weekday: style, timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
+
+/**
+ * The date of a row with the weekday of its first day before it ("Sat 2027-01-16 09:00"), where it starts with a day of the calendar
+ * written like that. A cell may hold any text ("15.01.2027"), which stays as it is stored.
+ */
+const withWeekday = (date: string): string => (isCalendarDay(date.slice(0, 10)) ? `${weekday(date.slice(0, 10), "short")} ${date}` : date);
+
+/** The most days a look may ask the rows of. */
+export const LOOK_DAYS = 92;
+
+/** Rows as lines of a table, with the refs of those that can be changed: as many as there is room for, the first ones. */
+export function rowLines(rows: readonly NearRow[], refs: ReadonlyMap<string, string>, room: number): { text: string; listed: number } {
+  const plain = (text: string) => text.replace(/\|/g, "/");
+  const lines = ["ref | date | title | database | done | other cells"];
+  let length = 0;
+  for (const row of rows) {
+    const place = refs.get(row.databaseId);
+    const line = [
+      refs.get(row.id) ?? "-",
+      row.date ? withWeekday(row.date) : "-",
+      plain(row.title),
+      `${plain(row.database).slice(0, 60)}${place ? ` (${place})` : ""}`,
+      row.done === null ? "-" : row.done ? "yes" : "no",
+      plain(row.cells),
+    ].join(" | ");
+    if (length + line.length > room) break;
+    lines.push(line);
+    length += line.length + 1;
+  }
+  return { text: lines.join("\n"), listed: lines.length - 1 };
+}
+
+/** Databases named in the note on what isn't listed. */
+export const NOT_LISTED = 10;
+
+/**
+ * Says which near rows aren't listed, a line for each database, and for which days the list is whole: one that was cut must not be taken
+ * for all there is, neither to count the rows nor to change "all of them". Null when nothing is missing. `unfit`: rows whose title fits
+ * the message that found no room.
+ */
+export function notListed(
+  { databases, whole }: { databases: readonly NearLeft[]; whole: { from: string; to: string } | null },
+  span: { from: string; to: string },
+  opts: { unfit: number; refs: boolean; look: boolean },
+): string | null {
+  if (!databases.length && !opts.unfit) return null;
+  const rows = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
+  return [
+    `There are more rows than are listed above.${whole && !opts.unfit && databases.some((d) => d.rows) ? ` The list is whole from ${whole.from} to ${whole.to} only.` : ""} Not listed:`,
+    ...databases.slice(0, NOT_LISTED).map((d) => {
+      const dated = d.rows ? [`${rows(d.rows)} ${d.from === d.to ? `on ${d.from}` : `from ${d.from} to ${d.to}`}`] : [];
+      const open = d.open ? [`${rows(d.open)} not done, without a date or due before ${span.from}`] : [];
+      return `- ${cut(d.title, 60)}: ${[...dated, ...open].join(", and ")}`;
+    }),
+    ...(databases.length > NOT_LISTED ? [`- rows of ${databases.length - NOT_LISTED} more databases`] : []),
+    ...(opts.unfit ? [`- ${rows(opts.unfit)} whose title fits the message`] : []),
+    [
+      ...(opts.refs ? ["A row that isn't listed has no ref and can't be changed in this answer: when all of them are meant, say that only those listed are reached."] : []),
+      ...(opts.look ? ["For more, look up the database (its counts and more of its rows) or the days."] : []),
+    ].join(" "),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** The accounts that a row names in its person columns. */
+export function peopleIn(db: Db, pageId: string): string[] {
+  const row = db.select({ kind: pages.kind, databaseId: pages.parentId, props: pages.props }).from(pages).where(eq(pages.id, pageId)).get();
+  if (row?.kind !== "row" || !row.databaseId || !row.props) return [];
+  return listProperties(db, row.databaseId).flatMap((p) => (p.type === "person" && Array.isArray(row.props![p.id]) ? (row.props![p.id] as unknown[]).map(String) : []));
+}
+
+/** Between two passages of one page (the plugin's index). */
+const BETWEEN = "[…]";
+/** Stands for each character of a name that may not be given. */
+const HIDDEN = "\0";
+
+/**
+ * A passage of a page without the titles and names in it that may not be given. It was cut out of the text the search has of the page,
+ * maybe within such a name, and its spaces may be others: so each of its lines is looked for in that text, by its other characters. Null
+ * when one of them isn't there: then nothing can be said of it.
+ */
+export function passageWithout({ db, collab }: FastifyInstance, { id, text }: AiPassage, may: ReturnType<typeof askingWords>): string | null {
+  const content = readContent(collab, db, id);
+  const shown = withoutNames(content, may, (name) => name.replace(/\S/g, HIDDEN));
+  const people = peopleIn(db, id);
+  // All of them are asked about: what may be given is noted.
+  if (!people.filter((one) => !may.person(one)).length && shown === content) return text;
+  const row = db.select({ databaseId: pages.parentId, props: pages.props }).from(pages).where(eq(pages.id, id)).get();
+  const cells = row?.databaseId && row.props ? rowCellsText(listProperties(db, row.databaseId), row.props, peopleNames(db, people)) : "";
+  const bare = (part: string) => part.replace(/\s+/g, "");
+  const [whole, without] = [content, shown].map((one) => bare(cells + prosemirrorToText(one))) as [string, string];
+  const lines: string[] = [];
+  for (const line of text.split("\n")) {
+    let at = whole.indexOf(bare(line));
+    if (line === BETWEEN) lines.push(line);
+    else if (at < 0) return null;
+    else lines.push(line.replace(/\S/g, (c) => (without[at++] === HIDDEN ? HIDDEN : c)).replace(/\0(?:\s*\0)*/g, "…"));
+  }
+  return lines.join("\n");
+}
+
+// --- Looking something up ---------------------------------------------------------------------------------------------------------------
+
+/** What a lookup works with. All of it is the server's: nothing in it comes from a model. */
+export interface LookContext {
+  app: FastifyInstance;
+  userId: string;
+  /** The language the person reads: the service that searches is told. */
+  locale: Locale;
+  /** Whose words stand where (ai-words.ts), looked up once for the answer. */
+  places: Places;
+  /** What the answer gathers: a lookup numbers its sources there, gives what it found its refs, and notes whose words it returned. */
+  state: AnswerState;
+  /** The tools the person may change things with; none where they may change nothing, and nothing that is found gets a ref then. */
+  tools: readonly ChangeTool[];
+  /** The tag of the answer's fence. */
+  tag: string;
+  /** Whether the person's other pages and databases may be read (the plugin's setting), and the page they have open, when they may read it. */
+  everything: boolean;
+  open: string | null;
+  /** The person's day (YYYY-MM-DD), their time zone, and the moment. */
+  today: string;
+  zone: string;
+  now: Date;
+  /** The characters this lookup may return at most, of what is left for the results of the answer. Each kind has its own bound too (AI_LOOK_LIMITS.chars). */
+  room: number;
+  /** Aborted when the answer is stopped. */
+  signal: AbortSignal;
+  /** The AI service of the moment, which searches the pages and the help; null without one. */
+  provider(): AiProvider | null;
+}
+
+/** What came of a lookup. */
+export interface LookResult {
+  ok: boolean;
+  /** Why it gave nothing. */
+  code?: AiLookFailure;
+  /** For the model: what was found, between the tags of the answer, or a sentence of the app's that says why there is nothing. */
+  text: string;
+  /** What the answer may show of it. */
+  shown: AiLookShown;
+  /** The characters of `text`. */
+  chars: number;
+}
+
+/** Rows found by words, passages given, and pages that are only named, at most. */
+const FOUND = 12;
+const PASSAGES = 10;
+const NAMED = 5;
+/** Databases looked at for the rows of some days: as many as the first message of an answer looks at. */
+const DATABASES = 40;
+/** The least room in which a lookup gives anything. */
+const LEAST_ROOM = 1_000;
+
+/** What the model is told when there is nothing to give, in the app's own words. None of them holds a title or a text of anybody. */
+const SAID = {
+  onlyOpen: "Only the page they have open can be looked into here, not their other pages and databases.",
+  noRoom: "There is no room left in this answer for more.",
+  noSearch: "The search of their pages isn't set up here.",
+  noHelp: "The help can't be searched here.",
+  nothing: "Nothing was found for these words.",
+  nothingInHelp: "The help holds nothing on these words.",
+  noSuch: "Nothing has this ref or number: use one that was given.",
+  byHandle: "A page of the web isn't read by its number: use its handle.",
+  ofHelp: "This number is a section of the help: look in the help for more of it.",
+  cantRead: "This can't be read: it isn't there any more, or they may not read it.",
+  noDatabase: "No database of theirs has this name or ref.",
+  several: "More than one database has this name. Read the one that is meant by the number it has here.",
+  noDays: "These are no days of the calendar.",
+  noWeb: "The web can't be used here.",
+  noLookup: "This is no lookup.",
+  failed: "This couldn't be looked up.",
+} as const;
+
+const failed = (code: AiLookFailure, text: string, shown: AiLookShown = {}): LookResult => ({ ok: false, code, text, shown, chars: text.length });
+const gave = (text: string, shown: AiLookShown): LookResult => ({ ok: true, text, shown, chars: text.length });
+/** The room a lookup of this kind has; 0 when it is too little to give anything. */
+const roomFor = (ctx: LookContext, kind: keyof typeof AI_LOOK_LIMITS.chars): number => {
+  const room = Math.min(AI_LOOK_LIMITS.chars[kind], Math.floor(ctx.room));
+  return room >= LEAST_ROOM ? room : 0;
+};
+/** A title as an answer shows it, and as a block names what it holds: short, for a block to keep to its room whatever something is called. */
+const titleShown = (title: string): string => (title.trim() || "Untitled").slice(0, 200);
+const titleGiven = (title: string): string => cut(title.trim() || "Untitled", 120);
+const titleOf = (db: Db, id: string): string => db.select({ title: pages.title }).from(pages).where(eq(pages.id, id)).get()?.title ?? "";
+
+/**
+ * As many of these blocks, in their order, as there is room for; null when not even the first one fits. What a lookup gives is
+ * measured as it is written, so this only holds what is long beyond measure: a row whose cells alone fill the room.
+ */
+function fitted(blocks: readonly string[], room: number): string | null {
+  let text = "";
+  for (const block of blocks) {
+    if (text.length + block.length + 2 > room) break;
+    text += `${text ? "\n\n" : ""}${block}`;
+  }
+  return text || null;
+}
+
+/**
+ * Asks of each page, row and account that a text shows whether it may be given, as the readers of pages and rows do, and says yes to
+ * all of them: a lookup leaves out nothing but what the person may not read. Each one that is asked about is noted as given.
+ */
+const noting = (ctx: LookContext, on = "") =>
+  askingWords(
+    ctx.places,
+    (words) => {
+      giveWords(ctx.state.given, words);
+      return true;
+    },
+    on,
+  );
+
+/**
+ * Whether the person may read a page, row or database now: out of the trash, and no template nor in one. The template they have open
+ * doesn't count: the question is about it.
+ */
+function reader(ctx: LookContext): (id: string) => boolean {
+  const { db } = ctx.app;
+  const reading = above(db, ctx.open ?? undefined);
+  return (id) => {
+    const chain = getChain(db, id);
+    return chain.length > 0 && !isTrashed(chain) && atLeast(roleFromChain(db, ctx.userId, chain), "viewer") && !isSample(db, chain, reading);
+  };
+}
+
+/** The databases a lookup may read: all that the person may, or, where questions are kept to the open page, those under it and those it shows. */
+const databasesInReach = (ctx: LookContext): DatabaseNames[] =>
+  ctx.everything ? readableDatabases(ctx.app.db, ctx.userId) : ctx.open ? readableDatabases(ctx.app.db, ctx.userId, { within: ctx.open }) : [];
+
+/**
+ * Gives what a lookup found its refs, where the person may change it: changeTargets is asked for the pages and rows that have none
+ * yet, and for the database of each row, without whose columns no cell can be written. `database`: one that is wanted as a place for
+ * new rows. A database whose columns the model wasn't told yet is written out in `columns`, as far as there is room for it: the
+ * names of a database are texts of that place, and are noted as given.
+ */
+function refsFor(ctx: LookContext, ids: readonly string[], room: number, database?: string): { refs: ReadonlyMap<string, string>; columns: string } {
+  const { targets, given } = ctx.state;
+  const refs = targets.refs();
+  if (!ctx.tools.length) return { refs, columns: "" };
+  const asked = [...new Set([...(database ? [database] : []), ...ids])];
+  const fresh = asked.filter((id) => !refs.has(id));
+  if (fresh.length) {
+    const found = changeTargets(ctx.app.db, {
+      userId: ctx.userId,
+      // A lookup finds what is there. Where something new can go, the spaces and the templates, is said at the start of an answer:
+      // without the tools that need them none is looked for here, whoever asks.
+      tools: ctx.tools.filter((tool) => tool !== "create_page" && tool !== "use_template"),
+      guest: false,
+      templates: false,
+      locale: ctx.locale,
+      request: "",
+      current: ctx.open,
+      pageIds: fresh,
+      most: { pages: fresh.length, databases: database && fresh.includes(database) ? 1 : 0 },
+    });
+    const homes = new Set(found.flatMap((target) => (target.kind === "row" ? [target.databaseId] : [])));
+    targets.add(found.filter((target) => fresh.includes(target.id) || (target.kind === "database" && homes.has(target.id))));
+  }
+  const named = asked.flatMap((id) => targets.of(refs.get(id) ?? "") ?? []);
+  // A page or row is told of where its ref is shown, with what was found; a database only with its columns.
+  targets.tell(named.filter((target) => target.kind === "row" || target.kind === "page"));
+  const needed = new Set(named.flatMap((target) => (target.kind === "row" ? [target.databaseId] : target.kind === "database" ? [target.id] : [])));
+  const described = describeTargets(targets.untold().filter((target) => target.kind === "database" && needed.has(target.id)), aiFence, ctx.tag, Math.max(0, room));
+  targets.tell(described.listed);
+  for (const target of described.listed) giveWords(given, ctx.places.names(target.id));
+  return { refs, columns: described.text };
+}
+
+/**
+ * Searches the person's pages and rows by words, and by meaning where the service does: passages of the pages that fit best, the
+ * rows whose title or cells hold the words, and the titles of more pages that do, each under a number it can be read in full by.
+ */
+export async function find(ctx: LookContext, words: string): Promise<LookResult> {
+  const { app, userId, state } = ctx;
+  const { db } = app;
+  if (!ctx.everything) return failed("refused", SAID.onlyOpen);
+  const room = roomFor(ctx, "find");
+  if (!room) return failed("limit", SAID.noRoom);
+  const provider = ctx.provider();
+  if (!provider?.retrieve) return failed("no_service", SAID.noSearch);
+  const got = await provider.retrieve({ userId, query: words, source: "workspace", language: ctx.locale, signal: ctx.signal });
+  ctx.signal.throwIfAborted();
+  // From here on in one go: what the person may read is asked now, whatever the search knew.
+  const may = reader(ctx);
+  const noted = noting(ctx);
+  const passages = (Array.isArray(got?.passages) ? got.passages : []).filter((p) => typeof p?.id === "string" && typeof p.text === "string" && may(p.id)).slice(0, PASSAGES);
+  const matches = pagesFor(db, userId, wordsOf(words), { body: true, most: FOUND * 2 }).filter((p) => may(p.id));
+  const rowIds = matches.flatMap((p) => (p.kind === "row" ? [p.id] : [])).slice(0, FOUND);
+  const homes = new Map<string, { id: string; title: string }>();
+  for (const id of rowIds) {
+    const home = databaseOfRow(db, id);
+    if (home && !homes.has(home) && may(home)) homes.set(home, { id: home, title: titleOf(db, home) });
+  }
+  const rows = rowsFound(db, userId, [...homes.values()], rowIds.filter((id) => noted(id)), noted);
+  const inPassages = new Set(passages.map((p) => p.id));
+  const others = matches.filter((p) => p.kind === "page" && !inPassages.has(p.id)).slice(0, NAMED);
+  if (!passages.length && !rows.length && !others.length) return failed("nothing", SAID.nothing);
+
+  const { refs, columns } = refsFor(ctx, [...rows.map((row) => row.id), ...passages.map((p) => p.id)], Math.floor(room / 8));
+  const pagesShown = new Map<number, NonNullable<AiLookShown["pages"]>[number]>();
+  const numbered = (id: string, title: string): number => {
+    const n = state.sources.number({ type: "page", id, title });
+    if (!pagesShown.has(n)) pagesShown.set(n, { n, id, title: titleShown(title) });
+    return n;
+  };
+  // The rows, and the columns they are changed by, are written first, for the passages to have the rest of the room: they come after them.
+  const after: string[] = [];
+  let listed = 0;
+  if (rows.length) {
+    const lines = rowLines(rows, refs, Math.floor(room / 4));
+    listed = lines.listed;
+    for (const row of rows.slice(0, listed)) giveWords(state.given, ctx.places.names(row.databaseId));
+    if (listed) after.push(aiFence.block(ctx.tag, lines.text, { kind: "rows whose title or cells hold the words" }));
+  }
+  if (columns) after.push(columns);
+  // A line for each page that is only named, kept free: their numbers follow those of the passages.
+  let left = room - after.reduce((n, block) => n + block.length + 2, 0) - (others.length ? 200 + others.length * 140 : 0);
+  const blocks: string[] = [];
+  for (const passage of passages) {
+    if (left < 500) break;
+    noted(passage.id);
+    const text = passageWithout(app, passage, noting(ctx, passage.id));
+    // It can't be told whether a name that isn't the person's own is in it.
+    if (text === null) state.given.outside = true;
+    const title = String(passage.title ?? "");
+    const block = aiFence.block(ctx.tag, cut(text ?? passage.text, left - 300), {
+      n: numbered(passage.id, title),
+      kind: "passage",
+      title: titleGiven(title),
+      ref: refs.get(passage.id) ?? null,
+      in: typeof passage.in === "string" && passage.in ? titleGiven(passage.in) : null,
+      updated: typeof passage.updated === "string" && passage.updated ? passage.updated : null,
+    });
+    blocks.push(block);
+    left -= block.length + 2;
+  }
+  if (others.length) {
+    const named = others.filter((p) => noted(p.id)).map((p) => {
+      const title = titleOf(db, p.id);
+      return `[${numbered(p.id, title)}] ${cut(title || "Untitled", 120)}`;
+    });
+    after.push(aiFence.block(ctx.tag, ["More pages hold these words. One can be read in full by its number:", ...named].join("\n"), { kind: "note" }));
+  }
+  const shown: AiLookShown = { pages: [...pagesShown.values()].sort((a, b) => a.n - b.n).slice(0, 10), ...(listed ? { rows: listed } : {}) };
+  const text = fitted([...blocks, ...after], room);
+  return text ? gave(text, shown) : failed("limit", SAID.noRoom);
+}
+
+/**
+ * Reads one page or row in full, as it is at this moment: by the ref it has in this answer, or by the number of the source it was
+ * given as. A database is read as its table. A page of the web is never read here: its number names an address, and the reader of
+ * the web takes only the handles that the server made.
+ */
+export function read(ctx: LookContext, asked: { ref: string } | { n: number }): LookResult {
+  const { app, userId, state } = ctx;
+  const { db } = app;
+  let id: string;
+  if ("n" in asked) {
+    const source = state.sources.of(asked.n);
+    if (!source) return failed("unknown", SAID.noSuch);
+    if (source.type === "web") return failed("refused", SAID.byHandle);
+    if (source.type !== "page" || !source.id) return failed("refused", SAID.ofHelp);
+    id = source.id;
+  } else {
+    const target = state.targets.of(asked.ref);
+    if (!target || target.kind === "space" || target.kind === "template") return failed("unknown", SAID.noSuch);
+    id = target.id;
+  }
+  const page = db.select({ kind: pages.kind, title: pages.title, description: pages.description, cells: pages.cellsText, parentId: pages.parentId, updatedAt: pages.updatedAt }).from(pages).where(eq(pages.id, id)).get();
+  if (page?.kind === "database") return tableOf(ctx, id, null);
+  if (!ctx.everything && id !== ctx.open) return failed("refused", SAID.onlyOpen);
+  const may = reader(ctx);
+  if (!page || !may(id)) return failed("refused", SAID.cantRead);
+  const room = roomFor(ctx, "read");
+  if (!room) return failed("limit", SAID.noRoom);
+
+  const noted = noting(ctx, id);
+  const readable = canReadSynced(db, userId);
+  // As it is now, with what is being typed. A block that it shares with other pages is the text of that block.
+  const content = inlineSyncedBlocks(db, readContent(app.collab, db, id), (block) => readable(block) && noted(block));
+  giveText(ctx.places, state.given, id, content);
+  for (const one of peopleIn(db, id)) giveWords(state.given, ctx.places.mentioned(one, id));
+  const body = toMarkdown(content, { file: () => "", page: () => null })
+    .replace(/!\[([^\]\n]{0,300})\]\([^)\n]{0,2048}\)/g, "$1")
+    .trim();
+  // The values of a row as they are now: `cells` holds words for the search, without dates, checkboxes and relations.
+  const cells = readRowCells(db, userId, id, noted) ?? page.cells;
+  const whole = [page.description, cells, body].filter(Boolean).join("\n\n");
+  const { refs, columns } = refsFor(ctx, [id], Math.floor(room / 5));
+  const home = page.kind === "row" && page.parentId && may(page.parentId) ? page.parentId : null;
+  if (home) giveWords(state.given, ctx.places.names(home));
+  const title = page.title || "Untitled";
+  const n = state.sources.number({ type: "page", id, title });
+  const left = room - columns.length - 400;
+  const inPart = whole.length > left;
+  const block = aiFence.block(ctx.tag, cut(whole, left) || "(empty)", {
+    n,
+    kind: page.kind === "row" ? "row" : "page",
+    title: titleGiven(title),
+    ref: refs.get(id) ?? null,
+    in: home ? titleGiven(titleOf(db, home)) : null,
+    updated: dayIn(page.updatedAt, ctx.zone),
+    given: inPart ? "in part" : null,
+  });
+  const text = fitted([block, ...(columns ? [columns] : [])], room);
+  return text ? gave(text, { pages: [{ n, id, title: titleShown(title), ...(inPart ? { inPart: true as const } : {}) }] }) : failed("limit", SAID.noRoom);
+}
+
+/** Whether these are the letters of a ref of a database, or of a number. */
+const DATABASE_REF = /^d\d+$/i;
+const NUMBER = /^\[?(\d{1,3})\]?$/;
+
+/**
+ * The database that a name means: by its ref, by its title among those in reach, whatever the case, the accents and the spaces
+ * around it, or by the number it has as a source. Several when more than one has that title; null when none is meant.
+ */
+function databaseAsked(ctx: LookContext, name: string): string | DatabaseNames[] | null {
+  const { db } = ctx.app;
+  const said = name.trim();
+  const reach = databasesInReach(ctx);
+  const may = reader(ctx);
+  const inReach = (id: string) => (ctx.everything ? getChain(db, id)[0]?.kind === "database" && may(id) : reach.some((d) => d.id === id));
+  const target = DATABASE_REF.test(said) ? ctx.state.targets.of(said) : undefined;
+  if (target?.kind === "database") return inReach(target.id) ? target.id : null;
+  const titled = reach.filter((d) => fold(d.title) === fold(said));
+  if (titled.length) return titled.length === 1 ? titled[0]!.id : titled;
+  const source = NUMBER.test(said) ? ctx.state.sources.of(Number(NUMBER.exec(said)![1])) : undefined;
+  return source?.type === "page" && source.id && inReach(source.id) ? source.id : null;
+}
+
+/**
+ * The rows of some days in these databases, as lines with the refs of those that can be changed, and notes on what isn't listed: a
+ * part isn't taken for all. Each row that is given is noted, and so is the name of each database that is named.
+ */
+function rowsOfDays(
+  ctx: LookContext,
+  databases: readonly { id: string; title: string }[],
+  days: { from: string; to: string },
+  room: number,
+  unseen: readonly { id: string; title: string }[] = [],
+): { text: string | null; listed: number } {
+  const { db } = ctx.app;
+  const { given } = ctx.state;
+  const noted = noting(ctx);
+  const near = rowsNear(db, ctx.userId, databases, { today: ctx.today, ...days, asked: true }, AI_QUICK_LIMITS.rowsRead, noted, noted);
+  const { refs, columns } = refsFor(ctx, near.rows.map((row) => row.id), Math.floor(room / 5));
+  const lines = rowLines(near.rows, refs, room - columns.length - 1_500);
+  const listed = near.rows.slice(0, lines.listed);
+  for (const row of listed) giveWords(given, ctx.places.names(row.databaseId));
+  const rest = near.rest(new Set(listed.map((row) => row.id)));
+  for (const d of rest.databases.slice(0, NOT_LISTED)) giveWords(given, ctx.places.names(d.id));
+  const left = [...databases.filter((d) => near.left.includes(d.title)), ...unseen].slice(0, 10);
+  for (const d of left) giveWords(given, ctx.places.names(d.id));
+  const notes = [
+    notListed(rest, days, { unfit: 0, refs: ctx.tools.length > 0, look: false }),
+    left.length ? `Not looked at, as there are too many rows or databases: ${left.map((d) => cut(d.title, 60)).join(", ")}.` : null,
+  ].flatMap((note) => note ?? []);
+  const blocks = [
+    aiFence.block(ctx.tag, listed.length ? lines.text : "(none)", { kind: "rows of the days asked for", from: days.from, to: days.to }),
+    ...notes.map((note) => aiFence.block(ctx.tag, note, { kind: "note" })),
+    ...(columns ? [columns] : []),
+  ];
+  return { text: fitted(blocks, room), listed: listed.length };
+}
+
+/** The table of one database, or its rows of some days. */
+function tableOf(ctx: LookContext, id: string, days: { from: string; to: string } | null): LookResult {
+  const { app, userId, state } = ctx;
+  const { db } = app;
+  if (!ctx.everything && !databasesInReach(ctx).some((d) => d.id === id)) return failed("refused", SAID.onlyOpen);
+  if (!reader(ctx)(id)) return failed("refused", SAID.cantRead);
+  const room = roomFor(ctx, "table");
+  if (!room) return failed("limit", SAID.noRoom);
+  const noted = noting(ctx);
+  // Rows for refs, and the columns they are changed by, take their part of the room where the person may change something.
+  const forRefs = ctx.tools.length ? Math.floor(room * 0.35) : 0;
+  const table = days ? null : readDatabaseRows(db, userId, id, { room: room - forRefs - 300, now: ctx.now, today: ctx.today, within: ctx.open ?? undefined, only: noted, row: noted });
+  const title = table?.title ?? titleOf(db, id);
+  if (!days && !table) return failed("refused", SAID.cantRead);
+  giveWords(state.given, ctx.places.names(id));
+  const n = state.sources.number({ type: "page", id, title });
+  if (!table) {
+    const rows = rowsOfDays(ctx, [{ id, title }], days!, room);
+    return rows.text ? gave(rows.text, { pages: [{ n, id, title: titleShown(title) }], rows: rows.listed }) : failed("limit", SAID.noRoom);
+  }
+  const { refs, columns } = refsFor(ctx, table.rows, Math.floor(forRefs / 3), id);
+  const changed = table.rows.filter((row) => refs.has(row));
+  // The table holds no ref: the rows that can be changed follow it as lines that do.
+  const lines = changed.length ? rowLines(rowsFound(db, userId, [{ id, title }], changed, noted), refs, forRefs - columns.length - 200) : null;
+  const inPart = !table.whole;
+  const blocks = [
+    aiFence.block(ctx.tag, table.text, { n, kind: "database", title: titleGiven(title), ref: refs.get(id) ?? null, given: inPart ? "in part" : null }),
+    ...(columns ? [columns] : []),
+    ...(lines?.listed ? [aiFence.block(ctx.tag, lines.text, { kind: "rows of this table that can be changed" })] : []),
+  ];
+  const text = fitted(blocks, room);
+  return text ? gave(text, { pages: [{ n, id, title: titleShown(title), ...(inPart ? { inPart: true as const } : {}) }], rows: table.rows.length }) : failed("limit", SAID.noRoom);
+}
+
+/**
+ * The counts and rows of one database, which the model names by its ref or by its title; with days, its rows of those days. When
+ * more than one database has the title, they are named for the model to choose, each with where it is and under a number.
+ */
+export function table(ctx: LookContext, asked: { name: string; from?: string; to?: string }): LookResult {
+  const { db } = ctx.app;
+  const { given, sources } = ctx.state;
+  const found = databaseAsked(ctx, asked.name);
+  if (found === null) return failed("unknown", SAID.noDatabase);
+  if (typeof found === "string") {
+    const days = asked.from || asked.to ? daysOf(asked.from ?? asked.to, asked.to ?? asked.from) : null;
+    return days || !(asked.from || asked.to) ? tableOf(ctx, found, days) : failed("unknown", SAID.noDays);
+  }
+  const noted = noting(ctx);
+  const several = found.slice(0, 10).map((d) => {
+    giveWords(given, ctx.places.names(d.id));
+    const [, parent] = getChain(db, d.id);
+    // Where it is tells them apart: the page it is under, or its space.
+    const space = parent ? null : db.select({ id: pages.workspaceId }).from(pages).where(eq(pages.id, d.id)).get()?.id;
+    if (space) giveWords(given, ctx.places.space(space));
+    const where = parent ? (noted(parent.id) ? parent.title : "") : space ? (spacesNamed(db, ctx.userId, [space])[0]?.name ?? "") : "";
+    return { n: sources.number({ type: "page", id: d.id, title: d.title }), id: d.id, title: d.title, where };
+  });
+  const lines = several.map((d) => `[${d.n}] ${cut(d.title || "Untitled", 120)}${d.where ? `, in ${cut(d.where, 120)}` : ""}`);
+  return failed("unknown", `${SAID.several}\n${aiFence.block(ctx.tag, lines.join("\n"), { kind: "note" })}`, { pages: several.map(({ n, id, title }) => ({ n, id, title: titleShown(title) })) });
+}
+
+/** Days that a lookup may ask the rows of: two days of the calendar in their order, LOOK_DAYS at most. Null for anything else. */
+function daysOf(first: unknown, last: unknown): { from: string; to: string } | null {
+  const days = [first, last].flatMap((day) => (typeof day === "string" && isCalendarDay(day.slice(0, 10)) ? [day.slice(0, 10)] : [])).sort();
+  const [from] = days;
+  if (!from || days.length < 2) return null;
+  const most = shiftDate(from, LOOK_DAYS - 1);
+  return { from, to: days[1]! < most ? days[1]! : most };
+}
+
+/** The rows of some days in all the databases the person may read: what is on then, whatever is near today. */
+export function days(ctx: LookContext, asked: { from: string; to: string }): LookResult {
+  const { db } = ctx.app;
+  if (!ctx.everything) return failed("refused", SAID.onlyOpen);
+  const span = daysOf(asked.from, asked.to);
+  if (!span) return failed("unknown", SAID.noDays);
+  const room = roomFor(ctx, "days");
+  if (!room) return failed("limit", SAID.noRoom);
+  const all = readableDatabases(db, ctx.userId);
+  // Those that the open page shows first, then the ones changed last.
+  const onPage = ctx.open ? databasesOn(db, ctx.userId, [ctx.open]) : [];
+  const inOrder = [...new Map([...onPage.flatMap((id) => all.find((d) => d.id === id) ?? []), ...all].map((d) => [d.id, { id: d.id, title: d.title }])).values()];
+  const rows = rowsOfDays(ctx, inOrder.slice(0, DATABASES), span, room, inOrder.slice(DATABASES));
+  return rows.text ? gave(rows.text, { rows: rows.listed }) : failed("limit", SAID.noRoom);
+}
+
+/** Sections of the app's help on some words, each under a number. They are the app's own text, and nobody else's words. */
+export async function help(ctx: LookContext, words: string): Promise<LookResult> {
+  const room = roomFor(ctx, "help");
+  if (!room) return failed("limit", SAID.noRoom);
+  const provider = ctx.provider();
+  if (!provider?.retrieve) return failed("no_service", SAID.noHelp);
+  const got = await provider.retrieve({ userId: ctx.userId, query: words, source: "help", language: ctx.locale, signal: ctx.signal });
+  ctx.signal.throwIfAborted();
+  const sections = (Array.isArray(got?.passages) ? got.passages : []).filter((p) => typeof p?.id === "string" && typeof p.text === "string" && p.text.trim());
+  let left = room;
+  const blocks: string[] = [];
+  const shown: NonNullable<AiLookShown["pages"]> = [];
+  for (const section of sections) {
+    if (left < 500 || shown.length >= 10) break;
+    const title = String(section.title ?? "");
+    const n = ctx.state.sources.number({ type: "help", id: section.id, title });
+    const block = aiFence.block(ctx.tag, cut(section.text, left - 200), { n, kind: "help", title: titleGiven(title) });
+    blocks.push(block);
+    shown.push({ n, title: titleShown(title) });
+    left -= block.length + 2;
+  }
+  return blocks.length ? gave(blocks.join("\n\n"), { pages: shown }) : failed(sections.length ? "limit" : "nothing", sections.length ? SAID.noRoom : SAID.nothingInHelp);
+}
+
+/**
+ * Looks one thing up for an answer. It never fails the answer: a lookup that throws gives nothing, and says so. Only when the answer
+ * was stopped does the stop go on to whoever waits for it.
+ */
+export async function lookUp(ctx: LookContext, asked: QuickLookup): Promise<LookResult> {
+  try {
+    ctx.signal.throwIfAborted();
+    switch (asked.kind) {
+      case "find":
+        return await find(ctx, asked.words);
+      case "read":
+        return read(ctx, asked);
+      case "table":
+        return table(ctx, asked);
+      case "days":
+        return days(ctx, asked);
+      case "help":
+        return await help(ctx, asked.words);
+      case "web":
+      case "page":
+        return failed("web_off", SAID.noWeb);
+      default:
+        return failed("unknown", SAID.noLookup);
+    }
+  } catch (err) {
+    if (ctx.signal.aborted) throw err;
+    ctx.app.log.warn({ err, kind: asked.kind }, "A lookup of the assistant failed");
+    return failed("failed", SAID.failed);
+  }
+}
+
+/**
+ * What an answer shows of a lookup while it runs: the words, the title of what is read, or the days ("2027-07-01 – 2027-07-31"), in
+ * 200 characters at most. A title is given only of what the person may read now.
+ */
+export function lookLabel(ctx: LookContext, asked: QuickLookup): string {
+  const { db } = ctx.app;
+  const { sources, targets } = ctx.state;
+  const titled = (id: string | undefined, instead: string) => (id && reader(ctx)(id) ? titleOf(db, id) || instead : instead);
+  const label = ((): string => {
+    switch (asked.kind) {
+      case "find":
+      case "web":
+      case "help":
+        return asked.words;
+      case "days":
+        return asked.from === asked.to ? asked.from : `${asked.from} – ${asked.to}`;
+      case "read": {
+        if (!("n" in asked)) return titled(targets.of(asked.ref)?.id, asked.ref);
+        const source = sources.of(asked.n);
+        return source?.type === "page" ? titled(source.id, `[${asked.n}]`) : (source?.title ?? `[${asked.n}]`);
+      }
+      case "table": {
+        const found = databaseAsked(ctx, asked.name);
+        return typeof found === "string" ? titleOf(db, found) || asked.name : asked.name;
+      }
+      case "page":
+        return asked.handle;
+      default:
+        return "";
+    }
+  })();
+  return label.replace(/\s+/g, " ").trim().slice(0, 200);
+}

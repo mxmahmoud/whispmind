@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { FastifyBaseLogger, FastifyReply, FastifyRequest } from "fastify";
 import { and, eq } from "drizzle-orm";
 import {
+  AI_LOOK_LIMITS,
   changedTies,
   inRange,
   numberFormat,
@@ -33,6 +34,7 @@ import { attachments, pluginUserData, plugins } from "./db/schema.js";
 import { fileStore, streamToTemp } from "./files.js";
 import { HttpError, notFound, unauthorized } from "./http.js";
 import { guestPluginForbidden, isGuest } from "./guests.js";
+import { isInternal } from "./internal.js";
 import { getChain, getPageRole, isTrashed, requirePageRole } from "./permissions.js";
 import { idsBelow } from "./pages.js";
 import { parseMarkdown } from "./markdown-in.js";
@@ -126,6 +128,12 @@ export interface PluginRequest {
   query: Record<string, string>;
   body: unknown;
   headers: Record<string, string | string[] | undefined>;
+  /**
+   * Whether the person themselves sent this from the app they are signed in to: with their session, not a request that the server
+   * makes in their name (`request` of a plugin, a routine). For what only they may decide: such a request has `user` too, and nobody
+   * pressed anything for it. An API token reaches no route of a plugin.
+   */
+  session: boolean;
 }
 
 /** Sends the browser to another address (e.g. a sign-in page of another service). */
@@ -321,12 +329,15 @@ export interface PluginAi {
     delete: (userId: string, by: { id: string } | { originId: string } | { all: true }) => number;
   };
   /**
-   * Prepares a quick answer to a question of the chat (ai-quick.ts), which may also change something: gives what to ask the
-   * model (`system`, `messages`), a `reader()` that tells the text to show from what is for the server, `look()` for what the
-   * model wants looked up first, and `finish()`, which makes or keeps the changes once the answer was written to its end. `said`
-   * is set when no model is needed. The plugin checks who may ask, and counts the request.
+   * Prepares a quick answer to a question of the chat (ai-quick.ts), which may also look things up and change something: gives
+   * what to ask the model (`system`, `messages`), a `reader()` for each reply that tells the text to show from what is for the
+   * server, `next()`, which does what a reply asks for and says whether the model is to be called again with `messages` as they
+   * are then, and `finish()`, which ends the answer. `said` is set when no model is needed. The plugin checks who may ask, and
+   * counts the requests.
    */
   quick: (userId: string, question: QuickQuestion) => Promise<QuickTurn>;
+  /** The bounds of what one answer of `quick` looks up: `turns` and `lookMs` are given to it by the effort the person chose. */
+  lookLimits: typeof AI_LOOK_LIMITS;
   /**
    * The end of the system text of a question of theirs that holds what the person wrote about themselves (About me, in their account):
    * for the plugin whose service answers, and "" for any other one, for a request with an API token, or when they wrote nothing.
@@ -940,6 +951,7 @@ export class PluginManager {
           if (!engine) throw new HttpError(409, "ai_unavailable", t("error.aiUnavailable"));
           return engine.quick(userId, { ...question, about: aboutOf(userId) }, currentLocale());
         },
+        lookLimits: AI_LOOK_LIMITS,
         about: (userId) => aboutPrompt(aboutOf(userId)),
         read: (userId, turns) => aiRunsOf(this.db)?.answerRead(userId, turns) ?? { outside: true, others: [] },
         isUndo: (message) => typeof message === "string" && undoWords(message) !== null,
@@ -1391,6 +1403,7 @@ export class PluginManager {
       query: (req.query ?? {}) as Record<string, string>,
       body: req.body,
       headers: req.headers,
+      session: !!req.sessionToken && !req.tokenScope && !isInternal(req.headers),
     });
     if (result instanceof PluginRedirect) return reply.redirect(result.url);
     if (result instanceof PluginStream) {
