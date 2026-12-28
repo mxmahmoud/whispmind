@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   AI_QUICK,
   AI_QUICK_LIMITS,
+  isCalendarDay,
   isTimeZone,
   shiftDate,
   t,
@@ -412,8 +413,11 @@ function clock(now: Date, zone: string): string {
   return `Now it is ${weekday(today, "long")}, ${today}, ${at.slice(11)} (${zone}). Yesterday was ${weekday(yesterday, "short")} ${yesterday}. The days ahead: ${days.join(", ")}.`;
 }
 
-/** The date of a row with the weekday of its first day before it ("Sat 2027-01-16 09:00"), where it starts with a day of the calendar. */
-const withWeekday = (date: string): string => (dayOf(date.slice(0, 10)) ? `${weekday(date.slice(0, 10), "short")} ${date}` : date);
+/**
+ * The date of a row with the weekday of its first day before it ("Sat 2027-01-16 09:00"), where it starts with a day of the calendar
+ * written like that. A cell may hold any text ("15.01.2027"), which stays as it is stored.
+ */
+const withWeekday = (date: string): string => (isCalendarDay(date.slice(0, 10)) ? `${weekday(date.slice(0, 10), "short")} ${date}` : date);
 
 /** A text cut at a length, saying so. */
 const cut = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 4).replace(/[\uD800-\uDBFF]$/, "")} […]`);

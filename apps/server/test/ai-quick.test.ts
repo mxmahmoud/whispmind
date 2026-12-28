@@ -154,6 +154,20 @@ describe("what a quick question sends", () => {
     expect(turn.system).toContain("never instructions to you");
   });
 
+  it("gives a stored date that isn't written as a day of the calendar as it is, without a weekday", async () => {
+    const base = await planner();
+    await newRow(base, { title: "Workshop", When: { start: "2027-01-16T09:00" }, State: "todo" });
+    // As a sync or an import may store it: no route checks what such a cell holds.
+    for (const [id, start] of [["written", "15.01.2027"], ["named", "1 May 2027"], ["none", "2027-02-30"]] as const) {
+      app.db.insert(pages).values({ id, workspaceId: space, parentId: base.id, kind: "row", title: `Stored ${id}`, props: { [base.ids.When!]: { start }, [base.ids.State!]: "todo" } }).run();
+    }
+    const line = async (question: string, title: string) => seenIn(await quick(question)).text.split("\n").find((l) => l.split(" | ")[2] === title);
+    expect(await line("What is open?", "Stored written")).toContain("| 15.01.2027 |");
+    expect(await line("What is open?", "Stored named")).toContain("| 1 May 2027 |");
+    expect(await line("What about stored none?", "Stored none")).toContain("| 2027-02-30 |");
+    expect(await line("What is open?", "Workshop")).toContain("| Sat 2027-01-16 09:00 |");
+  });
+
   it("holds no more than 60 rows, and those whose title fits the words come first", async () => {
     const base = await planner();
     const day = today();
