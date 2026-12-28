@@ -432,6 +432,10 @@ function clock(now: Date, zone: string): string {
  */
 const withWeekday = (date: string): string => (isCalendarDay(date.slice(0, 10)) ? `${weekday(date.slice(0, 10), "short")} ${date}` : date);
 
+/** Whether a folded text holds a folded name as words of its own: with no letter or digit before or after it. */
+const holdsName = (text: string, name: string): boolean =>
+  new RegExp(`(?:^|[^\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[^\\p{L}\\p{N}]|$)`, "u").test(text);
+
 /** A text cut at a length, saying so. */
 const cut = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 4).replace(/[\uD800-\uDBFF]$/, "")} […]`);
 
@@ -834,12 +838,13 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     );
 
     // A question that names a database is answered from its table, as a look for its name would bring it: counts over all its rows, and
-    // more rows than are near. Only when they ask to be told something: nothing is left out then, and what is given is noted.
+    // more rows than are near. Only when they ask to be told something: nothing is left out then, and what is given is noted. And
+    // only for a name that stands there as words of its own: "party" doesn't ask for the rows of "Art".
     if (!looked && asksToKnow(question)) {
       const title = (id: string) => fold(known.get(id)?.title ?? "");
       let left = room.found;
       // The longest name first: a question about "Garden tasks" holds the name "Tasks" too.
-      for (const id of [...named].sort((a, b) => title(b).length - title(a).length).slice(0, 2)) {
+      for (const id of named.filter((id) => holdsName(askedFor, title(id))).sort((a, b) => title(b).length - title(a).length).slice(0, 2)) {
         if (left < 1_000 || (id === current && openIsGiven) || !may(id)) continue;
         const table = readDatabaseRows(db, userId, id, { room: Math.min(5_000, left), now, today: span.today, only: may, row: may });
         if (!table) continue;

@@ -525,7 +525,7 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   without a date at most), a note says so: which databases have more, how many and of which days, and from which day to
   which nothing is missing. Rows after those 60 days, and those done or over before the 14, are in no note: the model is
   told so, and that it can ask for the database or for the days.
-  A question that holds the whole name of a database ("What is on the shopping list?") also
+  A question that holds the whole name of a database as words of its own ("What is on the shopping list?") also
   gets the table of that database, of two at most: the counts over all its rows and up to 60 of them, as for a question
   on everything. For Ollama, and for a model at an address of the server itself or of your local network (`localhost`,
   a name without a dot or ending in `.local`, `.lan` or `.home.arpa`, a private address such as `192.168.1.20`), it is

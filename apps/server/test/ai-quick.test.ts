@@ -439,6 +439,19 @@ describe("what a quick question is given to read", () => {
     expect(blocks(text, ' kind="database" ref="').map((b) => /title="([^"]*)"/.exec(b.head)![1])).toEqual(["Garden tasks", "Work tasks"]);
   });
 
+  it("gives no such table for a name that is only a part of a word of the question", async () => {
+    for (const title of ["Art", "Rent", "C++ (notes)"]) await newRow(await database(title, [["State", "status", STATUS]]), { title: `One of ${title}`, State: "todo" });
+    const tables = async (question: string) => blocks(seenIn(await quick(question)).text, ' kind="database" ref="').map((b) => /title="([^"]*)"/.exec(b.head)![1]);
+    // "art" is in "party", and "rent" in "current".
+    expect(await tables("What is my current plan for the party?")).toEqual([]);
+    expect(await tables("When does the party start?")).toEqual([]);
+    expect(await tables("What is in art?")).toEqual(["Art"]);
+    expect(await tables("What is due: Rent, art?")).toEqual(["Rent", "Art"]);
+    // A name is taken as it is written, whatever signs it holds.
+    expect(await tables("What is in C++ (notes)?")).toEqual(["C++ (notes)"]);
+    expect(await tables("What is in C++ (notes)2?")).toEqual([]);
+  });
+
   it("gives such a table of a place that others write in only to a question, and makes changes wait for it", async () => {
     const base = await planner();
     await newRow(base, { title: "Dentist", When: { start: today() }, State: "todo" });
