@@ -1,7 +1,7 @@
 /**
  * Keeps the screen on while somebody talks with the assistant, where the browser can. A phone that turns its screen off
  * hides the page, which ends the voice chat and stops the answer that is being looked up: nobody touches a screen they
- * are talking to.
+ * are talking to. While the microphone rests nobody talks, and the screen goes off as it would.
  */
 
 /** What the browser gives for it: asked for again each time, as it is taken back whenever the page is hidden. */

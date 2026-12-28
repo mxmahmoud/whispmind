@@ -1,5 +1,5 @@
 /** What the server and this browser offer for the voice, and how the pieces are put together from it. */
-import { t } from "@whispmind/shared";
+import { t, type Locale } from "@whispmind/shared";
 import { askConfirm } from "../../lib/confirm";
 import { keptFor } from "../../lib/offline";
 import { browserCanHear, canAskMicrophone, canRecord, recognitionEar, recorderEar, type Ear, type TurnEnd } from "./ear";
@@ -84,12 +84,12 @@ export function makeEar(voice: VoiceInfo, request: VoiceRequest, end: TurnEnd = 
   });
 }
 
-/** What reads, with a voice of the device in the language listened in as it is now. */
-export const makeMouth = (voice: VoiceInfo, request: VoiceRequest, on: Omit<MouthOptions, "fetchSound" | "context" | "language">): Mouth =>
+/** What reads, with a voice of the device in this language; absent: the one listened in as it is now. */
+export const makeMouth = (voice: VoiceInfo, request: VoiceRequest, on: Omit<MouthOptions, "fetchSound" | "context" | "language">, language: Locale = voiceLanguage()): Mouth =>
   createMouth({
     ...on,
     context: sound,
-    language: voiceLanguage(),
+    language,
     fetchSound:
       voice.speak === "service" ? async (text, signal) => readable((await request("/voice/speech", { method: "POST", body: { text }, signal })).arrayBuffer()) : null,
   });
