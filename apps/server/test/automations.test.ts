@@ -950,7 +950,8 @@ describe("routines without a database", () => {
     asked.mockResolvedValue(forecast(0));
     await app.automations.tick(at(5, "08:01"));
     asked.mockRejectedValue(new Error("offline"));
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // The clock is the test's too: whether a further try comes in time is asked of it, not of the day the test runs on.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: at(6, "08:02") });
     await app.automations.tick(at(6, "08:02"));
     // A forecast that doesn't answer is asked again three times, in case the network is only away for a moment.
     expect(lines(id).at(-1)).toMatchObject({ status: "queued" });

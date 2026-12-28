@@ -1064,6 +1064,11 @@ describe("a date or a set time that meets a passing outage", () => {
     await vi.advanceTimersByTimeAsync(n * 60_000);
     await settle();
   };
+  /**
+   * The timers and the clock are the test's from here on, at the time the check is told: whether a further try comes in time
+   * is asked of the clock, which is otherwise the machine's, on any day.
+   */
+  const clockAt = (now: Date) => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now });
   beforeEach(async () => {
     expect((await admin.put("/api/admin/settings", { weather: true })).statusCode).toBe(200);
   });
@@ -1073,7 +1078,7 @@ describe("a date or a set time that meets a passing outage", () => {
     const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValueOnce(new Error("offline")).mockResolvedValue(wet as never);
     const start = vi.spyOn(app.aiRuns, "start").mockRejectedValueOnce(noService()).mockResolvedValue({} as never);
     const [forecastOne, aiOne] = [umbrella(), digest()];
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    clockAt(at(4, "08:00"));
     await app.automations.tick(at(4, "08:00"));
     await settle();
     // Not skipped: both wait, and their time is taken.
@@ -1098,7 +1103,7 @@ describe("a date or a set time that meets a passing outage", () => {
     const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValue(new Error("offline"));
     const start = vi.spyOn(app.aiRuns, "start").mockRejectedValue(noService());
     const [forecastOne, aiOne] = [umbrella(), digest()];
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    clockAt(at(4, "08:00"));
     await app.automations.tick(at(4, "08:00"));
     await settle();
     for (const [tries, wait] of [5, 15, 45].entries()) {
@@ -1137,7 +1142,7 @@ describe("a date or a set time that meets a passing outage", () => {
   it("stays queued when the server stops before the next try, and runs at the next start", async () => {
     const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValueOnce(new Error("offline")).mockResolvedValue(wet as never);
     const id = umbrella();
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    clockAt(at(4, "08:00"));
     const engine = createAutomations(app);
     await engine.tick(at(4, "08:00"));
     await engine.stop();
