@@ -46,6 +46,8 @@ import { aiFence, UNTRUSTED } from "./ai-fence.js";
 import { firstObject } from "./ai-json.js";
 import {
   addressesAsked,
+  addressesIn,
+  addressesWritten,
   answerState,
   cut,
   LOOK_DAYS,
@@ -59,14 +61,15 @@ import {
   webAsked,
   webGuard,
   weekday,
+  withoutWeb,
   wordsOf,
   type LookContext,
   type LookResult,
   type LookSource,
 } from "./ai-look.js";
 import { applyProposal, changesOf, currentChange, previewOf, proposalCheck, undoAnswer, type AtOnce, type Change, type CurrentChange } from "./ai-proposals.js";
-import { scopeOfSources, settleText } from "./ai-recipes.js";
-import { createSanitizer } from "./ai-sanitize.js";
+import { scopeOfSources } from "./ai-recipes.js";
+import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
 import type { AiMessage } from "./ai-types.js";
 import { databaseOfRow, NO_CONVERSATION, undoView } from "./ai-undo.js";
 import { undoWords } from "./ai-undo-words.js";
@@ -75,12 +78,13 @@ import { searchQuery } from "./ai-web.js";
 import { askingWords, giveAll, giveText, giveWords, nothingGiven, placesOf, trustedSpaces, untrusted, withoutNames, type GivenWords, type Places, type Words } from "./ai-words.js";
 import { withoutTokenScope } from "./api-tokens.js";
 import { serverTimeZone } from "./automations.js";
-import { prosemirrorToText, readContent } from "./collab.js";
+import { prosemirrorToText, readContent, type ProseMirrorNode } from "./collab.js";
 import type { Db } from "./db/index.js";
 import { aiRunProposals, aiRuns, pages, users, workspaces } from "./db/schema.js";
 import { HttpError, notFound } from "./http.js";
 import { withLocale } from "./i18n.js";
-import { getChain, getPageRole, isTrashed, memberWorkspaceIds } from "./permissions.js";
+import { parseMarkdown } from "./markdown-in.js";
+import { getChain, getPageRole, isTrashed, memberWorkspaceIds, pageReader } from "./permissions.js";
 import { getInstanceSettings } from "./settings.js";
 
 /**
@@ -1069,8 +1073,6 @@ function changesSaid(made: ChangesKept, written: number): string[] {
   });
 }
 
-/** Every number that a reference to a source may hold: read aloud, an answer names none of them. */
-const ANY_NUMBER: ReadonlySet<number> = new Set(Array.from({ length: 1_000 }, (_, n) => n));
 const CODE = /```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`/;
 /** A ref of something that can be changed, or a handle of a page of the web, as a model is given them. */
 const REF = /[SPRDT]\d{1,3}|[wu]\d{1,3}/;
@@ -1111,6 +1113,121 @@ const withoutRefs = (text: string, known: RefsKnown): string =>
     // As a name of its own: not as the end of a longer word.
     return title && before.endsWith(title) && !/[\p{L}\p{N}]/u.test(before.at(-title.length - 1) ?? "") ? "" : all;
   });
+
+/** Code, else numbers in brackets that aren't the text of a link, with the space before them. */
+const NUMBERS = new RegExp(`(${CODE.source})|([ \\t]?)\\[(\\d{1,3}(?:\\s?,\\s?\\d{1,3})*)\\](?!\\()`, "g");
+/**
+ * A text without the references that name no source, and the sources that it refers to; `spoken`: without any reference. Not every
+ * number in brackets is one. What a text of the person's own has the same written so (`own`: a footnote, a list, a title) stays, and
+ * so do numbers of which none is a source, unless it is one alone that stands where a reference does: after a word and a space, or
+ * after a full stop. "[3, 5, 9]" is a list, and "row[0]" a place in one.
+ */
+function withoutFalseNumbers(text: string, sources: ReadonlySet<number>, spoken: boolean, own: (written: string) => boolean): { text: string; cited: Set<number> } {
+  const cited = new Set<number>();
+  const left = text.replace(NUMBERS, (all: string, code: string | undefined, space = "", list = "", at: number) => {
+    if (code !== undefined) return all;
+    const asked = (list as string).split(",").map(Number);
+    const known = asked.filter((n) => sources.has(n));
+    if (known.length < asked.length && own(all.trim())) return all;
+    if (!known.length) {
+      const before = text[at - 1] ?? "\n";
+      return asked.length > 1 || before === "\n" || (!space && /[\p{L}\p{N}_]/u.test(before)) ? all : "";
+    }
+    if (spoken) return "";
+    for (const n of known) cited.add(n);
+    return known.length === asked.length ? all : `${space}[${known.join(", ")}]`;
+  });
+  return { text: left, cited };
+}
+
+/** A text of a page with its brackets as they are read: as Markdown, a bracket that is none of its own has a backslash before it. */
+const unescaped = (text: string): string => text.replace(/\\([[\]])/g, "$1");
+
+/** Stands around the number of a piece of code that was put aside: a sign that no text of an answer holds. */
+const PIECE = "\uE000";
+/** A line that opens a block of code for every reader of the app, and signs that some of them may take for one. */
+const FENCE_LINE = /^( {0,3})(```|~~~)[ \t]*[\w+#-]{0,30}[ \t\r]*$/;
+const FENCE_SIGN = /`{3}|~{3}/;
+/**
+ * Puts the code of a text aside, for the rest to be cleaned: what stands in code is shown as it is, and links to nothing. Only what
+ * every reader takes for code, though: the chat, the server and others don't agree on every corner, and what one of them reads as a
+ * link must not pass as code here. So a block opens and closes on lines of its own, and the code within a line is put aside only in
+ * a paragraph where each "`" has its other one on the same line, and where no link, address or tag may hold one of them. Null when
+ * there is no code, or when it can't be told.
+ */
+function codeApart(text: string): { text: string; pieces: string[] } | null {
+  if (text.includes(PIECE) || !/`|~~~/.test(text)) return null;
+  const pieces: string[] = [];
+  const aside = (code: string) => `${PIECE}${pieces.push(code) - 1}${PIECE}`;
+  const out: string[] = [];
+  let paragraph: string[] = [];
+  const flush = () => {
+    out.push(...codeInLines(paragraph, aside));
+    paragraph = [];
+  };
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const [, indent = "", mark] = FENCE_LINE.exec(line) ?? [];
+    if (mark) {
+      let end = i + 1;
+      while (end < lines.length && !lines[end]!.trim().startsWith(mark)) end++;
+      const close = lines[end];
+      if (close === undefined || close.trimEnd() !== `${indent}${mark}`) return null;
+      // Under an item of a list, a line that isn't indented, or an empty one, may end the item and the block with it.
+      if (indent && lines.slice(i, end).some((one) => !one.startsWith(indent) || !one.trim())) return null;
+      flush();
+      out.push(aside(lines.slice(i, end + 1).join("\n")));
+      i = end;
+    } else if (FENCE_SIGN.test(line)) return null;
+    else if (line.trim()) paragraph.push(line);
+    else {
+      flush();
+      out.push(line);
+    }
+  }
+  flush();
+  return pieces.length ? { text: out.join("\n"), pieces } : null;
+}
+
+/** The lines of a paragraph with the code in them put aside, or as they are where it can't be told for sure (see codeApart). */
+function codeInLines(lines: readonly string[], aside: (code: string) => string): readonly string[] {
+  const read = lines.map((line) => {
+    const parts: { text: string; code: boolean }[] = [];
+    let from = 0;
+    for (let i = 0; i < line.length; i++) {
+      if (line[i] === "\\") {
+        if (line[i + 1] === "`") return null;
+        i++;
+      } else if (line[i] === "`") {
+        const mark = line[i + 1] === "`" ? "``" : "`";
+        let end = line.indexOf(mark, i + mark.length);
+        // As many signs close it as open it.
+        while (end >= 0 && (line[end - 1] === "`" || line[end + mark.length] === "`")) end = line.indexOf(mark, end + 1);
+        const code = end < 0 ? null : line.slice(i, end + mark.length);
+        // In a table, a "|" ends the cell, and the code with it.
+        if (!code || code.includes("|")) return null;
+        parts.push({ text: line.slice(from, i), code: false }, { text: code, code: true });
+        i = end + mark.length - 1;
+        from = i + 1;
+      }
+    }
+    return [...parts, { text: line.slice(from), code: false }];
+  });
+  if (read.some((parts) => !parts)) return lines;
+  const around = read.map((parts) => parts!.map((part) => (part.code ? PIECE : part.text)).join("")).join("\n");
+  // A link whose address isn't a plain one, a tag, an address that runs into the code, or the definition of a link.
+  if (/\]\((?![^\s()<>"'\uE000]*\))|<(?![\s\d=])|:\/\/\S*\uE000|^[ \t>*+-]*\[[^\]]*\]:/m.test(around)) return lines;
+  return read.map((parts) => parts!.map((part) => (part.code ? aside(part.text) : part.text)).join(""));
+}
+
+/** Whether a text, read as it is when it is put into a page, holds no picture and no link but to what it may lead to. */
+function leadsOnlyTo(text: string, sanitizer: AiSanitizer): boolean {
+  const fine = (node: ProseMirrorNode): boolean =>
+    node.type !== "image" && !(node.marks ?? []).some((mark) => mark.type === "link" && !sanitizer.allows(String(mark.attrs?.href ?? ""))) && (node.content ?? []).every(fine);
+  return fine(parseMarkdown(text));
+}
+
 
 /** A bound that the caller gives, as a whole number within what it may be; `instead` when it gives none. */
 const bound = (value: unknown, instead: number, least: number, most: number): number =>
@@ -1528,34 +1645,61 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   };
 
   /**
-   * A text of the answer as it may be kept and shown, by what the answer has gathered up to now: links only to the pages and
-   * addresses among its sources, no image, no number that no source has, and no ref, handle or name of the tags, which mean
-   * nothing to the person (see withoutRefs for where a text of theirs holds the same). Read aloud, it names no source at all.
-   * Also gives the sources that it refers to.
+   * What the text of the answer may link to: the pages and addresses that it gathered, by every address they were given or asked for
+   * by, and the person's own, which are those in their question and the pages of the app that they may read. Also those in their
+   * pages and rows (`own`), as long as nothing that the model was given is somebody else's: no other could have had a link put there.
+   */
+  const linksOf = (text: string, own: string): Parameters<typeof createSanitizer>[0] => {
+    const scope = scopeOfSources(state.sources.list(), app.config.appUrl);
+    const theirs = !given.outside && !untrusted(given.others, trusted).length ? `${question}\n${own}` : question;
+    const readable = pageReader(db, userId);
+    const linked = [...new Set([...text.matchAll(/\/page\/([A-Za-z0-9_-]{1,64})/g)].map((found) => found[1]!))].slice(0, 100);
+    return {
+      ...scope,
+      sources: [...(scope.sources ?? []), ...state.sources.addresses(), ...addressesIn(theirs), ...addressesWritten(theirs)],
+      pages: [...(scope.pages ?? []), ...linked.filter((id) => !!readable.role(id))],
+    };
+  };
+  /**
+   * A text of the answer as it may be kept and shown, by what the answer has gathered up to now. Only what the model can have made
+   * up, or what a text of somebody else can have had it write, is taken out: links to what isn't among its sources nor the person's
+   * own, images, references to sources that there aren't, and refs, handles or the name of the tags, which mean nothing to the person
+   * (see withoutRefs and withoutFalseNumbers for where a text of theirs holds the same). Code stays as it is written. Read aloud, the
+   * text names no source at all. Also gives the sources that it refers to.
    */
   const cleaned = (text: string): { text: string; cited: Set<number> } => {
-    const sources = state.sources.list();
-    const sanitizer = createSanitizer(scopeOfSources(sources, app.config.appUrl));
     const spoken = input.spoken === true;
-    const numbers = spoken ? ANY_NUMBER : new Set(sources.map((source) => source.n));
+    const sources = new Set(state.sources.list().map((source) => source.n));
+    /** What the model was given of the person's own, their question among it: nothing of the web. */
+    const own = messages.flatMap((message) => (message.role === "user" ? [unescaped(withoutWeb(message.content, tag))] : [])).join("\n");
+    const sanitizer = createSanitizer(linksOf(text, own));
     /**
      * What a ref or a handle names in this answer, and whether something that the model was given to read holds a text: the
      * conversation before this answer, its first message and what was looked up for it, not its own replies.
      */
     const known: RefsKnown = {
       titleOf: (ref) => state.targets.of(ref)?.title ?? state.web.handles.get(ref)?.title,
-      given: (written) => messages.some((message, at) => (message.role === "user" || at < begins) && message.content.includes(written)),
+      given: (written) => messages.some((message, at) => (message.role === "user" || at < begins) && unescaped(message.content).includes(written)),
     };
-    let now = text;
-    let cited = new Set<number>();
-    // Taking something out can join what stood around it into something else: until nothing changes, a few times at most.
-    for (let pass = 0; pass < 4; pass++) {
-      const settled = settleText(withoutRefs(now, known), sanitizer, numbers, !spoken);
-      cited = settled.cited;
-      if (settled.text === now) break;
-      now = settled.text;
+    const settled = (text: string): { text: string; cited: Set<number> } => {
+      let now = text;
+      let cited = new Set<number>();
+      // Taking something out can join what stood around it into something else: until nothing changes, a few times at most.
+      for (let pass = 0; pass < 4; pass++) {
+        const next = withoutFalseNumbers(sanitizer.text(withoutRefs(now, known)), sources, spoken, (written) => own.includes(written));
+        cited = next.cited;
+        if (next.text === now) break;
+        now = next.text;
+      }
+      return { text: sanitizer.text(now), cited };
+    };
+    const apart = codeApart(text);
+    if (apart) {
+      const around = settled(apart.text);
+      const whole = around.text.replace(/\uE000(\d+)\uE000/g, (_all, at: string) => apart.pieces[Number(at)] ?? "");
+      if (leadsOnlyTo(whole, sanitizer)) return { text: whole, cited: around.cited };
     }
-    return { text: now, cited };
+    return settled(text);
   };
 
   /**
@@ -1850,7 +1994,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     },
     next: (emit, signal, note) => as(() => next(emit, signal, note)),
     finish: () => as(finish),
-    clean: (text) => cleaned(plain(text)).text,
+    clean: (text) => as(() => cleaned(plain(text)).text),
     shrink,
   };
 }

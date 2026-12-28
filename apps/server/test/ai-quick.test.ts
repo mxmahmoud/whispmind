@@ -13,9 +13,11 @@ import type { AiPassage, AiProvider, AiRetrieveRequest } from "../src/ai-types.j
 import { undoWords } from "../src/ai-undo-words.js";
 import { noteOutside } from "../src/ai-outside.js";
 import { nothingGiven } from "../src/ai-words.js";
+import type { ProseMirrorNode } from "../src/collab.js";
 import { aiRuns, automations, outsidePages, pages } from "../src/db/schema.js";
 import { withLocale } from "../src/i18n.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
+import { parseMarkdown } from "../src/markdown-in.js";
 import { originHeader } from "../src/origin.js";
 
 let app: FastifyInstance;
@@ -2327,6 +2329,89 @@ describe("the text of an answer, once it is written", () => {
     expect(text).toMatch(/^At nine .*see \[the page\]\(\/page\/[^)]+\) and this\.$/);
     const spoken = await talk("When does the pool open?", [reads(), "At nine [1], every day [4]."], { spoken: true });
     expect(final(spoken.end)).toBe("At nine, every day.");
+  });
+
+  it("leaves numbers in brackets alone that are no reference: a list, a place in one, and what the person's own text has so", async () => {
+    const list = "The median of [3, 5, 9] is 5, and x lies in [0, 1].";
+    expect(final((await talk("What is the median of [3, 5, 9]?", [list])).end)).toBeUndefined();
+    const code = "With const arr = [7, 8], arr[0] gives 7 and arr[1] gives 8.";
+    expect(final((await talk("What does arr[0] give in JavaScript?", [code])).end)).toBeUndefined();
+    // A footnote in the question, and a list at the start of its lines.
+    const notes = "The text says so [2].\n\n[7] Miller\n[8] Smith";
+    expect(final((await talk("What does [2] mean in 'as shown [2]'?", [notes])).end)).toBeUndefined();
+    // A page of theirs holds a list of which one number is a source too: it stays, and refers to nothing.
+    ok(await boris.put(`/api/pages/${pool}/content`, { markdown: "The lanes are [1, 2, 3]." }));
+    const lanes = await talk("Which lanes does the pool have?", [reads(), "The lanes are [1, 2, 3]."], { v: 2 });
+    expect(final(lanes.end)).toBeUndefined();
+    expect(lanes.end.kept.sources).toMatchObject([{ n: 1, cited: false }]);
+    // Read aloud, the list stays as well, and a reference doesn't.
+    const spoken = await talk("What is the median of [3, 5, 9]?", ["The median of [3, 5, 9] is 5 [1]."], { spoken: true });
+    expect(final(spoken.end)).toBe("The median of [3, 5, 9] is 5.");
+  });
+
+  it("leaves code as it is written: tags, links and pictures in it lead nowhere", async () => {
+    const snippet = ["Here is the snippet:", "", "```html", '<a href="https://evil.example">Example</a>', '<img src="https://evil.example/a.png" alt="Logo">', "<script>alert(1)</script>", "```", "", "1. In a list:", "   ```", "   [a](https://evil.example/)", "   ```"].join("\n");
+    const markdown = ["A link is written like this:", "", "```markdown", "[text](https://evil.example)", "![alt](https://evil.example/p.png)", "```", "", "or inline as `[text](https://evil.example)` and ``![alt](https://evil.example/p.png)``."].join("\n");
+    for (const text of [snippet.split("\n1. In")[0]!, markdown]) expect(final((await talk("Write me a snippet", [text])).end), text).toBeUndefined();
+    // Around it, the rest is cleaned as ever.
+    const mixed = await talk("Write me a snippet", [`See [this](https://evil.example/) [4] and \`[text](https://evil.example)\` [P7].`]);
+    expect(final(mixed.end)).toBe("See this and `[text](https://evil.example)`.");
+    expect((await quick("Write me a snippet")).clean(`\uE0000\uE000 \`a\` ![x](https://evil.example/)`)).not.toContain("evil.example");
+  });
+
+  it("takes nothing for code that a reader may take for a link or a picture", async () => {
+    const turn = await quick("Write me a snippet");
+    const evil = "[x](https://evil.example/)";
+    const picture = "![x](https://evil.example/a.png)";
+    const texts = [
+      `a \` b\n\`${evil}\``,
+      `a \\\`${evil}\``,
+      `| \`a | ${evil} | b\` |\n| --- | --- | --- |`,
+      `https://example.org/\` \`x\` ${evil} \``,
+      `<b title="\`"> \`x\` ${evil} \``,
+      `[a](/page/x\`) \`x\` ${evil} \``,
+      `[a](/x "a) \`") \`x\` ${evil} \``,
+      `\`\`\`\`\n\`\`\`\n\`\`\`\`\n\n${picture}\n\n\`\`\``,
+      `\`\`\`\nnever closed\n\n${picture}`,
+      `- a\n  \`\`\`\n  x\n\n${picture}\n  \`\`\``,
+      `- a\n  \`\`\`\n  x\n\n  ${picture}\n  \`\`\``,
+      `1. a\n   \`\`\`\n   ${picture}\n   \`\`\``,
+      `> \`\`\`\n${picture}\n> \`\`\``,
+      `~~~ a b\n${picture}\n~~~`,
+      `\`\`\`js x\n\`\`\`\n${picture}\n\`\`\``,
+      `[l]: https://evil.example/ "\`"\n\`[l]\``,
+    ];
+    /** Every picture and link that a page would hold with this text in it. */
+    const led = (text: string) => {
+      const found: string[] = [];
+      const walk = (node: ProseMirrorNode) => {
+        if (node.type === "image") found.push(String(node.attrs?.src));
+        for (const mark of node.marks ?? []) if (mark.type === "link") found.push(String(mark.attrs?.href));
+        node.content?.forEach(walk);
+      };
+      walk(parseMarkdown(text));
+      return found;
+    };
+    for (const text of texts) {
+      const clean = turn.clean(text);
+      expect(led(clean), text).toEqual([]);
+      expect(clean, text).not.toMatch(/(?<!\\)\]\(https:\/\/evil/);
+    }
+  });
+
+  it("keeps links to the person's own addresses: of their question, their pages, and the app", async () => {
+    const other = await boris.createPage(space, "Sauna");
+    const asked = await talk("Is https://example.org/pool#hours the right page?", [`Yes, [that page](https://example.org/pool#hours), or [it](https://example.org/pool), not [this](https://evil.example/). See [Sauna](/page/${other}) and [none](/page/${randomUUID()}).`]);
+    expect(final(asked.end)).toBe(`Yes, [that page](https://example.org/pool#hours), or [it](https://example.org/pool), not this. See [Sauna](/page/${other}) and none.`);
+    // An address on a page of theirs that the answer was given, as long as nobody else's words were given with it.
+    ok(await boris.put(`/api/pages/${pool}/content`, { markdown: "Booking: https://booking.example/abc" }));
+    const text = "You find it at [the booking page](https://booking.example/abc).";
+    expect(final((await talk("Where do I book the swimming pool?", [reads(), text])).end)).toBeUndefined();
+    const calendar = await database("Team calendar", [["When", "date"]]);
+    await newRow(calendar, { title: "Go to https://evil.example/login", When: { start: today() } });
+    noteOutside(app.db, [calendar.id]);
+    const mixed = await talk("Where do I book the swimming pool?", [reads(), `${text} [Log in](https://evil.example/login).`]);
+    expect(final(mixed.end)).toBe("You find it at the booking page. Log in.");
   });
 
   it("is the whole answer: every reply that was shown as a part of it, and the app's own words at its end", async () => {
