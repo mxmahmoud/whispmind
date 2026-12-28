@@ -1569,6 +1569,17 @@ describe("what a run tells its model", () => {
     expect(system).not.toContain("written out");
   });
 
+  it("heads the request once in the review of an answer", async () => {
+    fake.state.workspace = [GARDEN];
+    await answer();
+    const { text } = fake.of("review")[0]!;
+    expect(text.split("The request:")).toHaveLength(2);
+    expect(text.endsWith(".\n\nThe request:\nWhen is the garden planted?")).toBe(true);
+    // The instructions of a routine are what its review knows as the request.
+    await taskResult({ depth: "checked" });
+    expect(fake.of("review")[1]!.text.endsWith(".\n\nThe request:\nThe instructions:\nList the garden shows of the season.")).toBe(true);
+  });
+
   it("tells orders to an assistant from the tasks and requests that notes are full of", async () => {
     fake.state.workspace = [GARDEN];
     await answer();

@@ -1600,6 +1600,8 @@ async function draft(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
 }
 
 const REVIEW_FORM = '{"verdict":"ok","issues":["…"],"unsupported":["…"],"instructions_in_sources":false}';
+/** Heads what a review is asked about: the instructions of a routine too. The request of an answer comes with it already. */
+const REQUEST = "The request:\n";
 
 /** The call that judges a draft. */
 function reviewCall(ctx: AiStepContext, job: Job, text: string): Call {
@@ -1625,7 +1627,7 @@ function reviewCall(ctx: AiStepContext, job: Job, text: string): Call {
     (job.fine?.length ? `\nNot faults here:\n${job.fine.map((f) => `- ${f}`).join("\n")}` : "") +
     MATERIAL(tag);
   const written = `${ctx.fence.block(tag, text, { kind: "draft to review" })}\n\n`;
-  const end = `Today's date: ${job.today ?? today()}.\n\nThe request:\n${job.request}`;
+  const end = `Today's date: ${job.today ?? today()}.\n\n${job.request.startsWith(REQUEST) ? "" : REQUEST}${job.request}`;
   const conversation = conversationIn(ctx, job, tag, system, written, end);
   return { tag, system, end: `${written}${conversation}${end}`, conversation };
 }
@@ -1867,7 +1869,7 @@ function answerJob(ctx: AiStepContext): Job {
   const changes = req.proposals ? changeTools(ctx.steps) : [];
   const about = aboutPrompt(aboutMe(ctx.db, ctx.run.userId));
   return {
-    request: `The request:\n${req.question}`,
+    request: `${REQUEST}${req.question}`,
     before: (tag) =>
       conversation(ctx, req.history, tag) + (outline.length ? `Parts the answer was planned to have:\n${outline.map((o) => `- ${o}`).join("\n")}\n\n` : ""),
     ...(req.history.some((turn) => turn.content.trim()) ? { conversation: (tag: string, room: number) => conversation(ctx, req.history, tag, room) } : {}),
