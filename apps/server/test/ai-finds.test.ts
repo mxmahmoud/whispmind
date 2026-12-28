@@ -331,6 +331,14 @@ describe("rows for each kind", () => {
     expect(of("draft").map((call) => call.kinds)).toEqual([[1]]);
     expect(outputOf().unread).toEqual(["food"]);
     expect(shared.outcome).toMatchObject({ rows: 2, kinds: { music: 2, food: 0 } });
+    // Where two are listed, a row with a number that is neither, or with none, is still of no kind.
+    calls = [];
+    whatsOn(["Music", "Food"]);
+    const numbered = (kind: number | undefined, title: string) => ({ kind, values: { [cols.title!]: title } });
+    reply.draft = () => JSON.stringify({ rows: [numbered(7, "Of kind seven"), numbered(undefined, "Of no kind"), numbered(2, "Cheese tasting")] });
+    const both = await run(await routine({ each: eachOf(["Music", "Food"]) }));
+    expect(of("draft").map((call) => call.kinds)).toEqual([[1, 2]]);
+    expect(both.outcome).toMatchObject({ rows: 1, kinds: { music: 0, food: 1 } });
   });
 
   it("keeps the first parts when a later one is refused, and fails without any", async () => {
