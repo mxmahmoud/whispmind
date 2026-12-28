@@ -1081,15 +1081,16 @@ interface RefsKnown {
 }
 /**
  * A text without the refs and handles that a model put into it, and without the name of the tags: they are what it and the server
- * tell each other by, and mean nothing to the person. In square brackets they are taken out wherever they stand. In round ones only
- * where they name something in this answer, and "(P1)" may still be a person's own word for something else, a priority or a part:
- * it goes where nothing that the model was given has it written so, and otherwise only after the title of what it names, which is
- * where a model adds one, as the rows name their database ("Appointments (D1)").
+ * tell each other by, and mean nothing to the person. Not where a text that the model was given has the same written so: "[P1]"
+ * and "(P1)" may be a person's own word for something else, a priority or a part, and a title of theirs may hold it.
+ * Otherwise, in square brackets they are taken out wherever they stand. In round ones only where they name something in this
+ * answer; and what the model was given so goes all the same after the title of what it names, which is where a model adds one, as
+ * the rows name their database ("Appointments (D1)").
  */
 const withoutRefs = (text: string, known: RefsKnown): string =>
   text.replace(NAMED, (all: string, code: string | undefined, round: string | undefined, at: number) => {
     if (code !== undefined) return all;
-    if (round === undefined) return "";
+    if (round === undefined) return known.given(all.trim()) ? all : "";
     const named = known.titleOf(round);
     if (named === undefined) return all;
     if (!known.given(`(${round})`)) return "";

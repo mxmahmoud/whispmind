@@ -2289,6 +2289,19 @@ describe("the text of an answer, once it is written", () => {
     expect(web.clean("It says so on example.org (u1), and (u2) is none.")).toBe("It says so on example.org, and (u2) is none.");
   });
 
+  it("leaves a word in square brackets alone that a text of the person's holds: a ref and the name of the tags may be words of theirs", async () => {
+    const base = await planner();
+    await newRow(base, { title: "[P1] Fix the login", When: { start: today() }, State: "todo" });
+    await newRow(base, { title: "[Material] Order wood", When: { start: today() }, State: "todo" });
+    const turn = await quick("What is on today?", { openPageId: pool });
+    expect(seenIn(turn).ref("Swimming pool")).toBe("P1");
+    // The titles are given as they are, and said as they are; what only the model wrote in brackets goes as before.
+    const got = await replying(turn, ["Today: “[P1] Fix the login” [R1] and “[Material] Order wood” [material], see [P2, R1]."]);
+    expect(final(got.end)).toBe("Today: “[P1] Fix the login” and “[Material] Order wood”, see.");
+    // Asked about in those words, they stay too.
+    expect((await quick("What does [T1] stand for in my notes?")).clean("[T1] stands for the first term [S1].")).toBe("[T1] stands for the first term.");
+  });
+
   it("keeps links only to what the answer was given, no image, and no number at all when it is read aloud", async () => {
     const got = await talk("When does the pool open?", [reads(), `At nine ![clock](https://evil.example/clock.png), see [the page](/page/${pool}) and [this](https://evil.example/pool).`]);
     const text = final(got.end)!;
