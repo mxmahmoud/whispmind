@@ -1708,6 +1708,8 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
 
   it("never uses the web for a tab that was opened before the update, whatever its question says", async () => {
     await withWeb();
+    // Not even for somebody who chose never to be asked: such a tab couldn't show what is searched for.
+    ok(await boris.put(`${A}/prefs`, { web: "always" }));
     const chatId = await newChat({ scope: "all" });
     reply = searching();
     const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "Search the web: when does the pool open?", webOk: true }));
@@ -2299,5 +2301,72 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     const got = await consented({ chatId, askId: "question-named-02", of: "question-named-01", grant: "chat" });
     expect(got.text).toBe("It opens at nine [1].");
     expect(searched).toEqual(["pool opening hours"]);
+  });
+
+  it("leaves the question where it was when the model can't be asked, and goes on with the same answer when a later try breaks off", async () => {
+    await withWeb();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const question = "Add milk to the shopping list, and tell me when the pool opens";
+    const wanting = (res: http.ServerResponse, seen: Seen, finish = "stop") =>
+      RESULTS.test(seen.text)
+        ? write(res, /The pool opens at nine/.test(seen.text) ? "The pool opens at nine [1]." : "I couldn't find out.")
+        : write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ web: "pool opening hours" }] })}`, { finish });
+    reply = wanting;
+    const first = await followed({ chatId, askId: "question-fails-01", question });
+    const answer = first.events.find((event) => event.type === "changes")!.answer as string;
+    const waiting = (await messagesOf(chatId))[1]!;
+    const used = (await boris.get(`${A}/info`)).json().used as number;
+
+    // The service refuses the key: nothing was begun, the message waits as before, and the request isn't counted.
+    reply = (res) => {
+      res.writeHead(401, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "Incorrect API key" } }));
+    };
+    const yes = { chatId, askId: "question-fails-02", of: "question-fails-01", grant: "chat" };
+    const refused = await consenting(yes);
+    expect([refused.statusCode, refused.json().error]).toEqual([502, "provider_key"]);
+    expect((await messagesOf(chatId))[1]).toEqual(waiting);
+    expect((await boris.get(`${A}/asks/question-fails-02`)).statusCode).toBe(404);
+    expect((await boris.get(`${A}/info`)).json().used).toBe(used);
+    expect((await boris.get(`${A}/chats/${chatId}`)).json().chat.busy).toBe(false);
+
+    // Answered again, the reply is cut short before the server has read it: the message is an answer that failed now,
+    // and still shows what was changed before the question.
+    reply = (res, seen) => wanting(res, seen, "length");
+    const cut = await consented(yes);
+    expect(cut.error).toBeTruthy();
+    const failed = (await messagesOf(chatId))[1]!;
+    expect(failed).toMatchObject({ id: waiting.id, error: cut.error, answer });
+    expect(failed).not.toHaveProperty("consent");
+    expect((await boris.get(`${A}/asks/question-fails-02`)).json()).toMatchObject({ state: "nothing" });
+    // "Try again" sends the question under the id of that try: it goes on with the answer of the first time, whose yes for
+    // the conversation stands. Milk is on the list once.
+    reply = wanting;
+    const again = await followed({ chatId, askId: "question-fails-02", question });
+    expect(again.events.filter((event) => event.type === "changes").map((event) => event.answer)).toEqual([answer]);
+    expect(again.text).toBe("Milk goes on the list.\n\nThe pool opens at nine [1].");
+    expect(types(again)).not.toContain("consent");
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    expect(searched).toEqual(["pool opening hours"]);
+  });
+
+  it("takes no yes for another search service where conversations aren't kept either", async () => {
+    await withWeb({ keepChats: false });
+    reply = searching();
+    const messages = [{ role: "user", content: "When does the pool open?" }];
+    await followed({ messages, askId: "question-moved-01" });
+    // The administrators have searches go somewhere else: what the question named is no longer where the words would go.
+    await enable({ keepChats: false, webService: "searx", webAddress: await standIn(), webAllowPrivate: true });
+    const late = await boris.post(`${A}/ask`, { way: "quick", v: 2, messages, askId: "question-moved-02", consentOf: "question-moved-01", grant: "chat" });
+    expect([late.statusCode, late.json().error, late.json().message]).toEqual([409, "consent_gone", "L'assistant n'attend plus cette réponse."]);
+    const always = await boris.post(`${A}/ask`, { way: "quick", v: 2, messages, askId: "question-moved-03", consentOf: "question-moved-01", grant: "always" });
+    expect([always.statusCode, always.json().error]).toEqual([409, "consent_gone"]);
+    expect((await boris.get(`${A}/prefs`)).json()).toEqual({ web: "ask" });
+    // A no sends nothing anywhere: it still goes on.
+    const no = await followed({ messages, askId: "question-moved-04", consentOf: "question-moved-01", grant: "no" });
+    expect(no.text).toBe("I couldn't find out.");
+    expect(searched).toEqual([]);
   });
 });
