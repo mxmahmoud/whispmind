@@ -729,6 +729,94 @@ describe("what an AI step is given", () => {
     expect(pagesOf.seen).toEqual([]);
   });
 
+  it("reads the pages its author named at every run, and no address that a row, a form or the AI gives", async () => {
+    const pool = await site("<html><head><title>Pool</title></head><body><p>Open from 8 to 20.</p></body></html>");
+    await app.close();
+    await start({ testPrivateOrigins: [pool.origin] });
+    await settings({ aiWeb: true });
+    const sources = { row: true, web: true, addresses: [`${pool.origin}/hours`] };
+    const instructions = `Sum up the row on {{today}}, not ${pool.origin}/instructions.`;
+    const id = await made({ steps: [step({ instructions, sources }), { type: "update_row", values: { [cols.Summary!]: "{{ai.text}}" } }] });
+    const asked = () => runsOf(id).map((r) => (r.input as { request: { addresses?: string[] } }).request.addresses);
+
+    // Someone in the app adds a row that is full of addresses: only the author's page is read, and its text goes to the AI as a web page.
+    fake.state.replies = [`Open from 8 to 20 [1]. See ${pool.origin}/written and [more](${pool.origin}/linked).`];
+    const mine = await addRow(`Swim, see ${pool.origin}/title`, { [cols.Link!]: `${pool.origin}/link`, [cols.Summary!]: `Read ${pool.origin}/cell` });
+    await settle();
+    expect(pool.seen.map((r) => r.url)).toEqual(["/hours"]);
+    expect(fake.calls.at(-1)!.text).toContain(`kind="web page" title="Pool" url="${pool.origin}/hours">\nOpen from 8 to 20.\n`);
+    expect(asked()).toEqual([[`${pool.origin}/hours`]]);
+    expect(runsOf(id)[0]!.result).toMatchObject({ web: true, webRead: true, sources: [{ n: 1, type: "web", url: `${pool.origin}/hours` }] });
+    expect((await values(mine))[cols.Summary!]).toContain("Open from 8 to 20");
+    expect(lines(id)).toMatchObject([{ status: "ok" }]);
+
+    // The answer of a public form: the author's page is read as at every run, and nothing that the answer holds.
+    const { form } = (await boris.put(`/api/databases/${db}/form`, { config: { questions: [{ propertyId: cols.title }, { propertyId: cols.Link }] } })).json();
+    const sent = await new Client(app).post(`/api/database-forms/${form.token}`, {
+      now: "2027-01-01T10:00",
+      answers: { [cols.title!]: `Read ${pool.origin}/form-title first`, [cols.Link!]: `${pool.origin}/form` },
+    });
+    expect(sent.statusCode, sent.body).toBe(200);
+    await settle();
+    expect(pool.seen.map((r) => r.url)).toEqual(["/hours", "/hours"]);
+    expect(asked()).toEqual(Array(2).fill([`${pool.origin}/hours`]));
+    await boris.delete(`/api/databases/${db}/form`);
+
+    // A value between braces is no value in an address: nothing of a row is ever filled in there.
+    const braces = [`${pool.origin}/of/{{row.title}}`, `${pool.origin}/{{today}}`];
+    const changed = await boris.put(`/api/automations/${id}`, body({ steps: [step({ sources: { ...sources, addresses: braces } })] }));
+    expect(changed.statusCode, changed.body).toBe(200);
+    await addRow("SECRET-TITLE");
+    await settle();
+    const read = pool.seen.slice(2).map((r) => r.url);
+    expect(read.sort()).toEqual(["/%7B%7Btoday%7D%7D", "/of/%7B%7Brow.title%7D%7D"]);
+    expect(asked().at(-1)).toEqual(braces);
+
+    // With its web switch off none of them is read: the list stays with the step, and isn't given to the run.
+    const off = await boris.put(`/api/automations/${id}`, body({ steps: [step({ sources: { ...sources, web: false } })] }));
+    expect(off.statusCode, off.body).toBe(200);
+    expect((await listed(id)).steps[0]).toMatchObject({ sources: { web: false, addresses: [`${pool.origin}/hours`] } });
+    await addRow("Quiet");
+    await settle();
+    expect(pool.seen).toHaveLength(4);
+    expect(asked().at(-1)).toBeUndefined();
+    expect(runsOf(id).at(-1)!.result).toMatchObject({ web: false, webRead: false, sources: [] });
+    expect(lines(id).map((l) => l.status)).toEqual(Array(4).fill("ok"));
+  });
+
+  it("reads no page of the server's own network, also when its address was stored all the same", async () => {
+    const pool = await site("<html><body><p>Open from 8 to 20.</p></body></html>");
+    const hidden = await site("<html><body><p>Not for a reader.</p></body></html>");
+    await app.close();
+    // The second site is not one of the test's stand-ins for the internet: it is what it is, a port of this machine.
+    await start({ testPrivateOrigins: [pool.origin] });
+    await settings({ aiWeb: true });
+    const named = (...addresses: string[]) => step({ sources: { row: true, web: true, addresses } });
+    for (const address of ["http://127.0.0.1/admin", `${hidden.origin}/secret`]) {
+      expect(code(await boris.post(`/api/databases/${db}/automations`, body({ steps: [named(address)] })))).toEqual([400, "bad_step"]);
+    }
+    const id = await made({ steps: [named(`${pool.origin}/hours`)] });
+    // Written past the checks of the routes, as a backup put back or a hand in the database would.
+    app.db
+      .update(automations)
+      .set({ steps: [buttonStepSchema.parse(named("http://127.0.0.1/admin", `${hidden.origin}/secret`, `${pool.origin}/hours`))] })
+      .where(eq(automations.id, id))
+      .run();
+    await addRow("One");
+    await settle();
+    expect(hidden.seen).toEqual([]);
+    expect(pool.seen.map((r) => r.url)).toEqual(["/hours"]);
+    const run = app.aiRuns.get(borisId, runsOf(id)[0]!.id)!;
+    expect(run.stepList.find((s) => s.kind === "read_web")!.shown).toEqual({
+      pages: [
+        { n: null, url: "http://127.0.0.1/admin", title: "127.0.0.1", error: "private_address" },
+        { n: null, url: `${hidden.origin}/secret`, title: "127.0.0.1", error: "port_not_allowed" },
+        { n: 1, url: `${pool.origin}/hours`, title: "127.0.0.1", error: null },
+      ],
+    });
+    expect(lines(id)).toMatchObject([{ status: "ok" }]);
+  });
+
   it("takes instructions as long as they may be saved, also with the date in them", async () => {
     const id = await made({ steps: [step({ instructions: `${"x".repeat(4_991)}{{today}}` })] });
     await addRow("One");
@@ -1190,6 +1278,36 @@ describe("rows an AI step adds", () => {
     expect((await listed(id)).runs[0]).toMatchObject({ status: "ok", reason: null, note: null });
     expect((await rowsOf(other.id)).map((r) => r.title)).toEqual(["From the row alone"]);
     expect((runsOf(id).at(-1)!.result as AiTaskResult).notices).toEqual([]);
+  });
+
+  it("adds rows from a page its author named, also without a search service, and none when that page can't be read", async () => {
+    const [pool, closed] = [await site("<html><body><p>Morning swim on Mondays.</p></body></html>"), await site("Gone.", 404)];
+    await app.close();
+    await start({ testPrivateOrigins: [pool.origin, closed.origin] });
+    await settings({ aiWeb: true });
+    // No search service is set up: nothing is searched, and the named page is all there is to read.
+    delete (fake.provider as { search?: unknown }).search;
+    fake.state.replies = [JSON.stringify({ rows: [{ [cols.title!]: "Morning swim" }] })];
+    const weekly = { type: "schedule", frequency: "weekly", weekdays: [1], time: "08:00", timeZone: "Europe/Paris", startDate: "2099-01-05" };
+    const steps = (address: string) => [step({ instructions: "List the swims.", sources: { web: true, addresses: [address] }, ...rows() })];
+    const id = await made({ trigger: weekly, steps: steps(`${pool.origin}/hours`) });
+    const run = async () => {
+      await boris.post(`/api/automations/${id}/run`);
+      await settle();
+      return (await listed(id)).runs[0]!;
+    };
+    expect(await run()).toMatchObject({ status: "ok", reason: null });
+    expect(pool.seen.map((r) => r.url)).toEqual(["/hours"]);
+    expect((await rowsOf(db)).map((r) => r.title)).toEqual(["Morning swim"]);
+    expect(runsOf(id)[0]!.result).toMatchObject({ webRead: true, notices: ["web_off"] });
+
+    // The page is gone: there is nothing to write rows from, and the AI isn't asked for any.
+    expect((await boris.put(`/api/automations/${id}`, body({ trigger: weekly, steps: steps(`${closed.origin}/hours`) }))).statusCode).toBe(200);
+    expect(await run()).toMatchObject({ status: "skipped", reason: "no_web", error: null });
+    expect(closed.seen.map((r) => r.url)).toEqual(["/hours"]);
+    expect(fake.calls).toHaveLength(1);
+    expect((await rowsOf(db)).map((r) => r.title)).toEqual(["Morning swim"]);
+    expect(runsOf(id).at(-1)!.result).toMatchObject({ output: { kind: "rows", rows: [] }, webRead: false });
   });
 
   it("knows a result without the web it was to come from", () => {

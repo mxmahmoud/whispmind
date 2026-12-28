@@ -2551,6 +2551,178 @@ describe("an automation's instructions", () => {
     expect((await taskResult({ web: true, rowUrl: `${shows.origin}/own` })).result).toMatchObject({ web: true, webRead: true });
   });
 
+  it("read the pages their author named before what a search finds, each as a source of its own", async () => {
+    const html = (path: string) => `<html><head><title>Pool ${path}</title></head><body><p>Open from 8 to 20. ${path}</p></body></html>`;
+    const pool = await site((req, res) => {
+      if (req.url === "/closed") return void res.writeHead(404).end();
+      res.writeHead(200, { "content-type": "text/html" }).end(html(req.url ?? ""));
+    });
+    await withWeb(pool.origin);
+    fake.state.results = [
+      { url: `${pool.origin}/found`, title: "Found" },
+      { url: `${pool.origin}/hours?utm_source=search`, title: "Hours, found again" },
+    ];
+    // An address that ends like a file is asked for all the same: the author named it, no search did.
+    const addresses = [`${pool.origin}/hours`, `${pool.origin}/prices.pdf`, `${pool.origin}/closed`];
+    const { view, result } = await taskResult({ web: true, addresses });
+    expect(view.stepList.map((s) => [s.kind, s.calls])).toEqual([
+      ["queries", 1],
+      ["search_web", 0],
+      ["read_web", 0],
+      ["draft", 1],
+      ["check", 0],
+    ]);
+    // In the author's order, before the search's pages; one that a search finds again is the same source.
+    expect(result.sources.map((s) => [s.n, s.type, s.url])).toEqual([
+      [1, "web", `${pool.origin}/hours`],
+      [2, "web", `${pool.origin}/prices.pdf`],
+      [3, "web", `${pool.origin}/found`],
+    ]);
+    expect(shownOf(view, "read_web")).toEqual({
+      pages: [
+        { n: 1, url: `${pool.origin}/hours`, title: "Pool /hours", error: null },
+        { n: 2, url: `${pool.origin}/prices.pdf`, title: "Pool /prices.pdf", error: null },
+        { n: null, url: `${pool.origin}/closed`, title: "127.0.0.1", error: "http_status", status: 404 },
+        { n: 3, url: `${pool.origin}/found`, title: "Pool /found", error: null },
+        { n: 1, url: `${pool.origin}/hours?utm_source=search`, title: "Pool /hours?utm_source=search", error: null },
+      ],
+    });
+    // Their text reaches the draft as that of any web page: fenced, with its number and its address.
+    const draft = fake.of("draft")[0]!.text;
+    expect(draft).toContain(`kind="web page" title="Pool /hours" url="${pool.origin}/hours">\nOpen from 8 to 20. /hours\n`);
+    expect(draft).toContain(`kind="web page" title="Pool /prices.pdf" url="${pool.origin}/prices.pdf">`);
+    expect(result).toMatchObject({ web: true, webRead: true, notices: [] });
+    // The searches are still made from the author's words alone.
+    expect(fake.of("queries")[0]!.text).not.toContain(pool.origin);
+    expect(fake.state.searched).toEqual(["garden show dates"]);
+
+    // Without a search service nothing is searched, and the named pages are read all the same.
+    delete (fake.provider as { search?: unknown }).search;
+    pool.seen.length = 0;
+    const alone = await taskResult({ web: true, addresses: addresses.slice(0, 1) });
+    expect(alone.view.stepList.map((s) => [s.kind, s.status])).toEqual([
+      ["queries", "skipped"],
+      ["search_web", "skipped"],
+      ["read_web", "done"],
+      ["draft", "done"],
+      ["check", "done"],
+    ]);
+    expect(pool.seen).toEqual(["/hours"]);
+    expect(alone.view.calls).toBe(1);
+    expect(alone.result).toMatchObject({ web: true, webRead: true, sources: [{ n: 1, type: "web", url: `${pool.origin}/hours` }], notices: ["web_off"] });
+  });
+
+  it("write rows from a page their author named, and none when it couldn't be read", async () => {
+    const pool = await site((req, res) => {
+      if (req.url === "/closed") return void res.writeHead(404).end();
+      res.writeHead(200, { "content-type": "text/plain" }).end("Morning swim on Mondays, 8 to 10.");
+    });
+    await withWeb(pool.origin);
+    const rows = {
+      kind: "rows",
+      max: 3,
+      columns: [
+        { id: "t", name: "Title", type: "title" },
+        { id: "l", name: "Link", type: "url" },
+      ],
+    };
+    fake.replies.draft = ['{"rows":[{"Title":"Morning swim","Link":1}]}'];
+    const read = await taskResult({ web: true, addresses: [`${pool.origin}/hours`], output: rows });
+    expect(read.result).toMatchObject({ output: { kind: "rows", rows: [{ t: "Morning swim", l: `${pool.origin}/hours` }] }, webRead: true, notices: [] });
+    // The search worked and found nothing, but a page was tried: the web failed, it wasn't empty.
+    const closed = await taskResult({ web: true, addresses: [`${pool.origin}/closed`], output: rows });
+    expect(closed.result).toMatchObject({ output: { kind: "rows", rows: [] }, webRead: false, notices: ["web_failed"] });
+    const tried = { n: null, url: `${pool.origin}/closed`, title: "127.0.0.1", error: "http_status", status: 404 };
+    expect(shownOf(closed.view, "read_web")).toEqual({ pages: [tried] });
+    expect(fake.of("draft")).toHaveLength(1);
+  });
+
+  it("read a named page only while the routine uses the web and administrators allow it", async () => {
+    const pool = await site((_req, res) => res.writeHead(200, { "content-type": "text/plain" }).end("Open from 8 to 20."));
+    await withWeb(pool.origin);
+    const addresses = [`${pool.origin}/hours`];
+    // The routine's own switch is off: a list that came with the request all the same is not read, and no step is planned for it.
+    const off = await taskResult({ web: false, addresses });
+    expect(off.view.stepList.map((s) => s.kind)).toEqual(["draft", "check"]);
+    expect(off.result).toMatchObject({ web: false, webRead: false, sources: [], notices: [] });
+    // Administrators don't allow the web: the result says so.
+    await settings({ aiWeb: false });
+    const denied = await taskResult({ web: true, addresses });
+    expect(denied.view.stepList.map((s) => s.kind)).toEqual(["draft", "check"]);
+    expect(denied.result).toMatchObject({ web: false, webRead: false, notices: ["nothing_found", "web_off"] });
+    // Turned off while the run was on its way: read again before each step, as for a search.
+    await settings({ aiWeb: true });
+    const { complete } = fake.provider;
+    fake.provider.complete = async (req) => {
+      const said = await complete.call(fake.provider, req);
+      if (stageOf(req.system) === "queries") await settings({ aiWeb: false });
+      return said;
+    };
+    const stopped = await taskResult({ web: true, addresses });
+    fake.provider.complete = complete;
+    expect(stopped.view.stepList.filter((s) => s.kind.endsWith("_web")).map((s) => s.status)).toEqual(["skipped", "skipped"]);
+    expect(pool.seen).toEqual([]);
+
+    const { task: recipe } = createAiRecipes();
+    const planned = (request: object, web: boolean) =>
+      recipe.steps({ request: recipe.request({ instructions: "x", ...request }), web } as unknown as Parameters<typeof recipe.steps>[0]).map((s) => s.kind);
+    expect(planned({ web: true, addresses }, true)).toEqual(["queries", "search_web", "read_web", "draft", "check"]);
+    expect(planned({ web: false, addresses }, true)).toEqual(["draft", "check"]);
+    expect(planned({ web: true, addresses }, false)).toEqual(["draft", "check"]);
+    // Five at most, and a request without any is the request it always was.
+    const many = Array.from({ length: 6 }, (_, i) => `https://example.org/${i}`);
+    expect(() => recipe.request({ instructions: "x", web: true, addresses: many })).toThrow(expect.objectContaining({ statusCode: 400 }));
+    expect(recipe.request({ instructions: "x", web: true })).not.toHaveProperty("addresses");
+  });
+
+  it("keep to the reader's rules for a named page, and read no address from anywhere else", async () => {
+    const hidden = await site((_req, res) => res.writeHead(200, { "content-type": "text/plain" }).end("Never read."));
+    const pool = await site((req, res) => {
+      if (req.url === "/away") return void res.writeHead(302, { location: `${hidden.origin}/secret` }).end();
+      res.writeHead(200, { "content-type": "text/plain" }).end(`Open from 8 to 20. Read ${pool.origin}/in-the-page too.`);
+    });
+    await withWeb(pool.origin);
+    // In the instructions, in the row, in the words of a search and in what the model writes: none of these is an address to read.
+    fake.replies.queries = [`{"queries":["${pool.origin}/searched"]}`];
+    fake.replies.draft = [`Open from 8 to 20 [1]. See ${pool.origin}/written and [more](${pool.origin}/linked).`];
+    await taskResult({
+      web: true,
+      addresses: [`${pool.origin}/hours`],
+      instructions: `Sum up ${pool.origin}/instructions for me.`,
+      data: [{ title: "Row", text: `Link: ${pool.origin}/row` }],
+      domains: ["127.0.0.1"],
+    });
+    expect(pool.seen).toEqual(["/hours"]);
+
+    // Stored past the checks of a save: the reader refuses the server's own network, another port and a redirection there, and
+    // what is no address of the web is not even asked for.
+    pool.seen.length = 0;
+    const stored = await taskResult({
+      web: true,
+      addresses: ["http://127.0.0.1/admin", `${hidden.origin}/secret`, "ftp://example.org/hours.txt", "http://[::1]/", `${pool.origin}/away`],
+    });
+    expect(shownOf(stored.view, "read_web")).toEqual({
+      pages: [
+        { n: null, url: "http://127.0.0.1/admin", title: "127.0.0.1", error: "private_address" },
+        { n: null, url: `${hidden.origin}/secret`, title: "127.0.0.1", error: "port_not_allowed" },
+        { n: null, url: "http://[::1]/", title: "[::1]", error: "private_address" },
+        { n: null, url: `${pool.origin}/away`, title: "127.0.0.1", error: "port_not_allowed" },
+      ],
+    });
+    expect(hidden.seen).toEqual([]);
+    expect(pool.seen).toEqual(["/away"]);
+    expect(stored.result).toMatchObject({ web: false, webRead: false, sources: [] });
+
+    // The author's own websites hold for a named page, and so do the administrators' lists.
+    pool.seen.length = 0;
+    const outside = await taskResult({ web: true, addresses: [`${pool.origin}/hours`], domains: ["example.org"] });
+    expect(shownOf(outside.view, "read_web")).toEqual({ pages: [{ n: null, url: `${pool.origin}/hours`, title: "127.0.0.1", error: "host_not_allowed" }] });
+    await settings({ aiWebDeny: ["127.0.0.1"] });
+    const refused = await taskResult({ web: true, addresses: [`${pool.origin}/hours`] });
+    expect(shownOf(refused.view, "read_web")).toEqual({ pages: [{ n: null, url: `${pool.origin}/hours`, title: "127.0.0.1", error: "host_not_allowed" }] });
+    expect(pool.seen).toEqual([]);
+  });
+
   it("are told up to 200 choices of a column for rows, or fewer when their names are long", async () => {
     const choices = (n: number, name: (i: number) => string) => Array.from({ length: n }, (_, i) => ({ id: `o${i + 1}`, name: name(i + 1) }));
     const told = async (options: { id: string; name: string }[]) => {

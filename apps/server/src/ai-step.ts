@@ -637,6 +637,9 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
   const address = sources.rowUrl && row && input.databaseId ? row.values[sources.rowUrl] : null;
   const written = typeof address === "string" && address.trim() && address.length <= 2048 ? address.trim() : null;
   const rowUrl = written && input.mayReadUrl() ? written : null;
+  // The pages to read at every run: the step's own list as its author saved it, and only while the step uses the web. No row,
+  // answer of a form, variable or text of a model ever adds an address to it.
+  const addresses = sources.web ? (sources.addresses ?? []) : [];
   const given: Record<(typeof AI_INSTRUCTION_VARIABLES)[number], string> = { today: input.now.slice(0, 10), now: input.now };
   let asked: Record<string, unknown> = output;
   if (output.kind === "rows") {
@@ -663,6 +666,7 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
     rowUrl,
     // There is an address, which may not be read: the run says that it went without it. An empty cell holds nothing to miss.
     ...(written && !rowUrl ? { rowUrlLeft: true } : {}),
+    ...(addresses.length ? { addresses } : {}),
     scope: { ...scope, ...(read ? { given: read } : {}), ...(leftOut ? { leftOut } : {}), ...(columnsLeft ? { columns: columnsLeft } : {}) },
     workspace: sources.workspace,
     web: sources.web,
@@ -735,9 +739,9 @@ export function proposedCells(
 
 /**
  * Whether an AI step was to add rows from the web, but its run read no page there: the search found none, or none could
- * be read. What it worked out all the same would come from the model's memory, or from the few words the search service
- * says of a page, which are enough for an answer that names its sources but not for rows added unseen. Not when it rated the
- * rows there already, for which it needs no page: there are no new ones in its result then.
+ * be read, those its author named included. What it worked out all the same would come from the model's memory, or from the
+ * few words the search service says of a page, which are enough for an answer that names its sources but not for rows added
+ * unseen. Not when it rated the rows there already, for which it needs no page: there are no new ones in its result then.
  */
 export function lacksWeb(step: ButtonStep | undefined, result: unknown): boolean {
   if (step?.type !== "ai" || step.output.kind !== "rows") return false;
