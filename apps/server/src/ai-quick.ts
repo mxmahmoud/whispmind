@@ -19,6 +19,7 @@ import {
   type AiLookShown,
   type AiProposalPreview,
   type AiRunSource,
+  type AiWaitReason,
   type AiWebConsent,
   type Locale,
 } from "@whispmind/shared";
@@ -77,9 +78,14 @@ import { getInstanceSettings } from "./settings.js";
  * once, those that ai-waits.ts lets pass are; the others wait for a press, as all do otherwise.
  *
  * A change is made at once only when all the texts the model was given are the person's own or from a place they trust
- * (ai-words.ts): one other among them, and every change of the answer waits. What was given is noted as it is put into the message,
- * and decided on when the answer is over, by the settings and the trust of that moment. Whatever was given, a change also waits where
- * somebody else can read what it writes, unless the person trusts that space. Both are asked again in the transaction that writes it.
+ * (ai-words.ts): one other among them, and every change of the answer waits. What was given is noted as it is put into a message,
+ * and decided on when the changes are written, by the settings and the trust of that moment. Whatever was given, a change also waits
+ * where somebody else can read what it writes, unless the person trusts that space. Both are asked again in the transaction that writes it.
+ *
+ * The changes of an answer are taken once, in the reply that writes them, and before anything that this reply asks to be looked up:
+ * what is read after them doesn't count for them, and what is read before them does. So "add milk, and tell me what is on today" adds
+ * the milk at once, while a change that rests on what was looked up waits where that isn't the person's own. The model is told what
+ * became of each change, and what it writes of changes later in the same answer isn't made: the note under the changes says so.
  *
  * So that the words of others don't hold up "add milk to the shopping list", they are kept out of the first message of a question that
  * asks for something to be done, as long as something of the person's own fits it; the rows of calendars and forms always are. The model
@@ -656,7 +662,14 @@ function systemText(opts: {
     ...(opts.noWeb ? [`Nothing can be looked up on the web for this answer: ${opts.noWeb}. Say so in one sentence when they ask for the web.`] : []),
     ...(tools.length
       ? [
-          `- changes: what their question asks to be changed, nothing else, at most ${MAX_CHANGES}. The app makes the changes, or shows them to be confirmed, and tells the person what became of each: your text says in one short sentence what is to change, never that it is done, and no question whether you should.\n` +
+          `- changes: what their question asks to be changed, nothing else, at most ${MAX_CHANGES}, all of them in one reply: they are taken once in an answer. ` +
+            "The app makes the changes, or shows them to be confirmed, and tells the person what became of each: in the reply that writes them, your text says in one short sentence what is to change, " +
+            `never that it is done, and no question whether you should.${
+              looks.length
+                ? " When they ask for a change and also for something to be looked up, give both in one object, unless the change needs what is looked up: then look up first. " +
+                  "Once results tell you what became of the changes, you may say so."
+                : ""
+            }\n` +
             `What a change can be ("tool"), and its arguments:\n${describeTools(tools)}\n` +
             "Name a space, page, row, database or template by its ref (S1, P1, R1, D1, T1), nothing else: a row without a ref can't be changed. " +
             `Put several new rows of one database into one change. ${VALUES_HELP} A date with an end is written {"start":"…","end":"…"}. To move a row to another day or time, write its new start alone: the row keeps its length. A day alone ("2027-01-08") keeps its time too; "2027-01-08T15:00" sets the time. ` +
@@ -932,6 +945,43 @@ const NOT_RUN = {
   noTime: "There was no time left to look this up.",
 } as const;
 
+/** Why a change waits for the person, as the model is told: the app's own words for each reason. */
+const WAITS_SAID: Record<AiWaitReason, string> = {
+  off: "they confirm each change themselves",
+  many: "too many at once",
+  trash: "it moves something to the trash",
+  template: "it uses a template",
+  shared: "people outside can see that place",
+  others: "it tells other people, or sets something off for them",
+  untrusted: "texts of other people were read for this answer",
+  outside: "texts from outside were read for this answer",
+  problem: "it can't be made as things are",
+};
+/** Why a change that the model wrote isn't among those of the answer. */
+const LEFT_OUT = { double: "the same as one before it", unusable: "it names nothing that can be changed, or nothing in it fits", many: "more than one answer may change" } as const;
+
+/**
+ * What became of each change that the model wrote, for it to be told, in the order it wrote them: numbers and the app's own
+ * words. Nothing of what a change holds is in these lines: a title or a summary may be anybody's text.
+ */
+function changesSaid(made: ChangesKept, written: number): string[] {
+  const state = (change: AiProposalPreview | undefined): string => {
+    if (!change) return "left out (the conversation is gone)";
+    const { status, waits } = change.proposal;
+    if (status === "applied") return "made";
+    if (status === "failed") return "could not be made (the app refused it as things are)";
+    if (status === "dismissed") return "left out (the person dismissed it)";
+    return `shown to be confirmed (${waits.length ? WAITS_SAID[waits[0]!] : "the person decides"})`;
+  };
+  const { became } = made;
+  // Kept before under the name of this question: what it writes now isn't made again.
+  if (!became) return ["The changes of this question were kept before, and are not made twice. They are now:", ...made.changes.map((change, i) => `Change ${i + 1}: ${state(change)}.`)];
+  return Array.from({ length: written }, (_, i) => {
+    const at = became[i] ?? "many";
+    return `Change ${i + 1}: ${typeof at === "number" ? state(made.changes[at]) : `left out (${LEFT_OUT[at]})`}.`;
+  });
+}
+
 /** A bound that the caller gives, as a whole number within what it may be; `instead` when it gives none. */
 const bound = (value: unknown, instead: number, least: number, most: number): number =>
   typeof value === "number" && Number.isFinite(value) ? Math.min(most, Math.max(least, Math.floor(value))) : instead;
@@ -1078,6 +1128,13 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   let ms = 0;
   /** Where the results stand that were written last, in the messages. */
   let lastResults = -1;
+  /** The changes of the answer once some were kept: the id they are kept under, and the note under them. */
+  let answer: string | undefined;
+  let under: string | undefined;
+  /** Whether the model asked back; the app's own words that end the answer; and what came of an undo. */
+  let asks = false;
+  let closing = "";
+  const turned: QuickEvent[] = [];
 
   /** Gathers the material, and writes the first message with it. */
   const compose = (): Pick<QuickTurn, "system" | "messages"> => {
@@ -1242,6 +1299,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
   /** What the conversation keeps of the answer, as far as it has come. */
   const keptNow = (): QuickKept => ({
+    ...(answer ? { answer } : {}),
+    ...(under ? { note: under } : {}),
+    ...(asks ? { asks: true as const } : {}),
     outside: given.outside,
     others: [...given.others],
     ...(activity.length ? { activity: [...activity] } : {}),
@@ -1263,20 +1323,96 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     return object.length + 200 < most ? `${cut(text, most - object.length - 1)}\n${object}`.trimStart() : cut(`${text}\n${object}`.trimStart(), most);
   };
 
+  /** Counts changes that the model wrote and that aren't made among those the answer left out: the note under its changes says how many. */
+  const leaveOut = (count: number, emit: (event: QuickEvent) => void) => {
+    if (!answer) return;
+    const run = db.select({ result: aiRuns.result }).from(aiRuns).where(and(eq(aiRuns.id, answer), eq(aiRuns.userId, userId))).get();
+    // The conversation was deleted meanwhile.
+    if (!run) return;
+    const result = (run.result ?? {}) as Record<string, unknown>;
+    const leftOut = (typeof result.leftOut === "number" ? result.leftOut : 0) + count;
+    db.update(aiRuns).set({ result: { ...result, leftOut } }).where(eq(aiRuns.id, answer)).run();
+    under = someLeft(leftOut).note;
+    // Once more, with the note: the text may speak of what wasn't made.
+    emit({ type: "changes", answer, changes: answerChanges(app, userId, answer), ...(under ? { note: under } : {}) });
+  };
+
   /**
-   * Looks up what the reply that was read asks for, and adds the reply and the results to the messages: the model is then called again.
-   * Without anything to look up, or once no more may be looked up, the answer is over, and `finish` ends it.
+   * Does what a reply says besides its text, in the order that counts. It asks back: nothing else of it is read. It wants the last
+   * changes taken back, which is read of the first reply of an answer only. Or it writes changes: they are kept at once, and made
+   * where no press is needed, by what the answer was given up to this moment. What is looked up beside them, or after them, doesn't
+   * count for them. Gives whether the answer is over with it, and what the model is told of its changes.
+   */
+  async function carryOut(emit: (event: QuickEvent) => void): Promise<{ over: boolean; changed: string[] }> {
+    const told = reading?.told() ?? null;
+    if (told?.asks === true) {
+      // It asks which one is meant: whatever it wrote besides would be a guess.
+      asks = true;
+      return { over: true, changed: [] };
+    }
+    const now = rules();
+    const way = told?.undo === true ? "undo" : told?.redo === true ? "redo" : null;
+    // "Undo that" is about the answer before this one: once this one has changes itself, or goes on with one that has, it would take those back.
+    if (way && acts && replies === 1 && !answerChanges(app, userId, answerId).length) {
+      // Changes written beside it aren't read: "no, make it oat milk" takes the milk back, and its text must not stand as if the rest were done.
+      const beside = changesIn(told).length ? ` ${t("ai.quick.newNotMade")}` : "";
+      if (!now.acts) closing = t("ai.quick.notHere");
+      // It would be done without a press, whatever the setting says: the words of others must not bring that about.
+      else if (given.outside || untrusted(given.others, now.trusted).length) closing = (canTurn(db, last, way) ? t(way === "undo" ? "ai.quick.pressUndo" : "ai.quick.pressRedo") : nothingTo(way)) + beside;
+      else {
+        const done = await undoLast(app, person, last, way);
+        turned.push(...done.events);
+        closing = done.text + beside;
+      }
+      return { over: true, changed: [] };
+    }
+    const written = acts ? changesIn(told) : [];
+    // The text sounds as if it were done: that nothing came of it has to be said.
+    const tried = reading?.unread() || reading?.changing() || (told?.changes !== undefined && !(Array.isArray(told.changes) && !told.changes.length));
+    if (!written.length) {
+      if (acts && tried && answer) leaveOut(1, emit);
+      else if (acts && tried) closing = t("ai.quick.unclear");
+      return { over: false, changed: [] };
+    }
+    const line = (said: string) => written.map((_, i) => `Change ${i + 1}: ${said}.`);
+    // The changes of an answer are taken once: the rules were asked for those, with what it had read by then.
+    if (answer) {
+      leaveOut(written.length, emit);
+      return { over: false, changed: line("left out (the changes of this answer were written before)") };
+    }
+    if (!now.acts) {
+      closing = t("ai.quick.notHere");
+      return { over: false, changed: line("could not be made (changes are turned off here)") };
+    }
+    const made = await keepChanges(app, { person, answer: answerId, written, targets: state.targets.usable(), tools, sources: state.sources.list(), given, rules, chatId, question, current });
+    if (!made) {
+      closing = t("ai.quick.unclear");
+      return { over: false, changed: line(`left out (${LEFT_OUT.unusable})`) };
+    }
+    closing = "";
+    answer = made.answer;
+    under = made.note;
+    emit({ type: "changes", answer: made.answer, changes: made.changes, ...(made.note ? { note: made.note } : {}) });
+    return { over: false, changed: changesSaid(made, written.length) };
+  }
+
+  /**
+   * After a reply was read: does what it says, then looks up what it asks for, and adds the reply and the results to the messages:
+   * the model is then called again. Without anything to look up, or once no more may be looked up, the answer is over, and
+   * `finish` ends it.
    */
   async function next(emit: (event: QuickEvent) => void, signal: AbortSignal, note?: string): Promise<{ step: "again" | "pause" | "end"; kept: QuickKept }> {
     const over = () => ({ step: "end" as const, kept: keptNow() });
-    const told = reading?.told() ?? null;
-    if (!reading || acted || !told) return over();
-    // Asking back, an undo and changes end an answer: nothing is looked up beside them.
-    if (told.asks === true || (acts && (told.undo === true || told.redo === true || changesIn(told).length > 0))) return over();
-    const asked = reading.lookups();
-    // Told to answer with what it has, it is given no more.
-    if (!asked.length || lastCall || replies >= callsMost || signal.aborted) return over();
+    if (!reading || acted) return over();
     acted = true;
+    const told = reading.told();
+    const { over: ends, changed } = await carryOut(emit);
+    const asked = ends ? [] : reading.lookups();
+    // Told to answer with what it has, it is given no more.
+    if (!told || !asked.length || lastCall || replies >= callsMost || signal.aborted) {
+      if (shown) texts.push(shown);
+      return over();
+    }
     // What it wrote before: shown as a part of the answer, or only in passing.
     const passing = typeof note === "string" ? plain(note).replace(/\s+/g, " ").trim().slice(0, NOTE_MAX) : "";
     if (passing) noteActivity({ kind: "note", label: passing });
@@ -1348,6 +1484,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const day = zonedMinute(new Date(), zone).slice(0, 10);
     const results = [
       RESULTS,
+      // What became of each change, in the app's own words: what a change holds stands in no line of it.
+      ...(changed.length ? [changed.join("\n")] : []),
       // What was found stands between the tags of the answer, on lines of its own; a sentence of the app's follows the name of the lookup.
       ...asked.map((one, at) => `Lookup ${at + 1}${one.kind === "unknown" ? "" : ` (${one.kind})`}:${said[at]!.found ? "\n" : " "}${said[at]!.text}`),
       ...(passing ? ["What you wrote before looking up was shown only as a passing note: write the whole answer now."] : []),
@@ -1377,62 +1515,21 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     return true;
   }
 
-  /** The answer is over: what its last reply wants done is done, or kept. */
+  /** The answer is over. A reply that `next` didn't see is dealt with as it is: what it says is done, and nothing is looked up for it. */
   async function finish(): Promise<QuickEnd> {
-    // A reply that nothing was looked up for ends the answer, with its text.
-    if (!acted) {
+    const made: QuickEvent[] = [];
+    if (reading && !acted) {
       acted = true;
+      await carryOut((event) => made.push(event));
       if (shown) texts.push(shown);
     }
-    const told = reading?.told() ?? null;
     const sources = sourcesKept();
-    const events: QuickEvent[] = sources.length ? [{ type: "sources", sources }] : [];
-    const kept: QuickKept = { ...keptNow(), ...(sources.length ? { sources } : {}) };
-    const over = (text = ""): QuickEnd => {
-      if (kept.asks) events.push({ type: "asks" });
-      return { text, events, kept };
+    return {
+      // Asked back without a word: that has to be said by somebody.
+      text: asks ? (texts.join("").trim() ? "" : t("ai.quick.unclear")) : closing,
+      events: [...(sources.length ? [{ type: "sources" as const, sources }] : []), ...made, ...turned, ...(asks ? [{ type: "asks" as const }] : [])],
+      kept: { ...keptNow(), ...(sources.length ? { sources } : {}) },
     };
-    if (told?.asks === true) {
-      // It asks which one is meant: whatever it wrote besides would be a guess.
-      kept.asks = true;
-      return over(texts.join("").trim() ? "" : t("ai.quick.unclear"));
-    }
-    const now = rules();
-    const way = told?.undo === true ? "undo" : told?.redo === true ? "redo" : null;
-    if (way && acts) {
-      if (!now.acts) return over(t("ai.quick.notHere"));
-      // Changes written beside it aren't read: "no, make it oat milk" takes the milk back, and its text must not stand as if the rest were done.
-      const beside = changesIn(told).length ? ` ${t("ai.quick.newNotMade")}` : "";
-      // It would be done without a press, whatever the setting says: the words of others must not bring that about.
-      if (given.outside || untrusted(given.others, now.trusted).length) return over((canTurn(db, last, way) ? t(way === "undo" ? "ai.quick.pressUndo" : "ai.quick.pressRedo") : nothingTo(way)) + beside);
-      const done = await undoLast(app, person, last, way);
-      events.push(...done.events);
-      return over(done.text + beside);
-    }
-    const written = acts ? changesIn(told) : [];
-    // The text sounds as if it were done: that nothing came of it has to be said.
-    const tried = reading?.unread() || reading?.changing() || (told?.changes !== undefined && !(Array.isArray(told.changes) && !told.changes.length));
-    if (!written.length) return over(acts && tried ? t("ai.quick.unclear") : "");
-    if (!now.acts) return over(t("ai.quick.notHere"));
-    const made = await keepChanges(app, {
-      person,
-      // Under the name of the question, where it has one: asked again, it changes nothing twice.
-      answer: answerId,
-      written,
-      targets: state.targets.usable(),
-      tools,
-      sources: state.sources.list(),
-      given,
-      rules,
-      chatId,
-      question,
-      current,
-    });
-    if (!made) return over(t("ai.quick.unclear"));
-    kept.answer = made.answer;
-    if (made.note) kept.note = made.note;
-    events.push({ type: "changes", answer: made.answer, changes: made.changes, ...(made.note ? { note: made.note } : {}) });
-    return over();
   }
 
   // With the person's own rights and in their language, like all that follows: the answer is worked out after the request that asked for it.

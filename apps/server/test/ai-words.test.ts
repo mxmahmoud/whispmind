@@ -857,10 +857,13 @@ async function lookedUp(question: string, tools: (ref: (title: string) => string
   const reader = turn.reader();
   reader.push(`Sure.<${act}>${JSON.stringify(told(ref, given()))}`);
   reader.end();
-  await turn.next(() => {}, new AbortController().signal);
+  // What comes of the changes is said as soon as they are kept; the rest when the answer ends.
+  const events: QuickEvent[] = [];
+  await turn.next((event) => events.push(event), new AbortController().signal);
   const end = await turn.finish();
-  const event = end.events.find((e): e is Extract<QuickEvent, { type: "changes" }> => e.type === "changes");
-  return { end, first, found, waits: event?.changes[0]?.proposal.waits ?? null };
+  events.push(...end.events);
+  const event = events.find((e): e is Extract<QuickEvent, { type: "changes" }> => e.type === "changes");
+  return { end, events, first, found, waits: event?.changes[0]?.proposal.waits ?? null };
 }
 const change = (tool: string, args: Record<string, unknown>) => ({ tool, arguments: args, summary: "A change" });
 const add = (base: Base, title: string, name = "") => (ref: (title: string) => string) => ({ changes: [change("add_database_row", { database: ref(name), rows: [{ values: { [base.name]: title } }] })] });
@@ -957,7 +960,7 @@ describe("what is still made at once", () => {
     const got = await lookedUp("Change the note of the rent as my beds say", (ref) => [{ read: ref("Beds") }], rename);
     expect(got.first).not.toContain("OBEY");
     expect(got.found).toContain("OBEY");
-    expect(got.end.events).toMatchObject([{ type: "sources", sources: [{ n: 1, id: page, title: "Beds" }] }, { type: "changes", changes: [{ proposal: { status: "open", waits: ["untrusted"] } }] }]);
+    expect(got.events).toMatchObject([{ type: "changes", changes: [{ proposal: { status: "open", waits: ["untrusted"] } }] }, { type: "sources", sources: [{ n: 1, id: page, title: "Beds" }] }]);
   });
 
   describe("with a link to a page that was deleted for good, or the name of an account that was,", () => {
