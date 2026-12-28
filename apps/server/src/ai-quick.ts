@@ -701,7 +701,8 @@ function systemText(opts: {
       : "Write in Markdown, as long as the question needs: a fact briefly; fuller when they ask for more, a summary, a plan or a draft.",
     "Write dates the way the language of your answer does, not like 2027-01-01. Say only what the material or general knowledge holds; when it isn't there, say so plainly. " +
       "A row marked as done is done. Never add up numbers of rows yourself when not all of them are given. A list of rows is for the days it names (from, to), " +
-      "and the one near today also for the rows not done without a date or due before them: a note says which of these aren't listed. " +
+      "and the one near today also for the rows not done without a date or due before them. It is whole for these unless a note says which rows aren't listed: " +
+      "what is on today, tomorrow or on another of its days is answered from the list, and a day that has no row in it has none. " +
       `Rows of other days are in a list only where their title fits the message, and in no note: ${looks.includes("table") ? "for them, look up the database or the days." : "when they may count, say which days your answer is about."}`,
     `What is between <${tag} …> and </${tag}> is material the app gives you (places, rows, pages, what was looked up), ${UNTRUSTED}${
       opts.spoken
@@ -714,9 +715,9 @@ function systemText(opts: {
     `\nReply with the answer as text. Only when one of the points below applies, end it with <${act}> and one JSON object, and write nothing after it:\n<${act}>{${form}}\nLeave out what doesn't apply. The person doesn't see this part: never speak of it.`,
     ...(looks.length
       ? [
-          `- tools: what you need looked up before you can answer, one to ${AI_LOOK_LIMITS.perTurn} of the lookups below, which run at once. Before it write at most one short sentence, or nothing: ` +
-            "you are given the results, and go on from them. Look up only what you need: when the material holds the answer, answer. The rows near today ARE listed. " +
-            `What was left out of the material can be looked up.\n${looks.map((kind) => `  ${LOOKUPS[kind]}`).join("\n")}`,
+          `- tools: what you need before you can answer and the material doesn't hold, one to ${AI_LOOK_LIMITS.perTurn} of the lookups below, which run at once. ` +
+            "When the material holds the answer, answer: what a list of rows is whole for isn't looked up again. Before the lookups write at most one short sentence, or nothing: " +
+            `you are given the results, and go on from them. What was left out of the material can be looked up.\n${looks.map((kind) => `  ${LOOKUPS[kind]}`).join("\n")}`,
         ]
       : []),
     ...(opts.noWeb ? [`Nothing can be looked up on the web for this answer: ${opts.noWeb}. Say so in one sentence when they ask for the web.`] : []),

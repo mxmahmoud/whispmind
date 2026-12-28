@@ -340,8 +340,10 @@ describe("what a quick question sends", () => {
     expect(listed(all)).toEqual(["find", "read", "table", "days"]);
     expect(all).toContain('<act-');
     expect(all).toMatch(/<act-[0-9a-f]{12}>\{"tools":\[…\],"changes":\[\{"tool":"…","arguments":\{…\},"summary":"…"\}\],"asks":false,"undo":false\}/);
-    expect(all).toContain("- tools: what you need looked up before you can answer, one to 4 of the lookups below, which run at once. Before it write at most one short sentence, or nothing:");
-    expect(all).toContain("Look up only what you need: when the material holds the answer, answer. The rows near today ARE listed. What was left out of the material can be looked up.");
+    expect(all).toContain("- tools: what you need before you can answer and the material doesn't hold, one to 4 of the lookups below, which run at once.");
+    // What stands in a list of rows is answered from it: that is said before anything on how to look something up.
+    expect(all).toContain("When the material holds the answer, answer: what a list of rows is whole for isn't looked up again. Before the lookups write at most one short sentence, or nothing:");
+    expect(all).toContain("you are given the results, and go on from them. What was left out of the material can be looked up.");
     expect(all).toContain('  {"days":{"from":"2027-07-01","to":"2027-07-31"}} gives the rows of those days in all their databases (92 days at most).');
     expect(listed((await quick("How do I share a page?", { help: { on: true, system: " The help says more." } })).system)).toEqual(["find", "read", "table", "days", "help"]);
     // Kept to the page that is open, only that page and the databases on it can be read; with none open, nothing of theirs.
@@ -486,7 +488,7 @@ describe("what a quick question is given to read", () => {
     expect(left.get("Meal plan")!.to).toBe(shiftDate(day, 60));
     expect(left.get("Calendar")!.to).toBe(shiftDate(day, 48));
     expect([left.get("Meal plan")!.from, left.get("Calendar")!.from]).toContain(shiftDate(day, 30));
-    expect(turn.system).toContain("a note says which of these aren't listed");
+    expect(turn.system).toContain("It is whole for these unless a note says which rows aren't listed");
     // With something else left out, here what strangers wrote, no day is called whole.
     const strangers = await database("Team calendar", [["When", "date"]]);
     noteOutside(app.db, [strangers.id]);
@@ -579,7 +581,10 @@ describe("what a quick question is given to read", () => {
     expect(rowLines(text)).toHaveLength(5);
     expect(text).not.toContain("Later");
     expect(text).not.toContain("more rows than are listed");
-    expect(turn.system).toContain("A list of rows is for the days it names (from, to), and the one near today also for the rows not done without a date or due before them: a note says which of these aren't listed.");
+    expect(turn.system).toContain("A list of rows is for the days it names (from, to), and the one near today also for the rows not done without a date or due before them.");
+    // What is on one of those days needs no lookup, also when nothing is: the list is all there is, unless a note says otherwise.
+    expect(turn.system).toContain("It is whole for these unless a note says which rows aren't listed: what is on today, tomorrow or on another of its days is answered from the list, and a day that has no row in it has none.");
+    expect(turn.system.indexOf("is answered from the list")).toBeLessThan(turn.system.indexOf("- tools:"));
     expect(turn.system).toContain("Rows of other days are in a list only where their title fits the message, and in no note: for them, look up the database or the days.");
     // Asked for by their days, they are given in a list of their own.
     await replying(turn, [looking({ days: { from: shiftDate(day, 120), to: shiftDate(day, 122) } })]);
