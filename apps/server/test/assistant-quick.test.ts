@@ -6,11 +6,12 @@ import { eq } from "drizzle-orm";
 import { AI_QUICK, tIn, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { isOutside, noteOutside } from "../src/ai-outside.js";
+import { isPrivateAddress } from "../src/net.js";
 import { aiRuns } from "../src/db/schema.js";
 // @ts-expect-error plain JavaScript plugin
 import { turnsRead } from "../plugins/assistant/chats.js";
 // @ts-expect-error plain JavaScript plugin
-import { ERROR_MARK, errorDetail, EVENT_MARK, SOURCES_MARK, storedAnswer, THINK_MARK } from "../plugins/assistant/server.js";
+import { ERROR_MARK, errorDetail, EVENT_MARK, isSmallModel, SOURCES_MARK, storedAnswer, THINK_MARK } from "../plugins/assistant/server.js";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -176,6 +177,27 @@ describe("AI assistant: quick answers", () => {
     expect((await boris.get(`${A}/info`)).json().used).toBe(1);
   });
 
+  it("says why when the service refuses the second call, after something was looked up", async () => {
+    await enable();
+    const page = await boris.createPage(await boris.personalWorkspace(), "Heat pump");
+    ok(await boris.post(`/api/pages/${page}/content`, { markdown: "The offer of the installer is 14,200 euros." }));
+    await app.collab.flushPendingStores();
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) => {
+      if (received.length === 1) return write(res, `<${seen.act}>{"look":"heat pump offer"}`);
+      res.writeHead(429, { "content-type": "application/json", "retry-after": "20" });
+      res.end(JSON.stringify({ error: { message: "Rate limit reached for org-123" } }));
+    };
+    const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "How much was the offer of the installer?" }));
+    expect(received).toHaveLength(2);
+    // The answer ends with the reason, in the person's language: for an administrator with the service's own words.
+    const reason = "Le service n'accepte plus de demandes pour le moment (sa limite de débit). Réessayez dans un instant. (Rate limit reached for org-123 (HTTP 429))";
+    expect(res.body.endsWith(`${ERROR_MARK}${reason}`)).toBe(true);
+    expect(read(res.body)).toMatchObject({ text: "", events: [], error: reason });
+    // It is kept with the question, and nothing was changed.
+    expect((await messagesOf(chatId))[1]).toMatchObject({ role: "assistant", content: "", error: reason });
+  });
+
   it("changes nothing when the answer fails, is cut, or nobody waits for it", async () => {
     await enable();
     await atOnce();
@@ -300,6 +322,30 @@ describe("AI assistant: quick answers", () => {
     const got = await quick({ messages: [{ role: "user", content: "Add milk to the shopping list" }] });
     expect(got).toEqual({ head: expect.any(Object), text: `Milk goes on the list.\n\n${tIn("fr", "ai.quick.unclear")}`, events: [], error: null });
     expect(await titles(list.id)).toEqual([]);
+  });
+
+  it("sends less to a model on a machine nearby, not to a service on the internet reached through a typed address", async () => {
+    const small = (provider: string, address = "") => isSmallModel(provider, address, isPrivateAddress) as boolean;
+    // The services of the internet that are set up with their address get as much as the others.
+    for (const address of ["https://api.deepseek.com/v1", "https://openrouter.ai/api/v1", "https://api.groq.com/openai/v1", "https://8.8.8.8/v1", "https://[2001:4860:4860::8888]/v1"]) {
+      expect(small("openai", address), address).toBe(false);
+    }
+    for (const provider of ["anthropic", "openai", "mistral"]) expect(small(provider), provider).toBe(false);
+    // Ollama, and a typed address that this machine or the local network answers at, as far as its name tells.
+    expect(small("ollama")).toBe(true);
+    expect(small("ollama", "https://ollama.example.org")).toBe(true);
+    const near = ["http://192.168.1.20:1234/v1", "http://127.0.0.1:8080/v1", "http://10.0.0.7/v1", "http://[::1]:1234/v1", "http://[fd12:3456::7]/v1", "http://localhost:1234/v1"];
+    for (const address of [...near, "http://nas:8080/v1", "http://nas.local/v1", "http://models.lan:1234/v1", "https://llm.home.arpa/v1", "http://NAS.Local./v1"]) {
+      expect(small("openai", address), address).toBe(true);
+    }
+    // A name that only looks like one of those is a service like any other; an address that can't be read tells nothing.
+    for (const address of ["https://api.local.example.org/v1", "https://lan.example.org/v1", "not an address"]) expect(small("openai", address), address).toBe(false);
+
+    // The stand-in for the model is on this machine: of a long page, a quick answer gives it the first 4,000 characters.
+    await enable();
+    const page = await boris.createPage(await boris.personalWorkspace(), "Trip");
+    await quick({ pageId: page, title: "Trip", text: "x".repeat(6_000), messages: [{ role: "user", content: "When do we leave?" }] }, "/chat");
+    expect(received[0]!.messages.at(-1)!.content.match(/x+/g)!.sort((a, b) => b.length - a.length)[0]!.length).toBeLessThanOrEqual(4_000);
   });
 
   it("answers about the open page, with the text the browser has of it", async () => {

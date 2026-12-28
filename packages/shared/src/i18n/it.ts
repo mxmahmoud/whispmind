@@ -3344,7 +3344,7 @@ export const it: Catalogue = {
   "routine.look.ownerOnly":
     "La persona a nome della quale viene eseguita non può più eseguirla e nessun altro può modificarla: eliminala e ricreala se ti serve ancora.",
   "routine.look.provider_unavailable":
-    "Le ultime esecuzioni sono state saltate perché il servizio di IA non era disponibile: chiedi a un amministratore di controllarne le impostazioni.",
+    "Le ultime esecuzioni sono state saltate perché il servizio di IA non ha risposto o era troppo occupato: chiedi a un amministratore di controllarne le impostazioni.",
   "routine.look.title": "«{name}» richiede la tua attenzione",
   "routine.look.weather_unavailable":
     "Le ultime esecuzioni sono state saltate perché mancavano le previsioni del tempo: chiedi a un amministratore se il meteo è ancora attivo.",

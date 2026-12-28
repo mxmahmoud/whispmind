@@ -16,6 +16,7 @@ import {
   limits,
   MAX_ANSWER,
   PER_MINUTE,
+  storedAnswer,
   THINK_EVERY,
   THINK_MARK,
   withoutImages,
@@ -214,11 +215,14 @@ describe("AI assistant plugin", () => {
       };
     };
     status(429, "Rate limit reached for org-123");
+    const before = received.length;
     expect((await run(alice)).json()).toMatchObject({
       error: "provider_rate_limited",
       message: "Le service n'accepte plus de demandes pour le moment (sa limite de débit). Réessayez dans un instant.",
       details: { kind: "rate_limited" },
     });
+    // The service was asked once more after a short wait before this was said (as it is when overloaded, below).
+    expect(received).toHaveLength(before + 2);
     status(404, "The model `gpt-5-mini` does not exist");
     expect((await run(alice)).json().message).toBe(
       "Le service ne connaît pas le modèle « gpt-5-mini ». Un administrateur doit vérifier le modèle et son adresse dans Administration › Plugins.",
@@ -241,6 +245,15 @@ describe("AI assistant plugin", () => {
     status(400, "max_tokens: 9000 > 8192, the maximum for this model");
     expect((await run(alice)).json().message).toBe("Le service a répondu par une erreur : HTTP 400");
     expect((await run(boris)).json().message).toBe("Le service a répondu par une erreur : max_tokens: 9000 > 8192, the maximum for this model (HTTP 400)");
+    // A request too large for the model says so, and what to do: also when the service's words link to its billing page.
+    const tooLarge = "C'est trop de texte pour le modèle. Sélectionnez moins de texte, ou commencez une nouvelle conversation.";
+    status(413, "Request too large for model `small-1`: Limit 12000, Requested 14731. Need more tokens? Upgrade at https://console.example/settings/billing");
+    expect((await run(alice)).json()).toMatchObject({ error: "provider_too_large", message: tooLarge, details: { kind: "refused" } });
+    status(400, "This model's maximum context length is 8192 tokens. However, your messages resulted in 15000 tokens.");
+    expect((await run(alice)).json()).toMatchObject({ error: "provider_too_large", message: tooLarge });
+    expect((await run(boris)).json().message).toBe(
+      `${tooLarge} (This model's maximum context length is 8192 tokens. However, your messages resulted in 15000 tokens. (HTTP 400))`,
+    );
     expect(errorKind(429, JSON.stringify({ error: { code: "insufficient_quota" } }))?.code).toBe("provider_quota");
     expect(errorKind(403, JSON.stringify({ error: { type: "billing_error", message: "Add credits" } }))?.code).toBe("provider_quota");
     expect(errorKind(403, JSON.stringify({ error: { type: "permission_error" } }))?.code).toBe("provider_key");
@@ -682,6 +695,28 @@ describe("AI assistant plugin", () => {
     );
     expect(marks).toEqual([THINK_MARK, "Oui"]);
     expect(THINK_MARK).toBe(CLIENT_THINK_MARK);
+  });
+
+  it("holds back what a model thought when its service writes that into the answer itself", async () => {
+    // One mark while it thinks, then the answer: nothing of the thoughts is sent, nor kept with the conversation.
+    const written = await readAnswer(lines([sse("<think>Secret"), sse(" plan</think>Oui"), sse("", "stop"), "data: [DONE]\n\n"]));
+    expect(written).toEqual([THINK_MARK, "Oui"]);
+    expect(storedAnswer(written.join(""))).toEqual({ content: "Oui" });
+    // The other tag, cut between pieces, with white space around it and a second round of thoughts.
+    const pieces = [sse("\n<Thin"), sse("king>Secret\nplan</thin"), sse("king>\n\n<think>More secrets</think>\n"), sse("Oui, "), sse("bien sûr.", "stop")];
+    expect(await readAnswer(lines(pieces))).toEqual([THINK_MARK, "Oui, ", "bien sûr."]);
+    // Thoughts that never end leave no text: the browser then says that the model gave no answer.
+    expect(await readAnswer(lines([sse("<think>Secret plan"), sse(" goes on"), sse("", "stop")]))).toEqual([THINK_MARK]);
+    expect(await readAnswer(lines([sse("<think>Secret plan"), sse(" goes on", "length")]))).toEqual([THINK_MARK, `${ERROR_MARK}cut`]);
+    // Any other start passes as it came, and an answer that names the tag later stays whole.
+    const about = [sse("Write "), sse("<think> before "), sse("your thoughts and </think> after them.", "stop")];
+    expect(await readAnswer(lines(about))).toEqual(["Write ", "<think> before ", "your thoughts and </think> after them."]);
+    expect((await readAnswer(lines([sse("<"), sse("b>Bold</b>"), sse(" text", "stop")]))).join("")).toBe("<b>Bold</b> text");
+    expect((await readAnswer(lines([sse("<thinks>No thoughts</thinks>", "stop")]))).join("")).toBe("<thinks>No thoughts</thinks>");
+    expect((await readAnswer(lines([sse("\n"), sse("Oui", "stop")]))).join("")).toBe("\nOui");
+    // What only looked like the start of the tag is shown when the answer ends, or is cut.
+    expect(await readAnswer(lines([sse("<thin")]))).toEqual(["<thin"]);
+    expect(await readAnswer(lines([sse("<thin", "length")]))).toEqual(["<thin", `${ERROR_MARK}cut`]);
   });
 
   it("tells, every ten seconds, that a model still thinks until it writes, within the time an answer may take", async () => {

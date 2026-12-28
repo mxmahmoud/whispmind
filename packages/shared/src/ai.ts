@@ -166,6 +166,13 @@ export const AI_RUN_LIMITS = {
   retryDelaysMs: [5_000, 30_000] as readonly number[],
   /** The longest wait a service may ask for before a step is tried again; asked for longer, the run fails. */
   retryMaxMs: 120_000,
+  /**
+   * The same three for the run of a routine, which nobody waits for, when the service was too busy or down: a call that
+   * timed out was paid for and keeps the numbers above. The waits stay well under an hour, as a routine may run every hour.
+   */
+  automationRetries: 4,
+  automationRetryDelaysMs: [5_000, 30_000, 180_000, 900_000] as readonly number[],
+  automationRetryMaxMs: 900_000,
   /** How long a run waits for the AI service to come back (it restarts when its settings change). */
   providerWaitMs: 10 * 60_000,
   /**
@@ -196,7 +203,8 @@ export function aiRunMs(minutes: number, effort: AiEffortLevel): number {
  * - delivery_failed: the automation could not take the result;
  * - provider_unavailable: no AI service for AI_RUN_LIMITS.providerWaitMs;
  * - quota_exhausted, key, model, daily_limit, rate_limited, too_fast, down, timeout, refused: what the service said
- *   (the last four only once the step was tried again AI_RUN_LIMITS.retries times);
+ *   (rate_limited, too_fast, down and timeout only once the step was tried again AI_RUN_LIMITS.retries times, or
+ *   AI_RUN_LIMITS.automationRetries times in a routine's run that didn't time out);
  * - call_limit, time_limit: the run's bounds (time_limit also for a run cut off that couldn't go on within
  *   AI_RUN_LIMITS.startWithinMs); too_late: it couldn't start in that time; too_long: a step sent too much text;
  * - bad_answer: the model gave nothing to use (no text, no values that could be read, or it declined to answer);

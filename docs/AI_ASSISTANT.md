@@ -428,7 +428,10 @@ How the passages are found:
   everything on your network (`ollama pull nomic-embed-text`, or `bge-m3` for many languages); with a service outside
   it, the text of **every page** is sent to that service to be indexed, in the background, which is why it is off by
   default. Changing the service or its model computes the vectors again. The chat says how many pages are indexed,
-  and to administrators, when the service fails.
+  and to administrators, when the service fails (in the service's own words, without the key it was sent). A question
+  waits 15 seconds for the service, 45 with Ollama or an address of your own, where a model may have to be loaded: after
+  that it is answered by words, and so are the questions of the next minute, without waiting. Indexing that fails tries
+  again after 30 seconds, then waits twice as long each time, 15 minutes at most.
 - **Rights**: the pages are checked at each question, as for the search. A passage of a page you may not read (or no
   longer may, or that is in the trash) is never sent, and its title is never shown; the name of the database or page it
   belongs to is given only when you may read that one too. The passages you get are chosen among the pages you may read
@@ -522,7 +525,10 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   without a date at most), a note says so: which databases have more, how many and of which days, and from which day to
   which nothing is missing. A question that holds the whole name of a database ("What is on the shopping list?") also
   gets the table of that database, of two at most: the counts over all its rows and up to 60 of them, as for a question
-  on everything. For a model on a server of your own it is less than half of that. When the model asks to look something
+  on everything. For Ollama, and for a model at an address of the server itself or of your local network (`localhost`,
+  a name without a dot or ending in `.local`, `.lan` or `.home.arpa`, a private address such as `192.168.1.20`), it is
+  less than half of that: such a model takes long to read a long message. A service on the internet that is set up with
+  its address, like DeepSeek, OpenRouter or Groq, is sent as much as the others. When the model asks to look something
   up, passages and rows found for its words go with a second request, with the tables of the two databases whose names
   fit these words best (a whole name before single words of it); when it asks for other days (92 at most), the rows of
   those days go with it in place of those near today. With changes made at once, a request leaves out what others wrote
@@ -559,6 +565,9 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
 - While the model thinks before its first word, the panel and the chat say **Thinking…** with the time waited (screen
   readers hear "Thinking…" once). What it thinks is never shown nor kept: the server only notes that it thinks
   (Anthropic's thinking blocks, the `reasoning_content` of DeepSeek and other compatible servers, Ollama's `thinking`).
+  A server that writes the thinking into the answer itself, between `<think>` and `</think>` or `<thinking>` and
+  `</thinking>` before the answer, is treated the same: the answer starts after the closing tag, and thinking that
+  never ends leaves no answer. Later in an answer these tags stay as they are.
   Until the first word, the server sends a short mark every 10 seconds, also when the service sends nothing, so that a
   proxy on the way doesn't end an answer that seems silent. The longest time for an answer still applies.
 - The service's prompt caching isn't used: the system texts sent with each request are short, and hold the tag drawn
@@ -629,6 +638,17 @@ with HTTP 429 counts as a spent quota only when the service says so plainly (no 
 quota exceeded with no time to wait); a rate limit that merely links to the service's billing page stays a rate limit.
 The service's own words (which may name an account or a machine), and why the model can't be reached (which may give an
 address and a port of your network), are added for administrators only.
+
+A service that takes no more requests for a moment, or is overloaded, is asked once more before the menu or the chat
+says so: after the wait it asks for when that is 3 seconds at most, after a second and a half when it names none. The
+request counts once. A longer wait is said at once, and work in steps tries its step again later instead (see
+[Settings and limits of AI runs](#settings-and-limits-of-ai-runs)). A quick answer that had something looked up asks the
+service a second time: when that request is refused, the answer ends with the reason, and nothing is changed.
+
+When a request holds more text than the model can read at once, the answer says so and what helps: select less text, or
+start a new conversation. The service says it with HTTP 413, or with HTTP 400 and words such as "context length",
+"too many tokens" or "prompt is too long". Such a refusal isn't taken for a spent credit because it links to the
+service's billing page.
 
 The server's own limits are told apart: the requests of the day for one person, the requests of the day for the whole
 server, and more than 20 requests in a minute from one person.
@@ -858,7 +878,10 @@ Other limits are fixed:
   at High and 10 at Maximum: a local model is loaded and reads the whole request first. The call ends at its own longest
   time all the same.
 - A step the service was too busy for is tried again twice, after 5 and 30 seconds or the time the service asks for. If
-  it asks for more than 2 minutes, the run fails.
+  it asks for more than 2 minutes, the run fails. The run of a routine, which nobody waits for, is more patient with a
+  service that is too busy or down: its step is tried again four times, after 5 and 30 seconds, 3 minutes and 15
+  minutes, or the time the service asks for, up to 15 minutes. A call that took too long counts as in the chat, twice at
+  most: it was paid for.
 - An answer that is written isn't lost to what comes after it. When the review, the corrections or the suggested changes
   can't be made, the run ends without them and says so: because the service refuses, because the run's time is up, or
   because the AI service went away and wasn't back after 10 minutes. A run of a routine fails instead: nobody is there
