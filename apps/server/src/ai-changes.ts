@@ -30,7 +30,7 @@ export const MAX_CHANGES = 10;
 export const MAX_CHANGE_ROWS = 20;
 
 /** Pages with rows, and databases, that are listed when the caller doesn't say how many. */
-const MOST = { pages: 12, databases: 6 };
+export const MOST = { pages: 12, databases: 6 };
 const MAX_SPACES = 8;
 const MAX_COLUMNS = 40;
 const MAX_TITLE = 300;
@@ -117,6 +117,11 @@ export function changeTargets(
     most?: { pages: number; databases: number };
     /** Which pages, rows, databases and spaces may be listed. Absent: all of them. */
     may?: { page(id: string): boolean; database(id: string): boolean; space(id: string): boolean };
+    /**
+     * What a row holds now, as its reader may see it. Absent, or null for a row: the words kept of it for the search, which
+     * leave out dates, checkboxes and relations.
+     */
+    cells?: (rowId: string) => string | null;
   },
 ): ChangeTarget[] {
   const { userId, tools, most = MOST, may } = opts;
@@ -169,7 +174,7 @@ export function changeTargets(
         spaceId: page.spaceId,
         current: id === opts.current,
         databaseId: database,
-        cells: (page.cells ?? "").slice(0, EXTENTS[0].cells),
+        cells: (opts.cells?.(id) ?? page.cells ?? "").slice(0, EXTENTS[0].cells),
       });
       if (wants("update_database_row")) needed.add(database);
       listed++;

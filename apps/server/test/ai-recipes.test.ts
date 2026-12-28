@@ -1186,6 +1186,39 @@ describe("rows of databases", () => {
     for (const call of fake.calls) expect(call.system.length + call.text.length).toBeLessThanOrEqual(AI_RUN_LIMITS.charsPerCall);
     expect(fake.of("draft")[0]!.text).toContain("- all rows: 70");
   });
+
+  it("can be changed by a suggestion once their database was read, and are told with their values as they are", async () => {
+    const db = await payments();
+    const idOf = (title: string) => app.db.select({ id: pages.id }).from(pages).where(eq(pages.title, title)).get()!.id;
+    const [water, rent, phone] = ["Water", "Rent", "Phone"].map(idOf) as [string, string, string];
+    // The search leads to the database, and to the page of none of its rows.
+    fake.state.workspace = [GARDEN];
+    fake.state.databases = [db.id];
+    fake.replies.plan = [plan(undefined, { changes: ["update_database_row"] })];
+    fake.replies.databases = ['{"databases":[{"n":1,"status":"open"}]}'];
+    fake.replies.draft = ["Water and Rent are open [2]. Below, I suggest setting State to Paid for both."];
+    fake.replies.propose = [
+      JSON.stringify({
+        proposals: ["R1", "R2"].map((row) => ({ tool: "update_database_row", arguments: { row, values: { State: "Paid" } }, summary: "Paid" })),
+      }),
+    ];
+    const { view, result } = await answer(ask({ question: "Which payments are still open? Mark them as paid.", proposals: true }));
+    // The rows of the table that was read, in its order: the date is there, which the words kept for the search leave out.
+    const asked = fake.of("propose")[0]!.text;
+    expect(asked).toMatch(/ref="R1" kind="row" title="Water">\nA row of D1\. Amount: 8\.50 EUR\nDue: 2020-03-01\nState: Open\n/);
+    expect(asked).toContain('ref="R2" kind="row" title="Rent"');
+    // Not the row that wasn't among those asked for, and no id.
+    expect(asked).not.toContain("Phone");
+    for (const id of [db.id, water, rent, phone]) expect(asked).not.toContain(id);
+    expect(proposalsOf(view.id).map((p) => [p.tool, p.targetId, p.arguments])).toEqual(
+      [water, rent].map((rowId) => ["update_database_row", rowId, { databaseId: db.id, rowId, values: { [db.ids.State!]: "paid" } }]),
+    );
+    expect(result).toMatchObject({ proposals: 2, notices: [] });
+    // Which rows were listed is kept with what the step read, and is in nothing the timeline shows.
+    expect(stepRow(view.id, "read_databases").detail).toContain(water);
+    expect(JSON.stringify(stepRow(view.id, "read_databases").output)).not.toContain(water);
+    expect(JSON.stringify(view.stepList)).not.toContain(water);
+  });
 });
 
 describe("what a run tells its model", () => {

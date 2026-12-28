@@ -344,8 +344,10 @@ to most is read in any case. No model call is made for this when nothing is look
 page finds three databases or fewer there (it reads them all), or when calls run short.
 
 When you let a run suggest changes, its answer names each thing to add or change, with its values: the suggestions
-below it are written from the answer alone, which was checked, not from the pages again. Checking a short answer takes one
-effort less than writing it, but never less than the lowest effort administrators chose for any use.
+below it are written from the answer alone, not from the pages again. A suggestion can change the rows that the run read
+in the table of a database, 60 of them at most: the step that writes it is given their values as they are now, dates and
+checkboxes included. Checking a short answer takes one effort less than writing it, but never less than the lowest
+effort administrators chose for any use.
 
 A run about a page reads that page and what is under it with your rights, and the databases in it or shown on it, also
 when **Questions on everything one can read** is off. About a row, it reads the page of that row with its values as they

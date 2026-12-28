@@ -43,6 +43,7 @@ import {
   describeTools,
   isChangeTool,
   MAX_CHANGES,
+  MOST,
   numberOf,
   templatesOn,
   VALUES_HELP,
@@ -320,6 +321,8 @@ interface Passage extends Reading {
   url?: string;
   /** The rows of a database (ai-databases.ts), rather than text of a page. */
   database?: true;
+  /** The ids of the rows its table lists: a suggested change may be about one of them. Never given to a model. */
+  rows?: string[];
   chosen?: Chosen;
 }
 
@@ -981,7 +984,7 @@ async function readDatabases(ctx: AiStepContext, opts: { questions: Question[]; 
     if (!rows) continue;
     let source = known.find((s) => s.type === "page" && s.id === id);
     if (!source) sources.push((source = { n: start + sources.length, type: "page", id, title: titleOf(rows.title, "Untitled") }));
-    passages.push({ n: source.n, type: "page", q, title: source.title, text: rows.text, database: true });
+    passages.push({ n: source.n, type: "page", q, title: source.title, text: rows.text, database: true, rows: rows.rows });
   }
   if (!passages.length) return none;
   // All those read, for the timeline: one may be among the sources of the search already.
@@ -1736,20 +1739,29 @@ interface Suggested {
   changes: WrittenChange[];
 }
 
+/** Rows of the databases that were read which a suggested change may be about, beside the pages found: what one table lists at most. */
+const MAX_ROW_TARGETS = 60;
+
 /** Changes to the workspace, as the model writes them; `check` turns them into suggestions. */
 async function propose(ctx: AiStepContext): Promise<AiStepResult> {
   const req = answerOf(ctx.run.input);
   const tools = [...changeTools(ctx.steps)];
   if (callsLeft(ctx, []) < 1) return LEFT_OUT.propose;
+  // The rows that the answer was given in the tables of databases: it names them, so a change must be able to as well. A row
+  // is a target only when the search happened to find its own page otherwise.
+  const rows = [...new Set(passagesOf(ctx.steps).flatMap((p) => p.rows ?? []))].slice(0, MAX_ROW_TARGETS);
   const targets = changeTargets(ctx.db, {
     userId: ctx.run.userId,
     guest: ctx.run.input.guest,
     locale: ctx.run.input.locale,
     request: req.question,
     current: req.page?.id ?? null,
-    pageIds: [...(req.page ? [req.page.id] : []), ...sourcesOf(ctx.steps).flatMap((s) => (s.type === "page" && s.id ? [s.id] : []))],
+    pageIds: [...(req.page ? [req.page.id] : []), ...sourcesOf(ctx.steps).flatMap((s) => (s.type === "page" && s.id ? [s.id] : [])), ...rows],
     tools,
     templates: templatesOn(ctx.settings),
+    most: { ...MOST, pages: MOST.pages + rows.length },
+    // With its dates and checkboxes: the change is about what the row holds now.
+    cells: (id) => readRowCells(ctx.db, ctx.run.userId, id),
   });
   if (!targets.length) return LEFT_OUT.propose;
   const tag = ctx.fence.tag("material");
