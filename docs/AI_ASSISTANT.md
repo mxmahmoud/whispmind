@@ -745,7 +745,10 @@ as its models.
 In all cases:
 
 - The service gets a few search words (120 characters at most), made from the request alone before anything else is
-  read, and the language of the run (DeepSeek Search isn't told it). It never gets the text of a page.
+  read, and the language of the run (DeepSeek Search isn't told it). It never gets the text of a page. For a routine,
+  the model that words the searches is asked for key words rather than a sentence, to keep a place that the
+  instructions name, to write a time such as "this week" as the month and year it falls in, and to word several
+  searches differently.
 - It gives back addresses with their titles and a few lines of each. The server then reads up to 3 of the pages for each
   question itself, within the allowed and refused domains. When lists of domains are set, more results are asked for,
   since some will be left out.

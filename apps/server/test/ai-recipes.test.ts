@@ -1925,6 +1925,32 @@ describe("an automation's instructions", () => {
     expect(elsewhere.result).toMatchObject({ web: false, webRead: false });
   });
 
+  it("are told how to word a search: key words, the place, a month for a time, other words each time", async () => {
+    await settings({ aiWeb: true });
+    const rules = [
+      "A search is a few key words, as one types them into a search engine, not a sentence.",
+      "When the instructions name a place, every search keeps it.",
+      'A time such as "this week", "at the weekend" or "next month" is written as the month and year it falls in, worked out from today\'s date.',
+      "Several searches for the same thing differ in their words, so that they find different pages.",
+      "They leave this server: put no name of a person and nothing private in them.",
+    ];
+    fake.replies.queries = ['{"queries":["Konzerte Springfield Januar 2027"]}'];
+    await taskResult({ web: true, instructions: "Add this week's concerts and markets in Springfield." });
+    const plain = fake.of("queries")[0]!;
+    for (const rule of rules) expect(plain.system).toContain(rule);
+    // The date to work a time out from is given, and a search that names a month is sent as it is.
+    expect(plain.text).toMatch(/^Today's date: \w+, \d{4}-\d\d-\d\d\.\n\nThe instructions:\nAdd this week's/);
+    expect(fake.state.searched).toEqual(["Konzerte Springfield Januar 2027"]);
+
+    // The same when it looks for rows kind by kind.
+    fake.replies.queries = ['{"searches":[{"kind":1,"queries":["Konzerte Springfield Januar 2027","Live-Musik Springfield Januar 2027"]}]}'];
+    const each = { propertyId: "k", kinds: [{ id: "music", name: "Music" }] };
+    await taskResult({ web: true, output: { kind: "rows", max: 2, columns: [{ id: "t", name: "Title", type: "title" }], each } });
+    const byKind = fake.of("queries")[1]!;
+    for (const rule of rules) expect(byKind.system).toContain(rule);
+    expect(fake.state.searched.slice(1)).toEqual(["Konzerte Springfield Januar 2027", "Live-Musik Springfield Januar 2027"]);
+  });
+
   it("write no rows, and ask for none, when no web page could be read for them", async () => {
     const shows = await site((_req, res) => void res.writeHead(500).end());
     await withWeb(shows.origin);

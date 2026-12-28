@@ -1994,9 +1994,14 @@ async function chooseQueries(ctx: AiStepContext): Promise<AiStepResult> {
   const req = taskOf(ctx.run.input);
   if (!webOn(ctx, req.web)) return { output: { queries: [], notices: ["web_off"] }, skipped: true };
   const kinds = kindsOf(req);
+  // With what a search engine can work with: it knows neither the place the author has in mind nor which week "this week" is.
   const rules =
     `at most ${WEB_GATHER.queryChars} characters, in the language the pages to find are ` +
-    "likely written in. They leave this server: put no name of a person and nothing private in them.";
+    "likely written in. A search is a few key words, as one types them into a search engine, not a sentence. " +
+    "When the instructions name a place, every search keeps it. " +
+    'A time such as "this week", "at the weekend" or "next month" is written as the month and year it falls in, worked out from today\'s date. ' +
+    "Several searches for the same thing differ in their words, so that they find different pages. " +
+    "They leave this server: put no name of a person and nothing private in them.";
   const end = `Today's date: ${today()}.\n\nThe instructions:\n${req.instructions}`;
   const start = `You choose what to search the web for, to carry out the instructions of a routine in ${APP}. You don't carry them out. ${JSON_ONLY}\n`;
   if (!kinds.length) {
