@@ -24,6 +24,8 @@ export interface VoiceMessage extends Followed {
   changes?: AiProposalPreview[];
   /** Of a quick answer: what the server says under its changes, in its own words: that some were left out, or what an undo came to. */
   note?: string;
+  /** It stopped to ask whether it may look this up on the web, and waits: what it would search for, and the pages it would read. */
+  consent?: { kind?: string; host?: string | null; queries?: string[]; pages?: string[]; of?: string } | null;
   /** What it looks up, row by row as the chat shows it; a note of its own may stand among the rows. */
   activity?: { kind: string; state?: "running" | "done" | "failed" | "stopped" }[];
   /** Of a quick answer: its text is whole, and only what it changes may still come. */
@@ -35,6 +37,18 @@ export interface VoiceMessage extends Followed {
   /** The connection broke, and what became of the question is being asked; `broke` stays. */
   lost?: boolean;
   broke?: boolean;
+}
+
+/** The longest words of a search that are said with the question whether it may be made: more can't be kept in mind by ear. */
+const SAYABLE = 60;
+
+/** What an answer would search the web for, to be said aloud: the words of its one search, when they are few enough; else null. */
+export function searchWords(consent: NonNullable<VoiceMessage["consent"]>): string | null {
+  const queries = Array.isArray(consent.queries) ? consent.queries : [];
+  if (queries.length !== 1 || consent.pages?.length || typeof queries[0] !== "string") return null;
+  // Without the marks that the question puts around them itself.
+  const words = queries[0].replace(/[«»"“”„]/g, " ").replace(/\s+/g, " ").trim();
+  return words && words.length <= SAYABLE ? words : null;
 }
 
 /** The most changes named one by one, when the answer says nothing itself. */
@@ -96,6 +110,7 @@ function useAnswer(m: VoiceMessage | undefined, asked: boolean, asks: boolean): 
       broke: m.broke,
       changes: waiting,
       after: afterwards(whole),
+      consent: m.consent ? { words: searchWords(m.consent) } : null,
       asks: false,
     };
   }
@@ -119,11 +134,14 @@ const WORDS: Record<VoiceState, () => string> = {
   over: () => t("ai.voice.paused"),
 };
 
-/** What the large button does now; `works`: a longer work is under way. */
-function pressOf(state: VoiceState, works: boolean): { label: string; Icon: typeof Mic } {
+/**
+ * What the large button does now; `works`: a longer work is under way; `waits`: an answer waits for a yes or a no, so that the
+ * voice is asking for it, and a press goes straight to the answer.
+ */
+function pressOf(state: VoiceState, works: boolean, waits: boolean): { label: string; Icon: typeof Mic } {
   if (state === "listening") return { label: t("ai.voice.sendNow"), Icon: Send };
   if (state === "thinking" && !works) return { label: t("ai.voice.stopAnswer"), Icon: Square };
-  if (state === "speaking") return { label: t("ai.voice.stopReading"), Icon: VolumeX };
+  if (state === "speaking" && !waits) return { label: t("ai.voice.stopReading"), Icon: VolumeX };
   return { label: t("ai.voice.talk"), Icon: Mic };
 }
 
@@ -219,13 +237,15 @@ export function VoiceChat(props: VoiceChatProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat, said, asked]);
 
-  const { label, Icon } = pressOf(state, works);
+  // The answer on screen that waits to be allowed to look something up: what is said now is taken for the yes or the no.
+  const waits = !!props.messages.filter((m) => m.role === "assistant").at(-1)?.consent;
+  const { label, Icon } = pressOf(state, works, waits);
   const sent = whereTo(props.voice);
   return (
     <div ref={root} role="group" aria-label={t("ai.voice.chat")} data-voice-chat={state} className="flex flex-col items-center gap-2 py-1 text-sm">
       <LanguageQuestion />
       <p data-voice-heard className="max-h-24 min-h-5 w-full overflow-y-auto text-center break-words text-neutral-600 dark:text-neutral-300">
-        {heard || (state === "listening" && t("ai.voice.hint"))}
+        {heard || (state === "listening" && t(waits ? "ai.voice.yesOrNo" : "ai.voice.hint"))}
       </p>
       <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-3">
         <p role="status" className="text-right font-medium">

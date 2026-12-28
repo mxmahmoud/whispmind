@@ -1,6 +1,8 @@
 /**
- * The voice chat, without its picture: it listens, sends what was said when the person pauses, reads the answer and
- * listens again, until it is ended. What is said is only ever sent as a question: nothing said does what a press does.
+ * The voice chat, without its picture: it listens, hands what was said to the conversation when the person pauses, reads
+ * the answer and listens again, until it is ended. What is said is only ever handed over as words. What they are is for the
+ * conversation to know: a plain yes or no where an answer waits to be allowed to look something up on the web, and a
+ * question otherwise. No word applies a suggested change: that takes a press.
  */
 import { tIn, type Locale, type MessageKey } from "@whispmind/shared";
 import { EarError, type Ear, type Turn } from "./ear";
@@ -35,6 +37,11 @@ export interface VoiceAnswer {
   changes: number;
   /** What to say once the text is read: what was changed, and how to take it back. */
   after?: string[];
+  /**
+   * It stopped to ask whether it may look something up on the web, and waits for a yes or a no. `words`: what it would
+   * search for, when that is one search and short enough to be said.
+   */
+  consent?: { words: string | null } | null;
   /** Nothing is answered yet: a card asks whether to begin. */
   asks: boolean;
 }
@@ -258,6 +265,15 @@ export function createVoiceChat(options: VoiceChatOptions) {
       hush();
       show({ state: "thinking" });
     }
+    if (a.consent) {
+      // The voice asks what the card on screen asks, and then listens: what is said next is handed to the conversation as
+      // any words are, and the conversation knows a yes and a no. What the answer wrote before it stopped is not read on:
+      // it is the question that is answered now.
+      answered = true;
+      if (silenced) return listen();
+      say([a.consent.words ? words("ai.voice.askWebFor", { words: a.consent.words }) : words("ai.voice.askWeb")]);
+      return voice().end();
+    }
     if (a.lost && !silenced) {
       // Said once, as one more sentence of what is read: the answer may still come, and is then read after it.
       if (!toldLost) say([words("ai.voice.lost")]);
@@ -341,7 +357,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
       hush();
       anew();
       show({ state: "thinking", problem: null });
-      later(THINKS_MS, () => voice().add([words("ai.voice.stillThinking")]));
+      // So that the person knows it was taken: the answer itself may be a while.
+      say([words("ai.voice.okay")]);
     },
 
     /** The card that asked for a press was taken back: nothing is answered. */
