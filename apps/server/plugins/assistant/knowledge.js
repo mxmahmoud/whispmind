@@ -367,9 +367,13 @@ function dot(a, b) {
   return s;
 }
 
+/** A text without this key, whatever the service put around it: it becomes dots, as in what the model's service says. */
+const withoutKey = (text, key) => (typeof key === "string" && key.length >= 4 ? text.split(key).join("•••") : text);
+
 /**
  * Asks the chosen service for the embeddings of some texts ("document" when indexing, "query" for a question).
- * Returns one vector per text. `signal` stops the request.
+ * Returns one vector per text. `signal` stops the request. What it throws is shown to administrators and written to the
+ * log: a service may repeat the key it was sent, which never shows there.
  */
 export async function embed(whispmind, cfg, texts, kind, signal) {
   const service = EMBEDDERS[cfg.service];
@@ -403,7 +407,7 @@ export async function embed(whispmind, cfg, texts, kind, signal) {
   }
   if (!res.ok) {
     const message = json?.error?.message ?? json?.error ?? json?.detail ?? json?.message;
-    throw new Error(typeof message === "string" && message ? `${message} (HTTP ${res.status})` : `HTTP ${res.status}`);
+    throw new Error(typeof message === "string" && message ? `${withoutKey(message, cfg.apiKey)} (HTTP ${res.status})` : `HTTP ${res.status}`);
   }
   const vectors =
     cfg.service === "ollama"

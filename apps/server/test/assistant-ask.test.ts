@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { pages } from "../src/db/schema.js";
@@ -19,6 +19,8 @@ let fake: http.Server;
 let base: string;
 /** What the fake services received. */
 let received: { url: string; headers: http.IncomingHttpHeaders; body: any }[];
+/** How the fake service for the search by meaning answers instead of with vectors, when a test says so. */
+let embedding: ((res: http.ServerResponse) => void) | null;
 
 const A = "/api/plugins/assistant";
 
@@ -28,12 +30,14 @@ const vectorOf = (text: string) => THEMES.map((re) => (re.test(text) ? 1 : 0.01)
 
 beforeEach(async () => {
   received = [];
+  embedding = null;
   fake = http.createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
       const body = raw ? JSON.parse(raw) : null;
       received.push({ url: req.url ?? "", headers: req.headers, body });
+      if (embedding && (req.url?.endsWith("/v1/embeddings") || req.url === "/api/embed")) return embedding(res);
       if (req.url?.endsWith("/v1/embeddings")) {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ data: body.input.map((t: string, index: number) => ({ index, embedding: vectorOf(t) })) }));
@@ -214,6 +218,31 @@ describe("AI assistant: questions on everything one can read", () => {
     ).toBe(
       "Use `items[1]` and:\n\n```js\nconst a = m[1][2] + [1, 2][0];\n```\n\nSee, not [42] nor [0], and [the guide](https://x.example) [2](https://y.example).",
     );
+  });
+
+  it("keeps the key out of what the service for the search by meaning said, for administrators and in the log", async () => {
+    const KEY = "sk-secret-key-1234567890";
+    const said: string[] = [];
+    vi.spyOn(app.log, "warn").mockImplementation((...args: unknown[]) => void said.push(JSON.stringify(args)));
+    // A service that repeats what it was sent with its refusal.
+    embedding = (res) => {
+      res.writeHead(401, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: `Invalid token: Bearer ${KEY}` } }));
+    };
+    await enable({ provider: "openai", address: `${base}/v1`, apiKey: KEY, embeddings: "openai" });
+    setText(await boris.createPage(await boris.personalWorkspace(), "Maison"), "Le couvreur remplace les tuiles en mars.");
+    // The index says why it has no vectors, to administrators.
+    await waitFor(async () => !!(await boris.get(`${A}/info`)).json().workspace.error);
+    const info = (await boris.get(`${A}/info`)).json();
+    expect(info.workspace).toMatchObject({ ready: false, error: "Invalid token: Bearer ••• (HTTP 401)" });
+    expect(received.find((r) => r.url === "/v1/embeddings")!.headers.authorization).toBe(`Bearer ${KEY}`);
+
+    // Questions are answered by words; the log says why once, not at every question while the service refuses.
+    expect((await ask(boris, "Que fait le couvreur ?")).sources).toHaveLength(1);
+    expect((await ask(boris, "Et les tuiles ?")).sources).toHaveLength(1);
+    const lines = said.filter((line) => line.includes("search by meaning"));
+    expect(lines).toEqual([JSON.stringify(["[plugin assistant] search by meaning: Invalid token: Bearer ••• (HTTP 401)"])]);
+    expect(JSON.stringify([said, info])).not.toContain(KEY);
   });
 
   it("says that nothing was found, without asking the model, when only small words match", async () => {

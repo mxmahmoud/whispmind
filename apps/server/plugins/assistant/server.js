@@ -645,6 +645,13 @@ export function activate(whispmind) {
     if (service.key && !meaning.apiKey && !ownAddress && !sharedAddress) meaning = null;
   }
   const knowledge = askWorkspace ? createKnowledge(whispmind, meaning) : null;
+  /** Why the last search by meaning failed, as the log was told (null: it worked). */
+  let meaningSaid = null;
+  /** Notes in the log why a search by meaning failed: when it changes, not at every question while the service refuses. */
+  const meaningCame = (error) => {
+    if (error && error !== meaningSaid) whispmind.log.warn(`search by meaning: ${error}`);
+    meaningSaid = error ?? null;
+  };
   if (knowledge) {
     whispmind.every(15_000, () => knowledge.step());
     // The first round soon after starting, without holding the start.
@@ -1197,7 +1204,7 @@ export function activate(whispmind) {
     // Pages written a moment ago are found too (their vector comes later: by words until then).
     await knowledge.step({ embed: false });
     const pagesFound = await knowledge.search(user.id, lookup);
-    if (pagesFound.meaningError) whispmind.log.warn(`search by meaning: ${pagesFound.meaningError}`);
+    meaningCame(pagesFound.meaningError);
     const found = knowledge.withRows(user.id, pagesFound, knowledge.databasesFor(user.id, lookup, pagesFound));
     const helpFound = helpFor(question);
     const kept = { sources: found.sources, help: helpCited(helpFound) };
@@ -1557,7 +1564,7 @@ export function activate(whispmind) {
     await knowledge.step({ embed: false });
     const found = await knowledge.search(userId, question, { within: pageId, signal });
     if (signal?.aborted) throw signal.reason;
-    if (found.meaningError) whispmind.log.warn(`search by meaning: ${found.meaningError}`);
+    meaningCame(found.meaningError);
     return {
       sources: found.sources,
       passages: found.passages.map((p, i) => ({ id: found.sources[i].id, ...p })),
