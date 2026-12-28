@@ -175,7 +175,8 @@ can be seen; the round button brings the conversation back.
 
 The switch above the field says how the next question is answered. **Quick** comes first and is used unless you choose
 another way: one request that answers at once and also makes what you ask for. "What is on tomorrow?", "Move the dentist
-to Friday at 3", "Add milk and bread to the shopping list" and "Tick off the rent" work like that. **Direct answer** only
+to Friday at 3", "Add milk and bread to the shopping list" and "Tick off the rent" work like that. A row that is moved to
+another day keeps its time, and one with an end its length, unless you say otherwise. **Direct answer** only
 answers, and [Work in steps](#work-in-steps) takes its time over a bigger task. When a quick answer isn't enough, it says
 so, with the button **Work in steps** under it. The choice is kept while the app is open.
 
@@ -186,10 +187,14 @@ Under the answer stands a short card for each change:
   **Undo all** takes all of them back. What somebody has changed since stays as it is, and the card names it. A new page or
   row that somebody else has added to since stays as well: the card says what was added and what is below it, and **Move
   to the trash all the same** takes it away with them. The page behind the chat shows a change, and its undoing, at once.
-  When a change writes only what is there already, the card says **Already so**, and there is nothing to undo.
+  When a change writes only what is there already, the card says **Already so**, and there is nothing to undo. A row is
+  named with its date, so that two rows of the same name can be told apart.
 - **What waits for you**, with **Apply** and **Dismiss**. **Preview**, or **Details** once it is done, shows all of a new
   page, of a longer text or of several rows. If something changed since the card was shown, it isn't applied: the card
   shows it as it is now, and you press again.
+- **What was left out**: when the assistant asked for more changes than could be used (a row that isn't in what it was
+  given, a value that a column doesn't take, or more than ten changes at a time), a line under the cards says how many
+  are missing. Look at the cards, and ask again for what isn't there.
 
 At first every change waits for your press. With **Apply the assistant's changes at once**, what you ask for in a quick
 answer is done without it, but only where nobody but you can read it, or in a space you trust. Turn it on under the
@@ -405,6 +410,8 @@ its rows, and the database is the source:
   leads to a database you may not read is only named as not given, whether it holds something or not. Databases in a
   template are left out as well, since their rows are samples; a run about a page of that template reads them.
 - **Dates**: "today", what is overdue and the times given are those of the server's time zone (the `TZ` of the server).
+  In a [quick answer](#quick-answers), today and what is overdue go by the day of your device's time zone instead, the one
+  its clock names.
 
 How the passages are found:
 
@@ -506,12 +513,20 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   be indexed, and each question to be compared.
 - With **Help about Whispmind** on, each chat question also carries a short list of the app's features and, when the
   question may be about the app, up to six sections of the built-in help (the same for everyone, never anyone's pages).
-- A quick answer sends your question with the last 8 messages of the conversation (1,500 characters each), the date, the time
-  and your time zone, the open page (its first 14,000 characters), up to 60 rows (those due or happening from 14 days back to
-  60 days ahead, still to be done, or whose title fits your words), and the names, columns and options of up to 8 databases
-  and of the pages and spaces it may change. For a model on a server of your own it is less than half of that. When the model
-  asks to look something up, passages and rows found for its words go with a second request. With changes made at once,
-  a request leaves out what others wrote as long as something of your own fits it. See [Quick answers](#quick-answers).
+- A quick answer sends your question with the last 8 messages of the conversation (1,500 characters each), the date, the
+  time and your time zone, the open page (its first 14,000 characters; of a database, the counts over all its rows and
+  the rows nearest in time), up to 60 rows (those due or happening from 14 days back to 60 days ahead, still to be done,
+  or whose title fits your words; after a short message that goes on from the turn before, also those that fit your
+  question before it and those that the last answer changed or made), and the names, columns and options of up to 8
+  databases and of the pages and spaces it may change. Where more rows are near than are listed (of one database, 12
+  without a date at most), a note says so: which databases have more, how many and of which days, and from which day to
+  which nothing is missing. A question that holds the whole name of a database ("What is on the shopping list?") also
+  gets the table of that database, of two at most: the counts over all its rows and up to 60 of them, as for a question
+  on everything. For a model on a server of your own it is less than half of that. When the model asks to look something
+  up, passages and rows found for its words go with a second request, with the tables of the two databases whose names
+  fit these words best (a whole name before single words of it); when it asks for other days (92 at most), the rows of
+  those days go with it in place of those near today. With changes made at once, a request leaves out what others wrote
+  as long as something of your own fits it. See [Quick answers](#quick-answers).
 - What you wrote [about yourself](#about-me) goes with each question of the chat, with the draft and the corrections of
   an answer worked out in steps, and with the draft, the corrections and the rating of a routine that uses it. Never
   with what chooses the words of a search.
@@ -673,9 +688,10 @@ are not reachable with API tokens):
 - `POST /chats { scope: "page"|"all", pageId?, pageTitle?, title?, effort? }` → `{ chat }`. A page conversation needs
   read access to the page; "all" needs questions on everything turned on.
 - `GET /chats/:id` → `{ chat, messages: [{ id, role, content, at, sources?, help?, error?, stopped?, runId?, way?, answer?,
-  steps?, asks?, outside?, others? }] }`. `runId` is on an answer worked out in steps, whose `content` is empty. A quick answer
+  note?, steps?, asks?, outside?, others? }] }`. `runId` is on an answer worked out in steps, whose `content` is empty. A quick answer
   has `way` (`quick`) and, when it changed or would change something, `answer`, the id of its changes (see [Routes of AI
-  runs](#routes-of-ai-runs)). `outside` and `others` say of quick and direct answers whether they were given something from outside,
+  runs](#routes-of-ai-runs)), with the `note` that stands under them, if any.
+  `outside` and `others` say of quick and direct answers whether they were given something from outside,
   and which spaces that others write in they were given texts of, the conversation before them included. Of an answer worked out
   in steps, its result says so.
 - `PATCH /chats/:id { title?, effort? }` → `{ chat }`. Effort is one of `default`, `fast`, `thorough`, `max`.
@@ -689,11 +705,15 @@ are not reachable with API tokens):
   open page) and `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that"). The
   head has `way: "quick"`. After the text come events, each `\u0005` + JSON on one line + a new line: `changing`
   (changes are being written), `sources` (pages found on the way), `changes` (`answer`, and `changes` as the preview of
-  a suggested change gives them), `undone` and `redone` (`answer`, `changes`, `left`), `stays` (the same, when nothing was
+  a suggested change gives them; `note` when the model wrote more changes than could be used: a sentence of the server's
+  with their number, to show under them), `undone` and `redone` (`answer`, `changes`, `left`), `stays` (the same, when nothing was
   undone because others had added to it), `steps` (it takes work in steps) and `asks` (it is a question back). An answer that
   ends in an error changes nothing, nor does one that is stopped before its changes are begun. Once they are, all of them are
   made: `GET /asks/:askId` tells which it was. When a change can't be read, or `changing` was sent and none came of it, the
-  answer ends with a sentence that nothing was changed, as its text or, after `changing`, as its error.
+  answer ends with a sentence that nothing was changed, as its text or, after `changing`, as its error. So it does when the
+  model wrote its changes after the text without the mark of the request: they are neither sent on nor made. What an undo
+  came to that the model asked for is said as text too; when `changing` was sent before (the model wrote changes and an
+  undo), it is the `note` of that event instead, and no error.
 - `askId` (8 to 64 letters, digits and hyphens, a new one for each question) in the body of `/chat`, `/ask` and `/runs` makes sure
   that a question is worked once. Sent again with the same id, it is refused with 409 `ask_writing` while it is being answered, and
   then gets the answer of the first time (the head has `again: true`), with its changes as they are now: the model isn't asked
@@ -949,17 +969,27 @@ tomorrow?", "Move the dentist to Friday at 3", "Add milk and bread to the shoppi
 
 - **One model call, two at most.** The model is given at once what such a question mostly needs (see [What is sent, and
   where](#what-is-sent-and-where)), everything read with the person's rights at that moment. When something is missing, it
-  answers with the words to look for instead of a text, and is asked once more with what was found. It gets the effort the
+  answers with the words to look for instead of a text, and is asked once more with what was found. It can also name the
+  days whose rows it needs (`from` and `to`, read as dates and nothing else). It gets the effort the
   person chose for the conversation, else **Fast**.
 - **Short names.** What can be changed has a short name in the material (R1, D1, P1…). The model writes its answer first and
   then, after a mark drawn at random for the request, one JSON object for the server, which is never shown. It names places by
-  these names only, and the server turns them into the calls of the table below.
+  these names only, and the server turns them into the calls of the table below. After a text, the object counts only with
+  that mark, as a page quoted in the answer may hold one: an object that ends the text without it, or with another mark,
+  is hidden and not carried out, and when it asked for a change the answer says that nothing was changed.
 - **It asks back** when more than one row could be meant; whatever changes it wrote besides are dropped. It says so when a
   question takes more than it was given, and the chat offers [work in steps](#work-in-steps).
+- **What it couldn't use is counted.** An answer keeps at most 10 changes, the first ones that can be used. When the
+  model wrote more (a ref that isn't listed, values that fit no column, an eleventh change), their number goes with the
+  changes as a note, is kept with the answer and with its result (`leftOut`), and is said again when the question is
+  sent again under the same `askId`. The same change written twice counts once. Nothing of a change that was left out
+  is repeated: the note is the server's sentence with a number.
 - **Limits.** It counts as one question of the chat, also with two calls. Changes need AI runs to be allowed (for guests
   too, as for runs), but a quick answer is no run: it isn't listed with them and doesn't count in their limits.
 - **What it costs the server.** At most 15,000 rows are gone over for one question, 6,000 of one database (those changed last),
-  and what was found is kept until a row changes. Databases left out are named to the model. With 5,000 rows, on one processor
+  and what was found is kept until a row changes. Databases left out are named to the model. The table of a database (one
+  that the question names, that is open, or that a look brings) takes one pass over all its rows for the counts, kept
+  until a row changes as well. With 5,000 rows, on one processor
   core and with 512 MB of memory, the server's own share up to the first word sent on was measured at 10 to 120 ms; with 50,000
   rows in ten databases (and 1 GB), at 60 to 140 ms. The time of the service comes on top. While the search index is being built
   after a start or a large import, it takes longer.
@@ -1089,7 +1119,8 @@ takes for that is kept with the change (`ai-undo.ts`), goes with its conversatio
 - "Undo that", "Mach das rückgängig", "Annule ça", "Deshazlo", "Annulla" and their like, as the whole message, undo the
   changes of the last answer that had any, without asking the model. In other words, the model understands it. When it was
   given texts of others in a space that isn't trusted, or from outside, the chat only says to press **Undo**, whether or not
-  changes are made at once.
+  changes are made at once. Changes that the model writes beside an undo ("No, make it oat milk") aren't made: the answer
+  says so, and they are asked for again.
 - A change applied before this was kept (up to version 6.2.2) can't be undone.
 
 ### Suggested changes
@@ -1112,7 +1143,11 @@ A run started with suggested changes never writes anything itself. What it sugge
   whose values don't fit.
 - Templates, and the pages, rows and databases in them, are not suggested as places for changes. A question about a page
   in a template may still lead to changes of what is in that template.
-- Each suggestion names the page, row (with its database), database or space it goes to.
+- Each suggestion names the page, row (with its database), database or space it goes to. A row also has its date
+  (`place.date`, the start of the date that its database's rows are ordered by), which tells two rows of the same name
+  apart.
+- A date that the model writes as a day alone moves the row to that day: the server carries over the time that the row
+  has, and moves its end by as many days. A date written with a time, or with a word on its end, is taken as written.
 - The arguments are checked with the tool's own schema when the change is suggested and again when it is applied. The
   texts are cleaned both times, with the sources of the run.
 - The request is made as the owner, through the same routes as in the app: their rights and the locks at that moment
@@ -1147,7 +1182,7 @@ of the app itself starts a run: the chat does it through the plugin's `POST /api
 | `GET`, `PUT /api/ai/about-me` | the person, in the app | What they wrote [about themselves](#about-me): `{ "text", "offered" }`, with whether there is an AI service they may use. `PUT` takes `{ "text" }`, at most 2,000 characters; an empty one deletes it. Also while `aiRuns` is off. 403 for a plugin that asks in somebody's name, and for a guest who may not use the assistant (who can still delete). |
 | `POST /api/ai/runs/preview` | as for `/info` | The steps a run would take, its model calls and its time at most. The model isn't asked and nothing is stored. |
 | `GET /api/ai/runs` | the owner | Their runs, latest first (`origin`, `originId`, `open`, `unseen`, `limit` up to 200), also while `aiRuns` is off. Each has a `title` (the start of the question, or the routine's name) and a `pageId` (the page asked about, or the routine's database); both are null when there is none or the owner can't read it any more. |
-| `GET /api/ai/runs/:id` | the owner | A run with its steps, its answer and the changes it suggests, also while `aiRuns` is off (`runsOn` is then false, and the suggestions can only be read). Each suggestion has `place` (the page, row, database or space it goes to, by name; null when that is gone or out of the owner's reach), `leftOut` (`rows` and `columns` that aren't in it, or null) and `added` (rows added before one was refused). Reading a finished run marks it seen. |
+| `GET /api/ai/runs/:id` | the owner | A run with its steps, its answer and the changes it suggests, also while `aiRuns` is off (`runsOn` is then false, and the suggestions can only be read). Each suggestion has `place` (the page, row, database or space it goes to, by name, a row with its `date` when it has one; null when that is gone or out of the owner's reach), `leftOut` (`rows` and `columns` that aren't in it, or null) and `added` (rows added before one was refused). Reading a finished run marks it seen. |
 | `POST /api/ai/runs/:id/cancel` | the owner | Stops a run that isn't over. |
 | `DELETE /api/ai/runs/:id`, `DELETE /api/ai/runs` | the owner | Deletes a run, or all of them (`origin` and `originId` narrow it), with their answers. A run at work is stopped first. |
 | `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place` (null when it is gone), `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `problem` (why it can't be applied as things are, or null) and `revision`. |

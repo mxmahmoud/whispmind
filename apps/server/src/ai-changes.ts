@@ -1,5 +1,17 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
-import { atLeast, BUILTIN_TEMPLATES, hasOptions, isSingleOption, parseNaturalDate, valueSchema, type AiLeftOut, type Locale, type PropertyType } from "@whispmind/shared";
+import {
+  atLeast,
+  BUILTIN_TEMPLATES,
+  daysBetween,
+  hasOptions,
+  isSingleOption,
+  parseNaturalDate,
+  shiftDate,
+  valueSchema,
+  type AiLeftOut,
+  type Locale,
+  type PropertyType,
+} from "@whispmind/shared";
 import { amountOf, readNumber } from "./ai-amounts.js";
 import { above, isSample } from "./ai-databases.js";
 import type { AiFence } from "./ai-fence.js";
@@ -471,6 +483,36 @@ export function cellsOf(columns: readonly FillColumn[], values: unknown, ctx: Ce
   return out;
 }
 
+/** A day alone, as a model writes it to move a row: a text without a time, or a start without a time and without a word on its end. */
+function bareDay(value: unknown): string | null {
+  const start = value && typeof value === "object" && !Array.isArray(value) ? ("end" in value ? null : (value as { start?: unknown }).start) : value;
+  const day = dayOf(start);
+  return day?.length === 10 ? day : null;
+}
+
+/**
+ * A row that is moved to another day keeps its time, and one with an end its length: where a model wrote the new day alone, the time
+ * that the row's date has is carried over, and its end is moved by as many days. A time, or a word on the end (null too), says otherwise
+ * and is taken as written. `values`: the cells made of what was written, by column id; those of such dates are replaced.
+ */
+function keepTimes(db: Db, rowId: string, columns: readonly FillColumn[], written: unknown, values: Record<string, unknown>): void {
+  if (!written || typeof written !== "object" || Array.isArray(written)) return;
+  let held: Record<string, unknown> | undefined;
+  for (const [name, value] of Object.entries(written)) {
+    const column = columns.find((c) => c.id === name) ?? columns.find((c) => fold(c.name) === fold(name));
+    const day = column?.type === "date" ? bareDay(value) : null;
+    const cell = column && (values[column.id] as { start?: unknown; end?: unknown } | null | undefined);
+    // Only where this very value became the cell: of a column written twice, the first one counts.
+    if (!column || !day || cell?.start !== day || cell.end) continue;
+    held ??= db.select({ props: pages.props }).from(pages).where(eq(pages.id, rowId)).get()?.props ?? {};
+    const stored = valueSchema("date").safeParse(held[column.id]);
+    const before = stored.success ? (stored.data as { start: string; end?: string | null } | null) : null;
+    if (!before) continue;
+    const days = daysBetween(before.start.slice(0, 10), day);
+    values[column.id] = { start: day + before.start.slice(10), end: before.end ? shiftDate(before.end, days) : null };
+  }
+}
+
 /** A change as the model wrote it, its shape already read. */
 export interface WrittenChange {
   tool: string;
@@ -556,6 +598,7 @@ export function changeOf(
       const database = row && opts.targets.find((t) => t.kind === "database" && t.id === row.databaseId);
       if (!row || database?.kind !== "database") return null;
       const values = cellsOf(database.columns, args.values, ctx, true, (name) => lost.add(name));
+      keepTimes(db, row.id, database.columns, args.values, values);
       return Object.keys(values).length ? draft(row.id, { databaseId: row.databaseId, rowId: row.id, values, ...leftOut(0) }) : null;
     }
     case "use_template": {

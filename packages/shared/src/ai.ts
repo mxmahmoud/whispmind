@@ -513,6 +513,8 @@ export interface AiProposalPlace {
   icon: string | null;
   /** The name of a row's database, when its owner can read it. */
   database?: string;
+  /** With it, when the row has one: the start of its date (2027-01-08 or 2027-01-08T15:00), which tells rows of the same name apart. */
+  date?: string;
 }
 
 /** What of a suggested change couldn't be used, and isn't in it. */

@@ -825,6 +825,15 @@ describe("the assistant's chat panel", () => {
       expect(p.box.textContent).toContain("Milk is on the list.");
       expect(p.box.textContent).not.toContain("\u0005");
       expect(p.drawn.steps.kind).toBe("after");
+      expect(p.box.querySelector("[data-assistant-note]")).toBeNull();
+
+      // Some of the changes were left out: the server's note stands under the cards, as text.
+      p.answers("Milk and bread are on the list.", `\u0005${JSON.stringify({ type: "changes", answer: "a2", changes, note: "1 more change was left out: <b>it</b> couldn't be used." })}\n`);
+      await p.type("Add milk and bread");
+      await p.send();
+      expect(p.drawn.changes).toEqual({ answer: "a2", changes });
+      expect(p.box.querySelector("[data-assistant-note]")!.textContent).toBe("1 more change was left out: <b>it</b> couldn't be used.");
+      expect(p.box.querySelector("[role='alert']")).toBeNull();
 
       p.answers("That takes longer.", '\u0005{"type":"steps"}\n');
       await p.type("Compare all plans of this year");

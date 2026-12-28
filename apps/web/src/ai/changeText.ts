@@ -1,6 +1,6 @@
 /** What a change of the assistant is, in one line: "Added to Shopping: milk, bread", or what it would do. No React here. */
 import { AI_UNDO_DAYS, t, type AiProposalPreview } from "@whispmind/shared";
-import { formatValue } from "../database/format";
+import { formatDateString, formatValue } from "../database/format";
 
 /** The line, with the part of it that opens the place, or what was made. */
 export interface ChangeLine {
@@ -51,7 +51,8 @@ export function changeLine({ proposal, place: now, changes }: Pick<AiProposalPre
   const title = made?.kind === "page" || made?.kind === "trash" ? named(made.title) : made?.kind === "template" ? made.name : "";
   const plain = { before: tool ? t(`ai.changes.tool.${tool}`) : t("ai.changes.tool.other"), link: "", href: null, after: proposal.summary ? `: ${proposal.summary}` : "" };
   if (!tool || (!place && !(tool === "trash_row" && title))) return plain;
-  const where = place ? named(place.title) + (place.database === undefined ? "" : ` (${named(place.database)})`) : title;
+  // A row with its day: two rows of the same name read differently.
+  const where = place ? named(place.title) + (place.date ? `, ${formatDateString(place.date)}` : "") + (place.database === undefined ? "" : ` (${named(place.database)})`) : title;
   const makes = tool === "create_page" || tool === "use_template";
   const href = makes ? (proposal.appliedRef && !back ? page(proposal.appliedRef) : null) : tool === "trash_row" ? (place && (!done || back) ? page(place.id) : null) : place && place.kind !== "space" ? page(place.id) : null;
   const items = makes ? title : rowNames(changes);
