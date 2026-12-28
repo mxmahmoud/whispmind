@@ -647,8 +647,8 @@ export function activate(whispmind) {
   const knowledge = askWorkspace ? createKnowledge(whispmind, meaning) : null;
   /** Why the last search by meaning failed, as the log was told (null: it worked). */
   let meaningSaid = null;
-  /** Notes in the log why a search by meaning failed: when it changes, not at every question while the service refuses. */
-  const meaningCame = (error) => {
+  /** Writes to the log why a search by meaning failed: when that changes, not at every question while the service refuses. */
+  const noteMeaning = (error) => {
     if (error && error !== meaningSaid) whispmind.log.warn(`search by meaning: ${error}`);
     meaningSaid = error ?? null;
   };
@@ -1204,7 +1204,7 @@ export function activate(whispmind) {
     // Pages written a moment ago are found too (their vector comes later: by words until then).
     await knowledge.step({ embed: false });
     const pagesFound = await knowledge.search(user.id, lookup);
-    meaningCame(pagesFound.meaningError);
+    noteMeaning(pagesFound.meaningError);
     const found = knowledge.withRows(user.id, pagesFound, knowledge.databasesFor(user.id, lookup, pagesFound));
     const helpFound = helpFor(question);
     const kept = { sources: found.sources, help: helpCited(helpFound) };
@@ -1564,7 +1564,7 @@ export function activate(whispmind) {
     await knowledge.step({ embed: false });
     const found = await knowledge.search(userId, question, { within: pageId, signal });
     if (signal?.aborted) throw signal.reason;
-    meaningCame(found.meaningError);
+    noteMeaning(found.meaningError);
     return {
       sources: found.sources,
       passages: found.passages.map((p, i) => ({ id: found.sources[i].id, ...p })),
@@ -1794,27 +1794,34 @@ const BLANK_START = 200;
  * after their closing tag. Thoughts never closed leave no text. Any other start passes as it came, and later in the
  * answer the tags stay: they may be what it is about.
  */
-export async function* withoutThoughts(source) {
+async function* withoutThoughts(source) {
   /** The start of the answer while it may still open thoughts; once it did, the closing tag waited for. */
   let held = "";
-  let closing = null;
+  let closeTag = null;
   /** The end of the thoughts read so far: a closing tag may come in two pieces. */
   let tail = "";
   let thought = false;
   let begun = false;
+  /** The answer begins, or ends, with what was held back: nothing of thoughts, and no blank lines left after them. */
+  const begin = () => {
+    begun = true;
+    const text = closeTag ? "" : thought ? held.trimStart() : held;
+    held = "";
+    return text;
+  };
   /** What of a piece belongs to the answer: nothing while it is thoughts, or may still become some. */
   const answerIn = (piece) => {
     let rest = piece;
     for (;;) {
-      if (closing) {
+      if (closeTag) {
         const seen = tail + rest;
-        const at = seen.toLowerCase().indexOf(closing);
+        const at = seen.toLowerCase().indexOf(closeTag);
         if (at < 0) {
-          tail = seen.slice(1 - closing.length);
+          tail = seen.slice(1 - closeTag.length);
           return "";
         }
-        rest = seen.slice(at + closing.length);
-        closing = null;
+        rest = seen.slice(at + closeTag.length);
+        closeTag = null;
         tail = "";
       }
       held += rest;
@@ -1823,7 +1830,7 @@ export async function* withoutThoughts(source) {
       const tag = THOUGHT_TAGS.find((one) => start.startsWith(one));
       if (tag) {
         thought = true;
-        closing = `</${tag.slice(1)}`;
+        closeTag = `</${tag.slice(1)}`;
         rest = lead.slice(tag.length);
         held = "";
         continue;
@@ -1831,13 +1838,6 @@ export async function* withoutThoughts(source) {
       if (THOUGHT_TAGS.some((one) => one.startsWith(start)) && held.length <= BLANK_START) return "";
       return begin();
     }
-  };
-  /** The answer begins, or ends, with what was held back: nothing of thoughts, and no blank lines left after them. */
-  const begin = () => {
-    begun = true;
-    const text = closing ? "" : thought ? held.trimStart() : held;
-    held = "";
-    return text;
   };
   for await (const event of source) {
     if (begun) {
@@ -1847,7 +1847,7 @@ export async function* withoutThoughts(source) {
     const { text, ...rest } = event;
     let said = text ? answerIn(text) : "";
     if (!begun && (rest.stop || rest.error)) said = begin();
-    const thinking = !!text && !said && (thought || !!closing);
+    const thinking = !!text && !said && (thought || !!closeTag);
     const out = { ...rest, ...(said ? { text: said } : {}), ...(thinking ? { thinking: true } : {}) };
     if (Object.keys(out).length) yield out;
   }
