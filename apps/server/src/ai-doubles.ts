@@ -296,8 +296,8 @@ export interface Settled<T> {
   /** What is to be added, in the order it was found: for each, all that was found of it, the first one first, and its days. */
   kept: { items: T[]; span: Span | null }[];
   /**
-   * What isn't: it is there already, or the same thing takes place on other days too (`days`). `trashed`: all that is there of it is in
-   * the trash; `waiting`: all of it waits for an OK.
+   * What isn't: it is there already, or the same thing takes place on other days too (`days`). `trashed`: what keeps it out is in the
+   * trash and not among the entries; `waiting`: some of that waits for an OK.
    */
   doubles: { title: string; days?: string[]; trashed?: true; waiting?: true }[];
 }
@@ -406,8 +406,11 @@ export function settle<T>(found: readonly Found<T>[], known: readonly Compared[]
       // The days on which it isn't there.
       const others = ahead.filter((span) => !there.some((one) => one.from && one.from <= last(span) && span.start.slice(0, 10) <= one.to!));
       const said = others.length && there.some((one) => one.from) ? others.map((span) => span.start.slice(0, 10)) : [];
-      const all = (where: Thing["where"]) => there.every((one) => one.where === where);
-      const where = all("trash") ? { trashed: true as const } : all("held") ? { waiting: true as const } : {};
+      // The mark goes by what keeps it out: by what isn't over, where there is such. None of that is among the entries: then it waits
+      // when some of it does, which no note may name, and else it is in the trash.
+      const blocking = there.filter((one) => !isOver(one));
+      const by = blocking.length ? blocking : there;
+      const where = by.some((one) => !one.where) ? {} : by.some((one) => one.where === "held") ? { waiting: true as const } : { trashed: true as const };
       out.doubles.push({ title, ...(said.length ? { days: said } : {}), ...where });
       continue;
     }

@@ -316,6 +316,21 @@ describe("a routine that asks first", () => {
     expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
   });
 
+  it("names nothing that waits for an OK as in the database already, though a row of that name is in the trash", async () => {
+    const date = (await alex.post(`/api/databases/${ideas}/properties`, { name: "Date", type: "date", config: {} })).json().property.id as string;
+    const day = (n: number) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
+    // Last year's is in the trash, this year's waits.
+    const old = (await alex.post(`/api/databases/${ideas}/rows`, { title: "SECRET festival", values: { [date]: { start: day(-365), end: null } } })).json().row.id as string;
+    expect((await alex.delete(`/api/pages/${old}`)).statusCode).toBe(200);
+    fake.state.replies = [JSON.stringify({ rows: [{ Name: "SECRET festival", Date: day(30) }] })];
+    const id = await made([intoIdeas(), tell(everyone())]);
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+    const again = await run(id);
+    expect(again).toMatchObject({ status: "ok", held: null });
+    expect(JSON.stringify([again, await feed(lea)])).not.toContain("SECRET");
+    expect(await holdsOf(id)).toHaveLength(1);
+  });
+
   it("goes on proposing what only a trial holds, or a result that waits because of instructions in a source", async () => {
     const title = (await alex.get(`/api/databases/${ideas}`)).json().database.properties[0].id as string;
     const id = await made([intoIdeas()]);

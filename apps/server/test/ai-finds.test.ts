@@ -757,6 +757,20 @@ describe("what becomes of what is found", () => {
     expect(await run(id)).toMatchObject({ note: null, outcome: { rows: 1 } });
   });
 
+  it("says that the trash keeps a find out, also beside an older entry that is over", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const market = (day: number) => boris.post(`/api/databases/${db}/rows`, { title: "Weekly market", values: { [cols.Date!]: { start: inDays(day), end: null } } });
+    await market(-5);
+    // The next one wasn't wanted: deleted before its day.
+    expect((await boris.delete(`/api/pages/${(await market(2)).json().row.id}`)).statusCode).toBe(200);
+    draftOf({ [cols.title!]: "Weekly market", Date: inDays(9) });
+    const done = await run(await routine());
+    expect(done.outcome).not.toHaveProperty("rows");
+    expect(done.note).toBe("1 suggestion was left out: it is in the trash (“Weekly market”).");
+    expect(outputOf().doubles).toEqual([{ title: "Weekly market", days: [inDays(9)], trashed: true }]);
+  });
+
   it("leaves out at Apply what was added and moved to the trash since", async () => {
     whatsOn();
     results = () => [{ url: `${origin}/music`, title: "Music" }];

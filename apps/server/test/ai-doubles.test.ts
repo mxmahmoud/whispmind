@@ -298,15 +298,22 @@ describe("what becomes of doubles", () => {
     expect(at(again, there, { dated: true }).kept).toHaveLength(1);
   });
 
-  it("says of what it leaves out that all of it is in the trash, or waits for an OK", () => {
+  it("says of what it leaves out that what keeps it out is in the trash, or waits for an OK", () => {
     const trio = (where?: "trash" | "held") => compared({ title: "Trio Nova", start: "2027-03-05", where });
     const again = [e("Trio Nova", "2027-03-05")];
     expect(at(again, [trio()]).doubles).toEqual([{ title: "Trio Nova" }]);
     expect(at(again, [trio("trash")])).toEqual({ kept: [], doubles: [{ title: "Trio Nova", trashed: true }] });
     expect(at(again, [trio("held")])).toEqual({ kept: [], doubles: [{ title: "Trio Nova", waiting: true }] });
     expect(at(again, [trio("trash"), trio("trash")]).doubles).toEqual([{ title: "Trio Nova", trashed: true }]);
-    // One of them is among the entries, or they are here and there: as without it.
-    for (const there of [[trio("trash"), trio()], [trio(), trio("held")], [trio("held"), trio("trash")]]) expect(at(again, there).doubles).toEqual([{ title: "Trio Nova" }]);
+    // One of them is among the entries: as without it.
+    for (const there of [[trio("trash"), trio()], [trio(), trio("held")]]) expect(at(again, there).doubles).toEqual([{ title: "Trio Nova" }]);
+    // None is, and one of them waits: it is no entry of the database, and nothing that a note may name.
+    for (const there of [[trio("held"), trio("trash")], [trio("trash"), trio("held")]]) expect(at(again, there).doubles).toEqual([{ title: "Trio Nova", waiting: true }]);
+    // What is over keeps nothing out, so it says nothing of where the rest is: an older entry, last year's row in the trash.
+    const [old, held] = [e("Trio Nova", "2027-02-20"), compared({ title: "Trio Nova", start: "2027-03-05", where: "held" })];
+    expect(at(again, [old, held]).doubles).toEqual([{ title: "Trio Nova", waiting: true }]);
+    expect(at(again, [compared({ title: "Trio Nova", start: "2026-03-05", where: "trash" }), held]).doubles).toEqual([{ title: "Trio Nova", waiting: true }]);
+    expect(at(again, [old, trio("trash")]).doubles).toEqual([{ title: "Trio Nova", trashed: true }]);
     // The days on which it isn't there are named as ever.
     expect(at([...again, e("Trio Nova", "2027-03-12")], [trio("held")]).doubles).toEqual([{ title: "Trio Nova", days: ["2027-03-12"], waiting: true }]);
   });
@@ -332,8 +339,12 @@ describe("what becomes of doubles", () => {
     expect(at(next, [deleted("2026-11-20", true, "2026-12-01")]).kept).toEqual([]);
     expect(at(next, [deleted("2026-11-20", true, "2026-11-30")]).kept).toHaveLength(1);
     expect(at(next, [deleted("2026-11-30", true)]).kept).toHaveLength(1);
-    // Among others that are over, it still keeps the next one out; without a day it never is over, as any entry.
-    expect(at(next, [e("Weekly market", "2027-02-20"), deleted("2027-02-27", true)])).toEqual({ kept: [], doubles: [{ title: "Weekly market", days: ["2027-03-06"] }] });
+    // Among others that are over, it still keeps the next one out, and says that it is the trash which does; without a day it never
+    // is over, as any entry.
+    expect(at(next, [e("Weekly market", "2027-02-20"), deleted("2027-02-27", true)])).toEqual({
+      kept: [],
+      doubles: [{ title: "Weekly market", days: ["2027-03-06"], trashed: true }],
+    });
     expect(at(next, [deleted(null, true)]).kept).toEqual([]);
   });
 
