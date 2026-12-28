@@ -1455,6 +1455,39 @@ describe("rows of databases", () => {
     expect(JSON.stringify(stepRow(view.id, "read_databases").output)).not.toContain(water);
     expect(JSON.stringify(view.stepList)).not.toContain(water);
   });
+
+  it("share the places for rows that a suggestion may change among the databases that were read", async () => {
+    const tasks = await newDatabase("Tasks", [["Done", "checkbox"]]);
+    for (let i = 0; i < 60; i++) await newRow(tasks.id, { [tasks.ids.title!]: `Task ${i + 1}` });
+    const db = await payments();
+    const water = app.db.select({ id: pages.id }).from(pages).where(eq(pages.title, "Water")).get()!.id;
+    fake.state.workspace = [GARDEN];
+    fake.state.databases = [tasks.id, db.id];
+    fake.replies.plan = [plan(undefined, { changes: ["update_database_row"] })];
+    fake.replies.databases = ['{"databases":[1,2]}'];
+    fake.replies.draft = ["Water is overdue [3]. Below, I suggest setting its State to Paid."];
+    const complete = fake.provider.complete;
+    // The model can name the row by the ref it was given alone.
+    fake.provider.complete = async (req) => {
+      const ref = /ref="(R\d+)" kind="row" title="Water"/.exec(req.messages[0]!.content)?.[1];
+      if (stageOf(req.system) === "propose")
+        fake.replies.propose = [JSON.stringify({ proposals: [{ tool: "update_database_row", arguments: { row: ref ?? "R61", values: { State: "Paid" } }, summary: "Paid" }] })];
+      return complete.call(fake.provider, req);
+    };
+    const { view, result } = await answer(ask({ question: "Which tasks and which payments are overdue? Mark them as done.", proposals: true }));
+    fake.provider.complete = complete;
+    // The table of the first database lists sixty rows, as many as there are places: each database has its turn.
+    expect(fake.of("draft")[0]!.text).toContain("| Task 60 |");
+    const asked = fake.of("propose")[0]!.text;
+    expect([...asked.matchAll(/kind="row"/g)]).toHaveLength(60);
+    expect([...asked.matchAll(/kind="row" title="Task \d+"/g)]).toHaveLength(57);
+    for (const title of ["Water", "Rent", "Phone", "Task 1", "Task 57"]) expect(asked).toContain(`kind="row" title="${title}"`);
+    expect(asked).not.toContain('title="Task 58"');
+    expect(proposalsOf(view.id).map((p) => [p.tool, p.targetId, p.arguments])).toEqual([
+      ["update_database_row", water, { databaseId: db.id, rowId: water, values: { [db.ids.State!]: "paid" } }],
+    ]);
+    expect(result).toMatchObject({ proposals: 1, notices: [] });
+  });
 });
 
 describe("what a run tells its model", () => {

@@ -1893,6 +1893,17 @@ interface Suggested {
 /** Rows of the databases that were read which a suggested change may be about, beside the pages found: what one table lists at most. */
 const MAX_ROW_TARGETS = 60;
 
+/**
+ * The rows that take those places: of each table in turn its first, then of each its second, and so on. The long table of the
+ * database read first doesn't leave the others without a row that can be changed.
+ */
+function rowsInTurn(tables: readonly (readonly string[])[], most: number): string[] {
+  const rows = new Set<string>();
+  for (let i = 0; rows.size < most && tables.some((table) => i < table.length); i++)
+    for (const table of tables) if (i < table.length && rows.size < most) rows.add(table[i]!);
+  return [...rows];
+}
+
 /** Changes to the workspace, as the model writes them; `check` turns them into suggestions. */
 async function propose(ctx: AiStepContext): Promise<AiStepResult> {
   const req = answerOf(ctx.run.input);
@@ -1900,7 +1911,10 @@ async function propose(ctx: AiStepContext): Promise<AiStepResult> {
   if (callsLeft(ctx, []) < 1) return LEFT_OUT.propose;
   // The rows that the answer was given in the tables of databases: it names them, so a change must be able to as well. A row
   // is a target only when the search happened to find its own page otherwise.
-  const rows = [...new Set(passagesOf(ctx.steps).flatMap((p) => p.rows ?? []))].slice(0, MAX_ROW_TARGETS);
+  const rows = rowsInTurn(
+    passagesOf(ctx.steps).flatMap((p) => (p.rows?.length ? [p.rows] : [])),
+    MAX_ROW_TARGETS,
+  );
   const targets = changeTargets(ctx.db, {
     userId: ctx.run.userId,
     guest: ctx.run.input.guest,
