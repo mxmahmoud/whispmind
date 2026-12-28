@@ -414,6 +414,40 @@ describe("what a quick question is given to read", () => {
     expect(states(asked)).toEqual([["open", ["outside"]]]);
   });
 
+  it("reads the tables that fit the words of a look best, and gives a row that was found its ref", async () => {
+    const tasks = (title: string) => database(title, [["When", "date"], ["State", "status", STATUS]]);
+    const later = () => new Promise((resolve) => setTimeout(resolve, 15));
+    const garden = await tasks("Garden tasks");
+    const hedge = await newRow(garden, { title: "Prune the hedge", When: { start: shiftDate(today(), 200) }, State: "done" });
+    await later();
+    await newRow(await tasks("Work tasks"), { title: "Write report", State: "todo" });
+    await later();
+    await newRow(await tasks("Tasks"), { title: "Buy stamps", State: "todo" });
+    const read = (text: string) => blocks(text, ' kind="database" title="').filter((b) => b.head.startsWith(' n="')).map((b) => /title="([^"]*)"/.exec(b.head)![1]);
+    const turn = await quick("How many are done in the garden?");
+    turn.look({ words: "garden tasks", outside: false }, { passages: [{ id: hedge, title: "Prune the hedge", text: "Prune the hedge\nState: Done", in: "Garden tasks", updated: today() }] });
+    const seen = seenIn(turn);
+    // The one whose whole name was asked for, then the other whose name the words hold: not the two that were changed last.
+    expect(read(seen.text)).toEqual(["Garden tasks", "Tasks"]);
+    // What the search found can be changed by the name its passage carries.
+    const [passage] = blocks(seen.text, ' title="Prune the hedge"');
+    expect(passage!.head).toMatch(/^ n="3" ref="R\d+" title="Prune the hedge" in="Garden tasks"/);
+    const reader = turn.reader();
+    reader.push(`Fine.\n<${tagOf(turn)}>${JSON.stringify({ changes: [change("update_database_row", { row: /ref="(R\d+)"/.exec(passage!.head)![1], values: { State: "To do" } })] })}`);
+    reader.end();
+    const made = (await turn.finish()).events.find((e): e is Extract<QuickEvent, { type: "changes" }> => e.type === "changes")!;
+    expect(made.changes.map((c) => [c.place?.title, c.proposal.status])).toEqual([["Prune the hedge", "applied"]]);
+
+    // Without a whole name among the words, the name that holds more of them comes first.
+    await later();
+    await newRow(await tasks("Garden tasks for spring"), { title: "Sow tomatoes", State: "todo" });
+    await later();
+    await newRow(await tasks("Tasks at work"), { title: "Tidy the desk", State: "todo" });
+    const other = await quick("What is left to do?");
+    other.look({ words: "spring garden", outside: false }, {});
+    expect(read(seenIn(other).text)).toEqual(["Garden tasks for spring", "Garden tasks"]);
+  });
+
   it("gives a database that is the open page as its table, with counts over all its rows", async () => {
     const base = await database("Shopping", [["Done", "checkbox"]]);
     const at = new Date();

@@ -773,7 +773,17 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         giveWords(given, words);
         return true;
       };
-      for (const id of byName.slice(0, 2)) {
+      // The tables of those that fit best: a whole name that the question or the look holds comes first, the longest first ("Garden tasks"
+      // before "Tasks"), then the names that hold more of the words. Among equals, the one changed last, as before.
+      const said = fold(`${question}\n${looked.look.words}`);
+      const fits = new Map(
+        byName.map((id) => {
+          const title = known.get(id)?.title ?? "";
+          return [id, { whole: fold(title).length >= 3 && said.includes(fold(title)) ? fold(title).length : 0, words: wordsHit(title, lookWords) }];
+        }),
+      );
+      const best = [...byName].sort((a, b) => fits.get(b)!.whole - fits.get(a)!.whole || fits.get(b)!.words - fits.get(a)!.words);
+      for (const id of best.slice(0, 2)) {
         if (!may(id)) continue;
         const table = readDatabaseRows(db, userId, id, { room: Math.min(5_000, left), now, today: span.today, only: may, row: may });
         if (!table) continue;
@@ -786,7 +796,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         const text = passageWithout(app, passage, askingWords(places, giveFound, passage.id));
         // It can't be told whether one of those names is in it.
         if (text === null) given.outside = true;
-        const block = aiFence.block(tag, cut(text ?? passage.text, left), { n: number(passage.id, passage.title), title: passage.title, in: passage.in || null, updated: passage.updated || null });
+        // With the ref of a row or page that can be changed: it is among the targets, and may be listed nowhere else.
+        const block = aiFence.block(tag, cut(text ?? passage.text, left), { n: number(passage.id, passage.title), ref: refs.get(passage.id) ?? null, title: passage.title, in: passage.in || null, updated: passage.updated || null });
         parts.push(block);
         left -= block.length;
       }
@@ -1111,9 +1122,13 @@ export function resultWithWords(app: FastifyInstance, run: Pick<typeof aiRuns.$i
   return { ...result, ...(read.outside ? { outside: true } : {}), ...(read.others.length ? { others: read.others } : {}) };
 }
 
+/** How many words of a name are among these words, or start like one of them. */
+const wordsHit = (title: string, words: readonly string[]): number =>
+  wordsOf(title).filter((w) => words.some((asked) => asked.length >= 4 && (w.startsWith(asked) || asked.startsWith(w)))).length;
+
 /** The databases whose names hold one of these words. */
 const databasesNamed = (names: readonly { id: string; title: string }[], words: readonly string[]): string[] =>
-  names.filter((d) => wordsOf(d.title).some((w) => words.some((asked) => asked.length >= 4 && (w.startsWith(asked) || asked.startsWith(w))))).map((d) => d.id);
+  names.filter((d) => wordsHit(d.title, words) > 0).map((d) => d.id);
 
 /** What the rules of ai-waits.ts look at in a change. */
 function askedOf(tool: ChangeTool, change: Change | null, targetId: string | null, db: Db): AskedChange {
