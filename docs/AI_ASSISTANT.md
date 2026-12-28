@@ -386,6 +386,8 @@ its rows, and the database is the source:
   leads to a database you may not read is only named as not given, whether it holds something or not. Databases in a
   template are left out as well, since their rows are samples; a run about a page of that template reads them.
 - **Dates**: "today", what is overdue and the times given are those of the server's time zone (the `TZ` of the server).
+  In a [quick answer](#quick-answers), today and what is overdue go by the day of your device's time zone instead, the one
+  its clock names.
 
 How the passages are found:
 

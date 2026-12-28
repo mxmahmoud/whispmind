@@ -241,6 +241,26 @@ describe("reading what the model writes", () => {
     const shown = pieces.map((piece) => reader.push(piece));
     const { text, look } = reader.end();
     return { shown: shown.join("") + text, look, told: reader.told() };
+describe("what a quick question is given to read", () => {
+  /** The blocks of the material whose opening tag holds this. */
+  const blocks = (text: string, head: string) => [...text.matchAll(/<(material-[0-9a-f]{12})([^>]*)>\n([\s\S]*?)\n<\/\1>/g)].filter((m) => m[2]!.includes(head)).map((m) => ({ head: m[2]!, text: m[3]! }));
+
+  it("counts the rows of a database by the person's day, the one the clock names", async () => {
+    const base = await planner();
+    await newRow(base, { title: "Dentist", When: { start: today() }, State: "todo" });
+    const at = new Date();
+    const here = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+    // Two zones that are never on the same day: one of them isn't on the server's.
+    const tz = ["Pacific/Kiritimati", "Pacific/Pago_Pago"].find((zone) => zonedMinute(at, zone).slice(0, 10) !== here)!;
+    const turn = await quick("Is the dentist due today?", { tz });
+    turn.look({ words: "appointments", outside: false }, {});
+    const { text } = seenIn(turn);
+    const day = /Now it is \w+, (\d{4}-\d{2}-\d{2}),/.exec(text)![1]!;
+    expect(day).not.toBe(here);
+    expect(blocks(text, ' n="1" kind="database"')[0]!.text).toContain(`Today is ${day}.`);
+  });
+});
+
   };
 
   it("shows the text and never the mark or what follows it, however it is cut into pieces", () => {

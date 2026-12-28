@@ -418,6 +418,19 @@ describe("dates and times", () => {
       expect(text).toContain('- "When" today: 1');
       expect(text).toContain("| Evening | 2027-01-14 17:30 |");
     }));
+
+  it("take the day they are told as today, where the person's day is known", async () => {
+    const db = await newDatabase("Visits", [["When", "date"]]);
+    await newRow(db, { title: "Late", When: on("2027-01-16") });
+    await newRow(db, { title: "Early", When: on("2027-01-15") });
+    const told = readDatabaseRows(app.db, borisId, db.id, { now: NOW, today: "2027-01-16" })!.text;
+    expect(told).toContain("Today is 2027-01-16.");
+    expect(told).toContain('- "When" today: 1');
+    expect(told).toContain('- "When" before today: 1');
+    expect(table(told)[1]).toContain("| Late |");
+    // Without one, the server's day stays.
+    expect(textOf(db.id)).toContain("Today is 2027-01-15.");
+  });
 });
 
 describe("the rights of the person who asks", () => {

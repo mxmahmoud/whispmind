@@ -675,13 +675,14 @@ function tableColumns(columns: DatabaseProperty[], keys: Keys): DatabaseProperty
  * not the same as "there is no such column". Null when the person can't read the database, or it isn't one: the caller
  * then says nothing of it. So for one in a template, unless the page the question is about (`within`) is in it too. With
  * `only`, the columns that lead to a database outside of it are named among those not given. `row`: which of its rows may be shown;
- * the others are counted among those that aren't listed.
+ * the others are counted among those that aren't listed. `today` (YYYY-MM-DD): the day of the person who asks, where it is known:
+ * what is counted as due today or before goes by it, and not by the server's day.
  */
 export function readDatabaseRows(
   db: Db,
   userId: string,
   databaseId: string,
-  opts: { conditions?: RowConditions; within?: string; room?: number; now?: Date; only?: OnlyPages; row?: (rowId: string) => boolean } = {},
+  opts: { conditions?: RowConditions; within?: string; room?: number; now?: Date; today?: string; only?: OnlyPages; row?: (rowId: string) => boolean } = {},
 ): DatabaseText | null {
   if (typeof databaseId !== "string" || !isReadableDatabase(db, userId, databaseId, above(db, opts.within))) return null;
   const page = db.select({ id: pages.id, title: pages.title, icon: pages.icon, workspaceId: pages.workspaceId }).from(pages).where(eq(pages.id, databaseId)).get()!;
@@ -689,7 +690,7 @@ export function readDatabaseRows(
   const visible = visibleColumns(properties, viewsOf(db, databaseId));
   const keys = keysOf(visible);
   const conditions = applicable(keys, opts.conditions);
-  const today = onClock(opts.now ?? new Date()).slice(0, 10);
+  const today = opts.today ?? onClock(opts.now ?? new Date()).slice(0, 10);
   const found = survey(db, { id: page.id, workspaceId: page.workspaceId }, keys, { conditions, userId, today });
   const as = (text: string, whole = true): DatabaseText => ({ id: page.id, title: page.title, icon: page.icon, text, whole });
   const named = visible.map((p) => short(p.name, 60)).join(", ");

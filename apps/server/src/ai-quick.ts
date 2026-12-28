@@ -701,7 +701,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       };
       for (const id of byName.slice(0, 2)) {
         if (!may(id)) continue;
-        const table = readDatabaseRows(db, userId, id, { room: Math.min(5_000, left), now, only: may, row: may });
+        const table = readDatabaseRows(db, userId, id, { room: Math.min(5_000, left), now, today: span.today, only: may, row: may });
         if (!table) continue;
         const block = aiFence.block(tag, table.text, { n: number(table.id, table.title), kind: "database", title: table.title });
         parts.push(block);
