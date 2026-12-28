@@ -615,6 +615,48 @@ describe("AI assistant: a question is worked once", () => {
     expect(await state(id(6))).toMatchObject({ state: "nothing", changed: false });
   });
 
+  it("says again how many changes were left out, of an answer that is put together from what it changed", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const restart = async () => {
+      ok(await boris.patch("/api/admin/plugins/assistant", { enabled: false }));
+      await enable();
+    };
+    const note = tIn("fr", "ai.quick.someLeft", { count: 1 });
+    // One change that can be used, and one for a database that isn't listed.
+    const told = (seen: Seen) => ({ changes: [...adding(list, "Milk")(seen).changes, { tool: "add_database_row", arguments: { database: "D99", rows: [{ values: { x: "Bread" } }] } }] });
+    reply = saying("Milk and bread go on the list.", told);
+    const kept = { chatId, question: "Add milk and bread to the shopping list", askId: id(20) };
+    const loose = { messages: [{ role: "user", content: "Add milk and bread to the shopping list" }], askId: id(21) };
+    const answers = [read(ok(await ask(kept)).body), read(ok(await ask(loose)).body)].map((r) => r.events.at(-1)!.answer);
+    // The server stopped once the changes were made and before the answer was kept: its text is gone, and the note would be too.
+    const row = (askId: string) => app.db.$client.prepare("UPDATE plugin_records SET data = json_remove(json_set(data, '$.state', 'writing'), '$.messageId', '$.answer') WHERE kind = 'ask' AND id = ?").run(askId);
+    expect([row(id(20)).changes, row(id(21)).changes]).toEqual([1, 1]);
+    app.db.$client.prepare("DELETE FROM plugin_records WHERE kind = 'msg' AND json_extract(data, '$.role') = 'assistant'").run();
+    await restart();
+    expect(await state(id(20))).toMatchObject({ state: "done", changed: true, message: { content: "", answer: answers[0], note } });
+    expect((await messagesOf(chatId))[1]).toMatchObject({ role: "assistant", content: "", answer: answers[0], note });
+    // In a conversation that isn't kept, the message is made of what the question is known to have changed.
+    expect(await state(id(21))).toMatchObject({ state: "done", changed: true, message: { content: "", answer: answers[1], note } });
+    // Sent again, each is streamed with its changes and the note; the model isn't asked.
+    for (const [n, body] of [kept, loose].entries()) {
+      const again = read(ok(await ask(body)).body);
+      expect(again.head).toMatchObject({ again: true });
+      expect(again.events).toMatchObject([{ type: "changes", answer: answers[n], note, changes: [{ proposal: { status: "applied" } }] }]);
+    }
+    expect([received.length, await titles(list.id)]).toEqual([2, ["Milk", "Milk"]]);
+    // An answer of which all could be used has none when it is put together again either.
+    reply = saying("Eggs go on the list.", adding(list, "Eggs"));
+    const whole = read(ok(await ask({ messages: [{ role: "user", content: "Add eggs to the shopping list" }], askId: id(22) })).body).events.at(-1)!.answer;
+    row(id(22));
+    await restart();
+    const eggs = await state(id(22));
+    expect(eggs).toMatchObject({ state: "done", changed: true, message: { answer: whole } });
+    expect(eggs.message).not.toHaveProperty("note");
+  });
+
   it("holds for a direct answer and for work in steps", async () => {
     await enable();
     const page = await boris.createPage(await boris.personalWorkspace(), "Ideas");

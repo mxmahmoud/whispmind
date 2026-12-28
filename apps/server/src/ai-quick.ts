@@ -645,6 +645,15 @@ export function answerChanges(app: FastifyInstance, userId: string, answer: stri
   return run ? changesOf(app, userId, answer, run.result) : [];
 }
 
+/**
+ * The note under the changes of a quick answer, from the number that is kept with them: for an answer of which nothing else is left, as
+ * the server was stopped before its message was kept. In the language of whoever asks; null without one, or for somebody else's.
+ */
+export function answerNote(db: Db, userId: string, answer: string): string | null {
+  const run = db.select({ result: aiRuns.result }).from(aiRuns).where(and(eq(aiRuns.id, answer), eq(aiRuns.userId, userId), eq(aiRuns.recipe, AI_QUICK))).get();
+  return someLeft((run?.result as { leftOut?: unknown } | null | undefined)?.leftOut).note ?? null;
+}
+
 // --- A question ---------------------------------------------------------------------------------------------------------------------
 
 const idOf = z.string().min(1).max(200);

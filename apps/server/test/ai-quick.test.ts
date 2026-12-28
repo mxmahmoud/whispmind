@@ -4,10 +4,11 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { AI_QUICK, shiftDate, tIn, zonedMinute, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
-import { asksToKnow, quickReader, type QuickEnd, type QuickEvent, type QuickQuestion, type QuickTurn } from "../src/ai-quick.js";
+import { answerNote, asksToKnow, quickReader, type QuickEnd, type QuickEvent, type QuickQuestion, type QuickTurn } from "../src/ai-quick.js";
 import { undoWords } from "../src/ai-undo-words.js";
 import { noteOutside } from "../src/ai-outside.js";
 import { aiRuns, automations, outsidePages, pages } from "../src/db/schema.js";
+import { withLocale } from "../src/i18n.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { originHeader } from "../src/origin.js";
 
@@ -956,6 +957,13 @@ describe("changes of a quick answer", () => {
     for (let i = 0; i < 14; i++) await newRow(base, { title: `Bill ${i}`, When: { start: today() }, State: "todo" });
     const many = await answer("Mark all bills of today as paid", (seen) => ({ changes: Array.from({ length: 14 }, (_, i) => paid(seen, `Bill ${i}`)) }));
     expect([many.changes.length, many.kept.note]).toEqual([10, left(4)]);
+
+    // The note can be had again from what is kept with the changes, in the language of whoever asks: by their owner, where there is one.
+    expect(withLocale("de", () => answerNote(app.db, borisId, got.answer))).toBe(tIn("de", "ai.quick.someLeft", { count: 2 }));
+    expect(withLocale("en", () => answerNote(app.db, borisId, many.answer))).toBe(left(4));
+    expect(answerNote(app.db, borisId, twice.answer)).toBeNull();
+    expect(answerNote(app.db, "somebody-else", got.answer)).toBeNull();
+    expect(answerNote(app.db, borisId, "no-such-answer")).toBeNull();
   });
 
   it("reach nothing that wasn't listed, whatever a row's text says", async () => {

@@ -740,7 +740,8 @@ are not reachable with API tokens):
   that a question is worked once. Sent again with the same id, it is refused with 409 `ask_writing` while it is being answered, and
   then gets the answer of the first time (the head has `again: true`), with its changes as they are now: the model isn't asked
   again, and nothing is changed twice. After an answer that failed or was stopped before anything was changed, it is worked anew.
-  That holds after a restart, for two days.
+  That holds after a restart, for two days. An answer that the server was stopped in the middle of comes back without its
+  text: with what it changed and, when some of its changes were left out, the note on that.
 - `GET /asks/:askId` → `{ state, chatId, message, changed }`, for a browser whose connection broke: `writing`, `done` or `nothing`
   (it was stopped, it failed or the server was restarted: nothing was changed). `message` is the answer as `GET /chats/:id` gives
   it. 404 when the question never came. The text of an answer in a conversation that isn't kept is there for an hour, in memory.
