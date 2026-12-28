@@ -65,7 +65,7 @@ import {
 } from "./ai-databases.js";
 import { settle, type Found } from "./ai-doubles.js";
 import { UNTRUSTED } from "./ai-fence.js";
-import { comparedBy, comparedEntries, entriesOf, thereLines, thingOf, type Entries } from "./ai-finds.js";
+import { comparedBy, comparedEntries, comparedTrash, entriesOf, routineZone, thereLines, thingOf, type Entries } from "./ai-finds.js";
 import { readObject, withoutThinking } from "./ai-json.js";
 import { linkKey } from "./ai-links.js";
 import { marksOf, OVER_MAX, rateColumns, ratedAnew, writtenCells } from "./ai-rate.js";
@@ -2270,7 +2270,10 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
 
   const at = new Date().toISOString();
   const entries = entriesThere(ctx, output);
-  const settled = settle(found, entries ? comparedEntries(entries, by) : [], {
+  // What is in the trash is known too, to this rule alone: no model is told of it.
+  const zone = ctx.run.origin === "automation" ? routineZone(ctx.db, ctx.run.originId) : undefined;
+  const known = entries ? [...comparedEntries(entries, by), ...comparedTrash(entries, by, zone)] : [];
+  const settled = settle(found, known, {
     today: dayOfTask(req),
     dated: !!output.over,
     byPage: !output.each && !output.rate && !output.unrated,

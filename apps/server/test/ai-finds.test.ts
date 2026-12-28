@@ -455,6 +455,10 @@ describe("what a run is told and what it isn't", () => {
 
 describe("what becomes of what is found", () => {
   const draftOf = (...rows: Record<string, unknown>[]) => (reply.draft = () => JSON.stringify({ rows }));
+  /** Deletes every row for good: one that is only in the trash would still keep out what is found. */
+  const emptied = async () => {
+    for (const one of await rowsOf()) for (const path of ["", "/permanent"]) expect((await boris.delete(`/api/pages/${one.id}${path}`)).statusCode).toBe(200);
+  };
 
   it("puts days together, fills in what another page knows, and names the other days", async () => {
     whatsOn();
@@ -505,7 +509,7 @@ describe("what becomes of what is found", () => {
       expect(done).toMatchObject({ outcome: { rows: 1 } });
       expect(done.note).toBe("1 suggestion was left out: it is in the database already (“Cake baking course”).");
       expect(await titles()).toEqual(["Cake baking course", "Harbour jazz night", "Bread baking course"]);
-      for (const one of await rowsOf()) await boris.delete(`/api/pages/${one.id}`);
+      await emptied();
     }
   });
 
@@ -546,6 +550,70 @@ describe("what becomes of what is found", () => {
     expect((await rowsOf()).map((row) => row.values[cols.Date!])).toEqual([{ start: inDays(3), end: null }]);
   });
 
+  it("adds nothing again that was moved to the trash, until it is deleted for good", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    site1["/music"] = "Harbour jazz night. Open stage. Choir evening. Brass on the square.";
+    const found = (day: number, ...titles: string[]) => draftOf(...titles.map((title) => ({ [cols.title!]: title, Date: inDays(day), Link: 1 })));
+    const trash = async (title: string) => {
+      const { id } = (await rowsOf()).find((row) => row.title === title)!;
+      expect((await boris.delete(`/api/pages/${id}`)).statusCode).toBe(200);
+      return id;
+    };
+    found(4, "Harbour jazz night", "Open stage", "Choir evening");
+    const id = await routine({ max: 5 });
+    expect(await run(id)).toMatchObject({ outcome: { rows: 3 } });
+    const gone = await trash("Open stage");
+
+    calls = [];
+    const again = await run(id);
+    // The rule alone knows of it: no model is told what is in the trash.
+    expect(given(of("draft")[0]!, "already there").split("\n")).toEqual([`Harbour jazz night; ${inDays(4)}`, `Choir evening; ${inDays(4)}`]);
+    expect(again.outcome).not.toHaveProperty("rows");
+    expect(again.note).toBe(
+      "2 suggestions were left out: they are in the database already (“Harbour jazz night”, “Choir evening”). 1 suggestion was left out: it is in the trash (“Open stage”).",
+    );
+    expect(outputOf().doubles).toEqual([{ title: "Harbour jazz night" }, { title: "Open stage", trashed: true }, { title: "Choir evening" }]);
+
+    // Deleted before it took place, it wasn't wanted: not on another day either.
+    found(11, "Open stage");
+    expect((await run(id)).note).toBe("1 suggestion was left out: it is in the trash (“Open stage”).");
+    // One that was deleted when it was over says nothing of the next one. Deleted before its day, it keeps that out for three months.
+    const past = { [cols.Date!]: { start: inDays(-3), end: null } };
+    const jazz = (await rowsOf()).find((row) => row.title === "Harbour jazz night")!.id;
+    expect((await boris.patch(`/api/databases/${db}/rows/${jazz}`, { values: past })).statusCode).toBe(200);
+    await boris.post(`/api/databases/${db}/rows`, { title: "Brass on the square", values: past });
+    for (const title of ["Harbour jazz night", "Brass on the square"]) await trash(title);
+    app.db.update(pages).set({ deletedAt: new Date(Date.now() - 10 * DAY) }).where(eq(pages.id, jazz)).run();
+    found(6, "Harbour jazz night", "Brass on the square");
+    const next = await run(id);
+    expect(next.outcome).toMatchObject({ rows: 1 });
+    expect(next.note).toBe("1 suggestion was left out: it is in the trash (“Harbour jazz night”).");
+    expect((await rowsOf()).map((row) => row.title)).toEqual(["Choir evening", "Brass on the square"]);
+
+    // Deleted for good, it is forgotten.
+    expect((await boris.delete(`/api/pages/${gone}/permanent`)).statusCode).toBe(200);
+    found(11, "Open stage");
+    expect(await run(id)).toMatchObject({ note: null, outcome: { rows: 1 } });
+  });
+
+  it("leaves out at Apply what was added and moved to the trash since", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const id = await routine();
+    const { automation } = await detail(id);
+    const saved = await boris.put(`/api/automations/${id}`, { name: "Finds", enabled: true, trigger: automation.trigger, steps: automation.steps, access: { edit: "owner", ask: true } });
+    expect(saved.statusCode, saved.body).toBe(200);
+    draftOf({ [cols.title!]: "Open stage" }, { [cols.title!]: "Choir evening" });
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 2 } } });
+    const [hold] = (await boris.get(`/api/automations/${id}/holds`)).json().holds as { runId: string; seen: string }[];
+    const row = (await boris.post(`/api/databases/${db}/rows`, { title: "Open stage" })).json().row.id as string;
+    expect((await boris.delete(`/api/pages/${row}`)).statusCode).toBe(200);
+    const applied = await boris.post(`/api/automations/${id}/runs/${hold!.runId}/apply`, { seen: hold!.seen });
+    expect(applied.json().run, applied.body).toMatchObject({ outcome: { rows: 1 }, note: "1 suggestion was left out: it is in the trash (“Open stage”)." });
+    expect((await rowsOf()).map((one) => one.title)).toEqual(["Choir evening"]);
+  });
+
   it("goes on adding each issue of a series for a routine from before", async () => {
     whatsOn();
     results = () => [{ url: `${origin}/music`, title: "Music" }];
@@ -556,7 +624,7 @@ describe("what becomes of what is found", () => {
       expect(await run(id)).toMatchObject({ outcome: { rows: 1 } });
       // The same page once more isn't.
       expect((await run(id)).outcome).toEqual({});
-      for (const one of await rowsOf()) await boris.delete(`/api/pages/${one.id}`);
+      await emptied();
     }
   });
 
@@ -574,7 +642,7 @@ describe("what becomes of what is found", () => {
     await run(await routine({ max: 10 }));
     expect((await rowsOf()).map((row) => row.values[cols.Price!] ?? null)).toEqual([12.5, 0, null, null, null]);
     // A routine that reads no web may work an amount out of the rows it was given.
-    for (const row of await rowsOf()) await boris.delete(`/api/pages/${row.id}`);
+    await emptied();
     draftOf({ [cols.title!]: "Total of the month", Price: 77 });
     await run(await routine({}, { sources: {} }));
     expect((await rowsOf()).map((row) => row.values[cols.Price!])).toEqual([77]);

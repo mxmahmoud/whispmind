@@ -1,9 +1,11 @@
-import type { CellValue, DatabaseProperty, DateValue } from "@whispmind/shared";
+import { eq } from "drizzle-orm";
+import { dayIn, isTimeZone, type CellValue, type DatabaseProperty, type DateValue } from "@whispmind/shared";
 import type { FillColumn } from "./ai-changes.js";
 import { compared, type Compared } from "./ai-doubles.js";
 import { linkKey } from "./ai-links.js";
-import { listProperties, listRowPages, toRow } from "./databases.js";
+import { listProperties, listRowPages, listTrashedRowPages, toRow } from "./databases.js";
 import type { Db } from "./db/index.js";
+import { automations } from "./db/schema.js";
 
 /**
  * The entries of a database as a routine that looks for new ones reads them: the few columns by which two are told apart (ai-doubles.ts),
@@ -71,20 +73,29 @@ export interface Entry {
   changedAt: Date;
 }
 
+/** An entry in the trash. `deletedAt`: when it was moved there. */
+export interface TrashedEntry extends Entry {
+  deletedAt: Date;
+}
+
 export interface Entries {
   properties: DatabaseProperty[];
   rows: Entry[];
+  /** Those in the trash. What is found is compared with them (comparedTrash) and nothing else: no model is told of them, and none is rated. */
+  trashed: TrashedEntry[];
 }
 
 export function entriesOf(db: Db, databaseId: string): Entries {
   const properties = listProperties(db, databaseId);
   const title = properties.find((p) => p.type === "title")?.id;
+  const entry = (page: Parameters<typeof toRow>[0]): Entry => {
+    const row = toRow(page, properties);
+    return { id: row.id, title: row.title, values: title ? { ...row.values, [title]: row.title } : row.values, addedAt: page.createdAt, changedAt: page.updatedAt };
+  };
   return {
     properties,
-    rows: listRowPages(db, databaseId).map((page) => {
-      const row = toRow(page, properties);
-      return { id: row.id, title: row.title, values: title ? { ...row.values, [title]: row.title } : row.values, addedAt: page.createdAt, changedAt: page.updatedAt };
-    }),
+    rows: listRowPages(db, databaseId).map(entry),
+    trashed: listTrashedRowPages(db, databaseId).map((page) => ({ ...entry(page), deletedAt: page.deletedAt })),
   };
 }
 
@@ -92,6 +103,33 @@ export function entriesOf(db: Db, databaseId: string): Entries {
 export function comparedEntries({ properties, rows }: Entries, by: ComparedBy): Compared[] {
   const columns = properties.map((p) => ({ id: p.id, options: p.config.options }));
   return rows.map((row) => thingOf(by, columns, row.values));
+}
+
+/** The time zone of the server, for a routine that names none. */
+const serverZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+/**
+ * The time zone in which a routine counts its days, as its runs do (automations.ts, automationZone): its own, else that of its schedule.
+ * Undefined when it names none, or is gone.
+ */
+export function routineZone(db: Db, automationId: string): string | undefined {
+  const routine = db.select({ zone: automations.timeZone, trigger: automations.trigger }).from(automations).where(eq(automations.id, automationId)).get();
+  const trigger = routine?.trigger as { type?: unknown; timeZone?: unknown } | null | undefined;
+  return [routine?.zone, trigger?.type === "schedule" ? trigger.timeZone : null].find((zone): zone is string => typeof zone === "string" && isTimeZone(zone));
+}
+
+/**
+ * The entries in the trash as they are compared with what was found: they keep it out as those that are there do (ai-doubles.ts). One that
+ * was moved there before its last day had passed wasn't wanted, and says so; one without a day says nothing of it. `zone`: the time zone
+ * in which the routine counts its days; the server's when it isn't known.
+ */
+export function comparedTrash({ properties, trashed }: Entries, by: ComparedBy, zone?: string): Compared[] {
+  const columns = properties.map((p) => ({ id: p.id, options: p.config.options }));
+  return trashed.map((row) => {
+    const thing = thingOf(by, columns, row.values);
+    const unwanted = !!thing.to && dayIn(row.deletedAt, zone ?? serverZone()) <= thing.to;
+    return { ...thing, where: "trash", ...(unwanted ? { unwanted } : {}) };
+  });
 }
 
 /** The last day of an entry's date, "2027-03-05"; null without one. */

@@ -792,6 +792,7 @@ export const en = {
   "automation.aiOtherDays": "{title} also takes place on {days}: only one date was entered.",
   "automation.aiRatedCell": { one: "{count} rating wasn't written: the entry has changed, or can't be changed.", other: "{count} ratings weren't written: the entries have changed, or can't be changed." },
   "automation.aiToken": "An AI step can't be set up with an API token, or by an app or a plugin: set it up in Whispmind.",
+  "automation.aiTrashed": { one: "{count} suggestion was left out: it is in the trash.", other: "{count} suggestions were left out: they are in the trash." },
   "automation.aiUrlColumn": "The address the AI step reads has to come from a URL column of this database.",
   "automation.aiVariables": "An AI step's instructions can only use the values Today and Now. For the row's values, let the step read the row.",
   "automation.aiView": "The view the AI step reads no longer exists, or you can't open it.",

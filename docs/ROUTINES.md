@@ -259,6 +259,9 @@ day is known, two titles that name different years are two things: "Tax guide 20
   that isn't over is added, and the note names the others.
 - What is there already is left out, and the note names it. Once an entry is over, the next one of its kind can be
   added: next year's festival.
+- An entry that was moved to the trash isn't added again, and the note says so. When it was deleted before its day had
+  passed, the same thing on other days is left out as well, until three months after its last day. Delete it for good,
+  and the routine forgets it. The AI is not told what is in the trash.
 - Several entries from one page that lists them ("What's on this week") are told apart by their titles, and those with
   one name by their places: the Christmas markets of a region.
 - "Museum tour" and "Museum tour for children" are two things, and so are "Christmas market" and "Christmas market craft

@@ -795,6 +795,7 @@ export const it: Catalogue = {
   "automation.aiOtherDays": "{title} si tiene anche il {days}: è stata inserita una sola data.",
   "automation.aiRatedCell": { one: "{count} valutazione non è stata inserita: la voce è cambiata o non può essere modificata.", other: "{count} valutazioni non sono state inserite: le voci sono cambiate o non possono essere modificate." },
   "automation.aiToken": "Un passaggio IA non si può configurare con un token API, né da un'app o da un plugin: configuralo in Whispmind.",
+  "automation.aiTrashed": { one: "{count} proposta è stata tralasciata: è nel cestino.", other: "{count} proposte sono state tralasciate: sono nel cestino." },
   "automation.aiUrlColumn": "L'indirizzo che il passaggio IA legge deve venire da una colonna URL di questo database.",
   "automation.aiVariables": "Le istruzioni di un passaggio IA possono usare solo i valori Oggi e Adesso. Per i valori della riga, fai leggere la riga al passaggio.",
   "automation.aiView": "La vista che il passaggio IA legge non esiste più, o non puoi aprirla.",

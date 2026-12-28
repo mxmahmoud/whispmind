@@ -380,10 +380,14 @@ export interface AiRated {
   wasReason?: string | null;
 }
 
-/** Something found that wasn't added. `days`: it is there already, or among the new rows, on another day than these. */
+/**
+ * Something found that wasn't added. `days`: it is there already, or among the new rows, on another day than these. `trashed`: all
+ * that is there of it is in the trash.
+ */
 export interface AiDouble {
   title: string;
   days?: string[];
+  trashed?: true;
 }
 
 /** What the timeline shows of a step (AiRunStepView.shown), by its kind; null for the kinds not listed. */

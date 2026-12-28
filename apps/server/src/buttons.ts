@@ -1061,15 +1061,20 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
             "ai.count": String(added.length),
             "ai.text": sanitizeText(added.flatMap((row) => (row.title ? [`- ${row.title}`] : [])).join("\n"), ai.scope),
           });
-          // What the run left out, and what was left out since: it is there already, or takes place on other days too.
+          // What the run left out, and what was left out since: it is there already, in the trash, or takes place on other days too.
           const out = [...doubles, ...since];
-          const left = out.filter((one) => !one.days).map((one) => one.title);
-          const names = namesOf(left);
-          const text = t("automation.aiKnown", { count: left.length });
+          const gone = out.filter((one) => one.trashed);
+          const left = out.filter((one) => !one.days && !one.trashed);
           // The names stand inside the sentence.
-          if (left.length) note(names ? t("automation.aiKnownNames", { text: text.replace(/\.$/, ""), names }) : text);
+          const leftOut = (key: "automation.aiKnown" | "automation.aiTrashed", list: readonly { title: string }[]) => {
+            const names = namesOf(list.map((one) => one.title));
+            const text = t(key, { count: list.length });
+            return names ? t("automation.aiKnownNames", { text: text.replace(/\.$/, ""), names }) : text;
+          };
+          if (left.length) note(leftOut("automation.aiKnown", left));
           else if (!added.length && !out.length) note(t("automation.aiNothing"));
-          for (const { title, days } of out.filter((one) => one.title && one.days).slice(0, NAMES_MAX))
+          if (gone.length) note(leftOut("automation.aiTrashed", gone));
+          for (const { title, days } of out.filter((one) => one.title && one.days && !one.trashed).slice(0, NAMES_MAX))
             note(t("automation.aiOtherDays", { title: t("automation.aiNamed", { name: title }), days: daysText(days!) }));
           if (unread.length) {
             const kinds = each ? kindsOf(listProperties(db, databaseId), { propertyId: each.propertyId, optionIds: unread }) : [];

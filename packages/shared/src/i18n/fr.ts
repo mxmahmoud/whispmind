@@ -795,6 +795,7 @@ export const fr: Messages = {
   "automation.aiOtherDays": "{title} a aussi lieu le {days} : une seule date a été inscrite.",
   "automation.aiRatedCell": { one: "{count} note n'a pas été inscrite : l'entrée a changé ou ne peut pas être modifiée.", other: "{count} notes n'ont pas été inscrites : les entrées ont changé ou ne peuvent pas être modifiées." },
   "automation.aiToken": "Une étape d'IA ne peut pas être créée avec un jeton d'API, ni par une application ou un plugin : créez-la dans Whispmind.",
+  "automation.aiTrashed": { one: "{count} proposition a été laissée de côté : elle est dans la corbeille.", other: "{count} propositions ont été laissées de côté : elles sont dans la corbeille." },
   "automation.aiUrlColumn": "L'adresse que lit l'étape d'IA doit venir d'une colonne URL de cette base.",
   "automation.aiVariables": "Les instructions d'une étape d'IA ne peuvent utiliser que les valeurs Aujourd'hui et Maintenant. Pour les valeurs de la ligne, laissez l'étape lire la ligne.",
   "automation.aiView": "La vue que lit l'étape d'IA n'existe plus, ou vous ne pouvez pas l'ouvrir.",
