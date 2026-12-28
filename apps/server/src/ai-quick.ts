@@ -188,11 +188,11 @@ const KEYS = ["changes", "look", "steps", "asks", "undo", "redo"];
 const CHANGES_COME = /^>?\s*(?:`{3}(?:json)?\s*)?\{\s*"changes"\s*:\s*\[\s*\{/;
 const isTold = (value: Record<string, unknown> | null): value is Record<string, unknown> => !!value && KEYS.some((key) => key in value);
 /** After a text, a line that starts like the object, in a fence or not, or like a mark that isn't the request's. */
-const UNMARKED_FROM = new RegExp(`\\n[ \\t]*(?:(?:\`{3}(?:json)?\\s*)?\\{\\s*"(?:${KEYS.join("|")})"|<act-)`);
+const UNMARKED_FROM = new RegExp(`\\n[ \\t]*(?:(?:\`{3}(?:json)?\\s*)?\\{\\s*"(?:${KEYS.join("|")})"|<act-)`, "i");
 /** The end of a text that may still come to start so. */
-const UNMARKED_YET = /\n[ \t]*(?:`{1,3}(?:j(?:s(?:on?)?)?)?|(?:`{3}(?:json)?\s*)?(?:\{\s*(?:"[a-z]{0,7}"?)?)?)$/;
+const UNMARKED_YET = /\n[ \t]*(?:`{1,3}(?:j(?:s(?:on?)?)?)?|(?:`{3}(?:json)?\s*)?(?:\{\s*(?:"[a-z]{0,7}"?)?)?)$/i;
 /** Such lines when they are all that follows: the object alone, whatever mark, fence or closing tag is around it. */
-const UNMARKED = /^\s*(?:<act-[^>\s]*>?\s*)?(?:`{3}(?:json)?\s*)?(\{[\s\S]*\})\s*(?:`{3}\s*)?(?:<\/act-[^>\s]*>\s*)?$/;
+const UNMARKED = /^\s*(?:<act-[^>\s]*>?\s*)?(?:`{3}(?:json)?\s*)?(\{[\s\S]*\})\s*(?:`{3}\s*)?(?:<\/act-[^>\s]*>\s*)?$/i;
 
 /** Where a text begins to look like the object without its mark, or may come to, with the space before it: from there on it is held back until its end tells. */
 const unmarkedFrom = (text: string): number => text.slice(0, (UNMARKED_FROM.exec(text) ?? UNMARKED_YET.exec(text))?.index ?? text.length).trimEnd().length;

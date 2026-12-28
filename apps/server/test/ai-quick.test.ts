@@ -621,6 +621,7 @@ describe("reading what the model writes", () => {
     for (const whole of [
       `Milk goes on the list.\n\`\`\`json\n${changes}\n\`\`\``,
       `Milk goes on the list.\n\n${changes}\n`,
+      `Milk goes on the list.\r\n\`\`\`JSON\r\n${changes}\r\n\`\`\`\r\n`,
       `Milk goes on the list.\n\`\`\`\n{\n  "changes": [{ "tool": "x" }]\n}\n\`\`\`\n`,
       // One digit of the mark is wrong: it is no mark, so what follows it is no order.
       `Milk goes on the list.\n<act-0123456789ac>${changes}`,
