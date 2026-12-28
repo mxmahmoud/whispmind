@@ -116,6 +116,26 @@ describe("addresses and domains", () => {
     expect(webHostAllowed({ allow: ["bücher.example"] }, at("https://www.bücher.example/"))).toBe(true);
   });
 
+  it("take a www. at the start of the author's own websites as optional, and never in the administrators' lists", () => {
+    const at = (address: string) => new URL(address);
+    // The author's list: a site with and without www. is the same site, whichever was typed.
+    expect(webHostAllowed({ only: ["www.town.example"] }, at("https://town.example/events"))).toBe(true);
+    expect(webHostAllowed({ only: ["https://WWW.town.example/events"] }, at("https://town.example/"))).toBe(true);
+    expect(webHostAllowed({ only: ["www.town.example"] }, at("https://www.town.example/"))).toBe(true);
+    expect(webHostAllowed({ only: ["town.example"] }, at("https://www.town.example/"))).toBe(true);
+    // Not the site's other subdomains, nor another site.
+    expect(webHostAllowed({ only: ["www.town.example"] }, at("https://events.town.example/"))).toBe(false);
+    expect(webHostAllowed({ only: ["www.town.example"] }, at("https://nottown.example/"))).toBe(false);
+    expect(webHostAllowed({ only: ["www.town.example"] }, at("https://example/"))).toBe(false);
+    // The administrators' lists mean what they say, and still bound the author's.
+    expect(webHostAllowed({ allow: ["www.town.example"] }, at("https://town.example/"))).toBe(false);
+    expect(webHostAllowed({ allow: ["www.town.example"] }, at("https://www.town.example/"))).toBe(true);
+    expect(webHostAllowed({ deny: ["www.town.example"] }, at("https://town.example/"))).toBe(true);
+    expect(webHostAllowed({ deny: ["www.town.example"] }, at("https://www.town.example/"))).toBe(false);
+    expect(webHostAllowed({ allow: ["www.town.example"], only: ["www.town.example"] }, at("https://town.example/"))).toBe(false);
+    expect(webHostAllowed({ deny: ["town.example"], only: ["www.town.example"] }, at("https://town.example/"))).toBe(false);
+  });
+
   it("make search terms one short line of visible text", () => {
     expect(searchQuery("  spring\nfair\u200B  2027\u{E0041} ")).toBe("spring fair 2027");
     const long = searchQuery("word ".repeat(60));

@@ -86,7 +86,7 @@ export interface WebHostRules {
   allow?: readonly string[];
   /** Never these domains, nor their subdomains, whatever the other lists say. */
   deny?: readonly string[];
-  /** When not empty, only these domains as well. */
+  /** When not empty, only these domains as well: the author's list, in which a "www." at the start is optional. */
   only?: readonly string[];
 }
 
@@ -191,18 +191,23 @@ function hostOf(url: URL): string {
   return url.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
 }
 
-/** Whether the rules let a fetch reach this address's host. An allow list whose entries are all unreadable allows nothing. */
+/**
+ * Whether the rules let a fetch reach this address's host. An allow list whose entries are all unreadable allows nothing.
+ * In the author's own list (`only`), "www.example.org" also stands for "example.org", as the other way round a domain
+ * stands for its subdomains: authors paste the address their browser shows, and a search gives the other spelling.
+ * The administrators' lists mean what they say.
+ */
 export function webHostAllowed(rules: WebHostRules, url: URL): boolean {
   const host = hostOf(url);
   const ip = net.isIP(host) !== 0;
-  const listed = (list: readonly string[] | undefined) =>
+  const listed = (list: readonly string[] | undefined, www = false) =>
     (list ?? []).some((entry) => {
       const domain = webDomain(entry);
-      return domain !== null && (host === domain || (!ip && host.endsWith(`.${domain}`)));
+      return domain !== null && (host === domain || (!ip && (host.endsWith(`.${domain}`) || (www && domain === `www.${host}`))));
     });
   if (listed(rules.deny)) return false;
   if (rules.allow?.length && !listed(rules.allow)) return false;
-  if (rules.only?.length && !listed(rules.only)) return false;
+  if (rules.only?.length && !listed(rules.only, true)) return false;
   return true;
 }
 
