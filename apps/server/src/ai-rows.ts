@@ -38,7 +38,7 @@ export async function addAiRows(
 ): Promise<{ added: { id: string; title: string; cells: Record<string, unknown> }[]; doubles: AiDouble[] }> {
   const entries = entriesOf(db, output.databaseId);
   const columns = foundColumns(entries.properties, output);
-  const by = comparedBy(columns, output.rate?.overId);
+  const by = comparedBy(columns, output.rate?.overId, entries.properties.find((p) => p.id === output.each?.propertyId));
   const sanitizer = createSanitizer(scope);
   const found = rows
     .slice(0, mostRows(output))

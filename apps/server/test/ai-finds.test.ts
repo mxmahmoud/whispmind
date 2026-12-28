@@ -639,6 +639,45 @@ describe("what becomes of what is found", () => {
     expect((await rowsOf()).map((row) => row.title)).toEqual(["Fair", "Open stage", "Flea market", "Climbing hall"]);
   });
 
+  it("takes the kinds for the place when their column is called so: one thing in each town is two", async () => {
+    // No other column says where: the towns do.
+    await boris.delete(`/api/databases/${db}/properties/${cols.Place}`);
+    const column = async (name: string, type: string, ...options: string[]) => {
+      const config = { options: options.map((option) => ({ id: option.toLowerCase(), name: option, color: "blue" })) };
+      return (await boris.post(`/api/databases/${db}/properties`, { name, type, config })).json().property.id as string;
+    };
+    /** A run that finds one thing of this name for each of the kinds, on one day. */
+    const looked = async (propertyId: string, names: string[], title: string) => {
+      for (const name of names) site1[`/${name.toLowerCase()}`] = `What's on: ${name}. ${title}.`;
+      results = (query) => names.filter((name) => query.includes(name)).map((name) => ({ url: `${origin}/${name.toLowerCase()}`, title: name }));
+      reply.queries = () => JSON.stringify({ searches: names.map((name, i) => ({ kind: i + 1, queries: [`${name} ${title}`] })) });
+      reply.draft = (call) => JSON.stringify({ rows: call.kinds.map((n) => ({ kind: n, values: { [cols.title!]: title, Date: inDays(5) } })) });
+      calls = [];
+      const done = await run(await routine({ each: { propertyId } }));
+      return [done.outcome?.rows ?? 0, done.note];
+    };
+    const town = await column("Town", "select", "Springfield", "Riverside");
+    expect(await looked(town, ["Springfield", "Riverside"], "Christmas market")).toEqual([2, null]);
+    expect((await rowsOf()).map((row) => [row.title, row.values[town]])).toEqual([
+      ["Christmas market", "springfield"],
+      ["Christmas market", "riverside"],
+    ]);
+    // Each is there by now, in its town, and the model is told which.
+    expect(await looked(town, ["Springfield", "Riverside"], "Christmas market")).toEqual([0, "2 suggestions were left out: they are in the database already (“Christmas market”)."]);
+    expect(given(of("draft")[1]!, "already there").split("\n")).toEqual([`Christmas market; ${inDays(5)}; Riverside`, `Christmas market; ${inDays(5)}; Springfield`]);
+    // So it is where an entry may be in several towns.
+    const towns = await column("Where", "multi_select", "Springfield", "Riverside");
+    await boris.delete(`/api/databases/${db}/properties/${town}`);
+    await emptied();
+    expect(await looked(towns, ["Springfield", "Riverside"], "Flea market")).toEqual([2, null]);
+    expect(await looked(towns, ["Springfield", "Riverside"], "Flea market")).toEqual([0, "2 suggestions were left out: they are in the database already (“Flea market”)."]);
+    expect(given(of("draft")[0]!, "already there").split("\n")).toEqual([`Flea market; ${inDays(5)}; Springfield`, `Flea market; ${inDays(5)}; Riverside`]);
+    // Kinds that say for whom something is are no place: what is found for two of them is one thing.
+    const whom = await column("For whom", "select", "Family", "Couple");
+    expect(await looked(whom, ["Family", "Couple"], "Lantern walk")).toEqual([1, null]);
+    expect((await rowsOf()).filter((row) => row.title === "Lantern walk").map((row) => row.values[whom])).toEqual(["family"]);
+  });
+
   it("goes on adding each issue of a series for a routine from before", async () => {
     whatsOn();
     results = () => [{ url: `${origin}/music`, title: "Music" }];

@@ -2118,7 +2118,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
   const asked = askedFor(output.max);
   const currency = output.columns.find((c) => c.currency)?.currency;
   const entries = entriesThere(ctx, output);
-  const by = comparedBy(output.columns, output.over);
+  const by = comparedBy(output.columns, output.over, entries?.properties.find((p) => p.id === output.each?.propertyId));
   const there = entries
     ? thereLines(entries, by, {
         today: dayOfTask(req),
@@ -2230,7 +2230,12 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
   const sources = sourcesOf(ctx.steps);
   const sanitizer = createSanitizer(scopeOfSources(sources, ctx.appUrl));
   const address = (n: number) => sources.find((s) => s.n === n)?.url;
-  const by = comparedBy(columns, output.over);
+  const at = new Date().toISOString();
+  const entries = entriesThere(ctx, output);
+  // The kinds may be the place: then a find is of the town it was looked for in, by the name of that choice.
+  const each = entries?.properties.find((p) => p.id === output.each?.propertyId);
+  const by = comparedBy(columns, output.over, each);
+  const placed = output.each ? [...columns, { id: output.each.propertyId, options: output.each.kinds }] : columns;
   const about = req.about === "choose" ? aboutMe(ctx.db, ctx.run.userId) : "";
   const amounts = columns.filter((c) => c.currency).map((c) => c.id);
   const worded = columns.filter((c) => WORDED.includes(c.type)).map((c) => c.id);
@@ -2267,17 +2272,15 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
       repeated ||= quoting.length > 0;
       // An entry without a name is none.
       if (by.title && quoting.includes(by.title)) continue;
-      if (Object.keys(cells).length) found.push({ item: { cells, kind }, thing: thingOf(by, columns, cells) });
+      if (Object.keys(cells).length) found.push({ item: { cells, kind }, thing: thingOf(by, placed, kind ? { ...cells, [output.each!.propertyId]: kind.id } : cells) });
     }
   }
 
-  const at = new Date().toISOString();
-  const entries = entriesThere(ctx, output);
   // What is in the trash is known too, and what this routine proposed before and its owner hasn't decided on: to this rule alone, no
   // model is told of either.
   const routine = ctx.run.origin === "automation" ? ctx.run.originId : null;
   const waiting = entries && routine ? waitingOf(ctx.db, routine, ctx.run.userId) : null;
-  const held = (waiting?.rows ?? []).map((cells) => ({ ...thingOf(by, columns, cells), where: "held" as const }));
+  const held = (waiting?.rows ?? []).map((cells) => ({ ...thingOf(by, placed, cells), where: "held" as const }));
   const known = entries ? [...comparedEntries(entries, by), ...comparedTrash(entries, by, routine ? routineZone(ctx.db, routine) : undefined), ...held] : [];
   const settled = settle(found, known, {
     today: dayOfTask(req),
@@ -2285,7 +2288,7 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
     byPage: !output.each && !output.rate && !output.unrated,
     pages: new Map(passages.flatMap((p) => (p.type === "web" && linkKey(p.url) ? [[linkKey(p.url)!, p.text] as const] : []))),
   });
-  const type = entries?.properties.find((p) => p.id === output.each?.propertyId)?.type;
+  const type = each?.type;
   const counted = new Map<string, number>();
   const rows: Finds["rows"] = [];
   const doubles: AiDouble[] = [...settled.doubles];

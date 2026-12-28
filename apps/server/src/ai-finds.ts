@@ -41,26 +41,33 @@ const isPlace = (name: string) =>
     .split(/[^a-z]+/)
     .some((word) => PLACE.has(word));
 
-/** The columns to compare by, of those a model fills in. `over`: the date after which an entry is over, where its routine says so. */
-export function comparedBy(columns: readonly Pick<FillColumn, "id" | "name" | "type">[], over?: string): ComparedBy {
+/**
+ * The columns to compare by, of those a model fills in. `over`: the date after which an entry is over, where its routine says so. `each`:
+ * the column of the kinds that a routine looks for one by one. It is the place when it is called so and no other column is: the same
+ * name in two towns is two things.
+ */
+export function comparedBy(columns: readonly Pick<FillColumn, "id" | "name" | "type">[], over?: string, each?: Pick<FillColumn, "id" | "name"> | null): ComparedBy {
   return {
     title: columns.find((c) => c.type === "title")?.id,
     date: columns.find((c) => c.type === "date" && c.id === over)?.id ?? columns.find((c) => c.type === "date")?.id,
-    place: columns.find((c) => (c.type === "text" || c.type === "select") && isPlace(c.name))?.id,
+    place: columns.find((c) => (c.type === "text" || c.type === "select") && isPlace(c.name))?.id ?? (each && isPlace(each.name) ? each.id : undefined),
     links: columns.filter((c) => c.type === "url").map((c) => c.id),
   };
 }
+
+/** What a cell says of the place: its text, or the name of its choice, or of each of several. */
+const placeIn = (cell: unknown, options: readonly { id: string; name: string }[] | undefined): string =>
+  [cell].flat().flatMap((one) => (typeof one === "string" ? (options?.find((o) => o.id === one)?.name ?? one) : [])).join(", ");
 
 /** What cells say of an entry. `columns`: with the options of the place, where that is one of several. */
 export function thingOf(by: ComparedBy, columns: readonly { id: string; options?: readonly { id: string; name: string }[] }[], cells: Record<string, unknown>): Compared {
   const text = (id: string | undefined) => (id && typeof cells[id] === "string" ? (cells[id] as string) : "");
   const date = by.date ? (cells[by.date] as DateValue | null | undefined) : null;
-  const place = text(by.place);
   return compared({
     title: text(by.title),
     start: typeof date?.start === "string" ? date.start : null,
     end: typeof date?.end === "string" ? date.end : null,
-    place: columns.find((c) => c.id === by.place)?.options?.find((o) => o.id === place)?.name ?? place,
+    place: placeIn(by.place ? cells[by.place] : null, columns.find((c) => c.id === by.place)?.options),
     links: by.links.flatMap((id) => linkKey(cells[id]) ?? []),
   });
 }
@@ -206,7 +213,7 @@ export function thereLines(entries: Entries, by: ComparedBy, opts: { today: stri
     const said = [
       row.title,
       date?.start ? (date.end ? `${date.start} to ${date.end}` : date.start) : "",
-      typeof place === "string" ? (options?.find((o) => o.id === place)?.name ?? place) : "",
+      placeIn(place, options),
     ];
     const line = `${said
       .map((part) => part.replace(/\s+/g, " ").trim())
