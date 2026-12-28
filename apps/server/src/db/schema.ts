@@ -1107,7 +1107,8 @@ export const automationRuns = sqliteTable(
     status: text("status"),
     // What it did, in counts and codes only: never a title, a name or a value.
     outcome: text("outcome", { mode: "json" }).$type<AutomationRunOutcome>(),
-    // The result of its AI step while it waits for the owner's OK, else null. It is the owner's alone: lists never read it.
+    // The result of its AI step while it waits for the owner's OK, else null. It is the owner's alone: lists never read it, and the
+    // routine's next runs only compare what they find with it (ai-finds.ts, waitingOf).
     // `at`: when the run was set off; `vars`: what its conditions gave the steps then, such as the forecast.
     held: text("held", { mode: "json" }).$type<{ ai: unknown; at: string; vars?: Record<string, string> }>(),
     createdAt: createdAt(),
