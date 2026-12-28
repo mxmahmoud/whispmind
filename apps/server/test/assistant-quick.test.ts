@@ -9,9 +9,11 @@ import { isOutside, noteOutside } from "../src/ai-outside.js";
 import { isPrivateAddress } from "../src/net.js";
 import { aiRuns } from "../src/db/schema.js";
 // @ts-expect-error plain JavaScript plugin
-import { turnsRead } from "../plugins/assistant/chats.js";
+import { ACTIVITY_MAX, activityKept, answerData, turnsRead } from "../plugins/assistant/chats.js";
 // @ts-expect-error plain JavaScript plugin
-import { ERROR_MARK, errorDetail, EVENT_MARK, isSmallModel, SOURCES_MARK, storedAnswer, THINK_EVERY, THINK_MARK } from "../plugins/assistant/server.js";
+import { chatAnswer } from "../plugins/assistant/client.js";
+// @ts-expect-error plain JavaScript plugin
+import { DROP_MARK, ERROR_MARK, errorDetail, EVENT_MARK, isSmallModel, SOURCES_MARK, storedAnswer, THINK_EVERY, THINK_MARK } from "../plugins/assistant/server.js";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -108,6 +110,46 @@ function read(raw: string): Read {
 }
 const quick = async (body: object, path = "/ask", client = boris) => read(ok(await client.post(`${A}${path}`, { way: "quick", tz: "Europe/Paris", ...body })).body);
 
+interface Followed {
+  head: Record<string, unknown>;
+  /** What came, in its order: a piece of the text, or an event. */
+  parts: (string | Record<string, any>)[];
+  events: Record<string, any>[];
+  /** The text as the chat has it at the end. */
+  text: string;
+  error: string | null;
+  /** The same as the chat's own code reads it. */
+  shown: Record<string, any>;
+}
+/** The stream of an answer to a chat that follows what happens for it: text and events in any order. */
+function follow(raw: string): Followed {
+  expect(raw.startsWith(SOURCES_MARK)).toBe(true);
+  const nl = raw.indexOf("\n");
+  let body = raw.slice(nl + 1).split(THINK_MARK).join("");
+  const failed = body.indexOf(ERROR_MARK);
+  const error = failed < 0 ? null : body.slice(failed + 1);
+  if (failed >= 0) body = body.slice(0, failed);
+  const parts: (string | Record<string, any>)[] = [];
+  for (let at = 0; at < body.length; ) {
+    const mark = body.indexOf(EVENT_MARK, at);
+    if (mark !== at) parts.push(body.slice(at, mark < 0 ? body.length : mark));
+    if (mark < 0) break;
+    const end = body.indexOf("\n", mark);
+    if (end < 0) break;
+    parts.push(JSON.parse(body.slice(mark + 1, end)));
+    at = end + 1;
+  }
+  const events = parts.filter((part): part is Record<string, any> => typeof part !== "string");
+  const final = events.filter((event) => event.type === "final").pop();
+  return { head: JSON.parse(raw.slice(1, nl)), parts, events, text: final ? final.text : parts.filter((part) => typeof part === "string").join(""), error, shown: chatAnswer(raw, true) };
+}
+/** A part by what it is: a text as itself, an event by its type. */
+const named = (parts: Followed["parts"]) => parts.map((part) => (typeof part === "string" ? part : part.type));
+let asked = 0;
+/** Asks as a chat does that follows the answer: each question under an id of its own, unless one is given. */
+const followed = async (body: object, path = "/ask", client = boris) =>
+  follow(ok(await client.post(`${A}${path}`, { way: "quick", v: 2, askId: `question-followed-${++asked}`, tz: "Europe/Paris", ...body })).body);
+
 /** A shopping list, with the name of its title column. */
 async function shopping(client = boris) {
   const made = ok(await client.post("/api/databases", { workspaceId: await client.personalWorkspace(), parentId: null, title: "Shopping" })).json().database as { id: string; properties: DatabaseProperty[] };
@@ -118,6 +160,34 @@ const adding = (list: { name: string }, title: string) => (seen: Seen) => ({
   changes: [{ tool: "add_database_row", arguments: { database: seen.ref("Shopping"), rows: [{ values: { [list.name]: title } }] }, summary: `Adds ${title}` }],
 });
 const atOnce = async () => ok(await boris.patch("/api/auth/me", { applyAiChanges: true }));
+
+/** Lets what is under way come to rest, without a clock. */
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+};
+const waitFor = async (test: () => boolean | Promise<boolean>, ms = 10_000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 20))) if (await test()) return;
+  throw new Error("timed out");
+};
+/**
+ * Holds the search by meaning for these words, so that a lookup waits: `asked` once it has begun, `closed` once the server gave
+ * it up, `release()` lets it answer.
+ */
+const held = (words: string) => {
+  const hold = { asked: 0, closed: 0, release: () => {} };
+  meaning = (res, said) => {
+    const answer = () => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ data: [{ index: 0, embedding: [1, 0.5] }] }));
+    };
+    if (said !== words) return answer();
+    hold.asked++;
+    res.on("close", () => hold.closed++);
+    hold.release = answer;
+  };
+  return hold;
+};
+const SLOW = "La réponse a été coupée : elle prenait trop de temps.";
 
 describe("AI assistant: quick answers", () => {
   it("answers with one call at the fast effort, streams the text and then the changes, and keeps both", async () => {
@@ -472,34 +542,6 @@ describe("AI assistant: quick answers", () => {
 });
 
 describe("AI assistant: an answer that looks things up", () => {
-  /** Lets what is under way come to rest, without a clock. */
-  const settle = async () => {
-    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
-  };
-  const waitFor = async (test: () => boolean | Promise<boolean>, ms = 10_000) => {
-    for (const end = Date.now() + ms; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 20))) if (await test()) return;
-    throw new Error("timed out");
-  };
-  /**
-   * Holds the search by meaning for these words, so that a lookup waits: `asked` once it has begun, `closed` once the server gave
-   * it up, `release()` lets it answer.
-   */
-  const held = (words: string) => {
-    const hold = { asked: 0, closed: 0, release: () => {} };
-    meaning = (res, said) => {
-      const answer = () => {
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ data: [{ index: 0, embedding: [1, 0.5] }] }));
-      };
-      if (said !== words) return answer();
-      hold.asked++;
-      res.on("close", () => hold.closed++);
-      hold.release = answer;
-    };
-    return hold;
-  };
-  const SLOW = "La réponse a été coupée : elle prenait trop de temps.";
-
   it("stops looking things up when the person leaves, and keeps what it had changed by then", async () => {
     await enable({ embeddings: "openai" });
     await atOnce();
@@ -634,11 +676,265 @@ describe("AI assistant: an answer that looks things up", () => {
   });
 });
 
+describe("AI assistant: a chat that follows what an answer looks up", () => {
+  /** Asks over the network, so that what has come can be looked at while the answer is still at work. */
+  const asking = async (body: object) => {
+    if (!app.server.listening) await app.listen({ port: 0, host: "127.0.0.1" });
+    const got = { raw: "", over: false };
+    const req = http.request(`http://127.0.0.1:${(app.server.address() as AddressInfo).port}${A}/ask`, { method: "POST", headers: { cookie: boris.cookie, "content-type": "application/json" } }, (res) => {
+      res.setEncoding("utf8");
+      res.on("data", (piece: string) => (got.raw += piece));
+      res.on("end", () => (got.over = true));
+      res.on("error", () => {});
+    });
+    req.on("error", () => {});
+    req.end(JSON.stringify({ way: "quick", v: 2, tz: "Europe/Paris", ...body }));
+    return Object.assign(got, { leave: () => req.destroy() });
+  };
+
+  it("is told what is looked up before it is, each result as it comes, and what was changed when it is", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) =>
+      received.length === 1
+        ? write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ table: "Shopping" }] })}`)
+        : write(res, /^Change 1: made\.$/m.test(seen.text) && /\| Milk \|/.test(seen.text) ? "It holds milk now [1]." : "I can't tell.");
+    const askId = "question-followed-first";
+    const got = await followed({ chatId, askId, question: "Add milk to the shopping list, and tell me what is on it then" });
+    expect(got.head).toEqual({ chat: expect.objectContaining({ id: chatId }), askId, way: "quick", v: 2, sources: [], help: [] });
+    // The text of each reply where it was written, and between them what happened, in the order it did.
+    expect(named(got.parts)).toEqual(["Milk goes on the list.", "changing", "changes", "tools", "tool", "\n\nIt holds milk now [1].", "sources", "timing"]);
+    const [, , changes, tools, tool, , sources, timing] = got.parts as Record<string, any>[];
+    expect(changes).toMatchObject({ answer: expect.any(String), changes: [{ proposal: { status: "applied", summary: "Adds Milk" } }] });
+    expect(tools).toEqual({ type: "tools", calls: [{ id: "l1", kind: "table", label: "Shopping" }] });
+    expect(tool).toMatchObject({ type: "tool", id: "l1", ok: true, shown: { pages: [{ n: 1, id: list.id, title: "Shopping" }] } });
+    expect(sources).toEqual({ type: "sources", sources: [{ n: 1, title: "Shopping", id: list.id, cited: true }] });
+    expect(timing).toEqual({ type: "timing", ms: expect.any(Number), turns: 2 });
+    expect(got.error).toBeNull();
+    // The chat's own code reads it so: the text as one, the lookup done, the changes, and nothing left to wait for.
+    expect(got.shown).toMatchObject({ way: "quick", v: 2, text: "Milk goes on the list.\n\nIt holds milk now [1].", error: null, whole: true, phase: null, answer: changes!.answer });
+    expect(got.shown.activity).toMatchObject([{ id: "l1", kind: "table", label: "Shopping", state: "done" }]);
+    expect(got.shown.changing).toBeUndefined();
+
+    // The message keeps what it looked up, and how long that took; the conversation hands it out again.
+    const kept = (await messagesOf(chatId))[1]!;
+    expect(kept).toMatchObject({ content: "Milk goes on the list.\n\nIt holds milk now [1].", way: "quick", v: 2, answer: changes!.answer, ms: timing!.ms, outside: false });
+    expect(kept.activity).toEqual([{ id: "l1", kind: "table", label: "Shopping", ok: true, shown: tool!.shown }]);
+    expect(kept.sources).toEqual(sources!.sources);
+    expect(kept).not.toHaveProperty("web");
+    expect(kept).not.toHaveProperty("stopped");
+    // Both calls of the model are sent what the first was.
+    expect(received).toHaveLength(2);
+
+    // The same question once more is the same answer: told as it was kept, and whole.
+    const again = follow(ok(await boris.post(`${A}/ask`, { way: "quick", v: 2, askId, tz: "Europe/Paris", chatId, question: "Add milk to the shopping list, and tell me what is on it then" })).body);
+    expect(again.head).toMatchObject({ way: "quick", v: 2, askId, again: true, activity: kept.activity, ms: kept.ms, sources: sources!.sources });
+    expect(named(again.parts)).toEqual(["tools", "tool", "Milk goes on the list.\n\nIt holds milk now [1].", "changes", "timing"]);
+    expect(again.shown).toMatchObject({ v: 2, text: kept.content, whole: true, phase: null, answer: changes!.answer, ms: kept.ms });
+    expect(again.shown.activity).toMatchObject([{ id: "l1", kind: "table", state: "done" }]);
+    expect([received.length, await titles(list.id)]).toEqual([2, ["Milk"]]);
+    // A chat that doesn't follow answers gets it in the order it reads, without what it doesn't know.
+    const old = read(ok(await boris.post(`${A}/ask`, { way: "quick", askId, tz: "Europe/Paris", chatId, question: "Add milk to the shopping list, and tell me what is on it then" })).body);
+    expect(old.head).not.toHaveProperty("v");
+    expect(old.head).not.toHaveProperty("activity");
+    expect(old).toMatchObject({ text: kept.content, events: [{ type: "changes" }], error: null });
+  });
+
+  it("knows what is being looked up while it is, and is given the rest of the answer afterwards", async () => {
+    await enable({ embeddings: "openai" });
+    const hold = held("oat milk");
+    reply = (res, seen) => (received.length === 1 ? write(res, `Let me see.\n<${seen.act}>{"tools":[{"find":"oat milk"}]}`) : write(res, "Nothing of the kind is on it."));
+    const got = await asking({ askId: "question-followed-held", messages: [{ role: "user", content: "Is oat milk on the list?" }] });
+    await waitFor(() => hold.asked > 0 && got.raw.includes('"tools"'));
+    // The search hasn't answered: what is looked up is told already, with the words written before it as a note, and no text.
+    const before = follow(got.raw);
+    expect(before.parts).toEqual([{ type: "tools", calls: [{ id: "l1", kind: "find", label: "oat milk" }], note: "Let me see." }]);
+    expect(before.shown).toMatchObject({ text: "", phase: "looking", activity: [{ kind: "note", label: "Let me see." }, { id: "l1", kind: "find", label: "oat milk", state: "running" }] });
+    expect(before.shown.whole).toBeUndefined();
+    hold.release();
+    await waitFor(() => got.over);
+    const after = follow(got.raw);
+    expect(named(after.parts)).toEqual(["tools", "tool", "Nothing of the kind is on it.", "timing"]);
+    expect(after.shown).toMatchObject({ text: "Nothing of the kind is on it.", whole: true, phase: null });
+    expect(after.shown.activity).toHaveLength(2);
+    expect(after.shown.activity[1].state).not.toBe("running");
+  });
+
+  it("keeps of an answer that was stopped what it had changed, what it was looking up, and its text as it may stay", async () => {
+    await enable({ embeddings: "openai" });
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const hold = held("oat milk");
+    const text = "Milk goes on the list. More at [the shop](https://shop.example.org/milk).";
+    reply = (res, seen) => write(res, `${text}\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ find: "oat milk" }, { table: "Shopping" }] })}`);
+    const askId = "question-followed-left";
+    const got = await asking({ chatId, askId, question: "Add milk to the shopping list, and tell me whether oat milk is on it" });
+    // The table is read, the search is still under way.
+    await waitFor(() => hold.asked > 0 && got.raw.includes('"tool"'));
+    const before = follow(got.raw);
+    expect(named(before.parts)).toEqual([text, "changing", "changes", "tools", "tool"]);
+    expect(before.shown.activity).toMatchObject([{ id: "l1", kind: "find", state: "running" }, { id: "l2", kind: "table", state: "done" }]);
+    got.leave();
+    await waitFor(() => hold.closed > 0);
+    await waitFor(async () => (await messagesOf(chatId)).length === 2);
+    expect(received).toHaveLength(1);
+    const kept = (await messagesOf(chatId))[1]!;
+    // It was written before anything was read on the web or of the shop: the address is none the answer was given, and goes.
+    expect(kept).toMatchObject({ role: "assistant", content: "Milk goes on the list. More at the shop.", way: "quick", v: 2, stopped: true, answer: before.events[1]!.answer });
+    // The lookup that had no result yet has none: the chat shows it as stopped.
+    expect(kept.activity).toEqual([{ id: "l1", kind: "find", label: "oat milk" }, { id: "l2", kind: "table", label: "Shopping", ok: true, shown: (before.parts[4] as { shown: object }).shown }]);
+    expect((await boris.get(`${A}/asks/${askId}`)).json()).toMatchObject({ state: "done", changed: true, message: { content: kept.content, stopped: true, answer: kept.answer } });
+    expect(await titles(list.id)).toEqual(["Milk"]);
+  });
+
+  it("is refused without an id for the question, before anything is asked or kept", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    for (const body of [{ chatId, question: "What is on tomorrow?" }, { messages: [{ role: "user", content: "What is on tomorrow?" }] }]) {
+      const res = await boris.post(`${A}/ask`, { way: "quick", v: 2, tz: "Europe/Paris", ...body });
+      expect([res.statusCode, res.json().error]).toEqual([400, "no_ask_id"]);
+    }
+    expect(received).toHaveLength(0);
+    expect(await messagesOf(chatId)).toEqual([]);
+    expect((await boris.get(`${A}/info`)).json().used).toBe(0);
+    // An answer that isn't followed needs none, as before.
+    expect((await quick({ chatId, question: "What is on tomorrow?" })).text).toBe("Nothing is planned.");
+  });
+
+  it("ends with the app's own words as a part of the text, with how long it took, and says when nothing came", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const unclear = tIn("fr", "ai.quick.unclear");
+    // Changes that can't be used: text can follow what was announced, so the answer says it there, and is no error.
+    reply = saying("Milk goes on the list.", () => ({ changes: [{ tool: "add_database_row", arguments: { database: "D99", rows: [{ values: { x: "y" } }] } }] }));
+    const none = await followed({ messages: [{ role: "user", content: "Add milk to the shopping list" }] });
+    expect(named(none.parts)).toEqual(["Milk goes on the list.", "changing", `\n\n${unclear}`, "timing"]);
+    expect(none).toMatchObject({ error: null, shown: { text: `Milk goes on the list.\n\n${unclear}`, whole: true, phase: null } });
+    expect(none.shown.changing).toBeFalsy();
+    expect(none.events.at(-1)).toEqual({ type: "timing", ms: 0, turns: 1 });
+    // An undo written beside changes: what came of it is told where it happened, and said in the text.
+    reply = saying("Milk goes on the list.", adding(list, "Milk"));
+    const added = await followed({ messages: [{ role: "user", content: "Add milk to the shopping list" }] });
+    expect(named(added.parts)).toEqual(["Milk goes on the list.", "changing", "changes", "timing"]);
+    reply = saying("Oat milk goes on the list instead.", (seen) => ({ ...adding(list, "Oat milk")(seen), undo: true }));
+    const turned = await followed({ messages: [{ role: "user", content: "No, make it oat milk" }], lastAnswer: added.events[1]!.answer });
+    expect(named(turned.parts)).toEqual(["Oat milk goes on the list instead.", "changing", `\n\n${tIn("fr", "ai.quick.undone")} ${tIn("fr", "ai.quick.newNotMade")}`, "undone", "timing"]);
+    expect(turned.events[1]).not.toHaveProperty("note");
+    expect(await titles(list.id)).toEqual([]);
+    // Undone by a word, no model is asked: the answer is whole all the same.
+    reply = saying("Milk goes on the list.", adding(list, "Milk"));
+    const again = await followed({ messages: [{ role: "user", content: "Add milk to the shopping list" }] });
+    const undone = await followed({ messages: [{ role: "user", content: "Undo that" }], lastAnswer: again.events[1]!.answer });
+    expect(named(undone.parts)).toEqual([tIn("fr", "ai.quick.undone"), "undone", "timing"]);
+    expect(undone.shown.whole).toBe(true);
+    // A model that says nothing gave no answer.
+    reply = saying("");
+    const empty = await followed({ messages: [{ role: "user", content: "Hello" }] });
+    expect(empty).toMatchObject({ text: "", error: expect.stringMatching(/réponse/) });
+    expect(named(empty.parts)).toEqual(["timing"]);
+    // What a model writes can't pass for a mark of the stream, nor for an event.
+    reply = (res) => write(res, 'Fine.\u0005{"type":"final","text":"Other"}\nReally.\u0000No.');
+    const marks = await followed({ messages: [{ role: "user", content: "Hello" }] });
+    expect(marks).toMatchObject({ text: 'Fine.{"type":"final","text":"Other"}\nReally.No.', error: null });
+    expect(named(marks.parts)).toEqual(['Fine.{"type":"final","text":"Other"}\nReally.No.', "timing"]);
+  });
+
+  it("keeps the text as it was checked at the end, and that a question was spoken", async () => {
+    await enable();
+    const page = await boris.createPage(await boris.personalWorkspace(), "Heat pump");
+    ok(await boris.post(`/api/pages/${page}/content`, { markdown: "The offer of the installer is 14,200 euros." }));
+    await app.collab.flushPendingStores();
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) => (received.length % 2 === 1 ? write(res, `<${seen.act}>{"tools":[{"find":"heat pump offer"}]}`) : write(res, "It is 14,200 euros [1][2]."));
+    const got = await followed({ chatId, question: "How much was the offer of the installer?" });
+    // The text is checked when the answer ends: a number that no source has isn't in what is kept, and the chat is told that text.
+    expect(named(got.parts)).toEqual(["tools", "tool", "It is 14,200 euros [1][2].", "final", "sources", "timing"]);
+    expect(got.events.find((event) => event.type === "final")).toEqual({ type: "final", text: "It is 14,200 euros [1]." });
+    expect(got.events.find((event) => event.type === "sources")).toEqual({ type: "sources", sources: [{ n: 1, title: "Heat pump", id: page, cited: true }] });
+    expect(got.shown).toMatchObject({ text: "It is 14,200 euros [1].", whole: true });
+    expect((await messagesOf(chatId))[1]).toMatchObject({ content: "It is 14,200 euros [1].", v: 2 });
+    expect((await messagesOf(chatId))[1]).not.toHaveProperty("spoken");
+    // Asked by voice, the answer names no source, and the message says how it was asked.
+    const spoken = await followed({ chatId, spoken: true, question: "And how much again?" });
+    expect(spoken.shown.text).toBe("It is 14,200 euros.");
+    expect((await messagesOf(chatId))[3]).toMatchObject({ content: "It is 14,200 euros.", v: 2, spoken: true });
+    // A page that was read for an answer and can no longer be read keeps its title in what was looked up, not its link.
+    expect((await messagesOf(chatId))[1]!.activity).toMatchObject([{ id: "l1", kind: "find", ok: true, shown: { pages: [{ n: 1, id: page, title: "Heat pump" }] } }]);
+    ok(await boris.delete(`/api/pages/${page}`));
+    const gone = (await messagesOf(chatId))[1]!;
+    expect((gone.activity as { shown: object }[])[0]!.shown).toEqual({ pages: [{ n: 1, title: "Heat pump", gone: true }] });
+    expect(gone.sources).toEqual([{ n: 1, title: "Heat pump", gone: true }]);
+  });
+
+  it("keeps of what an answer looked up no more than a message may hold", () => {
+    const page = (n: number) => ({ n, id: `page-${n}`, title: "T".repeat(300), text: "never kept" });
+    const web = (n: number) => ({ n, url: `https://example.org/${n}`, title: "W".repeat(300), error: "E".repeat(100), status: 404, inPart: true });
+    const rows = [
+      { kind: "note", label: ` ${"N".repeat(300)}` },
+      { id: "l1", kind: "read", label: "L".repeat(300), ok: true, shown: { pages: Array.from({ length: 14 }, (_, i) => page(i + 1)), rows: 7, text: "never kept" }, text: "never kept" },
+      { id: "l2", kind: "web", label: "pool hours", ok: false, code: "C".repeat(60), shown: { pages: [web(1), { n: 2, url: `https://example.org/${"a".repeat(500)}`, title: "Long" }, { n: 3, url: "javascript:alert(1)", title: "No address" }], results: Array.from({ length: 14 }, (_, i) => ({ url: `https://example.org/r${i}`, title: "R".repeat(300) })) } },
+      // Stopped before it had a result.
+      { id: "l3", kind: "find", label: "milk" },
+      // What is no lookup is left out.
+      { id: "l4", kind: "Find It", label: "x", ok: true },
+      { id: "../l5", kind: "find", label: "x", ok: true },
+      { kind: "note", label: "   " },
+      null,
+      "l6",
+      ...Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, kind: "help", label: "x", ok: true })),
+    ];
+    const kept = activityKept(rows);
+    expect(kept).toHaveLength(ACTIVITY_MAX);
+    expect(ACTIVITY_MAX).toBe(30);
+    expect(kept[0]).toEqual({ kind: "note", label: "N".repeat(200) });
+    expect(kept[1]).toEqual({ id: "l1", kind: "read", label: "L".repeat(200), ok: true, shown: { pages: Array.from({ length: 10 }, (_, i) => ({ n: i + 1, id: `page-${i + 1}`, title: "T".repeat(200) })), rows: 7 } });
+    expect(kept[2]).toEqual({
+      id: "l2",
+      kind: "web",
+      label: "pool hours",
+      ok: false,
+      code: "C".repeat(40),
+      shown: {
+        // An address that is too long, or none of the web, is no link: cut, it would lead elsewhere.
+        pages: [{ n: 1, url: "https://example.org/1", title: "W".repeat(200), error: "E".repeat(60), status: 404, inPart: true }, { n: 2, title: "Long" }, { n: 3, title: "No address" }],
+        results: Array.from({ length: 10 }, (_, i) => ({ url: `https://example.org/r${i}`, title: "R".repeat(200) })),
+      },
+    });
+    expect(kept[3]).toEqual({ id: "l3", kind: "find", label: "milk" });
+    expect(kept[4]).toEqual({ id: "m0", kind: "help", label: "x", ok: true });
+    expect(activityKept(null)).toEqual([]);
+    // Bounded again is the same.
+    expect(activityKept(kept)).toEqual(kept);
+
+    // A message keeps it with how the answer was asked for; an answer that isn't a quick one has none of it.
+    const answer = { content: "Fine.", way: "quick", v: 2, spoken: true, activity: rows, ms: 1234.6, web: true, stopped: true, outside: true, more: "never kept" };
+    expect(answerData(answer, 5)).toEqual({ role: "assistant", content: "Fine.", at: 5, stopped: true, way: "quick", v: 2, spoken: true, activity: kept, ms: 1235, web: true, outside: true });
+    expect(answerData({ content: "Fine.", way: "quick", v: 3, spoken: "yes", ms: -1, web: "yes", activity: [] }, 5)).toEqual({ role: "assistant", content: "Fine.", at: 5, way: "quick", outside: true });
+    expect(answerData({ content: "Fine.", v: 2, activity: rows, ms: 3, web: true, spoken: true }, 5)).toEqual({ role: "assistant", content: "Fine.", at: 5 });
+  });
+});
+
 describe("AI assistant: what is kept and what is shown", () => {
-  it("keeps the text of a quick answer without its events", () => {
+  it("keeps the text of a quick answer without its events, and as its end says it is", () => {
     const raw = `${SOURCES_MARK}{"way":"quick"}\n${THINK_MARK}Fine.\n${EVENT_MARK}{"type":"asks"}\n${EVENT_MARK}{"type":"steps"}\n`;
     expect(storedAnswer(raw)).toEqual({ content: "Fine.\n" });
     expect(storedAnswer(`${raw}${ERROR_MARK}Broken`)).toEqual({ content: "Fine.\n", error: "Broken" });
+    // Events between the pieces of the text: the pieces are one text.
+    const event = (one: object) => `${EVENT_MARK}${JSON.stringify(one)}\n`;
+    const followed = `${SOURCES_MARK}{"way":"quick","v":2}\n${THINK_MARK}Fine [1][2].${event({ type: "tools", calls: [{ id: "l1", kind: "find", label: "final" }] })}${THINK_MARK}${event({ type: "tool", id: "l1", ok: true })}\n\nMore.`;
+    expect(storedAnswer(followed)).toEqual({ content: "Fine [1][2].\n\nMore." });
+    expect(storedAnswer(followed, true)).toEqual({ content: "Fine [1][2].\n\nMore.", stopped: true });
+    // The text as it was checked at the end stands for all that was written, also before an error; a later one counts.
+    const whole = `${followed}${event({ type: "final", text: "Fine." })}${event({ type: "final", text: "Fine [1].\n\nMore." })}${event({ type: "timing", ms: 3, turns: 2 })}`;
+    expect(storedAnswer(whole)).toEqual({ content: "Fine [1].\n\nMore." });
+    expect(storedAnswer(`${whole}${ERROR_MARK}Broken`)).toEqual({ content: "Fine [1].\n\nMore.", error: "Broken" });
+    expect(storedAnswer(`${whole}${ERROR_MARK}${DROP_MARK}Declined`)).toEqual({ content: "", error: "Declined" });
+    // What only looks like it is none.
+    expect(storedAnswer(`Fine.${event({ type: "sources", sources: [{ n: 1, title: '"final"' }] })}${EVENT_MARK}{"type":"final","text":`)).toEqual({ content: "Fine." });
   });
 
   it("knows of each earlier answer what it read", () => {

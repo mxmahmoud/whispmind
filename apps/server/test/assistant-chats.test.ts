@@ -412,6 +412,10 @@ describe("AI assistant: what is kept of an answer", () => {
     expect(storedAnswer(`Début${ERROR_MARK}${DROP_MARK}Refusé`)).toEqual({ content: "", error: "Refusé" });
     expect(storedAnswer(`Début${ERROR_MARK}socket hang up`, true)).toEqual({ content: "Début", stopped: true });
     expect(storedAnswer(head.slice(0, 5), true)).toEqual({ content: "", stopped: true });
+    // An answer that says at its end what its text is keeps that one, whatever was written before.
+    const final = `\u0005${JSON.stringify({ type: "final", text: "Bonjour [1]." })}\n`;
+    expect(storedAnswer(`${head}Bonjour [1][7].${final}`)).toEqual({ content: "Bonjour [1]." });
+    expect(storedAnswer(`${head}Bonjour [1][7].${final}${ERROR_MARK}Trop long`)).toEqual({ content: "Bonjour [1].", error: "Trop long" });
   });
 
   it("keeps an answer once, when it ends, when the person leaves, even before it began", async () => {

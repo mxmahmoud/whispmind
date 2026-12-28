@@ -360,9 +360,14 @@ export const PER_MINUTE = 20;
 
 /** Starts the answer to a question on everything: the pages cited, as JSON on one line, then the text. */
 export const SOURCES_MARK = "\u0002";
-/** After the text of a quick answer: something that came of it (a change made or waiting…), as JSON on one line. */
+/**
+ * In a quick answer: something that happens for it or came of it (a lookup, a change made or waiting…), as JSON on one
+ * line. After the text for a chat that reads it so, anywhere between its pieces for one that says it reads that.
+ */
 export const EVENT_MARK = "\u0005";
 const EVENTS = /\u0005[^\n]*(?:\n|$)/g;
+/** The marks of a stream, which no text of a model may hold. */
+const MARKS = /[\u0000-\u0005]/g;
 
 /** Turns of a conversation kept, and the longest message. */
 export const MAX_TURNS = 20;
@@ -902,7 +907,8 @@ export function activate(whispmind) {
   /**
    * A question in a conversation kept on the server (`chatId`), once the route has checked it: the request is counted,
    * the question kept, then `answer(turn, giveBack)` asks the model with the conversation so far (`turn.history`) and
-   * returns { stream, kept } (what to keep with the answer: sources, help). The answer is kept when its stream ends,
+   * returns { stream, kept } (what to keep with the answer: sources, help) and, for a quick answer, `settle(said)`, which says
+   * what is kept of what was streamed (see streamQuick). The answer is kept when its stream ends,
    * also when the person left before (stopped); an error before it began is kept as the answer, then thrown. `ask`: the question by its
    * id, if it has one (asks.js), which is told what came of it.
    */
@@ -917,13 +923,13 @@ export function activate(whispmind) {
       throw e;
     }
     try {
-      const { stream, kept } = await answer(turn, giveBack);
+      const { stream, kept, settle = (said) => said } = await answer(turn, giveBack);
       return whispmind.stream(
         recorded(stream, (raw, stopped) => {
-          const said = storedAnswer(raw, stopped);
+          const said = settle(storedAnswer(raw, stopped));
           if (kept.way !== "quick") Object.assign(kept, readBy(user, turn.asked, { content: said.content, sources: [...(kept.sources ?? []), { id: turn.chat.pageId }] }));
           const messageId = turn.end({ ...said, ...kept });
-          ask?.end({ raw, stopped, kept, messageId });
+          ask?.end({ raw, stopped, said, kept, messageId });
         }),
       );
     } catch (e) {
@@ -1005,19 +1011,27 @@ export function activate(whispmind) {
     return { turn, help: helpCited(found) };
   }
 
-  /** The events of a quick answer that the chat reads, and where each comes after the text: what was read, what was changed, what is asked. */
+  /** The events of a quick answer that a chat reads which takes them after the text, and where each comes: what was read, what was changed, what is asked. */
   const QUICK_EVENTS = { sources: 0, changes: 1, undone: 1, redone: 1, stays: 1, asks: 2 };
   /** The characters of a reply that are held back before any of it is sent, unless it goes over a line: see `quickAnswer`. */
   const HELD = 160;
+  const isTurned = (event) => ["undone", "redone", "stays"].includes(event.type);
 
   /**
-   * A quick answer as it is streamed: the head, the text as the model writes it, then an event for each thing that came of it.
-   * One for changes may hold a `note` of the server's, shown under them.
+   * A quick answer as it is streamed: the head, the text as the model writes it, and an event for each thing that happens for it
+   * or comes of it. One for changes may hold a `note` of the server's, shown under them.
    *
    * The model may ask for something to be looked up, and for more after that: the core does it (`turn.next`), and the model is
    * asked again with what was found, for as long as the core says so. The text of each reply follows that of the one before it
-   * in a paragraph of its own. The chat reads no text after the first event, so all of them are sent once the text is over:
-   * also that changes were written, and what became of those that the core made at once, in the middle of the answer.
+   * in a paragraph of its own.
+   *
+   * A chat that says so (`v2`) is told of everything as it happens, between the pieces of the text: what is looked up (`tools`)
+   * before it is, and each result (`tool`) as it comes; that a reply is writing changes (`changing`), and what became of them
+   * the moment they are made; at the end the text as it is kept, if that is another than was written (`final`), the sources, and
+   * how long the lookups took (`timing`: such an answer always ends with it, and one that broke off never does). There the
+   * app's own words that end an answer are a part of its text, whatever was announced before. Any other chat reads no text
+   * after the first event, so it is sent all of them once the text is over, and only those it knows: also that changes were
+   * written, and what became of those that the core made at once, in the middle of the answer.
    *
    * What is sent as text is a part of the answer, and stays: nothing of it is taken back. A model often writes a few words
    * before it looks something up ("Let me check the list."), which are no answer. So the text of a reply is held back until
@@ -1033,23 +1047,28 @@ export function activate(whispmind) {
    *
    * What the conversation keeps is copied into `state.kept` as soon as the core says it, before anything else is sent: an answer
    * that fails, is cut or is left later may have changed something by then, and its message says so. `state.stream` is the
-   * model's reply being read. When the service refuses a later request, the answer ends with the reason (`late.down` when it
-   * isn't known), as an answer that failed while it was written does. `late`: the texts of the server that the answer may end
-   * with, picked when the request came: it is read once that is over, and its language with it.
+   * model's reply being read; `state.done` says that the answer came to its end, and `state.final` is then its text as it is
+   * kept, when that is another than was sent. When the service refuses a later request, the answer ends with the reason
+   * (`late.down` when it isn't known), as an answer that failed while it was written does. `late`: the texts of the server that
+   * the answer may end with, picked when the request came: it is read once that is over, and its language with it.
    */
-  async function* quickAnswer({ turn, head, late, state, ask, stop, deadline }) {
+  async function* quickAnswer({ turn, head, late, state, ask, stop, deadline, v2 = false }) {
     const { signal } = stop;
+    const line = (event) => `${EVENT_MARK}${JSON.stringify(event)}\n`;
     /** When something was sent last. */
     let sentAt = Date.now();
     const out = (piece) => {
       sentAt = Date.now();
       return piece;
     };
+    /** What happened for the answer and is yet to be sent, to a chat that is told as it happens; `wake` says that there is something. */
+    const queue = [];
+    let wake = null;
     /** Whether the time of the answer ran out while something was looked up for it. */
     let overtime = false;
     /**
-     * Waits for something that is done for the answer, and gives what came of it; meanwhile it says that the answer is still at
-     * work. `timed`: what is waited for is stopped once the time of the answer is over.
+     * Waits for something that is done for the answer, and gives what came of it. Meanwhile it sends what happens, and says that
+     * the answer is still at work. `timed`: what is waited for is stopped once the time of the answer is over.
      */
     async function* until(promise, timed = false) {
       let outcome = null;
@@ -1059,11 +1078,14 @@ export function activate(whispmind) {
       );
       let timer = null;
       try {
-        while (!outcome) {
+        for (;;) {
+          while (queue.length) yield out(queue.splice(0).map(line).join(""));
+          if (outcome) break;
           const beat = sentAt + THINK_EVERY;
           const wait = Math.max(0, (timed && !overtime ? Math.min(beat, deadline) : beat) - Date.now());
           const got = await Promise.race([
             over,
+            new Promise((resolve) => (wake = resolve)),
             new Promise((resolve) => {
               timer = setTimeout(resolve, wait, BEAT);
               timer.unref?.();
@@ -1084,28 +1106,63 @@ export function activate(whispmind) {
     }
 
     let wrote = false;
-    /** What came of the answer while it was worked on. */
+    /** What came of the answer while it was worked on, for a chat that is sent it after the text. */
     const came = [];
-    /** Whether the model began to write changes: once the chat is told, no text can follow. */
+    /** Whether the model began to write changes, for such a chat: once it is told, no text can follow. */
     let changing = false;
-    /** The events as the chat reads them after the text. Of changes that were said twice, with what was left out since, the last counts. */
+    /** The events as that chat reads them after the text. Of changes that were said twice, with what was left out since, the last counts. */
     const after = (events) => {
       const known = events.filter((event) => Object.hasOwn(QUICK_EVENTS, event.type));
       const changes = known.findLast((event) => event.type === "changes");
       const sent = known.filter((event) => event.type !== "changes" || event === changes).sort((a, b) => QUICK_EVENTS[a.type] - QUICK_EVENTS[b.type]);
-      return [...(changing ? [{ type: "changing" }] : []), ...sent].map((event) => `${EVENT_MARK}${JSON.stringify(event)}\n`).join("");
+      return [...(changing ? [{ type: "changing" }] : []), ...sent].map(line).join("");
     };
-    /** Takes what the core says the conversation keeps of the answer, the moment it says so. */
+    /** What that chat is still to be sent when the answer breaks off; the other one has it all. */
+    const owed = () => (v2 ? "" : after(came));
+    /** The lookups of the round under way, as far as they were told: the core counts a round only once it is over. */
+    let round = [];
+    /** Takes what happens for the answer, from the core. */
+    const emit = (event) => {
+      if (event.type === "tools") round = event.calls.map((call) => ({ ...call }));
+      else if (event.type === "tool") {
+        const row = round.find((one) => one.id === event.id);
+        if (row) Object.assign(row, { ok: event.ok }, event.shown ? { shown: event.shown } : {}, event.code ? { code: event.code } : {});
+      }
+      // What it changed is the conversation's from this moment, whoever leaves now.
+      else if (event.type === "changes") Object.assign(state.kept, { answer: event.answer }, event.note ? { note: event.note } : {});
+      if (!v2) return void came.push(event);
+      queue.push(event);
+      wake?.();
+    };
+    /**
+     * Takes what the core says the conversation keeps of the answer, the moment it says so. The lookups of a round that was
+     * stopped are kept as they were told: those that had no result yet have none, and are shown as stopped.
+     */
     const keep = (result) => {
       Object.assign(state.kept, result.kept);
+      const counted = new Set((result.kept.activity ?? []).map((row) => row.id));
+      const cut = round.filter((row) => !counted.has(row.id));
+      if (cut.length) state.kept.activity = [...(result.kept.activity ?? []), ...cut];
+      return result;
+    };
+    /** Takes the end of the answer: what came of it, and its text as it is kept. */
+    const ended = (result) => {
+      keep(result);
+      const turned = result.events.find(isTurned);
+      if (turned) state.kept.turned = { type: turned.type, answer: turned.answer, left: turned.left };
+      const final = result.events.find((event) => event.type === "final")?.text;
+      // To a chat that reads no text after an event, the app's own words may go as a note or an error instead: they are then no part of the text.
+      if (typeof final === "string") state.final = !v2 && result.text && changing && final.endsWith(result.text) ? final.slice(0, -result.text.length).trimEnd() : final;
+      state.done = true;
       return result;
     };
     /** What the core is doing for the answer and hasn't ended: whoever leaves meanwhile still waits for what it keeps. */
     let pending = null;
-    let end = turn.said && keep(turn.said);
+    let calls = 0;
+    let end = turn.said && ended(turn.said);
     try {
       yield out(`${SOURCES_MARK}${JSON.stringify(head)}\n`);
-      for (let calls = 0; !end; calls++) {
+      for (; !end; calls++) {
         if (calls) {
           try {
             yield* until(
@@ -1118,15 +1175,16 @@ export function activate(whispmind) {
           } catch (e) {
             if (signal.aborted) return;
             // The answer has begun: the refusal is its end, in the words `send` chose for the person. What it changed before stays.
-            yield out(after(came) + ERROR_MARK + (Date.now() >= deadline ? late.slow : e?.kind && e instanceof Error ? e.message : late.down));
+            yield out(owed() + ERROR_MARK + (Date.now() >= deadline ? late.slow : e?.kind && e instanceof Error ? e.message : late.down));
             return;
           }
           if (signal.aborted) return;
         }
         const reader = turn.reader();
-        /** Whether text of this reply was sent, and what of it is held back so far. */
+        /** Whether text of this reply was sent, what of it is held back so far, and whether it was said that it writes changes. */
         let began = false;
         let held = "";
+        let announced = false;
         // The text of a later reply goes on in a paragraph of its own.
         const show = (written) => {
           if (!written) return "";
@@ -1162,43 +1220,52 @@ export function activate(whispmind) {
             const shown = take(reader.push(piece)) + (reader.changing() ? flush() : "");
             if (shown) yield out(shown);
             changing ||= wrote && reader.changing();
+            if (v2 && !announced && reader.changing()) {
+              announced = true;
+              yield out(line({ type: "changing" }));
+            }
           }
         }
         // A reply that broke off, like one that writes changes, has said what it wrote.
         const rest = take(reader.end().text) + (failed || reader.changing() ? flush() : "");
         if (failed) {
-          yield out(rest + after(came) + failed);
+          yield out(rest + owed() + failed);
           return;
         }
         if (rest) yield out(rest);
+        round = [];
         // What it wrote and nobody was sent is a passing note, if it goes on to look something up.
-        pending = turn.next((event) => came.push(event), signal, held || undefined).then(keep);
+        pending = turn.next(emit, signal, held || undefined).then(keep);
         const { step } = yield* until(pending, true);
         pending = null;
         if (overtime) {
-          yield out(after(came) + ERROR_MARK + late.slow);
+          yield out(owed() + ERROR_MARK + late.slow);
           return;
         }
         // The person left while something was looked up: the model isn't asked again.
         if (signal.aborted) return;
         if (step === "again") continue;
-        // The answer ends with this reply: what was held back of it is its text.
+        // The answer ends with this reply: what was held back of it is its text. (An answer that stops to ask the person
+        // something, step "pause", ends here like any other for now.)
         const tail = flush();
         if (tail) yield out(tail);
-        pending = turn.finish().then(keep);
+        pending = turn.finish().then(ended);
         end = yield* until(pending);
         pending = null;
       }
+      if (v2) {
+        if (end.text) yield out(wrote ? `\n\n${end.text}` : end.text);
+        const events = end.events.some((event) => event.type === "timing") ? end.events : [...end.events, { type: "timing", ms: state.kept.ms ?? 0, turns: calls }];
+        yield out(events.map(line).join(""));
+        if (!wrote && !end.text && !state.kept.answer && !state.kept.turned && !state.kept.asks) yield out(ERROR_MARK + late.nothing);
+        return;
+      }
       const events = [...came, ...end.events];
-      const turned = events.find((event) => ["undone", "redone", "stays"].includes(event.type));
-      if (turned) state.kept.turned = { type: turned.type, answer: turned.answer, left: turned.left };
+      const turned = events.find(isTurned);
       // Changes were announced, and an undo came instead (the model wrote both): what is said of it is no error. It goes with that
       // event as its note, since no text can follow, and is kept as one.
       const note = changing && turned ? end.text : "";
       if (note) state.kept.note = note;
-      // The text as the core cleaned it is what the conversation keeps, without what stands in a note or an error instead.
-      const final = end.events.find((event) => event.type === "final")?.text;
-      if (typeof final === "string") state.kept.content = end.text && changing && final.endsWith(end.text) ? final.slice(0, -end.text.length).trimEnd() : final;
       if (end.text && !changing) yield out(wrote ? `\n\n${end.text}` : end.text);
       const told = after(events.map((event) => (note && event === turned ? { ...event, note } : event)));
       if (told) yield out(told);
@@ -1220,21 +1287,24 @@ export function activate(whispmind) {
   }
 
   /**
-   * Answers a question quickly, once `prepareQuick` has made it ready: gives the stream. Throws when the service refuses it.
-   * The answer has one time for all of it, counted from now, whatever its effort and however often its model is asked.
+   * Answers a question quickly, once `prepareQuick` has made it ready: gives the stream, and `settle(said)`, which says what is
+   * kept of the answer once the stream is over (`said`: what was streamed, see storedAnswer). Throws when the service refuses
+   * it. The answer has one time for all of it, counted from now, whatever its effort and however often its model is asked.
+   * `v2`: the chat is told of what happens as it does (see `quickAnswer`).
    */
-  async function streamQuick(user, { turn, help: cited }, { level, head, kept }) {
+  async function streamQuick(user, { turn, help: cited }, { level, head, kept, v2 = false }) {
     /** Stops what is done for the answer: the requests to the service, and what is looked up. */
     const stop = new AbortController();
     const deadline = Date.now() + timeLimits(longest, usedLevel(level)).ms;
     const call = () => send(turn.system, turn.messages, user, { level, signal: stop.signal, deadline });
-    const state = { stream: turn.said ? null : await call(), kept };
+    const state = { stream: turn.said ? null : await call(), kept, done: false, final: undefined };
     const answer = quickAnswer({
       turn,
       state,
       stop,
       deadline,
-      head: { ...head, way: "quick", sources: [], help: cited },
+      v2,
+      head: { ...head, way: "quick", ...(v2 ? { v: 2 } : {}), sources: [], help: cited },
       late: { nothing: text("nothing"), down: text("down"), slow: text("slow") },
       // The answer is read once the request is over: what is still asked then keeps its language. More than the service reads
       // at once is asked once more, with half of what was looked up last.
@@ -1251,7 +1321,7 @@ export function activate(whispmind) {
       void Promise.resolve(state.stream?.return?.()).catch(() => {});
       stop.abort();
     };
-    return {
+    const stream = {
       [Symbol.asyncIterator]() {
         return this;
       },
@@ -1265,6 +1335,13 @@ export function activate(whispmind) {
         return answer.throw(error);
       },
     };
+    /**
+     * The text that is kept is the one the core checked when the answer ended: links only to what it was given, no image, no
+     * number without a source. An answer that never came to its end (stopped, failed, cut) wasn't checked: what was written of
+     * it is, now, with what it had gathered by then.
+     */
+    const settle = (said) => ({ ...said, content: state.done ? (state.final ?? said.content) : said.content && turn.clean(said.content) });
+    return { stream, settle };
   }
 
   /**
@@ -1272,13 +1349,30 @@ export function activate(whispmind) {
    * question is about, with its text.
    */
   async function askQuickly(user, b, ask, { chat = null, page = null } = {}) {
+    // A chat that follows what an answer looks up as it does, and shows it: it says so with each question.
+    const v2 = b.v === 2;
+    // Such an answer is found again by the id of its question, whatever becomes of the connection: it has to have one.
+    if (v2 && !ask) throw new whispmind.HttpError(400, "no_ask_id", "A question that says v: 2 needs an askId.");
+    const spoken = b.spoken === true;
     const effort = b.effort ?? chat?.data.effort;
     const level = quickLevel(user, { effort });
     // How often the model may be asked for one answer, and how long its lookups may take: more at a higher effort.
     const preset = user.role !== "guest" && Object.hasOwn(PRESETS, effort) ? effort : "default";
     const { turns, lookMs } = whispmind.ai.lookLimits;
-    const more = { page, spoken: b.spoken === true, tz: short(b.tz), openPageId: short(b.openPageId), lastAnswer: short(b.lastAnswer), askId: ask?.id ?? null, turns: turns[preset], lookMs: lookMs[preset] };
+    const more = {
+      page,
+      spoken,
+      tz: short(b.tz),
+      openPageId: short(b.openPageId),
+      lastAnswer: short(b.lastAnswer),
+      askId: ask?.id ?? null,
+      turns: turns[preset],
+      lookMs: lookMs[preset],
+      ...(v2 ? { v: 2 } : {}),
+    };
     const named = ask ? { askId: ask.id } : {};
+    /** What the answer says of itself, for the conversation: how it was asked for and, by and by, what came of it. */
+    const marked = (ready) => ({ way: "quick", ...(v2 ? { v: 2 } : {}), ...(spoken ? { spoken: true } : {}), help: ready.help });
     if (chat) {
       const question = questionOf(b);
       // "Undo that" needs neither a model nor a request of the day.
@@ -1287,8 +1381,8 @@ export function activate(whispmind) {
         const ready = await prepareQuick(user, question, turn.asked, { ...more, chatId: chat.id });
         if (ready.turn.said) giveBack();
         else if (free) reserve(user.id, "chat");
-        const kept = { way: "quick", help: ready.help };
-        return { stream: await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept }), kept };
+        const kept = marked(ready);
+        return { ...(await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept, v2 })), kept };
       });
     }
     const messages = sentTurns(b);
@@ -1296,8 +1390,9 @@ export function activate(whispmind) {
     const ready = await prepareQuick(user, question, messages, more);
     const giveBack = ready.turn.said ? () => {} : reserve(user.id, "chat");
     try {
-      const kept = { way: "quick", help: ready.help };
-      return told(ask, await streamQuick(user, ready, { level, head: named, kept }), kept);
+      const kept = marked(ready);
+      const { stream, settle } = await streamQuick(user, ready, { level, head: named, kept, v2 });
+      return told(ask, stream, kept, null, settle);
     } catch (e) {
       giveBack();
       throw e;
@@ -1306,14 +1401,16 @@ export function activate(whispmind) {
 
   /**
    * The stream of an answer that no conversation keeps: what came of it is told to `ask`, the question by its id, if it has one. `read(content)`:
-   * of a direct answer, says what it was given (readBy), which the core also remembers for the questions after it.
+   * of a direct answer, says what it was given (readBy), which the core also remembers for the questions after it. `settle(said)`: of a quick
+   * one, says what is kept of what was streamed (see streamQuick).
    */
-  const told = (ask, stream, kept = {}, read = null) =>
+  const told = (ask, stream, kept = {}, read = null, settle = (said) => said) =>
     whispmind.stream(
       ask || read
         ? recorded(stream, (raw, stopped) => {
-            if (read) Object.assign(kept, read(storedAnswer(raw, stopped).content));
-            ask?.end({ raw, stopped, kept });
+            const said = settle(storedAnswer(raw, stopped));
+            if (read) Object.assign(kept, read(said.content));
+            ask?.end({ raw, stopped, said, kept });
           })
         : stream,
     );
@@ -1929,15 +2026,17 @@ export async function* answer(stream, format, late, head, deadline) {
         marked = Date.now();
         yield THINK_MARK;
       }
-      if (event.text) {
+      // The marks of the stream are the server's alone: what a model writes can't pass for an error, nor for an event.
+      const written = event.text ? event.text.replace(MARKS, "") : "";
+      if (written) {
         const room = MAX_ANSWER - length;
-        if (event.text.length > room) {
-          if (room > 0) yield event.text.slice(0, room);
+        if (written.length > room) {
+          if (room > 0) yield written.slice(0, room);
           yield ERROR_MARK + late.cut;
           return;
         }
-        length += event.text.length;
-        yield event.text;
+        length += written.length;
+        yield written;
       }
       if (event.error) {
         yield ERROR_MARK + late.failed(event.error);
@@ -2130,7 +2229,8 @@ export function recorded(source, keep) {
 /**
  * What is kept of an answer from what was streamed: its text without the head (SOURCES_MARK…), the marks of a model
  * that thinks and the events of a quick answer, and the error that ended it (none when the person stopped it: the error is then that the stream ended).
- * An answer the model declined after it began keeps no text.
+ * A quick answer may say at its end what its text is, as it was checked then (the event `final`): that is the text kept, in place of all
+ * that was written. An answer the model declined after it began keeps no text.
  */
 export function storedAnswer(raw, stopped = false) {
   let body = String(raw ?? "");
@@ -2138,13 +2238,31 @@ export function storedAnswer(raw, stopped = false) {
     const nl = body.indexOf("\n");
     body = nl < 0 ? "" : body.slice(nl + 1);
   }
-  body = body.split(THINK_MARK).join("").replace(EVENTS, "");
+  let final = null;
+  body = body
+    .split(THINK_MARK)
+    .join("")
+    .replace(EVENTS, (line) => {
+      final = finalText(line) ?? final;
+      return "";
+    });
   const cut = body.indexOf(ERROR_MARK);
   const error = cut < 0 ? null : body.slice(cut + 1);
   const dropped = error !== null && error.startsWith(DROP_MARK);
-  const content = cut < 0 ? body : dropped ? "" : body.slice(0, cut);
+  const content = dropped ? "" : (final ?? (cut < 0 ? body : body.slice(0, cut)));
   if (stopped) return { content, stopped: true };
   return error === null ? { content } : { content, error: dropped ? error.slice(1) : error };
+}
+
+/** The text that the line of an event gives for the whole answer, if it is that event; else null. */
+function finalText(line) {
+  if (!line.includes('"final"')) return null;
+  try {
+    const event = JSON.parse(line.slice(1));
+    return event?.type === "final" && typeof event.text === "string" ? event.text : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -719,6 +719,17 @@ describe("AI assistant plugin", () => {
     expect(await readAnswer(lines([sse("<thin", "length")]))).toEqual(["<thin", `${ERROR_MARK}cut`]);
   });
 
+  it("lets nothing a model writes pass for a mark of the stream", async () => {
+    // An error, a head, a mark of thinking or an event that a model wrote is text with those signs taken out: they are the server's alone.
+    expect(await readAnswer(lines([sse("Fine."), sse(`${ERROR_MARK}${DROP_MARK}Declined`), sse(`${THINK_MARK}`), sse(`\u0002{"sources":[]}\n\u0005{"type":"asks"}\n`, "stop")]))).toEqual([
+      "Fine.",
+      "Declined",
+      '{"sources":[]}\n{"type":"asks"}\n',
+    ]);
+    // Signs alone are no text: the model still hasn't written.
+    expect(await readAnswer(lines([sse(THINK_MARK), sse("", "length")]))).toEqual([`${ERROR_MARK}cut`]);
+  });
+
   it("tells, every ten seconds, that a model still thinks until it writes, within the time an answer may take", async () => {
     const settle = async () => {
       for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
