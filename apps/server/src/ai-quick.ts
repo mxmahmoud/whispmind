@@ -1074,17 +1074,26 @@ const TAG_NAMED = `${[...MATERIAL].map((letter) => `[${letter}${letter.toUpperCa
 const NAMED = new RegExp(`(${CODE.source})|[ \\t]?(?:\\[(?:(?:${REF.source})(?:\\s?,\\s?(?:${REF.source}))*|${TAG_NAMED})\\](?!\\()|\\((${REF.source})\\))`, "g");
 /** What may stand between a title and what follows it: a space, quotes, the marks of emphasis. */
 const AFTER_TITLE = /[\s*_"'“”„‟‘’«»‹›]+$/;
+/** What an answer knows of a ref or a handle: the title of what it names there, and whether the model was given a text that has it so. */
+interface RefsKnown {
+  titleOf(ref: string): string | undefined;
+  given(written: string): boolean;
+}
 /**
  * A text without the refs and handles that a model put into it, and without the name of the tags: they are what it and the server
  * tell each other by, and mean nothing to the person. In square brackets they are taken out wherever they stand. In round ones only
- * after the title of what they name (`titleOf`), which is where a model adds them, as the rows name their database: "(P1)" alone
- * may be a person's own word for something else, a priority or a part, and stays.
+ * where they name something in this answer, and "(P1)" may still be a person's own word for something else, a priority or a part:
+ * it goes where nothing that the model was given has it written so, and otherwise only after the title of what it names, which is
+ * where a model adds one, as the rows name their database ("Appointments (D1)").
  */
-const withoutRefs = (text: string, titleOf: (ref: string) => string | undefined): string =>
+const withoutRefs = (text: string, known: RefsKnown): string =>
   text.replace(NAMED, (all: string, code: string | undefined, round: string | undefined, at: number) => {
     if (code !== undefined) return all;
     if (round === undefined) return "";
-    const title = fold(titleOf(round) ?? "");
+    const named = known.titleOf(round);
+    if (named === undefined) return all;
+    if (!known.given(`(${round})`)) return "";
+    const title = fold(named);
     const before = fold(text.slice(Math.max(0, at - 400), at).replace(AFTER_TITLE, ""));
     // As a name of its own: not as the end of a longer word.
     return title && before.endsWith(title) && !/[\p{L}\p{N}]/u.test(before.at(-title.length - 1) ?? "") ? "" : all;
@@ -1511,13 +1520,19 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const sanitizer = createSanitizer(scopeOfSources(sources, app.config.appUrl));
     const spoken = input.spoken === true;
     const numbers = spoken ? ANY_NUMBER : new Set(sources.map((source) => source.n));
-    /** The title of what a ref or a handle names in this answer. */
-    const named = (ref: string) => state.targets.of(ref)?.title ?? state.web.handles.get(ref)?.title;
+    /**
+     * What a ref or a handle names in this answer, and whether something that the model was given to read holds a text: the
+     * conversation before this answer, its first message and what was looked up for it, not its own replies.
+     */
+    const known: RefsKnown = {
+      titleOf: (ref) => state.targets.of(ref)?.title ?? state.web.handles.get(ref)?.title,
+      given: (written) => messages.some((message, at) => (message.role === "user" || at < begins) && message.content.includes(written)),
+    };
     let now = text;
     let cited = new Set<number>();
     // Taking something out can join what stood around it into something else: until nothing changes, a few times at most.
     for (let pass = 0; pass < 4; pass++) {
-      const settled = settleText(withoutRefs(now, named), sanitizer, numbers, !spoken);
+      const settled = settleText(withoutRefs(now, known), sanitizer, numbers, !spoken);
       cited = settled.cited;
       if (settled.text === now) break;
       now = settled.text;
@@ -1789,6 +1804,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
   // With the person's own rights and in their language, like all that follows: the answer is worked out after the request that asked for it.
   const { system, messages } = as(compose);
+  /** Where the answer begins in the messages: the conversation stands before its first message, the replies and results after it. */
+  const begins = messages.length - 1;
   return {
     said: null,
     system,

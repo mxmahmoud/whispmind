@@ -2263,7 +2263,7 @@ describe("the text of an answer, once it is written", () => {
     expect(final(spoken.end)).toBe("Today you have the dentist.");
   });
 
-  it("keeps no ref in round brackets after the title of what it names, and leaves a word of the person's own alone", async () => {
+  it("keeps no ref in round brackets that the model put there, and leaves a word of the person's own alone", async () => {
     const base = await planner();
     await newRow(base, { title: "Dentist", When: { start: today() }, State: "todo" });
     await newRow(base, { title: "Fix the login (P1)", When: { start: today() }, State: "todo" });
@@ -2273,13 +2273,18 @@ describe("the text of an answer, once it is written", () => {
     expect([row, place, page]).toEqual([expect.stringMatching(/^R\d$/), "D1", "P1"]);
     // The rows name their database so, and a model names what it speaks of the same way: the title, then the ref.
     expect(seen.text).toContain(`| Dentist | Appointments (${place}) |`);
-    const got = await replying(turn, [`Today: **Dentist** (${row}) in Appointments (${place}), and “Fix the login (P1)”. The swimming pool (${page}) is open.`]);
-    // "(P1)" is the ref of the page they have open, and here a part of a title of theirs: it stays where it doesn't follow that page's title.
-    expect(final(got.end)).toBe("Today: **Dentist** in Appointments, and “Fix the login (P1)”. The swimming pool is open.");
-    // After anything else it may be a word like any other, and so may one that names nothing here: it is left alone, as it is in code.
-    const stays = `Take bus R4, see part (${row}) and (T1), the sum is SUM(${place}), no disappointments (${place}), and \`Dentist (${row})\` is code.`;
+    const got = await replying(turn, [`Today: **Dentist** (${row}) in Appointments (${place}), and “Fix the login (P1)”. The swimming pool (${page}) is open, your appointment (${row}) is at ten.`]);
+    // "(P1)" is the ref of the page they have open, and here the end of a title of theirs: there it stays.
+    expect(final(got.end)).toBe("Today: **Dentist** in Appointments, and “Fix the login (P1)”. The swimming pool is open, your appointment is at ten.");
+    // What they were given so may be a word like any other, where it doesn't follow the title of what it names; so may one that names
+    // nothing in this answer, and one without brackets. And code is left as it is.
+    const stays = `Take bus R4, see part (${page}) and (T1), the sum is SUM(${place}), no disappointments (${place}), and \`Dentist (${row})\` is code.`;
     expect(turn.clean(stays)).toBe(stays);
-    // A page of the web by its handle, after its site.
+    // So it is with what their own question says.
+    const asked = await quick("Is the part (R1) of the dentist's bill paid?", { openPageId: pool });
+    expect(seenIn(asked).ref("Dentist")).toBe("R1");
+    expect(asked.clean("The part (R1) is paid, says the row Dentist (R1).")).toBe("The part (R1) is paid, says the row Dentist.");
+    // A page of the web by its handle.
     const web = await quick("What does https://example.org/pool say?", { v: 2 });
     expect(web.clean("It says so on example.org (u1), and (u2) is none.")).toBe("It says so on example.org, and (u2) is none.");
   });
