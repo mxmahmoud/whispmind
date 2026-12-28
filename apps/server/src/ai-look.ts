@@ -8,7 +8,7 @@ import { linkKey } from "./ai-links.js";
 import type { QuickLookup } from "./ai-quick.js";
 import { AI_PASSING_ERRORS, providerErrorOf, type AiPassage, type AiProvider } from "./ai-types.js";
 import { databaseOfRow } from "./ai-undo.js";
-import { pageFetcher, searchQuery, webAddress, WebFetchError, webFile, webHostAllowed, webLine, type WebHostRules } from "./ai-web.js";
+import { pageFetcher, searchQuery, webAddress, WebFetchError, webFile, webHostAllowed, webLine, type WebHostRules, type WebPage } from "./ai-web.js";
 import { askingWords, giveText, giveWords, nothingGiven, spacesNamed, withoutNames, type GivenWords, type Places } from "./ai-words.js";
 import { peopleNames } from "./buttons.js";
 import { prosemirrorToText, readContent } from "./collab.js";
@@ -146,10 +146,10 @@ export function answerTargets(): AnswerTargets {
 
 /** A page of the web that an answer may read, under the handle its model names it by. The address is the server's to know. */
 export interface WebHandle {
-  /** w1, w2…: a result of a search of this answer. */
+  /** w1, w2…: a result of a search of this answer; u1, u2…: an address that stands in the person's own question. */
   handle: string;
   url: string;
-  /** The title the search gave it, and what it said of the page. */
+  /** Of a result: the title the search gave it, and what it said of the page. Of an address of the question: its site, and nothing. */
   title: string;
   excerpt: string;
   /** The number it has among the sources of the answer, once its text or what the search said of it was given; `read`: the page itself was. */
@@ -221,6 +221,47 @@ export function webGuard(db: Db, userId: string, provider: AiProvider | null): W
   } catch {
     return none;
   }
+}
+
+/** The addresses of a question that get a handle, at most. */
+const QUESTION_ADDRESSES = 5;
+/** An address as it stands in a sentence: up to the next space, quote or angle bracket. */
+const ADDRESS = /\bhttps?:\/\/[^\s<>"`]+/gi;
+/** What may follow an address in a sentence without being a part of it. */
+const AFTER_ADDRESS = ".,;:!?'’”»›*_)]}";
+const CLOSES: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
+
+/** The addresses of the web that a text holds, each once, in its order: http and https only, and nothing that the reader of pages wouldn't take as an address. */
+export function addressesIn(text: string): string[] {
+  const found = new Map<string, string>();
+  for (const [written] of text.matchAll(ADDRESS)) {
+    let address = written;
+    // The full stop of the sentence, or the bracket around it: a bracket stays where the address opens one.
+    while (address && AFTER_ADDRESS.includes(address.at(-1)!)) {
+      const last = address.at(-1)!;
+      const opens = CLOSES[last];
+      if (opens && address.split(opens).length >= address.split(last).length) break;
+      address = address.slice(0, -1);
+    }
+    const url = webAddress(address);
+    if (url && !found.has(url.href)) found.set(url.href, url.href);
+  }
+  return [...found.values()];
+}
+
+/**
+ * Gives the addresses that stand in the person's own question their handles (u1, u2…), five at most. These and the results of
+ * the answer's own searches are all that it can read of the web: an address in a page, in a row, in an earlier answer or in what a
+ * search or a site says gets none, and neither does one that a model writes.
+ */
+export function addressesAsked(web: AnswerWeb, question: string): WebHandle[] {
+  return addressesIn(question)
+    .slice(0, QUESTION_ADDRESSES)
+    .map((url, i) => {
+      const handle: WebHandle = { handle: `u${i + 1}`, url, title: new URL(url).host, excerpt: "" };
+      web.handles.set(handle.handle, handle);
+      return handle;
+    });
 }
 
 // --- Finding pages and rows, and writing them for a model -------------------------------------------------------------------------------
@@ -456,6 +497,10 @@ const SAID = {
   searchFailed: "The search of the web didn't work.",
   nothingOnWeb: "The search of the web found nothing for these words.",
   pagesNotRead: "The search found pages, and none of them could be read.",
+  noHandle: "Nothing has this handle. A page of the web is read by a handle that you were given, never by an address.",
+  pagesUsed: "No more pages of the web can be read for this answer.",
+  pageNotRead: "This page couldn't be read.",
+  pageNotReadBut: "This page couldn't be read. What the search said of it:",
   noLookup: "This is no lookup.",
   failed: "This couldn't be looked up.",
 } as const;
@@ -1089,6 +1134,58 @@ export async function web(ctx: LookContext, words: string): Promise<LookResult> 
 }
 
 /**
+ * Reads one page of the web, which the model names by its handle: a result of a search of this answer, or an address in the
+ * person's own question. Nothing else is a handle, so whatever else a model writes here reaches nothing. An address of the
+ * person's is read without a search service. The page counts against the pages an answer may read.
+ */
+export async function page(ctx: LookContext, handle: string): Promise<LookResult> {
+  const { app, state } = ctx;
+  const known = state.web;
+  const refusal = webRefusal(ctx, "page");
+  if (refusal) return refusal;
+  const one = known.handles.get(handle.trim().toLowerCase());
+  if (!one) return failed("unknown", SAID.noHandle);
+  // Read before, for this answer: the model has it under its number.
+  if (one.read && one.n) return gave(aiFence.block(ctx.tag, `You were given this page before, under the number ${one.n}.`, { kind: "note" }), { pages: [{ n: one.n, ...addressShown(one.url), title: one.title }] });
+  /** Not read: with what the search said of it in its place, where that wasn't given yet. */
+  const notRead = (failure: { error: string; status?: number }): LookResult => {
+    if (!one.excerpt || one.n) return failed("failed", SAID.pageNotRead, { pages: [{ ...(one.n ? { n: one.n } : {}), ...addressShown(one.url), title: one.title, ...failure }] });
+    const n = state.sources.number({ type: "web", url: one.url, title: one.title });
+    one.n = n;
+    state.given.outside = true;
+    known.given = true;
+    const block = aiFence.block(ctx.tag, one.excerpt, { n, kind: EXCERPT, title: titleGiven(one.title), url: one.url });
+    return failed("failed", `${SAID.pageNotReadBut}\n${block}`, { pages: [{ n, ...addressShown(one.url), title: one.title, ...failure }] });
+  };
+  const room = roomFor(ctx, "page");
+  if (!room) return failed("limit", SAID.noRoom);
+  // A file that a search found (a PDF, a picture) is known by its name. An address the person gave is asked for whatever its name:
+  // what answers there says what it is.
+  if (one.handle.startsWith("w") && webFile(new URL(one.url))) return notRead({ error: "unsupported_type" });
+  if (known.pages >= AI_LOOK_LIMITS.webPages) return failed("limit", SAID.pagesUsed);
+  known.pages++;
+  let got: WebPage;
+  try {
+    got = await pageFetcher(app).fetch(one.url, { rules: hostRules(app.db), signal: ctx.signal, language: ctx.locale, chat: true });
+  } catch (err) {
+    if (ctx.signal.aborted) throw err;
+    return notRead(err instanceof WebFetchError ? { error: err.code, ...(err.status ? { status: err.status } : {}) } : { error: "unreachable" });
+  }
+  ctx.signal.throwIfAborted();
+  if (!got.text.trim()) return notRead({ error: "unreadable" });
+  // From here on in one go.
+  const title = titleShown(webLine(got.title) || one.title);
+  const n = state.sources.number({ type: "web", url: got.url, title });
+  Object.assign(one, { n, read: true });
+  state.given.outside = true;
+  known.given = true;
+  const most = room - 400;
+  const inPart = got.truncated || got.text.length > most;
+  const block = aiFence.block(ctx.tag, cut(got.truncated ? `${got.text} […]` : got.text, most), { n, kind: WEB_PAGE, title: titleGiven(title), url: got.url, given: inPart ? "in part: its beginning" : null });
+  return gave(block, { pages: [{ n, ...addressShown(one.url), title, ...(inPart ? { inPart: true as const } : {}) }] });
+}
+
+/**
  * Looks one thing up for an answer. It never fails the answer: a lookup that throws gives nothing, and says so. Only when the answer
  * was stopped does the stop go on to whoever waits for it.
  */
@@ -1109,7 +1206,7 @@ export async function lookUp(ctx: LookContext, asked: QuickLookup): Promise<Look
       case "web":
         return await web(ctx, asked.words);
       case "page":
-        return failed("web_off", SAID.noWeb);
+        return await page(ctx, asked.handle);
       default:
         return failed("unknown", SAID.noLookup);
     }
@@ -1148,8 +1245,11 @@ export function lookLabel(ctx: LookContext, asked: QuickLookup): string {
         const found = databaseAsked(ctx, asked.name);
         return typeof found === "string" ? titleOf(db, found) || asked.name : asked.name;
       }
-      case "page":
-        return asked.handle;
+      case "page": {
+        // The site, as far as the handle names one: the address itself is never the model's.
+        const known = ctx.state.web.handles.get(asked.handle);
+        return known ? hostOf(known.url) : asked.handle;
+      }
       default:
         return "";
     }

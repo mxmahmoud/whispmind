@@ -42,7 +42,25 @@ import { aboutPrompt } from "./about-me.js";
 import { databasesOn, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear } from "./ai-databases.js";
 import { aiFence, UNTRUSTED } from "./ai-fence.js";
 import { firstObject } from "./ai-json.js";
-import { answerState, cut, LOOK_DAYS, lookLabel, lookUp, NOT_LISTED, notListed, pagesFor, peopleIn, rowLines, webGuard, weekday, wordsOf, type LookContext, type LookResult, type LookSource } from "./ai-look.js";
+import {
+  addressesAsked,
+  answerState,
+  cut,
+  LOOK_DAYS,
+  lookLabel,
+  lookUp,
+  NOT_LISTED,
+  notListed,
+  pagesFor,
+  peopleIn,
+  rowLines,
+  webGuard,
+  weekday,
+  wordsOf,
+  type LookContext,
+  type LookResult,
+  type LookSource,
+} from "./ai-look.js";
 import { applyProposal, changesOf, currentChange, previewOf, proposalCheck, undoAnswer, type AtOnce, type Change, type CurrentChange } from "./ai-proposals.js";
 import { scopeOfSources, settleText } from "./ai-recipes.js";
 import { createSanitizer } from "./ai-sanitize.js";
@@ -643,8 +661,9 @@ function systemText(opts: {
   tools: readonly ChangeTool[];
   /** What can be looked up, in the order the model is told of it; none when nothing can. */
   looks: readonly AiLookKind[];
-  /** Why nothing is looked up on the web, where that is so. */
+  /** Why nothing is looked up on the web, where that is so; `noSearch`: pages of it can be read, and it can't be searched. */
   noWeb: string | null;
+  noSearch: boolean;
   help: string;
   about: string;
 }): string {
@@ -680,6 +699,7 @@ function systemText(opts: {
         ]
       : []),
     ...(opts.noWeb ? [`Nothing can be looked up on the web for this answer: ${opts.noWeb}. Say so in one sentence when they ask for the web.`] : []),
+    ...(opts.noSearch ? ["The web can't be searched for this answer, as no search service is set up: only the pages whose addresses stand in their question can be read. Say so in one sentence when they ask for a search."] : []),
     ...(tools.length
       ? [
           `- changes: what their question asks to be changed, nothing else, at most ${MAX_CHANGES}, all of them in one reply: they are taken once in an answer. ` +
@@ -1125,6 +1145,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const web = { allowed: input.v === 2 && input.web?.allowed === true, refused: input.web?.refused === true };
   /** Whether the web may be used for them now (it is asked again before each use), and why this answer looks nothing up there: the model is told, and says so when it is asked to. */
   const guard = webGuard(db, userId, app.aiRuns.provider());
+  /** The addresses in their own question, by the handles they are read by: the only ones beside the results of the answer's own searches. */
+  const typed = input.v === 2 ? addressesAsked(state.web, question) : [];
   const noWeb =
     guard.why === "guest"
       ? "it isn't open to guests"
@@ -1136,7 +1158,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
             ? "the app in their browser is an older version, which has to be loaded again first"
             : !web.allowed
               ? "the person hasn't allowed it for this answer"
-              : !guard.search
+              : !guard.search && !typed.length
                 ? "no search service is set up"
                 : null;
   /** How often the model may be called for this answer, and how long its lookups may take together. */
@@ -1320,11 +1342,19 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     });
     // A conversation starts with a question.
     while (messages[0]?.role === "assistant") messages.shift();
-    const message = `${parts.join("\n\n")}${input.help?.text ? `\n\n${input.help.text}` : ""}\n\n${clock(now, zone)}\n\n${question}`;
-    messages.push({ role: "user", content: message });
+    const written = (material: readonly string[]) => `${material.join("\n\n")}${input.help?.text ? `\n\n${input.help.text}` : ""}\n\n${clock(now, zone)}\n\n${question}`;
+    let message = written(parts);
     // A small model reads slowly: what it is given at first and what is looked up for it share one room.
-    room = input.small ? Math.max(0, AI_LOOK_LIMITS.roomSmall - message.length) : AI_LOOK_LIMITS.room;
+    const roomAfter = (text: string) => (input.small ? Math.max(0, AI_LOOK_LIMITS.roomSmall - text.length) : AI_LOOK_LIMITS.room);
+    room = roomAfter(message);
     lastCall = callsMost < 2 || lookMost < 1 || room < LEAST_ROOM;
+    // The addresses in their question, where pages of the web can be read: the model names one by its handle, and never writes an address.
+    if (!lastCall && noWeb === null && typed.length) {
+      const handles = aiFence.block(tag, typed.map((one) => `${one.handle} ${one.url}`).join("\n"), { kind: "the addresses in their question, each after the handle it is read by" });
+      message = written([...parts, handles]);
+      room = roomAfter(message);
+    }
+    messages.push({ role: "user", content: message });
     // What can be looked up at all: their other pages only where questions on everything are on, the web where it may be used, and
     // the help where it is on.
     const looks: AiLookKind[] = lastCall
@@ -1333,7 +1363,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
           ...(everything ? (["find"] as const) : []),
           ...(everything || current ? (["read", "table"] as const) : []),
           ...(everything ? (["days"] as const) : []),
-          ...(noWeb === null ? (["web"] as const) : []),
+          ...(noWeb === null && guard.search ? (["web"] as const) : []),
+          ...(noWeb === null ? (["page"] as const) : []),
           ...(helpOn ? (["help"] as const) : []),
         ];
     // The part on changes is there whenever they may change anything: what is looked up may be the first thing that can be changed.
@@ -1345,6 +1376,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       tools,
       looks,
       noWeb: noWeb ?? (lastCall ? "there is no room in it to look anything up" : null),
+      noSearch: looks.includes("page") && !looks.includes("web"),
       help: input.help?.system ?? "",
       about: input.about ?? "",
     });

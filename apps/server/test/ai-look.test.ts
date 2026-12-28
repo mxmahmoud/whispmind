@@ -7,7 +7,7 @@ import { AI_LOOK_LIMITS, shiftDate, zonedMinute, type DatabaseProperty } from "@
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import type { ChangeTarget, ChangeTool } from "../src/ai-changes.js";
 import { aiFence } from "../src/ai-fence.js";
-import { answerSources, answerState, answerTargets, days, find, help, lookLabel, lookUp, read, table, web, webGuard, type LookContext } from "../src/ai-look.js";
+import { addressesAsked, addressesIn, answerSources, answerState, answerTargets, days, find, help, lookLabel, lookUp, page, read, table, web, webGuard, type LookContext } from "../src/ai-look.js";
 import { AiProviderError, type AiPassage, type AiProvider, type AiRetrieveRequest, type AiSearchRequest } from "../src/ai-types.js";
 import { placesOf } from "../src/ai-words.js";
 import { pages } from "../src/db/schema.js";
@@ -1065,6 +1065,106 @@ describe("the web, looked into for an answer", () => {
     });
   });
 
+  describe("the addresses in a question", () => {
+    it("are found as people write them into a sentence: http and https only, each once, without what only ends the sentence", () => {
+      expect(
+        addressesIn(
+          "Read https://example.org/pool. Then (see http://example.org/prices?day=sun&x=1), «https://example.org/a_(b)», https://example.org/pool#hours again, " +
+            "HTTPS://Example.ORG/Lanes! And ftp://example.org/file, www.example.org, example.org/plain, https://user:secret@example.org/private or mailto:pool@example.org.",
+        ),
+      ).toEqual(["https://example.org/pool", "http://example.org/prices?day=sun&x=1", "https://example.org/a_(b)", "https://example.org/Lanes"]);
+      expect(addressesIn("No address here: http:// and https://.")).toEqual([]);
+      expect(addressesIn("")).toEqual([]);
+    });
+
+    it("get handles of their own, five at most, in the order they stand", () => {
+      const state = answerState();
+      const handles = addressesAsked(state.web, Array.from({ length: 7 }, (_, i) => `https://example.org/${i + 1}`).join(" and "));
+      expect(handles.map((one) => [one.handle, one.url])).toEqual([1, 2, 3, 4, 5].map((n) => [`u${n}`, `https://example.org/${n}`]));
+      expect([...state.web.handles.keys()]).toEqual(["u1", "u2", "u3", "u4", "u5"]);
+      expect(addressesAsked(answerState().web, "When does the pool open?")).toEqual([]);
+    });
+  });
+
+  describe("one page", () => {
+    it("is read by the handle of an address in the person's question, without a search service, and by nothing that isn't a handle", async () => {
+      const pool = await pagesOf();
+      await start(pool.origin);
+      const ctx = looking(null);
+      addressesAsked(ctx.state.web, `What does ${pool.origin}/hours say, and ${pool.origin}/gone?`);
+      expect(lookLabel(ctx, { kind: "page", handle: "u1" })).toBe(new URL(pool.origin).host);
+      const got = await page(ctx, "u1");
+      expect(got).toMatchObject({ ok: true, shown: { pages: [{ n: 1, url: `${pool.origin}/hours`, title: "Title of hours" }] } });
+      expect(blocks(ctx, got.text)).toEqual([{ attrs: { n: "1", kind: "web page", title: "Title of hours", url: `${pool.origin}/hours` }, text: "The page hours." }]);
+      expect(unfenced(ctx, got.text)).toBe("");
+      expect(ctx.state.sources.list()).toEqual([{ n: 1, type: "web", url: `${pool.origin}/hours`, title: "Title of hours" }]);
+      expect([ctx.state.given.outside, ctx.state.web.given, ctx.state.web.pages]).toEqual([true, true, 1]);
+      // A page that its site doesn't have: the answer shows why, and the model is told in the app's own words.
+      expect(await page(ctx, "U2 ")).toEqual({ ok: false, code: "failed", text: "This page couldn't be read.", chars: 27, shown: { pages: [{ url: `${pool.origin}/gone`, title: new URL(pool.origin).host, error: "http_status", status: 404 }] } });
+      // Read before: it isn't asked for again.
+      const again = await page(ctx, "u1");
+      expect(blocks(ctx, again.text)).toEqual([{ attrs: { kind: "note" }, text: "You were given this page before, under the number 1." }]);
+      expect(pool.seen).toEqual(["/hours", "/gone"]);
+      // What has no handle is read by nothing, an address least of all: it never reaches the reader.
+      for (const written of ["u3", "w1", "u0", "1", "", `${pool.origin}/prices`, "https://example.org/", "u1/../prices", "u1 w1"]) {
+        expect(await page(ctx, written)).toMatchObject({ ok: false, code: "unknown", text: "Nothing has this handle. A page of the web is read by a handle that you were given, never by an address.", shown: {} });
+        expect(lookLabel(ctx, { kind: "page", handle: written })).toBe(written);
+      }
+      expect(pool.seen).toEqual(["/hours", "/gone"]);
+      expect(ctx.state.web.pages).toBe(2);
+    });
+
+    it("is read by the handle of a result that a search of the answer listed, and what the search said stands for one that can't be", async () => {
+      const pool = await pagesOf();
+      await start(pool.origin);
+      const at = (path: string) => `${pool.origin}${path}`;
+      const found = service([
+        { url: at("/hours"), title: "Hours" },
+        { url: at("/prices"), title: "Prices" },
+        { url: at("/lanes"), title: "Lanes" },
+        { url: at("/sauna"), title: "Sauna", snippet: "Never given: the page is." },
+        { url: at("/gone"), title: "Gone", snippet: "Closed for good, says the search." },
+        { url: at("/plan.pdf"), title: "The plan", snippet: "A plan of the pool." },
+      ]);
+      const ctx = looking(found.provider);
+      // No search yet: no result has a handle.
+      expect(await page(ctx, "w4")).toMatchObject({ ok: false, code: "unknown" });
+      await web(ctx, "pool");
+      expect(pool.seen).toHaveLength(3);
+      const sauna = await page(ctx, "w4");
+      expect(sauna.shown).toEqual({ pages: [{ n: 4, url: at("/sauna"), title: "Title of sauna" }] });
+      expect(blocks(ctx, sauna.text)).toEqual([{ attrs: { n: "4", kind: "web page", title: "Title of sauna", url: at("/sauna") }, text: "The page sauna." }]);
+      // Not there: what the search said of it is given in its place, under a number, and only once.
+      const gone = await page(ctx, "w5");
+      expect(gone).toMatchObject({ ok: false, code: "failed", shown: { pages: [{ n: 5, url: at("/gone"), title: "Gone", error: "http_status", status: 404 }] } });
+      expect(unfenced(ctx, gone.text)).toBe("This page couldn't be read. What the search said of it:");
+      expect(blocks(ctx, gone.text)).toEqual([{ attrs: { n: "5", kind: "excerpt of a search result, page not read", title: "Gone", url: at("/gone") }, text: "Closed for good, says the search." }]);
+      expect(await page(looking(found.provider, { state: ctx.state }), "w5")).toMatchObject({ ok: false, code: "failed", text: "This page couldn't be read.", shown: { pages: [{ n: 5, error: "http_status" }] } });
+      // A page that the search read itself isn't read again.
+      expect(blocks(ctx, (await page(ctx, "w1")).text)[0]!.text).toBe("You were given this page before, under the number 1.");
+      expect(pool.seen).toEqual(expect.arrayContaining(["/hours", "/prices", "/lanes", "/sauna", "/gone"]));
+      expect(pool.seen).toHaveLength(6);
+      expect(ctx.state.sources.list().map((source) => [source.n, source.url])).toEqual([[1, at("/hours")], [2, at("/prices")], [3, at("/lanes")], [4, at("/sauna")], [5, at("/gone")]]);
+    });
+
+    it("is cut at what a page may take and at the room that is left, and no page is asked for without room", async () => {
+      const long = await site((_req, res) => void res.writeHead(200, { "content-type": "text/plain" }).end("The pool is open. ".repeat(600)));
+      await start(long.origin);
+      const ctx = looking(null);
+      addressesAsked(ctx.state.web, `${long.origin}/a ${long.origin}/b ${long.origin}/c`);
+      const whole = await page(ctx, "u1");
+      expect(whole.shown.pages).toMatchObject([{ n: 1, inPart: true }]);
+      expect(whole.chars).toBeLessThanOrEqual(AI_LOOK_LIMITS.chars.page);
+      expect(whole.chars).toBeGreaterThan(AI_LOOK_LIMITS.chars.webPage);
+      expect(blocks(ctx, whole.text)[0]).toMatchObject({ attrs: { given: "in part: its beginning" }, text: expect.stringMatching(/\[…\]$/) });
+      const less = await page(looking(null, { state: ctx.state, room: 2_000 }), "u2");
+      expect(less.ok).toBe(true);
+      expect(less.chars).toBeLessThanOrEqual(2_000);
+      expect(await page(looking(null, { state: ctx.state, room: 500 }), "u3")).toMatchObject({ ok: false, code: "limit", shown: {} });
+      expect(long.seen).toEqual(["/a", "/b"]);
+    });
+  });
+
   describe("the bounds of the web", () => {
     it("are four searches and eight pages for one answer: a search over them isn't sent, and reads no more", async () => {
       const pool = await pagesOf();
@@ -1084,8 +1184,26 @@ describe("the web, looked into for an answer", () => {
       expect([ctx.state.web.searches, ctx.state.web.pages]).toEqual([AI_LOOK_LIMITS.searches, AI_LOOK_LIMITS.webPages]);
       expect(await web(ctx, "five")).toEqual({ ok: false, code: "limit", text: "No more searches of the web can be made for this answer.", shown: {}, chars: 56 });
       expect(found.queries()).toEqual(["one", "two", "three", "four"]);
+      // A page that is asked for by itself counts like those that a search reads: none is left.
+      expect(await page(ctx, "w9")).toEqual({ ok: false, code: "limit", text: "No more pages of the web can be read for this answer.", shown: {}, chars: 53 });
+      expect(pool.seen).toHaveLength(AI_LOOK_LIMITS.webPages);
       // Another answer has its own.
       expect((await web(looking(found.provider), "five")).ok).toBe(true);
+    });
+
+    it("count every page that is asked for by itself, whatever becomes of it", async () => {
+      const pool = await pagesOf();
+      await start(pool.origin);
+      const ctx = looking(null);
+      addressesAsked(ctx.state.web, ["/one", "/gone", "/three", "/four", "/five"].map((path) => pool.origin + path).join(" "));
+      // Four of them at the same time, and the fifth; then the answer goes on, and reads some of them a second time in vain.
+      const first = await Promise.all(["u1", "u2", "u3", "u4"].map((handle) => page(ctx, handle)));
+      expect(first.map((one) => one.ok)).toEqual([true, false, true, true]);
+      expect((await page(ctx, "u5")).ok).toBe(true);
+      for (let i = 0; i < 3; i++) expect((await page(ctx, "u2")).code).toBe("failed");
+      expect(ctx.state.web.pages).toBe(AI_LOOK_LIMITS.webPages);
+      expect((await page(ctx, "u2")).code).toBe("limit");
+      expect(pool.seen).toHaveLength(AI_LOOK_LIMITS.webPages);
     });
 
     it("are sixty searches an hour for one person, whatever the answers: over them, none is sent until some are an hour old", async () => {
@@ -1163,6 +1281,39 @@ describe("the web, looked into for an answer", () => {
       await settings({ aiWeb: true, aiRuns: false });
       expect(await web(ctx, "pool prices")).toEqual(off);
       expect(found.queries()).toEqual(["pool hours"]);
+      expect(pool.seen).toEqual(["/hours"]);
+    });
+
+    it("is asked before every page: without the person's yes, after their no, for a guest and with a switch turned off, none is read", async () => {
+      const pool = await pagesOf();
+      await start(pool.origin);
+      const question = `What does ${pool.origin}/hours say, and ${pool.origin}/prices?`;
+      const asking = (more: Partial<LookContext> = {}, userId = alexId) => {
+        const ctx = looking(null, more, userId);
+        addressesAsked(ctx.state.web, question);
+        return ctx;
+      };
+      const off = { ok: false, code: "web_off", text: "The web can't be used here.", shown: {}, chars: 27 };
+      for (const said of [undefined, { allowed: false }, { allowed: 1 as unknown as boolean }]) expect(await lookUp(asking({ web: said }), { kind: "page", handle: "u1" })).toEqual(off);
+      expect(await page(asking({ web: { allowed: true, refused: true } }), "u1")).toEqual({ ok: false, code: "refused", text: "The person doesn't want this looked up on the web.", shown: {}, chars: 50 });
+      await settings({ aiRunGuests: true });
+      const shared = await alex.createPage(await alex.personalWorkspace(), "Shared");
+      const { url } = ok(await alex.post(`/api/pages/${shared}/guests`, { email: "guest@example.com", role: "editor" })).json() as { url: string };
+      const guest = new Client(app);
+      ok(await guest.post(`/api/invitations/${url.split("/").pop()}/accept`, { name: "Kim", email: "guest@example.com", password: "guest-password", locale: "en" }));
+      expect(await page(asking({}, await guest.id()), "u1")).toEqual(off);
+      expect(pool.seen).toEqual([]);
+      // Turned off by the administrators between two pages of one answer: the second one isn't read.
+      const ctx = asking();
+      expect((await page(ctx, "u1")).ok).toBe(true);
+      await settings({ aiWeb: false });
+      expect(await page(ctx, "u2")).toEqual(off);
+      await settings({ aiWeb: true, aiRuns: false });
+      expect(await page(ctx, "u2")).toEqual(off);
+      expect(pool.seen).toEqual(["/hours"]);
+      // And the administrators' lists hold for an address of the person's as for any other.
+      await settings({ aiRuns: true, aiWebDeny: ["127.0.0.1"] });
+      expect(await page(ctx, "u2")).toMatchObject({ ok: false, code: "failed", shown: { pages: [{ url: `${pool.origin}/prices`, error: "host_not_allowed" }] } });
       expect(pool.seen).toEqual(["/hours"]);
     });
 

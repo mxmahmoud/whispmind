@@ -373,10 +373,11 @@ describe("what a quick question sends", () => {
     expect(why(await asked())).toBe("the administrators haven't allowed it");
     await settings({ aiWeb: true });
     const on = await asked();
-    expect(listed(on)).toEqual(["find", "read", "table", "days", "web"]);
+    expect(listed(on)).toEqual(["find", "read", "table", "days", "web", "page"]);
     expect(why(on)).toBeUndefined();
     expect(on).not.toContain("Nothing can be looked up on the web");
     expect(on).toContain('  {"web":"search words"} searches the web and reads the best pages. A search leaves this server: put no name of a person and nothing private in it.');
+    expect(on).toContain('  {"page":"w3"} or {"page":"u1"} reads one more page of the web by its handle: a result of a search, or the address in their question. Never write an address yourself.');
     // The person said no, or was never asked.
     expect(why(await asked({ web: { allowed: false, refused: true } }))).toBe("the person said no for this answer");
     expect(why(await asked({ web: { allowed: true, refused: true } }))).toBe("the person said no for this answer");
@@ -387,10 +388,14 @@ describe("what a quick question sends", () => {
     // No room to look anything up: the line is there all the same.
     const one = await asked({ turns: 1 });
     expect([listed(one), why(one)]).toEqual([[], "there is no room in it to look anything up"]);
-    // No service that searches.
+    // No service that searches: nothing of the web, unless their question holds an address, which is read without one.
     service(false);
     expect(why(await asked())).toBe("no search service is set up");
+    const typed = (await quick("What does https://example.org/pool say?", { v: 2, web: { allowed: true } })).system;
+    expect([listed(typed), why(typed)]).toEqual([["find", "read", "table", "days", "page"], undefined]);
+    expect(typed).toContain("The web can't be searched for this answer, as no search service is set up: only the pages whose addresses stand in their question can be read. Say so in one sentence when they ask for a search.");
     service(true);
+    expect(await asked()).not.toContain("The web can't be searched");
     // Never a guest.
     await settings({ aiRunGuests: true });
     app.db.$client.prepare("INSERT INTO users (id, email, name, password_hash, role) VALUES ('g', 'guest@example.com', 'Guest', 'x', 'guest')").run();
@@ -1258,6 +1263,37 @@ describe("what an answer looks up on the web", () => {
     expect(states(after)).toEqual([["open", ["outside"]]]);
     expect(await titles(list)).toEqual(["Milk"]);
     expect(after.end.kept).toMatchObject({ outside: true, web: true });
+  });
+
+  it("lists the addresses of the question after the handles they are read by, and reads one that the model asks for by its handle", async () => {
+    const pool = await withWeb(() => []);
+    const question = `What do ${pool.at("/hours")} and (${pool.at("/prices")}) say?`;
+    const turn = await quick(question, allowed());
+    // In the first message, between the tags: the model never has to write an address.
+    const [handles] = fenced(turn.messages[0]!.content, ' kind="the addresses in their question');
+    expect(handles).toEqual({ head: ' kind="the addresses in their question, each after the handle it is read by"', text: `u1 ${pool.at("/hours")}\nu2 ${pool.at("/prices")}` });
+    expect(turn.messages[0]!.content.endsWith(question)).toBe(true);
+    const got = await replying(turn, [looking({ page: "u2" }, { page: "U1" }, { page: "u3" }, { page: pool.at("/lanes") }), "Nine o'clock [2], four euros [1]."]);
+    const host = new URL(pool.origin).host;
+    expect(got.events[0]).toEqual({ type: "tools", calls: [{ id: "l1", kind: "page", label: host }, { id: "l2", kind: "page", label: host }, { id: "l3", kind: "page", label: "u3" }] });
+    expect(ended(got.events)).toEqual([
+      { type: "tool", id: "l1", ok: true, shown: { pages: [{ n: 1, url: pool.at("/prices"), title: "Title of prices" }] } },
+      { type: "tool", id: "l2", ok: true, shown: { pages: [{ n: 2, url: pool.at("/hours"), title: "Title of hours" }] } },
+      { type: "tool", id: "l3", ok: false, code: "unknown" },
+    ]);
+    // An address in place of a handle is no lookup at all: nothing is asked of any site for it.
+    expect(said(turn).slice(1, 5)).toEqual([
+      "Lookup 1 (page):",
+      "Lookup 2 (page):",
+      "Lookup 3 (page): Nothing has this handle. A page of the web is read by a handle that you were given, never by an address.",
+      "Lookup 4: This is no lookup: use one of the forms you were given.",
+    ]);
+    expect([...pool.seen].sort()).toEqual(["/hours", "/prices"]);
+    expect([pool.searched, got.searches]).toEqual([[], [0, 0]]);
+    expect(got.end.kept).toMatchObject({ outside: true, web: true, sources: [{ n: 1, url: pool.at("/prices"), cited: true }, { n: 2, url: pool.at("/hours"), cited: true }] });
+    // Without the web, the question's addresses are listed for nobody.
+    await settings({ aiWeb: false });
+    expect((await quick(question, allowed())).messages[0]!.content).not.toContain("the addresses in their question");
   });
 
   it("gives nothing of the web to a browser that doesn't show what is looked up, nor without the person's yes", async () => {
