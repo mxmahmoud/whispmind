@@ -61,6 +61,10 @@ best one of at most 400 KB (`MAX=900000` allows a long clip more), which keeps a
   routine's run, its new rows and their order are the app's own work.
 - Waiting is cut out: a model on a small computer takes longer.
 
+The stand-in of "ask" answers by the words of what the chat sends a model. `apps/server/test/demo-ask.test.ts` asks it
+the two questions of the scene through the real chat, so that a change of that exchange shows in the tests, and not only
+when a clip is filmed again.
+
 ## The clips "whole", "phone" and "hero"
 
 "whole" is a video for a website; the README has only its first seconds, in "hero". Its `whole.webp` isn't committed.
