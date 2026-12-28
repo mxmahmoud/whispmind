@@ -1221,6 +1221,7 @@ export function activate(whispmind) {
          * end of the answer never shows another.
          */
         const flush = (whole = false) => {
+          if (!held) return "";
           const written = whole ? turn.clean(held) : held;
           held = "";
           return show(written);
