@@ -323,7 +323,8 @@ in a Person column of the row. In fixed steps, the step **Notify people** says i
 - **Only when something was added** tells nobody when the run wrote nothing. It is offered when the result has a place.
   A result that is only a message is sent every time: to hear only of news, collect it as rows in a database.
 - **Quietly** puts the message in the notification list and nowhere else: no push, no e-mail.
-- You are always told when a routine begins to fail, and when it is paused.
+- You are told when a routine begins to fail, when it is paused, and when a restart cut one of its runs off. After 30
+  notices in an hour none of these comes either; the list of routines still puts it first, under **Needs a look**.
 
 How people are told is their own choice, not the routine's. Every message is listed under **Notifications**. It also
 goes to the devices on which they chose **Get notifications on this device**, and, on a server that sends e-mail, by
