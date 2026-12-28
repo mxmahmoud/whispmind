@@ -1013,6 +1013,16 @@ const NOTE_MAX = 200;
  */
 const NO_ANSWER_SAID: ReadonlySet<string> = new Set(LOCALES.map((locale) => tIn(locale, "ai.quick.noAnswer")));
 const NO_ANSWER_BEFORE = "(Nothing came of this answer: it looked things up until no more could be, and said nothing.)";
+/** Whether an earlier answer is that sentence: alone, or after the few words on one line that led up to what wasn't looked up. */
+function cameToNothing(answer: string): boolean {
+  const text = answer.trim();
+  for (const said of NO_ANSWER_SAID) {
+    if (text === said) return true;
+    const lead = text.endsWith(`\n\n${said}`) ? text.slice(0, -said.length).trim() : null;
+    if (lead !== null && lead.length <= NOTE_MAX && !lead.includes("\n")) return true;
+  }
+  return false;
+}
 /** What the model is told of something it asked for that wasn't looked up, in the app's own words. */
 const NOT_RUN = {
   unknown: "This is no lookup: use one of the forms you were given.",
@@ -1197,7 +1207,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const first = Math.max(0, earlier.length - turns.most);
   const history = earlier.slice(first).map((turn, i) => ({
     role: turn.role,
-    content: turn.role === "assistant" && NO_ANSWER_SAID.has(turn.content.trim()) ? NO_ANSWER_BEFORE : cut(turn.content, turns.characters),
+    content: turn.role === "assistant" && cameToNothing(turn.content) ? NO_ANSWER_BEFORE : cut(turn.content, turns.characters),
     words: wordsAt(first + i),
     web: turn.role === "assistant" && turn.web === true,
   }));

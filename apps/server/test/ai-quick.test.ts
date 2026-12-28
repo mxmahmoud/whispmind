@@ -1115,9 +1115,11 @@ describe("what an answer looks up", () => {
         "It opens at ten.",
       ]);
     }
-    // An answer that speaks of that sentence is an answer like any other.
-    const quoted = `The assistant said: ${tIn("en", "ai.quick.noAnswer")}`;
-    expect((await quick("What did it say?", { history: [asked, { role: "assistant", content: quoted }] })).messages[1]!.content).toBe(quoted);
+    const given = async (answer: string) => (await quick("What did it say?", { history: [asked, { role: "assistant", content: answer }] })).messages[1]!.content;
+    // So it is after the few words that led up to what was no longer looked up: the conversation keeps them before the sentence.
+    expect(await given(`One more look.\n\n${tIn("en", "ai.quick.noAnswer")}`)).toBe("(Nothing came of this answer: it looked things up until no more could be, and said nothing.)");
+    // An answer that speaks of that sentence, or ends with it after more than a line, is an answer like any other.
+    for (const answer of [`The assistant said: ${tIn("en", "ai.quick.noAnswer")}`, `The pool opens at nine.\nOn Sundays at ten.\n\n${tIn("en", "ai.quick.noAnswer")}`]) expect(await given(answer)).toBe(answer);
   });
 
   it("gives the lookups of an answer a time and a room, and ends them when they are used up", async () => {
