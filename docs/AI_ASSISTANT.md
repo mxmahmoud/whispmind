@@ -1003,14 +1003,17 @@ tomorrow?", "Move the dentist to Friday at 3", "Add milk and bread to the shoppi
   then, after a mark drawn at random for the request, one JSON object for the server, which is never shown. It names places by
   these names only, and the server turns them into the calls of the table below. After a text, the object counts only with
   that mark, as a page quoted in the answer may hold one: an object that ends the text without it, or with another mark,
-  is hidden and not carried out, and when it asked for a change the answer says that nothing was changed.
+  is hidden and not carried out, and when it asked for a change the answer says that nothing was changed. It is taken
+  for that object only when its values have the reply's form (changes as a list of tools, the words of a look, yes or
+  no for the rest): an example that the answer ends with, such as `{"steps":["Pack","Clean"]}`, is text and is shown.
 - **It asks back** when more than one row could be meant; whatever changes it wrote besides are dropped. It says so when a
   question takes more than it was given, and the chat offers [work in steps](#work-in-steps).
 - **What it couldn't use is counted.** An answer keeps at most 10 changes, the first ones that can be used. When the
   model wrote more (a ref that isn't listed, values that fit no column, an eleventh change), their number goes with the
   changes as a note, is kept with the answer and with its result (`leftOut`), and is said again when the question is
   sent again under the same `askId`. The same change written twice counts once. Nothing of a change that was left out
-  is repeated: the note is the server's sentence with a number.
+  is repeated: the note is the server's sentence with a number. An answer that is made again from its changes, as the
+  server was stopped before it was kept, gets its note from that number (`ai.noteOf` for a plugin).
 - **Limits.** It counts as one question of the chat, also with two calls. Changes need AI runs to be allowed (for guests
   too, as for runs), but a quick answer is no run: it isn't listed with them and doesn't count in their limits.
 - **What it costs the server.** At most 15,000 rows are gone over for one question, 6,000 of one database (those changed last),
