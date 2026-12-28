@@ -482,6 +482,42 @@ describe("what an AI step is given", () => {
     expect((await values(res.json().row.id))[cols.Summary!]).toBe("Summed up.");
   });
 
+  it("gives the beginning of a row that is too long, and says so to the AI and in the run's note", async () => {
+    const id = await made();
+    const given = () => /<(material-[0-9a-f]{12}) kind="data" title="The row that set the routine off">\n([\s\S]*?)\n<\/\1>/.exec(fake.calls.at(-1)!.text)![2]!;
+    const mark = "(The rest of the row isn't given.)";
+    const halved = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+    const notes = Array.from({ length: 800 }, (_, i) => `Point ${i} of the meeting, with what was said about it 🎪.`).join("\n\n");
+    await addRow("Meeting", {});
+    await settle();
+    expect(given()).toBe("Nom: Meeting");
+    expect(runsOf(id).map((r) => (r.result as AiTaskResult).notices)).toEqual([[]]);
+    // The run knows that this is all of it: should a call have room for less, it says so.
+    expect(runsOf(id)[0]!.input).toMatchObject({ request: { data: [{ chosen: "whole" }] } });
+
+    // Up to the end of a line, with a word on the rest: what was decided at the end isn't there.
+    const long = await boris.post(`/api/databases/${db}/rows`, { title: "Meeting", values: {}, markdown: `${notes}\n\nDECIDED-AT-THE-END` });
+    expect(long.statusCode, long.body).toBe(200);
+    await settle();
+    expect(given().length).toBeLessThanOrEqual(30_000);
+    expect(given().length).toBeGreaterThan(29_000);
+    expect(given()).toMatch(/^Nom: Meeting\n\nPoint 0 of the meeting/);
+    expect(given().endsWith(`what was said about it 🎪.\n\n${mark}`)).toBe(true);
+    expect(given()).not.toContain("DECIDED-AT-THE-END");
+    expect((runsOf(id).at(-1)!.result as AiTaskResult).notices).toEqual(["page_in_part"]);
+    expect(runsOf(id).at(-1)!.input).toMatchObject({ request: { data: [{ chosen: "part" }] } });
+    expect((await listed(id)).runs[0]).toMatchObject({ status: "ok", note: "Seules des parties ont été lues : il y a trop à lire pour tout prendre." });
+
+    // Without a line to end at, it is cut between two characters, wherever the cut falls.
+    for (const title of ["One", "More"]) {
+      await boris.post(`/api/databases/${db}/rows`, { title, values: {}, markdown: "🎪".repeat(20_000) });
+      await settle();
+      expect(given().endsWith(`🎪\n\n${mark}`)).toBe(true);
+      expect(halved.test(given())).toBe(false);
+      expect(given().length).toBeGreaterThan(29_900);
+    }
+  });
+
   it("says the currency of amounts, which only their columns know", async () => {
     const payments = await newDatabase("Payments", [
       ["Amount", "currency", { currency: "CHF", decimals: 2 }],

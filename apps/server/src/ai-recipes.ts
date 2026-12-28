@@ -188,8 +188,8 @@ const taskRequest = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
   /**
-   * What the automation gives to work on (the row, rows of a view): untrusted text. `chosen`: a view chosen as a source,
-   * and whether all of its rows are in the text; the run says so when they aren't.
+   * What the automation gives to work on (the row, rows of a view): untrusted text. `chosen`: whether all of the row, or
+   * all rows of a view, are in the text; the run says so when they aren't.
    */
   data: z
     .array(z.object({ title: z.string().max(300).default(""), text: z.string().max(50_000), chosen: z.enum(["whole", "part"]).optional() }))
