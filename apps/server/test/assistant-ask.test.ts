@@ -818,11 +818,18 @@ describe("AI assistant: help about the app itself", () => {
     expect(long.reduce((n: number, s: { text: string }) => n + s.text.length, 0)).toBeLessThanOrEqual(MAX_HELP);
     // The title is the reader's; the text stays as it is.
     expect(help.search("Wie stelle ich eine Erinnerung ein?", { language: "de" })[0]).toMatchObject({ id: "reminders", title: "Erinnerungen", clear: true });
+    // There is one chat: no section sends its reader to a kind of answer that is no longer there to choose.
+    for (const section of sheet.sections as { id: string; text: string }[]) expect(section.text, section.id).not.toMatch(/quick answer|direct answer|work this out in steps/i);
+    // Where a question about the web leads, the help says that the assistant asks first, and whom it never searches for.
+    const web = help.search("Can the assistant search the internet?", { language: "de" }).find((s: { id: string }) => s.id === "looking-things-up-web-search-and-suggested-changes");
+    expect(web).toMatchObject({ title: "Nachschlagen, Websuche und Änderungsvorschläge", clear: true });
+    expect(web.text).toContain('a card asks "Look this up on the web?"');
+    expect(web.text).toContain("Never for guests.");
   });
 
   it("finds a section for each part of a question, whatever form its words take", () => {
     const help = createHelp(parseHelp(fs.readFileSync(HELP_FILE, "utf8")));
-    const steps = ["schedules-weekdays-and-times", "weather-conditions", "work-in-steps-web-search-and-suggested-changes"];
+    const steps = ["schedules-weekdays-and-times", "weather-conditions", "looking-things-up-web-search-and-suggested-changes"];
     const table: [question: string, sections: string[]][] = [
       ["How do I add a reminder?", ["reminders"]],
       ["How do I create a page?", ["pages-and-the-sidebar"]],
@@ -837,7 +844,10 @@ describe("AI assistant: help about the app itself", () => {
       ["Can the app remind me again later?", ["reminders"]],
       ["Can I run an automation every Monday and Thursday at 8?", ["schedules-weekdays-and-times", "routines"]],
       ["How do I make an automation depend on the weather?", ["weather-conditions", "routines"]],
-      ["Can the assistant search the internet?", ["work-in-steps-web-search-and-suggested-changes"]],
+      ["Can the assistant search the internet?", ["looking-things-up-web-search-and-suggested-changes"]],
+      ["Can the assistant look something up on the web without asking me each time?", ["looking-things-up-web-search-and-suggested-changes"]],
+      ["How do I change the language of the voice chat?", ["the-ai-assistant"]],
+      ["Does more thinking effort also mean more rounds of looking up?", ["conversations-and-thinking-effort"]],
       ["Is there a template for bills and payments?", ["the-planning-hub-tasks-payments-appointments"]],
       ["How do I make a page my start page?", ["home-page-widgets-and-dashboards"]],
       ["How can I follow a calendar by its .ics address?", ["calendars"]],
@@ -857,8 +867,9 @@ describe("AI assistant: help about the app itself", () => {
       ["Wie funktionieren Automationen?", ["routines"]],
       ["Kann ich eine Automatisierung an bestimmten Wochentagen laufen lassen?", ["schedules-weekdays-and-times", "routines"]],
       ["Können Automationen vom Wetter abhängen?", ["weather-conditions", "routines"]],
-      ["Kann der Assistent im Internet suchen?", ["work-in-steps-web-search-and-suggested-changes"]],
-      ["Wie schalte ich die Websuche ein?", ["work-in-steps-web-search-and-suggested-changes"]],
+      ["Kann der Assistent im Internet suchen?", ["looking-things-up-web-search-and-suggested-changes"]],
+      ["Wie schalte ich die Websuche ein?", ["looking-things-up-web-search-and-suggested-changes"]],
+      ["Wie erlaube ich dem Assistenten die Websuche?", ["looking-things-up-web-search-and-suggested-changes"]],
       ["Wie verwalte ich Rechnungen und wiederkehrende Zahlungen?", ["the-planning-hub-tasks-payments-appointments"]],
       ["Wie lege ich eine Startseite fest?", ["home-page-widgets-and-dashboards"]],
       ["Wie abonniere ich einen Kalender per ICS-Link?", ["calendars"]],
@@ -867,13 +878,13 @@ describe("AI assistant: help about the app itself", () => {
       ["Kann ich eine Datenbank als CSV exportieren?", ["import-export-and-backups"]],
       ["Wie erstelle ich eine Automation, die jeden Freitag bei schlechtem Wetter eine Erinnerung schickt?", ["schedules-weekdays-and-times", "weather-conditions", "reminders"]],
       ["Wie stelle ich eine gelöschte Seite aus dem Papierkorb wieder her?", ["pages-and-the-sidebar"]],
-      ["Kann die KI Änderungen an meinen Seiten vorschlagen?", ["work-in-steps-web-search-and-suggested-changes"]],
+      ["Kann die KI Änderungen an meinen Seiten vorschlagen?", ["looking-things-up-web-search-and-suggested-changes"]],
       ["Comment créer une page ?", ["pages-and-the-sidebar"]],
       ["Comment ajouter un rappel ?", ["reminders"]],
       ["Comment partager une page avec un invité ?", ["sharing-spaces-guests-and-groups"]],
       ["Peut-on lancer une automatisation certains jours de la semaine ?", ["schedules-weekdays-and-times", "routines"]],
       ["Une automatisation peut-elle dépendre de la météo ?", ["weather-conditions", "routines"]],
-      ["L'assistant peut-il chercher sur internet ?", ["work-in-steps-web-search-and-suggested-changes"]],
+      ["L'assistant peut-il chercher sur internet ?", ["looking-things-up-web-search-and-suggested-changes"]],
       ["Comment suivre mes factures et mes paiements ?", ["the-planning-hub-tasks-payments-appointments"]],
       ["Comment choisir ma page de démarrage ?", ["home-page-widgets-and-dashboards"]],
       ["Comment déplacer une page dans la corbeille ?", ["pages-and-the-sidebar"]],
@@ -884,7 +895,7 @@ describe("AI assistant: help about the app itself", () => {
       ["¿Cómo creo un recordatorio?", ["reminders"]],
       ["¿Puedo programar una automatización los lunes y los jueves?", ["schedules-weekdays-and-times"]],
       ["¿Pueden las automatizaciones depender de la lluvia?", ["weather-conditions", "routines"]],
-      ["¿Puede el asistente buscar en internet?", ["work-in-steps-web-search-and-suggested-changes"]],
+      ["¿Puede el asistente buscar en internet?", ["looking-things-up-web-search-and-suggested-changes"]],
       ["¿Cómo llevo mis facturas y pagos?", ["the-planning-hub-tasks-payments-appointments"]],
       ["¿Cómo comparto una página con un invitado?", ["sharing-spaces-guests-and-groups"]],
       ["¿Cómo elijo mi página de inicio?", ["home-page-widgets-and-dashboards"]],
@@ -894,7 +905,7 @@ describe("AI assistant: help about the app itself", () => {
       ["Come imposto un promemoria?", ["reminders"]],
       ["Posso eseguire un'automazione ogni lunedì e giovedì?", ["schedules-weekdays-and-times", "routines"]],
       ["Le automazioni possono dipendere dalle previsioni del meteo?", ["weather-conditions", "routines"]],
-      ["L'assistente può cercare su internet?", ["work-in-steps-web-search-and-suggested-changes"]],
+      ["L'assistente può cercare su internet?", ["looking-things-up-web-search-and-suggested-changes"]],
       ["Come gestisco le fatture e i pagamenti?", ["the-planning-hub-tasks-payments-appointments"]],
       ["Come condivido una pagina con un ospite?", ["sharing-spaces-guests-and-groups"]],
       ["Come seguo un calendario con un indirizzo .ics?", ["calendars"]],
