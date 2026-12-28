@@ -93,6 +93,8 @@ export interface DatabaseText {
   text: string;
   /** Whether all the rows asked for are in the text, with all the columns that could be given. */
   whole: boolean;
+  /** The ids of the rows that the table lists, in its order. The text holds none of them. */
+  rows: string[];
 }
 
 /**
@@ -691,7 +693,7 @@ export function readDatabaseRows(
   const conditions = applicable(keys, opts.conditions);
   const today = onClock(opts.now ?? new Date()).slice(0, 10);
   const found = survey(db, { id: page.id, workspaceId: page.workspaceId }, keys, { conditions, userId, today });
-  const as = (text: string, whole = true): DatabaseText => ({ id: page.id, title: page.title, icon: page.icon, text, whole });
+  const as = (text: string, whole = true, rows: string[] = []): DatabaseText => ({ id: page.id, title: page.title, icon: page.icon, text, whole, rows });
   const named = visible.map((p) => short(p.name, 60)).join(", ");
   const purposes = purposesOf(visible);
   if (!found.total) return as([`This database has no rows. Its columns: ${short(named, 600)}.`, ...purposes].join("\n"));
@@ -745,12 +747,14 @@ export function readDatabaseRows(
   // With the lines around the table, which say how many rows it holds.
   let length = [...intro, ...purposes, ...table, ...about].reduce((n, l) => n + l.length + 1, 0) + ordered.length + 300;
   let given = 0;
+  const listed: string[] = [];
   for (const r of shown) {
     const cells = texts.get(r)!;
     const next = lineOf(columns.map((p) => (p.type === "title" ? cells.get(p.id) || "Untitled" : cells.get(p.id)!)));
     // One row is always given.
     if (given && length + next.length + 1 > room) break;
     table.push(next);
+    listed.push(r.id);
     length += next.length + 1;
     given++;
   }
@@ -758,7 +762,7 @@ export function readDatabaseRows(
   const which = asked ? "rows asked for" : "rows";
   const notes = [...about, ...(missing > 0 ? [`${missing} more ${which} aren't listed.`] : [])];
   const heading = `${missing > 0 ? `${given} of the ${found.matching} ${which}` : `The ${found.matching} ${which}`}${ordered ? `, ${ordered}` : ""}:`;
-  return as([...intro, ...purposes, "", heading, ...table, ...notes].join("\n"), missing <= 0 && columns.length === filled.length);
+  return as([...intro, ...purposes, "", heading, ...table, ...notes].join("\n"), missing <= 0 && columns.length === filled.length, listed);
 }
 
 // --- What is near in time ------------------------------------------------------------------------------------------------------

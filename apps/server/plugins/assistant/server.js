@@ -361,9 +361,12 @@ const EVENTS = /\u0005[^\n]*(?:\n|$)/g;
 /** Turns of a conversation kept, and the longest message. */
 export const MAX_TURNS = 20;
 const MAX_MESSAGE = 8000;
-/** Of the conversation, what goes with a question worked out in steps: its last messages, each cut. */
+/**
+ * Of the conversation, what goes with a question worked out in steps: its last messages, each as long as the server keeps
+ * of one (MAX_TURN in ai-recipes.ts). A run gives its calls the latest answer at length, and says where it cut.
+ */
 const RUN_TURNS = 10;
-const RUN_MESSAGE = 2000;
+const RUN_MESSAGE = 8000;
 
 /** The end of a conversation the model is given: its last MAX_TURNS messages, each cut, starting with a question. */
 const lastTurns = (messages) => {
