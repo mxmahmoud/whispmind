@@ -402,7 +402,10 @@ How the passages are found:
   everything on your network (`ollama pull nomic-embed-text`, or `bge-m3` for many languages); with a service outside
   it, the text of **every page** is sent to that service to be indexed, in the background, which is why it is off by
   default. Changing the service or its model computes the vectors again. The chat says how many pages are indexed,
-  and to administrators, when the service fails.
+  and to administrators, when the service fails (in the service's own words, without the key it was sent). A question
+  waits 15 seconds for the service, 45 with Ollama or an address of your own, where a model may have to be loaded: after
+  that it is answered by words, and so are the questions of the next minute, without waiting. Indexing that fails tries
+  again after 30 seconds, then waits twice as long each time, 15 minutes at most.
 - **Rights**: the pages are checked at each question, as for the search. A passage of a page you may not read (or no
   longer may, or that is in the trash) is never sent, and its title is never shown; the name of the database or page it
   belongs to is given only when you may read that one too. The passages you get are chosen among the pages you may read

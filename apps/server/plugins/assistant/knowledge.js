@@ -50,6 +50,19 @@ const PER_LIST = 80;
 const MAX_CHECKED = 1000;
 /** Passages embedded per request. */
 const BATCH = 32;
+/**
+ * The time the service has to answer (ms): a batch of passages to index, and a question, which someone waits for (by
+ * words alone when the service is late). A model on a server of one's own may have to be loaded first; it still answers
+ * before a proxy on the way gives up (Nginx waits 60 s by default).
+ */
+const INDEX_MS = 120_000;
+const QUERY_MS = 15_000;
+const QUERY_OWN_MS = 45_000;
+/** After a question the service didn't answer, how long the search by meaning is left out (ms). */
+const QUERY_REST = 60_000;
+/** After a batch that failed, how long indexing waits: twice as long each time in a row, up to the second (ms). */
+const INDEX_REST = 30_000;
+const INDEX_REST_MOST = 15 * 60_000;
 const FORMAT = 1;
 
 /** Cuts a page's text into passages of about CHUNK characters, at paragraph (else sentence, else word) boundaries. */
@@ -372,8 +385,9 @@ const withoutKey = (text, key) => (typeof key === "string" && key.length >= 4 ? 
 
 /**
  * Asks the chosen service for the embeddings of some texts ("document" when indexing, "query" for a question).
- * Returns one vector per text. `signal` stops the request. What it throws is shown to administrators and written to the
- * log: a service may repeat the key it was sent, which never shows there.
+ * Returns one vector per text. `signal` stops the request; a question is given less time than a batch to index (see
+ * QUERY_MS). What it throws is shown to administrators and written to the log: a service may repeat the key it was
+ * sent, which never shows there.
  */
 export async function embed(whispmind, cfg, texts, kind, signal) {
   const service = EMBEDDERS[cfg.service];
@@ -394,7 +408,7 @@ export async function embed(whispmind, cfg, texts, kind, signal) {
     headers,
     body: JSON.stringify(payload),
     allowPrivate: cfg.private,
-    timeoutMs: 120_000,
+    timeoutMs: kind === "query" ? (cfg.private ? QUERY_OWN_MS : QUERY_MS) : INDEX_MS,
     maxBytes: 64 * 1024 * 1024,
     signal,
   });
@@ -437,6 +451,13 @@ export function createKnowledge(whispmind, cfg) {
   let dirty = false;
   let error = null;
   let busy = false;
+  // Both waits are on the clock that only moves forward (performance.now): setting the server's clock doesn't change them.
+  /** Batches that failed in a row, and when the service is asked for vectors again. */
+  let failures = 0;
+  let indexAfter = 0;
+  /** Until when questions are answered by words alone, and what the service said to the last one it was asked. */
+  let meaningAfter = 0;
+  let meaningSaid = null;
 
   try {
     const saved = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -564,10 +585,13 @@ export function createKnowledge(whispmind, cfg) {
     }
   }
 
-  /** One round of work: the pages, then a few batches of vectors (one round at a time). */
+  /**
+   * One round of work: the pages, then a few batches of vectors (one round at a time). A service that failed is left
+   * alone for a while, longer each time: the same batch isn't sent to it every few seconds.
+   */
   async function step({ embed: withVectors = true } = {}) {
     sync();
-    if (!cfg || !withVectors || busy) return save();
+    if (!cfg || !withVectors || busy || performance.now() < indexAfter) return save();
     busy = true;
     try {
       for (let round = 0; round < 8; round++) {
@@ -582,9 +606,11 @@ export function createKnowledge(whispmind, cfg) {
           );
           todo.forEach((t, i) => (t.chunk.vector = vectors[i]));
           error = null;
+          failures = 0;
           dirty = true;
         } catch (e) {
           error = e instanceof Error ? e.message : String(e);
+          indexAfter = performance.now() + Math.min(INDEX_REST_MOST, INDEX_REST * 2 ** failures++);
           break;
         }
       }
@@ -676,15 +702,24 @@ export function createKnowledge(whispmind, cfg) {
    * fusion), between two as good the page changed last first, a few per page. Returns
    * { sources: [{ n, id, title, icon, kind, in? }], passages: [{ n, title, in, updated, text }], meaningError }:
    * `in` is the title of the database or page it belongs to, given only when the user may read that one too. `within`
-   * keeps to a page and what is under it now; `signal` stops the search by meaning.
+   * keeps to a page and what is under it now; `signal` stops the search by meaning. After a question the service didn't
+   * answer, the next ones don't wait for it either: for QUERY_REST they are answered by words, with the same `meaningError`.
    */
   async function search(userId, question, { within, signal } = {}) {
     let closest = [];
     let meaningError = null;
-    try {
-      closest = await byMeaning(question, signal);
-    } catch (e) {
-      meaningError = e instanceof Error ? e.message : String(e);
+    if (performance.now() < meaningAfter) meaningError = meaningSaid;
+    else {
+      try {
+        closest = await byMeaning(question, signal);
+      } catch (e) {
+        meaningError = e instanceof Error ? e.message : String(e);
+        // A search that was stopped says nothing about the service.
+        if (!signal?.aborted) {
+          meaningAfter = performance.now() + QUERY_REST;
+          meaningSaid = meaningError;
+        }
+      }
     }
     // Only what the person may read, checked now (rights change without the page being written), and before any
     // passage is left out for being far behind the best one.

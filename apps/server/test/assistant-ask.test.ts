@@ -1,13 +1,15 @@
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 // @ts-expect-error plain JavaScript plugin
-import { chunkText, likeness, MAX_CONTEXT, namedDatabases, searchTerms, stem, words, CHUNK } from "../plugins/assistant/knowledge.js";
+import { chunkText, createKnowledge, embed, likeness, MAX_CONTEXT, namedDatabases, searchTerms, stem, words, CHUNK } from "../plugins/assistant/knowledge.js";
 // @ts-expect-error plain JavaScript plugin
 import { SOURCES_MARK, withoutCitations } from "../plugins/assistant/server.js";
 // @ts-expect-error plain JavaScript plugin
@@ -218,6 +220,98 @@ describe("AI assistant: questions on everything one can read", () => {
     ).toBe(
       "Use `items[1]` and:\n\n```js\nconst a = m[1][2] + [1, 2][0];\n```\n\nSee, not [42] nor [0], and [the guide](https://x.example) [2](https://y.example).",
     );
+  });
+
+  it("answers by words when the service for the search by meaning is late, and gives a service that fails time before asking it again", async () => {
+    const dirs = [0, 1].map(() => fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-knowledge-")));
+    const page = { id: "p1", title: "Maison", text: "Le couvreur remplace les tuiles en mars.", icon: null, kind: "page", workspaceId: "w1", parentId: null, updatedAt: Date.now() };
+    /** How the stand-in for the service answers: with vectors, with a refusal, or not at all until the time it is given is over. */
+    let mode: "vectors" | "refuses" | "silent" = "vectors";
+    const asked: { timeoutMs: number }[] = [];
+    type Options = { body: string; timeoutMs: number; signal?: AbortSignal };
+    const request = (_url: string, { body, timeoutMs, signal }: Options) => {
+      const texts = JSON.parse(body).input as string[];
+      asked.push({ timeoutMs });
+      if (mode === "refuses") return Promise.resolve({ ok: false, status: 503, body: Buffer.from(JSON.stringify({ error: { message: "Loading the model" } })) });
+      if (mode === "vectors") return Promise.resolve({ ok: true, status: 200, body: Buffer.from(JSON.stringify({ data: texts.map((t, index) => ({ index, embedding: vectorOf(t) })) })) });
+      return new Promise((_resolve, reject) => {
+        setTimeout(() => reject(new Error("timeout")), timeoutMs);
+        signal?.addEventListener("abort", () => reject(signal.reason as Error));
+      });
+    };
+    const plugin = (dataDir: string) => ({
+      dataDir,
+      log: { warn: () => {} },
+      net: { request },
+      content: { changed: (after: unknown) => (after ? [] : [page]), ids: () => [page.id] },
+      pages: { readable: (_userId: string, ids: string[]) => ids, within: () => [] },
+    });
+    const cfg = { service: "openai", base: "https://embeddings.example.org/v1", model: "m", apiKey: "sk-embed", private: false };
+    type Found = { sources: { id: string }[]; meaningError: string | null };
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
+    try {
+      const knowledge = createKnowledge(plugin(dirs[0]!), cfg);
+      await knowledge.step();
+      expect(knowledge.status()).toMatchObject({ ready: true, error: null });
+      // A batch of passages to index has two minutes.
+      expect(asked).toEqual([{ timeoutMs: 120_000 }]);
+
+      // The service doesn't answer a question: after 15 seconds, what the words found is the answer.
+      mode = "silent";
+      let found: Found | null = null;
+      void knowledge.search("u1", "Que fait le couvreur ?").then((f: Found) => (found = f));
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(found).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(found).toMatchObject({ sources: [{ id: "p1" }], meaningError: "timeout" });
+      expect(asked).toEqual([{ timeoutMs: 120_000 }, { timeoutMs: 15_000 }]);
+      // For a minute it isn't asked again: the next questions are answered at once, and still say why.
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(await knowledge.search("u1", "Et les tuiles ?")).toMatchObject({ sources: [{ id: "p1" }], meaningError: "timeout" });
+      expect(asked).toHaveLength(2);
+      // Then it is, and pages are found by meaning again.
+      mode = "vectors";
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await knowledge.search("u1", "When will the roof be repaired?")).toMatchObject({ sources: [{ id: "p1" }], meaningError: null });
+      expect(asked).toHaveLength(3);
+      // A search that its run stopped says nothing about the service: the next question asks it.
+      mode = "silent";
+      const stopped = new AbortController();
+      const cut = knowledge.search("u1", "roof", { signal: stopped.signal });
+      stopped.abort(new Error("stopped"));
+      expect(await cut).toMatchObject({ meaningError: "stopped" });
+      mode = "vectors";
+      expect(await knowledge.search("u1", "roof")).toMatchObject({ sources: [{ id: "p1" }], meaningError: null });
+      expect(asked).toHaveLength(5);
+      // A model on a server of one's own may have to be loaded first: its question has 45 seconds.
+      await embed(plugin(dirs[0]!), { ...cfg, private: true }, ["roof"], "query");
+      expect(asked[5]).toEqual({ timeoutMs: 45_000 });
+
+      // Indexing that fails waits before it tries again: 30 seconds, then twice as long each time, 15 minutes at most.
+      mode = "refuses";
+      asked.length = 0;
+      const failing = createKnowledge(plugin(dirs[1]!), cfg);
+      await failing.step();
+      expect(failing.status()).toMatchObject({ ready: false, error: "Loading the model (HTTP 503)" });
+      expect(asked).toHaveLength(1);
+      for (const seconds of [30, 60, 120, 240, 480, 900, 900]) {
+        const before = asked.length;
+        await vi.advanceTimersByTimeAsync(seconds * 1000 - 1);
+        await failing.step();
+        expect(asked, `before ${seconds} s`).toHaveLength(before);
+        await vi.advanceTimersByTimeAsync(1);
+        await failing.step();
+        expect(asked, `after ${seconds} s`).toHaveLength(before + 1);
+      }
+      // Once the service answers, the vectors are computed, and the next failure waits 30 seconds again.
+      mode = "vectors";
+      await vi.advanceTimersByTimeAsync(900_000);
+      await failing.step();
+      expect(failing.status()).toMatchObject({ ready: true, error: null });
+    } finally {
+      vi.useRealTimers();
+      for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("keeps the key out of what the service for the search by meaning said, for administrators and in the log", async () => {
