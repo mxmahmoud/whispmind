@@ -88,6 +88,10 @@ export interface Thing {
   place?: string | null;
   /** The addresses of its url columns, as linkKey (ai-links.ts) writes them. */
   links?: readonly string[];
+  /** Of one that is known and isn't among the entries: it is in the trash, or waits for its owner's OK. */
+  where?: "trash" | "held";
+  /** Of one in the trash: it was deleted before its last day had passed, so somebody didn't want it. */
+  unwanted?: boolean;
 }
 
 /** The same, with its words worked out once: there may be thousands to compare with. */
@@ -287,8 +291,11 @@ export interface Found<T> {
 export interface Settled<T> {
   /** What is to be added, in the order it was found: for each, all that was found of it, the first one first, and its days. */
   kept: { items: T[]; span: Span | null }[];
-  /** What isn't: it is there already, or the same thing takes place on other days too (`days`). */
-  doubles: { title: string; days?: string[] }[];
+  /**
+   * What isn't: it is there already, or the same thing takes place on other days too (`days`). `trashed`: all that is there of it is in
+   * the trash; `waiting`: all of it waits for an OK.
+   */
+  doubles: { title: string; days?: string[]; trashed?: true; waiting?: true }[];
 }
 
 const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
@@ -310,6 +317,9 @@ function joined(a: Span, b: Span): Span | null {
   if (start <= from && end >= to) return b;
   return { start: from < start ? from : start, end: to > end ? to : end };
 }
+
+/** For how many days after its last one something unwanted keeps the same thing out on other days too. */
+const UNWANTED_DAYS = 90;
 
 /** What is known of a routine and its run when its finds are settled. */
 export interface Settling {
@@ -342,7 +352,9 @@ function namingBoth<T>(found: readonly Found<T>[], known: readonly Compared[], p
  * Settles what was found: the same thing found twice becomes one, on days that follow one another from the first to the last, on separate
  * days on the next one that isn't over; and what is there already (`known`) is left out, unless that is over and this isn't, as next
  * year's festival. Unless the days are known to be those on which things take place (`dated`), a date of today may only be the day of the
- * search, and doesn't bring back something that is over, but for what has a page of its own: the next issue of a series.
+ * search, and doesn't bring back something that is over, but for what has a page of its own: the next issue of a series. What is known
+ * may also be in the trash or wait for an OK (`where`): it keeps out what is found as an entry does, and the double says so. One that
+ * was deleted before it took place (`unwanted`) is over only 90 days after its last day: the next showing isn't wanted either.
  */
 export function settle<T>(found: readonly Found<T>[], known: readonly Compared[], { today, dated = false, byPage, pages, before }: Settling): Settled<T> {
   const lists = listPages(
@@ -382,7 +394,7 @@ export function settle<T>(found: readonly Found<T>[], known: readonly Compared[]
     spans.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
     const ahead = spans.filter((span) => last(span) >= today);
     const there = known.filter((one) => !before?.has(one) && group.some((member) => verdict(member.thing, one, how) !== "no"));
-    const isOver = (one: Compared) => !!one.to && one.to < today;
+    const isOver = (one: Compared) => !!one.to && (one.unwanted ? daysAfter(today, one.to) > UNWANTED_DAYS : one.to < today);
     const links = group.flatMap(({ thing }) => thing.links ?? []);
     const elsewhere = links.length > 0 && !there.some((one) => one.links?.some((link) => links.includes(link)));
     const back = ahead.filter((span) => dated || elsewhere || span.start.slice(0, 10) > today);
@@ -390,7 +402,9 @@ export function settle<T>(found: readonly Found<T>[], known: readonly Compared[]
       // The days on which it isn't there.
       const others = ahead.filter((span) => !there.some((one) => one.from && one.from <= last(span) && span.start.slice(0, 10) <= one.to!));
       const said = others.length && there.some((one) => one.from) ? others.map((span) => span.start.slice(0, 10)) : [];
-      out.doubles.push({ title, ...(said.length ? { days: said } : {}) });
+      const all = (where: Thing["where"]) => there.every((one) => one.where === where);
+      const where = all("trash") ? { trashed: true as const } : all("held") ? { waiting: true as const } : {};
+      out.doubles.push({ title, ...(said.length ? { days: said } : {}), ...where });
       continue;
     }
     const span = (there.length ? back : ahead)[0] ?? spans.at(-1) ?? null;

@@ -278,6 +278,45 @@ describe("what becomes of doubles", () => {
     expect(at(again, there, { dated: true }).kept).toHaveLength(1);
   });
 
+  it("says of what it leaves out that all of it is in the trash, or waits for an OK", () => {
+    const trio = (where?: "trash" | "held") => compared({ title: "Trio Nova", start: "2027-03-05", where });
+    const again = [e("Trio Nova", "2027-03-05")];
+    expect(at(again, [trio()]).doubles).toEqual([{ title: "Trio Nova" }]);
+    expect(at(again, [trio("trash")])).toEqual({ kept: [], doubles: [{ title: "Trio Nova", trashed: true }] });
+    expect(at(again, [trio("held")])).toEqual({ kept: [], doubles: [{ title: "Trio Nova", waiting: true }] });
+    expect(at(again, [trio("trash"), trio("trash")]).doubles).toEqual([{ title: "Trio Nova", trashed: true }]);
+    // One of them is among the entries, or they are here and there: as without it.
+    for (const there of [[trio("trash"), trio()], [trio(), trio("held")], [trio("held"), trio("trash")]]) expect(at(again, there).doubles).toEqual([{ title: "Trio Nova" }]);
+    // The days on which it isn't there are named as ever.
+    expect(at([...again, e("Trio Nova", "2027-03-12")], [trio("held")]).doubles).toEqual([{ title: "Trio Nova", days: ["2027-03-12"], waiting: true }]);
+  });
+
+  it("adds the next one of what is over, in the trash or waiting as among the entries", () => {
+    const next = e("Harbour Festival", "2027-07-31");
+    for (const where of [undefined, "trash", "held"] as const) {
+      const lastYear = compared({ title: "Harbour Festival", start: "2026-08-01", where });
+      expect([where, at([next], [lastYear])]).toEqual([where, { kept: [{ items: [next.title], span: { start: "2027-07-31", end: null } }], doubles: [] }]);
+      // The other days of what is added say nothing of the trash.
+      expect(at([next, e("Harbour Festival", "2027-08-07")], [lastYear]).doubles).toEqual([{ title: next.title, days: ["2027-08-07"] }]);
+    }
+  });
+
+  it("leaves out what was deleted before it took place, on another day too, until 90 days after its last one", () => {
+    const deleted = (start: string | null, unwanted: boolean, end?: string) => compared({ title: "Weekly market", start, end, where: "trash", unwanted });
+    const next = [e("Weekly market", "2027-03-06")];
+    // Deleted after it took place: over, by the rule for all.
+    expect(at(next, [deleted("2027-02-27", false)]).kept).toHaveLength(1);
+    expect(at(next, [deleted("2027-02-27", true)])).toEqual({ kept: [], doubles: [{ title: "Weekly market", days: ["2027-03-06"], trashed: true }] });
+    expect(at(next, [deleted("2027-03-06", true)])).toEqual({ kept: [], doubles: [{ title: "Weekly market", trashed: true }] });
+    // Its last day counts: 90 days before today it is still unwanted, 91 days before no longer.
+    expect(at(next, [deleted("2026-11-20", true, "2026-12-01")]).kept).toEqual([]);
+    expect(at(next, [deleted("2026-11-20", true, "2026-11-30")]).kept).toHaveLength(1);
+    expect(at(next, [deleted("2026-11-30", true)]).kept).toHaveLength(1);
+    // Among others that are over, it still keeps the next one out; without a day it never is over, as any entry.
+    expect(at(next, [e("Weekly market", "2027-02-20"), deleted("2027-02-27", true)])).toEqual({ kept: [], doubles: [{ title: "Weekly market", days: ["2027-03-06"] }] });
+    expect(at(next, [deleted(null, true)]).kept).toEqual([]);
+  });
+
   it("keeps the order, and things without a day", () => {
     expect(at([e("Flea market", "2027-04-10"), e("Bread baking course"), e("Cake baking course")]).kept.map(({ items, span }) => [items[0], span?.start])).toEqual([
       ["Flea market", "2027-04-10"],
