@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { AI_LOOK_LIMITS, AI_QUICK, LOCALES, shiftDate, tIn, zonedMinute, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
+import { AI_ACTIVITY_MAX, AI_LOOK_LIMITS, AI_QUICK, LOCALES, shiftDate, tIn, zonedMinute, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { changeTargets } from "../src/ai-changes.js";
 import { answerTargets } from "../src/ai-look.js";
@@ -1148,6 +1148,43 @@ describe("what an answer looks up", () => {
     expect(said(large.turn).at(-1)).toBe(GO_ON);
   });
 
+  it("lets a lookup that found no room or no time be asked for again, and gives a room that is too little for all to the first", async () => {
+    await planner();
+    await note("Swimming pool", `The pool opens at nine. ${"It is open to all. ".repeat(500)}`);
+    const pool = (await note("Lanes", "Six lanes."))!;
+    // A small model whose first message leaves room for one lookup only.
+    const base = await quick("What is on?", { small: true, openPageId: pool });
+    const help = { on: true, text: "x".repeat(AI_LOOK_LIMITS.roomSmall - base.messages[0]!.content.length - 1_600) };
+    const turn = await quick("What is on?", { small: true, openPageId: pool, help });
+    expect(turn.system).toContain('"tools":[…]');
+    const got = await replying(turn, [looking({ days: { from: today(), to: today() } }, { table: "Appointments" }, { read: 1 })]);
+    expect(ended(got.events).map((one) => [one.ok, one.code])).toEqual([[true, undefined], [false, "limit"], [false, "limit"]]);
+    expect(said(turn).slice(1, 4)).toEqual(["Lookup 1 (days):", "Lookup 2 (table): There is no room left in this answer for more.", "Lookup 3 (read): There is no room left in this answer for more."]);
+    // Something that broke once is asked for again, under an id of its own; what gave nothing for good isn't tried a second time.
+    let calls = 0;
+    searching(() => (calls++ ? [] : Promise.reject(new Error("The search is down"))));
+    const again = await talk("Where is the dentist?", [looking({ find: "zebra" }, { table: "Appointments" }), looking({ find: "zebra" }), looking({ find: "zebra" }, { table: "Appointments" }), "Nowhere."]);
+    expect(calls).toBe(2);
+    expect(ended(again.events).map((one) => [one.id, one.code])).toEqual([["l1", "failed"], ["l2", undefined], ["l3", "nothing"]]);
+    expect(said(again.turn, 6).slice(1, 3)).toEqual(["Lookup 1 (find): You asked for this before, and there was nothing to have.", "Lookup 2 (table): You have this already."]);
+  });
+
+  it("speaks of looking things up nowhere when the first message fills the room", async () => {
+    const base = await planner();
+    for (let i = 0; i < 40; i++) await newRow(base, { title: `Task ${i} with a title that goes on for quite a while`, When: { start: today() }, State: "todo" });
+    const page = await note("Minutes", "The committee met. ".repeat(600));
+    const question = `What is on? ${"x".repeat(7_900)}`;
+    const small = await quick(question, { small: true, openPageId: page });
+    expect(small.messages[0]!.content.length).toBeGreaterThan(AI_LOOK_LIMITS.roomSmall - 1_000);
+    expect(small.system).not.toContain('"tools"');
+    expect(small.system).toContain("Nothing can be looked up for this answer: where something is missing in the material, say so.");
+    // What isn't listed is still said.
+    expect(small.messages[0]!.content).toContain("There are more rows than are listed above.");
+    expect(small.messages[0]!.content).not.toMatch(/look up|looked up|look them up/);
+    const large = await quick(question, { openPageId: page });
+    expect(large.system).not.toContain("Nothing can be looked up for this answer");
+  });
+
   it("tells the model once that its reply held no form the app reads, and says so itself when that fails too", async () => {
     await planner();
     const NO_ANSWER = tIn("en", "ai.quick.noAnswer");
@@ -1194,6 +1231,18 @@ describe("what an answer looks up", () => {
     expect(said(passing.turn)).toContain("What you wrote before looking up was shown only as a passing note: write the whole answer now.");
   });
 
+  it("keeps every lookup of a long answer, and lets its passing notes go first", async () => {
+    await planner();
+    let day = today();
+    const next = () => ({ days: { from: (day = shiftDate(day, 1)), to: day } });
+    const turn = await quick("What is on?", { turns: 8 });
+    const got = await replying(turn, Array.from({ length: 8 }, (_, i) => (_seen: Seen, act: string) => `Round ${i}.\n<${act}>${JSON.stringify({ tools: [next(), next(), next(), next()] })}`), { note: "A round." });
+    const kept = got.end.kept.activity!;
+    const looked = got.events.filter((e) => e.type === "tool").length;
+    expect(looked).toBeGreaterThanOrEqual(24);
+    expect(kept.length).toBeLessThanOrEqual(AI_ACTIVITY_MAX);
+    expect(kept.filter((one) => one.kind !== "note")).toHaveLength(looked);
+  });
 
   it("tells the model the day again once it has changed since the first message, and not otherwise", async () => {
     await planner();
@@ -1464,6 +1513,42 @@ describe("what an answer looks up on the web", () => {
     expect((await quick(question, allowed())).messages[0]!.content).not.toContain("the addresses in their question");
   });
 
+  it("takes an address of the app itself for a page of the person's, which no web is needed for", async () => {
+    const pool = await withWeb(() => []);
+    const list = await boris.createPage(space, "Pool rules");
+    ok(await boris.put(`/api/pages/${list}/content`, { markdown: "No running." }));
+    const hidden = randomUUID();
+    const question = `What do http://localhost:3000/page/${list} and http://localhost:3000/page/${hidden} say?`;
+    const turn = await quick(question, { v: 2, askId: randomUUID(), web: { allowed: false } });
+    expect(turn.messages[0]!.content).not.toContain("the addresses in their question");
+    expect(fenced(turn.messages[0]!.content, ' kind="pages of theirs that their question links to')[0]!.text).toBe("[1] Pool rules");
+    const got = await replying(turn, [looking({ read: 1 }), `[It](http://localhost:3000/page/${list}) says no running [1].`]);
+    expect(got.steps).toEqual(["again", "end"]);
+    expect(fenced(results(turn), ' kind="page"')[0]!.text).toBe("No running.");
+    expect(got.end.events.find((e) => e.type === "final")).toBeUndefined();
+    expect(pool.seen).toEqual([]);
+    // Nobody else learns of its title.
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    expect((await quick(question, { v: 2 }, await alice.id())).messages[0]!.content).not.toContain("Pool rules");
+  });
+
+  it("reads an address that was typed without https, and keeps a link to it as it was typed or as its site answered", async () => {
+    const pool = await withWeb(() => []);
+    const typed = await quick("What does www.example.org/hours say?", allowed());
+    expect(fenced(typed.messages[0]!.content, ' kind="the addresses in their question')[0]!.text).toBe("u1 https://www.example.org/hours");
+    // A site that sends the reader on: the source is named by where it led, and both addresses may be linked to.
+    const moved = http.createServer((_req, res) => res.writeHead(302, { location: pool.at("/hours") }).end());
+    await new Promise<void>((resolve) => moved.listen(0, "127.0.0.1", resolve));
+    servers.push(moved);
+    const from = `http://127.0.0.1:${(moved.address() as AddressInfo).port}/a`;
+    const own = app.allowTestOrigin;
+    expect(own).toBeTypeOf("function");
+    const got = await talk(`Summarise ${from}`, [looking({ page: "u1" }), `[The page you gave](${from}) and [it](${pool.at("/hours")}), not [that](https://evil.example/).`], allowed());
+    const final = got.end.events.find((e): e is Extract<QuickEvent, { type: "final" }> => e.type === "final")!.text;
+    expect(final).toContain(`[The page you gave](${from})`);
+    expect(final).toContain("not that.");
+  });
+
   it("gives nothing of the web to a browser that doesn't show what is looked up, nor where the person hasn't said yes and can't be asked", async () => {
     const pool = await withWeb((_query, origin) => [{ url: `${origin}/hours`, title: "Opening hours" }]);
     for (const more of [{ v: undefined }, { v: undefined, web: { allowed: false } }, { web: { allowed: false }, askId: undefined }, { web: undefined, askId: null }] as Partial<QuickQuestion>[]) {
@@ -1618,6 +1703,64 @@ describe("asking the person before the web is used", () => {
     // An answer that goes on with nothing: there is nothing to tell.
     const none = await answer(question, {}, { v: 2, askId: randomUUID(), answerOf: randomUUID(), web: { allowed: true } });
     expect([none.events.filter((e) => e.type === "changes"), none.kept.answer]).toEqual([[], undefined]);
+  });
+
+  it("tells the model what was changed before it asked, and counts what it writes after that and isn't made", async () => {
+    await withWeb();
+    const list = await database("Shopping");
+    const name = await titleColumn(list);
+    const add = (title: string) => (seen: Seen) => change("add_database_row", { database: seen.ref("Shopping"), rows: [{ values: { [name]: title } }] });
+    const question = "Add milk to the shopping list, look up when the pool opens, and add that too";
+    const askId = randomUUID();
+    const first = await talk(question, [(seen) => ({ changes: [add("Milk")(seen)], tools: [{ web: "pool opening hours" }] })], unasked(askId));
+    expect(first.steps).toEqual(["pause"]);
+    const going = (more: Partial<QuickQuestion> = {}): Partial<QuickQuestion> => ({ v: 2, askId: randomUUID(), answerOf: askId, web: { allowed: true }, ...more });
+    const turn = await quick(question, going());
+    // Numbers and the app's own words outside of the tags, the titles between them.
+    expect(said(turn).find((line) => line.startsWith("Already done"))).toBe(
+      "Already done for this question: 1 change. Change 1: made. Don't write them again, and don't say that nothing was changed. No other change can be made in this answer.",
+    );
+    expect(fenced(turn.messages[0]!.content, ' kind="what these changes are about"')[0]!.text).toBe('Change 1: "Milk" in "Shopping"');
+    expect(turn.messages[0]!.content.endsWith(question)).toBe(true);
+    // Something that can't be used, or a list that is none: the change of before is the answer's, and nothing says that there is none.
+    for (const told of [{ changes: null }, { changes: [add("Milk")(seenIn(turn))] }]) {
+      const fine = await talk(question, [told], going());
+      expect([fine.end.text, fine.changes.map((c) => c.proposal.status), fine.end.kept.note]).toEqual(["", ["applied"], undefined]);
+    }
+    // Another one, once the web was read: it isn't made, and the note says so.
+    const on = await replying(turn, [looking({ web: "pool opening hours" }), (seen) => ({ changes: [add("Pool opens at nine")(seen)], tools: [{ table: "Shopping" }] }), "Milk is on the list."]);
+    const left = tIn("en", "ai.quick.someLeft", { count: 1 });
+    expect([on.end.text, on.end.kept.note, on.changes.length]).toEqual(["", left, 1]);
+    expect(said(turn)).toContain("Of the changes you wrote now, 1 is not among them: left out, as the changes of an answer are taken once.");
+    const unusable = await talk(question, [{ changes: [change("update_database_row", { row: "R99", values: { [name]: "Milk" } })] }], going());
+    expect([unusable.end.text, unusable.end.kept.note]).toEqual(["", left]);
+    expect(await titles(list)).toEqual(["Milk"]);
+    // Where nothing was changed before, the first changes are made or kept as in any answer.
+    const other = randomUUID();
+    expect((await talk(question, [looking({ web: "pool opening hours" })], unasked(other))).steps).toEqual(["pause"]);
+    const fresh = await talk(question, [looking({ web: "pool opening hours" }), (seen) => ({ changes: [add("Pool opens at nine")(seen)] })], going({ answerOf: other }));
+    expect(seenIn(fresh.turn, true).has("Already done")).toBe(false);
+    expect(states(fresh)).toEqual([["open", ["outside"]]]);
+  });
+
+  it("gives the model what the person said when they were asked, in their own words", async () => {
+    await withWeb();
+    const question = "When does the pool open?";
+    const asked = async (said?: string) => (await quick(question, { v: 2, askId: randomUUID(), web: { allowed: true }, said })).messages[0]!.content;
+    expect(await asked("Yes, but only\nfrom its own site")).toMatch(/\n\nWhen does the pool open\?\n\nAsked whether the web may be used for this, they answered: Yes, but only from its own site$/);
+    const long = await asked("yes ".repeat(200));
+    expect(long.slice(long.indexOf("they answered: ") + 15)).toHaveLength(300);
+    for (const none of [undefined, "", "  \n "]) expect((await asked(none)).endsWith(question)).toBe(true);
+    // An address in it is none of the question.
+    expect(await asked("yes, see https://example.org/pool")).not.toContain("the addresses in their question");
+  });
+
+  it("isn't asked about an address that is refused anyway", async () => {
+    await withWeb();
+    const got = await talk("What does http://192.168.1.1/admin say?", [looking({ page: "u1" }), "I can't read that."], unasked(randomUUID()));
+    expect(got.steps).toEqual(["again", "end"]);
+    expect(said(got.turn)[1]).toBe("Lookup 1 (page): This page couldn't be read.");
+    expect(got.end.kept.sources).toBeUndefined();
   });
 
   it("asks no second time in an answer after a no: what it wants of the web is refused, and the rest is looked up", async () => {
