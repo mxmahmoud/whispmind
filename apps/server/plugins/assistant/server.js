@@ -569,6 +569,26 @@ export function createBudget({ file, limit = 0, limitAll = 0, warn = () => {} })
   return { reserve, read, used, usedAll, sweep };
 }
 
+/**
+ * Whether the model is most likely a small one on a machine nearby, which takes long to read a long message: Ollama, or
+ * an address the administrator typed that this machine or the local network answers at, as far as it tells (localhost, a
+ * name without a dot, one that ends in .local, .lan or .home.arpa, a loopback or private address written out). A service
+ * on the internet that is set up with its address (DeepSeek, OpenRouter, Groq…) isn't one. `isPrivateAddress(ip)` tells
+ * the addresses that aren't on the internet.
+ */
+export function isSmallModel(provider, custom, isPrivateAddress) {
+  if (provider === "ollama") return true;
+  if (!custom) return false;
+  let host;
+  try {
+    host = new URL(custom).hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
+  } catch {
+    return false;
+  }
+  if (/^[\d.]+$/.test(host) || host.includes(":")) return isPrivateAddress(host);
+  return !host.includes(".") || /\.(?:local|lan|home\.arpa)$/.test(host);
+}
+
 export function activate(whispmind) {
   const s = whispmind.settings;
   // Text that isn't ours (a page, a passage) is given between the tags of one request, which it can't know: it can
@@ -585,6 +605,8 @@ export function activate(whispmind) {
   const base = custom || provider.url;
   /** The model is where the administrator said (a server of one's own, maybe on the local network), not at a known service. */
   const ownServer = providerId === "ollama" || !!custom;
+  /** A quick answer sends it less: not to every typed address, as a service on the internet is set up with one too. */
+  const small = isSmallModel(providerId, custom, whispmind.net.isPrivateAddress);
   const limit = Math.max(0, Math.floor(Number(s.dailyLimit) || 0));
   const limitAll = Math.max(0, Math.floor(Number(s.dailyLimitAll) || 0));
   const { tokens, ms: longest } = limits(s);
@@ -961,7 +983,7 @@ export function activate(whispmind) {
       question,
       history: history.map((m) => (m.role === "assistant" ? { ...m, content: withoutCitations(m.content) } : m)),
       everything: !!knowledge,
-      small: ownServer,
+      small,
       help: found.length ? { text: helpPassages(found, tag), system: HELP_SYSTEM(tag, help.features) } : null,
       ...more,
     });

@@ -490,7 +490,10 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
 - A quick answer sends your question with the last 8 messages of the conversation (1,500 characters each), the date, the time
   and your time zone, the open page (its first 14,000 characters), up to 60 rows (those due or happening from 14 days back to
   60 days ahead, still to be done, or whose title fits your words), and the names, columns and options of up to 8 databases
-  and of the pages and spaces it may change. For a model on a server of your own it is less than half of that. When the model
+  and of the pages and spaces it may change. For Ollama, and for a model at an address of the server itself or of your local
+  network (`localhost`, a name without a dot or ending in `.local`, `.lan` or `.home.arpa`, a private address such as
+  `192.168.1.20`), it is less than half of that: such a model takes long to read a long message. A service on the internet
+  that is set up with its address, like DeepSeek, OpenRouter or Groq, is sent as much as the others. When the model
   asks to look something up, passages and rows found for its words go with a second request. With changes made at once,
   a request leaves out what others wrote as long as something of your own fits it. See [Quick answers](#quick-answers).
 - What you wrote [about yourself](#about-me) goes with each question of the chat, with the draft and the corrections of
