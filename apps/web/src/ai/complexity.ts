@@ -19,8 +19,30 @@ export type ComplexitySignal = "long" | "sentences" | "questions" | "list" | "me
 
 const ADDRESS = /\b(?:https?:\/\/|mailto:)\S+/gi;
 const LIST_LINE = /^[ \t]*(?:[-*+•]|\d{1,2}[.)])[ \t]+\S/;
-/** Where a sentence ends: punctuation before the end or before something that isn't a small letter ("e.g. this"), or a full-width mark. */
-const SENTENCE_END = /[.!?…]+(?=\s+[^\s\p{Ll}]|\s*$)|[。！？]+/u;
+/**
+ * Where a sentence ends: punctuation before the end or before something that is neither a small letter ("e.g. this") nor a digit
+ * ("ca. 20"), or a full-width mark.
+ */
+const SENTENCE_END = /[.!?…]+(?=\s+[^\s\p{Ll}\p{N}]|\s*$)|[。！？]+/u;
+/** What no sentence ends with inside a line: the number of a day ("am 3. Mai") or a single letter ("z. B.", "M. Dupont"). */
+const GOES_ON = /(?:^|[\s(])(?:\d{1,2}|\p{L})$/u;
+
+/** The sentences of a line: a part that ends like a date or an abbreviation goes on with the next one. */
+function sentencesOf(line: string): string[] {
+  const parts = line.split(SENTENCE_END);
+  const sentences: string[] = [];
+  let held = "";
+  for (const [i, part] of parts.entries()) {
+    const whole = held + part;
+    // The end of the line ends a sentence in any case.
+    if (i < parts.length - 1 && GOES_ON.test(whole)) held = `${whole} `;
+    else {
+      sentences.push(whole);
+      held = "";
+    }
+  }
+  return sentences;
+}
 
 /** The signals of a request. Two of them make it look complex. */
 export function complexitySignals({ text, mentions = 0, scope }: RequestShape): ComplexitySignal[] {
@@ -31,7 +53,7 @@ export function complexitySignals({ text, mentions = 0, scope }: RequestShape): 
   const prose = written.replace(ADDRESS, "link");
   const lines = prose.split(/\r?\n/);
   const sentences = lines
-    .flatMap((line) => line.replace(/^[ \t]*(?:[-*+•]|\d{1,2}[.)])[ \t]+/, "").split(SENTENCE_END))
+    .flatMap((line) => sentencesOf(line.replace(/^[ \t]*(?:[-*+•]|\d{1,2}[.)])[ \t]+/, "")))
     .filter((part) => /\p{L}/u.test(part)).length;
   const signals: ComplexitySignal[] = [];
   if (written.length > COMPLEXITY.chars) signals.push("long");

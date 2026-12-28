@@ -45,6 +45,20 @@ describe("whether a request looks complex", () => {
     expect(complexitySignals({ text: "誰が来ますか？いつ帰りますか？" })).toEqual(["questions"]);
     expect(complexitySignals({ text: "Really??!" })).toEqual([]);
   });
+
+  it("takes neither the number of a day nor an abbreviation for the end of a sentence", () => {
+    // One question about three days, in a chat about everything: no hint.
+    expect(complexitySignals({ text: "Was steht am 3. Mai, am 5. Juni und am 9. Juli an?", scope: "all" })).toEqual(["everything"]);
+    expect(looksComplex({ text: "Was steht am 3. Mai, am 5. Juni und am 9. Juli an?", scope: "all" })).toBe(false);
+    expect(complexitySignals({ text: "Zeig mir z. B. Hamburg, ca. 20 Orte, Nr. 5 und Dr. Müller." })).toEqual([]);
+    expect(complexitySignals({ text: "Écris à M. Dupont, à Mme. Martin et au 12. étage (p. ex. B. Morel)." })).toEqual([]);
+    expect(complexitySignals({ text: "Escribe al Sr. García y a la Sra. López." })).toEqual([]);
+    expect(complexitySignals({ text: "Scrivi al Sig. Rossi e alla Sig.ra Bianchi." })).toEqual([]);
+    // Short sentences are still sentences.
+    expect(complexitySignals({ text: "Do it. Then go. Ask me. Tell us." })).toEqual(["sentences"]);
+    expect(complexitySignals({ text: "Mach das. Dann geh. Frag ihn. Sag es mir." })).toEqual(["sentences"]);
+    expect(complexitySignals({ text: "Read it now. Sum it up. Say why. Send it to me." })).toEqual(["sentences"]);
+  });
 });
 
 const info: AiInfo = {
