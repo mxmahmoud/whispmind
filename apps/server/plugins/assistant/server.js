@@ -456,6 +456,14 @@ export function limits(settings) {
 /** The time the service has to begin its answer (ms); in a run, a model on a server of one's own has longer. */
 export const FIRST_MS = 60_000;
 
+/**
+ * Where someone waits for the answer (the menu, the chat), a service that takes no more requests for a moment, or answers
+ * with an error of its own, is asked once more: after the wait it asks for when that is at most AGAIN_WITHIN, after
+ * AGAIN_AFTER when it names none (ms). Asked to wait longer, the refusal is said at once.
+ */
+const AGAIN_AFTER = 1500;
+const AGAIN_WITHIN = 3000;
+
 /** Calls of work in steps one person may make in a minute, counted apart from the PER_MINUTE of the menu and chat. */
 export const RUN_PER_MINUTE = 30;
 /** Requests to the speech service one person may make in a minute, counted apart from both: an answer is read in pieces. */
@@ -1568,7 +1576,7 @@ export function activate(whispmind) {
     // service whose model thinks without a word.
     const { ms, idleMs } = timeLimits(longest, usedLevel(level));
     const deadline = Date.now() + ms;
-    const { stream, format } = await open(system, messages, user, { level, firstMs: Math.min(FIRST_MS, ms), idleMs });
+    const { stream, format } = await open(system, messages, user, { level, firstMs: Math.min(FIRST_MS, ms), idleMs, again: true });
     return closing(answer(stream, format, late, head, deadline), stream);
   }
 
@@ -1586,9 +1594,10 @@ export function activate(whispmind) {
    * kind when the service can't be reached or refuses it. A refusal that names the fields of the effort is asked again
    * once without them, one that names the larger limit of the highest effort once with the usual one; both are
    * remembered. The service has `firstMs` to begin its answer (else the error is of the kind "timeout"); `signal` stops
-   * the request and the stream.
+   * the request and the stream. With `again`, a service that is busy for a moment is asked once more after a short wait
+   * (see AGAIN_AFTER): the request stays one. A run doesn't ask for it: it tries its whole step again later.
    */
-  async function open(system, messages, user, { level, firstMs, idleMs, signal }) {
+  async function open(system, messages, user, { level, firstMs, idleMs, signal, again = false }) {
     const { admin, detailed } = wording(user);
     let plain = refused(effortFields(dialect, model, level));
     let capped = refusedTokens.has(`${base} ${model}`);
@@ -1630,6 +1639,14 @@ export function activate(whispmind) {
       }
       const detail = errorDetail(raw, res.status, [apiKey]);
       const kind = errorKind(res.status, raw, res.headers);
+      // Someone waits for this answer: a service that is busy for a moment is asked once more, and the request stays one.
+      const wait = kind?.retryAfterMs ?? AGAIN_AFTER;
+      if (again && (kind?.kind === "rate_limited" || kind?.kind === "down") && wait <= AGAIN_WITHIN) {
+        again = false;
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        if (signal?.aborted) throw signal.reason;
+        continue;
+      }
       if (!kind) throw typed(502, "provider_error", text("refused", { detail: admin ? detail : `HTTP ${res.status}` }), "refused");
       throw typed(502, kind.code, detailed(text(kind.text, { model }), detail), kind.kind, kind.retryAfterMs);
     }

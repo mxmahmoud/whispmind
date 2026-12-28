@@ -214,11 +214,14 @@ describe("AI assistant plugin", () => {
       };
     };
     status(429, "Rate limit reached for org-123");
+    const before = received.length;
     expect((await run(alice)).json()).toMatchObject({
       error: "provider_rate_limited",
       message: "Le service n'accepte plus de demandes pour le moment (sa limite de débit). Réessayez dans un instant.",
       details: { kind: "rate_limited" },
     });
+    // The service was asked once more after a short wait before this was said (as it is when overloaded, below).
+    expect(received).toHaveLength(before + 2);
     status(404, "The model `gpt-5-mini` does not exist");
     expect((await run(alice)).json().message).toBe(
       "Le service ne connaît pas le modèle « gpt-5-mini ». Un administrateur doit vérifier le modèle et son adresse dans Administration › Plugins.",

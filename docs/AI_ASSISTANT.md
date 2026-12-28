@@ -596,6 +596,11 @@ quota exceeded with no time to wait); a rate limit that merely links to the serv
 The service's own words (which may name an account or a machine), and why the model can't be reached (which may give an
 address and a port of your network), are added for administrators only.
 
+A service that takes no more requests for a moment, or is overloaded, is asked once more before the menu or the chat
+says so: after the wait it asks for when that is 3 seconds at most, after a second and a half when it names none. The
+request counts once. A longer wait is said at once, and work in steps tries its step again later instead (see
+[Settings and limits of AI runs](#settings-and-limits-of-ai-runs)).
+
 When a request holds more text than the model can read at once, the answer says so and what helps: select less text, or
 start a new conversation. The service says it with HTTP 413, or with HTTP 400 and words such as "context length",
 "too many tokens" or "prompt is too long". Such a refusal isn't taken for a spent credit because it links to the

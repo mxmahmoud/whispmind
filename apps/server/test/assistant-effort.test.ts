@@ -583,8 +583,39 @@ describe("AI assistant: effort per use", () => {
     expect((await run()).json()).toMatchObject({ error: "provider_model", details: { kind: "model" } });
     status(503, "Overloaded", { "retry-after": "30" });
     expect((await run()).json()).toMatchObject({ error: "provider_down", details: { kind: "down", retryAfter: 30 } });
-    // None of them was counted.
+    // None of them was counted, and none was asked twice: each names a wait of more than three seconds, or waiting won't help.
     expect((await boris.get(`${A}/info`)).json().used).toBe(0);
+    expect(received).toHaveLength(7);
+
+    // A service that is busy for a moment is asked once more after a short wait: the answer comes, counted once.
+    const busyOnce = (code: number, headers: Record<string, string> = {}) => {
+      received.length = 0;
+      reply = (_req, res) => {
+        if (received.length > 1) return openAiAnswer(res);
+        res.writeHead(code, { "content-type": "application/json", ...headers });
+        res.end(JSON.stringify({ error: { message: "Server busy" } }));
+      };
+    };
+    busyOnce(503);
+    let started = performance.now();
+    const second = await run();
+    expect([second.statusCode, second.body]).toEqual([200, "Réponse."]);
+    expect(received).toHaveLength(2);
+    expect(performance.now() - started).toBeGreaterThan(1_400);
+    // The wait the service asks for, when it is short.
+    busyOnce(429, { "retry-after": "1" });
+    started = performance.now();
+    expect((await run()).statusCode).toBe(200);
+    expect(received).toHaveLength(2);
+    expect(performance.now() - started).toBeGreaterThan(900);
+    expect(performance.now() - started).toBeLessThan(1_400);
+    expect((await boris.get(`${A}/info`)).json().used).toBe(2);
+    // Still busy at the second try: said then, and not counted.
+    received.length = 0;
+    status(503, "Overloaded");
+    expect((await run()).json()).toMatchObject({ error: "provider_down", details: { kind: "down" } });
+    expect(received).toHaveLength(2);
+    expect((await boris.get(`${A}/info`)).json().used).toBe(2);
 
     fake.closeAllConnections();
     await new Promise((resolve) => fake.close(resolve));
