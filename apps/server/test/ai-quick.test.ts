@@ -866,15 +866,23 @@ describe("changes of a quick answer", () => {
     // Whole days keep their length as well when a time is named: the end stays a day, as many days on. One day alone has no end to keep.
     await newRow(base, { title: "Fair", When: { start: day, end: shiftDate(day, 2) } });
     await newRow(base, { title: "Open day", When: { start: day, end: day } });
+    // An end with a time beside a start without one: no length in hours can be told, the end stays as it is, as many days on.
+    await newRow(base, { title: "Camp", When: { start: day, end: `${shiftDate(day, 2)}T18:00` } });
+    await newRow(base, { title: "Fete", When: { start: day, end: `${day}T12:00` } });
     const days = await answer("The party and the trip start at 6, the fair and the open day are on Friday from 3", (seen) => ({
       changes: [move(seen, "Party", `${back}T18:00`), move(seen, "Trip", { start: `${back}T18:00` }), move(seen, "Fair", `${to}T15:00`), move(seen, "Open day", `${to}T15:00`)],
     }));
     expect(states(days)).toEqual(Array.from({ length: 4 }, () => ["applied", []]));
+    // An end that would come before the new start is none.
+    const mixed = await answer("The camp and the fete are on Friday from 3", (seen) => ({ changes: [move(seen, "Camp", `${to}T15:00`), move(seen, "Fete", `${to}T15:00`)] }));
+    expect(states(mixed)).toEqual(Array.from({ length: 2 }, () => ["applied", []]));
     expect(await stored()).toMatchObject({
       Party: { start: `${back}T18:00`, end: shiftDate(back, 1) },
       Trip: { start: `${back}T18:00`, end: null },
       Fair: { start: `${to}T15:00`, end: shiftDate(to, 2) },
       "Open day": { start: `${to}T15:00`, end: null },
+      Camp: { start: `${to}T15:00`, end: `${shiftDate(to, 2)}T18:00` },
+      Fete: { start: `${to}T15:00`, end: null },
     });
     // And once more from a start that has a time by now: the days stay as many.
     const again = await answer("Move the fair to Saturday at 10", (seen) => ({ changes: [move(seen, "Fair", `${back}T10:00`)] }));

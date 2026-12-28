@@ -510,9 +510,9 @@ function endAfter(start: string, before: { start: string; end?: string | null })
 /**
  * A row that is moved keeps its length, and one moved to another day its time: where a model wrote the new day alone, the time that
  * the row's date has is carried over, and its end is moved by as many days. Where it wrote a new start with a time alone, the end
- * comes as long after it as before, if both the start and the end had a time; an end that is a day without a time stays one, moved by
- * as many days, if it then lies after the new day. A word on the end (null too) says otherwise and is taken as written. `values`: the
- * cells made of what was written, by column id; those of such dates are replaced.
+ * comes as long after it as before, if both the start and the end had a time; any other end stays what it is, a day or a day with its
+ * time, moved by as many days, if it then lies after the new start. A word on the end (null too) says otherwise and is taken as written.
+ * `values`: the cells made of what was written, by column id; those of such dates are replaced.
  */
 function keepTimes(db: Db, rowId: string, columns: readonly FillColumn[], written: unknown, values: Record<string, unknown>): void {
   if (!written || typeof written !== "object" || Array.isArray(written)) return;
@@ -528,9 +528,12 @@ function keepTimes(db: Db, rowId: string, columns: readonly FillColumn[], writte
     const before = stored.success ? (stored.data as { start: string; end?: string | null } | null) : null;
     if (!before) continue;
     if (day.length > 10) {
-      // Whole days keep their length too: such an end has no time that could be worked out, it stays a day.
-      const last = before.end?.length === 10 ? dayOf(shiftDate(before.end, daysBetween(before.start.slice(0, 10), day.slice(0, 10)))) : null;
-      values[column.id] = { start: day, end: endAfter(day, before) ?? (last && last > day.slice(0, 10) ? last : null) };
+      // Whole days keep their length too, and so does an end with a time whose start had none: no length in hours can be worked
+      // out for them, so the end stays what it is, as many days on.
+      const last = before.end ? dayOf(shiftDate(before.end, daysBetween(before.start.slice(0, 10), day.slice(0, 10)))) : null;
+      const [at, from] = [last ? momentOf(last) : null, momentOf(day)];
+      const after = !!last && (last.length === 10 ? last > day.slice(0, 10) : !!at && !!from && at.zone === from.zone && at.at > from.at);
+      values[column.id] = { start: day, end: endAfter(day, before) ?? (after ? last : null) };
       continue;
     }
     const days = daysBetween(before.start.slice(0, 10), day);
