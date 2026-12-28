@@ -343,7 +343,8 @@ plan. It may ask for the open rows alone, those before or after today, or those 
 to most is read in any case. No model call is made for this when nothing is looked for in the pages, when a run about a
 page finds three databases or fewer there (it reads them all), or when calls run short.
 
-When you let a run suggest changes, its answer says what is suggested below it. Checking a short answer takes one
+When you let a run suggest changes, its answer names each thing to add or change, with its values: the suggestions
+below it are written from the answer alone, which was checked, not from the pages again. Checking a short answer takes one
 effort less than writing it, but never less than the lowest effort administrators chose for any use.
 
 A run about a page reads that page and what is under it with your rights, and the databases in it or shown on it, also

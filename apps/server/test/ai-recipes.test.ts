@@ -1217,6 +1217,23 @@ describe("what a run tells its model", () => {
     expect(fake.of("review")[0]!.system).not.toContain("Not faults here");
   });
 
+  it("has the answer name each change with its values: the step that suggests them reads nothing else", async () => {
+    fake.state.workspace = [GARDEN];
+    fake.replies.plan = [plan(undefined, { changes: ["add_database_row"] })];
+    fake.replies.review = ['{"verdict":"revise","issues":["Shorter."]}'];
+    await answer({ proposals: true });
+    for (const stage of ["draft", "revise"] as const) {
+      const { system } = fake.of(stage)[0]!;
+      expect(system).toContain("That step is given your answer alone, without the material");
+      expect(system).toContain("name each thing to add or change with its values");
+      expect(system).not.toContain("in a sentence or two");
+    }
+    // A draft that leaves them out is no longer fine for the review.
+    const { system } = fake.of("review")[0]!;
+    expect(system).toContain("the draft names each of them with its values");
+    expect(system).not.toContain("written out");
+  });
+
   it("tells orders to an assistant from the tasks and requests that notes are full of", async () => {
     fake.state.workspace = [GARDEN];
     await answer();
@@ -1523,6 +1540,24 @@ describe("suggested changes", () => {
       { databaseId: plants.id, rowId: row, values: { [Height!]: 50 }, leftOut: { rows: 0, columns: ["Colours"] } },
     ]);
     expect(cells.notices).toEqual([]);
+  });
+
+  it("may be as long as one of them can be: a page of 18,000 characters isn't cut short", async () => {
+    fake.state.workspace = [GARDEN];
+    fake.replies.plan = [plan(undefined, { changes: ["create_page"] })];
+    const markdown = `# Handbook\n\n${"A line of the handbook.\n".repeat(800)}`.slice(0, 18_000).trim();
+    fake.replies.propose = [JSON.stringify({ proposals: [{ tool: "create_page", arguments: { in: "S1", title: "Handbook", markdown }, summary: "A page" }] })];
+    // As the service does: an answer ends at the length asked for.
+    const { complete } = fake.provider;
+    fake.provider.complete = async (req) => {
+      const said = await complete.call(fake.provider, req);
+      return said.text.length > req.maxChars ? { text: said.text.slice(0, req.maxChars), ended: "cut" } : said;
+    };
+    const { view, result } = await answer({ question: "Write a handbook page from my notes.", proposals: true });
+    fake.provider.complete = complete;
+    expect(fake.of("propose")).toHaveLength(1);
+    expect(result).toMatchObject({ proposals: 1, notices: [] });
+    expect(proposalsOf(view.id)[0]!.arguments).toMatchObject({ title: "Handbook", markdown });
   });
 
   it("don't go to what stands in a template, but for the template being read", async () => {

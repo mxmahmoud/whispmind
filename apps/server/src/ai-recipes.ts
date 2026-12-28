@@ -455,7 +455,10 @@ const OLLAMA_MATERIAL = 16_000;
 const MAX_DRAFT = 24_000;
 const MAX_NOTE = 6_000;
 const MAX_JSON = 16_000;
-/** Of rows for a database: 30 with 8 cells each don't fit into MAX_JSON. */
+/**
+ * Of rows for a database: 30 with 8 cells each don't fit into MAX_JSON. Of suggested changes too: one of them may hold a page of
+ * 20,000 characters or twenty rows (ai-changes.ts), and a cut answer holds none that can be read.
+ */
 const MAX_ROWS_JSON = 30_000;
 
 /** The characters of material a call has room for, beside its system text and the rest of its message (`others`, or their length). */
@@ -734,7 +737,11 @@ const CHANGE_WORDS: Record<ChangeTool, string> = {
   trash_row: "a row or a page to move to the trash",
 };
 
-/** How an answer is written, for the draft and its corrections. `changes`: what a later step will suggest to change. */
+/**
+ * How an answer is written, for the draft and its corrections. `changes`: what a later step will suggest to change. That step
+ * reads the answer and nothing of what was found, so the answer has to name each change with its values: they are then reviewed
+ * with the rest of it.
+ */
 const ANSWER_RULES = (language: string, changes: readonly ChangeTool[]) =>
   `Write in the language of the request (${language} when it isn't clear), in Markdown, no longer than the request needs. ` +
   "After each fact taken from a source, refer to it with its number in brackets, like [2]; use only numbers that are given, " +
@@ -748,8 +755,9 @@ const ANSWER_RULES = (language: string, changes: readonly ChangeTool[]) =>
   "1. Januar 2027, 1er janvier 2027), not like 2027-01-01 unless asked to, and never repeat the names of the tags' attributes (kind, updated…). " +
   (changes.length
     ? `Once your answer is written, a later step suggests changes to their workspace (${changes.map((c) => CHANGE_WORDS[c]).join(", ")}), ` +
-      "each applied by them with a click. When the request asks for such a change, say in a sentence or two what is suggested below " +
-      "your answer: never that nothing was done, that you can't do it or that they have to do it by hand, nor that it is done already. "
+      "each applied by them with a click. That step is given your answer alone, without the material: when the request asks for such a " +
+      "change, name each thing to add or change with its values (a row with its cells, a page with its text) and say that it is suggested " +
+      "below your answer: never that nothing was done, that you can't do it or that they have to do it by hand, nor that it is done already. "
     : "Nothing was changed in the workspace: never say that you did. ") +
   "Don't speak of the material, the notes or these rules.";
 
@@ -1711,8 +1719,8 @@ function answerJob(ctx: AiStepContext): Job {
       ...(about ? [OWN_WORDS] : []),
       ...(changes.length
         ? [
-            `a later step suggests the changes to the workspace the request asks for (${changes.map((c) => CHANGE_WORDS[c]).join(", ")}): the draft only ` +
-              "says what will be suggested. That they aren't made yet, or aren't written out in the draft, isn't to be corrected.",
+            `a later step suggests the changes to the workspace the request asks for (${changes.map((c) => CHANGE_WORDS[c]).join(", ")}), from the draft ` +
+              "alone: the draft names each of them with its values. That they aren't made yet isn't to be corrected.",
           ]
         : []),
     ],
@@ -1768,7 +1776,7 @@ async function propose(ctx: AiStepContext): Promise<AiStepResult> {
     ],
     room - known.text.length,
   );
-  const changes = await askObject(ctx, { system, user: `${known.text}\n\n${given.text}\n\n${end}` }, changesSchema);
+  const changes = await askObject(ctx, { system, user: `${known.text}\n\n${given.text}\n\n${end}`, maxChars: MAX_ROWS_JSON }, changesSchema);
   if (!changes) return LEFT_OUT.propose;
   const kept: Suggested = { targets: known.listed, changes };
   return { output: { count: changes.length }, detail: JSON.stringify(kept) };
