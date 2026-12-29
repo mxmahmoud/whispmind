@@ -2045,7 +2045,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       } else if (shown) texts.push(shown);
       // Without the mark, as it was written: that is what was wrong with it.
       const again = lost && Object.keys(reading.object()!).length ? `${cut(shown, 1_000)}\n${objectWithin(reading.object()!, 1_000)}`.trimStart() : replyGiven(shown, reading.object()!);
-      boundsNow();
+      boundsNow(again);
       goOn(again, [noForm()], passing);
       return went("again");
     }
@@ -2059,8 +2059,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         noteActivity({ kind: "note", label: passing });
         emit({ type: "tools", calls: [], note: passing });
       } else texts.push(shown);
-      boundsNow();
-      goOn(reading.object() ? replyGiven(shown, reading.object()!) : cut(shown, SAID_ALONE), [noChange(), ...(passing ? [] : ["What you wrote is shown to them already: don't write it again."])], passing);
+      const again = reading.object() ? replyGiven(shown, reading.object()!) : cut(shown, SAID_ALONE);
+      boundsNow(again);
+      goOn(again, [noChange(), ...(passing ? [] : ["What you wrote is shown to them already: don't write it again."])], passing);
       return went("again");
     }
     if (unwritten && !signal.aborted) closing = t("ai.quick.nothingChanged");
@@ -2153,9 +2154,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       noteActivity({ id, kind: one.kind, label: calls[i]!.label, ok: result.ok, ...(Object.keys(result.shown).length ? { shown: result.shown } : {}), ...(result.code ? { code: result.code } : {}) });
     }
 
-    boundsNow();
+    const again = replyGiven(shown, told);
+    boundsNow(again);
     goOn(
-      replyGiven(shown, told),
+      again,
       [
         // What became of each change, in the app's own words: what a change holds stands in no line of it.
         ...(changed.length ? [changed.join("\n")] : []),
@@ -2167,8 +2169,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     return went("again");
   }
 
-  /** Whether the next call of the model is the last one, or nothing more can be looked up for another reason. */
-  const boundsNow = () => {
+  /**
+   * Whether the next call of the model is the last one, or nothing more can be looked up for another reason. `reply`: what the model
+   * is given again of its own. For a small one, it takes its part of the room that all it is sent shares.
+   */
+  const boundsNow = (reply: string) => {
+    if (input.small) room -= reply.length;
     lastCall ||= replies + 1 >= callsMost || ms >= lookMost || room < LEAST_ROOM;
   };
 

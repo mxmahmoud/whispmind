@@ -1158,6 +1158,19 @@ describe("what an answer looks up", () => {
     expect(fenced(results(small), ' kind="page"')[0]!.head).toContain('given="in part"');
     expect(first + results(small).length).toBeLessThan(AI_LOOK_LIMITS.roomSmall + 1_000);
     expect(said(small).at(-1)).toBe(ANSWER_NOW);
+    // The replies that it is given again take their part of that room, too: without them, there was room for one lookup more.
+    const base = await planner();
+    const all = async (reply: string) => {
+      const turn = await quick("What is on?", { small: true, turns: 8 });
+      const look = (seen: Seen, act: string) => `${reply}\n<${act}>{"tools":[{"days":{"from":"${shiftDate(today(), turn.messages.length)}","to":"${shiftDate(today(), turn.messages.length)}"}}]}`;
+      await replying(turn, Array.from({ length: 7 }, () => look));
+      return { sent: turn.messages.reduce((n, m) => n + m.content.length, 0), calls: turn.messages.filter((m) => m.role === "assistant").length };
+    };
+    const [brief, wordy] = [await all("One look."), await all("Let me think about what is on. ".repeat(130))];
+    expect(base.id).toBeTruthy();
+    expect(brief.calls).toBe(7);
+    expect(wordy.calls).toBeLessThan(5);
+    for (const { sent } of [brief, wordy]) expect(sent).toBeLessThan(AI_LOOK_LIMITS.roomSmall + 5_000);
     // Otherwise one page is read up to its own bound, and there is room for more.
     const large = await talk("What did the committee say?", [(seen, act) => `<${act}>{"tools":[{"read":"${seen.ref("Committee minutes")}"}]}`]);
     expect(results(large.turn).length).toBeGreaterThan(AI_LOOK_LIMITS.roomSmall);
