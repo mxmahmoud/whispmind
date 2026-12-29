@@ -189,12 +189,15 @@ export function noteWords(db: Db, userId: string, to: string, words: GivenWords)
 /**
  * Notes in a page that a text of an answer came into it which had read words of others in these spaces (`others`), by a change that was
  * applied or by hand. Where others write as well, a space that the person trusts is left out: the text counts as that place's there, and who
- * else writes in it may not be in the space it came from, which they could then never trust.
+ * else writes in it may not be in the space it came from, which they could then never trust. Nor is NO_SPACE noted: that somebody's name
+ * was read makes this change wait, and somebody has looked at it by now. Noted, it would hold up all that is made of the page from
+ * then on, and nothing could take it off again.
  */
 export function noteRead(db: Db, userId: string, to: string, others: readonly string[]) {
-  if (!others.length) return;
+  const spaces = others.filter((id) => id !== NO_SPACE);
+  if (!spaces.length) return;
   const shared = placesOf(db, userId).page(to).others.length > 0;
-  noteWords(db, userId, to, { outside: false, others: new Set(shared ? untrusted(others, trustedSpaces(db, userId)) : others) });
+  noteWords(db, userId, to, { outside: false, others: new Set(shared ? untrusted(spaces, trustedSpaces(db, userId)) : spaces) });
 }
 
 /**

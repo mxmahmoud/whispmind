@@ -1324,6 +1324,33 @@ describe("where the mark of a text goes", () => {
     expect([...(await others(second))].sort()).toEqual([club, team].sort());
   });
 
+  it("not along with the name of somebody who writes in no space with the person: that change waits, but what it wrote may be read again", async () => {
+    // Kid only reads the team's space, so there is none whose trust would say anything of that name.
+    const kid = await inviteUser(app, alex, { name: "Kid", email: "kid@example.com", password: "kid-password-1", locale: "en" });
+    ok(await alex.put(`/api/workspaces/${team}/members`, { userId: await kid.id(), role: "viewer" }));
+    await trust(team);
+    const chores = await database(alex, team, "Chores", [["Who", "person"]]);
+    await newRow(alex, chores, { title: "Cellar", Who: [await kid.id()] });
+    const lists = [await database(alex, own, "Shopping"), await database(alex, team, "Rota")];
+    const made: string[] = [];
+    for (const [i, name] of ["Shopping", "Rota"].entries()) {
+      const got = await lookedUp(`Put the cellar on the ${name} list`, (ref) => [{ read: ref("Cellar") }], add(lists[i]!, `Sweep ${name}`, name));
+      expect(got.waits, name).toEqual(["untrusted"]);
+      const event = got.events.find((e): e is Extract<QuickEvent, { type: "changes" }> => e.type === "changes")!;
+      const [{ proposal, revision }] = event.changes as [AiProposalPreview];
+      expect(proposal.trust, name).toEqual([]);
+      expect(ok(await alex.post(`/api/ai/runs/${event.answer}/proposals/${proposal.id}/apply`, { revision })).json().proposal.status).toBe("applied");
+      made.push(((await alex.get(`/api/databases/${lists[i]!.id}`)).json().database.rows as { id: string }[])[0]!.id);
+    }
+    // In one's own list the space of the row that was read is noted, which can be trusted or not; in a shared one nothing.
+    expect(app.db.select().from(carriedWords).all()).toEqual([{ pageId: made[0], workspaceId: team }]);
+    for (const [i, name] of ["Shopping", "Rota"].entries()) {
+      const next = await lookedUp(`Change the note of the rent as Sweep ${name} says`, (ref) => [{ read: ref(`Sweep ${name}`) }], (ref) => ({ changes: [change("update_database_row", { row: ref("Rent"), values: { Note: `as ${i}` } })] }));
+      expect(next.found, name).toContain(`Sweep ${name}`);
+      expect(next.waits, name).toEqual([]);
+    }
+  });
+
   describe("with what a button writes, whose text is that of whoever may edit it", () => {
     const doc = (steps: object[]) => ({ type: "doc", content: [{ type: "buttonBlock", attrs: { id: "b1", config: { label: "Go", color: "default", steps, form: null } } }] });
     const press = async (source: object) => ok(await alex.post("/api/buttons/run", { source, form: {}, now: `${today()}T08:00` }));
