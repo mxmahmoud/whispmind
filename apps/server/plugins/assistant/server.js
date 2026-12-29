@@ -1233,8 +1233,8 @@ export function activate(whispmind) {
    *
    * What the conversation keeps is copied into `state.kept` as soon as the core says it, before anything else is sent: an answer
    * that fails, is cut or is left later may have changed something by then, and its message says so. `state.stream` is the
-   * model's reply being read; `state.done` says that the answer came to its end, and `state.final` is then its text as it is
-   * kept, when that is another than was sent. When the service refuses a later request, the answer ends with the reason
+   * model's reply being read; `state.told` says that the core has said so at least once; `state.done` says that the answer came to
+   * its end, and `state.final` is then its text as it is kept, when that is another than was sent. When the service refuses a later request, the answer ends with the reason
    * (`late.down` when it isn't known), as an answer that failed while it was written does. `late`: the texts of the server that
    * the answer may end with, picked when the request came: it is read once that is over, and its language with it.
    * `searched(n)` is told how often the web was searched for a reply: each search went to a service, and is counted.
@@ -1335,6 +1335,7 @@ export function activate(whispmind) {
     const keep = (result) => {
       if (result.searches > 0) searched(result.searches);
       Object.assign(state.kept, result.kept);
+      state.told = true;
       const counted = new Set((result.kept.activity ?? []).map((row) => row.id));
       const cut = round.filter((row) => !counted.has(row.id));
       if (cut.length) state.kept.activity = [...(result.kept.activity ?? []), ...cut];
@@ -1523,7 +1524,7 @@ export function activate(whispmind) {
         throw e;
       }
     };
-    const state = { stream: turn.said ? null : await call(), kept, done: false, final: undefined };
+    const state = { stream: turn.said ? null : await call(), kept, told: false, done: false, final: undefined };
     const answer = quickAnswer({
       turn,
       state,
@@ -1569,13 +1570,16 @@ export function activate(whispmind) {
      * The text that is kept is the one the core checked when the answer ended: links only to what it was given, no image, no
      * number without a source. An answer that broke off in its first reply never came to tell of its sources: it is kept without
      * the numbers that name them. An answer that never came to its end (stopped, failed, cut) wasn't checked: what was written of
-     * it is, now, with what it had gathered by then. One that stopped to ask the person keeps no text, and is whole as it is:
-     * neither stopped nor failed, whoever left when.
+     * it is, now, with what it had gathered by then, and its sources are those that this text refers to or that were looked up:
+     * the core couldn't know of the text when it last told of them. One that stopped to ask the person keeps no text, and is whole
+     * as it is: neither stopped nor failed, whoever left when.
      */
     const settle = (said) => {
       if (kept.consent) return { content: "" };
       if (state.done) return { ...said, content: state.final ?? said.content };
       const text = said.content && turn.clean(said.content);
+      const sources = text && state.told ? turn.sources(text) : [];
+      if (sources.length) kept.sources = sources;
       return { ...said, content: text && !kept.sources ? withoutCitations(text) : text };
     };
     return { stream, settle };

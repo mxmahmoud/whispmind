@@ -225,7 +225,8 @@ while (!end) {
 - **The question.** Beside `question`, `history` and `askId`: `turns` and `lookMs` (from `ai.lookLimits`, 5 and 20,000
   when left out), `help` (`{ on, system, text }`: whether the app's help can be looked into), `spoken` (the answer is
   read aloud: short, no numbers of sources) and `v: 2`, which says that the browser shows lookups: the answer then names
-  all its sources, with `cited` on those its text refers to, and how long the lookups took. `answerOf` names an earlier
+  all that it looked up, and of what came with the question (the open page, a table) only what its text refers to, with
+  `cited` on every source the text refers to, and how long the lookups took. `answerOf` names an earlier
   `askId` whose changes are this answer's too: after a pause, or when a question whose answer changed something and then
   failed is asked again. Without `v`, it names the person's own pages only, as a browser from before 6.3.6 expects.
 - **The web.** `web: { allowed: true }` lets the answer search the web and read pages; nothing else does. Only the
@@ -260,7 +261,8 @@ while (!end) {
   were not handed to `emit` (`sources`, `undone`, `asks`, `timing`, and `final` with the whole text when the core took
   something out of it: a link to an address that is neither a source nor the person's own, an image, a number that
   stands for a source there isn't; code stays as it is) and `kept`. `clean(text)` does the same cleaning for an answer
-  that broke off, and `shrink()` halves what was looked up last, for a service that refuses the next call as too long.
+  that broke off, `sources(text)` gives the sources to keep with that text, and `shrink()` halves what was
+  looked up last, for a service that refuses the next call as too long.
 
 ### Records kept for each user
 
