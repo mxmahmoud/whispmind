@@ -1763,8 +1763,10 @@ body.nt-dragging-over-link .nt-dropcursor {
     rotate: calc(90deg * var(--nt-dir));
   }
 
-  /* Blocks that make no sense split across two sheets. */
-  .whispmind-content pre,
+  /* Blocks that make no sense split across two sheets. Code with the bar above it, that names its language: were the code alone kept
+     whole, the bar would often stay behind at the end of a sheet. */
+  .whispmind-content .code-block,
+  .whispmind-content pre:not(.code-block pre),
   .whispmind-content blockquote,
   .whispmind-content .callout,
   .whispmind-content img,

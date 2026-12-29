@@ -24,6 +24,13 @@ describe("a code block on paper", () => {
     expect(kept.sort()).toEqual([".whispmind-content .code-block pre", ".whispmind-content pre"]);
   });
 
+  it("stays on one sheet with the bar that names its language, and one that is longer begins right under it", () => {
+    const whole = paper.filter((rule) => rule.says.includes("break-inside: avoid")).flatMap((rule) => rule.selectors);
+    expect(whole).toContain(".whispmind-content .code-block");
+    // Kept whole for itself, the code would leave the bar behind.
+    expect(whole.filter((one) => /\bpre\b/.test(one))).toEqual([".whispmind-content pre:not(.code-block pre)"]);
+  });
+
   it("still leaves out the source of a diagram, which its drawing stands for", () => {
     expect(css).toMatch(/@media print \{[^@]*\.whispmind-content \.code-block\[data-diagram\] pre,[^{]*\{\s*display: none;/);
     expect(paper.filter((rule) => rule.says.includes("display") && rule.selectors.some((one) => / pre$/.test(one)))).toEqual([]);
