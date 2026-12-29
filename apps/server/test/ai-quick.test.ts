@@ -2685,13 +2685,53 @@ describe("the text of an answer, once it is written", () => {
     expect(got.end.events).toEqual([{ type: "sources", sources }, { type: "timing", ms: expect.any(Number), turns: 2 }]);
     expect(got.end.kept).toMatchObject({ sources, ms: expect.any(Number), activity: [{ kind: "help" }, { kind: "table" }] });
     expect(got.end.kept).not.toHaveProperty("web");
-    // After a round, the conversation is told of them as far as they are known.
-    expect(got.kepts[0]!.sources).toEqual(sources.map((source) => ({ ...source, cited: false })));
+    // After a round, the conversation is told of what was looked up: no text refers to the open page yet.
+    expect(got.kepts[0]!.sources).toEqual(sources.slice(1).map((source) => ({ ...source, cited: false })));
     // A browser that doesn't say so is told of the person's own pages only: those that were looked up, and the open one when the text refers to it.
     const old = await talk("When does the pool open, and how do I share that page?", [looking({ help: "share a page" }, { table: "Appointments" }), "At nine [1]. Share it from the page menu [3]."], { ...asked, v: undefined });
     expect(old.end.events).toEqual([{ type: "sources", sources: [{ n: 1, id: pool, title: "Swimming pool" }, { n: 2, id: expect.any(String), title: "Appointments" }] }]);
     const uncited = await talk("When does the pool open?", ["At nine."], { openPageId: pool });
     expect(uncited.end).toEqual({ text: "", events: [], kept: { outside: false, others: [] } });
+  });
+
+  /** The sources that are sent with the end of an answer. */
+  const listed = (got: QuickEnd) => got.events.find((e): e is Extract<QuickEvent, { type: "sources" }> => e.type === "sources")?.sources;
+
+  it("names the open page only when the text refers to it", async () => {
+    const asked = { v: 2 as const, openPageId: pool };
+    // Nothing was looked up, and the text refers to nothing: the page that happens to be open is no source of it.
+    const thanks = await talk("Thanks!", ["You are welcome."], asked);
+    expect([types(thanks.end), thanks.end.kept.sources, thanks.kept!.sources]).toEqual([["timing"], undefined, undefined]);
+    const open = { n: 1, id: pool, title: "Swimming pool", cited: true };
+    const cites = await talk("When does the pool open?", ["At nine [1]."], asked);
+    expect([listed(cites.end), cites.end.kept.sources, final(cites.end)]).toEqual([[open], [open], undefined]);
+  });
+
+  it("names all that was looked up, whether the text refers to it or not, and not the open page beside it", async () => {
+    const base = await planner();
+    const asked = { v: 2 as const, openPageId: pool };
+    // It keeps the number it was given after the open page.
+    const table = { n: 2, id: base.id, title: "Appointments", cited: false };
+    const looked = await talk("Is anything on?", [looking({ table: "Appointments" }), "Nothing is on."], asked);
+    expect([listed(looked.end), looked.end.kept.sources]).toEqual([[table], [table]]);
+    // Also the open page itself, once a lookup has read it.
+    const read = await talk("When does the pool open?", [looking({ read: 1 }), "At nine."], asked);
+    expect(listed(read.end)).toEqual([{ n: 1, id: pool, title: "Swimming pool", cited: false }]);
+  });
+
+  it("names a table that came with the question only when the text refers to it", async () => {
+    await planner();
+    const named = await talk("What is in my appointments?", ["Nothing is on."], { v: 2 });
+    expect(fenced(named.turn.messages[0]!.content, ' kind="database"').some((block) => block.head.includes(' n="1"'))).toBe(true);
+    expect(named.end.kept.sources).toBeUndefined();
+  });
+
+  it("names no source under an answer that only made a change, whatever is open", async () => {
+    const list = await database("Shopping");
+    const title = await titleColumn(list);
+    const got = await talk("Add 20 umbrellas to the shopping list", [(seen) => ({ changes: [change("add_database_row", { database: seen.ref("Shopping"), rows: [{ values: { [title]: "20 umbrellas" } }] })] })], { v: 2, openPageId: list.id });
+    expect(got.changes).toHaveLength(1);
+    expect([types(got.end), got.end.kept.sources, got.kept!.sources]).toEqual([["timing"], undefined, undefined]);
   });
 
   it("can be had for an answer that broke off, by what it had gathered up to then", async () => {

@@ -1080,8 +1080,9 @@ are not reachable with API tokens):
     Only `timing` follows; before it, a `final` with an empty text takes back what was written. `queries` are the
     searches it wants to make, which would go to the search service at `host`; `pages` the hosts of the typed addresses
     it wants to read; `of` the `askId` of this question.
-  - `sources { sources: [{ n, title, id?, url?, cited? }] }`: what the answer was given under a number. A page, row or
-    database of the person's has `id`, a web page `url`, a section of the help neither. `cited`: the text refers to it.
+  - `sources { sources: [{ n, title, id?, url?, cited? }] }`: what the answer looked up, each under its number, and of what
+    came with the question (the open page, a table) only what the text refers to: the numbers may have gaps. A page, row
+    or database of the person's has `id`, a web page `url`, a section of the help neither. `cited`: the text refers to it.
   - `final { text }`: the whole text of the answer as it is kept, the server's own sentences included, when reading it
     through changed anything. It takes the place of what was written.
   - `timing { ms, turns }`: the time the lookups took, and how often the model was asked. An answer that came to its

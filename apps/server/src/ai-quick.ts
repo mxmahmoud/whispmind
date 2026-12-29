@@ -318,6 +318,8 @@ export interface QuickTurn {
   finish(): Promise<QuickEnd>;
   /** The text of an answer as it may be kept, with what was gathered up to now: for one that broke off. */
   clean(text: string): string;
+  /** The sources that such a text is kept with: what was looked up until then, and what else it refers to. */
+  sources(text: string): QuickSource[];
   /** Shortens what was looked up last, for a service that takes no message as long: false when there is nothing to shorten. */
   shrink(): boolean;
 }
@@ -1439,6 +1441,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     next: async () => ({ step: "end" as const, kept: nothingKept(), searches: 0 }),
     finish: async (): Promise<QuickEnd> => ({ text: "", events: [], kept: nothingKept() }),
     clean: (text: string) => text,
+    sources: () => [],
     shrink: () => false,
   };
   // With the person's own rights and in their language: the answer is read after the request that asked for it.
@@ -1532,8 +1535,6 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   let lastCall = false;
   /** What can be looked up for this answer, as the model is told. */
   let looks: AiLookKind[] = [];
-  /** The sources that the first message gave: those after them were looked up. */
-  let fromStart = 0;
 
   /** The reply being read, what of its text was shown, and whether what it asks for was seen to. Each reply is one call of the model. */
   let reading: ReturnType<typeof quickReader> | null = null;
@@ -1740,7 +1741,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       const n = state.sources.number({ type: "page", id: current, title });
       parts.push(aiFence.block(tag, cut([own, text].filter(Boolean).join("\n\n"), sizes.page) || "(empty)", { n, kind: "the page they have open", ref: refs.get(current) ?? null, title }));
     }
-    fromStart = state.sources.list().length;
+    state.sources.begun();
 
     const messages: AiMessage[] = history.map((turn) => {
       // What an answer found on the web is given whatever is asked now: it is what the person saw last, and may be what they speak of.
@@ -1826,14 +1827,16 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   };
 
   /**
-   * The sources of the answer as it names them under its text, each with whether the text refers to it. A browser that doesn't say
-   * that it knows more is told of the person's own pages only, which it links: those that were looked up, and of what the first
-   * message gave only what the text refers to.
+   * The sources of the answer as it names them under its text, each with whether the text refers to it: all that was looked up, and of
+   * what only the first message gave no more than the text refers to, since the page that happens to be open says nothing of what an
+   * answer rests on. A browser that doesn't say that it knows more is told of the person's own pages only, which it links.
    */
-  const sourcesKept = (cited: ReadonlySet<number>): QuickSource[] =>
-    input.v === 2
-      ? state.sources.list().map(({ n, type, id, url, title }) => ({ n, title, ...(type === "page" && id ? { id } : type === "web" && url ? { url } : {}), cited: cited.has(n) }))
-      : state.sources.list().flatMap(({ n, type, id, title }) => (type === "page" && id && (n > fromStart || cited.has(n)) ? [{ n, id, title }] : []));
+  const sourcesKept = (cited: ReadonlySet<number>): QuickSource[] => {
+    const named = state.sources.list().filter(({ n }) => state.sources.lookedUp(n) || cited.has(n));
+    return input.v === 2
+      ? named.map(({ n, type, id, url, title }) => ({ n, title, ...(type === "page" && id ? { id } : type === "web" && url ? { url } : {}), cited: cited.has(n) }))
+      : named.flatMap(({ n, type, id, title }) => (type === "page" && id ? [{ n, id, title }] : []));
+  };
   /** What the conversation keeps of the answer, as far as it has come; `cited`: the sources that its text refers to, once it is written. */
   const keptNow = (cited: ReadonlySet<number> = new Set()): QuickKept => {
     const sources = sourcesKept(cited);
@@ -2286,6 +2289,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     next: (emit, signal, note) => as(() => next(emit, signal, note)),
     finish: () => as(finish),
     clean: (text) => as(() => cleaned(plain(text)).text),
+    sources: (text) => as(() => sourcesKept(cleaned(plain(text)).cited)),
     shrink,
   };
 }

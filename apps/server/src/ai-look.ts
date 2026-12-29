@@ -66,6 +66,10 @@ export interface AnswerSources {
   of(n: number): LookSource | undefined;
   /** All of them, by their numbers. */
   list(): LookSource[];
+  /** Says that the first message of the answer is written: whatever is given from here on was looked up. */
+  begun(): void;
+  /** Whether a lookup gave the source that has this number, also when the first message had given it before. */
+  lookedUp(n: number): boolean;
   /** All addresses of the web that these pages were given or asked for by. */
   addresses(): string[];
   /** Starts the numbers anew. */
@@ -76,6 +80,8 @@ export function answerSources(): AnswerSources {
   const all: LookSource[] = [];
   const byKey = new Map<string, LookSource>();
   const addresses = new Set<string>();
+  const looked = new Set<number>();
+  let atStart = true;
   const page = (url: string) => `web ${linkKey(url) ?? url}`;
   return {
     number(source, asked) {
@@ -89,12 +95,19 @@ export function answerSources(): AnswerSources {
       byKey.set(key, known);
       if (source.type === "web") addresses.add(source.url);
       if (asked !== undefined) addresses.add(asked);
+      if (!atStart) looked.add(known.n);
       return known.n;
     },
     of: (n) => all[n - 1],
     list: () => [...all],
+    begun() {
+      atStart = false;
+    },
+    lookedUp: (n) => looked.has(n),
     addresses: () => [...addresses],
     clear() {
+      atStart = true;
+      looked.clear();
       all.length = 0;
       byKey.clear();
       addresses.clear();

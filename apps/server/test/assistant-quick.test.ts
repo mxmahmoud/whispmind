@@ -2870,6 +2870,25 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     expect(kept).not.toHaveProperty("sources");
   });
 
+  it("keeps with an answer that broke off after a lookup the open page that its text refers to", async () => {
+    await enable();
+    const page = await boris.createPage(await boris.personalWorkspace(), "Offer");
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    let text = "";
+    reply = (res, seen) => (received.length % 2 === 1 ? write(res, `<${seen.act}>{"tools":[{"table":"Shopping"}]}`) : write(res, text, { finish: "length" }));
+    const kept = async (askId: string) => {
+      const got = await followed({ chatId, askId, question: "What does the offer say?", openPageId: page }, "/ask");
+      expect(got.error).toBeTruthy();
+      return (await messagesOf(chatId)).at(-1)!;
+    };
+    const table = { n: 2, id: list.id, title: "Shopping", cited: false };
+    text = "The offer is 14,200 euros [1].\nMore of";
+    expect(await kept("question-broke-01")).toMatchObject({ content: text, sources: [{ n: 1, id: page, title: "Offer", cited: true }, table] });
+    text = "The offer is 14,200 euros.\nMore of";
+    expect((await kept("question-broke-02")).sources).toEqual([table]);
+  });
+
   it("goes on about the page that was open when the question was asked", async () => {
     await withWeb();
     const space = await boris.personalWorkspace();
