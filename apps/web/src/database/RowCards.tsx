@@ -1,4 +1,5 @@
-import { Plus, Trash2, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { canMoveBetweenGroups, initialValues, rowLimitOf, t, type RowGroup, type DatabaseData, type DatabaseProperty, type DatabaseRow, type DatabaseViewInfo, type ViewColumn, type ViewContext } from "@whispmind/shared";
 import { Cell } from "./Cell";
 import { OptionChip } from "./OptionPicker";
@@ -30,6 +31,7 @@ export function RowCards({
   rowHref,
   fileUrl,
   selection,
+  line,
 }: {
   data: DatabaseData;
   actions?: ReturnType<typeof useDatabaseActions>;
@@ -44,6 +46,8 @@ export function RowCards({
   fileUrl?: (id: string) => string;
   /** The rows that are ticked; without it none can be. */
   selection?: RowSelection;
+  /** What was last done to several rows, with the way back. */
+  line?: ReactNode;
 }) {
   const openRow = useOpenRow();
   const pressed = useCardSelect(selection);
@@ -142,13 +146,17 @@ export function RowCards({
   const barButton = "flex min-h-10 shrink-0 items-center gap-1 rounded-md px-2 whitespace-nowrap";
   return (
     <div className="pt-2 text-sm">
+      {(line || (selection && selecting)) && (
+      // They stay in view, below the page's own bar.
+      <div className="pointer-events-none sticky top-[calc(var(--page-header-h,0px)+4px)] z-10 mb-2 space-y-1 *:pointer-events-auto">
+      {line}
       {selection && selecting && (
-        // It stays in view, below the page's own bar, on one line: on a phone the bin says "Delete" without the word, and what
-        // there is no room for on a narrow one is the end of "3 selected".
+        // On one line: on a phone the pencil and the bin stand without their word, and what there is no room for on a narrow one is
+        // the end of "3 selected".
         <div
           data-print-hide
           data-card-selection
-          className="sticky top-[calc(var(--page-header-h,0px)+4px)] z-10 mb-2 flex items-center rounded-lg border border-neutral-200 bg-white pl-2 shadow-sm dark:border-neutral-700 dark:bg-neutral-900"
+          className="flex items-center rounded-lg border border-neutral-200 bg-white pl-2 shadow-sm dark:border-neutral-700 dark:bg-neutral-900"
         >
           <span className="mr-auto min-w-0 truncate px-1" aria-live="polite">
             {t("table.selected", { count: selection.selected.size })}
@@ -156,6 +164,17 @@ export function RowCards({
           <button onClick={() => selection.set(new Set(rows.map((r) => r.id)))} disabled={all} className={`${barButton} active:bg-neutral-100 disabled:opacity-40 dark:active:bg-neutral-800`}>
             {t("table.selectAll")}
           </button>
+          {selection.edit && (
+            <button
+              onClick={(e) => selection.edit!.open(e.currentTarget)}
+              disabled={selection.edit.disabled}
+              title={selection.edit.disabled ? t("offline.unavailable") : t("selection.editHint")}
+              data-rows-edit-open
+              className={`${barButton} min-w-10 justify-center active:bg-neutral-100 disabled:opacity-40 dark:active:bg-neutral-800`}
+            >
+              <Pencil size={16} /> <span className="max-[479px]:sr-only">{t("selection.edit")}</span>
+            </button>
+          )}
           <button onClick={selection.remove} title={t("common.delete")} className={`${barButton} min-w-10 justify-center text-red-600 active:bg-red-50 dark:text-red-400 dark:active:bg-red-950`}>
             <Trash2 size={16} /> <span className="max-[479px]:sr-only">{t("common.delete")}</span>
           </button>
@@ -163,6 +182,8 @@ export function RowCards({
             <X size={16} />
           </button>
         </div>
+      )}
+      </div>
       )}
       {groups ? (
         limitGroups(groups, limit, () => true, sizeOf).map(({ group: g, rows: shownRows }) => (

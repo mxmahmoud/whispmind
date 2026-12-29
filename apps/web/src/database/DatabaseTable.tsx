@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link } from "react-router-dom";
-import { ChevronDown, ChevronRight, GripVertical, Info, Maximize2, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, GripVertical, Info, Maximize2, Pencil, Plus, Trash2 } from "lucide-react";
 import { SkeletonLines } from "../components/Skeleton";
 import { plainClick, useOpenRow } from "../components/RowPeek";
 import {
@@ -64,7 +64,8 @@ import { ApiError, isOfflineError, useOnline } from "../lib/api";
 import { pageIcon } from "../lib/icons";
 import { saysGone } from "../lib/liveDocument";
 import { RowMenu } from "./RowMenu";
-import type { MenuAnchor } from "../components/PageMenu";
+import { useRowsEdit } from "./selection";
+import { toElement, type MenuAnchor } from "../components/PageMenu";
 import { countLine, limitGroups, RowSliceContext, ROWS_BATCH, ShowMoreRows, useShownRows } from "./progressive";
 import { useFoldedRows } from "./subItems";
 import { formatAttrs, RowFormatProvider, titleBadges, useRowFormats, WithBadges } from "./formatting";
@@ -633,6 +634,18 @@ export function TableView({
   };
   const reorderOptions = (prop: DatabaseProperty) => (optionOrder: string[]) => actions!.updateProperty.mutate({ propId: prop.id, optionOrder });
 
+  const {
+    edit,
+    panel: editPanel,
+    line: editLine,
+  } = useRowsEdit({
+    rows: selected.size ? data.rows.filter((r) => selected.has(r.id)) : [],
+    columns: inOrder.map((c) => c.prop),
+    actions: editable ? actions : undefined,
+    selectedNow: () => selectedNow.current,
+    onCreateOption: structure ? createOption : undefined,
+  });
+
   const menuProp = menu && data.properties.find((p) => p.id === menu.propId);
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
   const gutter = editable ? "w-8 shrink-0" : "w-0 shrink-0";
@@ -865,6 +878,7 @@ export function TableView({
 
   if (mobile) {
     return (
+      <>
       <RowCards
         data={data}
         actions={actions}
@@ -877,16 +891,33 @@ export function TableView({
         editable={editable}
         rowHref={rowHref}
         fileUrl={fileUrl}
-        selection={editable && actions ? { selected, set: setSelected, remove: () => void deleteSelected() } : undefined}
+        selection={editable && actions ? { selected, set: setSelected, remove: () => void deleteSelected(), edit } : undefined}
+        line={editLine}
       />
+      {editPanel}
+      </>
     );
   }
 
   return (
     <div className="text-sm">
+      {/* It stays in view: the rows may have been ticked far down. */}
+      {editLine && <div className="pointer-events-none sticky top-[calc(var(--page-header-h,0px)+4px)] z-10 mb-1 *:pointer-events-auto">{editLine}</div>}
+      {editPanel}
       {editable && selected.size > 0 && (
         <div className="mb-1 flex items-center gap-2 text-neutral-600 dark:text-neutral-300">
           <span>{t("table.selected", { count: selected.size })}</span>
+          {edit && (
+            <button
+              onClick={(e) => edit.open(e.currentTarget)}
+              disabled={edit.disabled}
+              title={edit.disabled ? t("offline.unavailable") : t("selection.editHint")}
+              data-rows-edit-open
+              className="flex items-center gap-1 rounded px-2 py-0.5 enabled:hover:bg-neutral-100 disabled:opacity-40 dark:enabled:hover:bg-neutral-800"
+            >
+              <Pencil size={14} /> {t("selection.edit")}
+            </button>
+          )}
           <button
             onClick={() => void deleteSelected()}
             className="flex items-center gap-1 rounded px-2 py-0.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
@@ -1061,6 +1092,7 @@ export function TableView({
           editable={editable}
           rowHref={rowHref}
           selectedNow={() => selectedNow.current}
+          onEdit={edit && !edit.disabled ? () => edit.open(toElement(rowMenu.anchor)) : undefined}
           onClose={() => setRowMenu(null)}
           onDone={() => setSelected(new Set())}
         />
