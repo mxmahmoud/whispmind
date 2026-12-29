@@ -1758,11 +1758,12 @@ export function activate(whispmind) {
     });
     if (chat && going) {
       return inPaused(user, chat, going, { ask, stays }, async (turn, giveBack, one) => {
-        // It is about what the question was asked about, whichever page is open when the card is answered.
-        const { openPageId } = turn;
+        // It is about what the question was asked about, whichever page is open when the card is answered, and "tomorrow" is that
+        // of the day it was asked.
+        const { openPageId, askedAt } = turn;
         // The yes is kept by the time anything is looked up (see `inPaused`).
         const web = webAfter(going.grant, () => webAllowed(user, b, turn.question, { chat, session }));
-        const ready = await prepareQuick(user, turn.question, turn.asked, { ...more, openPageId, web, chatId: chat.id });
+        const ready = await prepareQuick(user, turn.question, turn.asked, { ...more, openPageId, askedAt, web, chatId: chat.id });
         if (ready.turn.said) giveBack();
         const kept = marked(ready, openPageId);
         return { ...(await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept, one, v2, signal })), kept };
@@ -1795,6 +1796,8 @@ export function activate(whispmind) {
       const waits = asks.paused(user.id, going.of);
       if (!waits || consentOver(waits.at) || (going.grant !== "no" && waits.host !== (searchHostOf(user) ?? null))) throw chats.gone();
       more.openPageId = waits.openPageId;
+      // "Tomorrow" is that of the question, on whatever day the card is answered.
+      more.askedAt = waits.at;
     }
     const web = going ? webAfter(going.grant, going.grant === "always" ? () => webChoice(user) === "always" : null) : webFor(user, b, question, { session });
     const ready = await prepareQuick(user, question, messages, { ...more, web });

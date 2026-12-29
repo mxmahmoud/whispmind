@@ -2857,6 +2857,31 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     expect(kept[1]).not.toHaveProperty("consent");
   });
 
+  it("hands on when the question was asked that a card was answered for later, kept or not", async () => {
+    await withWeb();
+    const prepared = vi.spyOn(app.aiRuns, "quick");
+    const askedAt = () => (prepared.mock.calls.at(-1)![1] as { askedAt?: number }).askedAt;
+    reply = searching();
+    const chatId = await newChat({ scope: "all" });
+    await followed({ chatId, askId: "question-when-01", question: "Is the pool open tomorrow?" });
+    // The question itself is of now.
+    expect(askedAt()).toBeUndefined();
+    const at = (await messagesOf(chatId))[0]!.at as number;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect((await consented({ chatId, askId: "question-when-02", of: "question-when-01", grant: "chat" })).text).toBe("It opens at nine [1].");
+    expect(askedAt()).toBe(at);
+
+    await enable({ keepChats: false, ...webValues() });
+    const messages = [{ role: "user", content: "Is the pool open tomorrow?" }];
+    const before = Date.now();
+    await followed({ messages, askId: "question-when-03" });
+    const after = Date.now();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await followed({ messages, askId: "question-when-04", consentOf: "question-when-03", grant: "chat" });
+    expect(askedAt()).toBeGreaterThanOrEqual(before);
+    expect(askedAt()).toBeLessThanOrEqual(after);
+  });
+
   it("puts a lost answer after no other question, and takes the card off none", async () => {
     await withWeb();
     await atOnce();

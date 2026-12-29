@@ -583,7 +583,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
    * A yes for the conversation (`grant` "chat") stands in the head that is returned, and is noted with the conversation, with
    * the search service it was given for, by `agree()`: once the answer has begun. Until then the person can still say no.
    *
-   * Returns the question (`question`), the page that was open when it was asked (`openPageId`), the conversation before it (`history`, `asked`: see `begin`), the head as it is now
+   * Returns the question (`question`), when it was asked (`askedAt`, ms), the page that was open then (`openPageId`), the conversation before it (`history`, `asked`: see `begin`), the head as it is now
    * (`chat`), `agree`, `end`, which never throws and gives the id of the message, and `leave()`, for an answer that never began:
    * the message then waits as before.
    */
@@ -622,7 +622,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
         busy.delete(key);
       };
       const head = view(userId, { ...chat, data: { ...chat.data, ...agreed } });
-      return { question: String(question.content ?? ""), openPageId: waiting.openPageId ?? null, history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), chat: head, agree, end, leave };
+      return { question: String(question.content ?? ""), askedAt: Number(question.at) || Date.now(), openPageId: waiting.openPageId ?? null, history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), chat: head, agree, end, leave };
     } catch (e) {
       busy.delete(key);
       throw e;
