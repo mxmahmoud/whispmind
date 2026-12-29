@@ -95,12 +95,13 @@ function Cells({ cells, isNew }: { cells: readonly AiProposalCell[]; isNew: bool
           <dd className="min-w-0 break-words">
             {!isNew && (
               <>
-                {cell.effect === "fill" ? <span className={FAINT}>{cellText(cell, cell.current)}</span> : <del className={FAINT}>{cellText(cell, cell.current)}</del>}
+                {/* Each value reads by itself, or two Latin ones would turn round in Arabic, and the arrow point at the old one. */}
+                {cell.effect === "fill" ? <span className={FAINT}>{cellText(cell, cell.current)}</span> : <del className={FAINT}><bdi>{cellText(cell, cell.current)}</bdi></del>}
                 <span aria-hidden="true"> {onward()} </span>
                 <span className="sr-only"> {t("ai.changes.becomes")} </span>
               </>
             )}
-            <span className="font-medium">{cellText(cell, cell.proposed)}</span>
+            <bdi className="font-medium">{cellText(cell, cell.proposed)}</bdi>
           </dd>
         </div>
       ))}

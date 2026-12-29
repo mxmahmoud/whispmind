@@ -234,5 +234,8 @@ export const wholeBlocks: DragHandleRule = {
   },
 };
 
-/** For which blocks inside others there is a handle. Near the edge it stands at, the handle prefers the block around. */
-export const NESTED_HANDLES: NestedOptions = { rules: [wholeBlocks], edgeDetection: isRtl() ? "right" : "left" };
+/**
+ * For which blocks inside others there is a handle. Near the edge it stands at, the handle prefers the block around. Asked for each editor:
+ * the language of the account, and with it the side, is known only after this file was loaded.
+ */
+export const nestedHandles = (): NestedOptions => ({ rules: [wholeBlocks], edgeDetection: isRtl() ? "right" : "left" });

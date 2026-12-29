@@ -145,6 +145,15 @@ async function press(key: string, held: { ctrlKey?: boolean; metaKey?: boolean; 
   });
   return e.defaultPrevented;
 }
+it("leaves nothing in the margin on paper, where it would shift the whole sheet", async () => {
+  await draw({}, { rows: rowsOf(3) });
+  const handles = all("[data-row-handle]");
+  expect(handles).toHaveLength(3);
+  for (const handle of handles) expect(handle.hasAttribute("data-print-hide")).toBe(true);
+  const around = all("[role='grid']")[0]!.parentNode!.getAttribute("class")!.split(" ");
+  expect(around).toEqual(expect.arrayContaining(["-ms-12", "ps-12", "print:ms-0", "print:ps-0"]));
+});
+
 const TO_LAST = [
   ["Ctrl+End", "End", { ctrlKey: true }, 2],
   ["Cmd+End", "End", { metaKey: true }, 2],

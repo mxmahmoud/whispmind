@@ -363,7 +363,7 @@ export const TEXTS = {
     noDateColumn: "ليس في قاعدة البيانات هذه عمود تاريخ.",
     start: "مزامنة",
     starting: "المزامنة الأولى…",
-    synced: "{database} {arrow} {calendar}",
+    synced: "\u2068{database}\u2069 {arrow} \u2068{calendar}\u2069",
     details: "العمود «{column}» · الأحداث: {events} · أعدّها {owner}",
     alsoLocation: "المكان في «{column}»",
     alsoDescription: "الوصف في «{column}»",
@@ -398,7 +398,7 @@ export const TEXTS = {
 
 /** The arrow shown between the database and the calendar, for each direction. */
 export const ARROWS = { both: "⇄", import: "←", export: "→" };
-/** The same where the database stands on the right of the calendar. */
+/** The same where the database stands on the right of the calendar (always: in the Arabic text each name is set apart by marks). */
 const ARROWS_RTL = { ...ARROWS, import: "→", export: "←" };
 
 const CSS = `

@@ -311,6 +311,8 @@ describe("the changes under a quick answer", () => {
     const [was, is] = [box.querySelector("del")!, box.querySelector("dd")!];
     expect(was.textContent).toBe("9:00");
     expect(is.textContent).toBe("9:00 →  becomes 15:00");
+    // Each reads by itself: between two Latin values, the arrow of an interface from right to left would point at the old one.
+    expect(box.all().flatMap((n) => (n.nodeName === "BDI" ? [n.textContent] : []))).toEqual(["9:00", "15:00"]);
     expect(box.querySelector("[data-ai-left]")!.textContent).toBe("This stayed as it was: Time, Room.");
   });
 

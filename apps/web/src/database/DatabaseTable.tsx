@@ -712,7 +712,7 @@ export function TableView({
             >
               {dropAt?.rowId === row.id && <div className={`pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-blue-500 ${dropAt.before ? "-top-px" : "-bottom-px"}`} />}
               {actions && (
-                <div className="absolute end-full top-0 flex h-full items-start pe-0.5 pt-1.5 opacity-0 group-hover:opacity-100 has-[:focus-visible]:opacity-100" data-row-handle>
+                <div className="absolute end-full top-0 flex h-full items-start pe-0.5 pt-1.5 opacity-0 group-hover:opacity-100 has-[:focus-visible]:opacity-100" data-row-handle data-print-hide>
                   {editable && (
                     <button
                       type="button"
@@ -930,8 +930,8 @@ export function TableView({
           </button>
         </div>
       )}
-      {/* The rows' + and ⋮⋮ buttons sit in the margin on the left. */}
-      <div ref={scrollRef} className={`thin-scroll overflow-x-auto ${actions ? "-ms-12 ps-12" : ""} ${compact ? "" : "pb-2"}`}>
+      {/* The rows' + and ⋮⋮ buttons sit in the margin on the left. On paper there is neither: what sticks out would shift the sheet. */}
+      <div ref={scrollRef} className={`thin-scroll overflow-x-auto ${actions ? "-ms-12 ps-12 print:ms-0 print:ps-0" : ""} ${compact ? "" : "pb-2"}`}>
         <GridNavContext.Provider value={true}>
         <div ref={gridRef} role="grid" aria-label={data.title || t("common.database")} onKeyDown={onGridKeyDown} {...keptFocus} className="inline-block min-w-full align-top">
           {/* Header */}

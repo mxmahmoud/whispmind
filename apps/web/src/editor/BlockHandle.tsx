@@ -52,7 +52,7 @@ import { canTurnIntoSynced, copySyncedBlock, turnIntoSynced, unsyncBlock } from 
 import { blockRange, blocksIn, deleteRange, duplicateRange, extendTo, moveRange, selectBlocks, type BlockRange } from "./blockSelection";
 import { forInputMethod, showAlert } from "../lib/confirm";
 import { normalize } from "../lib/actions";
-import { NESTED_HANDLES } from "./handleTargets";
+import { nestedHandles } from "./handleTargets";
 import { dirFor, inlineKey, inlineSign, isRtl } from "../lib/direction";
 
 /**
@@ -146,10 +146,12 @@ export function BlockHandle({
   // right-to-left interface.
   const position = useMemo(() => ({ placement: isRtl() ? ("right-start" as const) : ("left-start" as const), strategy: "absolute" as const, middleware: [clearMarkers(editor, current)] }), [editor]);
 
+  const [nested] = useState(nestedHandles);
+
   const button = "flex h-6 w-6 items-center justify-center rounded text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800";
   return (
     <>
-      <DragHandle editor={editor} nested={NESTED_HANDLES} computePositionConfig={position} onNodeChange={({ node, pos }) => (current.current = node ? { node, pos } : null)}>
+      <DragHandle editor={editor} nested={nested} computePositionConfig={position} onNodeChange={({ node, pos }) => (current.current = node ? { node, pos } : null)}>
         <div className="nt-block-handle flex items-center pe-1" data-block-handle>
           <button type="button" className={button} onClick={addBelow} title={t("editor.addBelow")} aria-label={t("editor.addBelow")}>
             <Plus size={16} />

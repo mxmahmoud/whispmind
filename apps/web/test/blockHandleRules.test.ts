@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getSchema, Node as TiptapNode } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import type { Node } from "@tiptap/pm/model";
-import { wholeBlocks } from "../src/editor/handleTargets";
+import { nestedHandles, wholeBlocks } from "../src/editor/handleTargets";
 
 const block = (name: string, content: string, group?: string) => TiptapNode.create({ name, content, ...(group ? { group } : {}) });
 const schema = getSchema([StarterKit, block("callout", "block+", "block"), block("nestedBlock", "block+", "block"), block("details", "detailsSummary detailsContent", "block"), block("detailsSummary", "text*"), block("detailsContent", "block+")]);
@@ -28,5 +28,16 @@ describe("the handle beside the first line of a block that holds others", () => 
   it("is that of the toggle beside its title, and the blocks in it keep theirs", () => {
     const toggle = of("details", schema.node("detailsSummary", null, [schema.text("t")]), of("detailsContent", p("b"), p("c")));
     expect(handles(toggle)).toEqual(["details: tbc", "paragraph: b", "paragraph: c"]);
+  });
+});
+
+describe("the edge where the handle prefers the block around", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is the one it stands at, in the language that is known once an editor opens", () => {
+    expect(nestedHandles().edgeDetection).toBe("left");
+    // The account is in Arabic, the browser was not: known after the file was loaded.
+    vi.stubGlobal("document", { documentElement: { dir: "rtl" } });
+    expect(nestedHandles().edgeDetection).toBe("right");
   });
 });

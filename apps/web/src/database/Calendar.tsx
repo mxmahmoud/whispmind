@@ -18,7 +18,7 @@ import { RowTitle, useAddRow, type MoreViewProps } from "./MoreViews";
 import { formatAttrs, useRowFormats } from "./formatting";
 import { OPTION_CLASSES } from "./format";
 import { useOpenRow } from "../components/RowPeek";
-import { dirFor, onward } from "../lib/direction";
+import { dirFor, onward, uiDir } from "../lib/direction";
 
 /** First day of the week in the user's language (1 = Monday, as getDay() counts, 0 = Sunday). */
 export function weekStart(): number {
@@ -231,6 +231,9 @@ export function CalendarGrid({
                 const goesOn = entry.first !== entry.last;
                 const isFirst = !goesOn || day === entry.first;
                 const isLast = !goesOn || day === entry.last;
+                // The times stand and read as the interface does. A name that runs against it is a box of its own beside them, cut at its own end.
+                const own = dirFor(entry.row.title);
+                const apart = own && own !== uiDir() ? own : undefined;
                 return (
                   <div
                     key={entry.key}
@@ -253,14 +256,20 @@ export function CalendarGrid({
                   >
                     {/* On phones a one-day entry wraps to three lines, but never inside its time, which is a box of its own: Chromium would
                         leave the first letter of the name beside it. The clamp stays off the flex item itself. */}
-                    <span dir={dirFor(entry.row.title)} className={goesOn ? "block truncate" : "max-sm:line-clamp-3 max-sm:break-words sm:block sm:truncate"}>
+                    <span className={goesOn ? (apart ? "flex" : "block truncate") : `max-sm:line-clamp-3 max-sm:break-words ${apart ? "sm:flex" : "sm:block sm:truncate"}`}>
                       {isFirst && entry.startTime && (
                         <span className={`me-1 break-normal tabular-nums opacity-70 ${goesOn ? "" : "max-sm:inline-block"}`}>
                           {!goesOn && entry.endTime ? `${entry.startTime}–${entry.endTime}` : entry.startTime}
                         </span>
                       )}
                       {!isFirst && <span className="me-0.5 inline-block opacity-50 [scale:var(--nt-dir)_1]">↳</span>}
-                      <RowTitle row={entry.row} badgesFirst />
+                      {apart ? (
+                        <span dir={apart} className={goesOn ? "min-w-0 truncate" : "sm:min-w-0 sm:truncate"}>
+                          <RowTitle row={entry.row} badgesFirst />
+                        </span>
+                      ) : (
+                        <RowTitle row={entry.row} badgesFirst />
+                      )}
                       {goesOn && isLast && entry.endTime && <span className="ms-1 tabular-nums opacity-70">{onward()} {entry.endTime}</span>}
                     </span>
                   </div>

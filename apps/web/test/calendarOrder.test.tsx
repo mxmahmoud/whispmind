@@ -62,6 +62,28 @@ it("have one that begins at a time and goes on past midnight by the clock on its
   expect(listed(today, { early: { start: `${today}T00:30` }, "all day": { start: today }, last })).toEqual(["last", "all day", "early"]);
 });
 
+it("have their time as the interface reads it, also beside a name that runs the other way", () => {
+  const meeting = { start: `${today}T09:00`, end: `${today}T10:30` };
+  const night = { start: `${today}T22:00`, end: `${shiftDate(today, 1)}T01:00` };
+  const shown = (name: string, value: { start: string; end: string }) => drawn({ [name]: value }).split(`data-row="${name}"`).slice(1).map((part) => part.slice(0, part.indexOf("</div>")));
+  // The name is a box of its own, cut at its own end; what holds the time has no direction of its own.
+  const [one] = shown("اجتماع", meeting);
+  expect(one).toMatch(/><span class="[^"]*sm:flex"><span class="[^"]*">9:00 AM–10:30 AM<\/span><span dir="rtl" class="[^"]*sm:truncate"><bdi>اجتماع<\/bdi><\/span><\/span>$/);
+  const [first, last] = shown("اجتماع", night);
+  expect(first).toMatch(/><span class="flex"><span class="[^"]*">10:00 PM<\/span><span dir="rtl"/);
+  expect(last).toMatch(/<\/span><span class="[^"]*">→ 1:00 AM<\/span><\/span>$/);
+  // One in the direction of the interface is drawn in one line with its time.
+  for (const part of [...shown("Meeting", meeting), ...shown("Meeting", night)]) expect(part).not.toMatch(/dir=|flex/);
+  const root = document.documentElement;
+  root.dir = "rtl";
+  try {
+    expect(shown("Meeting", meeting)[0]).toMatch(/9:00 AM–10:30 AM<\/span><span dir="ltr"/);
+    expect(shown("اجتماع", meeting)[0]).not.toContain("dir=");
+  } finally {
+    root.dir = "";
+  }
+});
+
 it("have their time whole on a narrow phone, and the arrows of the calendar stay beside \"Today\"", () => {
   const html = drawn({ early: { start: `${today}T06:30` }, night: { start: `${today}T22:00`, end: `${shiftDate(today, 1)}T01:00` } });
   const time = (text: string) => new RegExp(`<span class="([^"]*)">${text}`).exec(html)![1]!.split(" ");

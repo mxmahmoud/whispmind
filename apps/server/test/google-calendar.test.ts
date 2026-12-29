@@ -642,6 +642,8 @@ describe("google calendar plugin", () => {
         }
       }
     }
+    // From right to left each name stands by itself, or two Latin ones would turn round and the arrow point the other way.
+    expect(CLIENT_TEXTS.ar.synced).toBe("\u2068{database}\u2069 {arrow} \u2068{calendar}\u2069");
     expect(localTime("2026-11-05", "Europe/Paris")).toBe("2026-11-05");
     expect(localTime("2026-11-05T09:30", "Europe/Paris")).toBe("2026-11-05T09:30");
     expect(localTime("2026-11-05T09:30:45", "Europe/Paris")).toBe("2026-11-05T09:30");
