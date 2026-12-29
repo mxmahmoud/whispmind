@@ -88,6 +88,8 @@ See [Single sign-on](../../docs/SSO.md) and [Securing your instance](../../docs/
 - Works on phones and **installs as an app**, with a toolbar above the keyboard and database rows as cards.
 - **Works offline**: pages already opened stay readable and editable, and changes sync when the connection comes back.
 - **Desktop app** for Windows, macOS and Linux. See [Install the desktop app](install-desktop.md).
+- **Android app** with notifications and widgets for the home screen: the `.apk` file in the
+  [releases](https://github.com/mxmahmoud/whispmind/releases). See [Android](../../docs/DESKTOP.md#android).
 
 ## Extend it
 
@@ -97,9 +99,10 @@ See [Single sign-on](../../docs/SSO.md) and [Securing your instance](../../docs/
   Embeds, Nextcloud, Google Calendar, CalDAV calendars, Ratings, Test management, Map and an AI assistant. Others
   install from a .zip in Administration › Plugins, with no restart.
 - **AI assistant** (off by default): summarise, translate, improve or ask about a selection, or ask about everything you
-  can read with the pages cited, with your own key or a model on your network. Longer questions can be worked out in
-  steps when an administrator allows it. Nothing is sent without a click, except by routines that someone set up with
-  the AI and by the search by meaning, which indexes the pages, once an administrator allows them.
+  can read with the pages cited, with your own key or a model on your network. It looks things up in your pages and,
+  after your yes, on the web, where an administrator has set up a web search. Nothing is sent without a click, except
+  by routines that someone set up with the AI and by the search by meaning, which indexes the pages, once an
+  administrator allows them.
 - **REST API** with personal tokens, and a built-in **MCP server** for AI agents.
 
 See [Writing plugins](../../docs/PLUGINS.md), [CalDAV calendars](../../docs/CALDAV.md), [AI assistant](../../docs/AI_ASSISTANT.md), [REST API](../../docs/API.md)

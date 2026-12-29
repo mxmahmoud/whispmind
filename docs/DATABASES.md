@@ -68,6 +68,8 @@ A click on a column's header opens its menu. Beside its name, type and settings:
   - Values that must stay unique in the original may repeat in the copy.
   - A guest's copy of a button, and one made with an API token, comes without steps that notify people.
   - The title can't be copied.
+- **Delete column** on one side of a two-way relation: the column of the other database stays, as a one-way relation.
+  (The two columns of sub-items or dependencies are deleted together.)
 
 The edge of a header can be dragged to make a column wider or narrower. A **column of checkboxes** is only as wide as
 its box: its header shows the icon alone, and the name when the mouse rests on it. Drag its edge to make it wider and see
@@ -155,6 +157,12 @@ unavailable. The [API](API.md#public-forms-of-databases) has the same routes as 
 
 Forms of buttons, which can also have a public link, are another thing: they run the button's steps. See
 [BUTTONS.md](BUTTONS.md#forms).
+
+## A calendar of several databases
+
+A `/calendar` block in a page shows the dated rows of several databases, and each reader can create a private iCal
+link to follow them in a calendar app. Whoever may edit the page can add a database to the calendar, and your private
+link then shows the dated rows of that database too, if you can read it.
 
 ## Sub-items and dependencies
 
