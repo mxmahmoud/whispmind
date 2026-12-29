@@ -3,6 +3,413 @@
 Traduction des notes de version de [CHANGELOG.md](../CHANGELOG.md), affichée dans la fenêtre « Quoi de neuf dans
 Whispmind » après une mise à jour. Une version absente de ce fichier s'affiche en anglais.
 
+## [6.4.0] - 2026-12-29
+
+Whispmind 6.4.0 laisse l'assistant finir ce que vous avez demandé pendant que vous êtes ailleurs : verrouillez le
+téléphone ou fermez l'application, et la réponse est dans la conversation à votre retour. « Rappelle-moi demain à 8 h
+d'appeler le plombier » crée maintenant un rappel, à la voix aussi, et le lait qui est déjà sur la liste de courses n'y
+est plus ajouté une deuxième fois sans que vous le demandiez. Les routines peuvent se taire quand il n'y a rien à
+signaler, s'en tenir à ce qui commence bientôt et réunir les nouvelles du jour dans une seule notification. Les
+administrateurs voient combien chaque personne utilise l'IA, et à peu près ce que cela coûte. Plusieurs lignes
+sélectionnées d'un tableau se modifient d'un coup, avec un retour en arrière possible, et une question du formulaire
+d'un bouton peut tirer ses choix d'une colonne. Les agents IA peuvent corriger une page sans qu'elle perde ses couleurs,
+ses graphiques et ses boutons. Et dans l'application Android, les liens vers d'autres sites web s'ouvrent dans le
+navigateur du téléphone.
+
+À savoir avant la mise à jour : faites une sauvegarde du dossier de données. Les migrations 0090 à 0093 s'exécutent au
+premier démarrage. Elles ajoutent le réglage des nouvelles pages en pleine largeur (0090), les espaces auxquels se
+limite une routine ou un modèle récurrent enregistré avec un jeton d'API (0091), une table qui dit où en est chaque page
+dans l'index de recherche (0092), et les jetons utilisés par les exécutions d'IA (0093). Avec 88 747 pages et lignes
+(891 Mo), le serveur était prêt au bout de 5 secondes, sur un seul cœur de processeur et avec 512 Mo de mémoire ; si les
+données sont sur une carte mémoire, cela peut durer plus longtemps. Si le serveur est éteint en plein milieu, il reprend
+à son prochain démarrage, et rien n'est perdu. Le fichier de données grossit de 3 à 8 %. Ensuite, le serveur réécrit en
+arrière-plan le texte de recherche des lignes, dans les bases de données qui ont une colonne de personnes : une
+demi-minute pour un dossier de cette taille, pendant laquelle une recherche peut prendre jusqu'à deux secondes. Vos
+pages, vos bases de données, vos conversations et vos réglages restent tels quels, et personne n'a besoin de se
+reconnecter. Après la mise à jour, rechargez tous les onglets ouverts : un onglet plus ancien continue jusque-là comme
+avant. Le quitter met donc encore fin à sa réponse, et il ne montre pas les nouveautés. Une réponse que l'assistant est
+en train d'écrire s'arrête avec la mise à jour, comme avant. L'application Android et l'application de bureau de la
+6.3.6 continuent de fonctionner avec le nouveau serveur. Certaines corrections se trouvent dans les applications
+elles-mêmes, mettez-les donc à jour aussi : les liens qui s'ouvrent dans le navigateur du téléphone sous Android, et
+l'espace sous **Sur cet ordinateur** sous macOS. Si votre dossier de données vient du fork de Nootion de borotj et que
+Whispmind l'a déjà utilisé, les routines qui y avaient été enregistrées avec un jeton d'API ne sont plus limitées aux
+espaces de ce jeton : enregistrez-les de nouveau avec le jeton (docs/DEPLOYMENT.md).
+
+Certaines choses se comportent ensuite autrement. Fermer l'application ou verrouiller le téléphone ne met plus fin à une
+réponse de l'assistant : elle continue, et peut encore modifier ce que vous avez demandé, jusqu'à ce que vous appuyiez
+sur **Arrêter**. Un rappel que vous demandez est créé tout de suite, même là où vos autres modifications attendent
+**Appliquer**. Ce qui est déjà sur une liste sans être coché n'est ajouté de nouveau que si vous appuyez sur **Ajouter à
+nouveau** ou le dites. Ce qu'un bouton dans une page d'autres personnes écrit dans vos propres pages, et ce que
+l'assistant y copie de textes d'autres personnes, continue de compter comme venant d'elles. Des modifications qui se
+font tout de suite peuvent donc attendre votre accord plus souvent. Sur un téléphone, le partage, l'étoile, l'historique
+et la corbeille d'une page se trouvent dans son menu **⋯**. Importer un fichier CSV demande un appui de plus : une
+fenêtre demande d'abord si vous l'avez écrit vous-même. L'étape d'IA d'une routine est ignorée quand il reste moins de
+demandes d'IA du jour qu'il ne lui en faut. Une routine qui échoue cinq fois de suite n'est mise en pause que si une
+demi-heure ou plus sépare le premier échec du dernier ; après vingt échecs de suite, elle l'est dans tous les cas. Une
+exportation s'interrompt quand une page qu'elle contient est supprimée définitivement entre-temps, plutôt que de laisser
+un trou. Si vous utilisez des jetons d'API, des scripts ou des agents IA : une routine ou un modèle récurrent enregistré
+désormais avec un jeton s'en tient aux espaces de ce jeton quand il s'exécute, jusqu'à ce que quelqu'un l'enregistre
+dans l'application ; ceux d'avant continuent comme avant. Dans le Markdown qu'envoient les scripts, les agents, les
+boutons et les routines, une citation qui commence par un emoji devient un bloc mis en évidence, et `==words==`, `<u>`
+et `<br>` sont interprétés ; une barre oblique inverse, comme dans `\==`, garde les signes tels quels. Un agent qui
+réécrit une page essuie un refus quand cela déferait ce que le Markdown ne sait pas dire, sauf s'il confirme la perte
+(voir « Modifications »).
+
+Revenir à la 6.3.6 est possible, et cette sauvegarde n'est pas nécessaire pour cela : la 6.3.6 démarre avec le dossier
+de données mis à jour. Les pages, les lignes, la recherche, les formulaires, les jetons et les routines y sont aussitôt
+en ordre, et vous pouvez refaire la mise à jour plus tard. Ce qui est nouveau y est ignoré, mais reste conservé tant que
+personne n'enregistre par-dessus. Les routines et les modèles récurrents enregistrés avec un jeton d'API n'y sont plus
+tenus aux espaces de ce jeton : lors d'un essai, une routine que la 6.4.0 avait refusée a écrit dans un autre espace.
+Les routines s'y passent de leurs nouvelles options : un message arrive aussi quand il n'y a rien à signaler ; des
+lignes sont ajoutées même si elles commencent bien plus tard, et une fois pour chaque site web qui donne la même
+nouvelle ; les entrées sont notées de nouveau à chaque exécution ; une notification prend la place de la précédente. Si
+vous y enregistrez une telle routine, elle perd ces options sans un mot ; si vous la désactivez puis la réactivez, elle
+les garde. Une exécution qui n'avait rien à signaler, ou un horaire manqué, y apparaît comme « Rien à exécuter. » dans
+l'historique. Dans le formulaire d'un bouton, une question qui tire ses choix d'une colonne y affiche les noms
+enregistrés avec le bouton et n'accepte qu'un choix. Une question sur des lignes liées y a une liste vide. **Commence
+par aujourd'hui** et **Tous cochés au départ** y sont sans effet. L'application demande confirmation avant d'enregistrer
+par-dessus un tel bouton. **Créer les nouvelles pages en pleine largeur** et **Fenêtre de contexte (jetons)** y sont
+aussi sans effet. Les rappels créés par l'assistant arrivent toujours à leur heure, et **Annuler** les retire toujours,
+même si leur carte dit seulement « Modification », avec les mots de l'assistant lui-même. Un rappel qui attend
+**Appliquer** ne peut pas y être appliqué. Rechargez alors tous les onglets ouverts.
+
+Cette version contient aussi la version 6.4.0 de Nootion, réécrite. Les notes de Nootion pour sa 6.4.0 suivent sous un
+titre à part, telles que Nootion les a écrites. Une chose est différente ici : **Modifier** existe pour les lignes d'un
+tableau et pour les cartes qu'un tableau montre sur un téléphone, pas pour les cartes des autres vues ; il change aussi
+les textes, les nombres et les dates, demande d'abord confirmation, et peut être annulé. Ce que Whispmind 6.3.0 a laissé
+de côté de la 6.3.0 de Nootion n'est toujours pas là, sauf la modification de plusieurs lignes sélectionnées à la fois.
+Les choix tirés d'une colonne, la couverture à côté de la page, les routines qui s'en tiennent aux espaces d'un jeton
+d'API et la plupart des nouveaux outils pour les agents IA viennent du [fork de Nootion de
+borotj](https://github.com/borotj/Nootion) et sont réécrits eux aussi. Les numéros tels que (#150) sont ceux du suivi
+des tickets de Nootion.
+
+### Added
+
+- Assistant : une réponse continue quand vous verrouillez le téléphone, fermez le chat ou l'application, ou perdez la
+  connexion. À votre retour, elle est dans la conversation, avec ses sources et ses modifications, ou le chat dit « La
+  réponse est encore en préparation… » jusqu'à ce qu'elle soit là. Si elle se termine en votre absence, vous recevez une
+  notification : votre réponse est prête, quelque chose a été modifié ou attend votre accord, une partie seulement est
+  faite, ou l'assistant a une question. Elle arrive dans les navigateurs et les applications web installées où
+  **Recevoir les notifications sur cet appareil** est activé, et ne contient rien du texte. L'application Android ne
+  l'affiche pas. Un chat vocal prend fin quand vous partez, et sa réponse n'est pas lue à voix haute plus tard. Deux
+  réponses d'une même personne peuvent continuer ainsi en même temps, et huit sur tout le serveur
+  (docs/AI_ASSISTANT.md).
+- Assistant : **Arrêter** met aussi fin à une réponse qui s'écrit dans une autre de vos fenêtres ou sur un autre de vos
+  appareils, à une réponse qui continue pendant que la connexion est coupée, et à une demande à laquelle le service d'IA
+  n'a pas encore commencé à répondre. Après un redémarrage du serveur au milieu d'une réponse, le chat le dit, et
+  indique si quelque chose avait déjà été modifié. **Réessayer** pose alors la question encore une fois, et ce qui a été
+  modifié ne l'est pas deux fois (docs/AI_ASSISTANT.md).
+- Assistant : **Chercher à nouveau** apparaît sous la dernière réponse quand un site web était trop lent ou injoignable,
+  ou quand la recherche n'a pas fonctionné. La même question est alors reposée, et ce que la première réponse a modifié
+  ne l'est pas deux fois (docs/AI_ASSISTANT.md).
+- Assistant : il crée des rappels. « Rappelle-moi vendredi à 8 h d'appeler le plombier », saisi ou dit, met une note
+  dans votre boîte de réception et vous la rappelle à cette heure-là, à vous et à personne d'autre ; un jour sans heure
+  veut dire 9:00. La carte nomme le jour et l'heure, et la voix les dit, pour que vous remarquiez une heure mal
+  comprise. **Annuler** retire le rappel, et c'est dans **Notifications** que vous le modifiez. Il est créé tout de
+  suite, sauf si l'assistant a lu pour cela quelque chose de l'extérieur, ou des mots d'autres personnes dans un espace
+  auquel vous ne faites pas confiance, ou si d'autres peuvent lire votre boîte de réception. L'assistant connaît aussi
+  les rappels encore à venir : « Qu'est-ce que tu devais me rappeler ? » Les invités ne peuvent pas en demander
+  (docs/AI_ASSISTANT.md).
+- Routines : **Ne rien dire quand il n'y a rien à signaler**, sous **Où va le résultat**, pour une routine dont le
+  résultat est un texte. « Dis-moi le matin ce qui arrive à échéance » ne donne alors un message que les jours où c'est
+  le cas ; les autres jours, aucun message ne vient et rien n'est écrit. L'historique ne dit qu'il n'y avait rien à
+  signaler que si tout ce que la routine devait lire a été lu. S'il manquait quelque chose, comme une page choisie ou le
+  web, il dit cela, et après trois exécutions de ce genre à la suite, vous êtes prévenu. Vous l'êtes aussi quand une
+  source contenait un texte adressé à une IA et qu'il ne restait rien à signaler après la vérification
+  (docs/ROUTINES.md).
+- Routines : **Seulement ce qui commence bientôt : dans** tant de jours, sous **Autres options** : la routine n'ajoute
+  que les lignes qui commencent dans les prochains jours, de 1 à 366 selon votre choix. Avec 28, un concert dans quatre
+  semaines est ajouté, et un autre un jour plus tard est laissé de côté. La note de l'exécution dit combien de lignes
+  ont été laissées de côté et les nomme (docs/ROUTINES.md).
+- Routines : **Laisser de côté la même nouvelle d'un autre site web**, sous **Autres options**, n'ajoute qu'une fois ce
+  que deux sites web annoncent sous le même titre, quand trois jours au plus les séparent. Plus tard, le même titre
+  redevient une nouvelle et est ajouté. L'option s'adresse à une routine qui rassemble des nouvelles du web dans une
+  base de données avec une colonne de lien (URL), et qui ne cherche pas par type ni ne donne de notes
+  (docs/ROUTINES.md).
+- Routines : chaque entrée peut n'être notée qu'une seule fois. Réglez **Entrées déjà là** sur **noter seulement celles
+  sans note**, et une exécution ne dépense plus de demandes d'IA pour ce qu'elle a déjà noté. Effacez la note d'une
+  entrée, ou reportez à plus tard une entrée qui était passée, et cette entrée est notée de nouveau (docs/ROUTINES.md).
+- Routines : **Réunir les nouvelles du jour dans une seule notification**, sous **Qui est prévenu**. Tant qu'une
+  notification de la routine n'est pas lue, la suivante du même jour s'y ajoute, alors qu'elle prenait sa place. Le push
+  et l'e-mail arrivent toujours à chaque exécution (docs/ROUTINES.md).
+- Administration : **Administration › IA** montre sous **Jetons** combien chaque personne utilise l'IA, aujourd'hui, en
+  7 et en 30 jours ; **Afficher le chat et les routines séparément** fait la part de chacun. Les jetons sont des
+  morceaux de mots, selon lesquels les services d'IA facturent. Ils sont affichés tels que le service les a comptés, et
+  les demandes revenues sans décompte sont signalées comme telles ; rien n'est estimé. La liste des exécutions les
+  montre pour chacune. Dans les réglages de l'assistant IA, sous **Administration › Plugins**, indiquez ce que votre
+  service demande pour un million de jetons lus et écrits, et vous voyez aussi à peu près ce que les 30 derniers jours
+  ont coûté. Chacun voit sa propre utilisation sous **Mon compte › IA**, sans le coût. Les décomptes sont gardés 35
+  jours (docs/AI_ASSISTANT.md).
+- Service d'IA : un réglage **Fenêtre de contexte (jetons)** pour un modèle sur un serveur à vous. Souvent, Ollama ne
+  lit que quelques milliers de jetons à la fois et laisse de côté, sans un mot, le début d'un message plus long. Or
+  c'est au début que se trouvent les règles. Avec un nombre ici, comme 16 000, Ollama reçoit la consigne de l'utiliser,
+  et ce qu'envoient le chat et les routines y tient. Le réglage est à 0 au départ, ce qui ne change rien
+  (docs/AI_ASSISTANT.md).
+- Bases de données : plusieurs lignes se modifient d'un coup. Cochez-les dans un tableau, ou cochez ses cartes sur un
+  téléphone, appuyez sur **Modifier** (un crayon sur un téléphone étroit), et choisissez une colonne et sa valeur :
+  marquez dix tâches comme faites, ou attribuez-les toutes à une personne. Les personnes, les lignes liées et les choix
+  d'une colonne à sélection multiple peuvent être ajoutés, retirés ou remplacés, et **Vider les cellules** vide la
+  colonne. Une question dit d'abord dans combien de lignes quelque chose change, et elles sont modifiées toutes ou
+  aucune. Ensuite, **Annuler**, au-dessus du tableau, rend à chaque ligne ce qu'elle contenait, sauf aux lignes que
+  quelqu'un a modifiées depuis. Cela marche pour 1 000 lignes au plus à la fois, et les routines s'exécutent pour chaque
+  ligne modifiée, dans leurs limites (docs/DATABASES.md).
+- Boutons : une question de type **Choix** dans le formulaire d'un bouton peut prendre ses choix **D'une colonne** d'une
+  base de données, pour que personne ne tienne deux fois la même liste. Une colonne de sélection, de sélection multiple
+  ou de statut donne ses choix, et une relation les lignes auxquelles elle mène, avec une recherche : « Dans quel groupe
+  vous entraînez-vous ? » propose alors les groupes que votre club de natation a aujourd'hui. Sur un lien public, les
+  visiteurs voient les noms des choix, et jamais des lignes (docs/BUTTONS.md).
+- Boutons : avec **Plusieurs choix**, la réponse à une telle question peut en contenir plus d'un, avec **Tous cochés au
+  départ** si vous le voulez. Chaque choix est écrit séparément dans une colonne à sélection multiple ou une relation.
+  Pour une question sur une date, il y a **Commence par aujourd'hui** (docs/BUTTONS.md).
+- Boutons : vous recevez une notification quand quelqu'un d'autre reprend un formulaire public que vous avez publié, car
+  les réponses s'exécutent alors avec les droits de cette personne (docs/BUTTONS.md).
+- Pages : **Créer les nouvelles pages en pleine largeur**, sous **Mon compte › Apparence**, s'adresse à qui active
+  **Pleine largeur** page après page. Cela vaut pour les pages, les bases de données, les lignes, les notes de la boîte
+  de réception et les notes du jour que vous créez. Ce qui vient d'un modèle garde la largeur du modèle
+  (docs/EDITOR.md).
+- Bases de données : une ligne ouverte à côté de la page montre sa couverture. Si vous pouvez modifier la ligne, vous
+  pouvez y changer la couverture, ou en mettre une première avec **Ajouter une couverture** (docs/DATABASES.md).
+- Importation : dites de vos propres notes qu'elles sont de vous. Ce qui est importé compte comme venant de l'extérieur,
+  si bien que les modifications de l'assistant attendent votre accord dès qu'il l'a lu. Cochez **J'ai écrit cela
+  moi-même** quand vous importez des fichiers, un fichier CSV ou depuis Notion, et elles n'attendent plus pour cette
+  raison ; avant l'importation d'un fichier CSV, une petite fenêtre s'ouvre maintenant pour cela. Pour ce qui est déjà
+  là, le menu d'une page, d'une ligne ou d'un tableau contient **Ne plus compter comme extérieur…**, si vous y avez un
+  accès complet. L'application demande d'abord confirmation, car la marque ne peut pas être remise
+  (docs/AI_ASSISTANT.md).
+- Modèles : après l'exportation d'un modèle dans un fichier, ou son partage avec tout le serveur, l'application dit
+  combien de ses routines n'y sont pas, et pourquoi (docs/EDITOR.md).
+- Agents IA : ils peuvent lire et écrire une page, et le contenu d'une nouvelle ligne, dans le JSON de l'éditeur, pour
+  ce que le Markdown ne sait pas dire : `read_page` le donne avec `format: "json"`, et les outils d'écriture l'acceptent
+  dans `content` (docs/MCP.md).
+- Agents IA : `whoami` dit à un agent pour quel compte il travaille, avec le nom et l'identifiant mais sans l'adresse
+  e-mail, et quels espaces il atteint. `update_page` règle aussi la pleine largeur, l'affichage compact, le fait d'être
+  un modèle et la description d'une base de données, et verrouille une page. Aucun outil ne retire un verrou ; un script
+  avec un jeton d'écriture le peut toujours (docs/MCP.md).
+- Agents IA : de nouveaux outils copient une page ou une ligne, listent la corbeille et en ressortent quelque chose,
+  créent des modèles de ligne et choisissent celui par défaut, et mettent en ordre les lignes, les colonnes et les vues.
+  `move_page` place une page à un endroit précis parmi les autres ou, une fois confirmé, dans un autre espace. Les
+  copies viennent sans les étapes de boutons qui mènent hors des espaces du jeton, et la réponse le dit (docs/MCP.md).
+- Agents IA : avec le plugin Carte activé, un agent peut créer une colonne pour des lieux, mettre une carte sur une page
+  et la modifier. Il peut aussi garder des colonnes côte à côte sur un téléphone, et retirer une colonne vide d'un
+  groupe de trois (docs/MCP.md).
+- API : `GET /api/workspaces/:id/pages` donne les réglages de chaque page (`fullWidth`, `compact`, `locked`, `font`,
+  `description`), et une nouvelle ligne accepte `content` à la place de `markdown`. Avec un jeton d'écriture, il est
+  possible de copier des pages, de lister la corbeille d'un espace, et de mettre en ordre toutes les colonnes ou toutes
+  les vues d'une base de données en une seule requête (docs/API.md).
+- Plugins : l'argument du gestionnaire d'une route a `signal`, qui est interrompu quand la personne part avant la fin de
+  la réponse. `whispmind.ai.tellAnswer` prévient les personnes sur leurs appareils qu'une réponse est arrivée dans une
+  conversation qu'elles ont quittée. `whispmind.ai.complete` donne aussi les jetons utilisés, `whispmind.ai.quick`
+  reçoit avec `askedAt` le moment où une question a été posée pour la première fois, et le `ready()` d'un panneau dit si
+  le plugin sait déjà si le panneau doit être affiché (docs/PLUGINS.md).
+
+### Changed
+
+- Assistant : ce qui est déjà là n'est plus ajouté une deuxième fois de lui-même. Demandez du lait et du pain alors que
+  le lait est sur la liste sans être coché, et le pain est ajouté ; pour le lait, une carte dit « Déjà dans Courses :
+  Lait », avec **Ajouter à nouveau**. « Ajoute encore un lait » et « ajoute-le quand même » l'ajoutent. Seul compte le
+  même titre dans la même base de données, sans tenir compte des majuscules ni des accents, et seulement tant que ce
+  n'est pas fait ; là où les lignes ont des dates, le jour compte aussi, si bien qu'un café hier et un café aujourd'hui
+  sont deux entrées. Et « Coche le lait », quand il est déjà coché, reçoit pour réponse **C'est déjà le cas** et ne
+  demande aucun appui (docs/AI_ASSISTANT.md).
+- Assistant : l'aide intégrée connaît les nouveautés de cette version. Demandez à l'assistant comment modifier plusieurs
+  lignes à la fois, ou pourquoi une routine a été manquée.
+- Routines : un service absent pendant quelques minutes ne met plus en pause une routine qui s'exécute souvent. Cinq
+  échecs de suite ne la mettent en pause que si une demi-heure ou plus sépare le premier du dernier, et vingt dans tous
+  les cas. Le webhook d'une routine est appelé une nouvelle fois au bout de deux secondes quand l'adresse était
+  injoignable, ou quand le serveur appelé était trop occupé (docs/ROUTINES.md).
+- Routines : une routine hebdomadaire ou mensuelle dont l'heure est passée parce que le serveur est resté arrêté plus
+  d'un jour affiche « Manquée » dans son historique et reste sous **À vérifier** jusqu'à sa prochaine exécution.
+  **Relancer** l'exécute tout de suite. Comme avant, un horaire manqué n'est rattrapé que dans un délai d'un jour
+  (docs/ROUTINES.md).
+- Routines : les exécutions qui ont échoué restent 7 jours dans l'historique, jusqu'à 20 d'entre elles sous les 20
+  dernières, et la notification d'un échec ouvre l'historique sur l'exécution en question. Pour une routine qui
+  s'exécute souvent, une telle exécution disparaissait en moins d'une heure (docs/ROUTINES.md).
+- Routines : **Relancer**, sur une exécution qui a échoué, dit ce que celle-ci avait déjà fait, comme des lignes
+  ajoutées, et demande confirmation avant de refaire toutes les étapes (docs/ROUTINES.md).
+- Routines : une étape d'IA est ignorée quand il reste moins de demandes du jour qu'il ne lui en faut pour un résultat.
+  Avant, l'exécution dépensait les dernières et échouait. L'historique dit que le budget d'IA est épuisé, ou qu'il en
+  reste trop peu (docs/ROUTINES.md).
+- Routines : une liste de plus de 20 sites web est gardée telle que vous l'avez saisie. Une ligne sous le champ dit
+  qu'elle est trop longue, et la routine s'enregistre une fois que vous en avez retiré quelques-uns. Avant, tous ceux
+  qui venaient après le 20e disparaissaient sans un mot (docs/BUTTONS.md).
+- Agents IA : un agent qui corrige une phrase dans une page n'efface plus le reste. `replace_page_content` et
+  `replace_page_section` laissent tel quel chaque bloc dont le Markdown revient inchangé, avec ses couleurs, ses
+  colonnes, ses fichiers et ses mentions. Quand une modification déferait un tel bloc, rien n'est écrit et la réponse
+  nomme le bloc ; `confirmLoss: true` accepte la perte. Un graphique ou un bouton posé seul dans la page reste dans tous
+  les cas, et `read_page` nomme ce que son Markdown laisse de côté. Les scripts obtiennent la même chose de l'API avec
+  `"keep": true` (docs/API.md).
+- Agents IA, scripts, boutons et routines : le Markdown qu'ils envoient peut contenir des blocs mis en évidence
+  (`> 💡 text` ou `> [!note]`), des blocs dépliables et du texte surligné ou souligné, comme un fichier importé le
+  pouvait déjà. Une page lue en Markdown puis renvoyée les garde donc. Un surlignage revient en jaune, car le Markdown
+  n'a pas de couleur. Une note pour la boîte de réception qui commence par une citation, un bloc dépliable, du code ou
+  un tableau garde cette ligne, et ses premiers mots deviennent le titre (docs/API.md).
+- API : `expected`, dans la modification d'une ligne, accepte les noms de colonnes et de choix comme le fait `values`,
+  et une colonne qui n'existe pas ou qui est calculée est refusée avec `400`. Jusqu'ici, la réponse était `409` dans les
+  deux cas (docs/API.md).
+- Application Android : un lien vers un autre site web s'ouvre dans le navigateur du téléphone, et une adresse e-mail
+  dans l'application d'e-mail : dans une page, dans un tableau et sous une réponse de l'assistant. Jusqu'ici, le site
+  web prenait la place de la page dans l'application, ou rien ne se passait. Se connecter par authentification unique
+  (SSO) ou relier un compte Google reste dans l'application (docs/DESKTOP.md).
+- Rapidité : un petit serveur peut exporter un grand espace. Avec 2 000 pages et 5 000 lignes, la 6.3.6 échouait même
+  avec 1 Go de mémoire ; il faut maintenant 11 à 14 secondes et environ 210 Mo, y compris sur un serveur de 512 Mo, et
+  le serveur répond aux autres pendant ce temps. Là où la mémoire suffisait déjà, une exportation dure maintenant
+  jusqu'à deux fois plus longtemps. Si une page à exporter est supprimée définitivement avant son tour, ou si une base
+  de données ou une ligne part à la corbeille, le téléchargement s'interrompt : relancez-le (docs/DEPLOYMENT.md).
+- Rapidité : supprimer définitivement une base de données prend moins d'une seconde avec 5 000 lignes, contre 4 avant,
+  et environ une seconde avec 20 000, contre 19 ou plus. Pendant ce temps, le serveur ne répond à personne. La galerie
+  de modèles s'ouvre sans lire chaque modèle partagé avec ses fichiers.
+- Pour qui compile soi-même l'application de bureau : il faut Rust 1.94 ou plus récent (docs/DESKTOP.md).
+
+### Fixed
+
+- Assistant : « demain » reste le jour qui suit votre question, même quand la réponse ne vient que le lendemain, par
+  exemple parce que la carte sur le web a attendu toute la nuit (docs/AI_ASSISTANT.md).
+- Assistant : quand un modèle a épuisé la longueur de sa réponse à réfléchir, le chat et l'exécution d'une routine le
+  disent et nomment les réglages qui aident. Le chat disait « La réponse a été coupée : elle est trop longue. » alors
+  qu'il n'y avait aucune réponse (docs/AI_ASSISTANT.md).
+- Assistant : il revient de lui-même quand le réseau a manqué juste à l'ouverture de l'application. Son bouton était
+  absent jusqu'à un rechargement, et l'application disait que l'assistant n'était pas configuré. Dans le menu d'une
+  sélection, la page de connexion d'un proxy n'est plus prise pour le texte de l'IA.
+- Assistant : une ligne qui attend encore votre accord sur une carte n'est pas écrite une deuxième fois quand vous
+  demandez autre chose.
+- Assistant : « Oui, et ajoute-le à ma liste » et « Sí, y luego… » sont compris comme un oui à la carte sur le web. En
+  espagnol, les messages et les réglages de l'assistant s'adressent à vous avec « tú ».
+- Assistant : les longues réponses avec un modèle de votre propre réseau ne dépassent plus la place dont il dispose, et
+  la progression d'une routine ne montre plus les réflexions du modèle pendant qu'elle s'exécute.
+- Assistant : ajouter un lieu sur la carte, ou un résultat dans la gestion des tests, ne marque plus tout le tableau
+  comme rempli par un agenda. Dans un tableau qui porte cette marque, les modifications de l'assistant attendent
+  toujours votre accord, et les webhooks qui prennent leur adresse dans une colonne échouent. Les tableaux déjà marqués
+  le restent (docs/BUTTONS.md).
+- Web : une page qui ne montre rien sans scripts ne prend plus la place d'une page qui a du contenu, et les images,
+  feuilles de calcul, présentations et enregistrements parmi les résultats ne sont plus demandés. Un jour écrit sans son
+  année, comme « sam. 14 mars », reçoit l'année que la page indique pour lui, et une liste placée à côté de la partie
+  principale d'une page est lue aussi (docs/AI_ASSISTANT.md).
+- Recherche : elle trouve les pages qui conviennent le mieux et que vous avez le droit de voir, même quand des centaines
+  d'autres sont dans la corbeille ou dans des espaces que vous ne pouvez pas lire. Il arrivait alors qu'elle ne trouve
+  rien.
+- Routines : une routine qui attend qu'un nombre devienne 1234,5 se déclenche, que vous ayez saisi une virgule ou un
+  point. Avec une virgule, comme en allemand ou en français, elle ne se déclenchait jamais (docs/ROUTINES.md).
+- Routines : une entrée dont l'IA a donné le nom sous un autre mot, comme « titre » pour une colonne appelée « Nom »,
+  n'est plus ajoutée comme « Sans titre ». Un serveur qui démarre avec une horloge en retard de plusieurs jours ne perd
+  plus l'historique de ses routines. Et désactiver une routine dans sa fenêtre ne décale plus tout ce qui se trouve sous
+  l'interrupteur.
+- Bases de données : le nom d'une base de données dans une page est enregistré à mesure que vous le saisissez, y compris
+  quand vous fermez l'onglet ou n'avez pas de connexion. Il ne l'était que lorsque vous quittiez le champ.
+- Bases de données : un calendrier range les entrées d'un jour selon l'heure, sous celles qui n'ont pas d'heure ou qui
+  continuent depuis la veille. 18:00 pouvait se trouver au-dessus de 9:00, et une soirée qui dépasse minuit au-dessus du
+  matin. Sur un téléphone, les flèches restent à côté de **Aujourd'hui**, et une heure n'est plus coupée en deux.
+- Bases de données : dans une vue liée, une galerie dont le nombre de lignes est limité dit de nouveau combien elle en
+  laisse de côté, et propose d'en afficher davantage. Quand une colonne ou une vue ne peut pas être supprimée,
+  l'application dit pourquoi ; elle revenait sans un mot. Quand un modèle de ligne se répète, la notification aux
+  personnes qui y sont mentionnées nomme la nouvelle ligne et non le modèle.
+- Pages : quand quelqu'un renomme une page ou change son icône, tous ceux qui l'ont ouverte le voient aussitôt. Un nom
+  donné sans connexion apparaît partout où il figure, et plus seulement dans la barre latérale.
+- Pages : une page déposée entre d'autres dans votre espace personnel se place là où vous la déposez. Elle pouvait se
+  retrouver une place trop haut, ou ne pas bouger du tout.
+- Pages : **Visités récemment** ne liste plus des lignes qui ont seulement un onglet ouvert et que vous n'avez pas
+  regardées, et ne met plus une page en tête parce que quelqu'un d'autre l'a renommée ou verrouillée pendant que vous
+  l'aviez ouverte.
+- Pages : un commentaire commencé depuis le menu d'un bloc a le curseur dans son champ. **Événements à venir**, sur une
+  page compacte, peut de nouveau être replié avec **Réduire** (docs/EDITOR.md).
+- Téléphones et tablettes : la barre en haut d'une page tient dans l'écran. Elle garde le retour à la page au-dessus, le
+  nom de la page, un signe pour la connexion et le menu **⋯**. Ce qui n'y trouve pas de place est dans ce menu, qui dit
+  aussi si la page est verrouillée, ce que vous pouvez y faire et quand elle a été modifiée pour la dernière fois. Sur
+  un téléphone, le retour ne répondait pas au toucher, et des boutons étaient coupés ou se chevauchaient
+  (docs/EDITOR.md).
+- Téléphones et tablettes : la ligne que vous écrivez, ou touchez, reste au-dessus de la barre de mise en forme. Les
+  lignes où l'on choisit des personnes, des lignes liées et des dates, de même que **Par page** et **Par date** dans
+  **Tâches**, sont assez grandes pour un doigt. Le bouton des réglages d'un widget qui montre un chiffre ne couvre plus
+  le message qui demande sa base de données. **Mon compte** marque la bonne section après que vous avez actionné un
+  interrupteur.
+- Boutons : un nom long sur un bouton affiché en tuile se termine par trois points entiers. Ils étaient coupés, ou
+  recouvraient un trait d'union.
+- Au clavier : quand vous fermez un menu ou un panneau, vous repartez du bouton qui l'a ouvert. Jusqu'ici, la touche Tab
+  suivante repartait du haut de l'application.
+- Saisie en japonais ou en chinois : la touche Entrée qui termine un mot ne choisit plus une entrée, n'envoie plus un
+  commentaire ni, dans Safari, une question à l'assistant, et n'enregistre plus la moitié d'un nom. La touche Échap qui
+  abandonne un mot ne ferme plus le menu, la ligne ou l'assistant autour du champ.
+- Sans connexion : se déconnecter de son compte envoie d'abord ce qui attend encore, les modifications comme ce que vous
+  avez écrit sur des pages, y compris sur celles que vous avez quittées depuis. Quand quelque chose ne peut pas être
+  envoyé, l'application demande votre accord avant que ce soit perdu, et nomme les pages. Jusqu'ici, c'était supprimé
+  sans un mot. S'il n'y a pas de connexion du tout, vous restez connecté à votre compte, et tout continue d'attendre
+  (docs/DEPLOYMENT.md).
+- Sans connexion : derrière un tunnel Cloudflare, un serveur éteint compte comme hors ligne, et vos modifications
+  attendent son retour ; l'application affichait « Erreur 530 ». Une modification faite au moment même où expirait la
+  session d'un proxy placé devant le serveur est gardée et envoyée plus tard. Et ce que vous saisissez juste après vous
+  être reconnecté dans le même onglet est enregistré (docs/DEPLOYMENT.md).
+- Formulaires publics : quand un choix est renommé ou supprimé pendant qu'un visiteur a le formulaire ouvert, le
+  formulaire propose maintenant les choix qui existent et garde le reste de la saisie. Jusqu'ici, la réponse était
+  refusée tant que la page n'était pas rechargée.
+- Importation et exportation : un espace de plus de 32 766 pages peut être exporté ; avant, cela échouait. Dans un
+  fichier Markdown, le code placé dans une liste est lu comme du code, même s'il contient des lignes vides.
+- Application de bureau sous macOS : l'espace sous **Sur cet ordinateur** s'ouvre, là où la fenêtre pouvait afficher
+  « Not found » (docs/DESKTOP.md).
+- Application de bureau sous Linux : quand vous activez le microphone, elle dit qu'elle n'y a pas accès, et qu'un
+  navigateur y a accès. Elle nommait un réglage qui n'existe pas (docs/DESKTOP.md).
+- Application Android : le widget avec une liste ne montre plus une ligne deux fois quand sa case a disparu juste après
+  un appui.
+- Avec un navigateur ou une vue web trop anciens pour afficher toutes les couleurs, une ligne au-dessus de la page le
+  dit, et indique ce qu'il faut mettre à jour. Certains boutons, comme celui de connexion, étaient invisibles, et rien
+  ne disait pourquoi (docs/DESKTOP.md).
+- Plugins : le cadre affiché à la place d'un bloc dont le plugin n'est pas installé ne vous demande plus de recharger la
+  page.
+- Administration : le journal d'activité dit en toutes lettres quand un lien public ou un formulaire a été repris, ou
+  quand un formulaire a reçu une nouvelle version.
+
+### Security
+
+- Une routine ou un modèle récurrent enregistré avec un jeton d'API n'atteint que les espaces du jeton quand il
+  s'exécute, quelle que soit la personne qui le déclenche. Jusqu'ici, il s'exécutait avec tous les droits de son
+  propriétaire et, si une colonne de formule était modifiée après coup, il pouvait amener une valeur d'un autre espace à
+  la portée du jeton. Les réglages de la routine nomment les espaces ; l'enregistrer dans l'application lève la limite.
+  Ce qu'elle crée à partir d'un modèle vient sans les étapes de boutons qui mènent hors de ces espaces, et les colonnes
+  de boutons sans les étapes qui préviennent des personnes. Les routines enregistrées avant la mise à jour, et les
+  boutons, n'y sont pas tenus : passez en revue ceux que vos jetons ont écrits (docs/API.md).
+- Le texte d'une étape d'IA ne peut plus remplacer l'adresse d'un lien que vous avez écrit autour de lui dans une
+  routine. Le texte est relu une fois de plus tel que la page le lira, et ne mène qu'à vos adresses et à celles que
+  l'exécution a trouvées (docs/AI_ASSISTANT.md).
+- Pour l'assistant, les mots d'autres personnes restent les leurs quand un bouton d'une page partagée les écrit dans vos
+  propres pages, ou quand l'assistant les y copie après **Appliquer** ou **Insérer dans la page**. Ils comptaient comme
+  les vôtres, et pouvaient alors entraîner une modification faite tout de suite (docs/AI_ASSISTANT.md).
+- Quand **Questions sur tout ce qu'on peut lire** est désactivé, le service d'IA n'apprend les noms, les colonnes et les
+  choix d'aucune autre base de données que celles de la page ouverte, sauf si votre question en nomme une
+  (docs/AI_ASSISTANT.md).
+- Une question sur des fichiers, comme « Qu'est-ce qui a changé dans README.md/CHANGELOG.md ? », ne laisse plus
+  l'assistant chercher sur le web sans la carte qui vous le demande. Le nom des fichiers était pris pour une adresse web
+  (docs/AI_ASSISTANT.md).
+- Un formulaire public dont le lien a été supprimé n'est plus rouvert quand quelqu'un qui a encore ses réglages à
+  l'écran change le mot de passe ou la date de fin (docs/BUTTONS.md).
+- La recherche ne trouve plus de lignes par le nom d'une personne dont le compte a été supprimé. La mise à jour retire
+  aussi ces noms des textes de recherche déjà présents.
+
+### Notes de Nootion pour sa 6.4.0 (2026-12-27), telles qu'elles ont été écrites
+
+#### Added
+
+- Bases de données : l'action **Modifier** de la barre de sélection change aussi les colonnes de relation et de personne
+  sur toutes les lignes sélectionnées : ajouter des lignes liées ou des personnes à celles de chaque ligne, en retirer,
+  les remplacer ou les vider ; une relation dans les deux sens suit de l'autre côté (#150).
+- Mon compte › Apparence › **Créer les pages en pleine largeur** : les pages, bases de données, lignes de base, notes de
+  la boîte de réception et notes du jour que vous créez démarrent en pleine largeur, au lieu d'activer Pleine largeur
+  page après page (#146). Chaque page reste réglable dans son menu.
+- Assistants connectés en MCP : un outil `whoami` indique au nom de quel utilisateur agit la connexion (id, nom, rôle)
+  et ce qu'elle peut atteindre, pour se mettre dans une colonne Personne ou filtrer une recherche par auteur (#147).
+  `update_page` change aussi la pleine largeur, la police et la description d'une base, et les outils d'écriture
+  acceptent le JSON de l'éditeur (`content`) pour ce que le Markdown ne sait pas dire ; `read_page` le donne avec
+  `format: "json"`.
+- API : la liste des pages d'un espace donne pour chaque page `fullWidth`, `locked`, `font` et `description`, et une
+  nouvelle ligne de base accepte `content` (le JSON de l'éditeur) en plus de `markdown`.
+
+#### Fixed
+
+- Appli de bureau sur macOS : l'espace sur cet ordinateur s'ouvre au lancement au lieu d'afficher
+  `{"error":"not_found","message":"Not found"}` (#151).
+- Le Markdown envoyé par l'API et les outils MCP garde les blocs mis en évidence (`> [!note]`, ou une citation qui
+  commence par un emoji), les blocs dépliables `<details>`, le `==surlignage==` et le `<u>soulignement</u>`, comme
+  l'import de fichiers le faisait déjà : une page exportée en Markdown puis renvoyée garde sa mise en page (#145).
+- MCP : `read_page` montre les valeurs de n'importe quelle ligne de base ; dans une base de plus de 1000 lignes, celles
+  au-delà du millier ressemblaient à des pages ordinaires (#148).
+
 ## [6.3.6] - 2026-12-29
 
 Whispmind 6.3.6 donne à l'assistant un seul chat. Vous ne choisissez plus entre **Rapide**, **Réponse directe** et
