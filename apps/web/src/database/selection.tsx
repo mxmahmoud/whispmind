@@ -355,7 +355,7 @@ function ValueInput({
     case "person":
       return <PersonPicker label={prop.name} selected={list} onChange={orNull} />;
     case "date":
-      return <DateEditor prop={prop} value={value} onChange={onChange} />;
+      return <DateEditor prop={prop} value={value} onChange={onChange} canClear={false} />;
     case "plugin": {
       const drawn = pluginCell(prop, { value, editable: true, variant: "panel", onChange });
       return drawn ? <div className="px-1">{drawn}</div> : <TextInput prop={prop} onChange={onChange} onEnter={onEnter} />;

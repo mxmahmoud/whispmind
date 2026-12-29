@@ -632,8 +632,8 @@ const dayPart = (v: string) => v.slice(0, 10);
 const timePart = (v: string) => (v.length > 10 ? v.slice(11, 16) : "");
 const join = (day: string, time: string, withTime: boolean) => (withTime && time ? `${day}T${time}` : day);
 
-/** Date picker: start date, optional end date and optional times. */
-export function DateEditor({ prop, value, onChange }: ValueProps) {
+/** Date picker: start date, optional end date and optional times. `canClear`: false where the panel around it empties cells itself. */
+export function DateEditor({ prop, value, onChange, canClear = true }: ValueProps & { canClear?: boolean }) {
   const current = value as DateValue | null;
   const [start, setStart] = useState(current?.start ? dayPart(current.start) : "");
   const [startTime, setStartTime] = useState(current?.start ? timePart(current.start) : "");
@@ -728,20 +728,22 @@ export function DateEditor({ prop, value, onChange }: ValueProps) {
           setWithTime(!withTime);
           update({ withTime: !withTime });
         })}
-        <button
-          type="button"
-          onClick={() => {
-            setStart("");
-            setStartTime("");
-            setEnd("");
-            setEndTime("");
-            setHasEnd(false);
-            onChange(null);
-          }}
-          className="w-full rounded px-1 py-1 text-left text-sm text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-        >
-          {t("cell.clearDate")}
-        </button>
+        {canClear && (
+          <button
+            type="button"
+            onClick={() => {
+              setStart("");
+              setStartTime("");
+              setEnd("");
+              setEndTime("");
+              setHasEnd(false);
+              onChange(null);
+            }}
+            className="w-full rounded px-1 py-1 text-left text-sm text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          >
+            {t("cell.clearDate")}
+          </button>
+        )}
       </div>
     </div>
   );
