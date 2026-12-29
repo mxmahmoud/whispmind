@@ -75,7 +75,10 @@ export interface AiSpaceTrust extends AiTrustSpace {
   trusted: boolean;
 }
 
-/** GET /api/pages/:id/outside: how many pages, rows and databases from this one down are marked as holding text from outside, in a way a person may take off. */
+/**
+ * GET /api/pages/:id/outside: how many pages, rows and databases from this one down are marked as holding text from outside, in a way this
+ * person may take off. 0 as well for whoever may not, or has no assistant.
+ */
 export interface OutsideMarks {
   marks: number;
 }

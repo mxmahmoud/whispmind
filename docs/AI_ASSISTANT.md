@@ -1895,8 +1895,8 @@ the chat are kept like those of a run, under the `answer` of its message: its id
 | `GET /api/ai/changes` | the owner | The changes applied in the last 30 days, latest first (`limit` up to 200): `{ answer, via, question, proposal }`, `via` being `quick` (an answer of the chat) or `steps` (an answer worked out in steps). |
 | `GET /api/ai/spaces` | the person | Their spaces in which others can read or write, or once could write: `{ spaces: [{ id, name, people, readers, guests, trusted }] }`, also while `aiRuns` is off. `people`: how many others may write now; `readers`: how many can only read; both 0 also for a space kept in step with a server, where nobody else is known. `guests`: a guest may write somewhere in it. |
 | `PUT /api/ai/spaces/:id` | the person, in the app | Trusts a space, or no longer: `{ trusted }`. Answers with the list. |
-| `GET /api/pages/:id/outside` | whoever has full access to the page, in the app | How many pages, rows and databases from this one down are noted as from outside in a way that can be taken off: `{ marks }`. |
-| `DELETE /api/pages/:id/outside` | the same | Takes these notes off: `{ marks, still }`. `still`: the page counts as from outside all the same, by a page above it, a calendar, a form or a guest. |
+| `GET /api/pages/:id/outside` | whoever can read the page, in the app | How many pages, rows and databases from this one down are noted as from outside in a way that they can take off: `{ marks }`. 0 without full access, for a guest, and without an assistant (`aiRuns` off, or no service). |
+| `DELETE /api/pages/:id/outside` | whoever has full access to the page, in the app | Takes these notes off: `{ marks, still }`. `still`: the page counts as from outside all the same, by a page above it, a calendar, a form or a guest. |
 | `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or routine, status, model calls, the tokens the service counted for them (`tokensIn`, `tokensOut`, null without a count) and time worked. No text of the run (`open`, `limit`). |
 | `POST /api/admin/ai/runs/:id/cancel` | administrators | Stops anyone's run. The activity log names the administrator. |
 
