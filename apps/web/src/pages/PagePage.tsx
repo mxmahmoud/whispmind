@@ -37,7 +37,6 @@ import {
   intlLocale,
   PROPERTIES_DISPLAYS,
   t,
-  templateFileName,
   TITLE_MAX,
   type CoverCredit,
   type GalleryTemplate,
@@ -85,7 +84,7 @@ import { nextRunText, recurrenceText, RecurrenceDialog, useRecurrence } from "..
 import { PageGlyph, pageIcon } from "../lib/icons";
 import { DatabaseIntro } from "../components/DatabaseIntro";
 import { JournalBar } from "../components/Journal";
-import { galleryKey, openTemplateGallery, useGallery } from "../components/TemplateGallery";
+import { downloadTemplate, galleryKey, openTemplateGallery, RoutinesNotInFile, useGallery } from "../components/TemplateGallery";
 import { PageSkeleton } from "../components/Skeleton";
 import { FontTiles } from "../components/FontPicker";
 import { usePageFontFamily, usePageFonts } from "../lib/fonts";
@@ -874,16 +873,8 @@ function TemplateFileActions({ page }: { page: PageDetail }) {
       setBusy(null);
     }
   };
-  const exportFile = () =>
-    run("export", async () => {
-      const file = await api<{ name: string }>(`/gallery/${page.id}/file`);
-      const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2) + "\n"], { type: "application/json" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = templateFileName(file.name);
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    });
+  const [left, setLeft] = useState(0);
+  const exportFile = () => run("export", async () => setLeft(await downloadTemplate(page.id, page.title)));
   const share = () =>
     run("share", async () => {
       const { template } = await api<{ template: GalleryTemplate }>("/admin/gallery/publish", { method: "POST", body: { pageId: page.id } });
@@ -915,6 +906,7 @@ function TemplateFileActions({ page }: { page: PageDetail }) {
         </span>
       )}
       {error && <span className="text-red-600 dark:text-red-400">{error}</span>}
+      <RoutinesNotInFile left={left} className="basis-full" />
     </span>
   );
 }

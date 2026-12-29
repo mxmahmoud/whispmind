@@ -121,6 +121,8 @@ interface ApiInit {
   headers?: Record<string, string>;
   /** Cancels it. */
   signal?: AbortSignal;
+  /** Called with the headers of an answer that is no refusal: some say more than its body. */
+  onHeaders?: (headers: Headers) => void;
 }
 
 /** `onCopy` is called when the answer is the service worker's offline copy: what was true once, not what is stored now. */
@@ -185,5 +187,6 @@ async function request<T>(path: string, init: ApiInit & { etag?: string | null }
   if (!res.ok) {
     throw new ApiError(res.status, data?.error ?? "error", data?.message ?? t("common.errorStatus", { status: res.status }), data?.details);
   }
+  init.onHeaders?.(res.headers);
   return { data: data as T, etag: res.headers.get("etag"), fromOffline, nativeGeneration: res.status === 200 ? nativeGeneration() : null };
 }

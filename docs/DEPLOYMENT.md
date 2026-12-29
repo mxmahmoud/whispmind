@@ -16,6 +16,8 @@ All data lives in the folder mounted on `/data`:
 **Backing up Whispmind = backing up this folder**, with any backup tool, or with periodic snapshots if it sits on
 ZFS or Btrfs. Markdown exports (pages) and CSV/JSON exports (databases) can be
 downloaded from the interface; they give you your data in a readable format, they don't replace backups.
+The export of a page or a space is written while it is downloaded, one page after the other. When a page in it is deleted for
+good meanwhile, or you may no longer read one, the download breaks off rather than leave a gap: start it again.
 The admin can also download a full backup from **Administration › Backup** (a .zip to unzip into `/data`, with the container stopped, to restore).
 
 **Automatic backups** (Administration › Automatic backups) make that same .zip every day or every week, at a set

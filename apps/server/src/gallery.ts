@@ -122,6 +122,7 @@ function fileAutomation(a: typeof automations.$inferSelect): TemplateFileAutomat
  * `shared`: the file is for the whole server. A synced block from outside the page is then in it only if everyone who may edit
  * where it stands can read it, as on a public page.
  * Like copyTree, it doesn't carry the databases' unique constraints (a lossless copy of one database is its export).
+ * `left`: how many automations of its databases it doesn't hold.
  */
 export async function templateToFile(
   db: Db,
@@ -130,7 +131,7 @@ export async function templateToFile(
   rootId: string,
   meta: { name: string; description?: string },
   opts: { shared?: boolean } = {},
-): Promise<TemplateFile> {
+): Promise<{ file: TemplateFile; left: number }> {
   const root = db.select().from(pages).where(eq(pages.id, rootId)).get();
   if (!root || root.kind !== "page") throw new Error("Not a page");
   const below = listDescendants(db, rootId, { keptRows: true }).filter((p) => p.kind === "page" || p.kind === "database" || p.kind === "row");
@@ -309,7 +310,7 @@ export async function templateToFile(
     if (a && !templateAutomationProblem(file, a)) carried.push(a);
   }
   if (carried.length) file.automations = carried.slice(0, TEMPLATE_AUTOMATIONS_MAX);
-  return file;
+  return { file, left: saved.length - (file.automations?.length ?? 0) };
 }
 
 export interface UseTarget {

@@ -5,6 +5,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { aboutMe, attachments, pages, pushSubscriptions, sessions, users, workspaces } from "../src/db/schema.js";
 import { uploadsDir } from "../src/attachments.js";
+import { refreshCellsText } from "../src/search-index.js";
 import { ADMIN, Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -93,6 +94,25 @@ describe("deleting one's account", () => {
     expect(left(aliceId)).toEqual([0, 0, 0]);
     expect((await phone.get("/api/auth/me")).statusCode).toBe(401);
     expect(left(await boris.id())).toEqual([1, 1, 0]);
+  });
+
+  it("takes the person's name out of the search of rows that name them", async () => {
+    const aliceId = await alice.id();
+    const space = await sharedSpace(boris, "Pool");
+    const database = (await boris.post("/api/databases", { workspaceId: space, parentId: null, title: "Shifts" })).json().database.id as string;
+    const guard = (await boris.post(`/api/databases/${database}/properties`, { name: "Guard", type: "person", config: {} })).json().property.id as string;
+    const shift = async (people: string[]) => (await boris.post(`/api/databases/${database}/rows`, { values: { [guard]: people } })).json().row.id as string;
+    const [alone, both] = [await shift([aliceId]), await shift([aliceId, await boris.id()])];
+    const texts = () => {
+      refreshCellsText(app.db);
+      return [alone, both].map((id) => app.db.select({ text: pages.cellsText }).from(pages).where(eq(pages.id, id)).get()!.text);
+    };
+    expect(texts()).toEqual(["Guard: Alice", "Guard: Alice, Boris"]);
+
+    expect((await alice.request("DELETE", "/api/auth/me", { password: "alice-password" })).statusCode).toBe(200);
+    // Nor does their id stand there: the app shows nobody in that place either.
+    expect(texts()).toEqual([null, "Guard: Boris"]);
+    expect((await boris.get("/api/search?q=alice")).json().results).toEqual([]);
   });
 
   it("refuses while others depend on the account", async () => {

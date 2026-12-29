@@ -1530,6 +1530,10 @@ export const es: Catalogue = {
     one: "{count} rutina no se ha copiado: solo puede copiarla quien puede cambiarla.",
     other: "{count} rutinas no se han copiado: solo puede copiarlas quien puede cambiarlas.",
   },
+  "gallery.routinesNotInFile": {
+    one: "{count} rutina no está en el archivo, porque necesita algo de fuera de esta página o porque no puedes cambiarla.",
+    other: "{count} rutinas no están en el archivo, porque necesitan algo de fuera de esta página o porque no puedes cambiarlas.",
+  },
   "gallery.rows": { one: "{count} fila", other: "{count} filas" },
   "gallery.search": "Buscar plantillas",
   "gallery.serverHelp":

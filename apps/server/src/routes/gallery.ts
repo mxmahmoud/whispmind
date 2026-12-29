@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { StringDecoder } from "node:string_decoder";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import {
   BUILTIN_TEMPLATES,
   currentLocale,
   isTimeZone,
   parseTemplateFile,
   publishTemplateInput,
+  ROUTINES_LEFT_HEADER,
   SERVER_TEMPLATES_MAX,
   t,
   TEMPLATE_FILE_MAX_BYTES,
@@ -33,6 +34,18 @@ import { audit, settingsTarget } from "../audit.js";
 import { isGuest } from "../guests.js";
 import { countOpened, MEMORY_ROOM } from "../input-size.js";
 import { INTERNAL_HEADER, INTERNAL_SECRET } from "../internal.js";
+
+/** What the card of a server template shows. Not its data: with the files in it that may be some 27 million characters. */
+const cardColumns = {
+  id: serverTemplates.id,
+  name: serverTemplates.name,
+  description: serverTemplates.description,
+  icon: serverTemplates.icon,
+  contents: serverTemplates.contents,
+  sourcePageId: serverTemplates.sourcePageId,
+  updatedAt: serverTemplates.updatedAt,
+};
+type CardRow = Pick<typeof serverTemplates.$inferSelect, keyof typeof cardColumns>;
 
 /** The cards of the ready-made templates, by language (their contents don't change from one use to the next). */
 const builtinCards = new Map<Locale, GalleryTemplate[]>();
@@ -192,7 +205,23 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
     return { ...parsed.data, name: row.name, description: row.description, icon: row.icon };
   };
 
-  const serverCard = (row: typeof serverTemplates.$inferSelect, userId: string): GalleryTemplate => ({
+  /**
+   * How many automations a server template brings. SQLite counts them, one template at a time, and only once for each version of it: for
+   * that it reads the data from end to end.
+   */
+  const counted = new Map<string, { version: number; automations: number }>();
+  const automationsIn = ({ id, updatedAt }: CardRow): number => {
+    const version = updatedAt.getTime();
+    let known = counted.get(id);
+    if (known?.version !== version) {
+      const count = sql<number>`coalesce(json_array_length(${serverTemplates.data}, '$.automations'), 0)`;
+      known = { version, automations: db.select({ count }).from(serverTemplates).where(eq(serverTemplates.id, id)).get()?.count ?? 0 };
+      counted.set(id, known);
+    }
+    return known.automations;
+  };
+
+  const serverCard = (row: CardRow, userId: string): GalleryTemplate => ({
     id: row.id,
     source: "server",
     name: row.name,
@@ -200,11 +229,12 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
     icon: row.icon,
     category: null,
     contents: row.contents as GalleryTemplate["contents"],
-    automations: Array.isArray((row.data as { automations?: unknown }).automations) ? (row.data as { automations: unknown[] }).automations.length : 0,
+    automations: automationsIn(row),
     // The page it came from, for those who can open it.
     sourcePageId: row.sourcePageId && getPageRole(db, userId, row.sourcePageId) ? row.sourcePageId : null,
     updatedAt: row.updatedAt.getTime(),
   });
+  const cardOf = (id: string, userId: string) => serverCard(db.select(cardColumns).from(serverTemplates).where(eq(serverTemplates.id, id)).get()!, userId);
 
   app.get("/gallery", async (req) => {
     const user = requireUser(req);
@@ -220,7 +250,7 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
     }));
     if (!s.templateGallery) return { enabled: false, templates: spaces };
     const server = db
-      .select()
+      .select(cardColumns)
       .from(serverTemplates)
       .orderBy(desc(serverTemplates.updatedAt))
       .all()
@@ -273,7 +303,9 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
     if (!file) {
       const { page } = requirePageRole(db, user.id, req.params.id, "viewer");
       if (page.kind !== "page") throw new HttpError(400, "not_a_page", t("error.notAPage"));
-      file = await templateToFile(db, dataDir, user.id, page.id, { name: page.title });
+      const made = await templateToFile(db, dataDir, user.id, page.id, { name: page.title });
+      file = made.file;
+      void reply.header(ROUTINES_LEFT_HEADER, made.left);
       audit(db, req, { action: "export.page", target: { type: "page", id: page.id, label: page.title }, details: { format: "template" } });
     }
     return reply.header("Content-Type", "application/json; charset=utf-8").header("Cache-Control", "no-store").send(JSON.stringify(file));
@@ -312,7 +344,7 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
     const user = requireAdmin(req);
     return {
       templates: db
-        .select()
+        .select(cardColumns)
         .from(serverTemplates)
         .orderBy(desc(serverTemplates.updatedAt))
         .all()
@@ -326,11 +358,11 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
     const input = parseBody(publishTemplateInput, req.body);
     const { page } = requirePageRole(db, user.id, input.pageId, "viewer");
     if (page.kind !== "page" || !page.template) throw new HttpError(400, "bad_template", t("error.badTemplate"));
-    const existing = db.select().from(serverTemplates).where(eq(serverTemplates.sourcePageId, page.id)).get();
+    const existing = db.select(cardColumns).from(serverTemplates).where(eq(serverTemplates.sourcePageId, page.id)).get();
     if (!existing && countServer() >= SERVER_TEMPLATES_MAX) throw new HttpError(400, "too_many_templates", t("gallery.tooMany", { max: SERVER_TEMPLATES_MAX }));
     const name = page.title.trim() || t("template.untitled");
     const description = input.description ?? existing?.description ?? "";
-    const file = await templateToFile(db, dataDir, user.id, page.id, { name, description }, { shared: true });
+    const { file } = await templateToFile(db, dataDir, user.id, page.id, { name, description }, { shared: true });
     const values = { name: file.name, description, icon: page.icon, data: file, contents: templateContents(file), updatedAt: new Date() };
     let id: string;
     if (existing) {
@@ -343,14 +375,14 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
         .run();
     }
     logChange(req, { [existing ? "updated" : "added"]: name });
-    return { template: serverCard(db.select().from(serverTemplates).where(eq(serverTemplates.id, id)).get()!, user.id) };
+    return { template: cardOf(id, user.id) };
   });
 
   // Whether a template page is shared with the whole server, for its banner.
   app.get<{ Params: { pageId: string } }>("/gallery/shared/:pageId", async (req) => {
     const user = requireUser(req);
     requirePageRole(db, user.id, req.params.pageId, "viewer");
-    const row = db.select().from(serverTemplates).where(eq(serverTemplates.sourcePageId, req.params.pageId)).get();
+    const row = db.select(cardColumns).from(serverTemplates).where(eq(serverTemplates.sourcePageId, req.params.pageId)).get();
     return { template: row ? serverCard(row, user.id) : null };
   });
 
@@ -373,28 +405,29 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
       })
       .run();
     logChange(req, { added: file.name });
-    return { template: serverCard(db.select().from(serverTemplates).where(eq(serverTemplates.id, id)).get()!, user.id) };
+    return { template: cardOf(id, user.id) };
   });
 
   app.patch<{ Params: { id: string } }>("/admin/gallery/:id", async (req) => {
     const user = requireAdmin(req);
     const input = parseBody(updateServerTemplateInput, req.body);
-    const row = db.select().from(serverTemplates).where(eq(serverTemplates.id, req.params.id)).get();
+    const row = db.select(cardColumns).from(serverTemplates).where(eq(serverTemplates.id, req.params.id)).get();
     if (!row) throw notFound();
     db.update(serverTemplates)
       .set({ ...input, updatedAt: new Date() })
       .where(eq(serverTemplates.id, row.id))
       .run();
     logChange(req, { updated: input.name ?? row.name });
-    return { template: serverCard(db.select().from(serverTemplates).where(eq(serverTemplates.id, row.id)).get()!, user.id) };
+    return { template: cardOf(row.id, user.id) };
   });
 
   // Pages already made from it stay as they are.
   app.delete<{ Params: { id: string } }>("/admin/gallery/:id", async (req) => {
     requireAdmin(req);
-    const row = db.select().from(serverTemplates).where(eq(serverTemplates.id, req.params.id)).get();
+    const row = db.select(cardColumns).from(serverTemplates).where(eq(serverTemplates.id, req.params.id)).get();
     if (!row) throw notFound();
     db.delete(serverTemplates).where(eq(serverTemplates.id, row.id)).run();
+    counted.delete(row.id);
     logChange(req, { removed: row.name });
     return { ok: true };
   });

@@ -314,14 +314,13 @@ describe("more pages below one than a statement takes values", () => {
     const [root] = nest(["Root"]) as [string];
     await share(outsider, root);
     const task = nest(["Entry"], root)[0]!;
-    // 32,766 is the most. The index of the search is emptied: every page that goes is looked for in the whole of it.
+    // 32,766 is the most.
     app.db.$client
       .prepare(
         `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 33000)
          INSERT INTO pages (id, workspace_id, parent_id, title) SELECT 'many-' || i, ?, ?, 'Entry' FROM n`,
       )
       .run(office, root);
-    app.db.$client.prepare("DELETE FROM pages_fts").run();
     const tasks = await outsider.get("/api/tasks");
     expect([tasks.statusCode, (tasks.json().tasks as { pageId: string }[]).map((entry) => entry.pageId).sort()]).toEqual([200, [root, task].sort()]);
     expect((await owner.delete(`/api/pages/${root}`)).statusCode).toBe(200);

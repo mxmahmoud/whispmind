@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Database, Download, FileText, LayoutTemplate, Search, Upload, X, Zap } from "lucide-react";
-import { t, templateFileName, type GalleryTemplate, type PageSummary, type TemplateAutomationsAdded, type WorkspaceSummary } from "@whispmind/shared";
+import { ROUTINES_LEFT_HEADER, t, templateFileName, type GalleryTemplate, type PageSummary, type TemplateAutomationsAdded, type WorkspaceSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { keys, useRefreshPages, useWorkspaces } from "../lib/queries";
 import { pageIcon } from "../lib/icons";
@@ -63,15 +63,32 @@ const canAddPages = (w: WorkspaceSummary) => w.role === "owner" || w.role === "e
 /** The browser's time zone: the one of the automations a template brings, and the day their schedules start. */
 const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-async function download(tpl: GalleryTemplate) {
-  const file = await api<{ name: string }>(`/gallery/${encodeURIComponent(tpl.id)}/file`);
+/** Downloads a template, or a page as one, as a file. Gives back how many routines of its databases aren't in it. */
+export async function downloadTemplate(id: string, name: string): Promise<number> {
+  let left = 0;
+  const file = await api<{ name: string }>(`/gallery/${encodeURIComponent(id)}/file`, {
+    onHeaders: (headers) => {
+      left = Number(headers.get(ROUTINES_LEFT_HEADER)) || 0;
+    },
+  });
   const blob = new Blob([JSON.stringify(file, null, 2) + "\n"], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = templateFileName(file.name || pageTitle(tpl.name));
+  a.download = templateFileName(file.name || pageTitle(name));
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return left;
+}
+
+/** After a download: that some routines aren't in the file, and why. */
+export function RoutinesNotInFile({ left, className = "" }: { left: number; className?: string }) {
+  if (!left) return null;
+  return (
+    <span role="status" className={className} data-template-routines-left={left}>
+      {t("gallery.routinesNotInFile", { count: left })}
+    </span>
+  );
 }
 
 /** Sends a file to an import route (a form with the file and the other fields). */
@@ -390,6 +407,7 @@ function Details({
   onUse: () => void;
   onError: (e: unknown) => void;
 }) {
+  const [left, setLeft] = useState(0);
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-5" data-gallery-details={tpl.id}>
       <button
@@ -424,12 +442,13 @@ function Details({
         <Button
           variant="ghost"
           className="border border-neutral-300 dark:border-neutral-700"
-          onClick={() => download(tpl).catch(onError)}
+          onClick={() => void downloadTemplate(tpl.id, tpl.name).then(setLeft, onError)}
           data-gallery-download
         >
           <Download size={15} /> {t("gallery.download")}
         </Button>
       </div>
+      <RoutinesNotInFile left={left} className="mt-3 block text-sm text-neutral-600 dark:text-neutral-300" />
       {tpl.source !== "space" && (
         <div className="mt-6">
           <h4 className="mb-2 text-xs font-semibold tracking-wide text-neutral-500 uppercase">{t("gallery.contents")}</h4>

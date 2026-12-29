@@ -11,6 +11,7 @@ import {
   parseTemplateFile,
   type PropertyConfig,
   ROUTINE_LIMITS,
+  ROUTINES_LEFT_HEADER,
   templateFileName,
   templateFileSchema,
   type AutomationTrigger,
@@ -422,6 +423,24 @@ describe("templates of the whole server", () => {
     expect((await list(alice)).templates.some((x) => x.id === id)).toBe(false);
   });
 
+  it("are listed without their data being read, and with the number of routines each has now", async () => {
+    const reading = { ...builtinTemplate("reading", "en"), automations: undefined };
+    const picture = { id: randomUUID(), pageId: reading.root, filename: "pool.png", mimeType: "image/png", data: "A".repeat(400_000) };
+    const plain = (await upload(boris, "/api/admin/gallery/import", { ...reading, files: [picture] })).json().template as GalleryTemplate;
+    const { root } = await automatedTemplate(boris);
+    const shared = (await boris.post("/api/admin/gallery/publish", { pageId: root })).json().template as GalleryTemplate;
+    expect([plain.automations, shared.automations]).toEqual([0, 4]);
+    app.db.delete(automations).where(eq(automations.name, "La veille")).run();
+    expect((await boris.post("/api/admin/gallery/publish", { pageId: root })).json().template.automations).toBe(3);
+
+    const parsed = vi.spyOn(JSON, "parse");
+    const lists = [await list(alice), (await boris.get("/api/admin/gallery")).json() as { templates: GalleryTemplate[] }];
+    const longest = Math.max(...parsed.mock.calls.map(([text]) => String(text).length));
+    parsed.mockRestore();
+    for (const { templates } of lists) expect([plain, shared].map(({ id }) => templates.find((one) => one.id === id)!.automations)).toEqual([0, 3]);
+    expect(longest).toBeLessThan(200_000);
+  });
+
   it("go away with the gallery, while the templates of the spaces stay", async () => {
     const t = await makeTemplate(boris);
     const shared = (await boris.post("/api/admin/gallery/publish", { pageId: t.root })).json().template;
@@ -546,8 +565,12 @@ async function automatedTemplate(c: Client) {
 describe("automations in templates", () => {
   it("travel in template files, without what belongs to the server or to people", async () => {
     const t = await automatedTemplate(boris);
-    const file = (await boris.get(`/api/gallery/${t.root}/file`)).json() as TemplateFile;
+    const answer = await boris.get(`/api/gallery/${t.root}/file`);
+    const file = answer.json() as TemplateFile;
     expect(parseTemplateFile(JSON.stringify(file))).not.toBeNull();
+    // Three stay behind: the answer says so, the file doesn't.
+    expect(answer.headers[ROUTINES_LEFT_HEADER]).toBe("3");
+    expect((await boris.get("/api/gallery/builtin:hub/file")).headers).not.toHaveProperty(ROUTINES_LEFT_HEADER);
     const carried = file.automations!;
     expect(carried.map((a) => a.name)).toEqual(["Prévenir", "La veille", "Chaque lundi", "Lien et statut"]);
     const byName = (name: string) => carried.find((a) => a.name === name)!;
@@ -764,6 +787,8 @@ describe("automations in templates", () => {
     const file = await alice.get(`/api/gallery/${t.root}/file`);
     expect((file.json() as TemplateFile).pages.length).toBeGreaterThan(3);
     expect(file.json()).not.toHaveProperty("automations");
+    // As many as the app shows her there, and as a copy counts.
+    expect(file.headers[ROUTINES_LEFT_HEADER]).toBe("7");
     for (const gone of hidden) expect(file.body).not.toContain(gone);
     // Boris may change them: his file tells.
     expect(JSON.stringify((await boris.get(`/api/gallery/${t.root}/file`)).json())).toContain("Merci de vérifier");

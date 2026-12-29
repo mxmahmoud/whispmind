@@ -1,6 +1,7 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Readable } from "node:stream";
 import path from "node:path";
-import { inArray } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import yazl from "yazl";
 import {
   applyView,
@@ -190,7 +191,9 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
   for (const p of readable.values()) {
     const parent = rootIds.has(p.id) || !p.parentId || !readable.has(p.parentId) ? null : p.parentId;
     if (parent === null && !rootIds.has(p.id)) continue;
-    children.set(parent, [...(children.get(parent) ?? []), p]);
+    const siblings = children.get(parent);
+    if (siblings) siblings.push(p);
+    else children.set(parent, [p]);
   }
 
   // Paths, without clashes between siblings with the same title, or with one a disk takes for the same: in another case, or
@@ -216,15 +219,13 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
   };
   place("", children.get(null) ?? []);
 
-  const ids = [...paths.keys()];
-  const files = ids.length ? db.select().from(attachments).where(inArray(attachments.pageId, ids)).all() : [];
+  // One value for all of them: a statement takes no more than 32,766.
+  const files = db
+    .select({ id: attachments.id, filename: attachments.filename })
+    .from(attachments)
+    .where(sql`${attachments.pageId} IN (SELECT value FROM json_each(${JSON.stringify([...paths.keys()])}))`)
+    .all();
   const filePaths = new Map(files.map((f) => [f.id, `${t("export.filesFolder")}/${f.id.slice(0, 8)}-${safeName(f.filename, t("export.file"), { file: true })}`]));
-  const content = new Map(
-    (ids.length ? db.select({ id: pages.id, json: pages.contentJson, props: pages.props }).from(pages).where(inArray(pages.id, ids)).all() : []).map((r) => [
-      r.id,
-      r,
-    ]),
-  );
 
   const zip = new yazl.ZipFile();
   // A file that can't be read when its turn comes (a bucket that can't be reached) breaks the export off, not the server.
@@ -232,26 +233,42 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
   zip.on("error", fail);
   const fileOf = (p: PageMeta) => `${paths.get(p.id)}.${p.kind === "database" ? "csv" : "md"}`;
   const relative = (from: string, to: string) => path.posix.relative(path.posix.dirname(from), to);
-  const databases = new Map<string, DatabaseData>();
+
+  // Each text is read and written only when its turn comes, and the one before is packed and on its way: with some thousand pages, all of
+  // them together would take more memory than a small server has. The request is over by then, but its language and its token still count.
+  const inRequest = AsyncLocalStorage.snapshot();
+  const add = (name: string, text: () => string) =>
+    zip.addReadStreamLazy(name, (cb) => {
+      let written: Buffer;
+      try {
+        written = Buffer.from(inRequest(text));
+      } catch (err) {
+        return cb(err as Error, Readable.from([]));
+      }
+      cb(null, Readable.from([written]));
+    });
+  // A slow download may ask for a page hours later, so whether the person can read it is asked again. When they can't, or it was deleted for
+  // good meanwhile, the export breaks off: a file without its text would look like an empty page. A page that only went to the trash is
+  // still written, but a database there breaks it off too, as its relations and some of its rows would be missing.
+  const roleNow = (id: string, opts: { includeTrashed?: boolean } = {}) => {
+    const role = getPageRole(db, userId, id, opts);
+    if (!role) throw new Error("A page of the export can't be read any more");
+    return role;
+  };
+  const databases = new Map<string, { data: DatabaseData; rows: Map<string, DatabaseRow> }>();
+  /** A database, kept until the next one is read, and as long as what is in it is written. */
   const databaseOf = (id: string) => {
-    let data = databases.get(id);
-    if (!data) {
-      const page = readable.get(id)!;
-      databases.set(id, (data = loadDatabase(db, page, getPageRole(db, userId, id)!, canReadAs(db, userId))));
+    let read = databases.get(id);
+    if (!read) {
+      for (const other of databases.keys()) if (!paths.get(id)?.startsWith(`${paths.get(other)}/`)) databases.delete(other);
+      const data = loadDatabase(db, readable.get(id)!, roleNow(id), canReadAs(db, userId));
+      databases.set(id, (read = { data, rows: new Map(data.rows.map((row) => [row.id, row])) }));
     }
-    return data;
+    return read;
   };
 
-  for (const { name, text } of beside) zip.addBuffer(Buffer.from(`# ${name}\n\n${text}\n`), `${name}.md`);
-  for (const p of readable.values()) {
-    if (!paths.has(p.id)) continue;
-    const file = fileOf(p);
-    if (p.kind === "database") {
-      const data = databaseOf(p.id);
-      zip.addBuffer(Buffer.from(databaseCsv(data)), file);
-      zip.addBuffer(Buffer.from(JSON.stringify(databaseJson(data), null, 2)), `${paths.get(p.id)}.json`);
-      continue;
-    }
+  const pageText = (p: PageMeta, file: string): string => {
+    roleNow(p.id, { includeTrashed: true });
     const links = {
       file: (id: string) => (filePaths.has(id) ? relative(file, filePaths.get(id)!) : null),
       page: (id: string) => (paths.has(id) ? relative(file, fileOf(readable.get(id)!)) : null),
@@ -264,13 +281,24 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
       whispmind_id: p.id,
     };
     if (p.kind === "row" && p.parentId && readable.has(p.parentId)) {
-      const data = databaseOf(p.parentId);
-      const row = data.rows.find((r) => r.id === p.id);
+      const { data, rows } = databaseOf(p.parentId);
+      const row = rows.get(p.id);
       if (row) for (const prop of data.properties) if (prop.type !== "title") meta[prop.name] = exportText(prop, cellOf(prop, row), data);
     }
-    const json = content.get(p.id)?.json as ProseMirrorNode | null;
+    const json = db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, p.id)).get()?.json as ProseMirrorNode | null;
     const body = toMarkdown(json ? inlineSyncedBlocks(db, json, canReadSynced(db, userId)) : null, links);
-    zip.addBuffer(Buffer.from(`${frontMatter(meta)}\n# ${p.title || t("common.untitled")}\n\n${body}\n`), file);
+    return `${frontMatter(meta)}\n# ${p.title || t("common.untitled")}\n\n${body}\n`;
+  };
+
+  for (const { name, text } of beside) zip.addBuffer(Buffer.from(`# ${name}\n\n${text}\n`), `${name}.md`);
+  // In the order of the folders: what is in a database comes right after it.
+  for (const [id, place] of paths) {
+    const p = readable.get(id)!;
+    const file = fileOf(p);
+    if (p.kind === "database") {
+      add(file, () => databaseCsv(databaseOf(id).data));
+      add(`${place}.json`, () => JSON.stringify(databaseJson(databaseOf(id).data), null, 2));
+    } else add(file, () => pageText(p, file));
   }
   // Read one after the other while the zip is written, from the data folder or the bucket. A file gone missing is
   // left empty; the sweep of unused files deletes none until the zip is written.
