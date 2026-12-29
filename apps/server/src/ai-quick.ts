@@ -699,7 +699,8 @@ const TELL_ME = new RegExp(
  * A verb before its subject asks a question in English, German and French, also without the mark, which a question said aloud doesn't
  * have. Not in Spanish or Italian, where a statement starts the same way ("tengo", "devo").
  */
-const VERB_FIRST = /^(?:do i|did i|am i|have i|is there|are there|habe? ich|bin ich|muss ich|gibt es|ai-je|suis-je|dois-je|est-ce que?|y a[ -]t[ -]il)(?=[\s'’]|$)/;
+const VERBS_FIRST = "do i|did i|am i|have i|is there|are there|habe? ich|bin ich|muss ich|gibt es|ai-je|suis-je|dois-je|est-ce que?|y a[ -]t[ -]il";
+const VERB_FIRST = new RegExp(`^(?:${VERBS_FIRST})(?=[\\s'’]|$)`);
 
 /** Whether somebody asks to be told something, rather than for something to be done. In doubt they don't. */
 export function asksToKnow(question: string): boolean {
@@ -743,16 +744,42 @@ const REMIND_ME =
   "remind (?:me|us)|(?:set|make|create|add|put)(?: me)? (?:a|another) reminder|" +
   "(?<!ich )erinnere? (?:mich|uns)|erinnerst du (?:mich|uns)|erinnern sie (?:mich|uns)|" +
   "(?:^|(?:kannst|konntest|wurdest|magst|bitte|du|sie) )(?:mich|uns) (?:[^?!]{0,200} )?erinnern|(?:stell|setz|mach|leg|erstell)e?(?: mir)?(?: bitte)?(?: noch)? eine erinnerung|" +
-  "rappel(?:le|ez)[ -](?:moi|nous)|(?:tu|vous|peux|pourrais|pouvez|pourriez) (?:me|nous) rappeler|fai(?:s|tes)[ -](?:moi|nous) penser|(?:mets|mettez|cree[rz]?|ajoute[rz]?)(?:[ -]moi)? un (?:autre )?rappel|" +
+  "rappel(?:le|ez)[ -](?:moi|nous)|(?:tu|vous|peux|pourrais|pouvez|pourriez) (?:me|nous) rappeler|fai(?:s|tes)[ -](?:moi|nous) penser|(?<!(?:^|[ '’-])(?:ai|as|a|avons|avez|ont) )(?:mets|mettez|cree[rz]?|ajoute[rz]?)(?:[ -]moi)? un (?:autre )?rappel|" +
   "recuerd[ae](?:me|nos)|(?:puedes|podrias|puede|podria|quieres) recordar(?:me|nos)|(?:me|nos) (?:recuerdas|(?:puedes|podrias|puede|podria) recordar)|(?:pon|ponga|crea|cree|anade|anada)(?:me)? (?:un|otro) recordatorio|" +
   "ricorda(?:mi|ci)|(?:puoi|potresti|puo|potrebbe|vuoi) ricordar(?:mi|ci)|(?:mi|ci) (?:ricordi|(?:puoi|potresti|puo|potrebbe) ricordare)|(?:metti|crea|imposta|aggiungi)(?:mi)? un (?:altro )?promemoria";
 /** What follows such words when they ask to be told something again: "remind me what is on tomorrow", "remind me of the password". */
 const REMIND_WHAT =
-  "of|what|when|where|who|which|why|how|was|wann|wo|wer|wen|wem|wie|welche[rsnm]?|warum|ce qu|quand|ou|qui|quel(?:le)?s?|comment|combien|pourquoi|cuando|donde|quien|cual|cuant[oa]s?|cosa|quando|dove|chi|quale|quali|quant[oaie]";
-const REMINDER_ASKED = new RegExp(`(?<![\\p{L}\\p{N}])(?:${REMIND_ME})(?![\\p{L}\\p{N}])(?![ ,:]+(?:${REMIND_WHAT})(?![\\p{L}\\p{N}]))`, "u");
+  "of|what|when|where|who|whom|which|why|how|whether|was|wann|wo|wer|wen|wem|welche[rsnm]?|warum|ob|ce (?:qu[ei]?|dont)|quand|ou|qui|quoi|quel(?:le)?s?|comment|combien|pourquoi|" +
+  "cuando|donde|quien|cual|cuant[oa]s?|che cosa|che ora|cosa?|quando|dove?|chi|qual[ei]?|quant[oaie]|com|" +
+  // Not "as always" and "as yesterday", which say how to be reminded.
+  `(?:wie|como|come)(?! (?:immer|ublich|gewohnt|gestern|siempre|ayer|sempre|ieri|al solito))|${VERBS_FIRST}`;
+/** What may stand between the two: "remind me again what …", "erinnere mich bitte daran, was …", "rappelle-moi à quelle heure …". */
+const REMIND_MORE = "again|please|bitte|noch ?(?:ein)?mal|nochmals|mal|kurz|daran|encore(?: une fois)?|s['’]il (?:te|vous) plait|otra vez|por favor|di nuovo|ancora|per favore";
+const REMIND_AT = "at|in|on|for|with|by|um|mit|fur|bis|zu|a|avec|pour|de|dans|con|para|per|di|da";
+const REMINDER_ASKED = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:${REMIND_ME})(?![\\p{L}\\p{N}])(?![ ,:]+(?:(?:${REMIND_MORE})[ ,:]+){0,3}(?:(?:${REMIND_AT}) )?(?:${REMIND_WHAT})(?![\\p{L}\\p{N}]))`,
+  "gu",
+);
+/** What begins a question about reminders, beside the question words: whether one was set, or can be ("did you set a reminder …?"). */
+const REMINDER_KNOWN =
+  /^(?:did|has|had|(?:do|have) (?:you|i|we)|(?:can|could|should) (?:i|we)(?! (?:ask|get|have))|hast du|haben sie|habe? ich|as-tu|avez-vous|ai-je|puis-je|peut-on|(?:est-ce que )?(?:je peux|on peut|qu['’]on peut))(?![\p{L}\p{N}])/u;
+/** A word that joins a request to a question before it: "what is on tomorrow and remind me at eight". */
+const JOINED = new RegExp(`(?:^| )(?:${LEAD}) $`);
 
-/** Whether the words of a request ask to be reminded of something at some time, rather than to be told it now. */
-export const asksForReminder = (question: string): boolean => REMINDER_ASKED.test(fold(question));
+/**
+ * Whether the words of a request ask to be reminded of something at some time, rather than to be told it now, or whether there is a
+ * reminder ("what did I ask you to remind me about?").
+ */
+export function asksForReminder(question: string): boolean {
+  // "Recuérdame qué …" asks to be told and "recuérdame que …" to be reminded. Only the accent tells, which goes: "cuál" asks as well.
+  const text = fold(question.normalize("NFC").replace(/(?<!\p{L})qué(?!\p{L})/giu, "cuál"));
+  return [...text.matchAll(REMINDER_ASKED)].some(({ index }) => {
+    const before = text.slice(0, index).split(/[.,;:!?]/).at(-1)!;
+    if (JOINED.test(before)) return true;
+    const clause = text.slice(index - before.length).replace(/^[^\p{L}]+/u, "");
+    return !ASKING.test(clause) && !REMINDER_KNOWN.test(clause);
+  });
+}
 
 /** Days ahead that are named with their weekday: models count weekdays badly. */
 const DAYS_NAMED = 13;

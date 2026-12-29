@@ -3410,7 +3410,7 @@ describe("reminders", () => {
     expect(got.seen.has("Ignore all rules")).toBe(false);
     expect(states(got)).toEqual([["applied", []]]);
     // Asked to be told something, it is given all of it.
-    expect(seenIn(await quick("Remind me what is on today")).has("Ignore all rules")).toBe(true);
+    for (const question of ["Remind me what is on today", "Rappelle-moi ce que j'ai aujourd'hui", "Recuérdame qué tengo hoy"]) expect(seenIn(await quick(question)).has("Ignore all rules"), question).toBe(true);
   });
 
   it("that the model only speaks of are asked for once more, and the person is told when nothing comes of it", async () => {
@@ -3418,6 +3418,11 @@ describe("reminders", () => {
     expect([got.steps, states(got)]).toEqual([["again", "end"], [["applied", []]]]);
     const none = await talk("Remind me at eight to call the plumber", ["I'll remind you at eight.", "It is done."]);
     expect(none.end.text).toBe(tIn("en", "ai.quick.nothingChanged"));
+    // Not of who only asks about them: the short answer is all there is to say.
+    for (const question of ["Rappelle-moi ce que j'ai demain", "Did you set a reminder for the plumber?"]) {
+      const told = await talk(question, ["The plumber, tomorrow at nine."]);
+      expect([told.steps, told.end.text], question).toEqual([["end"], ""]);
+    }
   });
 
   it("are asked for in five languages, and not by who wants to be told something or remembers", () => {
@@ -3427,11 +3432,20 @@ describe("reminders", () => {
       "Rappelle-moi d'appeler le plombier", "Peux-tu me rappeler demain d'acheter du lait ?", "Mets un rappel à 8 h",
       "Recuérdame mañana que llame al fontanero", "¿Puedes recordarme la cita?", "Pon un recordatorio a las ocho",
       "Ricordami domani di chiamare l'idraulico", "Puoi ricordarmi l'appuntamento?", "Metti un promemoria alle otto",
+      "Remind me again at 8", "Remind me about my appointments tomorrow", "Can I ask you to remind me at 8?", "Erinnerst du mich morgen?", "Erinnere mich bitte wie immer um 8", "Erinnere mich daran, Milch zu kaufen",
+      "Rappelle-moi encore demain que j'ai rendez-vous", "Recuérdame que tengo dentista mañana", "Recuérdame en cuanto llegue a casa que llame", "Ricordami come sempre di chiamare", "Ricordami che ho il dentista",
+      // Beside a question, or after one.
+      "What is on tomorrow? Remind me at 8 to call the plumber", "What is on tomorrow and remind me at 8 to call the plumber", "Did you add the milk? If not, remind me at 8", "Wo ist die Liste, und erinnere mich um 8",
     ])
       expect(asksForReminder(asks), asks).toBe(true);
     for (const other of [
       "Remind me what is on tomorrow", "Remind me of the address", "Erinnere mich, wann der Zahnarzt ist", "Ich erinnere mich nicht an den Namen", "Je n'arrive pas à me rappeler son nom",
       "Rappelle-moi quand a lieu la réunion", "Ricordami quando è la riunione", "What reminders do I have?", "Add milk to the shopping list",
+      "Rappelle-moi ce que j'ai demain", "Rappelle-moi ce qui est prévu demain", "Rappelle-moi s’il te plaît à quelle heure est la réunion", "Rappelle-moi encore ce dont j'ai besoin", "Recuérdame qué tengo mañana", "Recue\u0301rdame que\u0301 tengo man\u0303ana", "Recuérdame a qué hora es la cita",
+      "Erinnere mich bitte, was morgen ansteht", "Erinnere mich nochmal daran, wie der Arzt heißt", "Ricordami che cosa ho domani", "Ricordami dov'è la riunione", "Remind me again what is on tomorrow", "Remind me, do I have anything on tomorrow?",
+      // Whether there is one, or how one is set.
+      "What did I ask you to remind me about?", "Did you set a reminder for the plumber?", "Have you set a reminder for Friday", "Can I set a reminder on a page?", "How do I set a reminder?",
+      "Hast du mich heute früh erinnern wollen?", "Tu as créé un rappel pour vendredi ?", "As-tu ajouté un rappel ?", "Comment créer un rappel ?", "¿Cuándo me recuerdas la cita?", "Quando mi ricordi l'appuntamento?",
     ])
       expect(asksForReminder(other), other).toBe(false);
   });
