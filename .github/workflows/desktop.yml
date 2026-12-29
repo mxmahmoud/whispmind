@@ -237,8 +237,9 @@ jobs:
     if: github.repository == 'mxmahmoud/whispmind' && (startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request')
     permissions:
       contents: read # read-only: this job runs dependencies' code
-    # By its number: another macOS brings another Xcode, and with it another iOS SDK.
-    runs-on: macos-26
+    # By its number: another macOS brings another Xcode, and with it another iOS SDK. An Intel Mac builds the same app, and is
+    # free sooner than one with an Apple chip.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     defaults:
       run:
