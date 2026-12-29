@@ -434,7 +434,7 @@ Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, 
 - What guests, public forms, calendars, imported files and the web say always makes changes wait. So do large changes, the
   trash, templates, and what others would be told of or see through a public link.
 - A change is made where the assistant writes it, before what it then looks up. An answer you stop may have changed
-  something before: the chat says so, with "Undo".
+  something before: the chat shows it, with "Undo".
 - An undo leaves what others changed since. A page or row they added to stays too, unless you choose "Move to the trash all
   the same".
 
@@ -461,8 +461,8 @@ Keywords: conversation, conversations, chat, chats, effort, thinking, thorough, 
 - The thinking effort is chosen in the header of the chat: Standard (the administrator's), Fast, Thorough or Maximum, as
   far as the service offers them. It counts for every answer of the chat; a spoken question uses Fast unless you chose
   one. More effort gives better answers to hard questions, more slowly, and more rounds of looking up: the model is
-  asked up to 3 times with Fast, 5 with Standard, 8 with Thorough or Maximum. Each time counts as one request, whatever
-  the effort. Guests always get the administrator's.
+  asked up to 3 times with Fast, 5 with Standard, 8 with Thorough or Maximum. Each time, and each web search, counts as
+  one request. Guests always get the administrator's.
 - The chat can be made wider or fill the window. An answer goes on being written when it is closed, and a dot on the ✨
   button tells when one has come.
 
@@ -475,9 +475,10 @@ Keywords: assistant, AI, steps, step by step, web, web search, internet, online,
   read a database, the rows of certain days, and this help, several at once and again after that. The answer shows each
   lookup in a line while it works. "Work in steps" of earlier versions is gone; its answers stay readable.
 - It can search the web and read public pages when an administrator set up a search service and allowed the web. The
-  first time, a card asks "Look this up on the web?": "Yes" counts for the conversation, "Always" for all, "No" for
-  that answer. Typing or saying yes or no works too. No card when your question names the web or holds the address.
-  "Always" is taken back with the settings button at the top of the chat. Never for guests.
+  first time, a card asks "Look this up on the web?": "Yes" counts for the conversation, "Always" for all, "No" for that
+  answer. Typing or saying yes or no works too. No card when your question names the web or holds the address; with
+  "don't search the web" in it, it is answered without. The chat's settings take back "Always" and a conversation's yes.
+  Never for guests.
 - The search service gets search words only, 120 characters at most, which the assistant words after reading what you
   asked about: 4 searches an answer, 60 an hour. The server reads the pages found itself.
 - It changes or suggests: a new page, text for a page, new or changed rows, a ready-made template, something for the
