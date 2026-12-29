@@ -231,6 +231,22 @@ describe("one story on two websites, for a routine that goes by pages and wants 
     // A routine that doesn't go by pages compares as it did.
     expect(settle(found(today), known, { today, acrossSites: true })).toEqual(settle(found(today), known, { today }));
   });
+
+  it("is another story days later: a headline that was there once doesn't keep out the next one", () => {
+    const rates = (day: string, site: string) => e("Central bank keeps interest rates unchanged", day, null, `${site}/${day}`);
+    const kept = (day: string, known: Compared[]) => settle([{ item: 0, thing: rates(day, "news.example.net") }], known, { today, ...once }).kept.length;
+    const before = (day: string, more: Partial<Compared> = {}) => [{ ...rates(day, "example.org"), ...more }];
+    // Weeks ago, also in the trash, and also when the new report came out yesterday.
+    expect([kept(today, before("2027-01-28")), kept("2027-03-07", before("2027-01-28")), kept(today, before("2027-01-28", { where: "trash", unwanted: true }))]).toEqual([1, 1, 1]);
+    // Another website takes it up within three days, or did.
+    expect([kept(today, before("2027-03-05")), kept(today, before("2027-03-04")), kept("2027-03-05", before("2027-03-08"))]).toEqual([0, 1, 0]);
+  });
+
+  it("doesn't cost a series its next issue, which another website carries as well", () => {
+    const issue = (day: string, link: string) => e("Weekly roundup of the region", day, null, link);
+    const found = [issue(today, "example.org/roundup-2"), issue(today, "news.example.net/roundup")].map((thing, item) => ({ item, thing }));
+    expect(settle(found, [issue("2027-03-01", "example.org/roundup-1")], { today, ...once })).toMatchObject({ kept: [{ items: [0, 1] }], doubles: [] });
+  });
 });
 
 describe("what becomes of doubles", () => {

@@ -331,7 +331,9 @@ day is known, two titles that name different years are two things: "Tax guide 20
   **Leave out the same story from another website**, under **More options**, adds it once: two pages of two websites are
   compared by their titles, days and places as in any other routine, while two pages of one website stay two entries. It
   is offered when the routine searches the web, the database has a URL column, and it neither looks for each kind nor
-  rates. Without days, only titles of three words or more that say the same count as one story.
+  rates. Days that lie more than three apart make two stories, so that the same headline is added again when it is news
+  again. Without days, only titles of three words or more that say the same count as one story, however long ago the first
+  one was added.
 
 The rule has limits. The same thing under two quite different names, or in two languages, can still be added twice. Two
 different things count as one when they have the same name, on the same day and without a place, or when the longer name
