@@ -286,7 +286,8 @@ des tickets de Nootion.
   principale d'une page est lue aussi (docs/AI_ASSISTANT.md).
 - Recherche : elle trouve les pages qui conviennent le mieux et que vous avez le droit de voir, même quand des centaines
   d'autres sont dans la corbeille ou dans des espaces que vous ne pouvez pas lire. Il arrivait alors qu'elle ne trouve
-  rien.
+  rien. Il en va de même pour la recherche d'un site publié et pour ce que trouve l'assistant, et un mot qui donne des
+  milliers de résultats est trouvé plusieurs fois plus vite.
 - Routines : une routine qui attend qu'un nombre devienne 1234,5 se déclenche, que vous ayez saisi une virgule ou un
   point. Avec une virgule, comme en allemand ou en français, elle ne se déclenchait jamais (docs/ROUTINES.md).
 - Routines : une entrée dont l'IA a donné le nom sous un autre mot, comme « titre » pour une colonne appelée « Nom »,
@@ -320,7 +321,7 @@ des tickets de Nootion.
   lignes où l'on choisit des personnes, des lignes liées et des dates, de même que **Par page** et **Par date** dans
   **Tâches**, sont assez grandes pour un doigt. Le bouton des réglages d'un widget qui montre un chiffre ne couvre plus
   le message qui demande sa base de données. **Mon compte** marque la bonne section après que vous avez actionné un
-  interrupteur.
+  interrupteur. Quand vous partagez une page, vous pouvez lire le nom de la personne que vous invitez.
 - Boutons : un nom long sur un bouton affiché en tuile se termine par trois points entiers. Ils étaient coupés, ou
   recouvraient un trait d'union.
 - Au clavier : quand vous fermez un menu ou un panneau, vous repartez du bouton qui l'a ouvert. Jusqu'ici, la touche Tab

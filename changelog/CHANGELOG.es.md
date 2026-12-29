@@ -267,7 +267,9 @@ nuevo. Los números como (#150) son los del gestor de incidencias de Nootion.
   de marzo», recibe el año que la página guarda para él, y también se lee una lista que está junto a la parte principal
   de una página (docs/AI_ASSISTANT.md).
 - Búsqueda: encuentra las páginas que mejor encajan y que además puedes ver, también cuando hay cientos de otras en la
-  papelera o en espacios que no puedes leer. En ese caso podía no encontrar nada.
+  papelera o en espacios que no puedes leer. En ese caso podía no encontrar nada. Lo mismo vale para la búsqueda de un
+  sitio publicado y para lo que encuentra el asistente, y una palabra con miles de resultados se encuentra varias veces
+  más rápido.
 - Rutinas: una rutina que espera a que un número pase a ser 1234.5 se ejecuta, escribas el decimal con punto o con coma.
   Con una coma, como en español, alemán o francés, no lo hacía nunca (docs/ROUTINES.md).
 - Rutinas: una entrada cuyo nombre dio la IA con otra palabra, como «título» para una columna llamada «Nombre», ya no se
@@ -297,7 +299,8 @@ nuevo. Los números como (#150) son los del gestor de incidencias de Nootion.
 - Teléfonos y tabletas: la línea que escribes, o que tocas, se queda por encima de la barra de formato. Las líneas para
   elegir personas, filas relacionadas y fechas, y **Por página** y **Por fecha** en **Tareas**, son lo bastante grandes
   para un dedo. El botón de ajustes de una cifra ya no tapa el mensaje que pide su base de datos. **Mi cuenta** señala
-  la sección correcta después de que actives o desactives un interruptor.
+  la sección correcta después de que actives o desactives un interruptor. Al compartir una página se puede leer a quién
+  vas a invitar.
 - Botones: un nombre largo en un botón que se muestra en mosaico termina en tres puntos enteros. Estaban cortados, o
   quedaban encima de un guion.
 - Con el teclado: cuando cierras un menú o un panel, sigues desde el botón que lo abrió. Hasta ahora, el siguiente Tab

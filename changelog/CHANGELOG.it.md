@@ -268,7 +268,8 @@ anch'essi sono riscritti qui da capo. I numeri come (#150) sono quelli del track
   il suo anno, come «sab 14 marzo», riceve l'anno che la pagina indica per esso, e viene letto anche un elenco che sta
   accanto alla parte principale di una pagina (docs/AI_ASSISTANT.md).
 - Ricerca: trova le pagine più adatte tra quelle che puoi vedere anche quando centinaia di altre sono nel cestino o in
-  spazi che non puoi leggere. Prima, in quel caso, poteva non trovare nulla.
+  spazi che non puoi leggere. Prima, in quel caso, poteva non trovare nulla. Lo stesso vale per la ricerca di un sito
+  pubblicato e per ciò che trova l'assistente, e una parola con migliaia di risultati si trova molto più in fretta.
 - Routine: una routine che attende che un numero diventi 1234.5 si avvia comunque tu abbia scritto il separatore
   decimale. Con la virgola, come si usa in italiano, non si avviava mai (docs/ROUTINES.md).
 - Routine: una voce il cui nome l'IA ha dato con un'altra parola, come «title» per una colonna chiamata «Name», non
@@ -300,7 +301,8 @@ anch'essi sono riscritti qui da capo. I numeri come (#150) sono quelli del track
 - Telefoni e tablet: la riga che stai scrivendo, o che tocchi, resta sopra la barra di formattazione. Le voci con cui
   scegliere persone, righe collegate e date, e **Per pagina** e **Per data** in **Attività**, sono abbastanza grandi per
   un dito. Il pulsante delle impostazioni di un blocco Valore non copre più il messaggio che chiede il suo database.
-  **Il mio account** evidenzia la sezione giusta dopo che hai toccato un interruttore.
+  **Il mio account** evidenzia la sezione giusta dopo che hai toccato un interruttore. Quando condividi una pagina, si
+  legge chi stai per invitare.
 - Pulsanti: un nome lungo su un pulsante mostrato come riquadro termina con tre puntini interi. Prima erano tagliati, o
   coprivano un trattino.
 - Con la tastiera: quando chiudi un menu o un pannello, riprendi dal pulsante che l'ha aperto. Finora il Tab successivo

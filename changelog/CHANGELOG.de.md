@@ -281,7 +281,9 @@ Issue-Verwaltung von Nootion.
   Jahr dasteht, etwa „Sa. 14. März“, bekommt das Jahr, das die Seite dafür hinterlegt hat, und eine Liste, die neben dem
   Hauptteil einer Seite steht, wird auch gelesen (docs/AI_ASSISTANT.md).
 - Suche: Sie findet die Seiten, die am besten passen und die du sehen darfst, auch wenn Hunderte andere im Papierkorb
-  liegen oder in Bereichen, die du nicht lesen kannst. Bisher konnte es sein, dass sie dann nichts fand.
+  liegen oder in Bereichen, die du nicht lesen kannst. Bisher konnte es sein, dass sie dann nichts fand. Für die Suche
+  einer veröffentlichten Website und für das, was der Assistent findet, gilt dasselbe, und ein Wort mit Tausenden
+  Treffern ist um ein Mehrfaches schneller gefunden.
 - Routinen: Eine Routine, die darauf wartet, dass eine Zahl 1234,5 wird, läuft jetzt, egal mit welchem Dezimalzeichen du
   die Zahl getippt hast. Mit einem Komma, wie auf Deutsch oder Französisch, lief sie nie (docs/ROUTINES.md).
 - Routinen: Ein Eintrag, dessen Namen die KI unter einem anderen Wort angegeben hat, etwa „title“ für eine Spalte
@@ -315,7 +317,7 @@ Issue-Verwaltung von Nootion.
   Einträge, mit denen du Personen, verknüpfte Zeilen und ein Datum auswählst, sowie **Nach Seite** und **Nach Datum** in
   **Aufgaben** sind groß genug für einen Finger. Die Schaltfläche für die Einstellungen eines Blocks „Wert (KPI)“
   verdeckt nicht mehr die Meldung, die nach seiner Datenbank fragt. **Mein Konto** markiert den richtigen Abschnitt,
-  nachdem du einen Schalter umgelegt hast.
+  nachdem du einen Schalter umgelegt hast. Beim Teilen einer Seite lässt sich lesen, wen du gerade einlädst.
 - Buttons: Ein langer Name auf einem Button, der als Kachel gezeigt wird, endet mit drei ganzen Punkten. Bisher waren
   sie abgeschnitten oder lagen über einem Bindestrich.
 - Mit der Tastatur: Wenn du ein Menü oder ein Panel schließt, machst du bei der Schaltfläche weiter, mit der du es

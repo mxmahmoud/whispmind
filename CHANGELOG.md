@@ -259,7 +259,8 @@ those of Nootion's issue tracker.
   14 March", gets the year that the page keeps for it, and a list that stands beside the main part of a page is read
   too (docs/AI_ASSISTANT.md).
 - Search: it finds the pages that fit best and that you may see also when hundreds of others are in the trash or in
-  spaces that you can't read. It could find nothing then.
+  spaces that you can't read. It could find nothing then. The search of a published site and what the assistant finds go
+  by the same rule, and a word with thousands of matches is answered several times faster.
 - Routines: a routine that waits until a number becomes 1234.5 goes off however you typed the decimal mark. With a
   comma, as in German or French, it never did (docs/ROUTINES.md).
 - Routines: an entry whose name the AI gave under another word, such as "title" for a column called "Name", is no
@@ -288,7 +289,7 @@ those of Nootion's issue tracker.
 - Phones and tablets: the line you are writing, or tap, stays above the formatting bar. The lines to choose people,
   linked rows and dates, and **By page** and **By date** in **Tasks**, are large enough for a finger. The settings
   button of a figure no longer covers the message that asks for its database. **My account** marks the right section
-  after you tick a switch.
+  after you tick a switch. When you share a page, you can read whom you are about to invite.
 - Buttons: a long name on a button that is shown as a tile ends in three whole dots. They were cut off, or lay over a
   hyphen.
 - With the keyboard: when you close a menu or a panel, you go on from the button that opened it. Until now the next
