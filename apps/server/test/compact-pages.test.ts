@@ -72,7 +72,8 @@ describe("the migration", () => {
     // Those of 0083 are about the assistant, and none of the sync's.
     const now = Object.fromEntries(Object.entries(triggers(sqlite)).filter(([name]) => !/^(ai|past_writers)_/.test(name)));
     expect(Object.keys(now)).toEqual(Object.keys(old));
-    const changed = Object.keys(now).filter((name) => now[name] !== old[name]);
+    // Those of the search index were written anew by 0092.
+    const changed = Object.keys(now).filter((name) => now[name] !== old[name] && !name.startsWith("pages_fts_"));
     expect(changed).toEqual(["sync_pages_insert", "sync_pages_update"]);
     const stamp = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
     expect(now.sync_pages_insert!.replace(`, 'compact', ${stamp}`, "")).toBe(old.sync_pages_insert);
