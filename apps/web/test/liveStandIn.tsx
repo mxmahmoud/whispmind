@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
 import * as Y from "yjs";
-import { APP_OUTDATED, atLeast, t } from "@whispmind/shared";
+import { APP_OUTDATED, atLeast, READ_AGAIN_HEADER, t } from "@whispmind/shared";
 import { FakeDocument, type FakeNode } from "./fakeDom";
 
 // What the tests of an open page's connection share: a server that answers the app's requests and holds the live
@@ -84,6 +84,8 @@ export const server = {
   requests: [] as string[],
   /** When each of the requests came. */
   times: [] as number[],
+  /** The requests for a page that count as a visit to it. */
+  visits: [] as string[],
   changes: [] as { person: string; at: number }[],
   /** The words the editors came with. */
   tokens: [] as string[],
@@ -130,11 +132,12 @@ function answer(path: string): Response {
   return json(200, { users: [], groups: [], pages: [], workspaces: [] });
 }
 
-async function fakeFetch(url: string, init: { signal?: AbortSignal } = {}) {
+async function fakeFetch(url: string, init: { signal?: AbortSignal; headers?: Record<string, string> } = {}) {
   const asked = url.replace(/^\/api/, "");
   const path = asked.replace("?visit=false", "");
   server.requests.push(asked);
   server.times.push(Date.now());
+  if (/^\/pages\/[^/?]+$/.test(asked) && !init.headers?.[READ_AGAIN_HEADER]) server.visits.push(asked);
   const gone = new Promise<never>((_, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
   await Promise.race([server.held ?? new Promise((r) => setTimeout(r, 5)), gone]);
   if (!server.reachable) throw new TypeError("Failed to fetch");
@@ -429,7 +432,7 @@ export function setup() {
   Object.assign(server, { signedIn: "alex", reachable: true, role: "editor", locked: false, turnsAway: null, opensReadOnly: false, outdated: false, deaf: false, held: null, fails: {}, copies: false, proxyPage: false, newsRefused: null, doc: new Y.Doc() });
   server.refuses.clear();
   server.open.clear();
-  for (const list of [server.requests, server.times, server.changes, server.tokens, server.opened]) list.length = 0;
+  for (const list of [server.requests, server.times, server.visits, server.changes, server.tokens, server.opened]) list.length = 0;
   NewsLine.made.length = 0;
   LocalCopy.stores.clear();
   LocalCopy.marks.clear();

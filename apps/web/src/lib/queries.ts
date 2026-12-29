@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { t, type GroupSummary, type PageDetail, type PageSummary, type SearchResult, type UserDirectoryEntry, type WorkspaceSummary } from "@whispmind/shared";
+import { READ_AGAIN_HEADER, t, type GroupSummary, type PageDetail, type PageSummary, type SearchResult, type UserDirectoryEntry, type WorkspaceSummary } from "@whispmind/shared";
 import { api, isOfflineError } from "./api";
 import { useOfflineQueue, withQueuedPage, withQueuedPages } from "./offline";
 
@@ -72,11 +72,28 @@ export function useSharedPages() {
   });
 }
 
+/** Open pages that are being read again because of somebody else. */
+const readAgain = new Set<string>();
+
+/**
+ * Reads a page again, or all of them, after a change by somebody else. The person who has it open doesn't visit it by that,
+ * or it would come first among the pages visited last each time others type in its title. A page that isn't open is only
+ * marked: it is read, and visited, as it is opened.
+ */
+export async function pagesChanged(qc: QueryClient, id?: string) {
+  const queryKey = id ? keys.page(id) : (["page"] as const);
+  const open = qc.getQueryCache().findAll({ queryKey, type: "active" });
+  const ids = open.map((query) => query.queryKey[1] as string);
+  for (const each of ids) readAgain.add(each);
+  await qc.invalidateQueries({ queryKey });
+  for (const each of ids) readAgain.delete(each);
+}
+
 export function usePage(id: string, enabled = true) {
   const { pending } = useOfflineQueue();
   return useQuery({
     queryKey: keys.page(id),
-    queryFn: async () => (await api<{ page: PageDetail }>(`/pages/${id}`)).page,
+    queryFn: async () => (await api<{ page: PageDetail }>(`/pages/${id}`, readAgain.has(id) ? { headers: { [READ_AGAIN_HEADER]: "1" } } : {})).page,
     // Title or icon changed offline shows until the server has it.
     select: pending ? withQueuedPage : undefined,
     enabled: !!id && enabled,

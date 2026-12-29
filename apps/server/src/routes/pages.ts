@@ -51,7 +51,7 @@ import {
   type ChainEntry,
 } from "../permissions.js";
 import { breadcrumbFor, getPageMeta, inTree, letGoOfOtherSpaces, pageMeta, listDescendants, nextPosition, placeAmongSiblings, siblingsAt, sortPages, toDetail, toSummary, type PageMeta } from "../pages.js";
-import { COVER_IMAGE_TYPES, t } from "@whispmind/shared";
+import { COVER_IMAGE_TYPES, READ_AGAIN_HEADER, t } from "@whispmind/shared";
 import { homePageOf, recordVisit } from "../home.js";
 import { assertBlankPage, copyTree, copyTreeCounted } from "../templates.js";
 import { oneCallAtATime } from "../image-import.js";
@@ -402,8 +402,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     }
     const breadcrumb = breadcrumbFor(chain, (c) => chain.indexOf(c) < visibleFrom);
     // Scripts reading pages with a token don't fill "Recently visited", nor does an open page that only looks again at what
-    // it may do.
-    if (!req.tokenScope && req.query.visit !== "false") recordVisit(db, user.id, page.id);
+    // it may do, or is read again after a change by somebody else.
+    if (!req.tokenScope && req.query.visit !== "false" && !req.headers[READ_AGAIN_HEADER]) recordVisit(db, user.id, page.id);
     const journal = db.select({ id: users.journalPageId }).from(users).where(eq(users.id, user.id)).get()?.id === page.id;
     return { page: toDetail(page, role, breadcrumb, homePageOf(db, user.id) === page.id, journal) };
   });

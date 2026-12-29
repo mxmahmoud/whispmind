@@ -1,4 +1,4 @@
-import { act, type ReactNode } from "react";
+import { act, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { atLeast, CONTENT_VERSION, t } from "@whispmind/shared";
@@ -887,11 +887,8 @@ describe("a synced block in a page", () => {
 });
 
 describe("news about the access of the person", () => {
-  it.each([
-    ["it", { type: "access" }],
-    ["the page itself", { type: "page", pageId: "p1" }],
-  ])("reads the open page again when there are any of %s", async (_, news) => {
-    let tell: (event: object) => void = () => {};
+  let tell: (event: object) => void;
+  const hearNews = () =>
     vi.stubGlobal(
       "EventSource",
       class {
@@ -902,15 +899,48 @@ describe("news about the access of the person", () => {
         close() {}
       },
     );
+  const NEWS: [string, object][] = [
+    ["it", { type: "access" }],
+    ["the page itself", { type: "page", pageId: "p1" }],
+  ];
+
+  it.each(NEWS)("reads the open page again when there are any of %s, which is no visit", async (_, news) => {
+    hearNews();
     function Listening() {
       useLiveEvents(true);
       return <Page />;
     }
     await draw(<Listening />);
+    expect(server.visits).toEqual(["/pages/p1"]);
     server.role = "viewer";
+    // One after the other, as somebody types in its title.
+    for (const wait of [2, 100]) {
+      act(() => tell(news));
+      await pass(wait);
+    }
+    expect(takesInput()).toBe(false);
+    expect(server.requests.filter((one) => one === "/pages/p1").length).toBeGreaterThan(1);
+    expect(server.visits).toEqual(["/pages/p1"]);
+  });
+
+  it.each(NEWS)("reads a page that was left as it is opened again after news of %s, and that is a visit", async (_, news) => {
+    hearNews();
+    let show: (shown: boolean) => void = () => {};
+    function Listening() {
+      useLiveEvents(true);
+      const [shown, setShown] = useState(true);
+      show = setShown;
+      return shown ? <Page /> : null;
+    }
+    await draw(<Listening />);
+    act(() => show(false));
+    const { length } = server.requests;
     act(() => tell(news));
     await pass(100);
-    expect(takesInput()).toBe(false);
+    expect(server.requests.slice(length)).not.toContain("/pages/p1");
+    act(() => show(true));
+    await pass(100);
+    expect(server.visits).toEqual(["/pages/p1", "/pages/p1"]);
   });
 
   /** A tab that shows a database, say: it has the line with the news, and a list as the sidebar does, but no editor. */

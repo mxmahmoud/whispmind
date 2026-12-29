@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { READ_AGAIN_HEADER } from "@whispmind/shared";
 import type { FastifyInstance } from "fastify";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -55,6 +56,8 @@ describe("home page", () => {
     }
     // An open page that asks what it may still do hasn't been visited by that.
     expect((await boris.get(`/api/pages/${b}?visit=false`)).json().page).toMatchObject({ title: "B", role: "full" });
+    // Nor has one that is read again because somebody else has renamed it.
+    expect((await boris.request("GET", `/api/pages/${b}`, undefined, { [READ_AGAIN_HEADER]: "1" })).statusCode).toBe(200);
     let recent = (await boris.get("/api/recent")).json().pages;
     expect(recent.map((p: { title: string }) => p.title)).toEqual(["A", "C", "B"]);
     expect(recent[2]).toMatchObject({ cover: "gradient:ocean", coverPosition: 50 });
