@@ -266,7 +266,7 @@ export function withResult(form: RoutineForm, result: TaskResult): RoutineForm {
   const was = form.task.result.to;
   let { told } = form.task;
   if (result.to === "message") {
-    told = { type: "notify", to: [{ kind: "runner" }], title: told?.title ?? "", body: AI_TEXT, ...(told?.quiet ? { quiet: true } : {}) };
+    told = { type: "notify", to: [{ kind: "runner" }], title: told?.title ?? "", body: AI_TEXT, ...(told?.quiet ? { quiet: true } : {}), ...(told?.daily ? { daily: true } : {}) };
   } else if (was === "message" && told?.body === AI_TEXT) {
     told = { ...told, body: RESULT };
   }

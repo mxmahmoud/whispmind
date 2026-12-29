@@ -137,6 +137,14 @@ const ROUTINES: [string, Automation][] = [
     ),
   ],
   ["a task with a deeper answer", stored(weekly(), [ai({ depth: "checked" }), notify({ body: "{{ai.text}}" })])],
+  // Each newer choice by itself.
+  ["a task that may have nothing to say", stored(weekly(), [ai({ output: { kind: "text", mayBeEmpty: true } }), notify({ body: "{{ai.text}}" })], { databaseId: null })],
+  ["a task that writes to a page only when there is something", stored(weekly(), [ai({ output: { kind: "text", mayBeEmpty: true } }), { type: "append_page", pageId: "pg1", content: "{{ai.text}}" }])],
+  ["a task for the next four weeks", stored(weekly(), [ai({ output: { kind: "rows", databaseId: "db2", max: 5, values: {}, within: 28 } })])],
+  ["a task that takes a story once", stored(weekly(), [ai({ output: { kind: "rows", databaseId: "db2", max: 5, values: {}, oneStory: true } })])],
+  ["a task that rates only new entries", stored(weekly(), [ai({ output: { kind: "rows", databaseId: "db2", max: 5, values: {}, rate: { propertyId: "p_rating", onlyNew: true } } })])],
+  ["a task told once for the day", stored(weekly(), [ai({ output: { kind: "rows", databaseId: "db2", max: 5, values: {} } }), notify({ body: "{{result}}", daily: true })])],
+  ["a message that adds up during the day", stored(weekly(), [notify({ daily: true })])],
   // Fixed steps.
   ["a call to another service", stored(weekly(), [{ type: "webhook", url: "https://example.org/hook", body: "{}" }])],
   [
@@ -194,6 +202,13 @@ describe("a stored routine", () => {
       "a task that adds rows": "task",
       "a task that makes a page": "task",
       "a task with a deeper answer": "task",
+      "a task that may have nothing to say": "task",
+      "a task that writes to a page only when there is something": "task",
+      "a task for the next four weeks": "task",
+      "a task that takes a story once": "task",
+      "a task that rates only new entries": "task",
+      "a task told once for the day": "task",
+      "a message that adds up during the day": "message",
       "the hub's weekly row": "steps",
       "a call to another service": "steps",
       "steps with conditions": "steps",

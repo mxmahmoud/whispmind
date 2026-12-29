@@ -25,12 +25,12 @@ export const ROUTINE_LIMITS = {
 
 export type RoutineFormKind = "message" | "task" | "steps";
 
-/** Where the result of a task in words goes. */
+/** Where the result of a task in words goes. What is optional is there only when it was chosen, as in the step. */
 export type TaskResult =
-  | { to: "rows"; databaseId: string; max: number; values: Record<string, string>; each?: AiStepEach; rate?: AiStepRate }
-  | { to: "append"; pageId: string }
-  | { to: "page"; parentId: string; title: string }
-  | { to: "message" };
+  | { to: "rows"; databaseId: string; max: number; values: Record<string, string>; each?: AiStepEach; rate?: AiStepRate; within?: number; oneStory?: true }
+  | { to: "append"; pageId: string; mayBeEmpty?: true }
+  | { to: "page"; parentId: string; title: string; mayBeEmpty?: true }
+  | { to: "message"; mayBeEmpty?: true };
 
 /** `depth` is carried as stored and has no control; `told` is the trailing notify step, whole. */
 export interface TaskForm {
@@ -70,13 +70,26 @@ function readTask(steps: readonly ButtonStep[]): TaskForm | null {
   if (more.length) return null;
   const form = (result: TaskResult): TaskForm => ({ instructions: ai.instructions, sources: ai.sources, depth: ai.depth, result, told });
   if (ai.output.kind === "rows") {
-    const { databaseId, max, values, each, rate } = ai.output;
-    return place ? null : form({ to: "rows", databaseId, max, values, ...(each ? { each } : {}), ...(rate ? { rate } : {}) });
+    const { databaseId, max, values, each, rate, within, oneStory } = ai.output;
+    if (place) return null;
+    return form({
+      to: "rows",
+      databaseId,
+      max,
+      values,
+      ...(each ? { each } : {}),
+      ...(rate ? { rate } : {}),
+      ...(within ? { within } : {}),
+      ...(oneStory ? { oneStory } : {}),
+    });
   }
-  if (!place) return form({ to: "message" });
-  if (place.type === "append_page" && place.pageId) return form({ to: "append", pageId: place.pageId });
+  const { mayBeEmpty } = ai.output;
+  const text = mayBeEmpty ? { mayBeEmpty } : {};
+  if (!place) return form({ to: "message", ...text });
+  if (place.type === "append_page" && place.pageId) return form({ to: "append", pageId: place.pageId, ...text });
   // A title the model wrote would be a page's name in other people's lists: only fixed steps can hold one.
-  if (place.type === "create_page" && place.parentId && !namesAiResult(place.title)) return form({ to: "page", parentId: place.parentId, title: place.title });
+  if (place.type === "create_page" && place.parentId && !namesAiResult(place.title))
+    return form({ to: "page", parentId: place.parentId, title: place.title, ...text });
   return null;
 }
 
@@ -102,8 +115,10 @@ export function taskSteps(form: TaskForm): ButtonStep[] {
           values: result.values,
           ...(result.each ? { each: result.each } : {}),
           ...(result.rate ? { rate: result.rate } : {}),
+          ...(result.within ? { within: result.within } : {}),
+          ...(result.oneStory ? { oneStory: result.oneStory } : {}),
         }
-      : { kind: "text" };
+      : { kind: "text", ...(result.mayBeEmpty ? { mayBeEmpty: result.mayBeEmpty } : {}) };
   const ai: AiStep = { type: "ai", instructions, sources, depth, output };
   const steps: ButtonStep[] = [ai];
   if (result.to === "append") steps.push({ type: "append_page", pageId: result.pageId, content: AI_TEXT });

@@ -54,6 +54,8 @@ export const AI_STEP_ROWS_ALL_MAX = 30;
 /** Rows there already that a run rates anew, and the characters of a reason, at most. */
 export const AI_STEP_RATED_MAX = 60;
 export const AI_STEP_REASON_MAX = 200;
+/** How many days ahead rows may be held to (AiStepOutput rows `within`), at most: a year. */
+export const AI_STEP_WITHIN_MAX = 366;
 /** The kinds of values an AI step works out. */
 export const AI_STEP_FIELD_TYPES = ["text", "number", "date", "url", "boolean"] as const;
 export type AiStepFieldType = (typeof AI_STEP_FIELD_TYPES)[number];
@@ -86,6 +88,8 @@ export const aiStepRateSchema = z.object({
   overId: id.optional(),
   /** What the owner marked as liked or not: choices of a select or status column. */
   marks: z.object({ propertyId: id, liked: z.array(id).max(20), disliked: z.array(id).max(20) }).optional(),
+  /** Of the rows there already only those without a rating are rated: new ones, and those whose number was taken out. Left out: at each run. */
+  onlyNew: z.literal(true).optional(),
 });
 export type AiStepRate = z.infer<typeof aiStepRateSchema>;
 
@@ -96,9 +100,16 @@ export type AiStepRate = z.infer<typeof aiStepRateSchema>;
  * - `rows`: up to `max` rows added to a database. The model fills in the columns it can; `values` are the author's
  *   own, for the columns they set themselves (texts with variables, as in the step that adds a row). With `each`, `max`
  *   is the number for each kind.
+ *
+ * What was chosen beside that is written as true or a number, or left out, and never filled in with a default: a step of before stays
+ * the step it was, and an older app that drops it has the routine run as without.
  */
 export const aiStepOutputSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("text") }),
+  z.object({
+    kind: z.literal("text"),
+    /** Nothing to report is a result too: the run ends without a word, and the steps after it don't run. */
+    mayBeEmpty: z.literal(true).optional(),
+  }),
   z.object({
     kind: z.literal("fields"),
     fields: z
@@ -114,6 +125,10 @@ export const aiStepOutputSchema = z.discriminatedUnion("kind", [
     // Left out when nothing was chosen, never filled in with a default (as sources.pages): steps of before stay as they are.
     each: aiStepEachSchema.optional(),
     rate: aiStepRateSchema.optional(),
+    /** Only rows whose date begins within so many days from the day of the run; those without a date stay. */
+    within: z.number().int().min(1).max(AI_STEP_WITHIN_MAX).optional(),
+    /** A story that is there already, or found twice, is one also when each comes from the page of another website. */
+    oneStory: z.literal(true).optional(),
   }),
 ]);
 export type AiStepOutput = z.infer<typeof aiStepOutputSchema>;
@@ -196,6 +211,11 @@ export const buttonStepSchema = z.discriminatedUnion("type", [
      * a step rebuilt from a form equals the one stored.
      */
     quiet: z.boolean().optional(),
+    /**
+     * In a routine: while the notice before is unread and of the same day, the new one keeps what it said below its own text,
+     * instead of taking its place without a word. Written as true or left out, as `quiet`.
+     */
+    daily: z.literal(true).optional(),
   }),
   /** Adds text (Markdown) at the end of a page: the current page or row when pageId is null. */
   z.object({ type: z.literal("append_page"), pageId: z.string().min(1).max(64).nullable().default(null), content: template }),
