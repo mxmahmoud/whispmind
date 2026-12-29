@@ -79,6 +79,9 @@ The image is published on GitHub's registry for amd64 and arm64: `ghcr.io/mxmahm
 Tags: `latest` (last release), each version (`x.y.z`) and its line (`x.y`, the last x.y.z). Images built by hand from
 unreleased code are tagged `edge-<commit>`: not for data you care about.
 
+With 512 MB of memory, Whispmind handles databases of up to some 20,000 rows; one of 65,000 rows that is read or exported
+whole needs more (in a trial with 512 MB, the server ran out of memory and stopped).
+
 ### With Docker Compose (recommended)
 
 ```bash

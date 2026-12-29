@@ -125,6 +125,18 @@ export function sharedPageIdsOf(db: Db, userId: string): string[] {
     .map((r) => r.id);
 }
 
+/** The spaces in which a user may read anything at all, within the reach of the request: those they are in, and those of the pages shared with them. */
+export function spacesReadBy(db: Db, userId: string): string[] {
+  const shared = db
+    .selectDistinct({ id: pages.workspaceId })
+    .from(effectivePagePermissions)
+    .innerJoin(pages, eq(pages.id, effectivePagePermissions.pageId))
+    .where(eq(effectivePagePermissions.userId, userId))
+    .all()
+    .map((r) => r.id);
+  return [...new Set([...memberWorkspaceIds(db, userId), ...shared])].filter(scopeAllows);
+}
+
 /** The people these pages are shared with, by themselves or through a group. */
 export function sharedWith(db: Db, pageIds: string[]): string[] {
   if (!pageIds.length) return [];

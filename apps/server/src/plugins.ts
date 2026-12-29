@@ -38,7 +38,7 @@ import { fileStore, streamToTemp } from "./files.js";
 import { HttpError, notFound, unauthorized } from "./http.js";
 import { guestPluginForbidden, isGuest } from "./guests.js";
 import { isInternal } from "./internal.js";
-import { getChain, getPageRole, isTrashed, requirePageRole } from "./permissions.js";
+import { getChain, getPageRole, isTrashed, pageReader, requirePageRole } from "./permissions.js";
 import { idsBelow } from "./pages.js";
 import { parseMarkdown } from "./markdown-in.js";
 import type { ProseMirrorNode } from "./collab.js";
@@ -931,12 +931,8 @@ export class PluginManager {
       pages: {
         role: (userId, pageId) => getPageRole(this.db, userId, pageId),
         readable: (userId, pageIds) => {
-          const roles = new Map<string, boolean>();
-          return pageIds.filter((pageId) => {
-            if (typeof pageId !== "string") return false;
-            if (!roles.has(pageId)) roles.set(pageId, atLeast(getPageRole(this.db, userId, pageId), "viewer"));
-            return roles.get(pageId)!;
-          });
+          const reader = pageReader(this.db, userId);
+          return pageIds.filter((pageId) => typeof pageId === "string" && atLeast(reader.role(pageId), "viewer"));
         },
         within: (pageId) => pagesWithin(this.db, pageId),
         exists: (pageId) => typeof pageId === "string" && !!this.db.$client.prepare(`SELECT 1 FROM pages WHERE id = ?`).get(pageId),

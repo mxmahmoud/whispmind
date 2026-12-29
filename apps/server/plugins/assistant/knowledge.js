@@ -44,10 +44,10 @@ const NEAR = 0.8;
 /** Passages kept from each search (by words, by meaning) before they are merged. */
 const PER_LIST = 80;
 /**
- * Pages whose rights are checked for one question, at most, best passages first: as in the search, those further
- * down are left out, so that a question on a word found everywhere doesn't check every page.
+ * Pages whose rights are asked about at once, best passages first; the next ones only while more passages are wanted. All
+ * of them, if need be: with a bound, pages a person may not read would keep theirs from being found.
  */
-const MAX_CHECKED = 1000;
+const CHECKED_AT_ONCE = 500;
 /** Passages embedded per request. */
 const BATCH = 32;
 /**
@@ -682,13 +682,15 @@ export function createKnowledge(whispmind, cfg) {
 
   /**
    * The first passages of a list that the person may read, without those far behind the best of them (below `share`
-   * of its score): what the pages they may not read hold changes nothing in what they get.
+   * of its score): what the pages they may not read hold changes nothing in what they get. `may` holds what is known of
+   * the pages, and `ask` finds it out for the pages from a place of the list on.
    */
-  function kept(found, share, readable) {
+  async function kept(found, share, may, ask) {
     const out = [];
     let least = 0;
-    for (const hit of found) {
-      if (!readable(hit.id)) continue;
+    for (const [i, hit] of found.entries()) {
+      if (!may.has(hit.id)) await ask(found, i);
+      if (!may.get(hit.id)) continue;
       if (!out.length) least = hit.score * share;
       else if (hit.score < least) break;
       out.push(hit);
@@ -726,15 +728,15 @@ export function createKnowledge(whispmind, cfg) {
     const may = new Map();
     // Where the pages are is asked now too: a page moved doesn't count as changed, the index hears of it an hour late.
     const scope = within ? new Set(whispmind.pages.within(within)) : null;
-    const readable = (id) => {
-      if (scope && !scope.has(id)) return false;
-      if (!may.has(id)) {
-        if (may.size >= MAX_CHECKED) return false;
-        may.set(id, pages.has(id) && whispmind.pages.readable(userId, [id]).length > 0);
-      }
-      return may.get(id);
+    const ask = async (found, at) => {
+      // Rarely more than once. Where a word is in most pages of others, the server answers other people in between.
+      if (may.size >= CHECKED_AT_ONCE) await new Promise((resolve) => setImmediate(resolve));
+      const next = new Set();
+      for (let i = at; i < found.length && next.size < CHECKED_AT_ONCE; i++) if (!may.has(found[i].id)) next.add(found[i].id);
+      const yes = new Set(whispmind.pages.readable(userId, [...next].filter((id) => pages.has(id) && (!scope || scope.has(id)))));
+      for (const id of next) may.set(id, yes.has(id));
     };
-    const lists = [kept(byWords(question), FLOOR, readable), kept(closest, NEAR, readable)];
+    const lists = [await kept(byWords(question), FLOOR, may, ask), await kept(closest, NEAR, may, ask)];
     const scores = new Map();
     for (const list of lists) {
       list.forEach((hit, rank) => {
@@ -743,7 +745,8 @@ export function createKnowledge(whispmind, cfg) {
         scores.set(hit.chunk, s);
       });
     }
-    const ranked = [...scores.values()].sort(better);
+    // A page deleted meanwhile is no longer in the index.
+    const ranked = [...scores.values()].filter((s) => pages.has(s.id)).sort(better);
     const perPage = new Map();
     const chosen = [];
     let length = 0;

@@ -175,6 +175,13 @@ plain text (for search, SQLite FTS5). Those two are derived: only the Yjs docume
 SQLite triggers on `pages` keep the search index (`pages_fts`). It finds pages by words only, so `pages_fts_rows` holds where
 each page stands in it: with it a page is taken out without the whole index being read.
 
+The index knows nothing of rights or of the trash. Whoever looks something up in it for somebody goes through
+`search-matches.ts` (the search, the rows and pages the assistant finds, the search box of a mini-site): the matches come
+best first, and are gone through until enough of them may be shown. There is no number of matches after which this ends. It
+would keep people from finding their own pages behind those they may not see, and so tell of these. To keep it quick where
+a word is in most pages, matches in other spaces, and the rows of a database that can't be opened, are passed over without
+the pages being read. `search-hidden.test.ts` covers it.
+
 A save has four parts: the text, then the reminders of its dates, what the app does after a save (mentions), and a
 version for the history. Once the text is stored, one that fails keeps none of the others from being done. What failed,
 on a full disk for example, is tried again after 5, 15 and 60 seconds, then every minute, when the last editor closes,
