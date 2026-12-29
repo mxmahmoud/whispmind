@@ -1649,9 +1649,15 @@ export function activate(whispmind) {
       return inChat(user, chat, question, "chat", { pageTitle: page?.title, free, ask }, async (turn, giveBack) => {
         const ready = await prepareQuick(user, question, turn.asked, { ...more, web, chatId: chat.id });
         if (ready.turn.said) giveBack();
-        else if (free) reserve(user.id, "chat");
+        // The model is asked after all, where nothing may be changed: this request is given back here, as `inChat` knows of none.
+        const back = free && !ready.turn.said ? reserve(user.id, "chat") : () => {};
         const kept = marked(ready);
-        return { ...(await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept, v2 })), kept };
+        try {
+          return { ...(await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept, v2 })), kept };
+        } catch (e) {
+          back();
+          throw e;
+        }
       });
     }
     const messages = sentTurns(b);

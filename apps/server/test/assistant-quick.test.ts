@@ -2483,6 +2483,20 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     expect(told({ answer: "a1", stopped: true, content: "Milk goes on" })).toEqual([question.content, "Milk goes on"]);
   });
 
+  it("gives back the request of an undo by a word that the model was asked about and the service refused", async () => {
+    await enable();
+    ok(await boris.put("/api/admin/settings", { aiRuns: false }));
+    const chatId = await newChat({ scope: "all" });
+    const used = async () => (await boris.get(`${A}/info`)).json().used as number;
+    const before = await used();
+    reply = refusing;
+    expect((await boris.post(`${A}/ask`, { way: "quick", v: 2, chatId, askId: "question-undo-01", question: "Undo that" })).statusCode).toBe(502);
+    expect(await used()).toBe(before);
+    reply = saying("There is nothing to undo.");
+    await followed({ chatId, question: "Undo that" });
+    expect(await used()).toBe(before + 1);
+  });
+
   it("knows of an answer that is being written also after the plugin's settings were saved", async () => {
     await enable();
     await atOnce();
