@@ -903,6 +903,9 @@ describe("the assistant's chat panel", () => {
       await p.send();
       await vi.waitFor(() => expect(p.texts("[data-assistant-lost]")).toEqual(["Still working on the answer…"]));
       expect(p.told.filter((t) => t.path === "/stop")).toEqual([]);
+      // Nobody knows while the server can't be reached.
+      p.says(null);
+      await vi.waitFor(() => expect(p.texts("[data-assistant-lost]")).toEqual(["The connection broke. Checking whether it was done…"]), { timeout: 3000 });
       p.says({ state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true } });
       await act(async () => pressNode(p.box.querySelector("[data-assistant-stop-there]")!));
       await vi.waitFor(() => expect(p.box.querySelector("[data-assistant-stop-there]")).toBeNull());

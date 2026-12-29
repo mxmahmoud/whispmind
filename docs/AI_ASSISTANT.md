@@ -456,11 +456,11 @@ changed before can still be undone, in the conversation and in My account. After
 the backup made before the update, the answers of the chat that changed something count there as runs, so work in
 steps may be refused there for up to a day.
 
-When the connection breaks before an answer is over, the answer ends there, and a change that it had begun to make is
-made all the same. The chat says that the connection broke and that it is checking, and asks the server until it
-answers: then it shows what the server kept of the answer, with its changes, or says that nothing was changed. **Try
-again** asks the same question again, and what was done already isn't done twice. The same goes for **Apply**, **Undo**
-and **Redo**.
+When the connection breaks before an answer is over, the server goes on with it as when you leave the chat (see below),
+and a change that it had begun to make is made in any case. The chat says that the connection broke and that it is
+checking, and asks the server until it answers: then it shows what the server kept of the answer, with its changes, or
+says that nothing was changed. **Try again** asks the same question again, and what was done already isn't done twice.
+The same goes for **Apply**, **Undo** and **Redo**.
 
 When an answer changed something and then failed, because the AI service refused to go on, say, **Try again** goes on
 with that answer, also after the conversation was closed and opened again: the assistant is told what was changed, and

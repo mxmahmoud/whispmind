@@ -1637,7 +1637,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     if (chat && typeof chat === "object" && "web" in chat) S.web = chat.web ? { host: typeof chat.web === "object" ? (chat.web.host ?? null) : searchHost() } : null;
   };
   /** What a message that stopped with a question does not take along when its answer goes on: that comes anew. What it changed before stays. */
-  const ANEW = ["consent", "error", "stopped", "late", "loose", "written", "ms", "sources", "help", "broke", "lost", "unsent", "unasked", "byWords", "spoken"];
+  const ANEW = ["consent", "error", "stopped", "late", "loose", "written", "ms", "sources", "help", "broke", "lost", "there", "unsent", "unasked", "byWords", "spoken"];
   const goingOn = (paused, fields) => ({ ...Object.fromEntries(Object.entries(paused).filter(([name]) => !ANEW.includes(name))), ...fields, activity: [] });
   /** A message whose question to the person is no longer asked. */
   const unasked = ({ consent: _, ...m }) => ({ ...m, unasked: true });
@@ -1852,7 +1852,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * The connection broke before the answer to a question was over, and the server may have gone on with it. Asks what became
    * of it until the server says so, however long it is away: then the answer is shown as it would have been, or that nothing
    * was changed. Until then the message is `lost` (`broke` stays, unless the answer came whole after all), and the conversation
-   * takes no other question. Where the server goes on with an answer that was left, it is `lost` for as long as that is written.
+   * takes no other question. Where the server goes on with an answer that was left, it is `lost` for as long as that is written,
+   * and `there` while the server says so: only then is it known to be worked on.
    * `stop`: the person stopped it, which may have come too late: the message is `stopping` until that is known, and what was
    * made is shown. `instead`: the message to show again when the server never got the request (the one that waits for a
    * yes or a no, for a request that answered it). `before`: the messages to show again then, when the question came after
@@ -1882,7 +1883,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     S.running = false;
     S.controller = null;
     S.busy = true;
-    put(stop ? { stopping: true } : { lost: true });
+    put(stop ? { stopping: true } : { lost: true, there: false });
     /** How often the server said that it never got the question: once may be too early. */
     let missing = 0;
     // Nobody can come back to a conversation that was deleted, or to one that isn't kept and was replaced.
@@ -1911,7 +1912,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           break;
         }
         // Reached again: it is being written, which the conversation says.
-        put({ lost: !stop && stays(), ...(stop ? { stopping: true } : {}) });
+        put({ lost: !stop && stays(), there: true, ...(stop ? { stopping: true } : {}) });
       } catch (e) {
         if (e?.status === 404 && !notThere(e) && ++missing > 1) {
           if (before) {
@@ -1926,7 +1927,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           break;
         }
         // While it is only asked once more, a stop goes on being one.
-        if (!stop || brokeOff(e) || notThere(e)) put({ lost: true, stopping: false });
+        if (!stop || brokeOff(e) || notThere(e)) put({ lost: true, there: false, stopping: false });
       }
       if (await rest(waits[Math.min(looks, waits.length - 1)])) looks = 0;
     }
@@ -3430,7 +3431,7 @@ export async function activate(whispmind) {
           typing && h("span", { className: "ai-cursor", "aria-hidden": true }),
         ),
       !!m.content && waiting,
-      m.lost && h("div", { className: "ai-state", role: "status", "data-assistant-lost": "" }, info?.loop?.stays ? T.stillWriting : T.connectionLost),
+      m.lost && h("div", { className: "ai-state", role: "status", "data-assistant-lost": "" }, m.there ? T.stillWriting : T.connectionLost),
       m.stopping && h("div", { className: "ai-state", role: "status", "data-assistant-stopping": "" }, T.stopping),
       m.pending && m.changing && !quiet && (m.v === 2 || (!m.changes && !m.steps && !m.asks)) && h("div", { className: "ai-state" }, T.changing),
       // While the assistant asks something itself, the cards ask nothing beside it: one question at a time.

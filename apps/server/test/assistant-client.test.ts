@@ -1499,19 +1499,23 @@ describe("an answer that goes on when it is left", () => {
   it("goes on being waited for while the server writes, and is looked for at once when the app is in sight again", async () => {
     // Each wait lasts until it is cut short.
     const waits: number[] = [];
-    const { engine, one, calls } = going([refused(0, "offline", "You're offline."), writing, whole], { wait: (ms) => (waits.push(ms), new Promise(() => {})) });
+    const { engine, one, calls } = going([refused(0, "offline", "You're offline."), writing, refused(401, "unauthorized", "Sign in."), whole], { wait: (ms) => (waits.push(ms), new Promise(() => {})) });
     const looks = () => calls.filter((c) => c.path.startsWith("/asks/")).length;
     const S: any = engine.session("all", "all", null);
     const sent = engine.send(S, "When does the pool open?", quick);
     await said(S);
     one.breaks();
-    // Away, then writing: one line for both, and what was written stays.
+    // Away, then writing, then away again: what was written stays.
     await vi.waitFor(() => expect([looks(), waits.length]).toEqual([1, 1]));
-    expect(S.messages[1]).toMatchObject({ content: "It opens ", pending: true, lost: true });
+    expect(S.messages[1]).toMatchObject({ content: "It opens ", pending: true, lost: true, there: false });
     engine.wake();
     await vi.waitFor(() => expect([looks(), waits.length]).toEqual([2, 2]));
     expect(S).toMatchObject({ busy: true, running: false });
-    expect(S.messages[1]).toMatchObject({ pending: true, lost: true });
+    // Only the server says that it is being worked on.
+    expect(S.messages[1]).toMatchObject({ pending: true, lost: true, there: true });
+    engine.wake();
+    await vi.waitFor(() => expect([looks(), waits.length]).toEqual([3, 3]));
+    expect(S.messages[1]).toMatchObject({ pending: true, lost: true, there: false });
     engine.wake();
     expect(await sent).toEqual({ ok: true });
     // It came whole: nothing broke.
