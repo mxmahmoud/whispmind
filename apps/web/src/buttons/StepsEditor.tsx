@@ -13,6 +13,7 @@ import {
   PEOPLE_TYPES,
   t,
   usesAi,
+  variableAlone,
   type ButtonStep,
   type ButtonStepType,
   type DatabaseData,
@@ -39,6 +40,7 @@ import { InsertContext, resultVariables, VariableFields, variableNames, type Ins
 import { AddButton, BehindInfo, CHOICE, GROUND, HINT, LABEL, PersonChip, RemoveButton, showInBody, TOUCH, toTopOfBody } from "./StepParts";
 import { inputClass, PlainField, ValueField, type FieldProps } from "./ValueField";
 import { chipsWork, useValuesAsText } from "./valueMode";
+import { inBraces, offerOf } from "./values";
 import { dirFor } from "../lib/direction";
 
 export { inputClass };
@@ -120,6 +122,8 @@ export interface StepsEditorProps {
   databaseId?: string | null;
   /** The row is one that was removed: each notice about such a one stays by itself. */
   rowRemoved?: boolean;
+  /** The questions of a button's form that ask for files, by the names that steps call them by. */
+  fileQuestions?: readonly string[];
 }
 
 /**
@@ -162,7 +166,7 @@ function useDatabaseFailed(databaseId: string | null, folded = false): boolean {
   return folded && asked.isError;
 }
 
-function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesElsewhere, line, pageId = null, databaseId, rowRemoved }: StepsEditorProps) {
+function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesElsewhere, line, pageId = null, databaseId, rowRemoved, fileQuestions }: StepsEditorProps) {
   const [adding, setAdding] = useState(false);
   /** The folded step that shows its fields. */
   const [open, setOpen] = useState<number | null>(null);
@@ -234,6 +238,7 @@ function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesEl
       sourcesElsewhere={sourcesElsewhere}
       result={automation ? resultVariables(steps, i) : undefined}
       addsUp={automation && !rowRemoved && replacesNotice(steps.slice(0, i), hasRow, ownDb)}
+      fileQuestions={fileQuestions}
       compact={folded}
     />
   );
@@ -408,6 +413,7 @@ function StepEditor({
   sourcesElsewhere,
   result,
   addsUp,
+  fileQuestions = [],
   compact = false,
 }: {
   step: ButtonStep;
@@ -427,6 +433,7 @@ function StepEditor({
   result?: readonly string[];
   /** A notify step's notice takes the place of the one before it, and can keep what that said. */
   addsUp: boolean;
+  fileQuestions?: readonly string[];
   /** Drawn like the rows of a routine's overlay: only what is set, and one line of help at most. */
   compact?: boolean;
 }) {
@@ -483,6 +490,7 @@ function StepEditor({
               properties={target.data.properties}
               values={step.values}
               onChange={(values) => onChange({ ...step, values })}
+              fileQuestions={fileQuestions}
               compact={compact}
             />
           ) : target.isError ? (
@@ -994,10 +1002,42 @@ const VALUE_HINTS: Partial<Record<DatabaseProperty["type"], MessageKey>> = {
 /** Values that fit only one kind of column, which the other fields don't offer: whoever runs the steps, and an entry by its id. */
 const VALUE_EXTRAS: Partial<Record<DatabaseProperty["type"], readonly string[]>> = { person: ["me"], relation: ["row.id", "created.id"] };
 
+interface ValueInputProps extends Omit<ColumnValuesProps, "properties"> {
+  property: DatabaseProperty;
+}
+
+/** The question whose files go into a column, stored as its answer alone. Another text, which such a column can't take, stays until something is chosen. */
+function FilesFrom({ property: p, values, onChange, fileQuestions = [] }: ValueInputProps) {
+  const stored = values[p.id] ?? "";
+  const alone = variableAlone(stored);
+  const question = fileQuestions.find((name) => `form.${name}`.toLowerCase() === alone?.toLowerCase());
+  const value = question === undefined ? stored : inBraces(`form.${question}`);
+  return (
+    <Select
+      className="w-full touch:min-h-11"
+      value={value}
+      title={t("button.fileFrom")}
+      aria-label={t("common.labelled", { label: p.name, value: t("button.fileFrom") })}
+      onChange={(e) => onChange(withValue(values, p.id, e.target.value))}
+      data-files-from
+    >
+      <option value="">—</option>
+      {question === undefined && stored && <option value={stored}>{alone ? offerOf(alone).label : stored}</option>}
+      {fileQuestions.map((name) => (
+        <option key={name} value={inBraces(`form.${name}`)}>
+          {name}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
 /** The field for what is written into a column. */
-function ValueInput({ property: p, values, onChange }: { property: DatabaseProperty; values: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
+function ValueInput(props: ValueInputProps) {
+  const { property: p, values, onChange } = props;
   const hint = VALUE_HINTS[p.type];
   const target = useContext(InsertContext);
+  if (p.type === "file") return <FilesFrom {...props} />;
   // Only those that these steps give: there is no entry where they have none.
   const extra = VALUE_EXTRAS[p.type]?.filter((name) => target?.offers.some((o) => o.name === name && !o.missing));
   const options = p.config.options?.map((o) => o.name).join(", ");
@@ -1027,6 +1067,8 @@ interface ColumnValuesProps {
   properties: DatabaseProperty[];
   values: Record<string, string>;
   onChange: (v: Record<string, string>) => void;
+  /** Where files can go into a column: the questions of the form that ask for some. */
+  fileQuestions?: readonly string[];
 }
 
 /**
@@ -1034,7 +1076,10 @@ interface ColumnValuesProps {
  * one, and a way to add another, so that a wide database takes no more room than a narrow one.
  */
 export function ColumnValues({ compact, ...props }: ColumnValuesProps & { compact?: boolean }) {
-  const editable = props.properties.filter((p) => !COMPUTED_TYPES.includes(p.type) && p.type !== "file");
+  const { properties, values, fileQuestions } = props;
+  // A column for files takes those of a question, and is shown where there is one, or where a step has something in it already.
+  const takesFiles = (p: DatabaseProperty) => !!fileQuestions && (fileQuestions.length > 0 || !!values[p.id]);
+  const editable = properties.filter((p) => !COMPUTED_TYPES.includes(p.type) && (p.type !== "file" || takesFiles(p)));
   if (compact) return <ValueLines {...props} properties={editable} />;
   return (
     <div className="space-y-1.5" data-column-values>
@@ -1044,7 +1089,7 @@ export function ColumnValues({ compact, ...props }: ColumnValuesProps & { compac
             <PropertyIcon type={p.type} size={12} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
           </span>
           <div className="min-w-0 flex-1">
-            <ValueInput property={p} values={props.values} onChange={props.onChange} />
+            <ValueInput {...props} property={p} />
           </div>
         </div>
       ))}
@@ -1053,7 +1098,7 @@ export function ColumnValues({ compact, ...props }: ColumnValuesProps & { compac
 }
 
 /** The columns that have a value, one under the other, and "Add a value" for the rest. */
-function ValueLines({ properties, values, onChange }: ColumnValuesProps) {
+function ValueLines({ properties, values, onChange, fileQuestions }: ColumnValuesProps) {
   // A line stays while it is on screen, also when its text is emptied: it goes with its button.
   const [lines, setLines] = useState(() => properties.filter((p) => values[p.id]).map((p) => p.id));
   const [adding, setAdding] = useState(false);
@@ -1096,7 +1141,7 @@ function ValueLines({ properties, values, onChange }: ColumnValuesProps) {
           </span>
           <div className="flex items-start gap-1">
             <div className="min-w-0 flex-1">
-              <ValueInput property={p} values={values} onChange={onChange} />
+              <ValueInput property={p} values={values} onChange={onChange} fileQuestions={fileQuestions} />
             </div>
             <RemoveButton label={t("routine.read.remove", { name: p.name })} onClick={() => remove(p.id)} />
           </div>

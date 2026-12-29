@@ -1,12 +1,25 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type MutableRefObject } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes, type MutableRefObject, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2, TriangleAlert } from "lucide-react";
-import { t, type ButtonChoices, type ButtonColor, type ButtonConfig, type FormField, type RunButtonInput, type RunButtonResult } from "@whispmind/shared";
+import { Camera, Check, Loader2, Paperclip, TriangleAlert, X } from "lucide-react";
+import {
+  FORM_FILES_MAX,
+  listText,
+  t,
+  type ButtonChoices,
+  type ButtonColor,
+  type ButtonConfig,
+  type FormField,
+  type RunButtonInput,
+  type RunButtonResult,
+} from "@whispmind/shared";
 import { api } from "../lib/api";
 import { showAlert } from "../lib/confirm";
+import { dirFor } from "../lib/direction";
+import { useNextFocus } from "../lib/nextFocus";
 import { useUserDirectory } from "../lib/queries";
+import { fillCells, type CellToFill, type NotSent } from "../lib/sendFiles";
 import { Button, CancelButton, ErrorText, Modal, Select } from "../components/ui";
 import { NumberHint, numberAnswer, typeDecimalMark } from "../components/numberField";
 import { Popover } from "../database/Popover";
@@ -29,7 +42,15 @@ export function localNow(d = new Date()) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** A button that runs its steps on the server, after its form if it has one, then opens what they asked for. */
+/** The files picked in a form, by the question they answer. */
+type FormFiles = Record<string, File[]>;
+/** What is said of files that weren't sent, and which. */
+const notSentText = ({ names }: NotSent) => t("button.fileNotSent", { names: listText(names) });
+
+/**
+ * A button that runs its steps on the server, after its form if it has one, then opens what they asked for. Files of the form are sent
+ * once the steps have added the rows they go to.
+ */
 export function ButtonAction({
   config,
   source,
@@ -66,32 +87,71 @@ export function ButtonAction({
   const [error, setError] = useState<unknown>(null);
   /** What went differently, though every step ran. */
   const [notes, setNotes] = useState<string[] | null>(null);
+  /** The files of the form on their way: the one whose turn it is, of how many. */
+  const [sending, setSending] = useState<{ done: number; count: number } | null>(null);
+  /** The files that didn't get to their rows, and what the steps answered, which waits for them. */
+  const [left, setLeft] = useState<(NotSent & { res: RunButtonResult }) | null>(null);
+  /** Whether the button is on the screen: its row may leave the view it stands in while files are sent. */
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
   const runnable = !unreadable && !!source && config.steps.length > 0;
 
-  async function run(answers: Record<string, unknown>) {
+  async function run(answers: Record<string, unknown>, files: FormFiles = {}) {
     setBusy(true);
     setError(null);
     setNotes(null);
     try {
       const res = await api<RunButtonResult>("/buttons/run", { method: "POST", body: { source, form: answers, now: localNow() } });
-      if (closeForm.current) closeForm.current();
-      else setForm(false);
-      setDone(true);
-      setTimeout(() => setDone(false), 1500);
-      void qc.invalidateQueries();
-      // Where the button stays; the page that is opened takes it away.
-      if (res.notes?.length) {
-        if (res.open?.startsWith("/")) void showAlert(res.notes.join("\n"));
-        else setNotes(res.notes);
-      }
-      if (res.open?.startsWith("/")) navigate(res.open);
-      else if (res.open) window.open(res.open, "_blank", "noopener,noreferrer");
+      const cells = (res.files ?? []).map(({ fieldId, ...cell }) => ({ ...cell, files: files[fieldId] ?? [], stored: [] }));
+      if (cells.some((cell) => cell.files.length)) await send(res, cells);
+      else finish(res);
     } catch (err) {
       setError(err);
       throw err;
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Sends the files to the rows that the steps added. These are done, and don't run again for a file that isn't sent. */
+  async function send(res: RunButtonResult, cells: CellToFill[]) {
+    const count = cells.reduce((sum, { files }) => sum + files.length, 0);
+    let done = 0;
+    setLeft(null);
+    setSending({ done, count });
+    const notSent = await fillCells(cells, () => setSending({ done: ++done, count }));
+    setSending(null);
+    if (notSent && here.current && closeForm.current) {
+      void qc.invalidateQueries();
+      return setLeft({ ...notSent, res });
+    }
+    // The form is closed, or gone with the button: nothing else says it.
+    if (notSent) void showAlert(`${notSentText(notSent)}\n${t("button.fileAddInRow")}`);
+    finish(res);
+  }
+
+  /** The steps ran, and their files are sent. */
+  function finish(res: RunButtonResult) {
+    if (closeForm.current) closeForm.current();
+    else setForm(false);
+    setDone(true);
+    setTimeout(() => setDone(false), 1500);
+    void qc.invalidateQueries();
+    follow(res);
+  }
+
+  /** Says what the steps had to say, and opens what they asked for. */
+  function follow(res: RunButtonResult) {
+    // Where the button stays; the page that is opened takes it away.
+    if (res.notes?.length) {
+      if (res.open?.startsWith("/") || !here.current) void showAlert(res.notes.join("\n"));
+      else setNotes(res.notes);
+    }
+    if (res.open?.startsWith("/")) navigate(res.open);
+    else if (res.open) window.open(res.open, "_blank", "noopener,noreferrer");
   }
 
   return (
@@ -160,12 +220,22 @@ export function ButtonAction({
             load={(fieldId, part) => api<ButtonChoices>("/buttons/choices", { method: "POST", body: { source, fieldId, ...part } })}
             busy={busy}
             error={error}
-            onSubmit={(answers) => run(answers).catch(() => undefined)}
+            onSubmit={(answers, files) => run(answers, files).catch(() => undefined)}
+            sending={sending}
+            left={left}
+            onSendAgain={() => {
+              setBusy(true);
+              void send(left!.res, left!.cells).finally(() => setBusy(false));
+            }}
             closeRef={closeForm}
             onClose={() => {
               closeForm.current = null;
               setForm(false);
               setError(null);
+              if (!left) return;
+              // Closed without the rest of the files: the steps ran all the same.
+              setLeft(null);
+              follow(left.res);
             }}
           />,
           document.body,
@@ -174,7 +244,11 @@ export function ButtonAction({
   );
 }
 
-/** The form a button asks to fill in before its steps run. `load` gives the choices that come from a column; a public form has them with its fields. */
+/**
+ * The form a button asks to fill in before its steps run. `load` gives the choices that come from a column; a public form has them with its
+ * fields. An answer with files holds their names; the files are given beside the answers, and once the steps ran the form shows how far they
+ * are (`sending`), and which are `left`.
+ */
 export function ButtonForm({
   title,
   fields,
@@ -182,6 +256,9 @@ export function ButtonForm({
   busy,
   error,
   onSubmit,
+  sending,
+  left,
+  onSendAgain,
   onClose,
   closeRef,
   submitLabel = t("button.submit"),
@@ -191,13 +268,29 @@ export function ButtonForm({
   load?: LoadChoices;
   busy: boolean;
   error: unknown;
-  onSubmit: (answers: Record<string, unknown>) => void;
+  onSubmit: (answers: Record<string, unknown>, files: FormFiles) => void;
+  sending?: { done: number; count: number } | null;
+  left?: NotSent | null;
+  onSendAgain?: () => void;
   onClose?: () => void;
   closeRef?: MutableRefObject<(() => void) | null>;
   submitLabel?: string;
 }) {
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const set = (id: string, value: unknown) => setAnswers((a) => ({ ...a, [id]: value }));
+  const [files, setFiles] = useState<FormFiles>({});
+  /** The question for which more files were picked than one form takes. */
+  const [tooMany, setTooMany] = useState<string | null>(null);
+  /** Sent without the files that a question requires, which it says then. */
+  const [asked, setAsked] = useState(false);
+  const pick = (id: string, picked: File[]) => {
+    const room = FORM_FILES_MAX - Object.entries(files).reduce((sum, [of, list]) => (of === id ? sum : sum + list.length), 0);
+    setFiles({ ...files, [id]: picked.slice(0, room) });
+    setTooMany(picked.length > room ? id : null);
+  };
+  const lacks = (f: FormField) => f.type === "file" && f.required && !files[f.id]?.length;
+  const problemOf = (f: FormField) =>
+    tooMany === f.id ? t("button.fileMax", { max: FORM_FILES_MAX }) : asked && lacks(f) ? t("button.fieldRequired", { name: f.label }) : null;
   const choices = useChoices(fields, load);
   // Nobody sends a form whose choices they haven't seen. One that can't be read says why in its place, and may be left out.
   const waiting = [...choices.values()].some((read) => read.isLoading);
@@ -205,6 +298,7 @@ export function ButtonForm({
   const [today] = useState(() => localNow().slice(0, 10));
   /** What stands in a field: what was answered, or what the question starts with until then. */
   const valueOf = (f: FormField) => {
+    if (f.type === "file") return (files[f.id] ?? []).map(({ name }) => name);
     const read = choices.get(f.id)?.data;
     return Object.hasOwn(answers, f.id) ? stillThere(f, answers[f.id], read) : startsWith(f, read, today);
   };
@@ -216,28 +310,49 @@ export function ButtonForm({
   }, [error]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (left) return onSendAgain?.();
     if (waiting) return;
-    onSubmit(Object.fromEntries(fields.map((f) => [f.id, f.type === "number" ? numberAnswer(answers[f.id]) : valueOf(f)])));
+    setAsked(true);
+    if (fields.some(lacks)) return;
+    onSubmit(Object.fromEntries(fields.map((f) => [f.id, f.type === "number" ? numberAnswer(answers[f.id]) : valueOf(f)])), files);
   };
   const body = (
     <form onSubmit={submit} className="space-y-3" data-button-form>
-      {fields.map((f) => (
-        <FormFieldInput key={f.id} field={f} value={valueOf(f)} onChange={(v) => set(f.id, v)} choices={{ read: choices.get(f.id), load }} />
-      ))}
-      <ErrorText error={error} />
-      <div className="flex justify-end gap-2 pt-1">
-        {onClose && (
-          <CancelButton onClose={onClose} />
+      {/* The steps have the answers once files are sent: another one would change nothing. */}
+      <fieldset disabled={!!sending || !!left} className="min-w-0 space-y-3">
+        {fields.map((f) =>
+          f.type === "file" ? (
+            <FilesInput key={f.id} label={<FieldLabel field={f} />} files={files[f.id] ?? []} onChange={(picked) => pick(f.id, picked)} problem={problemOf(f)} />
+          ) : (
+            <FormFieldInput key={f.id} field={f} value={valueOf(f)} onChange={(v) => set(f.id, v)} choices={{ read: choices.get(f.id), load }} />
+          ),
         )}
+      </fieldset>
+      <ErrorText error={error} />
+      {!!sending?.done && (
+        <p role="status" className="text-sm text-neutral-600 dark:text-neutral-400" data-form-sending>
+          {t("button.fileSending", sending)}
+        </p>
+      )}
+      {left && (
+        <div role="alert" className="space-y-1 text-sm break-words" data-form-not-sent>
+          <p>{notSentText(left)}</p>
+          <ErrorText error={left.error} />
+          <p className="text-neutral-600 dark:text-neutral-400">{t("button.fileAddInRow")}</p>
+        </div>
+      )}
+      <div className="flex justify-end gap-2 pt-1">
+        {onClose && <CancelButton onClose={onClose} disabled={!!sending} label={left ? t("common.close") : undefined} />}
         <Button type="submit" disabled={busy || waiting}>
-          {busy && <Loader2 size={14} className="animate-spin" />} {submitLabel}
+          {busy && <Loader2 size={14} className="animate-spin" />} {left ? t("button.fileSendAgain") : submitLabel}
         </Button>
       </div>
     </form>
   );
   if (!onClose) return body;
   return (
-    <Modal title={title} onClose={onClose} closeRef={closeRef}>
+    // Not closed while files are sent: it says what became of them.
+    <Modal title={title} onClose={onClose} closeRef={closeRef} guard={sending ? () => {} : undefined}>
       {body}
     </Modal>
   );
@@ -245,6 +360,79 @@ export function ButtonForm({
 
 const inputClass =
   "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
+
+const FieldLabel = ({ field }: { field: FormField }) => (
+  <span className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">
+    {field.label}
+    {field.required && <span className="text-red-500"> *</span>}
+  </span>
+);
+
+/** A question for files: a photo taken right there, where a finger is the pointer, or files that the device has. */
+function FilesInput({ label, files, onChange, problem }: { label: ReactNode; files: File[]; onChange: (files: File[]) => void; problem: string | null }) {
+  const camera = useRef<HTMLInputElement>(null);
+  const chooser = useRef<HTMLInputElement>(null);
+  const choose = useRef<HTMLButtonElement>(null);
+  const focusNext = useNextFocus();
+  // Two fields: the Android app opens the camera for one that asks for it and takes pictures only, and the list of files for any other.
+  const picker = (ref: RefObject<HTMLInputElement | null>, what: Pick<InputHTMLAttributes<HTMLInputElement>, "accept" | "capture" | "multiple">) => (
+    <input
+      ref={ref}
+      type="file"
+      className="hidden"
+      {...what}
+      onChange={(e) => {
+        const picked = [...(e.target.files ?? [])];
+        // The same file again is a change too.
+        e.target.value = "";
+        if (picked.length) onChange([...files, ...picked]);
+      }}
+    />
+  );
+  const look = "border border-neutral-300 touch:min-h-11 dark:border-neutral-700";
+  return (
+    <fieldset className="min-w-0" data-form-files>
+      <legend className="w-full">{label}</legend>
+      <div className="flex flex-wrap gap-2">
+        {/* A computer would only open a list of pictures. */}
+        <span className="hidden pointer-coarse:contents">
+          <Button type="button" variant="ghost" className={look} onClick={() => camera.current?.click()} data-file-take>
+            <Camera size={14} /> {t("button.fileTake")}
+          </Button>
+        </span>
+        <Button ref={choose} type="button" variant="ghost" className={look} onClick={() => chooser.current?.click()} data-file-choose>
+          <Paperclip size={14} /> {t("button.fileChoose")}
+        </Button>
+      </div>
+      {picker(camera, { accept: "image/*", capture: "environment" })}
+      {picker(chooser, { multiple: true })}
+      {files.length > 0 && (
+        <ul className="mt-1 text-sm">
+          {files.map((file, i) => (
+            <li key={i} className="flex items-center gap-2" data-file-picked>
+              <span className="flex min-w-0 flex-1">
+                <span dir={dirFor(file.name)} className="truncate">{file.name}</span>
+              </span>
+              <button
+                type="button"
+                title={t("button.fileRemove", { name: file.name })}
+                aria-label={t("button.fileRemove", { name: file.name })}
+                onClick={() => {
+                  onChange(files.filter((_, k) => k !== i));
+                  focusNext(() => choose.current);
+                }}
+                className="flex shrink-0 items-center justify-center rounded p-1.5 text-neutral-500 touch:min-h-11 touch:min-w-11 hover:bg-neutral-200 dark:hover:bg-neutral-700"
+              >
+                <X size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ErrorText error={problem} />
+    </fieldset>
+  );
+}
 
 function FormFieldInput({
   field,
@@ -259,12 +447,7 @@ function FormFieldInput({
 }) {
   // Only where people are chosen from: visitors of a public form are never asked about them, and may not read who there is.
   const users = useUserDirectory(field.type === "person");
-  const label = (
-    <span className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">
-      {field.label}
-      {field.required && <span className="text-red-500"> *</span>}
-    </span>
-  );
+  const label = <FieldLabel field={field} />;
   const text = typeof value === "string" ? value : "";
   const hint = useId();
   const numeric = field.type === "number";
