@@ -12,6 +12,51 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 only Whispmind's own changes, or holding a release of Nootion whose number Whispmind already used, takes the next free
 patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## [Unreleased]
+
+### Added
+
+- Buttons: a question of a form can ask for photos or files. They go into a Files column of the row that the button
+  adds, and on a phone a photo can be taken right there. A file that couldn't be sent is named and can be sent again,
+  without the button running twice. In the Android app, taking a photo needs the app of this version
+  (docs/BUTTONS.md).
+- Map: a map can show the rows of one view of its database, with that view's filters. Whoever may edit the page chooses
+  it under the map, beside **Shows** (docs/MAP.md).
+- Editor: the page scrolls while a block, a row, a card or a calendar entry is dragged near its top or bottom
+  (docs/EDITOR.md).
+- API and MCP: `PUT /api/pages/:id/content` and `replace_page_content` take `expectedRevision`, and refuse when the page
+  changed since it was read (docs/API.md, docs/MCP.md).
+- MCP: `upload_attachment` takes AVIF pictures and Markdown, CSV and JSON files, and base64 with line breaks or a
+  `data:` prefix. Its refusals say what to do (docs/MCP.md).
+
+### Changed
+
+- API and MCP: a file added to a page with `?insert=true` or `insertIntoPage` shows as when you drop it there: a picture,
+  a video or a sound in a player, anything else as a file block, a PDF with its pages. Before, anything but a picture or
+  a sound was a link. A rewrite from Markdown keeps such a block, and is refused when it would change or drop it
+  (docs/API.md, docs/MCP.md).
+- API and MCP: a page sent back as the editor's JSON writes only the blocks that differ. Comments on the others keep
+  their place, and their mentions and reminders stay whose they were. The same content sent back changes nothing
+  (docs/API.md, docs/MCP.md).
+- Page history: putting a version back writes only the blocks that differ, so that comments on the others keep their place.
+- Side panel: a row opened beside its page comes back where you left it on Back, Forward and in a tab
+  (docs/DATABASES.md).
+- Code blocks: the button that wraps lines says so in words where the block is wide enough.
+- Import: an SVG picture of an imported page is a file block, and a video in a Markdown import gets a player.
+
+### Fixed
+
+- API: content sent as JSON is refused when a block stands where the editor can't have it, such as a column outside its
+  group or text outside a line. It used to be stored, and the page was then closed for changes.
+- API tokens: a button written as JSON whose settings can't be read is refused, and one without an id gets one. It used
+  to be stored as a button that nobody could press.
+- Printing: long lines of code wrap on paper instead of being cut off (docs/EDITOR.md).
+- Editor: the rectangle that selects blocks scrolls the page evenly near its top and bottom.
+- Files column: of several files picked at once, those that could be sent are kept when one fails, and the message names it.
+- Map: it reads its database once instead of twice, an open card stays open while nothing changes, and the search among
+  your places ignores the dot of the Turkish i and the hamza of Arabic letters.
+- Backups: a file whose insertion into a page failed can't make a running backup fail any more.
+
 ## [6.4.1] - 2026-12-29
 
 Whispmind 6.4.1 speaks Turkish and Arabic: in the whole interface, in its e-mails, and in the apps for computers and
