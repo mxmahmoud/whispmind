@@ -152,7 +152,12 @@ export async function pageNames(qc: QueryClient, ids: string[]): Promise<string[
 
 /** The current user's starred pages, in their chosen order. */
 export function useFavorites() {
-  return useQuery({ queryKey: keys.favorites, queryFn: async () => (await api<{ pages: PageSummary[] }>("/favorites")).pages });
+  const { pending } = useOfflineQueue();
+  return useQuery({
+    queryKey: keys.favorites,
+    queryFn: async () => (await api<{ pages: PageSummary[] }>("/favorites")).pages,
+    select: pending ? withQueuedPages : undefined,
+  });
 }
 
 /** Everyone the user can mention or pick. Not enabled: only what is already loaded, without asking the server. */

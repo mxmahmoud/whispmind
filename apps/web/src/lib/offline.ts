@@ -243,42 +243,46 @@ export function startOfflineSync() {
 const ROW_PATH = /^\/databases\/([^/]+)\/rows\/([^/]+)$/;
 const PAGE_PATH = /^\/pages\/([^/]+)$/;
 
-/** Queued values of a row, by property. */
-function queuedValues(databaseId: string, rowId: string): Record<string, CellValue> | null {
-  let out: Record<string, CellValue> | null = null;
-  for (const c of queue) {
-    const m = ROW_PATH.exec(c.path);
-    if (m && m[1] === databaseId && m[2] === rowId) out = { ...(out ?? {}), ...(c.body.values as Record<string, CellValue>) };
+/** What has a name of its own as a page: a page in a list, a database, or a row, which is a page too. */
+interface Named {
+  id: string;
+  title: string;
+  icon: string | null;
+}
+
+/** The same with the title and the icon of a change to the page's settings, when that is a change to this page. */
+function renamedBy<T extends Named>(change: QueuedChange, page: T): T {
+  if (PAGE_PATH.exec(change.path)?.[1] !== page.id) return page;
+  const { title, icon } = change.body as Partial<Named>;
+  return { ...page, ...(title !== undefined && { title }), ...(icon !== undefined && { icon }) };
+}
+
+/** A row with the changes still waiting for the server: those of its cells, and of its title and icon on its page. */
+export function withQueuedRow(databaseId: string, row: DatabaseRow, titleProp?: string): DatabaseRow {
+  let out = row;
+  for (const change of queue) {
+    const cells = ROW_PATH.exec(change.path);
+    if (cells?.[1] === databaseId && cells[2] === row.id) {
+      const values = change.body.values as Record<string, CellValue>;
+      const title = titleProp && titleProp in values ? String(values[titleProp] ?? "") : out.title;
+      out = { ...out, title, values: { ...out.values, ...values } };
+    } else out = renamedBy(change, out);
   }
   return out;
 }
 
-/** A row with the changes still waiting for the server. */
-export function withQueuedRow(databaseId: string, row: DatabaseRow, titleProp?: string): DatabaseRow {
-  const values = queuedValues(databaseId, row.id);
-  if (!values) return row;
-  const title = titleProp && titleProp in values ? String(values[titleProp] ?? "") : row.title;
-  return { ...row, title, values: { ...row.values, ...values } };
-}
-
-/** A database with the cell changes still waiting for the server. */
+/** A database with the changes still waiting for the server: those of its cells, and of its own title and icon. */
 export function withQueuedChanges(data: DatabaseData): DatabaseData {
   if (!queue.length) return data;
   const titleProp = data.properties.find((p) => p.type === "title")?.id;
-  return { ...data, rows: data.rows.map((r) => withQueuedRow(data.id, r, titleProp)) };
+  const named = queue.reduce((database, change) => renamedBy(change, database), data);
+  return { ...named, rows: data.rows.map((r) => withQueuedRow(data.id, r, titleProp)) };
 }
 
 /** Page lists (sidebar) with the titles and icons changed offline. */
-export function withQueuedPages<T extends { id: string; title: string; icon: string | null }>(pages: T[]): T[] {
+export function withQueuedPages<T extends Named>(pages: T[]): T[] {
   if (!queue.some((c) => PAGE_PATH.test(c.path))) return pages;
-  return pages.map((p) => {
-    let out = p;
-    for (const c of queue) {
-      const m = PAGE_PATH.exec(c.path);
-      if (m && m[1] === p.id) out = { ...out, ...("title" in c.body ? { title: c.body.title } : {}), ...("icon" in c.body ? { icon: c.body.icon } : {}) };
-    }
-    return out;
-  });
+  return pages.map((page) => queue.reduce((out, change) => renamedBy(change, out), page));
 }
 
 /** A page with the settings changes still waiting for the server. */
