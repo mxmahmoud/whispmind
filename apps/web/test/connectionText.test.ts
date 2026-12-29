@@ -3,7 +3,7 @@ import { setLocaleResolver } from "@whispmind/shared";
 
 vi.hoisted(() => {
   // The interface language is set on the page as it loads.
-  (globalThis as Record<string, unknown>).document = { documentElement: {} };
+  (globalThis as Record<string, unknown>).document = { querySelector: () => null, documentElement: {} };
 });
 
 import { connectionText } from "../src/lib/liveDocument";
