@@ -45,6 +45,9 @@ describe("a block in a place that it can't have", () => {
       [doc(of("callout", doc(p))), '"doc" stands only around all the rest, not in "callout"'],
       [doc(of("callout")), '"callout" is empty, and needs at least one block, such as an empty paragraph'],
       [doc(of("horizontalRule", text)), '"horizontalRule" holds nothing, and "text" was in it'],
+      // Words in the place of a list would be lost without a word.
+      [doc({ type: "paragraph", content: "Hello" } as unknown as Node), 'the content of "paragraph" has to be a list'],
+      [{ type: "doc", content: { 0: p } } as unknown as Node, 'the content of "doc" has to be a list'],
     ];
     for (const [content, reason] of refused) expect(why(content), JSON.stringify(content)).toBe(reason);
   });

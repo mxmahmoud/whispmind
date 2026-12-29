@@ -817,7 +817,9 @@ export function checkContent(json: unknown, userId: string, maxNodes = 20_000): 
       buttons.add(own);
       attrs = { ...attrs, id: own };
     }
-    const content = Array.isArray(n.content) ? n.content.map((c) => walk(c, depth + 1, n.type)) : undefined;
+    // Said, not left out: whoever writes a text there would lose it.
+    if (n.content !== undefined && n.content !== null && !Array.isArray(n.content)) throw new ContentError(`the content of "${n.type}" has to be a list`);
+    const content = n.content?.map((c) => walk(c, depth + 1, n.type));
     const fault = placeFault(n.type, content?.map((c) => c.type) ?? []);
     if (fault) throw new ContentError(fault);
     return { type: n.type, ...(attrs ? { attrs } : {}), ...(content?.length ? { content } : {}) };

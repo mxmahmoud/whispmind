@@ -222,7 +222,8 @@ a browser tab or a desktop app from before version 6.3.0 can't open a page that 
 editor can have it, or the content is refused with 400 `bad_content` and the reason: text, mentions and links to pages in a
 line of text and never at the root, a `column` in `columns`, an item of a list in its list and with a paragraph first, a
 `detailsSummary` of plain text and then a `detailsContent` in `details`, and at least one block, which may be an empty
-paragraph, in a column, a cell, a quote or a callout.
+paragraph, in a column, a cell, a quote or a callout. A `content` that isn't a list, such as a text, is refused, too: words
+are `{ "type": "text", "text": "…" }` in a paragraph.
 
 A date with a reminder keeps it only if the reminder is yours, except in a block that is
 [sent back as it was read](#rewriting-without-losing-blocks). A person is

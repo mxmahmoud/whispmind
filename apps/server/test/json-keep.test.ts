@@ -214,9 +214,10 @@ describe("a page written back as the editor's JSON", () => {
     ok(await send({ content: { type: "doc" } }));
     expect(blocks()).toEqual([]);
     expect(await version((await versions())[0]!.id)).toEqual([p("One"), p("Two")]);
-    // What isn't a list of blocks holds none, as before.
-    ok(await send({ content: { type: "doc", content: { "0": p("x") } } }));
-    expect(blocks()).toEqual([]);
+    // Not when something is there that isn't a list of blocks.
+    ok(await put([p("Three")]));
+    expect(code(await send({ content: { type: "doc", content: { "0": p("x") } } }))).toEqual([400, "bad_content"]);
+    expect(blocks()).toEqual([p("Three")]);
   });
 
   it("mends a page with text at its root, which can be written in part again afterwards", async () => {
