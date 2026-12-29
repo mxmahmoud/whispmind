@@ -4,7 +4,7 @@
 // record of its author's for two days (whispmind.records, kind "ask"), without the question and without the answer, which only a
 // conversation that is kept holds. The text of an answer in one that isn't stays in memory for an hour.
 
-import { activityKept, answerData } from "./chats.js";
+import { activityKept, answerData, lastingSet } from "./chats.js";
 
 const ID = /^[A-Za-z0-9-]{8,64}$/;
 const DAY = 86_400_000;
@@ -36,8 +36,8 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
   const { records, ai } = whispmind;
   const fail = (status, code, key) => new whispmind.HttpError(status, code, (TEXTS[whispmind.locale()] ?? TEXTS.en)[key]);
   const keyOf = (userId, id) => `${userId} ${id}`;
-  /** Those being answered now. */
-  const live = new Set();
+  /** Those being answered now, also by the plugin as it was before its settings were saved. */
+  const live = lastingSet(whispmind, "asks");
   /** Answers of conversations that aren't kept: { raw, message, at }. */
   const texts = new Map();
   const held = () => [...texts.values()].reduce((n, { raw }) => n + raw.length, 0);

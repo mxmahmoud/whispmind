@@ -2482,4 +2482,27 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     expect(told({ error: "HTTP 400", content: "Milk" })).toEqual([]);
     expect(told({ answer: "a1", stopped: true, content: "Milk goes on" })).toEqual([question.content, "Milk goes on"]);
   });
+
+  it("knows of an answer that is being written also after the plugin's settings were saved", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    let release = () => {};
+    reply = (res, seen) => {
+      if (!RESULTS.test(seen.text)) return write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ table: "Shopping" }] })}`);
+      release = () => write(res, "It holds milk.");
+    };
+    await sending("/ask", { chatId, askId: "question-saved-01", question: "Add milk to the shopping list and tell me what is on it" });
+    await waitFor(() => received.length === 2);
+    await enable({ dailyLimit: 50 });
+    expect((await became("question-saved-01")).state).toBe("writing");
+    const second = await boris.post(`${A}/ask`, { way: "quick", v: 2, chatId, askId: "question-saved-02", question: "Hello" });
+    expect([second.statusCode, second.json().error]).toEqual([409, "chat_busy"]);
+    release();
+    await waitFor(async () => (await became("question-saved-01")).state === "done");
+    expect(await messagesOf(chatId)).toMatchObject([{ role: "user" }, { role: "assistant", content: expect.stringContaining("It holds milk."), answer: expect.any(String) }]);
+    reply = saying("Hello.");
+    expect((await followed({ chatId, question: "Hello" })).text).toBe("Hello.");
+  });
 });

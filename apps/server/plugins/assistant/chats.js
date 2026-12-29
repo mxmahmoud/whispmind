@@ -109,6 +109,17 @@ export const ASKED_WEB = "(The assistant asked whether it may look this up on th
 export const BROKE_OFF = "(The changes for this were written. Then the answer broke off.)";
 
 /**
+ * A set that outlasts the plugin's restart when its settings are saved: an answer that was being written by then goes on
+ * being written, and is counted in it until it is over. One for each server (its data folder) and `name`.
+ */
+export function lastingSet(whispmind, name) {
+  const all = (globalThis[Symbol.for("whispmind.assistant.sets")] ??= new Map());
+  const key = `${whispmind.dataDir} ${name}`;
+  if (!all.has(key)) all.set(key, new Set());
+  return all.get(key);
+}
+
+/**
  * What a model is given of an answer: its text; nothing of one that failed or is empty, unless it had changed something by
  * then (BROKE_OFF), or stopped to ask, whether it still waits for the person (`consent`) or another question came first
  * (`asked`).
@@ -309,8 +320,8 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
   };
   const fail = (status, code, key, vars) => new whispmind.HttpError(status, code, text(key, vars));
   const number = (n) => n.toLocaleString(whispmind.locale());
-  /** Conversations an answer is being written in, by person and conversation. */
-  const busy = new Set();
+  /** Conversations an answer is being written in, by person and conversation, also by the plugin as it was before its settings were saved. */
+  const busy = lastingSet(whispmind, "chats");
   const lock = (userId, id) => `${userId} ${id}`;
 
   /**
