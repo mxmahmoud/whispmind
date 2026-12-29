@@ -723,8 +723,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
   const callsOut = config.steps.some((step) => step.type === "webhook");
   /**
    * Who chose what a variable holds, when it is neither the author nor their team: somebody without an account, who filled in a
-   * public form just now or may have filled in the cell it comes from (strangersFill), or a model, also when a step has stored its
-   * text since.
+   * public form just now or may have filled in the cell it comes from (strangersFill), the title of a row chosen in a form included, or a
+   * model, also when a step has stored its text since.
    */
   const chosenBy = (variable: string): Outsider | null => {
     if (variable.startsWith("=")) {
@@ -733,7 +733,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
       return outsiderOf(columns.flatMap((c) => [strangersFill(c.databaseId, c.id) ? "stranger" : null, inRow.get(c.id), inMade.get(c.id)]));
     }
     const name = variable.toLowerCase();
-    if (name.startsWith("form.")) return anonymous ? "stranger" : null;
+    if (name.startsWith("form.")) {
+      // Of a row that somebody signed in chose, the title is that of whoever may write in its database.
+      const chosenOf = pickedAs(name)?.rows;
+      return anonymous || (chosenOf && strangersFill(chosenOf, titleOf(chosenOf))) ? "stranger" : null;
+    }
     if (name.startsWith("ai.")) return ctx.ai ? "model" : null;
     if (name === CREATED_TITLE) return titledBy ?? (titledByModel ? "model" : null);
     // The page of a row has its title, as it was before the steps: what they write in it since isn't in this variable.
