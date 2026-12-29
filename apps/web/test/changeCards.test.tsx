@@ -444,6 +444,24 @@ describe("the changes under a quick answer", () => {
     expect(box.querySelector("[data-ai-change='dismissed']")!.textContent).toContain("Dismissed");
   });
 
+  it("asks about what is there already whether it is wanted twice", async () => {
+    const twice = change("p1", { status: "open", waits: ["there"] }, { changes: [row("Milk")] });
+    await cards([twice, change("p2", {}, { changes: [row("Bread")] })]);
+    expect(changeText(twice)).toBe("Already in Shopping: Milk");
+    expect(box.querySelector("[data-ai-waits]")!.textContent).toBe(`Waits for your press. ${t("ai.waits.there")}`);
+    expect([button("Apply"), box.querySelector("[data-ai-at-once-offer]")]).toEqual([undefined, null]);
+    await click("Add again");
+    expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/apply", body: { revision: "r-p1" } }]);
+    // Trusting a space would change nothing about that.
+    const trust = [{ id: "w1", name: "Household" }];
+    await leave();
+    server.me.applyAiChanges = true;
+    await cards([change("p1", { status: "open", waits: ["there", "untrusted"], trust })]);
+    expect(box.querySelector("[data-ai-trust-offer]")).toBeNull();
+    // Decided, it reads like any other.
+    expect(changeText({ ...twice, proposal: { ...twice.proposal, status: "applied", waits: [] } })).toBe("Added to Shopping: Milk");
+  });
+
   it("shows a reminder with its time and its note, and has it undone like any other change", async () => {
     await cards([reminder()]);
     expect(box.querySelector("[data-ai-change-line]")!.textContent).toBe(`Reminder set for ${formatDateString("2030-01-08T08:00")}: Call the plumber`);

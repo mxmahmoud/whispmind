@@ -44,6 +44,7 @@ export const AI_QUICK = "quick";
 /**
  * Why a change of a quick answer waits for a press, although its author may have such changes applied at once:
  * - off: they haven't turned that on (a reminder, which nobody else sees, doesn't wait for that);
+ * - there: it would add rows that are there already and not done; only the person knows whether they want them twice;
  * - many: more than AI_QUICK_LIMITS.rows rows, or .changes changes, in one answer;
  * - trash, template: something goes to the trash, a ready-made template is used: these always wait;
  * - shared: somebody with a public link (that of a calendar, too), or a guest, can open the place it changes;
@@ -54,7 +55,7 @@ export const AI_QUICK = "quick";
  *   space doesn't change that, so "untrusted" isn't said beside it;
  * - problem: it can't be applied as things are.
  */
-export const AI_WAIT_REASONS = ["off", "many", "trash", "template", "shared", "others", "untrusted", "outside", "problem"] as const;
+export const AI_WAIT_REASONS = ["off", "there", "many", "trash", "template", "shared", "others", "untrusted", "outside", "problem"] as const;
 export type AiWaitReason = (typeof AI_WAIT_REASONS)[number];
 
 /** A space that would have to be trusted for a change not to wait. */

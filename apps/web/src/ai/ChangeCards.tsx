@@ -7,7 +7,7 @@ import { Markdown } from "../components/Markdown";
 import { isOfflineError } from "../lib/api";
 import { aiRunsApi } from "./api";
 import { AtOnceOffer, TrustOffer } from "./ApplyAtOnce";
-import { changeLine } from "./changeText";
+import { addsAgain, changeLine } from "./changeText";
 import { goToPage } from "./links";
 import { asksToLookAgain, cellText, changeName, LeftOut, ProposalPreviewBody, unlessDecided } from "./ProposalList";
 import { Sheet } from "./Sheet";
@@ -198,7 +198,7 @@ function ChangeCard({ answer, change }: { answer: string; change: AiProposalPrev
               onClick={() => press(true)}
               data-ai-apply
             >
-              {change.overwrites ? t("ai.changes.applyReplace") : t("ai.changes.apply")}
+              {addsAgain(proposal) ? t("ai.changes.addAgain") : change.overwrites ? t("ai.changes.applyReplace") : t("ai.changes.apply")}
             </Button>
           )}
           {open && (

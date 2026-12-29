@@ -42,6 +42,9 @@ export function changesNothing({ proposal, changes }: Pick<AiProposalPreview, "p
 
 const LINES = ["add_database_row", "add_reminder", "append_to_page", "create_page", "trash_row", "update_database_row", "use_template"] as const;
 
+/** Whether an open change waits because it would add what is there already: the person is asked whether they want it twice. */
+export const addsAgain = (proposal: AiProposalPreview["proposal"]): boolean => proposal.status === "open" && !!proposal.waits?.includes("there");
+
 /** When a reminder comes, on the clock it was asked by: a day alone at the hour of the app's own reminders. */
 const reminderAt = (date: string) => (date.includes("T") ? date : `${date}T${String(DAY_REMINDER_HOUR).padStart(2, "0")}:00`);
 
@@ -74,7 +77,7 @@ export function changeLine({ proposal, place: now, changes }: Pick<AiProposalPre
   const href = makes ? (proposal.appliedRef && !back ? page(proposal.appliedRef) : null) : tool === "trash_row" ? (place && (!done || back) ? page(place.id) : null) : place && place.kind !== "space" ? page(place.id) : null;
   const items = makes ? title : rowNames(changes, named);
   const vars = makes ? { place: where, items: HERE } : { place: HERE, items };
-  const line = changesNothing({ proposal, changes }) ? "ai.changes.already" : done ? (`ai.changes.did.${tool}` as const) : (`ai.changes.would.${tool}` as const);
+  const line = changesNothing({ proposal, changes }) ? "ai.changes.already" : addsAgain(proposal) ? "ai.changes.there" : done ? (`ai.changes.did.${tool}` as const) : (`ai.changes.would.${tool}` as const);
   const [before = "", after = ""] = say(line, vars).split(HERE);
   return { before, link: makes ? items : where, href, after };
 }

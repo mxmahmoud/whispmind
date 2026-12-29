@@ -48,6 +48,10 @@ export interface AskedChange {
   rows: number;
   /** Whether it can be applied as things are. */
   possible: boolean;
+  /** It adds rows that are there already and not done: the person is asked whether they want them twice. */
+  there?: boolean;
+  /** It writes only what is there: there is nothing to make, and nothing to wait for. */
+  settled?: boolean;
 }
 
 /** Whether a calendar block that shows this database has an .ics link: whoever has the link reads its rows without signing in. */
@@ -196,10 +200,14 @@ export interface Waits {
 /** Why one change of an answer waits, as things are now. `written`: what it writes to besides its place, once that is known. */
 export function waitOf(db: Db, asked: AskedChanges, change: AskedChange, written: readonly string[] = []): Waits {
   const { userId, changes } = asked;
+  if (change.settled) return { why: [], places: [] };
   const why: AiWaitReason[] = [];
+  if (change.there) why.push("there");
   // Nobody but the person sees a reminder, and one that waits for a press may come too late.
   if (!asked.applies && (change.tool !== "add_reminder" || asked.acts === false)) why.push("off");
-  if (changes.length > AI_QUICK_LIMITS.changes || changes.reduce((n, c) => n + c.rows, 0) > AI_QUICK_LIMITS.rows) why.push("many");
+  // What isn't made at once anyway doesn't hold up the others.
+  const counted = changes.filter((c) => !c.there && !c.settled);
+  if (counted.length > AI_QUICK_LIMITS.changes || counted.reduce((n, c) => n + c.rows, 0) > AI_QUICK_LIMITS.rows) why.push("many");
   if (change.tool === "trash_row") why.push("trash");
   if (change.tool === "use_template") why.push("template");
   const { tells, fills } = change.databaseId ? setOffBy(db, userId, change.databaseId, change) : { tells: false, fills: new Set<string>() };

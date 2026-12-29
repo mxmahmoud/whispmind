@@ -945,6 +945,10 @@ describe("the voice chat", () => {
     const note = "1 more change was left out: it couldn't be used, or there were too many. Ask for it again.";
     expect(said({ content: "Milk and bread go on the list.", changes: [change("applied")], note })).toEqual(["Done.", note]);
     expect(said({ changes: [change("applied")], note })).toEqual(["Added to Shopping: Milk.", "Done.", note]);
+    // What is there already is asked for by a word, too, after the line that says what that is; and it isn't said to wait for "Apply".
+    const twice = { ...change("open"), proposal: { ...change("open").proposal, waits: ["there"] } } as ReturnType<typeof change>;
+    const there = "Milk is there already and isn't marked as done, so it wasn't added a second time. Press “Add again” if you want it twice.";
+    expect(said({ content: "Milk and bread go on the list.", changes: [change("applied", "Bread"), twice], note: there })).toEqual(["Done.", there, "Or say “add it anyway”."]);
     // A reminder is always said with its day and its time: one that was heard wrongly is caught by ear.
     const reminder = { ...change("applied"), place: null, changes: [{ kind: "reminder", text: "Call the plumber", date: "2030-01-08T08:00" }] } as unknown as ReturnType<typeof change>;
     Object.assign(reminder.proposal, { tool: "add_reminder" });

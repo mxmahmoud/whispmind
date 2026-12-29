@@ -2933,7 +2933,7 @@ describe("changes of an answer that looks things up", () => {
     expect(await titles(list)).toEqual(["Milk"]);
     for (const nothing of [null, []]) {
       const got = await talk("Add bread to the shopping list, and tell me what is on it", [
-        (seen) => ({ changes: [add("Bread")(seen)], tools: [{ table: "Shopping" }] }),
+        (seen) => ({ changes: [add(nothing ? "Bread" : "Butter")(seen)], tools: [{ table: "Shopping" }] }),
         (_seen, act) => `Bread is on it.\n<${act}>${JSON.stringify({ changes: nothing, asks: false, undo: false })}`,
       ]);
       expect([got.end.text, got.end.kept.note]).toEqual(["", undefined]);
@@ -3073,6 +3073,8 @@ describe("changes that always wait for a press", () => {
   const waits = async (told: Told, question = "Note the place of the dentist") => (await answer(question, told)).changes.map((c) => c.proposal.waits);
   const routine = (trigger: object, steps: object[], createdBy = borisId, enabled = true) =>
     app.db.insert(automations).values({ id: randomUUID(), databaseId: base.id, name: "R", enabled, trigger, steps, createdBy }).run();
+  /** Moves the rows of this title to the trash: one more of it isn't there already then. */
+  const clear = async (title: string) => ok(await boris.post(`/api/databases/${base.id}/rows/delete`, { ids: (await rowsOf(base)).filter((r) => r.title === title).map((r) => r.id) }));
   const tell = (kind = "runner", more: object = {}) => ({ type: "notify", to: [{ kind, ...more }], title: "", quiet: true });
 
   it("does without one where nothing speaks against it", async () => {
@@ -3208,10 +3210,12 @@ describe("changes that always wait for a press", () => {
 
   it("a new row of a database whose template mentions somebody, or that is kept in step with a calendar", async () => {
     expect(await waits((seen) => ({ changes: [add(1)(seen)] }))).toEqual([[]]);
+    await clear("Row 0");
     const template = ok(await boris.post(`/api/databases/${base.id}/templates`, { title: "Visit" })).json() as { template?: { id: string }; page?: { id: string }; row?: { id: string } };
     const id = (template.template ?? template.page ?? template.row)!.id;
     ok(await boris.put(`/api/databases/${base.id}/default-template`, { templateId: id }));
     expect(await waits((seen) => ({ changes: [add(1)(seen)] }))).toEqual([[]]);
+    await clear("Row 0");
     app.db.update(pages).set({ contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "userMention", attrs: { userId: "x" } }] }] } }).where(eq(pages.id, id)).run();
     expect(await waits((seen) => ({ changes: [add(1)(seen)] }))).toEqual([["others"]]);
     ok(await boris.put(`/api/databases/${base.id}/default-template`, { templateId: null }));
@@ -3433,6 +3437,140 @@ describe("reminders", () => {
   });
 });
 
+describe("what is there already", () => {
+  let list: Base;
+  let name: string;
+  beforeEach(async () => {
+    list = await database("Shopping", [["Bought", "checkbox"]]);
+    name = await titleColumn(list);
+  });
+  type Row = { values: Record<string, unknown>; again?: boolean };
+  const row = (title: string, more: Record<string, unknown> = {}): Row => ({ values: { [name]: title, ...more } });
+  const adds = (rows: Row[], database = "Shopping") => (seen: Seen) => ({ changes: [change("add_database_row", { database: seen.ref(database), rows })] });
+  const there = (count: number, items: string) => tIn("en", "ai.quick.there", { count, items });
+  const rowNames = (got: Answered) => got.changes.map((c) => c.changes.flatMap((one) => (one.kind === "row" ? [one.cells.find((cell) => cell.property.type === "title")!.proposed] : [])));
+
+  it("isn't added a second time by itself: the rest of the change is made, and the person is asked about it", async () => {
+    await newRow(list, { title: "Milk" });
+    const got = await answer("Add milk and bread to the shopping list", adds([row("  MILK "), row("Bread")]));
+    expect(states(got)).toEqual([["applied", []], ["open", ["there"]]]);
+    expect(rowNames(got)).toEqual([["Bread"], ["MILK"]]);
+    expect(got.kept.note).toBe(there(1, "MILK"));
+    expect(got.events).toEqual([{ type: "changes", answer: got.answer, changes: got.changes, note: there(1, "MILK") }]);
+    expect(await titles(list)).toEqual(["Milk", "Bread"]);
+    expect(withLocale("de", () => answerNote(app.db, borisId, got.answer))).toBe(tIn("de", "ai.quick.there", { count: 1, items: "MILK" }));
+    // By a press it is there twice.
+    const { proposal, revision } = got.changes[1]!;
+    expect(ok(await boris.post(`/api/ai/runs/${got.answer}/proposals/${proposal.id}/apply`, { revision })).json().proposal).toMatchObject({ status: "applied", waits: [], undo: "ready" });
+    expect(await titles(list)).toEqual(["Milk", "Bread", "MILK"]);
+  });
+
+  it("also waits, with its reason first, where every change does; and a change of nothing else is one that asks", async () => {
+    await atOnce(false);
+    await newRow(list, { title: "Crème brûlée" });
+    const got = await answer("Add creme brulee to the shopping list", adds([row("Creme brulee")]));
+    expect(states(got)).toEqual([["open", ["there", "off"]]]);
+    expect(got.changes[0]!.proposal.seq).toBe(0);
+  });
+
+  it("is only what isn't done and stands in that database, for the person to read", async () => {
+    const milk = await newRow(list, { title: "Milk", Bought: true });
+    const trashed = await newRow(list, { title: "Eggs" });
+    ok(await boris.post(`/api/databases/${list.id}/rows/delete`, { ids: [trashed] }));
+    ok(await boris.post(`/api/databases/${list.id}/templates`, { title: "Rice" }));
+    const other = await database("Pantry");
+    await newRow(other, { title: "Flour" });
+    const got = await answer("Add milk, eggs, rice and flour to the shopping list", adds([row("Milk"), row("Eggs"), row("Rice"), row("Flour")]));
+    expect([states(got), got.kept.note]).toEqual([[["applied", []]], undefined]);
+    // Taken back from being ticked, there are two of it to be asked about.
+    ok(await boris.patch(`/api/databases/${list.id}/rows/${milk}`, { values: { [list.ids.Bought!]: false } }));
+    expect(states(await answer("Add milk to the shopping list", adds([row("Milk")])))).toEqual([["open", ["there"]]]);
+  });
+
+  it("goes by the day where the database has one: a log holds many of the same name", async () => {
+    const log = await database("Coffee log", [["When", "date"]]);
+    const on = (day: string) => row("Coffee", { When: day });
+    await newRow(log, { title: "Coffee", When: { start: `${shiftDate(today(), -1)}T09:00` } });
+    expect(states(await answer("Note a coffee in the coffee log", adds([on(`${today()}T08:00`)], "Coffee log")))).toEqual([["applied", []]]);
+    expect(states(await answer("Note a coffee in the coffee log", adds([on(`${today()}T15:00`)], "Coffee log")))).toEqual([["open", ["there"]]]);
+    // One without a day may be any of them.
+    expect(states(await answer("Note a coffee in the coffee log", adds([row("Coffee")], "Coffee log")))).toEqual([["open", ["there"]]]);
+    // But where the column gives a new row the day of today, it is on that one.
+    const tea = await database("Tea log", [["When", "date", { default: { kind: "today", plusDays: 0 } }]]);
+    await newRow(tea, { title: "Tea", When: { start: shiftDate(today(), -1) } });
+    expect(states(await answer("Note a tea in the tea log", adds([row("Tea")], "Tea log")))).toEqual([["applied", []]]);
+    expect(states(await answer("Note a tea in the tea log", adds([row("Tea")], "Tea log")))).toEqual([["open", ["there"]]]);
+  });
+
+  it("counts within one answer too, and is added all the same when the person asked for one more", async () => {
+    const two = await answer("Add two coffees to the shopping list", adds([row("Coffee"), row("Coffee")]));
+    expect([states(two), rowNames(two)]).toEqual([[["applied", []], ["open", ["there"]]], [["Coffee"], ["Coffee"]]]);
+    expect(states(await answer("Add another coffee to the shopping list", adds([{ ...row("Coffee"), again: true }])))).toEqual([["applied", []]]);
+    // Cells that stand alone in the row, with the word beside them.
+    const alone = (seen: Seen) => ({ changes: [change("add_database_row", { database: seen.ref("Shopping"), rows: [{ [name]: "Coffee", again: true }] })] });
+    const third = await answer("Add it anyway", alone, { history: [{ role: "user", content: "Add coffee to the shopping list" }] });
+    expect([states(third), third.changes[0]!.proposal.leftOut]).toEqual([[["applied", []]], null]);
+    expect(await titles(list)).toEqual(["Coffee", "Coffee", "Coffee"]);
+  });
+
+  it("is known to the next answer, for who says that they want it twice", async () => {
+    await newRow(list, { title: "Milk" });
+    const first = await answer("Add milk and bread to the shopping list", adds([row("Milk"), row("Bread")]));
+    const next = await answer("Add it anyway", adds([{ ...row("Milk"), again: true }]), { lastAnswer: first.answer });
+    const [told] = fenced(next.seen.text, 'kind="rows that are there already"');
+    expect(told!.text).toBe('"Milk" in "Shopping"');
+    expect(unfenced(next.seen.text).some((line) => line.startsWith("The last answer didn't add these rows"))).toBe(true);
+    expect(states(next)).toEqual([["applied", []]]);
+    expect(await titles(list)).toEqual(["Milk", "Bread", "Milk"]);
+    // Not to a long message, which says itself what it is about, nor once it was decided on; and to nobody else.
+    const knows = async (question: string, userId = borisId) => (await quick(question, { lastAnswer: first.answer }, userId)).messages.at(-1)!.content.includes("The last answer didn't add these rows");
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    expect([await knows("Add it anyway"), await knows("Add it anyway", await alice.id()), await knows(`Add it anyway${" please".repeat(20)}`)]).toEqual([true, false, false]);
+    ok(await boris.post(`/api/ai/runs/${first.answer}/proposals/${first.changes[1]!.proposal.id}/dismiss`));
+    expect(await knows("Add it anyway")).toBe(false);
+    // Nor when that answer was given a stranger's words: its own text is left out then as well.
+    const other = await answer("Add milk to the shopping list", adds([row("Milk")]), { history: [{ role: "user", content: "Look it up" }, { role: "assistant", content: "It opens at nine.", outside: true, web: true }] });
+    expect(states(other)).toEqual([["open", ["there", "outside"]]]);
+    expect((await quick("Add it anyway", { lastAnswer: other.answer })).messages.at(-1)!.content).not.toContain("The last answer didn't add these rows");
+  });
+
+  it("doesn't make the others wait for being many", async () => {
+    await newRow(list, { title: "Milk" });
+    const got = await answer("Add all of this to the shopping list", (seen) => ({ changes: [...adds([row("Milk")])(seen).changes, ...adds(Array.from({ length: 20 }, (_, i) => row(`Thing ${i}`)))(seen).changes] }));
+    expect(states(got)).toEqual([["open", ["there"]], ["applied", []]]);
+  });
+
+  it("is told to the model as it is, and named to the person beside what was left out", async () => {
+    await newRow(list, { title: "Milk" });
+    const both = (seen: Seen) => ({ changes: [...adds([row("Milk"), row("Bread")])(seen).changes, change("update_database_row", { row: "R99", values: { Bought: true } })], tools: [{ table: "Shopping" }] });
+    const got = await talk("Add milk and bread to the shopping list, and tell me what is on it", [both, both, "Bread is on it."]);
+    const said = (at: number) => unfenced(got.turn.messages.at(at)!.content).filter((line) => line.startsWith("Change "));
+    expect(said(-3)).toEqual([
+      "Change 1: made; 1 of its rows not made yet: it is there already and not done, the person is asked whether to add it once more.",
+      "Change 2: left out (it names nothing that can be changed, or nothing in it fits).",
+    ]);
+    // The same ones once more are no others, though they are kept in two.
+    expect(said(-1)[0]).toBe("Change 1: not made twice (this answer has it already).");
+    expect(got.end.kept.note).toBe(`${there(1, "Milk")} ${tIn("en", "ai.quick.someLeft", { count: 2 })}`);
+    expect(await titles(list)).toEqual(["Milk", "Bread"]);
+  });
+
+  it("needs no press when a change writes only what a row holds, and has nothing to undo", async () => {
+    await atOnce(false);
+    const milk = await newRow(list, { title: "Milk", Bought: true });
+    const tick = (seen: Seen) => ({ changes: [change("update_database_row", { row: seen.ref("Milk"), values: { Bought: true } })], tools: [{ table: "Shopping" }] });
+    const got = await talk("Tick off the milk on the shopping list", [tick, "It is ticked."]);
+    expect(states(got)).toEqual([["applied", []]]);
+    expect(got.changes[0]).toMatchObject({ proposal: { appliedRef: milk, undo: null }, changes: [{ kind: "cells", cells: [{ effect: "same" }] }] });
+    expect(unfenced(got.turn.messages.at(-1)!.content)[1]).toBe("Change 1: nothing to do, it is so already.");
+    // Its card says so however the row looks later.
+    ok(await boris.patch(`/api/databases/${list.id}/rows/${milk}`, { values: { [list.ids.Bought!]: false } }));
+    const [later] = (await boris.get(`/api/ai/runs/${(got.events[0] as { answer: string }).answer}/changes`)).json().changes as AiProposalPreview[];
+    expect(later!.changes).toEqual(got.changes[0]!.changes);
+    // One that writes something as well is a change like any other.
+    expect(states(await answer("Tick off the milk", tick))).toEqual([["open", ["off"]]]);
+  });
+});
 
 describe("the setting", () => {
   it("is off at first, the person's own, and changed in the app only", async () => {

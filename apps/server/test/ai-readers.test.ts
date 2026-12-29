@@ -285,7 +285,7 @@ describe("what a change writes to besides its place", () => {
     ok(await alex.patch(`/api/databases/${jobs.id}/rows/${template}`, { values: { [relation]: [kim] } }));
     sql(`UPDATE pages SET props = '{}' WHERE id = '${kim}'`);
     ok(await alex.put(`/api/databases/${jobs.id}/default-template`, { templateId: template }));
-    const add = () => make((ref) => ({ tool: "add_database_row", arguments: { database: ref("Jobs"), rows: [{ values: { [jobs.name]: "Made" } }] } }));
+    const add = (title = "Made") => make((ref) => ({ tool: "add_database_row", arguments: { database: ref("Jobs"), rows: [{ values: { [jobs.name]: title } }] } }));
     await reads(club);
     const { change, answer } = await add();
     expect(stateOf(change)).toEqual(waits("untrusted"));
@@ -297,7 +297,7 @@ describe("what a change writes to besides its place", () => {
     ok(await alex.post(`/api/ai/runs/${answer}/proposals/${change.proposal.id}/apply`, { revision: change.revision }));
     expect(await isLinked()).toBe(true);
     await trust(club);
-    expect(stateOf((await add()).change)).toEqual(AT_ONCE);
+    expect(stateOf((await add("Made too")).change)).toEqual(AT_ONCE);
   });
 
   it("the other side of a two-way relation that a routine fills in", async () => {

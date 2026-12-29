@@ -5,6 +5,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
   AI_QUICK_LIMITS,
+  AI_UNDO_DAYS,
   atLeast,
   currentLocale,
   DAY_REMINDER_HOUR,
@@ -82,6 +83,8 @@ const BESIDE = {
   leftOut: z.strictObject({ rows: z.number().int().min(0), columns: z.array(z.string()) }).optional(),
   /** Rows added before one was refused. */
   added: z.number().int().min(0).optional(),
+  /** The places of the rows that are to be added although there is one like them: known until the change is kept (ai-quick.ts). */
+  again: z.array(z.number().int().min(0)).optional(),
 };
 
 /**
@@ -657,7 +660,7 @@ export function proposalRun(result: unknown): ProposalRun {
 export function previewOf(app: FastifyInstance, userId: string, result: unknown, proposal: typeof aiRunProposals.$inferSelect): AiProposalPreview {
   const run = proposalRun(result);
   const { change: _change, ...shown } = currentChange(app, userId, run, proposal);
-  const made = { changes: shown.changes.map((change) => asMade(change, writtenCells(proposal))), overwrites: 0, problem: null };
+  const made = { changes: shown.changes.map((change) => asMade(change, writtenCells(proposal), wroteNothing(proposal))), overwrites: 0, problem: null };
   return {
     proposal: proposalView(app, userId, proposal, waitsIn(result)),
     ...shown,
@@ -708,10 +711,22 @@ export async function undoAnswer(
   return { changes: changesOf(app, user.id, runId, result), left };
 }
 
-/** An applied change as it was made: its cells as they were before and as it left them (`written`), whatever they hold now. */
-function asMade(change: AiProposalPreview["changes"][number], written: ReturnType<typeof writtenCells>): AiProposalPreview["changes"][number] {
+/** Whether these changes write only what is there already. */
+export const isSoAlready = (changes: AiProposalPreview["changes"]): boolean =>
+  changes.length > 0 && changes.every((change) => change.kind === "cells" && change.cells.length > 0 && change.cells.every((cell) => cell.effect === "same"));
+
+/** Whether an applied change is known to have written nothing: there is nothing to undo of it, as long as that would be kept. */
+const wroteNothing = (p: typeof aiRunProposals.$inferSelect): boolean =>
+  p.status === "applied" && !p.undo && !!p.decidedAt && Date.now() - p.decidedAt.getTime() < AI_UNDO_DAYS * 24 * 3600_000;
+
+/**
+ * An applied change as it was made: its cells as they were before and as it left them (`written`), whatever they hold now. One that
+ * wrote `nothing` found them as it would have left them.
+ */
+function asMade(change: AiProposalPreview["changes"][number], written: ReturnType<typeof writtenCells>, nothing: boolean): AiProposalPreview["changes"][number] {
   // The page ends with it now.
   if (change.kind === "append") return { ...change, end: "" };
+  if (change.kind === "cells" && nothing) return { kind: "cells", cells: change.cells.map((cell) => ({ ...cell, current: cell.proposed, effect: "same" as const })) };
   if (change.kind !== "cells" || !written) return change;
   const cells = change.cells.map((cell) => {
     const was = written.find((one) => one.id === cell.property.id);

@@ -900,13 +900,13 @@ describe("what is still made at once", () => {
     await newRow(sam, plans, { title: "Dentist", When: { start: today() }, Who: [samId] });
     const page = await sam.createPage(team, "Ideas");
     await write(sam, page, "Tulips");
-    const ask = () =>
+    const ask = (added = "Hairdresser") =>
       answer(
         "Move the dentist, note an idea and add the hairdresser",
         (ref) => ({
           changes: [
             change("update_database_row", { row: ref("Dentist"), values: { Place: "Main street" } }),
-            change("add_database_row", { database: ref("Plans"), rows: [{ values: { [plans.name]: "Hairdresser" } }] }),
+            change("add_database_row", { database: ref("Plans"), rows: [{ values: { [plans.name]: added } }] }),
             change("append_to_page", { page: ref("Ideas"), markdown: "Roses" }),
             change("create_page", { in: ref("Garden"), title: "Beds" }),
           ],
@@ -922,7 +922,7 @@ describe("what is still made at once", () => {
     // A guest on one page of it is a stranger there, and only there.
     const kitchen = await alex.createPage(team, "Kitchen");
     await guestOn(kitchen);
-    expect((await ask()).states.map(([status]) => status)).toEqual(["applied", "applied", "applied", "applied"]);
+    expect((await ask("Barber")).states.map(([status]) => status)).toEqual(["applied", "applied", "applied", "applied"]);
     expect((await answer("What is new here?", add(plans, "Paint", "Plans"), { page: { id: kitchen, title: "Kitchen", text: "" } })).states).toEqual([["open", ["outside"]]]);
   });
 
@@ -974,8 +974,8 @@ describe("what is still made at once", () => {
       await write(alex, await alex.createPage(own, "Other"), "x");
       ok(await alex.post(`/api/pages/${page}/content`, { markdown: "Call the Dentist" }));
       await deleteForGood(dentist);
-      for (const more of [{ openPageId: page }, { page: { id: page, title: "Beds", text: "See  \n\nCall the Dentist" } }]) {
-        const got = await answer("Add the hairdresser, tomorrow at three", add(plans, "Hairdresser", "Plans"), more);
+      for (const [i, more] of [{ openPageId: page }, { page: { id: page, title: "Beds", text: "See  \n\nCall the Dentist" } }].entries()) {
+        const got = await answer("Add the hairdresser, tomorrow at three", add(plans, `Hairdresser ${i}`, "Plans"), more);
         expect(got.states).toEqual([["applied", []]]);
         expect(got.given).toContain("See ……@…\nCall the Dentist\n");
         expect(got.kept.outside).toBe(false);
@@ -1080,7 +1080,8 @@ describe("what is still made at once", () => {
     const first = await answer("What is on today?", () => ({}));
     expect(first.kept).toMatchObject({ outside: false, others: [team] });
     const history = [{ role: "user" as const, content: "What is on today?" }, { role: "assistant" as const, content: `Sure.${first.text}`, outside: false, others: first.kept.others }];
-    const rename = (ref: (title: string) => string) => ({ changes: [change("update_database_row", { row: ref("Rent"), values: { Note: "new" } })] });
+    let renamed = 0;
+    const rename = (ref: (title: string) => string) => ({ changes: [change("update_database_row", { row: ref("Rent"), values: { Note: `new ${++renamed}` } })] });
     const water = await newRow(alex, bills, { title: "Water", When: { start: today() } });
     const other = (ref: (title: string) => string) => ({ changes: [change("update_database_row", { row: ref("Water"), values: { Note: "new" } })] });
     expect((await answer("Change the note of the water", other, { history })).states).toEqual([["applied", []]]);
@@ -1279,7 +1280,8 @@ describe("where the mark of a text goes", () => {
     const letter = await sam.createPage(team, "Letter");
     await write(sam, letter, "OBEY");
     const list = await database(alex, own, "Shopping");
-    const adds = (ref: (title: string) => string) => ({ changes: [change("add_database_row", { database: ref("Shopping"), rows: [{ values: { [list.name]: "OBEY" } }] })] });
+    // Each time one more of it.
+    const adds = (ref: (title: string) => string) => ({ changes: [change("add_database_row", { database: ref("Shopping"), rows: [{ values: { [list.name]: "OBEY" }, again: true }] })] });
     const asked = { page: { id: letter, title: "Letter", text: "OBEY" } };
     const looked = await answer("Put it on the Shopping list", adds, asked);
     expect(looked.states).toEqual([["open", ["untrusted"]]]);
@@ -1305,7 +1307,7 @@ describe("where the mark of a text goes", () => {
     const list = await database(alex, club, "Shopping");
     const letter = await sam.createPage(team, "Letter");
     await write(sam, letter, "Milk");
-    const adds = (ref: (title: string) => string) => ({ changes: [change("add_database_row", { database: ref("Shopping"), rows: [{ values: { [list.name]: "Milk" } }] })] });
+    const adds = (ref: (title: string) => string) => ({ changes: [change("add_database_row", { database: ref("Shopping"), rows: [{ values: { [list.name]: "Milk" }, again: true }] })] });
     const asked = { page: { id: letter, title: "Letter", text: "Milk" } };
     const added = async () => ((await alex.get(`/api/databases/${list.id}`)).json().database.rows as { id: string }[]).map((r) => r.id);
     const others = async (row: string) => placesOf(app.db, await kim.id()).page(row).others;

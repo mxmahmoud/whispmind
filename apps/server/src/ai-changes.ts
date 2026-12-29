@@ -562,13 +562,14 @@ export interface WrittenChange {
 }
 
 /** The keys of a new row that aren't columns, when a model wrote its cells beside them. */
-const ROW_KEYS = ["database", "rows", "markdown"];
+const ROW_KEYS = ["database", "rows", "markdown", "again"];
 
 /**
  * A change a model wrote, as the tool's arguments, or null when it can't be one: a tool out of the catalogue or that
  * the plan didn't ask for (`tools`), a target that isn't in the list or that the person may no longer change, nothing
  * left once cleaned. The arguments of `add_database_row` hold a list, one call of the tool for each of its `rows`. What
- * was left out of rows and cells is kept with them (`leftOut`, an AiLeftOut), for the person to know.
+ * was left out of rows and cells is kept with them (`leftOut`, an AiLeftOut), for the person to know, and so are the places of the
+ * rows that are to be added although there is one like them (`again`).
  */
 export function changeOf(
   db: Db,
@@ -629,10 +630,15 @@ export function changeOf(
           const one = row && typeof row === "object" && !Array.isArray(row) ? (row as Record<string, unknown>) : {};
           const values = cellsOf(database.columns, one.values ?? one, ctx, false, (name) => (one.values || !ROW_KEYS.includes(name)) && lost.add(name));
           const body = markdown(one.markdown);
-          return { values, ...(body ? { markdown: body } : {}) };
+          // Beside the values, or beside the cells that stand alone where no column has that name.
+          const again = yesNo(one.again) === true && (!!one.values || !database.columns.some((c) => fold(c.name) === "again"));
+          return { row: { values, ...(body ? { markdown: body } : {}) }, again };
         })
-        .filter((row) => Object.keys(row.values).length > 0);
-      return rows.length ? draft(database.id, { databaseId: database.id, rows, ...leftOut(given.length - rows.length) }) : null;
+        .filter(({ row }) => Object.keys(row.values).length > 0);
+      const again = rows.flatMap((one, i) => (one.again ? [i] : []));
+      return rows.length
+        ? draft(database.id, { databaseId: database.id, rows: rows.map(({ row }) => row), ...leftOut(given.length - rows.length), ...(again.length ? { again } : {}) })
+        : null;
     }
     case "update_database_row": {
       const row = target(args.row, "row");
