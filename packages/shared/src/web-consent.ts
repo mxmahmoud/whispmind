@@ -169,10 +169,10 @@ const DOUBTS = /(?![👍👌🙏🙂😊😀😃😄😁✅✔🎉❤💪])\p{Ex
 const ASKS = /[?¿？؟]/;
 /**
  * What is read as another word without its accents or its mark. Without them "si" is an "if" before one of these: "si puedes", "si tu
- * peux", "si está bien". "Schon" is an "already", which "schön" is not: "danke, schon gut". And "mach's gut" is a "take care".
+ * peux", "si está bien". "Schon" is an "already", which "schön" is not: "danke, schon gut". And "mach's gut" is a "take care", "gut jetzt" an "enough".
  */
 const MEANS_ELSE =
-  /(?<!\p{L})(?:si\s+(?:(?:puedes?|pu[oò]i?|quier[oe]s?|est[aá]|estoy|estar[ií]a|ser[ií]a|es|me|mi|lo|eso|te|tienes|no|as[ií]|[cç]a|ce|je|tu|vous)(?!\p{L})|[cj]['’])|schon(?!\p{L})|mach(?:['’]?s| es) gut)/iu;
+  /(?<!\p{L})(?:si\s+(?:(?:puedes?|pu[oò]i?|quier[oe]s?|est[aá]|estoy|estar[ií]a|ser[ií]a|es|me|mi|lo|eso|te|tienes|no|as[ií]|[cç]a|ce|je|tu|vous)(?!\p{L})|[cj]['’])|schon(?!\p{L})|gut jetzt(?!\p{L})|mach(?:['’]?s| es)(?: mal)? gut)/iu;
 
 /** The yes or no of a message in Turkish or Arabic, made only of the few words that are one. */
 function onlyMoreWords(message: string): "yes" | "no" | null {
