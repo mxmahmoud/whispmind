@@ -13,7 +13,8 @@ const screen = rules(css.slice(0, paperAt));
 
 describe("a code block on paper", () => {
   it("wraps its long lines, also one without a space", () => {
-    const code = paper.find((rule) => rule.says.includes("white-space"))!;
+    // Others wrap there, too: the values of a database.
+    const code = paper.find((rule) => rule.says.includes("white-space") && rule.selectors.some((one) => / pre$/.test(one)))!;
     expect(code.says).toBe("white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible;");
     expect(code.selectors).toEqual([".whispmind-content .code-block pre", ".whispmind-content pre"]);
   });

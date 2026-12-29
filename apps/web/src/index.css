@@ -1257,6 +1257,9 @@ body.nt-dragging-column * {
     @apply gap-y-1;
     grid-auto-flow: row;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    /* The same for Firefox on paper, where they are no grid (see Printing): half the width, without half of the gap. */
+    flex-wrap: wrap;
+    --nt-column: calc(50% - 0.625rem);
   }
   [data-compact] .whispmind-content .columns:not([data-keep-row]) > .column:last-child:nth-child(odd),
   [data-compact] .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(4)) > .column:last-child:nth-child(odd) {
@@ -1820,6 +1823,21 @@ body.nt-dragging-over-link .nt-dropcursor {
   .nt-table [role="gridcell"] {
     min-height: 0;
     padding: 0.4em;
+  }
+
+  /* Columns side by side: Firefox doesn't split a grid between two sheets. It began on a new one, and was cut through a line at its end.
+     What it does split is a flexible box, whose columns are as wide as on the screen (data-width; equally wide without one). A Firefox that
+     can't read their widths there keeps the grid, as other browsers do, which split it well. Not where they stand one under the other. */
+  @supports (-moz-appearance: none) and (flex-grow: attr(data-width type(<number>), 1)) {
+    @media (min-width: 640px) {
+      .whispmind-content .columns {
+        display: flex;
+      }
+      .whispmind-content .columns > .column {
+        flex: calc(100 * attr(data-width type(<number>), 0.5)) 1 var(--nt-column, 0px);
+        min-width: 0;
+      }
+    }
   }
 
   /* No value ends in "…" there: it can't be opened to read the rest. */
