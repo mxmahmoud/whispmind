@@ -121,6 +121,9 @@ const TAKES_BACK = new Set([
     "oublie, oubliez, laisse, laissez, annule, annuler, annulez, arrete, attends, attendez, tard",
     "olvida, olvidalo, deja, dejalo, cancela, cancelalo, deshaz, deshazlo, espera, luego, tarde",
     "lascia, lascialo, dimentica, dimenticalo, annulla, annullalo, ferma, fermati, aspetta, momento, tardi",
+    // Keeping off, or not being sure: "yes, leave it", "ja, das reicht", "sì, basta così"
+    "hor, spar, verzichte, unterlass, reicht, ungern, vielleicht, leave, drop, avoid, refrain, enough, offline, maybe",
+    "evite, evitez, suffit, renonce, evita, basta, quizas, forse",
     // Asking
     "wie, was, wann, wo, wohin, woher, wozu, warum, wieso, weshalb, wer, wen, wem, welche, welcher, welches, welchen, welchem",
     "what, whats, when, where, why, who, whos, whose, how, hows, which",

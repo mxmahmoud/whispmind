@@ -4188,6 +4188,9 @@ describe("undoing by a word", () => {
       expect(undoWords(tIn(locale, "ai.changes.redo")), locale).toBe("redo");
     }
     for (const said of ["Undo the plan for Monday and write a new one", "How do I undo something?", "Annule le rendez-vous chez le dentiste", "", "Move that back to Friday"]) expect(undoWords(said), said).toBeNull();
+    // "Don't undo", as Italian and Spanish say it; with a mark behind the "no" it is an "undo".
+    for (const said of ["Non annullare", "non ripristinare!", "Per favore non annullare", "No deshacer", "no rehacer"]) expect(undoWords(said), said).toBeNull();
+    for (const said of ["No, annulla", "No, deshazlo", "No. Deshacer"]) expect(undoWords(said), said).toBe("undo");
   });
 
   it("undoes nothing in Turkish or Arabic for a no, a question or a sentence about undoing", () => {

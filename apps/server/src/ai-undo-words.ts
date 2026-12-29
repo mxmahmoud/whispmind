@@ -51,6 +51,8 @@ const POLITE = /(?:^|\s)(?:please|bitte|s'il (?:te|vous) plait|svp|por favor|per
 const BEFORE = /^(?:ok|okay|oh|no|nein|non|ups|oops|tamam|hayir|حسنا|طيب)\s+/;
 /** An Arabic "no" with a mark behind it: "لا، تراجع" is "no, undo". Without the mark "لا تراجع" is "no undo", and "لا إلغاء" "no cancelling". */
 const ARABIC_NO = /^\s*لا\s*[.!,;:،؛]+\s*/;
+/** "Non annullare" and "no deshacer" are how Italian and Spanish say "don't undo"; with a mark behind the "no" they are an "undo". */
+const DONT = /^\s*(?:non (?:annullare|ripristinare|ripetere)|no (?:deshacer|rehacer))(?!\p{L})/u;
 /** "Geri alır mısın?" is an order, whatever mark it has. */
 const WOULD_YOU = / m[iu]s[iu]n(?:[iu]z)?$/;
 
@@ -60,7 +62,9 @@ const WOULD_YOU = / m[iu]s[iu]n(?:[iu]z)?$/;
  */
 export function undoWords(message: string): "undo" | "redo" | null {
   if (message.length > 100 || message.includes("؟")) return null;
-  const text = fold(message)
+  const folded = fold(message);
+  if (DONT.test(folded.replace(POLITE, ""))) return null;
+  const text = folded
     .replace(ARABIC_NO, "")
     .replace(/[’`´]/g, "'")
     .replace(/[.!?…,;:¡¿"„“”«»،؛؟]+/g, " ")
