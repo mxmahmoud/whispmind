@@ -1572,6 +1572,28 @@ describe("an answer that goes on when it is left", () => {
     expect(made.stops()).toHaveLength(count);
   });
 
+  it("says that the server was started anew also under what was changed by then, and goes on from there when it is asked again", async () => {
+    const kept = { id: "m2", role: "assistant", content: "", way: "quick", answer: "a1", answerOf: "question-0001" };
+    const state = { state: "done", chatId: "c1", changed: true, interrupted: true, message: kept };
+    const made = going([state]);
+    const S: any = made.engine.session("all", "all", null);
+    const sent = made.engine.send(S, "Add milk, and look up when the pool opens", quick);
+    await said(S);
+    made.one.breaks();
+    await sent;
+    expect(S.messages[1]).toMatchObject({ content: "", answer: "a1", answerOf: "question-0001", error: "Restarted. What was changed stays.", broke: true, pending: false });
+    // Stopped, it was no Stop that came too late: the answer was never finished.
+    const cutOff = going([writing, state]);
+    const T: any = cutOff.engine.session("all", "all", null);
+    const asked = cutOff.engine.send(T, "Add milk, and look up when the pool opens", quick);
+    await said(T);
+    cutOff.engine.stop(T);
+    cutOff.one.aborts();
+    await asked;
+    expect(T.messages[1]).toMatchObject({ answer: "a1", stopped: true, error: null });
+    expect(T.messages[1]).not.toHaveProperty("late");
+  });
+
   it("says that the connection broke where the answer ended with it, as when too many go on already", async () => {
     const made = going([{ state: "nothing", chatId: "c1", changed: false, left: true, message: { role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true } }]);
     const S: any = made.engine.session("all", "all", null);

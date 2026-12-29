@@ -1915,10 +1915,14 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           if (is.state === "nothing" && told.consent) put({ ...shown, ...told, pending: false, lost: false, stopping: false, error: stop ? null : broke }, { anew: true });
           else if (stop && nothing) stopped(answer);
           // Over before the stop came, it says that the stop came too late; stopped after it had changed something, that this stays.
-          else if (stop) put({ ...told, pending: false, error: error ?? null, ...(told.answer ? { stopped: true, ...(cut ? {} : { late: true }) } : {}) }, { anew: true });
+          else if (stop) put({ ...told, pending: false, error: error ?? null, ...(told.answer ? { stopped: true, ...(cut || is.interrupted ? {} : { late: true }) } : {}) }, { anew: true });
           // Nothing broke off where it was stopped, nor where it went on and failed by itself.
           else if (halted || (error && stays())) put({ ...(nothing ? shown : {}), ...told, broke: false, pending: false, lost: false, error: error ?? null, ...(halted ? { stopped: true } : {}) }, { anew: true });
-          else put({ ...(nothing ? shown : {}), ...told, broke: nothing, pending: false, lost: false, error: nothing ? [broke, error].filter(Boolean).join(" ") : (error ?? null), ...(cut && told.answer && !nothing ? { stopped: true } : {}) }, { anew: true });
+          else {
+            // Of one that the server was stopped in the middle of, only what it had changed is left.
+            const cutShort = nothing || !!is.interrupted;
+            put({ ...(nothing ? shown : {}), ...told, broke: cutShort, pending: false, lost: false, error: cutShort ? [broke, error].filter(Boolean).join(" ") : (error ?? null), ...(cut && told.answer && !cutShort ? { stopped: true } : {}) }, { anew: true });
+          }
           break;
         }
         // Reached again: it is being written, which the conversation says.
