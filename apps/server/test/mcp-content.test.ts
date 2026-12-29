@@ -67,8 +67,11 @@ describe("rewriting from Markdown", () => {
     expect(JSON.parse(await tool("replace_page_content", { pageId: page, markdown: content.replace("Plain", "Plainer") }))).toEqual({ ok: true, hiddenBlocks: [{ type: "chart", path: [1] }] });
     expect(blocks(page)).toEqual([p("Red", { color: "red" }), chart, expect.objectContaining({ type: "heading" }), columns, p("Plainer")]);
     const before = blocks(page);
-    await expect(tool("replace_page_content", { pageId: page, markdown: "# Lanes" })).rejects.toThrow(/paragraph \("Red"\), columns \("Left Right"\)\. Nothing was written\. .*confirmLoss: true\. replace_page_section/);
-    await expect(tool("replace_page_section", { pageId: page, heading: "Lanes", markdown: "Six" })).rejects.toThrow('columns ("Left Right")');
+    // Unlike the chart of the page itself, the one in the columns goes with them: the refusal says so.
+    await expect(tool("replace_page_content", { pageId: page, markdown: "# Lanes" })).rejects.toThrow(
+      /paragraph \("Red"\), columns \("Left Right", with 1 chart\)\. Nothing was written\. .*deleted with them.*confirmLoss: true\. replace_page_section/,
+    );
+    await expect(tool("replace_page_section", { pageId: page, heading: "Lanes", markdown: "Six" })).rejects.toThrow('columns ("Left Right", with 1 chart)');
     expect(blocks(page)).toEqual(before);
     await tool("replace_page_section", { pageId: page, heading: "Lanes", markdown: "Six", confirmLoss: true });
     expect(blocks(page).slice(3)).toEqual([p("Six")]);

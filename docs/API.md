@@ -196,8 +196,11 @@ read as:
   changes too, as long as it keeps its address and title.
 - A block that holds more answers `409 content_loss` when it is changed or left out, and nothing is written. The message names
   the blocks, and so does `details.blocks` (`type` and `preview`, at most 20). Send `"confirmLoss": true` to accept it.
-- A block without any Markdown (a chart, a button, a table of contents) stays between its neighbours, with `confirmLoss` too. The
-  answer lists those as `hiddenBlocks` (`type` and `path`); `POST …/blocks/delete` removes one.
+- A block without any Markdown (a chart, a button, a table of contents) at the root of the page stays between its neighbours,
+  with `confirmLoss` too. The answer lists those as `hiddenBlocks` (`type` and `path`); `POST …/blocks/delete` removes one.
+- One within another block (in columns, a callout, a list) stays as long as that block does. When that block is changed or
+  left out, the refusal says what it holds, in the message and as `hidden` in `details.blocks` (how many of each type), and
+  `confirmLoss` deletes it too.
 
 Only what differs is written, so people who have the page open keep their cursor. Some words of the Markdown ("Database",
 "Drawing") are in the language of the request: read the page and send it back in the same language. Without `keep`, the content

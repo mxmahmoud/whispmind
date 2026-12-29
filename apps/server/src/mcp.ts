@@ -252,8 +252,8 @@ function sentContent({ markdown: md, content }: { markdown?: string; content?: R
 }
 /** What a rewrite from Markdown does with what Markdown can't say (markdown-keep.ts), for the tools that do one. */
 const KEEPS =
-  "a block whose Markdown comes back as it was read stays as it is stored (colors, columns, files, mentions…). Changing or leaving out one that holds what Markdown can't say is refused and named, unless confirmLoss. Blocks without any Markdown (hiddenBlocks: charts, widgets, buttons…) stay between their neighbours, and the answer names them; delete_page_block removes one.";
-const confirmLoss = z.boolean().optional().describe("Accept that the blocks a refusal named lose what Markdown can't say. Default false.");
+  "a block whose Markdown comes back as it was read stays as it is stored (colors, columns, files, mentions…). Changing or leaving out one that holds what Markdown can't say is refused and named, unless confirmLoss. Blocks without any Markdown (hiddenBlocks: charts, widgets, buttons…) at the root of the page stay between their neighbours, and the answer names them; those within another block (columns, a callout, a list) stay as long as it does and are deleted with it. delete_page_block removes one.";
+const confirmLoss = z.boolean().optional().describe("Accept that the blocks a refusal named lose what Markdown can't say, and that the charts, buttons and other blocks without Markdown within them are deleted. Default false.");
 const cellValues = z
   .record(z.string(), z.unknown())
   .describe(

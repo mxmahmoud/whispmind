@@ -144,6 +144,20 @@ describe("a page written back from its Markdown", () => {
     expect(blocks()).toEqual([p("Only this"), chart()]);
   });
 
+  it("names the blocks without Markdown that would go with one it refuses", async () => {
+    const button: Node = { type: "buttonBlock", attrs: { config: { label: "Add" } } };
+    await set(columns([p("Left"), chart("a")], [p("Right"), chart("b"), button]), { type: "callout", attrs: { emoji: "💡" }, content: [p("Note"), list([p("One"), button])] }, chart("c"), p("Red", { color: "red" }));
+    const { message, details } = (await put("")).json();
+    expect(details.blocks).toEqual([
+      { type: "columns", preview: "Left Right", hidden: { chart: 2, buttonBlock: 1 } },
+      { type: "callout", preview: "> 💡 Note > > - One >", hidden: { buttonBlock: 1 } },
+      { type: "paragraph", preview: "Red" },
+    ]);
+    expect(message).toContain('columns ("Left Right", with 2 chart, 1 buttonBlock), callout ("> 💡 Note > > - One >", with 1 buttonBlock), paragraph ("Red"). Nothing was written.');
+    expect(ok(await put("", { confirmLoss: true })).hiddenBlocks).toEqual([{ type: "chart", path: [0] }]);
+    expect(blocks()).toEqual([chart("c")]);
+  });
+
   it("names at most twenty, each by its beginning", async () => {
     await set(...Array.from({ length: 25 }, (_, i) => p(`${i} ${"long ".repeat(30)}`, { color: "red" })));
     const { message, details } = (await put("")).json();
@@ -332,5 +346,7 @@ describe("blocks that Markdown says nothing of", () => {
   it("are named with their place, also within others", () => {
     expect(hiddenBlocks({ type: "doc", content: everything() }).map(({ type, path }) => `${type} ${path.join(".")}`)).toEqual(["chart 4.0.1", "buttonBlock 20", "tableOfContents 26", "buttonBlock 27.0"]);
     expect(hiddenBlocks({ type: "doc", content: [p(), p([{ type: "hardBreak" }]), { type: "syncedBlock", attrs: { sourceId: "s" } }, { type: "calendarBlock" }] })).toEqual([{ type: "calendarBlock", path: [3] }]);
+    const table: Node = { type: "table", content: [{ type: "tableRow", content: [cell("tableCell", [p()]), cell("tableCell", [p("a"), chart()])] }] };
+    expect(hiddenBlocks({ type: "doc", content: [list([p()], [p("a"), chart()]), table] })).toEqual([{ type: "chart", path: [0, 1, 1] }, { type: "chart", path: [1, 0, 1, 1] }]);
   });
 });
