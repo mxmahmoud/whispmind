@@ -2815,6 +2815,8 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     await withWeb();
     const chatId = await newChat({ scope: "all" });
     const [first, next] = ["question-gone-01", "question-gone-02"];
+    const told: unknown[] = [];
+    vi.spyOn(app.notifier, "push").mockImplementation(async (_userId, payload) => void told.push(payload));
     let letGo = () => {};
     const slowly = (res: http.ServerResponse, seen: Seen) => void (letGo = () => searching()(res, seen));
     reply = slowly;
@@ -2823,7 +2825,9 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     leave();
     await settle();
     letGo();
-    await waitFor(async () => (await became(first)).state === "done");
+    await waitFor(() => told.length > 0);
+    expect(told).toEqual([{ title: tIn("fr", "ai.notice.asks"), body: tIn("fr", "ai.notice.asksBody"), url: "/", tag: `ai-run:${chatId}` }]);
+    expect((await became(first)).state).toBe("done");
     expect(searched).toEqual([]);
     expect((await messagesOf(chatId))[1]).toMatchObject({ content: "", consent: { kind: "web", of: first } });
     expect((await messagesOf(chatId))[1]).not.toHaveProperty("stopped");
@@ -3311,7 +3315,7 @@ describe("AI assistant: an answer that goes on without its reader", () => {
   it("says in the person's language why it broke off after they left: the service refused, or its time was over", async () => {
     await enable({ maxSeconds: 10 });
     const chatId = await newChat({ scope: "all" });
-    reply = (res, seen) => (received.length === 1 ? write(res, `<${seen.act}>{"tools":[{"table":"Shopping"},{"find":"milk"}]}`) : at.push(res) && undefined);
+    reply = (res, seen) => (received.length === 1 ? write(res, `<${seen.act}>{"tools":[{"table":"Shopping"},{"find":"milk"}]}`) : void at.push(res));
     const at: http.ServerResponse[] = [];
     let askId = newId();
     let got = await leaving({ chatId, askId, question: "What is planned?" });
@@ -3339,6 +3343,54 @@ describe("AI assistant: an answer that goes on without its reader", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("tells the person on their devices once what came of an answer that nobody looked for, and nothing of its text", async () => {
+    await enable();
+    const list = await shopping();
+    const told: { title: string; body: string; url: string; tag: string }[] = [];
+    const push = vi.spyOn(app.notifier, "push").mockImplementation(async (_userId, payload) => void told.push(payload));
+    const later = async (answer: typeof reply, { chatId = "", question = "What is planned?", during = async () => {} }: { chatId?: string; question?: string; during?: (askId: string) => Promise<unknown> } = {}) => {
+      let go = () => {};
+      let waiting = false;
+      reply = (res, seen) => {
+        waiting = true;
+        go = () => void answer(res, seen);
+      };
+      const askId = newId();
+      const got = await leaving({ ...(chatId ? { chatId, question } : { messages: [{ role: "user", content: question }] }), askId });
+      await waitFor(() => waiting);
+      got.leave();
+      await settle();
+      await during(askId);
+      go();
+      await waitFor(() => counted().every((size) => size === 0));
+      return told.splice(0);
+    };
+    const news = (id: string, title: string, body: string) => [{ title, body, url: "/", tag: `ai-run:${id}` }];
+    const chatId = await newChat({ scope: "all" });
+    const ready = tIn("fr", "ai.notice.done");
+    expect(await later(saying("Hello."), { chatId })).toEqual(news(chatId, ready, tIn("fr", "ai.notice.doneBody")));
+    // A change that waits for a press, and one that was made.
+    expect(await later(saying("Milk goes on the list.", adding(list, "Milk")), { chatId, question: "Add milk to the shopping list" })).toEqual(news(chatId, tIn("fr", "ai.notice.suggestions", { count: 1 }), tIn("fr", "ai.notice.suggestionsBody")));
+    await atOnce();
+    expect(await later(saying("Bread goes on the list.", adding(list, "Bread")), { chatId, question: "Add bread to the shopping list" })).toEqual(news(chatId, ready, tIn("fr", "ai.notice.changed")));
+    // The service refused it, before its first word or in the middle.
+    const failed = news(chatId, tIn("fr", "ai.notice.failed"), tIn("fr", "ai.notice.failedBody"));
+    expect(await later((res) => void res.writeHead(401, { "content-type": "application/json" }).end("{}"), { chatId })).toEqual(failed);
+    expect(await later((res) => write(res, "It is", { finish: "length" }), { chatId })).toEqual(failed);
+    // Not when the person stopped it, nor when they are looking for it, in its conversation or by its question.
+    expect(await later(saying("Hello."), { chatId, during: (askId) => stop({ askId }) })).toEqual([]);
+    expect(await later(saying("Hello."), { chatId, during: (askId) => became(askId) })).toEqual([]);
+    expect(await later(saying("Hello."), { chatId, during: () => chatOf(chatId) })).toEqual([]);
+    // Nor of a conversation that isn't kept, or that is gone: there is nothing to come back to.
+    expect(await later(saying("Hello."))).toEqual([]);
+    expect(await later(saying("Hello."), { chatId, during: () => boris.delete(`${A}/chats/${chatId}`) })).toEqual([]);
+    // Whoever reads the answer as it comes isn't told of it either.
+    reply = saying("Hello.");
+    await followed({ chatId: await newChat({ scope: "all" }), question: "Hello", stays: true });
+    expect(told).toEqual([]);
+    push.mockRestore();
   });
 
   it("says of an answer that the server was stopped in the middle of that it was", async () => {

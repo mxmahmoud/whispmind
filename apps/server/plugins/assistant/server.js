@@ -1047,15 +1047,29 @@ export function activate(whispmind) {
         if (kept.way !== "quick") Object.assign(kept, readBy(user, turn.asked, { content: said.content, sources: [...(kept.sources ?? []), { id: turn.chat.pageId }] }));
         const messageId = turn.end({ ...said, ...kept });
         ask?.end({ raw, stopped, said, kept, messageId });
+        if (messageId) tellNews(user, chat, one, said, kept);
       });
     } catch (e) {
       if (!e?.counts) giveBack();
       const why = e?.halted ? { stopped: true } : { error: e instanceof Error ? e.message : String(e) };
       const messageId = turn.end({ content: "", ...why, ...(answerOf ? { answerOf } : {}) });
       ask?.end({ messageId, stopped: !!e?.halted });
+      if (messageId) tellNews(user, chat, one, why);
       one.end();
       throw e;
     }
+  }
+  /**
+   * Tells the person on their devices what came of an answer that they left and haven't looked for since: once it is kept, and nothing
+   * of its text. One that was stopped, or that they are waiting for, is told nowhere.
+   */
+  function tellNews(user, chat, one, said, kept = {}) {
+    if (!one.unseen() || said.stopped) return;
+    const changes = kept.answer ? whispmind.ai.changes(user.id, kept.answer) : [];
+    const count = changes.filter((change) => change.proposal.status === "open").length;
+    const made = changes.some((change) => change.proposal.status === "applied");
+    const kind = kept.consent ? "asks" : said.error ? "failed" : count ? "suggestions" : made ? "changed" : "done";
+    whispmind.ai.tellAnswer(user.id, { chatId: chat.id, kind, count });
   }
   /**
    * The stream of an answer among those being written (`one`, see answers.js), which may go on without its reader, or be stopped;
@@ -1103,10 +1117,13 @@ export function activate(whispmind) {
         const said = settle(storedAnswer(raw, stopped));
         const messageId = turn.end({ ...said, ...kept });
         ask?.end({ raw, stopped, said, kept, messageId });
+        if (messageId) tellNews(user, chat, one, said, kept);
       });
     } catch (e) {
       if (!e?.counts) giveBack();
       turn.leave();
+      // The card waits as before, and is to be answered once more.
+      if (!e?.halted) tellNews(user, chat, one, { error: true });
       one.end();
       throw e;
     }

@@ -70,3 +70,29 @@ async function tell(app: FastifyInstance, run: AiRunRecord) {
   // On a device, the notice of a newer run of the conversation takes the place of the older one.
   await app.notifier.push(run.userId, { title, body, url: "/", tag: `ai-run:${run.originId}` });
 }
+
+/** What came of an answer of the chat that ended while nobody looked: `count`, how many changes wait, with "suggestions". */
+export interface AnswerNews {
+  chatId: string;
+  kind: "done" | "changed" | "suggestions" | "asks" | "failed";
+  count?: number;
+}
+
+/**
+ * Tells a person on their devices that an answer of the chat has come which they left while it was written. Whoever calls this knows
+ * that they haven't looked for it since: an open tab says nothing here, as that of a phone that was put away stays connected for minutes and
+ * reads nothing. Never an e-mail, and nothing of the text. It takes the place of an older one about the same conversation.
+ */
+export async function tellAnswer(app: FastifyInstance, userId: string, { chatId, kind, count = 0 }: AnswerNews): Promise<void> {
+  const owner = app.db.select({ locale: users.locale, disabled: users.disabled }).from(users).where(eq(users.id, userId)).get();
+  if (!owner || owner.disabled) return;
+  const locale: Locale = isLocale(owner.locale) ? owner.locale : DEFAULT_LOCALE;
+  const [title, body] = {
+    done: () => [tIn(locale, "ai.notice.done"), tIn(locale, "ai.notice.doneBody")] as const,
+    changed: () => [tIn(locale, "ai.notice.done"), tIn(locale, "ai.notice.changed")] as const,
+    suggestions: () => [tIn(locale, "ai.notice.suggestions", { count }), tIn(locale, "ai.notice.suggestionsBody")] as const,
+    asks: () => [tIn(locale, "ai.notice.asks"), tIn(locale, "ai.notice.asksBody")] as const,
+    failed: () => [tIn(locale, "ai.notice.failed"), tIn(locale, "ai.notice.failedBody")] as const,
+  }[kind]();
+  await app.notifier.push(userId, { title, body, url: "/", tag: `ai-run:${chatId}` });
+}
