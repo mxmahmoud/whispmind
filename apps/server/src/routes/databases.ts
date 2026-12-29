@@ -235,7 +235,7 @@ function checkRollupConfig(db: Db, properties: DatabaseProperty[], config: Prope
 function expectedByIds(properties: DatabaseProperty[], expected: NonNullable<z.infer<typeof expectedCells>>): typeof expected {
   return Object.fromEntries(
     Object.entries(expected).map(([key, was]) => {
-      const [[id, value]] = Object.entries(valuesByIds(properties, { [key]: was.value })) as [[string, unknown]];
+      const [[id, value]] = Object.entries(valuesByIds(properties, Object.fromEntries([[key, was.value]]))) as [[string, unknown]];
       const prop = properties.find((p) => p.id === id);
       if (!prop) throw new HttpError(400, "unknown_property", t("error.unknownProperty"));
       if (COMPUTED_TYPES.includes(prop.type)) throw new HttpError(400, "computed_property", t("error.computedProperty", { name: prop.name }));

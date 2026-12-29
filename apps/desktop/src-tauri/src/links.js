@@ -14,7 +14,7 @@
   const outside = (address) => {
     try {
       const url = new URL(address, document.baseURI);
-      return url.origin === location.origin || ["about:", "blob:", "data:", "javascript:"].includes(url.protocol) ? null : url;
+      return url.origin === location.origin || ["about:", "blob:", "data:", "javascript:", "vbscript:"].includes(url.protocol) ? null : url;
     } catch {
       return null;
     }

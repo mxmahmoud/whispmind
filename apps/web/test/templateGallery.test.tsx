@@ -48,8 +48,8 @@ describe("a template downloaded as a file", () => {
 
   it("says so in a sentence, and nothing when all are in it", () => {
     setLocaleResolver(() => "en");
-    const said = (left: number) => renderToStaticMarkup(createElement(RoutinesNotInFile, { left })).replace(/<[^>]*>/g, "").replace("&#x27;", "'");
-    expect(said(1)).toBe(t("gallery.routinesNotInFile", { count: 1 }));
+    const said = (left: number) => renderToStaticMarkup(createElement(RoutinesNotInFile, { left }));
+    expect(said(1)).toContain(`>${t("gallery.routinesNotInFile", { count: 1 }).replaceAll("'", "&#x27;")}<`);
     expect(said(0)).toBe("");
   });
 });
