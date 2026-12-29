@@ -270,6 +270,47 @@ describe("a recurring template set up with a token", () => {
     expect(below(reports)).toBe(2);
   });
 
+  it("and a routine bring buttons only as a copy made with the token does, and a person's own bring them whole", async () => {
+    const colours = await newDatabase("Colours", own, [["Kind", "select", { options: [{ id: "red", name: "Red", color: "red" }] }]]);
+    const add = ({ id }: Made) => ({ type: "add_row", databaseId: id, values: {} });
+    const phone = { type: "update_row", values: { [tickets.col.Summary!]: '{{= prop("Customer").map(current.prop("Phone")).join(", ")}}' } };
+    const question = { id: "kind", label: "Kind", type: "select", required: false, options: ["Red"], source: { databaseId: colours.id, propertyId: colours.col.Kind } };
+    const reports = await alex.createPage(team, "Reports");
+    const page = await alex.createPage(team, "Round");
+    ok(await alex.put(`/api/pages/${page}/content`, { content: { type: "doc", content: [{ type: "buttonBlock", attrs: { id: "b1", config: { label: "Add", color: "default", form: { title: "New", fields: [question] }, steps: [add(ideas), add(customers)] } } }] } }));
+    // The column's button is one that Alex set up on the tickets.
+    ok(await alex.post(`/api/databases/${tickets.id}/properties`, { name: "Call", type: "button", config: { button: { label: "Call", color: "default", steps: [setSummary("{{row.Note}}"), phone] } } }));
+    ok(await alex.post(`/api/pages/${tickets.id}/move`, { parentId: page, index: 0 }));
+    ok(await alex.patch(`/api/pages/${page}`, { template: true }));
+
+    /** Of the last copy: how many steps its button has, whether its question still takes choices from the column, and the steps of the column. */
+    const brought = async () => {
+      const copy = app.db.select().from(pages).where(eq(pages.parentId, reports)).orderBy(asc(pages.position)).all().at(-1)!.id;
+      const { config } = ok(await alex.get(`/api/pages/${copy}/content`)).json().content.content.find((n: { type: string }) => n.type === "buttonBlock").attrs;
+      const table = app.db.select().from(pages).where(eq(pages.parentId, copy)).get()!.id;
+      const call = ok(await alex.get(`/api/databases/${table}`)).json().database.properties.find((p: DatabaseProperty) => p.name === "Call");
+      return [config.steps.length, "source" in config.form.fields[0], call.config.button.steps.length];
+    };
+    const [held, whole] = [[1, false, 1], [2, true, 2]];
+    ok(await script("PUT", `/api/pages/${page}/recurrence`, rule(reports)));
+    await app.recurrences.tick(tomorrow());
+    expect(await brought()).toEqual(held);
+    ok(await alex.put(`/api/pages/${page}/recurrence`, rule(reports)));
+    await app.recurrences.tick(tomorrow(4));
+    expect(await brought()).toEqual(whole);
+
+    const steps = [{ type: "create_page", parentId: reports, templateId: page, title: "Round" }];
+    const last = async (id: string) => {
+      ok(await alex.post(`/api/automations/${id}/run`, {}));
+      await settle();
+      expect((await lastRun(id)).error).toBeNull();
+      return brought();
+    };
+    const to = `/api/databases/${ideas.id}/automations`;
+    expect(await last(ok(await script("POST", to, routine(steps, { type: "manual" }))).json().automation.id)).toEqual(held);
+    expect(await last(ok(await alex.post(to, routine(steps, { type: "manual" }))).json().automation.id)).toEqual(whole);
+  });
+
   it("sets off a person's routine with all of their rights", async () => {
     const row = ok(await alex.post(`/api/databases/${ideas.id}/templates`, {})).json().template.id;
     ok(await alex.post(`/api/databases/${ideas.id}/automations`, routine([{ type: "add_row", databaseId: customers.id, values: { [customers.col.title!]: "New idea" } }], { type: "row_added" })));

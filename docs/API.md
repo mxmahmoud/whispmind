@@ -497,9 +497,11 @@ column the same steps are checked like new ones.
 elsewhere goes on with the names stored with the button. The copies that a token makes leave both out in the same way:
 `POST /api/pages/:id/duplicate`, `POST /api/databases/:id/rows/:rowId/duplicate`, and `POST /api/gallery/use` with a template
 page of a space. Their answer then holds `"leftOut": { "steps", "choices"?, "columns" }`: how many steps and how many
-questions with such choices, and the names of the button columns that had some of them. `POST /api/pages/:id/apply-template` leaves them out, too. What a person set up for every
-new row, or for every daily note, stays whole: the template of the database that the row is added to, and the one chosen for
-the journal. A token may write steps that call a webhook or open an address, as in an automation.
+questions with such choices, and the names of the button columns that had some of them. `POST /api/pages/:id/apply-template`
+leaves them out, too, and so does a copy that a recurring template or an automation makes later, when it was set up with a
+token. What a person set up for every new row, or for every daily note, stays whole: the template of the database that the
+row is added to, and the one chosen for the journal. A token may write steps that call a webhook or open an address, as in
+an automation.
 
 Not checked are buttons that were written before Whispmind 6.3.4, those that come from a ready-made template or one shared
 with the whole server, with the copy of a column or with an older version of a page put back, and those of a sync push
