@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { getSchema, Node as TiptapNode } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import type { Node } from "@tiptap/pm/model";
-import { EditorState, type Plugin, type Transaction } from "@tiptap/pm/state";
+import { EditorState, TextSelection, type Plugin, type Transaction } from "@tiptap/pm/state";
 import type { DecorationSet } from "@tiptap/pm/view";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
@@ -288,6 +288,31 @@ describe("blocks drawn against what is around them", () => {
         expect(now, `change ${i}`).toEqual(fresh);
       }
       expect(editor.both()[0]).toHaveLength(1);
+    });
+
+    it("stay as they are while a word for a menu is typed, and go by it once it is left there", () => {
+      const said = (editor: ReturnType<typeof start>) => editor.set().find().map((d) => (d as unknown as { type: { attrs: { dir: string } } }).type.attrs.dir);
+      const cursor = (at: number) => (tr: Transaction) => tr.setSelection(TextSelection.create(tr.doc, at));
+      for (const word of ["/table", "@Room", "/2"]) {
+        const editor = start("rtl", p("الغرف"), p());
+        editor.change(cursor(8));
+        for (const letter of word) editor.change((tr) => tr.insertText(letter));
+        expect(said(editor), word).toEqual([]);
+        // On with the text: "@Room 7" is one.
+        editor.change((tr) => tr.insertText(" 7 b"));
+        expect(said(editor), word).toEqual(["ltr"]);
+      }
+      const editor = start("rtl", p("الغرف"), list(item(p())));
+      editor.change(cursor(10));
+      editor.change((tr) => tr.insertText("/table"));
+      expect(said(editor)).toEqual([]);
+      editor.change(cursor(1));
+      expect(said(editor)).toEqual(["ltr"]);
+      // In a text it changes nothing.
+      const line = start("rtl", p("Rooms "));
+      line.change(cursor(7));
+      line.change((tr) => tr.insertText("/table"));
+      expect(said(line)).toEqual(["ltr"]);
     });
 
     it("are drawn anew only where it did: the others stay the same ones", () => {

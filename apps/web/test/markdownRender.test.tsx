@@ -66,6 +66,13 @@ describe("the Markdown component", () => {
     expect(out).toContain("<del>gone</del>");
   });
 
+  it("stands a list on the side of its first text, and reads each line of it by its own", () => {
+    const out = html("1. ادفع فاتورة الكهرباء أولًا.\n2. The insurance is due in January.\n   - 42\n\n- 7\n- 8");
+    expect(out).toContain('<ol dir="rtl"');
+    expect(out).toContain("<bdi>The insurance is due in January.</bdi>");
+    expect(out.match(/<ul[^>]*>/g)!.some((tag) => tag.includes("dir="))).toBe(false);
+  });
+
   it("draws citations through cite, and leaves the ones it does not know as text", () => {
     const out = html("See [1] and [9].", { cite: (n, key) => (n === 1 ? <a key={key} href="/page/p1" className="cite">{n}</a> : null) });
     expect(out).toContain('class="cite">1</a>');

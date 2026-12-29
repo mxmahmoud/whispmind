@@ -5,6 +5,7 @@ import { CheckCircle2 } from "lucide-react";
 import { appName, t, type PublicDatabaseForm, type SubmitDatabaseFormResult } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 import { BrandLogo, useBranding } from "../lib/branding";
+import { textDirection, uiDir } from "../lib/direction";
 import { pageIcon } from "../lib/icons";
 import { Button } from "../components/ui";
 import { localNow } from "../buttons/ButtonAction";
@@ -75,13 +76,15 @@ export function DatabaseFormPage() {
   }
 
   const icon = pageIcon(data.icon);
+  // It stands as in the language it is written in, whatever that of who fills it in.
+  const formDir = textDirection([data.title, data.description, ...data.questions.map((q) => q.label)].join("\n")) ?? uiDir();
   return (
     <FormCard>
       {done ? (
         <div className="space-y-4 py-6 text-center" data-form-thanks>
           <CheckCircle2 size={40} className="mx-auto text-green-600" />
-          <h1 className="text-xl font-semibold">{done.title || t("dbForm.thanksDefault")}</h1>
-          {done.message && <p className="text-sm whitespace-pre-line text-neutral-600 dark:text-neutral-400">{done.message}</p>}
+          <h1 dir="auto" className="text-xl font-semibold">{done.title || t("dbForm.thanksDefault")}</h1>
+          {done.message && <p dir="auto" className="text-sm whitespace-pre-line text-neutral-600 dark:text-neutral-400">{done.message}</p>}
           {done.again && (
             <Button
               variant="ghost"
@@ -96,13 +99,17 @@ export function DatabaseFormPage() {
           )}
         </div>
       ) : (
-        <>
+        <div dir={formDir === uiDir() ? undefined : formDir}>
           <header className="mb-6">
             {icon && <div className="mb-2 text-3xl">{icon}</div>}
             <h1 className="text-2xl font-semibold" data-form-title>
-              {data.title}
+              <bdi>{data.title}</bdi>
             </h1>
-            {data.description && <p className="mt-2 text-sm whitespace-pre-line text-neutral-600 dark:text-neutral-400">{data.description}</p>}
+            {data.description && (
+              <p className="mt-2 text-sm whitespace-pre-line text-neutral-600 dark:text-neutral-400">
+                <bdi>{data.description}</bdi>
+              </p>
+            )}
           </header>
           {data.accepting ? (
             <FormQuestions
@@ -114,11 +121,11 @@ export function DatabaseFormPage() {
               onSubmit={(a, w) => void submit(a, w)}
             />
           ) : (
-            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/50 dark:text-amber-300" data-form-closed>
+            <p dir={uiDir()} className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/50 dark:text-amber-300" data-form-closed>
               {t("dbForm.closed")}
             </p>
           )}
-        </>
+        </div>
       )}
     </FormCard>
   );

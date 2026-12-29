@@ -2,10 +2,10 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import type { JSONContent } from "@tiptap/core";
 import type { ClientPluginInfo } from "@whispmind/shared";
 import { viewExtensions } from "./extensions";
-import { contentDirection } from "./blockDirection";
+import { publishedDirection } from "./blockDirection";
 import { usePlugins } from "../plugins/registry";
 import { publicPath } from "../lib/site";
-import { textDirection, uiDir } from "../lib/direction";
+import { uiDir } from "../lib/direction";
 
 /** Read-only rendering of published content (no connection to the collaboration server). */
 export function PublicContent({ content, token, title }: { content: JSONContent; token: string; title: string }) {
@@ -16,8 +16,7 @@ export function PublicContent({ content, token, title }: { content: JSONContent;
 }
 
 function PublicEditor({ content, token, title, plugins }: { content: JSONContent; token: string; title: string; plugins: ClientPluginInfo[] }) {
-  // Its columns, tables and images stand as in the language it is written in, whatever that of a visitor is.
-  const pageDir = contentDirection(content) ?? textDirection(title) ?? uiDir();
+  const pageDir = publishedDirection(content, title);
   const editor = useEditor(
     {
       editable: false,

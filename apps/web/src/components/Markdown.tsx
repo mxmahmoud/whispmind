@@ -5,7 +5,7 @@ import { goToPage } from "../ai/links";
 import { copyText } from "../lib/browser";
 import { askConfirm } from "../lib/confirm";
 import { inlineText, parseMarkdown, type Block, type Inline, type LinkTarget } from "../lib/markdownLite";
-import { dirFor, textDirection } from "../lib/direction";
+import { dirFor, textDirection, type Dir } from "../lib/direction";
 
 /** What a reader of the text may do with it, beyond reading. */
 export interface MarkdownProps {
@@ -39,6 +39,16 @@ interface Env {
   onExternalLink?: MarkdownProps["onExternalLink"];
 }
 
+/** A list stands on the side of its first text with a letter; without one, on that of the answer. */
+function listDirection(items: { children: Block[] }[]): Dir | null {
+  for (const { children } of items)
+    for (const b of children) {
+      const dir = b.type === "list" ? listDirection(b.items) : b.type === "paragraph" || b.type === "heading" ? textDirection(inlineText(b.children)) : null;
+      if (dir) return dir;
+    }
+  return null;
+}
+
 function block(b: Block, key: number, env: Env, tight: boolean): ReactNode {
   switch (b.type) {
     case "heading": {
@@ -51,8 +61,8 @@ function block(b: Block, key: number, env: Env, tight: boolean): ReactNode {
       );
     }
     case "paragraph":
-      // In a list whose items touch each other, the text sits directly in the item.
-      return tight ? <span key={key}>{inlines(b.children, env, `${key}`)}</span> : (
+      // In a list whose items touch each other, the text sits directly in the item. It stays beside its bullet, whichever way it reads.
+      return tight ? <bdi key={key}>{inlines(b.children, env, `${key}`)}</bdi> : (
         <p key={key} dir={dirFor(inlineText(b.children))} className="my-2 first:mt-0 last:mb-0">
           {inlines(b.children, env, `${key}`)}
         </p>
@@ -60,7 +70,7 @@ function block(b: Block, key: number, env: Env, tight: boolean): ReactNode {
     case "list": {
       const Tag = b.ordered ? "ol" : "ul";
       return (
-        <Tag key={key} dir="auto" start={b.ordered && b.start !== 1 ? b.start : undefined} className={`my-2 ms-5 first:mt-0 last:mb-0 ${b.ordered ? "list-decimal" : "list-disc"} marker:text-neutral-400`}>
+        <Tag key={key} dir={listDirection(b.items) ?? undefined} start={b.ordered && b.start !== 1 ? b.start : undefined} className={`my-2 ms-5 first:mt-0 last:mb-0 ${b.ordered ? "list-decimal" : "list-disc"} marker:text-neutral-400`}>
           {b.items.map((item, n) => (
             <li key={n} className={`${b.tight ? "" : "my-1"} ${item.checked === null ? "" : "-ms-5 flex list-none items-baseline gap-2"}`}>
               {item.checked !== null && <input type="checkbox" checked={item.checked} disabled readOnly className="shrink-0 translate-y-0.5" />}

@@ -20,7 +20,8 @@ import { usePageFontFamily } from "../lib/fonts";
 import { useScrollMemory } from "../lib/scrollMemory";
 import { domainSiteToken, publicPath } from "../lib/site";
 import { SiteLayout } from "./PublicSite";
-import { dirFor } from "../lib/direction";
+import { publishedDirection } from "../editor/blockDirection";
+import { dirFor, uiDir } from "../lib/direction";
 
 /** Read-only view of a page published with a public link. Works without an account. */
 export function PublicPage() {
@@ -73,6 +74,7 @@ export function PublicPage() {
     );
   }
   const { root, pages, site: siteView } = site.data!;
+  const pageDir = page.data ? publishedDirection(page.data.content, page.data.title) : uiDir();
   const tree = buildTree([root, ...pages]);
 
   const body = (
@@ -85,7 +87,7 @@ export function PublicPage() {
       >
         {page.data && (
           <>
-            <div className={page.data.compact ? "flex items-start gap-x-2" : undefined}>
+            <div dir={pageDir === uiDir() ? undefined : pageDir} className={page.data.compact ? "flex items-start gap-x-2" : undefined}>
               {page.data.icon && <div className="mb-2 text-5xl compact:mb-0 compact:text-2xl">{pageIcon(page.data.icon)}</div>}
               <h1 dir={dirFor(pageTitle(page.data.title))} className="text-3xl font-bold sm:text-4xl compact:min-w-0 compact:text-2xl">{pageTitle(page.data.title)}</h1>
             </div>
