@@ -729,6 +729,31 @@ describe("what a quick question is given to read", () => {
     ]);
   });
 
+  it("gives the name of a space that others write in only where it is of use, and counts it then: a change in one's own list doesn't wait for it", async () => {
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    ok(await boris.put(`/api/workspaces/${team}/members`, { userId: await alice.id(), role: "editor" }));
+    const list = await database("Einkaufsliste");
+    const name = await titleColumn(list);
+    const adds = (title: string) => (seen: Seen) => ({ changes: [change("add_database_row", { database: seen.ref("Einkaufsliste"), rows: [{ values: { [name]: title } }] })] });
+    // Nothing of theirs fits the words, so the search is wide; the space is empty, and nobody asked for it.
+    const got = await answer("Milch auf die Liste", adds("Milch"));
+    expect([states(got), got.seen.has("Garden team")]).toEqual([[["applied", []]], false]);
+    expect(fenced(got.seen.text, 'kind="note"').map((note) => note.text)).toContain("Spaces that other people write in aren't listed: when something is to go into one of them, ask for its name.");
+    const reminder = await answer("Eine lange Erinnerung bitte für den Tag", { changes: [change("add_reminder", { text: "Milch", at: `${shiftDate(today(), 2)}T08:00` })] });
+    expect(states(reminder)).toEqual([["applied", []]]);
+    // Named, it is listed, and its name is a text of theirs: what is changed then waits, in one's own list as well.
+    const there = await answer("Brot auf die Liste, und eine Seite in Garden team", adds("Brot"));
+    expect([states(there), there.seen.has("Garden team")]).toEqual([[["open", ["untrusted"]]], true]);
+    expect(there.changes[0]!.proposal).toMatchObject({ trust: [{ id: team, name: "Garden team" }], onlyRead: true });
+    // So does whatever else of that space is given.
+    const page = await alice.createPage(team, "Watering");
+    const read = await answer("Eier auf die Liste, wie bei Watering", adds("Eier"));
+    expect([states(read), read.seen.has("Watering")]).toEqual([[["open", ["untrusted"]]], true]);
+    // Where others can read what is written, the change doesn't wait for what was read alone.
+    const text = await answer("Add a line to Watering", (seen) => ({ changes: [change("append_to_page", { page: seen.ref("Watering"), markdown: "Twice a week" })] }));
+    expect([states(text), text.changes[0]!.proposal.targetId, text.changes[0]!.proposal.onlyRead]).toEqual([[["open", ["untrusted"]]], page, undefined]);
+  });
+
   it("still holds the rows that the question before was about, for a short message after it", async () => {
     const calendar = await database("Calendar", [["When", "date"]]);
     for (const [i, who] of ["Alex", "Sam", "Lea", "Kim", "Noa", "Ida", "Max", "Eva"].entries()) await newRow(calendar, { title: `Meeting with ${who}`, When: { start: `${shiftDate(today(), 70 + i)}T10:00` } });

@@ -656,6 +656,7 @@ export const en = {
   "ai.waits.there": "It is there already, and isn't marked as done.",
   "ai.waits.trash": "It moves something to the trash.",
   "ai.waits.untrusted": "Others can read this place, or may have written something that was read for it, in a space you haven't said you trust.",
+  "ai.waits.untrustedRead": "Others may have written something that was read for it, in a space you haven't said you trust.",
   "ai.waits.why": "Waits for your press.",
   "audit.action.account.created": "Account created",
   "audit.action.account.deleted": "Account deleted",

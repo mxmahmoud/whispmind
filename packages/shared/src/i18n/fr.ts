@@ -657,6 +657,7 @@ export const fr: Messages = {
   "ai.waits.there": "C'est déjà là, et ce n'est pas marqué comme fait.",
   "ai.waits.trash": "Elle met quelque chose à la corbeille.",
   "ai.waits.untrusted": "D'autres peuvent lire cet endroit, ou ont pu écrire un texte qui a été lu pour elle, dans un espace auquel vous n'avez pas dit faire confiance.",
+  "ai.waits.untrustedRead": "D'autres ont pu écrire un texte qui a été lu pour elle, dans un espace auquel vous n'avez pas dit faire confiance.",
   "ai.waits.why": "Attend votre appui.",
   "audit.action.account.created": "Compte créé",
   "audit.action.account.deleted": "Compte supprimé",

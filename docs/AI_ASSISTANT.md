@@ -1745,7 +1745,8 @@ cells of a row, a new page, and text at the end of a page. A change waits for a 
   something there;
 - it can't be made as things are.
 
-`waits` of the change says which of these hold, and `trust` which spaces the person could trust. All of it is looked at again
+`waits` of the change says which of these hold, and `trust` which spaces the person could trust. With `untrusted`, `onlyRead` says
+that nobody else can read what the change writes: the card then speaks only of what was read. All of it is looked at again
 right before each change is made, as writing an answer can take minutes, and once more in the transaction that writes it: if it
 has to wait after all, nothing is written and the change is open again. Runs of routines never make changes this way.
 
@@ -1793,6 +1794,10 @@ could, not by guessing at authors:
   person's own fits it (a database it names, a row or a page whose title holds its words) and it names no place of others. Rows
   of calendars and forms are always left out at first. The model is told that something was left out and can look it up. So a
   calendar somebody follows, or a busy space, doesn't hold up "add milk to the shopping list".
+- The name of a space is a text of whoever may write there, and counts like any other once it is given. When something is to be
+  done, it is given only of a space that the message names, that holds the open page, or of which something else is given: the
+  spaces of others are else left out of the list of places, also where nothing of the person's own fits the message, and the
+  model is told to ask for the name. So "milk on the list" doesn't wait because of the mere name of a club's space.
 - A title or a name that is left out of the first call stands as "…" in the text of the page that shows it. What is looked up
   leaves none out: such a title or name is given, and counts. When it can't be told where a passage stands in its page,
   because the page has changed meanwhile, say, it counts as outside.

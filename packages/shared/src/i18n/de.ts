@@ -658,6 +658,7 @@ export const de: Catalogue = {
   "ai.waits.there": "Das steht schon da und ist nicht als erledigt markiert.",
   "ai.waits.trash": "Damit kommt etwas in den Papierkorb.",
   "ai.waits.untrusted": "Andere können diese Stelle lesen oder etwas geschrieben haben, das dafür gelesen wurde, in einem Bereich, dem du bisher nicht vertraust.",
+  "ai.waits.untrustedRead": "Andere können etwas geschrieben haben, das dafür gelesen wurde, in einem Bereich, dem du bisher nicht vertraust.",
   "ai.waits.why": "Wartet auf deine Bestätigung.",
   "audit.action.account.created": "Konto erstellt",
   "audit.action.account.deleted": "Konto gelöscht",

@@ -680,6 +680,8 @@ export interface AiRunProposalView {
   waits: AiWaitReason[];
   /** With "untrusted": the spaces the person could trust. May be empty then, for a page shared with them out of a space they aren't in. */
   trust: AiTrustSpace[];
+  /** With "untrusted": nobody else can read what it writes, and it waits only for what was read for it. */
+  onlyRead?: true;
   /** Whether it can be taken back; null when there is nothing to take back (any more: AI_UNDO_DAYS). */
   undo: AiUndoState | null;
   /** What stayed when it was taken back or made again, since somebody has changed it: names, to show as plain text. */

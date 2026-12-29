@@ -658,6 +658,7 @@ export const es: Catalogue = {
   "ai.waits.there": "Ya está ahí y no está marcado como hecho.",
   "ai.waits.trash": "Mueve algo a la papelera.",
   "ai.waits.untrusted": "Otras personas pueden leer este lugar, o pueden haber escrito algo que se ha leído para esto, en un espacio en el que no has dicho que confías.",
+  "ai.waits.untrustedRead": "Otras personas pueden haber escrito algo que se ha leído para esto, en un espacio en el que no has dicho que confías.",
   "ai.waits.why": "Espera a que pulses.",
   "audit.action.account.created": "Cuenta creada",
   "audit.action.account.deleted": "Cuenta eliminada",

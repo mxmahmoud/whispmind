@@ -507,9 +507,11 @@ describe("the changes under a quick answer", () => {
     // A page shared out of a space one isn't in; something from outside; and who is asked each time anyway.
     for (const [over, says] of [
       [{ trust: [] }, "ai.waits.untrusted"],
+      // Nobody else sees a reminder, or one's own list: it waits only for what was read, and says no more than that.
+      [{ trust: [], onlyRead: true }, "ai.waits.untrustedRead"],
       [{ waits: ["outside"], trust: [] }, "ai.waits.outside"],
       [{ waits: ["off", "untrusted"] }, null],
-    ] as [Partial<AiRunProposalView>, "ai.waits.untrusted" | "ai.waits.outside" | null][]) {
+    ] as [Partial<AiRunProposalView>, "ai.waits.untrusted" | "ai.waits.untrustedRead" | "ai.waits.outside" | null][]) {
       server.me.applyAiChanges = !over.waits?.includes("off");
       await cards([waiting(over)]);
       expect(offer()).toBeNull();

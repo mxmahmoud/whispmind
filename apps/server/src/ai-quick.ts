@@ -2133,6 +2133,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       return true;
     };
     const may = askingWords(places, give);
+    /** Whether the answer is given such words anyway: more of them make nothing wait that wouldn't wait without. */
+    const isGivenAnyway = ({ outside, others = [] }: { outside?: boolean; others?: readonly string[] }) => (!outside || given.outside) && untrusted(others, trusted).every((id) => given.others.has(id));
     const inside = databases.filter((d) => {
       const at = places.page(d.id);
       return all || (!at.strangers && (wide || isOwn(at)));
@@ -2149,6 +2151,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const rows = [...new Map([...matching, ...near.rows].map((row) => [row.id, row])).values()].slice(0, AI_QUICK_LIMITS.rowsRead);
 
     const openIsGiven = !!current && (!!input.page || may(current));
+    const openSpace = openIsGiven ? getChain(db, current)[0]?.workspaceId : undefined;
+    /** Whether a space was left out where new pages could go. */
+    let spacesLeft = false;
     const openDatabase = openIsGiven ? databaseOfRow(db, current) : null;
     const found = acts
       ? changeTargets(db, {
@@ -2167,7 +2172,14 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
           may: {
             page: (id) => (openIsGiven && id === current) || may(id),
             database: (id) => (openIsGiven && (id === current || id === openDatabase)) || rows.some((row) => row.databaseId === id) || give(places.names(id)),
-            space: (id) => give(places.space(id)),
+            // The name of a space is a text of whoever writes there. Where they neither name it nor are given anything else of it, it is
+            // of no use to a request, and would make its changes wait: it isn't given, so it doesn't count.
+            space: (id) => {
+              const of = places.space(id);
+              if (all || isGivenAnyway(of) || id === openSpace || says(spaces.find((space) => space.id === id)?.name ?? "")) return give(of);
+              spacesLeft = true;
+              return false;
+            },
           },
         })
       : [];
@@ -2183,6 +2195,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     /** The parts of the material, in their order. Some speak of looking things up, where that can be done (`look`): that is known last. */
     const parts: (string | ((look: boolean) => string[]))[] = [];
     if (listed.text) parts.push(listed.text);
+    // It can't be looked up either: where a space is meant, its name brings it.
+    if (spacesLeft && wide) parts.push(aiFence.block(tag, "Spaces that other people write in aren't listed: when something is to go into one of them, ask for its name.", { kind: "note" }));
     const unnamed = names.filter((d) => !databases.some((one) => one.id === d.id)).slice(0, 20).filter((d) => give(places.names(d.id)));
     /** Whether a reminder was left out, as it stands where others write. */
     let othersRemind = false;
@@ -2326,7 +2340,6 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       : [];
     // What waits under the answers before this one: a model that doesn't know it takes it for made, or writes it again beside what is new.
     // Only what makes nothing more wait: where it holds words of others that this answer isn't given anyway, it is left unsaid.
-    const isGivenAnyway = ({ outside, others = [] }: { outside?: boolean; others?: readonly string[] }) => (!outside || given.outside) && untrusted(others, trusted).every((id) => given.others.has(id));
     const conversation = { chatId, last };
     const openBefore = acts && !done.length ? changesBefore(app, userId, conversation, answerId, "open") : [];
     // What is made is of use only where something is to be done: told of it, a model doesn't write it once more beside what is new.
