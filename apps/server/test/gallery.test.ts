@@ -758,6 +758,31 @@ describe("automations in templates", () => {
     expect((automationsOf([t.database])[0]!.steps as AiStep[])[0]!.sources.addresses).toEqual(named);
   });
 
+  it("are counted as missing in a file when they belong to no database but fill it, for their owner alone", async () => {
+    const t = await automatedTemplate(boris);
+    const owner = await boris.id();
+    const personal = (createdBy: string, ...steps: object[]) =>
+      app.db.insert(automations).values({ id: randomUUID(), databaseId: null, name: "Every morning", trigger: { type: "manual" }, steps, createdBy }).run();
+    const left = async () => {
+      const file = await boris.get(`/api/gallery/${t.root}/file`);
+      expect(file.body).not.toContain("Every morning");
+      const { left: shared } = (await boris.post("/api/admin/gallery/publish", { pageId: t.root })).json();
+      return [Number(file.headers[ROUTINES_LEFT_HEADER]), shared];
+    };
+    // The three of its databases that can't come along.
+    expect(await left()).toEqual([3, 3]);
+    // Elsewhere, only from the template, or somebody else's.
+    personal(owner, { type: "add_row", databaseId: t.outside, values: {} });
+    personal(owner, { type: "create_page", parentId: null, templateId: t.root, title: "Week" });
+    personal(t.alice, { type: "add_row", databaseId: t.log, values: {} });
+    expect(await left()).toEqual([3, 3]);
+    // One that fills two places counts once.
+    personal(owner, { type: "add_row", databaseId: t.outside, values: {} }, { type: "add_row", databaseId: t.log, values: {} }, { type: "append_page", pageId: t.root, text: "Hello" });
+    expect(await left()).toEqual([4, 4]);
+    personal(owner, { type: "create_page", parentId: t.root, title: "Today" });
+    expect(await left()).toEqual([5, 5]);
+  });
+
   it("come along paused when a page is copied, and stay behind for someone who can't edit the original", async () => {
     const t = await automatedTemplate(boris);
     const borisId = await boris.id();

@@ -62,6 +62,7 @@ vi.mock("../src/database/Popover", async (original) => ({
 
 import { DatabaseTable } from "../src/database/DatabaseTable";
 import { ApiError } from "../src/lib/api";
+import { notePress } from "../src/lib/mobile";
 import { forgetPlaces } from "../src/lib/scrollMemory";
 
 const choices = (...names: string[]) => ({ options: names.map((name) => ({ id: name.toLowerCase(), name, color: "gray" })) });
@@ -73,6 +74,7 @@ const properties = [
   { id: "p_bought", name: "Bought", type: "checkbox", config: {}, position: 4 },
   { id: "p_who", name: "Who", type: "person", config: {}, position: 5 },
   { id: "p_photo", name: "Photo", type: "file", config: {}, position: 6 },
+  { id: "p_due", name: "Due", type: "date", config: {}, position: 6 },
   { id: "p_made", name: "Made", type: "created_time", config: {}, position: 7 },
   { id: "p_up", name: "Parent", type: "relation", config: { databaseId: "db1", role: "parent", twinPropertyId: "p_down" }, position: 8 },
   { id: "p_down", name: "Sub-items", type: "relation", config: { databaseId: "db1", role: "children", twinPropertyId: "p_up" }, position: 9 },
@@ -120,6 +122,7 @@ const values = (column: string) => (server.data as DatabaseData).rows.map((r) =>
 
 beforeEach(() => {
   setLocaleResolver(() => "en");
+  notePress({ type: "pointerdown", pointerType: "mouse" });
   forgetPlaces();
   Object.assign(server, { sent: [], online: true, mobile: false, refuses: null });
   Object.assign(asked, { questions: [], alerts: [], answer: true });
@@ -143,7 +146,7 @@ describe("editing the rows ticked in a table", () => {
     expect(one("[data-rows-edit-open]")).toBeUndefined();
     tick("Milk", "Bread");
     await openEdit();
-    expect(all("[data-rows-edit-column]").map((n) => n.textContent)).toEqual(["Shop", "Tags", "Price", "Bought", "Who", "Parent"]);
+    expect(all("[data-rows-edit-column]").map((n) => n.textContent)).toEqual(["Shop", "Tags", "Price", "Bought", "Who", "Due", "Parent"]);
   });
 
   it("asks first, says how many rows change, and gives them back what they held", async () => {
@@ -202,6 +205,44 @@ describe("editing the rows ticked in a table", () => {
     await click(one("[data-rows-clear]"));
     expect(asked.questions.at(-1)).toMatchObject({ message: "Empty “Tags” in 2 rows?\nYou can undo this right afterwards.", confirmLabel: "Empty the cells" });
     expect(values("p_tags")).toEqual([null, null, null]);
+  });
+
+  it("leads the keyboard to Undo, and back to where the panel was opened", async () => {
+    await draw();
+    tick("Milk", "Bread");
+    const change = async (name: string) => {
+      await openEdit("p_shop");
+      await click(option(name));
+      act(() => apply()!.focus());
+      await click(apply());
+    };
+    notePress({ type: "keydown" });
+    await change("Baker");
+    expect(page.activeElement).toBe(one("[data-rows-undo]"));
+    // The Enter that answered the question, still held down, takes nothing back.
+    const held = { key: "Enter", repeat: true, preventDefault: vi.fn() };
+    propsOf(one("[data-rows-undo]")).onKeyDown(held);
+    expect(held.preventDefault).toHaveBeenCalled();
+    await click(one("[data-rows-undo]"));
+    expect(line()).toBe("Undone in 2 rows.");
+    expect(page.activeElement).toBe(one("[data-rows-edit-open]"));
+    const close = labelled(t("common.close")).find((n) => n.closest("[data-rows-edited]"))!;
+    close.focus();
+    await click(close);
+    expect(page.activeElement).toBe(one("[data-rows-edit-open]"));
+    // Not to a button that the next Space, meant to scroll on, would press.
+    notePress({ type: "pointerdown", pointerType: "mouse" });
+    await change("Baker");
+    expect(line()).toBe("“Shop” changed in 2 rows.");
+    expect(page.activeElement).toBe(page.body);
+  });
+
+  it("empties the cells of a date in one place only", async () => {
+    await draw();
+    tick("Milk", "Bread");
+    await openEdit("p_due");
+    expect(one("[data-rows-clear]")!.textContent).toBe("Empty the cells");
+    expect(one("[data-rows-edit]")!.querySelectorAll("button").map((n) => n.textContent)).not.toContain(t("cell.clearDate"));
   });
 
   it("takes numbers, boxes and people", async () => {

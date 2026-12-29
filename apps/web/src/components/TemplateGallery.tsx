@@ -63,7 +63,7 @@ const canAddPages = (w: WorkspaceSummary) => w.role === "owner" || w.role === "e
 /** The browser's time zone: the one of the automations a template brings, and the day their schedules start. */
 const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** Downloads a template, or a page as one, as a file. Gives back how many routines of its databases aren't in it. */
+/** Downloads a template, or a page as one, as a file. Gives back how many routines aren't in it (see ROUTINES_LEFT_HEADER). */
 export async function downloadTemplate(id: string, name: string): Promise<number> {
   let left = 0;
   const file = await api<{ name: string }>(`/gallery/${encodeURIComponent(id)}/file`, {

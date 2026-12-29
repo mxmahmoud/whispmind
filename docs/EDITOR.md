@@ -339,8 +339,9 @@ A template travels as a small `.whispmind-template.json` file, like colour theme
   personal data) is left out, and so is one that names a page, column or database outside the template. Choices that
   were deleted, and a deleted view whose rows it rated, are taken out of a routine; one that looks for kinds of which
   none is left stays behind. The file holds only the routines you may change (see
-  [Copies and templates](ROUTINES.md#copies-and-templates)). After the download of a template page, the app says how many
-  routines aren't in the file.
+  [Copies and templates](ROUTINES.md#copies-and-templates)), and none that belongs to no database. After the download of
+  a template page, the app says how many routines aren't in the file. Your own routines without a database count too,
+  where they add something to the template.
 - **Import**: *Import a file* in the gallery makes a template page at the top of the chosen space, offered from then on
   like any template page of that space. Files exported by Nootion, the project Whispmind started from
   (`.nootion-template.json`), import the same way. A file may hold at most 120,000 blocks and pieces of text, in all its

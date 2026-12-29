@@ -1565,12 +1565,12 @@ export const en = {
     other: "{count} routines stayed behind: only someone who may change them can copy them.",
   },
   "gallery.routinesNotInFile": {
-    one: "{count} routine isn't in the file, because it needs something outside this page or because you may not change it.",
-    other: "{count} routines aren't in the file, because they need something outside this page or because you may not change them.",
+    one: "{count} routine isn't in the file, because it belongs to no database, needs something outside this page, or because you may not change it.",
+    other: "{count} routines aren't in the file, because they belong to no database, need something outside this page, or because you may not change them.",
   },
   "gallery.routinesNotShared": {
-    one: "{count} routine isn't in the shared copy, because it needs something outside this page or because you may not change it.",
-    other: "{count} routines aren't in the shared copy, because they need something outside this page or because you may not change them.",
+    one: "{count} routine isn't in the shared copy, because it belongs to no database, needs something outside this page, or because you may not change it.",
+    other: "{count} routines aren't in the shared copy, because they belong to no database, need something outside this page, or because you may not change them.",
   },
   "gallery.rows": { one: "{count} row", other: "{count} rows" },
   "gallery.search": "Search templates",

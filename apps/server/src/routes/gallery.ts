@@ -352,7 +352,7 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
     };
   });
 
-  // Shares a template page with every space: a copy, updated when shared again. `left`: how many of its automations aren't in it.
+  // Shares a template page with every space: a copy, updated when shared again. `left`: how many automations aren't in it (see templateToFile).
   app.post("/admin/gallery/publish", async (req) => {
     const user = requireAdmin(req);
     const input = parseBody(publishTemplateInput, req.body);

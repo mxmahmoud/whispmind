@@ -1575,12 +1575,12 @@ export const de: Catalogue = {
     other: "{count} Routinen blieben zurück: Nur wer sie ändern darf, kann sie kopieren.",
   },
   "gallery.routinesNotInFile": {
-    one: "{count} Routine ist nicht in der Datei, weil sie etwas außerhalb dieser Seite braucht oder weil du sie nicht ändern darfst.",
-    other: "{count} Routinen sind nicht in der Datei, weil sie etwas außerhalb dieser Seite brauchen oder weil du sie nicht ändern darfst.",
+    one: "{count} Routine ist nicht in der Datei, weil sie zu keiner Datenbank gehört, etwas außerhalb dieser Seite braucht oder weil du sie nicht ändern darfst.",
+    other: "{count} Routinen sind nicht in der Datei, weil sie zu keiner Datenbank gehören, etwas außerhalb dieser Seite brauchen oder weil du sie nicht ändern darfst.",
   },
   "gallery.routinesNotShared": {
-    one: "{count} Routine ist nicht in der geteilten Kopie, weil sie etwas außerhalb dieser Seite braucht oder weil du sie nicht ändern darfst.",
-    other: "{count} Routinen sind nicht in der geteilten Kopie, weil sie etwas außerhalb dieser Seite brauchen oder weil du sie nicht ändern darfst.",
+    one: "{count} Routine ist nicht in der geteilten Kopie, weil sie zu keiner Datenbank gehört, etwas außerhalb dieser Seite braucht oder weil du sie nicht ändern darfst.",
+    other: "{count} Routinen sind nicht in der geteilten Kopie, weil sie zu keiner Datenbank gehören, etwas außerhalb dieser Seite brauchen oder weil du sie nicht ändern darfst.",
   },
   "gallery.rows": { one: "{count} Zeile", other: "{count} Zeilen" },
   "gallery.search": "Vorlagen suchen",

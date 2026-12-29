@@ -10,11 +10,12 @@ const { server } = vi.hoisted(() => {
   const g = globalThis as Record<string, unknown>;
   g.document = { querySelector: () => null, documentElement: {}, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-  return { server: { databases: {} as Record<string, unknown> } };
+  return { server: { databases: {} as Record<string, unknown>, asked: [] as string[] } };
 });
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
   api: async (path: string) => {
+    server.asked.push(path);
     const id = /^\/databases\/(\w+)$/.exec(path)?.[1];
     if (id && !server.databases[id]) throw new Error("not found");
     if (id) return { database: server.databases[id] };
@@ -201,6 +202,16 @@ describe("a form on its own, such as a public one", () => {
     expect(names()).toEqual(["Red", "Blue, dark"]);
     await tick(0, false);
     expect(await send()).toEqual({ a: ["Blue, dark"], b: undefined });
+  });
+
+  it("reads who there is only for a question about people, which a visitor is never asked", async () => {
+    server.asked = [];
+    await form([field({ options: ["Red"] }), field({ id: "b", type: "text" }), field({ id: "c", type: "date" })]);
+    expect(server.asked).toEqual([]);
+    await teardown();
+    setup();
+    await form([field({ type: "person" })]);
+    expect(server.asked).toEqual(["/users"]);
   });
 
   it("starts with the day it is for whoever fills it in, and takes another one, or none", async () => {

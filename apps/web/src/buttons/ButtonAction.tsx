@@ -242,7 +242,8 @@ function FormFieldInput({
   onChange: (v: unknown) => void;
   choices: Pick<Parameters<typeof ChoiceInput>[0], "read" | "load">;
 }) {
-  const users = useUserDirectory();
+  // Only where people are chosen from: visitors of a public form are never asked about them, and may not read who there is.
+  const users = useUserDirectory(field.type === "person");
   const label = (
     <span className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">
       {field.label}

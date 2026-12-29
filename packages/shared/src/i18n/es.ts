@@ -1572,12 +1572,12 @@ export const es: Catalogue = {
     other: "{count} rutinas no se han copiado: solo puede copiarlas quien puede cambiarlas.",
   },
   "gallery.routinesNotInFile": {
-    one: "{count} rutina no está en el archivo, porque necesita algo de fuera de esta página o porque no puedes cambiarla.",
-    other: "{count} rutinas no están en el archivo, porque necesitan algo de fuera de esta página o porque no puedes cambiarlas.",
+    one: "{count} rutina no está en el archivo, porque no pertenece a ninguna base de datos, necesita algo de fuera de esta página o porque no puedes cambiarla.",
+    other: "{count} rutinas no están en el archivo, porque no pertenecen a ninguna base de datos, necesitan algo de fuera de esta página o porque no puedes cambiarlas.",
   },
   "gallery.routinesNotShared": {
-    one: "{count} rutina no está en la copia compartida, porque necesita algo de fuera de esta página o porque no puedes cambiarla.",
-    other: "{count} rutinas no están en la copia compartida, porque necesitan algo de fuera de esta página o porque no puedes cambiarlas.",
+    one: "{count} rutina no está en la copia compartida, porque no pertenece a ninguna base de datos, necesita algo de fuera de esta página o porque no puedes cambiarla.",
+    other: "{count} rutinas no están en la copia compartida, porque no pertenecen a ninguna base de datos, necesitan algo de fuera de esta página o porque no puedes cambiarlas.",
   },
   "gallery.rows": { one: "{count} fila", other: "{count} filas" },
   "gallery.search": "Buscar plantillas",

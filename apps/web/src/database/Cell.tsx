@@ -632,8 +632,8 @@ const dayPart = (v: string) => v.slice(0, 10);
 const timePart = (v: string) => (v.length > 10 ? v.slice(11, 16) : "");
 const join = (day: string, time: string, withTime: boolean) => (withTime && time ? `${day}T${time}` : day);
 
-/** Date picker: start date, optional end date and optional times. */
-export function DateEditor({ prop, value, onChange }: ValueProps) {
+/** Date picker: start date, optional end date and optional times. `canClear`: false where the panel around it empties cells itself. */
+export function DateEditor({ prop, value, onChange, canClear = true }: ValueProps & { canClear?: boolean }) {
   const current = value as DateValue | null;
   const [start, setStart] = useState(current?.start ? dayPart(current.start) : "");
   const [startTime, setStartTime] = useState(current?.start ? timePart(current.start) : "");
@@ -703,7 +703,7 @@ export function DateEditor({ prop, value, onChange }: ValueProps) {
       role="switch"
       aria-checked={on}
       onClick={flip}
-      className="flex w-full items-center justify-between rounded px-1 py-1 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+      className="flex w-full items-center justify-between rounded px-1 py-1 text-sm hover:bg-neutral-100 touch:min-h-11 dark:hover:bg-neutral-800"
     >
       {label}
       <span className={`relative h-4 w-7 rounded-full transition-colors ${on ? "bg-[#2383e2]" : "bg-neutral-300 dark:bg-neutral-600"}`}>
@@ -728,20 +728,22 @@ export function DateEditor({ prop, value, onChange }: ValueProps) {
           setWithTime(!withTime);
           update({ withTime: !withTime });
         })}
-        <button
-          type="button"
-          onClick={() => {
-            setStart("");
-            setStartTime("");
-            setEnd("");
-            setEndTime("");
-            setHasEnd(false);
-            onChange(null);
-          }}
-          className="w-full rounded px-1 py-1 text-left text-sm text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-        >
-          {t("cell.clearDate")}
-        </button>
+        {canClear && (
+          <button
+            type="button"
+            onClick={() => {
+              setStart("");
+              setStartTime("");
+              setEnd("");
+              setEndTime("");
+              setHasEnd(false);
+              onChange(null);
+            }}
+            className="w-full rounded px-1 py-1 text-left text-sm text-neutral-500 hover:bg-neutral-100 touch:min-h-11 dark:hover:bg-neutral-800"
+          >
+            {t("cell.clearDate")}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -774,7 +776,7 @@ export function RelationPicker({ prop, value, onChange }: ValueProps) {
           <button
             key={r.id}
             onClick={() => onChange(selected.includes(r.id) ? selected.filter((s) => s !== r.id) : [...selected, r.id])}
-            className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 touch:min-h-11 dark:hover:bg-neutral-800"
           >
             <span className="flex min-w-0 items-center gap-1.5">
               {pageIcon(r.icon) ?? <FileText size={14} className="shrink-0 text-neutral-400" />}
@@ -849,7 +851,7 @@ export function PersonPicker({ label, selected, onChange }: { label: string; sel
           role="option"
           aria-selected={selected.includes(u.id)}
           onClick={() => onChange(selected.includes(u.id) ? selected.filter((s) => s !== u.id) : [...selected, u.id])}
-          className={`flex w-full items-center justify-between rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${FOCUS}`}
+          className={`flex w-full items-center justify-between rounded px-2 py-1.5 hover:bg-neutral-100 touch:min-h-11 dark:hover:bg-neutral-800 ${FOCUS}`}
         >
           <span className="truncate">{u.name}</span>
           {selected.includes(u.id) && <Check size={14} />}

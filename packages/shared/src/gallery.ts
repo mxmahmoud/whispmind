@@ -389,7 +389,8 @@ export interface TemplateAutomationsAdded {
 
 /**
  * On the answer with a page as a template file: how many routines of its databases aren't in it, as the person may not change them, they
- * name something outside the page or nothing would be left of them. The file itself says nothing of them.
+ * name something outside the page or nothing would be left of them; and how many of the person's own fill it without belonging to a
+ * database. The file itself says nothing of them.
  */
 export const ROUTINES_LEFT_HEADER = "x-whispmind-routines-left";
 
