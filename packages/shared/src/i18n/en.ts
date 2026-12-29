@@ -839,6 +839,7 @@ export const en = {
   "automation.aiDepth.quick": "Quick",
   "automation.aiDomains": "Only these websites (one per line)",
   "automation.aiDomainsHint": "Up to 20. Empty: any website.",
+  "automation.aiDomainsTooMany": "{count} websites, but at most {max} can be listed: take some out.",
   "automation.aiAddresses": "Always read these pages (one address per line)",
   "automation.aiAddressesHint": "Read at every run, whatever the search finds. Up to 5.",
   "automation.aiAddressesOff": "Not read while “Search the web” is off.",

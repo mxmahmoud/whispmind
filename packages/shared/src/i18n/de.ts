@@ -843,6 +843,7 @@ export const de: Catalogue = {
   "automation.aiDepth.quick": "Schnell",
   "automation.aiDomains": "Nur diese Websites (eine pro Zeile)",
   "automation.aiDomainsHint": "Bis zu 20. Leer: jede Website.",
+  "automation.aiDomainsTooMany": "{count} Websites, möglich sind aber höchstens {max}: Nimm welche heraus.",
   "automation.aiAddresses": "Diese Seiten immer lesen (eine Adresse pro Zeile)",
   "automation.aiAddressesHint": "Werden bei jedem Lauf gelesen, egal, was die Suche findet. Höchstens 5.",
   "automation.aiAddressesOff": "Werden nicht gelesen, solange „Im Web suchen“ ausgeschaltet ist.",

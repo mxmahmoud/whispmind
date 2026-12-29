@@ -844,6 +844,7 @@ export const es: Catalogue = {
   "automation.aiDepth.quick": "Rápido",
   "automation.aiDomains": "Solo estos sitios web (uno por línea)",
   "automation.aiDomainsHint": "Hasta 20. Vacío: cualquier sitio.",
+  "automation.aiDomainsTooMany": "{count} sitios web, pero caben como máximo {max}: quita algunos.",
   "automation.aiAddresses": "Leer siempre estas páginas (una dirección por línea)",
   "automation.aiAddressesHint": "Se leen en cada ejecución, encuentre lo que encuentre la búsqueda. Hasta 5.",
   "automation.aiAddressesOff": "No se leen mientras «Buscar en la web» esté desactivado.",

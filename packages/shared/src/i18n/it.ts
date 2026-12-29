@@ -842,6 +842,7 @@ export const it: Catalogue = {
   "automation.aiDepth.quick": "Veloce",
   "automation.aiDomains": "Solo questi siti web (uno per riga)",
   "automation.aiDomainsHint": "Fino a 20. Vuoto: qualsiasi sito.",
+  "automation.aiDomainsTooMany": "{count} siti web, ma se ne possono indicare al massimo {max}: togline qualcuno.",
   "automation.aiAddresses": "Leggi sempre queste pagine (un indirizzo per riga)",
   "automation.aiAddressesHint": "Lette a ogni esecuzione, qualunque cosa trovi la ricerca. Fino a 5.",
   "automation.aiAddressesOff": "Non vengono lette finché «Cerca sul web» è disattivato.",

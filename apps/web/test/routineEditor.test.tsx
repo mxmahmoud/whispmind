@@ -872,6 +872,30 @@ describe("more options", () => {
     expect(body().steps[0].sources).toEqual({ ...sources, addresses: ["https://example.org/x", "https://example.com/y"] });
   });
 
+  it("of a task keeps every website that is typed, says when they are too many, and saves nothing until some are gone", async () => {
+    const sources = { row: false, rowUrl: null, viewId: null, workspace: false, web: true, domains: [] };
+    const output = { kind: "rows" as const, databaseId: "db1", max: 5, values: {} };
+    const steps: Automation["steps"] = [{ type: "ai", instructions: "Find news", sources, depth: "quick", output }];
+    await open(automation({ databaseId: "db1", steps, access: { edit: "owner", ask: true } }));
+    const problem = () => all("[data-routine-domains-problem]", section("more"))[0]?.textContent;
+    const sites = Array.from({ length: 21 }, (_, i) => `site${i + 1}.example`);
+    const tooMany = t("automation.aiDomainsTooMany", { count: 21, max: 20 });
+    await toggleRow("more");
+    await type(field("[data-routine-domains]"), sites.slice(0, 20).join("\n"));
+    expect(problem()).toBeUndefined();
+    await type(field("[data-routine-domains]"), sites.join("\n"));
+    expect(problem()).toBe(tooMany);
+    await toggleRow("what");
+    await save();
+    expect(standIn.calls.filter((c) => c.method !== "GET")).toHaveLength(0);
+    expect(openRows()).toEqual(["more"]);
+    expect(alertIn("more")).toBe(tooMany);
+    expect(propsOf(field("[data-routine-domains]")).value).toBe(sites.join("\n"));
+    await type(field("[data-routine-domains]"), sites.slice(1).join("\n"));
+    await save();
+    expect(body().steps[0].sources.domains).toEqual(sites.slice(1));
+  });
+
   it("of a task opens where the pages to read are when the server refuses one, also with the web turned off", async () => {
     const sources = { row: true, rowUrl: null, viewId: null, workspace: false, web: false, domains: [], addresses: ["http://10.0.0.8/status"] };
     const output = { kind: "rows" as const, databaseId: "db1", max: 5, values: {} };

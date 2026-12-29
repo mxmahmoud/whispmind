@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMatch, useNavigate, useSearchParams } from "react-router-dom";
 import { t, usesAi, type Automation, type AutomationSaveInput, type DatabaseData, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
-import { addressesProblem, unknownAiVariable } from "../buttons/aiStepForm";
+import { addressesProblem, domainsProblem, unknownAiVariable } from "../buttons/aiStepForm";
 import { written as asWritten } from "../buttons/ButtonEditor";
 import { Button } from "../components/ui";
 import { canRunNow, hasRow, liveRun, takesOver } from "../database/automationForm";
@@ -430,8 +430,8 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     const next = { ...form, enabled: how === "on" || onAfter };
     // A value the AI step no longer gives would be written out as it stands: the server does not look for that.
     const unknown = form.kind === "steps" ? unknownAiVariable(form.steps) : null;
-    // Nor is a list of pages to read sent that can't be kept as it was typed.
-    const pages = addressesProblem(sourcesOf(form));
+    // Nor is a list of websites or of pages to read sent that can't be kept as it was typed.
+    const pages = domainsProblem(sourcesOf(form)) ?? addressesProblem(sourcesOf(form));
     if (unknown || pages) {
       const section = unknown ? "what" : "more";
       setRefusal({ section, text: unknown ? t("automation.aiUnknownVariable", unknown) : pages! });

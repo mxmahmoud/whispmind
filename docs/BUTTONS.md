@@ -349,9 +349,10 @@ routine with this step, set up in a shorter form.
 - **What it reads** is set in the row "What it may read": chosen pages and databases, the web, the row that set the
   routine off, or everything you can read. [What it may read](ROUTINES.md#what-it-may-read) says how much of each is
   read, and what is left out. The websites a search may read, up to 20, are listed under **More options**: one per line,
-  each a full domain or an address. An entry that isn't one is refused when you save. An entry without `www.` stands for
-  its subdomains too; one typed with `www.` stands for that address and for the same site without `www.`, not for its
-  other subdomains. An address in this list only limits the search: its page is not read because of it. The pages to
+  each a full domain or an address. An entry that isn't one is refused when you save. A list of more than 20 stays as
+  you typed it: a line under the box says so, and nothing is saved until some are taken out. An entry without `www.`
+  stands for its subdomains too; one typed with `www.` stands for that address and for the same site without `www.`, not
+  for its other subdomains. An address in this list only limits the search: its page is not read because of it. The pages to
   read at every run are named in the box below, **Always read these pages**, shown while the step searches the web and
   as long as it holds an address: up to 5 addresses, one per line, each a full `http://` or `https://` address of a
   public page. They are read together with what the search finds, also when the search service doesn't answer, and

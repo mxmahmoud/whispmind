@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AUTOMATION_CONDITIONS_MAX,
@@ -12,7 +12,7 @@ import {
   type WeatherCondition,
 } from "@whispmind/shared";
 import { AddressesBox } from "../../buttons/AddressesBox";
-import { domainsFromText } from "../../buttons/aiStepForm";
+import { domainsProblem, websitesFromText } from "../../buttons/aiStepForm";
 import { VariableFields, variableNames } from "../../buttons/InsertVariable";
 import { GROUND, HINT, LABEL } from "../../buttons/StepParts";
 import { ColumnValues } from "../../buttons/StepsEditor";
@@ -43,7 +43,8 @@ export function More(props: SectionProps) {
       {isRowTrigger(when) && <Origins {...props} trigger={when} />}
       <Zone {...props} />
       {result?.to === "rows" && result.databaseId && <FixedValues {...props} databaseId={result.databaseId} database={ctx.database} />}
-      {sources?.web && <Websites {...props} />}
+      {/* Too many of them are refused with the web turned off too, and have to be in view to be taken out. */}
+      {(sources?.web || domainsProblem(sources)) && <Websites {...props} />}
       {sources && (
         <AddressesBox
           sources={sources}
@@ -201,20 +202,33 @@ function Websites({ form, set }: SectionProps) {
   const sources = sourcesOf(form)!;
   // The text as typed: a list read back from it would take away the line break just entered.
   const [text, setText] = useState(() => (sources.domains ?? []).join("\n"));
+  const id = useId();
+  const problem = domainsProblem(sources);
   return (
-    <label className="block">
-      <span className={LABEL}>{t("automation.aiDomains")}</span>
-      <textarea
-        rows={3}
-        className={`${input} w-full`}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          set(withSources(form, { ...sources, domains: domainsFromText(e.target.value) }));
-        }}
-        data-routine-domains
-      />
-      <span className={`block ${HINT}`}>{t("automation.aiDomainsHint")}</span>
-    </label>
+    <div>
+      <label className="block">
+        <span className={LABEL}>{t("automation.aiDomains")}</span>
+        <textarea
+          rows={3}
+          className={`${input} w-full`}
+          value={text}
+          aria-invalid={!!problem}
+          aria-describedby={`${id}-hint${problem ? ` ${id}-problem` : ""}`}
+          onChange={(e) => {
+            setText(e.target.value);
+            set(withSources(form, { ...sources, domains: websitesFromText(e.target.value) }));
+          }}
+          data-routine-domains
+        />
+      </label>
+      {problem && (
+        <p id={`${id}-problem`} className="text-xs text-red-600 dark:text-red-400" data-routine-domains-problem>
+          {problem}
+        </p>
+      )}
+      <p id={`${id}-hint`} className={HINT}>
+        {t("automation.aiDomainsHint")}
+      </p>
+    </div>
   );
 }

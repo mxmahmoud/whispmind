@@ -842,6 +842,7 @@ export const fr: Messages = {
   "automation.aiDepth.quick": "Rapide",
   "automation.aiDomains": "Uniquement ces sites web (un par ligne)",
   "automation.aiDomainsHint": "20 au maximum. Vide : n'importe quel site.",
+  "automation.aiDomainsTooMany": "{count} sites web, mais {max} au plus sont possibles : retirez-en.",
   "automation.aiAddresses": "Toujours lire ces pages (une adresse par ligne)",
   "automation.aiAddressesHint": "Lues à chaque exécution, quoi que trouve la recherche. 5 au maximum.",
   "automation.aiAddressesOff": "Non lues tant que « Chercher sur le web » est désactivé.",
