@@ -567,6 +567,7 @@ dark themes included):
   - `consentWords(message)`: `"yes"` or `"no"` when a message is made only of words that say so ("sure, go ahead",
     "lieber nicht"), in any of the app's languages, and `"yes"` also for a sentence of at most 100 characters that
     begins with a plain yes and holds nothing that takes it back, limits it or asks ("yes, and then add it to my list").
+    Not in Turkish and Arabic, which write a "not" into other words: there only a message made of such words is a yes.
     Null for anything else: "yes, but not today", "yes?", "no, look in my notes". For the answer to a question that the
     assistant asked, typed or said. It never stands for "always", which takes a press.
   - `plainConsent(message)`: whether a message is a yes or a no and nothing more. Where `consentWords` says `"yes"` and
