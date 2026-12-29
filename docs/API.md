@@ -157,7 +157,7 @@ Pages and database rows have content. It is read and written as **Markdown**, or
 | `GET /api/pages/:id/dashboard-widgets` | Discover authorized physical native database-backed widgets, including legacy paths and page revision. |
 | `POST /api/pages/:id/dashboard-widgets` | Insert a typed widget: blockId, expectedRevision, config, optional placement. |
 | `PATCH /api/pages/:id/dashboard-widgets` | Patch one typed widget: blockId, expectedRevision, partial config, optional legacyPath for explicit adoption. A `config.kind` of another kind in the same family changes the widget's kind (the answer adds `kindChange`; settings that cannot be carried need `confirmDrop: true`). |
-| `GET /api/pages/:id/map-blocks` | The maps on a page (Map plugin): `{ "revision", "blocks": [{ "blockId", "path", "databaseId", "radius" }] }`. `databaseId` is null for one you can't open. |
+| `GET /api/pages/:id/map-blocks` | The maps on a page (Map plugin): `{ "revision", "blocks": [{ "blockId", "path", "databaseId", "radius" }] }`. `databaseId` is null for one you can't open. A synced block's page answers too, but takes no maps this way. |
 | `POST /api/pages/:id/map-blocks` | Adds one: blockId, expectedRevision, databaseId, optional radius (0, 5, 20, 50, 100, 300) and placement. `409 plugin_disabled` while the plugin is off. |
 | `PATCH /api/pages/:id/map-blocks` | Changes one: blockId, expectedRevision, databaseId and/or radius, and path for a map without an ID. |
 | `POST /api/pages/:id/blocks/delete` | Remove one block of the root or of a native column (or an empty column of a group of three): exactly one of blockId, linkId or path, with expectedRevision and `confirm: true`. The previous content is kept as a page version. |

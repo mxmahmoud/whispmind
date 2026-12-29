@@ -124,6 +124,18 @@ describe("maps on a page", () => {
     expect(JSON.parse(String(blocks(page)[0]!.content![0]!.attrs!.data))).toEqual({ databaseId: database, zoom: 4, radius: 300 });
   });
 
+  it("are told in a synced block too, but not put into one or changed there", async () => {
+    const database = await places();
+    const page = await boris.createPage(near, "Trip");
+    const content = [p("The way there"), { type: "plugin_map__map", attrs: { data: JSON.stringify({ databaseId: database }) } }];
+    const { id } = ok(await boris.post(`/api/pages/${page}/synced-blocks`, { content })) as { id: string };
+    const tool = await agent();
+    const { contentRevision: expectedRevision, hiddenBlocks } = await tool("read_page", { pageId: id });
+    expect(hiddenBlocks).toEqual([{ type: "plugin_map__map", path: [1], blockId: null, databaseId: database, radius: 50 }]);
+    await expect(tool("create_map_block", { pageId: id, blockId: randomUUID(), databaseId: database, expectedRevision })).rejects.toThrow("Not found");
+    await expect(tool("update_map_block", { pageId: id, blockId: randomUUID(), path: [1], radius: 5, expectedRevision })).rejects.toThrow("Not found");
+  });
+
   it("show only what can be shown, and only where the agent may write", async () => {
     const [database, away] = [await places(), await places("Away", far)];
     const plain = ok(await boris.post("/api/databases", { workspaceId: near, parentId: null, title: "Shopping" })).database.id as string;
