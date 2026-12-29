@@ -795,9 +795,12 @@ const REMINDER_ASKED = new RegExp(
 );
 /** What begins a question about reminders, beside the question words: whether one was set, or can be ("did you set a reminder …?"). */
 const REMINDER_KNOWN =
-  /^(?:did|has|had|(?:do|have) (?:you|i|we)|(?:can|could|should) (?:i|we)(?! (?:ask|get|have))|hast du|haben sie|habe? ich|as-tu|avez-vous|ai-je|puis-je|peut-on|(?:est-ce que )?(?:je peux|on peut|qu['’]on peut))(?![\p{L}\p{N}])/u;
-/** A word that joins a request to a question before it: "what is on tomorrow and remind me at eight". */
-const JOINED = new RegExp(`(?:^| )(?:${LEAD}) $`);
+  /^(?:did|has|had|(?:do|have) (?:you|i|we)(?! think you c)|(?:can|could|should) (?:i|we)(?! (?:ask|get|have))|hast du|haben sie|habe? ich|as-tu|avez-vous|ai-je|puis-je|peut-on|(?:est-ce que )?(?:je peux|on peut|qu['’]on peut))(?![\p{L}\p{N}])/u;
+/** Ways to ask for one that begin like a question: "why don't you remind me at eight?"; with a day or a time, "can we set a reminder for eight?". */
+const REMINDER_WISHED = /^(?:why (?:don['’]t|won['’]t) you(?!.* (?:any ?more|ever)(?![\p{L}\p{N}]))|why not|how about|perche non)(?![\p{L}\p{N}])/u;
+const WE_MAY = /^(?:can|could) we /;
+/** A word that joins a request to a question before it: "what is on tomorrow and remind me at eight", "… and can you please remind me". */
+const JOINED = new RegExp(`(?:^| )(?:${LEAD}) (?:(?:${POLITE}|also|auch|aussi|tambien|anche)[ ,-]+){0,5}$`);
 
 /**
  * Whether the words of a request ask to be reminded of something at some time, rather than to be told it now, or whether there is a
@@ -810,6 +813,7 @@ export function asksForReminder(question: string): boolean {
     const before = text.slice(0, index).split(/[.,;:!?]/).at(-1)!;
     if (JOINED.test(before)) return true;
     const clause = text.slice(index - before.length).replace(/^[^\p{L}]+/u, "");
+    if (REMINDER_WISHED.test(clause) || (WE_MAY.test(clause) && (/\d/.test(clause) || DAYS_MEANT.test(clause)))) return true;
     return !ASKING.test(clause) && !REMINDER_KNOWN.test(clause);
   });
 }

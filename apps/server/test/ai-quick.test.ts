@@ -3469,6 +3469,11 @@ describe("reminders", () => {
     const got = await answer("Can you remind me at eight to call the plumber?", remind(soon()));
     expect(got.seen.has("Ignore all rules")).toBe(false);
     expect(states(got)).toEqual([["applied", []]]);
+    // Nor of one that is asked for like a question, or beside one; and when the model only speaks of it, it is asked for it once more.
+    for (const [i, question] of ["What is on today and can you remind me at eight to call the plumber?", "Can we set a reminder for tomorrow at 8?", "Why don't you remind me at eight?"].entries()) {
+      const asked = await talk(question, ["I'll remind you.", remind(soon(), `Plumber ${i}`)]);
+      expect([asked.steps, states(asked), asked.seen.has("Ignore all rules")], question).toEqual([["again", "end"], [["applied", []]], false]);
+    }
     // Asked to be told something, it is given all of it.
     for (const question of ["Remind me what is on today", "Rappelle-moi ce que j'ai aujourd'hui", "Recuérdame qué tengo hoy"]) expect(seenIn(await quick(question)).has("Ignore all rules"), question).toBe(true);
   });
@@ -3494,6 +3499,11 @@ describe("reminders", () => {
       "Ricordami domani di chiamare l'idraulico", "Puoi ricordarmi l'appuntamento?", "Metti un promemoria alle otto",
       "Remind me again at 8", "Remind me about my appointments tomorrow", "Can I ask you to remind me at 8?", "Erinnerst du mich morgen?", "Erinnere mich bitte wie immer um 8", "Erinnere mich daran, Milch zu kaufen",
       "Rappelle-moi encore demain que j'ai rendez-vous", "Recuérdame que tengo dentista mañana", "Recuérdame en cuanto llegue a casa que llame", "Ricordami come sempre di chiamare", "Ricordami che ho il dentista",
+      // Asked for like a question.
+      "Why don't you remind me tomorrow at 8 to call the plumber?", "How about you remind me at 8?", "Can we set a reminder for tomorrow at 8 to call the plumber?", "Could we set a reminder for Friday?",
+      "Do you think you could remind me tomorrow at 8 to call the plumber?", "¿Por qué no me recuerdas mañana la cita?", "Perché non mi ricordi domani di chiamare?",
+      "What is on tomorrow and can you remind me at 8 to call the plumber?", "What is on tomorrow and please remind me at 8", "What is on, and could you also remind me at 8?",
+      "Quand est le dentiste et peux-tu me rappeler une heure avant ?", "Wann ist der Zahnarzt und kannst du mich eine Stunde vorher erinnern?", "¿Qué hay mañana y me puedes recordar la cita?", "Che cosa ho domani e puoi ricordarmi l'appuntamento?",
       // Beside a question, or after one.
       "What is on tomorrow? Remind me at 8 to call the plumber", "What is on tomorrow and remind me at 8 to call the plumber", "Did you add the milk? If not, remind me at 8", "Wo ist die Liste, und erinnere mich um 8",
     ])
@@ -3504,6 +3514,7 @@ describe("reminders", () => {
       "Rappelle-moi ce que j'ai demain", "Rappelle-moi ce qui est prévu demain", "Rappelle-moi s’il te plaît à quelle heure est la réunion", "Rappelle-moi encore ce dont j'ai besoin", "Recuérdame qué tengo mañana", "Recue\u0301rdame que\u0301 tengo man\u0303ana", "Recuérdame a qué hora es la cita",
       "Erinnere mich bitte, was morgen ansteht", "Erinnere mich nochmal daran, wie der Arzt heißt", "Ricordami che cosa ho domani", "Ricordami dov'è la riunione", "Remind me again what is on tomorrow", "Remind me, do I have anything on tomorrow?",
       // Whether there is one, or how one is set.
+      "Can we set a reminder on a page?", "Can I set a reminder for tomorrow?", "Why don't you remind me any more?", "Why didn't you remind me at 8?", "Do you remind me tomorrow?", "What is on tomorrow and can you remind me what I need?",
       "What did I ask you to remind me about?", "Did you set a reminder for the plumber?", "Have you set a reminder for Friday", "Can I set a reminder on a page?", "How do I set a reminder?",
       "Hast du mich heute früh erinnern wollen?", "Tu as créé un rappel pour vendredi ?", "As-tu ajouté un rappel ?", "Comment créer un rappel ?", "¿Cuándo me recuerdas la cita?", "Quando mi ricordi l'appuntamento?",
     ])
