@@ -84,8 +84,12 @@ export const useOnline = () => useSyncExternalStore(subscribe, isOnline);
 export const getConnectivityGeneration = () => connectivityGeneration;
 export const useConnectivityGeneration = () => useSyncExternalStore(subscribe, getConnectivityGeneration);
 
-/** Status codes of a reverse proxy whose server is down: same as being offline. */
-const GATEWAY_ERRORS = new Set([502, 503, 504]);
+/**
+ * Status codes of a reverse proxy whose server is down: same as being offline. From 521 on they are Cloudflare's, for a
+ * server or a tunnel that it can't reach. Its 520 and 524 are left out: the server may have had the request by then, and a
+ * queued change that always ends so would be sent for ever.
+ */
+const GATEWAY_ERRORS = new Set([502, 503, 504, 521, 522, 523, 525, 526, 530]);
 
 /**
  * Whether a 502 comes from the server itself rather than from a proxy in front of it: the server writes one when an

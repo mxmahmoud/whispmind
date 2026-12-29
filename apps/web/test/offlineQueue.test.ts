@@ -240,6 +240,15 @@ describe("a change that waits for the server", () => {
     expect(keptQueue()).toEqual([]);
   });
 
+  it.each([521, 522, 523, 525, 526, 530])("goes on waiting while a tunnel doesn't reach the server (%i)", async (status) => {
+    const { flush, says } = await tabWith([PAGE, { title: "alpha" }]);
+    server.answers = () => new Response("<h1>Web server is down</h1>", { status, headers: { "content-type": "text/html" } });
+    await flush();
+    await turns();
+    expect(keptQueue()).toEqual([change(PAGE, { title: "alpha" })]);
+    expect(says()).toBe("Offline, 1 change waiting");
+  });
+
   it.each<[string, () => Response]>([
     ["a page", () => new Response("<h1>Sign in to the proxy</h1>", { status: 401, headers: { "content-type": "text/html" } })],
     ["nothing more", () => new Response(null, { status: 401 })],
