@@ -129,13 +129,14 @@ const SHOWN = "whispmind-reminders-shown";
 export const shownKey = (r: Pick<Reminder, "id" | "remindAt" | "snoozedUntil">) => `${r.id}@${goesOffAt(r)}`;
 
 /**
- * The reminders to show now: due, not shown for this time yet, and not more than a day late (the server sends a
- * summary of those). A remembered bare id comes from before "Later" existed and counts for a reminder not postponed.
+ * The reminders to show now: due, not shown for this time yet, not more than a day late (the server sends a summary of
+ * those), and none that came while the person was kept out. A remembered bare id comes from before "Later" existed and
+ * counts for a reminder not postponed.
  */
 export function freshReminders(data: Reminder[], shown: string[], now = Date.now()): Reminder[] {
   return data.filter(
     (r) =>
-      r.due && !shown.includes(shownKey(r)) && !(r.snoozedUntil === null && shown.includes(r.id)) && now - new Date(goesOffAt(r)).getTime() < 24 * 3600_000,
+      r.due && !r.quiet && !shown.includes(shownKey(r)) && !(r.snoozedUntil === null && shown.includes(r.id)) && now - new Date(goesOffAt(r)).getTime() < 24 * 3600_000,
   );
 }
 

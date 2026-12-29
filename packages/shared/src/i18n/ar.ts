@@ -1174,6 +1174,7 @@ export const ar: Catalogue = {
   "automation.skip.daily_limit": "تم التخطي: بلغ التشغيل الحد اليومي.",
   "automation.skip.dismissed": "استُبعدت النتيجة، ولم يتغيّر شيء.",
   "automation.skip.expired": "انتهت صلاحية النتيجة لأنها لم تُطبَّق في الوقت المحدد.",
+  "automation.skip.guests_off": "تم التخطي: يعمل الروتين باسم ضيف، وكانت ميزة الضيوف معطّلة.",
   "automation.skip.holds_full": "تم التخطي: نتائج كثيرة جدًا كانت بانتظار الموافقة.",
   "automation.skip.hourly_limit": "تم التخطي: بلغ التشغيل حد الساعة.",
   "automation.skip.instructions": "تم التخطي: احتوى أحد المصادر على نص موجّه إلى ذكاء اصطناعي، ولم يبق بعد الفحص ما يُبلَّغ عنه.",

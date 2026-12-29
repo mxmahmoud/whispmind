@@ -1153,6 +1153,10 @@ describe("AI runs", () => {
       ["draft", true, false],
       ["check", true, false],
     ]);
+    // Nor any run while guests are turned off.
+    const e = await during(() => settings({ allowGuests: false }));
+    expect(row(e)).toMatchObject({ status: "failed", error: "forbidden", stepIndex: 1 });
+    await settings({ allowGuests: true });
     // Nor anyone once administrators turned it off.
     person({ role: "member" });
     given.length = 0;

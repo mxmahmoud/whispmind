@@ -20,10 +20,12 @@ export const isGuest = (user: Pick<UserRow, "role"> | null | undefined) => user?
 export const guestsAllowed = (db: Db) => getInstanceSettings(db).allowGuests;
 
 /**
- * Whether somebody is let in at all now: neither disabled nor a guest while guests are off. For an address whose secret is the only
- * credential, such as an upload address or a calendar feed: no session is there for the hook of app.ts to look at.
+ * Whether somebody is let in at all now: neither disabled nor a guest while guests are off. Asked where no request of theirs passes
+ * the hook of app.ts: at an address whose secret is the only credential, such as an upload address or a calendar feed; before a
+ * message goes to them (mail.ts, reminders.ts); and before the server does something in their name by itself, such as a routine.
  */
-export const mayStillEnter = (db: Db, user: UserRow | null | undefined): user is UserRow => !!user && !user.disabled && (!isGuest(user) || guestsAllowed(db));
+export const mayStillEnter = <U extends Pick<UserRow, "role" | "disabled">>(db: Db, user: U | null | undefined): user is U =>
+  !!user && !user.disabled && (!isGuest(user) || guestsAllowed(db));
 
 /**
  * What a guest may not do, by method and path: create a space, have a home page or an inbox (they live in a space of

@@ -995,6 +995,7 @@ export const fr: Messages = {
   "automation.skip.daily_limit": "Ignorée : limite quotidienne atteinte.",
   "automation.skip.dismissed": "Résultat ignoré : rien n'a été modifié.",
   "automation.skip.expired": "Résultat expiré : il n'a pas été appliqué à temps.",
+  "automation.skip.guests_off": "Ignorée : la routine s'exécute au nom d'un invité, et les invités étaient désactivés.",
   "automation.skip.holds_full": "Ignorée : trop de résultats attendaient un accord.",
   "automation.skip.hourly_limit": "Ignorée : limite horaire atteinte.",
   "automation.skip.instructions": "Ignorée : une source contenait un texte destiné à une IA et, après la vérification, il ne restait rien à signaler.",

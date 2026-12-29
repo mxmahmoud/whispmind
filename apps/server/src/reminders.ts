@@ -7,7 +7,8 @@ import { appName, atLeast, iconText, REMINDER_TEXT_MAX, tIn, type EmailKind, typ
 import type { Db } from "./db/index.js";
 import { pages, pushSubscriptions, reminders, users } from "./db/schema.js";
 import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
-import { guestsAllowed, isGuest } from "./guests.js";
+import { mayStillEnter } from "./guests.js";
+import { noteQuiet, quietEntries } from "./notifications.js";
 import { once } from "./once.js";
 import { getPageRole, pageReader } from "./permissions.js";
 import type { Writers } from "./writers.js";
@@ -154,9 +155,13 @@ export const reminderNotice = (r: ReminderRow, page: { title: string; icon: stri
   url: `/page/${r.pageId}`,
 });
 
+/** Whether a reminder went off while its person might not use the server (tick), by the notes of `quietEntries`. Put off or moved since, it goes off again. */
+export const wentQuietly = (r: Pick<ReminderRow, "id" | "notifiedAt">, quiet: ReadonlySet<string>): boolean => !!r.notifiedAt && quiet.has(r.id);
+
 /** A user's reminders still to deal with, on pages they can still open, soonest first. */
 export function listReminders(db: Db, userId: string, now = new Date()): Reminder[] {
   const reader = pageReader(db, userId);
+  const quiet = quietEntries(db);
   return db
     .select({ r: reminders, title: pages.title, icon: pages.icon })
     .from(reminders)
@@ -165,7 +170,7 @@ export function listReminders(db: Db, userId: string, now = new Date()): Reminde
     .all()
     .filter(({ r }) => atLeast(reader.role(r.pageId), "viewer"))
     .sort((a, b) => goesOffAt(a.r) - goesOffAt(b.r))
-    .map(({ r, title, icon }) => reminderOut(r, { title, icon }, now));
+    .map(({ r, title, icon }) => ({ ...reminderOut(r, { title, icon }, now), ...(wentQuietly(r, quiet) ? { quiet: true as const } : {}) }));
 }
 
 /** The server's keys for Web Push, made on first use and kept in the data folder. */
@@ -259,17 +264,17 @@ export function createNotifier(
   }
 
   /**
-   * A device of this user, as it is now: another one may have taken long, and this one been signed out meanwhile. None for a
-   * guest while administrators have turned guests off: their sign-ins let nobody in, and are kept for when it is on again.
+   * A device of this user, as it is now: another one may have taken long, and this one been signed out meanwhile. None while
+   * the user may not use the server: a guest's sign-ins let nobody in while guests are off, and are kept for when they are not.
    */
   function deviceNow(userId: string, endpoint: string) {
     const found = db
-      .select({ device: pushSubscriptions, role: users.role })
+      .select({ device: pushSubscriptions, role: users.role, disabled: users.disabled })
       .from(pushSubscriptions)
       .innerJoin(users, eq(users.id, pushSubscriptions.userId))
       .where(and(eq(pushSubscriptions.endpoint, endpoint), eq(pushSubscriptions.userId, userId)))
       .get();
-    return !found || (isGuest(found) && !guestsAllowed(db)) ? undefined : found.device;
+    return mayStillEnter(db, found) ? found.device : undefined;
   }
 
   // Pushes a device didn't take, by device and notification (a newer one with the same tag takes the place).
@@ -386,6 +391,12 @@ export function createNotifier(
         if (!r) continue;
         newest = Math.max(newest ?? 0, now.getTime());
         if (!atLeast(getPageRole(db, r.userId, r.pageId), "viewer")) continue;
+        const user = db.select({ role: users.role, disabled: users.disabled }).from(users).where(eq(users.id, r.userId)).get();
+        const here = mayStillEnter(db, user);
+        // What goes off while its person may not use the server is only listed: no summary brings it later, nor a device that
+        // asks by itself (device-notices.ts).
+        noteQuiet(db, r.id, !here, now);
+        if (!here) continue;
         const at = goesOffAt(r);
         if (now.getTime() - at > TOO_LATE) {
           // Missed if it was set before its time (createdAt moves when its time changes); one set on a time already

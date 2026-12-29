@@ -30,7 +30,7 @@ import {
 import type { Db } from "./db/index.js";
 import { aiRunProposals, aiRunSteps, aiRuns, automations, users } from "./db/schema.js";
 import { HttpError, notFound, parseBody } from "./http.js";
-import { guestForbidden } from "./guests.js";
+import { guestForbidden, mayStillEnter } from "./guests.js";
 import { getInstanceSettings, watchInstanceSettings } from "./settings.js";
 import { withinSpaces, withoutTokenScope } from "./api-tokens.js";
 import { aiFence } from "./ai-fence.js";
@@ -589,11 +589,11 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
 
   /**
    * Whether a run's owner may have it work now, and whether they are a guest: not once their account is disabled, nor
-   * for a guest where guests may not start runs (or the AI service doesn't let them in).
+   * for a guest while guests are off or may not start runs (or the AI service doesn't let them in).
    */
   function ownerOf(run: AiRunRecord, settings: InstanceSettings, service: AiProvider | null): { allowed: boolean; guest: boolean } {
     const owner = db.select({ role: users.role, disabled: users.disabled }).from(users).where(eq(users.id, run.userId)).get();
-    if (!owner || owner.disabled) return { allowed: false, guest: false };
+    if (!mayStillEnter(db, owner)) return { allowed: false, guest: false };
     if (owner.role !== "guest") return { allowed: true, guest: false };
     return { allowed: run.origin === "chat" && settings.aiRunGuests && (!service || service.info().guests), guest: true };
   }

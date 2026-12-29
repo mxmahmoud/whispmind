@@ -1005,6 +1005,7 @@ export const de: Catalogue = {
   "automation.skip.daily_limit": "Übersprungen: Tageslimit erreicht.",
   "automation.skip.dismissed": "Ergebnis verworfen: Es wurde nichts geändert.",
   "automation.skip.expired": "Ergebnis abgelaufen: Es wurde nicht rechtzeitig übernommen.",
+  "automation.skip.guests_off": "Übersprungen: Die Routine läuft im Namen eines Gastes, und Gäste waren ausgeschaltet.",
   "automation.skip.holds_full": "Übersprungen: Zu viele Ergebnisse warteten auf ein OK.",
   "automation.skip.hourly_limit": "Übersprungen: Stundenlimit erreicht.",
   "automation.skip.instructions": "Übersprungen: Eine Quelle enthielt Text, der sich an eine KI richtet. Nach der Prüfung gab es nichts mehr zu berichten.",

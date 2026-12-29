@@ -20,7 +20,9 @@ import { attachments, commentNotifications, comments, commentThreads, pageMentio
 import { pdfHomePage, pdfRefsForThreads } from "./pdf.js";
 import { listPageMentions } from "../mentions.js";
 import { listRoutineNotices, markRoutineNoticesRead } from "../routine-notices.js";
+import { mayStillEnter } from "../guests.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
+import { noteQuiet } from "../notifications.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { blockOf } from "../pages.js";
 import { avatarUrl } from "../users.js";
@@ -170,7 +172,8 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
 
   /**
    * Tells the people mentioned (and not already told for this comment), and on a reply, the others taking part in the
-   * thread. Only people who can read the page, never the author.
+   * thread. Only people who can read the page, never the author. For somebody who may not use the server now (guests.ts), it is
+   * only listed.
    */
   async function notify(commentId: string, authorId: string, body: string, threadId: string, opts: { reply: boolean; skip: string[] }) {
     const thread = threadOf(threadId);
@@ -197,6 +200,10 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
         .returning({ id: commentNotifications.id })
         .get();
       if (!inserted) continue;
+      if (!mayStillEnter(db, target)) {
+        noteQuiet(db, inserted.id, true, new Date());
+        continue;
+      }
       const locale = target.locale as Locale;
       await app.notifier.push(
         userId,
@@ -224,7 +231,7 @@ function insertComment(db: DbLike, threadId: string, authorId: string, body: str
 function userNames(db: Db) {
   return new Map(
     db
-      .select({ id: users.id, name: users.name, avatar: users.avatar, locale: users.locale })
+      .select({ id: users.id, name: users.name, avatar: users.avatar, locale: users.locale, role: users.role, disabled: users.disabled })
       .from(users)
       .all()
       .map((u) => [u.id, u]),

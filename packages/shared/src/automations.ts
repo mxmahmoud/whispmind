@@ -423,7 +423,8 @@ export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUSES)[number];
  * wasn't, instructions when the check found words addressed to an AI in it; the rows were to come from an address in its row
  * that may not be opened (a form or a sync may have written it, or it was a trial), its own limit of runs in a day or in
  * an hour (ROUTINE_LIMITS), too many results waiting for an OK, a result that waited was dismissed or not applied in
- * time, or its set time had passed by more than a day when the server came to look (missed).
+ * time, its set time had passed by more than a day when the server came to look (missed), or it runs as a guest while
+ * administrators have turned guests off.
  */
 export const AUTOMATION_SKIP_REASONS = [
   "nothing",
@@ -446,6 +447,7 @@ export const AUTOMATION_SKIP_REASONS = [
   "dismissed",
   "expired",
   "missed",
+  "guests_off",
 ] as const;
 export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number];
 

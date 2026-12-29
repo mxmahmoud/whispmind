@@ -1018,6 +1018,7 @@ export const tr: Catalogue = {
   "automation.skip.daily_limit": "Atlandı: günlük sınıra ulaşıldı.",
   "automation.skip.dismissed": "Sonuç yok sayıldı: hiçbir şey değiştirilmedi.",
   "automation.skip.expired": "Sonucun süresi doldu: zamanında uygulanmadı.",
+  "automation.skip.guests_off": "Atlandı: rutin bir misafir adına çalışıyor ve misafirler kapalıydı.",
   "automation.skip.holds_full": "Atlandı: onay bekleyen çok fazla sonuç vardı.",
   "automation.skip.hourly_limit": "Atlandı: saatlik sınıra ulaşıldı.",
   "automation.skip.instructions": "Atlandı: bir kaynakta yapay zekâya yönelik bir metin vardı ve denetimden sonra bildirilecek bir şey kalmadı.",

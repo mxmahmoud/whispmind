@@ -979,6 +979,7 @@ export const es: Catalogue = {
   "automation.skip.daily_limit": "Omitida: límite diario alcanzado.",
   "automation.skip.dismissed": "Resultado descartado: no se cambió nada.",
   "automation.skip.expired": "Resultado caducado: no se aplicó a tiempo.",
+  "automation.skip.guests_off": "Omitida: la rutina se ejecuta en nombre de un invitado, y los invitados estaban desactivados.",
   "automation.skip.holds_full": "Omitida: había demasiados resultados esperando confirmación.",
   "automation.skip.hourly_limit": "Omitida: límite por hora alcanzado.",
   "automation.skip.instructions": "Omitida: una fuente contenía texto dirigido a una IA y, tras la revisión, no quedaron novedades.",

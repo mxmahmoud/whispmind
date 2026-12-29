@@ -963,6 +963,7 @@ export const it: Catalogue = {
   "automation.skip.daily_limit": "Saltata: limite giornaliero raggiunto.",
   "automation.skip.dismissed": "Risultato ignorato: non è stato modificato nulla.",
   "automation.skip.expired": "Risultato scaduto: non è stato applicato in tempo.",
+  "automation.skip.guests_off": "Saltata: la routine viene eseguita a nome di un ospite, e gli ospiti erano disattivati.",
   "automation.skip.holds_full": "Saltata: c'erano troppi risultati in attesa di un OK.",
   "automation.skip.hourly_limit": "Saltata: limite orario raggiunto.",
   "automation.skip.instructions": "Saltata: una fonte conteneva un testo rivolto a un'IA e, dopo il controllo, non è rimasto nulla da segnalare.",

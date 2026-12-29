@@ -611,6 +611,7 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   | `holds_full` | 20 of its results were waiting for an OK already. No AI run was started. |
   | `dismissed`, `expired` | Its result waited for an OK, and was dismissed or not applied within 14 days. |
   | `missed` | Its set time had passed by more than a day when the server was on again. `at` is that time. |
+  | `guests_off` | It runs as a guest, and administrators had turned guests off. Its date or time doesn't come again. |
 
 - `error` (null when it went well) and `note` (null except for a run that went well but differently, for example people not
   notified because of the hourly limit). Both may name what only the owner can read, so they are for the owner alone: `null`
@@ -877,7 +878,8 @@ when it says that a run failed), or `null` when it is not a link.
 
 Reminders belong to each person and need a native session; a token doesn't reach them. `GET /api/reminders` lists
 those not done yet, soonest first. Each one has `source` (`mention` for a date in a page, `custom` for one the person
-added), `snoozedUntil` and `due`. `POST /api/reminders` `{ "text", "date", "remindAt", "pageId"? }` adds one about a
+added), `snoozedUntil` and `due`, and `quiet: true` when it went off while the person was a guest and guests were turned
+off: no device shows it afterwards. `POST /api/reminders` `{ "text", "date", "remindAt", "pageId"? }` adds one about a
 page you can read; without `pageId` it adds a note with the text to your inbox and the reminder is about that note
 (guests must give a page). You can have 500 not done yet and add 30 a minute. `PATCH` and `DELETE /api/reminders/:id`
 change or delete a reminder you added; a reminder set on a date in a page answers `409 reminder_follows_page`, so
@@ -886,11 +888,11 @@ in the future, at most a year ahead, even one that was sent or done. `POST /api/
 
 `GET /api/reminders/device` is what the Android app asks every quarter of an hour, in place of a push service. It needs a
 native session too, changes nothing and marks nothing as read. The answer has `user` (whose it is), `now` (the server's
-time), `reminders`, the reminders of the past 24 hours and the next 14 days that are not done (at most 100, soonest
-first), and `news`, the unread mentions, replies and notices of the past 7 days that were not sent quietly (at most 20,
-newest first). Each is `{ "id", "at", "title", "body", "url" }`, with the words of the push and the place in the app it
-opens; `at` is when it goes off or was made. All times are in milliseconds. An entry with an `id` known already and
-another `at` is to be told anew. `remindersFrom` and `newsFrom` say how far back each list goes: what is older isn't
+time), `reminders`, the reminders of the past 24 hours and the next 14 days that are not done, without the `quiet` ones
+(at most 100, soonest first), and `news`, the unread mentions, replies and notices of the past 7 days that were not sent
+quietly (at most 20, newest first). Each is `{ "id", "at", "title", "body", "url" }`, with the words of the push and the
+place in the app it opens; `at` is when it goes off or was made. All times are in milliseconds. An entry with an `id`
+known already and another `at` is to be told anew. `remindersFrom` and `newsFrom` say how far back each list goes: what is older isn't
 listed, whatever became of it.
 
 `POST /api/device/widgets` `{ "tz": "Europe/Berlin", "widgets": [{ "id": "1", "kind": "today" }] }` is what the widgets of

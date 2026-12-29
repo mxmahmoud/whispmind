@@ -951,6 +951,7 @@ export const en = {
   "automation.skip.daily_limit": "Skipped: daily limit reached.",
   "automation.skip.dismissed": "Result dismissed: nothing was changed.",
   "automation.skip.expired": "Result expired: it was not applied in time.",
+  "automation.skip.guests_off": "Skipped: the routine runs as a guest, and guests were turned off.",
   "automation.skip.holds_full": "Skipped: too many results were waiting for an OK.",
   "automation.skip.hourly_limit": "Skipped: hourly limit reached.",
   "automation.skip.instructions": "Skipped: a source held text addressed to an AI, and after the check nothing was left to report.",

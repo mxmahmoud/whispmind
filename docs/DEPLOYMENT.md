@@ -322,7 +322,7 @@ their e-mail address** in the SSO settings (see [SSO.md](SSO.md#linking-existing
 - A **guest** only sees the pages shared with them (and their subpages), with no space of their own, no people directory
   beyond those pages and no API tokens; they can't share nor publish, forms included. A plugin's features are only open
   to them when its manifest says so (see [PLUGINS.md](PLUGINS.md)). Administrators can turn guests off in Administration
-  › Guests.
+  › Guests: guests then can't sign in, get no messages, and nothing runs in their name until guests are allowed again.
 - An **invitation** is worth what its sender may still do. One for an account works only while its sender is an
   administrator, one for a guest only while its sender manages the page. Disabling an account, here or through SCIM,
   also removes its open invitations, and so does making an administrator a member, for those to an account.
@@ -541,8 +541,9 @@ in** lists all your sign-ins: the kind of device, since when, and when it last o
 **Notifications go with the sign-in.** A device that gets them with the app closed gets none any more once it signs out or
 is signed out, once you choose a new password on another device or reset it by e-mail, and once the account is disabled.
 When the same person signs in there again, they come back by themselves, unless they were turned off or the person had
-signed out on the device itself. While an administrator has turned guests off, guests get none; their sign-ins and
-notifications are there again once guests are allowed. A sign-in that merely runs out keeps its
+signed out on the device itself. While an administrator has turned guests off, guests get none, and no e-mail either;
+their sign-ins and notifications are there again once guests are allowed. What went off meanwhile isn't sent then:
+mentions, replies and reminders stand in their lists. A sign-in that merely runs out keeps its
 notifications: people signed in through single sign-on would lose them every day. The Android app is the exception: it
 asks the server with its sign-in, so its notifications end with that one too, until the person signs in again. That it
 asks in the background neither prolongs the sign-in nor counts as opening the app.

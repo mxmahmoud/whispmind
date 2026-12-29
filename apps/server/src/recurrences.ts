@@ -4,6 +4,7 @@ import { atLeast, dayIn, intlLocale, nextOccurrence, recurrenceInput, t, tIn, ty
 import type { Db } from "./db/index.js";
 import { recurrences, users } from "./db/schema.js";
 import { withinSpaces } from "./api-tokens.js";
+import { mayStillEnter } from "./guests.js";
 import { getPageMeta } from "./pages.js";
 import { addNotification } from "./notifications.js";
 import { getPageRole } from "./permissions.js";
@@ -18,6 +19,7 @@ const GONE = {
   owner: "The person who set this up no longer has an account.",
   template: "The template is gone.",
   parent: "The page to put them in is gone.",
+  guests: "The person who set this up is a guest, and guests are turned off on this server.",
 };
 const FOR_EVERYONE = new Set<string | null>([null, ...Object.values(GONE)]);
 
@@ -74,6 +76,8 @@ export function createRecurrences(app: FastifyInstance) {
     const rule = recurrenceInput.parse(row.rule);
     const author = db.select().from(users).where(eq(users.id, row.createdBy)).get();
     if (!author || author.disabled) throw new Error(GONE.owner);
+    // Not made up for once guests are allowed again: it goes on at the next time.
+    if (!mayStillEnter(db, author)) throw new Error(GONE.guests);
     const template = getPageMeta(db, row.templateId);
     /** A page that was moved out of the spaces of the token with which this was set up. */
     const beyond = (page: { workspaceId: string }) => {
