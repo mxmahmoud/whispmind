@@ -6,12 +6,13 @@ import { eq } from "drizzle-orm";
 import { AI_QUICK, tIn, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { isOutside, noteOutside } from "../src/ai-outside.js";
+import { tellAnswer } from "../src/ai-run-log.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { pageFetcher, type WebPage } from "../src/ai-web.js";
 import { isPrivateAddress } from "../src/net.js";
 import { aiRuns, carriedWords, users } from "../src/db/schema.js";
 // @ts-expect-error plain JavaScript plugin
-import { createAnswers, LOOKED_WITHIN } from "../plugins/assistant/answers.js";
+import { createAnswers, LOOKED_WITHIN, newsOf } from "../plugins/assistant/answers.js";
 // @ts-expect-error plain JavaScript plugin
 import { ACTIVITY_MAX, activityKept, answerData, turnsRead } from "../plugins/assistant/chats.js";
 // @ts-expect-error plain JavaScript plugin
@@ -3449,6 +3450,16 @@ describe("AI assistant: an answer that goes on without its reader", () => {
     expect(await later(saying("Milk goes on the list.", adding(list, "Milk")), { chatId, question: "Add milk to the shopping list" })).toEqual(news(chatId, tIn("fr", "ai.notice.suggestions", { count: 1 }), tIn("fr", "ai.notice.suggestionsBody")));
     await atOnce();
     expect(await later(saying("Bread goes on the list.", adding(list, "Bread")), { chatId, question: "Add bread to the shopping list" })).toEqual(news(chatId, ready, tIn("fr", "ai.notice.changed")));
+    // One that was so already changed nothing, and there is nothing to undo.
+    const same = (seen: Seen) => ({ changes: [{ tool: "update_database_row", arguments: { row: seen.ref("Bread"), values: { [list.name]: "Bread" } }, summary: "Bread" }] });
+    expect(await later(saying("It is called that.", same), { chatId, question: "Call the bread on the shopping list bread" })).toEqual(news(chatId, ready, tIn("fr", "ai.notice.doneBody")));
+    // Butter was added, and bread waits, as it is on the list: it isn't said that nothing changes without a press.
+    const both = (seen: Seen) => ({ changes: [{ tool: "add_database_row", arguments: { database: seen.ref("Shopping"), rows: ["Bread", "Butter"].map((title) => ({ values: { [list.name]: title } })) }, summary: "Adds two" }] });
+    expect(await later(saying("They go on the list.", both), { chatId, question: "Add bread and butter to the shopping list" })).toEqual(news(chatId, tIn("fr", "ai.notice.suggestions", { count: 1 }), tIn("fr", "ai.notice.partBody")));
+    expect(await titles(list.id)).toEqual(["Bread", "Butter"]);
+    // Where the rest couldn't be made, nothing waits.
+    await tellAnswer(app, await boris.id(), { chatId, kind: "part", count: 0 });
+    expect(told.splice(0)).toEqual(news(chatId, ready, tIn("fr", "ai.notice.partBody")));
     // The service refused it, before its first word or in the middle.
     const failed = news(chatId, tIn("fr", "ai.notice.failed"), tIn("fr", "ai.notice.failedBody"));
     expect(await later((res) => void res.writeHead(401, { "content-type": "application/json" }).end("{}"), { chatId })).toEqual(failed);
@@ -3481,6 +3492,54 @@ describe("AI assistant: an answer that goes on without its reader", () => {
     await followed({ chatId, askId, question: "What is planned?" });
     expect(await became(askId)).toMatchObject({ state: "done", message: { content: "Nothing is planned." } });
     expect(await became(askId)).not.toHaveProperty("interrupted");
+  });
+});
+
+describe("AI assistant: what a notice says of an answer", () => {
+  const change = (status: string, undo: string | null = null) => ({ proposal: { status, undo } });
+  const STATES = {
+    made: change("applied", "ready"),
+    madeAgain: change("applied", "redone"),
+    /** Some of its rows were added, then one was refused. */
+    partly: change("failed", "ready"),
+    refused: change("failed"),
+    waits: change("open"),
+    soAlready: change("applied"),
+    undone: change("applied", "undone"),
+    dismissed: change("dismissed"),
+  };
+  type State = keyof typeof STATES;
+  const kindOf = (...states: State[]) => newsOf({ changes: states.map((state) => STATES[state]) }).kind;
+
+  it("goes by what is true of its changes at that moment", () => {
+    expect([newsOf({}), kindOf("soAlready"), kindOf("refused"), kindOf("undone"), kindOf("dismissed"), kindOf("madeAgain")]).toEqual([{ kind: "done", count: 0 }, "done", "done", "done", "done", "done"]);
+    expect([kindOf("made"), kindOf("made", "soAlready"), kindOf("made", "undone")]).toEqual(["changed", "changed", "changed"]);
+    expect([kindOf("waits"), kindOf("waits", "soAlready"), kindOf("waits", "refused"), kindOf("waits", "undone")]).toEqual(Array(4).fill("suggestions"));
+    expect([kindOf("made", "waits"), kindOf("madeAgain", "waits"), kindOf("made", "refused"), kindOf("partly"), kindOf("partly", "waits")]).toEqual(Array(5).fill("part"));
+  });
+
+  it("holds for every mix of changes, for an answer that failed and for one that asks", () => {
+    const names = Object.keys(STATES) as State[];
+    for (let mix = 0; mix < 2 ** names.length; mix++) {
+      const states = names.filter((_, i) => mix & (1 << i));
+      const has = (...some: State[]) => some.some((state) => states.includes(state));
+      const changes = states.map((state) => STATES[state]);
+      const count = has("waits") ? 1 : 0;
+      const { kind, ...rest } = newsOf({ changes });
+      expect(rest).toEqual({ count });
+      const there = has("made", "madeAgain", "partly");
+      const left = has("waits", "refused", "partly");
+      // What each of the sentences claims.
+      const claims: Record<string, boolean> = {
+        suggestions: count > 0 && !there,
+        part: there && left,
+        changed: has("made") && !left,
+        done: count === 0 && !has("made", "partly"),
+      };
+      expect(claims[kind], `${kind}: ${states.join(", ")}`).toBe(true);
+      expect(newsOf({ error: "The service is overloaded.", changes })).toEqual({ kind: "failed", count });
+      expect(newsOf({ consent: { of: "question-0001" }, changes })).toEqual({ kind: "asks", count });
+    }
   });
 });
 

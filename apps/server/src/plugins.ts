@@ -402,8 +402,9 @@ export interface PluginAi {
   placed: (userId: string, pageId: string, read: { web?: boolean; outside?: boolean; sources?: unknown[]; others?: unknown }) => void;
   /**
    * Tells a person on their devices that an answer has come in this conversation of theirs (`chatId`) which they left while it was
-   * written: for an answer that ended by itself, and only when they haven't looked for it since. `kind`: "done", "changed" (something was
-   * changed), "suggestions" (`count` changes wait for them), "asks" (it waits for their answer) or "failed". Nothing of its text is told.
+   * written: for an answer that ended by itself, and only when they haven't looked for it since. `kind`: "done", "changed" (what it changed
+   * is made, and can be undone), "part" (some of it is made, and `count` changes wait or some couldn't be made), "suggestions" (nothing is
+   * made, `count` changes wait for them), "asks" (it waits for their answer) or "failed". Nothing of its text is told.
    */
   tellAnswer: (userId: string, news: AnswerNews) => void;
 }

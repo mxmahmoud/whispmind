@@ -478,9 +478,9 @@ answer and keeps it in the conversation, with its sources and changes. Back in t
 answer…" until it is there. Opened anew within an hour, on the same device, the app goes back to that conversation, and a
 dot on the round button says that the answer has come. If it ends while nobody looks for it, you get a notification on
 the browsers and installed web apps where **Get notifications on this device** is on: that your answer is ready, that
-something was changed or waits for you, that the assistant has a question (whether it may look something up on the web),
-or that it couldn't finish. It holds nothing of the text. The Android app doesn't show this one: the answer is in the
-conversation when you open it. Two answers of one person go on like this at the same time, and eight on the whole
+something was changed or waits for you, or both, that the assistant has a question (whether it may look something up on
+the web), or that it couldn't finish. It holds nothing of the text. The Android app doesn't show this one: the answer is
+in the conversation when you open it. Two answers of one person go on like this at the same time, and eight on the whole
 server; one more ends when you leave it. In a conversation that isn't kept there is nothing to come back to once the
 chat is closed for good. When the server itself was restarted in the middle of an answer, the chat says so, and whether
 something had been changed by then, and offers **Try again**.
