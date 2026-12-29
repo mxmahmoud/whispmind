@@ -107,9 +107,9 @@ export async function textsSaved(page: string): Promise<void> {
  * store it, and `flush` stores it at once. A text changed elsewhere shows, but never over one that isn't stored yet: the
  * answer to an earlier save would otherwise take away the letters typed since.
  */
-export function usePageText(page: PageDetail, field: "title" | "description", save: (text: string) => Promise<unknown>) {
+export function usePageText<F extends "title" | "description">(page: Pick<PageDetail, "id" | F>, field: F, save: (text: string) => Promise<unknown>) {
   const qc = useQueryClient();
-  const stored = page[field];
+  const stored: string = page[field];
   const [text, setText] = useState(stored);
   const latest = useRef({ stored, save, gone: false });
   useEffect(() => void Object.assign(latest.current, { stored, save }));
@@ -166,7 +166,7 @@ export function usePageText(page: PageDetail, field: "title" | "description", sa
  * What follows the answer to a change of a page's settings, made on the page or in the side panel: the copy held by now has
  * the change, and the lists that show it are read again, without being waited for.
  */
-export function pageSaved(qc: QueryClient, page: PageDetail, patch: Partial<PageDetail>) {
+export function pageSaved(qc: QueryClient, page: Pick<PageDetail, "id" | "kind" | "parentId">, patch: Partial<PageDetail>) {
   const queryKey = keys.page(page.id);
   // A read under way may have found the page as it was before, and would put that back.
   const crossed = qc.isFetching({ queryKey, exact: true }) > 0;

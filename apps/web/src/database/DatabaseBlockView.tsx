@@ -6,12 +6,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Link2 } from "lucide-react";
 import { atLeast, TITLE_MAX, type DatabaseData, type ViewOwner } from "@whispmind/shared";
 import { api } from "../lib/api";
-import { showAlert } from "../lib/confirm";
+import { forInputMethod } from "../lib/focus";
+import { sendOrQueue } from "../lib/offline";
+import { pageSaved, usePageText } from "../lib/pageText";
 import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
 import { focusOnOpen } from "../lib/mobile";
 import { DatabaseTable, DatabaseViews, saysNoDatabase } from "./DatabaseTable";
-import { dbKey, useDatabase, useDatabaseList } from "./hooks";
+import { useDatabase, useDatabaseList } from "./hooks";
 import { t } from "@whispmind/shared";
 
 /** Database embedded in a page's content. */
@@ -80,7 +82,7 @@ function LiveDatabase({ id }: { id: string }) {
   const db = useDatabase(id);
   return (
     <>
-      {db.data && (atLeast(db.data.role, "editor") ? <EditableHeading data={db.data} /> : <Heading title={db.data.title} to={`/page/${id}`} />)}
+      {db.data && (atLeast(db.data.role, "editor") ? <EditableHeading key={id} data={db.data} /> : <Heading title={db.data.title} to={`/page/${id}`} />)}
       <DatabaseTable id={id} compact />
     </>
   );
@@ -88,30 +90,20 @@ function LiveDatabase({ id }: { id: string }) {
 
 function EditableHeading({ data }: { data: DatabaseData }) {
   const qc = useQueryClient();
-  // Only what was typed here and isn't stored yet: the name the database has shows otherwise, also a new one from elsewhere.
-  const [typed, setTyped] = useState<string | null>(null);
-  const save = async () => {
-    const sent = typed;
-    if (sent !== null && sent !== data.title) {
-      try {
-        await api(`/pages/${data.id}`, { method: "PATCH", body: { title: sent } });
-        await Promise.all([qc.invalidateQueries({ queryKey: dbKey(data.id) }), qc.invalidateQueries({ queryKey: ["pages"] }), qc.invalidateQueries({ queryKey: ["page", data.id] })]);
-      } catch (err) {
-        void showAlert(err instanceof Error ? err.message : String(err));
-      }
-    }
-    // Something else may have been typed meanwhile.
-    setTyped((now) => (now === sent ? null : now));
-  };
+  // Saved as the title of a page is: while it is typed, when the field or the page is left, and later without a connection.
+  const { text, type, flush } = usePageText(data, "title", async (title) => {
+    await sendOrQueue(`/pages/${data.id}`, { title });
+    pageSaved(qc, { id: data.id, kind: "database", parentId: null }, { title });
+  });
   return (
     <div className="mb-1 flex items-center gap-1 text-lg font-semibold">
       <span>🗃</span>
       <input
-        value={typed ?? data.title}
+        value={text}
         maxLength={TITLE_MAX}
-        onChange={(e) => setTyped(e.target.value)}
-        onBlur={save}
-        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        onChange={(e) => type(e.target.value)}
+        onBlur={flush}
+        onKeyDown={(e) => e.key === "Enter" && !forInputMethod(e.nativeEvent) && e.currentTarget.blur()}
         placeholder={t("common.untitled")}
         aria-label={t("database.titleLabel")}
         className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-neutral-400"
