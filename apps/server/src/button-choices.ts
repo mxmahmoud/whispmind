@@ -63,8 +63,8 @@ export function choicesFor(db: Db, userId: string, field: FormField, { q, offset
 /** What was chosen in an answer: by name in a text, and as it is in a column that holds such choices. */
 export interface Picked {
   choices: ButtonChoice[];
-  /** They are rows. */
-  rows: boolean;
+  /** The database whose rows they are; null: they are options. */
+  rows: string | null;
   /** The column whose options they are, or that leads to them; null: they were typed in the question. */
   from: ChoiceSource | null;
 }
@@ -80,7 +80,7 @@ export function pickedIn(db: Db, userId: string, field: FormField, value: unknow
   const from = field.source ?? null;
   if (!sent.length) {
     if (field.required) throw from && !offeredBy(db, userId, from) ? gone() : new HttpError(400, "form_required", t("button.fieldRequired", { name: field.label }));
-    return { choices: [], rows: false, from };
+    return { choices: [], rows: null, from };
   }
   if (sent.length > (field.multiple ? FORM_CHOICES_MAX : 1)) {
     throw field.multiple ? new HttpError(400, "form_invalid", t("button.tooManyChoices", { name: field.label, max: FORM_CHOICES_MAX })) : invalid();
@@ -94,7 +94,7 @@ export function pickedIn(db: Db, userId: string, field: FormField, value: unknow
       : db.select(rowChoice).from(pages).where(and(rowsIn(offered.databaseId), inArray(pages.id, sent))).all();
   const chosen = sent.map((one) => all.find((c) => c.id === one) ?? (offered.kind === "options" ? all.find((c) => c.name.trim() === one.trim()) : undefined));
   if (!chosen.every((one) => one !== undefined)) throw invalid();
-  return { choices: [...new Set(chosen)], rows: offered.kind === "rows", from };
+  return { choices: [...new Set(chosen)], rows: offered.kind === "rows" ? offered.databaseId : null, from };
 }
 
 /**

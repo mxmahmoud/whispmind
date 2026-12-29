@@ -27,7 +27,7 @@ import { attachments, pages } from "./db/schema.js";
 import { frontMatter, toMarkdown } from "./markdown.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 import { listDescendants, type PageMeta } from "./pages.js";
-import { getPageRole, pageReader } from "./permissions.js";
+import { pageReader } from "./permissions.js";
 
 // --- Cell values ------------------------------------------------------------------------------
 
@@ -249,9 +249,17 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
     });
   // A slow download may ask for a page hours later, so whether the person can read it is asked again. When they can't, or it was deleted for
   // good meanwhile, the export breaks off: a file without its text would look like an empty page. A page that only went to the trash is
-  // still written, but a database there breaks it off too, as its relations and some of its rows would be missing.
+  // still written, but a database there breaks it off too, as its relations and some of its rows would be missing, and so does a row
+  // that left its database before that was read: its cells would be missing (pageText).
+  // What was read of the pages above and of the shares counts until something is written to the database, by this connection
+  // (total_changes) or another one (data_version): so a page far down asks for all that is above it only once.
+  const written = db.$client.prepare("SELECT total_changes() AS here, data_version AS elsewhere FROM pragma_data_version()");
+  const stand = () => Object.values(written.get() as Record<string, number>).join(" ");
+  let now = { stand: stand(), reader: pageReader(db, userId) };
   const roleNow = (id: string, opts: { includeTrashed?: boolean } = {}) => {
-    const role = getPageRole(db, userId, id, opts);
+    const at = stand();
+    if (at !== now.stand) now = { stand: at, reader: pageReader(db, userId) };
+    const role = now.reader.role(id, opts);
     if (!role) throw new Error("A page of the export can't be read any more");
     return role;
   };
@@ -283,6 +291,8 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
     if (p.kind === "row" && p.parentId && readable.has(p.parentId)) {
       const { data, rows } = databaseOf(p.parentId);
       const row = rows.get(p.id);
+      // A row template never is among the rows.
+      if (!row && !p.template) throw new Error("A row of the export is no longer in its database");
       if (row) for (const prop of data.properties) if (prop.type !== "title") meta[prop.name] = exportText(prop, cellOf(prop, row), data);
     }
     const json = db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, p.id)).get()?.json as ProseMirrorNode | null;

@@ -313,6 +313,32 @@ describe("dates that other rows wait on", () => {
   });
 });
 
+describe("the way back of dates that other rows wait on", () => {
+  it("leaves a row where it is that is out of reach by now, and what waits on it", async () => {
+    const date = await addProp("Date", "date");
+    const { blocks } = dependencyProps((await boris.put(`/api/databases/${list.id}/structure`, { dependencies: true })).json().properties)!;
+    await boris.patch(`/api/databases/${list.id}/properties/${blocks.id}`, { config: { ...blocks.config, shiftDependents: true } });
+    const on = (day: string) => ({ [date.id]: { start: `2026-12-${day}`, end: null } });
+    const cake = await addRow("Gâteau", on("24"));
+    const candles = await addRow("Bougies", { ...on("20"), [blocks.id]: [cake] });
+    const flour = await addRow("Farine", { ...on("10"), [blocks.id]: [candles] });
+    const starts = async () => Object.fromEntries(Object.entries(await cells(date.id)).map(([title, v]) => [title, (v as { start: string }).start.slice(8)]));
+    const done = await edit([flour, candles], date, { start: "2026-12-15", end: null });
+    expect(await starts()).toEqual({ Gâteau: "19", Bougies: "15", Farine: "15" });
+    await boris.patch(`/api/pages/${candles}`, { locked: true });
+    const back = (await wayBack(date, done)).json() as RowsEdited;
+    expect(back).toMatchObject({ changed: 1, stayed: 1 });
+    // Nothing is said of the cells of a row that may not even be read any more.
+    expect(back.cells.map((c) => c.rowId)).toEqual([flour]);
+    expect(await starts()).toEqual({ Gâteau: "19", Bougies: "15", Farine: "10" });
+
+    // Once it can be changed again, it goes back too, and what waits on it.
+    await boris.patch(`/api/pages/${candles}`, { locked: false });
+    expect((await wayBack(date, done)).json()).toMatchObject({ changed: 1, stayed: 1 });
+    expect(await starts()).toEqual({ Gâteau: "24", Bougies: "20", Farine: "10" });
+  });
+});
+
 describe("what follows a change of several rows", () => {
   it("runs a routine once for each row that changed, and not for the others", async () => {
     const status = await addProp("Statut", "select", options("À faire", "Fait"));

@@ -787,6 +787,25 @@ describe("the list", () => {
     expect((await list()).routines.at(-1)).toMatchObject({ id: odd, enabled: false, trigger: { type: "unreadable" }, nextRunAt: null, can: { run: false } });
   });
 
+  it("goes by the runs of now before any that were logged while the server's date was ahead", async () => {
+    const later = new Date(Date.now() + 30 * 86_400_000);
+    const id = stored({ databaseId: db, name: "Zed" });
+    const good = stored({ databaseId: db, name: "Ann" });
+    const lines = (automationId: string) => [
+      { id: `${automationId}-ahead`, automationId, status: "error", error: "Not for the list", createdAt: later },
+      { id: `${automationId}-first`, automationId, status: "error", error: "Not for the list", createdAt: new Date(1_000) },
+    ];
+    app.db.insert(automationRuns).values(lines(id)).run();
+    // It ran well since: nothing about it needs a look any more.
+    app.db.insert(automationRuns).values([...lines(good), { id: "now", automationId: good, status: "ok", createdAt: new Date() }]).run();
+    const shown = async () => (await list()).routines.map((r) => [r.name, r.lastRun?.id]);
+    expect(await shown()).toEqual([["Zed", `${id}-first`], ["Ann", "now"]]);
+    expect((await alex.get(`/api/automations/${good}`)).json().automation.runs[0].id).toBe("now");
+    // Where there is no other, that line is the last run after all.
+    app.db.delete(automationRuns).where(eq(automationRuns.id, `${id}-first`)).run();
+    expect(await shown()).toEqual([["Zed", `${id}-ahead`], ["Ann", "now"]]);
+  });
+
   it("says which ask an AI, also to those who may not change them, and nothing else of the steps", async () => {
     const secret = "Not for the list";
     const own = (values: Parameters<typeof stored>[0]) => stored({ databaseId: db, access: { edit: "owner", ask: false }, ...values });

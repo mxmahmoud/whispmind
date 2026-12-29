@@ -1755,7 +1755,9 @@ could, not by guessing at authors:
   puts in the day, the person pressing or a link, nor for a routine, whose steps are its owner's own.
 - **What the assistant wrote itself**, by a change that was applied or by an answer that was inserted, is noted with every space
   of others that it had read of, whether it was looked at or made at once because the person trusted that space. In a place where
-  others write too, a space that the person trusts is left out: the text counts as that place's there.
+  others write too, a space that the person trusts is left out: the text counts as that place's there. The name of a member who
+  writes in none of the person's spaces makes a change wait, too, but isn't noted once that change was looked at: there is no space
+  whose trust would ever take the note back.
 - **Trusted spaces** are each person's own list (`GET` and `PUT /api/ai/spaces`), empty at first. Neither an API token nor a plugin
   can change it. Leaving a space, by whatever way one was in it, drops it from the list.
 - **Noted as from outside** (`ai-outside.ts`, table `outside_pages`): databases a calendar plugin or a public form writes rows into,

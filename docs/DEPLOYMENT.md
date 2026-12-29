@@ -17,7 +17,9 @@ All data lives in the folder mounted on `/data`:
 ZFS or Btrfs. Markdown exports (pages) and CSV/JSON exports (databases) can be
 downloaded from the interface; they give you your data in a readable format, they don't replace backups.
 The export of a page or a space is written while it is downloaded, one page after the other. When a page in it is deleted for
-good meanwhile, or you may no longer read one, the download breaks off rather than leave a gap: start it again.
+good meanwhile, or you may no longer read one, the download breaks off rather than leave a gap: start it again. So it does
+when a database in it, or a row of one, is moved to the trash before its turn comes. Other pages in the trash by then are
+still written.
 The admin can also download a full backup from **Administration › Backup** (a .zip to unzip into `/data`, with the container stopped, to restore).
 
 **Automatic backups** (Administration › Automatic backups) make that same .zip every day or every week, at a set
@@ -167,6 +169,9 @@ Nootion, up to its release 6.4.0, or by the borotj fork of it, up to the version
 files are used as they are, and migrations that both projects ship under different numbers are recorded, not run twice.
 The database keeps its file name, `nootion.db`, for compatibility. Moving from a newer Nootion release, or back to
 Nootion afterwards, is not supported: restore a backup instead. Back up the data folder before switching.
+In a data folder of the borotj fork that Whispmind 6.3.6 or an earlier version has used since, a routine that was saved with
+an API token no longer keeps to the spaces of that token: it runs with all the rights of its owner, like one saved in the
+app. Save it with the token again, or delete it.
 
 Nootion 6.3.0 can indent blocks under another block. Whispmind keeps them and shows them indented, but can't make or
 fold them yet ([EDITOR.md](EDITOR.md#blocks-indented-under-another-block)). Whispmind 6.2.4 and 6.2.5 don't start on a

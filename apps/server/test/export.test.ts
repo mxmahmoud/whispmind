@@ -358,6 +358,25 @@ describe("a zip that is written while it is downloaded", () => {
     expect(files["Ideas/Later.md"]).toContain("before");
   });
 
+  it("breaks off when a row left its database meanwhile, whose cells would be missing, or when the database did", async () => {
+    const { d } = await invoices(boris, root);
+    // A template is no row: it is written without cells, as before.
+    expect((await boris.post(`/api/databases/${d.id}/templates`)).statusCode).toBe(200);
+    await app.collab.flushPendingStores();
+    setContent(root, says(randomBytes(300_000).toString("hex")));
+    const [row] = (await boris.post(`/api/databases/${d.id}/query`, {})).json().rows as { id: string }[];
+    const whole = await exported(boris, () => undefined);
+    expect(whole["Ideas/Factures/EDF, octobre.md"]).toContain('Montant: "100"');
+    expect(Object.keys(whole).filter((name) => name.startsWith("Ideas/Factures/"))).toHaveLength(3);
+
+    const trashed = exported(boris, async () => expect((await boris.post(`/api/databases/${d.id}/rows/delete`, { ids: [row!.id] })).statusCode).toBe(200));
+    await expect(trashed).rejects.toThrow("no longer in its database");
+    // Begun again, it is whole.
+    expect(Object.keys(await exported(boris, () => undefined)).filter((name) => name.startsWith("Ideas/Factures/"))).toHaveLength(2);
+
+    await expect(exported(boris, () => boris.delete(`/api/pages/${d.id}`))).rejects.toThrow("can't be read any more");
+  });
+
   it("breaks off when a page was deleted for good, or may not be read any more", async () => {
     const gone = exported(boris, async () => {
       await boris.delete(`/api/pages/${nameless}`);

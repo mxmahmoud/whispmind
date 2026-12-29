@@ -1574,6 +1574,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     }
     const { written, cells } = editRows(db, databaseId, properties, prop, next, writer(req), {
       visible: visibleRow(user.id, databaseId),
+      staying: back?.map(({ rowId }) => rowId).filter((rowId) => !next.has(rowId)),
       onWritten: writeCheck(req.headers),
     });
     if (!fromAutomation(req)) for (const { rowId } of written) noteOrigin(db, databaseId, rowId, changeOrigin(req));

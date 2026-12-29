@@ -2811,7 +2811,7 @@ export const it: Catalogue = {
   "option.usedNow": "Una voce ha appena ricevuto questa opzione, quindi non è stata eliminata.",
   "ownWords.ask": "Vuoi che «{title}» e tutto ciò che c'è sotto non contino più come testo esterno?",
   "ownWords.confirm": "Togli il segno",
-  "ownWords.done": "«{title}» e tutto ciò che c'è sotto non contano più come testo esterno.",
+  "ownWords.done": "Il segno è stato tolto da «{title}» e da tutto ciò che c'è sotto. Ciò che compila un calendario o un modulo pubblico conta ancora come testo esterno, e così una pagina in cui può scrivere un ospite.",
   "ownWords.marked": { one: "{count} pagina o voce è segnata: è stata importata o copiata, una routine o l'assistente vi ha scritto qualcosa di esterno, oppure un ospite poteva scriverci. Quando l'assistente l'ha letta, le sue modifiche attendono la tua conferma.", other: "{count} pagine e voci sono segnate: sono state importate o copiate, una routine o l'assistente vi ha scritto qualcosa di esterno, oppure un ospite poteva scriverci. Quando l'assistente ne ha letta una, le sue modifiche attendono la tua conferma." },
   "ownWords.means": "Senza il segno, ciò che dicono questi testi può portare a modifiche fatte subito, per tutti quelli che possono leggerli. Toglilo solo se sai che cosa dicono. Ciò che compila un calendario o un modulo pubblico resta segnato. Il segno non si può rimettere.",
   "ownWords.menu": "Non contare più come esterno…",

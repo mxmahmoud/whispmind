@@ -2814,7 +2814,7 @@ export const fr: Messages = {
   "option.usedNow": "Une entrée vient de recevoir ce choix : il n'a donc pas été supprimé.",
   "ownWords.ask": "Faut-il que « {title} » et tout ce qui se trouve en dessous ne comptent plus comme venant de l'extérieur ?",
   "ownWords.confirm": "Retirer la marque",
-  "ownWords.done": "« {title} » et tout ce qui se trouve en dessous ne comptent plus comme venant de l'extérieur.",
+  "ownWords.done": "La marque est retirée de « {title} » et de tout ce qui se trouve en dessous. Ce qu'un agenda ou un formulaire public remplit compte toujours comme venant de l'extérieur, de même qu'une page où un invité peut écrire.",
   "ownWords.marked": { one: "{count} page ou entrée porte une marque : elle a été importée ou copiée, une routine ou l'assistant y a écrit quelque chose d'extérieur, ou un invité pouvait autrefois y écrire. Dès que l'assistant l'a lue, ses modifications attendent votre accord.", other: "{count} pages et entrées portent une marque : elles ont été importées ou copiées, une routine ou l'assistant y a écrit quelque chose d'extérieur, ou un invité pouvait autrefois y écrire. Dès que l'assistant en a lu une, ses modifications attendent votre accord." },
   "ownWords.means": "Sans la marque, ce que disent ces textes peut entraîner des modifications faites tout de suite, pour toutes les personnes qui peuvent les lire. Ne la retirez que si vous savez ce qu'ils contiennent. Ce qu'un agenda ou un formulaire public remplit garde sa marque. La marque ne peut pas être remise.",
   "ownWords.menu": "Ne plus compter comme extérieur…",

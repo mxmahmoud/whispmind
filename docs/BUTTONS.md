@@ -69,7 +69,8 @@ once that it failed.
 **Values in an address.** Some values are chosen by others than you and your team. These are always one part of the address
 you wrote: an answer to a public form, a cell that a public form fills in, any cell of a database that a calendar or
 another plugin fills, and a value from the AI. This holds also when it comes by way of a formula or of the title of a row
-just added, or of a cell that a step before in the same run has filled with it.
+just added, or of a cell that a step before in the same run has filled with it, and for the title of such a row that
+somebody chooses in the button's form.
 
 - It is escaped: "door bell" arrives as `door%20bell`, and "a/b" as `a%2Fb`, not as two parts of the path.
 - It can't be just `.` or `..`, and it never chooses the server: the step fails then, and says so.

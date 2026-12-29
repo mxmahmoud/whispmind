@@ -150,6 +150,8 @@ export interface WrittenRow {
 /**
  * Changes one column in several rows, all of them or none, each as a change of that row alone would: only rows that hold something
  * else afterwards are written. The rows are live ones of the database that the person may edit.
+ * `staying`: rows that the change left out, as the person can't change them (any more). They don't move with the date of one that they
+ * wait on either, and nothing is told of them.
  * `onWritten` is asked last, with the ids of all rows written; when it throws, nothing is.
  */
 export function editRows(
@@ -159,19 +161,19 @@ export function editRows(
   prop: DatabaseProperty,
   rows: ReadonlyMap<string, NextCell>,
   by: CellWriter,
-  { visible, onWritten }: { visible: (rowId: string) => boolean; onWritten?: ((written: string[]) => void) | undefined },
+  { visible, staying = [], onWritten }: { visible: (rowId: string) => boolean; staying?: readonly string[]; onWritten?: ((written: string[]) => void) | undefined },
 ): { written: WrittenRow[]; cells: RowsEdited["cells"] } {
   return db.transaction((tx) => {
-    const own = new Set(rows.keys());
+    const own = new Set([...rows.keys(), ...staying]);
     // Each row as it is now: read all at once, and one anew once something was written to it.
-    const read = new Map(listRowPages(tx, databaseId, inArray(pages.id, [...own])).map((page) => [page.id, toRow(page, properties).values]));
+    const read = new Map(listRowPages(tx, databaseId, inArray(pages.id, [...rows.keys()])).map((page) => [page.id, toRow(page, properties).values]));
     const valuesOf = (rowId: string) => {
       const values = read.get(rowId) ?? toRow(getRowPage(tx, databaseId, rowId)!, properties).values;
       read.set(rowId, values);
       return values;
     };
     const cellOf = (rowId: string): CellValue => valuesOf(rowId)[prop.id] ?? null;
-    const before = new Map([...own].map((rowId) => [rowId, cellOf(rowId)]));
+    const before = new Map([...rows.keys()].map((rowId) => [rowId, cellOf(rowId)]));
     const known = prop.config.role ? linkedRows(tx, databaseId) : undefined;
     const written: WrittenRow[] = [];
     const ids = new Set<string>();

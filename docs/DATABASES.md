@@ -49,9 +49,10 @@ message.
 
 ## Changing several rows at once
 
-Tick the rows of a table with the box at their left (the one in the header ticks all rows of the view), or its cards on a
-phone, and press **Edit** in the bar above them. It is in the menu of the ticked rows too: a right click on one of them,
-or a click on its ⋮⋮. Choose a column, then what goes into it in all of these rows:
+Tick the rows of a table with the box at their left, or its cards on a phone, and press **Edit** in the bar above them. It
+is in the menu of the ticked rows too: a right click on one of them, or a click on its ⋮⋮. The box in the header ticks all
+rows of the view, or those that a search found. In a linked view with a row limit it ticks those shown so far: press
+**Show all** under the table first to change every row. Choose a column, then what goes into it in all of these rows:
 
 - Text, number, currency, percent, date, link, e-mail, phone, select, status and checkbox columns, and those of plugins,
   take one value.
@@ -68,6 +69,11 @@ rows are changed or none: when one of them is locked or can't be edited by you, 
 there twice, a message says so and nothing is changed. Otherwise each row counts as changed by you, as if you had filled in
 the cell yourself: automations run for each of them, and rows that wait on a date move. A row that gets the date itself
 keeps it, also when it waits on another one of them.
+
+Many rows at once can be more than an automation takes, which the line above the table doesn't say. One automation runs for
+60 rows in an hour at most, and for about 20 at once when it calls a webhook, asks the AI or checks the weather. For the
+others it is skipped, and that isn't made up for later; its history says so. See the [limits of a
+routine](ROUTINES.md#limits), and change such rows in parts, with a pause between them.
 
 Then a line above the table says how many rows were changed, and **Undo** gives each of them back what it held. A row that
 somebody has changed since, that is locked by now or gone, stays as it is, and the line says how many did. An automation

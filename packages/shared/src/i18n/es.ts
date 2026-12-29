@@ -2811,7 +2811,7 @@ export const es: Catalogue = {
   "option.usedNow": "Una entrada acaba de recibir esta opción, así que no se ha eliminado.",
   "ownWords.ask": "¿Quieres que «{title}» y todo lo que hay debajo ya no cuenten como algo de fuera?",
   "ownWords.confirm": "Quitar la marca",
-  "ownWords.done": "«{title}» y todo lo que hay debajo ya no cuentan como algo de fuera.",
+  "ownWords.done": "La marca se ha quitado de «{title}» y de todo lo que hay debajo. Lo que rellena un calendario o un formulario público sigue contando como algo de fuera, igual que una página en la que puede escribir un invitado.",
   "ownWords.marked": { one: "{count} página o entrada está marcada: se importó o se copió, una rutina o el asistente escribió en ella algo de fuera, o un invitado pudo escribir allí. Cuando el asistente la ha leído, sus cambios esperan tu confirmación.", other: "{count} páginas y entradas están marcadas: se importaron o se copiaron, una rutina o el asistente escribió en ellas algo de fuera, o un invitado pudo escribir allí. Cuando el asistente ha leído alguna, sus cambios esperan tu confirmación." },
   "ownWords.means": "Sin la marca, lo que dicen estos textos puede llevar a cambios que se hacen enseguida, para todas las personas que pueden leerlos. Quítala solo si sabes lo que dicen. Lo que rellena un calendario o un formulario público sigue marcado. La marca no se puede volver a poner.",
   "ownWords.menu": "Dejar de contar como de fuera…",

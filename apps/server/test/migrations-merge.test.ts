@@ -24,6 +24,8 @@ const hashOf = (tag: string) => hashes[position(tag)];
 const LAST_SHARED = "0050_database_description";
 // The last migration of this fork before it merged upstream develop.
 const LAST_FORK = "0062_download_tickets";
+// The last migration of release 6.3.6.
+const LAST_636 = "0089_devices";
 // Upstream (develop) numbers the cover search migration 0051, then the nine below, with these dates and files. This
 // fork runs the same files, unchanged, as 0063-0071, after its own migrations.
 const UPSTREAM_COVER = {
@@ -481,7 +483,8 @@ it("upgrades a data folder of the original's 6.4.0, whose setting for new pages 
   expect(db.$client.pragma("foreign_key_check")).toEqual([]);
 });
 
-it("keeps the spaces of what a token set up in a data folder of the other fork, whose migration of them is this one", () => {
+/** A data folder of the other fork, whose migration of what a token may reach is the one that this fork ships: with a routine and a repetition. */
+function otherForkWithSpaces() {
   const tag = forkTag("token_spaces");
   expect(hashOf(tag)).toBe(OTHER_SPACES.hash);
   expect(entries[position(tag)].when).toBe(OTHER_SPACES.when);
@@ -500,6 +503,11 @@ it("keeps the spaces of what a token set up in a data folder of the other fork, 
     INSERT INTO automations (id, database_id, trigger, steps, created_by, spaces) VALUES ('a', 'd', '{}', '[]', 'u', '["w"]');
     INSERT INTO recurrences (template_id, rule, created_by, spaces) VALUES ('d', '{}', 'u', '["w"]');
   `);
+  return db;
+}
+
+it("keeps the spaces of what a token set up in a data folder of the other fork, whose migration of them is this one", () => {
+  const db = otherForkWithSpaces();
 
   applyMigrations(db, migrations);
 
@@ -507,6 +515,46 @@ it("keeps the spaces of what a token set up in a data folder of the other fork, 
   expect(structure(db.$client)).toEqual(structure(fresh()));
   for (const table of ["automations", "recurrences"]) expect(db.$client.prepare(`SELECT spaces FROM ${table}`).all(), table).toEqual([{ spaces: '["w"]' }]);
   expect(db.$client.pragma("foreign_key_check")).toEqual([]);
+});
+
+it("gives a data folder of the other fork its column of spaces back when release 6.3.6 has run on it since and lost it", () => {
+  const db = otherForkWithSpaces();
+  // That release makes the table anew, knows nothing of the column, and leaves the migration that adds it recorded.
+  applyMigrations(db, folderWith(upTo(LAST_636)));
+  const spaces = (table: string) => db.$client.prepare(`SELECT spaces FROM ${table}`).all();
+  expect(() => spaces("automations")).toThrow("no such column: spaces");
+
+  applyMigrations(db, migrations);
+
+  expect(drizzle(db.$client, { schema }).select().from(schema.automations).all()).toMatchObject([{ id: "a", spaces: null }]);
+  // Only what release 6.3.6 made anew has lost its limits.
+  expect(spaces("recurrences")).toEqual([{ spaces: '["w"]' }]);
+  expect(recorded(db.$client).map((r) => r.hash).sort()).toEqual([...hashes, UPSTREAM_EQUIVALENTS[UPSTREAM_COVER.fork][0]].sort());
+  expect(structure(db.$client)).toEqual(structure(fresh()));
+  expect(db.$client.pragma("foreign_key_check")).toEqual([]);
+
+  db.$client.exec(`UPDATE automations SET spaces = '["w"]'`);
+  const before = changes(db.$client);
+  applyMigrations(db, migrations);
+  expect([changes(db.$client), spaces("automations")]).toEqual([before, [{ spaces: '["w"]' }]]);
+});
+
+it("changes nothing else in a data folder of release 6.3.6 itself, whose column of spaces comes with its migration", () => {
+  const db = open();
+  applyMigrations(db, folderWith(upTo(LAST_636)));
+  const had = recorded(db.$client);
+  db.$client.exec(`
+    INSERT INTO users (id, email, name, password_hash) VALUES ('u', 'user@example.org', 'Synthetic', 'x');
+    INSERT INTO automations (id, name, trigger, steps, created_by, created_at) VALUES ('a', 'Shopping', '{}', '[]', 'u', 5);
+  `);
+  const routines = () => db.$client.prepare("SELECT * FROM automations").all();
+  const [routine] = routines() as object[];
+
+  applyMigrations(db, migrations);
+
+  expect(recorded(db.$client)).toEqual([...had, ...entries.slice(position(LAST_636) + 1).map((e) => ({ hash: hashOf(e.tag), created_at: e.when }))]);
+  expect(routines()).toEqual([{ ...routine, spaces: null }]);
+  expect(structure(db.$client)).toEqual(structure(fresh()));
 });
 
 it("does nothing when run again", () => {
