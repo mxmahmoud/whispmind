@@ -513,8 +513,10 @@ app](DESKTOP.md#android) opens the camera from the version after 6.4.1 on; an ol
   sent.
 - **When a file can't be sent**, because it is too large or the connection dropped, the row and the other files stay.
   The form names the file and offers **Send again**, which sends only what is missing: the button doesn't run a second
-  time. After **Close**, files can still be added in the row itself. When a later step of the button fails, the rows that
-  were added before it stay too, but without the files.
+  time. After **Close**, files can still be added in the row itself. When the button leaves the screen first, as when a
+  step takes its row out of the view, a message names the files instead, without **Send again**. The browser asks before
+  you close the tab while files are sent. When a later step of the button fails, the rows that were added before it stay
+  too, but without the files.
 - **In a text**, `{{form.<field>}}` gives the names of the files. A webhook without a body of its own gets the names as a
   list, and never the files.
 - "Change this row" takes no files, and a [public form](#public-link) doesn't ask for any.

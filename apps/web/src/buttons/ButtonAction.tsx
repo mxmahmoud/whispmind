@@ -45,7 +45,9 @@ export function localNow(d = new Date()) {
 /** The files picked in a form, by the question they answer. */
 type FormFiles = Record<string, File[]>;
 /** What is said of files that weren't sent, and which. */
-const notSentText = ({ names }: NotSent) => t("button.fileNotSent", { names: listText(names) });
+const notSentText = ({ names }: Pick<NotSent, "names">) => t("button.fileNotSent", { names: listText(names) });
+/** The same where no form is there to say it. */
+const tellNotSent = (what: Pick<NotSent, "names">) => void showAlert(`${notSentText(what)}\n${t("button.fileAddInRow")}`);
 
 /**
  * A button that runs its steps on the server, after its form if it has one, then opens what they asked for. Files of the form are sent
@@ -91,11 +93,24 @@ export function ButtonAction({
   const [sending, setSending] = useState<{ done: number; count: number } | null>(null);
   /** The files that didn't get to their rows, and what the steps answered, which waits for them. */
   const [left, setLeft] = useState<(NotSent & { res: RunButtonResult }) | null>(null);
+  /** Those that nobody was told of but by the form, which goes with the button. */
+  const untold = useRef(left);
+  const keepLeft = (what: typeof left) => setLeft((untold.current = what));
   /** Whether the button is on the screen: its row may leave the view it stands in while files are sent. */
   const here = useRef(true);
+  const onGone = useRef(() => {});
+  onGone.current = () => {
+    here.current = false;
+    const rest = untold.current;
+    if (!rest) return;
+    untold.current = null;
+    tellNotSent(rest);
+    void qc.invalidateQueries();
+    follow(rest.res);
+  };
   useEffect(() => {
     here.current = true;
-    return () => void (here.current = false);
+    return () => onGone.current();
   }, []);
   const runnable = !unreadable && !!source && config.steps.length > 0;
 
@@ -106,6 +121,9 @@ export function ButtonAction({
     try {
       const res = await api<RunButtonResult>("/buttons/run", { method: "POST", body: { source, form: answers, now: localNow() } });
       const cells = (res.files ?? []).map(({ fieldId, ...cell }) => ({ ...cell, files: files[fieldId] ?? [], stored: [] }));
+      // A question that somebody took away, or made another kind of, while the form was open: its files have no place.
+      const lost = Object.keys(files).flatMap((id) => (res.files?.some(({ fieldId }) => fieldId === id) ? [] : files[id]!.map(({ name }) => name)));
+      if (lost.length) tellNotSent({ names: lost });
       if (cells.some((cell) => cell.files.length)) await send(res, cells);
       else finish(res);
     } catch (err) {
@@ -120,16 +138,14 @@ export function ButtonAction({
   async function send(res: RunButtonResult, cells: CellToFill[]) {
     const count = cells.reduce((sum, { files }) => sum + files.length, 0);
     let turn = 0;
-    setLeft(null);
+    keepLeft(null);
     setSending({ done: turn, count });
     const notSent = await fillCells(cells, () => setSending({ done: ++turn, count }));
     setSending(null);
-    if (notSent && here.current && closeForm.current) {
-      void qc.invalidateQueries();
-      return setLeft({ ...notSent, res });
-    }
+    // What is around the button is read anew only once the form is closed: its row may have left the view, and takes the form along.
+    if (notSent && here.current && closeForm.current) return keepLeft({ ...notSent, res });
     // The form is closed, or gone with the button: nothing else says it.
-    if (notSent) void showAlert(`${notSentText(notSent)}\n${t("button.fileAddInRow")}`);
+    if (notSent) tellNotSent(notSent);
     finish(res);
   }
 
@@ -232,10 +248,12 @@ export function ButtonAction({
               closeForm.current = null;
               setForm(false);
               setError(null);
-              if (!left) return;
+              const rest = untold.current;
+              if (!rest) return;
               // Closed without the rest of the files: the steps ran all the same.
-              setLeft(null);
-              follow(left.res);
+              keepLeft(null);
+              void qc.invalidateQueries();
+              follow(rest.res);
             }}
           />,
           document.body,
@@ -421,7 +439,7 @@ function FilesInput({ label, files, onChange, problem }: { label: ReactNode; fil
                   onChange(files.filter((_, k) => k !== i));
                   focusNext(() => choose.current);
                 }}
-                className="flex shrink-0 items-center justify-center rounded p-1.5 text-neutral-500 touch:min-h-11 touch:min-w-11 hover:bg-neutral-200 dark:hover:bg-neutral-700"
+                className="flex shrink-0 items-center justify-center rounded p-1.5 text-neutral-500 touch:min-h-11 touch:min-w-11 hover:bg-neutral-200 disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-neutral-700"
               >
                 <X size={14} />
               </button>

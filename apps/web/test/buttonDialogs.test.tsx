@@ -1,8 +1,8 @@
 import { act, type ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { emptyButtonConfig, t, type AiOwnRun, type ButtonConfig, type ButtonStep, type CellValue, type DatabaseProperty, type FileValue, type FormField, type PropertyConfig, type RunButtonResult } from "@whispmind/shared";
+import { emptyButtonConfig, listText, t, type AiOwnRun, type ButtonConfig, type ButtonStep, type CellValue, type DatabaseProperty, type FileValue, type FormField, type PropertyConfig, type RunButtonResult } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 import { settled } from "./settled";
 
@@ -681,6 +681,57 @@ describe("a form that asks for files", () => {
     expect(rows.cells.r1!.map(({ name }) => name)).toEqual(["a"]);
     expect(questions.told).toEqual([`${t("button.fileNotSent", { names: "b" })}\n${t("button.fileAddInRow")}`]);
     expect(at()).toBe("/page/r1");
+  });
+
+  it("tells of those files in a message when the button goes while the form names them, and does what is left of the steps", async () => {
+    rows.refused = ["b"];
+    ran = { ...ran, open: "/page/r1", notes: ["One."] };
+    const page = await opened();
+    await pick(["a", "b"]);
+    await submit();
+    expect([inDialog("[data-form-not-sent]").length, questions.told, at()]).toEqual([1, [], "/"]);
+    await page.show(<Where />);
+    expect(questions.told).toEqual([`${t("button.fileNotSent", { names: "b" })}\n${t("button.fileAddInRow")}`, "One."]);
+    expect(at()).toBe("/page/r1");
+  });
+
+  it("stays with the files that are left while the steps have taken its row out of the view, which is read anew after it", async () => {
+    let inView = true;
+    const View = () => (useQuery({ queryKey: ["view"], queryFn: async () => inView }).data ? button([question()]) : <Where />);
+    rows.refused = ["a"];
+    const page = await draw(<View />);
+    await page.press("Receipt");
+    await pick(["a"]);
+    inView = false;
+    await submit();
+    expect(inDialog("[data-form-not-sent]")).toHaveLength(1);
+    rows.refused = [];
+    await submit();
+    expect([rows.cells.r1!.map(({ name }) => name), dialog(), page.find("Receipt"), questions.told]).toEqual([["a"], undefined, undefined, []]);
+  });
+
+  it("says nothing more once it was closed without them, though its row leaves the view then", async () => {
+    let inView = true;
+    const View = () => (useQuery({ queryKey: ["view"], queryFn: async () => inView }).data ? button([question()]) : <Where />);
+    rows.refused = ["a"];
+    ran = { ...ran, open: "/page/r1" };
+    const page = await draw(<View />);
+    await page.press("Receipt");
+    await pick(["a"]);
+    inView = false;
+    await submit();
+    await does(() => press(named(t("common.close"))));
+    await settled(200);
+    expect([dialog(), page.find("Receipt"), questions.told, at()]).toEqual([undefined, undefined, [], "/page/r1"]);
+  });
+
+  it("names the files of a question that was taken away before it was sent: they have no place any more", async () => {
+    delete ran.files;
+    await opened();
+    await pick(["a", "b"]);
+    await submit();
+    expect(rows.asked).toHaveLength(1);
+    expect([dialog(), questions.told]).toEqual([undefined, [`${t("button.fileNotSent", { names: listText(["a", "b"]) })}\n${t("button.fileAddInRow")}`]]);
   });
 
   it("goes to every row that a step added for it", async () => {

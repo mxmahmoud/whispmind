@@ -89,6 +89,15 @@ describe("the cells of rows that are filled", () => {
     expect([asked, names(cells.r)]).toEqual([["read r", "write r"], ["a", "b"]]);
   });
 
+  it("have the browser ask before the tab is closed, until all is through", async () => {
+    const asksToo = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const during: boolean[] = [];
+    tooLarge = ["b"];
+    expect(asksToo()).toBe(false);
+    await fillCells([cell("r", ["a", "b"])], () => during.push(asksToo()));
+    expect([during, asksToo()]).toEqual([[true, true], false]);
+  });
+
   it("hold no file twice when only the answer was lost", async () => {
     writes = "answer lost";
     const left = (await fillCells([cell("r", ["a"])]))!;

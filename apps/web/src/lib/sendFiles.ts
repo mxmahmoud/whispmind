@@ -54,6 +54,9 @@ export interface NotSent {
 export async function fillCells(cells: readonly CellToFill[], onFile?: () => void): Promise<NotSent | null> {
   const left: CellToFill[] = [];
   const errors: unknown[] = [];
+  // Closing the tab would lose those that are still to come: only the browser can ask then, in its own words.
+  const hold = (e: Event) => e.preventDefault();
+  window.addEventListener("beforeunload", hold);
   for (const cell of cells) {
     const { databaseId, rowId, propertyId } = cell;
     const { sent, failed } = await sendFiles(rowId, cell.files, onFile);
@@ -72,6 +75,7 @@ export async function fillCells(cells: readonly CellToFill[], onFile?: () => voi
     }
     if (failed.length || stored.length) left.push({ ...cell, files: failed.map(({ file }) => file), stored });
   }
+  window.removeEventListener("beforeunload", hold);
   if (!left.length) return null;
   const names = left.flatMap(({ files, stored }) => [...stored, ...files].map(({ name }) => name));
   // The same photo may be on its way to two rows.
