@@ -667,6 +667,15 @@ describe("which rows the map shows", () => {
     expect(select()).toBeUndefined();
   });
 
+  it("stand under a line with the comma of its language", async () => {
+    const head = () => all().find((n) => n.getAttribute("class") === "mp-list-head")!.textContent;
+    await blockWith({ databaseId: "db1" });
+    expect(head()).toContain("around the middle of the map, within");
+    await unmount();
+    await blockWith({ databaseId: "db1" }, true, "ar");
+    expect(head()).toContain("حول منتصف الخريطة، ضمن");
+  });
+
   it("are told by the view's name to whoever can't edit the page", async () => {
     await blockWith({ databaseId: "db1", viewId: "v1" }, false);
     expect(select()).toBeUndefined();

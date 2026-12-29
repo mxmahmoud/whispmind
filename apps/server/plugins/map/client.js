@@ -1384,7 +1384,7 @@ export function activate(whispmind) {
           "div",
           { className: "mp-list-head" },
           h("b", null, T.nearby),
-          h("span", { className: "mp-sub" }, me ? T.aroundMe : T.aroundCenter, ", ", T.within),
+          h("span", { className: "mp-sub" }, me ? T.aroundMe : T.aroundCenter, whispmind.locale === "ar" ? "، " : ", ", T.within),
           h(
             "select",
             {
