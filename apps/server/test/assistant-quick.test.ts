@@ -3354,6 +3354,33 @@ describe("AI assistant: an answer that goes on without its reader", () => {
     expect(app.db.$client.prepare("SELECT count(*) AS n FROM plugin_records WHERE user_id = ?").get(id)).toEqual({ n: 0 });
   });
 
+  it("frees its conversation and its question also when what it wrote can't be read through at the end", async () => {
+    await enable();
+    const quick = app.aiRuns.quick;
+    vi.spyOn(app.aiRuns, "quick").mockImplementation(async (...args) =>
+      Object.assign(await quick(...args), {
+        clean: () => {
+          throw new Error("out of order");
+        },
+      }),
+    );
+    const chatId = await newChat({ scope: "all" });
+    for (const body of [{ chatId, question: "What is planned?" }, { messages: [{ role: "user", content: "What is planned?" }] }]) {
+      const at = slowly();
+      const askId = newId();
+      const got = await leaving({ ...body, askId });
+      await waitFor(() => got.raw.includes("first line"));
+      got.leave();
+      await settle();
+      expect(await stop({ askId })).toBe(1);
+      await waitFor(() => at.closed === 1);
+      await waitFor(async () => (await became(askId)).state === "nothing");
+      // Nothing of a text that wasn't read through is kept.
+      expect((await became(askId)).message).toMatchObject({ content: "", stopped: true });
+    }
+    expect((await chatOf(chatId)).chat.busy).toBe(false);
+  });
+
   it("says in the person's language why it broke off after they left: the service refused, or its time was over", async () => {
     await enable({ maxSeconds: 10 });
     const chatId = await newChat({ scope: "all" });

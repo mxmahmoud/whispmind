@@ -1043,7 +1043,7 @@ export function activate(whispmind) {
     try {
       const { stream, kept, settle = (said) => said } = await answer(turn, giveBack, one);
       return written(one, stream, (raw, stopped) => {
-        const said = settle(storedAnswer(raw, stopped));
+        const said = saidOf(settle, raw, stopped);
         if (kept.way !== "quick") Object.assign(kept, readBy(user, turn.asked, { content: said.content, sources: [...(kept.sources ?? []), { id: turn.chat.pageId }] }));
         const messageId = turn.end({ ...said, ...kept });
         ask?.end({ raw, stopped, said, kept, messageId });
@@ -1054,11 +1054,23 @@ export function activate(whispmind) {
       const why = e?.halted ? { stopped: true } : { error: e instanceof Error ? e.message : String(e) };
       const messageId = turn.end({ content: "", ...why, ...(answerOf ? { answerOf } : {}) });
       ask?.end({ messageId, stopped: !!e?.halted });
-      if (messageId) tellNews(user, chat, one, why);
       one.end();
+      if (messageId) tellNews(user, chat, one, why);
       throw e;
     }
   }
+  /**
+   * What is kept of what was streamed, as `settle` says it (see `streamQuick`). Should that fail, nothing of the text is kept, as it wasn't
+   * read through, and the answer is over all the same: its conversation would take no other question else.
+   */
+  const saidOf = (settle, raw, stopped) => {
+    try {
+      return settle(storedAnswer(raw, stopped));
+    } catch (e) {
+      whispmind.log.warn(`answer not read through: ${e instanceof Error ? e.message : e}`);
+      return { content: "", ...(stopped ? { stopped: true } : { error: text("down") }) };
+    }
+  };
   /**
    * Tells the person on their devices what came of an answer that they left and haven't looked for since: once it is kept, and nothing
    * of its text. One that was stopped, or that they are waiting for, is told nowhere.
@@ -1114,7 +1126,7 @@ export function activate(whispmind) {
       turn.agree();
       if (grant === "always") keepChoice(user, "always");
       return written(one, stream, (raw, stopped) => {
-        const said = settle(storedAnswer(raw, stopped));
+        const said = saidOf(settle, raw, stopped);
         const messageId = turn.end({ ...said, ...kept });
         ask?.end({ raw, stopped, said, kept, messageId });
         if (messageId) tellNews(user, chat, one, said, kept);
@@ -1122,9 +1134,9 @@ export function activate(whispmind) {
     } catch (e) {
       if (!e?.counts) giveBack();
       turn.leave();
+      one.end();
       // The card waits as before, and is to be answered once more.
       if (!e?.halted) tellNews(user, chat, one, { error: true });
-      one.end();
       throw e;
     }
   }
@@ -1807,7 +1819,7 @@ export function activate(whispmind) {
       const kept = marked(ready);
       const { stream, settle } = await streamQuick(user, ready, { level, head: named, kept, one, v2, signal });
       if (going?.grant === "always") keepChoice(user, "always");
-      return written(one, stream, (raw, stopped) => ask?.end({ raw, stopped, said: settle(storedAnswer(raw, stopped)), kept }));
+      return written(one, stream, (raw, stopped) => ask?.end({ raw, stopped, said: saidOf(settle, raw, stopped), kept }));
     } catch (e) {
       if (!e?.counts) giveBack();
       one.end();
