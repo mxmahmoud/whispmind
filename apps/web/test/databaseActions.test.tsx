@@ -5,7 +5,8 @@ import { setLocaleResolver, type DatabaseData, type DatabaseProperty, type Selec
 import { FakeDocument } from "./fakeDom";
 import { settled } from "./settled";
 
-// What the app sends to change a database, and what it shows meanwhile: many rows deleted at once, and one option of a column.
+// What the app sends to change a database, and what it shows meanwhile: many rows deleted at once, one option of a column, and a
+// column or a view that is deleted.
 
 const { server } = vi.hoisted(() => {
   const g = globalThis as Record<string, unknown>;
@@ -58,7 +59,7 @@ const rowsShown = () => shown!.rows.length;
 beforeEach(async () => {
   setLocaleResolver(() => "en");
   const rows = Array.from({ length: 2_600 }, (_, i) => ({ id: `r${i}`, title: `Row ${i}`, icon: null, values: {} }));
-  Object.assign(server, { data: { id: "db1", title: "Ideas", role: "editor", locked: false, properties: [column], views: [], rows, people: {}, related: {}, rollupTargets: {} }, before: null });
+  Object.assign(server, { data: { id: "db1", title: "Ideas", role: "editor", locked: false, properties: [column], views: [{ id: "v1", name: "All", type: "table", config: {}, position: 0 }], rows, people: {}, related: {}, rollupTargets: {} }, before: null });
   server.sent.length = server.alerts.length = 0;
   const doc = new FakeDocument();
   vi.stubGlobal("document", doc);
@@ -112,6 +113,25 @@ describe("many rows deleted at once", () => {
     await trash(3);
     expect(server.alerts).toEqual(["Not found."]);
     expect(rowsShown()).toBe(2_600);
+  });
+});
+
+describe("a column or a view that is deleted", () => {
+  it.each([
+    ["column", () => actions.deleteProperty.mutate("p1"), () => shown!.properties],
+    ["view", () => actions.deleteView.mutate("v1"), () => shown!.views],
+  ])("comes back when the server does not take it, and the person hears why (%s)", async (_, remove, left) => {
+    let meanwhile = -1;
+    server.before = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      meanwhile = left().length;
+      throw new Error("Its values must stay unique.");
+    };
+    act(() => remove());
+    await settled();
+    expect(meanwhile).toBe(0);
+    expect(left()).toHaveLength(1);
+    expect(server.alerts).toEqual(["Its values must stay unique."]);
   });
 });
 

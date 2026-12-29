@@ -489,6 +489,8 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     mutationFn: (propId: string) => api(`/databases/${id}/properties/${propId}`, { method: "DELETE" }),
     onMutate: (propId) => patch((d) => ({ ...d, properties: d.properties.filter((p) => p.id !== propId) })),
     onSettled: refreshColumns,
+    // It comes back with that: why, or it looks as if nothing had been pressed.
+    onError: (err) => void showAlert(columnProblem(err)),
   });
 
   /** The columns of a view, as shown now. */
@@ -538,6 +540,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     mutationFn: (viewId: string) => api(`/databases/${id}/views/${viewId}`, { method: "DELETE" }),
     onMutate: (viewId) => patch((d) => ({ ...d, views: d.views.filter((v) => v.id !== viewId) })),
     onSettled: refresh,
+    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
   /** Turns sub-items or dependencies on or off (their two columns are added or removed). */
