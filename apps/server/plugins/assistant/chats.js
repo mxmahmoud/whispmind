@@ -105,11 +105,17 @@ export function chatTitle(question) {
  */
 export const ASKED_WEB = "(The assistant asked whether it may look this up on the web.)";
 
+/** What the model is given after the words of an answer that wrote changes and then failed or was stopped: they are there. */
+export const BROKE_OFF = "(The changes for this were written. Then the answer broke off.)";
+
 /**
- * What a model is given of an answer: its text; nothing of one that failed or is empty, unless it stopped to ask, whether
- * it still waits for the person (`consent`) or another question came first (`asked`).
+ * What a model is given of an answer: its text; nothing of one that failed or is empty, unless it had changed something by
+ * then (BROKE_OFF), or stopped to ask, whether it still waits for the person (`consent`) or another question came first
+ * (`asked`).
  */
 function saidBy(answer) {
+  const text = typeof answer.content === "string" ? answer.content.trim() : "";
+  if (typeof answer.answer === "string" && (answer.error || (answer.stopped && !text))) return [text, BROKE_OFF].filter(Boolean).join("\n\n");
   if (answer.error || typeof answer.content !== "string") return "";
   return answer.content.trim() ? answer.content : answer.consent || answer.asked === "web" ? ASKED_WEB : "";
 }
@@ -131,7 +137,7 @@ function answered(messages) {
 
 /**
  * The turns of a conversation the model is given again, from its messages in order: each question with its answer, left
- * out when the answer failed or is empty (a question asked again after an error is then sent once). An answer that
+ * out when the answer failed or is empty and changed nothing (a question asked again after an error is then sent once). An answer that
  * stopped to ask the person something says that it did (ASKED_WEB).
  */
 export function turns(messages) {

@@ -3,7 +3,7 @@ import { consentWords, namesTheWeb } from "@whispmind/shared";
 // @ts-expect-error plain JavaScript plugin
 import { besideChat, chatAnswer, createEngine, CSS, effortValue, failureKind, focusLost, groupChats, mapMessages, newsElsewhere, TEXTS, THINK_MARK, waitOf, waitText, whenText } from "../plugins/assistant/client.js";
 // @ts-expect-error plain JavaScript plugin
-import { ASKED_WEB } from "../plugins/assistant/chats.js";
+import { ASKED_WEB, BROKE_OFF } from "../plugins/assistant/chats.js";
 
 // The browser side of the assistant's chat, apart from the screen: what the server sends is read, and the conversations
 // are kept the way the server's routes (assistant-chats.test.ts) expect them.
@@ -58,7 +58,7 @@ function engineWith(opts: { info?: any; api?: (path: string, init: any) => any; 
     info: () => opts.info ?? KEPT_INFO,
     ...(opts.refresh ? { refresh: opts.refresh } : {}),
     ...(opts.describe ? { describe: opts.describe } : {}),
-    texts: { empty: "No answer.", nothingDone: "Broken off. Nothing was changed.", consentGone: "No longer asked." },
+    texts: { empty: "No answer.", nothingDone: "Broken off. Nothing was changed.", changesStay: "Broken off. What was changed stays.", consentGone: "No longer asked." },
     onEnd: (S: any) => ended.push(S),
     remember: (v: string) => remembered.push(v),
     wait: async () => {},
@@ -899,6 +899,37 @@ describe("a question whose answer looks things up by itself", () => {
     expect(S.messages).toHaveLength(2);
     expect(S.messages[1]).toMatchObject({ askId: paused.askId, consent, pending: false, error: "Broken off. Nothing was changed." });
     expect(S).toMatchObject({ busy: false, running: false, web: null });
+  });
+
+  /** An answer that had put milk on the list before it asked, whose card was pressed when the connection broke: `state` is what the server says then. */
+  async function brokeAfterYes(state: unknown, { info = LOOP_INFO, web = null as unknown } = {}) {
+    const api = (path: string, init: any) => {
+      if (init?.method === "POST") return made;
+      if (path.startsWith("/asks/")) {
+        if (state instanceof Error) throw state;
+        return state;
+      }
+      return { chat: { id: "c1", title: "Pool", web }, messages: [] };
+    };
+    const run = asked([[loop, event({ type: "changes", answer: "a1", changes }), asks], refused(0, "offline", "You're offline.")], { api, info });
+    const S = run.engine.session("page:p1", "page", "p1");
+    await run.engine.send(S, "Add milk, and when does the pool open?", quick);
+    await run.engine.consent(S, "chat", page);
+    return S;
+  }
+  const UNKEPT = { ...LOOP_INFO, chats: { ...LOOP_INFO.chats, keep: false } };
+
+  it("tells the model where conversations aren't kept that an answer wrote changes before it broke off", async () => {
+    const failed = [loop, "Milk goes on the list.", event({ type: "changes", answer: "a1", changes }), `${ERROR_MARK}The service is down.`];
+    const { engine, streams } = asked([failed, [loop, "It holds milk.", timing]], { info: UNKEPT, api: () => ({ state: "done", message: null }) });
+    const S = engine.session("page:p1", "page", "p1");
+    await engine.send(S, "Add milk and tell me what is on it", quick);
+    await engine.send(S, "Please go on", quick);
+    expect(streams[1]!.init.body.messages).toEqual([
+      { role: "user", content: "Add milk and tell me what is on it" },
+      { role: "assistant", content: `Milk goes on the list.\n\n${BROKE_OFF}` },
+      { role: "user", content: "Please go on" },
+    ]);
   });
 
   it("marks what was being looked up as stopped, and says what became of a change made before the stop", async () => {

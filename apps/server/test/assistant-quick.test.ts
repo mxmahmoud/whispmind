@@ -2434,4 +2434,52 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     await followed({ messages, askId: "question-words-91", consentOf: "question-words-90", grant: "chat", words: "Oui, puis note-le" });
     expect(quickly.mock.calls.at(-1)![1]).toMatchObject({ said: "Oui, puis note-le" });
   });
+
+  /** A model that puts milk on the list and wants the web for the rest; it writes the same each time it is asked. */
+  const milkAndPool =
+    (list: { name: string }) =>
+    (res: http.ServerResponse, seen: Seen, finish = "stop") =>
+      RESULTS.test(seen.text)
+        ? write(res, /The pool opens at nine/.test(seen.text) ? "The pool opens at nine [1]." : "I couldn't find out.")
+        : write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ web: "pool opening hours" }] })}`, { finish });
+  const WISH = "Add milk to the shopping list, and tell me when the pool opens";
+  const refusing = (res: http.ServerResponse) => {
+    res.writeHead(502, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: { message: "Bad gateway" } }));
+  };
+  const became = async (askId: string) => (await boris.get(`${A}/asks/${askId}`)).json() as { state: string; changed: boolean; message: Record<string, any> | null };
+  const answers = (got: Followed) => got.events.filter((event) => event.type === "changes").map((event) => event.answer as string);
+  /** What the plugin keeps, as a server that stops in the middle leaves it: taken now, and put back after another start. */
+  const snapshot = () => {
+    const sql = app.db.$client;
+    const rows = sql.prepare("SELECT * FROM plugin_records").all() as Record<string, unknown>[];
+    return async (values: Record<string, unknown>) => {
+      ok(await boris.patch("/api/admin/plugins/assistant", { enabled: false }));
+      sql.prepare("DELETE FROM plugin_records").run();
+      for (const row of rows) sql.prepare(`INSERT INTO plugin_records (${Object.keys(row).join(", ")}) VALUES (${Object.keys(row).map(() => "?").join(", ")})`).run(...Object.values(row));
+      await enable(values);
+    };
+  };
+  const webValues = () => ({ webService: "searx", webAddress: origin, webAllowPrivate: true });
+  /** Sends a request over the network, which can be left in the middle. */
+  const sending = async (path: string, body: object) => {
+    if (!app.server.listening) await app.listen({ port: 0, host: "127.0.0.1" });
+    const req = http.request(`http://127.0.0.1:${(app.server.address() as AddressInfo).port}${A}${path}`, { method: "POST", headers: { cookie: boris.cookie, "content-type": "application/json" } }, (res) => {
+      res.on("data", () => {});
+      res.on("error", () => {});
+    });
+    req.on("error", () => {});
+    req.end(JSON.stringify({ way: "quick", v: 2, tz: "Europe/Paris", ...body }));
+    return () => void req.destroy();
+  };
+
+  it("tells the model of an answer that changed something and then broke off", () => {
+    const question = { role: "user", content: "Add milk and tell me what is on it" };
+    const told = (answer: object) => turnsRead([question, { role: "assistant", way: "quick", content: "", ...answer }]).map((t: { content: string }) => t.content);
+    expect(told({ answer: "a1", error: "HTTP 400", content: "Milk goes on the list." })).toEqual([question.content, "Milk goes on the list.\n\n(The changes for this were written. Then the answer broke off.)"]);
+    expect(told({ answer: "a1", stopped: true })).toEqual([question.content, "(The changes for this were written. Then the answer broke off.)"]);
+    // Without a change, or with a text that was only stopped, as before.
+    expect(told({ error: "HTTP 400", content: "Milk" })).toEqual([]);
+    expect(told({ answer: "a1", stopped: true, content: "Milk goes on" })).toEqual([question.content, "Milk goes on"]);
+  });
 });

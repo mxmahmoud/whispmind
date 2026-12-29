@@ -1354,6 +1354,8 @@ const WATCH_EVERY = 3000;
 /** The waits between two looks at what became of a question whose answer broke off, ms: the last one for as long as it takes. */
 const LOOKS = [1000, 1000, 2000, 3000, 5000];
 /** Those after a stop, which the server mostly hears of at once. */
+/** The same of one that had written changes and then broke off. */
+const BROKE_OFF = "(The changes for this were written. Then the answer broke off.)";
 const LOOKS_STOPPED = [200, 300, 500, ...LOOKS];
 
 /** One of the efforts the person may choose now (what the server offers), else the standard one. */
@@ -1891,11 +1893,13 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   };
   /**
    * What the model is given again when conversations are not kept: the questions that were answered (one asked again after an
-   * error or a stop is sent once). An answer that stopped with a question has no text: that it asked is said in its place.
+   * error or a stop is sent once). An answer that stopped with a question has no text: that it asked is said in its place. One
+   * that had changed something and then broke off says so: what follows may go on from there.
    */
   const answered = (list) => {
-    const said = (m) => (m.content.trim() || !(m.consent || m.unasked) ? m : { ...m, content: ASKED_WEB });
-    const unanswered = (m) => m?.role === "assistant" && (m.error || !said(m).content.trim());
+    const cutShort = (m) => !!m.answer && (!!m.error || (!!m.stopped && !m.content.trim()));
+    const said = (m) => (cutShort(m) ? { ...m, content: [m.content.trim(), BROKE_OFF].filter(Boolean).join("\n\n") } : m.content.trim() || !(m.consent || m.unasked) ? m : { ...m, content: ASKED_WEB });
+    const unanswered = (m) => m?.role === "assistant" && ((m.error && !cutShort(m)) || !said(m).content.trim());
     return list.filter((m, i) => !unanswered(m) && !unanswered(list[i + 1])).map(said);
   };
 
