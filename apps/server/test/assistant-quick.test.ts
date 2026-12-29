@@ -2620,6 +2620,7 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     return () => void req.destroy();
   };
 
+  // A refused call is asked once more after a wait of 1.5 s: tests with several refusals need more than the usual five seconds.
   it("agrees to nothing with a yes that the service refused, so that a no after it is the last word", async () => {
     await withWeb();
     for (const grant of ["chat", "always"]) {
@@ -2646,7 +2647,7 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     reply = refusing;
     expect((await boris.post(`${A}/ask`, { way: "quick", v: 2, messages, askId: "question-last-loose-1", consentOf: "question-last-loose", grant: "always" })).statusCode).toBe(502);
     expect((await boris.get(`${A}/prefs`)).json()).toEqual({ web: "ask" });
-  });
+  }, 30_000);
 
   it("works a question anew whose answer changed something and then failed, under the same id, and changes nothing twice", async () => {
     await enable();
@@ -2677,7 +2678,7 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
       expect(received).toHaveLength(0);
       expect(await titles(list.id)).toHaveLength(rows);
     }
-  });
+  }, 30_000);
 
   it("names with each answer that is kept the question its changes are kept under, also with an error", async () => {
     await withWeb();
@@ -2701,7 +2702,7 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     reply = saying("Nothing else.");
     await followed({ chatId, askId: "question-under-05", question: "Anything else?" });
     expect((await messagesOf(chatId)).at(-1)).toMatchObject({ answerOf: "question-under-05" });
-  });
+  }, 30_000);
 
   it("knows which answer a question goes on with also after a try that was refused", async () => {
     await withWeb();
@@ -2737,7 +2738,7 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     reply = refusing;
     await boris.post(`${A}/ask`, { way: "quick", v: 2, messages, askId: "question-still-05" });
     expect((await boris.get(`${A}/asks/question-still-05`)).statusCode).toBe(404);
-  });
+  }, 30_000);
 
   it("lets the card wait again when the server was stopped while the answer went on, and shows no change twice", async () => {
     await withWeb();
