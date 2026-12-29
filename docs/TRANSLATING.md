@@ -106,12 +106,13 @@ Arabic begin with 6.4.1. See [changelog/README.md](../changelog/README.md).
 ## Languages from right to left
 
 `directionOf` in `packages/shared/src/i18n/direction.ts` says which languages run from right to left. The layout sees to
-the rest, with two exceptions in the texts themselves:
+the rest, with three exceptions in the texts themselves:
 
 - A Latin word that begins or ends with a sign needs the mark U+200E on that side, written as `\u200e`: `\u200e/page`,
   `\u200e.zip`, `https://\u200e`. Without it the sign goes to the wrong side ("page/", "zip."). So does a minus: `\u200e-1`.
 - What is put in for `{name}` gets such marks by itself where it needs them (`keptTogether`), and `listText` puts names one
   after the other with the comma of the language.
+- The arrow from one value to another is `←` (`{from} ← {to}`), as the first one stands on the right.
 
 Arabic has no capitals: the name of a page, a column or a space in a sentence stands in «…», or it reads like one of its
 words. It has the Intl locale `ar-u-ca-gregory-nu-latn`, which names no

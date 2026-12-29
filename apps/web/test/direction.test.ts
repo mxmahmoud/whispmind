@@ -175,7 +175,7 @@ describe("what is computed along the line", () => {
 describe("blocks drawn against what is around them", () => {
   const box = (name: string, content: string) => TiptapNode.create({ name, content, group: "block" });
   const atom = (name: string, inline = false) => TiptapNode.create({ name, group: inline ? "inline" : "block", inline, atom: true });
-  const schema = getSchema([StarterKit, box("callout", "block+"), box("nestedBlock", "block+"), box("table", "paragraph+"), atom("databaseBlock"), atom("image"), atom("pageLink", true)]);
+  const schema = getSchema([StarterKit, box("callout", "block+"), box("nestedBlock", "block+"), box("table", "paragraph+"), atom("databaseBlock"), atom("image"), atom("tableOfContents"), atom("pageLink", true)]);
   const p = (text = "") => schema.node("paragraph", null, text ? [schema.text(text)] : []);
   const item = (...blocks: Node[]) => schema.node("listItem", null, blocks);
   const list = (...items: Node[]) => schema.node("bulletList", null, items);
@@ -219,7 +219,7 @@ describe("blocks drawn against what is around them", () => {
   it("are lines of figures in a page from right to left, which stay at its side, but no lone number", () => {
     expect(drawn("rtl", p("+49 30 123456"), p("-5"), p("42"), list(item(p("12 / 3 = 4"))))).toEqual(["paragraph(+49 30 123456) auto", "paragraph(-5) auto", "paragraph(12 / 3 = 4) auto"]);
     expect(drawn("ltr", p("+49 30 123456"), p("-5"))).toEqual([]);
-    // Around an Arabic page's title there is a direction to go by.
+    // One with a link to a page goes by what is around it: the name of that page has letters.
     expect(drawn("rtl", schema.node("paragraph", null, [schema.text("1) "), schema.node("pageLink")]))).toEqual([]);
   });
 
@@ -237,7 +237,7 @@ describe("blocks drawn against what is around them", () => {
 
   it("go by the page where it has a direction of its own, but for what speaks the reader's language", () => {
     const table = schema.node("table", null, [p("Day"), p("Guests")]);
-    const doc = schema.node("doc", null, [p("Rooms"), table, schema.node("image"), schema.node("databaseBlock"), p("الغرف"), p("+49 30")]);
+    const doc = schema.node("doc", null, [p("Rooms"), table, schema.node("image"), schema.node("tableOfContents"), schema.node("databaseBlock"), p("الغرف"), p("+49 30")]);
     expect(named(doc, directionBlocks(doc, "rtl", "ltr"))).toEqual(["databaseBlock() rtl", "paragraph(الغرف) rtl"]);
     expect(named(doc, directionBlocks(doc, "ltr", "rtl"))).toEqual(["paragraph(Rooms) ltr", "paragraph(Day) ltr", "paragraph(Guests) ltr", "databaseBlock() ltr", "paragraph(+49 30) auto"]);
   });

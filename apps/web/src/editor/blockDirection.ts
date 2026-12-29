@@ -13,7 +13,7 @@ const ITEMS = new Set(["listItem", "taskItem"]);
 /** What only holds blocks, without a box of its own around them. */
 const BARE = new Set(["bulletList", "orderedList", "taskList", "nestedBlock"]);
 /** Blocks without text that are the author's own, where the others (databases, calendars, widgets) speak the reader's language. */
-const PLACED = new Set(["image", "fileAttachment", "drawing", "video", "audio", "buttonBlock", "mathBlock"]);
+const PLACED = new Set(["image", "fileAttachment", "drawing", "video", "audio", "buttonBlock", "mathBlock", "tableOfContents"]);
 
 /** How many steps the lines of each side are indented by, outside of any list. */
 const FLUSH: Record<Dir, number> = { "ltr": 0, "rtl": 0 };
