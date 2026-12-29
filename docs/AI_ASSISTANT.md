@@ -241,7 +241,8 @@ conversation belongs to that page.
 About **Everything**, it belongs to no page, and the page you have open goes along as one thing among others. Neither
 limits what the assistant may look up: in both it can search all the pages and databases you may read, and the web
 after your yes. Only where an administrator turned off **Questions on everything one can read** are the lookups kept to
-the page that is open and to the databases under it or shown on it; **Everything** isn't offered then.
+the page that is open and to the databases under it or shown on it; **Everything** isn't offered then. Of other
+databases, the AI service is told the name, the columns and the choices only when your question names one.
 
 ### Looking things up on the web
 

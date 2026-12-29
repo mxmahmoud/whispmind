@@ -1652,6 +1652,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
           pageIds: [...(openIsGiven ? [current] : []), ...rows.map((r) => r.id), ...matches.filter((p) => p.kind === "page").slice(0, 5).map((p) => p.id)],
           tools,
           templates: templatesOn(settings),
+          // Kept to the open page, nothing is told of a database elsewhere that the question doesn't name.
+          ...(everything ? {} : { others: databases.map((d) => d.id) }),
           most: { pages: AI_QUICK_LIMITS.rowsRead + 10, databases: PLACES },
           may: {
             page: (id) => (openIsGiven && id === current) || may(id),

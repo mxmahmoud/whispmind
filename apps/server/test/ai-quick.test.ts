@@ -288,6 +288,23 @@ describe("what a quick question sends", () => {
     expect(seenIn(await quick("Put milk on the shopping list", { small: true })).text.length).toBeLessThan(text.length + 1);
   });
 
+  it("lists only the databases of the open page and those the question names where questions on everything are off", async () => {
+    const hub = await boris.createPage(space, "Swimming pool");
+    const made = ok(await boris.post("/api/databases", { workspaceId: space, parentId: hub, title: "Lanes" })).json().database as { id: string };
+    await database("Shopping", [["Shelf", "text"]]);
+    await database("Bills", [["Amount owed", "number"]]);
+    const listed = async (question: string, more: Partial<QuickQuestion>) => {
+      const { text } = seenIn(await quick(question, more));
+      expect(text.includes("Amount owed")).toBe(/title="Bills"/.test(text));
+      return [...text.matchAll(/ kind="database" title="([^"]*)"/g)].map((m) => m[1]).sort();
+    };
+    expect(await listed("Add a line for this", { openPageId: hub })).toEqual(["Bills", "Lanes", "Shopping"]);
+    expect(await listed("Add a line for this", { openPageId: hub, everything: false })).toEqual(["Lanes"]);
+    expect(await listed("Put milk into Shopping", { openPageId: hub, everything: false })).toEqual(["Lanes", "Shopping"]);
+    expect(await listed("Add a line for this", { openPageId: made.id, everything: false })).toEqual(["Lanes"]);
+    expect(await listed("Add a line for this", { everything: false })).toEqual([]);
+  });
+
   it("holds nothing the person can't read, and no ref for what they can only read", async () => {
     const base = await planner(team);
     await newRow(base, { title: "Secret meeting", When: { start: today() } });
