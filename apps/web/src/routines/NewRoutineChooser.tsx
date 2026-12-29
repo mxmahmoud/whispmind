@@ -9,6 +9,7 @@ import { focusIsLost } from "../lib/dialogFocus";
 import { useBackCloses } from "../lib/leaving";
 import { useIsMobile } from "../lib/mobile";
 import { useSession } from "../lib/session";
+import { useSettledMenu } from "../lib/settledMenu";
 import { useOffers, type Offers } from "./offers";
 import { Overlay, useOverlayClose, type OverlayHandle } from "./Overlay";
 import { ROUTINE_STARTER_IDS, shownStarters, STARTER_NEEDS, starterLabel, type RoutineStarterId } from "./starters";
@@ -55,13 +56,20 @@ const row =
   "flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm outline-none hover:bg-neutral-100 focus-visible:bg-neutral-100 dark:hover:bg-neutral-800 dark:focus-visible:bg-neutral-800";
 const note = "px-3 py-2 text-xs text-neutral-500 dark:text-neutral-400";
 
-/** The starters, "Start from scratch" and where pages that repeat are set up. `menu`: drawn in a menu of its own. */
-export function NewRoutineChooser({ onChoose, menu = false }: { onChoose: (starter?: string) => void; menu?: boolean }) {
+/**
+ * The starters, "Start from scratch" and where pages that repeat are set up. `menu`: drawn in a menu of its own. `opened`: it was opened to
+ * choose from, in that menu or a sheet, where no starter may come and push the others away under the finger.
+ */
+export function NewRoutineChooser({ onChoose, menu = false, opened = menu }: { onChoose: (starter?: string) => void; menu?: boolean; opened?: boolean }) {
   const guest = useSession().user?.role === "guest";
-  const { starters, missing } = startersFor(useOffers(), guest);
+  const offers = useOffers();
+  const now = startersFor(offers, guest);
+  const { entries, ready } = useSettledMenu(now, guest || !!offers);
+  const { starters, missing } = opened ? entries : now;
   const item = menu ? { role: "menuitem", tabIndex: -1 } : {};
   return (
-    <div data-routine-chooser>
+    // Not yet to be seen or pressed; the menu's first entry can have the focus all the same.
+    <div data-routine-chooser className={opened && !ready ? "pointer-events-none opacity-0" : undefined}>
       {starters.map((s) => (
         <button key={s.id} type="button" {...item} className={row} data-routine-starter={s.id} onClick={() => onChoose(s.id)}>
           <s.icon size={16} className="shrink-0" aria-hidden />
@@ -139,6 +147,7 @@ function ChooserSheet({ onClose, onChoose }: { onClose: () => void; onChoose: (s
       footer={<Cancel onClose={onClose} />}
     >
       <NewRoutineChooser
+        opened
         onChoose={(starter) =>
           handle.current?.close(() => {
             onClose();

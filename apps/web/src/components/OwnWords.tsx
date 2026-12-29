@@ -2,7 +2,6 @@ import { useId } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserRoundCheck } from "lucide-react";
 import { t, type OutsideMarks, type OutsideMarksTaken } from "@whispmind/shared";
-import { aiInfoQuery } from "../ai/hooks";
 import { api } from "../lib/api";
 import { askConfirm, showAlert } from "../lib/confirm";
 import { useSession } from "../lib/session";
@@ -34,28 +33,39 @@ export function OwnWordsTick({ checked, onChange, disabled }: { checked: boolean
   );
 }
 
+const marksKey = (pageId: string) => ["outside-marks", pageId];
+
 /**
- * The entry of a page's menu that has the page and all below it no longer count as from outside, after a question. For whoever has full
- * access to the page, where something is marked and there is an assistant for them.
+ * How many pages and rows from this one down the person can have no longer count as from outside, asked each time a menu opens: 0 without
+ * full access to the page, and where there is no assistant for them. `ask`: whether they may change the page at all.
  */
-export function OwnWordsItem({ page, onClose }: { page: { id: string; title: string }; onClose: () => void }) {
+export function useOutsideMarks(pageId: string, ask: boolean): { marks: number; known: boolean } {
+  const asks = useSession().user?.role !== "guest" && ask;
+  const { data, isFetchedAfterMount } = useQuery({
+    queryKey: marksKey(pageId),
+    queryFn: () => api<OutsideMarks>(`/pages/${pageId}/outside`),
+    enabled: asks,
+    refetchOnMount: "always",
+  });
+  return { marks: (asks && data?.marks) || 0, known: !asks || isFetchedAfterMount };
+}
+
+/** The entry of a page's menu that takes the mark off the page and all below it, after a question. `marks`: see useOutsideMarks. */
+export function OwnWordsItem({ page, marks, onClose }: { page: { id: string; title: string }; marks: number; onClose: () => void }) {
   const qc = useQueryClient();
-  const available = !!useQuery(aiInfoQuery).data?.available;
-  const queryKey = ["outside-marks", page.id];
-  const { data } = useQuery({ queryKey, queryFn: () => api<OutsideMarks>(`/pages/${page.id}/outside`), enabled: available, refetchOnMount: "always" });
-  if (!available || !data?.marks) return null;
+  if (!marks) return null;
   const take = async () => {
     onClose();
     const title = pageTitle(page.title);
-    const asked = [t("ownWords.ask", { title }), t("ownWords.marked", { count: data.marks }), t("ownWords.means")].join("\n\n");
+    const asked = [t("ownWords.ask", { title }), t("ownWords.marked", { count: marks }), t("ownWords.means")].join("\n\n");
     if (!(await askConfirm(asked, { confirmLabel: t("ownWords.confirm"), danger: true }))) return;
     try {
       const { still } = await api<OutsideMarksTaken>(`/pages/${page.id}/outside`, { method: "DELETE" });
+      qc.setQueryData<OutsideMarks>(marksKey(page.id), { marks: 0 });
       void showAlert(t(still ? "ownWords.still" : "ownWords.done", { title }));
     } catch (e) {
       void showAlert(e instanceof Error ? e.message : String(e));
     }
-    void qc.invalidateQueries({ queryKey });
   };
   return (
     <button

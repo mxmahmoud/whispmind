@@ -12,7 +12,6 @@ import {
   Globe,
   History,
   Home,
-  ImagePlus,
   LayoutGrid,
   LayoutTemplate,
   Link2,
@@ -24,18 +23,15 @@ import {
   Printer,
   Repeat,
   Share2,
-  SmilePlus,
   Star,
   Trash2,
   Waypoints,
-  ListCollapse,
 } from "lucide-react";
 import { localGraphPath, useLocalGraph } from "../lib/localGraph";
 import { usePageHeader } from "../lib/pageHeader";
 import {
   atLeast,
   intlLocale,
-  PROPERTIES_DISPLAYS,
   t,
   TITLE_MAX,
   type CoverCredit,
@@ -55,7 +51,7 @@ import { usePageActions } from "../lib/pageActions";
 import { CompactPage, pageBox } from "../lib/compact";
 import { useStartPage } from "../lib/home";
 import { MoveDialog } from "../components/PageMenu";
-import { OwnWordsItem } from "../components/OwnWords";
+import { PageOptions } from "../components/PageOptions";
 import { pageRoleLabel } from "../lib/labels";
 import { blockHostLocation, pageTitle } from "../lib/tree";
 import { Button } from "../components/ui";
@@ -71,10 +67,7 @@ import { PageEditor } from "../editor/PageEditor";
 import { PagePanelSource } from "../plugins/PanelHost";
 import { DatabaseTable } from "../database/DatabaseTable";
 import { RowProperties } from "../database/RowProperties";
-import { displayLabel } from "../database/propertyVisibility";
-import { Popover } from "../database/Popover";
 import { MenuButton } from "../components/SidebarLayout";
-import { isMac } from "../components/QuickCapture";
 import { SyncStatus } from "../components/SyncStatus";
 import { useSession } from "../lib/session";
 import { CommentsPanel, type DraftAnchor } from "../comments/CommentsPanel";
@@ -86,8 +79,7 @@ import { DatabaseIntro } from "../components/DatabaseIntro";
 import { JournalBar } from "../components/Journal";
 import { downloadTemplate, galleryKey, openTemplateGallery, RoutinesNotInFile, useGallery } from "../components/TemplateGallery";
 import { PageSkeleton } from "../components/Skeleton";
-import { FontTiles } from "../components/FontPicker";
-import { usePageFontFamily, usePageFonts } from "../lib/fonts";
+import { usePageFontFamily } from "../lib/fonts";
 import { focusTitle, markNewPage, takeNewPage, useNameNewPages } from "../lib/newPage";
 
 /** A page, by the id in the address (or the one given, for the home page). */
@@ -147,8 +139,6 @@ function PageView({ page }: { page: PageDetail }) {
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   // On a compact page, an icon or a cover is added from the page's menu: its picker stays beside the button of that menu.
   const [adding, setAdding] = useState<{ what: "icon" | "cover"; anchor: HTMLElement } | null>(null);
-  const start = useStartPage(page);
-  const localGraph = useLocalGraph().enabled;
   const [moving, setMoving] = useState(false);
   const qc = useQueryClient();
   const refresh = useRefreshPages();
@@ -233,13 +223,8 @@ function PageView({ page }: { page: PageDetail }) {
     await textsSaved(page.id);
     await save({ locked: !page.locked });
   }
-  const add = (what: "icon" | "cover") => {
-    if (menu) setAdding({ what, anchor: menu });
-    setMenu(null);
-  };
   // Text pages have a font (theirs, or the server's default); a database keeps the interface's.
   const hasFont = page.kind !== "database";
-  const fonts = usePageFonts();
   const fontFamily = usePageFontFamily(page.font);
 
   usePalette(page, {
@@ -433,152 +418,19 @@ function PageView({ page }: { page: PageDetail }) {
       </div>
 
       {menu && (
-        <Popover anchor={menu} onClose={() => setMenu(null)} width={290}>
-          {canWrite && hasFont && (
-            <div className="border-b border-neutral-200 px-1 pb-2 mb-1 dark:border-neutral-800" data-page-font-menu>
-              <div className="px-1 pb-1.5 pt-0.5 text-xs font-medium text-neutral-500">{t("fonts.title")}</div>
-              <FontTiles value={page.font} fonts={fonts} withDefault onChange={(font) => save({ font })} />
-            </div>
-          )}
-          {canWrite && !page.home && (
-            <label
-              className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-              title={t(page.kind === "database" ? "lock.databaseHint" : "lock.pageHint")}
-              data-lock-toggle
-            >
-              <span className="flex items-center gap-2">
-                <Lock size={15} className="text-neutral-500" /> {t(page.kind === "database" ? "lock.lockDatabase" : "lock.lockPage")}
-              </span>
-              <input type="checkbox" role="switch" className="h-4 w-4 accent-blue-600" checked={page.locked} onChange={toggleLock} />
-            </label>
-          )}
-          {canWrite && page.kind === "row" && (
-            <label className="flex items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800" data-page-properties-menu>
-              <span className="flex items-center gap-2">
-                <ListCollapse size={15} className="text-neutral-500" /> {t("rowProps.pageSetting")}
-              </span>
-              <select
-                className="max-w-[9rem] rounded border border-neutral-200 bg-transparent px-1 py-0.5 text-sm dark:border-neutral-700 dark:bg-neutral-900"
-                value={page.propertiesDisplay ?? ""}
-                onChange={(e) => save({ propertiesDisplay: (e.target.value || null) as PropertiesDisplay | null })}
-                aria-label={t("rowProps.pageSetting")}
-              >
-                <option value="">{t("rowProps.display.default")}</option>
-                {PROPERTIES_DISPLAYS.map((d) => (
-                  <option key={d} value={d}>
-                    {displayLabel(d)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {canWrite && (
-            <label className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800">
-              {t("page.fullWidth")}
-              <input
-                type="checkbox"
-                role="switch"
-                className="h-4 w-4 accent-blue-600"
-                checked={page.fullWidth}
-                onChange={(e) => save({ fullWidth: e.target.checked })}
-              />
-            </label>
-          )}
-          {canWrite && (
-            <label className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800" data-compact-toggle>
-              {t("page.compact")}
-              <input
-                type="checkbox"
-                role="switch"
-                className="h-4 w-4 accent-blue-600"
-                checked={page.compact}
-                onChange={(e) => save({ compact: e.target.checked })}
-              />
-            </label>
-          )}
-          {page.compact && canEdit && !page.icon && !page.home && (
-            <button type="button" onClick={() => add("icon")} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800" data-add-icon>
-              <SmilePlus size={15} className="text-neutral-500" /> {t("icon.add")}
-            </button>
-          )}
-          {page.compact && canEdit && !page.cover && (
-            <button type="button" onClick={() => add("cover")} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800" data-add-cover>
-              <ImagePlus size={15} className="text-neutral-500" /> {t("cover.add")}
-            </button>
-          )}
-          {canWrite && page.kind === "page" && !page.home && (
-            <label className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800">
-              {t("template.pageToggle")}
-              <input
-                type="checkbox"
-                role="switch"
-                className="h-4 w-4 accent-blue-600"
-                checked={page.template}
-                onChange={async (e) => {
-                  await save({ template: e.target.checked });
-                  await qc.invalidateQueries({ queryKey: ["page-templates"] });
-                }}
-              />
-            </label>
-          )}
-          <a
-            href={`/api/pages/${page.id}/export`}
-            download
-            onClick={() => setMenu(null)}
-            className="flex items-center gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-          >
-            {t("page.exportMarkdown")}
-          </a>
-          <button
-            type="button"
-            onClick={() => {
-              setMenu(null);
-              setPrinting(true);
-            }}
-            className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
-            data-print-page
-          >
-            <span className="flex items-center gap-2">
-              <Printer size={15} className="text-neutral-500" /> {t("page.print")}
-            </span>
-            <kbd className="text-xs text-neutral-400">{isMac() ? "⌘P" : "Ctrl+P"}</kbd>
-          </button>
-          {localGraph && !page.home && (
-            <Link
-              to={localGraphPath(page.id)}
-              onClick={() => setMenu(null)}
-              className="flex items-center gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-              data-local-graph
-            >
-              <Waypoints size={15} className="text-neutral-500" /> {t("graph.local")}
-            </Link>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              setMenu(null);
-              setReminding(true);
-            }}
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
-            data-remind-page
-          >
-            <BellPlus size={15} className="text-neutral-500" /> {t("reminders.aboutPageMenu")}
-          </button>
-          {start.available && !page.home && (
-            <button
-              type="button"
-              onClick={() => {
-                setMenu(null);
-                void (start.isStart ? start.backToPersonal : start.useAsStart)().catch((e: Error) => showAlert(e.message));
-              }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
-              data-start-page
-            >
-              <Home size={15} className="text-neutral-500" /> {start.isStart ? t("home.backToPersonal") : t("home.useAsStart")}
-            </button>
-          )}
-          {canManage && <OwnWordsItem page={page} onClose={() => setMenu(null)} />}
-        </Popover>
+        <PageOptions
+          page={page}
+          anchor={menu}
+          canWrite={canWrite}
+          onSave={save}
+          onLock={toggleLock}
+          onAdd={(what) => {
+            setAdding({ what, anchor: menu });
+            setMenu(null);
+          }}
+          onOpen={(what) => ({ print: setPrinting, remind: setReminding })[what](true)}
+          onClose={() => setMenu(null)}
+        />
       )}
       {adding?.what === "icon" && (
         <IconPanel

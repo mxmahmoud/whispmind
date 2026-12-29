@@ -39,6 +39,8 @@ export function useStartPage(page: PageSummary & { template?: boolean }) {
     isStart,
     /** Guests have no home, and rows and templates can't be chosen (a page that is the start page can always be given up). */
     available: hasHome(user) && (isStart || canBeStartPage(page)),
+    /** Whether the server has said which page that is. */
+    known: !hasHome(user) || !home.isPending,
     useAsStart: () => choose(page.id),
     backToPersonal: () => choose(null),
   };

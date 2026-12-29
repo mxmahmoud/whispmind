@@ -102,6 +102,7 @@ import { goToPage } from "../src/ai/links";
 import { App } from "../src/App";
 import { leaveFor, watchHistory } from "../src/lib/leaving";
 import { groupRoutines, relativeDay, rowState, secondLine } from "../src/routines/listText";
+import { MENU_WAIT_MS } from "../src/lib/settledMenu";
 import { moreStarters, NewRoutineButton, startersFor } from "../src/routines/NewRoutineChooser";
 import { RoutinesList, type OpenRoutine } from "../src/routines/RoutinesList";
 import { RoutinesPage } from "../src/routines/RoutinesPage";
@@ -774,6 +775,19 @@ describe("the ways to begin", () => {
     await does(() => press(page.one("[data-routine-starter='times']")));
     expect(open).toHaveBeenCalledWith("new", "times");
     expect(page.all("[role='menu']")).toHaveLength(0);
+  });
+
+  it("are not seen in that menu before it is known which there are, and no other comes once they are", async () => {
+    let answer = () => {};
+    server.held["/ai/info"] = new Promise<void>((resolve) => (answer = resolve));
+    const page = await draw(<NewRoutineButton onOpen={() => {}} />);
+    await does(() => press(page.one("[data-routine-new]")));
+    const seen = () => !page.one("[data-routine-chooser]").getAttribute("class")?.includes("opacity-0");
+    expect(seen()).toBe(false);
+    await settled(MENU_WAIT_MS);
+    expect([seen(), shown(page)]).toEqual([true, ["times", "remind", "added", "weekly"]]);
+    await does(answer);
+    expect(shown(page)).toHaveLength(4);
   });
 
   it("close at the browser's Back, which leaves the page where it is", async () => {
