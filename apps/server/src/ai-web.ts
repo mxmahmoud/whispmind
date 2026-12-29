@@ -55,7 +55,7 @@ const DEFAULT_PORTS = new Set(["", "80", "443"]);
 const HTML_TYPES = new Set(["text/html", "application/xhtml+xml"]);
 const TEXT_TYPES = new Set(["text/plain", "text/markdown", "text/x-markdown"]);
 /** How the path of a file ends that is neither: a search result with such an address needn't be asked for to know it. */
-const FILE_ENDING = /\.(?:pdf|jpg|png|zip|ics|docx)$/i;
+const FILE_ENDING = /\.(?:pdf|jpe?g|png|gif|webp|svg|zip|gz|ics|docx?|odt|xlsx?|pptx?|mp3|mp4)$/i;
 const TITLE_MAX = 300;
 const USER_AGENT = "Whispmind";
 
@@ -171,7 +171,7 @@ export function webAddress(raw: string): URL | null {
   return url;
 }
 
-/** Whether an address names a file that isn't read (a PDF, a picture, an archive, a calendar file, a Word document). */
+/** Whether an address names a file that isn't read (a PDF, a picture, an archive, a calendar file, an office document, a recording). */
 export const webFile = (url: URL): boolean => FILE_ENDING.test(url.pathname);
 
 /** A part of a host's name between two dots, as addresses spell it ("bücher" is "xn--bcher-kva"). Some names hold a "_". */
@@ -502,6 +502,15 @@ export function unclosedAsText(html: string): string {
 
 /** A text shorter than this says little of a page. */
 const THIN_TEXT = 200;
+/**
+ * Whether a page that a search found gave nothing worth reading: a few words, and fewer than the search says of it. Many pages
+ * are empty without their scripts but for a line that asks to turn those on, while the search service knows what they show.
+ */
+export function thinPage(text: string, excerpt: string): boolean {
+  const { length } = webLine(text);
+  return length < THIN_TEXT && length < webLine(excerpt).length;
+}
+
 /** How many times more the whole page has to say than its main part, for that to be passed over. */
 const MUCH_MORE = 5;
 

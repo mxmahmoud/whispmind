@@ -8,7 +8,7 @@ import { linkKey } from "./ai-links.js";
 import type { QuickLookup } from "./ai-quick.js";
 import { AI_PASSING_ERRORS, providerErrorOf, type AiPassage, type AiProvider } from "./ai-types.js";
 import { databaseOfRow } from "./ai-undo.js";
-import { pageFetcher, searchQuery, webAddress, WebFetchError, webFile, webHostAllowed, webLine, type WebHostRules, type WebPage } from "./ai-web.js";
+import { pageFetcher, searchQuery, thinPage, webAddress, WebFetchError, webFile, webHostAllowed, webLine, type WebHostRules, type WebPage } from "./ai-web.js";
 import { askingWords, giveText, giveWords, nothingGiven, spacesNamed, withoutNames, type GivenWords, type Places } from "./ai-words.js";
 import { peopleNames } from "./buttons.js";
 import { prosemirrorToText, readContent } from "./collab.js";
@@ -1210,7 +1210,8 @@ export async function web(ctx: LookContext, words: string): Promise<LookResult> 
       let started = false;
       try {
         const page = await fetcher.fetch(one.url, { rules, signal, language: ctx.locale, chat: true, timeMs: AI_LOOK_LIMITS.webMs, started: () => ((started = true), begun++) });
-        pagesRead.set(one, page.text.trim() ? { url: page.url, title: page.title, text: page.text, cut: page.truncated } : { error: "unreadable" });
+        // A page that is empty without its scripts gives less than the search does: it counts as one without text.
+        pagesRead.set(one, page.text.trim() && !thinPage(page.text, one.excerpt) ? { url: page.url, title: page.title, text: page.text, cut: page.truncated } : { error: "unreadable" });
       } catch (err) {
         pagesRead.set(one, failureOf(err, time.aborted, started));
       }
@@ -1355,7 +1356,8 @@ export async function page(ctx: LookContext, handle: string): Promise<LookResult
     if (!started) known.pages--;
   }
   ctx.signal.throwIfAborted();
-  if (!got.text.trim()) return notRead({ error: "unreadable" });
+  // Of an address the person gave, no search says more: what is there is what they asked for.
+  if (!got.text.trim() || thinPage(got.text, one.excerpt)) return notRead({ error: "unreadable" });
   // From here on in one go.
   const title = titleShown(webLine(got.title) || one.title);
   const n = state.sources.number({ type: "web", url: got.url, title }, one.url);

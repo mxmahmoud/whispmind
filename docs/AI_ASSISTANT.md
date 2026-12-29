@@ -1222,8 +1222,9 @@ In all cases:
   domains are set, since some will be left out.
 - Five results of a search are kept, out of ten asked for (twenty for a routine with lists of domains). A page counts
   once, however its address is spelled: with or without `www.`, with or without a last slash, with or without the part
-  that says where a visitor came from (`utm_source` and the like). A result whose address ends in `.pdf`, `.jpg`,
-  `.png`, `.zip`, `.ics` or `.docx` isn't asked for, as only web pages and plain text are read.
+  that says where a visitor came from (`utm_source` and the like). A result whose address ends like a file (`.pdf`,
+  `.jpg`, `.zip`, `.ics`, `.docx`, `.xlsx`, `.mp4` and the like) isn't asked for, as only web pages and plain text are
+  read.
 - **How a page is read.** By the server, as a cautious visitor would: over `http` or `https` on their usual ports,
   never this server's own network (checked as the connection is made, and again on each of at most 3 redirections),
   300 KB and 10 seconds at most, HTML and plain text only, without cookies, as `Whispmind`, with the language the
@@ -1240,6 +1241,9 @@ In all cases:
   page of a search has 9 seconds from when it is its turn, and every result that isn't read is given as its excerpt,
   also the fourth and the fifth, as far as there is room. An address that leads into a local network or to another port
   gives neither.
+- Some pages are empty without their scripts, but for a line that asks to turn those on. A page that a search found and
+  that has less to say than the few lines of the service, and under 200 characters, counts as one that has no text: the
+  lines stand in for it, and a routine reads the next result.
 - **Which addresses are read.** Only those that a search service returned, those that a routine's owner named or chose
   the column of, and in the chat those in the person's own question, 5 at most, with or without `https://`
   (`www.example.org`, `example.org/hours`). Never an address that a model wrote: in the chat the model names a result or

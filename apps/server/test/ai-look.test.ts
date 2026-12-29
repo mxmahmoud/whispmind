@@ -997,7 +997,7 @@ describe("the web, looked into for an answer", () => {
         { url: at("/slow"), title: "Slow", snippet: "Open  from\nnine, says the search." },
         { url: at("/gone"), title: "Gone", snippet: "Closed for good, says the search." },
         { url: at("/plan.pdf"), title: "The plan", snippet: "A plan of the pool." },
-        { url: at("/hours"), title: "Hours", snippet: "Never given: the page is." },
+        { url: at("/hours"), title: "Hours", snippet: "Never given." },
         { url: at("/silent"), title: "Silent" },
       ]);
       const ctx = looking(found.provider);
@@ -1024,6 +1024,33 @@ describe("the web, looked into for an answer", () => {
       ]);
       expect(unfenced(ctx, got.text)).toBe("");
       expect(ctx.state.given.outside).toBe(true);
+    });
+
+    it("gives what the search said of a page that is empty without its scripts, and reads such a page of the person's own all the same", async () => {
+      const club = await site((_req, res) => void res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end("<title>The club</title><main>Turn on JavaScript.</main>"));
+      await start(club.origin);
+      const at = (path: string) => `${club.origin}${path}`;
+      const said = "Jazz night on 14 March at 20:00, in the town hall.";
+      const found = service([
+        { url: at("/shows"), title: "Shows", snippet: said },
+        // Of this one, the search said nothing: it is what there is.
+        { url: at("/club"), title: "Club" },
+      ]);
+      const ctx = looking(found.provider);
+      const got = await web(ctx, "club shows");
+      expect(got.shown.pages).toEqual([
+        { n: 1, url: at("/shows"), title: "Shows", error: "unreadable" },
+        { n: 2, url: at("/club"), title: "The club" },
+      ]);
+      expect(blocks(ctx, got.text)).toEqual([
+        { attrs: { n: "1", kind: "excerpt of a search result, page not read", title: "Shows", url: at("/shows") }, text: said },
+        { attrs: { n: "2", kind: "web page", title: "The club", url: at("/club") }, text: "Turn on JavaScript." },
+      ]);
+      // Asked for by its handle, it is no better.
+      expect(await page(ctx, "w1")).toMatchObject({ ok: false, code: "failed", shown: { pages: [{ n: 1, error: "unreadable" }] } });
+      const own = looking(null);
+      addressesAsked(own.state.web, at("/shows"));
+      expect(blocks(own, (await page(own, "u1")).text)[0]!.text).toBe("Turn on JavaScript.");
     });
 
     it("cuts a page at what one page may take and at the room that is left, and says so", async () => {
@@ -1077,7 +1104,7 @@ describe("the web, looked into for an answer", () => {
     it("gives what the search said of each page that isn't given, as far as there is room", async () => {
       const pool = await pagesOf();
       await start(pool.origin);
-      const results = ["one", "two", "three", "four", "five"].map((name) => ({ url: `${pool.origin}/${name}`, title: name, snippet: `The search says of ${name}: open from nine.` }));
+      const results = ["one", "two", "three", "four", "five"].map((name) => ({ url: `${pool.origin}/${name}`, title: name, snippet: `Said of ${name}.` }));
       const found = service(results);
       const kinds = (ctx: LookContext, text: string) => blocks(ctx, text).map((block) => [block.attrs.n, block.attrs.kind?.split(" ")[0], block.text]);
       // With room, three pages are read, and the two others come with what the search said of them. They can still be asked for.
@@ -1087,8 +1114,8 @@ describe("the web, looked into for an answer", () => {
         ["1", "web", "The page one."],
         ["2", "web", "The page two."],
         ["3", "web", "The page three."],
-        ["4", "excerpt", "The search says of four: open from nine."],
-        ["5", "excerpt", "The search says of five: open from nine."],
+        ["4", "excerpt", "Said of four."],
+        ["5", "excerpt", "Said of five."],
       ]);
       expect(blocks(ctx, wide.text).at(-1)!.text).toMatch(/^w4 "four" \S+\nw5 "five" \S+$/);
       // They weren't read, and aren't shown as if they were.
@@ -1098,7 +1125,7 @@ describe("the web, looked into for an answer", () => {
       const tight = looking(found.provider, { room: 1_300 });
       const less = await web(tight, "pool");
       expect([less.ok, pool.seen, tight.state.web.pages]).toEqual([true, [], 0]);
-      expect(kinds(tight, less.text)[0]).toEqual(["1", "excerpt", "The search says of one: open from nine."]);
+      expect(kinds(tight, less.text)[0]).toEqual(["1", "excerpt", "Said of one."]);
       expect(less.chars).toBeLessThanOrEqual(1_300);
       expect(blocks(tight, less.text).at(-1)!.text).toContain('w5 "five"');
       // Once the answer may read no more pages, nothing is offered for it, and what the search said is all there is.
@@ -1301,7 +1328,7 @@ describe("the web, looked into for an answer", () => {
         { url: at("/hours"), title: "Hours" },
         { url: at("/prices"), title: "Prices" },
         { url: at("/lanes"), title: "Lanes" },
-        { url: at("/sauna"), title: "Sauna", snippet: "Never given: the page is." },
+        { url: at("/sauna"), title: "Sauna", snippet: "Never given." },
         { url: at("/gone"), title: "Gone", snippet: "Closed for good, says the search." },
         { url: at("/plan.pdf"), title: "The plan", snippet: "A plan of the pool." },
       ]);

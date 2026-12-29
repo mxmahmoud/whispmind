@@ -89,7 +89,7 @@ import {
   type AiStepRecord,
   type AiStepResult,
 } from "./ai-types.js";
-import { searchQuery, WEB_GATHER, webAddress, webDomain, WebFetchError, webFile, webHostAllowed, type WebHostRules } from "./ai-web.js";
+import { searchQuery, thinPage, WEB_GATHER, webAddress, webDomain, WebFetchError, webFile, webHostAllowed, type WebHostRules } from "./ai-web.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { pages } from "./db/schema.js";
 import { HttpError } from "./http.js";
@@ -1158,8 +1158,11 @@ async function readWeb(
         if (list.filter((p) => !p.error).length >= WEB_GATHER.pagesPerQuestion) break;
         // A file that a search found (a PDF, a picture) is known by its name: it isn't asked for, and the search's words on it are kept.
         // An address the author chose is asked for whatever its name: what answers there says what it is.
-        const page: Read = !chosen.has(result.url) && webFile(new URL(result.url)) ? { error: "unsupported_type" } : await read(result.url);
+        const bySearch = !chosen.has(result.url);
+        let page: Read = bySearch && webFile(new URL(result.url)) ? { error: "unsupported_type" } : await read(result.url);
         stopIfAborted(ctx);
+        // Nor does a page that is empty without its scripts take the place of one to read, or of what the search says of it.
+        if (bySearch && "text" in page && thinPage(page.text, snippets[result.url] ?? "")) page = { error: "unreadable" };
         if ("error" in page) {
           list.push({ url: result.url, from: result.url, title: result.title, text: snippets[result.url] ?? "", error: page.error, status: page.status });
         } else list.push({ url: page.url, from: result.url, title: titleOf(page.title, result.title), text: page.text, error: null, cut: page.cut });

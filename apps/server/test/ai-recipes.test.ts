@@ -2144,6 +2144,26 @@ describe("the web", () => {
     expect(fake.of("draft").at(-1)!.text).toContain(excerpt);
   });
 
+  it("keeps what the search said of a page that is empty without its scripts, and reads the next result in its place", async () => {
+    const shows = await site((req, res) =>
+      res.writeHead(200, { "content-type": "text/html" }).end(req.url === "/app" ? "<title>Club</title><main>Turn on JavaScript.</main>" : page(`Show ${req.url}`, `Open in May. ${req.url}`)),
+    );
+    await withWeb(shows.origin);
+    const said = "Jazz night on 14 March at 20:00, in the town hall.";
+    fake.state.results = [{ url: `${shows.origin}/app`, title: "Club", snippet: said }, ...["/a", "/b", "/c", "/d"].map((path) => ({ url: `${shows.origin}${path}`, title: path }))];
+    fake.replies.plan = [plan([{ text: "Which shows?", source: "web", query: "shows" }])];
+    const { view } = await answer({ web: true });
+    // Three pages with something to read, and not the one after them.
+    expect([...shows.seen].sort()).toEqual(["/a", "/app", "/b", "/c"]);
+    const { pages: read } = shownOf(view, "read_web") as AiStepShown["read_web"];
+    expect(read.map((p) => [p.url.slice(shows.origin.length), p.error])).toEqual([["/a", null], ["/b", null], ["/c", null], ["/app", "unreadable"]]);
+    expect(fake.of("draft")[0]!.text).not.toContain("JavaScript");
+    // An address that the routine's author named is read as it is, whatever a search says of it.
+    fake.state.results = [{ url: `${shows.origin}/app`, title: "Club", snippet: said }];
+    await taskResult({ web: true, addresses: [`${shows.origin}/app`] });
+    expect(fake.of("draft").at(-1)!.text).toContain("Turn on JavaScript.");
+  });
+
   it("takes two spellings of an address for one page, asks for more results than it keeps, and asks for no file", async () => {
     const shows = await site((req, res) => {
       if (req.url === "/closed/?utm_source=mail") return void res.writeHead(500).end();

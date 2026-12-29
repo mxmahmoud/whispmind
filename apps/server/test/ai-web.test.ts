@@ -6,11 +6,13 @@ import {
   htmlToText,
   pageFetcher,
   searchQuery,
+  thinPage,
   WEB_FETCH,
   WEB_GATHER,
   webAddress,
   webDomain,
   WebFetchError,
+  webFile,
   webHostAllowed,
   type PageFetcher,
   type WebFetchFailure,
@@ -61,6 +63,13 @@ describe("addresses and domains", () => {
     for (const bad of ["ftp://example.org/", "javascript:alert(1)", "data:text/html,hi", "https://user:secret@example.org/", "https://user@example.org/", "example.org", "", `https://example.org/${"a".repeat(3000)}`]) {
       expect(webAddress(bad), bad).toBeNull();
     }
+  });
+
+  it("tell a file by how its address ends, whatever follows the path", () => {
+    const file = (path: string) => webFile(new URL(`https://example.org${path}`));
+    for (const ending of ["pdf", "jpg", "jpeg", "png", "gif", "webp", "svg", "zip", "gz", "ics", "doc", "docx", "odt", "xls", "xlsx", "ppt", "pptx", "mp3", "mp4"])
+      expect([file(`/files/hours.${ending}`), file(`/files/HOURS.${ending.toUpperCase()}?v=2`)], ending).toEqual([true, true]);
+    for (const page of ["/", "/hours", "/hours.html", "/hours.php?file=plan.pdf", "/plan.pdf/", "/zip", "/v2.gzip", "/hours.txt", "/read.md"]) expect(file(page), page).toBe(false);
   });
 
   it("read domains as people type them", () => {
@@ -670,6 +679,18 @@ describe("HTML to text", () => {
     // A page read in part: the tag its end cuts off isn't text.
     expect(htmlToText(`<p>Read in part</p><a hre`).text).toBe("Read in part");
     expect(htmlToText(`<p>1 < 2</p>`).text).toBe("1 < 2");
+  });
+
+  it("tells a page that is empty without its scripts by the search having said more of it", () => {
+    const said = "Jazz night in the town hall on 14 March, at 20:00. Tickets from 12 €.";
+    expect(thinPage("You need to enable JavaScript to run this app.", said)).toBe(true);
+    expect(thinPage(" Loading… \n\n", said)).toBe(true);
+    // A short page that says as much as the search did, one with something to say, and one of which the search said nothing.
+    expect(thinPage(`${said} Closed on Mondays.`, said)).toBe(false);
+    expect(thinPage("The pool is open from nine to eight. ".repeat(6), "x".repeat(900))).toBe(false);
+    expect(thinPage("Loading…", "")).toBe(false);
+    // What counts is what is seen of both.
+    expect(thinPage("Open daily from 9.", `Open\u200B daily   ${" ".repeat(50)} from 9.`)).toBe(false);
   });
 
   it("reads markup made to slow a parser down in time in proportion to its size", () => {
