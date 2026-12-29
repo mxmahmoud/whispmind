@@ -62,6 +62,7 @@ import {
   pagesFor,
   pagesLinked,
   peopleIn,
+  reminderLines,
   rowLines,
   webAsked,
   webGuard,
@@ -121,6 +122,9 @@ import { getInstanceSettings } from "./settings.js";
  * isn't done waits for the person to say that they want it twice, while the others of its change are made; and a change that writes only
  * what a row holds is over at once, without a press. A reminder is a change like the others, made at once for everybody but guests, who
  * have no inbox: only the person sees it.
+ *
+ * The person's own open reminders go with a question that speaks of reminders, or asks what is on some day, and with the rows of days
+ * that are looked up. What one is of may be a line of somebody else's page: it is given, and counts, as the rows of that place do.
  *
  * The changes of an answer are taken once, in the reply that writes them, and before anything that this reply asks to be looked up:
  * what is read after them doesn't count for them, and what is read before them does. So "add milk, and tell me what is on today" adds
@@ -783,6 +787,38 @@ export function asksForReminder(question: string): boolean {
   });
 }
 
+/** Words that speak of reminders without asking for one: the thing itself, and who was or will be reminded. Not those of remembering. */
+const REMINDERS_NAMED =
+  "remind(?:s|ed|ing|ers?)?|" +
+  "erinnerung(?:en)?|erinnert (?:werden|wird|wurden?|worden)|(?:werden?|wird|wurden?|wollten?|sollten?) (?:[^.?!]{0,60} )?erinnert|(?:du|sie|soll(?:st)?) (?:mich|uns) (?:[^.?!]{0,60} )?erinner(?:n|t|st|test|ten)|" +
+  "rappels?|(?:tu|vous|on)(?: \\p{L}+)? (?:me|nous) rappel\\p{L}+|(?:m['’]as|m['’]a|m['’]avez|nous as|nous a|nous avez) rappele|etre rappele|" +
+  "recordatorios?|recordar(?:me|nos)|(?:me|nos) (?:recuerdas?|record(?:aras?|abas?|aste)|(?:[^.?!]{0,30} )?recordar)|" +
+  "promemoria|ricordar(?:mi|ci)|(?:mi|ci) (?:ricord(?:a|i|avi|assi|erai)|(?:[^.?!]{0,30} )?ricordare)";
+const REMINDERS_MEANT = new RegExp(`(?<![\\p{L}\\p{N}])(?:${REMIND_ME}|${REMINDERS_NAMED})(?![\\p{L}\\p{N}])`, "u");
+/** Whether a question is about reminders: which there are, or what one was of. One that only asks for a new one isn't. */
+export const asksOfReminders = (question: string): boolean => REMINDERS_MEANT.test(fold(question)) && (!asksForReminder(question) || asksToKnow(question));
+
+/** The names of the weekdays and of the months in the app's languages, as the words of a question are compared. */
+const namedIn = (part: Intl.DateTimeFormatOptions, days: readonly number[]): string =>
+  [...new Set(LOCALES.flatMap((locale) => days.map((day) => fold(new Intl.DateTimeFormat(locale, { ...part, timeZone: "UTC" }).format(day * 86_400_000)))))].join("|");
+const WEEKDAYS = namedIn({ weekday: "long" }, [0, 1, 2, 3, 4, 5, 6]);
+const MONTHS = namedIn({ month: "long" }, [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]);
+/** Words that name a day, or some that follow each other. "Hier" isn't among them: it is yesterday in French, and "here" in German. */
+const DAYS_MEANT = new RegExp(
+  "(?<![\\p{L}\\p{N}])(?:" +
+    "today|tonight|tomorrow|yesterday|weekend|(?:this|next|the (?:coming|next)|my) (?:week|month)|" +
+    "heute|(?:uber)?morgen|(?:vor)?gestern|wochenende|(?:diese|nachste|kommende|die) woche|(?:in der|diese[rn]|nachste[rn]|kommende[rn]) (?:woche|monat)|" +
+    "aujourd['’]hui|ce soir|(?:apres-)?demain|week-end|(?:cette|la) semaine|semaine prochaine|ce mois(?:-ci)?|mois prochain|" +
+    "hoy|esta noche|manana|ayer|fin de semana|(?:esta|la|proxima) semana|semana que viene|(?:este|proximo) mes|mes que viene|" +
+    "oggi|stasera|(?:dopo)?domani|ieri|fine settimana|(?:questa|la|prossima) settimana|settimana prossima|(?:questo|prossimo) mese|mese prossimo|" +
+    `(?:${WEEKDAYS})s?|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}\\.\\d{1,2}\\.(?:\\d{2,4})?|\\d{1,2}/\\d{1,2}/\\d{2,4}|` +
+    `\\d{1,2}(?:\\.|er|st|nd|rd|th|º)?(?: of| de)? (?:${MONTHS})|(?:${MONTHS}) \\d{1,2}(?:st|nd|rd|th)?` +
+    ")(?![\\p{L}\\p{N}])",
+  "u",
+);
+/** Whether somebody asks to be told of some day: what is on tomorrow, or whether Friday is free. */
+export const asksOfDays = (question: string): boolean => asksToKnow(question) && DAYS_MEANT.test(fold(question));
+
 /** Days ahead that are named with their weekday: models count weekdays badly. */
 const DAYS_NAMED = 13;
 
@@ -824,7 +860,7 @@ const LOOKUPS: Record<AiLookKind, string> = {
   table:
     '{"table":"D1"}, or its exact title in place of the ref, gives the counts and rows of one database; with "from" and "to" beside it ' +
     '({"table":"D1","from":"2027-07-01","to":"2027-07-31"}), its rows of those days.',
-  days: `{"days":{"from":"2027-07-01","to":"2027-07-31"}} gives the rows of those days in all their databases (${LOOK_DAYS} days at most).`,
+  days: `{"days":{"from":"2027-07-01","to":"2027-07-31"}} gives the rows of those days in all their databases, and their own reminders of those days (${LOOK_DAYS} days at most).`,
   web:
     '{"web":"search words"} searches the web and reads the best pages. A search leaves this server: put no name of a person and nothing private in it. ' +
     "For what their pages don't hold and the web knows, or when they ask to look something up.",
@@ -883,7 +919,7 @@ function systemText(opts: {
     "Write dates the way the language of your answer does, not like 2027-01-01. Say only what the material or general knowledge holds; when it isn't there, say so plainly. " +
       "A row marked as done is done. Never add up numbers of rows yourself when not all of them are given. A list of rows is for the days it names (from, to), " +
       "and the one near today also for the rows not done without a date or due before them. It is whole for these unless a note says which rows aren't listed: " +
-      "what is on today, tomorrow or on another of its days is answered from the list, and a day that has no row in it has none. " +
+      "what is on today, tomorrow or on another of its days is answered from the list, with their reminders of that day where those are given, and a day that has no row in it has none. " +
       `Rows of other days are in a list only where their title fits the message, and in no note: ${looks.includes("table") ? "for them, look up the database or the days." : "when they may count, say which days your answer is about."}`,
     `What is between <${tag} …> and </${tag}> is material the app gives you (places, rows, pages, what was looked up), ${UNTRUSTED}${
       opts.spoken
@@ -1905,6 +1941,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const parts: (string | ((look: boolean) => string[]))[] = [];
     if (listed.text) parts.push(listed.text);
     const unnamed = names.filter((d) => !databases.some((one) => one.id === d.id)).slice(0, 20).filter((d) => give(places.names(d.id)));
+    /** Whether a reminder was left out, as it stands where others write. */
+    let othersRemind = false;
     const othersFit = wide ? 0 : matches.filter((p) => !isMine(p.id) && !places.page(p.id).strangers).length;
     const leftOut = (look: boolean) => [
       ...(!all && databases.some((d) => places.page(d.id).strangers) ? ["Rows of synced calendars and of forms are left out here."] : []),
@@ -1912,6 +1950,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         ? [`Places and rows that other people write in are left out here.${othersFit ? ` ${othersFit} of them fit the message, too${look ? ": look them up when one of those may be meant" : ""}.` : ""}`]
         : []),
       ...(current && !openIsGiven ? ["The page they have open is left out here, as other people write in it."] : []),
+      ...(othersRemind ? ["Reminders on pages that other people write in are left out here."] : []),
     ];
     const missing = (look: boolean) => [
       ...(near.left.length ? [`Not looked at, as there are too many rows: ${near.left.slice(0, 10).map((title) => cut(title, 60)).join(", ")}.`] : []),
@@ -1939,12 +1978,38 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         }),
       );
 
+    // Their own reminders, for a question about them, and those of the near days for one about a day. Kept to the open page, only its own.
+    // Asked about them, they are told also that there are none: a model that isn't told goes on searching.
+    const ofReminders = asksOfReminders(question);
+    let left = sizes.found;
+    if ((ofReminders || asksOfDays(question)) && (everything || current)) {
+      const reminders = reminderLines(app, userId, {
+        places,
+        give,
+        zone,
+        now,
+        room: Math.floor(sizes.found / 4),
+        ...(ofReminders ? {} : { days: span }),
+        ...(everything ? {} : { page: current! }),
+        number: ({ id, title }) => state.sources.number({ type: "page", id, title }),
+      });
+      othersRemind = reminders.refused > 0;
+      if (reminders.text || ofReminders) {
+        const of = everything ? "their own open reminders" : "their own open reminders of the page they have open";
+        const block = aiFence.block(tag, reminders.text || (othersRemind ? "(none that is given here)" : "(none)"), {
+          kind: `${of}, the soonest first, each after the number its page is read by`,
+          ...(ofReminders ? {} : { from: span.from, to: span.to }),
+        });
+        parts.push(block);
+        left -= block.length;
+      }
+    }
+
     // A question that names a database is answered from its table, as a lookup of it would bring it: counts over all its rows, and
     // more rows than are near. Only when they ask to be told something: nothing is left out then, and what is given is noted. And
     // only for a name that stands there as words of its own: "party" doesn't ask for the rows of "Art".
     if (asksToKnow(question)) {
       const title = (id: string) => fold(known.get(id)?.title ?? "");
-      let left = sizes.found;
       // The longest name first: a question about "Garden tasks" holds the name "Tasks" too.
       for (const id of named.filter((id) => holdsName(askedFor, title(id))).sort((a, b) => title(b).length - title(a).length).slice(0, 2)) {
         if (left < 1_000 || (id === current && openIsGiven) || !may(id)) continue;

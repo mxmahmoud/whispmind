@@ -588,6 +588,20 @@ describe("AI assistant: quick answers", () => {
     expect(told()).toBe(false);
   });
 
+  it("knows the reminder it has set when it is asked for it, and cites its note", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    const day = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    reply = saying("I'll remind you.", () => ({ changes: [{ tool: "add_reminder", arguments: { text: "Call the plumber", at: `${day}T08:00` }, summary: "Reminds" }] }));
+    const set = await quick({ chatId, question: "Remind me in two days at 8 to call the plumber" });
+    expect(set.events.at(-1)!.changes[0].proposal.status).toBe("applied");
+    received = [];
+    reply = (res, seen) => write(res, /\[1\] \w{3} [\d-]+ 08:00 \| Call the plumber/.test(seen.text) ? "To call the plumber [1]." : "I can't see your reminders.");
+    const got = await followed({ chatId, question: "What did I want to be reminded of?" });
+    expect([got.text, received.length]).toEqual(["To call the plumber [1].", 1]);
+    expect(got.events.find((event) => event.type === "sources")!.sources).toEqual([{ n: 1, id: set.events.at(-1)!.changes[0].proposal.appliedRef, title: "Call the plumber", cited: true }]);
+  });
+
   it("keeps the changes of a conversation that isn't kept too, and says when the model gave nothing", async () => {
     await enable({ keepChats: false });
     await atOnce();

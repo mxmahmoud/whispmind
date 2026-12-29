@@ -412,6 +412,10 @@ over can't be used: the card says so, the voice names that time and says that it
 time has passed meanwhile doesn't go off any more. To change one, open **Notifications**. Guests have no inbox, so the
 assistant sets none for them; routines and work in steps set none either.
 
+"What did I want to be reminded of?" is answered from the same list: your own reminders that are still open, whether the
+assistant set them, you did, or they stand on a date in a page, with the time on your clock. "What is on tomorrow?"
+counts them as well. A guest is told of their own on the pages that are shared with them.
+
 At first every change but a reminder waits for your press. With **Apply the assistant's changes at once**, what you ask
 for in the chat is done without it, but only where nobody but you can read it, or in a space you trust. Turn it on under
 the first change that waits, with the settings button at the top of the chat, or in **My account › AI**; only you can.
@@ -857,6 +861,9 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   gets the table of that database, of two at most: the counts over all its rows and up to 60 of them. A name stands as
   words of its own when no Latin, Greek or Cyrillic letter and no digit comes right before or after it; in Chinese,
   Japanese or Thai, which put nothing between words, it counts wherever it stands.
+  A question about your reminders also gets your own open ones, 20 at most and those to come first: when each goes off,
+  what of, and the title of its page. One about a day ("What is on tomorrow?") gets those from 14 days back to 60 days
+  ahead. No other question does.
   For Ollama, and for a model at an address of the server itself or of your local network (`localhost`,
   a name without a dot or ending in `.local`, `.lan`, `.internal` (such as `host.docker.internal`), `.home.arpa` or
   `.fritz.box`, a private address such as `192.168.1.20`), it is
@@ -864,7 +871,8 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   on the internet that is set up with its address, like DeepSeek, OpenRouter or Groq, is sent as much as the others.
 - What the assistant then looks up for the answer goes to the AI service too, with the next request of the same answer:
   passages and rows found in your pages, a page or row read in full, the table of a database or its rows of some days,
-  the rows of some days in all your databases (92 days at most), sections of the help, and what was read on the web.
+  the rows of some days in all your databases with your own reminders of those days (92 days at most), sections of the
+  help, and what was read on the web.
   How much that can be is said under [Limits of one answer, and of a person](#limits-of-one-answer-and-of-a-person).
   Each of these requests holds the ones before it again: the question, what went with it, and what was looked up so
   far.
@@ -1598,7 +1606,7 @@ result, the lines around the texts included:
 | `find` | Searches the person's pages and rows for the model's words: passages by words, and by meaning where that is set up, rows whose title or cells hold the words, and the titles of more pages that do. | 14,000 characters: 10 passages, 12 rows, 5 more titles |
 | `read` | Reads one page or row in full, as it is now, by its short name or by the number it has as a source. A database is read as its table. The number of a web page or of a section of the help is refused. | 20,000 characters |
 | `table` | The counts over all rows of one database and its rows, by its short name or its exact title, whatever the case and the accents; with `from` and `to`, its rows of those days. When two databases have the title, both are named for the model to choose. | 10,000 characters |
-| `days` | The rows of some days in all the databases the person may read, 92 days and 40 databases at most: those that the open page shows first, then those changed last. | 10,000 characters |
+| `days` | The rows of some days in all the databases the person may read, 92 days and 40 databases at most: those that the open page shows first, then those changed last. With them the person's own open reminders of those days, 20 at most. | 10,000 characters |
 | `help` | Sections of the built-in help, each under a number. | 8,000 characters |
 | `web` | Asks the search service for the model's words, keeps 5 results and reads up to 3 of the pages, each within 9 seconds from its turn. Of the others it gives what the search said of them, with a handle to read one by. | 6,000 characters of the text of each page, 1,000 of what the search said of a result |
 | `page` | Reads one more web page by its handle. | 8,000 characters |
@@ -1638,6 +1646,10 @@ result, the lines around the texts included:
   later reply. Nothing of a change that was left out is repeated: the note is the server's sentence with a number. An
   answer that is made again from its changes, as the server was stopped before it was kept, gets its note from that
   number (`ai.noteOf` for a plugin).
+- **Reminders** go with a question that names them, or that asks about a day (`asksOfReminders` and `asksOfDays`, in the
+  app's five languages), and with the lookup `days`: those that `GET /api/reminders` lists, each under the number of its
+  page. Asked about them, the model is also told when there are none. Where questions on everything are off, only those of
+  the open page are given.
 - **Before the web, the person is asked.** When a reply asks for `web` or `page` and the web isn't allowed for this
   answer yet, none of its lookups run: the answer stops with the event `consent`, and is kept as a message that waits.
   The web is allowed by the person's choice (**Always**), by their yes for the conversation, by the words of the
@@ -1728,6 +1740,8 @@ could, not by guessing at authors:
 - Titles, paths, the names of databases, columns and options, the descriptions of columns, the name of a space and the names of
   people in person columns are texts like any other. The names of a database that a calendar or a form fills are those of the
   place it is in: neither can write any.
+- A reminder counts as the page it stands on, and so do the titles and names in its line as those of their own places: a change
+  that rests on a reminder of somebody else's page waits.
 - The message itself is the person's own, and so are their earlier ones. An earlier answer counts as what it was given to read. For
   an answer of an earlier version that looked nothing up itself, and for one worked out in steps, that is also the conversation
   before it, whose words it may repeat, and the titles, names and rows that the pages and databases it was given show. An answer

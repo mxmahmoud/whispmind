@@ -587,7 +587,8 @@ describe("the lookups of an answer", () => {
       expect(line(rows!.text, "On the first day")).toMatch(/^R1 \| .+ \| Appointments \(D1\) \| - \| $/);
       expect(line(rows!.text, "On the last day")).toMatch(/^R2 \| .+ \| Plans \(D2\) \| - \| $/);
       // The columns of both, for their rows to be changed.
-      expect(rest.map((b) => [b.attrs.kind, b.attrs.ref])).toEqual([["database", "D1"], ["database", "D2"]]);
+      expect(rest.map((b) => [b.attrs.kind, b.attrs.ref])).toEqual([["database", "D1"], ["database", "D2"], ["their open reminders of these days", undefined]]);
+      expect(rest.at(-1)!.text).toBe("(none)");
       expect(unfenced(ctx, got.text)).toBe("");
       expect(given(ctx)).toEqual({ outside: false, others: [team] });
       // The days in the other order are the same days.
