@@ -4,7 +4,7 @@
 // record of its author's for two days (whispmind.records, kind "ask"), without the question and without the answer, which only a
 // conversation that is kept holds. The text of an answer in one that isn't stays in memory for an hour.
 
-import { activityKept, answerData, lastingSet } from "./chats.js";
+import { activityKept, answerData, lastingSet, someMade } from "./chats.js";
 
 const ID = /^[A-Za-z0-9-]{8,64}$/;
 const DAY = 86_400_000;
@@ -67,11 +67,12 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     if (!data) return null;
     if (data.state === "writing") {
       // The server stopped in the middle of it: what was changed by then is there, under this id or that of the answer it went on
-      // with, and else nothing was. What was changed before it began is in the conversation already, and none of its work.
+      // with, and else nothing was. What was changed before it began is none of its work. The conversation keeps that it was cut off.
       const answer = ai.asked(userId, data.of ?? id);
-      const lost = answer && !data.had;
-      const messageId = lost && data.chatId ? chats.keepLost(userId, data.chatId, { answer, note: ai.noteOf(userId, answer), answerOf: data.of ?? id }, data) : null;
-      const now = { ...data, state: lost ? "done" : "nothing", cut: true, ...(answer ? { answer } : {}), ...(messageId ? { messageId } : {}) };
+      const did = !!answer && !data.had;
+      const left = { answerOf: data.of ?? id, ...(answer ? { answer, note: ai.noteOf(userId, answer) } : {}) };
+      const messageId = data.chatId ? chats.keepLost(userId, data.chatId, left, { ...data, did }) : null;
+      const now = { ...data, state: did ? "done" : "nothing", cut: true, ...(answer ? { answer } : {}), ...(messageId ? { messageId } : {}) };
       put(userId, id, now);
       return now;
     }
@@ -224,8 +225,9 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
   }
 
   /**
-   * What became of a question, for its author: { state, chatId, message, changed, interrupted?, left? }: whether the server was stopped
-   * before its answer was over, and whether the answer ended because its reader left.
+   * What became of a question, for its author: { state, chatId, message, changed, interrupted?, left? }: whether something that it, or the
+   * answer it went on with, changed is there now (see someMade), whether the server was stopped before its answer was over, and whether the
+   * answer ended because its reader left.
    */
   function find(userId, id) {
     const data = known(userId, id);
@@ -233,7 +235,8 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     // Nothing came of an answer to the card, and the card still waits: that is what there is to show.
     const waiting = data.state === "nothing" && !data.messageId && data.of && data.chatId ? chats.waiting(userId, data.chatId, data.of) : null;
     const message = data.state === "writing" ? null : (waiting ?? messageOf(userId, id, data));
-    return { state: data.state, chatId: data.chatId ?? null, message, changed: !!(data.answer ?? message?.answer), ...(data.cut && data.state !== "writing" ? { interrupted: true } : {}), ...(data.left ? { left: true } : {}) };
+    const answer = data.answer ?? message?.answer;
+    return { state: data.state, chatId: data.chatId ?? null, message, changed: !!answer && someMade(ai.changes(userId, answer)), ...(data.cut && data.state !== "writing" ? { interrupted: true } : {}), ...(data.left ? { left: true } : {}) };
   }
 
   /** Whether what came of a question is known: it was worked, or came to nothing. */
@@ -253,13 +256,25 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
   /** What the answer to a question had read, for whispmind.ai.placed: { outside, others }; null when nothing is known of it. */
   const readBy = (userId, id) => (typeof id === "string" && ID.test(id) ? (records.get(userId, "ask", id)?.data?.read ?? null) : null);
 
-  /** Forgets old questions. */
+  /**
+   * Keeps what is left of an answer that the server was stopped in the middle of (see `known`), for a conversation that is looked at. One
+   * that is being written, also by the plugin as it was before its settings were saved, is none.
+   */
+  function settle(userId, chatId) {
+    for (const r of records.list(userId, "ask", { parent: chatId, limit: 1000 })) if (r.data?.state === "writing") known(userId, r.id);
+  }
+
+  /** Forgets old questions. An answer that was cut off and that nobody has looked for is kept in its conversation before. */
   function sweep(now = Date.now()) {
     forget(now);
     for (const userId of records.users()) {
-      for (const r of records.list(userId, "ask", { limit: 1000 })) if (now - r.updatedAt > KEPT_FOR && !live.has(keyOf(userId, r.id))) records.delete(userId, "ask", r.id);
+      for (const r of records.list(userId, "ask", { limit: 1000 })) {
+        if (now - r.updatedAt <= KEPT_FOR || live.has(keyOf(userId, r.id))) continue;
+        if (r.data?.state === "writing") known(userId, r.id);
+        records.delete(userId, "ask", r.id);
+      }
     }
   }
 
-  return { once, find, isOver, paused, readBy, sweep };
+  return { once, find, isOver, paused, readBy, settle, sweep };
 }

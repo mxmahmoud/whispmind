@@ -959,7 +959,7 @@ export const it: Catalogue = {
     "Saltata: l'indirizzo web della riga non viene letto quando può averlo scritto un modulo o un servizio collegato, né in una prova, quindi non è stato aggiunto nulla.",
   "automation.skip.loop_guard": "Saltata: è già stata eseguita troppe volte per questa riga.",
   "automation.skip.missed": "Mancata: l'orario previsto era passato da più di un giorno.",
-  "automation.skip.no_web": "Saltata: non è stato possibile leggere nessuna pagina web, quindi non è stato aggiunto nulla.",
+  "automation.skip.no_web": "Saltata: non è stato possibile leggere nessuna pagina web.",
   "automation.skip.nothing_to_say": "Saltata: non c'era nulla da segnalare.",
   "automation.skip.provider_unavailable": "Saltata: il servizio di IA non era disponibile.",
   "automation.skip.sources_missing": "Saltata: non c'era nulla da segnalare in ciò che è stato letto, ma non è stato possibile leggere tutto.",

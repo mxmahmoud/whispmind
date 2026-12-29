@@ -906,9 +906,12 @@ describe("the assistant's chat panel", () => {
       // Nobody knows while the server can't be reached.
       p.says(null);
       await vi.waitFor(() => expect(p.texts("[data-assistant-lost]")).toEqual(["The connection broke. Checking whether it was done…"]), { timeout: 3000 });
-      p.says({ state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true } });
+      // Pressed then, Stop is remembered, and says so for as long as it takes.
       await act(async () => pressNode(p.box.querySelector("[data-assistant-stop-there]")!));
-      await vi.waitFor(() => expect(p.box.querySelector("[data-assistant-stop-there]")).toBeNull());
+      await vi.waitFor(() => expect(p.texts("[data-assistant-stopping]")).toEqual(["Stopping as soon as the connection is back…"]));
+      expect([p.box.querySelector("[data-assistant-stop-there]"), p.texts("[data-assistant-lost]")]).toEqual([null, []]);
+      p.says({ state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true } });
+      await vi.waitFor(() => expect(p.texts("[data-assistant-stopping]")).toEqual([]), { timeout: 3000 });
       const stops = p.told.filter((t) => t.path === "/stop").map((t) => t.body.askId);
       expect(new Set(stops)).toEqual(new Set([p.sent[0]!.body.askId]));
       expect(p.box.textContent).toContain("Stopped.");
@@ -1304,7 +1307,7 @@ describe("the assistant's chat panel", () => {
       // Its own page opens inside the app; a page on the web names its site, and why one could not be read.
       const list = p.box.querySelector(".ai-look-list")!;
       expect(list.all().flatMap((n) => (n.nodeName === "A" ? [[n.textContent, propsOf(n).href]] : []))).toEqual([["Swimming", "/page/p1"]]);
-      expect(list.querySelectorAll(".ai-look-pages").map((n) => n.textContent)).toEqual(["Swimming", "Opening hours (example.org)Other (example.net) refused by the siteAlso found: example.com", "example.edu (example.edu) took too long"]);
+      expect(list.querySelectorAll(".ai-look-pages").map((n) => n.textContent)).toEqual(["Swimming", "Opening hours (example.org)Other (example.net) refused by the siteAlso found: example.com", "example.edu took too long"]);
       // Opened after the app's question, which names the address in full.
       const link = list.all().find((n) => n.nodeName === "BUTTON" && n.textContent === "Opening hours")!;
       await act(async () => pressNode(link));
@@ -1504,12 +1507,15 @@ describe("the assistant's chat panel", () => {
       const p = await drawnPanel(LOOP);
       p.keeps([
         { id: "m1", role: "user", content: "Add milk, and when does the pool open?" },
-        { id: "m2", role: "assistant", content: "Milk is on the list.", way: "quick", v: 2, answer: "a1", stopped: true, activity: [{ id: "t1", kind: "web", label: "swimming pool opening hours" }] },
+        { id: "m2", role: "assistant", content: "Milk is on the list.", way: "quick", v: 2, answer: "a1", made: true, stopped: true, activity: [{ id: "t1", kind: "web", label: "swimming pool opening hours" }] },
         { id: "m3", role: "user", content: "When does the pool open?" },
         { id: "m4", role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true },
+        // Its change only waits on its card.
+        { id: "m5", role: "user", content: "Add bread, and when does the pool open?" },
+        { id: "m6", role: "assistant", content: "Bread goes on the list.", way: "quick", v: 2, answer: "a2", made: false, stopped: true },
       ]);
       await p.opens();
-      expect(p.texts(".ai-state")).toEqual(["Stopped. What was changed before stays, and can be undone.", "Stopped."]);
+      expect(p.texts(".ai-state")).toEqual(["Stopped. What was changed before stays, and can be undone.", "Stopped.", "Stopped."]);
       // The lookup that never ended says so, once the rows are opened.
       await act(async () => pressNode(p.box.querySelector(".ai-look-fold")!));
       expect(p.texts("[data-look-state='stopped']")).toEqual(["■Searching the web: «swimming pool opening hours» · stopped"]);
@@ -1688,14 +1694,40 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("says in a conversation from the history that a restart cut its answer off, and asks the question again", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const alerts = () => p.box.all().flatMap((n) => (n.getAttribute("role") === "alert" ? [n.textContent] : []));
+      const messages = (more: object) => [{ id: "m1", role: "user", content: "Add milk, and what is on the list?" }, { id: "m2", role: "assistant", content: "", way: "quick", cut: true, answerOf: "question-0001", ...more }];
+      p.keeps(messages({ answer: "a1", made: true }));
+      await p.opens();
+      expect(alerts()).toEqual(["The server was restarted before the answer was finished. What was changed before that stays."]);
+      expect(p.button("Try again")).toBeDefined();
+      p.keeps(messages({ made: false }));
+      // Opened twice, it says the same.
+      for (let i = 0; i < 2; i++) {
+        await p.opens();
+        expect(alerts()).toEqual(["The server was restarted before the answer was finished. Nothing was changed."]);
+      }
+      await act(async () => pressNode(p.button("Try again")!));
+      expect(p.sent.at(-1)!.body).toMatchObject({ question: "Add milk, and what is on the list?", answerOf: "question-0001" });
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("offers no second try where nobody knows any more under which question something was changed", async () => {
     try {
       const p = await drawnPanel(LOOP);
       const messages = (more: object) => [{ id: "m1", role: "user", content: "Add milk, and what is on the list?" }, { id: "m2", role: "assistant", content: "Milk goes on the list.", way: "quick", v: 2, error: "The service stopped.", ...more }];
-      p.keeps(messages({ answer: "a1" }));
+      p.keeps(messages({ answer: "a1", made: true }));
       await p.opens();
       expect(p.button("Try again")).toBeUndefined();
       expect(p.texts("[data-assistant-changed-stays]")).toEqual(["What was changed stays. Ask again only for what is missing."]);
+      p.keeps(messages({ answer: "a1", made: false }));
+      await p.opens();
+      expect(p.texts("[data-assistant-changed-stays]")).toEqual([]);
       // Nothing was changed: it can be asked again.
       p.keeps(messages({}));
       await p.opens();
@@ -1856,7 +1888,7 @@ describe("the assistant's chat panel", () => {
       p.loops(event({ type: "tools", calls: [{ id: "t1", kind: "web", label: "swimming pool" }] }), event({ type: "tool", id: "t1", ok: false, code: "failed" }), "I couldn't find it.", timing);
       await p.type("When does the pool open?");
       await p.send();
-      expect(p.texts("[data-look-warning]")).toEqual(["!The web search didn't work: it didn't work"]);
+      expect(p.texts("[data-look-warning]")).toEqual(["!The web search didn't work"]);
       const looks = p.box.querySelector("[data-assistant-looks='done']")!;
       expect(looks.getAttribute("aria-live")).toBe("off");
       expect(looks.textContent).not.toContain("didn't work");

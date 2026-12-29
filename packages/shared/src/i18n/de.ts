@@ -960,7 +960,7 @@ export const de: Catalogue = {
     "Übersprungen: Die Webadresse in der Zeile wird nicht gelesen, wenn ein Formular oder ein verbundener Dienst sie geschrieben haben könnte, und auch nicht in einem Probelauf; daher wurde nichts hinzugefügt.",
   "automation.skip.loop_guard": "Übersprungen: Sie lief für diese Zeile schon zu oft.",
   "automation.skip.missed": "Verpasst: Der Zeitpunkt lag mehr als einen Tag zurück.",
-  "automation.skip.no_web": "Übersprungen: Keine Webseite konnte gelesen werden, daher wurde nichts hinzugefügt.",
+  "automation.skip.no_web": "Übersprungen: Keine Webseite konnte gelesen werden.",
   "automation.skip.nothing_to_say": "Übersprungen: Es gab nichts zu berichten.",
   "automation.skip.provider_unavailable": "Übersprungen: Der KI-Dienst war nicht erreichbar.",
   "automation.skip.sources_missing": "Übersprungen: Im Gelesenen gab es nichts zu berichten, aber nicht alles konnte gelesen werden.",

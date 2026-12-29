@@ -36,6 +36,7 @@ export const TEXTS = {
     close: "Close",
     stopped: "Stopped.",
     stopping: "Stopping…",
+    stoppingLater: "Stopping as soon as the connection is back…",
     stoppedLate: "Stop came too late: the answer was already finished.",
     empty: "The model gave no answer.",
     escape: "Esc to close",
@@ -165,6 +166,7 @@ export const TEXTS = {
     lookedTried: "Tried to look it up",
     seconds: "{n} s",
     lookFailedWeb: "The web search didn't work: {reason}",
+    lookFailedWebOnly: "The web search didn't work",
     lookNothingWeb: "Nothing found on the web for «{words}»",
     lookNothingFind: "Nothing found in your pages for «{words}»",
     lookPageFailed: "{host}: {reason}",
@@ -249,6 +251,7 @@ export const TEXTS = {
     close: "Fermer",
     stopped: "Arrêté.",
     stopping: "Arrêt en cours…",
+    stoppingLater: "Arrêt dès que la connexion sera rétablie…",
     stoppedLate: "L'arrêt est arrivé trop tard : la réponse était déjà terminée.",
     empty: "Le modèle n'a rien répondu.",
     escape: "Échap pour fermer",
@@ -378,6 +381,7 @@ export const TEXTS = {
     lookedTried: "Recherche tentée",
     seconds: "{n} s",
     lookFailedWeb: "La recherche sur le web n'a pas fonctionné : {reason}",
+    lookFailedWebOnly: "La recherche sur le web n'a pas fonctionné",
     lookNothingWeb: "Rien trouvé sur le web pour « {words} »",
     lookNothingFind: "Rien trouvé dans vos pages pour « {words} »",
     lookPageFailed: "{host} : {reason}",
@@ -462,6 +466,7 @@ export const TEXTS = {
     close: "Schließen",
     stopped: "Gestoppt.",
     stopping: "Wird gestoppt…",
+    stoppingLater: "Wird gestoppt, sobald die Verbindung wieder da ist…",
     stoppedLate: "Stopp kam zu spät: Die Antwort war schon fertig.",
     empty: "Das Modell hat nichts geantwortet.",
     escape: "Esc zum Schließen",
@@ -591,6 +596,7 @@ export const TEXTS = {
     lookedTried: "Nachsehen versucht",
     seconds: "{n} s",
     lookFailedWeb: "Die Websuche hat nicht funktioniert: {reason}",
+    lookFailedWebOnly: "Die Websuche hat nicht funktioniert",
     lookNothingWeb: "Im Web nichts gefunden zu «{words}»",
     lookNothingFind: "In deinen Seiten nichts gefunden zu «{words}»",
     lookPageFailed: "{host}: {reason}",
@@ -675,6 +681,7 @@ export const TEXTS = {
     close: "Cerrar",
     stopped: "Detenido.",
     stopping: "Deteniendo…",
+    stoppingLater: "Se detendrá en cuanto vuelva la conexión…",
     stoppedLate: "Se pulsó Detener demasiado tarde: la respuesta ya estaba terminada.",
     empty: "El modelo no respondió nada.",
     escape: "Esc para cerrar",
@@ -804,6 +811,7 @@ export const TEXTS = {
     lookedTried: "Se intentó consultar",
     seconds: "{n} s",
     lookFailedWeb: "La búsqueda en la web no funcionó: {reason}",
+    lookFailedWebOnly: "La búsqueda en la web no funcionó",
     lookNothingWeb: "No se encontró nada en la web sobre «{words}»",
     lookNothingFind: "No se encontró nada en tus páginas sobre «{words}»",
     lookPageFailed: "{host}: {reason}",
@@ -888,6 +896,7 @@ export const TEXTS = {
     close: "Chiudi",
     stopped: "Interrotto.",
     stopping: "Interruzione in corso…",
+    stoppingLater: "Interruzione appena torna la connessione…",
     stoppedLate: "Interrotto troppo tardi: la risposta era già terminata.",
     empty: "Il modello non ha risposto nulla.",
     escape: "Esc per chiudere",
@@ -1017,6 +1026,7 @@ export const TEXTS = {
     lookedTried: "Ricerca tentata",
     seconds: "{n} s",
     lookFailedWeb: "La ricerca sul web non ha funzionato: {reason}",
+    lookFailedWebOnly: "La ricerca sul web non ha funzionato",
     lookNothingWeb: "Nessun risultato sul web per «{words}»",
     lookNothingFind: "Nessun risultato nelle tue pagine per «{words}»",
     lookPageFailed: "{host}: {reason}",
@@ -1461,8 +1471,13 @@ export function waitText(seconds, locale) {
   return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }).format(n);
 }
 
-/** The messages of a conversation as the chat shows them. */
-export const mapMessages = (list) =>
+/** Whether something that an answer changed is there now, by its changes: as the server says it (someMade in chats.js). */
+export const someMade = (changes) => changes.some(({ proposal }) => proposal.undo === "ready" || proposal.undo === "redone");
+/** The same of a message: by its changes where they came with it, else as the server said when the message was read (`made`). */
+const hasMade = (m) => (m.changes ? someMade(m.changes) : m.made === true);
+
+/** The messages of a conversation as the chat shows them. `texts`: what to say of an answer that the server was stopped in the middle of (see `createEngine`). */
+export const mapMessages = (list, texts = null) =>
   (Array.isArray(list) ? list : [])
     .filter((m) => m && (m.role === "user" || m.role === "assistant"))
     .map((m) => ({
@@ -1471,13 +1486,15 @@ export const mapMessages = (list) =>
       content: typeof m.content === "string" ? m.content : "",
       ...(Array.isArray(m.sources) && m.sources.length ? { sources: m.sources } : {}),
       ...(Array.isArray(m.help) && m.help.length ? { help: m.help } : {}),
-      ...(typeof m.error === "string" && m.error ? { error: m.error } : {}),
+      ...(typeof m.error === "string" && m.error ? { error: m.error } : m.cut && texts ? { error: m.made ? texts.restartedChanged : texts.restarted } : {}),
       ...(m.stopped ? { stopped: true } : {}),
       // An answer worked out in steps: its text, steps and changes are the run's.
       ...(typeof m.runId === "string" && m.runId ? { runId: m.runId } : {}),
       // A quick one: the changes themselves are asked for by its id.
       ...(m.way === "quick" ? { way: "quick" } : {}),
       ...(typeof m.answer === "string" && m.answer ? { answer: m.answer } : {}),
+      // Whether something of them is there, where the answer broke off or waits.
+      ...(typeof m.made === "boolean" ? { made: m.made } : {}),
       // The question under which that is kept: asked again, it goes on with it.
       ...(typeof m.answerOf === "string" && m.answerOf ? { answerOf: m.answerOf } : {}),
       ...(typeof m.note === "string" && m.note ? { note: m.note } : {}),
@@ -1737,7 +1754,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       S.chatId = r.chat.id;
       S.title = r.chat.title || "";
       S.effort = effortValue(info()?.efforts, r.chat.effort);
-      S.messages = mapMessages(r.messages);
+      S.messages = mapMessages(r.messages, texts);
       hearWeb(S, r.chat);
       S.busy = !!r.chat.busy;
       if (S.busy) watch(S, 0);
@@ -1762,7 +1779,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       try {
         const r = await api(`/chats/${encodeURIComponent(S.chatId)}`);
         if (over()) return;
-        S.messages = mapMessages(r.messages);
+        S.messages = mapMessages(r.messages, texts);
         S.title = r.chat.title || S.title;
         hearWeb(S, r.chat);
         S.busy = !!r.chat.busy;
@@ -1887,7 +1904,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * takes no other question. Where the server goes on with an answer that was left, it is `lost` for as long as that is written,
    * and `there` while the server says so: only then is it known to be worked on.
    * `stop`: the person stopped it, which may have come too late: the message is `stopping` until that is known, and what was
-   * made is shown. They may do so while it is looked for as well (`S.halt`): it is a stop like any other from then on.
+   * made is shown. They may do so while it is looked for as well (`S.halt`): it is a stop like any other from then on. While the
+   * server can't be reached it is `away`: it is told of the stop as soon as it can.
    * `instead`: the message to show again when the server never got the request (the one that waits for a
    * yes or a no, for a request that answered it). `before`: the messages to show again then, when the question came after
    * one that waits so: on the server that one still waits.
@@ -1910,8 +1928,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       put({ pending: false, thinking: 0, lost: false, stopping: false, error: null, stopped: true, ...text });
     };
     /** What the message shows of changes that were made before: those stay. */
-    const { answer: had, changes, note } = S.messages[S.messages.length - 1];
-    const shown = had ? { answer: had, ...(changes ? { changes } : {}), ...(note ? { note } : {}) } : {};
+    const { answer: had, changes, note, made } = S.messages[S.messages.length - 1];
+    const shown = had ? { answer: had, ...(changes ? { changes } : {}), ...(made === undefined ? {} : { made }), ...(note ? { note } : {}) } : {};
+    /** Whether something of them is there: a change that only waits on its card is none. Not denied where nobody has said it. */
+    const hadMade = !!had && (hasMade({ changes, made }) || (!changes && made === undefined));
     S.running = false;
     S.controller = null;
     S.busy = true;
@@ -1919,7 +1939,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     S.halt = () => {
       stop = true;
       looks = 0;
-      put({ stopping: true, lost: false, there: false, broke: false });
+      put({ stopping: true, away: false, lost: false, there: false, broke: false });
       // Between two networks it doesn't arrive: said again before each look.
       void halt({ askId }).then(wakeAll);
     };
@@ -1933,11 +1953,13 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       try {
         const is = await api(`/asks/${encodeURIComponent(askId)}`);
         if (is.state !== "writing") {
+          // Why it was cut short is said below.
           const [answer] = mapMessages([is.message]);
-          const { stopped: cut, error, ...told } = answer ?? {};
+          const { stopped: cut, error, ...rest } = answer ?? {};
+          const told = rest.answer ? { ...rest, made: !!is.changed } : rest;
           // A question the answer stopped with is an answer: it waits for the person.
           const nothing = is.state !== "done" || !(told.content?.trim() || told.answer || told.steps || told.runId || told.consent || error);
-          const changed = is.changed || !!told.answer || !!had;
+          const changed = is.changed || hadMade;
           const broke = is.interrupted ? (changed ? texts.restartedChanged : texts.restarted) : changed ? texts.changesStay : texts.nothingDone;
           // Not ended by the broken connection: somebody stopped it, here or in another window.
           const halted = !!cut && stays() && !is.left;
@@ -1956,7 +1978,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           break;
         }
         // Reached again: it is being written, which the conversation says.
-        put({ lost: !stop && stays(), there: true, ...(stop ? { stopping: true } : {}) });
+        put({ lost: !stop && stays(), there: true, ...(stop ? { stopping: true, away: false } : {}) });
       } catch (e) {
         if (e?.status === 404 && !notThere(e) && ++missing > 1) {
           // What it had changed shows that it did reach the server, and was deleted there with its conversation since.
@@ -1967,13 +1989,14 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
             S.notice = stop ? null : { kind: "error", text: texts.nothingDone };
             return { ok: false, restore: true };
           }
-          if (instead) put({ ...instead, ...shown, pending: false, lost: false, stopping: false, ...(stop ? {} : { error: had ? texts.changesStay : texts.nothingDone }) }, { anew: true });
+          if (instead) put({ ...instead, ...shown, pending: false, lost: false, stopping: false, ...(stop ? {} : { error: hadMade ? texts.changesStay : texts.nothingDone }) }, { anew: true });
           else if (stop) stopped();
-          else put({ ...shown, pending: false, lost: false, ...(had ? {} : { unsent: true }), error: had ? texts.changesStay : texts.nothingDone }, { anew: true });
+          else put({ ...shown, pending: false, lost: false, ...(had ? {} : { unsent: true }), error: hadMade ? texts.changesStay : texts.nothingDone }, { anew: true });
           break;
         }
-        // While it is only asked once more, a stop goes on being one.
-        if (!stop || brokeOff(e) || notThere(e)) put({ lost: true, there: false, stopping: false });
+        // A stop goes on being one, also while nobody hears of it; where leaving the answer was the stop, nobody knows what became of it.
+        if (stop && stays()) put({ stopping: true, away: brokeOff(e) || notThere(e) });
+        else if (!stop || brokeOff(e) || notThere(e)) put({ lost: true, there: false, stopping: false });
       }
       const waits = stop ? LOOKS_STOPPED : LOOKS;
       if (await rest(waits[Math.min(looks, waits.length - 1)])) looks = 0;
@@ -2259,7 +2282,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           try {
             const r = await api(`/chats/${encodeURIComponent(S.chatId)}`);
             if (r.messages.length > before.length) {
-              S.messages = mapMessages(r.messages);
+              S.messages = mapMessages(r.messages, texts);
               // The time to wait is in the error only: the answer kept has the server's words.
               const last = S.messages[S.messages.length - 1];
               if (last.error && waitOf(e)) last.error = describe(e);
@@ -2347,7 +2370,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         try {
           const r = await api(`/chats/${encodeURIComponent(S.chatId)}`);
           if (!Array.isArray(r?.messages)) return { ok: false };
-          S.messages = mapMessages(r.messages);
+          S.messages = mapMessages(r.messages, texts);
           S.title = r.chat?.title || S.title;
           hearWeb(S, r.chat);
           const now = S.messages[before.length - 1];
@@ -3165,12 +3188,13 @@ export async function activate(whispmind) {
   };
   const WEB_LOOKS = ["web", "page"];
   const OWN_LOOKS = ["find", "read", "table", "days"];
-  /** Why a lookup failed, in a line that stands by itself. */
+  /** Why a lookup failed, in a line that stands by itself. Where nothing more is known than that it did, that is said once. */
   const failText = (row) => {
     // On the web it is the person's own no; anywhere else, what the server lets nobody read here.
     if (row.code === "refused" && WEB_LOOKS.includes(row.kind)) return T.lookRefused;
-    const why = T.lookWhy[Object.hasOwn(T.lookWhy, row.code ?? "") ? row.code : "failed"];
-    if (row.kind === "web") return row.code === "nothing" ? fill(T.lookNothingWeb, { words: row.label }) : fill(T.lookFailedWeb, { reason: why });
+    const code = Object.hasOwn(T.lookWhy, row.code ?? "") ? row.code : "failed";
+    const why = T.lookWhy[code];
+    if (row.kind === "web") return code === "nothing" ? fill(T.lookNothingWeb, { words: row.label }) : code === "failed" ? T.lookFailedWebOnly : fill(T.lookFailedWeb, { reason: why });
     if (row.kind === "page") return fill(T.lookPageFailed, { host: row.label, reason: pageWhy(row.shown?.pages?.[0]) ?? why });
     if (row.kind === "find" && row.code === "nothing") return fill(T.lookNothingFind, { words: row.label });
     return fill(T.lookFailed, { what: lookText(row), reason: why });
@@ -3257,7 +3281,7 @@ export async function activate(whispmind) {
             "li",
             { key: i },
             webAddress(p.url)
-              ? webLink(p.url, p.title || hostOf(p.url), true)
+              ? webLink(p.url, p.title || hostOf(p.url), !!p.title && p.title !== hostOf(p.url))
               : isPage(p) && !p.gone
                 ? h("a", { className: "ai-link", href: `/page/${p.id}`, onClick: (e) => openPage(e, p.id) }, p.title || "…")
                 : h("span", { className: p.gone ? "ai-source-gone" : undefined, title: p.gone ? T.gone : undefined }, p.title || "…"),
@@ -3484,7 +3508,7 @@ export async function activate(whispmind) {
         ),
       !!m.content && waiting,
       m.lost && h("div", { className: "ai-state", role: "status", "data-assistant-lost": "" }, m.there ? T.stillWriting : T.connectionLost),
-      m.stopping && h("div", { className: "ai-state", role: "status", "data-assistant-stopping": "" }, T.stopping),
+      m.stopping && h("div", { className: "ai-state", role: "status", "data-assistant-stopping": "" }, m.away ? T.stoppingLater : T.stopping),
       m.pending && m.changing && !quiet && (m.v === 2 || (!m.changes && !m.steps && !m.asks)) && h("div", { className: "ai-state" }, T.changing),
       // While the assistant asks something itself, the cards ask nothing beside it: one question at a time.
       m.answer && !moved && ai?.ChangeCards && h(ai.ChangeCards, { answer: m.answer, changes: m.changes, ...(asks ? { asking: true } : {}) }),
@@ -3527,10 +3551,10 @@ export async function activate(whispmind) {
           ),
         ),
       !m.pending && m.help?.length > 0 && h("div", { className: "ai-help-from" }, fill(T.helpFrom, { titles: m.help.map((x) => x.title).join(", ") })),
-      // What it changed before the stop stays; one that was over by then is not stopped at all.
-      m.stopped && h("div", { className: "ai-state" }, m.answer ? (m.late ? T.stoppedLate : T.stoppedChanged) : T.stopped),
+      // What it changed before the stop stays, where it did change something; one that was over by then is not stopped at all.
+      m.stopped && h("div", { className: "ai-state" }, m.answer && m.late ? T.stoppedLate : m.answer && hasMade(m) ? T.stoppedChanged : T.stopped),
       m.error && h("div", { className: "ai-error", role: "alert" }, m.error),
-      m.error && last && m.answer && !changedUnder(m) && h("div", { className: "ai-state", "data-assistant-changed-stays": "" }, T.changedStays),
+      m.error && last && m.answer && hasMade(m) && !changedUnder(m) && h("div", { className: "ai-state", "data-assistant-changed-stays": "" }, T.changedStays),
       !m.pending && m.byWords && last && !m.error && h(AlwaysOffer),
       !m.pending &&
         h(

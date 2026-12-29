@@ -20,14 +20,17 @@ type Outcome = "sent" | "refused" | "silent";
 
 /**
  * Sends all that was written in pages on this device and that the server may lack: in pages left before the connection was
- * back, in any tab, and in those open in this one. Returns the ids of the documents of which it couldn't send all.
+ * back, in any tab, and in those open in this one. Returns the ids of the documents of which it couldn't send all, and of those
+ * whose copy couldn't be looked at in time: what they hold may be lacking as well.
  *
  * The marks beside the copies stay: an open page takes its own away once it hears that the server has all of it.
  */
 export async function sendTexts(userId: string | undefined): Promise<string[]> {
-  const marked = new Set(await markedCopies(NOT_TAKEN));
+  const copies = await markedCopies(NOT_TAKEN);
+  const marked = new Set(copies.marked);
   const ids = new Set([...marked, ...[...openTexts].filter((text) => text.unsent()).map((text) => text.id)]);
-  if (!ids.size) return [];
+  const unknown = copies.unknown.filter((id) => !ids.has(id));
+  if (!ids.size) return unknown;
   let answers = (await inTime(askSession(userId), "unknown")) === "in";
   const waiting = [...ids];
   const unsent: string[] = [];
@@ -39,7 +42,7 @@ export async function sendTexts(userId: string | undefined): Promise<string[]> {
     }
   };
   await Promise.all(Array.from({ length: AT_A_TIME }, sendNext));
-  return unsent;
+  return [...unsent, ...unknown];
 }
 
 /** What `promise` leads to, or `late` when that takes too long. */

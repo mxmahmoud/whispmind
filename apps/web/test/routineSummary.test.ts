@@ -633,7 +633,7 @@ describe("a run of History", () => {
     const missing = "Skipped: there was nothing to report in what could be read, but not everything could be read";
     expect(run("skipped", null, "sources_missing")).toBe(missing);
     expect(run("skipped", { unread: 1 }, "sources_missing")).toBe(`${missing} · 1 source not read`);
-    expect(run("skipped", { unread: 2, trial: true }, "no_web")).toBe("Trial: Skipped: no web page could be read, so nothing was added · 2 sources not read");
+    expect(run("skipped", { unread: 2, trial: true }, "no_web")).toBe("Trial: Skipped: no web page could be read · 2 sources not read");
   });
 
   it("says a failure and a result that waits", () => {

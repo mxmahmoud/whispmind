@@ -612,7 +612,8 @@ Pages and databases already opened on a device stay available without network, i
 - Signing out removes everything kept on the device for that account. Changes that still wait are sent first, and so is
   what you wrote on pages, also on those you have left since or have open in another tab. Without a connection you stay
   signed in, and all of it goes on waiting. When something can't be sent for another reason, such as text on a page that
-  is read-only by now, Whispmind asks before it goes on, and names the pages.
+  is read-only by now, Whispmind asks before it goes on, and names the pages. It asks as well when the browser doesn't
+  say in time what it keeps of a page.
 - When a sign-in has ended by itself and somebody else signs in in the same browser, what was kept there for the person
   before is removed too, whether it was sent or not.
 

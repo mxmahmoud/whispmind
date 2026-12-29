@@ -484,7 +484,9 @@ missing."
 
 **Stop** ends an answer where it is: the request to the AI service, and whatever is being looked up. What the answer
 changed before that stays, and the chat says so, "Stopped. What was changed before stays, and can be undone.", with
-the cards and **Undo**. When the answer was already over as Stop arrived, the chat says that Stop came too late. An
+the cards and **Undo**. A change that still waits for your press has changed nothing: the chat then says "Stopped."
+alone, and the card goes on waiting. Pressed while the connection is gone, Stop is remembered and carried out as soon as
+it is back, and the chat says that. When the answer was already over as Stop arrived, the chat says that Stop came too late. An
 answer that another window or device of yours is writing in the conversation has **Stop** beside it, too.
 
 **Leaving is not stopping.** Close the chat or the app, or let the phone lock its screen: the server goes on with the
@@ -497,7 +499,8 @@ the web), or that it couldn't finish. It holds nothing of the text. The Android 
 in the conversation when you open it. Two answers of one person go on like this at the same time, and eight on the whole
 server; one more ends when you leave it. In a conversation that isn't kept there is nothing to come back to once the
 chat is closed for good. When the server itself was restarted in the middle of an answer, the chat says so, and whether
-something had been changed by then, and offers **Try again**.
+something had been changed by then, and offers **Try again**. The conversation keeps that in the place of the answer, so
+that you read it in the history and on other devices as well.
 
 ### Talking with the assistant
 
@@ -1132,11 +1135,13 @@ are not reachable with API tokens):
 - `POST /chats { scope: "page"|"all", pageId?, pageTitle?, title?, effort? }` → `{ chat }`. A page conversation needs
   read access to the page; "all" needs questions on everything turned on.
 - `GET /chats/:id` → `{ chat, messages: [{ id, role, content, at, sources?, help?, error?, stopped?, runId?, way?,
-  answer?, note?, steps?, asks?, outside?, others?, v?, activity?, ms?, web?, consent?, asked?, answerOf?, spoken?,
-  openPageId? }] }`. An answer of the chat has `way` (`quick`, the name it has had on the wire since it was the quick
+  answer?, made?, cut?, note?, steps?, asks?, outside?, others?, v?, activity?, ms?, web?, consent?, asked?, answerOf?,
+  spoken?, openPageId? }] }`. An answer of the chat has `way` (`quick`, the name it has had on the wire since it was the quick
   answer) and, when it changed or would change something, `answer`, the id of its changes (see [Routes of AI
-  runs](#routes-of-ai-runs)), with the `note` that stands under them, if any. One that looked things up by itself has
-  `v: 2` and:
+  runs](#routes-of-ai-runs)), with the `note` that stands under them, if any. Where such an answer failed, was stopped or
+  waits for a yes, `made` says whether something of them is there now: a change that waits for a press, was so already or
+  was taken back is not. `cut: true` stands for an answer that the server was stopped in the middle of: it has no text, and
+  its `made` says what was so by then. One that looked things up by itself has `v: 2` and:
   - `activity`, what it looked up, in its order, 30 entries at most: `{ id, kind, label, ok, shown?, code? }` for a
     lookup, as the events `tools` and `tool` below give it, or `{ kind: "note", label }` for a sentence it wrote in
     passing. A lookup without `ok` never ended: the answer was stopped. Pages the person can no longer read keep their
@@ -1263,7 +1268,8 @@ are not reachable with API tokens):
   and nothing is changed twice. After an answer that failed or was stopped before anything was changed, it is worked
   anew. So it is after one that had changed something and then failed: the new answer goes on with those changes. That
   holds after a restart, for two days. An answer that the server was stopped in the middle of comes back without its
-  text: with what it changed and, when some of its changes were left out, the note on that.
+  text: with what it changed and, when some of its changes were left out, the note on that. A kept conversation holds
+  such an answer (`cut`) as soon as somebody opens it or asks for the question, unless another question has followed.
 - `POST /stop { askId?, chatId? }` → `{ stopped }` ends the person's answer to this question, or every answer being
   written in this conversation, whichever window or device asked, and says how many there were (0: none, or it was
   stopped already). Closing the connection doesn't end an answer with `stays`: this does. The request to the AI service
@@ -1271,7 +1277,8 @@ are not reachable with API tokens):
   the answer is kept as stopped. 400 without either id.
 - `GET /asks/:askId` → `{ state, chatId, message, changed, interrupted?, left? }`, for a browser whose connection broke, or that stopped an
   answer: `writing`, `done` (also for an answer that waits for a yes, and for one that was stopped or failed after it
-  had changed something) or `nothing` (it was stopped, it failed or the server was restarted, and nothing was changed).
+  had written changes) or `nothing` (it was stopped, it failed or the server was restarted, and no change was written).
+  `changed` says whether something of its changes is there now, as `made` does for a message.
   For an answer that went on after a yes or a no, `nothing` speaks of what came after it: `changed` is then true when
   something was changed before the card, and `message` is the one that waits for the card again when the server was
   stopped in between. `interrupted: true` says that the server was stopped before the answer was over, `left: true` that
