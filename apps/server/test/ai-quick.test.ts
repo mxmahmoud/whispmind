@@ -4186,6 +4186,17 @@ describe("undoing by a word", () => {
     for (const said of ["Undo the plan for Monday and write a new one", "How do I undo something?", "Annule le rendez-vous chez le dentiste", "", "Move that back to Friday"]) expect(undoWords(said), said).toBeNull();
   });
 
+  it("undoes nothing in Turkish or Arabic for a no, a question or a sentence about undoing", () => {
+    // "لا تراجع" is "no undo"; only with a mark behind it is the "لا" a no to something else.
+    for (const said of ["Hayır, geri al", "tamam geri al", "Geri alır mısın?", "لا، تراجع", "لا. تراجع عن ذلك", "طيب تراجع", "تراجع لو سمحت"]) expect(undoWords(said), said).toBe("undo");
+    for (const said of [
+      "لا تراجع", "لا تراجع!", "لا تراجع عن ذلك", "لا تراجع عن آخر تغيير", "من فضلك لا تراجع", "حسنا لا تراجع", "لا، لا تراجع", "لا إلغاء التغيير", "لا الغاء التغيير", "لا إعادة", "لا أعد التغيير", "لا إعادة التغيير",
+      "تراجع؟", "تراجع عن التغيير؟", "إعادة؟", "لا تتراجع", "لا ترجعها", "ما ترجعهاش", "لا تلغِ التغيير", "تراجعت", "تراجع السعر", "هل يمكن التراجع؟", "بدون تراجع",
+      "geri alma", "Hayır, geri alma", "tamam geri alma", "geri al ma", "Geri al?", "Bunu geri al?", "Yinele?", "geri alayım mı", "geri aldın mı", "geri alma nasıl yapılır", "parayı geri al", "geri al deme", "yineleme", "tekrar yapma",
+    ])
+      expect(undoWords(said), said).toBeNull();
+  });
+
   it("takes the last answer's changes back without a model, once, and makes them again", async () => {
     const base = await database("Shopping");
     const name = await titleColumn(base);
