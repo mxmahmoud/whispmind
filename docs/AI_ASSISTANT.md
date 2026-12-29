@@ -421,6 +421,10 @@ over can't be used: the card says so, the voice names that time and says that it
 time has passed meanwhile doesn't go off any more. To change one, open **Notifications**. Guests have no inbox, so the
 assistant sets none for them; routines and work in steps set none either.
 
+A reminder is set once. When you have one of the same words for the same moment, whoever set it, it isn't set a second
+time, and the line under the cards, or the answer, says that there was one already. The same words at another time are
+another reminder.
+
 "What did I want to be reminded of?" is answered from the same list: your own reminders that are still open, whether the
 assistant set them, you did, or they stand on a date in a page, with the time on your clock. "What is on tomorrow?"
 counts them as well. A guest is told of their own on the pages that are shared with them.
@@ -1662,8 +1666,12 @@ result, the lines around the texts included:
   conversation that a press can still make (30 at most): one that was applied in part, refused or dismissed doesn't count.
   It is left out only where the new one would wait for a press, too: with changes made at once by now, "add them" adds
   them. The titles are kept with the answer (`waiting` in its result) and named in its note. An answer of which nothing is
-  left keeps no changes, and ends with that sentence. In a conversation that isn't kept, each answer notes the one before it
+  left keeps no changes, and ends with that sentence. The last 5 changes that were made, and weren't undone, are told as
+  well when the message isn't a question, so that they aren't written again. In a conversation that isn't kept, each answer notes the one before it
   that had changes (`after`), and so they are found from the `lastAnswer` that the browser sends.
+- **A reminder that is set already is left out**: one that is open and still to come, with the same text (whatever the case
+  and the accents) for the same minute, or a second one in the same answer. So is one that waits on an open card of the
+  conversation. Their texts are kept with the answer (`set` in its result) and named in its note.
 - **Reminders** go with a question that names them, or that asks about a day (`asksOfReminders` and `asksOfDays`, in the
   app's five languages), and with the lookup `days`: those that `GET /api/reminders` lists, each under the number of its
   page. Asked about them, the model is also told when there are none. Where questions on everything are off, only those of

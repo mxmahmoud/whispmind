@@ -507,6 +507,7 @@ export const it: Catalogue = {
   "ai.quick.pressUndo": "Per tornare indietro, premi «Annulla» accanto a quella modifica.",
   "ai.quick.redone": "La modifica è di nuovo al suo posto.",
   "ai.quick.redoneLeft": "La modifica è di nuovo al suo posto, tranne ciò che è cambiato nel frattempo: {what}.",
+  "ai.quick.set": { one: "C'era già un promemoria per quell'ora: {items}. Non è stato creato una seconda volta.", other: "C'erano già promemoria per quelle ore: {items}. Non sono stati creati una seconda volta." },
   "ai.quick.someLeft": { one: "{count} altra modifica è stata omessa: non era utilizzabile o erano troppe. Chiedila di nuovo.", other: "{count} altre modifiche sono state omesse: non erano utilizzabili o erano troppe. Chiedile di nuovo." },
   "ai.quick.there": { one: "{items} c'era già e non era segnato come fatto, quindi non è stato aggiunto una seconda volta senza chiedertelo.", other: "{items} c'erano già e non erano segnati come fatti, quindi non sono stati aggiunti una seconda volta senza chiedertelo." },
   "ai.quick.unclear": "Non sono riuscito a ricavarne una modifica, quindi non è stato modificato nulla. Dillo in altre parole, con il nome della voce o del database.",

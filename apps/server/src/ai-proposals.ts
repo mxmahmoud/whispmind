@@ -116,7 +116,7 @@ function callsOf(change: Change): Record<string, unknown>[] {
 }
 
 /** When a reminder goes off: at its time in that zone; for a day alone, at the hour of the app's own reminders. */
-function remindsAt(date: string, zone: string): Date {
+export function remindsAt(date: string, zone: string): Date {
   const [day = "", time = `${DAY_REMINDER_HOUR}:00`] = date.split("T");
   const [y, m, d] = day.split("-").map(Number) as [number, number, number];
   const [hh, mm] = time.split(":").map(Number) as [number, number];

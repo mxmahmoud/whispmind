@@ -507,6 +507,7 @@ export const fr: Messages = {
   "ai.quick.pressUndo": "Pour revenir en arrière, appuyez sur « Annuler » à côté de cette modification.",
   "ai.quick.redone": "La modification est rétablie.",
   "ai.quick.redoneLeft": "La modification est rétablie, sauf pour ce qui a changé depuis : {what}.",
+  "ai.quick.set": { one: "Un rappel existait déjà pour ce moment : {items}. Il n'a pas été créé une seconde fois.", other: "Des rappels existaient déjà pour ces moments : {items}. Ils n'ont pas été créés une seconde fois." },
   "ai.quick.someLeft": { one: "{count} autre modification a été omise : elle était inutilisable, ou il y en avait trop. Demandez-la à nouveau.", other: "{count} autres modifications ont été omises : elles étaient inutilisables ou trop nombreuses. Demandez-les à nouveau." },
   "ai.quick.there": { one: "{items} s'y trouvait déjà et n'était pas marqué comme fait : rien n'a été ajouté une seconde fois sans vous le demander.", other: "{items} s'y trouvaient déjà et n'étaient pas marqués comme faits : rien n'a été ajouté une seconde fois sans vous le demander." },
   "ai.quick.unclear": "Je n'ai pas pu en faire une modification, rien n'a donc été modifié. Dites-le autrement, avec le nom de l'entrée ou de la base de données.",

@@ -508,6 +508,7 @@ export const es: Catalogue = {
   "ai.quick.pressUndo": "Para volver atrás, pulsa «Deshacer» en ese cambio.",
   "ai.quick.redone": "El cambio vuelve a estar hecho.",
   "ai.quick.redoneLeft": "El cambio vuelve a estar hecho, salvo lo que se ha cambiado desde entonces: {what}.",
+  "ai.quick.set": { one: "Ya había un recordatorio para esa hora: {items}. No se ha creado por segunda vez.", other: "Ya había recordatorios para esas horas: {items}. No se han creado por segunda vez." },
   "ai.quick.someLeft": { one: "Se omitió {count} cambio más: no se podía utilizar o eran demasiados. Pídelo otra vez.", other: "Se omitieron {count} cambios más: no se podían utilizar o eran demasiados. Pídelos otra vez." },
   "ai.quick.there": { one: "{items} ya estaba ahí y no estaba marcado como hecho, así que no se ha añadido por segunda vez sin preguntarte.", other: "{items} ya estaban ahí y no estaban marcados como hechos, así que no se han añadido por segunda vez sin preguntarte." },
   "ai.quick.unclear": "No he podido convertirlo en un cambio, así que no se ha cambiado nada. Dilo con otras palabras, con el nombre de la entrada o de la base de datos.",

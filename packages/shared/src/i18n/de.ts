@@ -508,6 +508,7 @@ export const de: Catalogue = {
   "ai.quick.pressUndo": "Drücke bei dieser Änderung auf „Rückgängig machen“, um sie zurückzunehmen.",
   "ai.quick.redone": "Die Änderung ist wieder da.",
   "ai.quick.redoneLeft": "Die Änderung ist wieder da, außer bei dem, was seither geändert wurde: {what}.",
+  "ai.quick.set": { one: "Für diese Zeit gab es schon eine Erinnerung: {items}. Sie wurde kein zweites Mal gestellt.", other: "Für diese Zeiten gab es schon Erinnerungen: {items}. Sie wurden kein zweites Mal gestellt." },
   "ai.quick.someLeft": { one: "{count} weitere Änderung wurde weggelassen: Sie war nicht brauchbar, oder es waren zu viele. Frag noch einmal danach.", other: "{count} weitere Änderungen wurden weggelassen: Sie waren nicht brauchbar, oder es waren zu viele. Frag noch einmal danach." },
   "ai.quick.there": { one: "{items} stand schon da und war nicht als erledigt markiert, deshalb wurde es nicht ungefragt ein zweites Mal hinzugefügt.", other: "{items} standen schon da und waren nicht als erledigt markiert, deshalb wurden sie nicht ungefragt ein zweites Mal hinzugefügt." },
   "ai.quick.unclear": "Daraus konnte ich keine Änderung machen, deshalb wurde nichts geändert. Sag es mit anderen Worten, mit dem Namen des Eintrags oder der Datenbank.",

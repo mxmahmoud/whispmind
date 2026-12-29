@@ -506,6 +506,7 @@ export const en = {
   "ai.quick.pressUndo": "To take it back, press “Undo” at that change.",
   "ai.quick.redone": "It is back as it was changed.",
   "ai.quick.redoneLeft": "The change is back, except for what was changed since: {what}.",
+  "ai.quick.set": { one: "A reminder for that time was set already: {items}. It wasn't set a second time.", other: "Reminders for those times were set already: {items}. They weren't set a second time." },
   "ai.quick.someLeft": { one: "{count} more change was left out: it couldn't be used, or there were too many. Ask for it again.", other: "{count} more changes were left out: they couldn't be used, or there were too many. Ask for them again." },
   "ai.quick.there": { one: "{items} was there already and wasn't marked as done, so it wasn't added a second time without asking you.", other: "{items} were there already and weren't marked as done, so they weren't added a second time without asking you." },
   "ai.quick.unclear": "I couldn't make a change out of that, so nothing was changed. Say it in other words, with the name of the entry or of the database.",

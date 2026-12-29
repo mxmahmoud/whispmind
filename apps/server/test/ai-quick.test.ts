@@ -2998,7 +2998,7 @@ describe("changes of an answer that looks things up", () => {
       expect(got.end).toMatchObject({ text: "", events: [{ type: "timing", turns: 2 }] });
       expect(said(got.turn)[1]).toBe(
         `Your last reply held no change, so nothing was changed, and nothing is shown to be confirmed. When their question asks for a change, end your reply with <${tagOf(got.turn)}> and {"changes":[{"tool":"…","arguments":{…},"summary":"…"}]}. ` +
-          "When there is nothing to change, it can't be done, or it waits for their press already, say so plainly, and never that it is done.",
+          "When there is nothing to change, it can't be done, or it is done or waits for their press already, say so plainly, and never that you do it now.",
       );
     }
     // Once only, and as a call of the model like any other.
@@ -3390,6 +3390,64 @@ describe("reminders", () => {
       }),
     );
     expect(off!.changes.map((c) => c.proposal.waits)).toEqual([["off"]]);
+  });
+
+  it("aren't set twice: the same one for the same moment is left out, whoever set it, and another time is another reminder", async () => {
+    const [at, later] = [soon(), `${shiftDate(today(), 4)}T08:00`];
+    const call = change("add_reminder", { text: "Anruf beim Installateur", at });
+    const waste = change("add_reminder", { text: "Müll", at: later });
+    const callLater = change("add_reminder", { text: "Anruf beim Installateur", at: later });
+    const said = (count: number, items: string) => tIn("en", "ai.quick.set", { count, items });
+    const names = async () => (await reminders()).map((r) => `${r.date} ${r.text}`);
+    for (const on of [true, false]) {
+      await atOnce(on);
+      const chatId = `chat-${on}`;
+      for (const r of await reminders()) ok(await boris.delete(`/api/pages/${r.pageId}`));
+      expect(states(await answer("Erinnere mich in zwei Tagen um 8 Uhr an den Anruf beim Installateur.", { changes: [call] }, { chatId }))).toEqual([["applied", []]]);
+      // The model writes the first one again beside the new one. Its words are about that one, too: they stay.
+      const both = await answer("Und am Freitag an den Müll.", { changes: [call, waste] }, { chatId });
+      expect([states(both), both.kept.note, both.shown, both.text, types(both)]).toEqual([[["applied", []]], said(1, "Anruf beim Installateur"), "Fine.", "", ["changes"]]);
+      expect(await names()).toEqual([`${at} Anruf beim Installateur`, `${later} Müll`]);
+      expect(answerNote(app.db, borisId, both.answer)).toBe(said(1, "Anruf beim Installateur"));
+      // Nothing else: no card, and the app's sentence alone. In another conversation as well.
+      const same = change("add_reminder", { text: "  ANRUF beim Installateur ", at });
+      const again = await talk("Remind me of the call, and look the list up", [{ changes: [same], tools: [{ find: "list" }] }, "Nothing is on it."], { chatId: "chat-other" });
+      expect(unfenced(again.turn.messages.at(-1)!.content)).toContain("Change 1: left out (the same reminder is set already for that time).");
+      expect([again.changes, again.end.text]).toEqual([[], said(1, "ANRUF beim Installateur")]);
+      expect(await names()).toHaveLength(2);
+      // At another time it is another one, and one that was undone isn't there any more.
+      expect(states(await answer("Remind me of the call on that day, too", { changes: [callLater] }, { chatId }))).toEqual([["applied", []]]);
+      expect((await quick("Undo that", { chatId })).said!.text).toBe(tIn("en", "ai.quick.undone"));
+      expect(states(await answer("Remind me of the call on that day after all", { changes: [callLater] }, { chatId }))).toEqual([["applied", []]]);
+    }
+  });
+
+  it("stand once when an answer writes one twice, a day alone being nine o'clock, and are found where they were put off", async () => {
+    const day = shiftDate(today(), 3);
+    const got = await answer("Remind me of the bins", { changes: [change("add_reminder", { text: "Bins", at: day }), change("add_reminder", { text: "bins", at: `${day}T09:00` })] });
+    expect([states(got), got.kept.note]).toEqual([[["applied", []]], undefined]);
+    const [bins] = await reminders();
+    const [y, m, d] = shiftDate(day, 1).split("-").map(Number) as [number, number, number];
+    ok(await boris.post(`/api/reminders/${bins!.id}/snooze`, { until: zonedInstant(y, m, d, 10, 0, ZONE).toISOString() }));
+    expect((await answer("Remind me of the bins", remind(`${shiftDate(day, 1)}T10:00`, "Bins"))).changes).toEqual([]);
+    expect(states(await answer("Remind me of the bins", remind(day, "Bins")))).toEqual([["applied", []]]);
+  });
+
+  it("aren't written on a second card where one waits, and are the same when their question is sent again under its name", async () => {
+    const history: QuickQuestion["history"] = [{ role: "user", content: "Look it up" }, { role: "assistant", content: "It opens at nine.", outside: true, web: true }];
+    const chat = { chatId: "chat-1", history };
+    expect(states(await answer("Remind me of that", remind(soon()), chat))).toEqual([["open", ["outside"]]]);
+    const again = await answer("Remind me of that", remind(soon()), chat);
+    expect([again.changes, again.text]).toEqual([[], tIn("en", "ai.quick.waiting", { count: 1, items: "Call the plumber" })]);
+    // One that no press can set any more doesn't count.
+    const over = `${shiftDate(today(), -1)}T08:00`;
+    for (let i = 0; i < 2; i++) expect(states(await answer("Remind me at eight", remind(over, "Too late"), { chatId: "chat-2" }))).toEqual([["open", ["problem"]]]);
+    const asked = { chatId: "chat-3", askId: "question-remind-1" };
+    await answer("Remind me of the bins", remind(soon(), "Bins"), { chatId: "chat-3" });
+    const two = { changes: [...remind(soon(), "Bins").changes, ...remind(soon(), "Plants").changes] };
+    const one = await answer("And of the plants", two, asked);
+    const same = await answer("And of the plants", two, asked);
+    expect([same.answer, states(same), same.kept.note]).toEqual([one.answer, [["applied", []]], tIn("en", "ai.quick.set", { count: 1, items: "Bins" })]);
   });
 
   it("are offered to who has an inbox, and to no run or routine", async () => {
@@ -3961,6 +4019,21 @@ describe("what waits already", () => {
     expect(states(await answer("Add bread to the shopping list", adds([{ ...row("Rice") }, row("Tomatoes")]), chat))).toEqual([["applied", []], ["open", ["there"]]]);
     const there = await answer("Add tomatoes and beans to the shopping list", adds([row("Tomatoes"), row("Beans")]), chat);
     expect([states(there), rowNames(there)]).toEqual([[["applied", []]], [["Beans"]]]);
+  });
+
+  it("is told to the model as well once it is made, for a message that asks for more", async () => {
+    await atOnce(true);
+    await first();
+    const day = shiftDate(today(), 2);
+    await answer("Remind me in two days", { changes: [change("add_reminder", { text: "Call the plumber", at: `${day}T08:00` })] }, chat);
+    const told = async (question: string, more: Partial<QuickQuestion> = chat) => fenced(seenIn(await quick(question, more)).text, 'kind="changes that are made"')[0]?.text;
+    expect(await told("And cheese, too")).toBe(`- new rows: "Bread", "Tomatoes" in "Shopping"\n- the reminder for ${weekday(day)} ${day} 08:00: "Call the plumber"`);
+    expect(unfenced(seenIn(await quick("And cheese, too", chat)).text)).toContain("These changes of your earlier answers are made. When they ask for something more, write only that, and not these once more.");
+    expect(await told("What is on the list?")).toBeUndefined();
+    expect(await told("And cheese, too", { chatId: "chat-2" })).toBeUndefined();
+    // What was undone isn't made any more.
+    await quick("Undo that", chat);
+    expect(await told("And cheese, too")).toBe('- new rows: "Bread", "Tomatoes" in "Shopping"');
   });
 
   it("is told to the model with the next question, between the tags, and never so that more has to wait", async () => {
