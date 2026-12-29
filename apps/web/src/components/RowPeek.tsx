@@ -8,6 +8,7 @@ import { failureText, saysGone, useAskAgain } from "../lib/liveDocument";
 import { sendOrQueue } from "../lib/offline";
 import { pageSaved, usePageText } from "../lib/pageText";
 import { keys, usePage } from "../lib/queries";
+import { useRowScrollMemory } from "../lib/scrollMemory";
 import { pageTitle } from "../lib/tree";
 import { usePageFontFamily } from "../lib/fonts";
 import { PageGlyph } from "../lib/icons";
@@ -83,6 +84,8 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const { closing, close } = useClosing(onClose, 200);
   const page = usePage(id);
   const ref = useRef<HTMLElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  useRowScrollMemory(scroller);
 
   useEffect(() => {
     // Escape closes, unless a menu, a popover or a dialog takes it first.
@@ -163,7 +166,7 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
         )}
       </header>
       {/* The header of the page beside doesn't lie over this one (lib/pageHeader.ts). */}
-      <div className="nt-smooth-scroll min-h-0 flex-1 overflow-y-auto [--page-header-h:0px]">
+      <div ref={scroller} className="nt-smooth-scroll min-h-0 flex-1 overflow-y-auto [--page-header-h:0px]">
         {page.isLoading ? (
           <div className="nt-skeleton space-y-3 px-10 pt-10" role="status" aria-label={t("common.loading")}>
             <div className="nt-skeleton-bar h-8 w-2/3 rounded" />

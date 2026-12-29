@@ -16,6 +16,7 @@ page beside it.
   a new tab directly.
 - The address keeps the row shown (`?peek=<row id>`): the link can be shared, and the browser's back button closes the
   panel.
+- Back, Forward and a tab show the row in the panel where you left it.
 - On phones, the panel takes the whole screen. Public pages keep opening rows as pages.
 
 ## Moving cards on a board
