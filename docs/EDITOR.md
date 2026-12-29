@@ -31,6 +31,15 @@ databases, rows and row templates, notes in the inbox and daily notes. Each of t
   a routine, a button, a public form or an API token follow the setting of the person they are added for.
 - It belongs to your account on one server: the space on your computer, in the desktop app, has its own.
 
+## Selecting text past the edge
+
+Select text with the mouse and hold it at the top or the bottom of the page, or past it: the page scrolls, faster the
+further past the edge you are, and the selection goes on to what comes into view. In a row opened beside its page, the row
+scrolls. A code block with long lines scrolls to the side in the same way, unless it wraps them. Between two cells of a
+table, whole cells are selected. It is so on pages that you can only read, too.
+
+You can also turn the wheel while you hold the button: the selection goes on where you move the mouse next.
+
 ## Selecting several blocks
 
 Several blocks can be selected at once, to copy, cut, delete, duplicate or move them together. Selected blocks are
@@ -813,11 +822,18 @@ another database clears the extra columns.
 Choose **Print / Save as PDF** in the page menu (**…** at the top right), or press **Ctrl+P** (⌘P). Only the page is
 printed: no sidebar, buttons or handles, on white even with the dark theme.
 
-- Toggles are printed open, and databases print all their rows (not only the first ones loaded), in the view shown.
-- Rows and blocks are not cut across two sheets.
+- Toggles are printed open, and databases print all their rows (not only the first ones loaded), in the view shown. A view
+  with a limit of rows prints those, and says how many there are.
+- A table of a database is as wide as the sheet, upright or across, whatever its columns have on the screen, and also when
+  you print from a phone. Its letters get smaller, down to 7.5 pt. With more columns than that has room for, each row goes
+  on in a second line, and so do the names of the columns above. The names stand at the top of every sheet.
+- Rows, cards, days of a calendar, pictures, quotes, highlighted blocks and code are not cut across two sheets, unless one
+  is higher than a sheet. Columns side by side go on beside each other on the next sheet.
 - Long lines of code are wrapped.
 - **New sheet before**: nothing, each heading 1, or each heading 1 and 2.
 - **Write the address of links**: the address is printed after each link, for a paper copy.
+
+Thousands of rows take the browser a while: about 15 seconds for 5,000 rows of six columns, which fill some 170 sheets.
 
 To get a PDF, choose **Save as PDF** as the printer in the browser's print window. The PDF is made by the browser,
 so nothing more runs on the server.
