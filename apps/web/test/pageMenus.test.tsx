@@ -2,7 +2,8 @@ import { act } from "react";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// What the banner of a template offers, and what is said once the template was shared with the whole server.
+// What the menus of a page and the banner of a template offer, and to whom: the entry for texts that one wrote oneself, in the page's own
+// menu and in that of the sidebar, and what is said once a template was shared with the whole server.
 
 vi.hoisted(() => {
   // The shared UI components and the language read the page as they load.
@@ -40,7 +41,8 @@ vi.mock("../src/components/Skeleton", () => ({ PageSkeleton: () => <p>…</p> })
 vi.mock("../src/comments/queries", () => ({ useComments: () => ({ data: [] }) }));
 vi.mock("../src/lib/fonts", () => ({ usePageFonts: () => [], usePageFontFamily: () => undefined }));
 
-import { t } from "@whispmind/shared";
+import { t, type PageSummary } from "@whispmind/shared";
+import { PageMenu } from "../src/components/PageMenu";
 import { PagePage } from "../src/pages/PagePage";
 import { propsOf } from "./fakeDom";
 import { drawApp, find, pass, server, setup, teardown } from "./liveStandIn";
@@ -54,7 +56,8 @@ let asked: string[];
 beforeEach(() => {
   setup();
   page = { title: "Pool", icon: null, cover: null, kind: "page", role: "full", locked: false, fullWidth: false, compact: false, home: false, template: false };
-  answers = {};
+  const usage = { open: 0, openMax: 2, usedDay: 0, perDay: 20, usedHour: 0, perHour: 10 };
+  answers = { "/ai/info": { available: true, budget: null, usage }, "/pages/p1/outside": { marks: 2 } };
   asked = [];
   const others = fetch as unknown as (url: string, init?: object) => Promise<Response>;
   vi.stubGlobal("fetch", async (url: string, init: { method?: string } = {}) => {
@@ -86,6 +89,47 @@ const openPage = async () => {
   );
   await pass(50);
 };
+
+describe("the entry for texts that one wrote oneself", () => {
+  const OUTSIDE = "GET /pages/p1/outside";
+  const ownMenu = async () => {
+    await openPage();
+    await click("[aria-label='Page options']");
+  };
+  const sidebarMenu = async (editable = true) => {
+    const summary = { id: "p1", kind: "page", workspaceId: "w1", parentId: null, title: "Pool", icon: null, position: 0 } as PageSummary;
+    await drawApp(<PageMenu page={summary} all={[summary]} anchor={{ x: 0, y: 0 }} editable={editable} onClose={() => {}} onRename={() => {}} />);
+    await pass(50);
+  };
+  const entry = () => find("[data-own-words-item]")?.textContent;
+
+  it.each([
+    ["the page's own menu", ownMenu],
+    ["the menu of the sidebar", () => sidebarMenu()],
+  ])("stands in %s", async (_, open) => {
+    await open();
+    expect(entry()).toBe(t("ownWords.menu"));
+  });
+
+  it.each(["editor", "commenter", "viewer"])("isn't in the page's own menu for a person who has it as %s", async (role) => {
+    page.role = role;
+    await ownMenu();
+    expect(find("[data-menu]")).not.toBeNull();
+    expect([entry(), asked.includes(OUTSIDE)]).toEqual([undefined, false]);
+  });
+
+  it("isn't in the menu of the sidebar where the person may change nothing", async () => {
+    await sidebarMenu(false);
+    expect(find("[data-page-menu]")).not.toBeNull();
+    expect([entry(), asked.includes(OUTSIDE)]).toEqual([undefined, false]);
+  });
+
+  it("isn't in the menu of the sidebar for a person without full access to the page, which only the server knows there", async () => {
+    answers["/pages/p1/outside"] = 403;
+    await sidebarMenu();
+    expect([entry(), asked.includes(OUTSIDE)]).toEqual([undefined, true]);
+  });
+});
 
 describe("a template shared with the whole server", () => {
   const said = () => find("[data-template-routines-left]")?.textContent;
