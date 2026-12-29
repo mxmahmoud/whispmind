@@ -500,7 +500,7 @@ export const en = {
   "ai.runError.key": "The AI service refused the key. An administrator has to check it in Administration › Plugins.",
   "ai.runError.model": "The AI service doesn't know the model. An administrator has to check it in Administration › Plugins.",
   "ai.runError.no_room":
-    "The AI model used up the length of its answer before it wrote a word: its thinking counts in it. An administrator can raise “Longest answer” or lower the thinking effort of AI runs in Administration › Plugins.",
+    "The AI model used up the length of its answer before it wrote a word: its thinking counts in it. An administrator can raise “Longest answer” and, if one is set, “Context window”, or lower the thinking effort of AI runs in Administration › Plugins.",
   "ai.runError.provider_unavailable": "The AI service was unavailable for too long.",
   "ai.runError.quota_exhausted": "The AI service's account has no credit or quota left. An administrator has to check it with the service.",
   "ai.runError.rate_limited": "The AI service takes no more requests for the moment. Try again in a little while.",

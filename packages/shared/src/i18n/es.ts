@@ -502,7 +502,7 @@ export const es: Catalogue = {
   "ai.runError.key": "El servicio de IA rechazó la clave. Un administrador debe comprobarla en Administración › Plugins.",
   "ai.runError.model": "El servicio de IA no conoce el modelo. Un administrador debe comprobarlo en Administración › Plugins.",
   "ai.runError.no_room":
-    "El modelo de IA agotó la longitud de su respuesta antes de escribir una palabra: su razonamiento también cuenta. Un administrador puede aumentar «Respuesta más larga» o bajar el esfuerzo de razonamiento de las ejecuciones de IA en Administración › Plugins.",
+    "El modelo de IA agotó la longitud de su respuesta antes de escribir una palabra: su razonamiento también cuenta. Un administrador puede aumentar «Respuesta más larga» y, si está definida, «Ventana de contexto», o bajar el esfuerzo de razonamiento de las ejecuciones de IA en Administración › Plugins.",
   "ai.runError.provider_unavailable": "El servicio de IA no estuvo disponible durante demasiado tiempo.",
   "ai.runError.quota_exhausted": "La cuenta del servicio de IA no tiene crédito ni cuota. Un administrador debe comprobarla con el servicio.",
   "ai.runError.rate_limited": "El servicio de IA no acepta más solicitudes por el momento. Vuelve a intentarlo dentro de un rato.",

@@ -501,7 +501,7 @@ export const it: Catalogue = {
   "ai.runError.key": "Il servizio di IA ha rifiutato la chiave. Un amministratore deve controllarla in Amministrazione › Plugin.",
   "ai.runError.model": "Il servizio di IA non conosce il modello. Un amministratore deve controllarlo in Amministrazione › Plugin.",
   "ai.runError.no_room":
-    "Il modello di IA ha esaurito la lunghezza della sua risposta prima di scrivere una parola: conta anche il suo ragionamento. Un amministratore può aumentare «Risposta più lunga» o ridurre l'impegno di ragionamento delle esecuzioni di IA in Amministrazione › Plugin.",
+    "Il modello di IA ha esaurito la lunghezza della sua risposta prima di scrivere una parola: conta anche il suo ragionamento. Un amministratore può aumentare «Risposta più lunga» e, se impostata, «Finestra di contesto», o ridurre l'impegno di ragionamento delle esecuzioni di IA in Amministrazione › Plugin.",
   "ai.runError.provider_unavailable": "Il servizio di IA è rimasto non disponibile troppo a lungo.",
   "ai.runError.quota_exhausted": "L'account del servizio di IA non ha più credito né quota. Un amministratore deve controllarlo presso il servizio.",
   "ai.runError.rate_limited": "Il servizio di IA non accetta altre richieste per il momento. Riprova tra poco.",

@@ -981,7 +981,8 @@ describe("questions, worked out in steps", () => {
     expect(await task(values)).toMatchObject({ status: "failed", error: "no_room" });
     fake.replies.draft = [{ text: "I would say that", ended: "cut" }];
     expect(await task(values)).toMatchObject({ status: "failed", error: "bad_answer" });
-    expect(t(aiRunErrorKey("no_room"))).toContain("“Longest answer”");
+    // Both numbers may be what ended it, with a context window set.
+    for (const setting of ["“Longest answer”", "“Context window”"]) expect(t(aiRunErrorKey("no_room"))).toContain(setting);
   });
 
   it("asks once more for an answer that came back empty, when a call can be spared", async () => {

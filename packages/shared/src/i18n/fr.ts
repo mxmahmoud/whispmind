@@ -501,7 +501,7 @@ export const fr: Messages = {
   "ai.runError.key": "Le service d'IA a refusé la clé. Un administrateur doit la vérifier dans Administration › Plugins.",
   "ai.runError.model": "Le service d'IA ne connaît pas le modèle. Un administrateur doit le vérifier dans Administration › Plugins.",
   "ai.runError.no_room":
-    "Le modèle d'IA a épuisé la longueur de sa réponse avant d'écrire un mot : sa réflexion y compte. Un administrateur peut augmenter « Réponse la plus longue » ou réduire l'effort de réflexion des exécutions d'IA dans Administration › Plugins.",
+    "Le modèle d'IA a épuisé la longueur de sa réponse avant d'écrire un mot : sa réflexion y compte. Un administrateur peut augmenter « Réponse la plus longue » et, si elle est définie, « Fenêtre de contexte », ou réduire l'effort de réflexion des exécutions d'IA dans Administration › Plugins.",
   "ai.runError.provider_unavailable": "Le service d'IA est resté indisponible trop longtemps.",
   "ai.runError.quota_exhausted": "Le compte du service d'IA n'a plus de crédit ni de quota. Un administrateur doit le vérifier auprès du service.",
   "ai.runError.rate_limited": "Le service d'IA n'accepte plus de demandes pour le moment. Réessayez dans un instant.",
