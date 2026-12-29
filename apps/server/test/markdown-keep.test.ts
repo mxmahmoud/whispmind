@@ -207,6 +207,10 @@ describe("a page written back from its Markdown", () => {
     const [before, was] = [blocks(), names()];
     ok(await change("End", "The end"));
     expect([blocks().slice(0, 2), names().slice(0, 2)]).toEqual([before.slice(0, 2), was.slice(0, 2)]);
+    // Changed, it loses that block: refused first, and right once that is confirmed.
+    expect(code(await change("Inside", "Inside it"))).toEqual([409, "content_loss"]);
+    ok(await change("Inside", "Inside it", { confirmLoss: true }));
+    expect(blocks()[1]!.content![0]!.content).toMatchObject([{ type: "text", text: "Hours" }]);
   });
 
   it("leaves blocks without Markdown between their neighbours", async () => {
