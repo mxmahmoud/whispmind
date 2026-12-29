@@ -2,7 +2,7 @@
 //
 // Whispmind's pages ask for the whole screen (viewport-fit=cover) and leave room at the bottom by themselves, but none at the
 // top: on the home screen, iOS keeps that free. In the web view of an app it doesn't. Without the request, WebKit lays the page
-// out between the two and carries its colour on behind them.
+// out between the two and carries its colour on behind them (setOpaque in ios.rs).
 (() => {
   if (window.top !== window) return;
   const look = () => {

@@ -130,8 +130,13 @@ pub fn page_shown(window: &WebviewWindow, page: &Url) {
     let _ = window.with_webview(|webview| {
         let view = webview.inner().cast::<objc2::runtime::AnyObject>();
         if !view.is_null() {
-            // SAFETY: it is the window's WKWebView, which knows this message, and Tauri runs this on the main thread.
-            let () = unsafe { objc2::msg_send![view, setAllowsBackForwardNavigationGestures: true] };
+            // SAFETY: it is the window's WKWebView, which knows these messages, and Tauri runs this on the main thread.
+            unsafe {
+                let () = objc2::msg_send![view, setAllowsBackForwardNavigationGestures: true];
+                // wry makes it see-through, so that no white flashes up before the first page. Left like that, the room
+                // around a page (safe-area.js) would be white or black, as the system is, whatever colour the page has.
+                let () = objc2::msg_send![view, setOpaque: true];
+            }
         }
     });
     // Other pages get no script: a sign-in service in the window stays as it is.

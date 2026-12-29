@@ -364,6 +364,19 @@ describe("the launcher on an iPhone or iPad", () => {
     expect(replace).toHaveBeenCalledWith("index.html?choose=1");
   });
 
+  it("lets the keyboard change nothing in an address", () => {
+    const address = /<input id="url"[^>]*>/.exec(page)![0];
+    for (const said of ['autocapitalize="off"', 'autocorrect="off"', 'spellcheck="false"']) expect(address).toContain(said);
+  });
+
+  it("has letters in its fields that an iPhone doesn't zoom in on", () => {
+    const css = readFileSync(join(dir, "launcher.css"), "utf8");
+    const size = /@supports \(-webkit-touch-callout: none\) \{\s*input \{\s*font-size: (\d+)px;/.exec(css)?.[1];
+    expect(Number(size)).toBeGreaterThanOrEqual(16);
+    // After the rule for all, whose size it takes the place of.
+    expect(css.indexOf("-webkit-touch-callout")).toBeGreaterThan(css.indexOf("\ninput {"));
+  });
+
   it("comes before the launcher, whose texts look there first", () => {
     expect(page.indexOf('src="ios.js"')).toBeLessThan(page.indexOf('src="launcher.js"'));
     expect(script).toContain("window.whispmindTexts?.[lang]?.[key] ??");

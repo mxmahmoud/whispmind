@@ -212,6 +212,13 @@ describe("the room around the page", () => {
   });
 });
 
+describe("the colour of that room", () => {
+  // wry's web view is see-through, and WebKit gives the page's colour only to one that isn't.
+  it("is the page's", () => {
+    expect(read("apps/desktop/src-tauri/src/ios.rs")).toContain("msg_send![view, setOpaque: true]");
+  });
+});
+
 describe("the iOS job of the Desktop workflow", () => {
   const workflow = read(".github/workflows/desktop.yml");
   const job = workflow.slice(workflow.indexOf("\n  ios:\n"), workflow.indexOf("\n  android:\n"));

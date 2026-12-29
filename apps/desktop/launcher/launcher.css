@@ -158,6 +158,12 @@ input {
 input:focus {
   border-color: var(--muted);
 }
+/* An iPhone, which alone knows this property, zooms in on a field with smaller letters, and stays there. */
+@supports (-webkit-touch-callout: none) {
+  input {
+    font-size: 16px;
+  }
+}
 .actions {
   display: flex;
   justify-content: flex-end;
