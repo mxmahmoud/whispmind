@@ -5,6 +5,7 @@ import { Button, ErrorText } from "../components/ui";
 import { api } from "../lib/api";
 import { useSession } from "../lib/session";
 import { aiRunsApi } from "./api";
+import { addsAgain } from "./changeText";
 import { SMALL } from "./UndoChange";
 
 /** Whether the person has what they ask for changed at once; kept on the server, and only changed by them, in the app. */
@@ -103,12 +104,15 @@ export function ApplyAtOnce() {
   );
 }
 
-/** Under changes that wait because others can read or write in a space: offers to trust it, with what that means. */
+/**
+ * Under changes that wait because others can read or write in a space: offers to trust it, with what that means. Not for one that is
+ * there already, which would be asked about all the same.
+ */
 export function TrustOffer({ changes, onTrusted }: { changes: readonly AiProposalPreview[]; onTrusted: () => void }) {
   const plain = useId();
   const save = useTrust();
   const spaces = new Map(
-    changes.flatMap(({ proposal: p }) => (p.status === "open" && p.waits.includes("untrusted") && !p.waits.includes("off") ? p.trust.map((s) => [s.id, s.name] as const) : [])),
+    changes.flatMap(({ proposal: p }) => (p.status === "open" && p.waits.includes("untrusted") && !p.waits.includes("off") && !addsAgain(p) ? p.trust.map((s) => [s.id, s.name] as const) : [])),
   );
   if (!spaces.size) return <ErrorText error={save.error} />;
   return (

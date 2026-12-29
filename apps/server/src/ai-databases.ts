@@ -3,8 +3,11 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   atLeast,
   cellText,
+  columnDefaultCell,
+  dayIn,
   daysBetween,
   hasOptions,
+  onDevice,
   shiftDate,
   statusGroupOf,
   type CellValue,
@@ -848,6 +851,56 @@ export function rowDay(db: Db, databaseId: string, rowId: string): string | null
   const stored = date && db.select({ props: pages.props }).from(pages).where(and(eq(pages.id, rowId), rowOf(databaseId))).get()?.props?.[date.id];
   const start = (stored as { start?: unknown } | null | undefined)?.start;
   return typeof start === "string" && /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?/.test(start) ? start : null;
+}
+
+/** The rows still to be done that a new one is compared with, at most: those changed last. */
+const COMPARED = 2_000;
+
+/** The titles in a database that a new row of it is compared with. */
+export interface OpenTitles {
+  /** The column of the title, and the one of the date by which two rows of the same name are told apart, if it has one. */
+  title: string;
+  date: string | null;
+  /** The day that a new row gets when it is written without one: today or some days from it, where the column says so. */
+  day: string | null;
+  /** Each row by its title, with the day it is on for the person. */
+  rows: { title: string; day: string | null }[];
+}
+
+/**
+ * The rows of a database that aren't done, by title and day (`zone`: the person's), as far as this person can read them: one that they
+ * can't must neither hold a new row back nor be hinted at. Without those in the trash and the templates. A database that doesn't tell
+ * what is done has only rows that aren't.
+ */
+export function openTitles(db: Db, userId: string, databaseId: string, zone: string): OpenTitles {
+  const properties = listProperties(db, databaseId);
+  const { state, date } = nearKeys(db, databaseId, properties);
+  const path = (p: DatabaseProperty | undefined, part = "") => (p ? `$."${p.id}"${part}` : `$.""`);
+  const stored = db.$client
+    .prepare(
+      `SELECT id, title, json_extract(props, ?), json_extract(props, ?)
+         FROM pages
+        WHERE parent_id = ? AND kind = 'row' AND template = 0 AND deleted_at IS NULL
+        ORDER BY sync_clock DESC LIMIT ${GONE_OVER_IN_ONE}`,
+    )
+    .raw(true)
+    .iterate(path(date, ".start"), path(state), databaseId) as IterableIterator<[string, string, unknown, unknown]>;
+  const groups = new Map((state?.config.options ?? []).map((o) => [o.id, statusGroupOf(o)]));
+  const open: { id: string; title: string; day: string | null }[] = [];
+  for (const [id, title, start, stateValue] of stored) {
+    const done = state?.type === "status" ? groups.get(String(stateValue)) === "done" : state?.type === "checkbox" && stateValue === 1;
+    if (done || !title.trim()) continue;
+    open.push({ id, title, day: typeof start === "string" ? (onDevice(start, zone)?.day ?? null) : null });
+    if (open.length >= COMPARED) break;
+  }
+  const readable = readableChildren(db, userId, databaseId, open.map((row) => row.id));
+  const given = date && (columnDefaultCell(date, { userId, today: dayIn(new Date(), zone) }) as DateValue | undefined);
+  return {
+    title: properties.find((p) => p.type === "title")?.id ?? "",
+    date: date?.id ?? null,
+    day: given?.start ?? null,
+    rows: open.filter((row) => readable.has(row.id)).map(({ title, day }) => ({ title, day })),
+  };
 }
 
 /** Goes over the rows of one database, reading two cells of each. `rest`: those that would be near too, and aren't kept. */

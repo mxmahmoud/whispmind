@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import type { DatabaseProperty } from "@whispmind/shared";
-import { databasesOn, readableDatabases, readDatabaseRows, readRowCells, rowsNear, ROWS_SHOWN, type RowConditions } from "../src/ai-databases.js";
+import { databasesOn, openTitles, readableDatabases, readDatabaseRows, readRowCells, rowsNear, ROWS_SHOWN, type RowConditions } from "../src/ai-databases.js";
 import { pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -484,6 +484,34 @@ describe("what is near in time", () => {
       databases: [{ id: db.id, title: "Shopping", rows: 0, from: null, to: null, open: 13 }],
       whole: { from: SPAN.from, to: SPAN.to },
     });
+  });
+});
+
+describe("the rows that a new one is compared with", () => {
+  it("are those not done, by title and by the day of the person, out of the trash and of the templates", async () => {
+    const db = await payments();
+    const trashed = await newRow(db, { title: "Internet", Status: "open" });
+    const sample = await newRow(db, { title: "Sample", Status: "open" });
+    app.db.update(pages).set({ template: true }).where(eq(pages.id, sample)).run();
+    app.db.update(pages).set({ deletedAt: NOW }).where(eq(pages.id, trashed)).run();
+    await newRow(db, { title: "Gas", Fällig: { start: "2027-01-14T23:30:00.000Z", end: null } });
+    await newRow(db, { title: "" });
+    const found = (userId = borisId, zone = "Europe/Paris") => openTitles(app.db, userId, db.id, zone);
+    const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title);
+    expect(found()).toMatchObject({ title: db.ids.title, date: db.ids["Fällig"], day: null });
+    expect(found().rows.sort(byTitle)).toEqual([
+      { title: "Gas", day: "2027-01-15" },
+      { title: "Power", day: "2027-01-18" },
+      { title: "Rent", day: "2027-02-01" },
+      { title: "Water", day: "2027-01-10" },
+    ]);
+    expect(found(borisId, "UTC").rows.find((r) => r.title === "Gas")!.day).toBe("2027-01-14");
+    // Nothing of a database that they can't read, not even that there is something.
+    expect(found(aliceId).rows).toEqual([]);
+    // One that doesn't tell what is done holds only what isn't.
+    const plain = await newDatabase("Books");
+    await newRow(plain, { title: "Dune" });
+    expect(openTitles(app.db, borisId, plain.id, "UTC")).toEqual({ title: plain.ids.title, date: null, day: null, rows: [{ title: "Dune", day: null }] });
   });
 });
 

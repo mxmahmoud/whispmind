@@ -364,8 +364,8 @@ search](#web-search).
 ### What the assistant changes
 
 The chat also makes what you ask for: "Move the dentist to Friday at 3", "Add milk and bread to the shopping list",
-"Tick off the rent". A row that is moved to another day keeps its time, and one with an end its length, also when you
-name a new time, unless you say otherwise.
+"Tick off the rent", "Remind me tomorrow at 8 to call the plumber". A row that is moved to another day keeps its time,
+and one with an end its length, also when you name a new time, unless you say otherwise.
 
 Under the answer stands a short card for each change:
 
@@ -374,8 +374,8 @@ Under the answer stands a short card for each change:
   **Undo all** takes all of them back. What somebody has changed since stays as it is, and the card names it. A new page or
   row that somebody else has added to since stays as well: the card says what was added and what is below it, and **Move
   to the trash all the same** takes it away with them. The page behind the chat shows a change, and its undoing, at once.
-  When a change writes only what is there already, the card says **Already so**, and there is nothing to undo. A row is
-  named with its date, so that two rows of the same name can be told apart.
+  When a change writes only what is there already, the card says **Already so**: nothing was made, there is nothing to
+  undo, and it asks for no press. A row is named with its date, so that two rows of the same name can be told apart.
 - **What waits for you**, with **Apply** and **Dismiss**. **Preview**, or **Details** once it is done, shows all of a new
   page, of a longer text or of several rows. If something changed since the card was shown, it isn't applied: the card
   shows it as it is now, and you press again.
@@ -383,17 +383,38 @@ Under the answer stands a short card for each change:
   given, a value that a column doesn't take, or more than ten changes at a time), a line under the cards says how many
   are missing. Look at the cards, and ask again for what isn't there.
 
-At first every change waits for your press. With **Apply the assistant's changes at once**, what you ask for in the
-chat is done without it, but only where nobody but you can read it, or in a space you trust. Turn it on under the
-first change that waits, with the settings button at the top of the chat, or in **My account › AI**; only you
-can. Once it is on, the spaces in which others can read or write too, or once could write, stand below it, each with a
-tick: trust a space, and neither what is written there nor who reads there makes your changes wait. Under a change that
-waits for that reason, the chat offers the same with **Trust** and the name of the space. Some changes wait all the
-same, and the card says why: many at a time, moving something to the trash, using a template, a place that guests or a
-public link can see, a change that others would be told of or that starts a routine or reaches a calendar, and any
-change for which something from outside was read (the web, a calendar, the answers to a form, a guest's text, an
-imported file). Rows that came from a calendar you had stopped following before the update to 6.2.3 count as your own,
-as nothing tells any more where they came from.
+**What is there already isn't added a second time by itself.** Ask for milk and bread while milk is on the list and not
+ticked off, and the bread is added; for the milk, a card says **Already in Shopping: Milk**, with **Add again** if you
+want it twice, and the line under the cards names it. The app compares this itself, by the titles of the rows, whatever
+their case and accents: only with rows of that same database that you can read, that aren't done (by its first status
+column, else its first checkbox), and that aren't in the trash. In a database with a date, the day counts as well: a
+coffee yesterday and one today are two entries, while one without a day may be either and is asked about. Titles that
+are only alike ("milk 2 l") are different ones. Ask for "another milk", or say "add it anyway", and it is added like any
+other row.
+
+**Reminders.** "Remind me on Friday at 8 to call the plumber" sets a reminder for you, and for nobody else. The app adds
+a note with these words to your inbox and reminds you of it at that time, on the devices that get your notifications;
+it stands with your other reminders under **Notifications**. The time is that of the device you ask on, also when the
+server is in another time zone, and a day without a time means 9:00. When you are asked something first, about the web
+say, and answer on another day, "tomorrow" is still the day after your question. The card names the day and the time, and
+the voice chat says them aloud, so that you notice a time that was understood wrongly. A reminder is set at once, also
+where your other changes wait for your press: only you see it. It waits all the same when something from outside, or the
+words of others in a space you don't trust, were read for it, or when others can read your inbox. A time that is over
+can't be used: the card says so, and nothing is set. **Undo** moves the note to the trash, and the reminder goes with it;
+**Redo** brings both back, but a reminder whose time has passed meanwhile doesn't go off any more. To change one, open
+**Notifications**. Guests have no inbox, so the assistant sets none for them; routines and work in steps set none either.
+
+At first every change but a reminder waits for your press. With **Apply the assistant's changes at once**, what you ask
+for in the chat is done without it, but only where nobody but you can read it, or in a space you trust. Turn it on under
+the first change that waits, with the settings button at the top of the chat, or in **My account › AI**; only you can.
+Once it is on, the spaces in which others can read or write too, or once could write, stand below it, each with a tick:
+trust a space, and neither what is written there nor who reads there makes your changes wait. Under a change that waits
+for that reason, the chat offers the same with **Trust** and the name of the space. Some changes wait all the same, and
+the card says why: many at a time, moving something to the trash, using a template, a place that guests or a public link
+can see, a change that others would be told of or that starts a routine or reaches a calendar, and any change for which
+something from outside was read (the web, a calendar, the answers to a form, a guest's text, an imported file). Rows
+that came from a calendar you had stopped following before the update to 6.2.3 count as your own, as nothing tells any
+more where they came from.
 
 <a id="texts-of-your-own-that-count-as-from-outside"></a>
 
@@ -489,9 +510,10 @@ Everything you say is an ordinary question of the conversation, and counts as on
 three sentences, and offers to go on when there is more to say. It is worked out at the effort **Fast**, unless you
 chose an effort for the conversation. What you ask for is changed as it would be if you had typed it: the voice says
 "Done." as soon as the change is made, and how to take it back, "Say “undo” to take it back.", once the answer is over.
-It also reads the line under the cards that says when some changes were left out. "Undo that" and its like, in English,
-French, German, Spanish and Italian, undo what the last answer changed. A change that waits still waits for **Apply**:
-no word presses that button, and the voice tells you so.
+It also reads the line under the cards that says when some changes were left out, or when something is there already:
+say "add it anyway" if you want it twice. "Undo that" and its like, in English, French, German, Spanish and Italian,
+undo what the last answer changed. A change that waits still waits for **Apply**: no word presses that button, and the
+voice tells you so.
 
 **While it looks something up**, the voice says so, in sentences of its own that are read among those of the answer
 and never cut one off: "I'm looking it up on the web." before the first search or web page of an answer; "Still

@@ -3,7 +3,7 @@ import { act } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { setLocaleResolver, type Locale } from "@whispmind/shared";
+import { formatDateString, setLocaleResolver, type Locale } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load.
 vi.hoisted(() => {
@@ -945,6 +945,17 @@ describe("the voice chat", () => {
     const note = "1 more change was left out: it couldn't be used, or there were too many. Ask for it again.";
     expect(said({ content: "Milk and bread go on the list.", changes: [change("applied")], note })).toEqual(["Done.", note]);
     expect(said({ changes: [change("applied")], note })).toEqual(["Added to Shopping: Milk.", "Done.", note]);
+    // What is there already is asked for by a word, too, after the line that says what that is; and it isn't said to wait for "Apply".
+    const twice = { ...change("open"), proposal: { ...change("open").proposal, waits: ["there"] } } as ReturnType<typeof change>;
+    const there = "Milk is there already and isn't marked as done, so it wasn't added a second time. Press “Add again” if you want it twice.";
+    expect(said({ content: "Milk and bread go on the list.", changes: [change("applied", "Bread"), twice], note: there })).toEqual(["Done.", there, "Or say “add it anyway”."]);
+    // A reminder is always said with its day and its time: one that was heard wrongly is caught by ear.
+    const reminder = { ...change("applied"), place: null, changes: [{ kind: "reminder", text: "Call the plumber", date: "2030-01-08T08:00" }] } as unknown as ReturnType<typeof change>;
+    Object.assign(reminder.proposal, { tool: "add_reminder" });
+    const set = `Reminder set for ${formatDateString("2030-01-08T08:00")}: Call the plumber.`;
+    expect(said({ content: "I'll remind you.", changes: [change("applied"), reminder] })).toEqual([set, "Done."]);
+    expect(said({ changes: [change("applied"), reminder] })).toEqual(["Added to Shopping: Milk.", set, "Done."]);
+    expect(said({ content: "It is undone.", changes: [{ ...reminder, proposal: { ...reminder.proposal, undo: "undone" } }] })).toEqual([]);
     expect(said({ content: "Bread goes on the list.", changes: [change("applied", "Milk", "undone")], note: "Undone. The new change wasn't made: ask for it again." })).toEqual(["Undone. The new change wasn't made: ask for it again."]);
     locale = "de";
     expect(said({ changes: [change("applied")] })).toEqual(["Zu Shopping hinzugefügt: Milk.", "Erledigt."]);

@@ -43,7 +43,8 @@ export const AI_QUICK = "quick";
 
 /**
  * Why a change of a quick answer waits for a press, although its author may have such changes applied at once:
- * - off: they haven't turned that on;
+ * - off: they haven't turned that on (a reminder, which nobody else sees, doesn't wait for that);
+ * - there: it would add rows that are there already and not done; only the person knows whether they want them twice;
  * - many: more than AI_QUICK_LIMITS.rows rows, or .changes changes, in one answer;
  * - trash, template: something goes to the trash, a ready-made template is used: these always wait;
  * - shared: somebody with a public link (that of a calendar, too), or a guest, can open the place it changes;
@@ -54,7 +55,7 @@ export const AI_QUICK = "quick";
  *   space doesn't change that, so "untrusted" isn't said beside it;
  * - problem: it can't be applied as things are.
  */
-export const AI_WAIT_REASONS = ["off", "many", "trash", "template", "shared", "others", "untrusted", "outside", "problem"] as const;
+export const AI_WAIT_REASONS = ["off", "there", "many", "trash", "template", "shared", "others", "untrusted", "outside", "problem"] as const;
 export type AiWaitReason = (typeof AI_WAIT_REASONS)[number];
 
 /** A space that would have to be trusted for a change not to wait. */
@@ -720,12 +721,14 @@ export type AiProposalChange =
   /** A page made from a ready-made template, its automations paused. */
   | { kind: "template"; name: string; description: string; icon: string | null; contents: GalleryTemplate["contents"]; automations: number }
   /** Something moved to the trash, with all that is in it. */
-  | { kind: "trash"; title: string; icon: string | null; what: "page" | "row" };
+  | { kind: "trash"; title: string; icon: string | null; what: "page" | "row" }
+  /** A reminder for the person, about a note in their inbox; `date`: the day, or the day and time, on the clock they asked by. */
+  | { kind: "reminder"; text: string; date: string };
 
 /** GET /api/ai/runs/:id/proposals/:pid/preview: what a suggested change would write, beside what is there now. */
 export interface AiProposalPreview {
   proposal: AiRunProposalView;
-  /** Null when out of reach: it can't be applied then. */
+  /** Null when out of reach: it can't be applied then. A reminder has none. */
   place: AiProposalPlace | null;
   /** One, or one per row to add; may be none when it can't be applied any more (`problem` says why). */
   changes: AiProposalChange[];

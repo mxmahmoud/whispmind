@@ -158,8 +158,9 @@ async function shopping(client = boris) {
   return { id: made.id, name: made.properties.find((p) => p.type === "title")!.name };
 }
 const titles = async (id: string) => ((await boris.get(`/api/databases/${id}`)).json().database.rows as { title: string }[]).map((r) => r.title);
+/** `again`: asked for as one more of it, as many tests add the same thing twice. */
 const adding = (list: { name: string }, title: string) => (seen: Seen) => ({
-  changes: [{ tool: "add_database_row", arguments: { database: seen.ref("Shopping"), rows: [{ values: { [list.name]: title } }] }, summary: `Adds ${title}` }],
+  changes: [{ tool: "add_database_row", arguments: { database: seen.ref("Shopping"), rows: [{ values: { [list.name]: title }, again: true }] }, summary: `Adds ${title}` }],
 });
 const atOnce = async () => ok(await boris.patch("/api/auth/me", { applyAiChanges: true }));
 

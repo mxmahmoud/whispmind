@@ -10,6 +10,7 @@ import { CUSTOM_PREFIX, listReminders, reminderOut } from "../reminders.js";
 import { deviceNotices } from "../device-notices.js";
 import { capture, ensureInbox } from "../inbox.js";
 import { guestForbidden, isGuest } from "../guests.js";
+import { writeCheck } from "../internal.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { importCaller } from "../image-import.js";
 
@@ -53,7 +54,10 @@ export const reminderRoutes: FastifyPluginAsync = async (app) => {
     if (open >= CUSTOM_REMINDERS_MAX) throw new HttpError(409, "too_many_reminders", t("reminders.tooMany", { count: CUSTOM_REMINDERS_MAX }));
     let pageId = input.pageId;
     if (!pageId) {
-      requirePageRole(db, user.id, ensureInbox(db, user.id), "editor");
+      const inboxId = ensureInbox(db, user.id);
+      requirePageRole(db, user.id, inboxId, "editor");
+      // Whoever reads the inbox reads the note, which is made next, before anything else can happen.
+      writeCheck(req.headers)?.([inboxId]);
       pageId = (await capture(db, app.collab, user.id, { title: input.text, text: "" })).id;
     }
     const row = db

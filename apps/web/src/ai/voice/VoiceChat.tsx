@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Mic, Send, Square, VolumeX } from "lucide-react";
 import { consentWords, t, type AiProposalPreview, type Locale } from "@whispmind/shared";
 import { aiRunsApi } from "../api";
-import { changesNothing, changeText } from "../changeText";
+import { addsAgain, changesNothing, changeText } from "../changeText";
 import { changesKey } from "../UndoChange";
 import { keepAwake } from "./awake";
 import { createVoiceChat, type VoiceAnswer, type VoiceChatEngine, type VoiceShown, type VoiceState } from "./chat";
@@ -59,13 +59,17 @@ const NAMED = 3;
  */
 export function ofChanges({ content, changes = [], note }: VoiceMessage, language: Locale = voiceLanguage()): string[] {
   const made = changes.filter(canBeUndone);
+  // A reminder is always named, with its day and time: one that was heard wrongly is caught by ear, or missed.
+  const named = made.filter((c, i) => c.proposal.tool === "add_reminder" || (!content.trim() && i < NAMED));
   // Named in the language that is spoken, like the sentences around it: the cards on the screen keep the interface's.
   return [
-    ...(content.trim() ? [] : made.slice(0, NAMED).map((c) => `${changeText(c, language)}.`)),
+    ...named.map((c) => `${changeText(c, language)}.`),
     ...changes.filter((c) => c.proposal.status === "applied" && changesNothing(c)).map((c) => `${changeText(c, language)}.`),
     ...(made.length ? [spoken("ai.voice.made", undefined, language)] : []),
     // The text may speak of more changes than were made: the line under the cards says so, and is read like them.
     ...(note?.trim() ? [note.trim()] : []),
+    // What is there already is asked for once more by a word as well: the line before says what it is.
+    ...(changes.some((c) => addsAgain(c.proposal)) ? [spoken("ai.voice.there", undefined, language)] : []),
     ...(changes.some((c) => c.proposal.status === "failed") ? [spoken("ai.voice.notMade", undefined, language)] : []),
   ];
 }
@@ -97,7 +101,8 @@ function useAnswer(m: VoiceMessage | undefined, language: Locale | undefined): V
   const read = useQuery({ queryKey: changesKey(without ?? ""), queryFn: () => aiRunsApi.changes(without!), enabled: !!without });
   if (!m) return null;
   const whole = without && read.data ? { ...m, changes: read.data } : m;
-  const waiting = whole.changes?.filter((c) => c.proposal.status === "open").length ?? 0;
+  // Those that would add something a second time are told of by themselves (ofChanges).
+  const waiting = whole.changes?.filter((c) => c.proposal.status === "open" && !addsAgain(c.proposal)).length ?? 0;
   const running = (m.activity ?? []).filter((row) => row.state === "running");
   return {
     text: m.content,

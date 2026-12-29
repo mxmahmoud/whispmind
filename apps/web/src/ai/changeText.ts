@@ -1,5 +1,5 @@
 /** What a change of the assistant is, in one line: "Added to Shopping: milk, bread", or what it would do. No React here. */
-import { AI_UNDO_DAYS, intlLocale, t, tIn, type AiProposalPreview, type Locale, type MessageKey } from "@whispmind/shared";
+import { AI_UNDO_DAYS, DAY_REMINDER_HOUR, intlLocale, t, tIn, type AiProposalPreview, type Locale, type MessageKey } from "@whispmind/shared";
 import { formatDateString, formatValue } from "../database/format";
 
 /** The line, with the part of it that opens the place, or what was made. */
@@ -40,7 +40,13 @@ export function changesNothing({ proposal, changes }: Pick<AiProposalPreview, "p
   return known && !proposal.undo && changes.length > 0 && changes.every((c) => c.kind === "cells" && c.cells.length > 0 && c.cells.every((cell) => cell.effect === "same"));
 }
 
-const LINES = ["add_database_row", "append_to_page", "create_page", "trash_row", "update_database_row", "use_template"] as const;
+const LINES = ["add_database_row", "add_reminder", "append_to_page", "create_page", "trash_row", "update_database_row", "use_template"] as const;
+
+/** Whether an open change waits because it would add what is there already: the person is asked whether they want it twice. */
+export const addsAgain = (proposal: AiProposalPreview["proposal"]): boolean => proposal.status === "open" && !!proposal.waits?.includes("there");
+
+/** When a reminder comes, on the clock it was asked by: a day alone at the hour of the app's own reminders. */
+const reminderAt = (date: string) => (date.includes("T") ? date : `${date}T${String(DAY_REMINDER_HOUR).padStart(2, "0")}:00`);
 
 /**
  * `language`: the one the line is worded in, when that isn't the interface's. The voice names a change in the language it
@@ -58,6 +64,12 @@ export function changeLine({ proposal, place: now, changes }: Pick<AiProposalPre
   // The page a change makes, or what it puts in the trash, may be known by its own name only.
   const title = made?.kind === "page" || made?.kind === "trash" ? named(made.title) : made?.kind === "template" ? made.name : "";
   const plain = { before: tool ? say(`ai.changes.tool.${tool}`) : say("ai.changes.tool.other"), link: "", href: null, after: proposal.summary ? `: ${proposal.summary}` : "" };
+  if (tool === "add_reminder" && made?.kind === "reminder") {
+    // It has no place, and is opened as the note that was made for it.
+    const when = formatDateString(reminderAt(made.date), language && intlLocale(language));
+    const [before = "", after = ""] = say(done ? "ai.changes.did.add_reminder" : "ai.changes.would.add_reminder", { when, items: HERE }).split(HERE);
+    return { before, link: named(made.text), href: proposal.appliedRef && !back ? page(proposal.appliedRef) : null, after };
+  }
   if (!tool || (!place && !(tool === "trash_row" && title))) return plain;
   // A row with its day: two rows of the same name read differently.
   const where = place ? named(place.title) + (place.date ? `, ${formatDateString(place.date, language && intlLocale(language))}` : "") + (place.database === undefined ? "" : ` (${named(place.database)})`) : title;
@@ -65,7 +77,7 @@ export function changeLine({ proposal, place: now, changes }: Pick<AiProposalPre
   const href = makes ? (proposal.appliedRef && !back ? page(proposal.appliedRef) : null) : tool === "trash_row" ? (place && (!done || back) ? page(place.id) : null) : place && place.kind !== "space" ? page(place.id) : null;
   const items = makes ? title : rowNames(changes, named);
   const vars = makes ? { place: where, items: HERE } : { place: HERE, items };
-  const line = changesNothing({ proposal, changes }) ? "ai.changes.already" : done ? (`ai.changes.did.${tool}` as const) : (`ai.changes.would.${tool}` as const);
+  const line = changesNothing({ proposal, changes }) ? "ai.changes.already" : addsAgain(proposal) ? "ai.changes.there" : done ? (`ai.changes.did.${tool}` as const) : (`ai.changes.would.${tool}` as const);
   const [before = "", after = ""] = say(line, vars).split(HERE);
   return { before, link: makes ? items : where, href, after };
 }
