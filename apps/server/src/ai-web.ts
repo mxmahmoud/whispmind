@@ -595,7 +595,7 @@ function partText(content: HTMLElement, maxChars: number): { text: string; cut: 
       inContent++;
       after.push(() => inContent--);
     }
-    const date = tag === "time" && !time ? dateOf(item.getAttribute("datetime")) : null;
+    const date: string | null = tag === "time" && !time ? dateOf(item.getAttribute("datetime")) : null;
     if (date) {
       const own = (time = { date, words: "" });
       after.push(() => {
