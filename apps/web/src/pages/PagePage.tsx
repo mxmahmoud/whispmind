@@ -260,18 +260,19 @@ function PageView({ page }: { page: PageDetail }) {
   return (
     <div>
       {/* It stays in view, on a wide screen just under the sidebar, whose edge can be grabbed beside it. The line below it comes
-          once the page has scrolled; a phone always shows it. */}
+          once the page has scrolled; a phone always shows it. Its words go by its own width, not the window's: beside the
+          sidebar a tablet has no more room here than a phone. */}
       <header
         ref={headerRef}
         data-page-header
-        className="print:hidden sticky low:static top-0 z-30 flex items-center justify-between gap-2 border-b border-transparent bg-white/95 px-3 py-1.5 text-sm backdrop-blur data-scrolled:border-neutral-200 max-md:border-neutral-200 sm:gap-4 md:z-[29] md:px-4 md:py-2 dark:bg-neutral-900/95 dark:data-scrolled:border-neutral-800 dark:max-md:border-neutral-800"
+        className="@container print:hidden sticky low:static top-0 z-30 flex items-center justify-between gap-2 border-b border-transparent bg-white/95 px-3 py-1.5 text-sm backdrop-blur data-scrolled:border-neutral-200 max-md:border-neutral-200 sm:gap-4 md:z-[29] md:px-4 md:py-2 dark:bg-neutral-900/95 dark:data-scrolled:border-neutral-800 dark:max-md:border-neutral-800"
       >
         {/* Never narrower than the menu's button, which would then lie under what stands beside the path. */}
         <nav className="flex min-w-8 items-center gap-1 text-neutral-500">
           <MenuButton className="shrink-0" />
           {page.breadcrumb.map((b) => (
-            // On phones, only the parent page is shown, as a way back.
-            <span key={b.id} className={`min-w-0 items-center gap-1 ${b === page.breadcrumb[page.breadcrumb.length - 1] ? "flex" : "hidden md:flex"}`}>
+            // Where there is little room, only the parent page is shown, as a way back.
+            <span key={b.id} className={`min-w-0 items-center gap-1 ${b === page.breadcrumb[page.breadcrumb.length - 1] ? "flex" : "hidden @[45rem]:flex"}`}>
               <Link to={`/page/${b.id}`} className="truncate rounded px-1 hover:bg-neutral-100 dark:hover:bg-neutral-800">
                 <PageGlyph icon={b.icon} kind={b.kind} generic={false} /> {pageTitle(b.title)}
               </Link>
@@ -317,7 +318,7 @@ function PageView({ page }: { page: PageDetail }) {
               data-page-locked
               className="flex items-center gap-1 rounded bg-amber-50 px-2 py-1 text-xs text-amber-800 enabled:hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-300 dark:enabled:hover:bg-amber-900/60"
             >
-              <Lock size={12} /> <span className="hidden sm:inline">{t("lock.badge")}</span>
+              <Lock size={12} /> <span className="hidden @xl:inline">{t("lock.badge")}</span>
             </button>
           )}
           {!canManage && (
@@ -325,13 +326,13 @@ function PageView({ page }: { page: PageDetail }) {
               title={pageRoleLabel(page.role)}
               className="flex items-center gap-1 rounded bg-neutral-100 px-2 py-1 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
             >
-              <Lock size={12} /> <span className="hidden sm:inline">{pageRoleLabel(page.role)}</span>
+              <Lock size={12} /> <span className="hidden @xl:inline">{pageRoleLabel(page.role)}</span>
             </span>
           )}
           {canManage && !page.home && (
             <>
-              <Button variant="ghost" onClick={() => setSharing(true)} aria-label={t("share.button")}>
-                <Share2 size={16} /> <span className="hidden sm:inline">{t("share.button")}</span>
+              <Button variant="ghost" onClick={() => setSharing(true)} title={t("share.button")} aria-label={t("share.button")}>
+                <Share2 size={16} /> <span className="hidden @xl:inline">{t("share.button")}</span>
               </Button>
               <Button variant="ghost" onClick={trash} title={t("page.trash")}>
                 <Trash2 size={16} />
