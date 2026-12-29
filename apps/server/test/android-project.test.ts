@@ -16,6 +16,7 @@ const script = file("apps/desktop/scripts/prepare-android-project.sh");
 const apkScript = file("apps/desktop/scripts/check-android-apk.sh");
 const activity = () => read("apps/desktop/android/MainActivity.kt");
 const speech = () => read("apps/desktop/android/Speech.kt");
+const links = () => read("apps/desktop/android/Links.kt");
 const notices = () => read("apps/desktop/android/Notices.kt");
 const keeper = () => read("apps/desktop/android/NoticeKeeper.kt");
 const servers = () => read("apps/desktop/android/Servers.kt");
@@ -39,6 +40,7 @@ const GRADLE = "app/build.gradle.kts";
 const MANIFEST = "app/src/main/AndroidManifest.xml";
 const ACTIVITY = "app/src/main/java/app/whispmind/android/MainActivity.kt";
 const SPEECH = "app/src/main/java/app/whispmind/android/Speech.kt";
+const LINKS = "app/src/main/java/app/whispmind/android/Links.kt";
 const NOTICES_KT = "app/src/main/java/app/whispmind/android/Notices.kt";
 const KEEPER = "app/src/main/java/app/whispmind/android/NoticeKeeper.kt";
 const WIDGETS_KT = ["Servers.kt", "WidgetRows.kt", "WidgetKept.kt", "WidgetKeeper.kt", "Widgets.kt", "WidgetChoices.kt", "WidgetSetup.kt"].map((name) => `app/src/main/java/app/whispmind/android/${name}`);
@@ -160,6 +162,7 @@ describe("the script that changes the generated Android project", () => {
     const after = contents(dir);
     expect(after[ACTIVITY]).toBe(activity());
     expect(after[SPEECH]).toBe(speech());
+    expect(after[LINKS]).toBe(links());
     expect(after[NOTICES_KT]).toBe(notices());
     expect(after[KEEPER]).toBe(keeper());
     expect(after[SIGN]).toBe(read("apps/desktop/android/ic_notice.xml"));
@@ -175,7 +178,7 @@ describe("the script that changes the generated Android project", () => {
         .replace(APPLICATION_END, () => PARTS + APPLICATION_END),
     );
     expect(after[GRADLE]).toBe(generated[GRADLE]);
-    const added = [SETTINGS, SPEECH, NOTICES_KT, KEEPER, SIGN, ...WIDGETS_KT, ...RESOURCES.map((name) => `app/src/main/res/${name}`), ...TESTS.map((name) => `app/src/test/java/app/whispmind/android/${name}`)];
+    const added = [SETTINGS, SPEECH, LINKS, NOTICES_KT, KEEPER, SIGN, ...WIDGETS_KT, ...RESOURCES.map((name) => `app/src/main/res/${name}`), ...TESTS.map((name) => `app/src/test/java/app/whispmind/android/${name}`)];
     expect(Object.keys(after).sort()).toEqual([...Object.keys(generated), ...added].sort());
     expect(run(["--verify", dir]).code).toBe(0);
   });
@@ -281,6 +284,7 @@ describe("the script that changes the generated Android project", () => {
   const undone: [string, (dir: string) => void, string][] = [
     ["the activity", (dir) => fs.writeFileSync(path.join(dir, ACTIVITY), generated[ACTIVITY]), "MainActivity.kt"],
     ["what hears and reads aloud", (dir) => fs.rmSync(path.join(dir, SPEECH)), "Speech.kt"],
+    ["what opens links", (dir) => fs.rmSync(path.join(dir, LINKS)), "Links.kt"],
     ["the way to the notifications", (dir) => fs.rmSync(path.join(dir, NOTICES_KT)), "Notices.kt"],
     ["what shows them", (dir) => fs.appendFileSync(path.join(dir, KEEPER), "\n"), "NoticeKeeper.kt"],
     ["their sign", (dir) => fs.writeFileSync(path.join(dir, SIGN), "<vector />\n"), "ic_notice.xml"],
@@ -354,6 +358,29 @@ describe("the files of the Android app", () => {
     );
     expect(text).toContain("private external fun maySpeak(origin: String, page: String): Boolean");
     expect(rust).toMatch(/#\[no_mangle\]\nextern "system" fn Java_app_whispmind_android_Speech_maySpeak</);
+  });
+
+  // As for the speech. What the script on the page does with it is seen in apps/web/test/appLinks.test.ts.
+  it("opens links for a page only through a listener that asks Rust each time, and no other than to websites and mail", () => {
+    const [text, rust, script] = [links(), read("apps/desktop/src-tauri/src/lib.rs"), read("apps/desktop/src-tauri/src/links.js")];
+    expect(activity()).toContain("Links.offer(this, webView)");
+    expect(text).toContain('addWebMessageListener(page, "whispmindLinks", setOf("*"), Links(activity))');
+    expect(script).toContain('getOwnPropertyDescriptor(window, "whispmindLinks")');
+    expect(rust).toContain('initialization_script(include_str!("links.js"))');
+    expect(text.replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/JavascriptInterface/);
+    expect(/override fun onPostMessage\([^)]*\) \{\n(.*)\n/.exec(text)?.[1]?.trim()).toBe(
+      "if (!isMainFrame || !mayOpen(sourceOrigin.toString(), view.url.orEmpty())) return",
+    );
+    expect(text).toContain("private external fun mayOpen(origin: String, page: String): Boolean");
+    expect(rust).toMatch(/#\[no_mangle\]\nextern "system" fn Java_app_whispmind_android_Links_mayOpen</);
+    expect(text).toContain('if (address == "ask") replyProxy.postMessage("yes")');
+    expect(script).toContain('app.postMessage("ask")');
+    // The one way out goes past the look at the address (test/LinksTest.kt).
+    expect(text).toContain("else if (leadsOut(address)) open(address)");
+    expect(text.match(/startActivity\(/g)).toHaveLength(1);
+    expect(text.match(/\bopen\(/g)).toHaveLength(2);
+    // The opener plugin's own script would hold up the same links, and ask for a command that no page may call.
+    expect(rust).toMatch(/#\[cfg\(target_os = "android"\)\]\n {4}let builder = builder\.plugin\(tauri_plugin_opener::Builder::new\(\)\.open_js_links_on_click\(false\)\.build\(\)\);/);
   });
 
   // docs/DESKTOP.md promises that a text read aloud never leaves the device.
