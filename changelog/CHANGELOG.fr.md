@@ -22,8 +22,8 @@ publique, peut les voir sans les avoir choisis, quand son navigateur les demande
 les onglets ouverts : un onglet plus ancien ne connaît pas les nouvelles langues, et peut s'arrêter sur une erreur si
 vous en choisissez une dans une autre fenêtre. En allemand, en français, en espagnol et en italien, certains boutons et
 réglages ont changé de nom. Un paragraphe en arabe ou en hébreu sur une page en français se trouve maintenant à droite ;
-seul l'affichage change, rien n'est modifié dans la page. Les plugins fournis sont mis à jour avec le serveur, même si
-leurs numéros de version restent les mêmes. L'application Android et l'application de bureau de la 6.4.0 continuent de
+seul l'affichage change, rien n'est modifié dans la page. Les plugins fournis sont mis à jour avec le serveur.
+L'application Android et l'application de bureau de la 6.4.0 continuent de
 fonctionner avec le nouveau serveur ; mettez-les à jour pour que leurs propres textes, comme la liste des serveurs, les
 menus et les widgets, soient eux aussi en turc ou en arabe.
 
@@ -34,10 +34,9 @@ quelqu'un les mentionne. Rechargez alors tous les onglets ouverts.
 
 ### Added
 
-- Langues : le turc et l'arabe, pour l'interface, l'assistant, le plugin de carte et ceux d'agenda, les e-mails, les
+- Langues : le turc et l'arabe, pour l'interface, l'assistant, les plugins fournis, les e-mails, les
   modèles prêts à l'emploi, la page de démo et les applications pour ordinateur, Android, iPhone et iPad. Dans ces deux
-  langues, les noms des emojis et quatre petits plugins (Embeds, Nextcloud, Ratings, Test management) restent en
-  anglais. Les notes de version y sont traduites à partir de cette version (docs/TRANSLATING.md).
+  langues, les noms des emojis restent en anglais. Les notes de version y sont traduites à partir de cette version (docs/TRANSLATING.md).
 - Arabe : toute l'interface va de droite à gauche, avec la barre latérale à droite, tout comme les tableaux, les
   calendriers, les chronologies et les e-mails. Le code, les formules et les adresses web vont toujours de gauche à
   droite. Les dates et les nombres utilisent les chiffres 0 à 9 et le calendrier grégorien ; dans les cellules de

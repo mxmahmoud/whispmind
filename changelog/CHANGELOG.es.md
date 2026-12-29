@@ -22,7 +22,7 @@ verlos sin haberlos elegido, si su navegador los pide. Después de actualizar, r
 pestaña más antigua no conoce los idiomas nuevos, y puede pararse con un error si eliges uno de ellos en otra ventana.
 En alemán, francés, español e italiano, algunos botones y ajustes tienen otro nombre que antes. Un párrafo en árabe o
 hebreo en una página en español está ahora a la derecha; solo cambia cómo se muestra, y en la página no se modifica
-nada. Los plugins incluidos se actualizan con el servidor, aunque sus números de versión sigan siendo los mismos. La
+nada. Los plugins incluidos se actualizan con el servidor. La
 aplicación de Android y la de escritorio de la 6.4.0 siguen funcionando con el nuevo servidor; actualízalas para que
 también sus propios textos, como la lista de servidores, los menús y los widgets, estén en turco o en árabe.
 
@@ -32,10 +32,9 @@ le avisa cuando alguien le menciona. Recarga entonces todas las pestañas abiert
 
 ### Added
 
-- Idiomas: turco y árabe, para la interfaz, el asistente, el plugin del mapa y los de calendario, los correos, las
+- Idiomas: turco y árabe, para la interfaz, el asistente, los plugins incluidos, los correos, las
   plantillas listas para usar, la página de ejemplo y las aplicaciones para ordenadores, Android, iPhone y iPad. En
-  estos dos idiomas, los nombres de los emojis y cuatro plugins pequeños (Embeds, Nextcloud, Ratings, Test management)
-  siguen en inglés. Las notas de versión están traducidas a partir de esta versión (docs/TRANSLATING.md).
+  estos dos idiomas, los nombres de los emojis siguen en inglés. Las notas de versión están traducidas a partir de esta versión (docs/TRANSLATING.md).
 - Árabe: toda la interfaz va de derecha a izquierda, con la barra lateral a la derecha, igual que las tablas, los
   calendarios, las cronologías y los correos. El código, las fórmulas y las direcciones web siguen yendo de izquierda a
   derecha. Las fechas y los números usan las cifras del 0 al 9 y el calendario gregoriano; en las celdas de número

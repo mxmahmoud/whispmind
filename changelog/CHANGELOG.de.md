@@ -22,8 +22,8 @@ vielleicht ohne eigene Wahl zu sehen, wenn der Browser danach fragt. Lade nach d
 älterer Tab kennt die neuen Sprachen nicht und kann mit einem Fehler stehen bleiben, wenn du in einem anderen Fenster
 eine davon wählst. Auf Deutsch, Französisch, Spanisch und Italienisch heißen manche Buttons und Einstellungen anders als
 vorher. Ein arabischer oder hebräischer Absatz auf einer deutschen Seite steht jetzt rechts; das betrifft nur die
-Anzeige, an der Seite selbst ändert sich nichts. Die mitgelieferten Plugins werden mit dem Server aktualisiert, auch
-wenn ihre Versionsnummern gleich bleiben. Die Android-App und die Desktop-App von 6.4.0 arbeiten mit dem neuen Server
+Anzeige, an der Seite selbst ändert sich nichts. Die mitgelieferten Plugins werden mit dem Server aktualisiert.
+Die Android-App und die Desktop-App von 6.4.0 arbeiten mit dem neuen Server
 weiter; aktualisiere sie, wenn auch ihre eigenen Texte, etwa die Liste der Server, die Menüs und die Widgets, auf
 Türkisch oder Arabisch sein sollen.
 
@@ -34,10 +34,9 @@ Rückkehr alle offenen Tabs neu.
 
 ### Added
 
-- Sprachen: Türkisch und Arabisch, für die Oberfläche, den Assistenten, das Karten-Plugin und die Kalender-Plugins, die
-  E-Mails, die mitgelieferten Vorlagen, die Demoseite und die Apps für Computer, Android, iPhone und iPad. Die Namen der
-  Emojis und vier kleine Plugins (Embeds, Nextcloud, Ratings, Test management) bleiben dort auf Englisch. Die
-  Versionshinweise sind ab dieser Version übersetzt (docs/TRANSLATING.md).
+- Sprachen: Türkisch und Arabisch, für die Oberfläche, den Assistenten, die mitgelieferten Plugins, die E-Mails, die
+  mitgelieferten Vorlagen, die Demoseite und die Apps für Computer, Android, iPhone und iPad. Die Namen der Emojis
+  bleiben dort auf Englisch. Die Versionshinweise sind ab dieser Version übersetzt (docs/TRANSLATING.md).
 - Arabisch: Die ganze Oberfläche läuft von rechts nach links, mit der Seitenleiste rechts, ebenso Tabellen, Kalender,
   Zeitleisten und E-Mails. Code, Formeln und Webadressen laufen weiter von links nach rechts. Datum und Zahlen verwenden
   die Ziffern 0 bis 9 und den gregorianischen Kalender; in Zahlenzellen werden auch die Ziffern einer arabischen

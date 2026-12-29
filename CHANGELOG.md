@@ -29,9 +29,9 @@ somebody who isn't signed in, such as a visitor of a public page, may see them w
 for them. After the update, reload all open tabs: an older tab doesn't know the new languages, and can stop with an
 error when you choose one of them in another window. In German, French, Spanish and Italian, some buttons and settings
 have another name than before. A paragraph in Arabic or Hebrew on an English page now stands on the right; that is
-only how it is shown, and nothing in the page is changed. The built-in plugins are updated with the server, though
-their version numbers stay the same. The Android app and the desktop app of 6.4.0 go on working with the new server;
-update them to have their own texts, such as the list of servers, the menus and the widgets, in Turkish or Arabic.
+only how it is shown, and nothing in the page is changed. The built-in plugins are updated with the server. The
+Android app and the desktop app of 6.4.0 go on working with the new server; update them to have their own texts, such as
+the list of servers, the menus and the widgets, in Turkish or Arabic.
 
 Going back to 6.4.0 works, and you don't need that backup for it. Before that, whoever uses Turkish or Arabic should
 choose another language: 6.4.0 doesn't know these two. Until another one is chosen, it shows these people the app in
@@ -39,10 +39,9 @@ English, sends them no e-mails, and doesn't tell them when somebody mentions the
 
 ### Added
 
-- Languages: Turkish and Arabic, for the interface, the assistant, the map and the calendar plugins, the e-mails, the
-  ready-made templates, the demo page, and the apps for computers, Android, iPhone and iPad. The names of emojis and
-  four small plugins (Embeds, Nextcloud, Ratings, Test management) stay in English there. The release notes are
-  translated from this version on (docs/TRANSLATING.md).
+- Languages: Turkish and Arabic, for the interface, the assistant, the built-in plugins, the e-mails, the ready-made
+  templates, the demo page, and the apps for computers, Android, iPhone and iPad. The names of emojis stay in English
+  there. The release notes are translated from this version on (docs/TRANSLATING.md).
 - Arabic: the whole interface runs from right to left, with the sidebar on the right, and so do tables, calendars,
   timelines and e-mails. Code, formulas and web addresses still run from left to right. Dates and numbers use the
   digits 0 to 9 and the Gregorian calendar; in number cells, the digits of an Arabic keyboard are read too

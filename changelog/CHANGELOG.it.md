@@ -21,8 +21,8 @@ vederli senza averli scelti, se il suo browser li richiede. Dopo l'aggiornamento
 browser: una scheda più vecchia non conosce le nuove lingue, e può fermarsi con un errore se ne scegli una in un'altra
 finestra. In tedesco, francese, spagnolo e italiano alcuni pulsanti e impostazioni hanno un nome diverso da prima. Un
 paragrafo in arabo o in ebraico in una pagina in italiano ora sta a destra; cambia solo come viene mostrato, nella
-pagina non viene modificato nulla. I plugin inclusi si aggiornano con il server, anche se i loro numeri di versione
-restano gli stessi. L'app Android e l'app desktop della 6.4.0 continuano a funzionare con il nuovo server; aggiornale
+pagina non viene modificato nulla. I plugin inclusi si aggiornano con il server.
+L'app Android e l'app desktop della 6.4.0 continuano a funzionare con il nuovo server; aggiornale
 perché anche i loro testi, come l'elenco dei server, i menu e i widget, siano in turco o in arabo.
 
 Tornare alla 6.4.0 funziona, e per farlo quel backup non serve. Prima, chi usa il turco o l'arabo dovrebbe scegliere
@@ -31,9 +31,9 @@ inglese, non invia e-mail e non dice quando qualcuno le menziona. Ricarica allor
 
 ### Added
 
-- Lingue: turco e arabo, per l'interfaccia, l'assistente, il plugin della mappa e quelli di calendario, le e-mail, i
+- Lingue: turco e arabo, per l'interfaccia, l'assistente, i plugin inclusi, le e-mail, i
   modelli pronti, la pagina demo e le app per computer, Android, iPhone e iPad. In queste due lingue, i nomi delle emoji
-  e quattro piccoli plugin (Embeds, Nextcloud, Ratings, Test management) restano in inglese. Le note di versione sono
+  restano in inglese. Le note di versione sono
   tradotte a partire da questa versione (docs/TRANSLATING.md).
 - Arabo: tutta l'interfaccia va da destra a sinistra, con la barra laterale a destra, e così anche le tabelle, i
   calendari, le timeline e le e-mail. Il codice, le formule e gli indirizzi web vanno ancora da sinistra a destra. Date

@@ -21,7 +21,7 @@ tarayıcıları bu dillerden birini istiyorsa onu seçmeden de görebilir. Günc
 yeniden yükleyin: Eski bir sekme yeni dilleri tanımaz ve başka bir pencerede bunlardan birini seçerseniz hata verip
 durabilir. Almanca, Fransızca, İspanyolca ve İtalyancada bazı düğmelerin ve ayarların adı değişti. Türkçe bir sayfadaki
 Arapça veya İbranice bir paragraf artık sağda durur; yalnızca görünüşü değişir, sayfanın içeriğine dokunulmaz. Birlikte
-gelen eklentiler, sürüm numaraları aynı kalsa da sunucuyla birlikte güncellenir. 6.4.0 sürümünün Android ve masaüstü
+gelen eklentiler sunucuyla birlikte güncellenir. 6.4.0 sürümünün Android ve masaüstü
 uygulamaları yeni sunucuyla çalışmaya devam eder; sunucu listesi, menüler ve widget'lar gibi kendi metinlerinin de
 Türkçe veya Arapça olması için onları da güncelleyin.
 
@@ -31,9 +31,9 @@ göndermez ve biri onlardan bahsettiğinde haber vermez. Geri döndükten sonra 
 
 ### Added
 
-- Diller: Türkçe ve Arapça; arayüzde, asistanda, harita ve takvim eklentilerinde, e-postalarda, hazır şablonlarda, demo
-  sayfasında ve bilgisayar, Android, iPhone ve iPad uygulamalarında. Emojilerin adları ve dört küçük eklenti (Embeds,
-  Nextcloud, Ratings, Test management) bu dillerde İngilizce kalıyor. Sürüm notları bu sürümden itibaren çevriliyor
+- Diller: Türkçe ve Arapça; arayüzde, asistanda, birlikte gelen eklentilerde, e-postalarda, hazır şablonlarda, demo
+  sayfasında ve bilgisayar, Android, iPhone ve iPad uygulamalarında. Emojilerin adları
+  bu dillerde İngilizce kalıyor. Sürüm notları bu sürümden itibaren çevriliyor
   (docs/TRANSLATING.md).
 - Arapça: Kenar çubuğu sağda olmak üzere arayüzün tamamı sağdan sola gider; tablolar, takvimler, zaman çizelgeleri ve
   e-postalar da öyle. Kod, formüller ve web adresleri soldan sağa kalır. Tarihlerde ve sayılarda 0'dan 9'a kadar olan
