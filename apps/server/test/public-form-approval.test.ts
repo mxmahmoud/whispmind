@@ -149,6 +149,19 @@ describe("a button's public form", () => {
     expect(made.token).not.toBe(token);
   });
 
+  it("isn't made again either by a change of the link that is no longer there, and that of another link changes nothing", async () => {
+    ok(await alice.request("DELETE", "/api/buttons/public-link", { pageId: page, blockId: "btn-1" }));
+    // His settings still show the link.
+    for (const change of [{ password: "club-1234" }, { expiresAt: "2099-01-01T00:00:00.000Z" }, { config: config(open) }])
+      expect(ok(await put(boris, { token, ...change })).json()).toEqual({ link: null });
+    expect(await seenBy(boris)).toEqual({ link: null });
+    const made = ok(await put(alice, { config: config(open) })).json().link.token as string;
+    expect(ok(await put(boris, { token, config: config(secret) })).json()).toMatchObject({ link: { token: made, hasPassword: false }, mine: false, author: "Alice" });
+    expect(await seenBy(alice)).toMatchObject({ link: { token: made }, mine: true, changed: false });
+    // With the link that is there, it is changed as before.
+    expect(ok(await put(alice, { token: made, password: "club-1234" })).json()).toMatchObject({ link: { token: made, hasPassword: true } });
+  });
+
   it("has its password and its end changed by its author alone", async () => {
     ok(await put(boris, { password: "club-1234" }));
     for (const change of [{ password: null }, { expiresAt: null }, { password: "other-1234" }]) {

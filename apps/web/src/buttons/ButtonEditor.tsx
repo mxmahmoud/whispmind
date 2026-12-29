@@ -428,8 +428,10 @@ const publicForm = (source: PublicSource) => ({
   queryFn: () => api<PublicForm>(`/buttons/public-link?pageId=${source.pageId}&blockId=${encodeURIComponent(source.blockId)}`),
 });
 
+/** Makes the link, or changes the one that is shown: when somebody has taken that away meanwhile, the server makes no other. */
 const putPublicForm = async (qc: QueryClient, source: PublicSource, body: object) => {
-  const form = await api<PublicForm>("/buttons/public-link", { method: "PUT", body: { ...source, ...body } });
+  const shown = qc.getQueryData<PublicForm>(publicForm(source).queryKey)?.link;
+  const form = await api<PublicForm>("/buttons/public-link", { method: "PUT", body: { ...source, ...(shown ? { token: shown.token } : {}), ...body } });
   qc.setQueryData(publicForm(source).queryKey, form);
 };
 

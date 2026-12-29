@@ -37,6 +37,8 @@ const linkInput = blockInput.extend({
    * where there is none any more.
    */
   after: buttonConfigSchema.optional(),
+  /** The link the person sees. Sent, only that one is changed: none is made in its place once somebody has taken it away. */
+  token: z.string().min(1).max(100).optional(),
 });
 
 type FormLink = typeof publicForms.$inferSelect;
@@ -139,7 +141,7 @@ export const buttonRoutes: FastifyPluginAsync = async (app) => {
    */
   app.put("/public-link", async (req) => {
     const user = requireUser(req);
-    const { pageId, blockId, config, after, ...input } = parseBody(linkInput, req.body);
+    const { pageId, blockId, config, after, token, ...input } = parseBody(linkInput, req.body);
     const { page } = requirePageRole(db, user.id, pageId, "editor");
     const button = findButtonBlock(app.collab, db, pageId, blockId);
     if (!button) throw notFound();
@@ -149,6 +151,7 @@ export const buttonRoutes: FastifyPluginAsync = async (app) => {
     const existing = findLink(pageId, blockId);
     const target = { type: "form" as const, id: pageId, label: page.title };
     const facts = (l: FormLink) => ({ blockId, password: !!l.passwordHash, expiresAt: l.expiresAt?.toISOString() ?? null });
+    if (token !== undefined && existing?.token !== token) return linkInfo(user, existing, seen);
     if (existing) {
       const mine = existing.userId === user.id;
       const publishes = !!config && !(mine && sameButton(approvedButton(existing), config));

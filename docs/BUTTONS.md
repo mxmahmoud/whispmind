@@ -462,7 +462,9 @@ In a page's button with a form, **Create a public link** gives an address (`/f/â
 for instance to collect expenses or ideas from family members. Their answers run the button's **Add a row** and
 **Call a webhook** steps with the rights of the person who published the form (the other steps don't run, and `{{user}}`
 and `{{me}}` are empty). Answers are limited to 10 a minute from one address. Remove the link to close the form. So does
-taking the button out of the page, or all its questions.
+taking the button out of the page, or all its questions. A removed link stays removed: whoever still has the button's
+settings open and changes its password or its end, or publishes the form, makes no new one by it. Only **Create a public
+link** does, with another address.
 
 **What visitors get is what was published.** Making the link publishes the button's questions and steps as you see them,
 and so does saving the button later, as long as the form is yours and nobody else changed the button before. When

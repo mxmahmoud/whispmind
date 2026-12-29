@@ -26,7 +26,7 @@ vi.mock("../src/lib/api", async (original) => ({
       server.sent.push({ method, path, body: init!.body! });
       if (server.refuses) throw new Error("refused");
     }
-    if (path.startsWith("/buttons/public-link")) return method === "PUT" && !("link" in server.form && server.form.link === null && init!.body!.after)
+    if (path.startsWith("/buttons/public-link")) return method === "PUT" && !("link" in server.form && server.form.link === null && init!.body!.token)
         ? { ...server.form, mine: true, author: "Alex", closed: false, changed: false }
         : server.form;
     if (path.endsWith("/form")) return method === "PUT" ? { form: { ...server.databaseForm, stopped: false } } : { form: server.databaseForm, available: true };
@@ -105,7 +105,7 @@ describe("a button's public form", () => {
     await page.press(t("common.save"));
     const next = { ...config, label: "Suggest" };
     expect(page.saved).toEqual([next]);
-    expect(server.sent).toEqual([{ method: "PUT", path: "/buttons/public-link", body: { ...source, config: next, after: config } }]);
+    expect(server.sent).toEqual([{ method: "PUT", path: "/buttons/public-link", body: { ...source, token: "t", config: next, after: config } }]);
     expect(server.alerts).toEqual([]);
   });
 
@@ -120,7 +120,7 @@ describe("a button's public form", () => {
     const page = await open({ link, mine: true, author: "Alex", closed: false, changed: false });
     server.form = { link: null };
     await page.press(t("common.save"));
-    expect(server.sent).toEqual([{ method: "PUT", path: "/buttons/public-link", body: { ...source, config, after: config } }]);
+    expect(server.sent).toEqual([{ method: "PUT", path: "/buttons/public-link", body: { ...source, token: "t", config, after: config } }]);
     expect([page.saved, server.alerts, page.state()]).toEqual([[config], [], null]);
     expect(page.button(t("button.publicCreate"))).toBeTruthy();
   });
@@ -133,8 +133,20 @@ describe("a button's public form", () => {
     expect(page.state()).toBe(state);
     expect(page.box.textContent).toContain(t(text));
     await page.press(t("button.publicPublish"));
-    expect(server.sent).toEqual([{ method: "PUT", path: "/buttons/public-link", body: { ...source, config } }]);
+    expect(server.sent).toEqual([{ method: "PUT", path: "/buttons/public-link", body: { ...source, token: "t", config } }]);
     expect([page.saved, page.state(), page.button(t("button.publicPublish"))]).toEqual([[], null, undefined]);
+  });
+
+  it("names the link it shows with each change, and is without one when that is gone", async () => {
+    const page = await open({ link: { ...link, hasPassword: true }, mine: true, author: "Alex", closed: false, changed: false });
+    server.form = { link: null };
+    const [password] = page.box.querySelectorAll("[data-link-protection]")[0]!.all().filter((n) => n.nodeName === "INPUT");
+    await does(() => propsOf(password).onChange({ target: { checked: false } }));
+    expect(server.sent).toEqual([{ method: "PUT", path: "/buttons/public-link", body: { ...source, token: "t", password: null } }]);
+    expect(page.button(t("button.publicCreate"))).toBeTruthy();
+    // Then it is made anew, which only this button does.
+    await page.press(t("button.publicCreate"));
+    expect(server.sent.at(-1)!.body).toEqual({ ...source, config });
   });
 
   it("of somebody else is left alone by saving, and taken over only by its own button", async () => {
@@ -147,7 +159,7 @@ describe("a button's public form", () => {
     // What isn't saved yet goes with it, so that the page holds what visitors get.
     await page.press(t("button.publicPublish"));
     const next = { ...config, label: "Suggest" };
-    expect(server.sent).toEqual([{ method: "PUT", path: "/buttons/public-link", body: { ...source, config: next } }]);
+    expect(server.sent).toEqual([{ method: "PUT", path: "/buttons/public-link", body: { ...source, token: "t", config: next } }]);
     expect(page.saved).toEqual([next, next]);
     expect(page.protection()).toBe(1);
   });
@@ -167,7 +179,7 @@ describe("a button's public form", () => {
     server.answer = true;
     await page.press(t("button.publicPublish"));
     const next = { ...config, label: "Suggest" };
-    expect([server.sent.map((s) => s.body), saved]).toEqual([[{ ...source, config: next }], [next]]);
+    expect([server.sent.map((s) => s.body), saved]).toEqual([[{ ...source, token: "t", config: next }], [next]]);
   });
 
   it("gets its link for the button as it was opened, and nothing is sent for a button without one", async () => {
