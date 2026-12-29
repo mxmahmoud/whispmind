@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ListFilter, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
 import {
-  currentLocale,
   foldText,
   t,
   type MessageKey,
@@ -47,6 +46,7 @@ import { forInputMethod } from "../lib/confirm";
 import { menuField } from "../lib/mobile";
 import { pageTitle } from "../lib/tree";
 import { dirFor, onward } from "../lib/direction";
+import { weekdayHead } from "../lib/weekdays";
 
 /**
  * Filters of a view. Simple filters are chips above the rows, one column each, all applied;
@@ -999,9 +999,6 @@ function RelativeDateValue({ value, onChange, compact }: { value: ViewFilter["va
 // ---------- Calendar ----------
 
 const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase(intlLocale()) + s.slice(1);
-/** A weekday in two letters; in Arabic, where nearly all of them begin with the article, the one letter that calendars use. */
-const shortWeekday = (day: Date) =>
-  currentLocale() === "ar" ? day.toLocaleDateString(intlLocale(), { weekday: "narrow" }) : capitalize(day.toLocaleDateString(intlLocale(), { weekday: "short" }).replace(".", "").slice(0, 2));
 
 /** A month of days, Monday first. Shows a day or a range; picks days when onPick is given. */
 function MiniCalendar({ start, end, range, onPick }: { start?: string | null; end?: string | null; range?: boolean; onPick?: (day: string) => void }) {
@@ -1021,7 +1018,7 @@ function MiniCalendar({ start, end, range, onPick }: { start?: string | null; en
   const previewEnd = range && start && !end && onPick ? hover : null;
   const lastDay = end ?? previewEnd;
   const [lo, hi] = start && lastDay ? ([start, lastDay].sort() as [string, string]) : [start ?? null, start ?? null];
-  const weekdays = Array.from({ length: 7 }, (_, i) => shortWeekday(new Date(2024, 0, 1 + i)));
+  const weekdays = [1, 2, 3, 4, 5, 6, 0].map(weekdayHead);
 
   return (
     <div className="select-none" onMouseLeave={() => setHover(null)}>

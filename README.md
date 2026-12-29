@@ -133,7 +133,7 @@ recognises what you say. Reminders and everything else work without AI.
   or iPad.
 - **Moving in:** import Markdown, HTML, Word and CSV files, or your pages and databases from other tools.
 - **Private:** no telemetry, and a new server contacts no outside service by itself.
-- **Five languages:** English, French, German, Spanish and Italian.
+- **Seven languages:** English, German, French, Spanish, Italian, Turkish and Arabic, which reads from right to left.
 
 There is a lot more: [every feature, one by one](README_DETAILS.md#all-features).
 

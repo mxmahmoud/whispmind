@@ -1,6 +1,6 @@
 import type { CalcResult } from "./calculations.js";
 import { uniqueIdText, type CellValue, type DatabaseProperty, type DateValue, type FileValue, type PropertyType, type ViewColumn } from "./databases.js";
-import { dateTimeFormat, numberFormat, t, timeOptions } from "./i18n/index.js";
+import { arrowOnward, currentLocale, dateTimeFormat, directionOf, numberFormat, t, timeOptions } from "./i18n/index.js";
 
 /** How cells are written, in the language of whoever reads them. */
 
@@ -31,12 +31,13 @@ export const formatTime = (d: Date): string => (Number.isNaN(d.getTime()) ? "" :
 
 export function formatDate(v: DateValue): string {
   if (!v.end) return formatDateString(v.start);
+  const arrow = arrowOnward(directionOf(currentLocale()));
   // Same day with times: "14 Oct 2026, 14:00 → 15:00".
   if (v.end.length > 10 && v.start.length > 10 && v.end.slice(0, 10) === v.start.slice(0, 10)) {
     const end = new Date(v.end);
-    if (!Number.isNaN(end.getTime())) return `${formatDateString(v.start)} → ${formatTime(end)}`;
+    if (!Number.isNaN(end.getTime())) return `${formatDateString(v.start)} ${arrow} ${formatTime(end)}`;
   }
-  return `${formatDateString(v.start)} → ${formatDateString(v.end)}`;
+  return `${formatDateString(v.start)} ${arrow} ${formatDateString(v.end)}`;
 }
 
 /** Plain-text rendering of a cell (used for copy, titles, read-only displays). */

@@ -66,7 +66,7 @@ language.
 | | |
 | --- | --- |
 | ![The summary of a paragraph, written under it, with "Insert below", "Replace", "Try again" and "Discard"](docs/screenshots/ai-assistant.png) | ![The command palette in German, listing the actions of the open page](docs/screenshots/languages.png) |
-| **AI assistant** (optional plugin): summarise, translate, rewrite or chat about a page, with your own key or a local model. | **Five languages** and a **command palette** (Ctrl+K) for pages and actions. Here in German. |
+| **AI assistant** (optional plugin): summarise, translate, rewrite or chat about a page, with your own key or a local model. | **Seven languages** and a **command palette** (Ctrl+K) for pages and actions. Here in German. |
 
 - **Tabs of open pages** (optional), as in a web browser: go back and forth between pages, Ctrl+click a link to open
   it in a new tab, pin tabs on the left and drag them to reorder.

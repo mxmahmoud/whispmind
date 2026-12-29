@@ -20,11 +20,11 @@ In a page, type `/map` (or `/carte`, `/karte`, `/mapa`, `/mappa`), then:
   a **Place** (the coordinates), an **Address** and a **Country** for each place, and the usual **Tags** to sort
   places by kind (museum, nature, restaurant…);
 - or **show a database that already has coordinates**: a column of the **Place** type, two number columns named
-  **Latitude** and **Longitude** (or *Breitengrad* and *Längengrad*, *Latitud* and *Longitud*…), or a text column
+  **Latitude** and **Longitude** (or *Breitengrad* and *Längengrad*, *Enlem* and *Boylam*…), or a text column
   holding `48.85837, 2.29448` whose name says so. That is a name with the word *Coordinates*, *Geolocation* or *GPS* in it,
   or one that is just *Position*, *Location* or *Place* (*My location* and *Location link* are fine, *Job position* is not
-  meant); the same goes for French, German (*Koordinaten*, *Standort*), Spanish and Italian names. Several of them can live
-  side by side. A row is placed from the first one filled; coordinates among other words in a text count last. A place added
+  meant); the same goes for French, German (*Koordinaten*, *Standort*), Spanish, Italian, Turkish and Arabic names. Several of
+  them can live side by side. A row is placed from the first one filled; coordinates among other words in a text count last. A place added
   from the map goes in the Place column if there is one, else in a text column named *Coordinates* or the like, else in
   *Latitude* and *Longitude*, and only without those in a text column named *Location* or *Place*. A pin that is moved is
   written in the Place column, or else where its coordinates were read from: a *Location* that says in words where a place

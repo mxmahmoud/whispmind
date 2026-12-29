@@ -31,8 +31,8 @@
     de: [
       "Diese App kann nicht starten, weil Android System WebView, der Teil von Android, der ihre Seiten anzeigt, zu alt ist: Aktualisiere es und Chrome im Play Store und öffne die App dann neu.",
       "Diese Seite lässt sich nicht öffnen, weil dieser Browser zu alt ist: Aktualisiere ihn oder nimm einen anderen und öffne die Seite dann neu.",
-      "Android System WebView ist zu alt: Manche Schaltflächen sind nicht zu sehen. Aktualisiere es und Chrome im Play Store.",
-      "Dieser Browser ist zu alt: Manche Schaltflächen sind nicht zu sehen. Aktualisiere ihn oder nimm einen anderen.",
+      "Android System WebView ist zu alt: Manche Buttons sind nicht zu sehen. Aktualisiere es und Chrome im Play Store.",
+      "Dieser Browser ist zu alt: Manche Buttons sind nicht zu sehen. Aktualisiere ihn oder nimm einen anderen.",
       "Schließen",
     ],
     es: [

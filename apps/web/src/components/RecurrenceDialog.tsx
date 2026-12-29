@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Repeat } from "lucide-react";
 import { intlLocale, t, type MessageKey, type PageDetail, type Recurrence, type RecurrenceRule } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { weekdayName } from "../lib/weekdays";
 import { useDatabase } from "../database/hooks";
 import { PagePicker } from "../buttons/ButtonEditor";
 import { CountInput } from "./CountInput";
@@ -15,7 +16,6 @@ import {
   recurrenceText,
   shownChoice,
   startPatch,
-  weekdayName,
 } from "./recurrenceChoice";
 
 export { recurrenceText };
@@ -107,7 +107,8 @@ export function ScheduleFields<R extends ScheduleRule>({ rule, set }: { rule: R;
                   key={d}
                   type="button"
                   aria-pressed={on}
-                  title={weekdayName(d, "long")}
+                  title={weekdayName(d)}
+                  aria-label={weekdayName(d)}
                   onClick={() => set({ weekdays: on ? rule.weekdays.filter((x) => x !== d) : [...rule.weekdays, d] })}
                   className={`min-w-11 rounded-md border px-2 py-1.5 text-sm capitalize transition ${
                     on

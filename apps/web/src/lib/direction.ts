@@ -1,4 +1,4 @@
-import { directionOf } from "@whispmind/shared";
+import { arrowOnward, directionOf } from "@whispmind/shared";
 
 // Reading direction. The interface has one, that of its language (<html dir>); a text has its own, that of its first letter.
 // Styles follow by logical classes (ms-, start-, text-end …) and three properties of index.css (--nt-dir, --nt-start, --nt-end);
@@ -41,8 +41,8 @@ export function inlineKey(key: string, sign: 1 | -1): string {
   return key === "ArrowLeft" ? "ArrowRight" : key === "ArrowRight" ? "ArrowLeft" : key;
 }
 
-/** The arrow between a start and an end, or a before and an after, as text: characters are not mirrored. */
-export const onward = () => (isRtl() ? "←" : "→");
+/** The arrow from a start to an end, or from a before to an after, as text. */
+export const onward = () => arrowOnward(uiDir());
 
 /** How far an element is scrolled from its start (scrollLeft counts below zero where the line runs to the left). */
 export const inlineScroll = (el: Element) => Math.abs(el.scrollLeft);

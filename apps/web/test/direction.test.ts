@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { getSchema, Node as TiptapNode } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import type { Node } from "@tiptap/pm/model";
-import { directionOf } from "@whispmind/shared";
-import { dirFor, inlineKey, inlineScroll, inlineSign, setInlineScroll, textDirection, uiDir } from "../src/lib/direction";
+import { directionOf, formatDate, setLocaleResolver } from "@whispmind/shared";
+import { dirFor, inlineKey, inlineScroll, inlineSign, onward, setInlineScroll, textDirection, uiDir } from "../src/lib/direction";
 import { directionBlocks } from "../src/editor/blockDirection";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -39,6 +39,26 @@ describe("the direction of a text", () => {
     expect(textDirection("\u200fabc")).toBe("rtl");
     expect(textDirection("\u061c1")).toBe("rtl");
     expect(textDirection("\u200eمرحبا")).toBe("ltr");
+  });
+});
+
+describe("the arrow from a start to an end", () => {
+  afterEach(() => setLocaleResolver(() => "en"));
+
+  it("points along the line of the interface", () => {
+    expect(onward()).toBe("→");
+    page("rtl");
+    expect(onward()).toBe("←");
+  });
+
+  it("does so between two dates and two times too", () => {
+    const days = { start: "2026-10-14", end: "2026-10-16" };
+    const times = { start: "2026-10-14T14:00", end: "2026-10-14T15:00" };
+    expect(formatDate(days)).toBe("Oct 14, 2026 → Oct 16, 2026");
+    setLocaleResolver(() => "ar");
+    expect(formatDate(days)).toMatch(/^14 .+ 2026 ← 16 .+ 2026$/);
+    expect(formatDate(times)).toMatch(/ ← /);
+    expect(formatDate(days) + formatDate(times)).not.toContain("→");
   });
 });
 

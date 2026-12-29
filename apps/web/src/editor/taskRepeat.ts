@@ -5,12 +5,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/p
 import { Mapping, ReplaceStep } from "@tiptap/pm/transform";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
 import { dayString, intlLocale, nextTaskDay, parseTaskRepeat, reminderTime, t, type TaskRepeat } from "@whispmind/shared";
-
-/** A weekday's name, 0 = Sunday, in the interface language. */
-export function weekdayName(day: number, width: "long" | "short" = "long") {
-  // 2023-01-01 was a Sunday.
-  return new Date(Date.UTC(2023, 0, 1 + day)).toLocaleDateString(intlLocale(), { weekday: width, timeZone: "UTC" });
-}
+import { weekdayName } from "../lib/weekdays";
 
 /** "Every week", "Every 2 weeks on Monday and Thursday", "Every month on the 10th": how a to-do repeats, in words. */
 export function taskRepeatLabel(repeat: TaskRepeat): string {

@@ -14,7 +14,7 @@ import {
   type WeatherCondition,
 } from "@whispmind/shared";
 import { CountInput } from "../../components/CountInput";
-import { FREQUENCY_CHOICES, fixedInterval, frequencyChoice, shownChoice, weekdayName, type FrequencyChoice } from "../../components/recurrenceChoice";
+import { FREQUENCY_CHOICES, fixedInterval, frequencyChoice, shownChoice, type FrequencyChoice } from "../../components/recurrenceChoice";
 import { Button, Select } from "../../components/ui";
 import { WeatherConditionEditor } from "../../database/AutomationConditions";
 import { TargetValue } from "../../database/TargetValue";
@@ -22,6 +22,7 @@ import { clampOffset, localDate, namedPeople, offsetMax, validTime, watchable } 
 import { useIsMobile } from "../../lib/mobile";
 import { fieldToFill, FOCUS_RING, useNextFocus } from "../../lib/nextFocus";
 import { useUserDirectory } from "../../lib/queries";
+import { weekdayName } from "../../lib/weekdays";
 import { isUnreadable, stepsOf, type RoutineForm } from "../form";
 import { PlaceField } from "../PlaceField";
 import {
@@ -189,7 +190,7 @@ function Weekdays({ days, onToggle }: { days: readonly number[]; onToggle: (day:
       {[1, 2, 3, 4, 5, 6, 0].map((day) => {
         const on = days.includes(day);
         return (
-          <button key={day} type="button" aria-pressed={on} title={weekdayName(day, "long")} onClick={() => onToggle(day)} className={chip(on)} data-weekday={day}>
+          <button key={day} type="button" aria-pressed={on} title={weekdayName(day)} aria-label={weekdayName(day)} onClick={() => onToggle(day)} className={chip(on)} data-weekday={day}>
             {weekdayName(day, "short")}
           </button>
         );

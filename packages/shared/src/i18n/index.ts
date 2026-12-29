@@ -7,7 +7,7 @@ import { it } from "./it.js";
 import { tr } from "./tr.js";
 import type { Catalogue, Message, MessageKey } from "./types.js";
 
-export { directionOf } from "./direction.js";
+export { arrowOnward, directionOf } from "./direction.js";
 export type { Catalogue, Message, MessageKey, Messages, PluralForms } from "./types.js";
 
 /**
