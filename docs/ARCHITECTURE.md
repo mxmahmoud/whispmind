@@ -170,6 +170,9 @@ Hocuspocus on a websocket: each editor sends its changes, they are merged withou
 save the server also keeps the content as ProseMirror JSON (for exports, public pages, the API's Markdown) and as
 plain text (for search, SQLite FTS5). Those two are derived: only the Yjs document is the truth.
 
+SQLite triggers on `pages` keep the search index (`pages_fts`). It finds pages by words only, so `pages_fts_rows` holds where
+each page stands in it: with it a page is taken out without the whole index being read.
+
 A save has four parts: the text, then the reminders of its dates, what the app does after a save (mentions), and a
 version for the history. Once the text is stored, one that fails keeps none of the others from being done. What failed,
 on a full disk for example, is tried again after 5, 15 and 60 seconds, then every minute, when the last editor closes,

@@ -610,6 +610,13 @@
       "when": 1798232400000,
       "tag": "0089_devices",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "6",
+      "when": 1798420000000,
+      "tag": "0092_search_places",
+      "breakpoints": true
     }
   ]
 }
