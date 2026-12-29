@@ -100,7 +100,7 @@ Desktop workflow by hand before the release: the stops above show only in a buil
 ## iPhone and iPad app (Xcode)
 
 The Xcode project is generated in the Desktop workflow by Tauri's command line (`tauri ios init`), as Android's is, and built
-with the Xcode and the iOS SDK of the runner's image (`macos-26`), which are not pinned further. Three things come from
+with the Xcode and the iOS SDK of the runner's image (`macos-26-intel`), which are not pinned further. Three things come from
 outside besides the npm packages and crates:
 
 - **XcodeGen** writes the project. Tauri would install it with Homebrew in the version of the day. The workflow takes a fixed
