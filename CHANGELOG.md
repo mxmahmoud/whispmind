@@ -12,15 +12,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 only Whispmind's own changes, or holding a release of Nootion whose number Whispmind already used, takes the next free
 patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
-## [6.5.0] - 2026-12-29
+## [6.4.1] - 2026-12-29
 
-Whispmind 6.5.0 speaks Turkish and Arabic: in the whole interface, in its e-mails, and in the apps for computers and
+Whispmind 6.4.1 speaks Turkish and Arabic: in the whole interface, in its e-mails, and in the apps for computers and
 phones. Dates can be typed as "yarın 9'da" or "غدًا الساعة 9", the search finds words as people type them, and the
 assistant understands short commands in both languages. For Arabic, everything runs from right to left. In every
 language, each block of a page now starts on the side of its first letter. About 2,450 texts in German, French,
 Spanish and Italian were read again and made plainer. And there is an app for iPhone and iPad, which you sign with
 your own Apple account; for most people, Whispmind on the home screen is the better way there. This version holds only
-Whispmind's own changes: the number 6.5.0 is its own, and the latest release of Nootion in it is still 6.4.0.
+Whispmind's own changes: the number 6.4.1 is its own, and the latest release of Nootion in it is still 6.4.0.
 
 What to know before upgrading: make a backup of the data folder, as before every update. There are no migrations, and
 the search index isn't built anew: your pages, databases, conversations and settings stay as they are, and nobody has
@@ -53,7 +53,7 @@ English, sends them no e-mails, and doesn't tell them when somebody mentions the
   "تراجع") and "remind me" ("hatırlat", "ذكرني"), work in Turkish and Arabic too, typed or spoken. The voice chat can
   listen in both languages. How well it hears them depends on the speech service, the browser or the phone
   (docs/AI_ASSISTANT.md).
-- App for iPhone and iPad: the release holds an unsigned file, `Whispmind_6.5.0_ios-unsigned.ipa`. A tool on your
+- App for iPhone and iPad: the release holds an unsigned file, `Whispmind_6.4.1_ios-unsigned.ipa`. A tool on your
   computer signs it with your own Apple account; with a free account, the app runs for 7 days and then has to be
   signed again. It has a list of servers, as the Android app does, but no notifications, and it opens no pages without
   a connection. For most people the home screen is the better way: in Safari, **Share**, then **Add to Home Screen**.

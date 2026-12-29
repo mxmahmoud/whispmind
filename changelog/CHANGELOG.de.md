@@ -3,15 +3,15 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
-## [6.5.0] - 2026-12-29
+## [6.4.1] - 2026-12-29
 
-Whispmind 6.5.0 spricht Türkisch und Arabisch: in der ganzen Oberfläche, in seinen E-Mails und in den Apps für Computer
+Whispmind 6.4.1 spricht Türkisch und Arabisch: in der ganzen Oberfläche, in seinen E-Mails und in den Apps für Computer
 und Handys. Ein Datum kannst du als „yarın 9'da“ oder „غدًا الساعة 9“ eintippen, die Suche findet Wörter so, wie man sie
 tippt, und der Assistent versteht kurze Befehle in beiden Sprachen. Auf Arabisch läuft alles von rechts nach links. In
 jeder Sprache beginnt jeder Block einer Seite jetzt auf der Seite seines ersten Buchstabens. Rund 2.450 Texte auf
 Deutsch, Französisch, Spanisch und Italienisch wurden noch einmal gelesen und verständlicher gemacht. Und es gibt eine
 App für iPhone und iPad, die du mit deinem eigenen Apple-Account signierst; für die meisten ist Whispmind auf dem
-Home-Bildschirm dort der bessere Weg. Diese Version enthält nur eigene Änderungen von Whispmind: Die Nummer 6.5.0 ist
+Home-Bildschirm dort der bessere Weg. Diese Version enthält nur eigene Änderungen von Whispmind: Die Nummer 6.4.1 ist
 seine eigene, und die neueste Nootion-Version darin ist weiterhin 6.4.0.
 
 Was vor dem Update zu wissen ist: Lege eine Sicherung des Datenordners an, wie vor jedem Update. Es gibt keine
@@ -48,7 +48,7 @@ Rückkehr alle offenen Tabs neu.
   al“, „تراجع“) und „erinnere mich“ („hatırlat“, „ذكرني“), wirken auch auf Türkisch und Arabisch, getippt oder
   gesprochen. Der Sprachchat kann in beiden Sprachen zuhören. Wie gut er sie versteht, hängt vom Sprachdienst, vom
   Browser oder vom Handy ab (docs/AI_ASSISTANT.md).
-- App für iPhone und iPad: Zur Version gehört eine unsignierte Datei, `Whispmind_6.5.0_ios-unsigned.ipa`. Ein Programm
+- App für iPhone und iPad: Zur Version gehört eine unsignierte Datei, `Whispmind_6.4.1_ios-unsigned.ipa`. Ein Programm
   auf deinem Computer signiert sie mit deinem eigenen Apple-Account; mit einem kostenlosen Account läuft die App 7 Tage
   und muss dann neu signiert werden. Sie hat eine Liste der Server wie die Android-App, aber keine Benachrichtigungen,
   und ohne Verbindung öffnet sie keine Seiten. Für die meisten ist der Home-Bildschirm der bessere Weg: in Safari

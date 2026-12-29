@@ -77,8 +77,8 @@ English [CHANGELOG.md](../CHANGELOG.md) otherwise, so a release nobody translate
   that lags behind (an entry added to CHANGELOG.md since) is shown in English until it is brought up to date, and
   `apps/server/test/whats-new.test.ts` fails to say so.
 
-A new language begins with a file that holds only its heading, as Turkish and Arabic do: every release up to then is
-shown in English. See [changelog/README.md](../changelog/README.md).
+A new language begins with a file that holds only its heading: every release up to then is shown in English. Turkish and
+Arabic begin with 6.4.1. See [changelog/README.md](../changelog/README.md).
 
 ## Rules of the catalogues
 

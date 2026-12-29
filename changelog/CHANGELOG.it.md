@@ -3,15 +3,15 @@
 Traduzione delle note di versione di [CHANGELOG.md](../CHANGELOG.md), mostrata nella finestra «Novità di Whispmind»
 dopo un aggiornamento. Una versione assente da questo file viene mostrata in inglese.
 
-## [6.5.0] - 2026-12-29
+## [6.4.1] - 2026-12-29
 
-Whispmind 6.5.0 parla turco e arabo: in tutta l'interfaccia, nelle sue e-mail e nelle app per computer e telefoni. Una
+Whispmind 6.4.1 parla turco e arabo: in tutta l'interfaccia, nelle sue e-mail e nelle app per computer e telefoni. Una
 data si può scrivere come «yarın 9'da» o «غدًا الساعة 9», la ricerca trova le parole così come le si digita, e
 l'assistente capisce brevi comandi in entrambe le lingue. In arabo tutto va da destra a sinistra. In ogni lingua, ogni
 blocco di una pagina ora inizia dal lato della sua prima lettera. Circa 2.450 testi in tedesco, francese, spagnolo e
 italiano sono stati riletti e resi più chiari. E c'è un'app per iPhone e iPad, che firmi con il tuo account Apple; per
 la maggior parte delle persone, lì la soluzione migliore è Whispmind nella schermata Home. Questa versione contiene solo
-modifiche proprie di Whispmind: il numero 6.5.0 è suo, e l'ultima versione di Nootion che contiene resta la 6.4.0.
+modifiche proprie di Whispmind: il numero 6.4.1 è suo, e l'ultima versione di Nootion che contiene resta la 6.4.0.
 
 Da sapere prima dell'aggiornamento: fai un backup della cartella dei dati, come prima di ogni aggiornamento. Non ci sono
 migrazioni, e l'indice di ricerca non viene ricostruito: le tue pagine, i database, le conversazioni e le impostazioni
@@ -45,7 +45,7 @@ inglese, non invia e-mail e non dice quando qualcuno le menziona. Ricarica allor
   «ricordami» («hatırlat», «ذكرني»), funzionano anche in turco e in arabo, scritte o dette a voce. La chat vocale può
   ascoltare in entrambe le lingue. Quanto bene le capisce dipende dal servizio vocale, dal browser o dal telefono
   (docs/AI_ASSISTANT.md).
-- App per iPhone e iPad: la versione contiene un file non firmato, `Whispmind_6.5.0_ios-unsigned.ipa`. Uno strumento sul
+- App per iPhone e iPad: la versione contiene un file non firmato, `Whispmind_6.4.1_ios-unsigned.ipa`. Uno strumento sul
   tuo computer lo firma con il tuo account Apple; con un account gratuito l'app funziona per 7 giorni, poi va firmata di
   nuovo. Ha un elenco di server, come l'app Android, ma nessuna notifica, e senza connessione non apre alcuna pagina.
   Per la maggior parte delle persone la schermata Home è la soluzione migliore: in Safari, **Condividi**, poi **Aggiungi

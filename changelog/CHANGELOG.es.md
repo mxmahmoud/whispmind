@@ -3,15 +3,15 @@
 Traducción de las notas de versión de [CHANGELOG.md](../CHANGELOG.md), mostrada en la ventana «Novedades de Whispmind»
 tras una actualización. Una versión que falta aquí se muestra en inglés.
 
-## [6.5.0] - 2026-12-29
+## [6.4.1] - 2026-12-29
 
-Whispmind 6.5.0 habla turco y árabe: en toda la interfaz, en sus correos y en las aplicaciones para ordenadores y
+Whispmind 6.4.1 habla turco y árabe: en toda la interfaz, en sus correos y en las aplicaciones para ordenadores y
 teléfonos. Una fecha se puede escribir como «yarın 9'da» o «غدًا الساعة 9», la búsqueda encuentra las palabras tal como
 se teclean, y el asistente entiende órdenes cortas en los dos idiomas. En árabe, todo va de derecha a izquierda. En
 todos los idiomas, cada bloque de una página empieza ahora en el lado de su primera letra. Se han vuelto a leer unos
 2450 textos en alemán, francés, español e italiano, y ahora son más claros. Y hay una aplicación para iPhone y iPad, que
 firmas con tu propia cuenta de Apple; para la mayoría, Whispmind en la pantalla de inicio es allí la mejor opción. Esta
-versión solo contiene cambios propios de Whispmind: el número 6.5.0 es suyo, y la última versión de Nootion que incluye
+versión solo contiene cambios propios de Whispmind: el número 6.4.1 es suyo, y la última versión de Nootion que incluye
 sigue siendo la 6.4.0.
 
 Qué saber antes de actualizar: haz una copia de seguridad de la carpeta de datos, como antes de cada actualización. No
@@ -46,7 +46,7 @@ le avisa cuando alguien le menciona. Recarga entonces todas las pestañas abiert
   «recuérdame» («hatırlat», «ذكرني»), funcionan también en turco y en árabe, escritas o habladas. El chat de voz puede
   escuchar en los dos idiomas. Lo bien que los entienda depende del servicio de voz, del navegador o del teléfono
   (docs/AI_ASSISTANT.md).
-- Aplicación para iPhone y iPad: la versión incluye un archivo sin firmar, `Whispmind_6.5.0_ios-unsigned.ipa`. Un
+- Aplicación para iPhone y iPad: la versión incluye un archivo sin firmar, `Whispmind_6.4.1_ios-unsigned.ipa`. Un
   programa en tu ordenador lo firma con tu propia cuenta de Apple; con una cuenta gratuita, la aplicación funciona 7
   días y después hay que firmarla de nuevo. Tiene una lista de servidores, como la aplicación de Android, pero no tiene
   notificaciones, y sin conexión no abre ninguna página. Para la mayoría, la pantalla de inicio es la mejor opción: en

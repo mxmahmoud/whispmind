@@ -4,8 +4,8 @@ The "What's new" window shown after an update reads each release from `CHANGELOG
 reader's language has it, and from [CHANGELOG.md](../CHANGELOG.md), in English, otherwise.
 
 - One file per language (`fr`, `de`, `es`, `it`, `tr`, `ar`), with the same `## [x.y.z] - date` headings as
-  CHANGELOG.md. Only the releases that are translated need to be there, newest first. Those of Turkish and Arabic have
-  none yet.
+  CHANGELOG.md. Only the releases that are translated need to be there, newest first. Those of Turkish and Arabic begin
+  with 6.4.1.
 - Section headings stay in English (`### Added`, `### Changed`, `### Fixed`…, and `#### Added`… one level down): the
   window shows them in the reader's language itself. Other headings are translated.
 - A translated release must have the same sections, in the same order, with as many paragraphs and entries as the

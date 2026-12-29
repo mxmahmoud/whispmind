@@ -3,16 +3,16 @@
 Traduction des notes de version de [CHANGELOG.md](../CHANGELOG.md), affichée dans la fenêtre « Quoi de neuf dans
 Whispmind » après une mise à jour. Une version absente de ce fichier s'affiche en anglais.
 
-## [6.5.0] - 2026-12-29
+## [6.4.1] - 2026-12-29
 
-Whispmind 6.5.0 parle turc et arabe : dans toute l'interface, dans ses e-mails et dans les applications pour ordinateur
+Whispmind 6.4.1 parle turc et arabe : dans toute l'interface, dans ses e-mails et dans les applications pour ordinateur
 et téléphone. Une date peut s'écrire « yarın 9'da » ou « غدًا الساعة 9 », la recherche trouve les mots comme on les
 tape, et l'assistant comprend de courtes commandes dans les deux langues. En arabe, tout va de droite à gauche. Dans
 toutes les langues, chaque bloc d'une page commence maintenant du côté de sa première lettre. Environ 2 450 textes en
 allemand, en français, en espagnol et en italien ont été relus et rendus plus clairs. Et il y a une application pour
 iPhone et iPad, que vous signez avec votre propre compte Apple ; pour la plupart des gens, Whispmind sur l'écran
 d'accueil y reste la meilleure solution. Cette version ne contient que des modifications propres à Whispmind : le numéro
-6.5.0 est le sien, et la dernière version de Nootion qu'elle contient reste la 6.4.0.
+6.4.1 est le sien, et la dernière version de Nootion qu'elle contient reste la 6.4.0.
 
 À savoir avant la mise à jour : faites une sauvegarde du dossier de données, comme avant chaque mise à jour. Il n'y a
 pas de migration, et l'index de recherche n'est pas reconstruit : vos pages, vos bases de données, vos conversations et
@@ -48,7 +48,7 @@ quelqu'un les mentionne. Rechargez alors tous les onglets ouverts.
   « تراجع ») et « rappelle-moi » (« hatırlat », « ذكرني »), fonctionnent aussi en turc et en arabe, tapés ou dits à voix
   haute. Le chat vocal peut écouter dans les deux langues. La qualité de la reconnaissance dépend du service vocal, du
   navigateur ou du téléphone (docs/AI_ASSISTANT.md).
-- Application pour iPhone et iPad : la version contient un fichier non signé, `Whispmind_6.5.0_ios-unsigned.ipa`. Un
+- Application pour iPhone et iPad : la version contient un fichier non signé, `Whispmind_6.4.1_ios-unsigned.ipa`. Un
   outil sur votre ordinateur le signe avec votre propre compte Apple ; avec un compte gratuit, l'application fonctionne
   7 jours, puis il faut la signer de nouveau. Elle a une liste de serveurs, comme l'application Android, mais pas de
   notifications, et elle n'ouvre aucune page sans connexion. Pour la plupart des gens, l'écran d'accueil est la

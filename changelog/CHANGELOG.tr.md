@@ -3,15 +3,15 @@
 [CHANGELOG.md](../CHANGELOG.md) dosyasındaki sürüm notlarının çevirisi; güncellemeden sonra “Whispmind'daki yenilikler”
 penceresinde gösterilir. Bu dosyada bulunmayan bir sürüm İngilizce gösterilir.
 
-## [6.5.0] - 2026-12-29
+## [6.4.1] - 2026-12-29
 
-Whispmind 6.5.0 Türkçe ve Arapça konuşuyor: arayüzün tamamında, e-postalarında, bilgisayar ve telefon uygulamalarında.
+Whispmind 6.4.1 Türkçe ve Arapça konuşuyor: arayüzün tamamında, e-postalarında, bilgisayar ve telefon uygulamalarında.
 Tarihler “yarın 9'da” veya “غدًا الساعة 9” diye yazılabilir, arama sözcükleri insanların yazdığı gibi bulur, asistan da
 her iki dilde kısa komutları anlar. Arapçada her şey sağdan sola gider. Artık her dilde, bir sayfadaki her blok ilk
 harfinin yönüne göre sağdan veya soldan başlar. Almanca, Fransızca, İspanyolca ve İtalyancada yaklaşık 2.450 metin
 yeniden okundu ve daha anlaşılır hale getirildi. Ayrıca iPhone ve iPad için, kendi Apple hesabınızla imzaladığınız bir
 uygulama var; ancak çoğu kişi için orada daha iyi yol, Whispmind'ı ana ekrana eklemektir. Bu sürümde yalnızca
-Whispmind'ın kendi değişiklikleri var: 6.5.0 numarası kendisine ait, içerdiği en yeni Nootion sürümü ise hâlâ 6.4.0.
+Whispmind'ın kendi değişiklikleri var: 6.4.1 numarası kendisine ait, içerdiği en yeni Nootion sürümü ise hâlâ 6.4.0.
 
 Güncellemeden önce bilinmesi gerekenler: Her güncellemeden önce olduğu gibi veri klasörünü yedekleyin. Bu sürümde
 veritabanı geçişi yok ve arama dizini yeniden oluşturulmuyor: Sayfalarınız, veritabanlarınız, sohbetleriniz ve
@@ -44,7 +44,7 @@ göndermez ve biri onlardan bahsettiğinde haber vermez. Geri döndükten sonra 
 - Asistan: Yapay zekâ hizmetine sormadan tanıdığı sözler, örneğin evet ve hayır, “geri al” (“تراجع”) ve “hatırlat”
   (“ذكرني”), artık Türkçe ve Arapça da çalışıyor, ister yazın ister söyleyin. Sesli sohbet her iki dilde de
   dinleyebilir. Sizi ne kadar iyi anladığı konuşma hizmetine, tarayıcıya veya telefona bağlıdır (docs/AI_ASSISTANT.md).
-- iPhone ve iPad uygulaması: Sürümde imzasız bir dosya var, `Whispmind_6.5.0_ios-unsigned.ipa`. Bilgisayarınızdaki bir
+- iPhone ve iPad uygulaması: Sürümde imzasız bir dosya var, `Whispmind_6.4.1_ios-unsigned.ipa`. Bilgisayarınızdaki bir
   araç onu kendi Apple hesabınızla imzalar; ücretsiz bir hesapla uygulama 7 gün çalışır, sonra yeniden imzalanması
   gerekir. Android uygulamasındaki gibi bir sunucu listesi vardır, ama bildirim göndermez ve bağlantı olmadan hiçbir
   sayfayı açmaz. Çoğu kişi için ana ekran daha iyi yoldur: Safari'de **Paylaş**, sonra **Ana Ekrana Ekle**. Bu
