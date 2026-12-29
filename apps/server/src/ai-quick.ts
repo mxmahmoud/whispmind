@@ -206,8 +206,10 @@ export interface QuickQuestion {
    * Whether the answer may look something up on the web: the person has allowed it (for the conversation, for good, by the words of the
    * question itself, or by a yes), or said no for this answer. With neither, an answer that wants the web stops to have them asked
    * (step "pause"), where the browser shows that (`v`) and the question has a name (`askId`); elsewhere the web isn't used.
+   * `still`: whether their yes holds at that moment. It is asked before each search and each page, as they can take the yes back
+   * while the answer is written: from then on it counts as a no for this answer.
    */
-  web?: { allowed: boolean; refused?: true };
+  web?: { allowed: boolean; refused?: true; still?: () => boolean };
   /**
    * The question whose answer this one goes on with, after the person was asked something: its changes are kept under that one's id,
    * so that what was changed before they were asked is this answer's too, and is made once.
@@ -1467,8 +1469,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     : ["create_page", "append_to_page", "add_database_row", "update_database_row", "trash_row", ...(TEMPLATE_WORDS.test(askedFor) ? (["use_template"] as const) : [])];
   const helpOn = input.help?.on === true;
   // Only a browser that shows what an answer looks up is told of the web: the searches are shown as they are made.
-  // It is the person's to say, once for the answer: nothing that is looked up can change it.
-  const web = Object.freeze({ allowed: input.v === 2 && input.web?.allowed === true, refused: input.web?.refused === true });
+  // It is the person's to say: nothing that is looked up can change it. A yes of theirs can only be taken back meanwhile (`still`).
+  const web = Object.freeze({ allowed: input.v === 2 && input.web?.allowed === true, refused: input.web?.refused === true, still: input.web?.still });
   /** Whether the person can be asked first: by such a browser, about a question that has a name to go on by afterwards. */
   const canAsk = input.v === 2 && !!asking;
   /** Whether the web may be used for them now (it is asked again before each use), and why this answer looks nothing up there: the model is told, and says so when it is asked to. */

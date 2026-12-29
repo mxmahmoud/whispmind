@@ -832,5 +832,8 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
   /** The head of a conversation the person may see. */
   const head = (userId, id) => view(userId, find(userId, id));
 
-  return { keep, open, check, begin, waits, resume, gone, addRun, sweep, view, head, message, waiting, upTo, keepLost };
+  /** The person's yes to the web for a conversation as it is at this moment ({ host }), null when there is none: they can take it back at any time. */
+  const webOf = (userId, id) => chatWeb(records.get(userId, "chat", id)?.data, searchHost(userId));
+
+  return { keep, open, check, begin, waits, resume, gone, addRun, sweep, view, head, webOf, message, waiting, upTo, keepLost };
 }

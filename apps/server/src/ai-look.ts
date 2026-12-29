@@ -505,9 +505,9 @@ export interface LookContext {
   provider(): AiProvider | null;
   /**
    * What the person said of the web for this answer: that it may be looked into, or that it may not. It is theirs to say, and
-   * nothing that is looked up changes it. Left out, nothing of the web is used.
+   * nothing that is looked up changes it. Left out, nothing of the web is used. `still`: whether their yes holds at that moment.
    */
-  web?: { allowed: boolean; refused?: boolean };
+  web?: { allowed: boolean; refused?: boolean; still?: () => boolean };
 }
 
 /** What came of a lookup. */
@@ -1035,15 +1035,26 @@ const stopped = (signal: AbortSignal) =>
   });
 const wait = (ms: number, signal: AbortSignal) => Promise.race([new Promise<void>((resolve) => setTimeout(resolve, ms)), stopped(signal)]);
 
+/** Whether the person took their yes back since the answer began. When that can't be told, they did. */
+function takenBack(web: LookContext["web"]): boolean {
+  if (!web?.allowed || !web.still) return false;
+  try {
+    return web.still() !== true;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Why the web is closed to this lookup, or null when it isn't: asked before every search and every page, by the settings and the
- * account as they are at that moment, and by the person's no.
+ * account as they are at that moment, and by the person's no, which may come while the answer is written.
  */
 function webClosed(ctx: LookContext, kind: "web" | "page"): LookResult | null {
   const guard = webGuard(ctx.app.db, ctx.userId, ctx.provider());
   if (!guard.web) return failed("web_off", SAID.noWeb);
   if (ctx.web?.refused) return failed("refused", SAID.saidNo);
-  return kind === "web" && !guard.search ? failed("no_service", SAID.noWebSearch) : null;
+  if (kind === "web" && !guard.search) return failed("no_service", SAID.noWebSearch);
+  return takenBack(ctx.web) ? failed("refused", SAID.saidNo) : null;
 }
 /**
  * Without the person's yes, nothing of the web is used. A caller that can ask them does so before it comes to this (webAsked): here
@@ -1130,6 +1141,9 @@ export async function web(ctx: LookContext, words: string): Promise<LookResult> 
   let results: Awaited<ReturnType<typeof searched>>;
   try {
     await Promise.race([before, stopped(ctx.signal)]);
+    // It may have waited for a while: whether the web may be used is asked again before the words are sent.
+    const meanwhile = webClosed(ctx, "web");
+    if (meanwhile) return meanwhile;
     // Counted once it is its turn, with the searches before it: and before it is sent, as it costs whatever comes back.
     if (known.searches >= AI_LOOK_LIMITS.searches) return failed("limit", SAID.searchesUsed);
     if (!countSearch(db, ctx.userId)) return failed("limit", SAID.searchesOfHour);

@@ -2436,6 +2436,60 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     expect(quickly.mock.calls.at(-1)![1]).toMatchObject({ said: "Oui, puis note-le" });
   });
 
+  it("looks nothing more up on the web once the person takes their yes back, also in the answer that is being written", async () => {
+    await withWeb();
+    /** A model that searches, asks for more of the web once `between` is over, and answers then. */
+    const twice = (between: () => Promise<unknown>) => async (res: http.ServerResponse, seen: Seen) => {
+      const wants = (...tools: object[]) => write(res, `<${seen.act}>${JSON.stringify({ tools })}`);
+      if (!RESULTS.test(seen.text)) return wants({ web: "first words" });
+      if (received.length > 2) return write(res, "It opens at nine [1].");
+      await between();
+      wants({ web: "words after that" }, { page: "w1" });
+    };
+    const answered = async (answer: () => Promise<Followed>) => {
+      [searched, fetched, received] = [[], [], []];
+      const got = await answer();
+      expect(types(got)).not.toContain("consent");
+      expect(got.text).toBe("It opens at nine [1].");
+      return got;
+    };
+    /** Expects the first search alone to have gone out, and the model to be told why there is no more. */
+    const ends = async (answer: () => Promise<Followed>) => {
+      const got = await answered(answer);
+      expect([searched, fetched]).toEqual([["first words"], ["/hours"]]);
+      expect(received[2]!.messages.at(-1)!.content.match(/The person doesn't want this looked up on the web\./g)).toHaveLength(2);
+      expect(got.events.filter((event) => event.type === "tool").map((event) => event.code ?? "ok")).toEqual(["ok", "refused", "refused"]);
+    };
+    const chatId = await newChat({ scope: "all" });
+    const forbid = async () => ok(await boris.patch(`${A}/chats/${chatId}`, { web: false }));
+    const card = async (askId: string, question: string) => {
+      reply = searching();
+      received = [];
+      expect(types(await followed({ chatId, askId, question }))).toEqual(["consent", "timing"]);
+    };
+    // In the answer that goes on after the yes, and in one of a conversation that had it already.
+    await card("question-back-01", "When does the pool open?");
+    reply = twice(forbid);
+    await ends(() => consented({ chatId, askId: "question-back-02", of: "question-back-01", grant: "chat" }));
+    await card("question-back-03", "And on Sundays?");
+    await consented({ chatId, askId: "question-back-04", of: "question-back-03", grant: "chat" });
+    reply = twice(forbid);
+    await ends(() => followed({ chatId, question: "And on Mondays?" }));
+    // The choice never to be asked, taken back in the settings.
+    const choose = async (web: string) => ok(await boris.put(`${A}/prefs`, { web }));
+    await choose("always");
+    reply = twice(() => choose("ask"));
+    await ends(() => followed({ chatId, question: "And on Tuesdays?" }));
+    // While that choice stands, it isn't the conversation's yes that counts; and the words of a question allow the web for their answer.
+    await choose("always");
+    reply = twice(forbid);
+    await answered(() => followed({ chatId, question: "And on Fridays?" }));
+    expect(searched).toEqual(["first words", "words after that"]);
+    reply = twice(() => choose("ask"));
+    await answered(() => followed({ chatId, question: "Search the web: when does it open on Saturdays?" }));
+    expect(searched).toEqual(["first words", "words after that"]);
+  });
+
   it("reads an address that was typed without https, without asking, and none in a question that says not to", async () => {
     await withWeb();
     const asked: string[] = [];
