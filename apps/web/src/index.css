@@ -1805,10 +1805,17 @@ body.nt-dragging-over-link .nt-dropcursor {
   .nt-table .text-xs:not(.nt-table-column) {
     font-size: 0.9em;
   }
-  /* A sum that has no room beside its name stands below it, whole. */
+  /* A sum that has no room beside its name stands below it, whole. No flex box that wraps: with one, Chromium begins the table on a new
+     sheet, however much room there is on this one. */
   .nt-table button.nt-table-column {
-    flex-wrap: wrap;
+    display: block;
     padding: 0.4em;
+    text-align: end;
+  }
+  .nt-table button.nt-table-column > span {
+    display: inline-block;
+    max-width: 100%;
+    margin-inline-start: 0.3em;
   }
   .nt-table [role="gridcell"] {
     min-height: 0;

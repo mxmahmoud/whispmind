@@ -138,7 +138,7 @@ describe("a database on paper", () => {
   });
 
   it("has the sums under the columns they are of, also where a row goes on in a second line", async () => {
-    await draw({ calculations: { p_note: "count" } });
+    await draw({ calculations: { p_note: "count_values" } });
     await tell("beforeprint");
     const sums = all("[role='row']").at(-1)!.querySelectorAll("button");
     const room = (n: FakeNode) => (propsOf(n).style as Record<string, number>)["--nt-paper"]!;
@@ -150,6 +150,9 @@ describe("a database on paper", () => {
     const sizes = [...css.slice(css.indexOf("@media print")).matchAll(/^ {2}(\.nt-table [^{]*?) \{([^}]*)\}/gm)].filter(([, , rules]) => rules!.includes("font-size:"));
     expect(sizes.map(([, selector]) => selector)).toEqual([".nt-table .nt-table-column", ".nt-table .text-xs:not(.nt-table-column)"]);
     expect(sizes[0]![2]).toMatch(/font-size: inherit;[^}]*overflow-wrap: anywhere;/);
+    // As a flex box that wraps, a sum makes Chromium begin the whole table on a new sheet.
+    const sum = /\.nt-table button\.nt-table-column \{([^}]*)\}/.exec(css)![1]!;
+    expect([sum.includes("display: block;"), sum.includes("flex-wrap")]).toEqual([true, false]);
   });
 
   it("cuts neither a line of a list nor a day of a calendar in two", async () => {
