@@ -11,6 +11,7 @@ import {
 import { useLocation } from "react-router-dom";
 import { ChevronsLeft, ChevronsRight, Menu } from "lucide-react";
 import { isMac } from "./QuickCapture";
+import { controlKey } from "../lib/keys";
 import { inlineKey, inlineSign } from "../lib/direction";
 import { forInputMethod } from "../lib/focus";
 import { usePageHeader } from "../lib/pageHeader";
@@ -245,7 +246,7 @@ export function SidebarLayout({
         >
           <button
             onClick={toggle}
-            title={`${collapsed ? t("sidebar.dock") : t("sidebar.collapse")} (${isMac() ? "⌘" : "Ctrl+"}\\)`}
+            title={`${collapsed ? t("sidebar.dock") : t("sidebar.collapse")} (${isMac() ? "⌘" : `${controlKey()}+`}\\)`}
             aria-label={collapsed ? t("sidebar.dock") : t("sidebar.collapse")}
             data-sidebar-toggle
             className="absolute top-3 end-2 z-10 hidden rounded-md bg-neutral-50 p-1 text-neutral-500 opacity-0 transition-opacity group-hover/sidebar:opacity-100 hover:bg-neutral-200 focus-visible:opacity-100 md:block dark:bg-neutral-950 dark:hover:bg-neutral-800"
@@ -266,7 +267,7 @@ export function SidebarLayout({
             aria-valuemax={MAX_WIDTH}
             aria-valuenow={width}
             tabIndex={0}
-            title={`${collapsed ? t("sidebar.edgeDock") : t("sidebar.edgeClose", { keys: `${isMac() ? "⌘" : "Ctrl+"}\\` })}\n${t("sidebar.edgeResize")}`}
+            title={`${collapsed ? t("sidebar.edgeDock") : t("sidebar.edgeClose", { keys: `${isMac() ? "⌘" : `${controlKey()}+`}\\` })}\n${t("sidebar.edgeResize")}`}
             onPointerDown={onHandleDown}
             onKeyDown={onHandleKey}
             data-sidebar-resize

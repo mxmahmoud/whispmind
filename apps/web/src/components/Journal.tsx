@@ -9,13 +9,14 @@ import { pageTitle } from "../lib/tree";
 import { Popover } from "../database/Popover";
 import { weekStart } from "../database/Calendar";
 import { isMac } from "./QuickCapture";
+import { controlKey } from "../lib/keys";
 import { useSession } from "../lib/session";
 import { showAlert } from "../lib/confirm";
 
 /** Today on this device: the day people see, whatever the server's time zone. */
 export const today = () => dayString(new Date());
 
-export const journalShortcutLabel = () => (isMac() ? "⌃⌥J" : "Ctrl Alt J");
+export const journalShortcutLabel = () => (isMac() ? "⌃⌥J" : `${controlKey()} Alt J`);
 
 /** Opens today's note with Ctrl+Alt+J (Control+Option+J on a Mac, as ⌘⌥J opens the browser's console there). */
 export function useJournalShortcut(open: () => void) {

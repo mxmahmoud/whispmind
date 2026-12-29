@@ -637,7 +637,7 @@ function RulesEditor({ rules, onChange }: { rules: MetricRule[]; onChange: (rule
               onChange={(e) => set(i, { value: e.target.value })}
             />
             <select
-              className={`${field} max-w-20 shrink-0 px-1`}
+              className={`${field} max-w-24 shrink-0 px-1`}
               value={r.color}
               aria-label={t("widget.color")}
               style={{ color: OPTION_HEX[r.color] }}

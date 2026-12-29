@@ -40,6 +40,7 @@ import {
 import { OPTION_COLORS, TASK_REPEAT_CHOICES, blockAttachmentId, parseTaskRepeat, t, type MessageKey, type OptionColor } from "@whispmind/shared";
 import { Popover } from "../database/Popover";
 import { isMac } from "../components/QuickCapture";
+import { controlKey, shiftKey } from "../lib/keys";
 import { editedLabel } from "../components/EditedAt";
 import { copyText } from "../lib/browser";
 import { deleteFile } from "../lib/deleteFile";
@@ -335,8 +336,8 @@ function BlockMenu({
     const id = requestAnimationFrame(() => search.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(id);
   }, []);
-  const mod = isMac() ? "⌘" : "Ctrl+";
-  const shift = isMac() ? "⇧" : "Shift+";
+  const mod = isMac() ? "⌘" : `${controlKey()}+`;
+  const shift = isMac() ? "⇧" : `${shiftKey()}+`;
 
   // The page changed under the menu (someone else's edit): it no longer points at the right block.
   useEffect(() => {

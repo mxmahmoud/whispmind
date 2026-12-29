@@ -30,6 +30,7 @@ import { useRefreshPages } from "../lib/queries";
 import { setTabsEnabled, useTabs } from "../lib/tabs";
 import { usePlugins } from "../plugins/registry";
 import { captureShortcutLabel, isMac } from "./QuickCapture";
+import { controlKey } from "../lib/keys";
 import { journalShortcutLabel, today, useDailyNotes } from "./Journal";
 import { Button, Rich, useClosing } from "./ui";
 import { PagePropertiesChoice } from "./PagePropertiesChoice";
@@ -45,7 +46,7 @@ function Key({ children }: { children: ReactNode }) {
   );
 }
 
-const paletteKey = () => (isMac() ? "⌘ K" : "Ctrl K");
+const paletteKey = () => (isMac() ? "⌘ K" : `${controlKey()} K`);
 
 /* ---------- Illustrations: small drawings of each feature, made of HTML so that they follow the theme ---------- */
 
@@ -477,7 +478,7 @@ function steps(assistant: boolean, wide: boolean): Step[] {
       title: "tour.tabs.title",
       body: "tour.tabs.body",
       tips: [
-        { keys: [isMac() ? "⌘" : "Ctrl"], text: "tour.tabs.tipOpen" },
+        { keys: [isMac() ? "⌘" : controlKey()], text: "tour.tabs.tipOpen" },
         { keys: ["📌"], text: "tour.tabs.tipPin" },
       ],
       art: () => <TabsArt />,
@@ -526,7 +527,7 @@ function steps(assistant: boolean, wide: boolean): Step[] {
       tint: "from-lime-50 to-green-100 dark:from-lime-950 dark:to-green-950",
       title: "tour.more.title",
       body: "tour.more.body",
-      tips: [{ text: "tour.more.tipImport" }, { keys: [isMac() ? "⌘ P" : "Ctrl P"], text: "tour.more.tipPrint" }, { text: "tour.more.tipApps" }],
+      tips: [{ text: "tour.more.tipImport" }, { keys: [isMac() ? "⌘ P" : `${controlKey()} P`], text: "tour.more.tipPrint" }, { text: "tour.more.tipApps" }],
       art: () => <MoreArt />,
     },
     {

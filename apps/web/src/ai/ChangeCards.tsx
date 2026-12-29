@@ -13,6 +13,7 @@ import { asksToLookAgain, cellText, changeName, LeftOut, ProposalPreviewBody, un
 import { Sheet } from "./Sheet";
 import { changesKey, Checking, SMALL, UndoAll, UndoChange, useErrorOf, useLostAnswer, useNewState } from "./UndoChange";
 import { onward } from "../lib/direction";
+import { withColon } from "../lib/labels";
 
 const FAINT = "text-neutral-500 dark:text-neutral-400";
 const RED = "text-red-700 dark:text-red-400";
@@ -91,7 +92,7 @@ function Cells({ cells, isNew }: { cells: readonly AiProposalCell[]; isNew: bool
     <dl className="space-y-0.5">
       {shown.map((cell) => (
         <div key={cell.property.id} data-effect={cell.effect} className="flex flex-wrap gap-x-1.5 break-words">
-          <dt className={FAINT}>{cell.property.name}:</dt>
+          <dt className={FAINT}>{withColon(cell.property.name)}</dt>
           <dd className="min-w-0 break-words">
             {!isNew && (
               <>

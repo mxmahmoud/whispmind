@@ -12,12 +12,13 @@ import { IconPanel, remember } from "../components/IconPicker";
 import type { useDatabaseActions } from "./hooks";
 import { useOpenRow } from "../components/RowPeek";
 import { askConfirm, forInputMethod, showAlert } from "../lib/confirm";
+import { controlKey } from "../lib/keys";
 import { menuField } from "../lib/mobile";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
-const MOD = isMac ? "⌘" : "Ctrl+";
+const mod = () => (isMac ? "⌘" : `${controlKey()}+`);
 
 interface Entry {
   key: string;
@@ -121,7 +122,7 @@ export function RowMenu({
     const several = row ? undefined : t("rowMenu.rows", { count: rows.length });
     if (several && onEdit) entries.push({ key: "edit", section: several, icon: <Pencil size={15} />, label: t("selection.edit"), run: close(onEdit) });
     entries.push(
-      { key: "duplicate", section: onEdit ? undefined : several, icon: <Copy size={15} />, label: t("page.duplicate"), shortcut: `${MOD}D`, run: close(duplicate) },
+      { key: "duplicate", section: onEdit ? undefined : several, icon: <Copy size={15} />, label: t("page.duplicate"), shortcut: `${mod()}D`, run: close(duplicate) },
       { key: "trash", icon: <Trash2 size={15} />, label: t("page.trash"), shortcut: t("rowMenu.del"), danger: true, run: close(trash) },
     );
   }

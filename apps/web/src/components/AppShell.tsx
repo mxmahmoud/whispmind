@@ -37,6 +37,7 @@ import {
 import { useAppNotices } from "../lib/appNotices";
 import { useCommentNotifications } from "../comments/queries";
 import { t, type PageSummary, type WorkspaceSummary } from "@whispmind/shared";
+import { controlKey } from "../lib/keys";
 import { workspaceName } from "../lib/labels";
 import { api, isOfflineError } from "../lib/api";
 import {
@@ -191,7 +192,7 @@ export function AppShell() {
         <Search size={16} /> {t("search.button")}
         {!touch && (
           <kbd className="ms-auto rounded border border-neutral-300 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">
-            {/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}
+            {/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : `${controlKey()} K`}
           </kbd>
         )}
       </button>
