@@ -512,6 +512,7 @@ export const it: Catalogue = {
   "ai.quick.unclear": "Non sono riuscito a ricavarne una modifica, quindi non è stato modificato nulla. Dillo in altre parole, con il nome della voce o del database.",
   "ai.quick.undone": "Annullato.",
   "ai.quick.undoneLeft": "Annullato, tranne ciò che è cambiato nel frattempo: {what}.",
+  "ai.quick.waiting": { one: "{items} era già in attesa della tua conferma sotto un'altra risposta, quindi non è stato proposto una seconda volta.", other: "{items} erano già in attesa della tua conferma sotto un'altra risposta, quindi non sono stati proposti una seconda volta." },
   "ai.runError.bad_answer": "Il modello di IA non ha dato alcuna risposta utilizzabile. Riprova o formula la richiesta in un altro modo.",
   "ai.runError.call_limit": "L'esecuzione ha raggiunto il numero massimo di chiamate al modello.",
   "ai.runError.cancelled": "L'esecuzione è stata fermata.",

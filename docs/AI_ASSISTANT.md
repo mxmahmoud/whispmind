@@ -399,6 +399,15 @@ coffee yesterday and one today are two entries, while one without a day may be e
 are only alike ("milk 2 l") are different ones. Ask for "another milk", or say "add it anyway", and it is added like any
 other row.
 
+**What waits already isn't put on a second card.** "Put bread and tomatoes on the shopping list" shows a card that waits
+for you. Say "And cheese, too" before you have pressed anything, and the next card holds the cheese alone, also when the
+assistant wrote all three again: you can apply both, and nothing is there twice. The line under the new card names what
+was left out of it. When nothing else is left, there is no new card, and the answer says that it was waiting for your
+press already. The app looks at the open cards of the same conversation, and compares as above: the database, the title
+and the day. A row that says more than the one that waits, a time or an amount, comes on a card of its own, as you may
+have put something right: dismiss the older one then. So does one you want once more ("another bread"), and one whose
+card you have dismissed. A change of cells is left out when the last card that waits for that row holds the same.
+
 **Reminders.** "Remind me on Friday at 8 to call the plumber" sets a reminder for you, and for nobody else. The app adds
 a note with these words to your inbox and reminds you of it at that time, on the devices that get your notifications; it
 stands with your other reminders under **Notifications**. The time is that of the device you ask on, also when the
@@ -1207,8 +1216,9 @@ are not reachable with API tokens):
 
   An answer that ends in an error, or is stopped, may have changed something before: its `changes` event came, the
   message kept has its `answer`, and `GET /asks/:askId` says `done`. When a change can't be read, or `changing` was sent
-  and no change came of it, the answer ends with a sentence that nothing was changed. So it does when the model wrote
-  its changes after the text without the mark of the request: they are neither sent on nor made.
+  and no change came of it, the answer ends with a sentence that nothing was changed, or that it was waiting for a press
+  already. The first is also said when the model wrote its changes after the text without the mark of the request: they
+  are neither sent on nor made.
 - **Without `v`**, from a tab that was opened before the update, the same answer is sent in the earlier order: a head
   without `v`, all of the text, then the events `changing`, `sources`, `changes` (or `undone`, `redone`, `stays`) and
   `asks`, each once. `tools`, `tool`, `consent`, `final` and `timing` are never sent, the text is the one that was read
@@ -1646,6 +1656,14 @@ result, the lines around the texts included:
   later reply. Nothing of a change that was left out is repeated: the note is the server's sentence with a number. An
   answer that is made again from its changes, as the server was stopped before it was kept, gets its note from that
   number (`ai.noteOf` for a plugin).
+- **What waits already is left out.** The model is told of the new rows and changes of cells that wait under earlier answers
+  of the conversation, the newest 8, unless that would make this answer's changes wait for whose words they are. What it
+  writes again all the same is compared by the server when the changes are kept, with every open change of the
+  conversation that a press can still make (30 at most): one that was applied in part, refused or dismissed doesn't count.
+  It is left out only where the new one would wait for a press, too: with changes made at once by now, "add them" adds
+  them. The titles are kept with the answer (`waiting` in its result) and named in its note. An answer of which nothing is
+  left keeps no changes, and ends with that sentence. In a conversation that isn't kept, each answer notes the one before it
+  that had changes (`after`), and so they are found from the `lastAnswer` that the browser sends.
 - **Reminders** go with a question that names them, or that asks about a day (`asksOfReminders` and `asksOfDays`, in the
   app's five languages), and with the lookup `days`: those that `GET /api/reminders` lists, each under the number of its
   page. Asked about them, the model is also told when there are none. Where questions on everything are off, only those of

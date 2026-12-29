@@ -513,6 +513,7 @@ export const de: Catalogue = {
   "ai.quick.unclear": "Daraus konnte ich keine Änderung machen, deshalb wurde nichts geändert. Sag es mit anderen Worten, mit dem Namen des Eintrags oder der Datenbank.",
   "ai.quick.undone": "Rückgängig gemacht.",
   "ai.quick.undoneLeft": "Rückgängig gemacht, außer bei dem, was seither geändert wurde: {what}.",
+  "ai.quick.waiting": { one: "{items} wartete schon unter einer anderen Antwort auf deine Bestätigung, deshalb wurde es nicht ein zweites Mal vorgeschlagen.", other: "{items} warteten schon unter einer anderen Antwort auf deine Bestätigung, deshalb wurden sie nicht ein zweites Mal vorgeschlagen." },
   "ai.runError.bad_answer": "Das KI-Modell hat keine brauchbare Antwort gegeben. Versuche es erneut oder formuliere die Anfrage anders.",
   "ai.runError.call_limit": "Die Ausführung hat die höchste Zahl an Modellaufrufen erreicht.",
   "ai.runError.cancelled": "Die Ausführung wurde angehalten.",

@@ -513,6 +513,7 @@ export const es: Catalogue = {
   "ai.quick.unclear": "No he podido convertirlo en un cambio, así que no se ha cambiado nada. Dilo con otras palabras, con el nombre de la entrada o de la base de datos.",
   "ai.quick.undone": "Deshecho.",
   "ai.quick.undoneLeft": "Deshecho, salvo lo que se ha cambiado desde entonces: {what}.",
+  "ai.quick.waiting": { one: "{items} ya esperaba tu confirmación en otra respuesta, así que no se ha propuesto por segunda vez.", other: "{items} ya esperaban tu confirmación en otra respuesta, así que no se han propuesto por segunda vez." },
   "ai.runError.bad_answer": "El modelo de IA no dio ninguna respuesta utilizable. Vuelve a intentarlo o formula la solicitud de otra manera.",
   "ai.runError.call_limit": "La ejecución alcanzó el número máximo de llamadas al modelo.",
   "ai.runError.cancelled": "La ejecución se detuvo.",
