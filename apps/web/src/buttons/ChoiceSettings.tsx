@@ -122,8 +122,9 @@ function ColumnPicker({ field, source, onChange }: { field: FormField; source: N
   const gone = database.isError || (!!database.data && !!source.propertyId && !columns.some((p) => p.id === source.propertyId));
   return (
     <>
+      {/* On a phone each goes on a line of its own, where its name can be read. */}
       <Select
-        className="min-w-0 flex-1"
+        className="min-w-40 flex-1"
         value={source.databaseId}
         aria-label={t("button.database")}
         onChange={(e) => onChange(chooseFrom(field, e.target.value, undefined))}
@@ -139,7 +140,7 @@ function ColumnPicker({ field, source, onChange }: { field: FormField; source: N
         ))}
       </Select>
       <Select
-        className="min-w-0 flex-1"
+        className="min-w-40 flex-1"
         value={source.propertyId}
         aria-label={t("automation.column")}
         disabled={!columns.length}
