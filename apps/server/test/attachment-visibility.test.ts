@@ -28,16 +28,17 @@ afterEach(async () => {
 });
 
 const png = Buffer.from("89504e470d0a1a0a", "hex");
-const form = (bytes: Buffer, name: string, type: string) => {
+/** `type`: null to send none. */
+const form = (bytes: Buffer, name: string, type: string | null) => {
   const boundary = "----whispmind";
   const payload = Buffer.concat([
-    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${type}\r\n\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\n${type === null ? "" : `Content-Type: ${type}\r\n`}\r\n`),
     bytes,
     Buffer.from(`\r\n--${boundary}--\r\n`),
   ]);
   return { payload, headers: { "content-type": `multipart/form-data; boundary=${boundary}` } };
 };
-const restUpload = (c: Client, id: string, name = "pic.png", type = "image/png", bytes = png, query = "") => {
+const restUpload = (c: Client, id: string, name = "pic.png", type: string | null = "image/png", bytes = png, query = "") => {
   const { payload, headers } = form(bytes, name, type);
   return app.inject({ method: "POST", url: `/api/pages/${id}/attachments${query}`, payload, headers: { ...headers, cookie: c.cookie } });
 };
@@ -55,10 +56,10 @@ const players = async (id = pageId) => (await blocks(id)).filter((n) => n.type =
 const player = (id: string, name: string) => ({ type: "audio", attrs: { src: `/api/attachments/${id}`, name } });
 const file = (id: string, name: string, size: number, mimeType: string) => ({ type: "fileAttachment", attrs: { url: `/api/attachments/${id}`, name, size, mimeType } });
 /** Puts a file at the end of the page: its attachment, and the last block of the page. */
-const inserted = async (name: string, type: string, bytes = Buffer.from("some bytes")) => {
+const inserted = async (name: string, type: string | null, bytes = Buffer.from("some bytes")) => {
   const res = await restUpload(boris, pageId, name, type, bytes, "?insert=true");
   expect(res.statusCode, res.body).toBe(200);
-  return { attachment: res.json().attachment as { id: string }, block: (await blocks()).at(-1) };
+  return { attachment: res.json().attachment as { id: string; mimeType: string }, block: (await blocks()).at(-1) };
 };
 
 describe("listing a page's attachments", () => {
@@ -143,6 +144,24 @@ describe("inserting an upload into the page", () => {
     const other = (await restUpload(boris, pageId, "memo.bin", "application/octet-stream", sound, "?insert=true")).json().attachment;
     expect(await players()).toHaveLength(1);
     expect((await blocks()).at(-1)).toEqual(file(other.id, "memo.bin", sound.length, "application/octet-stream"));
+  });
+
+  it("takes a picture, a video and a PDF sent without a type by their names", async () => {
+    // curl names the type of few files, and Python's requests of none, which reads as "text/plain".
+    for (const type of ["application/octet-stream", null]) {
+      for (const [name, kept] of [["a.webp", "image/webp"], ["b.AVIF", "image/avif"], ["c.png", "image/png"], ["d.jpg", "image/jpeg"]] as const) {
+        const { attachment, block } = await inserted(name, type);
+        expect([attachment.mimeType, block], name).toEqual([kept, { type: "image", attrs: { src: `/api/attachments/${attachment.id}`, alt: name } }]);
+      }
+      const { attachment: clip, block } = await inserted("clip.mp4", type);
+      expect(block).toEqual({ type: "video", attrs: { src: `/api/attachments/${clip.id}` } });
+      expect((await boris.get(`/api/attachments/${clip.id}`)).headers["content-type"]).toBe("video/mp4");
+      const { attachment: plan, block: shown } = await inserted("plan.pdf", type);
+      expect(shown).toEqual(file(plan.id, "plan.pdf", 10, "application/pdf"));
+    }
+    // Any other name says nothing, and a type that was given counts.
+    for (const [name, type, kept] of [["a.csv", null, "text/plain"], ["a.html", "application/octet-stream", "application/octet-stream"], ["a.png", "application/pdf", "application/pdf"]] as const)
+      expect((await inserted(name, type)).attachment.mimeType, name).toBe(kept);
   });
 
   it("appends the audio block through an upload URL issued for it, and none through another", async () => {

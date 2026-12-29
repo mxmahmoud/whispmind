@@ -366,7 +366,7 @@ async function checkSchemaTarget(call: Call, type: PropertyType, config: Propert
 
 const MAX_ATTACHMENT_UPLOAD = 1024 * 1024;
 const MAX_ATTACHMENT_CHUNK = 256 * 1024;
-// One name for each kind of sound, the one the server keeps it under (AUDIO_EXTENSIONS in attachments.ts).
+// One name for each kind of sound, the one the server keeps it under (SHOWN_EXTENSIONS in attachments.ts).
 const attachmentMimeTypes = [
   "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "application/pdf",
   "text/plain", "text/markdown", "text/csv", "application/json",

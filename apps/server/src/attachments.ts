@@ -53,8 +53,17 @@ const INLINE_TYPES = new Set([
   "text/plain",
 ]);
 
-/** Sound files by the end of their name, for those a browser sends without a type ("application/octet-stream"). */
-const AUDIO_EXTENSIONS: Record<string, string> = {
+/** What a page shows, by the end of its name: for files that are sent without a type, as curl sends most and scripts often all. */
+const SHOWN_EXTENSIONS: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  pdf: "application/pdf",
+  mp4: "video/mp4",
+  webm: "video/webm",
   mp3: "audio/mpeg",
   m4a: "audio/mp4",
   aac: "audio/aac",
@@ -66,18 +75,19 @@ const AUDIO_EXTENSIONS: Record<string, string> = {
   flac: "audio/flac",
 };
 
-/** The type an uploaded file is kept under: the browser's, or a sound's own when the browser gave none. */
+/** The type an uploaded file is kept under: the one it came with, or what its name says when it came with none. */
 export function uploadedMimeType(mimeType: string | undefined, filename: string): string {
   const given = (mimeType ?? "").trim();
-  if (given && given !== "application/octet-stream") return given;
+  // "text/plain" is what the reader of uploads (busboy) gives a file that names no type.
+  if (given && given !== "application/octet-stream" && given !== "text/plain") return given;
   const ext = /\.([a-z0-9]+)$/i.exec(filename)?.[1]?.toLowerCase();
-  return (ext && Object.hasOwn(AUDIO_EXTENSIONS, ext) && AUDIO_EXTENSIONS[ext]) || "application/octet-stream";
+  return (ext && Object.hasOwn(SHOWN_EXTENSIONS, ext) && SHOWN_EXTENSIONS[ext]) || given || "application/octet-stream";
 }
 
 /**
  * The type a file is shown under by the browser, or null when it is only ever downloaded. Read as isPlayableAudio
- * reads it (in lower case, without parameters such as "; codecs=opus"); a file kept without a type, as sounds were
- * before uploads got one from their name, is served under the type its name tells, when that is a sound's.
+ * reads it (in lower case, without parameters such as "; codecs=opus"); a file kept without a type, as they were
+ * before uploads got one from their name, is served under the type its name tells, when that is one of them.
  */
 export function inlineType(file: Pick<AttachmentRow, "mimeType" | "filename">): string | null {
   const type = uploadedMimeType(file.mimeType.toLowerCase().split(";")[0], file.filename);

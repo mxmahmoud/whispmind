@@ -180,7 +180,7 @@ describe("mini-sites", () => {
     const other = await boris.createPage(ws, "Ailleurs");
     const elsewhere = await upload(other);
     expect((await boris.put(`/api/pages/${home}/public-link/site`, { imageId: elsewhere.id })).json().error).toBe("bad_image");
-    const text = await upload(home, "text/plain");
+    const text = await upload(home, "text/csv");
     expect((await boris.put(`/api/pages/${home}/public-link/site`, { imageId: text.id })).statusCode).toBe(400);
     // An image a browser shows, as for covers: an SVG file is only ever downloaded.
     const vector = await upload(home, "image/svg+xml");
