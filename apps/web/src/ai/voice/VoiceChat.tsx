@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Mic, Send, Square, VolumeX } from "lucide-react";
 import { consentWords, t, type AiProposalPreview, type Locale } from "@whispmind/shared";
 import { aiRunsApi } from "../api";
-import { addsAgain, changesNothing, changeText } from "../changeText";
+import { addedAgain, addsAgain, changesNothing, changeText } from "../changeText";
 import { changesKey } from "../UndoChange";
 import { keepAwake } from "./awake";
 import { createVoiceChat, type VoiceAnswer, type VoiceChatEngine, type VoiceShown, type VoiceState } from "./chat";
@@ -66,6 +66,7 @@ const NAMED = 3;
 export function ofChanges({ content, changes = [], note }: VoiceMessage, language: Locale = voiceLanguage()): string[] {
   const made = changes.filter(canBeUndone);
   // A reminder is always named, with its day and time: one that was heard wrongly is caught by ear, or missed.
+  const again = changes.filter((c) => addsAgain(c.proposal) && !cantBeMade(c));
   const named = made.filter((c, i) => c.proposal.tool === "add_reminder" || (!content.trim() && i < NAMED));
   // Named in the language that is spoken, like the sentences around it: the cards on the screen keep the interface's.
   return [
@@ -74,8 +75,8 @@ export function ofChanges({ content, changes = [], note }: VoiceMessage, languag
     ...(made.length ? [spoken("ai.voice.made", undefined, language)] : []),
     // The text may speak of more changes than were made: the line under the cards says so, and is read like them.
     ...(note?.trim() ? [note.trim()] : []),
-    // What is there already is asked for once more by a word as well: the line before says what it is.
-    ...(changes.some((c) => addsAgain(c.proposal) && !cantBeMade(c)) ? [spoken("ai.voice.there", undefined, language)] : []),
+    // What is there already is named, as its card does on the screen, and is asked for once more by a word as well.
+    ...(again.length ? [spoken("ai.quick.there", addedAgain(again, language), language), spoken("ai.voice.there", undefined, language)] : []),
     // A reminder that can't be set is named with its time as well: nobody is to rely on it, and that time is what is wrong with it.
     ...changes.filter((c) => c.proposal.tool === "add_reminder" && cantBeMade(c)).map((c) => `${changeText(c, language)}.`),
     ...(changes.some((c) => c.proposal.status === "failed" || cantBeMade(c)) ? [spoken("ai.voice.notMade", undefined, language)] : []),

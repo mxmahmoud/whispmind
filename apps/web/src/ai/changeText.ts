@@ -45,6 +45,12 @@ const LINES = ["add_database_row", "add_reminder", "append_to_page", "create_pag
 /** Whether an open change waits because it would add what is there already: the person is asked whether they want it twice. */
 export const addsAgain = (proposal: AiProposalPreview["proposal"]): boolean => proposal.status === "open" && !!proposal.waits?.includes("there");
 
+/** The rows that such changes would add a second time: how many, and their names as a line has them. */
+export function addedAgain(changes: readonly Pick<AiProposalPreview, "proposal" | "changes">[], language?: Locale): { count: number; items: string } {
+  const rows = changes.flatMap((c) => (addsAgain(c.proposal) ? c.changes.filter((one) => one.kind === "row") : []));
+  return { count: rows.length, items: rowNames(rows, (title) => title || sayIn(language)("common.untitled")) };
+}
+
 /** When a reminder comes, on the clock it was asked by: a day alone at the hour of the app's own reminders. */
 const reminderAt = (date: string) => (date.includes("T") ? date : `${date}T${String(DAY_REMINDER_HOUR).padStart(2, "0")}:00`);
 

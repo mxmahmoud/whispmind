@@ -392,7 +392,7 @@ Under the answer stands a short card for each change:
 
 **What is there already isn't added a second time by itself.** Ask for milk and bread while milk is on the list and not
 ticked off, and the bread is added; for the milk, a card says **Already in Shopping: Milk**, with **Add again** if you
-want it twice, and the line under the cards names it. The app compares this itself, by the titles of the rows, whatever
+want it twice. The app compares this itself, by the titles of the rows, whatever
 their case and accents: only with rows of that same database that you can read, that aren't done (by its first status
 column, else its first checkbox), and that aren't in the trash. In a database with a date, the day counts as well: a
 coffee yesterday and one today are two entries, while one without a day may be either and is asked about. Titles that
@@ -551,8 +551,8 @@ Everything you say is an ordinary question of the conversation, and counts as on
 three sentences, and offers to go on when there is more to say. It is worked out at the effort **Fast**, unless you
 chose an effort for the conversation. What you ask for is changed as it would be if you had typed it: the voice says
 "Done." as soon as the change is made, and how to take it back, "Say “undo” to take it back.", once the answer is over.
-It also reads the line under the cards that says when some changes were left out, or when something is there already:
-say "add it anyway" if you want it twice. "Undo that" and its like, in English, French, German, Spanish and Italian,
+It also reads the line under the cards that says when some changes were left out, and names what is there already: say
+"add it anyway" if you want it twice. "Undo that" and its like, in English, French, German, Spanish and Italian,
 undo what the last answer changed. A change that waits still waits for **Apply**: no word presses that button, and the
 voice tells you so.
 

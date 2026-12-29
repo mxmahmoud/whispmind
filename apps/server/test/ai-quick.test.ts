@@ -3761,7 +3761,6 @@ describe("what is there already", () => {
   type Row = { values: Record<string, unknown>; again?: boolean };
   const row = (title: string, more: Record<string, unknown> = {}): Row => ({ values: { [name]: title, ...more } });
   const adds = (rows: Row[], database = "Shopping") => (seen: Seen) => ({ changes: [change("add_database_row", { database: seen.ref(database), rows })] });
-  const there = (count: number, items: string) => tIn("en", "ai.quick.there", { count, items });
   const rowNames = (got: Answered) => got.changes.map((c) => c.changes.flatMap((one) => (one.kind === "row" ? [one.cells.find((cell) => cell.property.type === "title")!.proposed] : [])));
 
   it("isn't added a second time by itself: the rest of the change is made, and the person is asked about it", async () => {
@@ -3769,12 +3768,10 @@ describe("what is there already", () => {
     const got = await answer("Add milk and bread to the shopping list", adds([row("  MILK "), row("Bread")]));
     expect(states(got)).toEqual([["applied", []], ["open", ["there"]]]);
     expect(rowNames(got)).toEqual([["Bread"], ["MILK"]]);
-    expect(got.kept.note).toBe(there(1, "MILK"));
-    expect(got.events).toEqual([{ type: "changes", answer: got.answer, changes: got.changes, note: there(1, "MILK") }]);
+    // Its card says so itself, for as long as it waits: no line under the cards says it once more, and stays when it was pressed.
+    expect([got.kept.note, answerNote(app.db, borisId, got.answer)]).toEqual([undefined, null]);
+    expect(got.events).toEqual([{ type: "changes", answer: got.answer, changes: got.changes }]);
     expect(await titles(list)).toEqual(["Milk", "Bread"]);
-    expect(withLocale("de", () => answerNote(app.db, borisId, got.answer))).toBe(tIn("de", "ai.quick.there", { count: 1, items: "MILK" }));
-    // It stays under the cards whatever becomes of them: it names no button, which goes once it is pressed.
-    for (const locale of LOCALES) for (const count of [1, 2]) expect(tIn(locale, "ai.quick.there", { count, items: "MILK" }), locale).not.toContain(tIn(locale, "ai.changes.addAgain"));
     // By a press it is there twice.
     const { proposal, revision } = got.changes[1]!;
     expect(ok(await boris.post(`/api/ai/runs/${got.answer}/proposals/${proposal.id}/apply`, { revision })).json().proposal).toMatchObject({ status: "applied", waits: [], undo: "ready" });
@@ -3840,7 +3837,7 @@ describe("what is there already", () => {
     // One that is on the list is there for both of them.
     await newRow(list, { title: "Coffee" });
     const both = await answer("Add two coffees to the shopping list", two);
-    expect([states(both), both.kept.note]).toEqual([[["open", ["there", "off"]]], there(2, "Coffee, Coffee")]);
+    expect([states(both), rowNames(both), both.kept.note]).toEqual([[["open", ["there", "off"]]], [["Coffee", "Coffee"]], undefined]);
   });
 
   it("is known to the next answer, for who says that they want it twice", async () => {
@@ -3883,7 +3880,7 @@ describe("what is there already", () => {
     ]);
     // The same ones once more are no others, though they are kept in two.
     expect(said(-1)[0]).toBe("Change 1: not made twice (this answer has it already).");
-    expect(got.end.kept.note).toBe(`${there(1, "Milk")} ${tIn("en", "ai.quick.someLeft", { count: 2 })}`);
+    expect(got.end.kept.note).toBe(tIn("en", "ai.quick.someLeft", { count: 2 }));
     expect(await titles(list)).toEqual(["Milk", "Bread"]);
   });
 

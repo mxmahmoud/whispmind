@@ -1061,23 +1061,21 @@ export type Person = { id: string; name: string; email: string };
 const canTurn = (db: Db, answer: string | null, way: "undo" | "redo"): answer is string =>
   !!answer && db.select().from(aiRunProposals).where(eq(aiRunProposals.runId, answer)).all().some((p) => undoView(p).undo === (way === "undo" ? "ready" : "undone"));
 const nothingTo = (way: "undo" | "redo") => t(way === "undo" ? "ai.quick.nothingToUndo" : "ai.quick.nothingToRedo");
-/** Rows named in the note under the changes of an answer, and the characters of each name. */
-const NAMED_THERE = { most: 5, characters: 80 };
+/** Rows and reminders named in the note under the changes of an answer, and the characters of each name. */
+const NAMED_UNDER = { most: 5, characters: 80 };
 const namesOf = (kept: unknown): string[] => (Array.isArray(kept) ? kept.filter((name): name is string => typeof name === "string") : []);
 /**
- * The note under the changes of an answer, from what is kept with them: which rows are there already and wait to be asked about
- * (`there`, by the titles that they would have), which wait in the card of another answer and aren't in this one (`waiting`, the same
- * way), which reminders were set already (`set`), and how many of the changes that the model wrote were left out (`leftOut`: a number, and
- * nothing of what they were).
+ * The note under the changes of an answer, from what is kept with them: which rows wait in the card of another answer and aren't in this
+ * one (`waiting`, by their titles), which reminders were set already (`set`), and how many of the changes that the model wrote were left
+ * out (`leftOut`: a number, and nothing of what they were). What a card says itself isn't in it: that a row is there already, say.
  */
 function noteUnder(result: unknown): { note?: string } {
-  const { there, waiting, set, leftOut } = (result ?? {}) as { there?: unknown; waiting?: unknown; set?: unknown; leftOut?: unknown };
-  const named = (key: "ai.quick.there" | "ai.quick.waiting" | "ai.quick.set", names: readonly string[]) => {
-    const more = names.length - NAMED_THERE.most;
-    return names.length ? [t(key, { count: names.length, items: `${names.slice(0, NAMED_THERE.most).join(", ")}${more > 0 ? ` +${more}` : ""}` })] : [];
+  const { waiting, set, leftOut } = (result ?? {}) as { waiting?: unknown; set?: unknown; leftOut?: unknown };
+  const named = (key: "ai.quick.waiting" | "ai.quick.set", names: readonly string[]) => {
+    const more = names.length - NAMED_UNDER.most;
+    return names.length ? [t(key, { count: names.length, items: `${names.slice(0, NAMED_UNDER.most).join(", ")}${more > 0 ? ` +${more}` : ""}` })] : [];
   };
   const said = [
-    ...named("ai.quick.there", namesOf(there)),
     ...named("ai.quick.waiting", namesOf(waiting)),
     ...named("ai.quick.set", namesOf(set)),
     ...(typeof leftOut === "number" && leftOut > 0 ? [t("ai.quick.someLeft", { count: leftOut })] : []),
@@ -1212,7 +1210,7 @@ const newRowsOf = (change: Pick<ChangeDraft, "tool" | "arguments">): NewRows | n
 function notAmong(db: Db, answer: string, { drafts, became }: Awaited<ReturnType<typeof draftsOf>>): number[] {
   const kept = db.select({ result: aiRuns.result }).from(aiRuns).where(eq(aiRuns.id, answer)).get()?.result as { waiting?: unknown; set?: unknown } | null | undefined;
   const elsewhere = new Set([...namesOf(kept?.waiting), ...namesOf(kept?.set)].map(fold));
-  const isElsewhere = (texts: readonly unknown[]) => texts.some((text) => typeof text === "string" && elsewhere.has(fold(cut(text, NAMED_THERE.characters))));
+  const isElsewhere = (texts: readonly unknown[]) => texts.some((text) => typeof text === "string" && elsewhere.has(fold(cut(text, NAMED_UNDER.characters))));
   const had = db.select({ tool: aiRunProposals.tool, arguments: aiRunProposals.arguments }).from(aiRunProposals).where(eq(aiRunProposals.runId, answer)).all();
   const nameOf = (databaseId: string, row: NewRows["rows"][number]) => JSON.stringify([databaseId, row]);
   const rowsHad = new Set(had.flatMap((kept) => newRowsOf(kept)?.rows.map((row) => nameOf(newRowsOf(kept)!.databaseId, row)) ?? []));
@@ -1352,7 +1350,7 @@ function withoutWaiting(
       reminded.add(key);
       const at = set.has(key) ? "set" : remindersWaiting.has(key) ? "waits" : null;
       if (!at) return stays();
-      (at === "set" ? setAlready : titles).push(cut(String(draft.arguments.text), NAMED_THERE.characters));
+      (at === "set" ? setAlready : titles).push(cut(String(draft.arguments.text), NAMED_UNDER.characters));
       return { at, rows: 0 };
     }
     const added = newRowsOf(draft);
@@ -1361,7 +1359,7 @@ function withoutWaiting(
       const [cells, before] = [draft.arguments.values, last?.arguments.values] as (Record<string, unknown> | undefined)[];
       // An empty cell says something here: it empties the one of the row.
       if (!cells || !before || !Object.entries(cells).every(([id, value]) => id in before && saysNoMore(value, before[id])) || !waits(draft)) return stays();
-      titles.push(cut(last!.change.place?.title || t("common.untitled"), NAMED_THERE.characters));
+      titles.push(cut(last!.change.place?.title || t("common.untitled"), NAMED_UNDER.characters));
       return { at: "waits", rows: 0 };
     }
     const { again = [], rows, ...rest } = added;
@@ -1386,7 +1384,7 @@ function withoutWaiting(
       const one = !held.length ? undefined : there.has(i) ? held.find(({ asks }) => asks) : waits(draft) ? held[0] : undefined;
       if (!one) return [i];
       rowsWaiting.splice(rowsWaiting.indexOf(one), 1);
-      titles.push(cut(String(row.values[title]), NAMED_THERE.characters));
+      titles.push(cut(String(row.values[title]), NAMED_UNDER.characters));
       return [];
     });
     if (kept.length === rows.length) return stays();
@@ -1402,9 +1400,8 @@ interface Apart {
   drafts: ChangeDraft[];
   /** The place among them of each change as it was before: of one that is two now, that of the first. */
   at: number[];
-  /** The places of those that hold what is there already, and the titles in them, as the note names them. */
+  /** The places of those that hold what is there already. */
   there: ReadonlySet<number>;
-  titles: string[];
 }
 
 /**
@@ -1435,7 +1432,6 @@ function withoutThere(db: Db, userId: string, zone: string, drafts: readonly Cha
   };
   const out: ChangeDraft[] = [];
   const there = new Set<number>();
-  const titles: string[] = [];
   const at = drafts.map((draft) => {
     const place = out.length;
     const added = newRowsOf(draft);
@@ -1447,10 +1443,7 @@ function withoutThere(db: Db, userId: string, zone: string, drafts: readonly Cha
       if (!fold(title)) return false;
       const start = held.date === null ? undefined : (values[held.date] as { start?: string } | null | undefined)?.start;
       const day = start ? (onDevice(start, zone)?.day ?? null) : held.day;
-      if (!again.includes(i) && held.days.get(fold(title))?.some((one) => one === null || day === null || one === day)) {
-        titles.push(cut(title, NAMED_THERE.characters));
-        return true;
-      }
+      if (!again.includes(i) && held.days.get(fold(title))?.some((one) => one === null || day === null || one === day)) return true;
       if (atOnce) add(held.days, fold(title), day);
       return false;
     });
@@ -1461,7 +1454,7 @@ function withoutThere(db: Db, userId: string, zone: string, drafts: readonly Cha
     if (asked.length) there.add(out.push({ ...draft, arguments: made.length ? { databaseId: added.databaseId, rows: asked } : { ...rest, rows: asked } }) - 1);
     return place;
   });
-  return { drafts: out, at, there, titles };
+  return { drafts: out, at, there };
 }
 
 /**
@@ -1499,7 +1492,7 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
   };
   const reminds = read.drafts.some((draft) => draft.tool === "add_reminder");
   const fresh: Fresh | null = waiting.length || reminds ? withoutWaiting(db, userId, zone, read.drafts, waiting, reminds ? remindersSet(db, userId) : new Set(), wouldWait) : null;
-  const { drafts, at: place, there, titles } = withoutThere(db, userId, zone, fresh?.drafts ?? read.drafts, !pressed);
+  const { drafts, at: place, there } = withoutThere(db, userId, zone, fresh?.drafts ?? read.drafts, !pressed);
   const became = read.became.map((one): ChangeWritten => {
     const at = typeof one === "number" && fresh ? fresh.at[one]! : one;
     return typeof at === "number" ? place[at]! : at;
@@ -1530,7 +1523,7 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
     if (wait.places.length) where[id] = wait.places;
   };
   ids.forEach((id, i) => note(id, waits[i]!));
-  const result = { sources: cited, web: run.web, notices: [], proposals: drafts.length, ...(leftOut > 0 ? { leftOut } : {}), ...(titles.length ? { there: titles } : {}), ...elsewhere, ...(!chatId && last ? { after: last } : {}), waits: why, places: where, outside: given.outside, others: [...given.others] };
+  const result = { sources: cited, web: run.web, notices: [], proposals: drafts.length, ...(leftOut > 0 ? { leftOut } : {}), ...elsewhere, ...(!chatId && last ? { after: last } : {}), waits: why, places: where, outside: given.outside, others: [...given.others] };
   db.transaction((tx) => {
     tx.insert(aiRuns)
       .values({
