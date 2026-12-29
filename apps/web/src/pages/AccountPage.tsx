@@ -66,6 +66,7 @@ import { PagePropertiesChoice } from "../components/PagePropertiesChoice";
 import { useNameNewPages } from "../lib/newPage";
 import { AboutMe, useAboutMe } from "../ai/AboutMe";
 import { MyAiActivity, useAiActivity } from "../ai/AiActivity";
+import { MyUsage } from "../ai/MyUsage";
 
 /** The page's sections, in order: the menu on the left and the cards share these ids (links like /account#import). */
 const SECTIONS: (NavSection & { memberOnly?: boolean })[] = [
@@ -165,6 +166,7 @@ export function AccountPage() {
             <Section title={t("ai.about.section")} id="ai">
               <div className="space-y-6">
                 {about.shown && <AboutMe about={about.data!} />}
+                <MyUsage />
                 {aiActivity.shown && (
                   <div>
                     <h3 className="mb-3 font-medium">{t("ai.activity.title")}</h3>

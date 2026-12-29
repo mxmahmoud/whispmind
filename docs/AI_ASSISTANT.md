@@ -626,6 +626,12 @@ The assistant adds up the tokens (pieces of words, by which services bill) that 
 - **For how long**: 35 days. The counts are numbers only, never a text or a page, and are deleted with the account. Turning
   the plugin off keeps them.
 
+**My account › AI** shows you your own: today and the last 30 days. **Administration › AI › Tokens** shows administrators
+a line for each person and one for everyone, for today, 7 days and 30 days, on demand the chat and routines apart, and the
+list of runs says what each run read and wrote. Whispmind knows no prices: once administrators have typed what a million
+tokens read and written cost, in the settings of the plugin, they also see about what the last 30 days cost. Tokens that
+the service had kept ready are counted in full there, so that the bill may be lower. Nobody else sees the sum.
+
 Anthropic, OpenAI, Mistral AI, DeepSeek and Ollama report their count. OpenAI does so only when asked, so the assistant
 asks when it uses OpenAI's own address. A server whose address you typed isn't asked, since some refuse what they don't
 know: it is counted when it reports by itself.
@@ -870,7 +876,7 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
 - The service's prompt caching isn't asked for. Within one answer of the chat, what is sent begins the same way each
   time: the system text, the tag drawn for the answer and the first message stay as they are, and each round only adds
   to them, so that a service which keeps the beginning of an exchange ready by itself can do so.
-- Usage is counted per person and per day, never the texts. The service's own rules about the data it receives
+- Usage is counted per person and per day, never the texts (see [What it costs](#what-it-costs)). The service's own rules about the data it receives
   apply (see its terms).
 - People who may not use the assistant (guests, unless allowed) aren't told which model is used nor where it is.
 
