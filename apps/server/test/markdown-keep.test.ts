@@ -140,7 +140,7 @@ describe("a page written back from its Markdown", () => {
     expect((await put("Only this")).json().details.blocks.map((b: { type: string }) => b.type)).toEqual(["paragraph", "columns"]);
     expect(blocks()).toEqual(before);
     // The chart isn't among them, as it stays.
-    expect(ok(await put("Only this", { confirmLoss: true }))).toEqual({ ok: true, hiddenBlocks: [{ type: "chart", path: [1] }] });
+    expect(ok(await put("Only this", { confirmLoss: true }))).toMatchObject({ ok: true, hiddenBlocks: [{ type: "chart", path: [1] }] });
     expect(blocks()).toEqual([p("Only this"), chart()]);
   });
 

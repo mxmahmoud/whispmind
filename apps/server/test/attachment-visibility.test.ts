@@ -256,6 +256,7 @@ describe("through MCP", () => {
       const refused = await call(client, "replace_page_content", { pageId, markdown });
       expect(refused.error).toBe(true);
       expect(refused.text).toContain("fileAttachment");
+      expect(refused.text).toContain("sent back as they were read stay untouched");
     }
     expect(await blocks()).toContainEqual(block);
     await ok("replace_page_content", { pageId, markdown: "Before\n\nAfter", confirmLoss: true });
@@ -269,7 +270,8 @@ describe("through MCP", () => {
     await boris.patch(`/api/pages/${pageId}`, { locked: true });
     const refused = await upload("locked.mp3");
     expect(refused.error).toBe(true);
-    expect(refused.text).toMatch(/locked/i);
+    // In the words of the route.
+    expect(refused.text).toMatch(/^Attachment upload refused \(HTTP 423\): \S+ .*locked/i);
     expect(stored()).toEqual([]);
     expect(await players()).toEqual([]);
 

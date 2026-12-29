@@ -69,7 +69,7 @@ export class ApiError extends Error {
  */
 const refusalText = ({ message, code, details }: ApiError) => {
   if (code === "too_many_blocks") return `${message} Nothing was written. append_to_page adds a part.`;
-  if (code === "content_loss") return `${message} replace_page_section changes another part of the page; read_page and \`content\` with format json change any block without loss.`;
+  if (code === "content_loss") return `${message} replace_page_section changes another part of the page; with \`content\` as the editor's JSON (read_page with format json), any block can be changed, and the blocks sent back as they were read stay untouched.`;
   return code === "unique_violation" && details && typeof details === "object" && "constraintId" in details ? `${message} ${JSON.stringify(details)}` : message;
 };
 
@@ -1436,12 +1436,12 @@ function buildServer(
       description:
         "Replaces all of a page's content, with `markdown` or with `content` as the editor's JSON. The previous content stays in the page's history. Read the page first, and send its Markdown back with your changes: " +
         KEEPS +
-        " With `content`, the page becomes exactly that.",
-      inputSchema: { pageId: id("page"), markdown: markdown.optional(), content: editorContent.optional(), confirmLoss },
+        " With `content`, the page becomes exactly that; blocks that come back as they were read stay as they are. Pass contentRevision from read_page as expectedRevision to refuse if the page changed.",
+      inputSchema: { pageId: id("page"), markdown: markdown.optional(), content: editorContent.optional(), expectedRevision: z.string().min(1).max(64).optional(), confirmLoss },
       annotations: { ...write, destructiveHint: true, idempotentHint: true },
     },
-    async ({ pageId, confirmLoss: confirmed, ...content }) =>
-      json(await call("PUT", `/pages/${encodeURIComponent(pageId)}/content`, { ...sentContent(content, true), ...(content.markdown !== undefined ? { keep: true, ...(confirmed ? { confirmLoss: true } : {}) } : {}) })),
+    async ({ pageId, confirmLoss: confirmed, expectedRevision, ...content }) =>
+      json(await call("PUT", `/pages/${encodeURIComponent(pageId)}/content`, { ...sentContent(content, true), ...(expectedRevision ? { expectedRevision } : {}), ...(content.markdown !== undefined ? { keep: true, ...(confirmed ? { confirmLoss: true } : {}) } : {}) })),
   );
 
   tool(

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { t } from "@whispmind/shared";
 import { canonical } from "./canonical.js";
 import type { ProseMirrorNode } from "./collab.js";
@@ -8,18 +9,18 @@ import { toMarkdown, type MarkdownLinks } from "./markdown.js";
 import { canReadSynced, inlineSyncedBlocks, SYNCED_NODE } from "./synced-blocks.js";
 
 /**
- * Rewriting a page from Markdown without losing what Markdown can't say (`keep` of the routes that replace a page or a section).
+ * Rewriting a page. Only what differs is written: a block that stays where it is keeps its place in the document, so that people who
+ * type in it keep their cursor, and devices that were offline their changes. The editor's JSON says all that a block holds
+ * (rewriteFromJson).
  *
- * Whoever rewrites a page has read its Markdown, changed some of it and sends it all. So each block of the page is looked for in the
- * new text, by the Markdown that was read of it:
+ * Markdown doesn't, and a page is rewritten from it without losing what it can't say (`keep` of the routes that replace a page or a
+ * section). Whoever rewrites a page has read its Markdown, changed some of it and sends it all. So each block of the page is looked
+ * for in the new text, by the Markdown that was read of it:
  * - found, it goes there as it is stored, with its colors, files, columns, mentions and the addresses of its pages;
  * - not found, it was changed or left out. That is fine for a block that Markdown can say in full. One that holds more would lose it:
  *   the rewrite is refused and names it, unless the loss is confirmed;
  * - a block without any Markdown (a chart, a button) can't be in the text. It stays between its neighbours, and the answer names it.
  *   One that stands within another block stays or goes with it, and the refusal says so.
- *
- * Only what differs is written. A block that stays where it is keeps its place in the document, so that people who type in it keep
- * their cursor, and devices that were offline their changes.
  */
 export interface KeepContext {
   db: Db;
@@ -240,6 +241,81 @@ function growing(numbers: readonly (number | null)[]): Set<number> {
   return row;
 }
 
+/** Gives each text, or the same one, its number. */
+function numbering(): (text: string) => number {
+  const numbers = new Map<string, number>();
+  return (text) => {
+    const number = numbers.get(text) ?? numbers.size;
+    numbers.set(text, number);
+    return number;
+  };
+}
+
+/**
+ * What to write so that `current` becomes `out`: new blocks, and stored ones by their place in `current`. Of the stored ones that are in
+ * another order now, as few as can be are made anew.
+ */
+function splicesOf(current: readonly ProseMirrorNode[], out: readonly (ProseMirrorNode | number)[]): Splice[] {
+  const stay = growing(out.map((one) => (typeof one === "number" ? one : null)));
+  const splices: Splice[] = [];
+  let [from, nodes]: [number, ProseMirrorNode[]] = [0, []];
+  const close = (to: number) => {
+    if (to > from || nodes.length) splices.push({ from, to, nodes });
+    [from, nodes] = [to + 1, []];
+  };
+  out.forEach((one, i) => {
+    if (stay.has(i)) close(one as number);
+    else nodes.push(typeof one === "number" ? current[one]! : one);
+  });
+  close(current.length);
+  return splices;
+}
+
+/** The blocks as they are once the splices are made, for a page that is written whole. */
+export function spliced(current: readonly ProseMirrorNode[], splices: readonly Splice[]): ProseMirrorNode[] {
+  let [out, at]: [ProseMirrorNode[], number] = [[], 0];
+  for (const { from, to, nodes } of splices) [out, at] = [out.concat(current.slice(at, from), nodes), to];
+  return out.concat(current.slice(at));
+}
+
+/** A block as it was sent, or is stored, without what the shared document doesn't keep (fillY in collab.ts): to compare the two. */
+function asKept({ type, text, attrs, marks, content }: ProseMirrorNode): unknown {
+  const set = Object.entries(attrs ?? {}).filter(([, value]) => value !== null && value !== undefined);
+  return {
+    type,
+    text,
+    ...(set.length ? { attrs: Object.fromEntries(set) } : {}),
+    ...(Array.isArray(marks) && marks.length ? { marks: marks.map((mark) => (mark?.attrs && Object.keys(mark.attrs).length ? mark : { type: mark?.type })) } : {}),
+    ...(Array.isArray(content) && content.length ? { content: content.map(asKept) } : {}),
+  };
+}
+
+/** The ids of the buttons in a block. */
+const buttonIds = (node: ProseMirrorNode): unknown[] => [...(node.type === "buttonBlock" ? [node.attrs?.id] : []), ...(node.content ?? []).flatMap(buttonIds)];
+/** A block whose buttons have none of these ids: one that has gets a new one. */
+const withoutIds = (node: ProseMirrorNode, taken: ReadonlySet<unknown>): ProseMirrorNode => ({
+  ...node,
+  ...(node.type === "buttonBlock" && taken.has(node.attrs?.id) ? { attrs: { ...node.attrs, id: randomUUID() } } : {}),
+  ...(node.content ? { content: node.content.map((child) => withoutIds(child, taken)) } : {}),
+});
+
+/**
+ * What to write so that `current`, the blocks of a page, become those that were sent as the editor's JSON: `sent` as they came in, and
+ * `checked` the same ones, one for one, as they may be stored (checkContent). A block that came back as it was read stays as it is
+ * stored. It is compared as it was sent: checked, a date has another id, and other people's reminders are gone.
+ */
+export function rewriteFromJson(current: readonly ProseMirrorNode[], sent: readonly ProseMirrorNode[], checked: readonly ProseMirrorNode[]): Rewrite {
+  const numberOf = numbering();
+  const number = (node: ProseMirrorNode) => numberOf(canonical(asKept(node)));
+  const places = findPlaces(current.map((node) => [number(node)]), sent.map(number));
+  const out: (ProseMirrorNode | number)[] = [...checked];
+  places.forEach((place, stored) => place !== null && (out[place] = stored));
+  // A button is found by its id: a changed copy of one that stays needs its own.
+  const taken = new Set(places.flatMap((place, stored) => (place === null ? [] : buttonIds(current[stored]!))));
+  const next = taken.size ? out.map((one) => (typeof one === "number" ? one : withoutIds(one, taken))) : out;
+  return { splices: splicesOf(current, next), length: next.length, hidden: [] };
+}
+
 /** How many of the blocks that would lose something the refusal names, and how much it says of each. */
 const NAMED = 20;
 const PREVIEW = 60;
@@ -272,13 +348,8 @@ function lostName({ type, preview, hidden }: LostBlock): string {
 export function rewriteBlocks(ctx: KeepContext, current: readonly ProseMirrorNode[], text: ProseMirrorNode, confirmLoss = false): Rewrite {
   const pageLinks = pageLinksIn(current);
   const next = asStored(text.content ?? [], ctx.appUrl, pageLinks);
-  const numbers = new Map<string, number>();
-  const numberOf = (node: ProseMirrorNode): number => {
-    const key = canonical(node);
-    const number = numbers.get(key) ?? numbers.size;
-    numbers.set(key, number);
-    return number;
-  };
+  const number = numbering();
+  const numberOf = (node: ProseMirrorNode) => number(canonical(node));
 
   const markdown = blocksMarkdown(ctx, current);
   /** The places of the blocks that the Markdown shows, and what it makes of each. */
@@ -308,20 +379,8 @@ export function rewriteBlocks(ctx: KeepContext, current: readonly ProseMirrorNod
     i += block?.length ?? 1;
   }
 
-  const stay = growing(out.map((one) => (typeof one === "number" ? one : null)));
-  const splices: Splice[] = [];
-  let [from, nodes]: [number, ProseMirrorNode[]] = [0, []];
-  const close = (to: number) => {
-    if (to > from || nodes.length) splices.push({ from, to, nodes });
-    [from, nodes] = [to + 1, []];
-  };
-  out.forEach((one, i) => {
-    if (stay.has(i)) close(one as number);
-    else nodes.push(typeof one === "number" ? current[one]! : one);
-  });
-  close(current.length);
   const hidden = out.flatMap((one, i) => (typeof one === "number" && !markdown[one] && !isBlank(current[one]!) ? [{ type: current[one]!.type, path: [i] }] : []));
-  return { splices, length: out.length, hidden };
+  return { splices: splicesOf(current, out), length: out.length, hidden };
 }
 
 /**

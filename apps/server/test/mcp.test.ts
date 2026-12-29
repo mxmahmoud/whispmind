@@ -1485,6 +1485,29 @@ describe("MCP server", () => {
     expect((await boris.get(`/api/pages/${pageId}/attachments`)).json().attachments).toHaveLength(before);
   });
 
+  it("rewrites a page with JSON where it differs, and not over what somebody changed since", async () => {
+    const client = await connect(await token([personal], false));
+    const { id: pageId } = (await call(client, "create_page", { spaceId: personal, title: "Rooms", markdown: "One\n\nTwo" })).json();
+    const read = async () => {
+      const [head, ...rest] = (await call(client, "read_page", { pageId, format: "json" })).text.split("\n\n");
+      return { revision: JSON.parse(head!).contentRevision as string, content: JSON.parse(rest.join("\n\n")) as { content: object[] } };
+    };
+    const { revision, content } = await read();
+    const same = await call(client, "replace_page_content", { pageId, content, expectedRevision: revision });
+    expect(same.json()).toEqual({ ok: true, revision });
+    content.content[1] = { type: "paragraph", content: [{ type: "text", text: "Three" }] };
+    const changed = (await call(client, "replace_page_content", { pageId, content, expectedRevision: revision })).json();
+    expect(changed.revision).not.toBe(revision);
+    expect((await read()).revision).toBe(changed.revision);
+    for (const over of [{ content }, { markdown: "Four" }]) {
+      const res = await call(client, "replace_page_content", { pageId, ...over, expectedRevision: revision });
+      expect([res.error, res.text]).toEqual([true, expect.stringContaining("Page content changed; read it again.")]);
+    }
+    expect((await boris.get(`/api/pages/${pageId}/content`)).json().markdown).toBe("One\n\nThree");
+    const wrong = await call(client, "replace_page_content", { pageId, content: { type: "doc", content: [{ type: "text", text: "Loose" }] } });
+    expect([wrong.error, wrong.text]).toEqual([true, expect.stringContaining('"text" stands only in a line of text, such as a paragraph, not at the root of the page')]);
+  });
+
   it("sets and removes a page cover, and deletes an attachment only once nothing uses it", async () => {
     const client = await connect(await token([personal], false));
     const ok = async (name: string, args: Record<string, unknown>) => {
