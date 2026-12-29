@@ -2,13 +2,13 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Database, Download, FileText, FileUp, Trash2 } from "lucide-react";
-import { t, TEMPLATE_DESCRIPTION_MAX, TEMPLATE_NAME_MAX, templateFileName, type GalleryTemplate, type InstanceSettings } from "@whispmind/shared";
+import { t, TEMPLATE_DESCRIPTION_MAX, TEMPLATE_NAME_MAX, type GalleryTemplate, type InstanceSettings } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { forInputMethod } from "../lib/focus";
 import { pageIcon } from "../lib/icons";
 import { pageTitle } from "../lib/tree";
 import { pickFiles } from "../editor/upload";
-import { galleryKey, uploadTemplateFile } from "../components/TemplateGallery";
+import { downloadTemplate, galleryKey, uploadTemplateFile } from "../components/TemplateGallery";
 import { Button, ErrorText } from "../components/ui";
 import { askConfirm } from "../lib/confirm";
 
@@ -153,19 +153,6 @@ function ServerTemplateRow({
     if (next === tpl.description) return;
     void onSave({ description: next }).then((ok) => ok || setDescription(tpl.description));
   };
-  async function download() {
-    try {
-      const file = await api<{ name: string }>(`/gallery/${tpl.id}/file`);
-      const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2) + "\n"], { type: "application/json" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = templateFileName(file.name);
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (err) {
-      onError(err);
-    }
-  }
   const iconButton = "rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200";
   return (
     <li className="flex items-start gap-3 px-3 py-2.5" data-server-template={tpl.id}>
@@ -207,7 +194,13 @@ function ServerTemplateRow({
           )}
         </span>
       </div>
-      <button type="button" className={iconButton} onClick={() => void download()} title={t("gallery.download")} aria-label={t("gallery.download")}>
+      <button
+        type="button"
+        className={iconButton}
+        onClick={() => void downloadTemplate(tpl.id, tpl.name).catch(onError)}
+        title={t("gallery.download")}
+        aria-label={t("gallery.download")}
+      >
         <Download size={15} />
       </button>
       <button
