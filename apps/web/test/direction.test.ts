@@ -136,7 +136,7 @@ describe("names in a sentence from right to left", () => {
 });
 
 describe("the initials of a name", () => {
-  const initials = (name: string) => renderToStaticMarkup(createElement(Avatar, { name, url: null })).replace(/<[^>]*>/g, "");
+  const initials = (name: string) => renderToStaticMarkup(createElement(Avatar, { name, url: null })).split(/<[^>]*>/).join("");
 
   it("stand apart in Arabic, where the letters would join to another word", () => {
     expect(initials("Ada Lindqvist")).toBe("AL");

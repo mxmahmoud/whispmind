@@ -91,7 +91,7 @@ describe("a reminder in the list", () => {
         <ReminderItem r={r} laterOpen={laterOpen} onLater={none} onDone={none} onEdit={none} onDelete={none} />
       </MemoryRouter>,
     );
-  const line = (html: string) => /data-reminder-when="true">(.*?)<\/a>/.exec(html)![1]!.replace(/<[^>]*>/g, "");
+  const line = (html: string) => /data-reminder-when="true">(.*?)<\/a>/.exec(html)![1]!.split(/<[^>]*>/).join("");
 
   it("says the time before the page, whose title is what a narrow screen cuts off", () => {
     const at = t("reminders.at", { when: "" }).trim();
@@ -234,7 +234,7 @@ describe("a time that does not exist on this device", () => {
 describe("a routine's notice in the feed", () => {
   const notice = (over: Partial<CommentNotification> = {}) =>
     entry({ kind: "system", pageId: null, pageTitle: "Watering", title: "Watering failed", link: "/routines/a1?tab=history", ...over });
-  const words = (html: string) => html.replace(/<[^>]*>/g, "");
+  const words = (html: string) => html.split(/<[^>]*>/).join("");
 
   it("leads its owner to the routine's history, naming the routine", () => {
     const out = render(notice());
