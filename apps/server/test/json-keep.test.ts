@@ -174,6 +174,19 @@ describe("a page written back as the editor's JSON", () => {
     }
   });
 
+  it("takes the next change when it was a label, a caption or a name that was cut there", async () => {
+    const cut = "Pool \ud83c";
+    for (const node of [button("b1", cut), { type: "image", attrs: { src: "https://example.org/a.png", caption: cut } }, { type: "fileAttachment", attrs: { url: "https://example.org/a", name: cut } }, { type: "mathBlock", attrs: { latex: cut } }]) {
+      ok(await put([node, p("End")]));
+      // Twice: as it is stored, and as the shared document has it.
+      for (const end of ["The end", "The very end"]) {
+        const content = await read();
+        ok(await put([content.content[0]!, p(end)], { expectedRevision: contentRevision(content) }));
+        expect(blocks()[1]).toEqual(p(end));
+      }
+    }
+  });
+
   it("leaves reminders and mentions to their people where nothing changed, and only there", async () => {
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     const aliceId = await alice.id();

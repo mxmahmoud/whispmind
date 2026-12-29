@@ -22,11 +22,12 @@ export function pageBlocks(doc: ProseMirrorNode): BlockAddress[] {
 }
 
 // Yjs may reconstruct attribute maps in a different insertion order after persistence.
-// Hash canonical object keys, preserving array order and every actual content value.
+// Hash canonical object keys, preserving array order and every actual content value. Half a character, as in a label that was cut
+// inside an emoji, counts as the sign for an unknown one, which the shared document has in its place.
 export const contentRevision = (doc: ProseMirrorNode) => createHash("sha256").update(JSON.stringify(doc, (_key, value: unknown) =>
   value !== null && typeof value === "object" && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
-    : value,
+    : typeof value === "string" ? value.replace(/\p{Cs}/gu, "\ufffd") : value,
 )).digest("hex");
 export const conflict = (message: string) => new HttpError(409, "conflict", message);
 export const invalid = (message: string) => new HttpError(400, "invalid_input", message);
