@@ -575,6 +575,30 @@ describe("what a notify step tells about", () => {
     expect(pushes.map((p) => p.endpoint).sort()).toEqual(["https://push.example.com/alex", "https://push.example.com/sam"]);
   });
 
+  it("adds up during a day of the routine's own time zone while it is unread, where the step says so", async () => {
+    const midnight = Math.ceil(Date.now() / DAY) * DAY;
+    /** Runs it at this hour after the next midnight in Greenwich; five hours less in Lima. */
+    const at = (hour: number, id: string) => runAfter(midnight + hour * HOUR - Date.now(), id);
+    const steps = (more: object) => [ask(), tell({ title: "Due", body: "{{ai.text}}", ...more })];
+    const [adding, plain] = [{ daily: true }, {}].map((more) => routine({ trigger: { type: "manual" }, timeZone: "America/Lima", steps: steps(more) }));
+    const said = async () => Object.fromEntries((await told(alex)).map((n) => [n.excerpt, n.read]));
+    for (const id of [adding!, plain!]) {
+      fake.state.replies = ["Milk"];
+      await at(20, id);
+      fake.state.replies = ["Bread"];
+      // The next day in Greenwich, and still the same one in Lima.
+      await at(27, id);
+    }
+    expect(await said()).toEqual({ "Bread\nMilk": false, Bread: false });
+    fake.state.replies = ["Salt"];
+    await at(30, adding!);
+    expect(await said()).toEqual({ Salt: false, Bread: false });
+    await alex.post("/api/comments/notifications/read", {});
+    fake.state.replies = ["Eggs"];
+    await at(31, adding!);
+    expect(await said()).toEqual({ Eggs: false, Bread: true });
+  });
+
   it("is skipped when the step waits for something new and the run wrote nothing", async () => {
     const page = await alex.createPage(home, "Summary");
     const news = (...steps: unknown[]) => personal({ steps: [...steps, tell({ when: "changed", title: "{{result}}" })] });

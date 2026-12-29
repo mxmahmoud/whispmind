@@ -73,7 +73,7 @@ import { addNotification, countTold, toldLately } from "./notifications.js";
 import { addRoutineNotice } from "./routine-notices.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { noteWritten } from "./ai-rate.js";
-import { waitsBeside } from "./ai-finds.js";
+import { routineDayBegan, waitsBeside } from "./ai-finds.js";
 import { addAiRows } from "./ai-rows.js";
 import { aiMarkdown, aiUrlCell, aiVariables, conditionsOf, fixedValues, foundColumns, holdsAi, kindsOf, noticeVariables, type AiOutcome } from "./ai-step.js";
 import { sanitizeText } from "./ai-sanitize.js";
@@ -1347,7 +1347,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
           if (about !== null) {
             // Each is told only if they may read the page (checked there), in the feed and, unless the step is quiet, on
             // their devices and by e-mail.
-            sent = await addNotification(app, { ...notice, pageId: about, key: ctx.source ?? noticeKey("button", about), actorId: ctx.actor ?? user.id });
+            const addsUp = step.daily && ctx.routine ? { since: routineDayBegan(db, ctx.routine.automationId), counted: outcome } : {};
+            sent = await addNotification(app, { ...notice, ...addsUp, pageId: about, key: ctx.source ?? noticeKey("button", about), actorId: ctx.actor ?? user.id });
             if (sent) countTold(app, userId, Date.now());
           } else if (ctx.routine) {
             // The notice of a routine that has no page, counted there. A run tells once for each of its notify steps.

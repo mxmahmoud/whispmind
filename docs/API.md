@@ -712,9 +712,10 @@ Three steps of buttons and automations deserve a word:
 
 - `{ "type": "notify", "to": [...], "title", "body"? }` takes 1 to 3 targets, each one of `{ "kind": "runner" }`,
   `{ "kind": "people", "propertyId", "fallback": "runner" | "none" }` or `{ "kind": "users", "userIds": [...] }` (1 to
-  20 people). `title` has at most 200 characters and `body` at most 1000. Two more are optional: `"when": "changed"` tells
-  them only when the run wrote something, and `"quiet": true` only in their notification feed. `{{result}}` in either text
-  says what the run did ("3 new rows in Ideas").
+  20 people). `title` has at most 200 characters and `body` at most 1000. Three more are optional: `"when": "changed"`
+  tells them only when the run wrote something, `"quiet": true` only in their notification feed, and `"daily": true` has
+  an automation's notice keep what the one before it said, while that is unread and of the same day. `{{result}}` in
+  either text says what the run did ("3 new rows in Ideas").
 - `{ "type": "append_page", "pageId": null or a page id, "content" }` appends Markdown (at most 5000 characters);
   `null` means the current page or row.
 - `{ "type": "ai", "instructions", "sources", "depth": "quick" | "checked", "output" }`, only as the first step of an

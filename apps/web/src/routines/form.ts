@@ -277,6 +277,17 @@ export function withResult(form: RoutineForm, result: TaskResult): RoutineForm {
 /** Who is told: the message itself, or the notice after a task. Fixed steps say it in their own steps. */
 export const toldOf = (form: RoutineForm): NotifyStep | null => (form.kind === "message" ? form.message : form.kind === "task" ? form.task.told : null);
 
+/**
+ * Whether a notice of this routine takes the place of the one before it: those about one row, page or database do. Without a place, about a
+ * page made for it or about a row that was removed, each stands by itself.
+ */
+export function replacesNotices(form: RoutineForm): boolean {
+  if (form.when.type === "row_removed") return false;
+  if (hasRow(form.when)) return true;
+  const to = form.kind === "task" ? form.task.result.to : "message";
+  return to === "rows" || to === "append" || (to !== "page" && form.databaseId !== null);
+}
+
 /** A message cannot go without its step; a task without one tells only when it fails. */
 export function withTold(form: RoutineForm, told: NotifyStep | null): RoutineForm {
   if (form.kind === "message") return told ? { ...form, message: told } : form;

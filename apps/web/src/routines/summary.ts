@@ -33,7 +33,7 @@ import {
   originsOf,
   runStateKey,
 } from "../database/automationForm";
-import { asksFirst, hasUnreadable, isUnreadable, leftToDo, rowsOf, sourcesOf, toldOf, type RoutineForm, type RowsTarget, type SectionId } from "./form";
+import { asksFirst, hasUnreadable, isUnreadable, leftToDo, replacesNotices, rowsOf, sourcesOf, toldOf, type RoutineForm, type RowsTarget, type SectionId } from "./form";
 import { needsDatabase, whenChoiceLabel, whenChoiceOf } from "./when";
 
 /*
@@ -465,7 +465,8 @@ function toldLine(form: RoutineForm, opts: SummaryOptions): string {
   const list = andList([...(runner ? [owner ?? t("common.you")] : []), ...rest]);
   // A name stays as it is written.
   const line = runner && owner ? list : runner && !rest.length ? t("routine.line.onlyYou") : capital(list);
-  return told.quiet ? t("routine.line.quietly", { line }) : line;
+  const how = told.quiet ? t("routine.line.quietly", { line }) : line;
+  return told.daily && replacesNotices(form) ? t("routine.line.daily", { line: how }) : how;
 }
 
 function moreLine(form: RoutineForm, { now = new Date() }: SummaryOptions): string {

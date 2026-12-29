@@ -48,12 +48,11 @@ function withQuiet(result: TaskResult, on: boolean): TaskResult {
   return on ? { ...rest, mayBeEmpty: true } : rest;
 }
 
-/** The notice kept from before, with "Quietly" as it was last switched: that can be done in between too. */
+/** The notice kept from before, with how it is told as that was last switched: that can be done in between too. */
 function restored(kept: NotifyStep | null, now: NotifyStep | null): NotifyStep | null {
   if (!kept || !now) return kept;
-  const next = { ...kept };
-  delete next.quiet;
-  return now.quiet ? { ...next, quiet: true } : next;
+  const { quiet: _quiet, daily: _daily, ...next } = kept;
+  return { ...next, ...(now.quiet ? { quiet: true } : {}), ...(now.daily ? { daily: true } : {}) };
 }
 
 /**

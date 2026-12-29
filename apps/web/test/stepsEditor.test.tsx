@@ -203,6 +203,20 @@ describe("the list of steps", () => {
     expect("quiet" in list.changes.at(-1)![0]!).toBe(false);
   });
 
+  it("offers to collect the day's news in a routine that tells about a place, and never for a button", async () => {
+    const list = await draw([tell]);
+    const box = (shown = list) => shown.box.querySelectorAll("[data-notify-daily]")[0];
+    expect(list.box.textContent).toContain(t("routine.told.dailyHint"));
+    await does(() => propsOf(box()).onChange({ target: { checked: true } }));
+    expect(list.changes.at(-1)).toStrictEqual([{ ...tell, daily: true }]);
+    await does(() => propsOf(box()).onChange({ target: { checked: false } }));
+    expect(list.changes.at(-1)).toStrictEqual([tell]);
+    await act(async () => root!.unmount());
+    expect(box(await draw([tell], { data: null, hasRow: false }))).toBeUndefined();
+    await act(async () => root!.unmount());
+    expect(box(await draw([tell], { automation: false }))).toBeUndefined();
+  });
+
   it("offers {{result}} at a message after a step that writes, and each field its own button", async () => {
     const offered = async (steps: ButtonStep[]) => {
       const list = await draw(steps);

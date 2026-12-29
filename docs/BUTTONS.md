@@ -113,8 +113,9 @@ account. With **Quietly**, it appears under **Notifications** only: nothing on d
   its owner after their own change too (see [Who is told](ROUTINES.md#who-is-told)). A row added by a public form, by a
   script or an agent with an API token, or by a connected service is no one's own change, so the routine's owner is
   told.
-- Each button or routine keeps one entry per page and person. The next notice replaces it and comes back unread. Notices
-  about removed rows lead to the database and keep one entry per row.
+- Each button or routine keeps one entry per page and person. The next notice replaces it and comes back unread. In a
+  routine, **Collect the day's news in one notice** has it keep what an unread one of the same day said (see [Who is
+  told](ROUTINES.md#who-is-told)). Notices about removed rows lead to the database and keep one entry per row.
 - A person gets at most 30 such notices an hour, and one step tells at most 20 people. Those held back are noted in the
   routine's run, which still counts as a success.
 - Public forms never run this step. Guests can't set it up, and a guest's click on such a button tells nobody.

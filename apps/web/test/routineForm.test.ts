@@ -349,6 +349,14 @@ describe("what the form does", () => {
     expect(stepsOf(withResult(others, { to: "message" }))).toHaveLength(2);
   });
 
+  it("keeps how a notice is told whatever the result is", () => {
+    const form = newForm(ALEX, ALL);
+    const told = { type: "notify" as const, to: [runner], title: "", body: "{{result}}", quiet: true, daily: true as const };
+    const placed = { ...form, task: { ...form.task, result: { to: "append" as const, pageId: "pg1" }, told } };
+    expect(withResult(placed, { to: "message" }).task.told).toStrictEqual({ ...told, body: "{{ai.text}}" });
+    expect(withResult(placed, { to: "page", parentId: "pg1", title: "" }).task.told).toStrictEqual(told);
+  });
+
   it("names a new page after the routine and the day", () => {
     const form = withResult({ ...newForm(ALEX, ALL), name: "Weekly summary" }, { to: "page", parentId: "pg1", title: "" });
     expect(bodyOf(form).steps[1]).toMatchObject({ type: "create_page", title: "Weekly summary {{today}}", content: "{{ai.text}}" });

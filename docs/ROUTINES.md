@@ -402,6 +402,15 @@ in a Person column of the row. In fixed steps, the step **Notify people** says i
   A result that is only a message is sent every time, unless you turn on **Say nothing when there is nothing to report**
   under [Where the result goes](#where-the-result-goes).
 - **Quietly** puts the message in the notification list and nowhere else: no push, no e-mail.
+- **Collect the day's news in one notice.** A new notice about the same page, row or database takes the place of the one
+  before, so that somebody who looks in the evening reads only what the last run said. With this switch, a notice that is
+  still unread keeps what it said: the text of the next one of the same day is put above it, and lines that say the same
+  are not repeated, but for what was done ("3 new rows in Ideas"), which counts each time. The day is that of the
+  routine's time zone. Once the notice was read, or the next morning, it starts anew. It holds 1,000 characters; what no
+  longer fits is left out at the end, with "…". Each person has their own: whether you read it changes nothing for the
+  others. The push and the e-mail come with every run as before, with the text as it is by then. Where every
+  notice stays by itself anyway, the switch isn't there: in a routine without a database whose result goes nowhere, and
+  in one that makes a new page each time.
 - You are told when a routine begins to fail, when it is paused, and when one of its runs is found unfinished after a
   restart (see [Order, restarts and missed times](#order-restarts-and-missed-times)). After 30
   notices in an hour none of these comes either; the list of routines still puts it first, under **Needs a look**.
@@ -725,6 +734,8 @@ what happens to it afterwards:
 - Replace the text of a page. Text is added at its end, or goes on a new page.
 - Run more than 10 times a day at set times, or every few minutes.
 - Convert prices from one currency into another.
+- Send a digest of several runs at a set time. The time of a digest is the routine's own: let it run once a day, or have
+  its notices [collected over the day](#who-is-told) while they are unread.
 - Look for another number of each kind, or only for certain days of the week. "At most" counts for each kind alike; that
   you want things on weekends can only stand in the task, and is up to the AI then.
 - Search the web for something it has read. "Search for what is on this page" doesn't work: searches are made from the

@@ -432,6 +432,10 @@ describe("the closed rows", () => {
     expect(told(null)).toBe("Only when it fails");
     expect(told([runner], true)).toBe("Only you, quietly");
     expect(told([runner, people("u2", "u3")], true)).toBe("You and 2 people, quietly");
+    // That the day's news come in one notice is said where a notice would take the place of another.
+    const daily = task({ told: { type: "notify", to: [runner], title: "", daily: true } });
+    expect(line("told", { ...daily, databaseId: "tasks" })).toBe("Only you, collected over the day");
+    expect(line("told", daily)).toBe("Only you");
     setLocaleResolver(() => "de");
     expect(told([runner], true)).toBe("Nur du, leise");
     expect(told([runner, people("u2", "u3")], true)).toBe("Du und 2 Personen, leise");
