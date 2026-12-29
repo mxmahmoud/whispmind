@@ -159,6 +159,11 @@ describe("maps on a page", () => {
     expect(await change({ viewId: null })).toMatchObject({ databaseId: database, viewId: null });
     expect(maps(page)).toEqual([{ databaseId: database, radius: 20 }]);
     await expect(change({})).rejects.toThrow("Give databaseId, radius or viewId.");
+    // A view that was deleted since is none: the map shows every row.
+    await change({ viewId: france });
+    ok(await boris.delete(`/api/databases/${database}/views/${france}`));
+    expect((await tool("read_page", { pageId: page })).hiddenBlocks).toMatchObject([{ databaseId: database, viewId: null }]);
+    expect(await change({ radius: 5 })).toMatchObject({ databaseId: database, viewId: null, radius: 5 });
   });
 
   it("have no view where there is no database, or one that this person can't open", async () => {

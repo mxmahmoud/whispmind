@@ -49,10 +49,10 @@ export const mapBlockRoutes: FastifyPluginAsync = async (app) => {
     if (!detectColumns(listProperties(db, databaseId)).sources.length)
       throw invalid("This database has no column for coordinates: add one of the type place, or two number columns named Latitude and Longitude.");
   };
-  /** The view whose rows a map is to show: one of the database's own, not one of a linked view elsewhere. */
+  /** Whether a map can show the rows of a view: one of the database's own, not one of a linked view elsewhere. */
+  const hasView = (databaseId: string, viewId: unknown) => listViews(db, databaseId).some((view) => view.id === viewId);
   const checkView = (userId: string, databaseId: unknown, viewId: string) => {
-    const views = typeof databaseId === "string" && requirePageRole(db, userId, databaseId, "viewer") ? listViews(db, databaseId) : [];
-    if (!views.some((view) => view.id === viewId)) throw invalid("This database has no such view.");
+    if (typeof databaseId !== "string" || !requirePageRole(db, userId, databaseId, "viewer") || !hasView(databaseId, viewId)) throw invalid("This database has no such view.");
   };
 
   const list = (userId: string, pageId: string) => {
@@ -68,8 +68,8 @@ export const mapBlockRoutes: FastifyPluginAsync = async (app) => {
           path,
           // Null for a map that isn't set up, and for a database that this person can't open.
           databaseId: open ? databaseId : null,
-          // Null when it shows every row.
-          viewId: open && typeof viewId === "string" ? viewId : null,
+          // Null when it shows every row, as it does once the view is gone.
+          viewId: open && viewId !== undefined && hasView(databaseId, viewId) ? viewId : null,
           radius: typeof radius === "number" ? radius : MAP_RADIUS,
         };
       }),
