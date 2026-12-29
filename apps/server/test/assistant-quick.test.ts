@@ -3200,6 +3200,7 @@ describe("AI assistant: an answer that goes on without its reader", () => {
       expect(await stop(which)).toBe(0);
       await waitFor(() => at.closed === 1);
       await waitFor(async () => (await became(askId)).state === "nothing");
+      expect(await became(askId)).not.toHaveProperty("left");
       if (!away) await waitFor(() => got.over);
       const { chat, messages } = await chatOf(chatId);
       expect(chat.busy).toBe(false);
@@ -3269,6 +3270,8 @@ describe("AI assistant: an answer that goes on without its reader", () => {
     }
     await waitFor(() => at.closed === 1);
     expect((await Promise.all(asked.map((id) => became(id)))).map((is) => is.state)).toEqual(["writing", "writing", "nothing"]);
+    // Nobody pressed Stop: it says so.
+    expect(await became(asked[2]!)).toMatchObject({ left: true, message: { stopped: true } });
     for (const finish of at.finish.slice(0, 2)) finish();
     await waitFor(async () => (await became(asked[0]!)).state === "done" && (await became(asked[1]!)).state === "done");
     // There is room again.

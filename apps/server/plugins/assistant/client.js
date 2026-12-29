@@ -1898,8 +1898,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           const nothing = is.state !== "done" || !(told.content?.trim() || told.answer || told.steps || told.runId || told.consent || error);
           const changed = is.changed || !!told.answer || !!had;
           const broke = is.interrupted ? (changed ? texts.restartedChanged : texts.restarted) : changed ? texts.changesStay : texts.nothingDone;
-          // Left, it would have gone on: somebody stopped it, here or in another window.
-          const halted = !!cut && stays();
+          // Not ended by the broken connection: somebody stopped it, here or in another window.
+          const halted = !!cut && stays() && !is.left;
           // Nothing came of the answer to the card, and the card still waits.
           if (is.state === "nothing" && told.consent) put({ ...shown, ...told, pending: false, lost: false, stopping: false, error: stop ? null : broke }, { anew: true });
           else if (stop && nothing) stopped(answer);

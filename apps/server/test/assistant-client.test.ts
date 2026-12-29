@@ -1533,6 +1533,17 @@ describe("an answer that goes on when it is left", () => {
     expect(S.messages[1]).toMatchObject({ content: "It opens", stopped: true, error: null, broke: false });
   });
 
+  it("says that the connection broke where the answer ended with it, as when too many go on already", async () => {
+    const made = going([{ state: "nothing", chatId: "c1", changed: false, left: true, message: { role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true } }]);
+    const S: any = made.engine.session("all", "all", null);
+    const sent = made.engine.send(S, "When does the pool open?", quick);
+    await said(S);
+    made.one.breaks();
+    await sent;
+    expect(S.messages[1]).toMatchObject({ content: "It opens", error: "Broken off. Nothing was changed.", broke: true });
+    expect(S.messages[1]).not.toHaveProperty("stopped");
+  });
+
   it("says why it failed by itself after it was left, and that the server was started anew in the middle of it", async () => {
     for (const [state, error] of [
       [{ state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "It opens", way: "quick", v: 2, error: "It took too long." } }, "It took too long."],

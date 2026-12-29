@@ -1046,14 +1046,14 @@ export function activate(whispmind) {
         const said = saidOf(settle, raw, stopped);
         if (kept.way !== "quick") Object.assign(kept, readBy(user, turn.asked, { content: said.content, sources: [...(kept.sources ?? []), { id: turn.chat.pageId }] }));
         const messageId = turn.end({ ...said, ...kept });
-        ask?.end({ raw, stopped, said, kept, messageId });
+        ask?.end({ raw, stopped, left: stopped && !one.stopped, said, kept, messageId });
         if (messageId) tellNews(user, chat, one, said, kept);
       });
     } catch (e) {
       if (!e?.counts) giveBack();
       const why = e?.halted ? { stopped: true } : { error: e instanceof Error ? e.message : String(e) };
       const messageId = turn.end({ content: "", ...why, ...(answerOf ? { answerOf } : {}) });
-      ask?.end({ messageId, stopped: !!e?.halted });
+      ask?.end({ messageId, stopped: !!e?.halted, left: !!e?.halted && !one.stopped });
       one.end();
       if (messageId) tellNews(user, chat, one, why);
       throw e;
@@ -1128,7 +1128,7 @@ export function activate(whispmind) {
       return written(one, stream, (raw, stopped) => {
         const said = saidOf(settle, raw, stopped);
         const messageId = turn.end({ ...said, ...kept });
-        ask?.end({ raw, stopped, said, kept, messageId });
+        ask?.end({ raw, stopped, left: stopped && !one.stopped, said, kept, messageId });
         if (messageId) tellNews(user, chat, one, said, kept);
       });
     } catch (e) {
@@ -1819,7 +1819,7 @@ export function activate(whispmind) {
       const kept = marked(ready);
       const { stream, settle } = await streamQuick(user, ready, { level, head: named, kept, one, v2, signal });
       if (going?.grant === "always") keepChoice(user, "always");
-      return written(one, stream, (raw, stopped) => ask?.end({ raw, stopped, said: saidOf(settle, raw, stopped), kept }));
+      return written(one, stream, (raw, stopped) => ask?.end({ raw, stopped, left: stopped && !one.stopped, said: saidOf(settle, raw, stopped), kept }));
     } catch (e) {
       if (!e?.counts) giveBack();
       one.end();

@@ -1190,13 +1190,14 @@ are not reachable with API tokens):
   stopped already). Closing the connection doesn't end an answer with `stays`: this does. The request to the AI service
   ends at once, also while its first byte is waited for (the question is then answered with 409 `answer_stopped`), and
   the answer is kept as stopped. 400 without either id.
-- `GET /asks/:askId` → `{ state, chatId, message, changed, interrupted? }`, for a browser whose connection broke, or that stopped an
+- `GET /asks/:askId` → `{ state, chatId, message, changed, interrupted?, left? }`, for a browser whose connection broke, or that stopped an
   answer: `writing`, `done` (also for an answer that waits for a yes, and for one that was stopped or failed after it
   had changed something) or `nothing` (it was stopped, it failed or the server was restarted, and nothing was changed).
   For an answer that went on after a yes or a no, `nothing` speaks of what came after it: `changed` is then true when
   something was changed before the card, and `message` is the one that waits for the card again when the server was
-  stopped in between. `interrupted: true` says that the server was stopped before the answer was over. `message` is the answer as `GET /chats/:id` gives it. 404 when the question never came. The text
-  of an answer in a conversation that isn't kept is there for an hour, in memory.
+  stopped in between. `interrupted: true` says that the server was stopped before the answer was over, `left: true` that
+  the answer ended with its connection, without `POST /stop`. `message` is the answer as `GET /chats/:id` gives it. 404
+  when the question never came. The text of an answer in a conversation that isn't kept is there for an hour, in memory.
 - `POST /placed { pageId, chatId?, messageId?, runId?, askId? }` says that an answer was inserted in a page. When it had read something
   from outside, or texts of others in a space, the page is noted, so that its text causes no change at once later, or only once
   that space is trusted.
