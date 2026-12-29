@@ -1,18 +1,33 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { BellPlus, Home, ImagePlus, ListCollapse, Lock, Printer, SmilePlus, Waypoints } from "lucide-react";
+import { BellPlus, History, Home, ImagePlus, ListCollapse, Lock, MessageSquare, Printer, Share2, SmilePlus, Star, Trash2, Waypoints } from "lucide-react";
 import { PROPERTIES_DISPLAYS, t, type PageDetail, type PropertiesDisplay } from "@whispmind/shared";
 import { Popover } from "../database/Popover";
 import { displayLabel } from "../database/propertyVisibility";
 import { showAlert } from "../lib/confirm";
 import { usePageFonts } from "../lib/fonts";
 import { useStartPage } from "../lib/home";
+import { ROLE_ICONS } from "../lib/icons";
+import { pageRoleLabel } from "../lib/labels";
 import { localGraphPath, useLocalGraph } from "../lib/localGraph";
+import { usePageActions } from "../lib/pageActions";
 import { useSettledMenu } from "../lib/settledMenu";
+import { EditedWords } from "./EditedAt";
 import { FontTiles } from "./FontPicker";
 import { OwnWordsItem, useOutsideMarks } from "./OwnWords";
 import { isMac } from "./QuickCapture";
+import { SyncWords } from "./SyncStatus";
+
+/** What a narrow header leaves out, by the name each part of it has in `data-or-in-menu`. */
+export type LeftOut = ReadonlySet<string>;
+
+/**
+ * What the header of a page has no room for just now. Its styles decide that, by its width: a part that gives way isn't drawn, or its
+ * words are only for screen readers, a pixel wide.
+ */
+export const leftOut = (header: HTMLElement | null): LeftOut =>
+  new Set([...(header?.querySelectorAll<HTMLElement>("[data-or-in-menu]") ?? [])].filter((el) => el.offsetWidth <= 1).map((el) => el.getAttribute("data-or-in-menu")!));
 
 const row = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-neutral-800";
 const setting = "flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800";
@@ -30,28 +45,39 @@ function Item({ icon, hint, children, ...rest }: { icon: ReactNode; /** At its e
   );
 }
 
-/** The "…" menu of the open page: its settings, and what else can be done with it. */
+/**
+ * The "…" menu of the open page: its settings, what else can be done with it and, on a narrow screen, what its header left out, with
+ * its words.
+ */
 export function PageOptions({
   page,
   anchor,
+  left,
+  openThreads,
   canWrite,
   onSave,
   onLock,
   onAdd,
   onOpen,
+  onTrash,
   onClose,
 }: {
   page: PageDetail;
   anchor: HTMLElement;
+  /** As the menu was opened. */
+  left: LeftOut;
+  openThreads: number;
   /** The person may edit the page, once it isn't locked. */
   canWrite: boolean;
   onSave: (patch: { font?: string | null; propertiesDisplay?: PropertiesDisplay | null; fullWidth?: boolean; compact?: boolean; template?: boolean }) => Promise<void>;
   onLock: () => Promise<void>;
   onAdd: (what: "icon" | "cover") => void;
-  onOpen: (what: "print" | "remind") => void;
+  onOpen: (what: "comments" | "history" | "share" | "print" | "remind") => void;
+  onTrash: () => Promise<void>;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
+  const { starred, toggleFavorite } = usePageActions(page);
   const localGraph = useLocalGraph().enabled;
   const canEdit = canWrite && !page.locked;
   // Text pages have a font (theirs, or the server's default); a database keeps the interface's.
@@ -71,6 +97,7 @@ export function PageOptions({
     },
     start.known && outside.known && (!hasFont || !!pageFonts),
   );
+  const RoleIcon = ROLE_ICONS[page.role];
 
   const then = (action: () => unknown) => () => {
     onClose();
@@ -79,6 +106,35 @@ export function PageOptions({
 
   return (
     <Popover anchor={anchor} onClose={onClose} width={290} waiting={!ready}>
+      {["comments", "share", "favorite", "history"].some((name) => left.has(name)) && (
+        <div className={`mb-1 border-b pb-1 ${part}`} data-from-header>
+          {left.has("comments") && (
+            <Item
+              icon={<MessageSquare size={15} />}
+              hint={openThreads > 0 && <span className="text-xs tabular-nums text-neutral-500">{openThreads}</span>}
+              onClick={then(() => onOpen("comments"))}
+              data-menu-comments
+            >
+              {t("comments.title")}
+            </Item>
+          )}
+          {left.has("share") && (
+            <Item icon={<Share2 size={15} />} onClick={then(() => onOpen("share"))} data-menu-share>
+              {t("share.button")}
+            </Item>
+          )}
+          {left.has("favorite") && (
+            <Item icon={<Star size={15} className={starred ? "fill-amber-400 text-amber-400" : ""} />} onClick={then(toggleFavorite)} data-menu-favorite>
+              {starred ? t("favorites.remove") : t("favorites.add")}
+            </Item>
+          )}
+          {left.has("history") && (
+            <Item icon={<History size={15} />} onClick={then(() => onOpen("history"))} data-menu-history>
+              {t("history.title")}
+            </Item>
+          )}
+        </div>
+      )}
       {hasFont && (
         <div className={`mb-1 border-b px-1 pb-2 ${part}`} data-page-font-menu>
           <div className="px-1 pb-1.5 pt-0.5 text-xs font-medium text-neutral-500">{t("fonts.title")}</div>
@@ -172,6 +228,30 @@ export function PageOptions({
         </Item>
       )}
       <OwnWordsItem page={page} marks={entries.marks} onClose={onClose} />
+      {left.has("trash") && (
+        <div className={`mt-1 border-t pt-1 text-red-600 dark:text-red-400 ${part}`}>
+          <Item icon={<Trash2 size={15} />} onClick={then(onTrash)} data-menu-trash>
+            {t("page.trash")}
+          </Item>
+        </div>
+      )}
+      {["sync", "lock", "role", "edited"].some((name) => left.has(name)) && (
+        <div className={`mt-1 space-y-1 border-t px-2 pt-2 pb-1 text-xs text-neutral-500 empty:hidden ${part}`} data-page-facts>
+          {left.has("sync") && <SyncWords />}
+          {/* Whoever can unlock it sees that at the switch above. */}
+          {left.has("lock") && !canWrite && (
+            <p className="flex items-center gap-1.5">
+              <Lock size={12} className="shrink-0" /> {t("lock.badge")}
+            </p>
+          )}
+          {left.has("role") && (
+            <p className="flex items-center gap-1.5">
+              <RoleIcon size={12} className="shrink-0" /> {pageRoleLabel(page.role)}
+            </p>
+          )}
+          {left.has("edited") && <EditedWords pageId={page.id} updatedAt={page.updatedAt} />}
+        </div>
+      )}
     </Popover>
   );
 }

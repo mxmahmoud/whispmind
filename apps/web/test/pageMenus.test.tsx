@@ -3,8 +3,8 @@ import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // What the menus of a page and the banner of a template offer, and to whom: the entry for texts that one wrote oneself, in the page's own
-// menu and in that of the sidebar, that no entry comes late, and what is said once a template was shared with the
-// whole server.
+// menu and in that of the sidebar, that no entry comes late, what a narrow header leaves to the menu, and what is said once a template was
+// shared with the whole server.
 
 vi.hoisted(() => {
   // The shared UI components and the language read the page as they load.
@@ -37,8 +37,6 @@ vi.mock("../src/database/Popover", () => ({
   ),
 }));
 vi.mock("../src/components/SidebarLayout", () => ({ MenuButton: () => null }));
-vi.mock("../src/components/SyncStatus", () => ({ SyncStatus: () => null }));
-vi.mock("../src/components/EditedAt", () => ({ EditedAt: () => null }));
 vi.mock("../src/components/IconPicker", () => ({ IconPicker: () => null, IconPanel: () => null, remember: () => {} }));
 vi.mock("../src/components/FontPicker", () => ({ FontTiles: ({ fonts }: { fonts?: string[] }) => <i data-fonts={fonts?.join() ?? "none yet"} /> }));
 vi.mock("../src/components/PageCover", () => ({ AddCoverButton: () => null, CoverPicker: () => null, PageCover: () => null }));
@@ -53,27 +51,36 @@ import { t, type PageSummary } from "@whispmind/shared";
 import { PageMenu } from "../src/components/PageMenu";
 import { MENU_WAIT_MS } from "../src/lib/settledMenu";
 import { PagePage } from "../src/pages/PagePage";
-import { propsOf } from "./fakeDom";
-import { draw, drawApp, find, pass, server, setup, teardown } from "./liveStandIn";
+import { FakeNode, propsOf } from "./fakeDom";
+import { draw, drawApp, find, pass, queries, says, server, setup, teardown } from "./liveStandIn";
 
 /** The page as the server has it. */
 let page: Record<string, unknown>;
 /** What else the server answers, by the address; a number is the status of a refusal, a function answers when it likes. */
 let answers: Record<string, unknown>;
 let asked: string[];
+/** What the header has no room for, by the name each part has in `data-or-in-menu`. */
+let noRoom: string[];
 
 beforeEach(() => {
   setup();
   page = { title: "Pool", icon: null, cover: null, kind: "page", role: "full", locked: false, fullWidth: false, compact: false, home: false, template: false };
   answers = { "/pages/p1/outside": { marks: 2 }, "/home": { pageId: "h1", personalPageId: "h1", custom: false } };
   asked = [];
+  noRoom = [];
   fonts.known = ["Serif"];
+  Object.defineProperty(FakeNode.prototype, "offsetWidth", {
+    configurable: true,
+    get(this: FakeNode) {
+      return noRoom.includes(this.getAttribute("data-or-in-menu") ?? "") ? 0 : 40;
+    },
+  });
   const others = fetch as unknown as (url: string, init?: object) => Promise<Response>;
   vi.stubGlobal("fetch", async (url: string, init: { method?: string } = {}) => {
     const path = url.replace(/^\/api/, "").replace(/\?.*$/, "");
     asked.push(`${init.method ?? "GET"} ${path}`);
     if (path === "/pages/p1" && init.method === "PATCH") Object.assign(page, JSON.parse((init as { body: string }).body));
-    const given = path === "/pages/p1" ? { page: { id: "p1", workspaceId: "w1", parentId: null, breadcrumb: [], pages: [], ...page } } : answers[path];
+    const given = path === "/pages/p1" ? { page: { id: "p1", workspaceId: "w1", parentId: null, breadcrumb: [], pages: [], updatedAt: "2027-04-04T08:30:00.000Z", ...page } } : answers[path];
     const body = typeof given === "function" ? await given() : given;
     if (body === undefined) return others(url, init);
     const refused = typeof body === "number";
@@ -83,6 +90,7 @@ beforeEach(() => {
 afterEach(async () => {
   await pass(50);
   await teardown();
+  delete (FakeNode.prototype as { offsetWidth?: number }).offsetWidth;
 });
 
 const click = async (selector: string) => {
@@ -223,6 +231,84 @@ describe("a menu", () => {
     await act(async () => void propsOf(find("[data-lock-toggle]")!.querySelector("input")!).onChange({ target: { checked: true } }));
     await pass(50);
     expect([page.locked, propsOf(find("[data-add-icon]")!).disabled]).toEqual([true, true]);
+  });
+});
+
+describe("the header of a page", () => {
+  const part = (name: string) => find(`[data-or-in-menu='${name}']`);
+  const classes = (node: FakeNode | null) => String(propsOf(node!).className ?? "").split(/\s+/);
+  const hiding = (node: FakeNode | null) => classes(node).filter((name) => /hidden|sr-only/.test(name));
+
+  it("leaves out one thing after the other as it gets narrower, and never the way up, the page's name or its menu", async () => {
+    page.breadcrumb = [
+      { id: "top", title: "Club", icon: null, kind: "page" },
+      { id: "up", title: "Trips", icon: null, kind: "page" },
+    ];
+    page.locked = true;
+    await openPage();
+    expect(["comments", "favorite", "share", "history", "trash"].map((name) => [name, ...hiding(part(name))])).toEqual([
+      ["comments", "@max-[20rem]:hidden"],
+      ["favorite", "@max-[28rem]:hidden"],
+      ["share", "@max-[28rem]:hidden"],
+      ["history", "@max-[36rem]:hidden"],
+      ["trash", "@max-[36rem]:hidden"],
+    ]);
+    expect([classes(part("lock")), hiding(find("[data-page-locked]"))]).toEqual([["hidden", "@[45rem]:inline"], []]);
+    const [top, up] = ["/page/top", "/page/up"].map((href) => find("nav")!.all().find((n) => propsOf(n).href === href)!);
+    expect(classes(top!.parentNode)).toEqual(expect.arrayContaining(["hidden", "@[56rem]:flex"]));
+    // Wide enough for a finger, with its arrow beside it.
+    expect([hiding(up!.parentNode), classes(up!)]).toEqual([[], expect.arrayContaining(["min-w-8", "touch:py-2"])]);
+    expect(classes(up!.parentNode)).toContain("min-w-12.5");
+    expect(hiding(find("[aria-label='Page options']"))).toEqual([]);
+  });
+
+  it("has its menu do what there was no room for, and say it in words", async () => {
+    noRoom = ["comments", "favorite", "share", "history", "trash", "edited"];
+    await ownMenu();
+    const items = ["comments", "share", "favorite", "history", "trash"].map((name) => find(`[data-menu-${name}]`)?.textContent);
+    expect(items).toEqual([t("comments.title"), t("share.button"), t("favorites.add"), t("history.title"), t("page.trash")]);
+    expect(find("[data-page-facts]")!.textContent).toMatch(/^Edited /);
+    await click("[data-menu-favorite]");
+    expect([asked.includes("PUT /favorites/p1"), find("[data-menu]")]).toEqual([true, null]);
+    await openMenu();
+    await click("[data-menu-trash]");
+    expect(asked).toContain("DELETE /pages/p1");
+  });
+
+  it("has nothing twice where there is room for all of it", async () => {
+    await ownMenu();
+    expect([find("[data-from-header]"), find("[data-menu-trash]"), find("[data-page-facts]")]).toEqual([null, null, null]);
+  });
+
+  it("says what a person may do here by a sign of its own, and in the menu that the page is locked, which they can't change", async () => {
+    Object.assign(page, { role: "viewer", locked: true });
+    noRoom = ["lock", "role"];
+    await ownMenu();
+    const signs = find("[data-page-header]")!.querySelectorAll("[data-page-rights]").map((n) => n.all().find((one) => one.nodeName === "svg")!.getAttribute("class")!);
+    expect(signs.map((name) => /lucide-(lock|eye)\b/.exec(name)?.[1])).toEqual(["lock", "eye"]);
+    expect(find("[data-page-facts]")!.children.map((n) => n.textContent.trim())).toEqual([t("lock.badge"), t("role.page.viewer")]);
+    await click("[data-menu]");
+    // Who can unlock it has the switch, which says so.
+    Object.assign(page, { role: "editor" });
+    await act(async () => void queries.invalidateQueries({ queryKey: ["page"] }));
+    await pass(50);
+    await openMenu();
+    expect([find("[data-lock-toggle]")!.textContent.trim(), find("[data-page-facts]")!.textContent.trim()]).toEqual([t("lock.lockPage"), t("role.page.editor")]);
+  });
+
+  it("says in the menu what is the matter with the connection, where the header has a sign alone", async () => {
+    await openPage();
+    server.reachable = false;
+    act(() => server.end(1006));
+    answers = {};
+    await act(async () => void queries.refetchQueries({ queryKey: ["favorites"] }));
+    await pass(50);
+    expect(hiding(part("sync"))).toEqual(["@max-[64rem]:sr-only"]);
+    noRoom = ["sync"];
+    await openMenu();
+    await pass(MENU_WAIT_MS);
+    expect(find("[data-page-facts]")!.textContent).toBe(t("offline.label"));
+    expect(says()).toContain(t("offline.label"));
   });
 });
 

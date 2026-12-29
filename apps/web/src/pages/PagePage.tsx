@@ -51,7 +51,7 @@ import { usePageActions } from "../lib/pageActions";
 import { CompactPage, pageBox } from "../lib/compact";
 import { useStartPage } from "../lib/home";
 import { MoveDialog } from "../components/PageMenu";
-import { PageOptions } from "../components/PageOptions";
+import { leftOut, PageOptions, type LeftOut } from "../components/PageOptions";
 import { pageRoleLabel } from "../lib/labels";
 import { blockHostLocation, pageTitle } from "../lib/tree";
 import { Button } from "../components/ui";
@@ -74,7 +74,7 @@ import { CommentsPanel, type DraftAnchor } from "../comments/CommentsPanel";
 import { PdfViewerHost } from "../pdf/PdfViewerHost";
 import { useComments } from "../comments/queries";
 import { nextRunText, recurrenceText, RecurrenceDialog, useRecurrence } from "../components/RecurrenceDialog";
-import { PageGlyph, pageIcon } from "../lib/icons";
+import { PageGlyph, pageIcon, ROLE_ICONS } from "../lib/icons";
 import { DatabaseIntro } from "../components/DatabaseIntro";
 import { JournalBar } from "../components/Journal";
 import { downloadTemplate, galleryKey, openTemplateGallery, RoutinesNotInFile, useGallery } from "../components/TemplateGallery";
@@ -130,13 +130,15 @@ function PageView({ page }: { page: PageDetail }) {
   const canWrite = atLeast(page.role, "editor");
   const canEdit = canWrite && !page.locked;
   const canManage = page.role === "full";
+  const RoleIcon = ROLE_ICONS[page.role];
   // The title can change elsewhere too (a template applied to the page).
   const { text: title, type: typeTitle, flush: saveTitle } = usePageText(page, "title", (title) => save({ title }));
   const [sharing, setSharing] = useState(false);
   const [history, setHistory] = useState(false);
   const [reminding, setReminding] = useState(false);
   const [printing, setPrinting] = useState(false);
-  const [menu, setMenu] = useState<HTMLElement | null>(null);
+  // The page's menu, with what the header had no room for as it was opened.
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; left: LeftOut } | null>(null);
   // On a compact page, an icon or a cover is added from the page's menu: its picker stays beside the button of that menu.
   const [adding, setAdding] = useState<{ what: "icon" | "cover"; anchor: HTMLElement } | null>(null);
   const [moving, setMoving] = useState(false);
@@ -245,8 +247,14 @@ function PageView({ page }: { page: PageDetail }) {
   return (
     <div>
       {/* It stays in view, on a wide screen just under the sidebar, whose edge can be grabbed beside it. The line below it comes
-          once the page has scrolled; a phone always shows it. Its words go by its own width, not the window's: beside the
-          sidebar a tablet has no more room here than a phone. */}
+          once the page has scrolled; a phone always shows it. What it holds goes by its own width, not the window's: beside the
+          sidebar a tablet has no more room here than a phone.
+
+          The way up, the page's name, the state of the connection and the page's menu are always there. The rest gives way as it gets
+          narrower, and what has the attribute data-or-in-menu is then in that menu, with its words (PageOptions.tsx):
+          below 64rem the words of the connection, below 56rem the pages above the parent, below 45rem the time of the last change and
+          all other words, below 36rem the page's history and the trash, below 28rem sharing, the star and what the person may do here,
+          and below 20rem the comments. */}
       <header
         ref={headerRef}
         data-page-header
@@ -255,15 +263,18 @@ function PageView({ page }: { page: PageDetail }) {
         {/* Never narrower than the menu's button, which would then lie under what stands beside the path. */}
         <nav className="flex min-w-8 items-center gap-1 text-neutral-500">
           <MenuButton className="shrink-0" />
-          {page.breadcrumb.map((b) => (
-            // Where there is little room, only the parent page is shown, as a way back.
-            <span key={b.id} className={`min-w-0 items-center gap-1 ${b === page.breadcrumb[page.breadcrumb.length - 1] ? "flex" : "hidden @[45rem]:flex"}`}>
-              <Link to={`/page/${b.id}`} className="truncate rounded px-1 hover:bg-neutral-100 dark:hover:bg-neutral-800">
-                <PageGlyph icon={b.icon} kind={b.kind} generic={false} /> {pageTitle(b.title)}
-              </Link>
-              <ChevronRight size={14} className="shrink-0" />
-            </span>
-          ))}
+          {page.breadcrumb.map((b) => {
+            const parent = b === page.breadcrumb[page.breadcrumb.length - 1];
+            return (
+              // The parent gives way to the page's name, but always keeps enough of a link to be pressed, and its arrow.
+              <span key={b.id} className={`items-center gap-1 ${parent ? "flex min-w-12.5 shrink-4" : "hidden min-w-0 overflow-x-clip @[56rem]:flex"}`}>
+                <Link to={`/page/${b.id}`} className={`truncate rounded px-1 touch:py-2 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${parent ? "min-w-8" : ""}`}>
+                  <PageGlyph icon={b.icon} kind={b.kind} generic={false} /> {pageTitle(b.title)}
+                </Link>
+                <ChevronRight size={14} className="shrink-0" />
+              </span>
+            );
+          })}
           <span className="truncate px-1 text-neutral-800 dark:text-neutral-200">
             <PageGlyph icon={page.icon} kind={page.kind} generic={false} /> {pageTitle(title)}
           </span>
@@ -278,19 +289,28 @@ function PageView({ page }: { page: PageDetail }) {
               title={t("comments.title")}
               aria-label={t("comments.title")}
               aria-pressed={commentsOpen}
+              className="@max-[20rem]:hidden"
               data-comments-toggle
+              data-or-in-menu="comments"
             >
               <MessageSquare size={16} />
               {openThreads > 0 && <span className="text-xs tabular-nums text-neutral-500">{openThreads}</span>}
             </Button>
           )}
           {page.kind !== "database" && (
-            <Button variant="ghost" onClick={() => setHistory(true)} title={t("history.title")} aria-label={t("history.title")}>
+            <Button
+              variant="ghost"
+              onClick={() => setHistory(true)}
+              title={t("history.title")}
+              aria-label={t("history.title")}
+              className="@max-[36rem]:hidden"
+              data-or-in-menu="history"
+            >
               <History size={16} />
             </Button>
           )}
           {!page.home && <FavoriteButton page={page} />}
-          <Button variant="ghost" onClick={(e) => setMenu(e.currentTarget)} title={t("page.options")} aria-label={t("page.options")}>
+          <Button variant="ghost" onClick={(e) => setMenu({ anchor: e.currentTarget, left: leftOut(headerRef.current) })} title={t("page.options")} aria-label={t("page.options")}>
             <MoreHorizontal size={16} />
           </Button>
           {page.locked && (
@@ -301,25 +321,40 @@ function PageView({ page }: { page: PageDetail }) {
               title={canWrite ? t("lock.unlockHint") : t(page.kind === "database" ? "lock.databaseHint" : "lock.pageHint")}
               aria-label={canWrite ? t(page.kind === "database" ? "lock.unlockDatabase" : "lock.unlockPage") : t("lock.badge")}
               data-page-locked
+              data-page-rights
               className="flex items-center gap-1 rounded bg-amber-50 px-2 py-1 text-xs text-amber-800 enabled:hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-300 dark:enabled:hover:bg-amber-900/60"
             >
-              <Lock size={12} /> <span className="hidden @xl:inline">{t("lock.badge")}</span>
+              <Lock size={12} />{" "}
+              <span className="hidden @[45rem]:inline" data-or-in-menu="lock">
+                {t("lock.badge")}
+              </span>
             </button>
           )}
           {!canManage && (
             <span
               title={pageRoleLabel(page.role)}
-              className="flex items-center gap-1 rounded bg-neutral-100 px-2 py-1 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
+              className="flex items-center gap-1 rounded bg-neutral-100 px-2 py-1 text-xs text-neutral-600 @max-[28rem]:hidden dark:bg-neutral-800 dark:text-neutral-300"
+              data-page-rights
             >
-              <Lock size={12} /> <span className="hidden @xl:inline">{pageRoleLabel(page.role)}</span>
+              <RoleIcon size={12} />{" "}
+              <span className="hidden @[45rem]:inline" data-or-in-menu="role">
+                {pageRoleLabel(page.role)}
+              </span>
             </span>
           )}
           {canManage && !page.home && (
             <>
-              <Button variant="ghost" onClick={() => setSharing(true)} title={t("share.button")} aria-label={t("share.button")}>
-                <Share2 size={16} /> <span className="hidden @xl:inline">{t("share.button")}</span>
+              <Button
+                variant="ghost"
+                onClick={() => setSharing(true)}
+                title={t("share.button")}
+                aria-label={t("share.button")}
+                className="@max-[28rem]:hidden"
+                data-or-in-menu="share"
+              >
+                <Share2 size={16} /> <span className="hidden @[45rem]:inline">{t("share.button")}</span>
               </Button>
-              <Button variant="ghost" onClick={trash} title={t("page.trash")}>
+              <Button variant="ghost" onClick={trash} title={t("page.trash")} className="@max-[36rem]:hidden" data-or-in-menu="trash">
                 <Trash2 size={16} />
               </Button>
             </>
@@ -420,15 +455,18 @@ function PageView({ page }: { page: PageDetail }) {
       {menu && (
         <PageOptions
           page={page}
-          anchor={menu}
+          anchor={menu.anchor}
+          left={menu.left}
+          openThreads={openThreads}
           canWrite={canWrite}
           onSave={save}
           onLock={toggleLock}
           onAdd={(what) => {
-            setAdding({ what, anchor: menu });
+            setAdding({ what, anchor: menu.anchor });
             setMenu(null);
           }}
-          onOpen={(what) => ({ print: setPrinting, remind: setReminding })[what](true)}
+          onOpen={(what) => ({ comments: setCommentsOpen, history: setHistory, share: setSharing, print: setPrinting, remind: setReminding })[what](true)}
+          onTrash={trash}
           onClose={() => setMenu(null)}
         />
       )}
@@ -641,7 +679,15 @@ function FavoriteButton({ page }: { page: PageDetail }) {
   const { starred, toggleFavorite } = usePageActions(page);
   const label = starred ? t("favorites.remove") : t("favorites.add");
   return (
-    <Button variant="ghost" onClick={toggleFavorite} title={label} aria-label={label} aria-pressed={starred}>
+    <Button
+      variant="ghost"
+      onClick={toggleFavorite}
+      title={label}
+      aria-label={label}
+      aria-pressed={starred}
+      className="@max-[28rem]:hidden"
+      data-or-in-menu="favorite"
+    >
       <Star size={16} className={starred ? "fill-amber-400 text-amber-400" : ""} />
     </Button>
   );

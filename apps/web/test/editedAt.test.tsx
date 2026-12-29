@@ -46,3 +46,9 @@ it("shows by the room of the header, not of the window, which is wider by the si
 it("makes way for the page's comments, which open over the end of the header", async () => {
   expect((await draw(NOW)).getAttribute("class")!.split(" ")).toContain("[body:has([data-comments-panel])_&]:hidden");
 });
+
+it("makes way for the state of the connection, and unless the header is wide for what the person may do with the page", async () => {
+  expect((await draw(NOW)).getAttribute("class")!.split(" ")).toEqual(
+    expect.arrayContaining(["[header:has([data-sync-status])_&]:hidden", "@max-[56rem]:[header:has([data-page-rights])_&]:hidden"]),
+  );
+});
