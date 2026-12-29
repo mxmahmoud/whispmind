@@ -94,8 +94,8 @@ stored, as long as nobody saves over the button there, and count again after the
 - Assistant: a yes with a condition, a doubt or another place no longer allows a search of the web: "yes, if it is
   free", "ja, in meinen Notizen", "oui, évite internet". It asks again (docs/AI_ASSISTANT.md).
 - Assistant: a sentence that only speaks of the web no longer counts as asking for it: "Add a task: search the web for
-  hotels", "remind me to search the web", "yes, switch the web search off", "I'll search the web myself"
-  (docs/AI_ASSISTANT.md).
+  hotels", "remind me to search the web", "yes, switch the web search off", "I'll search the web myself", "ask me before
+  you search the web" (docs/AI_ASSISTANT.md).
 - Assistant: "No undo", "non annuler" and "undo?" no longer undo anything.
 - Side panel: with a row open beside its page, a quick click on a page of the sidebar, on another tab or on a link
   beside the row went there and at once back again. It stays there now, and the row is still open in the tab you left.

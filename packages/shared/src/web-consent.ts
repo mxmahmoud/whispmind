@@ -274,7 +274,7 @@ const NOT_WORDS = new Set(NOT);
 /** Not sure, which asks for nothing either: "maybe on the web". */
 const MAYBE = new Set(list("maybe, perhaps, vielleicht, eventuell, peut etre, eventuellement, quizas, quiza, tal vez, forse, magari"));
 const IFS = new Set(list("if, unless, provided, wenn, falls, sofern, solange, si, se, purche"));
-const COSTS = new Set(list("free, cost, costs, nothing, kostenlos, gratis, umsonst, kostet, kosten, gratuit, gratuite, coute, gratuito, cuesta, costa"));
+const COSTS = new Set(list("free, cost, costs, kostenlos, gratis, umsonst, kostet, kosten, gratuit, gratuite, coute, gratuito, cuesta, costa"));
 /** What limits an order that goes on from a yes: "yes, but search my notes before the web". */
 const LIMITS = new Set([...IFS, ...list("but, only, once, first, before, aber, nur, bloss, einmal, erst, zuerst, vorher, mais, seulement, dabord, avant, pero, solo, primero, antes, soltanto")]);
 const BEGINS_WITH_YES = new Set(list("ja, jo, jep, klar, gern, gerne, gut, ok, okay, yes, yeah, yep, sure, fine, oui, ouais, daccord, bien, si, vale, claro, certo, bene"));
@@ -353,7 +353,26 @@ const NOT_THERE = list(
   list("ho gia cercato, ho gia guardato, cerco io, guardo io, cerchero, guardero"),
   // To be put on a list
   each("googeln, suchen", "auf die liste, auf meine liste, zu meiner liste, auf die einkaufsliste"),
+  // To be asked first, or only once the person says so: "ask me before you search the web"
+  each("ask me, check with me", "before, first"),
+  each("before", "you search, you look, you use, you google, searching, using, googling, looking online, looking on, looking up, looking anything"),
+  list("always ask, ask first, tell me before, let me know before, only if, only when, only after, unless i"),
+  each("frag mich, fragen sie mich", "bevor, ehe, erst, zuerst, vorher, immer"),
+  each("bescheid, bevor du, bevor sie, ehe du", "bevor, im internet, ins internet, im web, im netz, online"),
+  list("nur wenn, wenn ich es sage, wenn ich es dir sage"),
+  each("demande moi, demandez moi, previens moi, prevenez moi", "avant, dabord, toujours"),
+  each("avant de", "chercher, rechercher, utiliser, googler"),
+  list("seulement si, seulement quand, que si je"),
+  each("preguntame, pregunteme, avisame, aviseme", "antes, primero, siempre"),
+  each("antes de", "buscar, usar, googlear"),
+  list("solo si, solo cuando"),
+  each("chiedimi, avvisami", "prima, sempre"),
+  each("prima di", "cercare, usare, googlare"),
+  list("solo se, solo quando"),
 );
+/** What is said of a search of the web orders none: "ok, the web search can wait", "die Websuche ist zu teuer". */
+const SAID_OF_IT =
+  /^ (?:(?:ok|okay|well|gut|bon|bueno|beh|va bene|a|the|your|die|eine|deine|la|une|ta|una|tu) ){0,4}(?:(?:web|internet) search|websuche|internetsuche|webrecherche|internetrecherche|recherche (?:web|internet)|busqueda (?:web|en internet)|ricerca (?:web|su internet)) (?:can|could|is|was|will|costs|takes|kann|ist|war|kostet|dauert|peut|est|etait|coute|prend|puede|es|esta|era|cuesta|tarda|puo|e|costa|dura) /;
 
 const ADDRESS = /(?:^|[^a-z0-9@./-])(?:https?:\/\/|www\.)[a-z0-9[]/i;
 /** A piece of a text that is an address, of a page or for mail: its parts are no words of the sentence. */
@@ -490,7 +509,7 @@ export function namesTheWeb(message: string): boolean {
     const words = written.map(plain);
     if (!ADDRESS.test(sentence) && !(more ? !inList && moreAsks(more, unquoted(sentence).split(/[,،]/).map(wordsBesideAddresses)) : !(inList && headed) && !inDoubt(words) && !yesWithoutOrder(sentence) && asksForTheWeb(wordsBesideAddresses(unquoted(sentence)).map(plain)))) continue;
     const text = ` ${words.join(" ")} `;
-    if (words.some((word) => NOT_WORDS.has(word)) || NOT_THERE.some((phrase) => text.includes(` ${phrase} `))) continue;
+    if (words.some((word) => NOT_WORDS.has(word)) || SAID_OF_IT.test(text) || NOT_THERE.some((phrase) => text.includes(` ${phrase} `))) continue;
     if (!more) return true;
     asked = true;
   }
