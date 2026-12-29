@@ -112,6 +112,9 @@ export function useOfflineQueue() {
   );
 }
 
+/** The same for whoever asks once. */
+export const offlineQueue = () => state;
+
 export function dismissFailures() {
   failures = [];
   changed();

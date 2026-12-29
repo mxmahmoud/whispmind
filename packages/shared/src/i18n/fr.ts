@@ -2718,6 +2718,10 @@ export const fr: Messages = {
   "offline.pending": { one: "Hors ligne, {count} modification en attente", other: "Hors ligne, {count} modifications en attente" },
   "offline.syncing": "Synchronisation…",
   "offline.unavailable": "Vous êtes hors ligne : il faut une connexion au serveur pour faire cela.",
+  "offline.unsent": {
+    one: "{count} modification n'est pas encore arrivée sur le serveur. Si vous continuez maintenant, elle sera perdue.",
+    other: "{count} modifications ne sont pas encore arrivées sur le serveur. Si vous continuez maintenant, elles seront perdues.",
+  },
   "option.add": "Ajouter un choix…",
   "option.added": "« {name} » ajouté.",
   "option.colorOf": "Couleur de {name}",

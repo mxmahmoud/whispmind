@@ -2721,6 +2721,10 @@ export const de: Catalogue = {
   "offline.pending": { one: "Offline, {count} Änderung wartet", other: "Offline, {count} Änderungen warten" },
   "offline.syncing": "Wird synchronisiert…",
   "offline.unavailable": "Du bist offline: Dafür ist eine Verbindung zum Server nötig.",
+  "offline.unsent": {
+    one: "{count} Änderung ist noch nicht beim Server angekommen. Wenn du jetzt weitermachst, geht sie verloren.",
+    other: "{count} Änderungen sind noch nicht beim Server angekommen. Wenn du jetzt weitermachst, gehen sie verloren.",
+  },
   "option.add": "Auswahlmöglichkeit hinzufügen…",
   "option.added": "„{name}“ hinzugefügt.",
   "option.colorOf": "Farbe von {name}",

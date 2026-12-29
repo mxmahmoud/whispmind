@@ -2697,6 +2697,10 @@ export const en = {
   "offline.pending": { one: "Offline, {count} change waiting", other: "Offline, {count} changes waiting" },
   "offline.syncing": "Syncing…",
   "offline.unavailable": "You're offline: this needs a connection to the server.",
+  "offline.unsent": {
+    one: "{count} change hasn't reached the server yet. If you go on now, it is lost.",
+    other: "{count} changes haven't reached the server yet. If you go on now, they are lost.",
+  },
   "option.add": "Add a choice…",
   "option.added": "“{name}” added.",
   "option.colorOf": "Color of {name}",

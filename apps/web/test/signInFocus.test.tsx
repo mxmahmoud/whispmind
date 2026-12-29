@@ -34,9 +34,17 @@ vi.mock("react-router-dom", async (original) => {
   }
   return { ...router, Navigate };
 });
-/** What the app says in a box of its own. */
+/** What the app says in a box of its own, what it asks there, and what the person answers. */
 const alerts = vi.hoisted(() => [] as string[]);
-vi.mock("../src/lib/confirm", async (original) => ({ ...(await original<object>()), showAlert: async (message: string) => void alerts.push(message) }));
+const asks = vi.hoisted(() => ({ questions: [] as string[], yes: false }));
+vi.mock("../src/lib/confirm", async (original) => ({
+  ...(await original<object>()),
+  showAlert: async (message: string) => void alerts.push(message),
+  askConfirm: async (message: string) => {
+    asks.questions.push(message);
+    return asks.yes;
+  },
+}));
 // The device answers for the person when a passkey is asked for.
 vi.mock("@simplewebauthn/browser", async (original) => ({ ...(await original<object>()), browserSupportsWebAuthn: () => true, startAuthentication: async () => ({}) }));
 
@@ -172,6 +180,7 @@ let code: "asked" | "late" | "none";
 beforeEach(() => {
   setup();
   alerts.length = 0;
+  Object.assign(asks, { questions: [], yes: false });
   redirects.after = 0;
   vi.stubGlobal("requestAnimationFrame", (draw: FrameRequestCallback) => setTimeout(() => draw(Date.now()), 16));
   vi.stubGlobal("cancelAnimationFrame", (id: ReturnType<typeof setTimeout>) => clearTimeout(id));
@@ -470,6 +479,143 @@ describe("signing out by the button", () => {
       expect(ended[0]).toBeLessThan(3200);
       expect(here.pathname).toBe("/login");
     });
+  });
+});
+
+describe("signing out while changes made without a connection still wait", () => {
+  const PAGE = "/api/pages/p1";
+  const OUT = "/api/auth/logout";
+  /** What comes in place of the server's answer to such a change. */
+  let instead: null | (() => Response | Promise<Response>);
+  /** The server takes such a change and says nothing, until this is called. */
+  let answer: () => void;
+  const silent = () => new Promise<Response>((done) => (answer = () => done(json({}, 200))));
+  // The app would go on waiting for it in the cases after this.
+  afterEach(async () => {
+    answer();
+    await pass(50);
+  });
+  /** The changes and the ends of a sign-in that arrived, in their order. */
+  let came: string[];
+  const waiting = () => (JSON.parse(localStorage.getItem("whispmind-offline-queue") ?? "[]") as { body: object }[]).map(({ body }) => body);
+  const json = (body: object, status: number) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  /** On an open page, with a title changed while the server was away. */
+  const start = async () => {
+    await open("/page/p1");
+    const others = fetch as unknown as (url: string, init?: object) => Promise<Response>;
+    [instead, answer, came] = [null, () => {}, []];
+    vi.stubGlobal("fetch", async (url: string, init: { method?: string; body?: string } = {}) => {
+      if (!server.reachable) throw new TypeError("Failed to fetch");
+      if (url === PAGE && init.method === "PATCH") {
+        came.push(init.body!);
+        return instead ? instead() : json({}, 200);
+      }
+      if (url === OUT || init.method === "DELETE") came.push(url);
+      if (init.method !== "DELETE") return others(url, init);
+      server.signedIn = null;
+      return json({}, 200);
+    });
+    server.reachable = false;
+    await act(async () => void sendOrQueue("/pages/p1", { title: "On the train" }));
+    await pass(50);
+    expect(waiting()).toEqual([{ title: "On the train" }]);
+  };
+  const signOut = async (ms: number) => {
+    act(() => press(button("Sign out")));
+    await pass(ms);
+  };
+  /** Still signed in, on the same page, and the change waits as before. */
+  const stays = () => {
+    expect(here.pathname).toBe("/page/p1");
+    expect(came).not.toContain(OUT);
+    expect(waiting()).toEqual([{ title: "On the train" }]);
+  };
+  const isOut = () => {
+    expect(here.pathname).toBe("/login");
+    expect(waiting()).toEqual([]);
+  };
+
+  it("sends them first, and asks nothing", async () => {
+    await start();
+    server.reachable = true;
+    await signOut(500);
+    expect(came).toEqual(['{"title":"On the train"}', OUT]);
+    expect([asks.questions, alerts]).toEqual([[], []]);
+    isOut();
+  });
+
+  it("doesn't sign out without a connection, and says why", async () => {
+    await start();
+    await signOut(500);
+    stays();
+    expect(asks.questions).toEqual([]);
+    expect(alerts).toEqual([t("offline.unavailable")]);
+  });
+
+  it("asks after three seconds when the server doesn't answer, and stays when the person would rather keep them", async () => {
+    await start();
+    server.reachable = true;
+    instead = silent;
+    await signOut(2900);
+    expect(asks.questions).toEqual([]);
+    await pass(300);
+    expect(asks.questions).toEqual([t("offline.unsent", { count: 1 })]);
+    await pass(1000);
+    stays();
+    expect(alerts).toEqual([]);
+  });
+
+  it("signs out without them once the person has agreed", async () => {
+    await start();
+    server.reachable = true;
+    instead = () => new Response("<h1>Sign in to the proxy</h1>", { status: 401, headers: { "content-type": "text/html" } });
+    asks.yes = true;
+    await signOut(500);
+    expect(asks.questions).toEqual([t("offline.unsent", { count: 1 })]);
+    expect(came.at(-1)).toBe(OUT);
+    isOut();
+  });
+
+  it("says which of them the server has refused", async () => {
+    await start();
+    server.reachable = true;
+    instead = () => json({ error: "locked", message: "This page is locked." }, 423);
+    await signOut(500);
+    expect(alerts).toEqual([`${t("offline.failed", { count: 1 })}\nThis page is locked.`]);
+    expect(asks.questions).toEqual([]);
+    isOut();
+  });
+
+  it("sends also what is changed meanwhile", async () => {
+    await start();
+    server.reachable = true;
+    instead = silent;
+    await signOut(100);
+    void new MutationObserver(queries, { mutationFn: () => sendOrQueue("/pages/p1", { icon: "A" }) }).mutate();
+    await pass(50);
+    instead = null;
+    answer();
+    await pass(500);
+    expect(came).toEqual(['{"title":"On the train"}', '{"icon":"A"}', OUT]);
+    isOut();
+  });
+
+  it("does the same before an account is deleted, which stays when the person would rather keep them", async () => {
+    await start();
+    server.reachable = true;
+    instead = silent;
+    const over: boolean[] = [];
+    const remove = () => act(() => void session.signOut(() => api("/auth/me", { method: "DELETE" })).then((is) => over.push(is)));
+    remove();
+    await pass(3500);
+    expect(over).toEqual([false]);
+    stays();
+    asks.yes = true;
+    remove();
+    await pass(4000);
+    expect(over).toEqual([false, true]);
+    expect(came.at(-1)).toBe("/api/auth/me");
+    isOut();
   });
 });
 

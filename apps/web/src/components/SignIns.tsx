@@ -58,8 +58,10 @@ export function SignInsPanel() {
 
   async function endOne(s: SignIn) {
     if (s.current) {
-      await disablePush().catch(() => {});
-      return signOut(() => api("/auth/logout", { method: "POST" })).catch(setError);
+      return signOut(async () => {
+        await disablePush().catch(() => {});
+        await api("/auth/logout", { method: "POST" });
+      }).catch(setError);
     }
     if (!(await askConfirm(t("devices.confirm", { name: deviceName(s.device) }), { danger: true, confirmLabel: t("auth.logout") }))) return;
     await end(() => api(`/auth/sessions/${s.id}`, { method: "DELETE" }));

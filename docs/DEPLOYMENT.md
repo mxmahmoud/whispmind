@@ -597,7 +597,9 @@ Pages and databases already opened on a device stay available without network, i
 - Creating or deleting pages and rows, and changing columns, views or sharing need the connection.
 - A badge shows when the app is offline, how many changes are waiting, and the changes the server refused
   (for example a row deleted meanwhile).
-- Signing out removes everything kept on the device for that account.
+- Signing out removes everything kept on the device for that account. Changes that still wait are sent first. Without a
+  connection you stay signed in, and they go on waiting. When they can't be sent for another reason, Whispmind asks before
+  it goes on.
 
 ### Notifications
 
