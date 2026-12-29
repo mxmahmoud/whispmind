@@ -22,35 +22,7 @@ import { leftElsewhere } from "../pages.js";
 import { savedSearches } from "../db/schema.js";
 import type { Db } from "../db/index.js";
 import { refreshCellsText } from "../search-index.js";
-import { bestOfBoth, fileMatches, openMatches, pageMatches, readBy, type Match, type OpenMatch } from "../search-matches.js";
-
-/** Turkish letters that tell a Turkish word from any other, besides "i" and "ı" themselves. */
-const TURKISH = /[ıİğĞşŞ]/;
-/** At most this many of the letters below are varied in a word: each doubles the ways to write it. */
-const MOST_VARIED = 4;
-
-/** A word with each of the first signs of a kind written as one of `ways`, in every combination. */
-function written(word: string, sign: RegExp, ways: readonly string[]): string[] {
-  const parts = word.split(sign);
-  return parts.slice(1).reduce<string[]>((begun, part, i) => (i < MOST_VARIED ? begun.flatMap((b) => ways.map((way) => b + way + part)) : begun.map((b) => b + ways[0] + part)), [parts[0]!]);
-}
-
-/**
- * The ways a word may stand in a text that mean the same to who looks for it. The index leaves accents out by itself, but keeps
- * "ı" apart from "i", and the Arabic letters with a hamza from those without: people type one for the other ("isik" for "ışık",
- * "احمد" for "أحمد"), and leave the article out ("مدرسة" for "المدرسة").
- */
-function waysToWrite(word: string, turkish: boolean): string[] {
-  if (/\p{Script=Arabic}/u.test(word)) {
-    const bare = word.replace(/[\u064b-\u065f\u0670\u0640]/g, "");
-    const [, article = "", rest = bare] = /^(ال)?(.*)$/u.exec(bare)!;
-    // Only at the beginning, where the alef has its hamza or loses it; at the end "ة" is typed as "ه", and "ى" as "ي".
-    const heads = /^[اأإآ]/.test(rest) ? ["ا", "أ", "إ", "آ"].map((alef) => alef + rest.slice(1)) : [rest];
-    const both = heads.flatMap((w) => (/.[هة]$/u.test(w) ? ["ه", "ة"] : /.[يى]$/u.test(w) ? ["ي", "ى"] : [""]).map((end) => (end ? w.slice(0, -1) + end : w)));
-    return [...new Set(both.flatMap((w) => (article || w.length < 3 ? [article + w] : [w, `ال${w}`])))];
-  }
-  return turkish || TURKISH.test(word) ? [...new Set(written(word, /[iıIİ]/u, ["i", "ı"]))] : [word];
-}
+import { bestOfBoth, fileMatches, openMatches, pageMatches, readBy, wordAsked, type Match, type OpenMatch } from "../search-matches.js";
 
 /** FTS5 query from what the user typed: every word must appear, the last one may be unfinished. */
 export function ftsQuery(input: string, turkish = currentLocale() === "tr"): string | null {
@@ -61,7 +33,7 @@ export function ftsQuery(input: string, turkish = currentLocale() === "tr"): str
     .filter((w) => /[\p{L}\p{N}]/u.test(w))
     .slice(0, 12);
   if (!words.length) return null;
-  const terms = words.map((w, i) => waysToWrite(w, turkish).map((way) => `"${way}"${i === words.length - 1 ? "*" : ""}`));
+  const terms = words.map((w, i) => wordAsked(w, { unfinished: i === words.length - 1, turkish }));
   // Between brackets, FTS5 wants its AND written out.
   if (terms.some((ways) => ways.length > 1)) return terms.map((ways) => `(${ways.join(" OR ")})`).join(" AND ");
   return terms.join(" ");

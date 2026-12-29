@@ -1,4 +1,4 @@
-import { atLeast, type PageKind } from "@whispmind/shared";
+import { atLeast, currentLocale, type PageKind } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { sharedPageIdsOf, type PageReader } from "./permissions.js";
 
@@ -12,6 +12,49 @@ import { sharedPageIdsOf, type PageReader } from "./permissions.js";
  * only (which space a page is in, what is below another one); the pages themselves, with their long texts, are read for those that may
  * be shown, and for a few others.
  */
+
+/** Turkish letters that tell a Turkish word from any other, besides "i" and "ı" themselves. */
+const TURKISH = /[ıİğĞşŞ]/;
+/** At most this many of the letters below are varied in a word: each doubles the ways to write it. Those after them are all of one kind. */
+const MOST_VARIED = 4;
+
+/** A word with each of its first "i" and "ı" written as either, in every combination, and all further ones as "i" or as "ı". */
+function withEitherI(word: string): string[] {
+  const parts = word.split(/[iıIİ]/u);
+  const varied = parts.slice(1, MOST_VARIED + 1).reduce<string[]>((begun, part) => begun.flatMap((b) => [`${b}i${part}`, `${b}ı${part}`]), [parts[0]!]);
+  const rest = parts.slice(MOST_VARIED + 1);
+  return rest.length ? varied.flatMap((b) => ["i", "ı"].map((i) => b + rest.map((part) => i + part).join(""))) : varied;
+}
+
+/** What Arabic writes over and under its letters. The index parts a word at each of them. */
+const VOWEL_SIGNS = /[\u064b-\u065f\u0670]/;
+
+/**
+ * The ways a word may stand in a text that mean the same to who looks for it. The index leaves accents out by itself, but keeps
+ * "ı" apart from "i", and the Arabic letters with a hamza from those without: people type one for the other ("isik" for "ışık",
+ * "احمد" for "أحمد"), and leave the article out ("مدرسة" for "المدرسة"). The word as it was typed is always one of them.
+ */
+function waysToWrite(word: string, turkish: boolean): string[] {
+  if (/\p{Script=Arabic}/u.test(word)) {
+    const bare = word.replace(/[\u064b-\u065f\u0670\u0640]/g, "");
+    const [, article = "", rest = bare] = /^(ال)?(.*)$/u.exec(bare)!;
+    // Only at the beginning, where the alef has its hamza or loses it; at the end "ة" is typed as "ه", and "ى" as "ي".
+    const heads = /^[اأإآ]/.test(rest) ? ["ا", "أ", "إ", "آ"].map((alef) => alef + rest.slice(1)) : [rest];
+    const both = heads.flatMap((w) => (/.[هة]$/u.test(w) ? ["ه", "ة"] : /.[يى]$/u.test(w) ? ["ي", "ى"] : [""]).map((end) => (end ? w.slice(0, -1) + end : w)));
+    // The sign most often written stands before an alef at the end: "شكرًا".
+    const signed = /^.{2,}ا$/u.test(bare) ? [`${bare.slice(0, -1)}\u064bا`] : [];
+    return [...new Set([...both.flatMap((w) => (article || w.length < 3 ? [article + w] : [w, `ال${w}`])), ...signed, word])];
+  }
+  return turkish || TURKISH.test(word) ? [...new Set([...withEitherI(word), word])] : [word];
+}
+
+/**
+ * What the index is asked for a word, as FTS5 expressions of which one must match. `unfinished`: also longer words that begin with
+ * it; not where a sign parts it, as its end would be looked for at the beginning of any next word. `turkish`: whether "i" may
+ * stand for "ı" in a word without a Turkish letter.
+ */
+export const wordAsked = (word: string, { unfinished, turkish = currentLocale() === "tr" }: { unfinished: boolean; turkish?: boolean }): string[] =>
+  waysToWrite(word.normalize("NFC"), turkish).map((way) => `"${way}"${unfinished && !VOWEL_SIGNS.test(way) ? "*" : ""}`);
 
 /** A match, before anything is known of its page. */
 export interface Match {

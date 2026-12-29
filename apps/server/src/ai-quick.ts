@@ -70,6 +70,7 @@ import {
   weekday,
   withoutWeb,
   wordsOf,
+  wordsTyped,
   type LookContext,
   type LookResult,
   type LookSource,
@@ -1992,6 +1993,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const span = { today, from: shiftDate(today, -AI_QUICK_LIMITS.daysBack), to: shiftDate(today, AI_QUICK_LIMITS.daysAhead) };
   const open = input.page?.id ?? input.openPageId;
   const current = open && getPageRole(db, userId, open) ? open : null;
+  const typedNow = wordsTyped(question);
   const words = wordsOf(question);
   const askedFor = fold(question);
 
@@ -2023,7 +2025,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   // A short message goes on from the turn before ("the later one", "make it 3 pm"): the words of their question before it, which are
   // their own, and the rows that the last answer changed or made, tell what it is about.
   const askedBefore = question.length < FOLLOW_UP.characters ? [...earlier].reverse().find((turn) => turn.role === "user")?.content : undefined;
-  const wordsBefore = wordsOf(askedBefore ?? "").filter((w) => !words.includes(w));
+  const typedBefore = wordsTyped(askedBefore ?? "").filter((w) => !words.includes(fold(w)));
   const touched = last && question.length < FOLLOW_UP.characters ? touchedBy(db, last) : [];
 
   /**
@@ -2148,7 +2150,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
   /** Gathers the material, and writes the first message with it. */
   const compose = (): Pick<QuickTurn, "system" | "messages"> => {
-    const matches = everything ? pagesFor(db, userId, words, { body: false, most: FOUND * 2 }) : [];
+    const matches = everything ? pagesFor(db, userId, typedNow, { body: false, most: FOUND * 2 }) : [];
     const byName = databasesNamed(names, words);
     namesTheirs = byName.length > 0 || named.length > 0 || matches.length > 0;
 
@@ -2192,7 +2194,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const homes = new Set(inside.map((d) => d.id));
     const isHere = (id: string) => homes.has(databaseOfRow(db, id) ?? "");
     // After the rows that fit the message itself: those of the turn before, each asked about like any row that was found.
-    const before = everything ? pagesFor(db, userId, wordsBefore, { body: false, most: FOUND * 2 }).flatMap((p) => (p.kind === "row" ? [p.id] : [])) : [];
+    const before = everything ? pagesFor(db, userId, typedBefore, { body: false, most: FOUND * 2 }).flatMap((p) => (p.kind === "row" ? [p.id] : [])) : [];
     const earlierRows = [...touched.filter(isHere).slice(0, FOUND), ...before.filter(isHere).slice(0, FOLLOW_UP.rows)].filter((id) => may(id));
     const fitting = matches.filter((p) => p.kind === "row" && isHere(p.id) && may(p.id)).map((p) => p.id).slice(0, FOUND);
     const matching = rowsFound(db, userId, inside, [...new Set([...fitting, ...earlierRows])], may);

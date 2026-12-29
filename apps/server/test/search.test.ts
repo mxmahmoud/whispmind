@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { pages } from "../src/db/schema.js";
+import { pagesFor, wordsOf, wordsTyped } from "../src/ai-look.js";
 import { ftsQuery } from "../src/routes/search.js";
 import { prosemirrorToText, type ProseMirrorNode } from "../src/collab.js";
 import { refreshContentText } from "../src/search-index.js";
@@ -57,6 +58,37 @@ describe("search", () => {
     for (const q of ["alışveriş", "Alışveriş listesi"]) expect(await found(q), q).toEqual([written[1]]);
     for (const q of ["احمد", "أحمد", "أَحمد"]) expect(await found(q), q).toEqual([written[2]]);
     for (const q of ["مدرسة", "المدرسه", "المدرسة"]) expect(await found(q), q).toEqual([written[3]]);
+  });
+
+  it("finds long Turkish words, and Arabic ones with vowel signs, typed as they stand in the text", async () => {
+    const ws = await boris.personalWorkspace();
+    const found = async (q: string) => (await search(boris, q)).map((r: { title: string }) => r.title);
+    // More of "i" and "ı" than are varied; "kıyılarımızdaki" has both kinds behind the fourth.
+    for (const title of ["hazırlıklarımızı", "yapılandırılmıştır", "sınıflandırılmış", "ışığımızı", "kıyılarımızdakiler", "bilgisayarımızın"]) {
+      await boris.createPage(ws, title);
+      expect(await found(title), title).toEqual([title]);
+    }
+    for (const title of ["شكرًا", "أولًا", "كتابًا", "مُحَمَّد", "القُرْآن", "كتـــاب"]) {
+      await boris.createPage(ws, title);
+      expect(await found(title), title).toContain(title);
+    }
+    // The sign that is left out most often when typing.
+    expect(await found("شكرا")).toEqual(["شكرًا"]);
+  });
+
+  it("finds the titles that a question to the assistant names in Turkish and Arabic", async () => {
+    const ws = await boris.personalWorkspace();
+    const titles = new Map<string, string>();
+    for (const title of ["Kış bakımı", "Çatı onarımı", "مستشفى المدينة", "قائمة الغرفة", "أحداث أيار", "Gâteau"]) titles.set(await boris.createPage(ws, title), title);
+    const named = async (question: string) => pagesFor(app.db, await boris.id(), wordsTyped(question), { body: false, most: 5 }).map(({ id }) => titles.get(id));
+    expect(await named("Kış bakımı ne zaman?")).toEqual(["Kış bakımı"]);
+    expect(await named("çatı onarımı bitti mi?")).toEqual(["Çatı onarımı"]);
+    expect(await named("أين مستشفى المدينة؟")).toEqual(["مستشفى المدينة"]);
+    expect(await named("ماذا في قائمة الغرفة؟")).toEqual(["قائمة الغرفة"]);
+    expect(await named("ما هي أحداث أيار؟")).toEqual(["أحداث أيار"]);
+    expect(await named("the gateau, please")).toEqual(["Gâteau"]);
+    // Compared among themselves, the same words go without what stands on their letters.
+    expect(wordsOf("Kış bakımı, KIŞ, قائمة")).toEqual(["kis", "bakimi", "قايمه"]);
   });
 
   it("only shows pages the user can read", async () => {
@@ -126,8 +158,9 @@ describe("search", () => {
     expect(ftsQuery("ışık")).toBe('("işik"* OR "işık"* OR "ışik"* OR "ışık"*)');
     expect(ftsQuery("isik liste", true)).toBe('("isik" OR "isık" OR "ısik" OR "ısık") AND ("liste"* OR "lıste"*)');
     expect(ftsQuery("isik", false)).toBe('"isik"*');
-    // Arabic ones without vowel signs, with a hamza or none, and with the article.
-    expect(ftsQuery("مُدَرِّس")).toBe('("مدرس"* OR "المدرس"*)');
+    expect(ftsQuery("kıyılarımızdaki")!.split(" OR ")).toHaveLength(32);
+    // Arabic ones without vowel signs and with those that were typed, with a hamza or none, and with the article.
+    expect(ftsQuery("مُدَرِّس")).toBe('("مدرس"* OR "المدرس"* OR "مُدَرِّس")');
     expect(ftsQuery("المدرسه")).toBe('("المدرسه"* OR "المدرسة"*)');
   });
 });
