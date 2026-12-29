@@ -1799,9 +1799,16 @@ body.nt-dragging-over-link .nt-dropcursor {
     width: auto !important;
     min-width: 0;
     font-size: inherit;
+    overflow-wrap: anywhere;
   }
-  .nt-table .text-xs {
+  /* Not a column itself, such as one of the sums: its room is counted in its letters, and the row would break at another place. */
+  .nt-table .text-xs:not(.nt-table-column) {
     font-size: 0.9em;
+  }
+  /* A sum that has no room beside its name stands below it, whole. */
+  .nt-table button.nt-table-column {
+    flex-wrap: wrap;
+    padding: 0.4em;
   }
   .nt-table [role="gridcell"] {
     min-height: 0;

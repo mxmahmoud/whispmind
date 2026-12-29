@@ -140,7 +140,7 @@ function LineView(props: MoreViewProps) {
             {...formatAttrs(formats.get(row.id)?.row)}
             onClick={(e) => !(e.target as HTMLElement).closest("a") && openRow(rowHref(row))}
             aria-label={row.title || t("common.untitled")}
-            className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-0.5 rounded px-2 py-1.5 hover:bg-neutral-50 dark:hover:bg-neutral-800/60"
+            className="flex cursor-pointer break-inside-avoid flex-wrap items-center gap-x-3 gap-y-0.5 rounded px-2 py-1.5 hover:bg-neutral-50 dark:hover:bg-neutral-800/60"
           >
             <span className="flex min-w-0 flex-1 font-medium [&>bdi]:truncate">
               <RowTitle row={row} />

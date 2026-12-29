@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { act, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -63,8 +64,8 @@ const rows = Array.from({ length: 250 }, (_, i) => {
   const time = "2026-01-01T00:00:00.000Z";
   return { id: `r${i + 1}`, title: `Guest ${i + 1}`, icon: null, cover: null, coverPosition: 50, values: {}, createdAt: time, updatedAt: time, createdBy: "u2" } as DatabaseRow;
 });
-async function draw(config: Partial<ViewConfig> = {}) {
-  server.data = { id: "db1", title: "Bookings", icon: null, role: "editor", locked: false, properties, views: [{ id: "v1", name: "All", type: "table", config, position: 0 }], rows, people: {}, related: {}, rollupTargets: {}, templates: [], defaultTemplateId: null };
+async function draw(config: Partial<ViewConfig> = {}, type = "table") {
+  server.data = { id: "db1", title: "Bookings", icon: null, role: "editor", locked: false, properties: type === "calendar" ? [...properties, { id: "p_day", name: "Day", type: "date", config: {}, position: 3 }] : properties, views: [{ id: "v1", name: "All", type, config, position: 0 }], rows, people: {}, related: {}, rollupTargets: {}, templates: [], defaultTemplateId: null };
   const { createRoot } = await import("react-dom/client");
   root = createRoot(page.body.appendChild(page.createElement("div")) as unknown as Element);
   await act(async () =>
@@ -134,6 +135,32 @@ describe("a database on paper", () => {
     expect(shares.every((n) => n > 0) && shares[2]! < shares[1]!).toBe(true);
     // A row that goes on in a second line breaks where the names above it do.
     expect(all("[data-row-id]")[0]!.querySelectorAll("[data-nav-col]").map(room)).toEqual(shares);
+  });
+
+  it("has the sums under the columns they are of, also where a row goes on in a second line", async () => {
+    await draw({ calculations: { p_note: "count" } });
+    await tell("beforeprint");
+    const sums = all("[role='row']").at(-1)!.querySelectorAll("button");
+    const room = (n: FakeNode) => (propsOf(n).style as Record<string, number>)["--nt-paper"]!;
+    expect(sums.map(room)).toEqual(all("[role='columnheader']").map(room));
+    // The room is counted in the letters of the cell. A sum has small ones on the screen: on paper they are those of the rows, or it
+    // would take less room than they do, and stand under another column.
+    expect(sums.every((n) => n.matches(".text-xs") && n.matches(".nt-table-column"))).toBe(true);
+    const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+    const sizes = [...css.slice(css.indexOf("@media print")).matchAll(/^ {2}(\.nt-table [^{]*?) \{([^}]*)\}/gm)].filter(([, , rules]) => rules!.includes("font-size:"));
+    expect(sizes.map(([, selector]) => selector)).toEqual([".nt-table .nt-table-column", ".nt-table .text-xs:not(.nt-table-column)"]);
+    expect(sizes[0]![2]).toMatch(/font-size: inherit;[^}]*overflow-wrap: anywhere;/);
+  });
+
+  it("cuts neither a line of a list nor a day of a calendar in two", async () => {
+    await draw({}, "list");
+    expect(all("li").length).toBeGreaterThan(0);
+    expect(all("li").every((n) => n.matches(".break-inside-avoid"))).toBe(true);
+    await act(async () => root?.unmount());
+    client.clear();
+    await draw({ dateProperty: "p_day" }, "calendar");
+    expect(all("[data-day]").length).toBeGreaterThan(27);
+    expect(all("[data-day]").every((n) => n.matches(".break-inside-avoid"))).toBe(true);
   });
 
   it("says how many rows there are when the view shows only the first of them", async () => {
