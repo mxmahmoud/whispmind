@@ -146,7 +146,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Only when the server says so: nothing is known while everything is read anew, as after a saved setting.
   const nobody = me.data === null;
   useEffect(() => {
-    if (nobody) personLeft();
+    if (!nobody) return;
+    personLeft();
+    // Nothing is drawn for whoever signs in next, also the same person, until the device is claimed for them again: what
+    // they typed before that would belong to nobody, and never be sent.
+    setClaimed(null);
   }, [nobody]);
   // The signed-in user's language wins over the browser's; set before the app below renders.
   if (me.data && me.data.locale !== currentLocale()) setLocale(me.data.locale);

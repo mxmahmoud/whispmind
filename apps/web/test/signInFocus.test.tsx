@@ -114,6 +114,7 @@ import { App } from "../src/App";
 import { api } from "../src/lib/api";
 import { useLiveDocument } from "../src/lib/liveDocument";
 import { flush, sendOrQueue } from "../src/lib/offline";
+import { TextSaver } from "../src/lib/pageText";
 import { keys, usePage } from "../src/lib/queries";
 import { useSession } from "../src/lib/session";
 import { press, propsOf, type FakeNode } from "./fakeDom";
@@ -532,6 +533,26 @@ describe("signing in", () => {
       await submit();
       expect(here.pathname).toBe("/page/p1");
     });
+  });
+
+  it("shows the same person nothing to type in before what they type can be sent", async () => {
+    code = "none";
+    await open("/page/p1");
+    act(() => press(button("Sign out")));
+    await pass(2000);
+    // This device forgets what it had of the person before, which takes a moment.
+    vi.stubGlobal("indexedDB", { databases: () => new Promise((done) => setTimeout(() => done([]), 200)) });
+    act(() => void propsOf(find("form")!).onSubmit({ preventDefault: () => {} }));
+    for (let waited = 0; (session.loading || !session.user) && waited < 1000; waited += 5) await pass(5);
+    expect(session.user?.id).toBe("alex");
+    const sent: string[] = [];
+    const title = new TextSaver(
+      async (text) => void sent.push(text),
+      () => {},
+    );
+    title.type("Plans");
+    await title.flush();
+    expect(sent).toEqual(["Plans"]);
   });
 
   it.each(["//other.example/page/p1", "/\\other.example", "https://other.example/", "javascript:alert(1)", "page/p1", "", "/login", "/login/", "/Login?password", 7, null])(
