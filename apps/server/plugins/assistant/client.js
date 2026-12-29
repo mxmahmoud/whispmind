@@ -1781,15 +1781,39 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   /**
    * Nobody writes an answer in a conversation any more that this chat didn't read itself. When it is the question noted for the
    * next start of the app, that is done with; and where it has no answer, as the server was stopped in the middle, what became of
-   * it is asked for, and said under it.
+   * it is asked for, and said under it. Where the conversation ends with an answer, that may be an earlier one: the noted question
+   * may never have reached the server.
    */
   async function answerThere(S) {
     const noted = asking.get();
     if (noted && noted.chatId === S.chatId) {
-      asking.set(null);
       if (S.messages[S.messages.length - 1]?.role === "user") {
+        asking.set(null);
         S.messages = [...S.messages, { role: "assistant", askId: noted.askId, content: "", pending: true }];
         await findOut(S, noted.askId);
+      } else {
+        let is = null;
+        let error = null;
+        try {
+          is = await api(`/asks/${encodeURIComponent(noted.askId)}`);
+        } catch (e) {
+          error = e;
+        }
+        // Another question was asked here meanwhile, and is noted now.
+        if (asking.get()?.askId !== noted.askId) return bump();
+        // It is only being made ready: the answer is still to come.
+        if (is?.state === "writing") {
+          S.busy = true;
+          bump();
+          return watch(S, 0);
+        }
+        // Not known for sure: looked for once more at the next start.
+        if (error && (error.status !== 404 || notThere(error))) return bump();
+        asking.set(null);
+        if (error) {
+          S.notice = { kind: "error", text: texts.nothingDone };
+          return bump();
+        }
       }
     }
     bump();

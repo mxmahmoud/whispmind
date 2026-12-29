@@ -1465,7 +1465,7 @@ describe("an answer that goes on when it is left", () => {
         if (!path.startsWith("/asks/")) return (over.chat ?? (() => ({ chat: { id: "c1", title: "Pool" }, messages: [] })))();
         const state = states.length > 1 ? states.shift() : states[0];
         if (state instanceof Error) throw state;
-        return state;
+        return typeof state === "function" ? state() : state;
       },
       stream: over.stream ?? (() => one),
     });
@@ -1659,12 +1659,48 @@ describe("an answer that goes on when it is left", () => {
     expect(S.messages).toHaveLength(2);
     expect([made.store.noted, made.engine.unseen().map((c: any) => c.id)]).toEqual([null, ["c1"]]);
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(made.calls).toHaveLength(2);
+    // The conversation twice, and what became of the question.
+    expect(made.calls.map((c) => c.path)).toEqual(["/chats/c1", "/chats/c1", "/asks/question-0001"]);
 
     // Over by then: it is there at once.
     const over = going([whole], { noted: { ...noted }, chat });
     await over.engine.comeBack();
     expect([over.store.noted, over.engine.unseen().map((c: any) => c.id)]).toEqual([null, ["c1"]]);
+  });
+
+  it("announces no answer after a reload to a question that never reached the server, and says that it was lost", async () => {
+    const noted = () => ({ askId: "question-0002", chatId: "c1", key: "all", scope: "all", pageId: null, at: Date.now() - 60_000 });
+    const unknown = refused(404, "not_found", "This question didn't reach the server.");
+    // With earlier messages, and in a conversation that was made for the question.
+    for (const messages of [[question, whole.message], []]) {
+      const made = going([unknown], { noted: noted(), chat: () => ({ chat: { id: "c1", title: "Pool", busy: false }, messages }) });
+      await made.engine.comeBack();
+      expect([made.store.noted, made.engine.unseen(), made.ended]).toEqual([null, [], []]);
+      expect(made.engine.peek("all")).toMatchObject({ busy: false, notice: { kind: "error", text: "Broken off. Nothing was changed." } });
+      expect(made.engine.peek("all").messages).toHaveLength(messages.length);
+    }
+    // Not known for sure: a proxy's answer, or none. The next start asks again.
+    for (const error of [refused(0, "offline", "You're offline."), refused(404, "error", "Not found"), refused(502, "error", "Bad gateway")]) {
+      const made = going([error], { noted: noted(), chat: () => ({ chat: { id: "c1", title: "Pool", busy: false }, messages: [question, whole.message] }) });
+      await made.engine.comeBack();
+      expect([made.store.noted, made.engine.unseen()]).toEqual([expect.objectContaining({ askId: "question-0002" }), []]);
+      expect(made.engine.peek("all").notice).toBeNull();
+    }
+    // Only being made ready there, before its conversation says so: waited for, and announced once it came.
+    vi.useFakeTimers();
+    let messages: unknown[] = [question, whole.message];
+    const early = going([writing, whole], { noted: noted(), chat: () => ({ chat: { id: "c1", title: "Pool", busy: false }, messages }) });
+    await early.engine.comeBack();
+    expect([early.engine.peek("all").busy, early.store.noted?.askId, early.engine.unseen()]).toEqual([true, "question-0002", []]);
+    messages = [...messages, question, whole.message];
+    await vi.advanceTimersByTimeAsync(3000);
+    expect([early.engine.peek("all").busy, early.store.noted, early.engine.unseen()]).toEqual([false, null, [expect.objectContaining({ id: "c1" })]]);
+    vi.useRealTimers();
+    // Asked something else meanwhile: that one's note stays.
+    const next = { ...noted(), askId: "question-0003" };
+    const made = going([() => { made.store.noted = next; throw unknown; }], { noted: noted(), chat: () => ({ chat: { id: "c1", title: "Pool", busy: false }, messages: [question, whole.message] }) });
+    await made.engine.comeBack();
+    expect([made.store.noted, made.engine.peek("all").notice]).toEqual([next, null]);
   });
 
   it("says after a reload that the server was started anew, and opens nothing of an old question or one that is no longer the person's", async () => {
