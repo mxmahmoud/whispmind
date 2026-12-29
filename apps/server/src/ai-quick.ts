@@ -791,7 +791,11 @@ const CHANGE_TURKISH = new RegExp(
 );
 /** In Arabic it comes first: as an order, after polite words, or as a noun ("هل يمكنك إضافة …"). */
 const CHANGE_ARABIC = new RegExp(
-  `^(?:(?:${POLITE_ARABIC}|حسنا|نعم|طيب) )*و?(?:[اتن]?ضيف|ضف|اضف|اضافه|ضع|تضع|وضع|حط|تحط|انقل|تنقل|نقل|احذف|تحذف|حذف|امسح|تمسح|ازل|تزيل|ازاله|شيل|اشطب|تشطب|غير اسم|تغير اسم|تغيير اسم|اعد تسميه|تعيد تسميه|اعاده تسميه)(?:ها|هم|هما|ه)?(?![\\p{L}\\p{N}])`,
+  `^(?:(?:${POLITE_ARABIC}|حسنا|نعم|طيب) )*(?!وضع(?!\\p{L})(?<!(?:${POLITE_ARABIC}) ))و?(?:` +
+    // An order; the other forms tell as well ("حذف أحمد الصفحة", "وضع القائمة سيئ"), so they need the polite words right before them.
+    "(?:[ان]?ضيف|ضف|اضف|ضع|حط|انقل|احذف|امسح|ازل|شيل|اشطب|غير اسم|اعد تسميه)|" +
+    `(?<=(?:${POLITE_ARABIC}) )(?:تضيف|اضافه|تضع|وضع|تحط|تنقل|نقل|تحذف|حذف|تمسح|تزيل|ازاله|تشطب|تغير اسم|تغيير اسم|تعيد تسميه|اعاده تسميه)` +
+    ")(?:ها|هم|هما|ه)?(?![\\p{L}\\p{N}])",
   "u",
 );
 const CHANGE_ASKED = new RegExp(`^(?:(?:${LEAD})[ ,]+)?(?:(?:(?:${POLITE})[ ,-]+){0,5}(?:${CHANGE_FIRST})|(?:(?:${POLITE})[ ,-]+){1,5}.*\\b(?:${CHANGE_LAST})[ .!?]*$)(?![\\p{L}\\p{N}])`, "u");
@@ -840,6 +844,14 @@ const REMINDER_ASKED = new RegExp(
 );
 /** In Turkish what is asked stands before the verb: "yarın ne olduğunu hatırlat", "saat kaçta olduğunu hatırlat". */
 const REMIND_WHAT_TURKISH = /(?<![\p{L}\p{N}])(?:(?:ne|kim|hangi|nerede|nasil|neden|kac\p{L}*)(?![\p{L}\p{N}]).*|\p{L}+(?:dig|dug|tig|tug|acag|eceg)[iu]\p{L}* )$/u;
+/** "Hatırlat dediğim neydi", "hatırlat demedim": it is only spoken of. */
+const REMIND_SAID_TURKISH = /^ de(?:di|me)\p{L}*/u;
+/**
+ * A "not", a "no need" or a "stop" before the Arabic words, or who did it: "لا تذكرني", "بدون تذكيري", "هذا ذكرني بالصيف". Not "don't
+ * forget to remind me".
+ */
+const REMIND_NOT_ARABIC =
+  /(?<!\p{L})[وف]?(?:لا(?! تنس)|ما|لم|لن|ليس|مش|مو|مب|بدون|بلا|دون|عدم|بلاش|توقف|بطل|كفايه|يكفي|هو|هي|هذا|هذه|ذلك|الذي|التي|اللي|قد|لقد)(?!\p{L})/u;
 /** What begins a question about reminders, beside the question words: whether one was set, or can be ("did you set a reminder …?"). */
 const REMINDER_KNOWN =
   /^(?:did|has|had|(?:do|have) (?:you|i|we)(?! think you c)|(?:can|could|should) (?:i|we)(?! (?:ask|get|have))|hast du|haben sie|habe? ich|as-tu|avez-vous|ai-je|puis-je|peut-on|(?:est-ce que )?(?:je peux|on peut|qu['’]on peut)|هل)(?![\p{L}\p{N}])/u;
@@ -861,6 +873,7 @@ export function asksForReminder(question: string): boolean {
   return [...text.matchAll(REMINDER_ASKED)].some(({ index, 0: found }) => {
     const before = text.slice(0, index).split(/[.,;:!?،؛؟]/).at(-1)!;
     const turkish = found.startsWith("hatirlat");
+    if (turkish ? REMIND_SAID_TURKISH.test(text.slice(index + found.length)) : /^\p{Script=Arabic}/u.test(found) && REMIND_NOT_ARABIC.test(before)) return false;
     if (JOINED.test(before) || (found.startsWith("و") && before.trim())) return true;
     if (turkish) return !REMIND_WHAT_TURKISH.test(before.split(JOINED_TURKISH.test(before) ? " ve " : "\n").at(-1)!);
     const clause = text.slice(index - before.length).replace(/^[^\p{L}]+/u, "");

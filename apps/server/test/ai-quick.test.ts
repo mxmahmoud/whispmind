@@ -3526,6 +3526,10 @@ describe("reminders", () => {
       "ذكرني ماذا لدي غدا", "ذكرني متى الاجتماع", "ما التذكيرات الموجودة؟", "كيف أضيف تذكيرا؟", "أضف الحليب إلى القائمة",
     ])
       expect(asksForReminder(other), other).toBe(false);
+    // A "not", also before the word: the assistant is then not told that a reminder is missing.
+    for (const not of ["Bana hatırlatma", "hatırlatmana gerek yok", "hatırlat demedim", "لا تذكرني بالموعد", "لا أريدك أن تذكرني غدا", "مش عايزك تذكرني", "لا داعي أن تذكرني", "بدون تذكيري", "توقف عن تذكيري", "هذا ذكرني بالصيف"])
+      expect(asksForReminder(not), not).toBe(false);
+    for (const asks of ["لا تنس أن تذكرني غدا", "غدا الساعة 8 ذكرني بالدواء"]) expect(asksForReminder(asks), asks).toBe(true);
     for (const about of ["Hangi hatırlatıcılarım var?", "Yarın ne olduğunu hatırlat", "ما التذكيرات الموجودة؟", "ذكرني ماذا لدي غدا"]) expect(asksOfReminders(about), about).toBe(true);
     for (const day of ["Yarın ne var?", "Cuma günü boş muyum?", "4 Mart'ta ne var?", "Bu hafta neler var", "ماذا لدي غدا؟", "هل لدي موعد يوم الجمعة؟", "ما الموجود هذا الأسبوع؟"]) expect(asksOfDays(day), day).toBe(true);
     for (const other of ["Yarın için süt ekle", "Listede ne var?", "أضف الحليب ليوم غد", "ما الموجود في القائمة؟"]) expect(asksOfDays(other), other).toBe(false);
@@ -4319,6 +4323,8 @@ describe("asking and telling", () => {
     ])
       expect(asksForChange(request), request).toBe(true);
     for (const other of ["Listede ne var?", "Listeye ekleme", "Liste uzun", "ما الموجود في القائمة؟", "القائمة طويلة", "اكتب قائمة أفكار"]) expect(asksForChange(other), other).toBe(false);
+    // A "not", and what tells that something was done, or how it is.
+    for (const other of ["Listeden sütü silme", "Listeyi sildin mi", "لا تحذف الصفحة", "من فضلك لا تحذف الصفحة", "حذف أحمد الصفحة", "حذف الصفحة ممنوع", "وضع القائمة سيئ", "نقل الموعد أحمد", "تحذف الصفحة ليه"]) expect(asksForChange(other), other).toBe(false);
   });
 
   it("takes \"tell me\" and \"show me\" for a question, also after polite words", () => {
