@@ -40,6 +40,7 @@ import type { Db } from "./db/index.js";
 import { attachments, automations, databaseProperties, databaseViews, pages } from "./db/schema.js";
 import { fileStore, holdFiles } from "./files.js";
 import { editContent, encodeContent, writeInParts, type Collab, type ProseMirrorNode } from "./collab.js";
+import { withoutSources } from "./button-choices.js";
 import { once } from "./once.js";
 import { listDescendants } from "./pages.js";
 import { getChain } from "./permissions.js";
@@ -221,6 +222,17 @@ export async function templateToFile(
     files.push({ id: f.id, pageId: f.pageId, filename: f.filename, mimeType: f.mimeType, data: data.toString("base64") });
   }
 
+  // The choices of a button's question come from a column that is in the file, or go on as the names stored with the button.
+  const isKept = (source: unknown) => {
+    const { databaseId, propertyId } = Object(source) as Record<string, unknown>;
+    return props.some((p) => p.id === propertyId && p.databaseId === databaseId);
+  };
+  const withOwnChoices = (node: ProseMirrorNode): ProseMirrorNode => ({
+    ...node,
+    ...(node.type === "buttonBlock" && node.attrs ? { attrs: { ...node.attrs, config: withoutSources(node.attrs.config, isKept).button } } : {}),
+    ...(node.content ? { content: node.content.map(withOwnChoices) } : {}),
+  });
+
   const builtinFont = (font: string | null) => (font === "sans" || font === "serif" || font === "mono" ? font : null);
   const file: TemplateFile = {
     format: TEMPLATE_FILE_FORMAT,
@@ -247,12 +259,13 @@ export async function templateToFile(
       template: p.id === rootId ? false : p.template,
       defaultTemplateId: p.defaultTemplateId && keptIds.has(p.defaultTemplateId) ? p.defaultTemplateId : null,
       content: p.contentJson
-        ? (inlineSyncedBlocks(db, p.contentJson as ProseMirrorNode, canRead, opts.shared ? { pageId: p.id, anyway: isInside } : undefined) as { type: "doc" })
+        ? (withOwnChoices(inlineSyncedBlocks(db, p.contentJson as ProseMirrorNode, canRead, opts.shared ? { pageId: p.id, anyway: isInside } : undefined)) as { type: "doc" })
         : null,
     })),
     properties: props.map((p) => {
       const config = { ...(p.config as Record<string, unknown>) };
       if (typeof config.twinPropertyId === "string" && !typeOf.has(config.twinPropertyId)) config.twinPropertyId = null;
+      if (config.button) config.button = withoutSources(config.button, isKept).button;
       return { id: p.id, databaseId: p.databaseId, name: p.name, type: p.type as PropertyType, config, position: p.position };
     }),
     views: views.map((v) => ({

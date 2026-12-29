@@ -1,15 +1,16 @@
-import { useId, useRef, useState, type FormEvent, type MutableRefObject } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type MutableRefObject } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, TriangleAlert } from "lucide-react";
-import { t, type ButtonColor, type ButtonConfig, type FormField, type RunButtonInput, type RunButtonResult } from "@whispmind/shared";
+import { t, type ButtonChoices, type ButtonColor, type ButtonConfig, type FormField, type RunButtonInput, type RunButtonResult } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { showAlert } from "../lib/confirm";
 import { useUserDirectory } from "../lib/queries";
 import { Button, CancelButton, ErrorText, Modal, Select } from "../components/ui";
 import { NumberHint, numberAnswer, typeDecimalMark } from "../components/numberField";
 import { Popover } from "../database/Popover";
+import { ChoiceInput, startsWith, stillThere, useChoices, type LoadChoices } from "./ChoiceFields";
 
 export const BUTTON_STYLES: Record<ButtonColor, string> = {
   default:
@@ -141,6 +142,7 @@ export function ButtonAction({
           <ButtonForm
             title={config.form.title || config.label || label}
             fields={config.form.fields}
+            load={(fieldId, part) => api<ButtonChoices>("/buttons/choices", { method: "POST", body: { source, fieldId, ...part } })}
             busy={busy}
             error={error}
             onSubmit={(answers) => run(answers).catch(() => undefined)}
@@ -157,10 +159,11 @@ export function ButtonAction({
   );
 }
 
-/** The form a button asks to fill in before its steps run. */
+/** The form a button asks to fill in before its steps run. `load` gives the choices that come from a column; a public form has them with its fields. */
 export function ButtonForm({
   title,
   fields,
+  load,
   busy,
   error,
   onSubmit,
@@ -170,6 +173,7 @@ export function ButtonForm({
 }: {
   title: string;
   fields: FormField[];
+  load?: LoadChoices;
   busy: boolean;
   error: unknown;
   onSubmit: (answers: Record<string, unknown>) => void;
@@ -179,21 +183,38 @@ export function ButtonForm({
 }) {
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const set = (id: string, value: unknown) => setAnswers((a) => ({ ...a, [id]: value }));
+  const choices = useChoices(fields, load);
+  // Nobody sends a form whose choices they haven't seen. One that can't be read says why in its place, and may be left out.
+  const waiting = [...choices.values()].some((read) => read.isLoading);
+  /** The day the form was opened, where it is filled in. */
+  const [today] = useState(() => localNow().slice(0, 10));
+  /** What stands in a field: what was answered, or what the question starts with until then. */
+  const valueOf = (f: FormField) => {
+    const read = choices.get(f.id)?.data;
+    return Object.hasOwn(answers, f.id) ? stillThere(answers[f.id], read) : startsWith(f, read, today);
+  };
+  // Refused, maybe for a choice that is gone since the form was opened: what there is now is offered.
+  const again = useRef(() => {});
+  again.current = () => choices.forEach((read) => void read.refetch());
+  useEffect(() => {
+    if (error) again.current();
+  }, [error]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    onSubmit(Object.fromEntries(fields.map((f) => [f.id, f.type === "number" ? numberAnswer(answers[f.id]) : answers[f.id]])));
+    if (waiting) return;
+    onSubmit(Object.fromEntries(fields.map((f) => [f.id, f.type === "number" ? numberAnswer(answers[f.id]) : valueOf(f)])));
   };
   const body = (
     <form onSubmit={submit} className="space-y-3" data-button-form>
       {fields.map((f) => (
-        <FormFieldInput key={f.id} field={f} value={answers[f.id]} onChange={(v) => set(f.id, v)} />
+        <FormFieldInput key={f.id} field={f} value={valueOf(f)} onChange={(v) => set(f.id, v)} choices={{ read: choices.get(f.id), load }} />
       ))}
       <ErrorText error={error} />
       <div className="flex justify-end gap-2 pt-1">
         {onClose && (
           <CancelButton onClose={onClose} />
         )}
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy || waiting}>
           {busy && <Loader2 size={14} className="animate-spin" />} {submitLabel}
         </Button>
       </div>
@@ -210,7 +231,17 @@ export function ButtonForm({
 const inputClass =
   "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
 
-function FormFieldInput({ field, value, onChange }: { field: FormField; value: unknown; onChange: (v: unknown) => void }) {
+function FormFieldInput({
+  field,
+  value,
+  onChange,
+  choices,
+}: {
+  field: FormField;
+  value: unknown;
+  onChange: (v: unknown) => void;
+  choices: Pick<Parameters<typeof ChoiceInput>[0], "read" | "load">;
+}) {
   const users = useUserDirectory();
   const label = (
     <span className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">
@@ -237,19 +268,7 @@ function FormFieldInput({ field, value, onChange }: { field: FormField; value: u
         </label>
       );
     case "select":
-      return (
-        <label className="block">
-          {label}
-          <Select className="w-full py-2" value={text} required={field.required} onChange={(e) => onChange(e.target.value)}>
-            <option value="">—</option>
-            {(field.options ?? []).map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </Select>
-        </label>
-      );
+      return <ChoiceInput field={field} label={label} value={value} onChange={onChange} {...choices} />;
     case "person":
       return (
         <label className="block">
