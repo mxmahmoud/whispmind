@@ -1380,6 +1380,27 @@ describe("what the owner hears of runs that don't work", () => {
     expect(app.db.select().from(automationNotices).where(eq(automationNotices.key, `look:${id}`)).all()).toHaveLength(1);
   });
 
+  it("is to have a look also when the clock was ahead before: neither runs nor a hint from then stand in the way", async () => {
+    const id = personal({ name: "Digest", steps: [ask(), tell({ title: "{{ai.text}}" })] });
+    const ahead = new Date(Date.now() + 30 * DAY);
+    app.db.insert(automationRuns).values(Array.from({ length: 3 }, (_, i) => ({ id: `ahead-${i}`, automationId: id, status: "ok", createdAt: ahead }))).run();
+    fake.state.budget = { limit: 5, used: 5 };
+    for (let i = 0; i < 3; i++) await run(id);
+    expect(await looks()).toMatchObject([{ read: false }]);
+    // Said once, whatever went well at that later time.
+    await alex.post("/api/comments/notifications/read", {});
+    await run(id);
+    expect(await looks()).toMatchObject([{ read: true }]);
+
+    // One that was itself said then is said again now, once.
+    app.db.update(automationNotices).set({ createdAt: ahead }).where(eq(automationNotices.key, `look:${id}`)).run();
+    await run(id);
+    expect(await looks()).toMatchObject([{ read: false }]);
+    await alex.post("/api/comments/notifications/read", {});
+    await run(id);
+    expect(await looks()).toMatchObject([{ read: true }]);
+  });
+
   it("is to have a look when results pile up unseen, and when no web page can be read for the rows to add", async () => {
     const collector = personal({ name: "Collector", steps: [ask(), tell({ title: "{{ai.text}}" })], access: { edit: "owner", ask: true } });
     // As many results wait as may: the AI is asked for no more until some of them are decided.

@@ -584,6 +584,19 @@ describe("automation queue", () => {
     const { runs } = await listed(watcher);
     expect(runs).toHaveLength(20);
     expect(runs[0]).toMatchObject({ id: expect.not.stringContaining("ahead"), status: "ok" });
+
+    // Nor do failures from then stand above those of the last days, below the latest runs.
+    const ago = (days: number) => ahead(-days);
+    app.db.delete(automationRuns).where(eq(automationRuns.automationId, watcher)).run();
+    app.db
+      .insert(automationRuns)
+      .values([
+        ...Array.from({ length: 20 }, (_, i) => ({ id: `today-${i}`, automationId: watcher, rowId: row, status: "ok", createdAt: new Date(now - i) })),
+        { id: "ahead", automationId: watcher, rowId: row, status: "error", error: "x", createdAt: ahead(365) },
+        { id: "days-ago", automationId: watcher, rowId: row, status: "error", error: "x", createdAt: ago(2) },
+      ])
+      .run();
+    expect((await listed(watcher)).runs.slice(20)).toMatchObject([{ id: "days-ago" }, { id: "ahead" }]);
   });
 
   it("writes who created, changed, turned off and on, and deleted an automation in the activity log", async () => {

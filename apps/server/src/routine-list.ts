@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, sql, type SQLWrapper } from "drizzle-orm";
+import { and, count, eq, inArray, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import {
   atLeast,
   calcVariables,
@@ -19,7 +19,7 @@ import {
 } from "@whispmind/shared";
 import { z } from "zod";
 import { currentTokenScope } from "./api-tokens.js";
-import { accessOf, pausedReasonOf, runStatus, skipReason, toAutomation, triggerOf } from "./automations.js";
+import { accessOf, loggedAhead, pausedReasonOf, runStatus, skipReason, toAutomation, triggerOf } from "./automations.js";
 import { peopleNames } from "./buttons.js";
 import { listProperties } from "./databases.js";
 import type { Db, DbLike } from "./db/index.js";
@@ -333,7 +333,10 @@ export function listRoutines(
     .from(automations)
     .where(listed)
     .all();
-  // The newest line of each in the run log, found through its index. What a held run holds is never read here.
+  // The newest line of each in the run log, found through its index: one from later than now only where there is no other, as in the
+  // history (latestRuns in automations.ts). What a held run holds is never read here.
+  const newest = (when: SQL) =>
+    sql`(SELECT newest.id FROM automation_runs newest WHERE newest.automation_id = ${automations.id} ${when} ORDER BY newest.created_at DESC, newest.rowid DESC LIMIT 1)`;
   const lastRuns = new Map(
     db
       .select({
@@ -347,10 +350,7 @@ export function listRoutines(
       .from(automations)
       .innerJoin(
         automationRuns,
-        eq(
-          automationRuns.id,
-          sql`(SELECT newest.id FROM automation_runs newest WHERE newest.automation_id = ${automations.id} ORDER BY newest.created_at DESC, newest.rowid DESC LIMIT 1)`,
-        ),
+        eq(automationRuns.id, sql`coalesce(${newest(sql`AND newest.created_at <= ${loggedAhead().getTime()}`)}, ${newest(sql``)})`),
       )
       .where(listed)
       .all()

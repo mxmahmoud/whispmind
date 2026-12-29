@@ -174,6 +174,8 @@ export const SCAN_MAX = 15 * 60_000;
  * board without a clock battery that starts with an old time until it reaches a time server.
  */
 const CLOCK_SLACK = 10 * 60_000;
+/** The time after which a line of the run log is from later than now, whichever clock was wrong: it comes after all others (latestRuns). */
+export const loggedAhead = () => new Date(Date.now() + CLOCK_SLACK);
 /**
  * The minute check waits for the clock this long at most (on the process's own steady clock): past that, the times
  * logged were the wrong ones (written while the clock was ahead), and they are set back to the clock's time. Not where they
@@ -296,14 +298,15 @@ const RUN_SHOWN = {
 /**
  * The latest lines of an automation's log, the last one first. Those from later than now come after all others, whichever clock
  * was wrong: they were written before it went back (clockBehind), or the runs of today would stand under them, and be pruned.
+ * `which`: only the lines it picks.
  */
-function latestRuns(db: Db, automationId: string, limit: number): Pick<RunLine, keyof typeof RUN_SHOWN>[] {
-  const until = new Date(Date.now() + CLOCK_SLACK);
+function latestRuns(db: Db, automationId: string, limit: number, which?: SQL): Pick<RunLine, keyof typeof RUN_SHOWN>[] {
+  const until = loggedAhead();
   const read = (when: SQL, most: number) =>
     db
       .select(RUN_SHOWN)
       .from(automationRuns)
-      .where(and(eq(automationRuns.automationId, automationId), when))
+      .where(and(eq(automationRuns.automationId, automationId), when, which))
       .orderBy(desc(automationRuns.createdAt), desc(sql`rowid`))
       .limit(most)
       .all();
@@ -311,7 +314,7 @@ function latestRuns(db: Db, automationId: string, limit: number): Pick<RunLine, 
   return runs.length < limit ? [...runs, ...read(gt(automationRuns.createdAt, until), limit - runs.length)] : runs;
 }
 
-/** The runs of an automation that failed lately, past its latest ones (KEPT_FAILURES). `latest`: the ids of all of those kept. */
+/** The runs of an automation that failed lately, past its latest ones (KEPT_FAILURES), in their order. `latest`: the ids of all of those kept. */
 function olderFailures(db: Db, automationId: string, latest: readonly string[]): Pick<RunLine, keyof typeof RUN_SHOWN>[] {
   return db
     .select(RUN_SHOWN)
@@ -324,7 +327,7 @@ function olderFailures(db: Db, automationId: string, latest: readonly string[]):
         notInArray(automationRuns.id, [...latest]),
       ),
     )
-    .orderBy(desc(automationRuns.createdAt))
+    .orderBy(gt(automationRuns.createdAt, loggedAhead()), desc(automationRuns.createdAt))
     .limit(KEPT_RUNS)
     .all();
 }
@@ -1424,7 +1427,7 @@ export function createAutomations(app: FastifyInstance) {
           eq(automationRuns.rowId, rowId),
           gte(automationRuns.createdAt, new Date(Date.now() - HOUR)),
           // Not those from before the clock went back: they would count until that time comes.
-          lte(automationRuns.createdAt, new Date(Date.now() + CLOCK_SLACK)),
+          lte(automationRuns.createdAt, loggedAhead()),
           inArray(automationRuns.status, [...LOOP_COUNTED]),
           notATrial,
         ),
@@ -1633,28 +1636,23 @@ export function createAutomations(app: FastifyInstance) {
   function afterSkip(a: AutomationRow, reason: AutomationSkipReason) {
     const advice = LOOKS[reason];
     if (!advice) return;
-    const ran = (...statuses: AutomationRunStatus[]) => and(eq(automationRuns.automationId, a.id), inArray(automationRuns.status, statuses));
-    const latest = db
-      .select({ status: automationRuns.status, reason: automationRuns.error })
-      .from(automationRuns)
-      .where(ran("ok", "error", "skipped"))
-      .orderBy(desc(automationRuns.createdAt), desc(sql`rowid`))
-      .limit(ROUTINE_LIMITS.looksAfterSkips)
-      .all();
-    if (latest.length < ROUTINE_LIMITS.looksAfterSkips || latest.some((r) => r.status !== "skipped" || r.reason !== reason)) return;
+    const latest = latestRuns(db, a.id, ROUTINE_LIMITS.looksAfterSkips, inArray(automationRuns.status, ["ok", "error", "skipped"]));
+    if (latest.length < ROUTINE_LIMITS.looksAfterSkips || latest.some((r) => r.status !== "skipped" || r.error !== reason)) return;
     const key = `look:${a.id}`;
     const told = db
       .select({ at: automationNotices.createdAt })
       .from(automationNotices)
       .where(and(eq(automationNotices.automationId, a.id), eq(automationNotices.key, key), eq(automationNotices.userId, a.createdBy)))
       .get();
+    const until = loggedAhead();
     const wellSince = (at: Date) =>
       db
         .select({ id: automationRuns.id })
         .from(automationRuns)
-        .where(and(ran("ok"), gte(automationRuns.createdAt, at)))
+        .where(and(eq(automationRuns.automationId, a.id), eq(automationRuns.status, "ok"), gte(automationRuns.createdAt, at), lte(automationRuns.createdAt, until)))
         .get();
-    if (told && !wellSince(told.at)) return;
+    // Said while the clock was ahead, what went well since can't be told by its time: once more, then.
+    if (told && told.at <= until && !wellSince(told.at)) return;
     tellAuthor(
       a,
       key,
