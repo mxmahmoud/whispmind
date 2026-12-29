@@ -295,8 +295,9 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
   [docs/ROUTINES.md](docs/ROUTINES.md).
 - Buttons with steps and forms: add a row, change the current row, create a page from a template, add text to a page,
   notify people, open a link, call a webhook, after an optional form that can also be opened by a public link. The
-  choices of a question can come from a column of a database. Values such as a column or today's date are picked from a
-  list and stand in the text by their names. See [docs/BUTTONS.md](docs/BUTTONS.md).
+  choices of a question can come from a column of a database, and a question can ask for photos or files (not in a
+  public form). Values such as a column or today's date are picked from a list and stand in the text by their names. See
+  [docs/BUTTONS.md](docs/BUTTONS.md).
 - Dates written in plain words (`@tomorrow 9am`, `@vendredi`, `@in 3 days`) with reminders, sent as notifications
   to the phone or computer, and by e-mail. The Android app shows them without a push service, over plain HTTP too.
 - E-mail through any SMTP server or Resend, set in Administration: reminders, mentions, replies, invitations and
@@ -331,8 +332,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
   - "Ratings": a column of one to five stars;
   - "Test management (QA)": test cases, runs and results kept in ordinary databases, over several products at once
     ([docs/QA.md](docs/QA.md));
-  - "Map": the rows of a database as pins on a map, places added by address or with a click, the nearest ones to
-    you ([docs/MAP.md](docs/MAP.md));
+  - "Map": the rows of a database, or of one of its views, as pins on a map, places added by address or with a click,
+    the nearest ones to you ([docs/MAP.md](docs/MAP.md));
   - "AI assistant" (off by default): summarise, translate, improve or continue a selection, or ask about it, chat about
     a page or about everything one can read, with your own key (Anthropic, OpenAI, Mistral) or a model on your network
     (Ollama). The chat has one way to ask: the assistant looks up what an answer needs by itself, in the pages and

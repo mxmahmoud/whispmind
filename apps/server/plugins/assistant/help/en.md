@@ -215,6 +215,8 @@ Keywords: button, buttons, webhook, webhooks, variable, variables | bouton, bout
 - In a button's form, the choices of a question are typed, or come "From a column" of a database: its options, or the
   rows of a relation (not in a public form). "Several choices" takes more than one, "All ticked at first" ticks them,
   and a date can have "Starts with today".
+- A question of the type "Photo or file" takes up to 10 photos and files at once, for a "Files" column of the row that
+  the button adds. On a phone, "Take a photo" opens the camera. A public form doesn't ask for any.
 - Webhooks reach addresses on the internet only, unless an administrator allows the local network; administrators can
   also turn webhooks off.
 
