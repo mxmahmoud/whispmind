@@ -1452,7 +1452,7 @@ describe("an answer that goes on when it is left", () => {
     return { body, breaks: () => fail(new TypeError("network error")), aborts: () => fail(new DOMException("aborted", "AbortError")) };
   };
   /** An engine that keeps in `noted` what the next start of the app is told; `states`: what the server says of the question, in turn. */
-  function going(states: unknown[], over: { noted?: any; chat?: () => any; wait?: (ms: number) => Promise<void>; info?: any; stream?: () => any } = {}) {
+  function going(states: unknown[], over: { noted?: any; chat?: () => any; wait?: (ms: number) => Promise<void>; info?: any; stream?: () => any; stop?: () => any } = {}) {
     const store = { noted: over.noted ?? null, all: [] as any[] };
     const one = cut();
     const made = engineWith({
@@ -1460,7 +1460,7 @@ describe("an answer that goes on when it is left", () => {
       wait: over.wait,
       asking: { get: () => store.noted, set: (value: any) => (store.all.push(value), (store.noted = value)) },
       api: (path) => {
-        if (path === "/stop") return { stopped: 1 };
+        if (path === "/stop") return over.stop?.() ?? { stopped: 1 };
         if (path === "/chats") return { chat: { id: "c1", title: "" } };
         if (!path.startsWith("/asks/")) return (over.chat ?? (() => ({ chat: { id: "c1", title: "Pool" }, messages: [] })))();
         const state = states.length > 1 ? states.shift() : states[0];
@@ -1533,8 +1533,43 @@ describe("an answer that goes on when it is left", () => {
     await vi.waitFor(() => expect(made.calls.at(-1)!.path).toMatch(/^\/asks\//));
     await made.engine.stopThere(S);
     await sent;
-    expect(made.stops()).toEqual([{ askId: made.streams[0]!.init.body.askId }]);
+    expect(new Set(made.stops().map((which) => which.askId))).toEqual(new Set([made.streams[0]!.init.body.askId]));
     expect(S.messages[1]).toMatchObject({ content: "It opens", stopped: true, error: null, broke: false });
+  });
+
+  it("is stopped by the voice chat's button as well while it is waited for, and that is said until the server knows it", async () => {
+    const stopped = { state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true } };
+    const away = refused(0, "offline", "You're offline.");
+    const waits: number[] = [];
+    let online = true;
+    const made = going([writing, away, writing, stopped], { wait: (ms) => (waits.push(ms), new Promise(() => {})), stop: () => { if (!online) throw away; return { stopped: 1 }; } });
+    const S: any = made.engine.session("all", "all", null);
+    const sent = made.engine.send(S, "When does the pool open?", quick);
+    await said(S);
+    made.one.breaks();
+    await vi.waitFor(() => expect(waits).toHaveLength(1));
+    // Between two networks: the first word of it is lost.
+    online = false;
+    made.engine.stop(S);
+    expect(S.messages[1]).toMatchObject({ content: "It opens ", stopping: true, lost: false });
+    await vi.waitFor(() => expect(waits).toHaveLength(2));
+    expect(S).toMatchObject({ busy: true, notice: null });
+    expect(S.messages[1]).toMatchObject({ stopping: false, lost: true, there: false });
+    online = true;
+    const before = made.stops().length;
+    made.engine.wake();
+    await vi.waitFor(() => expect(waits).toHaveLength(3));
+    expect(made.stops()).toHaveLength(before + 1);
+    expect(S.messages[1]).toMatchObject({ stopping: true, lost: false });
+    made.engine.wake();
+    expect(await sent).toEqual({ ok: true });
+    expect(new Set(made.stops().map((which) => which.askId))).toEqual(new Set([made.streams[0]!.init.body.askId]));
+    expect(S.messages[1]).toMatchObject({ content: "It opens", stopped: true, error: null, broke: false, pending: false });
+    // The next question is taken, and a press with nothing to stop stops nothing.
+    expect(S.busy).toBe(false);
+    const count = made.stops().length;
+    made.engine.stop(S);
+    expect(made.stops()).toHaveLength(count);
   });
 
   it("says that the connection broke where the answer ended with it, as when too many go on already", async () => {

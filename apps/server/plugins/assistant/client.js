@@ -1666,6 +1666,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     web: null,
     notice: null,
     controller: null,
+    // Stops the answer whose connection broke, while it is asked what became of it (see `findOut`).
+    halt: null,
     // The look at the conversation that is to come, while another window writes in it.
     watch: null,
     settleUntil: 0,
@@ -1855,7 +1857,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * takes no other question. Where the server goes on with an answer that was left, it is `lost` for as long as that is written,
    * and `there` while the server says so: only then is it known to be worked on.
    * `stop`: the person stopped it, which may have come too late: the message is `stopping` until that is known, and what was
-   * made is shown. `instead`: the message to show again when the server never got the request (the one that waits for a
+   * made is shown. They may do so while it is looked for as well (`S.halt`): it is a stop like any other from then on.
+   * `instead`: the message to show again when the server never got the request (the one that waits for a
    * yes or a no, for a request that answered it). `before`: the messages to show again then, when the question came after
    * one that waits so: on the server that one still waits.
    *
@@ -1869,7 +1872,6 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       S.messages = [...S.messages.slice(0, -1), rows({ ...(over.anew ? { role: "assistant", askId, content: "", ...(last.answerOf ? { answerOf: last.answerOf } : {}) } : last), ...(stop ? {} : { broke: true }), ...fields, phase: null })];
       bump();
     };
-    const waits = stop ? LOOKS_STOPPED : LOOKS;
     // What was written by then stays. Of an answer that looked things up, the text is the one the server kept, which holds
     // no link but to what was read; while it can't be had, the message is `loose` (see `keptText`).
     const stopped = (kept) => {
@@ -1883,11 +1885,19 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     S.running = false;
     S.controller = null;
     S.busy = true;
+    let looks = 0;
+    S.halt = () => {
+      stop = true;
+      looks = 0;
+      put({ stopping: true, lost: false, there: false, broke: false });
+      // Between two networks it doesn't arrive: said again before each look.
+      void halt({ askId }).then(wakeAll);
+    };
     put(stop ? { stopping: true } : { lost: true, there: false });
     /** How often the server said that it never got the question: once may be too early. */
     let missing = 0;
     // Nobody can come back to a conversation that was deleted, or to one that isn't kept and was replaced.
-    for (let looks = 0; !S.forgotten && (S.chatId || !S.dead); looks++) {
+    for (; !S.forgotten && (S.chatId || !S.dead); looks++) {
       // Said again for as long as it is being written: the first word of it may have been lost, or have come too early.
       if (stop && looks) await halt({ askId });
       try {
@@ -1918,6 +1928,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           if (before) {
             S.messages = before;
             S.busy = false;
+            S.halt = null;
             S.notice = stop ? null : { kind: "error", text: texts.nothingDone };
             return { ok: false, restore: true };
           }
@@ -1929,9 +1940,11 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         // While it is only asked once more, a stop goes on being one.
         if (!stop || brokeOff(e) || notThere(e)) put({ lost: true, there: false, stopping: false });
       }
+      const waits = stop ? LOOKS_STOPPED : LOOKS;
       if (await rest(waits[Math.min(looks, waits.length - 1)])) looks = 0;
     }
     S.busy = false;
+    S.halt = null;
     // An answer to the card may have been taken all the same, and a yes with it: that is to be seen, and can be taken back.
     if (S.chatId && (!S.title || instead) && !S.forgotten) {
       try {
@@ -2357,26 +2370,28 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     resume,
     fresh,
     comeBack,
-    /** Stops the answer being read. Closing the connection doesn't end it on a server that goes on (see `stays`): that is told so. */
+    /**
+     * Stops the answer being read. Closing the connection doesn't end it on a server that goes on (see `stays`): that is told so. One
+     * whose connection broke is stopped as well, while it is looked for.
+     */
     stop(S) {
+      if (S.halt) return S.halt();
       const { askId } = S.messages[S.messages.length - 1] ?? {};
       if (S.controller && askId) void halt({ askId });
       S.controller?.abort();
     },
     /** Stops the answer being written in a conversation that this chat isn't reading: another window's, or its own since the connection broke. */
     async stopThere(S) {
-      const last = S.messages[S.messages.length - 1];
-      const lost = !!last?.lost && !!last.askId;
-      if (!S.busy || !(lost || S.chatId)) return;
+      if (S.halt) return S.halt();
+      if (!S.busy || !S.chatId) return;
       try {
-        await api("/stop", { method: "POST", body: lost ? { askId: last.askId } : { chatId: S.chatId } });
+        await api("/stop", { method: "POST", body: { chatId: S.chatId } });
       } catch (e) {
         S.notice = noticeOf(e);
         return bump();
       }
       // What is kept of it is there in a moment.
-      if (lost) wakeAll();
-      else watch(S, 0, 300);
+      watch(S, 0, 300);
     },
     /** The browser is online again, or the app in sight: whoever waits to look for an answer looks now. */
     wake() {

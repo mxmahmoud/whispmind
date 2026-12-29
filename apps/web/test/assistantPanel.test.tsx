@@ -909,7 +909,8 @@ describe("the assistant's chat panel", () => {
       p.says({ state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true } });
       await act(async () => pressNode(p.box.querySelector("[data-assistant-stop-there]")!));
       await vi.waitFor(() => expect(p.box.querySelector("[data-assistant-stop-there]")).toBeNull());
-      expect(p.told.filter((t) => t.path === "/stop").map((t) => t.body)).toEqual([{ askId: p.sent[0]!.body.askId }]);
+      const stops = p.told.filter((t) => t.path === "/stop").map((t) => t.body.askId);
+      expect(new Set(stops)).toEqual(new Set([p.sent[0]!.body.askId]));
       expect(p.box.textContent).toContain("Stopped.");
       expect(p.box.all().some((n) => n.getAttribute("role") === "alert")).toBe(false);
       await p.leave();
