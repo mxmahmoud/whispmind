@@ -474,6 +474,7 @@ export const it: Catalogue = {
   "ai.quick.newNotMade": "La nuova modifica non è stata fatta: chiedila di nuovo.",
   "ai.quick.noAnswer": "Non ci sono riuscito nei limiti di una sola risposta. Chiedi di nuovo, oppure chiedi meno cose alla volta.",
   "ai.quick.notHere": "Non è stato modificato nulla, perché l'assistente non può più fare modifiche qui.",
+  "ai.quick.nothingChanged": "Non è stato modificato nulla.",
   "ai.quick.nothingToRedo": "Qui non c'è nulla da ripetere.",
   "ai.quick.nothingToUndo": "Qui non c'è nulla da annullare.",
   "ai.quick.pressRedo": "Per rifarla, premi «Ripeti» accanto a quella modifica.",

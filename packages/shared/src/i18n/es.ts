@@ -475,6 +475,7 @@ export const es: Catalogue = {
   "ai.quick.newNotMade": "El cambio nuevo no se ha hecho: pídelo otra vez.",
   "ai.quick.noAnswer": "No he podido resolverlo dentro de los límites de una sola respuesta. Pregunta otra vez, o pide menos cosas a la vez.",
   "ai.quick.notHere": "No se ha cambiado nada, porque el asistente ya no puede hacer cambios aquí.",
+  "ai.quick.nothingChanged": "No se ha cambiado nada.",
   "ai.quick.nothingToRedo": "Aquí no hay nada que rehacer.",
   "ai.quick.nothingToUndo": "Aquí no hay nada que deshacer.",
   "ai.quick.pressRedo": "Para volver a hacerlo, pulsa «Rehacer» en ese cambio.",

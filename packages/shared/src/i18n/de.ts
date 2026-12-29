@@ -475,6 +475,7 @@ export const de: Catalogue = {
   "ai.quick.newNotMade": "Die neue Änderung wurde nicht gemacht: Frag noch einmal danach.",
   "ai.quick.noAnswer": "Das habe ich im Rahmen einer Antwort nicht geschafft. Frag noch einmal, oder frag nach weniger auf einmal.",
   "ai.quick.notHere": "Es wurde nichts geändert, weil der Assistent hier keine Änderungen mehr machen darf.",
+  "ai.quick.nothingChanged": "Es wurde nichts geändert.",
   "ai.quick.nothingToRedo": "Hier gibt es nichts zu wiederholen.",
   "ai.quick.nothingToUndo": "Hier gibt es nichts rückgängig zu machen.",
   "ai.quick.pressRedo": "Drücke bei dieser Änderung auf „Wiederholen“, um sie noch einmal zu machen.",

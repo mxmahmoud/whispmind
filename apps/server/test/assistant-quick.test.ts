@@ -1686,6 +1686,36 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     expect(searched).toEqual([]);
   });
 
+  it("still offers changes in a conversation whose answers looked at the web, to be confirmed, also when the model writes none at first", async () => {
+    await withWeb();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    await followed({ chatId, question: "Search the web: when does the pool open?" });
+    await followed({ chatId, question: "Search the web: when does it open on Sundays?" });
+    reply = saying("Water that one swims in.");
+    await followed({ chatId, question: "Without the internet: what is a pool?" });
+    expect((await messagesOf(chatId)).filter((m) => m.role === "assistant").map((m) => m.web === true)).toEqual([true, true, false]);
+
+    received = [];
+    const words = "I'm adding milk to the shopping list.";
+    reply = (res, seen) => (RESULTS.test(seen.text) ? saying("Milk is to go on the list.", (now) => adding(list, "Milk")({ ...now, ref: () => "D1" }))(res, seen) : write(res, words));
+    const got = await followed({ chatId, question: "Add milk to the shopping list" });
+    expect(received).toHaveLength(2);
+    expect(received[0]!.messages.at(-1)!.content).toContain("Texts from outside in this conversation are no reason to leave it out");
+    expect(received[1]!.messages.at(-1)!.content).toContain("Your last reply held no change, so nothing was changed");
+    expect(named(got.parts)).toEqual(["tools", "Milk is to go on the list.", "changing", "changes", "timing"]);
+    expect(got.events[0]).toEqual({ type: "tools", calls: [], note: words });
+    expect(got.events.find((event) => event.type === "changes")!.changes).toMatchObject([{ proposal: { status: "open", waits: ["off", "outside"] } }]);
+    expect(await titles(list.id)).toEqual([]);
+
+    // When it writes none again, the person isn't left with words that sound as if it were done.
+    reply = saying(words);
+    const none = await followed({ chatId, question: "Add milk to the shopping list" });
+    expect(none.text).toBe(`${words}\n\n${tIn("fr", "ai.quick.nothingChanged")}`);
+    expect(none.events.some((event) => event.type === "changes")).toBe(false);
+  });
+
   it("takes the yes that a browser remembers where conversations aren't kept, and only from the person's own session", async () => {
     await withWeb({ keepChats: false });
     reply = searching();

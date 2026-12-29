@@ -1409,9 +1409,15 @@ What it can look up, each with the person's rights at the moment of the lookup:
   kept, and made where no press is needed, before the lookups of that reply run, by what the answer had been given
   until then; the event `changes` is sent at once, and the model is told with the results what became of each ("made",
   "not made yet, it waits for the person's confirmation", "left out", "could not be made", in the server's words and with
-  numbers only). Changes that the model writes in a later reply of the same answer aren't made, and are counted among those left out. While a
-  first try kept nothing, because none of its changes could be used, the model may write them again once it has looked
-  up the right short name. "Undo that" is read of the first reply of an answer only.
+  numbers only). Changes that the model writes in a later reply of the same answer aren't made, and are counted among
+  those left out. While a first try kept nothing, because none of its changes could be used, the model may write them
+  again once it has looked up the right short name. "Undo that" is read of the first reply of an answer only.
+- **Words alone change nothing.** The model is told so, and in a conversation also that its earlier answers are given
+  without their objects, and that texts from outside are no reason to leave a change out. When the question surely asks
+  for a change (a verb such as "add" where a request has it, and a thing of the person's: a list, a calendar, a title)
+  and the reply is a few words with no change, no lookup and no question, the model is told once that nothing was
+  changed, and is called again: that counts as a call of the answer. When it writes none then either, the answer ends
+  with the server's "Nothing was changed."
 - **What it couldn't use is counted.** An answer keeps at most 10 changes, the first ones that can be used. When the
   model wrote more (a ref that isn't listed, values that fit no column, an eleventh change, changes in a later reply),
   their number goes with the changes as a note, is kept with the answer and with its result (`leftOut`), and is said
