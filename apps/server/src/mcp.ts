@@ -4,7 +4,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { allViewFilters, describeFormatRules, COVER_GRADIENTS, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES, isOnlyDots, plainFileName } from "@whispmind/shared";
+import { allViewFilters, describeFormatRules, COVER_GRADIENTS, DESCRIPTION_MAX, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, pluginNodeName, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES, isOnlyDots, plainFileName } from "@whispmind/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
 import { holdsMoreThan } from "./input-size.js";
 import { withCallerSignal } from "./internal.js";
@@ -16,14 +16,18 @@ import { viewSettings, viewSettingsError } from "./view-settings.js";
 import { linkedCreate, linkedAdd, linkedUpdate } from "./linked-view-contract.js";
 import { chartDisplayConfig, widgetCreate, widgetUpdate } from "./dashboard-widget-contract.js";
 import { blockDelete } from "./block-delete-contract.js";
+import { mapBlockCreate, mapBlockUpdate } from "./map-block-contract.js";
 
 import { columnGroupCreate, columnGroupResize } from "./dashboard-layout-contract.js";
 import { bulkId, bulkIcon, bulkValues, operationId as bulkOperationId, bulkCreateItem, bulkUpdateItem, conflictPolicy, bytes, itemLimitError, issuanceTargets, normalizeOperationId, identityStop, nonRetryableTail, BULK_BUDGET_MS, MAX_BULK_BYTES, MAX_BULK_ROWS, type BulkResult } from "./bulk-row-contract.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { contentRevision } from "./dashboard-blocks.js";
 import { toMarkdown } from "./markdown.js";
+import { hiddenBlocks, type HiddenBlock } from "./markdown-keep.js";
 
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
+
+const MAP_NODE = pluginNodeName("map", "map");
 
 /**
  * The largest request taken at once, as for the REST API (bodyLimit in app.ts). A page or section is at most 2,000,000
@@ -47,6 +51,7 @@ export const MCP_MAX_MESSAGES = 10;
 
 const INSTRUCTIONS = `Whispmind is a self-hosted notes and databases app. Content is organised in spaces; a space holds a tree of pages.
 A page can be a plain page, a database (a table whose rows are pages with cell values) or a database row.
+whoami tells who you act as: your user id fills a person column or the author filter of search.
 Find things with search or list_pages, read pages as Markdown with read_page, and query databases with query_database.
 Columns and select options are named by their names. Changes show at once to people who have the page open, and each version you write is kept in the page's history, marked with your name.
 Prefer append_to_page to add to a page and replace_page_section to change one part; replace_page_content rewrites all of it.`;
@@ -58,10 +63,11 @@ export class ApiError extends Error {
 
 /**
  * A refusal as an agent reads it: its words and, for a value that must be unique, the ids people aren't shown (constraint and
- * row), or for a text that is too much at once, the tool that adds a part.
+ * row), or the tool that does it otherwise: for a text that is too much at once, or one that would take blocks apart.
  */
 const refusalText = ({ message, code, details }: ApiError) => {
   if (code === "too_many_blocks") return `${message} Nothing was written. append_to_page adds a part.`;
+  if (code === "content_loss") return `${message} replace_page_section changes another part of the page; read_page and \`content\` with format json change any block without loss.`;
   return code === "unique_violation" && details && typeof details === "object" && "constraintId" in details ? `${message} ${JSON.stringify(details)}` : message;
 };
 
@@ -147,8 +153,13 @@ function readable(properties: DatabaseProperty[], values: Record<string, CellVal
   return out;
 }
 
+/** The column of the Map plugin for a place, by the name an agent knows it by, and as the API takes it. */
+const PLACE = "place";
+const PLACE_COLUMN = { type: "plugin", config: { plugin: { id: "map", type: "place" } } } as const;
+const isPlace = ({ type, config }: DatabaseProperty) => type === "plugin" && config.plugin?.id === "map" && config.plugin.type === "place";
+
 const columns = (properties: DatabaseProperty[]) =>
-  properties.map((p) => ({ id: p.id, name: p.name, type: p.type, ...(p.config.options ? { options: p.config.options.map((o) => o.name) } : {}), ...(p.config.description ? { description: p.config.description } : {}) }));
+  properties.map((p) => ({ id: p.id, name: p.name, type: isPlace(p) ? PLACE : p.type, ...(p.config.options ? { options: p.config.options.map((o) => o.name) } : {}), ...(p.config.description ? { description: p.config.description } : {}) }));
 
 interface DatabaseAnswer {
   database: { id: string; title: string; properties: DatabaseProperty[]; views: DatabaseViewInfo[]; rows: DatabaseRow[]; uniqueConstraints?: UniqueConstraint[] };
@@ -209,14 +220,44 @@ function automationAnswer(a: Automation) {
   };
 }
 
+/** How many pages of a trash an agent is shown. */
+const TRASH_LISTED = 200;
+
+/** The automations that came with a copy or a template. */
+interface BroughtAutomations { added: number; paused: number; left: number }
+
+/** The settings of a page that are on, for an agent: most pages have none. */
+interface PageFlags { fullWidth?: boolean; compact?: boolean; locked?: boolean; template?: boolean }
+const flags = ({ fullWidth, compact, locked, template }: PageFlags): PageFlags => ({
+  ...(fullWidth ? { fullWidth } : {}), ...(compact ? { compact } : {}), ...(locked ? { locked } : {}), ...(template ? { template } : {}),
+});
+
 const id = (what: string) => z.string().min(1).describe(`The ${what}'s id.`);
 /** A calendar day as the person sees it; the request behind the tool refuses a day that does not exist. */
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const markdown = z.string().max(2_000_000).describe("Content in Markdown: headings, lists, to-dos (- [ ]), quotes, code, tables, links, images.");
+const markdown = z.string().max(2_000_000).describe("Content in Markdown: headings, lists, to-dos (- [ ]), quotes, code, tables, links, images, callouts (> 💡 text, or > [!note]), toggles (<details><summary>Title</summary>, the content, then </details> on a line of its own), <u>underline</u> and ==highlight== around whole words (\\= writes the sign itself).");
+/** The editor's JSON instead of Markdown: for what Markdown can't say. The routes check it (checkContent). */
+const editorContent = z
+  .record(z.string(), z.unknown())
+  .describe(
+    'Instead of `markdown`: the content as the editor\'s JSON, `{"type": "doc", "content": [ …blocks ]}`, as read_page returns it with format json. For what Markdown can\'t say: columns, colors, charts, linked databases. A reminder stays only when it is yours. A call may hold 30,000 list entries and object members, about 5,000 plain paragraphs: longer content in parts with append_to_page.',
+  );
+/** The content given for a page, one way or the other; `required` also when there is none. */
+function sentContent({ markdown: md, content }: { markdown?: string; content?: Record<string, unknown> }, required = false) {
+  if ((md !== undefined && content !== undefined) || (required && md === undefined && content === undefined)) {
+    throw new ApiError("Give the content either as `markdown` or as `content` (the editor's JSON).");
+  }
+  // Nothing to put into something new is no content; over something that is there, it empties it.
+  return { ...(md || (required && md !== undefined) ? { markdown: md } : {}), ...(content !== undefined ? { content } : {}) };
+}
+/** What a rewrite from Markdown does with what Markdown can't say (markdown-keep.ts), for the tools that do one. */
+const KEEPS =
+  "a block whose Markdown comes back as it was read stays as it is stored (colors, columns, files, mentions…). Changing or leaving out one that holds what Markdown can't say is refused and named, unless confirmLoss. Blocks without any Markdown (hiddenBlocks: charts, widgets, buttons…) stay between their neighbours, and the answer names them; delete_page_block removes one.";
+const confirmLoss = z.boolean().optional().describe("Accept that the blocks a refusal named lose what Markdown can't say. Default false.");
 const cellValues = z
   .record(z.string(), z.unknown())
   .describe(
-    'Cell values by column name: text, number, true/false, a date as {"start": "2026-11-15"} or {"start": "2026-11-15T09:00"}, an option name for a select or a status, a list of names for a multi-select, user ids for a person, row ids for a relation, attachment ids of the row (from upload_attachment) for a file column; null empties a cell.',
+    'Cell values by column name: text, number, true/false, a date as {"start": "2026-11-15"} or {"start": "2026-11-15T09:00"}, an option name for a select or a status, a list of names for a multi-select, user ids for a person, row ids for a relation, attachment ids of the row (from upload_attachment) for a file column, coordinates as text ("48.85837, 2.29448") for a place; null empties a cell.',
   );
 const filterSchema = z.object({
   column: z.string().describe("Column name."),
@@ -234,7 +275,7 @@ const filterSchema = z.object({
 });
 
 // Only settings for ordinary columns and native calculated properties are exposed here.
-const schemaPropertyTypes = ["text", "number", "currency", "percent", "date", "select", "multi_select", "status", "checkbox", "url", "email", "phone", "person", "file", "created_time", "last_edited_time", "created_by", "last_edited_by", "unique_id", "relation", "rollup", "formula"] as const;
+const schemaPropertyTypes = ["text", "number", "currency", "percent", "date", "select", "multi_select", "status", "checkbox", "url", "email", "phone", "person", "file", "created_time", "last_edited_time", "created_by", "last_edited_by", "unique_id", "relation", "rollup", "formula", PLACE] as const;
 const schemaConfig = propertyConfigSchema.pick({
   options: true, currency: true, decimals: true, includeTime: true, showAs: true,
   databaseId: true, relationPropertyId: true, targetPropertyId: true, rollupFunction: true, rollupFilter: true, rollupDateProperty: true,
@@ -291,6 +332,14 @@ function validateSchemaConfig(type: PropertyType, config: PropertyConfig, existi
 function describeViews<T extends { config: DatabaseViewInfo["config"] }>(views: T[], properties: Pick<DatabaseProperty, "id">[]): T[] {
   return views.map(view => view.config.formatRules === undefined ? view
     : { ...view, config: { ...view.config, formatRules: describeFormatRules(view.config.formatRules, properties) } });
+}
+
+/** The blocks that a page's Markdown says nothing of. A map comes with its settings, which no other tool tells. */
+async function hiddenIn(call: Call, pageId: string, blocks: HiddenBlock[]) {
+  if (!blocks.some(({ type }) => type === MAP_NODE)) return blocks;
+  const maps = await call<{ blocks: { path: number[] }[] }>("GET", `/pages/${encodeURIComponent(pageId)}/map-blocks`);
+  const settings = new Map(maps.blocks.map((map) => [map.path.join("."), map]));
+  return blocks.map((block) => ({ ...block, ...settings.get(block.path.join(".")) }));
 }
 
 async function readSchema(call: Call, databaseId: string) {
@@ -445,7 +494,7 @@ function buildServer(
         space_id: z.string().optional().describe("Only in this space (see list_spaces)."),
         kind: z.enum(SEARCH_KINDS).optional().describe("Only pages, databases, database rows or attached files."),
         database_id: z.string().optional().describe("Only rows of this database."),
-        author_id: z.string().optional().describe("Only pages created (files: added) by this person."),
+        author_id: z.string().optional().describe("Only pages created (files: added) by this person: a user id (yours: see whoami)."),
         edited_since: z
           .string()
           .regex(/^(\d{1,4}d|\d{4}-\d{2}-\d{2})$/)
@@ -463,29 +512,47 @@ function buildServer(
     },
   );
 
+  /** The spaces in reach, as they are named to an agent. */
+  const spaces = async () => {
+    const { workspaces } = await call<{ workspaces: WorkspaceSummary[] }>("GET", "/workspaces");
+    return workspaces.map((w) => ({ id: w.id, name: w.kind === "personal" ? "Personal space" : w.name, kind: w.kind, role: w.role }));
+  };
+
+  tool(
+    "whoami",
+    {
+      title: "Who am I",
+      description:
+        "The user this connection acts as (what it writes is marked with their name): id, name and role, and what the connection reaches: its spaces with your role in each, and whether it may only read. The role is the person's in the app: a connection never gets administrator requests. The id fills a person column or the author filter of search.",
+      inputSchema: {},
+      annotations: read,
+    },
+    async () => {
+      const { user } = await call<{ user: { id: string; name: string; role: string } }>("GET", "/auth/me");
+      return json({ id: user.id, name: user.name, role: user.role, connection: { name: scope.name, readOnly: scope.readOnly, spaces: (await spaces()).map(({ kind: _, ...space }) => space) } });
+    },
+  );
+
   tool(
     "list_spaces",
     { title: "List spaces", description: "The spaces this connection can reach, with your role in each.", inputSchema: {}, annotations: read },
-    async () => {
-      const { workspaces } = await call<{ workspaces: WorkspaceSummary[] }>("GET", "/workspaces");
-      return json(workspaces.map((w) => ({ id: w.id, name: w.kind === "personal" ? "Personal space" : w.name, kind: w.kind, role: w.role })));
-    },
+    async () => json(await spaces()),
   );
 
   tool(
     "list_pages",
     {
       title: "List pages",
-      description: "Every page and database of a space, as a tree (parentId null at the root). Database rows are not listed: use query_database.",
+      description: "Every page and database of a space, as a tree (parentId null at the root), with fullWidth, compact and locked where a page has them. Database rows are not listed: use query_database.",
       inputSchema: { spaceId: id("space") },
       annotations: read,
     },
     async ({ spaceId }) => {
-      const { pages } = await call<{ pages: { id: string; parentId: string | null; kind: string; title: string; icon: string | null }[] }>(
+      const { pages } = await call<{ pages: ({ id: string; parentId: string | null; kind: string; title: string; icon: string | null } & PageFlags)[] }>(
         "GET",
         `/workspaces/${encodeURIComponent(spaceId)}/pages`,
       );
-      return json(pages.map((p) => ({ id: p.id, parentId: p.parentId, kind: p.kind, title: p.title, ...(p.icon ? { icon: p.icon } : {}) })));
+      return json(pages.map((p) => ({ id: p.id, parentId: p.parentId, kind: p.kind, title: p.title, ...(p.icon ? { icon: p.icon } : {}), ...flags(p) })));
     },
   );
 
@@ -494,18 +561,24 @@ function buildServer(
     {
       title: "Read a page",
       description:
-        "A page's title, place and content as Markdown. For a database row, also its cell values and how its properties are listed (propertiesDisplay). For a database, use get_database and query_database.",
-      inputSchema: { pageId: id("page"), includeFileProperties, includeRowRevision },
+        "A page's title, place and content as Markdown: a JSON object about the page, an empty line, then the content. hiddenBlocks names the blocks the Markdown says nothing of (charts, widgets, buttons…), with their path in the page; a map also with what update_map_block takes. For a database row, also its cell values and how its properties are listed (propertiesDisplay). For a database, use get_database and query_database.",
+      inputSchema: {
+        pageId: id("page"),
+        format: z.enum(["markdown", "json"]).optional().describe("The content as Markdown (default), or as the editor's JSON, with everything Markdown can't say; a synced block is only its reference there. The tools that write content take it back as `content`."),
+        includeFileProperties,
+        includeRowRevision,
+      },
       annotations: read,
     },
-    async ({ pageId, includeFileProperties: files, includeRowRevision: revision }) => {
+    async ({ pageId, format, includeFileProperties: files, includeRowRevision: revision }) => {
       const pid = encodeURIComponent(pageId);
       const { page } = await call<{
-        page: { id: string; kind: string; title: string; parentId: string | null; breadcrumb: { title: string }[]; updatedAt: string; template: boolean; icon?: string | null; cover?: string | null; coverPosition?: number; font?: string | null; propertiesDisplay?: string | null };
+        page: PageFlags & { id: string; kind: string; title: string; parentId: string | null; breadcrumb: { title: string }[]; updatedAt: string; icon?: string | null; cover?: string | null; coverPosition?: number; font?: string | null; propertiesDisplay?: string | null };
       }>("GET", `/pages/${pid}`);
       if (page.kind === "database") return text(`"${page.title}" is a database: use get_database and query_database with id ${page.id}.`);
       const content = await call<{ markdown: string; content: ProseMirrorNode }>("GET", `/pages/${pid}/content`);
       const { attachments: pageFiles } = await call<{ attachments: unknown[] }>("GET", `/pages/${pid}/attachments`);
+      const hidden = await hiddenIn(call, pageId, format === "json" ? [] : hiddenBlocks(content.content));
       const head: Record<string, unknown> = {
         id: page.id,
         title: page.title,
@@ -518,7 +591,9 @@ function buildServer(
         ...(page.kind === "row" ? { propertiesDisplay: page.propertiesDisplay ?? null } : {}),
         ...(page.cover ? { cover: page.cover, coverPosition: page.coverPosition } : {}),
         ...(page.font ? { font: page.font } : {}),
+        ...flags(page),
         ...(pageFiles.length ? { attachments: pageFiles } : {}),
+        ...(hidden.length ? { hiddenBlocks: hidden } : {}),
       };
       if (page.kind === "row" && page.parentId) {
         head.databaseId = page.parentId;
@@ -531,7 +606,7 @@ function buildServer(
           if (revision && db.revision) head.revision = db.revision;
         }
       }
-      return text(`${JSON.stringify(head, null, 1)}\n\n${content.markdown}`);
+      return text(`${JSON.stringify(head, null, 1)}\n\n${format === "json" ? JSON.stringify(content.content) : content.markdown}`);
     },
   );
 
@@ -544,15 +619,18 @@ function buildServer(
     "get_database",
     {
       title: "Get a database",
-      description: "A database's columns (name, type, select options) and views, and how many rows it has.",
+      description: "A database's columns (name, type, select options) and views, how many rows it has, its description, and fullWidth, compact and locked where it has them.",
       inputSchema: { databaseId: id("database") },
       annotations: read,
     },
     async ({ databaseId }) => {
       const { database } = await call<DatabaseAnswer>("GET", `/databases/${encodeURIComponent(databaseId)}`);
+      const { page } = await call<{ page: PageFlags & { description: string } }>("GET", `/pages/${encodeURIComponent(databaseId)}`);
       return json({
         id: database.id,
         title: database.title,
+        ...(page.description ? { description: page.description } : {}),
+        ...flags(page),
         columns: columns(database.properties),
         views: database.views.map((v) => ({ id: v.id, name: v.name, type: v.type,
           ...(v.config.formatRules?.length ? { formatRules: describeFormatRules(v.config.formatRules, database.properties) } : {}) })),
@@ -833,6 +911,20 @@ function buildServer(
   );
 
   tool(
+    "list_row_templates",
+    {
+      title: "List row templates",
+      description: "The row templates of a database (id, title, icon) and the one that new rows start from (defaultTemplateId, null for none). Read or change one like a row, by its id.",
+      inputSchema: { databaseId: id("database") },
+      annotations: read,
+    },
+    async ({ databaseId }) => {
+      const { database } = await call<{ database: { templates: unknown[]; defaultTemplateId: string | null } }>("GET", `/databases/${encodeURIComponent(databaseId)}`);
+      return json({ defaultTemplateId: database.defaultTemplateId, templates: database.templates });
+    },
+  );
+
+  tool(
     "create_database_export",
     {
       title: "Create a database export URL",
@@ -865,7 +957,7 @@ function buildServer(
     {
       title: "Use a template",
       description:
-        "Starts a page from a template listed by list_templates. Give `spaceId` to make a new page at the top of that space, or `pageId` to fill an existing page that is still empty (no content, not locked, not itself a template); a page that already has content is refused, so nothing is overwritten. The automations its databases bring come paused (they run as you once turned on: with update_database_automation, or in the app for those that notify people), and its button properties come without steps that notify people. Automations of a space's template page that you may not change stay behind. Returns the page's id and how many automations were added, paused and left behind.",
+        "Starts a page from a template listed by list_templates. Give `spaceId` to make a new page at the top of that space, or `pageId` to fill an existing page that is still empty (no content, not locked, not itself a template); a page that already has content is refused, so nothing is overwritten. The automations its databases bring come paused (they run as you once turned on: with update_database_automation, or in the app for those that notify people), and its button properties come without steps that notify people. From a template page of a space, buttons also come without steps that lead outside your token's spaces (`leftOut` counts them and names the button properties). Automations of a space's template page that you may not change stay behind. Returns the page's id and how many automations were added, paused and left behind.",
       inputSchema: {
         templateId: z.string().min(1).max(100).describe("A template's id, from list_templates."),
         spaceId: z.string().min(1).max(100).optional().describe("A space (see list_spaces): makes a new page at its top."),
@@ -876,12 +968,12 @@ function buildServer(
     async ({ templateId, spaceId, pageId }) => {
       if (!!spaceId === !!pageId) throw new ApiError("Give exactly one of spaceId (a new page) or pageId (an empty page to fill).");
       // The request refuses to fill a page that shows anything (a widget or an image too), a template or a locked page.
-      const made = await call<{ pageId: string; automations: { added: number; paused: number; left: number } }>("POST", "/gallery/use", {
+      const made = await call<{ pageId: string; automations: BroughtAutomations; leftOut?: unknown }>("POST", "/gallery/use", {
         id: templateId,
         automations: "paused",
         ...(spaceId ? { workspaceId: spaceId } : { pageId }),
       });
-      return json({ pageId: made.pageId, created: !!spaceId, automations: made.automations });
+      return json({ pageId: made.pageId, created: !!spaceId, automations: made.automations, ...(made.leftOut ? { leftOut: made.leftOut } : {}) });
     },
   );
 
@@ -930,10 +1022,32 @@ function buildServer(
   );
 
   tool(
+    "create_map_block",
+    {
+      title: "Put a map on a page",
+      description: "Adds a map of the Map plugin that shows the rows of a database as pins, by their coordinates. Omit placement to append. Repeating the same call with the same blockId adds nothing. read_page lists the maps of a page in hiddenBlocks; delete_page_block removes one. Refused while the plugin is off.",
+      inputSchema: { pageId: id("host page"), ...mapBlockCreate.shape },
+      annotations: write,
+    },
+    async ({ pageId, ...body }) => json(await call("POST", "/pages/" + encodeURIComponent(pageId) + "/map-blocks", body)),
+  );
+
+  tool(
+    "update_map_block",
+    {
+      title: "Change a map on a page",
+      description: "Changes the database that a map shows, or how far its list of the nearest places reaches; what you leave out stays. A map that a person added has no blockId (null in read_page): give its path, and a new UUID as blockId.",
+      inputSchema: { pageId: id("host page"), ...mapBlockUpdate.shape },
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ pageId, ...body }) => json(await call("PATCH", "/pages/" + encodeURIComponent(pageId) + "/map-blocks", body)),
+  );
+
+  tool(
     "delete_page_block",
     {
       title: "Delete one block of a page",
-      description: "Removes exactly one block of the page root or of a native column: a dashboard widget or linked database block (by blockId or linkId), or any other block such as text, a list or an image (by path from list_dashboard_layout). Needs a fresh expectedRevision and confirm: true; refused when the address is missing or ambiguous, the revision is stale or the page is locked. A column group is deleted only when its columns hold nothing but empty paragraphs, a single column or a database that is a page of its own is never deleted here, and a column or page left empty keeps one empty paragraph. The previous content is kept as a page version: undo with restore_page_version.",
+      description: "Removes exactly one block of the page root or of a native column: a dashboard widget or linked database block (by blockId or linkId), or any other block such as text, a list or an image (by path from list_dashboard_layout). Needs a fresh expectedRevision and confirm: true; refused when the address is missing or ambiguous, the revision is stale or the page is locked. A column group is deleted only when its columns hold nothing but empty paragraphs, and so is one column of a group of three, whose other two then share the row equally; a group keeps at least two columns. A database that is a page of its own is never deleted here, and a column or page left empty keeps one empty paragraph. The previous content is kept as a page version: undo with restore_page_version.",
       inputSchema: { pageId: id("page"), ...blockDelete.shape },
       annotations: { ...write, destructiveHint: true },
     },
@@ -1172,23 +1286,26 @@ function buildServer(
     "create_page",
     {
       title: "Create a page",
-      description: "Creates a page at the root of a space or inside another page, with its content in Markdown.",
+      description: "Creates a page at the root of a space or inside another page, with its content in Markdown or as the editor's JSON.",
       inputSchema: {
         spaceId: id("space"),
         parentId: z.string().nullable().optional().describe("The parent page's id; none for the root of the space."),
         title: z.string().max(500),
         icon: z.string().max(16).optional().describe("An emoji."),
+        fullWidth: z.boolean().optional().describe("Uses the whole width of the window. By default as you chose in My account › Appearance."),
         markdown: markdown.optional(),
+        content: editorContent.optional(),
       },
       annotations: write,
     },
-    async ({ spaceId, parentId, title, icon, markdown: md }) => {
+    async ({ spaceId, parentId, title, icon, fullWidth, ...content }) => {
       const { page } = await call<{ page: { id: string } }>("POST", "/pages", {
         workspaceId: spaceId,
         parentId: parentId ?? null,
         title,
         ...(icon ? { icon } : {}),
-        ...(md ? { markdown: md } : {}),
+        ...(fullWidth !== undefined ? { fullWidth } : {}),
+        ...sentContent(content),
       });
       return json({ id: page.id, created: true });
     },
@@ -1218,7 +1335,7 @@ function buildServer(
     {
       title: "Update a page",
       description:
-        "Changes a page's title, icon, cover or font, and for a database row how its properties are listed above its content. A cover is an image attachment of this page (upload it first with upload_attachment or create_upload_url) or a built-in gradient; null removes it and keeps the file among the page's files (delete_attachment deletes it; unused files are deleted on their own 7 days later, unless an administrator turned that off).",
+        "Changes a page's title, icon, cover or font, its width and density, whether it is a template or locked, a database's description, and for a database row how its properties are listed above its content. A cover is an image attachment of this page (upload it first with upload_attachment or create_upload_url) or a built-in gradient; null removes it and keeps the file among the page's files (delete_attachment deletes it; unused files are deleted on their own 7 days later, unless an administrator turned that off).",
       inputSchema: {
         pageId: id("page"),
         title: z.string().max(500).optional(),
@@ -1230,6 +1347,11 @@ function buildServer(
           .describe("The banner at the top of the page; null removes it."),
         coverPosition: z.number().int().min(0).max(100).optional().describe("Part of the cover image shown, from 0 (top) to 100 (bottom). Default 50 when the cover changes."),
         font: pageFontSchema.optional().describe("The page's own font: sans, serif, mono, or the id of a font that administrators added (an unknown id is refused with the list of those available). Null follows the server's default."),
+        fullWidth: z.boolean().optional().describe("Whether the page uses the whole width of the window."),
+        compact: z.boolean().optional().describe("Whether its icon and title share one line, with less space and denser widgets."),
+        description: z.string().max(DESCRIPTION_MAX).optional().describe("Databases only: the few lines under the title. An empty text removes them."),
+        template: z.boolean().optional().describe("Plain pages only: whether it is offered as a template (list_templates, use_template)."),
+        locked: z.literal(true).optional().describe("Locks the page: its title, icon, cover and content (a database: its description, columns and views) can't be changed any more, by you either. Only a person unlocks it, in the app."),
         propertiesDisplay: propertiesDisplaySchema
           .nullable()
           .optional()
@@ -1237,7 +1359,7 @@ function buildServer(
       },
       annotations: { ...write, idempotentHint: true },
     },
-    async ({ pageId, title, icon, cover, coverPosition, font, propertiesDisplay }) => {
+    async ({ pageId, title, icon, cover, coverPosition, font, fullWidth, compact, description, template, locked, propertiesDisplay }) => {
       if (font?.startsWith("font-")) {
         const { fonts } = await call<{ fonts: { fonts: { id: string; name: string }[] } }>("GET", "/fonts");
         if (!fonts.fonts.some((f) => f.id === font)) throw new ApiError(`Unknown font. Available: sans, serif, mono${fonts.fonts.map((f) => `, ${f.id} (${f.name})`).join("")}.`);
@@ -1246,6 +1368,11 @@ function buildServer(
         ...(title !== undefined ? { title } : {}),
         ...(icon !== undefined ? { icon } : {}),
         ...(font !== undefined ? { font } : {}),
+        ...(fullWidth !== undefined ? { fullWidth } : {}),
+        ...(compact !== undefined ? { compact } : {}),
+        ...(description !== undefined ? { description } : {}),
+        ...(template !== undefined ? { template } : {}),
+        ...(locked ? { locked } : {}),
         ...(propertiesDisplay !== undefined ? { propertiesDisplay } : {}),
       };
       if (cover !== undefined) {
@@ -1261,12 +1388,12 @@ function buildServer(
     "append_to_page",
     {
       title: "Add to a page",
-      description: "Adds Markdown at the end of a page or database row.",
-      inputSchema: { pageId: id("page"), markdown },
+      description: "Adds content at the end of a page or database row: `markdown`, or `content` as the editor's JSON.",
+      inputSchema: { pageId: id("page"), markdown: markdown.optional(), content: editorContent.optional() },
       annotations: write,
     },
-    async ({ pageId, markdown: md }) => {
-      await call("POST", `/pages/${encodeURIComponent(pageId)}/content`, { markdown: md });
+    async ({ pageId, ...content }) => {
+      await call("POST", `/pages/${encodeURIComponent(pageId)}/content`, sentContent(content, true));
       return json({ ok: true });
     },
   );
@@ -1275,26 +1402,27 @@ function buildServer(
     "replace_page_content",
     {
       title: "Rewrite a page",
-      description: "Replaces all of a page's content with this Markdown. The previous content stays in the page's history. Read the page first.",
-      inputSchema: { pageId: id("page"), markdown },
+      description:
+        "Replaces all of a page's content, with `markdown` or with `content` as the editor's JSON. The previous content stays in the page's history. Read the page first, and send its Markdown back with your changes: " +
+        KEEPS +
+        " With `content`, the page becomes exactly that.",
+      inputSchema: { pageId: id("page"), markdown: markdown.optional(), content: editorContent.optional(), confirmLoss },
       annotations: { ...write, destructiveHint: true, idempotentHint: true },
     },
-    async ({ pageId, markdown: md }) => {
-      await call("PUT", `/pages/${encodeURIComponent(pageId)}/content`, { markdown: md });
-      return json({ ok: true });
-    },
+    async ({ pageId, confirmLoss: confirmed, ...content }) =>
+      json(await call("PUT", `/pages/${encodeURIComponent(pageId)}/content`, { ...sentContent(content, true), ...(content.markdown !== undefined ? { keep: true, ...(confirmed ? { confirmLoss: true } : {}) } : {}) })),
   );
 
   tool(
     "replace_page_section",
     {
       title: "Rewrite a page section",
-      description: "Replaces the blocks under one unique top-level heading (up to the next heading of the same or a higher level) with this Markdown. The heading and every other block, including charts, widgets and linked views, are kept. The previous content stays in the page's history. Pass contentRevision from read_page as expectedRevision to refuse if the page changed.",
-      inputSchema: { pageId: id("page"), heading: z.string().trim().min(1).max(500).describe("Exact text of the top-level heading."), markdown: markdown.describe("New section body; empty clears it."), expectedRevision: z.string().min(1).max(64).optional() },
+      description: "Replaces the blocks under one unique top-level heading (up to the next heading of the same or a higher level) with this Markdown. The heading and every other block, including charts, widgets and linked views, are kept. Within the section: " + KEEPS + " The previous content stays in the page's history. Pass contentRevision from read_page as expectedRevision to refuse if the page changed.",
+      inputSchema: { pageId: id("page"), heading: z.string().trim().min(1).max(500).describe("Exact text of the top-level heading."), markdown: markdown.describe("New section body; empty clears it."), expectedRevision: z.string().min(1).max(64).optional(), confirmLoss },
       annotations: { ...write, destructiveHint: true },
     },
-    async ({ pageId, heading, markdown: md, expectedRevision }) =>
-      json(await call("PUT", `/pages/${encodeURIComponent(pageId)}/section`, { heading, markdown: md, ...(expectedRevision ? { expectedRevision } : {}) })),
+    async ({ pageId, heading, markdown: md, expectedRevision, confirmLoss: confirmed }) =>
+      json(await call("PUT", `/pages/${encodeURIComponent(pageId)}/section`, { heading, markdown: md, keep: true, ...(confirmed ? { confirmLoss: true } : {}), ...(expectedRevision ? { expectedRevision } : {}) })),
   );
 
   tool(
@@ -1312,16 +1440,43 @@ function buildServer(
   );
 
   tool(
+    "duplicate_page",
+    {
+      title: "Duplicate a page",
+      description:
+        "Copies a page or a database with everything under it (subpages, databases with their columns, views, rows and row templates, content and attached files) right after the original, and returns the copy's id and title. Everything in it gets new ids, links between its pages follow, and links to other pages stay. Of the database automations come those you may change, paused (`automations` says how many, and how many stayed behind). Not copied: unique constraints, forms, public links, shares, comments, history, recurrences and reminders. Nobody is told of the people mentioned in the copy. Buttons come without the steps that lead outside your token's spaces, and button properties without those that notify people; `leftOut` counts the former and names the properties. For a database row, use duplicate_database_row. One copy at a time; not idempotent: look for the copy before you try again.",
+      inputSchema: { pageId: id("page or database") },
+      annotations: write,
+    },
+    async ({ pageId }) => {
+      const { page, automations, leftOut } = await call<{ page: { id: string; title: string }; automations: BroughtAutomations; leftOut?: unknown }>("POST", `/pages/${encodeURIComponent(pageId)}/duplicate`);
+      return json({ id: page.id, title: page.title, automations, ...(leftOut ? { leftOut } : {}) });
+    },
+  );
+
+  tool(
     "move_page",
     {
       title: "Move a page",
-      description: "Moves a page under another page of the same space, or to its root.",
-      inputSchema: { pageId: id("page"), parentId: z.string().nullable().describe("The new parent's id, or null for the root.") },
-      annotations: { ...write, idempotentHint: true },
+      description:
+        "Moves a page or a database, with everything under it, under another page or to the root, and to a place among its new siblings (`index`; with the parent it has, that only changes the order). With `spaceId` it goes to another space: who may see it changes, so that needs confirm: true. A page that is under a published page is public itself; the answer then says public: true. Not for database rows: use move_database_row for their order.",
+      inputSchema: {
+        pageId: id("page"),
+        parentId: z.string().nullable().describe("The new parent's id, or null for the root."),
+        index: z.number().int().min(0).optional().describe("Its place among the pages there, 0 for the first. Left out, it goes last."),
+        spaceId: z.string().min(1).optional().describe("Another space (see list_spaces); parentId is then a page of that space, or null. Needs the right to organise both spaces."),
+        confirm: z.boolean().optional().describe("Needed to move to another space: its members get to see the page, and those of the old one lose it. Default false."),
+      },
+      annotations: { ...write, destructiveHint: true, idempotentHint: true },
     },
-    async ({ pageId, parentId }) => {
-      await call("POST", `/pages/${encodeURIComponent(pageId)}/move`, { parentId });
-      return json({ ok: true });
+    async ({ pageId, parentId, index, spaceId, confirm }) => {
+      const path = `/pages/${encodeURIComponent(pageId)}`;
+      if (spaceId && !confirm) {
+        const { page } = await call<{ page: { workspaceId: string } }>("GET", path);
+        if (page.workspaceId !== spaceId) throw new ApiError("In another space, other people see the page and what is under it: its members get it, and those of the old space lose it. Pass confirm: true if that is meant. Nothing was moved.");
+      }
+      const { moved, public: isPublic } = await call<{ moved: number; public?: boolean }>("POST", `${path}/move`, { parentId, ...(index !== undefined ? { index } : {}), ...(spaceId ? { workspaceId: spaceId } : {}) });
+      return json({ ok: true, ...(moved ? { movedPages: moved } : {}), ...(isPublic ? { public: true } : {}) });
     },
   );
 
@@ -1329,13 +1484,43 @@ function buildServer(
     "trash_page",
     {
       title: "Move to the trash",
-      description: "Moves a page, a database or a database row to the trash, with its subpages. People can restore it from the trash.",
+      description: "Moves a page, a database or a database row to the trash, with its subpages. restore_from_trash brings it back, and so can people in the app.",
       inputSchema: { pageId: id("page") },
       annotations: { ...write, destructiveHint: true, idempotentHint: true },
     },
     async ({ pageId }) => {
       await call("DELETE", `/pages/${encodeURIComponent(pageId)}`);
       return json({ ok: true });
+    },
+  );
+
+  tool(
+    "list_trash",
+    {
+      title: "List the trash",
+      description: `The pages, databases and rows in the trash of a space that you may restore, the latest first (at most ${TRASH_LISTED}; total counts them all). What is under one of them comes back with it and isn't listed.`,
+      inputSchema: { spaceId: id("space") },
+      annotations: read,
+    },
+    async ({ spaceId }) => {
+      const { pages } = await call<{ pages: unknown[] }>("GET", `/workspaces/${encodeURIComponent(spaceId)}/trash`);
+      return json({ total: pages.length, pages: pages.slice(0, TRASH_LISTED) });
+    },
+  );
+
+  tool(
+    "restore_from_trash",
+    {
+      title: "Restore from the trash",
+      description: "Takes a page, database or row (see list_trash) out of the trash, with what is under it. It comes back where it was, or at the root of its space when what it was in is in the trash itself; the answer gives its parentId. A row is refused while another one holds a value that must not repeat.",
+      inputSchema: { pageId: id("page") },
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ pageId }) => {
+      const path = `/pages/${encodeURIComponent(pageId)}`;
+      await call("POST", `${path}/restore`);
+      const { page } = await call<{ page: { parentId: string | null } }>("GET", path);
+      return json({ ok: true, parentId: page.parentId });
     },
   );
 
@@ -1352,7 +1537,7 @@ function buildServer(
           .array(
             z.object({
               name: z.string().min(1).max(100),
-              type: z.enum(["text", "number", "currency", "percent", "checkbox", "date", "select", "multi_select", "status", "person", "url", "email", "phone", "file"]),
+              type: z.enum(["text", "number", "currency", "percent", "checkbox", "date", "select", "multi_select", "status", "person", "url", "email", "phone", "file", PLACE]).describe("place: where something is, as coordinates, for a map; needs the Map plugin."),
               options: z
                 .array(z.string().min(1).max(100))
                 .max(100)
@@ -1366,12 +1551,14 @@ function buildServer(
       annotations: write,
     },
     async ({ spaceId, parentId, title, columns: cols }) => {
+      // Asked first: refused halfway, it would leave a database with some of its columns.
+      if (cols?.some((c) => c.type === PLACE) && !(await call<{ placeColumns: boolean }>("GET", "/databases")).placeColumns) throw new ApiError("Columns of the type place need the Map plugin, which is off: an administrator can turn it on. Nothing was made.");
       const { database } = await call<DatabaseAnswer>("POST", "/databases", { workspaceId: spaceId, parentId: parentId ?? null, title });
       // The columns a new database starts with, besides its title, give way to the ones asked for.
       if (cols?.length) for (const p of database.properties) if (p.type !== "title") await call("DELETE", `/databases/${database.id}/properties/${p.id}`);
       for (const c of cols ?? []) {
         const options = c.type === "status" ? undefined : c.options?.map((name, i) => ({ id: randomUUID().slice(0, 8), name, color: OPTION_COLORS[(i + 1) % OPTION_COLORS.length] }));
-        await call("POST", `/databases/${database.id}/properties`, { name: c.name, type: c.type, config: options ? { options } : {} });
+        await call("POST", `/databases/${database.id}/properties`, { name: c.name, ...(c.type === PLACE ? PLACE_COLUMN : { type: c.type, config: options ? { options } : {} }) });
       }
       const { database: done } = await call<DatabaseAnswer>("GET", `/databases/${database.id}`);
       return json({ id: done.id, columns: columns(done.properties) });
@@ -1382,7 +1569,7 @@ function buildServer(
     "create_database_property",
     {
       title: "Create database property",
-      description: "Creates a typed property. Use databaseId in relation config, relationPropertyId/targetPropertyId/rollupFunction for rollups (optional rollupFilter: a view-style filter on the related rows, naming select options by name or ID, an unknown option is refused; rollupDateProperty for latest_value/earliest_value; a target may be another rollup, loops are refused), and expression for formulas (formulaFormat percent_ratio shows 0.25 as 25 %). Two-way relations create a reciprocal property. config.pageVisibility (any type) sets where it shows when a row is opened as a page. config.description (any type) says what it is for. config.default sets what a new row holds when it is added without a value for it (see its description). Do not blindly retry creation.",
+      description: "Creates a typed property. The type place holds where something is, as coordinates in a text, for a map (create_map_block); it needs the Map plugin, and get_database_schema shows it as a plugin property. Use databaseId in relation config, relationPropertyId/targetPropertyId/rollupFunction for rollups (optional rollupFilter: a view-style filter on the related rows, naming select options by name or ID, an unknown option is refused; rollupDateProperty for latest_value/earliest_value; a target may be another rollup, loops are refused), and expression for formulas (formulaFormat percent_ratio shows 0.25 as 25 %). Two-way relations create a reciprocal property. config.pageVisibility (any type) sets where it shows when a row is opened as a page. config.description (any type) says what it is for. config.default sets what a new row holds when it is added without a value for it (see its description). Do not blindly retry creation.",
       inputSchema: { databaseId: id("database"), name: z.string().trim().min(1).max(100), type: z.enum(schemaPropertyTypes), config: schemaConfig.optional(), twoWay: z.boolean().optional() },
       annotations: write,
     },
@@ -1390,11 +1577,12 @@ function buildServer(
       const database = await readSchema(call, databaseId);
       if (database.properties.some((p) => p.name.toLowerCase() === name.toLowerCase())) throw new ApiError("A property with this name already exists; read the schema before retrying.");
       if (twoWay !== undefined && type !== "relation") throw new ApiError("twoWay is only valid for relations.");
-      const { config: validated, pageVisibility, description } = validateSchemaConfig(type, config ?? {});
-      await checkSchemaTarget(call, type, validated, database.properties);
+      const native = type === PLACE ? PLACE_COLUMN.type : type;
+      const { config: validated, pageVisibility, description } = validateSchemaConfig(native, config ?? {});
+      await checkSchemaTarget(call, native, validated, database.properties);
       // "always" is the default: stored as no setting, as the app does.
-      const settings = { ...validated, ...(pageVisibility && pageVisibility !== "always" ? { pageVisibility } : {}), ...(description ? { description } : {}) };
-      const { property } = await call<{ property: DatabaseProperty }>("POST", `/databases/${encodeURIComponent(databaseId)}/properties`, { name, type, config: settings, ...(twoWay !== undefined ? { twoWay } : {}) });
+      const settings = { ...validated, ...(type === PLACE ? PLACE_COLUMN.config : {}), ...(pageVisibility && pageVisibility !== "always" ? { pageVisibility } : {}), ...(description ? { description } : {}) };
+      const { property } = await call<{ property: DatabaseProperty }>("POST", `/databases/${encodeURIComponent(databaseId)}/properties`, { name, type: native, config: settings, ...(twoWay !== undefined ? { twoWay } : {}) });
       return json(property);
     },
   );
@@ -1605,14 +1793,14 @@ function buildServer(
     "add_database_row",
     {
       title: "Add a row",
-      description: "Adds a row to a database, with its cell values by column name and, optionally, page content in Markdown.",
-      inputSchema: { databaseId: id("database"), values: cellValues, markdown: markdown.optional() },
+      description: "Adds a row to a database, with its cell values by column name and, optionally, page content in Markdown or as the editor's JSON.",
+      inputSchema: { databaseId: id("database"), values: cellValues, markdown: markdown.optional(), content: editorContent.optional() },
       annotations: write,
     },
-    async ({ databaseId, values, markdown: md }) => {
+    async ({ databaseId, values, ...content }) => {
       const { row, templateLeftOut } = await call<{ row: { id: string }; templateLeftOut?: boolean }>("POST", `/databases/${encodeURIComponent(databaseId)}/rows`, {
         values,
-        ...(md ? { markdown: md } : {}),
+        ...sentContent(content),
       });
       return json({ id: row.id, created: true, ...(templateLeftOut ? { templateLeftOut } : {}) });
     },
@@ -1630,6 +1818,86 @@ function buildServer(
       await call("PATCH", `/databases/${encodeURIComponent(databaseId)}/rows/${encodeURIComponent(rowId)}`, { values });
       return json({ ok: true });
     },
+  );
+
+  tool(
+    "duplicate_database_row",
+    {
+      title: "Duplicate a row",
+      description:
+        "Copies a database row (cells, content, subpages, files) right after it and returns the copy's id. Unique IDs are numbered anew; sub-items and values that must not repeat are left out. leftOut names what else stayed out: `links`, the relation columns whose links lead to a database you can't edit, and `steps`, the button steps that lead outside your token's spaces. Automations on added rows run. Not idempotent.",
+      inputSchema: { databaseId: id("database"), rowId: id("row") },
+      annotations: write,
+    },
+    async ({ databaseId, rowId }) => {
+      const { row, leftOut } = await call<{ row: { id: string }; leftOut?: unknown }>("POST", `/databases/${encodeURIComponent(databaseId)}/rows/${encodeURIComponent(rowId)}/duplicate`);
+      return json({ id: row.id, created: true, ...(leftOut ? { leftOut } : {}) });
+    },
+  );
+
+  tool(
+    "move_database_row",
+    {
+      title: "Move a row",
+      description: "Changes the place of a row in the manual order of its database, which views without a sort show.",
+      inputSchema: { databaseId: id("database"), rowId: id("row"), afterRowId: z.string().min(1).max(64).nullable().describe("The row it comes right after; null for the first place.") },
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ databaseId, rowId, afterRowId }) => {
+      await call("POST", `/databases/${encodeURIComponent(databaseId)}/rows/${encodeURIComponent(rowId)}/move`, { after: afterRowId });
+      return json({ ok: true });
+    },
+  );
+
+  tool(
+    "create_row_template",
+    {
+      title: "Create a row template",
+      description: "Creates an empty row template in a database and returns its id. Fill it like a row: update_database_row for its cells, append_to_page for its content, set_default_row_template to have new rows start from it. Not idempotent.",
+      inputSchema: { databaseId: id("database"), title: z.string().max(500).optional(), icon: z.string().max(16).optional().describe("An emoji.") },
+      annotations: write,
+    },
+    async ({ databaseId, title, icon }) => {
+      const { template } = await call<{ template: { id: string } }>("POST", `/databases/${encodeURIComponent(databaseId)}/templates`);
+      if (title || icon) await call("PATCH", `/pages/${encodeURIComponent(template.id)}`, { ...(title ? { title } : {}), ...(icon ? { icon } : {}) });
+      return json({ id: template.id, created: true });
+    },
+  );
+
+  tool(
+    "set_default_row_template",
+    {
+      title: "Set the default row template",
+      description: "Chooses the row template that new rows of a database start from (see list_row_templates), or none.",
+      inputSchema: { databaseId: id("database"), templateId: z.string().min(1).max(64).nullable().describe("Null: new rows start empty.") },
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ databaseId, templateId }) => {
+      await call("PUT", `/databases/${encodeURIComponent(databaseId)}/default-template`, { templateId });
+      return json({ ok: true });
+    },
+  );
+
+  tool(
+    "reorder_database_properties",
+    {
+      title: "Order a database's properties",
+      description: "Puts all properties of a database in a new order: every property ID (get_database_schema) exactly once.",
+      inputSchema: { databaseId: id("database"), propertyIds: z.array(id("property")).min(1).max(1000) },
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ databaseId, propertyIds }) => json(await call("PUT", `/databases/${encodeURIComponent(databaseId)}/properties/order`, { ids: propertyIds })),
+  );
+
+  tool(
+    "reorder_database_views",
+    {
+      title: "Order a database's views",
+      description: "Puts all views of a database (its tabs) in a new order: every view ID (list_database_views) exactly once. The views of a linked database block on a page aren't among them.",
+      inputSchema: { databaseId: id("database"), viewIds: z.array(id("view")).min(1).max(1000) },
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ databaseId, viewIds }) => json(await call("PUT", `/databases/${encodeURIComponent(databaseId)}/views/order`, { ids: viewIds })),
   );
 
   type CreateItem = z.infer<typeof bulkCreateItem>;

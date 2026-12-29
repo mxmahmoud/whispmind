@@ -140,7 +140,7 @@ const ALLOWED: [methods: string, path: RegExp][] = [
   ["PUT", /^\/api\/sync\/[^/]+\/attachments\/[^/]+$/],
   ["GET", /^\/api\/users$/],
   ["GET", /^\/api\/workspaces$/],
-  ["GET", /^\/api\/workspaces\/[^/]+\/pages$/],
+  ["GET", /^\/api\/workspaces\/[^/]+\/(pages|trash)$/],
   ["GET", /^\/api\/search$/],
   ["GET", /^\/api\/attachments\/[^/]+$/],
   ["GET POST", /^\/api\/pages\/[^/]+\/attachments$/],
@@ -152,10 +152,11 @@ const ALLOWED: [methods: string, path: RegExp][] = [
   ["PUT", /^\/api\/pages\/[^/]+\/section$/],
   ["GET POST", /^\/api\/pages\/[^/]+\/linked-database-views$/],
   ["GET POST PATCH", /^\/api\/pages\/[^/]+\/dashboard-widgets$/],
+  ["GET POST PATCH", /^\/api\/pages\/[^/]+\/map-blocks$/],
   ["POST", /^\/api\/pages\/[^/]+\/blocks\/delete$/],
   ["GET POST PATCH", /^\/api\/pages\/[^/]+\/dashboard-layout$/],
   ["POST PATCH", /^\/api\/pages\/[^/]+\/linked-database-views\/tabs$/],
-  ["POST", /^\/api\/pages\/[^/]+\/(move|restore|apply-template)$/],
+  ["POST", /^\/api\/pages\/[^/]+\/(move|restore|apply-template|duplicate)$/],
   ["GET", /^\/api\/pages\/[^/]+\/(backlinks|history(\/[^/]+)?)$/],
   ["GET POST", /^\/api\/pages\/[^/]+\/comments$/],
   ["POST", /^\/api\/comments\/threads\/[^/]+\/(replies|resolve)$/],
@@ -195,6 +196,8 @@ export function tokenRefusal(scope: TokenScope, method: string, url: string): "n
   if (/^\/api\/databases\/[^/]+\/bulk-receipt-capacity\/?$/.test(path) && m !== "GET") return "not_allowed";
   if (!ALLOWED.some(([methods, re]) => methods.split(" ").includes(m) && re.test(path))) return "not_allowed";
   if (scope.readOnly && m !== "GET" && !READS.some((re) => re.test(path))) return "read_only";
+  // The trash names what may be restored, which a token that only reads can't do.
+  if (scope.readOnly && /^\/api\/workspaces\/[^/]+\/trash$/.test(path)) return "read_only";
   return null;
 }
 
@@ -203,6 +206,7 @@ const ACTIONS: Record<string, AgentAction> = {
   "POST /api/pages": "page.create",
   "PATCH /api/pages/:id": "page.update",
   "DELETE /api/pages/:id": "page.trash",
+  "POST /api/pages/:id/duplicate": "page.create",
   "POST /api/pages/:id/move": "page.move",
   "POST /api/pages/:id/restore": "page.restore",
   "POST /api/pages/:id/take-back/trash": "page.trash",
@@ -219,6 +223,8 @@ const ACTIONS: Record<string, AgentAction> = {
   "POST /api/pages/:id/dashboard-layout": "content.append",
   "PATCH /api/pages/:id/dashboard-layout": "page.update",
   "PATCH /api/pages/:id/dashboard-widgets": "page.update",
+  "POST /api/pages/:id/map-blocks": "content.append",
+  "PATCH /api/pages/:id/map-blocks": "page.update",
   "POST /api/pages/:id/blocks/delete": "content.replace",
   "POST /api/pages/:id/blocks/take-back": "content.replace",
   "POST /api/pages/:id/linked-database-views/tabs": "database.update",
@@ -234,6 +240,9 @@ const ACTIONS: Record<string, AgentAction> = {
   "POST /api/databases/import": "database.create",
   "POST /api/databases/:id/rows": "row.create",
   "PATCH /api/databases/:id/rows/:rowId": "row.update",
+  "POST /api/databases/:id/rows/:rowId/duplicate": "row.create",
+  "POST /api/databases/:id/rows/:rowId/move": "row.update",
+  "POST /api/databases/:id/templates": "row.create",
   "POST /api/databases/:id/rows/delete": "row.trash",
 };
 

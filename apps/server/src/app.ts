@@ -52,6 +52,7 @@ import { pageRoutes } from "./routes/pages.js";
 import { ownWordsRoutes } from "./routes/own-words.js";
 import { linkedDatabaseViewRoutes } from "./routes/linked-database-views.js";
 import { dashboardWidgetRoutes } from "./routes/dashboard-widgets.js";
+import { mapBlockRoutes } from "./routes/map-blocks.js";
 import { dashboardLayoutRoutes } from "./routes/dashboard-layout.js";
 import { commentRoutes } from "./routes/comments.js";
 import { syncedBlockRoutes } from "./routes/synced-blocks.js";
@@ -478,10 +479,10 @@ export async function buildApp(opts: {
     }
     if (action.endsWith(".create") && typeof payload === "string") {
       try {
-        const body = JSON.parse(payload) as { page?: { id?: string }; database?: { id?: string }; row?: { id?: string }; created?: boolean };
+        const body = JSON.parse(payload) as { page?: { id?: string }; database?: { id?: string }; row?: { id?: string }; template?: { id?: string }; created?: boolean };
         // A daily note that was there already was only opened: nothing was made.
         if (req.routeOptions.url === "/api/journal/day" && body.created === false) return payload;
-        pageId = body.page?.id ?? body.database?.id ?? body.row?.id ?? null;
+        pageId = body.page?.id ?? body.database?.id ?? body.row?.id ?? body.template?.id ?? null;
       } catch {
         // Not JSON: no page named.
       }
@@ -582,6 +583,7 @@ export async function buildApp(opts: {
   await app.register(ownWordsRoutes, { prefix: "/api/pages" });
   await app.register(linkedDatabaseViewRoutes, { prefix: "/api/pages" });
   await app.register(dashboardWidgetRoutes, { prefix: "/api/pages" });
+  await app.register(mapBlockRoutes, { prefix: "/api/pages" });
   await app.register(dashboardLayoutRoutes, { prefix: "/api/pages" });
   await app.register(pageSectionRoutes, { prefix: "/api/pages" });
   await app.register(pageBlockRoutes, { prefix: "/api/pages" });

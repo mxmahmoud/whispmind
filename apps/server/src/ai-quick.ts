@@ -85,7 +85,7 @@ import type { Db } from "./db/index.js";
 import { aiRunProposals, aiRuns, pages, users, workspaces } from "./db/schema.js";
 import { HttpError, notFound } from "./http.js";
 import { withLocale } from "./i18n.js";
-import { parseMarkdown } from "./markdown-in.js";
+import { readSentMarkdown } from "./markdown-in.js";
 import { getChain, getPageRole, isTrashed, memberWorkspaceIds, pageReader } from "./permissions.js";
 import { getInstanceSettings } from "./settings.js";
 
@@ -1383,7 +1383,7 @@ function codeInLines(lines: readonly string[], aside: (code: string) => string):
 function leadsOnlyTo(text: string, sanitizer: AiSanitizer): boolean {
   const fine = (node: ProseMirrorNode): boolean =>
     node.type !== "image" && !(node.marks ?? []).some((mark) => mark.type === "link" && !sanitizer.allows(String(mark.attrs?.href ?? ""))) && (node.content ?? []).every(fine);
-  return fine(parseMarkdown(text));
+  return fine(readSentMarkdown(text));
 }
 
 /**

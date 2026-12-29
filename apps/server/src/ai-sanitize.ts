@@ -782,14 +782,17 @@ class Sanitizer implements AiSanitizer {
    */
   private readingAt(s: string, at: number): "forbidden" | "link" | "none" {
     const dests: string[] = [];
-    // The server's reader: an address without spaces up to the first ")". One with a character that no address that
-    // may stay holds is taken as forbidden at once, without looking for its end (so that long text is read once).
+    // The server's reader: an address without spaces up to the first ")", or up to a title in quotes. One with a character that no
+    // address that may stay holds is taken as forbidden at once, without looking for its end (so that long text is read once).
     let k = at + 1;
     while (k < s.length && s[k] !== ")" && !isSpace(s[k])) {
       if (k - at > MAX_ADDRESS || NEVER_IN_ADDRESS.has(s[k]!)) return "forbidden";
       k++;
     }
-    if (s[k] === ")" && k > at + 1) dests.push(s.slice(at + 1, k));
+    // The title may stand on a later line, in a quote after its signs.
+    let title = k;
+    while (isSpace(s[title]) || (title > k && s[title] === ">")) title++;
+    if (k > at + 1 && (s[k] === ")" || s[title] === '"')) dests.push(s.slice(at + 1, k));
     // CommonMark and the chat's reader.
     const read = inlineDestination(s, at);
     if (read === "long") return "forbidden";

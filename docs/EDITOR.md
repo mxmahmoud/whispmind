@@ -100,7 +100,7 @@ twice: once for the **text** itself, once for a **highlight** behind it. *Defaul
 - **Ctrl+Shift+H** (⌘⇧H on a Mac) highlights the selection in yellow, or removes the highlight.
 - On a phone, the editing bar above the keyboard has the same **A** button.
 - Colours show on public pages, in the page history and through the API.
-- In Markdown (export, import, API), a highlight is written between `==`: `==important==`.
+- In Markdown (export, import, API), a highlight is written between `==`: `==important==`. Two `=` that mark nothing are exported as `\=\=`.
 
 ## Code blocks
 

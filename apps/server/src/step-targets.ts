@@ -172,3 +172,16 @@ export function checkButtons(db: Db, userId: string, written: readonly unknown[]
   if (readable.length < steps.length || !stepsInReach(db, userId, readable, { ...home, viewsMustExist: true }) || !sources.every((source) => sourceInReach(db, userId, source)))
     throw new HttpError(403, "button_out_of_scope", t("error.buttonOutOfScope"));
 }
+
+/**
+ * A button as a copy made with an API token may have it: without the steps that the token couldn't have written itself, for the
+ * reason checkButtons gives. `left`: how many stay out. Asked of the original, whose ids are still those of the pages there are.
+ */
+export function buttonForCopy(db: Db, userId: string, button: unknown, home: Pick<StepsHome, "databaseId">): { button: unknown; left: number } {
+  const steps = stepsIn(button);
+  const kept = steps.filter((step) => {
+    const read = readStep(step);
+    return read && stepsInReach(db, userId, [read], { ...home, viewsMustExist: true });
+  });
+  return kept.length === steps.length ? { button, left: 0 } : { button: { ...(button as object), steps: kept }, left: steps.length - kept.length };
+}

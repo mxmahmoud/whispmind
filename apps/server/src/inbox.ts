@@ -3,8 +3,8 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { t, type CaptureInput, type InboxItem } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, users, workspaceMembers, workspaces } from "./db/schema.js";
-import { linkChildPage, writeContent, type Collab } from "./collab.js";
-import { parseSentMarkdown } from "./markdown-in.js";
+import { linkChildPage, prosemirrorToText, writeContent, type Collab } from "./collab.js";
+import { parseSentMarkdown, readSentMarkdown } from "./markdown-in.js";
 import { getPageRole } from "./permissions.js";
 import { currentTokenScope, scopeAllows, withoutTokenScope } from "./api-tokens.js";
 import { notFound } from "./http.js";
@@ -62,6 +62,18 @@ export function inboxItems(db: Db, inboxId: string): InboxItem[] {
     .map((p) => ({ ...p, createdAt: p.createdAt.toISOString() }));
 }
 
+/** A line that begins a block of several lines (a quote, a toggle, code, a table, an equation): without it, the rest reads otherwise. */
+const BEGINS_BLOCK = /^\s*(?:>|<details|```|~~~|\||\$\$)/i;
+/** How much of a note is read for the words of its first block. */
+const FIRST_BLOCK = 2_000;
+
+/** The first words of a text that begins with a block: the title of a toggle, the first line of a quote. */
+const firstWords = (body: string): string =>
+  (readSentMarkdown(body.slice(0, FIRST_BLOCK)).content ?? [])
+    .flatMap((block) => prosemirrorToText(block).split("\n"))
+    .map((line) => line.trim())
+    .find(Boolean) ?? "";
+
 /** Splits a note: its title (given, or its first line) and the Markdown of the rest, with the link at the end. */
 export function splitNote(input: CaptureInput): { title: string; markdown: string } {
   let title = input.title?.trim() ?? "";
@@ -69,7 +81,8 @@ export function splitNote(input: CaptureInput): { title: string; markdown: strin
   if (!title) {
     const lines = body.split("\n");
     const first = lines.findIndex((l) => l.trim());
-    if (first >= 0) {
+    if (first >= 0 && BEGINS_BLOCK.test(lines[first]!)) title = firstWords(body.trimStart());
+    else if (first >= 0) {
       title = lines[first]!.replace(/^\s*(#{1,6}\s+|[-*]\s+(\[[ x]\]\s+)?)/, "").trim();
       body = lines.slice(first + 1).join("\n");
     }

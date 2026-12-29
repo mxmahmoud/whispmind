@@ -749,7 +749,8 @@ export async function insertPageBlock(collab: Collab, db: Db, pageId: string, no
  * ProseMirror children, so use their actual JSON lengths rather than assuming equal indices.
  * With a `node` instead of `attrs`, the element is replaced in place by another block, or removed when the node is
  * null, in the same transaction: only for a block of the root or of a native column, checked before the first write.
- * A root or column left empty keeps an empty paragraph, as the editor would.
+ * A root or column left empty keeps an empty paragraph, as the editor would. A column itself is only removed, out of a
+ * group of three: the two that stay share the row equally, as their widths no longer add up.
  */
 export async function updatePageBlockAttributes(collab: Collab, db: Db, pageId: string,
   resolve: (doc: ProseMirrorNode) => { path: number[]; attrs: Record<string, unknown> } | { path: number[]; node: ProseMirrorNode | null } | null) {
@@ -762,12 +763,14 @@ export async function updatePageBlockAttributes(collab: Collab, db: Db, pageId: 
       const parent = element.parent;
       const siblings = parent instanceof Y.XmlFragment ? parent.toArray() : [];
       const index = siblings.indexOf(element);
-      if (!(parent instanceof Y.XmlFragment) || (parent instanceof Y.XmlElement && parent.nodeName !== "column") ||
+      const third = !target.node && element.nodeName === "column" && parent instanceof Y.XmlElement && parent.nodeName === "columns" && siblings.length === 3;
+      if (!(parent instanceof Y.XmlFragment) || (parent instanceof Y.XmlElement && parent.nodeName !== "column" && !third) ||
           index < 0 || siblings.some(item => !(item instanceof Y.XmlElement))) {
         throw new HttpError(409, "conflict", "Only a block of the root or of a native column can be replaced or removed; list again.");
       }
       parent.delete(index, 1);
-      if (target.node) fillY(parent, [target.node], index);
+      if (third) for (const column of parent.toArray()) (column as Y.XmlElement).removeAttribute("width");
+      else if (target.node) fillY(parent, [target.node], index);
       else if (parent.length === 0) fillY(parent, [{ type: "paragraph" }], 0);
       return;
     }
@@ -908,18 +911,22 @@ export function readContent(collab: Collab, db: Db, pageId: string): ProseMirror
   return (row?.json as ProseMirrorNode | null) ?? { type: "doc", content: [] };
 }
 
-/** Replace a range of root blocks resolved inside the same transaction; other blocks keep their Yjs identity.
- * resolve returns null for a no-op and must throw before any write when the range is invalid. */
+/** Replace ranges of root blocks, in order, resolved inside the same transaction; other blocks keep their Yjs identity.
+ * resolve returns none for a no-op and must throw before any write when a range is invalid. `writer`: see editContent. */
 export async function replaceRootBlocks(collab: Collab, db: Db, pageId: string,
-  resolve: (doc: ProseMirrorNode) => { from: number; to: number; nodes: ProseMirrorNode[] } | null) {
+  resolve: (doc: ProseMirrorNode) => { from: number; to: number; nodes: ProseMirrorNode[] }[], writer: string | null) {
   await editContent(collab, db, pageId, d => d.transact(() => {
     const fragment = d.getXmlFragment(CONTENT_FIELD);
-    const target = resolve(yDocToProsemirrorJSON(d));
-    if (!target) return;
-    if (fragment.toArray().some(item => !(item instanceof Y.XmlElement)) || target.from < 0 || target.to < target.from || target.to > fragment.length) {
+    const targets = resolve(yDocToProsemirrorJSON(d));
+    if (!targets.length) return;
+    if (fragment.toArray().some(item => !(item instanceof Y.XmlElement)) ||
+        targets.some(({ from, to }, i) => from < (targets[i - 1]?.to ?? 0) || to < from || to > fragment.length)) {
       throw new Error("Invalid root block range.");
     }
-    if (target.to > target.from) fragment.delete(target.from, target.to - target.from);
-    if (target.nodes.length) fillY(fragment, target.nodes, target.from);
-  }), null);
+    // From the end, so that the places of those before stay what they are.
+    for (const { from, to, nodes } of [...targets].reverse()) {
+      if (to > from) fragment.delete(from, to - from);
+      if (nodes.length) fillY(fragment, nodes, from);
+    }
+  }), writer);
 }
