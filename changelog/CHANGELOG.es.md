@@ -62,28 +62,35 @@ allí.
   una búsqueda de esta respuesta, o lo que tú escribiste (docs/AI_ASSISTANT.md).
 - Asistente: antes de la primera búsqueda, una tarjeta pregunta **¿Buscar esto en la web?**, con las palabras que se
   buscarían y el servicio de búsqueda al que van, y con **Sí**, **Siempre** y **No**. Sí vale para la conversación,
-  Siempre para todas. Un «sí» o un «no» escrito o dicho también responde a la tarjeta, y no aparece ninguna tarjeta
-  cuando tu pregunta nombra ella misma la web («busca en la web…», «googlea…») o contiene la dirección que hay que leer.
-  En **Ajustes**, dentro del chat, **Consultas en la web** retira un Siempre, y **Retirar** el sí de una conversación.
-  Un sí vale para el servicio de búsqueda para el que se dio (docs/AI_ASSISTANT.md).
+  Siempre para todas. Un «sí» o un «no» escrito o dicho también responde a la tarjeta, y lo que digas además del sí se
+  tiene en cuenta: «Sí, y añádelo a mi lista de la compra». No aparece ninguna tarjeta cuando tu pregunta nombra ella
+  misma la web («busca en la web…», «googlea…») o contiene la dirección que hay que leer. En **Ajustes**, dentro del
+  chat, **Consultas en la web** retira un Siempre, y **Retirar** el sí de una conversación, también para la respuesta
+  que se está escribiendo. Un sí vale para el servicio de búsqueda para el que se dio, y una tarjeta se puede responder
+  durante 12 horas (docs/AI_ASSISTANT.md).
+- Asistente: una pregunta que dice que no se use la web se responde sin ella, hayas permitido lo que hayas permitido
+  antes: «No busques en la web: ¿qué dicen mis notas sobre la piscina?» (docs/AI_ASSISTANT.md).
 - Asistente: una respuesta muestra lo que está haciendo: una línea por cada búsqueda mientras dura, como «Buscando en la
   web» con las palabras buscadas, un reloj desde el primer segundo, y el texto a medida que se escribe. Cuando la
   respuesta está, las líneas se pliegan en una, como «Consultado en la web: example.org · 8 s», que al abrirse muestra
   las páginas leídas y dice por qué alguna no se leyó (docs/AI_ASSISTANT.md).
 - Chat de voz: escucha en el idioma que hablas, que no tiene por qué ser el de la interfaz: el elegido en el dispositivo
-  y, si no, el del dispositivo. Donde ambos difieren, la ventana pregunta una vez **¿Qué idioma hablas?**; muestra el
-  idioma y te deja cambiarlo. La voz que lee y las frases propias de la voz lo siguen (docs/AI_ASSISTANT.md).
+  y, si no, el del dispositivo. Donde el dispositivo y la interfaz difieren, la ventana pregunta una vez **¿Qué idioma
+  hablas?** y escucha en cuanto has elegido; muestra el idioma y te deja cambiarlo. La voz que lee y las frases propias
+  de la voz lo siguen (docs/AI_ASSISTANT.md).
 - Chat de voz: dice «Lo busco en la web.» cuando lo hace, y «Un momento más.» cuando tarda. Antes de la primera búsqueda
-  pregunta en voz alta, con las palabras cuando son pocas, «¿Busco “horario de la piscina” en la web? Di sí o no.», y
-  oye tu respuesta. La pantalla sigue encendida mientras el chat de voz está abierto, donde el navegador puede
-  mantenerla (docs/AI_ASSISTANT.md).
+  pregunta en voz alta, con las palabras cuando son pocas, «¿Busco “horario de la piscina” en la web? Di sí o no. Sí
+  vale para esta conversación.», y oye tu respuesta. La pantalla sigue encendida solo mientras el chat de voz está
+  activo, donde el navegador puede mantenerla: con el micrófono apagado, se apaga como siempre (docs/AI_ASSISTANT.md).
 - Rutinas: a una rutina que busca en la web se le pueden indicar hasta cinco páginas web que lee en cada ejecución,
-  antes de la búsqueda, en **Más opciones**: **Leer siempre estas páginas**. Las copias y las plantillas vienen sin
-  ellas. El campo de sitios web sigue siendo lo que era: una dirección escrita allí limita la búsqueda a su sitio, y no
-  se lee por ello (docs/ROUTINES.md).
+  encuentre lo que encuentre la búsqueda, en **Más opciones**: **Leer siempre estas páginas**. Las copias y las
+  plantillas vienen sin ellas. El campo de sitios web sigue siendo lo que era: una dirección escrita allí limita la
+  búsqueda a su sitio, y no se lee por ello (docs/ROUTINES.md).
 - Plugins: el argumento del manejador de una ruta tiene `session`, verdadero cuando la propia persona envió la petición
-  desde la aplicación. `whispmind.ai.lookLimits` da los límites de lo que busca una respuesta. En el navegador,
-  `ui.ai.consentWords(message)` lee un sí o un no breve, y `ChangeCards` acepta `asking` (docs/PLUGINS.md).
+  desde la aplicación. `whispmind.ai.lookLimits` da los límites de lo que busca una respuesta.
+  `whispmind.ai.namesTheWeb`, `refusesTheWeb` y `plainConsent` leen lo que una persona dice de la web. En el navegador,
+  `ui.ai.consentWords(message)` lee un sí o un no breve, `ui.ai.plainConsent(message)` dice si no había nada más, y
+  `ChangeCards` acepta `asking` (docs/PLUGINS.md).
 
 ### Changed
 
@@ -114,20 +121,23 @@ allí.
 - Asistente: una respuesta que se detiene, o cuya conexión se corta, conserva lo que cambió antes. El chat muestra los
   cambios con **Deshacer** y dice «Detenido. Lo que se cambió antes se queda, y se puede deshacer.»
   (docs/AI_ASSISTANT.md).
+- Asistente: **Reintentar** nunca hace un cambio dos veces. Cuando una respuesta puso leche en la lista de la compra y
+  luego falló el servicio de IA, el nuevo intento sigue con esa respuesta: la leche está una sola vez en la lista, y el
+  resto de la respuesta se elabora de nuevo (docs/AI_ASSISTANT.md).
 - Administración: **Administración › IA** dice qué abren sus interruptores para el chat. **Permitir que las ejecuciones
   busquen y lean en la web** se llama ahora **Permitir que el chat y las rutinas busquen y lean en la web**, **Permitir
   que los invitados inicien ejecuciones** se llama **Permitir que el chat haga cambios también para los invitados**, y
   la ayuda bajo **Permitir las ejecuciones de IA** y **Ejecuciones por persona y día** dice qué significan para el chat,
   que ya no inicia ninguna ejecución (docs/AI_ASSISTANT.md).
-- Chat de voz: el botón grande detiene cualquier respuesta, también la que está buscando algo. Lo que se cambió se dice
-  en cuanto está cambiado, «Hecho. Di “deshacer” para dar marcha atrás.», y no al final de la respuesta. Pedir por voz
-  el trabajo por pasos desaparece con los pasos (docs/AI_ASSISTANT.md).
+- Chat de voz: el botón grande detiene cualquier respuesta, también la que está buscando algo. «Hecho.» se dice en
+  cuanto algo ha cambiado, y no al final de la respuesta. Es entonces cuando la voz dice cómo volver atrás: «Di
+  “deshacer” para dar marcha atrás.» Pedir por voz el trabajo por pasos desaparece con los pasos (docs/AI_ASSISTANT.md).
 - Web: el servidor lee cuatro páginas web a la vez, donde leía dos. El chat toma como máximo tres de ellas, para que una
   rutina siempre tenga su turno (docs/AI_ASSISTANT.md).
 - Plugins: `whispmind.ai.quick` trabaja por rondas. Su `look()` desaparece: tras cada respuesta del modelo, `next()`
-  hace lo que esta pide y dice si hay que llamar otra vez al modelo. La pregunta acepta `v`, `turns`, `lookMs`, `web` y
-  `answerOf`, y `help` dice con `on` si se puede buscar en la ayuda. Las piezas del navegador para las tres formas
-  (`RunMode`, `StepsButton`, `RunOffer`, `looksComplex`, `needsConsent`, `consentMemory`) siguen exportadas y sin
+  hace lo que esta pide y dice si hay que llamar otra vez al modelo. La pregunta acepta `v`, `turns`, `lookMs`, `web`,
+  `answerOf` y `said`, y `help` dice con `on` si se puede buscar en la ayuda. Las piezas del navegador para las tres
+  formas (`RunMode`, `StepsButton`, `RunOffer`, `looksComplex`, `needsConsent`, `consentMemory`) siguen exportadas y sin
   cambios, aunque el chat del asistente ya no las usa (docs/PLUGINS.md).
 
 ### Fixed
@@ -137,8 +147,9 @@ allí.
   administradores no lo han permitido, o los invitados no pueden.
 - Asistente: un número entre corchetes que ninguna fuente tiene, como [2] bajo una respuesta con una sola fuente, se
   quita antes de guardar la respuesta. Lo mismo ocurre con los enlaces a direcciones que la respuesta no leyó, las
-  imágenes y los nombres cortos que el modelo usa para filas y páginas. Vale también para una respuesta que se detuvo, y
-  para lo que escribe **Insertar en la página** (docs/AI_ASSISTANT.md).
+  imágenes y los nombres cortos que el modelo usa para filas y páginas. El código se queda como está escrito, igual que
+  las direcciones de tu pregunta y los números que no son referencias, como `row[0]`. Vale también para una respuesta
+  que se detuvo, y para lo que escribe **Insertar en la página** (docs/AI_ASSISTANT.md).
 - Chat de voz: un cambio se nombra en el idioma que hablas. Con la interfaz en inglés y la voz en alemán, la voz decía
   «Added to Shopping: Milk.» y luego «Erledigt.»; ahora dice las dos cosas en alemán.
 - Chat de voz: una respuesta que falla ya no corta la frase que se está diciendo. Se dice hasta el final, y luego el
@@ -147,6 +158,8 @@ allí.
   rechazó antes.
 - Asistente: en español, los textos propios del chat te tratan de «tú» en todas partes, como el resto de la aplicación.
   Trece de ellos decían «usted».
+- Seguridad: una dirección de la red local se rechaza también en su forma IPv6 traducida, como
+  `http://[::ffff:0:10.0.0.8]/`, siempre que el servidor abre una dirección que alguien ha escrito.
 
 ## [6.3.5] - 2026-12-28
 

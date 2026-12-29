@@ -27,7 +27,7 @@ In **Administration › Plugins › AI assistant**:
 | Longest answer (tokens) | What the model may write for one answer, its reasoning included. 0 for the default: 64,000 with Anthropic (128,000 at the effort Maximum, for the Claude models that can write it), 16,000 with Ollama (which sets no limit of its own); OpenAI, Mistral and a server compatible with OpenAI's API keep their model's own limit unless a number is given. A service refuses a number higher than its model can write (4,096 for OpenAI's `gpt-4-turbo`), and a reasoning model counts its thinking in it. Sent as `max_tokens` (Anthropic, Mistral, a compatible server), `max_completion_tokens` (OpenAI) or `num_predict` (Ollama). |
 | Longest time for an answer (seconds) | 300 by default, between 10 and 3,600, from the request to the last word: past it, the answer stops where it is, and says so. Raise it for a slow model on your network. A higher effort gets more: 1.5 times at Medium, twice at High, 4 times at Maximum, an hour at most. |
 | Thinking effort: selection menu | How much the model thinks before it answers an entry of the menu of a selection. **Service default** (the default) sends nothing: the service decides. **Off** turns thinking off where the service has such a value, else asks for the least (with Claude, the effort Low: thinking is never turned off in so many words, as some models refuse it). Then **Low**, **Medium**, **High**, **Maximum**. With Claude, choose **Low** to keep the speed of earlier versions. See [Thinking effort](#thinking-effort). |
-| Thinking effort: chat | The same, for every answer of the chat, about a page or about everything. In a conversation, people may choose another level (see below); guests always get this one. A person's choice also sets how many rounds of looking up an answer may take. |
+| Thinking effort: chat | The same, for the answers of the chat, about a page or about everything. In a conversation, people may choose another level (see below); guests always get this one. A spoken question is answered at Fast unless a level was chosen. A person's choice also sets how many rounds of looking up an answer may take. |
 | Thinking effort: AI runs | The same, for AI runs, which work on a task in several steps: those of routines. A run started at another effort is lowered to the highest effort a person may choose, or to this setting when it is higher. |
 | Highest effort a person may choose | High by default. A choice above it is lowered to it. |
 | How a compatible server is told the effort | For "OpenAI, or a compatible server". **Automatic** (the default): OpenAI's own reasoning models and `api.deepseek.com` get their own words, other servers nothing. **OpenAI** sends `reasoning_effort` (low, medium, high), **DeepSeek** sends `thinking` and `reasoning_effort`, **Nothing** sends nothing, even to OpenAI. |
@@ -98,8 +98,8 @@ The chat's setting, or what a person chose for the conversation, counts for ever
 answered quick questions at **Fast** unless something else was chosen: that is gone. Only a spoken question is still
 answered at **Fast**, unless an effort was chosen for the conversation. A person's choice also sets how often the model
 may be asked for one answer, and so how many rounds of looking up it has: 3 times with **Fast**, 5 with **Standard**, 8
-with **Thorough** or **Maximum**, and 20 seconds for all its lookups together, 45 with **Thorough** or **Maximum**. Each
-of these requests counts as one.
+with **Thorough** or **Maximum**, and 20 seconds for all its lookups together, 45 with **Thorough** or **Maximum**. A
+spoken question for which no effort was chosen has the bounds of **Fast**. Each of these requests counts as one.
 
 When a service or model refuses the effort (HTTP 400 naming it), or the larger limit of the highest effort, the
 request is sent once more without it and the refusal is remembered for that address and model until the settings
@@ -209,15 +209,17 @@ that moment: a page you may not read, a row in the trash and a template are as g
 changes nothing. When more than one row, page or database could be meant, the assistant asks which one instead of
 guessing.
 
-**While it works**, the answer shows what it is doing. From one second after you send the question it says
-**Thinking…** with the time waited. Each thing it looks up gets a line: "Searching your pages: «budget»", "Reading
-«Minutes of March»", "Reading the database «Tasks»", "Reading the rows of…" with the days, "Looking in the help",
-"Searching the web: «swimming pool opening hours»", "Reading example.org". The two newest lines are shown, and "+3" for
-those before them. A short sentence that the assistant writes before it looks something up ("Let me check.") is shown
-among these lines while it works, and is no part of the answer. After the last lookup, **Writing the answer…** stands
-under what is written already, until more text comes. The text appears as it is written. Once the answer is over, the
-server reads it through: a link that leads to nothing the answer has read becomes plain text, an image becomes its
-label, and a number in brackets that no source has is taken out.
+**While it works**, the answer shows what it is doing. From one second after you send the question it says **Thinking…**
+with the time waited. Each thing it looks up gets a line: "Searching your pages: «budget»", "Reading «Minutes of
+March»", "Reading the database «Tasks»", "Reading the rows of…" with the days, "Looking in the help", "Searching the
+web: «swimming pool opening hours»", "Reading example.org". The two newest lines are shown, and "+3" for those before
+them. A short sentence that the assistant writes before it looks something up ("Let me check.") is shown among these
+lines while it works, and is no part of the answer. After the last lookup, **Writing the answer…** stands under what is
+written already, until more text comes. The text appears as it is written. Once the answer is over, the server reads it
+through and takes out what the model can have made up: a link that leads neither to something the answer has read nor to
+an address of yours becomes plain text, an image becomes its label, and a number in brackets that stands for a source
+there isn't is taken out. What isn't made up stays as it is written: code, the addresses in your question, and numbers
+in brackets that are no sources, such as `row[0]`, a list like [12, 15] or a footnote that stands so in your page.
 
 **Afterwards** the lines fold into one, such as "Looked into your pages: 3 read · Looked up on the web: example.org,
 example.net +1 · 8 s". A press on it opens them again, each with what it read: your own pages as links that open in
@@ -253,57 +255,77 @@ assistant words its searches itself, after reading what you asked about." The ca
 
 - **Yes** allows the web lookups of this conversation, in this answer and in those after it.
 - **Always** allows them in all your conversations, from now on.
-- **No** lets the answer go on without the web. It says what it can from your pages, and its line reads "Not looked up
-  on the web: you said no". The next answer that wants the web asks again.
+- **No** lets the answer go on without the web. It says what it can from your pages; if it asks for the web all the
+  same, nothing is looked up there and its line reads "Not looked up on the web: you said no". The next answer that
+  wants the web asks again.
 
 Under the buttons the card says what each covers: "Yes counts for this conversation. Always: for all; the chat's
-settings take it back." The answer then goes on in the same message. When you ask something else instead, the card
-goes, and the message reads **Not looked up on the web.**
+settings take it back." The answer then goes on in the same message, about the page that was open when you asked,
+whichever is open now. When you ask something else instead, the card goes, and the message reads **Not looked up on the
+web.** A card can be answered for 12 hours after the question. Pressed later, or with a yes after administrators set up
+another search service, it goes too: the chat says "The assistant no longer waits for this answer." and offers **Ask
+again**, which asks the same question anew without making a change twice that was made before the card came.
 
-**When it doesn't ask.** No card comes when your own question names the web ("search the web for…", "google…", "look it
-up online", "such im Internet…"), when it holds the address to read (`https://example.org/opening-hours`), when you
-said **Yes** earlier in the conversation, or when you chose **Always**. The words of your question cover that one
-answer only. A sentence that names the web and says not to ("don't search the internet") counts for nothing, so the
-assistant asks.
+**When it doesn't ask.** No card comes when your own question names the web as the place to look ("search the web for…",
+"google…", "look it up online", "such im Internet…"), when it holds the address to read
+(`https://example.org/opening-hours`), when you said **Yes** earlier in the conversation, or when you chose **Always**.
+The words of your question cover that one answer only. A sentence that names the web and holds a "not" or an "instead
+of" ("search the web for why my printer doesn't print") isn't taken as a yes, so the assistant asks; and a website, a
+web app or online banking is no such name.
 
-**Yes and no in words.** While a card waits, a short message is taken as the answer to it, not as a new question:
-"yes", "ok", "sure", "ja, mach das", "oui", "vale", "va bene" and their like say yes; "no", "not now", "nein", "lieber
-nicht", "non" say no. That works typed and spoken, in English, French, German, Spanish and Italian at once, whatever
-language you use the app in. The message has at most 80 characters and begins with the yes or the no, after words such
-as "please" or "oh". A yes with a "not" in it ("yes, but not on the internet"), and anything else, is a new question.
+**When you say not to.** A question that says that the web is not to be used is answered without it, and no card comes:
+"Don't search the web: what do my notes say about the pool?", "ohne Internet", "pas sur internet", "sin internet",
+"senza internet". That holds for this answer whatever you allowed before, **Always** included, and also for an address
+that stands in the question.
+
+**Yes and no in words.** While a card waits, a short message is taken as the answer to it, not as a new question: "yes",
+"ok", "sure, go ahead", "ja, mach das", "oui", "vale", "va bene" and their like say yes; "no, thanks", "not now",
+"nein", "lieber nicht", "non" say no. That works typed and spoken, in English, French, German, Spanish and Italian at
+once, whatever language you use the app in, and also in a conversation that is full.
+
+- A message that is made only of such words, with a "please" or an "oh" around them, is the yes or the no.
+- A sentence of at most 100 characters that begins with a plain yes and goes on is a yes as well: "Yes, and then add it
+  to my shopping list". What you said beyond the yes, up to 300 characters, is given to the assistant with your
+  question.
+- It is a new question when something takes the yes back, limits it or asks: "yes, but only this once", "ja, aber nicht
+  im Internet", "yes?", "ok, forget it". So is a no that goes on ("no, look in my notes"), and anything else. The card
+  then goes.
+
 A yes in words counts for the conversation, never as **Always**, which takes a press. After such a yes, the finished
-answer offers once on that device: "Look things up on the web without asking from now on?", with **Always** and
-**Keep asking**.
+answer offers once on that device: "Look things up on the web without asking from now on?", with **Always** and **Keep
+asking**.
 
-**Taking it back.** The settings button at the top of the chat has **Looking things up on the web**, with **Ask
-first** and **Always allow**. Where the conversation on screen has your yes, **Allowed in this conversation** stands
-under it, with **Take back**. A yes, and Always, hold only for the search service they were given for: once
-administrators set up another one, the assistant asks again. Always is kept on the server with your account, and only
-you can give it, in the app. In a conversation that isn't kept on the server, the open app remembers your yes, until it
-is reloaded.
+**Taking it back.** The settings button at the top of the chat has **Looking things up on the web**, with **Ask first**
+and **Always allow**. Where the conversation on screen has your yes, **Allowed in this conversation** stands under it,
+with **Take back**. That holds at once, also for an answer that is being written: it goes on, and looks nothing more up
+on the web. A yes, and Always, hold only for the search service they were given for: once administrators set up another
+one, the assistant asks again. Always is kept on the server with your account, and only you can give it, in the app. In
+a conversation that isn't kept on the server, the open app remembers your yes, until it is reloaded.
 
 **What is sent, and where.**
 
+- What you say beyond a yes or a no to the card goes to the AI service, with the question it belongs to.
 - The words of a search go to the search service that administrators chose; the card and the note behind the **i**
-  button name it. The assistant's model writes them, after it has read your question and what goes with it:
-  the page you have open, rows of your databases, what it looked up before. It is told to put no name of a person and
-  nothing private into a search. You see the words: on the card before the first search of a conversation, and in the
-  lines of the answer for every search. See also [what a page can make the assistant
+  button name it. The assistant's model writes them, after it has read your question and what goes with it: the page you
+  have open, rows of your databases, what it looked up before. It is told to put no name of a person and nothing private
+  into a search. You see the words: on the card before the first search of a conversation, and in the lines of the
+  answer for every search. See also [what a page can make the assistant
   do](#what-a-page-can-and-cant-make-the-assistant-do).
 - A search has at most 120 characters, on one line. One answer makes at most 4 searches, one person 60 in an hour, and
   each search counts as one of your requests of the day.
 - The search service gives back addresses, with their titles and a few lines of each. The server, not your browser,
   then reads up to 3 of the pages of a search: without cookies, and with nothing of you but the language you read in.
   The site learns that this server read the page, and when.
-- The server never reads an address that the model wrote: only a result of a search made for this answer, or an
-  address that you typed in your question, 5 of them at most. An address that a web page or one of your own pages names
-  is not followed.
+- The server never reads an address that the model wrote: only a result of a search made for this answer, or an address
+  that you typed in your question, 5 of them at most. An address of Whispmind itself isn't read from the web: it leads
+  to a page of yours, which is read with your rights. An address that a web page or one of your own pages names is not
+  followed.
 - It never reads this server itself or its local network, nor another port than the usual ones, also not when a site
   sends it on there, and stays within the websites that administrators allow.
 - What was read of a page goes to the AI service with the next request, marked as text from outside: its text without
-  scripts, pictures and addresses, the first 6,000 characters of each page that a search reads and 8,000 of a page read
-  by itself. One answer reads at most 8 web pages. When a page can't be read, the few lines that the search service
-  gave of it stand in for it.
+  scripts, pictures and addresses, the first 6,000 characters of each page that a search reads and 7,600 of a page read
+  by itself. One answer reads at most 8 web pages. Of each result that isn't read, or can't be, the few lines that the
+  search service gave of it are sent instead.
 
 **What administrators set.** The web is open to the chat where a search service is chosen in **Administration ›
 Plugins › AI assistant** (**Web search**) and, in **Administration › AI**, **Allow AI runs** and the switch to search
@@ -352,8 +374,9 @@ as nothing tells any more where they came from.
 the shopping list, and when does the swimming pool open?" adds the milk first: its card is there while the answer goes
 on to look up the opening hours. Whether such a change is made at once goes by what the assistant had read until then,
 not by what it reads afterwards. A change that needs what is looked up is written after the lookup, and goes by what
-that brought. An answer takes changes once: what the assistant writes of changes later in the same answer isn't made,
-and the line under the cards counts it among what was left out.
+that brought. An answer takes changes once: what the assistant writes of other changes later in the same answer isn't
+made, and the line under the cards counts it among what was left out. The same change written a second time is neither
+made again nor counted.
 
 **After the web, every change waits.** Once an answer has read anything on the web, a search result or a page, no
 change that it writes after that is made without your press, whatever you turned on and whichever space you trust. The
@@ -373,6 +396,12 @@ made all the same. The chat says that the connection broke and that it is checki
 answers: then it shows what the server kept of the answer, with its changes, or says that nothing was changed. **Try
 again** asks the same question again, and what was done already isn't done twice. The same goes for **Apply**, **Undo**
 and **Redo**.
+
+When an answer changed something and then failed, because the AI service refused to go on, say, **Try again** goes on
+with that answer, also after the conversation was closed and opened again: the assistant is told what was changed, and
+no change is made a second time. The cards then stand once, under the newer answer. Only under such an answer of an
+earlier version there is no **Try again**, and the chat says: "What was changed stays. Ask again only for what is
+missing."
 
 **Stop** ends an answer where it is: the request to the AI service, and whatever is being looked up. What the answer
 changed before that stays, and the chat says so, "Stopped. What was changed before stays, and can be undone.", with
@@ -399,18 +428,20 @@ The voice chat always says what it is doing: **Listening**, **Thinking**, **Spea
 button does the next thing:
 
 - while it listens, it sends what you said without waiting for the pause, also a yes or a no;
-- while the assistant thinks or looks something up, it stops the answer and listens to you again;
-- while it speaks, it stops the reading. An answer still being written is then written to its end and only shown, and
-  a second press stops it too;
+- while the assistant thinks or looks something up, it stops the answer and listens to you again, also while the voice
+  only says that it is looking something up;
+- while it reads the answer, it stops the reading. An answer still being written is then written to its end and only
+  shown, and a second press stops it too;
 - while it asks whether it may look something up on the web, it skips the question and listens for your answer;
 - with the microphone off, it turns it on again.
 
 With the browser's or the device's recognition, your words appear as you say them; with a speech service, once you
 pause. One turn lasts a minute at most. After two minutes without a word, or when something fails, the microphone is
 turned off, and the button turns it on again. When the connection breaks, the voice says so in a sentence, and later
-what came of your question. A question that was refused is in the field when the voice chat ends, to be sent again.
-The screen stays on while the voice chat is open, where the browser can keep it on: a phone that turns its screen off
-hides the page, which ends the voice chat and stops what is being looked up.
+what came of your question. A question that was refused is in the field when the voice chat ends, to be sent again. The
+screen stays on while the voice chat listens, thinks, looks something up or speaks, where the browser can keep it on: a
+phone that turns its screen off hides the page, which ends the voice chat and stops what is being looked up. With the
+microphone off, the screen goes off as it always does.
 
 Escape, **End voice chat**, closing the chat, opening the history, hiding the tab and signing out all stop the microphone
 and the voice at once. So does going to another page while you ask about **This page**, as the chat closes then. With
@@ -420,10 +451,10 @@ about, and end it in the panel. An answer being written goes on in the chat, as 
 Everything you say is an ordinary question of the conversation, and counts as one. The answer is kept short, one to
 three sentences, and offers to go on when there is more to say. It is worked out at the effort **Fast**, unless you
 chose an effort for the conversation. What you ask for is changed as it would be if you had typed it: the voice says
-that it is done and that "undo" takes it back as soon as the change is made, not only at the end of the answer, and
-reads the line under the cards that says when some changes were left out. "Undo that" and its like, in English, French,
-German, Spanish and Italian, undo what the last answer changed. A change that waits still waits for **Apply**: no word
-presses that button, and the voice tells you so.
+"Done." as soon as the change is made, and how to take it back, "Say “undo” to take it back.", once the answer is over.
+It also reads the line under the cards that says when some changes were left out. "Undo that" and its like, in English,
+French, German, Spanish and Italian, undo what the last answer changed. A change that waits still waits for **Apply**:
+no word presses that button, and the voice tells you so.
 
 **While it looks something up**, the voice says so, in sentences of its own that are read among those of the answer
 and never cut one off: "I'm looking it up on the web." before the first search or web page of an answer; "Still
@@ -431,34 +462,38 @@ thinking." when it has thought for six seconds without a word; "One more moment.
 for eight seconds, and again after twice as long each time.
 
 **The web, aloud.** When an answer stops to ask whether it may look something up on the web, the voice asks what the
-card asks: "Shall I search the web for «swimming pool opening hours»? Say yes or no." when there is one search of at
-most 60 characters, else "Shall I look this up on the web? Say yes or no." Then it listens, and the window says **Say
-yes or no.** What you say is read as a typed answer to the card is (see [Looking things up on the
-web](#looking-things-up-on-the-web)): a yes counts for this conversation, never as **Always**, and what is neither a yes
-nor a no is a new question. The card stays on screen, and a press on it does the same. What the answer changed before
-it stopped is said before the question. When the answer goes on, after a yes or after a no, the voice says "Okay." and
-then reads it.
+card asks: "Shall I search the web for «swimming pool opening hours»? Say yes or no. Yes counts for this conversation."
+when there is one search of at most 60 characters, else "Shall I look this up on the web? Say yes or no. Yes counts for
+this conversation." Then it listens, and the window says **Say yes or no.** What you say is read as a typed answer to
+the card is (see [Looking things up on the web](#looking-things-up-on-the-web)): a yes counts for this conversation,
+never as **Always**, and what is neither a yes nor a no is a new question. The card stays on screen, and a press on it
+does the same: while the voice chat is open, the answer is then read aloud, also when its question was typed. What the
+answer changed before it stopped is said before the question. After a yes, the voice says "Okay." as soon as the answer
+goes on, and then reads it. After a no that you say, it says "All right, not on the web." at once; after a press on
+**No**, only "Okay."
 
 **The language it listens in** stands in the voice window, "Listening in: Deutsch", with the app's five languages to
-choose from. Without a choice it is the first language of your device that is one of the five, else the language you
-use the app in. When the device and the app name two different languages and you have chosen none, the window asks once
-**Which language do you speak?**, with a button for each, and listens in the device's until you answer. The choice is
-kept on the device and holds at once: for the recognition of the browser or of the phone, for the voice that reads, for
-the voice's own sentences, and it goes with each recording to the speech service. The same line stands above the field
-while a voice command is spoken or its text waits to be looked over.
+choose from. Without a choice it is the first language of your device that is one of the five, else the language you use
+the app in. When the device and the app name two different languages and you have chosen none, the window asks once
+**Which language do you speak?**, with a button for each. The microphone stays off until you choose. The choice is kept
+on the device and holds from the next time it listens; an answer that is awaited or read goes on to its end first. It
+counts for the recognition of the browser or of the phone, for the voice that reads, for the voice's own sentences, and
+it goes with each recording to the speech service. The same line stands above the field while a voice command is spoken
+or its text waits to be looked over.
 
 #### Answers read aloud
 
 The button with the loudspeaker beside **Copy** reads an answer aloud, also an old one. While it reads, it is the button
-that stops it. One answer is read at a time. Escape, closing the chat, hiding the tab and signing out stop it as well. It
-needs no microphone and no HTTPS, so it is also there where nothing can be spoken; without a voice for the language
-that is listened in, it isn't shown.
+that stops it. One answer is read at a time. Escape, closing the chat, hiding the tab and signing out stop it as well.
+It needs no microphone and no HTTPS, so it is also there where nothing can be spoken; without a voice for the language
+it would read in, it isn't shown. That is the language chosen under "Listening in", or the one you use the app in while
+none is chosen there, whatever language the device has. In the voice chat, answers are read in the language that is
+listened in.
 
 Answers are read as plain sentences: without formatting signs or the numbers of sources, a table as "a table with 5
-rows", code as "some code", an address as "a link". Without a model that reads aloud, a voice of your device does it,
-in the language that is listened in, in the Android app too, and only one that works on the device itself: voices that
-send the text to their maker's servers aren't used. Without such a voice, the answer is only shown, and the voice chat
-says so.
+rows", code as "some code", an address as "a link". Without a model that reads aloud, a voice of your device does it, in
+the Android app too, and only one that works on the device itself: voices that send the text to their maker's servers
+aren't used. Without such a voice, the answer is only shown, and the voice chat says so.
 
 **What it needs.** Browsers give the microphone only to pages opened over HTTPS, or on the very computer Whispmind runs
 on. Opened at a plain `http://` address, the voice chat says so. If you refused the microphone once, allow it again in the
@@ -519,17 +554,17 @@ One answer is bounded, so that neither a question nor a text that the assistant 
 
 | | |
 |---|---|
-| Requests to the AI service for one answer | 5; 3 when you chose the effort **Fast**, 8 with **Thorough** or **Maximum** |
+| Requests to the AI service for one answer | 5; 3 when you chose the effort **Fast**, or asked by voice and chose none; 8 with **Thorough** or **Maximum** |
 | Lookups asked for at once | 4; what is asked for beyond that isn't run, and the assistant is told so |
 | Time for all the lookups of an answer | 20 seconds; 45 with **Thorough** or **Maximum** |
 | What all the lookups of an answer may bring | 40,000 characters; with Ollama or a model on your own network 16,000, what goes with the question included |
-| What one lookup may bring | 14,000 characters for a search of your pages, 20,000 for a page or row, 10,000 for a database or for days, 8,000 for the help, 6,000 for each web page that a search reads, 8,000 for a web page read by itself |
+| What one lookup may bring | 14,000 characters for a search of your pages, 20,000 for a page or row, 10,000 for a database or for days, 8,000 for the help, 6,000 for each web page that a search reads, 8,000 for a web page read by itself. Of a page, row or web page read by itself, about 400 of these are the lines around its text |
 | Web searches | 4 |
-| Web pages read | 8, those that a search reads by itself included |
+| Web pages read | 8, those that a search reads by itself included; a page counts once its site was asked for it |
 | The whole answer | the longest time for an answer of the settings: 300 seconds unless changed, more at a higher effort |
 
 When a bound is reached, the assistant is told to answer with what it has, and nothing more is looked up. What it asks
-for twice in one answer is looked up once.
+for twice in one answer is looked up once, unless there was no time or room for it the first time, or it broke off.
 
 For one person:
 
@@ -575,7 +610,7 @@ A search of your pages, for the words the assistant chose, brings back:
 - the titles of up to 5 more pages that hold the words, each under a number by which the assistant can read that page
   in full.
 
-A page or row that is read in full comes as it is at that moment, with what is being typed in it, in up to 20,000
+A page or row that is read in full comes as it is at that moment, with what is being typed in it, in up to about 19,600
 characters. Of a longer one the beginning is read, and its line says **read in part**. Answers write dates the way their
 language does.
 
@@ -673,13 +708,14 @@ Conversations can be kept on the server, as records of the assistant plugin in t
 conversation and one for each message). Only the person who had a conversation can see it; administrators get no screen
 for them. A conversation is about a page or about everything.
 
-- A question and its answer are kept as soon as the answer ends, also when it is stopped or the service fails (the
-  error is kept as the answer and is not sent to the model again).
+- A question and its answer are kept as soon as the answer ends, also when it is stopped or the service fails (the error
+  is kept as the answer and is not sent to the model again; of an answer that changed something and then broke off, the
+  model is told so).
 - The model gets the last 8 messages of the conversation with each new question, each cut to 1,500 characters (4 of
   700 for Ollama or a model on your own network). An answer that looked something up on the web is given again as it
   stands, so that "write that down" knows what is meant; what is changed after it waits for your press.
-- An answer that waits for your yes or no to the web is kept as that: its card is there when the conversation is
-  opened again, on any device. Once another question follows, it is no longer asked.
+- An answer that waits for your yes or no to the web is kept as that: its card is there when the conversation is opened
+  again, on any device. It can be answered for 12 hours, and until another question follows.
 - One answer at a time in a conversation; at most 200 messages in one, and 500 conversations per person. When the
   saved conversations take up all the room the plugin allows, some must be deleted to go on.
 - A conversation about a page is hidden while its author can't read the page (for example while it is in the trash),
@@ -809,12 +845,13 @@ text can be read without your having chosen it. This is what stands between it a
   a text cannot have the assistant call an address of its choosing, which is how what it read could be carried out in
   the address itself. An address that a page names is not followed, a web page is never read by its number as a source,
   and the server's own network, other ports and redirections to them are refused (see [Web search](#web-search)).
-- **The yes is yours alone.** The web is used only after a press on the card, your own short yes, your own question
-  that names the web or holds the address, or the choice you kept. Nothing that is read can give it: a yes in words is
-  read by the app from what you typed or said, against fixed lists and without a model, and only while the card waits.
-  **Always** takes a press in your own session; a plugin that asks in your name, an API token and a guest can neither
-  give nor keep it. It holds for the search service it was given for, and administrators' switches and lists of sites
-  are asked again before every web lookup.
+- **The yes is yours alone.** The web is used only after a press on the card, your own short yes, your own question that
+  names the web or holds the address, or the choice you kept, and never for a question that says not to. Nothing that is
+  read can give it: a yes in words is read by the app from what you typed or said, against fixed lists and without a
+  model, and only while the card waits. **Always** takes a press in your own session; a plugin that asks in your name,
+  an API token and a guest can neither give nor keep it. It holds for the search service it was given for.
+  Administrators' switches and lists of sites, and whether you took your yes back meanwhile, are asked again before
+  every web lookup.
 - **Changes wait after outside text.** The assistant can name changes from a closed list, for places that the server
   listed for you. They wait for your click, unless you turned on that small ones are made at once. Even then, a change
   is made without a look only when all the texts the model was given for that answer, up to the moment it wrote the
@@ -844,10 +881,12 @@ text can be read without your having chosen it. This is what stands between it a
   can use up these, and no more.
 - **The answer itself.** It is shown as formatted text: nothing in it runs, no image of it is loaded, and a link to
   another site asks before it opens, with the whole address in sight. While an answer is being written, such a link
-  doesn't open at all. Before an answer is kept, links in it that lead to nothing the answer has read become plain
-  text; that is the text **Insert in the page** gets, also of an answer that was stopped or broke off. When an answer
-  is inserted in a page, its images become links: an image is fetched from its address as soon as the page is shown,
-  which could carry what the answer was written from to another server.
+  doesn't open at all. Before an answer is kept, links in it become plain text unless they lead to something the answer
+  has read, to an address in your question or to a page of Whispmind that you may read. An address that stands in your
+  own pages may be linked to as well, as long as nothing the answer was given comes from outside or from a space you
+  don't trust. That is the text **Insert in the page** gets, also of an answer that was stopped or broke off. When an
+  answer is inserted in a page, its images become links: an image is fetched from its address as soon as the page is
+  shown, which could carry what the answer was written from to another server.
 
 What remains:
 
@@ -965,15 +1004,17 @@ Conversations kept on the server have their own routes under `/api/plugins/assis
 are not reachable with API tokens):
 
 - `GET /chats?scope=page|all&pageId=` → `{ chats: [{ id, scope, pageId, pageTitle, title, effort, count, createdAt,
-  updatedAt, busy, run? }], keep, max, maxMessages }`, newest first. `run` is `"working"` or `"unseen"` while the
-  latest run of the conversation is at work or not looked at (looked up for the 20 most recent conversations with one).
+  updatedAt, busy, web, run? }], keep, max, maxMessages }`, newest first. `web` is `{ host }` while the conversation has
+  the person's yes to the web and that can be used, else null. `run` is `"working"` or `"unseen"` while the latest run
+  of the conversation is at work or not looked at (looked up for the 20 most recent conversations with one).
 - `POST /chats { scope: "page"|"all", pageId?, pageTitle?, title?, effort? }` → `{ chat }`. A page conversation needs
   read access to the page; "all" needs questions on everything turned on.
-- `GET /chats/:id` → `{ chat, messages: [{ id, role, content, at, sources?, help?, error?, stopped?, runId?, way?, answer?,
-  note?, steps?, asks?, outside?, others?, v?, activity?, ms?, web?, consent? }] }`. An answer of the chat has `way`
-  (`quick`, the name it has had on the wire since it was the quick answer) and, when it changed or would change
-  something, `answer`, the id of its changes (see [Routes of AI runs](#routes-of-ai-runs)), with the `note` that stands
-  under them, if any. One that looked things up by itself has `v: 2` and:
+- `GET /chats/:id` → `{ chat, messages: [{ id, role, content, at, sources?, help?, error?, stopped?, runId?, way?,
+  answer?, note?, steps?, asks?, outside?, others?, v?, activity?, ms?, web?, consent?, asked?, answerOf?, spoken?,
+  openPageId? }] }`. An answer of the chat has `way` (`quick`, the name it has had on the wire since it was the quick
+  answer) and, when it changed or would change something, `answer`, the id of its changes (see [Routes of AI
+  runs](#routes-of-ai-runs)), with the `note` that stands under them, if any. One that looked things up by itself has
+  `v: 2` and:
   - `activity`, what it looked up, in its order, 30 entries at most: `{ id, kind, label, ok, shown?, code? }` for a
     lookup, as the events `tools` and `tool` below give it, or `{ kind: "note", label }` for a sentence it wrote in
     passing. A lookup without `ok` never ended: the answer was stopped. Pages the person can no longer read keep their
@@ -981,14 +1022,20 @@ are not reachable with API tokens):
   - `ms`, the time its lookups took;
   - `web: true` when it read anything on the web;
   - `consent`, while it waits for the person's yes or no: `{ kind: "web", host, queries, pages, of }`. Its `content` is
-    then empty. When another question follows, the server takes `consent` off.
+    then empty, it names no `sources`, and `openPageId` is the page that was open with the question, if one was. When
+    another question follows, or the card can't be answered any more, the server takes both off and leaves
+    `asked: "web"`, which says that the answer once stopped to ask.
 
+  `answerOf` is the id of the question under which the changes of the answer are kept: the `askId` it was asked with, or
+  that of the answer it went on with; an error that is kept as an answer has it too. A new question may name it to go on
+  from there (see `answerOf` below). `spoken: true` is on an answer to a spoken question, whose text names no sources.
   `outside` and `others` say whether an answer was given something from outside, and which spaces that others write in
   it was given texts of, the conversation before it included. `runId` is on an answer that an earlier version worked out
   in steps, whose `content` is empty: its result says the same. `steps` is on an answer of an earlier version that said
   it would take work in steps. `chat.web` (`{ host }`) is there while the conversation has the person's yes to the web.
 - `PATCH /chats/:id { title?, effort?, web? }` → `{ chat }`. Effort is one of `default`, `fast`, `thorough`, `max`.
-  `web: false` takes the conversation's yes to the web back.
+  `web: false` takes the conversation's yes to the web back, also for an answer that is being written: it looks nothing
+  more up on the web. `web` takes nothing else.
 - `DELETE /chats/:id` → `{ ok: true }`; `DELETE /chats` → `{ deleted }` (hidden conversations too). Their runs go with
   them.
 - `POST /chat { chatId, question, title, text, effort? }` and `POST /ask { chatId, question, effort? }` ask in a kept
@@ -996,8 +1043,11 @@ are not reachable with API tokens):
   `chat_busy`, `chat_full`, `chat_storage_full`; 404 `not_enabled` when conversations aren't kept.
 - With `way: "quick"`, both give an answer as [How the chat answers](#how-the-chat-answers) describes, also without a
   `chatId`. They then take `v: 2` (the browser reads the stream of version 2: `askId` is then required), `spoken` (asked
-  by voice: a short answer without lists), `tz` (the time zone of the device), `openPageId` (for `/ask`: the open page)
-  and `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that").
+  by voice: a short answer without lists), `tz` (the time zone of the device), `openPageId` (for `/ask`: the open page),
+  `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that") and, with `v: 2`,
+  `answerOf`: the id of an earlier question of the person's whose answer stopped to ask, or changed something, and which
+  is now asked again under a new `askId`. The new answer goes on with that one's changes, and makes none of them twice.
+  An id under which nothing was asked or changed is ignored.
 - **The stream of version 2.** The head is `\u0002` + JSON with `way: "quick"` and `v: 2` + a new line. After it come,
   in any order, text of the answer, `\u0004` (the model thinks, or the server is at work) and events, each `\u0005` +
   JSON on one line + a new line. An error ends it: `\u0000` + its text, with `\u0003` between them when what was
@@ -1008,13 +1058,17 @@ are not reachable with API tokens):
   of a reply that ends in lookups travels as the `note` of `tools`. The events:
   - `tools { calls: [{ id, kind, label }], note? }`: lookups begin. `kind` is `find`, `read`, `table`, `days`, `web`,
     `page` or `help`; `label` is the words, a title, the days (`2027-07-01 – 2027-07-31`) or a host, 200 characters at
-    most. It is sent before they run.
+    most. It is sent before they run. `calls` may be empty beside a `note`: nothing of that reply was looked up, and the
+    model is asked once more.
   - `tool { id, ok, shown?, code? }`: one lookup is over; they come in the order they end. `shown` holds what the answer
     may show of it, never the text of a page: `pages` (10 at most: `{ n?, id?, url?, title, error?, status?, inPart? }`,
     a page of the person's by `id`, one of the web by `url`), `results` (of a web search, 10 at most: `{ url, title }`)
     and `rows` (how many). A web page that couldn't be read has `error`, with the `status` that its site answered with
-    where it did, and a number only when what the search said of it was given in its place. `code` says why a lookup
-    gave nothing: `web_off`, `no_service`, `failed`, `nothing`, `limit`, `refused` or `unknown`.
+    where it did, and a number only when what the search said of it was given in its place. One whose address leads into
+    a local network or to another port than the usual ones has neither a number nor a `url`. A result that no site was
+    asked for, and of which only what the search said was given, is among the `sources` and `results`, not among the
+    `pages`. `code` says why a lookup gave nothing: `web_off`, `no_service`, `failed`, `nothing`, `limit`, `refused` or
+    `unknown`.
   - `changing`: the reply being read is writing changes; `changes` ends that. `changes { answer, changes, note? }`:
     the changes of the answer, made or kept to be confirmed, sent as soon as they are, which may be long before the
     answer ends; `changes` as the preview of a suggested change gives them, `note` when the model wrote more changes
@@ -1023,8 +1077,9 @@ are not reachable with API tokens):
   - `undone` and `redone` (`answer`, `changes`, `left`), `stays` (the same, when nothing was undone because others had
     added to it), and `asks` (the answer is a question back).
   - `consent { consent: { kind: "web", host, queries, pages, of } }`: the answer stops here and waits for the person.
-    `queries` are the searches it wants to make, which would go to the search service at `host`; `pages` the hosts of
-    the typed addresses it wants to read; `of` the `askId` of this question.
+    Only `timing` follows; before it, a `final` with an empty text takes back what was written. `queries` are the
+    searches it wants to make, which would go to the search service at `host`; `pages` the hosts of the typed addresses
+    it wants to read; `of` the `askId` of this question.
   - `sources { sources: [{ n, title, id?, url?, cited? }] }`: what the answer was given under a number. A page, row or
     database of the person's has `id`, a web page `url`, a section of the help neither. `cited`: the text refers to it.
   - `final { text }`: the whole text of the answer as it is kept, the server's own sentences included, when reading it
@@ -1042,33 +1097,45 @@ are not reachable with API tokens):
   through, and nothing is looked up on the web.
 - `POST /consent { chatId, askId, of, grant, v: 2 }` answers the question of a kept conversation's newest message: `of`
   is the `askId` of the answer that waits, `askId` a new one, `grant` is `chat` (yes, for this conversation), `always`
-  or `no`. The body may also hold what a question holds besides its words: `way`, `effort`, `tz`, `spoken`,
-  `openPageId` and, for a page, `title` and `text`. The answer is the stream of version 2, with `resumed: { of }` in its
-  head, and goes on in the message that waited: no question is added. Nothing but that message is kept of an answer
-  that waits. Going on is answering the same question again, with the web allowed or refused, under the id of the
-  first time: a change that was made before the answer stopped is found there, and isn't made twice. `chat` notes the
-  yes with the conversation, and `always` with the person, each with the host of the search service it was given for.
-  409 `consent_gone` when that message is no longer the newest one of the conversation. In a conversation that isn't
-  kept, the browser sends the question once more on `/chat` or `/ask`, with `consentOf` (the `askId` that waits) and
-  `grant`, and from then on `webOk: true` with the questions of that conversation.
+  or `no`. The body may also hold what a question holds besides its words: `way`, `effort`, `tz`, `spoken` and, for a
+  page, `title` and `text`. An `openPageId` is ignored: the page that was open with the question counts. `words` is what
+  the person typed or said, of which the first 300 characters are read: when they hold more than a yes or a no, the
+  model is given them with the question. The answer is the stream of version 2, with `resumed: { of }` in its head, and
+  goes on in the message that waited: no question is added. Nothing but that message is kept of an answer that waits.
+  Going on is answering the same question again, with the web allowed or refused, under the id of the first time: a
+  change that was made before the answer stopped is found there, and isn't made twice. `chat` notes the yes with the
+  conversation, and `always` with the person, each with the host of the search service it was given for, once the answer
+  has begun: when the AI service refuses the request, nothing is noted and the message waits as before. A guest's `chat`
+  or `always` counts as `no`. 409 `consent_gone` when that message is no longer the newest one of the conversation, when
+  the question was asked more than 12 hours ago, or, for a yes, when web searches go to another host by now; `consent`
+  is then taken off the message. In a conversation that isn't kept, the browser sends the question once more on `/chat`
+  or `/ask`, with `consentOf` (the `askId` that waits), `grant` and `words`, under the same rules, and after a yes
+  `webOk: { "host": "search.example.org" }` with the questions of that conversation: the host of the search service that
+  the yes was given for, null without one. It counts only while searches go to that host; anything else in its place is
+  ignored, and the card comes.
 - `GET /prefs` → `{ web: "ask" | "always" }`, and `PUT /prefs { web }` → `{ web }`: whether this person is asked before
   the web is used. Not for guests.
 - A yes to the web comes from the person's own session only. The handler of a plugin's route is told so by `session`
   (see [PLUGINS.md](PLUGINS.md)): true when the person themselves sent the request from the app, false for a request
   that the server makes in their name, such as another plugin's `request(userId, …)`. `POST /consent`, `PUT /prefs`, and
-  a body of `/chat` or `/ask` with `consentOf`, `grant` or `webOk`, answer 403 without it. API tokens reach no route of
-  a plugin.
-- `askId` (8 to 64 letters, digits and hyphens, a new one for each question) in the body of `/chat`, `/ask`, `/consent` and `/runs` makes sure
-  that a question is worked once. Sent again with the same id, it is refused with 409 `ask_writing` while it is being answered, and
-  then gets the answer of the first time (the head has `again: true`), with its changes as they are now, what it looked up and, while it
-  waits, its `consent`: the model isn't asked again, and nothing is changed twice. After an answer that failed or was stopped before
-  anything was changed, it is worked anew. That holds after a restart, for two days. An answer that the server was stopped in the
-  middle of comes back without its text: with what it changed and, when some of its changes were left out, the note on that.
-- `GET /asks/:askId` → `{ state, chatId, message, changed }`, for a browser whose connection broke, or that stopped an answer:
-  `writing`, `done` (also for an answer that waits for a yes, and for one that was stopped or failed after it had changed
-  something) or `nothing` (it was stopped, it failed or the server was restarted, and nothing was changed). `message` is the answer
-  as `GET /chats/:id` gives it. 404 when the question never came. The text of an answer in a conversation that isn't kept is there
-  for an hour, in memory.
+  a body of `/chat` or `/ask` with `consentOf`, `grant` or `webOk`, answer 403 without it. Any other question that comes
+  without `session` is answered without what the person allowed: neither its words, nor the yes of the conversation, nor
+  `always` opens the web to it, and an answer that wants the web stops to ask. API tokens reach no route of a plugin.
+- `askId` (8 to 64 letters, digits and hyphens, a new one for each question) in the body of `/chat`, `/ask`, `/consent`
+  and `/runs` makes sure that a question is worked once. Sent again with the same id, it is refused with 409
+  `ask_writing` while it is being answered, and then gets the answer of the first time (the head has `again: true`),
+  with its changes as they are now, what it looked up and, while it waits, its `consent`: the model isn't asked again,
+  and nothing is changed twice. After an answer that failed or was stopped before anything was changed, it is worked
+  anew. So it is after one that had changed something and then failed: the new answer goes on with those changes. That
+  holds after a restart, for two days. An answer that the server was stopped in the middle of comes back without its
+  text: with what it changed and, when some of its changes were left out, the note on that.
+- `GET /asks/:askId` → `{ state, chatId, message, changed }`, for a browser whose connection broke, or that stopped an
+  answer: `writing`, `done` (also for an answer that waits for a yes, and for one that was stopped or failed after it
+  had changed something) or `nothing` (it was stopped, it failed or the server was restarted, and nothing was changed).
+  For an answer that went on after a yes or a no, `nothing` speaks of what came after it: `changed` is then true when
+  something was changed before the card, and `message` is the one that waits for the card again when the server was
+  stopped in between. `message` is the answer as `GET /chats/:id` gives it. 404 when the question never came. The text
+  of an answer in a conversation that isn't kept is there for an hour, in memory.
 - `POST /placed { pageId, chatId?, messageId?, runId?, askId? }` says that an answer was inserted in a page. When it had read something
   from outside, the page is noted, so that its text causes no change at once later.
 - `POST /runs { chatId, question, depth?, web?, proposals?, effort?, pageTitle? }` works a question of a kept
@@ -1094,7 +1161,8 @@ and for an answer alike:
 
 - Images are removed and their alternative text stays.
 - A link stays a link only when it leads to an address the run or the answer gathered (a search result or a page it
-  read) or to a page of this workspace it was given. Any other link becomes its text.
+  read) or to a page of this workspace it was given. In an answer it may also lead to an address of the person's own
+  question, or to a page that they may read. Any other link becomes its text.
 - A url cell accepts only an address the run or the answer gathered.
 - HTML that could load or open something is removed. Tags are read the way a browser reads them, because the text may
   leave the app, for example in a webhook. A tag left unfinished at the end of the text gets a space after its "<", so
@@ -1103,9 +1171,9 @@ and for an answer alike:
   address is removed.
 - An address written as plain text stays plain text. The chat opens it only after asking.
 
-References such as [2] stay only when the run or the answer has a source with that number. The text is cleaned again
-after references are taken out, because removing one can join the text around it into a link or a tag. Texts for a
-cell or a notice hold no references.
+References such as [2] stay only when the run or the answer has a source with that number; what an answer keeps besides
+is said under [How the chat answers](#how-the-chat-answers). The text is cleaned again after references are taken out,
+because removing one can join the text around it into a link or a tag. Texts for a cell or a notice hold no references.
 
 <a id="web-search-for-ai-runs"></a>
 
@@ -1162,15 +1230,17 @@ In all cases:
   server reads 4 pages at a time, of which the answers of the chat take 3 at most, so that a routine never waits behind
   them for long.
 - Of a page with more than 8,000 characters of text, the beginning is read; in the chat, 6,000 characters of each page
-  that a search reads by itself. The model is told that it has only a part, and the page is marked **read in part**: in
-  the steps of a run, and in the lines of an answer.
+  that a search reads by itself, and 7,600 of one that is read alone. The model is told that it has only a part, and the
+  page is marked **read in part**: in the steps of a run, and in the lines of an answer.
 - When a page can't be read, the few lines the service gave of it may stand in for it. The model is given them as an
-  excerpt of a search result, not as a web page: the page itself wasn't read, and the lines may be old. In the chat a
-  search has 9 seconds to read its pages; what isn't read by then is given as its excerpt.
+  excerpt of a search result, not as a web page: the page itself wasn't read, and the lines may be old. In the chat each
+  page of a search has 9 seconds from when it is its turn, and every result that isn't read is given as its excerpt,
+  also the fourth and the fifth, as far as there is room. An address that leads into a local network or to another port
+  gives neither.
 - **Which addresses are read.** Only those that a search service returned, those that a routine's owner named or chose
-  the column of, and in the chat the one in the person's own question. Never an address that a model wrote: in the chat
-  the model names a result or a typed address by a handle that the server made for this answer (`w1`, `u1`), and anything
-  else is refused.
+  the column of, and in the chat those in the person's own question, 5 at most, with or without `https://`
+  (`www.example.org`, `example.org/hours`). Never an address that a model wrote: in the chat the model names a result or
+  a typed address by a handle that the server made for this answer (`w1`, `u1`), and anything else is refused.
 - Redirections of the service aren't followed: give its final address.
 - A search that doesn't work doesn't stop the run or the answer: it is written without it, and says so. Only a routine
   that adds rows from the web adds none then (see [BUTTONS.md](BUTTONS.md#ai-step)). The reason is also in the server's
@@ -1273,8 +1343,8 @@ How many model calls a run makes is known before it starts, and never goes over 
 A routine that looks for several [kinds](ROUTINES.md#entries-of-each-kind-and-no-doubles) writes in parts, so that each
 kind has its own pages in view: one part for each kind, or as many as `aiRunCalls` allows, one call for each part, or
 three when it is checked. With 12 calls and a web search, 5 kinds take 5 parts and 7 calls at most; checked and rated, 3
-parts and 12 calls. With few calls, several kinds share a part. A run makes up to 10 searches and reads up to 30 pages
-then.
+parts and 12 calls. With few calls, several kinds share a part. A run makes up to 10 searches then, and reads up to 30
+of the pages they find, besides the up to 5 pages named for the routine and the one in its row.
 
 A quick routine that gives values or rows may take one call more when its first answer can't be read. When an answer
 with rows was cut off, the rows that are whole are kept without another call, and the result says that it was cut. When
@@ -1365,21 +1435,26 @@ of three kinds of answer.
   answer with what it has.
 - **Text, a mark, one object.** The model writes its text first and then, after a mark drawn at random for the answer,
   one JSON object for the server, which is never shown: `tools` (what to look up), `changes`, `asks` (it asks back) or
-  `undo`. No tool calling of a service is used: the form is text, and is the same for the four services and for a
-  small model on your own network. After a text, the object counts only with that mark, as a page quoted in the answer
-  may hold one: an object that ends the text without it, or with another mark, is hidden and not carried out, and when
-  it asked for a change the answer says that nothing was changed. It is taken for that object only when its values have
-  the reply's form (changes as a list of tools, lookups as a list that names a kind each, yes or no for the rest): an
-  example that the answer ends with, such as `{"tools":["Spade","Rake"]}`, is text and is shown.
-- **Short names.** What can be changed has a short name in the material (R1, D1, P1…), what the answer was given to
-  read has a number, and a web page has a handle (`w1` for a result of a search, `u1` for an address in the question).
-  The model names things by these only, never by an id or an address, and the server turns them into the calls of the
-  table under [Suggested changes](#suggested-changes). A name keeps its meaning for the whole answer: what a lookup
-  finds gets the next ones, and the same page keeps its number. In its text the model cites the numbers and writes no
-  short name or handle; one that it writes in brackets all the same is taken out when the answer is read through.
+  `undo`. No tool calling of a service is used: the form is text, and is the same for the four services and for a small
+  model on your own network. After a text, the object counts only with that mark, as a page quoted in the answer may
+  hold one: an object that ends the text without it, or with another mark, is hidden and not carried out, and when it
+  asked for a change the answer says that nothing was changed. It is taken for that object only when its values have the
+  reply's form (changes as a list of tools, lookups as a list that names a kind each, yes or no for the rest): an
+  example that the answer ends with, such as `{"tools":["Spade","Rake"]}`, is text and is shown. When the object asked
+  for something to be looked up, or when a reply holds only an object that the server can't read, the model is told so
+  once, with the forms again, and asked anew. A lookup that stands after the mark without the list around it, such as
+  `{"web":"pool opening hours"}`, is read as that lookup.
+- **Short names.** What can be changed has a short name in the material (R1, D1, P1…), what the answer was given to read
+  has a number, and a web page has a handle (`w1` for a result of a search, `u1` for an address in the question). The
+  model names things by these only, never by an id or an address, and the server turns them into the calls of the table
+  under [Suggested changes](#suggested-changes). A name keeps its meaning for the whole answer: what a lookup finds gets
+  the next ones, and the same page keeps its number. In its text the model cites the numbers and writes no short name or
+  handle; one that it writes in brackets all the same is taken out when the answer is read through, unless a text that
+  it was given has the same written so ("[P1]" may be somebody's own word for a priority).
 - **It asks back** when more than one row could be meant; whatever else it wrote in that reply is dropped.
 
-What it can look up, each with the person's rights at the moment of the lookup:
+What it can look up, each with the person's rights at the moment of the lookup. The characters are those of the whole
+result, the lines around the texts included:
 
 | Lookup | What it does | It gives at most |
 | --- | --- | --- |
@@ -1388,16 +1463,17 @@ What it can look up, each with the person's rights at the moment of the lookup:
 | `table` | The counts over all rows of one database and its rows, by its short name or its exact title, whatever the case and the accents; with `from` and `to`, its rows of those days. When two databases have the title, both are named for the model to choose. | 10,000 characters |
 | `days` | The rows of some days in all the databases the person may read, 92 days and 40 databases at most: those that the open page shows first, then those changed last. | 10,000 characters |
 | `help` | Sections of the built-in help, each under a number. | 8,000 characters |
-| `web` | Asks the search service for the model's words, keeps 5 results and reads up to 3 of the pages within 9 seconds. | 6,000 characters of each page |
+| `web` | Asks the search service for the model's words, keeps 5 results and reads up to 3 of the pages, each within 9 seconds from its turn. Of the others it gives what the search said of them, with a handle to read one by. | 6,000 characters of the text of each page, 1,000 of what the search said of a result |
 | `page` | Reads one more web page by its handle. | 8,000 characters |
 
-- **What is offered.** The model is told of the lookups it can use, and of no other. `find` and `days` are offered
-  where questions on everything are on. Where they are off, `read` takes the open page only and `table` the databases
-  under it or shown on it. `help` is offered where the help is on. `web` and `page` are offered where AI runs and the
-  web are allowed and the person is no guest, `web` only with a search service; where they are not, the model is told
-  why in one line (no search service is set up, the administrators haven't allowed it, it isn't open to guests, or the
-  person said no for this answer), and to say so when it is asked for the web. A lookup that isn't offered, one asked
-  for twice, a fifth one in a reply and one that makes no sense each get a fixed sentence back instead of a result.
+- **What is offered.** The model is told of the lookups it can use, and of no other. `find` and `days` are offered where
+  questions on everything are on. Where they are off, `read` takes the open page only and `table` the databases under it
+  or shown on it. `help` is offered where the help is on. `web` and `page` are offered where AI runs and the web are
+  allowed and the person is no guest, `web` only with a search service; where they are not, the model is told why in one
+  line (no search service is set up, the administrators haven't allowed it, it isn't open to guests, or the person said
+  no for this answer), and to say so when it is asked for the web. A lookup that isn't offered, one asked for twice, a
+  fifth one in a reply and one that makes no sense each get a fixed sentence back instead of a result. One that found no
+  room or no time, or broke off, may be asked for again.
 - **What a lookup returns** stands between the tags of the answer. The sentences beside it are the server's own, and
   hold no title and no text of anybody. A lookup that fails never fails the answer: the model is told that it gave
   nothing, and the answer shows it.
@@ -1421,24 +1497,32 @@ What it can look up, each with the person's rights at the moment of the lookup:
 - **What it couldn't use is counted.** An answer keeps at most 10 changes, the first ones that can be used. When the
   model wrote more (a ref that isn't listed, values that fit no column, an eleventh change, changes in a later reply),
   their number goes with the changes as a note, is kept with the answer and with its result (`leftOut`), and is said
-  again when the question is sent again under the same `askId`. The same change written twice counts once. Nothing of a
-  change that was left out is repeated: the note is the server's sentence with a number. An answer that is made again
-  from its changes, as the server was stopped before it was kept, gets its note from that number (`ai.noteOf` for a
-  plugin).
+  again when the question is sent again under the same `askId`. The same change written twice counts once, also in a
+  later reply. Nothing of a change that was left out is repeated: the note is the server's sentence with a number. An
+  answer that is made again from its changes, as the server was stopped before it was kept, gets its note from that
+  number (`ai.noteOf` for a plugin).
 - **Before the web, the person is asked.** When a reply asks for `web` or `page` and the web isn't allowed for this
   answer yet, none of its lookups run: the answer stops with the event `consent`, and is kept as a message that waits.
   The web is allowed by the person's choice (**Always**), by their yes for the conversation, by the words of the
   question itself (it names the web, or holds an address, which the server finds in it and gives a handle), or by the
-  yes that the browser sends for a conversation that isn't kept; each kept yes only while the search service is the
-  one it was given for. After a no, the lookups of the web get "The person doesn't want this looked up on the web."
-  for the rest of that answer, and the others run. Nothing is kept of an answer that waits but its message. When the
-  person answers, the same question is answered once more, with everything read anew, under the id of the first time:
-  what was changed before the answer stopped is found there and isn't made twice.
-- **The text is read through** when the answer is over, with what the answer has gathered: a link stays one only when
-  it leads to a page or an address among its sources, images become their labels, a number in brackets stays only when
-  a source has it, short names and handles in brackets are taken out, and a spoken answer keeps no number at all. When
-  that changed anything, the event `final` brings the text as it is kept. The text of an answer that broke off or was
-  stopped is read through the same way before it is kept.
+  yes that the browser sends for a conversation that isn't kept; each kept yes only while the search service is the one
+  it was given for. A question that says not to use the web (`refusesTheWeb`) is a no for its answer, whatever else
+  allows it. A yes that is taken back while the answer is written is a no from then on: it is asked for before each
+  search and each page. After a no, the lookups of the web get "The person doesn't want this looked up on the web." for
+  the rest of that answer, and the others run. Nothing is kept of an answer that waits but its message. When the person
+  answers, the same question is answered once more, with everything read anew, under the id of the first time: what was
+  changed before the answer stopped is found there, the model is told of it, and it isn't made twice. What the person
+  said beyond their yes or no is given to the model with the question.
+- **The text is read through** when the answer is over, with what the answer has gathered: a link stays one only when it
+  leads to a page or an address among its sources, to an address in the person's question or to a page of the app that
+  they may read (while everything given is the person's own or trusted, also to an address in that), images become their
+  labels, and short names, handles and the name of the fence's tag in brackets are taken out. Of the numbers in brackets
+  those are taken out that stand where a reference does and have no source; lists of numbers without a source, a place
+  in a list such as `row[0]`, and what stands so in the person's own texts stay. A spoken answer keeps no reference at
+  all. Code is left as it is written, where it is plainly code: a block with a line of its own to open and to close it,
+  or a word between backticks. When that changed anything, the event `final` brings the text as it is kept. The text of
+  an answer that broke off or was stopped is read through the same way before it is kept; one that broke off before it
+  had named its sources keeps no numbers.
 - **When the service refuses a later call**, the answer ends with the reason, and what it changed before stays, with
   its cards. A call that is too long for the model is tried once more with half of what was looked up last.
 - **Limits.** Each call of the model and each web search counts as one request of the person's day; the first is

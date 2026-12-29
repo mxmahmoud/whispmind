@@ -582,11 +582,11 @@
       "type": "boolean",
       "default": true,
       "help": {
-        "en": "Adds \"Everything\" to the chat: the server looks for the passages that answer the question among the pages the person may read, and sends only those with it. The answer cites the pages.",
-        "fr": "Ajoute « Tout l'espace » au chat : le serveur cherche les passages qui répondent à la question parmi les pages que la personne peut lire, et n'envoie que ceux-là avec elle. La réponse cite les pages.",
-        "de": "Fügt dem Chat „Alles“ hinzu: Der Server sucht die Abschnitte, die die Frage beantworten, unter den Seiten, die die Person lesen darf, und sendet nur diese mit. Die Antwort nennt die Seiten.",
-        "es": "Añade «Todo» al chat: el servidor busca los pasajes que responden a la pregunta entre las páginas que la persona puede leer, y solo envía esos con ella. La respuesta cita las páginas.",
-        "it": "Aggiunge «Tutto» alla chat: il server cerca i passaggi che rispondono alla domanda tra le pagine che la persona può leggere e invia solo quelli. La risposta cita le pagine."
+        "en": "Adds \"Everything\" to the chat, and lets the assistant look into all the pages and databases the person may read. What it finds there for an answer is sent to the model, and the answer cites the pages. Off: the chat is about the open page only, and so is what the assistant looks up.",
+        "fr": "Ajoute « Tout l'espace » au chat, et laisse l'assistant chercher dans toutes les pages et bases de données que la personne peut lire. Ce qu'il y trouve pour une réponse est envoyé au modèle, et la réponse cite les pages. Désactivé : le chat ne porte que sur la page ouverte, de même que ce que l'assistant cherche.",
+        "de": "Fügt dem Chat „Alles“ hinzu und lässt den Assistenten in allen Seiten und Datenbanken nachsehen, die die Person lesen darf. Was er dort für eine Antwort findet, geht an das Modell, und die Antwort nennt die Seiten. Aus: Der Chat handelt nur von der offenen Seite, und nur dort sieht der Assistent nach.",
+        "es": "Añade «Todo» al chat y deja que el asistente busque en todas las páginas y bases de datos que la persona puede leer. Lo que encuentra allí para una respuesta se envía al modelo, y la respuesta cita las páginas. Desactivado: el chat trata solo de la página abierta, y solo ahí busca el asistente.",
+        "it": "Aggiunge «Tutto» alla chat e lascia che l'assistente cerchi in tutte le pagine e i database che la persona può leggere. Ciò che vi trova per una risposta viene inviato al modello, e la risposta cita le pagine. Disattivato: la chat riguarda solo la pagina aperta, e solo lì l'assistente cerca."
       }
     },
     {

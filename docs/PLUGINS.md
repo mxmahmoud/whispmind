@@ -177,7 +177,9 @@ What `activate` receives:
 | `ai.webGuard(userId)` | whether the web can be used for a person now, as `ai.quick` asks before each thing it looks up there: `web` (the administrators allow AI runs and the web, and the person is no guest), `search` (a search service is set up) and `searchHost` (where the words of a search go). It says nothing of whether the person agreed: that is the plugin's to ask and to keep, and to hand to `ai.quick` as `web`. |
 | `ai.about(userId)` | the end of a system text that says what the person wrote [about themselves](AI_ASSISTANT.md#about-me), for a request that answers a question of theirs; `ai.quick` has it in already. `""` when they wrote nothing, for a request with an API token, and for any plugin but the one whose service AI runs use at the moment. Ask for it at each request and don't keep it: it is the person's to change and to delete |
 | `ai.isUndo(message)` | whether a message says no more than that the last change is to be undone or redone, in plain words of the app's five languages |
-| `ai.namesTheWeb(message)` | whether a question itself asks for the web, by naming it in plain words of the app's five languages ("search the web for…", "google…"): the person then needs no further question before `ai.quick` looks something up there, and the plugin may hand it `web: { allowed: true }` for that one answer. A sentence that names the web and holds a "not" ("don't search the internet") counts for nothing |
+| `ai.namesTheWeb(message)` | whether a question itself asks for the web, by naming it in plain words of the app's five languages ("search the web for…", "google…") or by an address (`https://…`, `www.…`): the person then needs no further question before `ai.quick` looks something up there, and the plugin may hand it `web: { allowed: true }` for that one answer. A sentence that also holds a "not" or an "instead of" counts for nothing, and neither does a website, a web app or online banking |
+| `ai.refusesTheWeb(message)` | whether a question says that the web is not to be used for it ("don't search the web", "ohne Internet"), in the same languages: hand `ai.quick` `web: { allowed: false, refused: true }` then, whatever the person allowed before. "Search the web for why it doesn't print" refuses nothing |
+| `ai.plainConsent(message)` | whether a message is a yes or a no to the assistant's question about the web and nothing more. Any other words that came with a yes are to be handed to `ai.quick` as `said` |
 | `ai.asked(userId, askId)` / `ai.changes(userId, answer)` | the id under which the changes are kept that a question caused, by the id given to `ai.quick` as `askId` (null when it caused none), and the changes of an answer as they are now. The same question asked twice under one `askId` changes something once. |
 | `ai.noteOf(userId, answer)` | the note that stood under the changes of an answer of `ai.quick`, by the id that `ai.asked` gives: the server's sentence that some of the changes the model wrote were left out, with their number, in the language of the request. Null when all were used, or for somebody else's answer. For a message that has to be made again from what it changed, as the server was stopped before it was kept. |
 | `ai.read(userId, turns)` | says what the last answer of a conversation was given that isn't the person's own words, for an answer that didn't come from `ai.quick`: `{ outside, others }`, to be kept with the answer and given to `ai.quick` in its `history` later. `turns` are those of the conversation up to this answer, which has the pages it was given in `sources`. |
@@ -222,33 +224,40 @@ while (!end) {
 - **The question.** Beside `question`, `history` and `askId`: `turns` and `lookMs` (from `ai.lookLimits`, 5 and 20,000
   when left out), `help` (`{ on, system, text }`: whether the app's help can be looked into), `spoken` (the answer is
   read aloud: short, no numbers of sources) and `v: 2`, which says that the browser shows lookups: the answer then names
-  all its sources, with `cited` on those its text refers to, and how long the lookups took. Without `v`, it names the
-  person's own pages only, as a browser from before 6.3.6 expects.
+  all its sources, with `cited` on those its text refers to, and how long the lookups took. `answerOf` names an earlier
+  `askId` whose changes are this answer's too: after a pause, or when a question whose answer changed something and then
+  failed is asked again. Without `v`, it names the person's own pages only, as a browser from before 6.3.6 expects.
 - **The web.** `web: { allowed: true }` lets the answer search the web and read pages; nothing else does. Only the
   person can allow it: by a press in their own session (`session` of the route), by a short yes of their own, or by a
   question that names the web or holds the address to read. Never set it from something a model or a page said.
-  `{ allowed: false, refused: true }` says that they said no for this answer. Without either, an answer that wants the
-  web stops: `next` hands `emit` a `consent` event with the searches it would make and resolves with `"pause"`, and
-  `kept.consent` is what to keep. To go on after a yes or a no, ask the same question again with `answerOf` set to the
-  `askId` that paused: a change that was made before the pause is then found again, and not made twice. The server's
-  switches for AI runs and for the web, the search service and the lists of allowed and refused websites are checked by
-  the core before every search, whatever the plugin says, and guests never use the web.
+  `{ allowed: false, refused: true }` says that they said no for this answer. A question that says not to use the web
+  (`ai.refusesTheWeb`) is such a no as well, whatever the person allowed before. Without either, an answer that wants
+  the web stops, where the question has `v: 2` and an `askId` (else it uses none): `next` hands `emit` a `consent` event
+  with the searches it would make and resolves with `"pause"`, and `kept.consent` is what to keep. To go on after a yes
+  or a no, ask the same question again with `answerOf` set to the `askId` that paused: a change that was made before the
+  pause is then found again, and not made twice. What the person said beyond the yes or the no goes along as `said` (300
+  characters at most), which the model is given in their own words: `ai.plainConsent` tells whether there was more. Let
+  a pause go stale after a while, as the assistant does after 12 hours, and take a yes only while `ai.webGuard` names
+  the host that the `consent` event did. The server's switches for AI runs and for the web, the search service and the
+  lists of allowed and refused websites are checked by the core before every search, whatever the plugin says, and
+  guests never use the web.
 - **`next(emit, signal, note)`** makes the changes of the reply at once, where the person's rules allow it, and then
   runs its lookups, several at the same time. `emit` gets an event as each thing happens: `changes`, `tools` (the
-  lookups that start, each with an `id`, a `kind` and a `label` to show), `tool` (one that ended, `ok` or with a `code`
-  that says why not, and `shown`: the pages it read, never their text) and `consent`. `signal` stops the lookups when
-  the person leaves; the answer is then over. `note` is the text of this reply when none of it was sent to the person
-  yet: if the reply looks something up, that text is a passing note (`tools.note`) and not a part of the answer.
+  lookups that start, each with an `id`, a `kind` and a `label` to show; none beside a `note` when the model is only
+  told that its reply couldn't be read), `tool` (one that ended, `ok` or with a `code` that says why not, and `shown`:
+  the pages it read, never their text) and `consent`. `signal` stops the lookups when the person leaves; the answer is
+  then over. `note` is the text of this reply when none of it was sent to the person yet: if the reply looks something
+  up, that text is a passing note (`tools.note`) and not a part of the answer.
 - **`kept`** is what the conversation must keep of the answer, whatever happens next: the id of its changes
   (`answer`), its `sources`, what it looked up (`activity`), `web: true` once anything of the web was read, and what it
   read that isn't the person's own (`outside`, `others`). Copy it after every `next`: an answer that fails or is left
   later may have changed something by then. Give `web`, `outside` and `others` back with the answer in the `history` of
   later questions: what is changed after an answer that read the web waits to be confirmed.
-- **`finish()`** resolves with `text` (a sentence of the server's that ends the answer, mostly empty), the `events`
-  that were not handed to `emit` (`sources`, `undone`, `asks`, `timing`, and `final` with the whole text when the core
-  took something out of it: a link to an address that no lookup gave, an image, a number without a source) and `kept`.
-  `clean(text)` does the same cleaning for an answer that broke off, and `shrink()` halves what was looked up last, for
-  a service that refuses the next call as too long.
+- **`finish()`** resolves with `text` (a sentence of the server's that ends the answer, mostly empty), the `events` that
+  were not handed to `emit` (`sources`, `undone`, `asks`, `timing`, and `final` with the whole text when the core took
+  something out of it: a link to an address that is neither a source nor the person's own, an image, a number that
+  stands for a source there isn't; code stays as it is) and `kept`. `clean(text)` does the same cleaning for an answer
+  that broke off, and `shrink()` halves what was looked up last, for a service that refuses the next call as too long.
 
 ### Records kept for each user
 
@@ -538,10 +547,13 @@ dark themes included):
     trust a space) while the answer itself asks the person something, such as whether it may look on the web: one
     question at a time. `ApplyAtOnce` is the person's setting to have changes made at once, and `AboutMeLink` the way to
     what they wrote about themselves.
-  - `consentWords(message)`: `"yes"` or `"no"` when a message of at most 80 characters begins with a yes or a no in the
-    person's own words ("sure, go ahead", "lieber nicht"), in any of the app's five languages, and null for anything
-    else: a longer message, or a yes that is taken back ("yes, but not today"). For the answer to a question that the
+  - `consentWords(message)`: `"yes"` or `"no"` when a message is made only of words that say so ("sure, go ahead",
+    "lieber nicht"), in any of the app's five languages, and `"yes"` also for a sentence of at most 100 characters that
+    begins with a plain yes and holds nothing that takes it back, limits it or asks ("yes, and then add it to my list").
+    Null for anything else: "yes, but not today", "yes?", "no, look in my notes". For the answer to a question that the
     assistant asked, typed or said. It never stands for "always", which takes a press.
+  - `plainConsent(message)`: whether a message is a yes or a no and nothing more. Where `consentWords` says `"yes"` and
+    this is false, hand the person's words on with their yes (`said` of `whispmind.ai.quick`).
   - `EffortPicker`, and `voice`: the voice chat, the voice command and reading aloud.
   - `RunCard`, `{ runId, onRetry, actions, onWorking }`: the steps of an AI run (work done in steps on the server,
     started with `whispmind.ai.runs.start` on the plugin's server side), then its answer, sources, notices and suggested
@@ -565,7 +577,7 @@ asked while an alert is on screen opens once the alert is closed.
 
 Pieces are added over time: a plugin that is also meant for older versions of Whispmind asks first whether one is there
 (`whispmind.ui.focusOnOpen?.()`). `ui.focusOnOpen` and `ui.keepEditorUnfocused` came with version 6.3.4,
-`ui.ai.consentWords` and the `asking` of `ChangeCards` with 6.3.6.
+`ui.ai.consentWords`, `ui.ai.plainConsent` and the `asking` of `ChangeCards` with 6.3.6.
 
 The **Nextcloud** plugin uses the first three: [`apps/server/plugins/nextcloud`](../apps/server/plugins/nextcloud). The
 **CalDAV calendar** plugin asks with `ui.confirm` before disconnecting: [`apps/server/plugins/caldav`](../apps/server/plugins/caldav).
