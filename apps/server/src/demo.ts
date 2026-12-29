@@ -184,7 +184,7 @@ export async function createDemo(db: Db, dataDir: string, userId: string): Promi
       const owner = prop(L("Responsable", "Owner"), "person");
       const hours = prop(L("Heures", "Hours"), "number");
       const budget = prop(L("Budget", "Budget"), "currency", { currency: "EUR", decimals: 0 });
-      const tags = prop(L("Tags", "Tags"), "multi_select", { options: [tagDesign, tagDev, tagMarketing, tagOps] });
+      const tags = prop(L("Étiquettes", "Tags"), "multi_select", { options: [tagDesign, tagDev, tagMarketing, tagOps] });
       const ok = prop(L("Fait", "Done"), "checkbox");
       const url = prop(L("Lien", "Link"), "url");
       [title, status, priority, when, owner, hours, budget, tags, ok, url].forEach((pr, position) =>

@@ -27,6 +27,14 @@ describe("languages", () => {
     }
   });
 
+  it("never begins a line of French with a colon, a question mark or a closing quote", () => {
+    // Between a word and the mark stands a space that no line breaks at (U+00A0).
+    const breaks = / (?=[:;!?»](?:[\s".,)<]|$))|« /;
+    const texts = Object.entries(fr).flatMap(([key, m]) => (typeof m === "string" ? [m] : Object.values(m)).map((text) => [key, text] as const));
+    // The operators of formulas are typed as they stand there.
+    expect(texts.filter(([key, text]) => breaks.test(text) && key !== "formula.operators")).toEqual([]);
+  });
+
   it("has every text of a routine in every language", () => {
     const keys = Object.keys(en).filter((key) => key.startsWith("routine.") || key.startsWith("error.routine"));
     expect(keys.length).toBeGreaterThan(300);

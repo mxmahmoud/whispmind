@@ -4,7 +4,7 @@
   "version": "1.1.0",
   "description": {
     "en": "Embeds a YouTube or Vimeo video, a Spotify track, a Google Maps map, a Figma design… in a page, or shows a preview of any link. Command \"/embed\".",
-    "fr": "Intègre une vidéo YouTube ou Vimeo, un son Spotify, une carte Google Maps, un design Figma… dans une page, ou affiche l'aperçu de n'importe quel lien. Commande « /embed ».",
+    "fr": "Intègre une vidéo YouTube ou Vimeo, un titre Spotify, une carte Google Maps, un design Figma… dans une page, ou affiche l'aperçu de n'importe quel lien. Commande « /embed ».",
     "de": "Bettet ein Video von YouTube oder Vimeo, einen Titel von Spotify, eine Karte von Google Maps, ein Design von Figma… in eine Seite ein oder zeigt die Vorschau eines beliebigen Links. Befehl „/embed“.",
     "es": "Inserta en una página un vídeo de YouTube o Vimeo, una canción de Spotify, un mapa de Google Maps, un diseño de Figma… o muestra la vista previa de cualquier enlace. Comando «/embed».",
     "it": "Incorpora in una pagina un video di YouTube o Vimeo, un brano di Spotify, una mappa di Google Maps, un design di Figma… oppure mostra l'anteprima di qualsiasi link. Comando «/embed».",

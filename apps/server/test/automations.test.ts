@@ -689,7 +689,7 @@ describe("automation triggers, conditions and time zones", () => {
     };
     const steps = [{ type: "add_row", databaseId: db, values: {} }];
     const said = await again(boris, await made({ trigger: schedule, steps }));
-    expect(said).toMatchObject({ status: 429, body: { error: "too_many_requests", message: "Trop de requêtes : attendez une minute et réessayez." } });
+    expect(said).toMatchObject({ status: 429, body: { error: "too_many_requests", message: "Trop de requêtes\u00a0: attendez une minute et réessayez." } });
     expect(Number(said.wait)).toBeGreaterThan(0);
     const dora = await inviteUser(app, boris, { name: "Dora", email: "dora@example.com", password: "dora-password", locale: "de" });
     await boris.put(`/api/pages/${db}/shares`, { userId: await dora.id(), role: "editor" });

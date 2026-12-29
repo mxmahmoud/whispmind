@@ -11,7 +11,7 @@ const TEXTS = {
     frame: "Embedded content",
   },
   fr: {
-    placeholder: "Collez un lien : YouTube, Vimeo, Spotify, Google Maps, Figma ou n'importe quelle page",
+    placeholder: "Collez un lien : YouTube, Vimeo, Spotify, Google Maps, Figma ou n'importe quelle page",
     label: "Lien à intégrer",
     embed: "Intégrer",
     open: "Ouvrir",

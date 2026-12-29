@@ -39,7 +39,7 @@ describe("e-mail", () => {
 
     const test = await boris.post("/api/admin/mail/test", {});
     expect(test.json()).toMatchObject({ ok: true, to: "boris@example.com" });
-    expect(mails[0]).toMatchObject({ from: SMTP.from, to: "boris@example.com", subject: "Whispmind : e-mail de test" });
+    expect(mails[0]).toMatchObject({ from: SMTP.from, to: "boris@example.com", subject: "Whispmind\u00a0: e-mail de test" });
     expect(mails[0]!.html).toContain("http://localhost:3000");
     expect((await app.inject({ method: "GET", url: "/api/setup" })).json().mail).toBe(true);
   });

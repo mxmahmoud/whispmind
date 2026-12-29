@@ -193,7 +193,7 @@ const held = (words: string) => {
   };
   return hold;
 };
-const SLOW = "La réponse a été coupée : elle prenait trop de temps.";
+const SLOW = "La réponse a été coupée\u00a0: elle prenait trop de temps.";
 
 describe("AI assistant: quick answers", () => {
   it("answers with one call at the effort of the conversation, streams the text and then the changes, and keeps both", async () => {

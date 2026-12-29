@@ -54,7 +54,7 @@ const TEXTS = {
     usePassword: "Utiliser plutôt un mot de passe d'application",
     login: "Identifiant Nextcloud",
     appPassword: "Mot de passe d'application",
-    appPasswordHelp: "Créez-en un dans Nextcloud : Paramètres › Sécurité › Appareils et sessions.",
+    appPasswordHelp: "Créez-en un dans Nextcloud : Paramètres › Sécurité › Appareils et sessions.",
     connectSubmit: "Connecter",
     choose: "Choisir un fichier ou un dossier dans Nextcloud",
     change: "Changer",

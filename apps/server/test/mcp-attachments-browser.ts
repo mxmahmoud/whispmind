@@ -877,13 +877,13 @@ try {
   await startInSpare(false);
   const failedJob = await eventually(async () => { const j = await spareStatus(); return j?.id !== emptyJob.id && j?.status === "failed" ? j : undefined; }, "Partial import did not fail as expected");
   assert.ok(failedJob.report.notes.converted > 0 && failedJob.report.notes.degraded > 0);
-  await visible(importSectionText("L'import s'est arrêté :"));
+  await visible(importSectionText("L'import s'est arrêté\u00a0:"));
   await visible(importSectionText(said("notion.note.converted")));
   const partialBindings = snapshots();
   await selectImportSpace(workspaceId);
   await visible(importSectionText(said("notion.doneNoChangesWithIssues")));
   await selectImportSpace(spare);
-  await visible(importSectionText("L'import s'est arrêté :"));
+  await visible(importSectionText("L'import s'est arrêté\u00a0:"));
   await visible(importSectionText(inPart));
   assert.deepEqual(snapshots(), partialBindings);
   notion.breakContent(false);

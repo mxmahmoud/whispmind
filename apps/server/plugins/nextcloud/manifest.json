@@ -4,11 +4,11 @@
   "version": "1.1.0",
   "description": {
     "en": "Pick files in your Nextcloud: insert a copy in a page or in a \"File\" column, or a link that opens the file in Nextcloud. Each person connects their own Nextcloud account. Commands \"/nextcloud\" and \"/nextcloud link\".",
-    "fr": "Choisissez des fichiers dans votre Nextcloud : insérez-en une copie dans une page ou une colonne « Fichier », ou un lien qui ouvre le fichier dans Nextcloud. Chacun connecte son propre compte Nextcloud. Commandes « /nextcloud » et « /nextcloud lien ».",
+    "fr": "Choisissez des fichiers dans votre Nextcloud : insérez-en une copie dans une page ou une colonne « Fichier », ou un lien qui ouvre le fichier dans Nextcloud. Chacun connecte son propre compte Nextcloud. Commandes « /nextcloud » et « /nextcloud lien ».",
     "de": "Wähle Dateien in deiner Nextcloud: Füge eine Kopie in eine Seite oder in eine Spalte vom Typ „Datei“ ein oder einen Link, der die Datei in Nextcloud öffnet. Jede Person verbindet ihr eigenes Nextcloud-Konto. Befehle „/nextcloud“ und „/nextcloud link“.",
-    "es": "Elige archivos en tu Nextcloud: inserta una copia en una página o en una columna «Archivo», o un enlace que abre el archivo en Nextcloud. Cada persona conecta su propia cuenta de Nextcloud. Comandos «/nextcloud» y «/nextcloud link».",
+    "es": "Elige archivos en tu Nextcloud: inserta una copia en una página o en una columna «Archivo», o un enlace que abre el archivo en Nextcloud. Cada persona conecta su propia cuenta de Nextcloud. Comandos «/nextcloud» y «/nextcloud enlace».",
     "it": "Scegli i file nel tuo Nextcloud: inserisci una copia in una pagina o in una colonna «File», oppure un link che apre il file in Nextcloud. Ognuno collega il proprio account Nextcloud. Comandi «/nextcloud» e «/nextcloud link».",
-    "tr": "Nextcloud'unuzdan dosya seçin: bir sayfaya veya “Dosya” sütununa kopyasını ya da dosyayı Nextcloud'da açan bir bağlantı ekleyin. Herkes kendi Nextcloud hesabını bağlar. Komutlar: “/nextcloud” ve “/nextcloud link”.",
+    "tr": "Nextcloud'unuzdan dosya seçin: bir sayfaya veya “Dosya” sütununa kopyasını ya da dosyayı Nextcloud'da açan bir bağlantı ekleyin. Herkes kendi Nextcloud hesabını bağlar. Komutlar: “/nextcloud” ve “/nextcloud bağlantı”.",
     "ar": "اختر ملفات من Nextcloud لديك: أدرج نسخة منها في صفحة أو في عمود «ملف»، أو رابطًا يفتح الملف في Nextcloud. يربط كل شخص حسابه الخاص في Nextcloud. الأمران «\u200e/nextcloud» و«رابط Nextcloud»."
   },
   "author": "Whispmind",
@@ -18,7 +18,7 @@
     {
       "id": "link",
       "title": { "en": "Nextcloud link", "fr": "Nextcloud lien", "de": "Nextcloud-Link", "es": "Enlace de Nextcloud", "it": "Link di Nextcloud", "tr": "Nextcloud bağlantısı", "ar": "رابط Nextcloud" },
-      "description": { "en": "A file or folder that opens in Nextcloud", "fr": "Un fichier ou dossier qui s'ouvre dans Nextcloud", "de": "Datei oder Ordner, in Nextcloud geöffnet", "es": "Archivo o carpeta que se abre en Nextcloud", "it": "File o cartella che si apre in Nextcloud", "tr": "Nextcloud'da açılan dosya veya klasör", "ar": "ملف أو مجلد يُفتح في Nextcloud" },
+      "description": { "en": "A file or folder that opens in Nextcloud", "fr": "Fichier ou dossier ouvert dans Nextcloud", "de": "Datei oder Ordner, in Nextcloud geöffnet", "es": "Archivo o carpeta que se abre en Nextcloud", "it": "File o cartella che si apre in Nextcloud", "tr": "Nextcloud'da açılan dosya veya klasör", "ar": "ملف أو مجلد يُفتح في Nextcloud" },
       "icon": "☁️",
       "keywords": { "en": "nextcloud link cloud file folder drive", "fr": "nextcloud lien cloud fichier dossier", "de": "nextcloud link cloud datei ordner", "es": "nextcloud enlace nube archivo carpeta", "it": "nextcloud link cloud file cartella", "tr": "nextcloud bağlantı bulut dosya klasör", "ar": "nextcloud link رابط سحابة ملف مجلد" }
     }

@@ -126,7 +126,7 @@ export const tr: Catalogue = {
   "admin.nav.activity": "İşlem geçmişi",
   "admin.nav.ai": "Yapay zekâ",
   "admin.nav.backups": "Yedekler",
-  "admin.nav.branding": "Marka ve logo",
+  "admin.nav.branding": "Ad ve logo",
   "admin.nav.covers": "Kapak görselleri",
   "admin.nav.fonts": "Yazı tipleri",
   "admin.nav.forms": "Formlar",

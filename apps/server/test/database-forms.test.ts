@@ -198,7 +198,7 @@ describe("database forms", () => {
     // The same address, written differently: refused, in the visitor's language, naming neither the row nor the constraint.
     const again = await anon.post(`/api/database-forms/${form.token}`, { now: NOW, answers: { [title.id]: "Bob", [email.id]: " ALICE@example.org " } });
     expect(again.statusCode).toBe(409);
-    expect(again.json()).toEqual({ error: "answer_duplicate", message: "Une de vos réponses est déjà prise : elle doit être unique." });
+    expect(again.json()).toEqual({ error: "answer_duplicate", message: "Une de vos réponses est déjà prise\u00a0: elle doit être unique." });
     for (const secret of ["Alice Martin", alice!.id, constraintId]) expect(again.body).not.toContain(secret);
 
     expect(await rows(d.id)).toHaveLength(1);

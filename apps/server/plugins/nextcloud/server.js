@@ -29,10 +29,10 @@ const TEXTS = {
   fr: {
     notConfigured: "L'administrateur n'a pas encore indiqué l'adresse de Nextcloud (Administration › Plugins).",
     notConnected: "Connectez d'abord votre compte Nextcloud.",
-    unreachable: "Impossible de joindre Nextcloud : {error}",
+    unreachable: "Impossible de joindre Nextcloud : {error}",
     refused: "Nextcloud a refusé la demande ({status}).",
     badLogin: "Nextcloud a refusé cet identifiant ou ce mot de passe d'application.",
-    expired: "La connexion a pris trop de temps : recommencez.",
+    expired: "La connexion a pris trop de temps : recommencez.",
     notFound: "Ce fichier ou dossier n'existe plus dans Nextcloud.",
     tooMany: "Choisissez au plus 20 fichiers à la fois.",
   },

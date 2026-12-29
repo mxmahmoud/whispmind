@@ -1270,7 +1270,7 @@ describe("rows an AI step adds", () => {
     expect(fake.calls[0]!.text).not.toContain("- Summary");
     const run = (await listed(id)).runs[0]!;
     expect(run).toMatchObject({ status: "ok", error: null });
-    expect(run.note).toContain("2 propositions ont été ignorées : elles sont déjà dans la base («\u00a0Now known by its link\u00a0», «\u00a0ete au PARC\u00a0»).");
+    expect(run.note).toContain("2 propositions ont été ignorées\u00a0: elles sont déjà dans la base («\u00a0Now known by its link\u00a0», «\u00a0ete au PARC\u00a0»).");
     const all = await rowsOf(db);
     expect(all.map((r) => r.title).sort()).toEqual(["And one more", "Known by link", "New one x", "No address", "Été au parc"].sort());
     const one = all.find((r) => r.title === "New one x")!;

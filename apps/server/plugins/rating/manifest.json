@@ -4,7 +4,7 @@
   "version": "1.1.0",
   "description": {
     "en": "Adds a \"Rating\" column type to databases: one to five stars, set with a click. An example of a plugin column type.",
-    "fr": "Ajoute un type de colonne « Note » aux bases : d'une à cinq étoiles, choisies d'un clic. Un exemple de type de colonne venant d'un plugin.",
+    "fr": "Ajoute un type de colonne « Note » aux bases : d'une à cinq étoiles, choisies d'un clic. Un exemple de type de colonne venant d'un plugin.",
     "de": "Fügt Datenbanken den Spaltentyp „Bewertung“ hinzu: ein bis fünf Sterne, mit einem Klick vergeben. Ein Beispiel für einen Spaltentyp aus einem Plugin.",
     "es": "Añade a las bases de datos un tipo de columna «Valoración»: de una a cinco estrellas, con un clic. Un ejemplo de tipo de columna de un plugin.",
     "it": "Aggiunge ai database un tipo di colonna «Valutazione»: da una a cinque stelle, con un clic. Un esempio di tipo di colonna di un plugin.",

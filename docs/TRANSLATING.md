@@ -101,6 +101,9 @@ Arabic begin with 6.4.1. See [changelog/README.md](../changelog/README.md).
   "siz"; Arabic is Modern Standard Arabic, with verbal nouns on buttons ("حفظ"), which address nobody's gender.
 - In Turkish no suffix hangs on a placeholder, as its form depends on the value: "“{name}” sayfası", not "{name}'in". In
   Arabic no prefix does, for the same reason.
+- In French the space before `:`, `;`, `?`, `!`, `%` and `»`, and the one after `«`, is a non-breaking one (U+00A0), so
+  that no line begins with the sign.
+- A language whose keyboards name Control or Shift otherwise ("Strg", "Maj") has them in `apps/web/src/lib/keys.ts` too.
 - Keep product names as they are (Whispmind, Nextcloud, Google Calendar, Entra ID…).
 
 ## Languages from right to left

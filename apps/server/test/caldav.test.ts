@@ -384,7 +384,7 @@ describe("caldav plugin", () => {
     // The password changed on the server: the sync says so, and its owner is asked to connect again.
     cal.setPassword("changed");
     const failed = (await boris.post(`/api/plugins/caldav/syncs/${sync.id}/run`)).json().sync;
-    expect(failed.error).toBe("Le serveur CalDAV refuse la connexion de Boris : il faut reconnecter le compte.");
+    expect(failed.error).toBe("Le serveur CalDAV refuse la connexion de Boris\u00a0: il faut reconnecter le compte.");
     expect(failed).toMatchObject({ reconnect: true, mine: true });
     // The form to connect again knows the server and the user name (never the password).
     const status = (await boris.get("/api/plugins/caldav/status")).json();

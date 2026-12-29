@@ -283,7 +283,7 @@ describe("AI assistant plugin", () => {
     expect(received).toHaveLength(before + 2);
     status(404, "The model `gpt-5-mini` does not exist");
     expect((await run(alice)).json().message).toBe(
-      "Le service ne connaît pas le modèle « gpt-5-mini ». Un administrateur doit vérifier le modèle et son adresse dans Administration › Plugins.",
+      "Le service ne connaît pas le modèle «\u00a0gpt-5-mini\u00a0». Un administrateur doit vérifier le modèle et son adresse dans Administration › Plugins.",
     );
     status(529, "Overloaded");
     expect((await run(alice)).json()).toMatchObject({
@@ -301,8 +301,8 @@ describe("AI assistant plugin", () => {
       "Le compte du service n'a plus de crédit ni de quota. Un administrateur doit le vérifier auprès du service. (Your credit balance is too low (org-123) (HTTP 400))",
     );
     status(400, "max_tokens: 9000 > 8192, the maximum for this model");
-    expect((await run(alice)).json().message).toBe("Le service a répondu par une erreur : HTTP 400");
-    expect((await run(boris)).json().message).toBe("Le service a répondu par une erreur : max_tokens: 9000 > 8192, the maximum for this model (HTTP 400)");
+    expect((await run(alice)).json().message).toBe("Le service a répondu par une erreur\u00a0: HTTP 400");
+    expect((await run(boris)).json().message).toBe("Le service a répondu par une erreur\u00a0: max_tokens: 9000 > 8192, the maximum for this model (HTTP 400)");
     // A request too large for the model says so, and what to do: also when the service's words link to its billing page.
     const tooLarge = "C'est trop de texte pour le modèle. Sélectionnez moins de texte, ou commencez une nouvelle conversation.";
     status(413, "Request too large for model `small-1`: Limit 12000, Requested 14731. Need more tokens? Upgrade at https://console.example/settings/billing");
@@ -334,7 +334,7 @@ describe("AI assistant plugin", () => {
       res.end();
     };
     const cut = await boris.post(`${A}/run`, { action: "continue", text: "Texte", pageId: page });
-    expect(cut.body).toBe(`Début de réponse${ERROR_MARK}La réponse a été coupée : elle est trop longue.`);
+    expect(cut.body).toBe(`Début de réponse${ERROR_MARK}La réponse a été coupée\u00a0: elle est trop longue.`);
 
     // A declined answer: what came of it is to be dropped, not inserted.
     reply = (_req, res) => {
