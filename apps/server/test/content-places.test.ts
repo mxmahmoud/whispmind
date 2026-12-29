@@ -199,5 +199,16 @@ describe("buttons sent without an id, or with another one's", () => {
     expect(markdown).toContain("One pressed");
     expect(markdown).toContain("Three pressed");
     expect(markdown).not.toContain("Two pressed");
+
+    // Added to a page that has the button it was copied from, as a script does or somebody who moves it there in the app.
+    const added = async (attrs: object) => {
+      expect((await boris.post(`/api/pages/${page}/content`, { content: doc(of("callout", button("Six", attrs))) })).statusCode).toBe(200);
+      return ((await boris.get(`/api/pages/${page}/content`)).json().content.content as Node[]).at(-1)!.content![0]!.attrs!.id as string;
+    };
+    const six = await added({ id: "b" });
+    expect(ids).not.toContain(six);
+    expect((await boris.post("/api/buttons/run", { source: { kind: "block", pageId: page, blockId: six }, form: {}, now: "2027-01-05T10:00" })).statusCode).toBe(200);
+    expect((await boris.get(`/api/pages/${page}/content`)).json().markdown).toContain("Six pressed");
+    expect(await added({ id: "own" })).toBe("own");
   });
 });

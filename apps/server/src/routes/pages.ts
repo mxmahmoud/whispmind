@@ -66,7 +66,7 @@ import { CONTENT_FIELD, editContent, hasLinkLine, yDocToProsemirrorJSON, linkChi
 import { fromAutomation, removedRows, rowSnapshot } from "../automations.js";
 import { changeOrigin } from "../origin.js";
 import { parseSentMarkdown, readSentContent } from "../markdown-in.js";
-import { contentMarkdown, rewriteBlocks, rewriteFromJson, spliced, type Rewrite, type Splice } from "../markdown-keep.js";
+import { contentMarkdown, rewriteBlocks, rewriteFromJson, spliced, withOwnButtonIds, type Rewrite, type Splice } from "../markdown-keep.js";
 import { conflict, contentRevision } from "../dashboard-blocks.js";
 import { buttonsIn, checkButtons } from "../step-targets.js";
 import { assertUnlocked, lockedError } from "../locks.js";
@@ -222,7 +222,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     checkPageButtons(user.id, page, doc);
     const { beforeBlankLine } = parseBody(contentBody, req.body ?? {});
     const check = writeCheck(req.headers);
-    await appendDocToPage(app, page.id, user.id, doc.content ?? [], { beforeBlankLine, before: () => check?.([page.id]) });
+    const added = withOwnButtonIds(doc.content ?? [], readContent(app.collab, db, page.id));
+    await appendDocToPage(app, page.id, user.id, added, { beforeBlankLine, before: () => check?.([page.id]) });
     return { ok: true };
   });
 

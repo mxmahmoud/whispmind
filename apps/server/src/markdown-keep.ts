@@ -299,6 +299,12 @@ const withoutIds = (node: ProseMirrorNode, taken: ReadonlySet<unknown>): ProseMi
   ...(node.content ? { content: node.content.map((child) => withoutIds(child, taken)) } : {}),
 });
 
+/** Blocks to add to a page, whose buttons don't have the id of one that is in it: a button is found by its id. */
+export function withOwnButtonIds(added: readonly ProseMirrorNode[], page: ProseMirrorNode): ProseMirrorNode[] {
+  const taken = new Set(buttonIds(page));
+  return added.map((node) => withoutIds(node, taken));
+}
+
 /**
  * What to write so that `current`, the blocks of a page, become those that were sent as the editor's JSON: `sent` as they came in, and
  * `checked` the same ones, one for one, as they may be stored (checkContent). A block that came back as it was read stays as it is
