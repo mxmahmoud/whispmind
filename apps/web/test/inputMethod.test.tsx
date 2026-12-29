@@ -53,7 +53,7 @@ import { PluginsAdmin } from "../src/pages/PluginsAdmin";
 import { FileNameInput } from "../src/pdf/RenameFile";
 import { PagePanels } from "../src/plugins/PagePanels";
 import { FakeNode, propsOf } from "./fakeDom";
-import { address, all, click, does, doc, draw, one, setup, teardown, type } from "./routineStandIn";
+import { address, all, click, does, doc, draw, history, one, setup, teardown, type } from "./routineStandIn";
 
 const done = vi.fn();
 const nothing = () => {};
@@ -185,14 +185,16 @@ describe("the Escape of an input method", () => {
     ],
     [
       "a row at the side",
-      () =>
-        draw(
+      () => {
+        history.replaceState(null, "", "http://app/page/p1?peek=r1");
+        return draw(
           <>
             <RowPeek />
             <input />
           </>,
           "/page/p1?peek=r1",
-        ),
+        );
+      },
       () => address() === "/page/p1",
     ],
     [

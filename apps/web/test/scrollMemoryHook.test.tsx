@@ -218,12 +218,12 @@ const open = (at: string, node: ReactNode = <Frame />, Around: typeof Fragment |
     </Around>,
   );
 /** The same with the app's own kind of router, on the stand-in history. */
-async function openInBrowser(at: string, state: unknown = { usr: null, key: `visit-${++visits}`, idx: 0 }) {
+async function openInBrowser(at: string, state: unknown = { usr: null, key: `visit-${++visits}`, idx: 0 }, node: ReactNode = <Frame />) {
   const history = new FakeHistory(at, state);
   Object.defineProperties(page, { history: { value: history }, location: { get: () => new URL(history.href) } });
   await render(
     <BrowserRouter window={window}>
-      <Frame />
+      {node}
       <Where />
     </BrowserRouter>,
   );
@@ -799,6 +799,44 @@ describe("where the app uses it", () => {
     await back();
     expect(beside().scrollTop).toBe(800);
     expect(main().scrollTop).toBe(0);
+    client.clear();
+  });
+
+  it("doesn't come back from a link beside a row by the closing of the row, and leaves the row open in its tab", async () => {
+    // The panel takes a moment to slide out.
+    Object.assign(page, { matchMedia: () => ({ matches: false }) });
+    const pressed = new Set<(e: object) => void>();
+    doc.addEventListener = ((name: string, fn: () => void) => void (name === "mousedown" && pressed.add(fn))) as typeof doc.addEventListener;
+    doc.removeEventListener = ((_: string, fn: () => void) => void pressed.delete(fn)) as typeof doc.removeEventListener;
+    const press = (what: string) => does(() => pressed.forEach((fn) => fn({ target: doc.body.querySelector(what) })));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await openInBrowser(
+      "/page/db?peek=row",
+      undefined,
+      <QueryClientProvider client={client}>
+        <SidebarLayout sidebar={<a href="/page/b">b</a>} top={<div data-tab-bar />}>
+          <RowPeek />
+        </SidebarLayout>
+      </QueryClientProvider>,
+    );
+    scrollIn(beside(), 800);
+    // A link of the sidebar, clicked faster than the panel is gone.
+    await press("a");
+    await follow("/page/b");
+    await settled(250);
+    expect(address).toBe("/page/b");
+    await back();
+    expect(address).toBe("/page/db?peek=row");
+    expect(beside().scrollTop).toBe(800);
+    // A tab, pressed for longer than that.
+    await press("[data-tab-bar]");
+    await settled(250);
+    expect(address).toBe("/page/db?peek=row");
+    // Anywhere else on the page beside closes it.
+    await press("main");
+    await settled(250);
+    expect(address).toBe("/page/db");
+    expect(beside()).toBeUndefined();
     client.clear();
   });
 });

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronsRight, ExternalLink, Maximize2 } from "lucide-react";
 import { atLeast, t, TITLE_MAX, type PageDetail } from "@whispmind/shared";
@@ -58,24 +58,27 @@ export function useOpenRow() {
 /** The row named in the address, in a panel on the right, over the page. */
 export function RowPeek() {
   const [search, setSearch] = useSearchParams();
+  const { pathname } = useLocation();
   const id = search.get(PARAM);
   // Keyed by the row: another row opened while one is shown slides in afresh.
   return id ? (
     <PeekPanel
       key={id}
       id={id}
-      onClose={() =>
-        // Only if it is still the one shown: another row may have been opened while this one slid out.
+      onClose={() => {
+        // Only if the address still names it on this page: while it slid out another row may have been opened, or the link
+        // beside it that was clicked was followed. The browser is asked, as the page that was left may be drawn still.
+        const now = window.location;
+        if (now.pathname !== pathname || new URLSearchParams(now.search).get(PARAM) !== id) return;
         setSearch(
           (p) => {
-            if (p.get(PARAM) !== id) return p;
             const next = new URLSearchParams(p);
             next.delete(PARAM);
             return next;
           },
           { replace: true },
-        )
-      }
+        );
+      }}
     />
   ) : null;
 }
@@ -95,11 +98,11 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
       close();
     };
     // A click on the page beside closes it, as long as it isn't in a menu or a dialog over everything,
-    // or on a row being opened (that one takes its place).
+    // or on a row being opened (that one takes its place), or on a tab: the row stays open in the one that is left.
     const onDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target || !target.isConnected || ref.current?.contains(target)) return;
-      if (target.closest(".nt-pop, [role='dialog'], .tippy-box, [data-row-open], [data-peek-keep]")) return;
+      if (target.closest(".nt-pop, [role='dialog'], .tippy-box, [data-row-open], [data-peek-keep], [data-tab-bar]")) return;
       close();
     };
     document.addEventListener("keydown", onKey);
