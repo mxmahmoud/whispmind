@@ -17,7 +17,8 @@ const FILLER = setOf(
   "le la les un une du de d l et ou au aux en dans sur pour avec par chez",
   "el los las una unos unas y o del al con para por",
   "il lo gli i uno e ed di della dello dei delle degli da dal nel nella alla ai per su",
-  "bir ve veya ile icin de da ki bu su",
+  // Not "ki" and "ile": without accents and capitals, they are the German "KI" (AI) and the French "île".
+  "bir ve veya icin de da bu",
   "في من الي عن مع و او هذا هذه",
   "live ticket tickets event veranstaltung evenement evento etkinlik bilet فعاليه حدث تذاكر",
 );

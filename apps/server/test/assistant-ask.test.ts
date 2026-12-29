@@ -136,6 +136,13 @@ describe("AI assistant: questions on everything one can read", () => {
     // Nor does a word count for the one before a punctuation mark: "son, but" and "A, but" are no goal.
     expect(searchTerms("Who wrote to my son, but not to Anna?")).toEqual(["wrote", "son", "anna"]);
     expect(searchTerms("Is there a plan A, but cheaper?")).toEqual(["plan", "cheaper"]);
+    // Small words of Turkish that name something in another language are left out only of a Turkish question.
+    expect(searchTerms("When is Ben's birthday?")).toEqual(["ben", "birthday"]);
+    expect(searchTerms("What size is the tent?")).toEqual(["size", "tent"]);
+    expect(searchTerms("shoe size")).toEqual(["shoe", "size"]);
+    expect(searchTerms("Wie schalte ich die ki aus?")).toEqual(["schalte", "ki"]);
+    expect(searchTerms("Où sont les photos de l'île ?")).toEqual(["photo", "ile"]);
+    expect(searchTerms("Ben Ayşe ile ne zaman buluşuyorum?")).toEqual(["ayse", "bulusuyorum"]);
     // Capitals say nothing in a question written all in capitals.
     expect(searchTerms("WHAT IS THE PRICE?")).toEqual(["price"]);
   });

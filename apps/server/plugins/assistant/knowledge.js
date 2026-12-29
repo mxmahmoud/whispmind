@@ -183,10 +183,10 @@ const SMALL_WORDS = [
     "la le il lo un una con in si se te me del al su mi tu lui ha so sa ne ce qui quel",
   ],
   [
-    // Turkish, without "on" (ten), "var" and "kim"
-    "bir ve veya ile için gibi kadar ama fakat ancak bu şu bunu şunu bunlar şunlar ben sen biz siz bana sana bize size",
+    // Turkish, without "on" (ten), "var" and "kim"; for "ben", "size" and the like see TURKISH_ONLY
+    "bir ve veya için gibi kadar fakat ancak bu şu bunu şunu bunlar şunlar siz bana bize",
     "onu ona benim senin bizim sizin mı mi mu mü mıdır midir ne neler nedir nasıl neden niçin niye nerede nereye nereden",
-    "hangi hangisi kaç kaçta zaman değil daha çok en da de ki her hiç bütün olan olarak oldu olur olduğu sonra önce",
+    "hangi hangisi kaç kaçta zaman değil daha çok en da de her hiç bütün olan olarak oldu olur olduğu sonra",
   ],
   [
     // Arabic; words of one letter are left out anyway
@@ -195,9 +195,22 @@ const SMALL_WORDS = [
     "فيها منه منها إن أن أنه أنها إذا حتى بين بعد قبل غير فقط أيضا وهو وهي شو وين ليش",
   ],
 ].map((lines) => new Set(tokens(lines.join(" "))));
-/** The place of German among them. */
+/** The places of German and Turkish among them. */
 const GERMAN = 2;
+const TURKISH = 5;
 const STOP_WORDS = new Set(SMALL_WORDS.flatMap((list) => [...list]));
+
+/** Small words of Turkish that name something in another language, as Ben, the size or the German KI (AI): they are left out only of a Turkish question. */
+const TURKISH_ONLY = new Set(tokens("ben sen biz sana size ama önce ki ile"));
+
+/** How many different small words of each language a question holds, in the order of SMALL_WORDS. */
+function smallWordsOf(question) {
+  const said = [...new Set(tokens(question))];
+  return SMALL_WORDS.map((list) => said.filter((w) => list.has(w)).length);
+}
+
+/** Whether a question holds more small words of Turkish than of any other language. */
+const isTurkish = (question) => smallWordsOf(question).every((n, i, all) => i === TURKISH || n < all[TURKISH]);
 
 /**
  * The languages a question can be in, in the order of SMALL_WORDS: true for each of them unless another one has two more
@@ -205,8 +218,7 @@ const STOP_WORDS = new Set(SMALL_WORDS.flatMap((list) => [...list]));
  * word more doesn't tell, it can stand in a name: "Show invoices of Café de la Paix" is English.
  */
 function languagesOf(question) {
-  const said = [...new Set(tokens(question))];
-  const counts = SMALL_WORDS.map((list) => said.filter((w) => list.has(w)).length);
+  const counts = smallWordsOf(question);
   const most = Math.max(...counts);
   return counts.map((n) => most - n < 2);
 }
@@ -246,7 +258,8 @@ export function searchTerms(question) {
     if (w.length > 1 && w.length < 40) {
       all.push(w);
       const named = (!shouted && raw === raw.toUpperCase() && raw !== w) || !!NAMED_AFTER.get(w)?.has(before);
-      if (!STOP_WORDS.has(w) || named) telling.push(w);
+      const small = STOP_WORDS.has(w) || (TURKISH_ONLY.has(w) && isTurkish(text));
+      if (!small || named) telling.push(w);
     }
     before = w;
   }

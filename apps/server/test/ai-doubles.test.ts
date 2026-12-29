@@ -31,6 +31,10 @@ const PAIRS: [want: "same" | "showing" | "no", a: Compared, b: Compared, list?: 
   ["same", e("Pflanzenbörse", "2027-06-12"), e("Große Pflanzenbörse", "2027-06-12")],
   ["no", e("Handwerksmarkt", "2027-06-12"), e("Handwerksmarkt am Schloss", "2027-06-19")],
   ["no", e("Handwerksmarkt", null), e("Handwerksmarkt am Schloss", null)],
+  // Small words of one language that name something in another
+  ["no", e("KI Workshop", "2027-01-08"), e("Workshop", "2027-01-08")],
+  ["no", e("KI und Musik", "2027-01-08"), e("Musik", "2027-01-08")],
+  ["no", e("Fête de l'Île", "2027-06-12"), e("Fête", "2027-06-12")],
   ["no", e("Flohmarkt", "2027-06-12", "Hafen"), e("Flohmarkt Südwiese", "2027-06-12", "Südwiese")],
   ["no", e("Stadtlauf", "2027-06-12"), e("Stadtlauf für Kinder", "2027-06-12")],
   ["no", e("Weihnachtsmarkt", "2027-12-04"), e("Weihnachtsmarkt Chor und Orgel", "2027-12-04")],
