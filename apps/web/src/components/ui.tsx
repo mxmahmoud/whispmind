@@ -198,7 +198,9 @@ export function Modal({
 }
 
 export function Select({ className = "", ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={`rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900 ${className}`} {...props} />;
+  // As wide as its longest entry, but never out of what is around it: the name of a space can be longer than a phone is wide.
+  const limit = className.includes("max-w-") ? "" : "max-w-full";
+  return <select className={`${limit} rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900 ${className}`} {...props} />;
 }
 
 /** Choice of the interface language, each one written in its own language, with its progress when unfinished. */

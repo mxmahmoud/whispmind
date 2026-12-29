@@ -89,8 +89,8 @@ function Note({ prop, anchor, onEnter, onLeave, onGone }: { prop: DatabaseProper
       onPointerLeave={onLeave}
       className="nt-fade fixed z-50 max-h-60 max-w-[min(20rem,calc(100vw-16px))] overflow-y-auto rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-700 shadow-lg [overflow-wrap:anywhere] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
     >
-      <p dir={dirFor(prop.name)} className="font-medium">{prop.name}</p>
-      <p className="whitespace-pre-wrap">{prop.config.description}</p>
+      <p className="font-medium"><bdi>{prop.name}</bdi></p>
+      <p dir={dirFor(prop.config.description)} className="whitespace-pre-wrap">{prop.config.description}</p>
     </div>,
     document.body,
   );
