@@ -296,7 +296,7 @@ function ValueForm({
               aria-checked={mode === one.mode}
               data-rows-edit-mode={one.mode}
               onClick={() => setMode(one.mode)}
-              className={`flex-1 rounded px-1.5 py-1 touch:min-h-10 ${mode === one.mode ? "bg-white shadow-sm dark:bg-neutral-700" : "text-neutral-500"}`}
+              className={`flex-1 rounded px-1.5 py-1 touch:min-h-11 ${mode === one.mode ? "bg-white shadow-sm dark:bg-neutral-700" : "text-neutral-500"}`}
             >
               {t(one.label)}
             </button>
@@ -311,11 +311,11 @@ function ValueForm({
       )}
       <div className="flex flex-wrap items-center justify-end gap-1 border-t border-neutral-200 pt-2 dark:border-neutral-800">
         {prop.type !== "checkbox" && (
-          <Button type="button" variant="ghost" disabled={!filled} onClick={() => void ask(null, "set", filled)} data-rows-clear>
+          <Button type="button" variant="ghost" className="touch:min-h-11" disabled={!filled} onClick={() => void ask(null, "set", filled)} data-rows-clear>
             {t("selection.clear")}
           </Button>
         )}
-        <Button ref={button} type="button" disabled={!given || !count} onClick={apply} data-rows-apply>
+        <Button ref={button} type="button" className="touch:min-h-11" disabled={!given || !count} onClick={apply} data-rows-apply>
           {t("selection.apply", { count })}
         </Button>
       </div>
