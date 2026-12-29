@@ -355,7 +355,7 @@ Nootion's app and its data stay as they are until you uninstall it.
 
 ## Running it from the code
 
-Rust (stable, 1.90 or newer) and, on Linux, the WebKitGTK libraries:
+Rust (stable, 1.94 or newer) and, on Linux, the WebKitGTK libraries:
 
 ```sh
 # Debian, Ubuntu
