@@ -33,7 +33,7 @@ import {
   originsOf,
   runStateKey,
 } from "../database/automationForm";
-import { asksFirst, hasUnreadable, isUnreadable, leftToDo, sourcesOf, toldOf, type RoutineForm, type RowsTarget, type SectionId } from "./form";
+import { asksFirst, hasUnreadable, isUnreadable, leftToDo, rowsOf, sourcesOf, toldOf, type RoutineForm, type RowsTarget, type SectionId } from "./form";
 import { needsDatabase, whenChoiceLabel, whenChoiceOf } from "./when";
 
 /*
@@ -332,7 +332,7 @@ function whatText(form: RoutineForm, refs: RoutineRefs, opts: SentenceOptions): 
     ...(read.length ? [t("routine.sentence.reads", { what: andList(read) })] : []),
     ...(sources.web ? [t("routine.sentence.searches")] : []),
     ...(result ? [result] : []),
-    ...(result && form.task.result.to === "rows" && form.task.result.rate ? [t("routine.sentence.rates")] : []),
+    ...(result && form.task.result.to === "rows" && form.task.result.rate ? [t(form.task.result.rate.onlyNew ? "routine.sentence.ratesNew" : "routine.sentence.rates")] : []),
   ];
   return parts.length ? andList(parts) : null;
 }
@@ -486,6 +486,9 @@ function moreLine(form: RoutineForm, { now = new Date() }: SummaryOptions): stri
   const output = form.kind === "task" ? form.task.result : form.kind === "steps" && form.steps[0]?.type === "ai" ? form.steps[0].output : null;
   const fixed = output && "values" in output ? Object.values(output.values).filter((v) => v.trim()).length : 0;
   if (fixed) parts.push(t("routine.line.values", { count: fixed }));
+  const rows = rowsOf(form);
+  if (rows?.within) parts.push(t("routine.line.within", { count: rows.within }));
+  if (rows?.oneStory && !rows.each && !rows.rate) parts.push(t("routine.line.oneStory"));
   const websites = sourcesOf(form)?.domains?.length ?? 0;
   if (websites) parts.push(t("routine.line.websites", { count: websites }));
   // Counted only while the web is on: turned off, none of them is read.

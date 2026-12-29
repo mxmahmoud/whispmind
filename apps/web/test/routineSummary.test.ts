@@ -14,7 +14,7 @@ import {
   type RoutineSummary,
 } from "@whispmind/shared";
 import { browserTimeZone } from "../src/database/automationForm";
-import { bodyOf, newForm, withKind, type RoutineForm } from "../src/routines/form";
+import { bodyOf, newForm, stepsOf, withKind, type RoutineForm } from "../src/routines/form";
 import type { Offers } from "../src/routines/offers";
 import { closedLine, listLine, outcomeText, reducedSentence, sentence, sentenceParts, stepLine } from "../src/routines/summary";
 
@@ -216,6 +216,25 @@ describe("the sentence", () => {
       expect(sentence(finds(), refs(false), { now: NOW })).not.toMatch(/[{}]|undefined|p_/);
       for (const short of [true, false]) expect(closedLine("result", finds(), refs(false), { now: NOW, target: target(), short })).not.toMatch(/[{}]|undefined|p_/);
       expect(closedLine("result", finds(), refs(false), { now: NOW, target: target(), short: true }).length).toBeLessThanOrEqual(80);
+    }
+  });
+
+  it("says that each entry is rated once, and which rows are kept", () => {
+    const said = (result: Partial<Extract<RoutineForm["task"]["result"], { to: "rows" }>>) => {
+      const form = finds(false);
+      return { ...form, task: { ...form.task, result: { to: "rows" as const, databaseId: "ideas", max: 5, values: {}, ...result } } };
+    };
+    const once = said({ rate: { propertyId: "p_rating", onlyNew: true } });
+    expect(sentence(once, refs(false), { target: target(), now: NOW })).toContain("adds up to 5 rows to Ideas, and rates each entry once");
+    const more = (form: RoutineForm) => closedLine("more", form, refs(false), { now: NOW });
+    expect(more(said({ within: 28, oneStory: true }))).toBe("Only the next 28 days · the same story only once");
+    expect(more(said({ within: 1 }))).toBe("Only the next day");
+    // The same of an AI step among fixed steps; and nothing of a story where it has no effect.
+    expect(more({ ...said({}), kind: "steps", steps: stepsOf(said({ within: 7 })) })).toBe("Only the next 7 days");
+    expect(more(said({ oneStory: true, rate: { propertyId: "p_rating" } }))).toBe("Standard settings");
+    for (const locale of LOCALES) {
+      setLocaleResolver(() => locale);
+      for (const within of [1, 28]) expect(more(said({ within, oneStory: true }))).not.toMatch(/[{}]|undefined/);
     }
   });
 

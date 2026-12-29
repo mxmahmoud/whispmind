@@ -507,6 +507,7 @@ export interface AiRated {
  * Something found that wasn't added. `days`: it is there already, or among the new rows, on another day than these. `trashed`: what
  * keeps it out is in the trash, and not among the entries. `waiting`: some of that waits for the OK of the routine's owner, in an
  * earlier result; no note names such a one. `over`: it isn't there, but its days have passed, for a routine that says which date tells.
+ * `later`: nor is this one, which begins after the days that the routine looks ahead (AiStepOutput `within`).
  */
 export interface AiDouble {
   title: string;
@@ -514,6 +515,7 @@ export interface AiDouble {
   trashed?: true;
   waiting?: true;
   over?: true;
+  later?: true;
 }
 
 /** What the timeline shows of a step (AiRunStepView.shown), by its kind; null for the kinds not listed. */

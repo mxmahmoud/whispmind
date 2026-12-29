@@ -188,6 +188,36 @@ describe("what is rated", () => {
     expect(listed(rates()[2]!.text)).toHaveLength(32);
   });
 
+  it("are only those without a rating, new or emptied, for a routine that rates each entry once", async () => {
+    await add("Harbour tour", { Date: on(4) });
+    const choir = await add("Choir evening", { Date: on(5) });
+    await add("Chess club", { Date: on(6), Rating: 33 });
+    await add("Last week", { Date: on(-7) });
+    ratings = { "Harbour tour": 40, "Choir evening": 70, "Jazz night": 90, "Open stage": 55 };
+    const id = await routine({ onlyNew: true });
+    expect((await run(id)).outcome).toMatchObject({ rated: 3 });
+    expect(listed(rates()[0]!.text).map((one) => one.title)).toEqual(["Harbour tour", "Choir evening"]);
+    expect(await cells()).toMatchObject({ "Harbour tour": [40, "About Harbour tour"], "Choir evening": [70, "About Choir evening"], "Chess club": [33, null], "Last week": [0, "Over"] });
+
+    // Nothing without a rating, and nothing found: no call is made for numbers that stay.
+    ratings = { "Harbour tour": 99, "Choir evening": 99, "Jazz night": 90, "Open stage": 55 };
+    asked = [];
+    expect((await run(id)).outcome).toEqual({});
+    expect(rates()).toEqual([]);
+    // One added, one found, and one whose number was taken out.
+    await add("Open stage", { Date: on(9) });
+    rows = [{ [cols.title!]: "Jazz night", Date: inDays(2) }];
+    await change(choir, { Rating: null });
+    await run(id);
+    expect(listed(rates()[0]!.text).map((one) => one.title)).toEqual(["Jazz night", "Choir evening", "Open stage"]);
+    expect(await cells()).toMatchObject({ "Harbour tour": [40, "About Harbour tour"], "Choir evening": [99, "About Choir evening"], "Open stage": [55, "About Open stage"] });
+    // Any other routine rates them all.
+    rows = [];
+    await run(await routine());
+    expect(listed(rates()[1]!.text)).toHaveLength(4);
+    expect((await cells())["Harbour tour"]).toEqual([99, "About Harbour tour"]);
+  });
+
   it("are none where the view goes by what another database holds", async () => {
     const other = (await boris.post("/api/databases", { workspaceId: space, parentId: null, title: "Secret" })).json().database as { id: string; properties: DatabaseProperty[] };
     const secret = (await boris.post(`/api/databases/${other.id}/rows`, { title: "Hidden" })).json().row.id as string;

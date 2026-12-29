@@ -717,12 +717,12 @@ Three steps of buttons and automations deserve a word:
   says what the run did ("3 new rows in Ideas").
 - `{ "type": "append_page", "pageId": null or a page id, "content" }` appends Markdown (at most 5000 characters);
   `null` means the current page or row.
-- `{ "type": "ai", "instructions", "sources", "depth": "quick" | "checked", "output"
-  }`, only as the first step of an automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web",
-  "domains", "pages"?, "databases"?, "about"?, "addresses"? }`, and `output` is `{ "kind": "text", "mayBeEmpty"?
-  }`, `{ "kind": "fields", "fields": [{ "name", "type", "hint" }] }` or `{ "kind": "rows", "databaseId", "max",
-  "values", "each"?, "rate"? }` (see [AI step](BUTTONS.md#ai-step)). With `"mayBeEmpty": true`, a run that has nothing
-  to report is skipped as `nothing_to_say`, and the steps after it don't run. `pages` are up to 5 chosen pages, `{ "id", "subpages"
+- `{ "type": "ai", "instructions", "sources", "depth": "quick" | "checked", "output" }`, only as the first step of an
+  automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web", "domains", "pages"?, "databases"?,
+  "about"?, "addresses"? }`, and `output` is `{ "kind": "text", "mayBeEmpty"? }`, `{ "kind": "fields", "fields": [{
+  "name", "type", "hint" }] }` or `{ "kind": "rows", "databaseId", "max", "values", "each"?, "rate"?, "within"?,
+  "oneStory"? }` (see [AI step](BUTTONS.md#ai-step)). With `"mayBeEmpty": true`, a run that has nothing to report is
+  skipped as `nothing_to_say`, and the steps after it don't run. `pages` are up to 5 chosen pages, `{ "id", "subpages"
   }`, and `databases` up to 3 chosen databases, `{ "id", "viewId": null or one of its views }`. `"about": true` has it
   go by what its owner wrote [about themselves](AI_ASSISTANT.md#about-me). `addresses` are up to 5 addresses of web
   pages (`http` or `https`, 2,048 characters each at most) that are read at every run, whatever the search finds, while
@@ -731,12 +731,16 @@ Three steps of buttons and automations deserve a word:
   outside a `domains` that isn't empty; `details.address` then gives the entry. Leave the key out for none. `each` looks
   for rows by kind, `max` for each: `{ "propertyId", "optionIds"? }`, a `select` or `multi_select` column of that
   database and up to 10 of its options, or without `optionIds` all it has when the automation runs; at most 30 rows in
-  all. `rate` rates them and those there already: `{ "propertyId", "reasonId"?, "viewId"?, "overId"?, "marks"?
-  }`, a `number` column, a `text` column for the reason, the view whose rows are rated anew, the `date` column after
-  which a row is over, and `{ "propertyId", "liked", "disliked" }` with options of a `select` or `status` column. Leave
-  `about`, `each` and `rate` out when they aren't used. Options that were deleted are taken out as the automation is
-  saved, as long as `each` has one left. When somebody saves another person's automation, `about` is dropped, unless
-  `"ownAbout": true` stands beside `steps`: it then goes by what they wrote about themselves.
+  all. `rate` rates them and those there already: `{ "propertyId", "reasonId"?, "viewId"?, "overId"?, "marks"?,
+  "onlyNew"? }`, a `number` column, a `text` column for the reason, the view whose rows are rated anew, the `date`
+  column after which a row is over, and `{ "propertyId", "liked", "disliked" }` with options of a `select` or `status`
+  column; with `"onlyNew": true`, only rows without a number are rated of those there already. `within` (1 to 366)
+  leaves out rows whose date begins more than so many days after the day of the run. `"oneStory": true` takes pages of
+  two websites with one title for one row, where neither `each` nor `rate` is set. Leave `about`, `each`, `rate`,
+  `within` and the three that are only ever `true` (`mayBeEmpty`, `onlyNew`, `oneStory`) out when they aren't used.
+  Options that were deleted are taken out as the automation is saved, as long as `each` has one left. When somebody
+  saves another person's automation, `about` is dropped, unless `"ownAbout": true` stands beside `steps`: it then goes
+  by what they wrote about themselves.
 
 ### Saving rules
 

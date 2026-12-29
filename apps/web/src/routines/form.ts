@@ -384,6 +384,16 @@ export function rowsOf(form: RoutineForm): RowsSettings | null {
   return first?.type === "ai" && first.output?.kind === "rows" ? first.output : null;
 }
 
+/** The form with those settings changed, wherever it has them. */
+export function withRows(form: RoutineForm, change: <T extends RowsSettings>(rows: T) => T): RoutineForm {
+  if (form.kind === "task") {
+    const { result } = form.task;
+    return result.to === "rows" ? { ...form, task: { ...form.task, result: change(result) } } : form;
+  }
+  if (form.kind !== "steps") return form;
+  return { ...form, steps: form.steps.map((s, i) => (i === 0 && s.type === "ai" && s.output?.kind === "rows" ? { ...s, output: change(s.output) } : s)) };
+}
+
 /** The database whose columns have to be known to say whether the kinds and the rating still fit; null when none do. */
 export const ratedDatabaseOf = (form: RoutineForm): string | null => {
   const rows = rowsOf(form);

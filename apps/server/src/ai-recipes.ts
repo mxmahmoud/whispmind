@@ -13,12 +13,14 @@ import {
   AI_STEP_RATED_MAX,
   AI_STEP_REASON_MAX,
   AI_STEP_ROWS_MAX,
+  AI_STEP_WITHIN_MAX,
   AI_TASK_DEPTHS,
   aiStepRateSchema,
   atLeast,
   dayIn,
   lowerEffort,
   PROPERTY_TYPES,
+  shiftDate,
   t,
   tIn,
   type AiAnswerResult,
@@ -70,7 +72,7 @@ import {
 } from "./ai-databases.js";
 import { settle, type Found } from "./ai-doubles.js";
 import { UNTRUSTED } from "./ai-fence.js";
-import { comparedBy, comparedEntries, comparedTrash, entriesOf, routineZone, thereLines, thingOf, unseenAhead, waitingOf, type Entries } from "./ai-finds.js";
+import { comparedBy, comparedEntries, comparedTrash, entriesOf, routineZone, thereLines, thingOf, unseenAhead, waitingOf, type ComparedBy, type Entries } from "./ai-finds.js";
 import { cutList, readObject, withoutThinking } from "./ai-json.js";
 import { linkKey } from "./ai-links.js";
 import { marksOf, OVER_MAX, rateColumns, ratedAnew, writtenCells } from "./ai-rate.js";
@@ -274,6 +276,10 @@ const taskRequest = z.object({
         each: kindsRequest.optional(),
         /** The date column after which a row is over. */
         over: z.string().min(1).max(64).optional(),
+        /** Only what begins within so many days from the day of the run. */
+        within: z.number().int().min(1).max(AI_STEP_WITHIN_MAX).optional(),
+        /** What two websites carry is one thing, though each has a page of it. */
+        oneStory: z.literal(true).optional(),
         /** Rates the rows found, and those named here anew (ai-rate.ts); `over`: those that are over, which sink to 0. */
         rate: z
           .object({
@@ -2306,6 +2312,9 @@ const dayOfTask = (req: TaskRequest) => req.today ?? dayIn(new Date(), serverZon
 
 type RowsAsked = Extract<TaskRequest["output"], { kind: "rows" }>;
 
+/** The last day on which a row may begin, where its routine looks only so many days ahead and there is a date to go by; else null. */
+const lastBegin = (req: TaskRequest, output: RowsAsked, by: ComparedBy) => (output.within && by.date ? shiftDate(dayOfTask(req), output.within) : null);
+
 /** The entries of the database the rows go to, with the owner's rights now; null for a run that wasn't told of it. */
 function entriesThere(ctx: AiStepContext, output: RowsAsked): Entries | null {
   const { databaseId } = output;
@@ -2379,6 +2388,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
   const currency = output.columns.find((c) => c.currency)?.currency;
   const entries = entriesThere(ctx, output);
   const by = comparedBy(output.columns, output.over, entries?.properties.find((p) => p.id === output.each?.propertyId));
+  const until = lastBegin(req, output, by);
   const ofKinds = output.each ? { propertyId: output.each.propertyId, ids: kinds.map((kind) => kind.id) } : null;
   // What is in the trash, or waits for the owner's OK, is found again and left out, and the draft isn't told of it: it is asked for as
   // many rows more, so that something new is reached. That number is all it learns of them.
@@ -2434,6 +2444,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
         : "") +
       (there ? "Look for other entries than those listed as already there, also when a page names them differently. " : "") +
       (by.dated ? "Leave out what is over by today's date. " : "") +
+      (until ? `Leave out what begins after ${until}. ` : "") +
       "Say plainly what a thing is; leave out the praise of the page. " +
       '{"rows":[]} when there is nothing to add. ' +
       `Texts are written in the language of the instructions (${languageOf(ctx)} when it isn't clear), without reference numbers.`,
@@ -2441,6 +2452,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
       ...base.fine,
       `the draft may hold up to ${asked} rows${output.each ? " of each kind" : ""}, some of them the same thing on several days: the app puts these together and adds ${output.max} at most.`,
       "entries that the database has already were to be left out: that the draft doesn't name one of the material isn't to be corrected.",
+      ...(until ? [`what begins after ${until} was to be left out too.`] : []),
       ...(output.columns.some((c) => c.type === "url") ? [LINK_NUMBERS] : []),
     ],
     read: objectSchema((o) => (Array.isArray(o.rows) ? { text: JSON.stringify(o.rows.slice(0, asked * Math.max(1, kinds.length))) } : "rows")).transform(
@@ -2621,20 +2633,22 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
     today: dayOfTask(req),
     dated: !!by.dated,
     byPage: !output.each && !output.rate && !output.unrated,
+    acrossSites: output.oneStory,
     pages: new Map(passages.flatMap((p) => (p.type === "web" && linkKey(p.url) ? [[linkKey(p.url)!, p.text] as const] : []))),
   });
   const type = each?.type;
   const counted = new Map<string, number>();
   const rows: Finds["rows"] = [];
-  const doubles: AiDouble[] = [...settled.doubles];
   const titleOf = (cells: Record<string, unknown>) => (by.title && typeof cells[by.title] === "string" ? (cells[by.title] as string) : "");
   type Kept = (typeof settled.kept)[number];
   // Only by the date that the routine names: where its author writes that one, the date compared is another, such as the day an
   // article came out.
   const isOver = ({ span }: Kept) => !!by.dated && !!span && (span.end ?? span.start).slice(0, 10) < dayOfTask(req);
+  const until = lastBegin(req, output, by);
+  const isLater = ({ span }: Kept) => !!until && !!span && span.start.slice(0, 10) > until;
   // Each kind takes what was found for it in the order its part gave. A thing that several parts found is one row, of the first of its
   // kinds that has room when its turn there comes: a kind that is full doesn't cost another what was found for that one too.
-  const groupOf = new Map(settled.kept.flatMap((group) => (isOver(group) ? [] : group.items.map((item) => [item, group] as const))));
+  const groupOf = new Map(settled.kept.flatMap((group) => (isOver(group) || isLater(group) ? [] : group.items.map((item) => [item, group] as const))));
   const kindOf = new Map<Kept, Kind | undefined>();
   for (const { item } of found) {
     const group = groupOf.get(item);
@@ -2643,12 +2657,20 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
     counted.set(item.kind?.id ?? "", many + 1);
     kindOf.set(group, item.kind);
   }
+  const nameOf = ({ items }: Kept) => items.map((one) => titleOf(one.cells)).find(Boolean) ?? "";
+  const later = new Set(settled.kept.filter(isLater).map(nameOf));
+  // Of what begins too late no other day is told: none was entered.
+  const doubles: AiDouble[] = settled.doubles.filter((one) => !(until && one.days?.every((day) => day > until) && later.has(one.title)));
   for (const group of settled.kept) {
     const { items, span } = group;
     // Over already, where the routine says which date tells: it is left out here, before it takes the place of another. Not when the
     // finds are settled: what a result showed its owner is added when they apply it, also a day later.
     if (isOver(group)) {
-      doubles.push({ title: items.map((one) => titleOf(one.cells)).find(Boolean) ?? "", over: true });
+      doubles.push({ title: nameOf(group), over: true });
+      continue;
+    }
+    if (isLater(group)) {
+      doubles.push({ title: nameOf(group), later: true });
       continue;
     }
     if (!kindOf.has(group)) continue;

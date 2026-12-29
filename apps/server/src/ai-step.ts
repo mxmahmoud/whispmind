@@ -571,7 +571,7 @@ async function ratingAsked(db: Db, input: AiStepInput, output: RowsOutput, today
     rate: {
       propertyId: columns.rating.id,
       ...(columns.reason ? { reasonId: columns.reason.id } : {}),
-      ...toRate(entries, rows, columns, written, today),
+      ...toRate(entries, rows, columns, written, today, rate.onlyNew),
       ...(rate.marks && columns.marks ? { marks: rate.marks } : {}),
     },
     ...(unrated ? { unrated } : {}),
@@ -654,6 +654,8 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
       databaseId: output.databaseId,
       ...(output.each ? { each: { propertyId: output.each.propertyId, kinds } } : {}),
       ...(output.rate?.overId ? { over: output.rate.overId } : {}),
+      ...(output.within ? { within: output.within } : {}),
+      ...(output.oneStory ? { oneStory: true } : {}),
       ...(await ratingAsked(db, input, output, given.today)),
     };
   }

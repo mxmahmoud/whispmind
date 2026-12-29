@@ -399,7 +399,7 @@ form is gone or no longer asks for the column, or once someone copied it to anot
 can set columns yourself, which the AI then doesn't fill in. The columns for the kind, the rating and its reason are
 filled in by Whispmind: a value of your own for them is ignored. An item is left out when it is in the database already,
 also under a slightly different name or from another page, when it is in the trash, over already or waiting for your OK
-in an earlier result, or when a unique column refuses it. The run's note names what was left out, and of what waits only
+in an earlier result, when it begins later than the days you gave, or when a unique column refuses it. The run's note names what was left out, and of what waits only
 how many there are. How that is told, and what becomes of dates and prices, is said under [Entries of each kind, and no
 doubles](ROUTINES.md#entries-of-each-kind-and-no-doubles). `{{ai.count}}` and `{{ai.text}}` are those of the new rows,
 not of the entries rated anew.

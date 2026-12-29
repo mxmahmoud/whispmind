@@ -210,7 +210,7 @@ function Rating<T extends RowsSettings>({ value, onChange, database }: { value: 
       <SwitchRow
         name="rate"
         label={t("routine.find.rate")}
-        hint={t("routine.find.rateHint")}
+        hint={t(rate?.onlyNew ? "routine.find.rateHintNew" : "routine.find.rateHint")}
         checked={!!rate}
         onChange={(on) => onChange(withRate(value, on ? pickedRate(columns, database.rows ?? [], each) : undefined))}
       />
@@ -225,6 +225,11 @@ function Rating<T extends RowsSettings>({ value, onChange, database }: { value: 
           <Pick label={t("routine.find.over")} name="over" value={rate.overId ?? NONE} onChange={(id) => change({ overId: id || undefined })}>
             <ColumnOptions columns={columns.filter((c) => c.type === "date")} value={rate.overId ?? NONE} none="routine.find.overNone" />
           </Pick>
+          <Pick label={t("routine.find.rateThere")} name="there" value={rate.onlyNew ? "new" : "each"} onChange={(which) => change({ onlyNew: which === "new" ? true : undefined })}>
+            <option value="each">{t("routine.find.rateThereEach")}</option>
+            <option value="new">{t("routine.find.rateThereNew")}</option>
+          </Pick>
+          {rate.onlyNew && <p className={HINT}>{t("routine.find.rateThereHint")}</p>}
           <button
             type="button"
             aria-expanded={more}
@@ -238,7 +243,7 @@ function Rating<T extends RowsSettings>({ value, onChange, database }: { value: 
           </button>
           {more && (
             <div ref={box} id={region} className="space-y-1">
-              <Pick label={t("routine.find.again")} name="view" value={rate.viewId ?? NONE} onChange={(id) => change({ viewId: id || undefined })}>
+              <Pick label={t(rate.onlyNew ? "routine.find.which" : "routine.find.again")} name="view" value={rate.viewId ?? NONE} onChange={(id) => change({ viewId: id || undefined })}>
                 <option value={NONE}>{t("routine.find.againAll")}</option>
                 {rate.viewId && !database.views.some((v) => v.id === rate.viewId) && <option value={rate.viewId}>—</option>}
                 {database.views.map((v) => (

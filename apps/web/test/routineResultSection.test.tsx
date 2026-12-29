@@ -416,6 +416,23 @@ describe("which rows are looked for", () => {
     expect(result(row)).not.toHaveProperty("rate");
   });
 
+  it("rates entries at each run, or only those without a rating", async () => {
+    server.columns.push({ id: "score", name: "Rating", type: "number", config: {} });
+    const row = await draw(rows({ rate: { propertyId: "score" } }));
+    expect(choices(row, "there")).toEqual([t("routine.find.rateThereEach"), t("routine.find.rateThereNew")]);
+    expect(row.text()).toContain(t("routine.find.rateHint"));
+    await choose(row, "there", "new");
+    expect(result(row).rate).toStrictEqual({ propertyId: "score", onlyNew: true });
+    expect(row.text()).toContain(t("routine.find.rateThereHint"));
+    // Nothing on screen says any more that all are rated anew.
+    expect(row.text()).not.toContain(t("routine.find.rateHint"));
+    await does(() => press(row.all("[data-rows-found-more]")[0]));
+    expect(row.text()).toContain(t("routine.find.which"));
+    await choose(row, "there", "each");
+    expect(result(row).rate).toStrictEqual({ propertyId: "score" });
+    expect(row.text()).toContain(t("routine.find.again"));
+  });
+
   it("opens what is behind More when the view or the column of the marks is gone, and leaves it open", async () => {
     server.columns.push({ id: "score", name: "Rating", type: "number", config: {} }, kind("Loved"));
     server.views.push({ id: "v1", name: "Soon", config: {} });

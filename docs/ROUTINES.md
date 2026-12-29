@@ -320,12 +320,24 @@ day is known, two titles that name different years are two things: "Tax guide 20
 - The issues of a series, such as a weekly roundup, have one title and a page each. A routine that neither looks for each
   kind nor rates adds every issue, unless one of the same day is there. Any other adds an issue with a later date once
   the one before is over; without dates, issues whose title has three words or more count as one.
+- For the same reason, such a routine adds one report as often as websites carry it, unless they give it the same day.
+  **Leave out the same story from another website**, under **More options**, adds it once: two pages of two websites are
+  compared by their titles, days and places as in any other routine, while two pages of one website stay two entries. It
+  is offered when the routine searches the web, the database has a URL column, and it neither looks for each kind nor
+  rates. Without days, only titles of three words or more that say the same count as one story.
 
 The rule has limits. The same thing under two quite different names, or in two languages, can still be added twice. Two
 different things count as one when they have the same name, on the same day and without a place, or when the longer name
 only adds a word: "Summer concert" and "Summer concert brass", on the same day, when neither lasts longer than a week.
 A German compound such as "Flohmarkt" counts as two words here. Of one name at two places from one page, the second is
 left out when it is found in a later run than the first.
+
+**Only what begins soon.** Under **More options**, say within how many days an entry has to begin, 1 to 366: with 28, a
+concert in four weeks is added, and one a day later is left out. It takes the place of no other entry, and the run's
+note says how many were left out, from which day on, and names them. What goes on already counts as begun, and what has
+no date is added. The date that counts is the one after which an entry is [over](#ratings), or else the first date
+column that the AI fills in; the line under the field names it. A result that waits for your OK is added as it was
+shown, also when you apply it later.
 
 **Dates and prices.** A date gets its end when the page gives one. A price goes into a column of the type **Amount
 (currency)**, in that column's currency, the lowest one when there are several, and 0 when the page says that it is
@@ -356,6 +368,11 @@ reason goes with it.
   next ones; of a chosen view only, if you like. A number changes only when the new one is at least 5 away. When that
   view was deleted, or its filters go by values from another database, only the new rows are rated, and the run's note
   says that not all entries were. Choose another view then: the routine asks for it when the view is gone.
+- **Rated once.** Rating the same entries at every run costs requests to the AI for numbers that mostly stay. Set
+  **Entries already there** to "rate only those without a rating", and a run rates only what is new, and what you took
+  the rating out of. The other numbers stay, also when you change your task or what you wrote about yourself, and what
+  is over still goes to 0. A new entry is then rated without the older ones beside it, so its number compares less well
+  with theirs.
 - **Your own number stays.** Whispmind remembers what it wrote. As soon as a cell holds something else, it was typed by
   a person, and no routine changes it any more. Empty the cell to have the entry rated again. In a copy of a database
   nothing is remembered: its numbers count as typed.
@@ -411,7 +428,9 @@ Only what applies to the routine is shown:
 - **Changes made by**: count only the changes of people, forms, connected services, apps and agents, or recurring
   templates (see [Who made the change](BUTTONS.md#who-made-the-change));
 - the [time zone](BUTTONS.md#time-zone);
-- for a task: your own values for the rows it adds, the websites it may search, and the web pages it always reads.
+- for a task: your own values for the rows it adds, the websites it may search, and the web pages it always reads;
+- for new rows, also in fixed steps: [only what begins soon, and the same story from several websites
+  once](#entries-of-each-kind-and-no-doubles), where the database has what these go by.
 
 ## Saving, trying and turning on
 
@@ -706,6 +725,8 @@ what happens to it afterwards:
 - Replace the text of a page. Text is added at its end, or goes on a new page.
 - Run more than 10 times a day at set times, or every few minutes.
 - Convert prices from one currency into another.
+- Look for another number of each kind, or only for certain days of the week. "At most" counts for each kind alike; that
+  you want things on weekends can only stand in the task, and is up to the AI then.
 - Search the web for something it has read. "Search for what is on this page" doesn't work: searches are made from the
   text of the task alone.
 - Send what the AI wrote to other people. They are told where the result is.

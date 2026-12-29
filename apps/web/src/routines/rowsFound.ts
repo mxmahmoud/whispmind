@@ -28,6 +28,8 @@ export interface RowsSettings {
   values: Record<string, string>;
   each?: AiStepEach;
   rate?: AiStepRate;
+  within?: number;
+  oneStory?: true;
 }
 
 type Columns = readonly DatabaseProperty[];
@@ -38,6 +40,27 @@ const optionsOf = (column: DatabaseProperty | undefined) => column?.config.optio
 function withoutValues(values: Record<string, string>, ...ids: (string | undefined)[]): Record<string, string> {
   return ids.some((id) => id !== undefined && id in values) ? Object.fromEntries(Object.entries(values).filter(([id]) => !ids.includes(id))) : values;
 }
+
+/** With `within` or `oneStory` chosen otherwise. What isn't chosen is left out, as a stored step has it. */
+export function withChoice<T extends RowsSettings, K extends "within" | "oneStory">(settings: T, key: K, value: RowsSettings[K]): T {
+  const next: T = { ...settings };
+  if (value === undefined) delete next[key];
+  else Object.assign(next, { [key]: value });
+  return next;
+}
+
+/**
+ * The date by which a run tells how soon something begins, as the server finds it: the one after which an entry is over, else the first
+ * one, of those that the AI fills in.
+ */
+export function dateLookedAt(columns: Columns, { values, rate }: Pick<RowsSettings, "values" | "rate">): DatabaseProperty | undefined {
+  const dates = columns.filter((c) => c.type === "date" && !values[c.id]?.trim());
+  return dates.find((c) => c.id === rate?.overId) ?? dates[0];
+}
+
+/** Whether "the same story from another website" is a question: only where every page is an entry otherwise, and entries have a page. */
+export const goesByPages = (columns: Columns, { each, rate }: Pick<RowsSettings, "each" | "rate">): boolean =>
+  !each && !rate && columns.some((c) => c.type === "url");
 
 /* ---------- Kinds ---------- */
 
