@@ -252,8 +252,8 @@ function sentContent({ markdown: md, content }: { markdown?: string; content?: R
 }
 /** What a rewrite from Markdown does with what Markdown can't say (markdown-keep.ts), for the tools that do one. */
 const KEEPS =
-  "a block whose Markdown comes back as it was read stays as it is stored (colors, columns, files, mentions…). Changing or leaving out one that holds what Markdown can't say is refused and named, unless confirmLoss. Blocks without any Markdown (hiddenBlocks: charts, widgets, buttons…) stay between their neighbours, and the answer names them; delete_page_block removes one.";
-const confirmLoss = z.boolean().optional().describe("Accept that the blocks a refusal named lose what Markdown can't say. Default false.");
+  "a block whose Markdown comes back as it was read stays as it is stored (colors, columns, files, mentions…). Changing or leaving out one that holds what Markdown can't say is refused and named, unless confirmLoss. Blocks without any Markdown (hiddenBlocks: charts, widgets, buttons…) at the root of the page stay between their neighbours, and the answer names them; those within another block (columns, a callout, a list) stay as long as it does and are deleted with it. delete_page_block removes one.";
+const confirmLoss = z.boolean().optional().describe("Accept that the blocks a refusal named lose what Markdown can't say, and that the charts, buttons and other blocks without Markdown within them are deleted. Default false.");
 const cellValues = z
   .record(z.string(), z.unknown())
   .describe(
@@ -957,7 +957,7 @@ function buildServer(
     {
       title: "Use a template",
       description:
-        "Starts a page from a template listed by list_templates. Give `spaceId` to make a new page at the top of that space, or `pageId` to fill an existing page that is still empty (no content, not locked, not itself a template); a page that already has content is refused, so nothing is overwritten. The automations its databases bring come paused (they run as you once turned on: with update_database_automation, or in the app for those that notify people), and its button properties come without steps that notify people. From a template page of a space, buttons also come without steps that lead outside your token's spaces (`leftOut` counts them and names the button properties). Automations of a space's template page that you may not change stay behind. Returns the page's id and how many automations were added, paused and left behind.",
+        "Starts a page from a template listed by list_templates. Give `spaceId` to make a new page at the top of that space, or `pageId` to fill an existing page that is still empty (no content, not locked, not itself a template); a page that already has content is refused, so nothing is overwritten. The automations its databases bring come paused (they run as you once turned on: with update_database_automation, or in the app for those that notify people), and its button properties come without steps that notify people. From a template page of a space, buttons also come without steps that lead outside your token's spaces, and a question with choices from a column outside them goes on with the names stored with the button (`leftOut` counts both, as `steps` and `choices`, and names the button properties that had some, as `columns`). Automations of a space's template page that you may not change stay behind. Returns the page's id and how many automations were added, paused and left behind.",
       inputSchema: {
         templateId: z.string().min(1).max(100).describe("A template's id, from list_templates."),
         spaceId: z.string().min(1).max(100).optional().describe("A space (see list_spaces): makes a new page at its top."),
@@ -1351,7 +1351,7 @@ function buildServer(
         compact: z.boolean().optional().describe("Whether its icon and title share one line, with less space and denser widgets."),
         description: z.string().max(DESCRIPTION_MAX).optional().describe("Databases only: the few lines under the title. An empty text removes them."),
         template: z.boolean().optional().describe("Plain pages only: whether it is offered as a template (list_templates, use_template)."),
-        locked: z.literal(true).optional().describe("Locks the page: its title, icon, cover and content (a database: its description, columns and views) can't be changed any more, by you either. Only a person unlocks it, in the app."),
+        locked: z.literal(true).optional().describe("Locks the page: its title, icon, cover and content (a database: its description, columns and views) can't be changed any more, by you either. No tool unlocks it: a person does, in the app."),
         propertiesDisplay: propertiesDisplaySchema
           .nullable()
           .optional()
@@ -1444,7 +1444,7 @@ function buildServer(
     {
       title: "Duplicate a page",
       description:
-        "Copies a page or a database with everything under it (subpages, databases with their columns, views, rows and row templates, content and attached files) right after the original, and returns the copy's id and title. Everything in it gets new ids, links between its pages follow, and links to other pages stay. Of the database automations come those you may change, paused (`automations` says how many, and how many stayed behind). Not copied: unique constraints, forms, public links, shares, comments, history, recurrences and reminders. Nobody is told of the people mentioned in the copy. Buttons come without the steps that lead outside your token's spaces, and button properties without those that notify people; `leftOut` counts the former and names the properties. For a database row, use duplicate_database_row. One copy at a time; not idempotent: look for the copy before you try again.",
+        "Copies a page or a database with everything under it (subpages, databases with their columns, views, rows and row templates, content and attached files) right after the original, and returns the copy's id and title. Everything in it gets new ids, links between its pages follow, and links to other pages stay. Of the database automations come those you may change, paused (`automations` says how many, and how many stayed behind). Not copied: unique constraints, forms, public links, shares, comments, history, recurrences and reminders. Nobody is told of the people mentioned in the copy. Buttons come without the steps that lead outside your token's spaces, and button properties without those that notify people; a question with choices from a column outside those spaces goes on with the names stored with the button. `leftOut` counts such steps and questions (`steps`, `choices`) and names the button properties that had some (`columns`). For a database row, use duplicate_database_row. One copy at a time; not idempotent: look for the copy before you try again.",
       inputSchema: { pageId: id("page or database") },
       annotations: write,
     },
@@ -1825,7 +1825,7 @@ function buildServer(
     {
       title: "Duplicate a row",
       description:
-        "Copies a database row (cells, content, subpages, files) right after it and returns the copy's id. Unique IDs are numbered anew; sub-items and values that must not repeat are left out. leftOut names what else stayed out: `links`, the relation columns whose links lead to a database you can't edit, and `steps`, the button steps that lead outside your token's spaces. Automations on added rows run. Not idempotent.",
+        "Copies a database row (cells, content, subpages, files) right after it and returns the copy's id. Unique IDs are numbered anew; sub-items and values that must not repeat are left out. leftOut names what else stayed out: `links`, the relation columns whose links lead to a database you can't edit, `steps`, the button steps that lead outside your token's spaces, and `choices`, the buttons' questions whose choices come from a column outside them and that go on with the names stored with the button. Automations on added rows run. Not idempotent.",
       inputSchema: { databaseId: id("database"), rowId: id("row") },
       annotations: write,
     },

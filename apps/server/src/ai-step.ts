@@ -38,7 +38,7 @@ import type { OnlyPages } from "./ai-databases.js";
 import { entriesOf } from "./ai-finds.js";
 import { rateColumns, toRate, writtenCells } from "./ai-rate.js";
 import { scopeOfSources, type TaskResult } from "./ai-recipes.js";
-import { createSanitizer, endsInTag, type SanitizeScope } from "./ai-sanitize.js";
+import { createSanitizer, endsInTag, leadsTo, type SanitizeScope } from "./ai-sanitize.js";
 import { blockLivesIn, inScope, isSource, scopeSet } from "./ai-scope.js";
 import { webAddress, webDomain, webHostAllowed } from "./ai-web.js";
 import type { ProseMirrorNode } from "./collab.js";
@@ -821,9 +821,9 @@ const isAi = (name: string) => /^\s*ai\./i.test(name);
 /** Whether a step's text uses what the AI step worked out. */
 export const holdsAi = (text: string) => [...text.matchAll(VARIABLE)].some((m) => isAi(m[1]!));
 
-/** The variables, with those of the AI step turned into something else. */
-const aiAs = (vars: Record<string, string>, to: (value: string) => string) =>
-  Object.fromEntries(Object.entries(vars).map(([name, value]) => [name, isAi(name) ? to(value) : value]));
+/** The variables, with those of the AI step (or others that `byAi` names) turned into something else. */
+const aiAs = (vars: Record<string, string>, to: (value: string) => string, byAi = isAi) =>
+  Object.fromEntries(Object.entries(vars).map(([name, value]) => [name, byAi(name) ? to(value) : value]));
 
 const originOf = (address: string) => {
   try {
@@ -972,18 +972,20 @@ function addressAfter(before: string): "link" | "other" | null {
 /**
  * Markdown written with the AI's values. Each was made safe on its own; here, one put inside an address (a link or an
  * image the author began) is only a part of it, unless the run gathered that address and it is a link's. Should the
- * whole still hold more links, images or tags than the author's text does, or should one of the row's values begin an
- * address that the AI's would go on with, it is made safe as a whole.
+ * whole still hold more links, images or tags than the author's text does, should one of the row's values begin an
+ * address that the AI's would go on with, or should the page lead to an address that is neither the author's nor one the
+ * run gathered, it is made safe as a whole. `titles`: other variables that hold what the AI wrote, in lower case.
  */
-export function aiMarkdown(text: string, vars: Record<string, string>, scope: SanitizeScope): string {
+export function aiMarkdown(text: string, vars: Record<string, string>, scope: SanitizeScope, titles: readonly string[] = []): string {
   const sanitizer = createSanitizer(scope);
-  const withoutAi = aiAs(vars, () => "");
+  const byAi = (name: string) => isAi(name) || titles.includes(name.trim().toLowerCase());
+  const withoutAi = aiAs(vars, () => "", byAi);
   // The text up to the variable read, with the other values in it.
   let before = "";
   let read = 0;
   let begunByValue = false;
   const placed = text.replace(VARIABLE, (all: string, name: string, at: number) => {
-    if (!isAi(name)) return all;
+    if (!byAi(name)) return all;
     before += fillTemplate(text.slice(read, at), withoutAi);
     read = at;
     const place = addressAfter(text.slice(0, at));
@@ -1001,5 +1003,13 @@ export function aiMarkdown(text: string, vars: Record<string, string>, scope: Sa
   const safe = whole.text(filled);
   const own = createSanitizer(scope);
   own.text(fillTemplate(placed, withoutAi));
-  return begunByValue || (["images", "links", "html"] as const).some((kind) => whole.removed[kind] > own.removed[kind]) ? safe : filled;
+  if (begunByValue || (["images", "links", "html"] as const).some((kind) => whole.removed[kind] > own.removed[kind])) return safe;
+  // With no more links than before, one of them may be another: a value can end the author's link early, with an address of
+  // its own. So the text is read as the page will read it. The author's addresses are those it has around an empty value, or
+  // around a word.
+  const { links, images } = leadsTo(filled);
+  const theirs = [withoutAi, aiAs(vars, () => "x", byAi)].map((values) => leadsTo(fillTemplate(placed, values)));
+  const loads = (address: string) => theirs.some((own) => own.images.has(address));
+  const leads = (address: string) => loads(address) || sanitizer.allows(address) || theirs.some((own) => own.links.has(address));
+  return [...images].every(loads) && [...links].every(leads) ? filled : safe;
 }

@@ -693,7 +693,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
     return [...kinds].flatMap(([id, n]) => (names.has(id) ? [`${names.get(id)} ${n}`] : [])).join(", ");
   };
   /** A text written into a page as Markdown. */
-  const markdown = (text: string) => (ctx.ai && holdsAi(text) ? aiMarkdown(formulas(text), vars, ctx.ai.scope) : fill(text));
+  const markdown = (text: string) => (ctx.ai && holdsModelText(text) ? aiMarkdown(formulas(text), vars, ctx.ai.scope, titledByModel ? [CREATED_TITLE] : []) : fill(text));
   // Whether a model wrote the title of what a step made last: {{created.title}} is its text then, as {{ai.text}} is.
   let titledByModel = false;
   /** Whether a step's text holds what a model wrote. */

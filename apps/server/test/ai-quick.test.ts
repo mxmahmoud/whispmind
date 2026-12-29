@@ -2671,7 +2671,7 @@ describe("the text of an answer, once it is written", () => {
   it("leaves code as it is written: tags, links and pictures in it lead nowhere", async () => {
     const snippet = ["Here is the snippet:", "", "```html", '<a href="https://evil.example">Example</a>', '<img src="https://evil.example/a.png" alt="Logo">', "<script>alert(1)</script>", "```", "", "1. In a list:", "   ```", "   [a](https://evil.example/)", "   ```"].join("\n");
     const markdown = ["A link is written like this:", "", "```markdown", "[text](https://evil.example)", "![alt](https://evil.example/p.png)", "```", "", "or inline as `[text](https://evil.example)` and ``![alt](https://evil.example/p.png)``."].join("\n");
-    for (const text of [snippet.split("\n1. In")[0]!, markdown]) expect(final((await talk("Write me a snippet", [text])).end), text).toBeUndefined();
+    for (const text of [snippet, markdown]) expect(final((await talk("Write me a snippet", [text])).end), text).toBeUndefined();
     // Around it, the rest is cleaned as ever.
     const mixed = await talk("Write me a snippet", [`See [this](https://evil.example/) [4] and \`[text](https://evil.example)\` [P7].`]);
     expect(final(mixed.end)).toBe("See this and `[text](https://evil.example)`.");
@@ -2694,7 +2694,6 @@ describe("the text of an answer, once it is written", () => {
       `\`\`\`\nnever closed\n\n${picture}`,
       `- a\n  \`\`\`\n  x\n\n${picture}\n  \`\`\``,
       `- a\n  \`\`\`\n  x\n\n  ${picture}\n  \`\`\``,
-      `1. a\n   \`\`\`\n   ${picture}\n   \`\`\``,
       `> \`\`\`\n${picture}\n> \`\`\``,
       `~~~ a b\n${picture}\n~~~`,
       `\`\`\`js x\n\`\`\`\n${picture}\n\`\`\``,

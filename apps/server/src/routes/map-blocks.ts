@@ -35,7 +35,8 @@ export const mapBlockRoutes: FastifyPluginAsync = async (app) => {
 
   const host = (userId: string, pageId: string, edit: boolean) => {
     const { page } = requirePageRole(db, userId, pageId, edit ? "editor" : "viewer");
-    if (page.kind === "database" || page.kind === "block") throw notFound();
+    // The hidden page of a synced block is read as any other, and read_page asks for its maps. They are added and set up on pages only.
+    if (page.kind === "database" || (edit && page.kind === "block")) throw notFound();
     if (!edit) return;
     assertUnlocked(page);
     if (!app.plugins.propertyType("map", "place")) throw new HttpError(409, "plugin_disabled", "The Map plugin is off: an administrator can turn it on.");

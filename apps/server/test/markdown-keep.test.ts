@@ -35,6 +35,8 @@ const h = (value: string, attrs: Record<string, unknown> = { level: 1 }): Node =
 const chart = (name = "c"): Node => ({ type: "chart", attrs: { databaseId: "d", blockId: name } });
 const columns = (...content: Node[][]): Node => ({ type: "columns", content: content.map((c) => ({ type: "column", content: c })) });
 const list = (...items: Node[][]): Node => ({ type: "bulletList", content: items.map((content) => ({ type: "listItem", content })) });
+const numbers = (...items: Node[][]): Node => ({ ...list(...items), type: "orderedList", attrs: { start: 1 } });
+const program = (value: string, language: string | null = null): Node => ({ type: "codeBlock", attrs: { language }, content: [text(value)] });
 const cell = (type: string, content: Node[], attrs = {}): Node => ({ type, attrs: { colspan: 1, rowspan: 1, ...attrs }, content });
 
 const set = (...content: Node[]) => writeContent(app.collab, app.db, page, { type: "doc", content }, null);
@@ -83,6 +85,16 @@ const everything = (): Node[] => [
   { type: "taskList", content: [{ type: "taskItem", attrs: { checked: true }, content: [p("done")] }, { type: "taskItem", attrs: { checked: false }, content: [p()] }] },
   { type: "heading", attrs: { level: 3 } },
   { type: "tableOfContents" },
+  { type: "callout", attrs: { emoji: "💡" }, content: [{ type: "buttonBlock", attrs: { config: { label: "Add" } } }] },
+  { type: "callout", attrs: { emoji: "⚠️" }, content: [p()] },
+  { type: "blockquote", content: [{ type: "callout", attrs: { emoji: "💡" }, content: [list([p()])] }] },
+  list([p()]),
+  numbers([p()]),
+  { type: "taskList", content: [{ type: "taskItem", attrs: { checked: false }, content: [p()] }] },
+  numbers([p("Install"), program("apt update\n\n  apt install x\n")], [p(), program("```\n\n- no list", "sh"), p("Then"), list([p("deep"), program("a\n\nb")])]),
+  { type: "taskList", content: [{ type: "taskItem", attrs: { checked: true }, content: [p("done"), program("a\n\nb", "vb.net")] }] },
+  program("Dim a\n\nDim b", "visual basic"),
+  program("```\n~~~~\n\n~~~~~ and `more`", "md"),
   p(),
 ];
 
@@ -130,6 +142,20 @@ describe("a page written back from its Markdown", () => {
     // The chart isn't among them, as it stays.
     expect(ok(await put("Only this", { confirmLoss: true }))).toEqual({ ok: true, hiddenBlocks: [{ type: "chart", path: [1] }] });
     expect(blocks()).toEqual([p("Only this"), chart()]);
+  });
+
+  it("names the blocks without Markdown that would go with one it refuses", async () => {
+    const button: Node = { type: "buttonBlock", attrs: { config: { label: "Add" } } };
+    await set(columns([p("Left"), chart("a")], [p("Right"), chart("b"), button]), { type: "callout", attrs: { emoji: "💡" }, content: [p("Note"), list([p("One"), button])] }, chart("c"), p("Red", { color: "red" }));
+    const { message, details } = (await put("")).json();
+    expect(details.blocks).toEqual([
+      { type: "columns", preview: "Left Right", hidden: { chart: 2, buttonBlock: 1 } },
+      { type: "callout", preview: "> 💡 Note > > - One >", hidden: { buttonBlock: 1 } },
+      { type: "paragraph", preview: "Red" },
+    ]);
+    expect(message).toContain('columns ("Left Right", with 2 chart, 1 buttonBlock), callout ("> 💡 Note > > - One >", with 1 buttonBlock), paragraph ("Red"). Nothing was written.');
+    expect(ok(await put("", { confirmLoss: true })).hiddenBlocks).toEqual([{ type: "chart", path: [0] }]);
+    expect(blocks()).toEqual([chart("c")]);
   });
 
   it("names at most twenty, each by its beginning", async () => {
@@ -285,6 +311,22 @@ describe("a page written back from its Markdown", () => {
     }
   });
 
+  it("ends code in a list where it ends, so that the page goes on after it", async () => {
+    for (const language of [null, "sh", "visual basic"]) {
+      const after = [h("Afterwards", { level: 2 }), p("One"), p("Two")];
+      const stored = numbers([p("Install"), program("apt update\n\napt install x", language)]);
+      await set(p("Intro"), stored, ...after);
+      const before = blocks();
+      ok(await put(await read()));
+      expect(blocks()).toEqual(before);
+      ok(await change("Intro", "At first"));
+      expect(blocks()).toEqual([p("At first"), ...before.slice(1)]);
+      // Changed itself, it is still a list with code in it.
+      ok(await change("apt update", "apt upgrade"));
+      expect(blocks()).toMatchObject([p("At first"), numbers([p("Install"), { type: "codeBlock", ...(language ? { attrs: { language } } : {}), content: [text("apt upgrade\n\napt install x")] }]), ...after]);
+    }
+  });
+
   it("applies to a section too, and to nothing outside it", async () => {
     await set(p("Red", { color: "red" }), h("Hours"), p("Nine", { color: "blue" }), chart(), p("Ten"), h("After"), p("x"));
     const was = names();
@@ -302,7 +344,9 @@ describe("a page written back from its Markdown", () => {
 
 describe("blocks that Markdown says nothing of", () => {
   it("are named with their place, also within others", () => {
-    expect(hiddenBlocks({ type: "doc", content: everything() }).map(({ type, path }) => `${type} ${path.join(".")}`)).toEqual(["chart 4.0.1", "buttonBlock 20", "tableOfContents 26"]);
+    expect(hiddenBlocks({ type: "doc", content: everything() }).map(({ type, path }) => `${type} ${path.join(".")}`)).toEqual(["chart 4.0.1", "buttonBlock 20", "tableOfContents 26", "buttonBlock 27.0"]);
     expect(hiddenBlocks({ type: "doc", content: [p(), p([{ type: "hardBreak" }]), { type: "syncedBlock", attrs: { sourceId: "s" } }, { type: "calendarBlock" }] })).toEqual([{ type: "calendarBlock", path: [3] }]);
+    const table: Node = { type: "table", content: [{ type: "tableRow", content: [cell("tableCell", [p()]), cell("tableCell", [p("a"), chart()])] }] };
+    expect(hiddenBlocks({ type: "doc", content: [list([p()], [p("a"), chart()]), table] })).toEqual([{ type: "chart", path: [0, 1, 1] }, { type: "chart", path: [1, 0, 1, 1] }]);
   });
 });

@@ -492,6 +492,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       requireWorkspaceRole(db, user.id, page.workspaceId, CAN_CREATE_ROOT_PAGES);
     }
     const ids = crossing ? subtreeIds(db, page) : [];
+    const home = homePageOf(db, user.id);
     db.transaction((tx) => {
       if (crossing) {
         // Pages of the space it goes to as well, before all of them are in one space; its rows and synced blocks come home.
@@ -500,7 +501,11 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       }
       tx.update(pages).set({ parentId: input.parentId }).where(eq(pages.id, page.id)).run();
       const moved = getPageMeta(tx, page.id)!;
-      placeAmongSiblings(tx, moved, input.index);
+      // The index counts the pages that lists show there (GET /workspaces/:id/pages): not the person's home page, nor the hidden pages
+      // of synced blocks. The page goes right before the one that has this place now, or last.
+      const siblings = siblingsAt(tx, moved).filter((p) => p.id !== page.id);
+      const next = input.index === undefined ? undefined : siblings.filter((p) => inTree(p) && p.id !== home)[input.index];
+      placeAmongSiblings(tx, moved, next && siblings.indexOf(next));
     });
     // Open editors are checked again: members of the old space who lost access are cut off. First of all, since changing
     // the links below can fail, and the page has moved by then.

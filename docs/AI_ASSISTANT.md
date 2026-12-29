@@ -1292,6 +1292,9 @@ and for an answer alike:
 - In document blocks, images, embeds and plugin blocks become their text, and any other block attribute that holds an
   address is removed.
 - An address written as plain text stays plain text. The chat opens it only after asking.
+- At the end the text is read the way a page reads it. Should it still lead anywhere else, all its links become plain
+  text. A text that an AI step's result is put into is read once more as a whole before a routine writes it into a page:
+  it may lead to the addresses its author wrote and to those the run gathered, and to no other.
 
 References such as [2] stay only when the run or the answer has a source with that number; what an answer keeps besides
 is said under [How the chat answers](#how-the-chat-answers). The text is cleaned again after references are taken out,

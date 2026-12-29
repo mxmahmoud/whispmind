@@ -146,6 +146,30 @@ describe("moving pages", () => {
     await expect((await agent([far]))("move_page", { pageId: there, parentId: null, spaceId: near, confirm: true })).rejects.toThrow();
   });
 
+  it("counts the pages that lists show: not the home page, nor the pages of synced blocks", async () => {
+    const own = await boris.personalWorkspace();
+    ok(await boris.get("/api/home"));
+    const tool = await agent([own]);
+    for (const parentId of [null, await boris.createPage(own, "Pool")]) {
+      if (parentId) for (const word of ["One", "Two"]) ok(await boris.post(`/api/pages/${parentId}/synced-blocks`, { content: [{ type: "paragraph", content: [{ type: "text", text: word }] }] }));
+      const ids: Record<string, string> = {};
+      for (const title of ["A", "B", "C"]) ids[title] = await boris.createPage(own, title, parentId ?? undefined);
+      const order = async (pageId: string, index?: number) => {
+        await tool("move_page", { pageId, parentId, ...(index === undefined ? {} : { index }) });
+        return (await kids(own, parentId)).filter((title) => title in ids).join("");
+      };
+      const others = (await kids(own, parentId)).length - 3;
+      expect(await order(ids.A!, others + 1)).toBe("BAC");
+      expect(await order(ids.B!, others + 2)).toBe("ACB");
+      expect(await order(ids.B!, others)).toBe("BAC");
+      expect(await order(ids.C!, 0)).toBe("CBA");
+      expect(await order(ids.C!, 50)).toBe("BAC");
+      expect(await order(ids.B!)).toBe("ACB");
+    }
+    // Home is still the first of all.
+    expect(ok(await boris.get("/api/home")).personalPageId).toBe(app.db.select().from(pages).where(eq(pages.workspaceId, own)).orderBy(pages.position).all().find((p) => p.parentId === null)!.id);
+  });
+
   it("says when a page became public by its new place", async () => {
     const [site, page] = [await boris.createPage(near, "Site"), await boris.createPage(near, "Prices")];
     ok(await boris.put(`/api/pages/${site}/public-link`, {}));

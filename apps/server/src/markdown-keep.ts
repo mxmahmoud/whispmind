@@ -16,6 +16,7 @@ import { canReadSynced, inlineSyncedBlocks, SYNCED_NODE } from "./synced-blocks.
  * - not found, it was changed or left out. That is fine for a block that Markdown can say in full. One that holds more would lose it:
  *   the rewrite is refused and names it, unless the loss is confirmed;
  * - a block without any Markdown (a chart, a button) can't be in the text. It stays between its neighbours, and the answer names it.
+ *   One that stands within another block stays or goes with it, and the refusal says so.
  *
  * Only what differs is written. A block that stays where it is keeps its place in the document, so that people who type in it keep
  * their cursor, and devices that were offline their changes.
@@ -69,7 +70,10 @@ const isBlank = (node: ProseMirrorNode): boolean =>
   node.type === "paragraph" && (node.content ?? []).every((child) => child.type === "hardBreak" || (child.type === "text" && !child.text?.trim()));
 
 /** Blocks whose own blocks are looked at one by one. */
-const HOLDERS = new Set(["columns", "column", "nestedBlock", "blockquote", "callout", "details", "detailsContent"]);
+const HOLDERS = new Set([
+  "columns", "column", "nestedBlock", "blockquote", "callout", "details", "detailsContent",
+  "bulletList", "orderedList", "taskList", "listItem", "taskItem", "table", "tableRow", "tableHeader", "tableCell",
+]);
 
 /** The blocks of a page that its Markdown says nothing of, also those within others. */
 export function hiddenBlocks(content: ProseMirrorNode): HiddenBlock[] {
@@ -240,6 +244,27 @@ function growing(numbers: readonly (number | null)[]): Set<number> {
 const NAMED = 20;
 const PREVIEW = 60;
 
+/** A block that a rewrite would take apart, as the refusal names it. `hidden`: how many blocks without Markdown it holds, by their type. */
+interface LostBlock {
+  type: string;
+  preview: string;
+  hidden?: Record<string, number>;
+}
+
+function lostBlock(node: ProseMirrorNode, markdown: string): LostBlock {
+  const hidden: Record<string, number> = {};
+  for (const { type } of hiddenBlocks({ type: "doc", content: [node] })) hidden[type] = (hidden[type] ?? 0) + 1;
+  const preview = [...markdown.slice(0, 10 * PREVIEW).replace(/\s+/g, " ")].slice(0, PREVIEW).join("");
+  return { type: node.type, preview, ...(Object.keys(hidden).length ? { hidden } : {}) };
+}
+
+/** `columns ("Left Right", with 1 chart)` */
+function lostName({ type, preview, hidden }: LostBlock): string {
+  const within = hidden && `with ${Object.entries(hidden).map(([kind, count]) => `${count} ${kind}`).join(", ")}`;
+  const said = [preview && `"${preview}"`, within].filter(Boolean).join(", ");
+  return said ? `${type} (${said})` : type;
+}
+
 /**
  * What to write so that `current`, some blocks at the root of a page, become what a new Markdown text says (`text`: as it was read by
  * parseSentMarkdown). Throws `content_loss` when a block would lose what Markdown can't say, unless `confirmLoss`.
@@ -263,12 +288,10 @@ export function rewriteBlocks(ctx: KeepContext, current: readonly ProseMirrorNod
 
   const lost = shown.filter((i, k) => places[k] === null && loses(holds([current[i]!], ctx.appUrl), holds(makes[k]!, ctx.appUrl)));
   if (lost.length && !confirmLoss) {
-    const blocks = lost.map((i) => ({ type: current[i]!.type, preview: [...markdown[i]!.slice(0, 10 * PREVIEW).replace(/\s+/g, " ")].slice(0, PREVIEW).join("") }));
-    const names = blocks.slice(0, NAMED).map(({ type, preview }) => (preview ? `${type} ("${preview}")` : type));
-    const more = blocks.length > NAMED ? `, and ${blocks.length - NAMED} more` : "";
-    throw new HttpError(409, "content_loss", `Markdown can't write these blocks, and they would be lost or changed: ${names.join(", ")}${more}. Nothing was written. Keep their Markdown exactly as it was read, or send confirmLoss: true.`, {
-      blocks: blocks.slice(0, NAMED),
-    });
+    const blocks = lost.slice(0, NAMED).map((i) => lostBlock(current[i]!, markdown[i]!));
+    const more = lost.length > NAMED ? `, and ${lost.length - NAMED} more` : "";
+    const within = blocks.some((block) => block.hidden) ? " What they hold without any Markdown would be deleted with them." : "";
+    throw new HttpError(409, "content_loss", `Markdown can't write these blocks, and they would be lost or changed: ${blocks.map(lostName).join(", ")}${more}. Nothing was written.${within} Keep their Markdown exactly as it was read, or send confirmLoss: true.`, { blocks });
   }
 
   /** What stands at each place of the new text, or right before it: a stored block by its place in `current`. */
