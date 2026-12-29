@@ -9,16 +9,17 @@ import { focusOnOpen, menuField } from "../lib/mobile";
 import { caretToEnd } from "./gridNav";
 import { usePopoverSide } from "./Popover";
 import { canDropOn, landsAfter, moveOptionTo, OPTION_DRAG_TYPE, pinnedFirst, startIndex } from "./optionOrder";
+import { dirFor } from "../lib/direction";
 
 /** An option's pill; a status shows a dot before its name, filled as the work advances. `wrap`: a long name goes on over several lines. */
 export function OptionChip({ option, status, wrap }: { option: SelectOption; status?: boolean; wrap?: boolean }) {
-  if (!status) return <span className={`inline-block max-w-full ${wrap ? "[overflow-wrap:anywhere] whitespace-normal" : "truncate"} rounded px-1.5 py-0.5 text-xs ${OPTION_CLASSES[option.color]}`}>{option.name}</span>;
+  if (!status) return <span dir={dirFor(option.name)} className={`inline-block max-w-full ${wrap ? "[overflow-wrap:anywhere] whitespace-normal" : "truncate"} rounded px-1.5 py-0.5 text-xs ${OPTION_CLASSES[option.color]}`}>{option.name}</span>;
   const group = statusGroupOf(option);
   const dot = group === "done" ? "bg-current" : group === "in_progress" ? "bg-current opacity-60" : "border border-current opacity-70";
   return (
     <span className={`inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs ${OPTION_CLASSES[option.color]}`}>
       <span aria-hidden className={`size-2 shrink-0 rounded-full ${dot}`} />
-      <span className="truncate">{option.name}</span>
+      <span dir={dirFor(option.name)} className="truncate">{option.name}</span>
     </span>
   );
 }
@@ -258,7 +259,7 @@ export function OptionPicker({
                           onDragEnd={endDrag}
                           onPointerDown={(e) => void (gripPress.current = e.pointerType)}
                           onClick={() => gripPress.current === "touch" && toggle(o.id)}
-                          className="absolute inset-y-0 left-0 flex cursor-grab items-center touch:w-8 touch:justify-center text-neutral-400 hover:text-neutral-600 active:cursor-grabbing dark:text-neutral-500 dark:hover:text-neutral-200"
+                          className="absolute inset-y-0 start-0 flex cursor-grab items-center touch:w-8 touch:justify-center text-neutral-400 hover:text-neutral-600 active:cursor-grabbing dark:text-neutral-500 dark:hover:text-neutral-200"
                           data-option-grip
                         >
                           <GripVertical size={14} />
@@ -271,7 +272,7 @@ export function OptionPicker({
                         aria-selected={selected.includes(o.id)}
                         onMouseDown={keepField}
                         onClick={() => toggle(o.id)}
-                        className={`${rowClass(i)} justify-between ${draggable ? "pl-4 touch:pl-8" : ""}`}
+                        className={`${rowClass(i)} justify-between ${draggable ? "ps-4 touch:ps-8" : ""}`}
                       >
                         <span className="flex min-w-0">
                           <OptionChip option={o} status={status} />
@@ -297,7 +298,7 @@ export function OptionPicker({
               backToField();
               void create();
             }}
-            className={`${rowClass(visible.length)} text-left`}
+            className={`${rowClass(visible.length)} text-start`}
           >
             <Plus size={14} /> {t("option.create", { name: query.trim() })}
           </button>

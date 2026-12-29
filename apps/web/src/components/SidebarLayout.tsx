@@ -11,6 +11,7 @@ import {
 import { useLocation } from "react-router-dom";
 import { ChevronsLeft, ChevronsRight, Menu } from "lucide-react";
 import { isMac } from "./QuickCapture";
+import { inlineKey, inlineSign } from "../lib/direction";
 import { forInputMethod } from "../lib/focus";
 import { usePageHeader } from "../lib/pageHeader";
 import { useScrollMemory } from "../lib/scrollMemory";
@@ -56,7 +57,7 @@ function readCollapsed() {
 
 /**
  * Sidebar next to the content on wide screens, which can be put away (« or Ctrl+\) and then shows over the content
- * when the menu button or the left edge is hovered. On phones it slides in over the content from the
+ * when the menu button or the edge it stands at is hovered. On phones it slides in over the content from the
  * menu button, and closes when a link is followed.
  */
 export function SidebarLayout({
@@ -151,13 +152,14 @@ export function SidebarLayout({
     handle.setPointerCapture(e.pointerId);
     const startX = e.clientX;
     const startWidth = width;
+    const sign = inlineSign(handle);
     let moved = false;
     let last = startWidth;
     const move = (ev: PointerEvent) => {
       if (!moved && Math.abs(ev.clientX - startX) < 3) return;
       if (!moved) setResizing(true);
       moved = true;
-      last = clampWidth(startWidth + ev.clientX - startX);
+      last = clampWidth(startWidth + sign * (ev.clientX - startX));
       setWidth(last);
     };
     const up = () => {
@@ -174,14 +176,15 @@ export function SidebarLayout({
   };
   const onHandleKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? 48 : 16;
+    const key = inlineKey(e.key, inlineSign(e.currentTarget));
     const next =
-      e.key === "ArrowLeft"
+      key === "ArrowLeft"
         ? width - step
-        : e.key === "ArrowRight"
+        : key === "ArrowRight"
           ? width + step
-          : e.key === "Home"
+          : key === "Home"
             ? MIN_WIDTH
-            : e.key === "End"
+            : key === "End"
               ? MAX_WIDTH
               : null;
     if (next === null) {
@@ -206,7 +209,7 @@ export function SidebarLayout({
   // Its shadow comes and goes with the slide: out of sight, it would still fall on the page. That of the phone's drawer stays
   // with the phone, as a window can be widened while the drawer is open.
   const desktop = collapsed
-    ? `${floating ? "md:top-12 md:bottom-3 md:rounded-r-xl md:border md:border-l-0" : "md:bottom-0"} ${peeking ? "md:translate-x-0 md:shadow-2xl" : "md:-translate-x-full"}`
+    ? `${floating ? "md:top-12 md:bottom-3 md:rounded-e-xl md:border md:border-s-0" : "md:bottom-0"} ${peeking ? "md:translate-x-0 md:shadow-2xl" : "md:translate-x-[calc(-100%*var(--nt-dir))]"}`
     : "md:bottom-0 md:z-30 md:translate-x-0";
   return (
     <SidebarContext.Provider value={state}>
@@ -222,10 +225,10 @@ export function SidebarLayout({
             aria-hidden
           />
         )}
-        {/* Put away: hovering the left edge brings it out. */}
+        {/* Put away: hovering the edge it stood at brings it out. */}
         {collapsed && (
           <div
-            className="fixed inset-y-0 left-0 z-40 hidden w-2 md:block"
+            className="fixed inset-y-0 start-0 z-40 hidden w-2 md:block"
             onMouseEnter={() => peek(true)}
             onMouseLeave={() => peek(false)}
             aria-hidden
@@ -238,14 +241,14 @@ export function SidebarLayout({
           onMouseEnter={collapsed ? () => peek(true) : undefined}
           onMouseLeave={collapsed ? () => peek(false) : undefined}
           onTransitionEnd={(e) => collapsed && e.target === e.currentTarget && e.propertyName === "translate" && setFloating(true)}
-          className={`print:hidden group/sidebar fixed top-0 left-0 z-50 flex h-dvh w-72 max-w-[85vw] shrink-0 flex-col overflow-y-auto overscroll-y-contain border-r pb-[env(safe-area-inset-bottom)] md:h-auto md:overflow-visible md:pb-0 border-neutral-200 bg-neutral-50 transition-[translate,box-shadow] duration-(--nt-dur-slow) ease-(--nt-ease-in-out) md:w-(--sidebar-w) dark:border-neutral-800 dark:bg-neutral-950 ${open ? "translate-x-0 max-md:shadow-2xl" : "-translate-x-full"} ${desktop}`}
+          className={`print:hidden group/sidebar fixed top-0 start-0 z-50 flex h-dvh w-72 max-w-[85vw] shrink-0 flex-col overflow-y-auto overscroll-y-contain border-e pb-[env(safe-area-inset-bottom)] md:h-auto md:overflow-visible md:pb-0 border-neutral-200 bg-neutral-50 transition-[translate,box-shadow] duration-(--nt-dur-slow) ease-(--nt-ease-in-out) md:w-(--sidebar-w) dark:border-neutral-800 dark:bg-neutral-950 ${open ? "translate-x-0 max-md:shadow-2xl" : "translate-x-[calc(-100%*var(--nt-dir))]"} ${desktop}`}
         >
           <button
             onClick={toggle}
             title={`${collapsed ? t("sidebar.dock") : t("sidebar.collapse")} (${isMac() ? "⌘" : "Ctrl+"}\\)`}
             aria-label={collapsed ? t("sidebar.dock") : t("sidebar.collapse")}
             data-sidebar-toggle
-            className="absolute top-3 right-2 z-10 hidden rounded-md bg-neutral-50 p-1 text-neutral-500 opacity-0 transition-opacity group-hover/sidebar:opacity-100 hover:bg-neutral-200 focus-visible:opacity-100 md:block dark:bg-neutral-950 dark:hover:bg-neutral-800"
+            className="absolute top-3 end-2 z-10 hidden rounded-md bg-neutral-50 p-1 text-neutral-500 opacity-0 transition-opacity group-hover/sidebar:opacity-100 hover:bg-neutral-200 focus-visible:opacity-100 md:block dark:bg-neutral-950 dark:hover:bg-neutral-800"
           >
             {collapsed ? (
               <ChevronsRight size={18} />
@@ -267,7 +270,7 @@ export function SidebarLayout({
             onPointerDown={onHandleDown}
             onKeyDown={onHandleKey}
             data-sidebar-resize
-            className="group/edge absolute top-0 -right-1.5 bottom-0 z-20 hidden w-3 cursor-col-resize outline-none md:block"
+            className="group/edge absolute top-0 -end-1.5 bottom-0 z-20 hidden w-3 cursor-col-resize outline-none md:block"
           >
             <div
               className={`mx-auto h-full w-0.5 transition-colors ${resizing ? "bg-blue-500/70" : "bg-transparent group-hover/edge:bg-neutral-300 group-focus-visible/edge:bg-blue-500/70 dark:group-hover/edge:bg-neutral-700"}`}
@@ -304,7 +307,7 @@ export function MenuButton({ className = "" }: { className?: string }) {
       onMouseLeave={() => ctx.collapsed && ctx.peek(false)}
       aria-label={t("sidebar.open")}
       data-menu-button
-      className={`-ml-1 rounded-md p-2 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800 ${ctx.collapsed ? "" : "md:hidden"} ${className}`}
+      className={`-ms-1 rounded-md p-2 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800 ${ctx.collapsed ? "" : "md:hidden"} ${className}`}
     >
       <Menu size={20} />
     </button>

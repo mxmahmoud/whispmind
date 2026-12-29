@@ -161,7 +161,7 @@ function ServerTemplateRow({
       </span>
       <div className="min-w-0 flex-1">
         <input
-          className={`${input} -ml-2 font-medium`}
+          className={`${input} -ms-2 font-medium`}
           value={name}
           maxLength={TEMPLATE_NAME_MAX}
           aria-label={t("gallery.name")}
@@ -170,7 +170,7 @@ function ServerTemplateRow({
           onKeyDown={(e) => e.key === "Enter" && !forInputMethod(e.nativeEvent) && e.currentTarget.blur()}
         />
         <input
-          className={`${input} -ml-2 text-neutral-500`}
+          className={`${input} -ms-2 text-neutral-500`}
           value={description}
           maxLength={TEMPLATE_DESCRIPTION_MAX}
           placeholder={t("gallery.descriptionPlaceholder")}

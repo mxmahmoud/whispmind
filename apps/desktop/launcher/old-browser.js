@@ -49,6 +49,20 @@
       "Questo browser è troppo vecchio: alcuni pulsanti non si vedono. Aggiornalo o usane un altro.",
       "Chiudi",
     ],
+    tr: [
+      "Bu uygulama başlatılamıyor çünkü Android'in uygulama sayfalarını gösteren parçası olan Android System WebView çok eski: Play Store'dan onu ve Chrome'u güncelleyin, sonra uygulamayı yeniden açın.",
+      "Bu sayfa açılamıyor çünkü bu tarayıcı çok eski: Tarayıcıyı güncelleyin veya başka birini kullanın, sonra sayfayı yeniden açın.",
+      "Android System WebView çok eski: Bazı düğmeler görünmüyor. Play Store'dan onu ve Chrome'u güncelleyin.",
+      "Bu tarayıcı çok eski: Bazı düğmeler görünmüyor. Güncelleyin veya başka bir tarayıcı kullanın.",
+      "Kapat",
+    ],
+    ar: [
+      "يتعذّر بدء هذا التطبيق لأن Android System WebView، وهو جزء Android الذي يعرض صفحات التطبيق، قديم جدًا: حدّثه مع Chrome من Play Store، ثم افتح التطبيق من جديد.",
+      "يتعذّر فتح هذه الصفحة لأن هذا المتصفح قديم جدًا: حدّثه أو استخدم متصفحًا آخر، ثم افتح الصفحة من جديد.",
+      "Android System WebView قديم جدًا: لا تظهر بعض الأزرار. حدّثه مع Chrome من Play Store.",
+      "هذا المتصفح قديم جدًا: لا تظهر بعض الأزرار. حدّثه أو استخدم متصفحًا آخر.",
+      "إغلاق",
+    ],
   };
 
   // Browsers learnt this colour shortly before the oldest that works. One that has it is told nothing, unless it stumbles
@@ -86,6 +100,7 @@
     var lang = language();
     var line = document.createElement("p");
     line.lang = lang;
+    line.dir = lang === "ar" ? "rtl" : "ltr";
     line.setAttribute("role", "alert");
     line.style.cssText = "max-width: 30em; margin: 20vh auto 0; padding: 0 20px; font: 18px/1.5 sans-serif";
     line.textContent = TEXT[lang][which()];
@@ -107,6 +122,7 @@
     var text = document.createElement("span");
     var close = document.createElement("button");
     line.lang = lang;
+    line.dir = lang === "ar" ? "rtl" : "ltr";
     line.setAttribute("role", "status");
     line.style.cssText = "padding: 4px 12px; background: #fff3c4; color: #1f1f1f; font: 14px/1.4 sans-serif";
     text.textContent = TEXT[lang][2 + which()] + " ";

@@ -97,7 +97,7 @@ export function ProgressView({ node, updateAttributes, editor, extension }: Node
       ) : (
         <div className={box} data-progress={pct}>
           <div className="mb-2 flex items-baseline justify-between gap-2 text-sm">
-            <span className="text-2xl font-semibold tabular-nums">{pct.toLocaleString(intlLocale())} %</span>
+            <span dir="ltr" className="text-2xl font-semibold tabular-nums">{pct.toLocaleString(intlLocale())} %</span>
             <span className="flex items-center gap-1 text-xs text-neutral-500">
               {detail}
               {a.mode === "manual" && editable && (

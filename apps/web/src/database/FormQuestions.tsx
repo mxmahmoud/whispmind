@@ -67,7 +67,7 @@ export function FormQuestions({
         tabIndex={-1}
         autoComplete="off"
         aria-hidden="true"
-        className="absolute -left-[9999px] h-px w-px opacity-0"
+        className="absolute -start-[9999px] h-px w-px opacity-0"
         value={website}
         onChange={(e) => setWebsite(e.target.value)}
       />

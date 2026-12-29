@@ -1,4 +1,4 @@
-//! Whispmind for Windows, macOS, Linux and Android.
+//! Whispmind for Windows, macOS, Linux, Android, iPhone and iPad.
 //!
 //! The window first shows a small built-in page (`launcher/`) to pick or add a Whispmind server, then loads that
 //! server's own web app: the interface, offline mode and updates all come from the server, as in a browser.
@@ -6,9 +6,12 @@
 //! "On this computer" runs that same server in the background, with its data in the app's folder (`local.rs`).
 //! The Android build has no menu bar and no local server: it only connects to Whispmind servers, and gives their
 //! pages a link back to the list of servers (`server_page_script`), the phone's own speech and its notifications
-//! (`may_speak`), and the phone's browser for links to other websites (`may_lead_out`).
+//! (`may_speak`), and the phone's browser for links to other websites (`may_lead_out`). The build for iPhone and iPad
+//! does the same without speech and notifications (`ios.rs`).
 
 mod i18n;
+#[cfg(any(target_os = "ios", test))]
+mod ios;
 mod local;
 #[cfg(desktop)]
 mod menu;
@@ -21,7 +24,7 @@ mod single_instance;
 use std::sync::Mutex;
 
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
-#[cfg(any(target_os = "android", target_os = "macos"))]
+#[cfg(any(mobile, target_os = "macos"))]
 use tauri::webview::{PermissionKind, PermissionResponse};
 #[cfg(target_os = "android")]
 use tauri::wry::prelude::{jboolean, JNIEnv, JObject, JString};
@@ -35,7 +38,7 @@ pub struct AppState {
 }
 
 /// The address of the page in the window, from the moment it takes the place of the one before.
-#[cfg(any(target_os = "android", target_os = "macos"))]
+#[cfg(any(mobile, target_os = "macos"))]
 #[derive(Default)]
 struct Shown(Mutex<Option<Url>>);
 
@@ -53,7 +56,7 @@ fn save(state: &AppState, profiles: &Profiles) -> Result<(), String> {
 struct LauncherState {
     profiles: Vec<Profile>,
     last: Option<String>,
-    /// The launcher's language: "en", "fr", "de", "es" or "it".
+    /// The launcher's language: "en", "fr", "de", "es", "it", "tr" or "ar".
     lang: &'static str,
     version: &'static str,
     /// Whether this build ships the local server.
@@ -98,6 +101,8 @@ async fn open_local(
         "Auf diesem Computer · Whispmind",
         "En este ordenador · Whispmind",
         "Su questo computer · Whispmind",
+        "Bu bilgisayarda · Whispmind",
+        "على هذا الحاسوب · Whispmind",
     ]));
     window.navigate(Url::parse(&url).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
@@ -156,7 +161,7 @@ pub(crate) fn show_launcher(app: &AppHandle) {
     }
 }
 
-/// `tauri://localhost/` on macOS and Linux, `http://tauri.localhost/` on Windows and Android.
+/// `tauri://localhost/` on macOS, Linux, iPhone and iPad, `http://tauri.localhost/` on Windows and Android.
 fn launcher_url<R: tauri::Runtime>(app: &AppHandle<R>) -> Url {
     let _ = app;
     #[cfg(any(windows, target_os = "android"))]
@@ -171,16 +176,18 @@ fn launcher_url<R: tauri::Runtime>(app: &AppHandle<R>) -> Url {
     Url::parse(base).expect("static url")
 }
 
-/// Given to every page of the window in the Android app, which has no menu bar. On a server's page it adds
+/// Given to every page of the window in the apps for phones, which have no menu bar. On a server's page it adds
 /// `window.whispmindApp.switchServer()`, which leads to the list of servers; the web app shows "Switch server" when
 /// it is there. Only a link: like the rest of a server's page, it can call none of the app's commands.
 /// `speech` and `notices` hand on what android/Speech.kt and android/Notices.kt add to the page, if the web view is new
 /// enough for it. Being there gives a page nothing yet: the app looks at who asks each time (`may_speak`). `notices` is
-/// named in any case, so that the web app can tell an old web view from an old app.
+/// named in any case, so that the web app can tell an old web view from an old app. The app for iPhone and iPad (`ios`) has
+/// neither, and says so by its name: there is nothing to update.
 #[cfg(any(mobile, test))]
-fn server_page_script(launcher: &Url) -> String {
+fn server_page_script(launcher: &Url, ios: bool) -> String {
     let picker = launcher.join("index.html?choose=1").expect("static url");
     let json = |text: &str| serde_json::to_string(text).expect("text is always valid JSON");
+    let adds = if ios { r#"system: "ios""# } else { "speech, notices" };
     // Not in a frame: a page can show other sites in it.
     format!(
         r#"(() => {{
@@ -189,10 +196,11 @@ fn server_page_script(launcher: &Url) -> String {
   const speech = (Object.getOwnPropertyDescriptor(window, "whispmindSpeech") || {{}}).value;
   const notices = (Object.getOwnPropertyDescriptor(window, "whispmindNotices") || {{}}).value;
   Object.defineProperty(window, "whispmindApp", {{
-    value: Object.freeze({{ switchServer: () => location.assign({picker}), speech, notices }}),
+    value: Object.freeze({{ switchServer: () => location.assign({picker}), {adds} }}),
   }});
 }})();"#,
-        origin = json(&launcher.origin().ascii_serialization()),
+        // Not `Url::origin`: see `same_place`.
+        origin = json(&launcher[..url::Position::BeforePath]),
         picker = json(picker.as_str()),
     )
 }
@@ -209,7 +217,7 @@ fn same_place(a: &Url, b: &Url) -> bool {
 
 /// Whether `page` may have the microphone: only a page of a server the person added, or of the space on this computer,
 /// whose server listens at `local_port`.
-#[cfg(any(target_os = "android", target_os = "macos", test))]
+#[cfg(any(mobile, target_os = "macos", test))]
 fn may_listen(page: &Url, profiles: &Profiles, local_port: Option<u16>) -> bool {
     let is_at = |address: &str| {
         Url::parse(address).is_ok_and(|saved| {
@@ -234,9 +242,9 @@ fn may_speak(origin: &str, shown: &str, profiles: &Profiles, local_port: Option<
     same_place(&origin, &shown) && may_listen(&shown, profiles, local_port) && !open_to_all
 }
 
-/// Whether what a page would open in a new tab goes to the phone's browser (links.js, android/Links.kt): on every page of a
+/// Whether what a page would open in a new tab goes to the phone's browser (links.js, android/Links.kt, ios.rs): on every page of a
 /// server the person added, also on one that anybody can open. `origin` and `shown` as for `may_speak`.
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(mobile, test))]
 fn may_lead_out(origin: &str, shown: &str, profiles: &Profiles, local_port: Option<u16>) -> bool {
     let (Ok(origin), Ok(shown)) = (Url::parse(origin), Url::parse(shown)) else { return false };
     same_place(&origin, &shown) && may_listen(&shown, profiles, local_port)
@@ -403,10 +411,10 @@ fn tell_activity(window: &WebviewWindow, method: &'static str) {
     });
 }
 
-/// Answers a page that asks for the microphone. On Android and macOS the web view asks nobody: once the system lets the
+/// Answers a page that asks for the microphone. On Android and Apple's systems the web view asks nobody: once the system lets the
 /// app listen, every page in the window could, also one that a link in somebody's page led to. Windows asks the person
 /// for each site itself, and Linux refuses every page.
-#[cfg(any(target_os = "android", target_os = "macos"))]
+#[cfg(any(mobile, target_os = "macos"))]
 fn answer_request(webview: tauri::Webview, kind: PermissionKind) -> PermissionResponse {
     if kind != PermissionKind::Microphone {
         return PermissionResponse::Default;
@@ -433,18 +441,20 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let builder = builder.title("Whispmind").inner_size(1280.0, 840.0).min_inner_size(400.0, 500.0).center();
     // Without a menu bar, the web app itself offers to switch servers.
     #[cfg(mobile)]
-    let builder = builder.initialization_script(server_page_script(&launcher_url(app)));
+    let builder = builder.initialization_script(server_page_script(&launcher_url(app), cfg!(target_os = "ios")));
     #[cfg(target_os = "android")]
     let builder = builder.initialization_script(include_str!("links.js"));
-    #[cfg(any(target_os = "android", target_os = "macos"))]
+    #[cfg(target_os = "ios")]
+    let builder = ios::prepare(app, builder);
+    #[cfg(any(mobile, target_os = "macos"))]
     let builder = builder.on_permission_request(answer_request);
     builder
         // On Windows, the webview's native drag and drop handler (made to receive dropped files) takes every drag,
         // so the page's HTML5 drag and drop never starts: blocks, sidebar pages, board cards... could not be moved.
         // Without it, dropped files reach the page as in a browser. Nothing here listens to Tauri's drop events.
         .disable_drag_drop_handler()
-        // Links that open a new tab (external links, files, "open in a new tab") go to the default browser. Android's web view
-        // knows no new window: see links.js.
+        // Links that open a new tab (external links, files, "open in a new tab") go to the default browser. The web views of
+        // phones tell of no new window: see links.js.
         .on_new_window(move |url, _features| {
             if matches!(url.scheme(), "http" | "https" | "mailto") {
                 opener::open_url(&opens, url.as_str());
@@ -452,7 +462,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             NewWindowResponse::Deny
         })
         .on_page_load(move |window, payload| {
-            #[cfg(any(target_os = "android", target_os = "macos"))]
+            #[cfg(any(mobile, target_os = "macos"))]
             if payload.event() == PageLoadEvent::Started {
                 *handle.state::<Shown>().0.lock().unwrap() = Some(payload.url().clone());
                 #[cfg(target_os = "android")]
@@ -463,6 +473,8 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
                         tell_activity(&window, "serversChanged");
                     }
                 }
+                #[cfg(target_os = "ios")]
+                ios::page_shown(&window, payload.url());
             }
             if payload.event() != PageLoadEvent::Finished {
                 return;
@@ -490,19 +502,19 @@ fn show_window(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
-    // A second launch brings the open window to the front instead of starting another app. Not on Android, which runs
-    // one window per app and keeps its size itself.
+    // A second launch brings the open window to the front instead of starting another app. Not on phones, which run
+    // one window per app and keep its size themselves.
     #[cfg(target_os = "linux")]
     let builder = builder.plugin(single_instance::init(show_window));
     #[cfg(any(windows, target_os = "macos"))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)));
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
-    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    #[cfg(any(windows, target_os = "macos"))]
     let builder = builder.plugin(tauri_plugin_opener::init());
     // Without the plugin's own script, which would hold up a link that opens a new tab before links.js sees it, and then ask
     // for a command that no page may call.
-    #[cfg(target_os = "android")]
+    #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build());
     builder
         .invoke_handler(tauri::generate_handler![launcher_state, check_server, add_server, remove_server, open_server, open_local])
@@ -512,7 +524,7 @@ pub fn run() {
             let profiles = store.load();
             app.manage(AppState { store, profiles: Mutex::new(profiles) });
             app.manage(local::Local::default());
-            #[cfg(any(target_os = "android", target_os = "macos"))]
+            #[cfg(any(mobile, target_os = "macos"))]
             app.manage(Shown::default());
             #[cfg(target_os = "android")]
             let _ = APP.set(app.handle().clone());
@@ -564,7 +576,7 @@ mod tests {
 
     #[test]
     fn the_script_of_a_servers_page_names_the_list_of_servers() {
-        let script = server_page_script(&"http://tauri.localhost/".parse().unwrap());
+        let script = server_page_script(&"http://tauri.localhost/".parse().unwrap(), false);
         assert_eq!(text_after(&script, "location.origin === "), "http://tauri.localhost");
         assert_eq!(text_after(&script, "location.assign("), "http://tauri.localhost/index.html?choose=1");
         assert_eq!(script.matches("://").count(), 2, "another address in {script}");
@@ -579,9 +591,19 @@ mod tests {
         }
     }
 
+    /// There the web app would otherwise look for speech and notifications of a phone, and say that something is too old.
+    #[test]
+    fn the_script_for_iphones_names_the_system_and_nothing_that_is_not_there() {
+        let script = server_page_script(&"tauri://localhost/".parse().unwrap(), true);
+        assert_eq!(text_after(&script, "location.origin === "), "tauri://localhost");
+        assert_eq!(text_after(&script, "location.assign("), "tauri://localhost/index.html?choose=1");
+        assert!(script.contains(r#", system: "ios" })"#), "{script}");
+        assert!(!script.contains("speech, notices"), "{script}");
+    }
+
     #[test]
     fn the_script_does_nothing_on_the_launcher_and_in_a_frame() {
-        let script = server_page_script(&"http://tauri.localhost/".parse().unwrap());
+        let script = server_page_script(&"http://tauri.localhost/".parse().unwrap(), false);
         let at = |part: &str| script.find(part).unwrap_or_else(|| panic!("no {part} in {script}"));
         let defines = at("Object.defineProperty");
         assert!(at("if (window.top !== window) return;") < defines);

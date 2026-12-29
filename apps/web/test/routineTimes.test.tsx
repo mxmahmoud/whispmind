@@ -89,7 +89,7 @@ describe("in words", () => {
   const say = (when: ScheduleTrigger) => Object.fromEntries(LOCALES.map((locale) => (setLocaleResolver(() => locale), [locale, line(when)]))) as Record<Locale, string>;
 
   it("names several times of the same days together, in order", () => {
-    const said = { en: "Every day at 08:00, 12:00 and 15:00", de: "Jeden Tag um 08:00, 12:00 und 15:00", fr: "Tous les jours à 08:00, 12:00 et 15:00", es: "Cada día a las 08:00, 12:00 y 15:00", it: "Ogni giorno alle 08:00, 12:00 e 15:00" };
+    const said = { en: "Every day at 08:00, 12:00 and 15:00", de: "Jeden Tag um 08:00, 12:00 und 15:00", fr: "Tous les jours à 08:00, 12:00 et 15:00", es: "Cada día a las 08:00, 12:00 y 15:00", it: "Ogni giorno alle 08:00, 12:00 e 15:00", tr: "Her gün, saat 08:00, 12:00 ve 15:00", ar: "كل يوم الساعة 08:00 و12:00 و15:00" };
     expect(say(at([{ time: "15:00" }, { time: "12:00" }]))).toEqual(said);
     // The same days said in another way, and the same time twice.
     expect(say(at([{ time: "15:00", frequency: "daily" }, { time: "12:00" }, { time: "12:00" }]))).toEqual(said);
@@ -102,6 +102,8 @@ describe("in words", () => {
       fr: "Tous les jours à 08:00, le samedi aussi à 12:00",
       es: "Cada día a las 08:00, los sábados también a las 12:00",
       it: "Ogni giorno alle 08:00, il sabato anche alle 12:00",
+      tr: "Her gün, saat 08:00, ayrıca cumartesi günleri saat 12:00",
+      ar: "كل يوم الساعة 08:00، وأيام السبت أيضًا الساعة 12:00",
     });
     expect(say(at([{ time: "12:00", frequency: "weekly", weekdays: [0, 6] }, { time: "18:00", frequency: "monthly", monthDay: 1 }], { frequency: "weekly", weekdays: [1] }))).toEqual({
       en: "Every Monday at 08:00, Saturdays and Sundays also at 12:00, on day 1 of the month also at 18:00",
@@ -109,7 +111,10 @@ describe("in words", () => {
       fr: "Chaque lundi à 08:00, le samedi et le dimanche aussi à 12:00, le 1er du mois aussi à 18:00",
       es: "Cada lunes a las 08:00, los sábados y los domingos también a las 12:00, el día 1 del mes también a las 18:00",
       it: "Ogni lunedì alle 08:00, il sabato e la domenica anche alle 12:00, il giorno 1 del mese anche alle 18:00",
+      tr: "Her pazartesi, saat 08:00, ayrıca cumartesi günleri ve pazar günleri saat 12:00, ayrıca her ayın 1. günü saat 18:00",
+      ar: "أيام الاثنين الساعة 08:00، وأيام السبت وأيام الأحد أيضًا الساعة 12:00، وفي اليوم 1 من الشهر أيضًا الساعة 18:00",
     });
+    setLocaleResolver(() => "it");
     expect(line(at([{ time: "12:00", frequency: "daily" }], { frequency: "weekly", interval: 2, weekdays: [1] }))).toBe("Ogni 2 settimane di lunedì alle 08:00, ogni giorno anche alle 12:00");
   });
 

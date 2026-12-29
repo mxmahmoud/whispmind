@@ -6,6 +6,7 @@ import { api } from "../lib/api";
 import { forInputMethod } from "../lib/focus";
 import { PageGlyph } from "../lib/icons";
 import { ErrorText } from "../components/ui";
+import { dirFor } from "../lib/direction";
 
 /** A page or database picked by someone who can read it. */
 export interface ChosenPlace {
@@ -159,7 +160,7 @@ export function SourceChooser({
               role="option"
               id={`${listId}-${i}`}
               aria-selected={i === active}
-              className={`flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 focus-visible:ring-inset md:min-h-9 ${
+              className={`flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 focus-visible:ring-inset md:min-h-9 ${
                 i === active ? "bg-neutral-100 dark:bg-neutral-800" : ""
               }`}
               onMouseMove={() => setActive(i)}
@@ -170,7 +171,7 @@ export function SourceChooser({
                 <PageGlyph icon={r.icon} kind={r.kind} size={16} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate">{r.title || t("common.untitled")}</span>
+                <span dir={dirFor(r.title)} className="block truncate">{r.title || t("common.untitled")}</span>
                 {r.path.length > 0 && <span className="block truncate text-xs text-neutral-500 dark:text-neutral-400">{r.path.join(" / ")}</span>}
               </span>
             </button>

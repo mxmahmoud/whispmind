@@ -297,7 +297,7 @@ export function SetupAssistantPage() {
                     type="button"
                     onClick={() => go(i)}
                     aria-current={i === index ? "step" : undefined}
-                    className={`flex w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-left text-sm ${
+                    className={`flex w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-start text-sm ${
                       i === index
                         ? "bg-white font-medium text-neutral-900 shadow-sm dark:bg-neutral-800 dark:text-neutral-100"
                         : "text-neutral-500 hover:bg-white/60 hover:text-neutral-800 dark:hover:bg-neutral-900 dark:hover:text-neutral-200"

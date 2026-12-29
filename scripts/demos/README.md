@@ -26,10 +26,12 @@ Only the image `whispmind:demos-recorder` stays, for the next run.
 2. **The edit.** `cut.mjs` says which takes make a clip. `lib/stage.html` draws the window or the phone, the camera, the
    pointer and the line for each picture. `lib/edit.mjs` has it draw them all and packs them into an animated WebP. GitHub
    shows that in a README as it does any picture; it removes a video file.
-3. **A scene** (`scenes/`) says who does what: "views", "routine", "together", "phone", "form" and "ask" are a day at the
-   hotel, each close to one thing. "whole" shows the app's whole window: the start page, a list, a page, the assistant, the
+3. **A scene** (`scenes/`) says who does what: "views", "routine", "together", "phone", "form", "ask", "assistant" and
+   "voice" are a day at the hotel, each close to one thing. "whole" shows the app's whole window: the start page, a list, a page, the assistant, the
    routines. "hero" writes a page and takes its other seconds from three of them: it begins with the whole window, so that
    nobody takes the app for a board alone.
+
+"ask" isn't in the README any more: "assistant" shows more of the same. It stays, as "whole" and the tests share its stand-in.
 
 The server's clock starts on a day in spring (`server.Dockerfile`), at the hour of the scene (`run.sh`), so that the dates
 don't depend on the day of the filming.
@@ -52,18 +54,40 @@ DEMO_LANG=de scripts/demos/web.sh <the same folder> <folder for the videos> view
 
 `TAKES` keeps the takes, and `web.sh` cuts them again, larger, into `views-de.mp4` and `.webm` with a still as `.webp` and
 `.avif` (`video.sh`). It films nothing: what was looked at is what is shown. It tries many qualities at once and takes the
-best one of at most 400 KB (`MAX=900000` allows a long clip more), which keeps a computer busy for some minutes.
+best one of at most 400 KB (`MAX=900000` allows a long clip more), which keeps a computer busy for some minutes. The sound of "voice" comes on top of that, and its subtitles as `voice-de.vtt`.
+
+## The clip with the voice
+
+"voice" is the only one with sound. A take is filmed slower than the clip runs, and a sound can't wait for the pictures. So
+its two windows are filmed at an even pace, six times slower than the clip (`SLOW` in `lib/spoken.mjs`), and all that is heard
+is played six times slower too:
+
+- `lib/mic.mjs` stands in for the microphone of the phone's page: the scene plays the recordings of what Mia says into it.
+  How loud it is, the pause that ends a turn and the request to the speech service are the app's own.
+- `services/voice.mjs` stands in for the speech service. It understands nothing: it answers with the next sentence of the
+  scene. It reads aloud what it has a recording of; anything else stops the filming.
+- `lib/take.mjs` notes the picture at which each sound begins. `video.sh` puts the recordings there at their own speed, for
+  the website, and `cut.mjs` writes them as subtitles (`.vtt`). In the picture they stand in both, the clip and the video.
+- A browser gives a page the microphone only over HTTPS or on this very computer, so for this scene it finds the app as
+  `hotel.localhost`.
+
+When a take says that pictures were late, the computer was too busy: film it again. The recordings are in `voices/`, where
+`voices/README.md` says how they were made. `apps/server/test/demo-voice.test.ts` fails when the app's own sentences are no
+longer those of the recordings.
 
 ## What isn't the app
 
 - What the AI service and the web search answer in "ask" and "routine" comes from the small stand-ins in `services/`, so
   that a clip can be filmed again without an account. Finding the page, naming the source, the card with Apply, the
   routine's run, its new rows and their order are the app's own work.
-- Waiting is cut out: a model on a small computer takes longer.
+- In "voice", what is heard is recorded (synthetic voices), what the speech service understands comes from its stand-in, and
+  the phone is a browser window of that size.
+- Waiting is cut out or shorter: a model on a small computer takes longer, and the pause that ends a turn lasts a second and
+  a half.
 
 The stand-in of "ask" answers by the words of what the chat sends a model. `apps/server/test/demo-ask.test.ts` asks it
 the two questions of the scene through the real chat, so that a change of that exchange shows in the tests, and not only
-when a clip is filmed again.
+when a clip is filmed again. `demo-assistant.test.ts` and `demo-voice.test.ts` do the same for the other two.
 
 ## The clips "whole", "phone" and "hero"
 

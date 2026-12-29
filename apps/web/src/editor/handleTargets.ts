@@ -3,6 +3,7 @@ import type { DragHandleRule, NestedOptions } from "@tiptap/extension-drag-handl
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import type { Block } from "./blockActions";
+import { inlineSign, isRtl } from "../lib/direction";
 
 interface HandleTargetsStorage {
   /** The block whose handle is shown, kept by BlockHandle. */
@@ -21,6 +22,9 @@ declare module "@tiptap/core" {
  *
  * When the pointer is over such a block, or in the margin on its left, the handle is told the pointer is near the
  * block's top-left corner, where it finds the block.
+ *
+ * "Left" here is the side the handles stand on: that where a line of the interface starts, so the right one in Arabic, whatever the
+ * direction of the block itself.
  *
  * The same goes for text in a column: near its top or left edge, and in the gap between the columns where its
  * handle sits, the handle used to jump to the whole columns block.
@@ -91,7 +95,8 @@ export const HandleTargets = Extension.create<object, HandleTargetsStorage>({
                 calloutBlockBeside(view, event.clientX, event.clientY);
               if (r) {
                 // Far enough from the edges for the handle not to prefer the block around it.
-                Object.defineProperty(event, "clientX", { value: Math.max(event.clientX, r.left + 16), configurable: true });
+                const x = inlineSign(view.dom) > 0 ? Math.max(event.clientX, r.left + 16) : Math.min(event.clientX, r.right - 16);
+                Object.defineProperty(event, "clientX", { value: x, configurable: true });
                 Object.defineProperty(event, "clientY", {
                   value: block ? r.top + Math.min(16, r.height / 2) : Math.max(event.clientY, r.top + Math.min(14, r.height / 2)),
                   configurable: true,
@@ -118,13 +123,14 @@ export const HandleTargets = Extension.create<object, HandleTargetsStorage>({
  * one line) the one it is over, else the nearest.
  */
 function atomBlockBeside(view: EditorView, x: number, y: number): HTMLElement | null {
+  const leftHand = inlineSign(view.dom) > 0;
   let best: HTMLElement | null = null;
   let bestAway = Infinity;
   let bestWidth = Infinity;
   for (const el of view.dom.querySelectorAll<HTMLElement>("div.react-renderer")) {
     const r = el.getBoundingClientRect();
-    const away = Math.max(0, r.left - x);
-    if (y < r.top || y > r.bottom || x > r.right || away > bestAway || (away === bestAway && r.width >= bestWidth)) continue;
+    const away = Math.max(0, leftHand ? r.left - x : x - r.right);
+    if (y < r.top || y > r.bottom || (leftHand ? x > r.right : x < r.left) || away > bestAway || (away === bestAway && r.width >= bestWidth)) continue;
     let pos: number;
     try {
       pos = view.posAtDOM(el, 0);
@@ -145,8 +151,10 @@ function atomBlockBeside(view: EditorView, x: number, y: number): HTMLElement | 
  * between columns). Near its top or its left edge, the handle would otherwise pick the whole columns block.
  */
 function columnTextBeside(view: EditorView, x: number, y: number): DOMRect | null {
+  const sign = inlineSign(view.dom);
   for (let d = 0; d <= 64; d += 8) {
-    const found = view.posAtCoords({ left: x + d, top: y });
+    const at = x + sign * d;
+    const found = view.posAtCoords({ left: at, top: y });
     if (!found) continue;
     const $pos = view.state.doc.resolve(found.pos);
     if (!$pos.parent.isTextblock || $pos.depth < 2) continue;
@@ -156,9 +164,9 @@ function columnTextBeside(view: EditorView, x: number, y: number): DOMRect | nul
     const dom = view.nodeDOM($pos.before());
     if (!(dom instanceof HTMLElement)) return null;
     const r = dom.getBoundingClientRect();
-    if (y < r.top || y > r.bottom || x + d < r.left) return null;
+    if (y < r.top || y > r.bottom || (sign > 0 ? at < r.left : at > r.right)) return null;
     // A line further left (in the column before): look further right.
-    if (x > r.right) continue;
+    if (sign > 0 ? x > r.right : x < r.left) continue;
     return r;
   }
   return null;
@@ -172,14 +180,18 @@ const HANDLE_WIDTH = 56;
  * block's handle sits, or at the very start of the text.
  */
 function calloutBlockBeside(view: EditorView, x: number, y: number): DOMRect | null {
+  const leftHand = inlineSign(view.dom) > 0;
   let best: DOMRect | null = null;
   let bestWidth = Infinity;
   for (const callout of view.dom.querySelectorAll<HTMLElement>(".callout")) {
     const box = callout.getBoundingClientRect();
     if (y < box.top || y > box.bottom || box.width >= bestWidth) continue;
-    const textLeft = box.left + parseFloat(getComputedStyle(callout).paddingLeft);
+    const { paddingLeft, paddingRight } = getComputedStyle(callout);
     // A little into the text too: at its very edge, the handle also picked the callout.
-    if (x < box.left - HANDLE_WIDTH || x >= textLeft + 16) continue;
+    const beside = leftHand
+      ? x >= box.left - HANDLE_WIDTH && x < box.left + parseFloat(paddingLeft) + 16
+      : x <= box.right + HANDLE_WIDTH && x > box.right - parseFloat(paddingRight) - 16;
+    if (!beside) continue;
     for (const child of callout.children) {
       const r = child.getBoundingClientRect();
       if (y < r.top || y > r.bottom) continue;
@@ -203,7 +215,8 @@ function onTheWay(view: EditorView, block: Block | null, x: number, y: number): 
   // In a table, the edge between two columns is there, which resizes them.
   if (!handle || handle.style.visibility === "hidden" || !(dom instanceof HTMLElement) || dom.closest("td, th")) return false;
   const h = handle.getBoundingClientRect();
-  return y >= h.top - 4 && y <= h.bottom + 4 && x >= h.left && x <= dom.getBoundingClientRect().left + 16;
+  const text = dom.getBoundingClientRect();
+  return y >= h.top - 4 && y <= h.bottom + 4 && (inlineSign(view.dom) > 0 ? x >= h.left && x <= text.left + 16 : x <= h.right && x >= text.right - 16);
 }
 
 /** Blocks whose first block stands for them: the text of a highlighted block, of a quote, and of what others are indented under. */
@@ -221,5 +234,5 @@ export const wholeBlocks: DragHandleRule = {
   },
 };
 
-/** For which blocks inside others there is a handle. */
-export const NESTED_HANDLES: NestedOptions = { rules: [wholeBlocks] };
+/** For which blocks inside others there is a handle. Near the edge it stands at, the handle prefers the block around. */
+export const NESTED_HANDLES: NestedOptions = { rules: [wholeBlocks], edgeDetection: isRtl() ? "right" : "left" };

@@ -90,6 +90,8 @@ See [Single sign-on](../../docs/SSO.md) and [Securing your instance](../../docs/
 - **Desktop app** for Windows, macOS and Linux. See [Install the desktop app](install-desktop.md).
 - **Android app** with notifications and widgets for the home screen: the `.apk` file in the
   [releases](https://github.com/mxmahmoud/whispmind/releases). See [Android](../../docs/DESKTOP.md#android).
+- **iPhone and iPad**: on the home screen with Safari, notifications included. See
+  [iPhone and iPad](../../docs/DESKTOP.md#iphone-and-ipad).
 
 ## Extend it
 

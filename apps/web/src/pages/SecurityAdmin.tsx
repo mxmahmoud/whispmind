@@ -77,7 +77,7 @@ export function SecurityAdmin() {
       </label>
       {/* Shown while imports are off too, so that the hosts can be listed before they are turned on. */}
       <form
-        className="mt-2 ml-6 text-sm"
+        className="mt-2 ms-6 text-sm"
         onSubmit={(e) => {
           e.preventDefault();
           if (hosts === null) return;

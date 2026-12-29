@@ -633,7 +633,7 @@ describe("google calendar plugin", () => {
 
   it("writes its texts in every language, and reads dates, descriptions and waits as said", () => {
     for (const texts of [SERVER_TEXTS, CLIENT_TEXTS] as Record<string, Record<string, string>>[]) {
-      expect(Object.keys(texts).sort()).toEqual(["de", "en", "es", "fr", "it"]);
+      expect(Object.keys(texts).sort()).toEqual(["ar", "de", "en", "es", "fr", "it", "tr"]);
       for (const lang of Object.keys(texts)) {
         expect(Object.keys(texts[lang]!).sort(), lang).toEqual(Object.keys(texts.en!).sort());
         for (const [key, text] of Object.entries(texts[lang]!)) {

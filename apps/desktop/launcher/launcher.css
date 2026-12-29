@@ -96,7 +96,7 @@ li:first-child {
 li .open {
   flex: 1;
   min-width: 0;
-  text-align: left;
+  text-align: start;
   background: none;
   border: 0;
   padding: 0;

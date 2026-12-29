@@ -210,7 +210,7 @@ export function useAppActions({
         title: () => t("auth.switchServer"),
         section: "go",
         icon: <ArrowLeftRight size={16} />,
-        // In the Android app only.
+        // In the apps for phones only.
         when: () => !!switchServer(),
         run: () => switchServer()?.(),
       },

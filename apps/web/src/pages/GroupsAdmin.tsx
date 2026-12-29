@@ -10,6 +10,7 @@ import { pageTitle } from "../lib/tree";
 import { Avatar } from "../components/Avatar";
 import { Button, ErrorText, Field, Select } from "../components/ui";
 import { askConfirm } from "../lib/confirm";
+import { dirFor } from "../lib/direction";
 
 const groupsKey = ["admin", "groups"];
 
@@ -105,7 +106,7 @@ function GroupRow({
     <li data-group={g.name}>
       <button
         type="button"
-        className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-neutral-50 dark:hover:bg-neutral-800/50"
+        className="flex w-full items-center gap-3 px-3 py-3 text-start hover:bg-neutral-50 dark:hover:bg-neutral-800/50"
         onClick={onToggle}
         aria-expanded={open}
       >
@@ -115,7 +116,7 @@ function GroupRow({
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2 font-medium">
-            <span className="truncate">{g.name}</span>
+            <span dir={dirFor(g.name)} className="truncate">{g.name}</span>
             {g.scim && (
               <span className="shrink-0 rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                 {t("group.scim")}
@@ -137,7 +138,7 @@ function GroupRow({
       </button>
 
       {open && (
-        <div className="space-y-4 border-t border-neutral-100 px-3 pt-3 pb-4 sm:pl-14 dark:border-neutral-800" data-group-details>
+        <div className="space-y-4 border-t border-neutral-100 px-3 pt-3 pb-4 sm:ps-14 dark:border-neutral-800" data-group-details>
           {g.scim && <p className="text-xs text-neutral-500">{t("group.scimHelp")}</p>}
           <ErrorText error={call.error} />
 

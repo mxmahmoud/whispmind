@@ -72,7 +72,7 @@ export function OwnWordsItem({ page, marks, onClose }: { page: { id: string; tit
       type="button"
       role="menuitem"
       onClick={() => void take()}
-      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800"
       data-own-words-item
     >
       <span className="flex w-4 shrink-0 justify-center text-neutral-500">

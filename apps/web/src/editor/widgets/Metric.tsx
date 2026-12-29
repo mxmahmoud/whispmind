@@ -48,6 +48,7 @@ import { DatabaseFields, Field, OPTION_HEX, field, periodLabel, useSettings, use
 import { MeasureFields } from "./MeasureFields";
 import { aggregateSeries, aggregateShown, isStatMeasure, shownCalc, shownText, statAsMetric, statTileToValueBlock, type Shown } from "./statValue";
 import { randomId } from "../../lib/browser";
+import { dirFor } from "../../lib/direction";
 
 type Mode = "aggregate" | "row";
 type Size = "s" | "m" | "l";
@@ -85,7 +86,7 @@ const SIZES: Record<Size, { value: string; spark: number; pad: string }> = {
 /** One line that ends in "…"; on a touch screen, where no pointer shows the rest, it may take a second one. */
 const NAME = "block truncate touch:line-clamp-2 touch:whitespace-normal touch:break-words touch:hyphens-auto";
 /** Keeps the name clear of the settings button wherever that shows: on hover, with the keyboard, and always without a mouse. */
-const ROOM_FOR_BUTTON = "group-hover/metric:pr-6 has-[button:focus]:pr-6 [@media(hover:none)]:pr-6 compact:touch:pr-9";
+const ROOM_FOR_BUTTON = "group-hover/metric:pe-6 has-[button:focus]:pe-6 [@media(hover:none)]:pe-6 compact:touch:pe-9";
 const DATE_TYPES = ["date", "created_time", "last_edited_time"];
 const NUMERIC = ["number", "currency", "percent"];
 
@@ -159,7 +160,7 @@ export function Sparkline({ points, color, height, label }: { points: MetricPoin
   const line = points.map((p, i) => `${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ");
   const shown = hover !== null ? points[hover] : null;
   return (
-    <div className="relative w-full min-w-0 @[17rem]:ml-auto @[17rem]:max-w-[220px] @[17rem]:flex-1" data-metric-spark={points.length}>
+    <div className="relative w-full min-w-0 @[17rem]:ms-auto @[17rem]:max-w-[220px] @[17rem]:flex-1" data-metric-spark={points.length}>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
@@ -186,7 +187,7 @@ export function Sparkline({ points, color, height, label }: { points: MetricPoin
         )}
       </svg>
       {shown && (
-        <span className="pointer-events-none absolute -top-6 right-0 whitespace-nowrap rounded bg-neutral-900 px-1.5 py-0.5 text-[11px] text-white shadow dark:bg-neutral-100 dark:text-neutral-900">
+        <span className="pointer-events-none absolute -top-6 end-0 whitespace-nowrap rounded bg-neutral-900 px-1.5 py-0.5 text-[11px] text-white shadow dark:bg-neutral-100 dark:text-neutral-900">
           {label(shown)}
         </span>
       )}
@@ -309,7 +310,7 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
     );
   else if (data && a.mode === "row" && (!row || !prop))
     body = (
-      <button className="text-left text-sm text-neutral-500 hover:underline" disabled={!editable} onClick={(e) => openSettings(e.currentTarget)}>
+      <button className="text-start text-sm text-neutral-500 hover:underline" disabled={!editable} onClick={(e) => openSettings(e.currentTarget)}>
         {t("widget.metricChooseRow")}
       </button>
     );
@@ -319,7 +320,7 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
       <div className="flex flex-col gap-2 @[17rem]:flex-row @[17rem]:items-end @[17rem]:gap-3">
         <div className="min-w-0 @[17rem]:shrink-0">
           <div
-            className={`${size.value} truncate font-semibold leading-tight tracking-tight tabular-nums compact:leading-tight ${editable && beside ? "group-hover/metric:pr-6 [@media(hover:none)]:pr-9" : ""}`}
+            className={`${size.value} truncate font-semibold leading-tight tracking-tight tabular-nums compact:leading-tight ${editable && beside ? "group-hover/metric:pe-6 [@media(hover:none)]:pe-9" : ""}`}
             style={ruleColor ? { color: OPTION_HEX[ruleColor] } : undefined}
             data-metric-value={shown?.number ?? shown?.text ?? ""}
             data-metric-color={ruleColor ?? undefined}
@@ -327,7 +328,7 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
             role={shown?.unavailable ? "alert" : undefined}
             title={shown?.unavailable ? t("widget.valueUnavailable") : shown?.text}
           >
-            {data && guard !== "loading" ? text : <span className="inline-block h-[1em] w-24 animate-pulse rounded bg-neutral-100 align-middle dark:bg-neutral-800" />}
+            {data && guard !== "loading" ? <span dir={typeof shown?.number === "number" ? "ltr" : dirFor(text)}>{text}</span> : <span className="inline-block h-[1em] w-24 animate-pulse rounded bg-neutral-100 align-middle dark:bg-neutral-800" />}
           </div>
           {trend !== null && (
             <div
@@ -336,7 +337,7 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
               title={t("widget.metricTrendHelp", { period: periodLabel(trend.from.key, a.period) })}
             >
               {trend.value >= 0 ? <TrendingUp size={13} /> : <TrendingDown size={13} />}
-              {numberFormat({ style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" }).format(trend.value / 100)}
+              <span dir="ltr">{numberFormat({ style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" }).format(trend.value / 100)}</span>
             </div>
           )}
         </div>
@@ -375,7 +376,7 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
           )}
           {editable && (
             <span
-              className={`absolute right-2 rounded bg-white opacity-0 transition-opacity dark:bg-neutral-900 group-hover/metric:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 compact:right-1 compact:touch:right-0 compact:touch:bg-transparent ${beside ? "bottom-1 touch:bottom-0" : "top-2 compact:top-1 compact:touch:top-0"}`}
+              className={`absolute end-2 rounded bg-white opacity-0 transition-opacity dark:bg-neutral-900 group-hover/metric:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 compact:end-1 compact:touch:end-0 compact:touch:bg-transparent ${beside ? "bottom-1 touch:bottom-0" : "top-2 compact:top-1 compact:touch:top-0"}`}
               data-print-hide
             >
               <button ref={gear} className={tool} onClick={(e) => openSettings(e.currentTarget)} aria-label={t("widget.settings")} title={t("widget.settings")}>

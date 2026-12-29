@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEv
 import { createPortal } from "react-dom";
 import type { DatabaseProperty } from "@whispmind/shared";
 import { panelLeft, panelTop } from "./Popover";
+import { dirFor, isRtl } from "../lib/direction";
 
 /** How long the mouse rests on a column's name before the note shows, and how long it stays, to go into it. */
 const REST_MS = 400;
@@ -58,7 +59,7 @@ function Note({ prop, anchor, onEnter, onLeave, onGone }: { prop: DatabaseProper
     const r = anchor.getBoundingClientRect();
     if (!el || r.bottom < 0 || r.right < 0 || r.top > window.innerHeight || r.left > window.innerWidth) return false;
     el.style.top = `${panelTop(r, el.offsetHeight, window.innerHeight)}px`;
-    el.style.left = `${panelLeft(r, el.offsetWidth, window.innerWidth)}px`;
+    el.style.left = `${panelLeft(r, el.offsetWidth, window.innerWidth, "start", isRtl())}px`;
     return true;
   }, [anchor]);
   useLayoutEffect(() => void place());
@@ -88,7 +89,7 @@ function Note({ prop, anchor, onEnter, onLeave, onGone }: { prop: DatabaseProper
       onPointerLeave={onLeave}
       className="nt-fade fixed z-50 max-h-60 max-w-[min(20rem,calc(100vw-16px))] overflow-y-auto rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-700 shadow-lg [overflow-wrap:anywhere] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
     >
-      <p className="font-medium">{prop.name}</p>
+      <p dir={dirFor(prop.name)} className="font-medium">{prop.name}</p>
       <p className="whitespace-pre-wrap">{prop.config.description}</p>
     </div>,
     document.body,

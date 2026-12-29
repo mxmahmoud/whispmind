@@ -8,6 +8,8 @@ pub enum Lang {
     De,
     Es,
     It,
+    Tr,
+    Ar,
 }
 
 impl Lang {
@@ -19,6 +21,8 @@ impl Lang {
             Lang::De => "de",
             Lang::Es => "es",
             Lang::It => "it",
+            Lang::Tr => "tr",
+            Lang::Ar => "ar",
         }
     }
 }
@@ -31,6 +35,8 @@ fn from_locale(locale: &str) -> Lang {
         "de" => Lang::De,
         "es" => Lang::Es,
         "it" => Lang::It,
+        "tr" => Lang::Tr,
+        "ar" => Lang::Ar,
         _ => Lang::En,
     }
 }
@@ -39,15 +45,17 @@ pub fn lang() -> Lang {
     sys_locale::get_locale().map_or(Lang::En, |l| from_locale(&l))
 }
 
-/// The text for the app's language, given in the order English, French, German, Spanish, Italian.
-pub fn tr(texts: [&'static str; 5]) -> &'static str {
-    let [en, fr, de, es, it] = texts;
+/// The text for the app's language, given in the order English, French, German, Spanish, Italian, Turkish, Arabic.
+pub fn tr(texts: [&'static str; 7]) -> &'static str {
+    let [en, fr, de, es, it, tr, ar] = texts;
     match lang() {
         Lang::En => en,
         Lang::Fr => fr,
         Lang::De => de,
         Lang::Es => es,
         Lang::It => it,
+        Lang::Tr => tr,
+        Lang::Ar => ar,
     }
 }
 
@@ -61,6 +69,8 @@ mod tests {
         assert!(from_locale("de_AT") == Lang::De);
         assert!(from_locale("es") == Lang::Es);
         assert!(from_locale("it-CH") == Lang::It);
+        assert!(from_locale("tr-TR") == Lang::Tr);
+        assert!(from_locale("ar-SY") == Lang::Ar);
         assert!(from_locale("pt-BR") == Lang::En);
         assert!(from_locale("") == Lang::En);
     }

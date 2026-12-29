@@ -17,7 +17,7 @@ const LOCAL_SPACE = new Set(["tagline", "localTitle", "localText", "openLocal", 
 
 describe("desktop app launcher texts", () => {
   it("exist in every language the launcher speaks", () => {
-    expect(Object.keys(TEXT).sort()).toEqual(["de", "en", "es", "fr", "it"]);
+    expect(Object.keys(TEXT).sort()).toEqual(["ar", "de", "en", "es", "fr", "it", "tr"]);
     for (const texts of Object.values(TEXT)) expect(Object.keys(texts).sort()).toEqual(Object.keys(TEXT.en).sort());
   });
 
@@ -41,7 +41,7 @@ describe("desktop app launcher texts", () => {
     const computer: string[] = [];
     for (const [lang, texts] of Object.entries(TEXT)) {
       for (const [key, text] of Object.entries(texts)) {
-        if (!LOCAL_SPACE.has(key) && /computer|ordinateur|ordenador|desktop/i.test(text)) computer.push(`${lang}.${key}: ${text}`);
+        if (!LOCAL_SPACE.has(key) && /computer|ordinateur|ordenador|desktop|bilgisayar|حاسوب/i.test(text)) computer.push(`${lang}.${key}: ${text}`);
       }
     }
     expect(computer).toEqual([]);
@@ -313,5 +313,51 @@ describe("desktop app launcher", () => {
 
   it("names the address in every language", () => {
     for (const texts of Object.values(TEXT)) expect(texts.moved!.split("{url}")).toHaveLength(2);
+  });
+});
+
+// ios.js, before launcher.js: on an iPhone the settings have other names than on Android.
+describe("the launcher on an iPhone or iPad", () => {
+  const ios = readFileSync(join(dir, "ios.js"), "utf8");
+  const IPHONE = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148", maxTouchPoints: 5 };
+  const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+  type Texts = Record<string, Record<string, string>>;
+  function started(navigator: object) {
+    const heard: Record<string, (event: object) => void> = {};
+    const window: { whispmindTexts?: Texts; addEventListener: (type: string, listener: (event: object) => void) => void } = {
+      addEventListener: (type, listener) => void (heard[type] = listener),
+    };
+    const replace = vi.fn();
+    runInNewContext(ios, { window, navigator, location: { replace } });
+    return { texts: window.whispmindTexts, heard, replace };
+  }
+
+  it("says every text that names Android otherwise, in every language", () => {
+    const { texts } = started(IPHONE);
+    const android = Object.keys(TEXT.en!).filter((key) => /Android/.test(TEXT.en![key]!));
+    expect(android.length).toBeGreaterThan(0);
+    for (const lang of Object.keys(TEXT)) {
+      expect(Object.keys(texts![lang]!).sort(), lang).toEqual(android.sort());
+      for (const text of Object.values(texts![lang]!)) expect(text).not.toMatch(/Android/);
+    }
+    for (const text of Object.values(texts!.fr!)) expect(text).not.toMatch(/ [:;?!»]|« /);
+  });
+
+  it("is told from a Mac, which has the texts of launcher.js, and from Android", () => {
+    expect(started({ userAgent: MAC, maxTouchPoints: 5 }).texts).toBeDefined();
+    for (const other of [{ userAgent: MAC, maxTouchPoints: 0 }, { userAgent: "Mozilla/5.0 (Linux; Android 16; wv)", maxTouchPoints: 5 }]) expect(started(other).texts).toBeUndefined();
+  });
+
+  it("shows the list again when a swipe leads back to it as it was left", () => {
+    const { heard, replace } = started(IPHONE);
+    heard.pageshow!({ persisted: false });
+    expect(replace).not.toHaveBeenCalled();
+    heard.pageshow!({ persisted: true });
+    expect(replace).toHaveBeenCalledWith("index.html?choose=1");
+  });
+
+  it("comes before the launcher, whose texts look there first", () => {
+    expect(page.indexOf('src="ios.js"')).toBeLessThan(page.indexOf('src="launcher.js"'));
+    expect(script).toContain("window.whispmindTexts?.[lang]?.[key] ??");
   });
 });

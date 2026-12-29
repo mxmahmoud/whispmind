@@ -105,10 +105,10 @@ describe("AI assistant plugin: what it says of itself to administrators", () => 
     description: Record<string, string>;
     settings: { key: string; help?: Record<string, string> }[];
   };
-  const LANGUAGES = ["en", "fr", "de", "es", "it"];
+  const LANGUAGES = ["en", "fr", "de", "es", "it", "tr", "ar"];
   const help = (key: string) => manifest.settings.find((setting) => setting.key === key)!.help!;
 
-  it("has every text in the five languages of the app", () => {
+  it("has every text in the languages of the app", () => {
     /** Every text that is given by language, wherever it stands. */
     const texts: [string, Record<string, unknown>][] = [];
     const walk = (value: unknown, at: string) => {
@@ -147,7 +147,7 @@ describe("AI assistant plugin: what it says of itself to administrators", () => 
     for (const key of ["effortChat", "effortRuns", "webService"]) {
       for (const language of LANGUAGES) expect(help(key)[language]!.length, `${key}.${language}`).toBeGreaterThan(help(key).en!.length * 0.8);
     }
-    for (const language of LANGUAGES) expect(help("webService")[language], language).toMatch(/chat/i);
+    for (const language of LANGUAGES) expect(help("webService")[language], language).toMatch(language === "tr" ? /sohbet/i : language === "ar" ? /المحادثة/ : /chat/i);
   });
 });
 

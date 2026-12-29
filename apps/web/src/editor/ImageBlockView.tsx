@@ -30,9 +30,13 @@ import { useIsTouch } from "../lib/mobile";
 import { openImageViewer } from "./imageViewer";
 import { ImageCropDialog } from "./ImageCropDialog";
 import { cropStyles, parseAlign, parseCrop, parseWidth, resizedWidth, roundCrop, widthAfterCrop, type Crop, type ImageAlign } from "./imageGeometry";
+import { dirFor, isRtl } from "../lib/direction";
 
+/** What is stored as "left" and "right" is the start and the end of the line: the menu names the side that is on the screen. */
+const shownSide = (align: ImageAlign): ImageAlign => (!isRtl() || align === "center" ? align : align === "left" ? "right" : "left");
 const ALIGN_ICONS: Record<ImageAlign, ReactNode> = {
-  left: <AlignLeft size={16} />,
+  // Never mirrored: it names a side of the screen.
+  left: <AlignLeft size={16} className="scale-100" />,
   center: <AlignCenter size={16} />,
   right: <AlignRight size={16} />,
 };
@@ -215,7 +219,7 @@ export function ImageBlockView({ node, editor, updateAttributes, deleteNode, get
             <div data-image-ui="" className="image-toolbar" role="toolbar" aria-label={t("image.toolbar")}>
               {editable && (
                 <Tool className={`${button} ${size}`} label={t("image.align")} onClick={(e) => setMenu({ kind: "align", anchor: e.currentTarget })}>
-                  {ALIGN_ICONS[align]}
+                  {ALIGN_ICONS[shownSide(align)]}
                 </Tool>
               )}
               {editable && (
@@ -268,6 +272,7 @@ export function ImageBlockView({ node, editor, updateAttributes, deleteNode, get
             <textarea
               ref={captionRef}
               data-image-ui=""
+              dir={dirFor(caption)}
               className="image-caption"
               rows={1}
               value={caption}
@@ -288,7 +293,7 @@ export function ImageBlockView({ node, editor, updateAttributes, deleteNode, get
               }}
             />
           ) : caption.trim() ? (
-            <figcaption className="image-caption">{caption}</figcaption>
+            <figcaption dir={dirFor(caption)} className="image-caption">{caption}</figcaption>
           ) : null)}
       </div>
 
@@ -297,8 +302,8 @@ export function ImageBlockView({ node, editor, updateAttributes, deleteNode, get
           {(["left", "center", "right"] as const).map((a) => (
             <MenuItem
               key={a}
-              icon={ALIGN_ICONS[a]}
-              label={ALIGN_LABELS[a]()}
+              icon={ALIGN_ICONS[shownSide(a)]}
+              label={ALIGN_LABELS[shownSide(a)]()}
               checked={a === align}
               onClick={() => {
                 updateAttributes({ align: a === "left" ? null : a });
@@ -316,7 +321,7 @@ export function ImageBlockView({ node, editor, updateAttributes, deleteNode, get
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => setMenu(null)}
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800"
           >
             <Download size={16} /> {t("image.download")}
           </a>
@@ -389,7 +394,7 @@ function MenuItem({ icon, label, onClick, checked, danger }: { icon: ReactNode; 
       onClick={onClick}
       aria-checked={checked}
       role={checked === undefined ? undefined : "menuitemradio"}
-      className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800 ${danger ? "text-red-600 dark:text-red-400" : ""} ${checked ? "font-medium" : ""}`}
+      className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800 ${danger ? "text-red-600 dark:text-red-400" : ""} ${checked ? "font-medium" : ""}`}
     >
       {icon}
       <span className="flex-1">{label}</span>

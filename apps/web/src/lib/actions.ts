@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { foldText } from "@whispmind/shared";
 import { showAlert } from "./confirm";
 
 /**
@@ -50,11 +51,7 @@ export function currentActions(): Action[] {
 }
 
 /** Lower case, without accents: "Créer" is found by "creer". */
-export const normalize = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase();
+export const normalize = foldText;
 
 /**
  * The actions that match what was typed: every word must be found in the title or the keywords. Those whose

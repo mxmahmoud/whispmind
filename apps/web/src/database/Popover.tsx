@@ -4,6 +4,7 @@ import { focusIsLost, openedFrom } from "../lib/dialogFocus";
 import { forInputMethod } from "../lib/focus";
 import { pressedKey } from "../lib/mobile";
 import { focusCell } from "./gridNav";
+import { isRtl } from "../lib/direction";
 
 /** The top of a panel: under its anchor, or above it when there is no room below. */
 export function panelTop(anchor: Pick<DOMRect, "top" | "bottom">, height: number, windowHeight: number): number {
@@ -19,9 +20,12 @@ export function outgrown(top: number, height: number, anchor: Pick<DOMRect, "top
   return bottom > windowHeight || (top < anchor.top && bottom > anchor.top);
 }
 
-/** The left of a panel: where its anchor begins, or (`end`) so that it ends where its anchor does. Never out of the window. */
-export function panelLeft(anchor: Pick<DOMRect, "left" | "right">, width: number, windowWidth: number, align: "start" | "end" = "start"): number {
-  return Math.max(8, Math.min(align === "end" ? anchor.right - width : anchor.left, windowWidth - width - 8));
+/**
+ * The left of a panel: it begins where its anchor does, or (`end`) ends where its anchor does. In a right-to-left interface (`rtl`) a line
+ * begins at the right. Never out of the window.
+ */
+export function panelLeft(anchor: Pick<DOMRect, "left" | "right">, width: number, windowWidth: number, align: "start" | "end" = "start", rtl = false): number {
+  return Math.max(8, Math.min((align === "end") !== rtl ? anchor.right - width : anchor.left, windowWidth - width - 8));
 }
 
 /** The side of its anchor a panel is on. */
@@ -67,7 +71,7 @@ export function Popover({
   onClose: () => void;
   children: ReactNode;
   width?: number;
-  /** `end`: the right edges line up, for a button at the right of its page. */
+  /** `end`: the ends line up (the right edges in English), for a button at the end of its line. */
   align?: "start" | "end";
   /**
    * The content keeps a field against the anchor (see usePopoverSide): opened above, the panel follows its own height,
@@ -95,7 +99,7 @@ export function Popover({
       const placed = hugging ? hugPlace(r, height, window.innerHeight, side.current) : { top: panelTop(r, height, window.innerHeight), side: "below" as const };
       side.current = placed.side;
       setPos((p) => {
-        const left = panelLeft(r, width, window.innerWidth, align);
+        const left = panelLeft(r, width, window.innerWidth, align, isRtl());
         return p && p.left === left && p.top === placed.top && p.side === placed.side ? p : { left, ...placed };
       });
     };

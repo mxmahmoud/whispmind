@@ -28,7 +28,7 @@ export function Switch({
           checked ? "bg-blue-600" : "bg-neutral-300 dark:bg-neutral-700"
         }`}
       >
-        <span className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${checked ? "translate-x-4" : ""}`} />
+        <span className={`absolute top-0.5 start-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${checked ? "translate-x-[calc(1rem*var(--nt-dir))]" : ""}`} />
       </span>
     </button>
   );

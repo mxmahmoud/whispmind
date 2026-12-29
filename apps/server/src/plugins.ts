@@ -368,7 +368,7 @@ export interface PluginAi {
   /** Whether a message only says, in plain words, that the last change is to be undone or redone: `quick` then needs no model. */
   isUndo: (message: string) => boolean;
   /**
-   * Whether a question itself asks for the web, by naming it in plain words of the app's five languages ("search the web for…",
+   * Whether a question itself asks for the web, by naming it in plain words of the app's languages ("search the web for…",
    * "google…") or by an address that isn't this app's: the person then needs no further question before `quick` looks something up there. A sentence that names the web and
    * holds a "not" counts for nothing.
    */

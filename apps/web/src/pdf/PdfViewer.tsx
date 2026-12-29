@@ -44,6 +44,7 @@ import { openPdf, type PDFDocumentProxy } from "./pdfjs";
 import { PdfPage } from "./PdfPage";
 import { usePdf, usePdfHighlights } from "./queries";
 import { FileNameInput } from "./RenameFile";
+import { dirFor } from "../lib/direction";
 
 type Draft = { page: number; rects: PdfHighlight["rects"]; text: string; anchor: HTMLElement };
 
@@ -324,7 +325,7 @@ export function PdfViewer({
       style={{ touchAction: "pan-x pan-y" }}
     >
       <header className="flex items-center gap-1 border-b border-neutral-200 bg-white px-2 py-1.5 sm:gap-2 sm:px-3 dark:border-neutral-800 dark:bg-neutral-900">
-        <FileText size={18} className="ml-1 shrink-0 text-red-500" />
+        <FileText size={18} className="ms-1 shrink-0 text-red-500" />
         {renaming && pdf ? (
           <FileNameInput attachmentId={attachmentId} name={pdf.filename} onDone={() => setRenaming(false)} className="max-w-xl" />
         ) : (
@@ -470,7 +471,7 @@ export function PdfViewer({
 
         {sidebar && pdf && (
           <aside
-            className="nt-panel-right flex w-full max-w-80 shrink-0 flex-col border-l border-neutral-200 bg-white max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:top-[49px] max-sm:z-10 dark:border-neutral-800 dark:bg-neutral-900"
+            className="nt-panel-right flex w-full max-w-80 shrink-0 flex-col border-s border-neutral-200 bg-white max-sm:absolute max-sm:inset-y-0 max-sm:end-0 max-sm:top-[49px] max-sm:z-10 dark:border-neutral-800 dark:bg-neutral-900"
             data-pdf-highlights
           >
             <h3 className="flex items-center gap-2 border-b border-neutral-200 px-4 py-2.5 text-sm font-semibold dark:border-neutral-800">
@@ -630,7 +631,7 @@ export function PdfViewer({
 function MenuItem({ icon, label, onClick, danger }: { icon: React.ReactNode; label: string; onClick: () => void; danger?: boolean }) {
   return (
     <button
-      className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800 ${danger ? "text-red-600" : ""}`}
+      className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800 ${danger ? "text-red-600" : ""}`}
       onClick={onClick}
     >
       <span className="text-neutral-500">{icon}</span>
@@ -694,22 +695,22 @@ function HighlightItem({
           ⋯
         </button>
       </div>
-      <p className="line-clamp-4 text-neutral-700 dark:text-neutral-300">{h.text}</p>
+      <p dir={dirFor(h.text)} className="line-clamp-4 text-neutral-700 dark:text-neutral-300">{h.text}</p>
       {first && (
         <div className="mt-2 rounded-md bg-neutral-50 px-2 py-1.5 text-xs dark:bg-neutral-800/60" data-pdf-thread>
-          <span className="font-medium">{first.authorName}</span>{" "}
+          <span dir={dirFor(first.authorName)} className="font-medium">{first.authorName}</span>{" "}
           <span className="text-neutral-600 dark:text-neutral-300">{first.body.replace(/<@[A-Za-z0-9-]+>/g, "@…")}</span>
           <div className="mt-1 flex items-center gap-2 text-neutral-500">
             {replies > 0 && <span>{t("pdf.replies", { count: replies })}</span>}
             {thread?.resolvedAt && <span>{t("pdf.resolved")}</span>}
             {onOpenThread &&
               (typeof onOpenThread === "string" ? (
-                <Link to={onOpenThread} className="ml-auto hover:underline" onClick={(e) => e.stopPropagation()}>
+                <Link to={onOpenThread} className="ms-auto hover:underline" onClick={(e) => e.stopPropagation()}>
                   {t("pdf.openThread")}
                 </Link>
               ) : (
                 <button
-                  className="ml-auto hover:underline"
+                  className="ms-auto hover:underline"
                   onClick={(e) => {
                     e.stopPropagation();
                     onOpenThread();
@@ -760,7 +761,7 @@ function QuoteDialog({
   const [done, setDone] = useState<string | null>(null);
   return (
     <Modal title={t("pdf.quoteTitle")} onClose={onClose}>
-      <blockquote className="mb-3 line-clamp-4 border-l-2 border-neutral-300 pl-3 text-sm text-neutral-600 dark:border-neutral-600 dark:text-neutral-300">
+      <blockquote className="mb-3 line-clamp-4 border-s-2 border-neutral-300 ps-3 text-sm text-neutral-600 dark:border-neutral-600 dark:text-neutral-300">
         {highlight.text}
       </blockquote>
       <p className="mb-3 text-xs text-neutral-500">— {t("pdf.quoteSource", { name: plainFileName(filename), page: highlight.page })}</p>

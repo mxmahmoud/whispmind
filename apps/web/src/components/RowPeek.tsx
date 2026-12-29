@@ -18,6 +18,7 @@ import { IconPicker } from "./IconPicker";
 import { AddCoverButton, PageCover, type CoverPatch } from "./PageCover";
 import { useClosing } from "./ui";
 import { focusTitle, takeNewPage, useNameNewPages } from "../lib/newPage";
+import { dirFor } from "../lib/direction";
 
 /** The address parameter that holds the row shown beside the page: "?peek=<row id>". */
 const PARAM = "peek";
@@ -120,7 +121,7 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
     <aside
       ref={ref}
       aria-label={data ? pageTitle(data.title) : t("common.loading")}
-      className="nt-panel-right fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-neutral-200 bg-white shadow-2xl md:w-[min(720px,55vw)] dark:border-neutral-800 dark:bg-neutral-900"
+      className="nt-panel-right fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-neutral-200 bg-white shadow-2xl md:w-[min(720px,55vw)] dark:border-neutral-800 dark:bg-neutral-900"
       data-closing={closing || undefined}
       data-row-peek
     >
@@ -155,9 +156,9 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
           <ExternalLink size={16} />
         </a>
         {data && data.breadcrumb.length > 0 && (
-          <span className="ml-2 flex min-w-0 items-center gap-1 truncate text-sm">
+          <span className="ms-2 flex min-w-0 items-center gap-1 truncate text-sm">
             <PageGlyph icon={data.breadcrumb[data.breadcrumb.length - 1]!.icon} kind="database" generic={false} />
-            <span className="truncate">{pageTitle(data.breadcrumb[data.breadcrumb.length - 1]!.title)}</span>
+            <span dir={dirFor(pageTitle(data.breadcrumb[data.breadcrumb.length - 1]!.title))} className="truncate">{pageTitle(data.breadcrumb[data.breadcrumb.length - 1]!.title)}</span>
           </span>
         )}
       </header>
@@ -225,6 +226,7 @@ function PeekContent({ page }: { page: PageDetail }) {
         <textarea
           ref={titleRef}
           rows={1}
+          dir={dirFor(title)}
           value={title}
           readOnly={!canEdit}
           maxLength={TITLE_MAX}

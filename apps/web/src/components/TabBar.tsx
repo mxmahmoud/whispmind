@@ -31,6 +31,7 @@ import { adminTarget } from "../admin/sections";
 import { Popover } from "../database/Popover";
 import { toElement, type MenuAnchor } from "./PageMenu";
 import { DRAG_TYPE, FAVORITE_TYPE } from "./PageTree";
+import { dirFor, inlineKey, inlineSign, isRtl } from "../lib/direction";
 
 const TAB_TYPE = "application/x-whispmind-tab";
 
@@ -228,7 +229,7 @@ export function TabBar() {
 
   const dropSide = (e: React.DragEvent) => {
     const box = e.currentTarget.getBoundingClientRect();
-    return e.clientX > box.left + box.width / 2;
+    return inlineSign(e.currentTarget) * (e.clientX - box.left - box.width / 2) > 0;
   };
   const accepts = (e: React.DragEvent) =>
     e.dataTransfer.types.includes(TAB_TYPE) || e.dataTransfer.types.includes(DRAG_TYPE) || e.dataTransfer.types.includes(FAVORITE_TYPE);
@@ -247,7 +248,7 @@ export function TabBar() {
       role="tablist"
       aria-label={t("tabs.label")}
       data-tab-bar
-      className="print:hidden hidden h-10 shrink-0 items-center gap-1 border-b border-neutral-200 bg-neutral-50 pr-2 pl-2 md:flex dark:border-neutral-800 dark:bg-neutral-950"
+      className="print:hidden hidden h-10 shrink-0 items-center gap-1 border-b border-neutral-200 bg-neutral-50 pe-2 ps-2 md:flex dark:border-neutral-800 dark:bg-neutral-950"
       onDragOver={(e) => {
         if (!accepts(e)) return;
         e.preventDefault();
@@ -326,7 +327,7 @@ function TabItem({
   onDrop: (e: React.DragEvent) => void;
 }) {
   const { title, icon } = usePlace(tab.path, pages, active);
-  const line = dropLine === "before" ? "shadow-[inset_2px_0_0_0] shadow-blue-500" : dropLine === "after" ? "shadow-[inset_-2px_0_0_0] shadow-blue-500" : "";
+  const line = !dropLine ? "" : (dropLine === "before") !== isRtl() ? "shadow-[inset_2px_0_0_0] shadow-blue-500" : "shadow-[inset_-2px_0_0_0] shadow-blue-500";
   return (
     <div
       role="tab"
@@ -341,8 +342,9 @@ function TabItem({
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") (e.preventDefault(), onSelect());
         if (e.key === "Delete" && !tab.pinned) (e.preventDefault(), onClose());
-        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-          const sibling = (e.key === "ArrowRight" ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling) as HTMLElement | null;
+        const key = inlineKey(e.key, inlineSign(e.currentTarget));
+        if (key === "ArrowRight" || key === "ArrowLeft") {
+          const sibling = (key === "ArrowRight" ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling) as HTMLElement | null;
           if (sibling?.dataset.tab) (e.preventDefault(), sibling.click(), sibling.focus());
         }
       }}
@@ -363,18 +365,18 @@ function TabItem({
       onDragOver={onDragOver}
       onDrop={onDrop}
       className={`group relative flex h-7 shrink-0 cursor-default select-none items-center gap-1.5 rounded-md text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-blue-500/60 duration-(--nt-dur-fast) ${
-        tab.pinned ? "w-9 justify-center" : "w-[clamp(7rem,14vw,13rem)] pr-1 pl-2"
+        tab.pinned ? "w-9 justify-center" : "w-[clamp(7rem,14vw,13rem)] pe-1 ps-2"
       } ${
         active
           ? "bg-white font-medium text-neutral-900 shadow-sm ring-1 ring-neutral-200 dark:bg-neutral-800 dark:text-neutral-100 dark:ring-neutral-700"
           : "text-neutral-600 hover:bg-neutral-200/60 dark:text-neutral-400 dark:hover:bg-neutral-800/60"
       } ${line}`}
     >
-      {divider && <span className="pointer-events-none absolute top-1.5 bottom-1.5 -left-[3px] w-px bg-neutral-200 group-hover:opacity-0 dark:bg-neutral-800" aria-hidden />}
+      {divider && <span className="pointer-events-none absolute top-1.5 bottom-1.5 -start-[3px] w-px bg-neutral-200 group-hover:opacity-0 dark:bg-neutral-800" aria-hidden />}
       {icon}
       {!tab.pinned && (
         <>
-          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <span dir={dirFor(title)} className="min-w-0 flex-1 truncate">{title}</span>
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -413,7 +415,7 @@ function TabMenu({
     onClose();
     action();
   };
-  const item = "flex w-full items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-left hover:bg-neutral-100 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-neutral-800";
+  const item = "flex w-full items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-start hover:bg-neutral-100 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-neutral-800";
   return (
     <Popover anchor={element} onClose={onClose} width={240}>
       <div role="menu" aria-label={t("tabs.label")} data-tab-menu>

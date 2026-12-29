@@ -20,6 +20,7 @@ export * from "./subitems.js";
 export * from "./calendar.js";
 export * from "./drawing.js";
 export * from "./dates.js";
+export * from "./fold.js";
 export * from "./api.js";
 export * from "./buttons.js";
 export * from "./database-forms.js";

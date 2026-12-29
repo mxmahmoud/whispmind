@@ -315,7 +315,7 @@ export function VoiceChat(props: VoiceChatProps) {
         {choose && state === "paused" ? t("ai.voice.chooseLanguage") : heard || (state === "listening" && t(waits ? "ai.voice.yesOrNo" : "ai.voice.hint"))}
       </p>
       <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-3">
-        <p role="status" className="text-right font-medium">
+        <p role="status" className="text-end font-medium">
           {WORDS[state]()}
         </p>
         <button
@@ -338,7 +338,7 @@ export function VoiceChat(props: VoiceChatProps) {
           type="button"
           onClick={() => chat?.end()}
           data-voice-end
-          className="min-h-11 justify-self-start rounded-md border border-neutral-300 px-3 text-left hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+          className="min-h-11 justify-self-start rounded-md border border-neutral-300 px-3 text-start hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
         >
           {t("ai.voice.end")}
         </button>

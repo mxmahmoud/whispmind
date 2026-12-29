@@ -191,7 +191,7 @@ describe("the consent before a run", () => {
     const html = offer();
     expect(html).toMatch(/<legend class="(?![^"]*sr-only)[^"]*">Depth<\/legend>/);
     expect(html).toContain(">Effort</label>");
-    expect(html).toMatch(/<ol class="[^"]*\bpl-7\b/);
+    expect(html).toMatch(/<ol class="[^"]*\bps-7\b/);
   });
 
   it("has no web switch where the web isn't offered, and no changes for a reader", () => {

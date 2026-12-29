@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "app.whispmind.ios",
+  "build": {
+    "beforeBuildCommand": "",
+    "beforeDevCommand": ""
+  },
+  "bundle": {
+    "externalBin": null,
+    "resources": null,
+    "iOS": {
+      "minimumSystemVersion": "16.4"
+    }
+  }
+}

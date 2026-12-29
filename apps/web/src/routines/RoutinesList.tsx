@@ -12,6 +12,7 @@ import { NewRoutineChooser } from "./NewRoutineChooser";
 import { useAiOff, useWeatherOff } from "./offers";
 import { StateChip } from "./StateChip";
 import { Switch } from "./Switch";
+import { dirFor } from "../lib/direction";
 
 /** Opens one routine, or a new one (from a starter, or from scratch). `tab`: at which it opens, the settings unless said. */
 export type OpenRoutine = (id: string, starter?: string, tab?: EditorTab) => void;
@@ -152,13 +153,13 @@ function Row({
       <div className="flex min-h-13 items-center gap-2">
         <button
           type="button"
-          className="min-w-0 flex-1 rounded-md px-2 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60"
+          className="min-w-0 flex-1 rounded-md px-2 py-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60"
           // What waits for an OK is decided in the history.
           onClick={() => (state === "held" ? onOpen(r.id, undefined, "history") : onOpen(r.id))}
         >
           {/* The chip stays beside the name, so that every row has two lines: the name is what gives way. */}
           <span className="flex items-center gap-2">
-            <span className={`min-w-0 truncate text-sm ${isOff(r) ? "text-neutral-500 dark:text-neutral-400" : ""}`}>{name}</span>
+            <span dir={dirFor(name)} className={`min-w-0 truncate text-sm ${isOff(r) ? "text-neutral-500 dark:text-neutral-400" : ""}`}>{name}</span>
             {chip && <StateChip tone={chip.tone} text={chipText(chip, phone)} />}
           </span>
           <span className={`${phone && severalTimes ? "line-clamp-2" : "block truncate"} text-xs text-neutral-500 dark:text-neutral-400`}>{secondLine(r, { refs, inDatabase, starting: run.isPending, phone })}</span>

@@ -185,7 +185,7 @@ const CSS = `
 .qa-matrix .qa-th { font-weight: 500; font-size: 12px; opacity: .7; white-space: nowrap; }
 .qa-matrix .qa-p { justify-content: center; }
 @media (max-width: 640px) {
-  .qa-matrix .qa-c { position: sticky; left: 0; z-index: 1; background: #fff; }
+  .qa-matrix .qa-c { position: sticky; inset-inline-start: 0; z-index: 1; background: #fff; }
   .dark .qa-matrix .qa-c { background: #171717; }
 }
 .qa-matrix .qa-suite { grid-column: 1 / -1; font-weight: 600; font-size: 12px; padding-top: 12px; opacity: .85; }
@@ -193,18 +193,18 @@ const CSS = `
 .qa-box a.qa-link { color: #3b82f6 !important; }
 .qa-box a.qa-case:hover, .qa-box a.qa-link:hover { text-decoration: underline !important; }
 .qa-case { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qa-tag { font-size: 11px; padding: 0 6px; border-radius: 4px; margin-left: 6px; white-space: nowrap; flex: none; }
+.qa-tag { font-size: 11px; padding: 0 6px; border-radius: 4px; margin-inline-start: 6px; white-space: nowrap; flex: none; }
 .qa-products { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; font-size: 12px; margin-top: 8px; }
 .qa-products .qa-bar { margin: 0; height: 6px; }
 .qa-cell { display: inline-flex; white-space: nowrap; align-items: center; justify-content: center; gap: 4px; min-width: 84px; border: 0; border-radius: 5px; padding: 3px 6px; font-size: 12px; cursor: pointer; font-family: inherit; }
 .qa-cell:disabled { cursor: default; }
 .qa-dot { font-size: 11px; opacity: .85; }
-.qa-box a.qa-ticket { font-size: 11px; color: #b91c1c !important; margin-left: 2px; white-space: nowrap; }
+.qa-box a.qa-ticket { font-size: 11px; color: #b91c1c !important; margin-inline-start: 2px; white-space: nowrap; }
 .qa-pop { position: fixed; z-index: 60; width: 280px; background: var(--qa-pop-bg, #fff); color: #111; border: 1px solid rgba(128,128,128,.35); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 10px; font-size: 13px; }
 .dark .qa-pop { --qa-pop-bg: #262626; color: #eee; }
 .qa-pop .qa-cell { width: 100%; justify-content: flex-start; margin-bottom: 4px; font-size: 13px; padding: 5px 8px; }
 .qa-pop .qa-cell[aria-pressed="true"] { outline: 2px solid currentColor; }
-.qa-kbd { margin-left: auto; font-size: 11px; opacity: .6; }
+.qa-kbd { margin-inline-start: auto; font-size: 11px; opacity: .6; }
 `;
 
 export function activate(whispmind) {
@@ -444,8 +444,8 @@ export function activate(whispmind) {
             "span",
             { key: `${p.id}-c`, className: "qa-sub", style: { whiteSpace: "nowrap" } },
             `${mine.length - c.untested}/${mine.length}`,
-            c.failed ? h("span", { style: { color: STATUS_STYLE.failed.color, marginLeft: 6 } }, `${STATUS_STYLE.failed.icon} ${c.failed}`) : null,
-            c.blocked ? h("span", { style: { color: STATUS_STYLE.blocked.color, marginLeft: 6 } }, `${STATUS_STYLE.blocked.icon} ${c.blocked}`) : null,
+            c.failed ? h("span", { style: { color: STATUS_STYLE.failed.color, marginInlineStart: 6 } }, `${STATUS_STYLE.failed.icon} ${c.failed}`) : null,
+            c.blocked ? h("span", { style: { color: STATUS_STYLE.blocked.color, marginInlineStart: 6 } }, `${STATUS_STYLE.blocked.icon} ${c.blocked}`) : null,
           ),
         ];
       }),
@@ -705,7 +705,7 @@ export function activate(whispmind) {
         h("span", { className: "qa-title" }, data.run.title || "—"),
         data.run.version && h("span", { className: "qa-sub" }, data.run.version),
         h("span", { className: `qa-badge ${data.run.status === "done" ? "done" : ""}` }, data.run.status === "done" ? T.done : T.open),
-        h("a", { className: "qa-link", href: pageUrl(data.run.id), style: { marginLeft: "auto" } }, "↗"),
+        h("a", { className: "qa-link", href: pageUrl(data.run.id), style: { marginInlineStart: "auto" } }, "↗"),
       ),
       h(Progress, { results: data.results, statuses: data.statuses }),
       data.products.length > 1 && h(ProductProgress, { products: data.products, results: data.results }),

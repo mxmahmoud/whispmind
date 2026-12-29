@@ -12,6 +12,7 @@ import { useSession } from "../lib/session";
 import { Button } from "../components/ui";
 import { LaterMenu, ReminderDialog } from "../components/ReminderDialog";
 import { showAlert } from "../lib/confirm";
+import { dirFor } from "../lib/direction";
 
 const formatWhen = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
 
@@ -216,8 +217,8 @@ export function ReminderItem({
       <Bell size={16} className={`mt-0.5 shrink-0 ${r.due ? "text-red-600 dark:text-red-400" : "text-neutral-400"}`} />
       <Link to={`/page/${r.pageId}`} className="min-w-0 flex-1">
         {/* A reminder of one's own is named by what it is about; one on a date, by the date. */}
-        <span className="block font-medium [overflow-wrap:anywhere]">{custom ? r.text || pageTitle(r.pageTitle) : formatMentionDate(r.date)}</span>
-        {!custom && r.text && <span className="block truncate text-neutral-600 dark:text-neutral-300">{r.text}</span>}
+        <span dir={dirFor(custom ? r.text || pageTitle(r.pageTitle) : formatMentionDate(r.date))} className="block font-medium [overflow-wrap:anywhere]">{custom ? r.text || pageTitle(r.pageTitle) : formatMentionDate(r.date)}</span>
+        {!custom && r.text && <span dir={dirFor(r.text)} className="block truncate text-neutral-600 dark:text-neutral-300">{r.text}</span>}
         {/* The time first: a long page title is what is cut off. */}
         <span className={`block truncate text-xs ${GREY}`} data-reminder-when>
           {r.snoozedUntil ? t("reminders.snoozedTo", { when: formatWhen(goesOffAt(r)) }) : t("reminders.at", { when: formatWhen(r.remindAt) })}
@@ -408,7 +409,7 @@ export function PushSwitch({ user }: { user: string }) {
     return (
       <div className={box} data-push={state}>
         <Bell size={14} /> {t("reminders.notifyActive")}
-        <Button variant="ghost" className="ml-auto max-md:min-h-11" disabled={busy} onClick={() => run(disablePush)}>
+        <Button variant="ghost" className="ms-auto max-md:min-h-11" disabled={busy} onClick={() => run(disablePush)}>
           <BellOff size={14} /> {t("reminders.notifyOff")}
         </Button>
         {expect && <p className="w-full">{expect}</p>}

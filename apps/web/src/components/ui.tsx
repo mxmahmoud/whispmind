@@ -6,6 +6,7 @@ import { currentLocale, localeLabel, LOCALES, SOURCE_CODE_URL, t, type Locale } 
 import { BrandLogo, useBranding } from "../lib/branding";
 import { useDialogFocus } from "../lib/dialogFocus";
 import { switchServer } from "../lib/whispmindApp";
+import { inlineSign } from "../lib/direction";
 
 export function Button({ variant = "primary", className = "", ...props }: React.ComponentProps<"button"> & { variant?: "primary" | "ghost" | "danger" }) {
   const styles = {
@@ -57,7 +58,7 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
         </div>
         {children}
       </div>
-      {/* In the Android app: these pages have no sidebar, and the app no menu bar. */}
+      {/* In the apps for phones: these pages have no sidebar, and the app no menu bar. */}
       {toServers && (
         <p className="mt-4 text-center text-sm">
           <button type="button" onClick={toServers} className="inline-flex min-h-11 items-center gap-1.5 text-neutral-500 hover:underline" data-switch-server>
@@ -125,10 +126,12 @@ export function CancelButton({ onClose, label = t("common.cancel"), disabled }: 
 
 /**
  * Whether a press on a dialog's backdrop is one beside the dialog, which closes it: not one in the dialog, nor on the
- * backdrop's own scroll bar.
+ * backdrop's own scroll bar, which stands at the end of a line.
  */
-export const pressedBeside = (e: Pick<React.MouseEvent<HTMLElement>, "target" | "currentTarget" | "clientX">) =>
-  e.target === e.currentTarget && e.clientX < e.currentTarget.clientWidth;
+export const pressedBeside = (e: Pick<React.MouseEvent<HTMLElement>, "target" | "currentTarget" | "clientX">) => {
+  const el = e.currentTarget;
+  return e.target === el && (inlineSign(el) > 0 ? e.clientX < el.clientWidth : e.clientX >= el.offsetWidth - el.clientWidth);
+};
 
 /**
  * Leaves a dialog that may ask first, by a press beside it. The focus stays where it was: the browser would take it to the

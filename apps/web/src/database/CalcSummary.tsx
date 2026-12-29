@@ -26,7 +26,7 @@ export function CalcSummary({ data, view, rows, groupKey, columns, className = "
         return (
           <span key={prop.id} className="whitespace-nowrap" aria-label={t("table.calcOf", { name: prop.name })}>
             <span className="text-neutral-400">{prop.type === "title" ? calcShort(fn) : `${prop.name} · ${calcShort(fn)}`}</span>{" "}
-            <span className="font-medium tabular-nums text-neutral-800 dark:text-neutral-200">{result ? formatCalc(result, calcFormatProp(data, prop)) : "—"}</span>
+            <span dir="ltr" className="font-medium tabular-nums text-neutral-800 dark:text-neutral-200">{result ? formatCalc(result, calcFormatProp(data, prop)) : "—"}</span>
           </span>
         );
       })}

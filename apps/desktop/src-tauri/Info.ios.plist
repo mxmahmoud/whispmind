@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  What the app for iPhone and iPad adds to the Info.plist of Tauri's Xcode project. Tauri merges first Info.plist (that of
+  the macOS app), then this file. The sentences are those in English; ios/*.lproj has them in every language of the app.
+
+  Servers without HTTPS (http://192.168.1.20:3000) can be opened, as on a computer and on Android: people type their own
+  addresses, and iOS could only be told the allowed ones when the app is built. It holds for the pages in the window alone.
+  The app warns before it saves such a server.
+
+  iOS shows a sentence when it asks for the microphone, for speech recognition, for the camera (offered where a page takes a
+  file) or for the local network, and ends an app that has none for the first three.
+
+  The last two show the app's folder in the Files app: that is where files from a server go.
+-->
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoadsInWebContent</key>
+    <true/>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Whispmind uses the microphone while you talk with the assistant or dictate a text.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Whispmind turns what you say to the assistant or dictate into text. What you say may be sent to Apple for this.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>Whispmind uses the camera when you take a photo or a video for a page.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Whispmind needs this to reach a server in your home network.</string>
+  <key>UIFileSharingEnabled</key>
+  <true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key>
+  <true/>
+</dict>
+</plist>

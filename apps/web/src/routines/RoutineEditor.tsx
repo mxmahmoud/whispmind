@@ -595,7 +595,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     <>
       {/* The field of a saved routine has no frame until it is used: moved by its padding and border, its text stands on
           the edge of the sentence under it. After a back arrow there is no such edge. */}
-      <div className={`min-w-0 flex-1 ${routineId && !reduced && !onBack ? "-ml-[13px]" : ""}`}>
+      <div className={`min-w-0 flex-1 ${routineId && !reduced && !onBack ? "-ms-[13px]" : ""}`}>
         {reduced ? (
           <h2 className="truncate text-sm font-semibold" data-routine-name>
             {shownName || t("routine.list.untitled")}
@@ -707,7 +707,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
         footer={
           <>
             {!reduced && refusal && !refusal.section && (
-              <p role="alert" className="mr-auto line-clamp-2 min-w-0 text-sm text-red-600 dark:text-red-400">
+              <p role="alert" className="me-auto line-clamp-2 min-w-0 text-sm text-red-600 dark:text-red-400">
                 {refusal.text}
               </p>
             )}

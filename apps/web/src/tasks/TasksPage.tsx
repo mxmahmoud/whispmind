@@ -9,6 +9,7 @@ import { useWorkspaces } from "../lib/queries";
 import { Select } from "../components/ui";
 import { taskRepeatLabel } from "../editor/taskRepeat";
 import { useCheckTask, usePlannedOnly, useTasks } from "./queries";
+import { dirFor } from "../lib/direction";
 
 type GroupBy = "page" | "date";
 const GROUP_KEY = "whispmind.tasks.groupBy";
@@ -72,7 +73,7 @@ export function TaskLine({ task, showPage, today }: { task: TaskEntry; showPage?
             {showPage && (
               <Link to={`/page/${task.pageId}`} className="flex min-w-0 items-center gap-1 hover:text-neutral-800 dark:hover:text-neutral-200 compact:touch:min-h-10">
                 <span className="shrink-0">{pageIcon(task.pageIcon) ?? <FileText size={12} />}</span>
-                <span className="truncate">{pageTitle(task.pageTitle)}</span>
+                <span dir={dirFor(pageTitle(task.pageTitle))} className="truncate">{pageTitle(task.pageTitle)}</span>
               </Link>
             )}
           </span>
@@ -204,7 +205,7 @@ export function TasksPage() {
             <h2 className="mb-1.5 flex items-center gap-2 text-sm font-medium">
               <Link to={`/page/${g.page.pageId}`} className="flex min-w-0 items-center gap-2 hover:underline">
                 <span className="w-5 shrink-0 text-center">{pageIcon(g.page.pageIcon) ?? <FileText size={15} className="inline text-neutral-400" />}</span>
-                <span className="truncate">{pageTitle(g.page.pageTitle)}</span>
+                <span dir={dirFor(pageTitle(g.page.pageTitle))} className="truncate">{pageTitle(g.page.pageTitle)}</span>
               </Link>
               <span className="text-xs font-normal text-neutral-400">{g.list.length}</span>
             </h2>
@@ -213,7 +214,7 @@ export function TasksPage() {
               className={`mb-1.5 text-sm font-medium uppercase tracking-wide ${"group" in g && g.group === "overdue" ? "text-red-600 dark:text-red-400" : "text-neutral-500"}`}
             >
               {t(`tasks.group.${"group" in g ? g.group! : "none"}`)}{" "}
-              <span className="ml-1 text-xs font-normal normal-case text-neutral-400">{g.list.length}</span>
+              <span className="ms-1 text-xs font-normal normal-case text-neutral-400">{g.list.length}</span>
             </h2>
           )}
           <ul className={box}>
@@ -227,8 +228,8 @@ export function TasksPage() {
       {done.length > 0 && (
         <details className="group/done mt-10" data-tasks-done>
           <summary className="mb-1.5 flex cursor-pointer list-none items-center gap-1 text-sm font-medium uppercase tracking-wide text-neutral-500">
-            <ChevronRight size={14} className="transition-transform group-open/done:rotate-90" />
-            {t("tasks.done")} <span className="ml-1 text-xs font-normal normal-case text-neutral-400">{done.length}</span>
+            <ChevronRight size={14} className="transition-transform group-open/done:rotate-[calc(90deg*var(--nt-dir))]" />
+            {t("tasks.done")} <span className="ms-1 text-xs font-normal normal-case text-neutral-400">{done.length}</span>
           </summary>
           <p className="mb-2 text-xs text-neutral-500">{t("tasks.doneHelp")}</p>
           <ul className={box}>

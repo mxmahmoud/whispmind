@@ -93,6 +93,17 @@ describe("where this device has no notifications", () => {
     expect(await pushState("u1")).toBe("oldView");
   });
 
+  // Its web view has no notifications, but the home screen has them, by Safari. Nothing there is Android's or too old.
+  it("leads from the app for iPhone and iPad to the home screen", async () => {
+    for (const [agent, more] of [[IPHONE, {}], [MAC, { maxTouchPoints: 5 }]] as const) {
+      browser(agent, more);
+      vi.stubGlobal("__TAURI_INTERNALS__", {});
+      vi.stubGlobal("whispmindApp", Object.freeze({ switchServer: () => {}, system: "ios" }));
+      expect(await pushState("u1")).toBe("iphone");
+      expect(await shows()).toContain(t("reminders.notifyIphone"));
+    }
+  });
+
   it("leads from the app for computers to a browser", async () => {
     browser(CHROME, { secure: false });
     vi.stubGlobal("__TAURI_INTERNALS__", {});

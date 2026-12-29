@@ -76,7 +76,7 @@ export function AboutMe({ about }: { about: AiAboutMe }) {
         className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-500 focus:ring-2 focus:ring-neutral-200 dark:border-neutral-700 dark:bg-neutral-800 dark:focus:ring-neutral-700"
         data-about-me-text
       />
-      <p id={count} className="text-right text-xs text-neutral-500 dark:text-neutral-400" aria-live={left <= FEW ? "polite" : "off"}>
+      <p id={count} className="text-end text-xs text-neutral-500 dark:text-neutral-400" aria-live={left <= FEW ? "polite" : "off"}>
         {t("ai.about.left", { count: left })}
       </p>
       <div id={notes} className="space-y-1 text-xs text-neutral-600 dark:text-neutral-400">

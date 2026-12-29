@@ -21,6 +21,7 @@ import { useBackCloses } from "../lib/leaving";
 import { useUserDirectory, useWorkspaces } from "../lib/queries";
 import { useSession } from "../lib/session";
 import { currentActions, matchActions, recentActions, runAction, type Action } from "../lib/actions";
+import { dirFor } from "../lib/direction";
 
 /** Opens the command palette (search and actions) with Ctrl+K (Cmd+K on a Mac). */
 export function useSearchShortcut(open: () => void) {
@@ -94,7 +95,7 @@ function FilterSelect({
         title={label}
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value || undefined)}
-        className={`max-w-[10rem] cursor-pointer appearance-none truncate rounded-full border py-1 pr-6 pl-2.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+        className={`max-w-[10rem] cursor-pointer appearance-none truncate rounded-full border py-1 pe-6 ps-2.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
           value
             ? "border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-200"
             : "border-neutral-200 bg-white text-neutral-600 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
@@ -102,7 +103,7 @@ function FilterSelect({
       >
         {children}
       </select>
-      <ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-neutral-400" />
+      <ChevronDown size={12} className="pointer-events-none absolute top-1/2 end-2 -translate-y-1/2 text-neutral-400" />
     </span>
   );
 }
@@ -475,7 +476,7 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
               >
                 <Bookmark size={16} className="shrink-0 text-neutral-400" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{s.name}</span>
+                  <span dir={dirFor(s.name)} className="block truncate text-sm font-medium">{s.name}</span>
                   <span className="block truncate text-xs text-neutral-500">
                     {describeSearch(s, { workspaces: workspaces.data ?? [], databases: databases.data ?? [], people: people.data ?? [], me })}
                   </span>
@@ -517,8 +518,8 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
                   <ResultIcon r={r} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{r.title || t("common.untitled")}</span>
-                  {r.path.length > 0 && <span className="block truncate text-xs text-neutral-500">{r.path.join(" / ")}</span>}
+                  <span dir={dirFor(r.title)} className="block truncate text-sm font-medium">{r.title || t("common.untitled")}</span>
+                  {r.path.length > 0 && <span dir={dirFor(r.path.join(" "))} className="block truncate text-xs text-neutral-500">{r.path.join(" / ")}</span>}
                   {r.file && (
                     <a
                       href={`/api/attachments/${r.file.id}`}
@@ -529,11 +530,11 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
                       data-file-result={r.file.id}
                       className="mt-0.5 flex w-fit max-w-full items-center gap-1 truncate rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-700 hover:underline dark:bg-neutral-800 dark:text-neutral-300"
                     >
-                      <Paperclip size={12} className="shrink-0" /> <span className="truncate">{r.file.name}</span>
+                      <Paperclip size={12} className="shrink-0" /> <span dir={dirFor(r.file.name)} className="truncate">{r.file.name}</span>
                     </a>
                   )}
                   {r.snippet && (
-                    <span className="mt-0.5 line-clamp-2 text-xs text-neutral-600 dark:text-neutral-400" data-match={r.match}>
+                    <span dir={dirFor(r.snippet)} className="mt-0.5 line-clamp-2 text-xs text-neutral-600 dark:text-neutral-400" data-match={r.match}>
                       <Snippet text={r.snippet} />
                     </span>
                   )}

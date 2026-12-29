@@ -24,7 +24,7 @@ export function NumberHint({ id, text, inside }: { id: string; text: string; ins
     );
   return (
     // Two things in a line that wraps, and only the first line shows: the hint goes where it has no room beside the text.
-    <span className="pointer-events-none absolute inset-0 z-20 flex flex-row-reverse flex-wrap content-start justify-between gap-x-2 overflow-hidden px-2">
+    <span dir="ltr" className="pointer-events-none absolute inset-0 z-20 flex flex-row-reverse flex-wrap content-start justify-between gap-x-2 overflow-hidden px-2">
       <span aria-hidden="true" className="invisible h-full whitespace-pre tabular-nums">
         {says && text}
       </span>

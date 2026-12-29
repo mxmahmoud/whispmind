@@ -1,5 +1,6 @@
 import {
   evaluateFormula,
+  foldText,
   FormulaError,
   formulaReferences,
   makeDate,
@@ -345,7 +346,7 @@ export const saidAs = ({ label, state }: Shown): string =>
 /* ---------- The list ---------- */
 
 /** What two texts are compared by: capitals and accents don't count. */
-const fold = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const fold = foldText;
 
 export const groupName = (group: ValueGroup): string => t(`value.group.${group}`);
 

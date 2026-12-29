@@ -84,6 +84,28 @@ const TEXTS = {
     tooMany: "Hai {max} conversazioni, il massimo consentito. Eliminane alcune per iniziarne una nuova.",
     gone: "L'assistente non aspetta più questa risposta.",
   },
+  tr: {
+    off: "Bu sunucuda sohbetler saklanmıyor.",
+    noChat: "Bu sohbet yok veya sayfasını artık okuyamıyorsunuz.",
+    noPage: "Bu sayfayı okuyamazsınız.",
+    noAsk: "Her şeyle ilgili sorular açık değil.",
+    busy: "Bu sohbette hâlâ bir yanıt yazılıyor. Bitmesini bekleyin veya durdurun.",
+    full: "Bu sohbet doldu ({max} ileti). Devam etmek için yeni bir sohbet başlatın.",
+    storageFull: "Kayıtlı sohbetleriniz izin verilen yerin tamamını dolduruyor. Devam etmek için bazılarını silin.",
+    tooMany: "{max} sohbetiniz var, daha fazlasına izin verilmiyor. Yeni bir sohbet başlatmak için bazılarını silin.",
+    gone: "Asistan artık bu yanıtı beklemiyor.",
+  },
+  ar: {
+    off: "لا تُحفظ المحادثات على هذا الخادم.",
+    noChat: "هذه المحادثة غير موجودة، أو لم يعد بإمكانك قراءة صفحتها.",
+    noPage: "لا يمكنك قراءة هذه الصفحة.",
+    noAsk: "الأسئلة عن كل شيء غير مفعّلة.",
+    busy: "لا تزال إجابة قيد الكتابة في هذه المحادثة. انتظر حتى تنتهي، أو أوقفها.",
+    full: "هذه المحادثة ممتلئة (الحد {max} رسالة). ابدأ محادثة جديدة للمتابعة.",
+    storageFull: "تشغل محادثاتك المحفوظة كل المساحة المسموح بها. احذف بعضها للمتابعة.",
+    tooMany: "بلغت الحد الأقصى لعدد المحادثات ({max}). احذف بعضها لتبدأ محادثة جديدة.",
+    gone: "لم يعد المساعد ينتظر هذه الإجابة.",
+  },
 };
 
 /** A conversation's title, from its first question: its first line, at most TITLE_LENGTH characters. */

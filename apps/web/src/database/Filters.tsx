@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ListFilter, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
 import {
+  currentLocale,
+  foldText,
   t,
   type MessageKey,
   FILTER_OPERATORS_BY_KIND,
@@ -44,6 +46,7 @@ import { useOnline } from "../lib/api";
 import { forInputMethod } from "../lib/confirm";
 import { menuField } from "../lib/mobile";
 import { pageTitle } from "../lib/tree";
+import { dirFor, onward } from "../lib/direction";
 
 /**
  * Filters of a view. Simple filters are chips above the rows, one column each, all applied;
@@ -52,7 +55,7 @@ import { pageTitle } from "../lib/tree";
 
 const control =
   "rounded border border-neutral-200 bg-transparent px-1.5 py-1 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";
-const menuItem = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800";
+const menuItem = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800";
 
 const operatorLabel = (op: FilterOperator) => t(`filter.op.${op}` as MessageKey);
 /** False where exact relation row conditions are not offered (conditional formatting rules). */
@@ -64,7 +67,7 @@ const operatorsFor = (prop: DatabaseProperty | undefined, kind: FilterKind, iden
 const relativeDateLabel = (key: string) => t(`filter.relative.${key}` as MessageKey);
 const isRelativeDate = (v: unknown): v is string => (RELATIVE_DATES as readonly unknown[]).includes(v);
 const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const norm = foldText;
 
 export function relativePeriodLabel(p: RelativePeriod): string {
   return p.direction === "this" ? t(`filter.rel.this.${p.unit}` as MessageKey) : t(`filter.rel.${p.direction}.${p.unit}` as MessageKey, { count: p.count });
@@ -114,7 +117,7 @@ function useFilterSummary(prop: DatabaseProperty, kind: FilterKind, f: ViewFilte
   if (!isActiveFilter(f, data)) {
     if (f.operator === "between") {
       const [start] = rangeParts(f.value);
-      return start ? `${dateLabel(start)} → …` : "";
+      return start ? `${dateLabel(start)} ${onward()} …` : "";
     }
     return "";
   }
@@ -125,7 +128,7 @@ function useFilterSummary(prop: DatabaseProperty, kind: FilterKind, f: ViewFilte
       if (f.operator === "within") return relativePeriodLabel(parseRelativePeriod(v)!);
       if (f.operator === "between") {
         const [a, b] = rangeParts(v) as [string, string];
-        return `${dateLabel(a)} → ${dateLabel(b)}`;
+        return `${dateLabel(a)} ${onward()} ${dateLabel(b)}`;
       }
       return f.operator === "is" ? dateLabel(String(v)) : withOp(dateLabel(String(v)));
     }
@@ -281,14 +284,14 @@ function SimpleFilterChip({
     <>
       <button ref={setEl} disabled={!editable} aria-expanded={open} onClick={() => (open ? onClose() : onOpen())} className={chipClass(active)}>
         <PropertyIcon type={prop.type} />
-        <span className="max-w-40 truncate font-medium">{prop.name}</span>
+        <span dir={dirFor(prop.name)} className="max-w-40 truncate font-medium">{prop.name}</span>
         {summary && <span className="max-w-56 truncate">: {summary}</span>}
         {editable && <ChevronDown size={13} className={`shrink-0 opacity-70 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />}
       </button>
       {open && el && (
         <Popover anchor={el} onClose={onClose} width={kind === "date" && !VALUELESS_OPERATORS.includes(filter.operator) ? 300 : 280}>
           <div className="flex items-center gap-1 px-1 pb-1 text-xs text-neutral-500">
-            <span className="max-w-28 truncate font-medium">{prop.name}</span>
+            <span dir={dirFor(prop.name)} className="max-w-28 truncate font-medium">{prop.name}</span>
             <OperatorPicker operators={operatorsFor(prop, kind)} value={editing.operator} onChange={choose} />
             <FilterMoreMenu onDelete={onDelete} onToAdvanced={onToAdvanced} />
           </div>
@@ -348,7 +351,7 @@ function FilterMoreMenu({ onDelete, onToAdvanced }: { onDelete: () => void; onTo
       <button
         aria-label={t("filter.more")}
         onClick={(e) => setEl(el ? null : e.currentTarget)}
-        className="ml-auto rounded p-1 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+        className="ms-auto rounded p-1 hover:bg-neutral-100 dark:hover:bg-neutral-800"
       >
         <MoreHorizontal size={14} />
       </button>
@@ -425,7 +428,7 @@ export function AddFilterMenu({
             <span className="text-neutral-500">
               <PropertyIcon type={p.type} />
             </span>
-            <span className="truncate">{p.name}</span>
+            <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
           </button>
         ))}
         {!list.length && <p className="px-2 py-1.5 text-neutral-500">{t("filter.noProperty")}</p>}
@@ -433,7 +436,7 @@ export function AddFilterMenu({
       <div className="my-1 border-t border-neutral-200 dark:border-neutral-700" />
       <button className={`${menuItem} text-neutral-600 dark:text-neutral-300`} onClick={onAdvanced}>
         <ListFilter size={14} /> {t("filter.advanced")}
-        {rules > 0 && <span className="ml-auto text-xs text-neutral-400">{t("filter.rules", { count: rules })}</span>}
+        {rules > 0 && <span className="ms-auto text-xs text-neutral-400">{t("filter.rules", { count: rules })}</span>}
       </button>
     </Popover>
   );
@@ -535,7 +538,7 @@ function AdvancedFilterEditor({
         <AddRuleButtons tree={tree} path={[]} save={save} fresh={fresh} />
         {tree.children.length > 0 && (
           <button
-            className="ml-auto flex items-center gap-1 rounded px-2 py-1 text-neutral-500 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-neutral-800"
+            className="ms-auto flex items-center gap-1 rounded px-2 py-1 text-neutral-500 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-neutral-800"
             onClick={onDeleteAll}
           >
             <Trash2 size={14} /> {t("filter.deleteAdvanced")}
@@ -589,7 +592,7 @@ export function FilterGroupRows({ data, tree, group, path, save, fresh, keepsOne
     {group.children.map((node, i) => {
       const at = [...path, i];
       const lead = (
-        <div className="w-14 shrink-0 self-start pt-1 text-right text-neutral-500" data-filter-lead>
+        <div className="w-14 shrink-0 self-start pt-1 text-end text-neutral-500" data-filter-lead>
           {i === 0 ? (
             t("filter.where")
           ) : i === 1 ? (
@@ -892,7 +895,7 @@ function DateRangeValue({ value, onChange, compact }: { value: ViewFilter["value
           onChange={(e) => set(e.target.value || null, end)}
           className={`${control} min-w-28 flex-1`}
         />
-        <span className="text-neutral-400">→</span>
+        <span className="text-neutral-400">{onward()}</span>
         <input
           type="date"
           aria-label={t("filter.end")}
@@ -995,7 +998,10 @@ function RelativeDateValue({ value, onChange, compact }: { value: ViewFilter["va
 
 // ---------- Calendar ----------
 
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase(intlLocale()) + s.slice(1);
+/** A weekday in two letters; in Arabic, where nearly all of them begin with the article, the one letter that calendars use. */
+const shortWeekday = (day: Date) =>
+  currentLocale() === "ar" ? day.toLocaleDateString(intlLocale(), { weekday: "narrow" }) : capitalize(day.toLocaleDateString(intlLocale(), { weekday: "short" }).replace(".", "").slice(0, 2));
 
 /** A month of days, Monday first. Shows a day or a range; picks days when onPick is given. */
 function MiniCalendar({ start, end, range, onPick }: { start?: string | null; end?: string | null; range?: boolean; onPick?: (day: string) => void }) {
@@ -1015,9 +1021,7 @@ function MiniCalendar({ start, end, range, onPick }: { start?: string | null; en
   const previewEnd = range && start && !end && onPick ? hover : null;
   const lastDay = end ?? previewEnd;
   const [lo, hi] = start && lastDay ? ([start, lastDay].sort() as [string, string]) : [start ?? null, start ?? null];
-  const weekdays = Array.from({ length: 7 }, (_, i) =>
-    capitalize(new Date(2024, 0, 1 + i).toLocaleDateString(intlLocale(), { weekday: "short" }).replace(".", "").slice(0, 2)),
-  );
+  const weekdays = Array.from({ length: 7 }, (_, i) => shortWeekday(new Date(2024, 0, 1 + i)));
 
   return (
     <div className="select-none" onMouseLeave={() => setHover(null)}>
@@ -1048,7 +1052,7 @@ function MiniCalendar({ start, end, range, onPick }: { start?: string | null; en
           return (
             <div
               key={d}
-              className={`${band ? "bg-blue-50 dark:bg-blue-500/15" : ""} ${band && d === lo ? "rounded-l-md" : ""} ${band && d === hi ? "rounded-r-md" : ""}`}
+              className={`${band ? "bg-blue-50 dark:bg-blue-500/15" : ""} ${band && d === lo ? "rounded-s-md" : ""} ${band && d === hi ? "rounded-e-md" : ""}`}
             >
               <button
                 type="button"

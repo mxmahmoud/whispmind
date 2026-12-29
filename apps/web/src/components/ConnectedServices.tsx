@@ -3,6 +3,7 @@ import { t, type ConnectedAccount } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { Button } from "./ui";
 import { askConfirm } from "../lib/confirm";
+import { dirFor } from "../lib/direction";
 
 /** Accounts on other services that plugins keep for the user, each with a way to disconnect it. */
 export function useConnectedServices() {
@@ -23,7 +24,7 @@ export function ConnectedServices({ accounts }: { accounts: ConnectedAccount[] }
         {accounts.map((a) => (
           <li key={a.pluginId} className="flex items-center gap-3 px-3 py-2.5" data-service={a.pluginId}>
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium">{a.name}</div>
+              <div dir={dirFor(a.name)} className="text-sm font-medium">{a.name}</div>
               <div className="truncate text-xs text-neutral-500">{a.account ?? t("services.notConnected")}</div>
             </div>
             {a.account && (

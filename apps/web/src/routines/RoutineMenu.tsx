@@ -46,7 +46,7 @@ export function RoutineMenu({ items }: { items: RoutineMenuItem[] }) {
         aria-haspopup="menu"
         aria-expanded={!!anchor}
         onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
-        className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-neutral-600 outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:text-neutral-300 dark:hover:bg-neutral-800"
+        className="-me-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-neutral-600 outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:text-neutral-300 dark:hover:bg-neutral-800"
         data-routine-menu
       >
         <MoreHorizontal size={18} aria-hidden />
@@ -64,7 +64,7 @@ export function RoutineMenu({ items }: { items: RoutineMenuItem[] }) {
                   close();
                   item.run();
                 }}
-                className={`flex min-h-11 w-full items-center rounded px-2 text-left outline-none hover:bg-neutral-100 focus-visible:bg-neutral-100 md:min-h-8 dark:hover:bg-neutral-800 dark:focus-visible:bg-neutral-800 ${
+                className={`flex min-h-11 w-full items-center rounded px-2 text-start outline-none hover:bg-neutral-100 focus-visible:bg-neutral-100 md:min-h-8 dark:hover:bg-neutral-800 dark:focus-visible:bg-neutral-800 ${
                   item.danger ? "text-red-600 dark:text-red-400" : ""
                 }`}
                 {...{ [`data-routine-${item.id}`]: true }}

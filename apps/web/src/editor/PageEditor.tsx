@@ -366,7 +366,7 @@ function CollabEditor({
 /** Loads the app anew, as it is on the server by now. */
 export function ReloadButton() {
   return (
-    <button type="button" className="ml-2 font-medium underline touch:min-h-11 touch:px-2" onClick={() => window.location.reload()} data-reload>
+    <button type="button" className="ms-2 font-medium underline touch:min-h-11 touch:px-2" onClick={() => window.location.reload()} data-reload>
       {t("editor.reload")}
     </button>
   );

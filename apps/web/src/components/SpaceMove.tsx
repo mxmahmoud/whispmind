@@ -51,7 +51,7 @@ export function SpaceMoveConfirm({
         <p>
           <Rich text={t("page.moveSpaceWhat", { title: pageTitle(title), space })} />
         </p>
-        <ul className="list-disc space-y-1 pl-5">
+        <ul className="list-disc space-y-1 ps-5">
           {consequences(from, to).map((line) => (
             <li key={line}>{line}</li>
           ))}

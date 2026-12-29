@@ -53,7 +53,7 @@ export function CoverSearchAdmin() {
           </span>
         </label>
         {s.openverse && (
-          <label className="ml-6 flex items-start gap-2 text-sm">
+          <label className="ms-6 flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-0.5" checked={s.allowNonCommercial} onChange={(e) => void save({ allowNonCommercial: e.target.checked })} />
             <span>
               <span className="block font-medium">{t("coverAdmin.nonCommercial")}</span>

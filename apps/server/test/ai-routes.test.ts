@@ -604,7 +604,7 @@ describe("the activity log", () => {
     expect((await boris.get("/api/admin/audit/export")).body).not.toContain("Hidden name");
   });
 
-  it("names its lines in all five languages", () => {
+  it("names its lines in every language", () => {
     expect([...AUDIT_CATEGORIES.ai]).toEqual(["ai.run_started", "ai.run_finished", "ai.run_stopped", "ai.proposal_applied", "ai.proposal_undone", "ai.own_words"]);
     for (const locale of LOCALES) {
       const texts = [...AUDIT_CATEGORIES.ai.map((a) => `audit.action.${a}`), "audit.category.ai", "audit.via.chat", "audit.via.automation"].map((key) => tIn(locale, key as MessageKey));
@@ -635,9 +635,9 @@ describe("the notice that a run is over", () => {
     await app.mailer.idle();
     expect(pushes.map((p) => p.endpoint)).toEqual(Array(3).fill("https://push.example.com/alice"));
     expect(pushes.map((p) => p.payload)).toEqual([
-      { title: "Votre réponse est prête", body: "L'assistant IA a fini de traiter votre question.", url: "/", tag: "ai-run:chat-x" },
-      { title: "L'assistant IA suggère 2 modifications", body: "Votre réponse est prête. Rien ne change tant que vous n'appliquez rien.", url: "/", tag: "ai-run:chat-y" },
-      { title: "L'assistant IA n'a pas pu traiter votre question jusqu'au bout", body: tIn("fr", "ai.runError.quota_exhausted"), url: "/", tag: "ai-run:chat-z" },
+      { title: tIn("fr", "ai.notice.done"), body: tIn("fr", "ai.notice.doneBody"), url: "/", tag: "ai-run:chat-x" },
+      { title: tIn("fr", "ai.notice.suggestions", { count: 2 }), body: tIn("fr", "ai.notice.suggestionsBody"), url: "/", tag: "ai-run:chat-y" },
+      { title: tIn("fr", "ai.notice.failed"), body: tIn("fr", "ai.runError.quota_exhausted"), url: "/", tag: "ai-run:chat-z" },
     ]);
     expect(mails).toEqual([]);
   });

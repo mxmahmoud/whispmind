@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { consentWords, namesFile, namesTheWeb, plainConsent, refusesTheWeb } from "@whispmind/shared";
 
 // A person's own words about looking something up on the web: their yes or no to the assistant's question, and a question
-// that asks for the web itself. Read without a model, in the five languages of the app at once.
+// that asks for the web itself. Read without a model, in all languages of the app at once.
 
 /** The lines that a reading takes for something else than expected: a failure names them all. */
 const misread = <T>(read: (line: string) => T, expected: T, lines: string[]) => lines.filter((line) => read(line) !== expected).map((line) => [line, read(line)]);
@@ -14,7 +14,9 @@ const YES: Record<string, string[]> = {
   French: ["Oui", "oui, merci", "mais oui", "D'accord", "d’accord", "bien", "bien sûr", "s'il vous plaît, oui", "vas-y", "Allez-y", "fais-le"],
   Spanish: ["Sí", "si", "si, por favor", "Vale", "claro", "de acuerdo", "hazlo", "Adelante, gracias", "búscalo"],
   Italian: ["Sì", "va bene", "certo", "D'accordo", "per favore sì", "fallo", "vai pure", "Sì grazie"],
-  "the button for good": ["Immer", "Always", "Toujours", "Siempre", "Sempre"],
+  Turkish: ["Evet", "EVET!", "evet lütfen", "Tamam", "tabii", "Tabii ki", "olur", "Evet, ara", "araştır", "elbette, teşekkürler"],
+  Arabic: ["نعم", "نعم من فضلك", "نعم، ابحث", "أكيد", "طيب", "موافق", "حسنًا", "لا بأس", "ايوا"],
+  "the button for good": ["Immer", "Always", "Toujours", "Siempre", "Sempre", "Her zaman", "دائمًا"],
 };
 
 /** Sentences that begin with a yes and say more. */
@@ -34,6 +36,9 @@ const YES_AND_MORE = [
   "Oui, et ajoute-le à ma liste",
   "Ouais, et mets-le dans ma liste de courses",
   "Sí, y luego añádelo a mi lista",
+  "Evet, bunu benim için araştır",
+  "evet ve listeme ekle",
+  "نعم، وأضفها إلى قائمتي",
 ];
 
 /** Messages that are a no and nothing more. */
@@ -43,6 +48,8 @@ const NO: Record<string, string[]> = {
   French: ["Non", "non merci", "plutôt pas", "pas maintenant", "jamais", "laisse tomber"],
   Spanish: ["no, gracias", "mejor no", "ahora no", "nunca", "Déjalo"],
   Italian: ["No, grazie", "meglio di no", "mai", "Lascia stare"],
+  Turkish: ["Hayır", "hayır teşekkürler", "HAYIR", "olmaz", "gerek yok", "Hayır, gerek yok", "boş ver", "şimdi değil"],
+  Arabic: ["لا", "لا شكرا", "لا، شكرًا", "كلا", "لا داعي", "ليس الآن", "لا أريد"],
 };
 
 /** Neither: a yes taken back, limited or put off, a question, a no that goes on, and what only sounds like one of them. */
@@ -52,6 +59,7 @@ const NEITHER: Record<string, string[]> = {
   "a yes that is put off": ["ja Moment", "ja warte mal", "Ja, später", "gern später", "Okay, later", "do it later", "Okay wait", "Si tu veux, mais plus tard"],
   "a question": ["Ja? Was meinst du?", "Ja?", "Okay?", "sicher?", "yes or no?", "Okay, aber warum?", "ok, what would you search for?", "Okay, what is on my list today?", "gut und wie spät ist es", "ja und wie spät ist es", "yes and what time is it", "oui et quelle heure est-il", "sí y qué hora es", "si, y que hora es", "sì e che ore sono", "Gut, und was steht morgen an?", "Sure? Is that safe?", "Sicher, dass das stimmt?", "Passt das Schwimmbad in meinen Plan?", "Si llueve mañana, ¿qué hago?", "Ok, andere Frage: wann ist mein Zahnarzttermin?"],
   "a yes with a but, or for later, in words that another language has too": ["Sí, pero luego", "sí, luego", "Sí, luego lo buscas", "sì, ma no", "Sì, ma cerca nei miei appunti", "si, ma dopo", "oui, mais pas ma liste", "ouais, bof"],
+  "a Turkish or Arabic yes taken back": ["evet ama internette arama", "evet, bakma", "Evet, sonra", "evet ama sadece sayfalarımda", "evet, neden", "نعم لكن ليس الآن", "نعم ولكن لا تبحث في الإنترنت", "نعم؟", "نعم، لاحقا", "نعم فقط في صفحاتي"],
   "an if": ["Si puedes, mira en mis páginas", "si tu veux", "si vuoi"],
   "a sentence that begins with a word that can agree": ["genau das wollte ich vermeiden", "gut zu wissen", "mach es aus", "passt schon, danke", "Alright, thanks anyway", "ok, delete the row Milk afterwards", "Fine, I'll look myself", "Fine, I'll do it myself", "Gut, dann zeig mir meine Aufgaben", "OK Google", "Immer wenn ich frage", "always ask me first", "mach eine Liste", "na ja"],
   "a no that goes on": ["Nein, ich meinte das Freibad", "No, search for the outdoor pool instead", "nicht das Hallenbad, das Freibad", "Nicht vergessen: Milch auf die Einkaufsliste", "No, just add milk to the shopping list", "Not sure, what would you search for?", "Never mind, what is on my list today?", "Halt, ich meinte nächste Woche", "No, undo that", "nein, mach das rückgängig", "Non, annule ça", "No, deshaz eso", "No, annulla tutto", "Nein, schau in meiner Seite Urlaub nach", "Non, regarde plutôt dans mes pages", "Stop the timer on my page", "Mai 2027 bitte"],
@@ -98,6 +106,8 @@ const WEB: Record<string, string[]> = {
   French: ["cherche sur internet les horaires de la piscine", "Cherche sur le web une recette", "regarde en ligne", "fais une recherche internet", "cherche sur Google"],
   Spanish: ["busca en internet el horario de la piscina", "Busca en la web una receta", "míralo en línea", "googlea el horario", "Búscalo en Google"],
   Italian: ["cerca su internet gli orari della piscina", "Cerca sul web una ricetta", "guarda in rete", "Cercalo online", "cerca su Google"],
+  Turkish: ["internette ara", "İnternette hava durumunu araştırır mısın?", "Bunu Google'da ara", "internetten bak lütfen", "webde bir tarif bul"],
+  Arabic: ["ابحث في الإنترنت عن الطقس", "ابحث على جوجل", "دور على النت", "ابحث في الويب عن وصفة"],
   "an address": ["What does www.example.org say?", "What does www.example.org/no-smoking say?", "Read https://example.org/hours", "(http://example.org)", "WWW.example.org"],
   "a sentence of its own": ["I can't find it in my notes. Search the web.", "Das steht nicht in meinen Seiten.\nSuch im Internet"],
 };
@@ -110,7 +120,7 @@ const NO_WEB: Record<string, string[]> = {
   "the connection, or another net": ["Wann ist die Internetrechnung fällig?", "Was kostet unser Internetanschluss laut meinen Notizen?", "Add the row 'Pay the internet bill' to my tasks", "Find the internet bill in my notes", "What is my wifi password? It is in my notes under Internet.", "Das Netz ist heute langsam", "la rete di contatti", "Qual è la rete di vendita nelle mie note?"],
   "something of Google": ["Trag den Termin aus meinem Google Kalender ein", "How much is the Google Ads budget in my notes?", "Summarise my page about Google Ads", "Find the file on Google Drive", "Google-Kalender"],
   "part of an address": ["mein Konto bei web.de", "schreib an max@googlemail.com", "mail to office@www.example.org"],
-  "a not": ["Don't search the web for this", "Don't do this: search the web", "Such bitte nicht im Internet", "ohne Internet, nur in meinen Seiten", "answer without the internet", "Answer without going online", "ne cherche pas sur internet", "sans internet", "no busques en internet", "sin buscar en internet", "non cercare su internet", "senza cercare su internet", "Don't open www.example.org"],
+  "a not": ["Don't search the web for this", "Don't do this: search the web", "Such bitte nicht im Internet", "ohne Internet, nur in meinen Seiten", "answer without the internet", "Answer without going online", "ne cherche pas sur internet", "sans internet", "no busques en internet", "sin buscar en internet", "non cercare su internet", "senza cercare su internet", "Don't open www.example.org", "internette arama yapma", "internete bakmadan söyle", "لا تبحث في الإنترنت", "ابحث في صفحاتي بدون إنترنت"],
   "an instead of": ["Suche nur in meinen Seiten statt im Internet", "Look in my pages instead of the web", "Search my pages rather than on the web", "Rather than googling, check my notes", "Keep it off the internet", "lieber in meinen Notizen als im Internet", "nur lokal, Internet ist tabu", "Finger weg vom Internet", "cherche dans mes pages au lieu de chercher sur internet", "busca en mis páginas en vez de en internet", "cerca nelle mie pagine invece che su internet"],
 };
 
@@ -137,13 +147,15 @@ const REFUSED: Record<string, string[]> = {
   French: ["ne cherche pas sur internet", "pas sur internet", "sans internet", "N'utilise pas internet", "réponds sans chercher en ligne", "n'ouvre pas https://example.org", "pas d'internet"],
   Spanish: ["no busques en internet", "sin internet", "sin buscar en internet", "No uses la web", "no lo busques en línea"],
   Italian: ["non cercare su internet", "senza internet", "senza cercare su internet", "non usare il web"],
+  Turkish: ["internette arama yapma", "internete bakma", "İnternete bakmadan söyle", "interneti kullanma", "İnternet olmadan yanıtla", "internetsiz"],
+  Arabic: ["لا تبحث في الإنترنت", "بدون إنترنت", "أجب دون الإنترنت", "لا تستخدم الإنترنت"],
 };
 /** Questions that don't say so, though they hold a "not" beside the web or an address. */
 const NOT_REFUSED: Record<string, string[]> = {
   "nothing of the kind": ["", "When does the pool open?", "Search the web", "Such im Internet", "What does https://example.org say?", "Don't add milk"],
   "a not about something else": ["Search the web for why my printer does not print", "Such im Internet nach Rezepten, die nicht scharf sind", "I can't open https://example.org, what does it say?", "https://example.org doesn't load for me", "Don't add it twice: https://example.org/no-smoking", "Don't add it twice: example.org/no-smoking", "I can't open example.org/hours", "Trag https://example.org ein, aber nicht doppelt", "Search the web, not my notes"],
-  "how something is": ["Why is our site not on the internet?", "Das steht nicht im Internet", "I don't find it on the web", "Ich finde es nicht im Internet", "Il n'y a rien sur internet", "Which of our apps work without internet?", "If you don't know search the web"],
-  "a not that asks for it": ["Don't forget to search the web", "Vergiss nicht im Internet zu suchen", "n'oublie pas de chercher sur internet", "Such nicht nur im Internet", "Schau nicht in meinen Notizen sondern im Internet", "Why don't you search the web?", "Warum suchst du nicht im Internet?"],
+  "how something is": ["Why is our site not on the internet?", "Das steht nicht im Internet", "I don't find it on the web", "Ich finde es nicht im Internet", "Il n'y a rien sur internet", "لا يعمل الإنترنت عندي", "Which of our apps work without internet?", "If you don't know search the web"],
+  "a not that asks for it": ["Don't forget to search the web", "Vergiss nicht im Internet zu suchen", "n'oublie pas de chercher sur internet", "internette arama yap", "internette arama sonuçlarını göster", "Such nicht nur im Internet", "Schau nicht in meinen Notizen sondern im Internet", "Why don't you search the web?", "Warum suchst du nicht im Internet?"],
   "a page, an app or a bill": ["Don't put it on the web page", "Keine Internetrechnung ist offen", "Don't forget the internet bill", "no web design today", "Don't pay the internet bill"],
 };
 

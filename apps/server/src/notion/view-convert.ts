@@ -1,5 +1,5 @@
 import {
-  FILTER_GROUP_MAX_DEPTH, FILTER_GROUP_MAX_LEAVES, VIEW_TYPES, canGroupBy, isActiveFilter, isRelationIdentityValue, viewConfigSchema,
+  FILTER_GROUP_MAX_DEPTH, FILTER_GROUP_MAX_LEAVES, VIEW_TYPES, canGroupBy, foldText, isActiveFilter, isRelationIdentityValue, viewConfigSchema,
   type DatabaseProperty, type FilterGroup, type FilterNode, type FilterOperator, type ViewConfig, type ViewFilter, type ViewSort, type ViewType,
 } from "@whispmind/shared";
 import { samePropertyId } from "./property-id.js";
@@ -93,10 +93,11 @@ const textOps: Record<string, FilterOperator> = {
 };
 
 /** Folded as the native matcher folds it. Refuse operands whose folding was not checked against the source
- * (Hangul decomposes into letters, Greek sigma lowers by position) or that folding would empty or trim. */
+ * (Hangul decomposes into letters, Greek sigma lowers by position, the Turkish i and Arabic letters are matched more freely here)
+ * or that folding would empty or trim. */
 function textOperand(value: unknown): value is string {
-  if (!text(value) || value.length > 500 || /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af\u03a3\u03c2\u03c3]/.test(value)) return false;
-  const folded = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (!text(value) || value.length > 500 || /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af\u03a3\u03c2\u03c3\u0130\u0131\u0600-\u06ff]/.test(value)) return false;
+  const folded = foldText(value);
   return folded.length > 0 && folded.trim() === folded;
 }
 

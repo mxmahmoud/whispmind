@@ -31,7 +31,7 @@ export function DateMentionView({ node, editor, updateAttributes }: NodeViewProp
         }
         className={`date-mention ${reminded && mine ? (past ? "date-mention-past" : "date-mention-remind") : ""}`}
       >
-        {reminded && <Bell size={12} className="mr-0.5 inline align-[-1px]" aria-hidden />}
+        {reminded && <Bell size={12} className="me-0.5 inline align-[-1px]" aria-hidden />}
         {formatMentionDate(attrs.date)}
       </span>
       {open && <DateEditor anchor={ref.current} attrs={attrs} userId={user?.id ?? null} onChange={updateAttributes} onClose={() => setOpen(false)} />}

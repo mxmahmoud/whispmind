@@ -2,8 +2,8 @@
 
 Whispmind for Windows, macOS and Linux, in `apps/desktop`. It is a [Tauri 2](https://tauri.app) app: a small native
 program in Rust that shows the system's own web view (WebView2 on Windows, WebKit on macOS and Linux), so an
-installer weighs a few megabytes. The same app is built for Android, where it connects to Whispmind servers (see
-[Android](#android)).
+installer weighs a few megabytes. The same app is built for Android and for iPhone and iPad, where it connects to
+Whispmind servers (see [Android](#android) and [iPhone and iPad](#iphone-and-ipad)).
 
 - [What it does today](#what-it-does-today)
 - [How it works](#how-it-works)
@@ -12,6 +12,7 @@ installer weighs a few megabytes. The same app is built for Android, where it co
 - [Building the installers](#building-the-installers)
 - [Signing](#signing)
 - [Android](#android)
+- [iPhone and iPad](#iphone-and-ipad)
 - [What comes next](#what-comes-next)
 
 ## What it does today
@@ -39,10 +40,10 @@ installer weighs a few megabytes. The same app is built for Android, where it co
   list. The last server opens by itself at start.
 - **Like the browser, in its own window.** The interface is the server's own web app: sign-in (password, SSO, 2FA,
   passkeys where the system's web view offers them, as on Windows), updates of the server and the offline mode work as in a browser. Sessions are kept between launches.
-- **Native touches.** A loading screen while the app opens; launcher and menus in English, French, German, Spanish
-  or Italian (from the system's language), copy and paste shortcuts on macOS,
+- **Native touches.** A loading screen while the app opens; launcher and menus in English, French, German, Spanish,
+  Italian, Turkish or Arabic (from the system's language), copy and paste shortcuts on macOS,
   zoom (Ctrl/Cmd + = / - / 0), reload, one window only (launching again brings it to the front), size and position
-  remembered, links that open a new tab go to the default browser (on Android those to other websites, see
+  remembered, links that open a new tab go to the default browser (on phones those to other websites, see
   [Android](#android)).
 - **Microphone.** The voice chat with the assistant works in the app where the system's web view gives a page the
   microphone. Nothing listens before the press in the page, and the app asks for nothing at start. As in a browser, the
@@ -63,7 +64,8 @@ installer weighs a few megabytes. The same app is built for Android, where it co
   heard. Without one, and when the administrator allows it, the macOS app uses its web view's own recognition and the
   Android app the device's.
 - **Notifications** come in the Android app (see [Notifications of the Android app](#notifications-of-the-android-app)).
-  The app for computers shows none yet: open the server in a browser for them.
+  The app for computers shows none yet: open the server in a browser for them. On an iPhone or iPad they come to Whispmind
+  on the home screen, not to the app ([iPhone and iPad](#iphone-and-ipad)).
 - **Widgets** for the home screen come with the Android app (see [Widgets on the home screen](#widgets-on-the-home-screen)).
 
 ## How it works
@@ -77,15 +79,20 @@ apps/desktop/
     src/probe.rs      Checking an address before saving it.
     src/menu.rs       The menu bar.
     src/opener.rs     Links and folders, opened in the system's own programs.
-    src/links.js      What hands links to other websites to the Android app, on the pages of a server.
+    src/links.js      What hands links to other websites to the apps for phones, on the pages of a server.
+    src/ios.rs        What the app for iPhone and iPad adds, with links-ios.js (the way out for links) and safe-area.js
+                      (the room around the page).
     src/single_instance.rs   One app at a time on Linux (Windows and macOS: tauri-plugin-single-instance).
     build.rs          The app's commands, each with a permission of its own.
     Info.plist        What macOS tells the person when it asks for the microphone and for speech recognition. Tauri
                       merges it into the app's own.
+    Info.ios.plist    The same for iPhone and iPad, with the network settings.
     Entitlements.plist   What the signed macOS app may do.
     capabilities/     What the picker may call.
     tauri.conf.json   Name, identifier, icons, installers. The version is read from apps/desktop/package.json.
     tauri.android.conf.json   What differs in the Android build.
+    tauri.ios.conf.json   What differs in the build for iPhone and iPad.
+  ios/                What iOS shows when it asks for a permission, in each language, and the icon.
   android/            What the Android build puts into Tauri's project: the window (MainActivity.kt), the device's
                       speech for the pages of a server (Speech.kt), the way to the phone's browser for links to other
                       websites (Links.kt), notifications (Notices.kt, what a page may ask;
@@ -309,11 +316,11 @@ allows them to the built-in picker alone: to the app's own local pages, in its w
 commands. A page from a server, loaded in that same window, matches no capability, and its calls are refused. A
 Whispmind server, or a page pretending to be one, can't read the list of servers or open anything on the computer.
 
-**The microphone goes to the servers of the list only.** On Android and macOS the web view asks nobody which page may
+**The microphone goes to the servers of the list only.** On Android, macOS and iOS the web view asks nobody which page may
 listen: once the system lets the app use the microphone, every page in the window could, also a website that a link led
 to in the same window. So the app answers for it (`may_listen` in `src/lib.rs`): it lets a page listen when its address
 is that of a server in the list, the same host with HTTPS if the server was saved without, or the space on this
-computer, and refuses every other page. On macOS, the web view's own speech recognition asks the app in the same way.
+computer, and refuses every other page. On macOS and iOS, the web view's own speech recognition asks the app in the same way.
 The web view doesn't tell the app which frame of the page asks; a frame from another site gets the microphone only if
 the page hands it on, and Whispmind's pages hand it to none. On Windows, WebView2 asks the person and names the site.
 
@@ -391,8 +398,8 @@ builds them for a test, in a separate draft pre-release:
 git tag desktop-v1.2.3-test && git push origin desktop-v1.2.3-test
 ```
 
-A pull request that changes `apps/desktop` or the workflow builds the Windows and macOS installers too, only to see
-that they can be built: without the `release` environment, unsigned, and none of them is kept.
+A pull request that changes `apps/desktop` or the workflow builds the Windows and macOS installers and the app for iPhone
+and iPad too, only to see that they can be built: without the `release` environment, unsigned, and none of them is kept.
 
 | System  | Files                                                                                  | Runs on                  |
 | ------- | -------------------------------------------------------------------------------------- | ------------------------ |
@@ -400,11 +407,12 @@ that they can be built: without the `release` environment, unsigned, and none of
 | macOS   | `.dmg`, one for Apple chips, one for Intel                                             | macOS 13.5 or later      |
 | Linux   | `.AppImage`, `.deb`, `.rpm`                                                            | 64-bit                   |
 | Android | `.apk`, one for x86_64 and arm64, once its signing key is set up ([Android](#android)) | Android 7.0 or later     |
+| iPhone, iPad | `.ipa`, unsigned: to be signed with your own Apple account ([iPhone and iPad](#iphone-and-ipad)) | iOS or iPadOS 16.4 or later |
 
 The oldest macOS is the one the Node shipped for the local server runs on (13.5 for Node 26, as Node's `BUILDING.md`
 says): `minimumSystemVersion` in `tauri.conf.json` follows it, so that macOS refuses to open the app rather than leave
 "On this computer" and Sync without a server. `apps/server/test/node-version.test.ts` holds them, and the download
-pages in `site/`, together. The Android app ships no Node and has no local server.
+pages in `site/`, together. The apps for phones ship no Node and have no local server.
 
 "Run workflow" on the Actions tab builds them too, without a release: they are kept as the run's artifacts. On a
 public repository, GitHub Actions runners (macOS included) cost nothing.
@@ -413,7 +421,7 @@ The Android app asks for a second approval: its .apk is built without the releas
 in that environment signs it, so the build gets no key (see [Android](#android)). The draft release waits for that
 job: approve it, or reject it to publish the other installers without the Android app. The unsigned .apk is kept for
 30 days, as long as GitHub lets the job wait. A failed Android build or signing leaves the .apk out too, with a
-warning in the run, and the other installers are published all the same.
+warning in the run, and the other installers are published all the same. The same goes for the app for iPhone and iPad.
 
 ## Signing
 
@@ -755,8 +763,166 @@ To build the Android app on a computer: Android Studio (the SDK and the NDK, r28
 (a second run stops) `bash scripts/prepare-android-project.sh src-tauri/gen/android` with `ANDROID_ACTIVITY_SHA256` set
 to the value in `.github/workflows/desktop.yml`; then `pnpm --filter @whispmind/desktop tauri android build --apk`.
 
+## iPhone and iPad
+
+There are two ways. For nearly everybody the first is the better one: it takes a minute, costs nothing, stays, and is
+the only one with notifications. What Apple and the makers of the tools say below was read on 29 December 2026.
+
+| | On the home screen, with Safari | The app (`.ipa`), free Apple account | The app, paid Apple account |
+| --- | --- | --- | --- |
+| Costs | nothing | nothing | 99 USD a year |
+| Needs | the server over HTTPS | a computer, at least the first time | a computer, at least the first time |
+| Lasts | until you remove it | 7 days, then it has to be signed again | up to a year |
+| Notifications with the app closed | yes | no | no |
+| Pages without a connection | yes | no | no |
+| Servers without HTTPS (`http://192.168.1.20:3000`) | opens, but without notifications, microphone and offline pages | opens, but without the microphone | as before it |
+| Several servers | an icon for each | a list in the app | a list in the app |
+
+### On the home screen
+
+The server needs an `https://` address with a certificate that the device trusts, and the device iOS or iPadOS 16.4 or
+later.
+
+1. Open your Whispmind server in **Safari**.
+2. Tap **Share** (the square with the arrow; on newer versions first the button beside the address), scroll down, and
+   tap **Add to Home Screen**. If it isn't there: **Edit Actions**, at the very bottom, adds it.
+3. Leave **Open as Web App** on, if you are asked, and tap **Add**.
+4. Open Whispmind **from the new icon** and sign in, if it asks: it keeps its own data, apart from Safari's.
+5. For notifications: **Notifications** in the sidebar, then **Get notifications on this device**, then **Allow**.
+
+What works there, and what doesn't:
+
+- **Notifications** come with the app closed too ([Web Push, since iOS
+  16.4](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)), and only from the icon, never in a
+  tab of Safari. No Apple account of a developer is needed for it. Whispmind shows no number on its icon.
+- **The microphone** works for the voice chat with a speech service. The free speech recognition of the system is less
+  sure: on iOS 27.2 people report that it [stops hearing after the first
+  sentence](https://bugs.webkit.org/show_bug.cgi?id=321436), in Safari and on the home screen. That is WebKit's to
+  correct.
+- **Sharing into Whispmind** from another app isn't possible: Safari [doesn't offer
+  it](https://bugs.webkit.org/show_bug.cgi?id=194593) to web apps, as Android does. Copy and paste instead.
+- **Storage**: pages you opened stay readable and can be edited without a connection. When the device runs short of
+  space, iOS may clear what a web app keeps; your pages are on the server. Removing the icon removes what it kept.
+
+### The app, and what to expect of it
+
+The same shell as the Android app, for those who want Whispmind as an app of its own, with its list of servers. It is
+**not in the App Store**. The releases have it as `Whispmind_<version>_ios-unsigned.ipa`, and iOS refuses that file as
+it is: every app outside the App Store has to be signed with an Apple account. A tool on your computer does that with
+**your own** account.
+
+- **7 days.** With a free account Apple lets an app run for 7 days, then it no longer opens until it is signed again.
+  Nothing is lost by that: your pages are on the server, and the app stays signed in. A free account can have [3 such
+  apps on a device, and 10 app IDs within 7 days](https://developer.apple.com/support/compare-memberships/). AltStore
+  and SideStore count as one of the 3.
+- **No notifications, for nobody.** The web view of an app has no Web Push, and Apple gives [no push messages to free
+  accounts](https://developer.apple.com/help/account/reference/supported-capabilities-ios/). The app has none for paid
+  ones either. *Notifications* in the app says so and leads to the home screen. You can have both side by side.
+- **No pages without a connection**, no widgets, no shortcuts, and no speech of the device as on Android: it hears
+  with the web view's recognition, or with a speech service, over HTTPS.
+- **The Apple account.** The tools ask for its address and password to sign in with Apple. AltStore says that these go to
+  Apple alone. None of the tools belongs to Apple or to Whispmind, and nobody here has checked them: an Apple account
+  made only for this keeps your own out of it.
+- iOS or iPadOS 16.4 or later. An update of iOS can stop the tools until their makers have caught up.
+
+Choose one tool:
+
+| | Sideloadly | SideStore | AltStore Classic |
+| --- | --- | --- | --- |
+| Computer | each time, or left on at home: it signs again by itself over Wi-Fi | only for the first time | has to be on in the same Wi-Fi now and then |
+| Signs again | from the computer | on the device, with a VPN app switched on | on the device, with the help of the computer |
+| iTunes on Windows | [from Apple's website](https://sideloadly.io/), with iCloud; not the ones of the Microsoft Store | [either](https://docs.sidestore.io/docs/installation/prerequisites) | [from the Microsoft Store](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) |
+
+**Sideloadly** is the shortest way to try it. **SideStore** suits a device that isn't near the computer later on.
+
+#### With Sideloadly, on Windows
+
+1. Download the `.ipa` from the [releases](https://github.com/mxmahmoud/whispmind/releases).
+2. Remove iTunes and iCloud if they come from the Microsoft Store. Install both from the links that
+   [sideloadly.io](https://sideloadly.io/) shows, then Sideloadly itself.
+3. Connect the iPhone with a cable, unlock it, and tap **Trust** on it.
+4. Open Sideloadly, drag the `.ipa` into it, choose the iPhone, type the address of the Apple account and press
+   **Start**. It asks for the password, and then for the code that Apple sends.
+5. On the iPhone, open **Settings › General › VPN & Device Management**, tap the Apple account and then **Trust**.
+6. Open **Settings › Privacy & Security › Developer Mode** (at the bottom; it is there only after step 4), turn it on,
+   and let the iPhone restart.
+7. Open Whispmind and type the address of your server. For one at home, **allow** the local network when iOS asks.
+8. Within 7 days, do step 4 again with the same Apple account, over the app that is there. Or let Sideloadly's
+   automatic refresh do it: the computer is on, and the iPhone is in the same Wi-Fi.
+
+#### With SideStore
+
+1. Follow [SideStore's own instructions](https://docs.sidestore.io/docs/installation/prerequisites): on the computer,
+   iTunes and the program *iloader*, which puts SideStore on the iPhone; on the iPhone, a VPN app that leads nowhere
+   but to the device itself, *Trust* and *Developer Mode* as in steps 5 and 6 above.
+2. On the iPhone, download the `.ipa` with Safari. In SideStore, with the VPN on, open **My Apps**, press **+** and
+   choose it.
+3. Within 7 days, turn the VPN on in a Wi-Fi and refresh in **My Apps**. SideStore also tries by itself.
+
+#### With AltStore Classic
+
+Set up AltServer on the computer and AltStore on the iPhone with [AltStore's
+instructions](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows), then go on as in step 2 with
+SideStore, without a VPN: AltServer runs on the computer, in the same Wi-Fi.
+
+A new version is installed in the same way, over the old one: servers and sign-ins stay.
+
+### With a paid Apple account, and the ways in the EU
+
+- **The Apple Developer Program** (99 USD a year) makes the 7 days up to a year: the tools above take such an account
+  too. For others, there is *ad hoc* distribution (up to [100 iPhones a
+  year](https://developer.apple.com/help/account/devices/devices-overview/), each registered by its number) and
+  TestFlight, an invitation by link: a build lasts [90 days, and Apple looks at the first one for testers from
+  outside](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/). Both need a
+  build signed with that account, which this project's workflow doesn't make.
+- **In the EU**, iOS also installs apps from other marketplaces and from a developer's website. That is no way around
+  an account: every such app is checked and signed by Apple (notarization), and to offer one, a developer has to [meet
+  one of several conditions](https://developer.apple.com/support/apps-in-the-eu/), such as an audited balance, a
+  financial rating, or a letter of credit of 1,000,000 USD. An unsigned `.ipa` can't be installed that way.
+
+### How the app is built
+
+- It connects to Whispmind servers, as the Android app does, and has no local server and no menu bar: "Switch server"
+  is in the sidebar, on the sign-in page and in the command palette. A swipe from the left edge goes back, also to the
+  list.
+- **Servers without HTTPS** can be opened, for the reasons given under [Android](#android), and with the same warning.
+  iOS is told so for the pages in the window only (`NSAllowsArbitraryLoadsInWebContent` in
+  [Info.ios.plist](../apps/desktop/src-tauri/Info.ios.plist)).
+- **Certificates of your own authority**: install the authority's certificate on the device and turn it on under
+  *Settings › General › About › Certificate Trust Settings*. The app checks an address as on Android, and iOS decides
+  each time a page opens.
+- **Links to other websites** open in Safari, mail addresses in the mail app. WebKit tells an app of no new window, so
+  the page hands the address over as one that begins with `whispmind-link:`, which the app keeps the web view from
+  opening ([ios.rs](../apps/desktop/src-tauri/src/ios.rs),
+  [links-ios.js](../apps/desktop/src-tauri/src/links-ios.js)). It takes `http`, `https` and `mailto` only, from the
+  page of a server in the list, and with a key that a frame of another site in that page doesn't have. Pages and files
+  of the server open in the window.
+- **Files** you download go into the app's folder, *On My iPhone › Whispmind* in the Files app, which opens then.
+- **The microphone** goes to the servers of the list only, as on macOS (see [How it works](#how-it-works)).
+- **The room around the page**: Whispmind's pages ask for the whole screen. The app takes that request out
+  ([safe-area.js](../apps/desktop/src-tauri/src/safe-area.js)), so that WebKit keeps them clear of the clock, the
+  camera and the bar at the bottom.
+- **What iOS asks** (microphone, speech recognition, camera, local network) comes in the language of the device: the
+  sentences are in [apps/desktop/ios](../apps/desktop/ios), a folder for each language. A new language of Whispmind
+  needs one there, and its texts in [launcher/ios.js](../apps/desktop/launcher/ios.js).
+- What differs in the configuration is in [tauri.ios.conf.json](../apps/desktop/src-tauri/tauri.ios.conf.json)
+  (identifier `app.whispmind.ios`). The tools above change that identifier to one of the account they sign with.
+
+The `ios` job of the [Desktop workflow](../.github/workflows/desktop.yml) builds it on a Mac of GitHub's, without a
+secret or an Apple account, also for a pull request. The Xcode project (`src-tauri/gen/apple`) isn't in the
+repository: the job generates it with `tauri ios init`, gives it the [icon](../apps/desktop/ios/icon/icon.png) and the
+sentences ([prepare-ios-project.sh](../apps/desktop/scripts/prepare-ios-project.sh)), and builds with `--no-sign` for
+`aarch64-apple-ios`, real devices alone. [check-ios-ipa.mjs](../apps/desktop/scripts/check-ios-ipa.mjs) then looks at
+the finished file: processor and platform (nothing for the simulator), identifier, version, the oldest iOS, the
+sentences in every language, the network settings, and that it holds no profile and no program nobody expects. If the
+job fails, the other installers are published all the same.
+
+To build it on a Mac, with Xcode, `rustup target add aarch64-apple-ios` and XcodeGen: in `apps/desktop`, once, `pnpm
+tauri ios init`, `pnpm tauri icon ios/icon/icon.png` (it writes over the icons in `src-tauri/icons` too: put them back
+with Git) and `bash scripts/prepare-ios-project.sh src-tauri/gen/apple`; then `pnpm tauri ios build --no-sign`.
+
 ## What comes next
 
-System notifications in the app for computers, a global shortcut for quick capture, signed installers, an updater that
-stays off until it is turned on, and an iOS build. See the [roadmap](project/PLAN.md) and
+System notifications in the app for computers, a global shortcut for quick capture, signed installers, and an updater
+that stays off until it is turned on. See the [roadmap](project/PLAN.md) and
 [platforms](project/PLATFORMS.md).

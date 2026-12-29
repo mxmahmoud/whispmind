@@ -100,11 +100,11 @@ describe("Administration › AI", () => {
     // No language still says that only runs use the web, or that the chat starts runs.
     for (const locale of LOCALES) {
       const said = (key: MessageKey) => tIn(locale, key, { perHour: 6, open: 2 });
-      expect(said("ai.admin.web"), locale).toMatch(/chat|discussion/i);
-      expect(said("ai.admin.webHelp"), locale).toMatch(/Always|Immer|Toujours|Siempre|Sempre/);
-      expect(said("ai.admin.runsPerDayHelp"), locale).toMatch(/plugin/i);
+      expect(said("ai.admin.web"), locale).toMatch(/chat|discussion|sohbet|محادثة/i);
+      expect(said("ai.admin.webHelp"), locale).toMatch(/Always|Immer|Toujours|Siempre|Sempre|Her zaman|دائمًا/);
+      expect(said("ai.admin.runsPerDayHelp"), locale).toMatch(/plugin|eklenti|المكوّن/i);
       expect(said("ai.admin.runsPerDayHelp"), locale).not.toMatch(/[{}]/);
-      expect(said("ai.admin.intro"), locale).toMatch(/web/i);
+      expect(said("ai.admin.intro"), locale).toMatch(/web|الويب/i);
     }
   });
 

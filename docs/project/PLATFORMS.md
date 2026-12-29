@@ -6,14 +6,15 @@
 | Web | Any current browser (Chrome, Edge, Firefox, Safari) | works |
 | Android | Install from the browser (PWA): offline pages, sync when back online | works |
 | Android | App (Tauri): one .apk for x86_64 and arm64, connects to Whispmind servers | builds; published once its signing key is set up |
-| iPhone / iPad | Safari › Share › Add to Home Screen (PWA): offline pages | works, with Safari's PWA limits |
+| iPhone / iPad | Safari › Share › Add to Home Screen (PWA): offline pages, notifications | works, with Safari's PWA limits |
+| iPhone / iPad | App (Tauri): an unsigned .ipa, connects to Whispmind servers | new; everybody signs it with their own Apple account ([DESKTOP.md](../DESKTOP.md#iphone-and-ipad)) |
 | Windows | Desktop app (Tauri): NSIS installer and MSI | builds; unsigned |
 | macOS | Desktop app (Tauri): DMG / .app | builds; unsigned, not notarised |
 | Linux | Desktop app (Tauri): AppImage, .deb, .rpm | builds |
 
 The desktop app can keep whole spaces on the computer: it starts a bundled local server and syncs with a
-Whispmind server when one is reachable. Phones use the web app installed as a PWA, or on Android the app, which
-connects to servers only ([DESKTOP.md](../DESKTOP.md#android)).
+Whispmind server when one is reachable. Phones use the web app installed as a PWA, or the app for
+Android or for iPhone and iPad, which connects to servers only ([DESKTOP.md](../DESKTOP.md#android)).
 
 ## Gaps and plan
 
@@ -23,8 +24,8 @@ connects to servers only ([DESKTOP.md](../DESKTOP.md#android)).
    - macOS: an Apple Developer account is required for signing and notarisation.
    - Android: the workflow signs the .apk once the project's key is stored in the `release` environment
      ([DESKTOP.md](../DESKTOP.md#signing-the-android-app)); until then, no .apk is published.
-2. **Native mobile apps.** The Android app is a thin client that opens a Whispmind server, like the PWA. Next:
-   an iOS build of the same shell, then what browsers cannot do: share-sheet target, file access. The Android app shows
+2. **Native mobile apps.** The apps for Android and for iPhone and iPad are thin clients that open a Whispmind server, like
+   the PWA. Next, what browsers cannot do: share-sheet target, file access. The Android app shows
    notifications without a push service ([DESKTOP.md](../DESKTOP.md#notifications-of-the-android-app)) and has widgets for
    the home screen ([DESKTOP.md](../DESKTOP.md#widgets-on-the-home-screen)). Offline spaces on phones would need the local
    server ported to run without Node (a larger project, see [ADR 0001](adr/0001-rust.md)).
@@ -41,4 +42,4 @@ connects to servers only ([DESKTOP.md](../DESKTOP.md#android)).
 - Windows and macOS desktop packages: need Windows and macOS runners (GitHub Actions); they cannot be
   produced or signed inside a Linux container.
 - Android: built on a GitHub Linux runner with its Android SDK and NDK (`.github/workflows/desktop.yml`).
-  iOS: needs macOS with Xcode.
+  iPhone and iPad: on a GitHub macOS runner with its Xcode, in the same workflow, unsigned.

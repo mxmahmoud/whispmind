@@ -1081,8 +1081,8 @@ describe("the planning hub", () => {
   });
 
   it("calls them routines in every language, and says where to find them", () => {
-    const routine = { en: /routine/i, de: /Routine/, fr: /routine/i, es: /rutina/i, it: /routine/i };
-    const automation = { en: /automation/i, de: /automation/i, fr: /automatisation/i, es: /automatizaci/i, it: /automazion/i };
+    const routine = { en: /routine/i, de: /Routine/, fr: /routine/i, es: /rutina/i, it: /routine/i, tr: /rutin/i, ar: /روتين/ };
+    const automation = { en: /automation/i, de: /automation/i, fr: /automatisation/i, es: /automatizaci/i, it: /automazion/i, tr: /otomasyon/i, ar: /أتمت/ };
     for (const locale of LOCALES) {
       for (const key of ["hub.gsRemindersText", "hub.gsSuggestionsText", "hub.gsRecurringText"] as const) {
         expect(BUILTIN_TEXT[locale][key], `${locale} ${key}`).toMatch(routine[locale]);

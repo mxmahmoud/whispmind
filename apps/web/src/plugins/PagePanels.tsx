@@ -27,8 +27,8 @@ const COVERS = "(max-width: 767px)";
 
 // Where the panel sits, by size.
 const BOX: Record<PanelSizeState["size"], string> = {
-  compact: `${PHONE} md:right-5 md:bottom-5 md:h-[min(640px,calc(100dvh-6rem))] md:w-[400px] md:rounded-xl md:border`,
-  wide: `${PHONE} md:top-5 md:right-5 md:bottom-5 md:w-[min(720px,calc(100vw-2.5rem))] md:rounded-xl md:border`,
+  compact: `${PHONE} md:end-5 md:bottom-5 md:h-[min(640px,calc(100dvh-6rem))] md:w-[400px] md:rounded-xl md:border`,
+  wide: `${PHONE} md:top-5 md:end-5 md:bottom-5 md:w-[min(720px,calc(100vw-2.5rem))] md:rounded-xl md:border`,
   full: "inset-0 h-dvh pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] md:inset-6 md:h-auto md:rounded-xl md:border md:pt-0 md:pb-0",
 };
 
@@ -172,7 +172,7 @@ export function PagePanels({
   return (
     <>
       {!current && !hidden && (
-        <div data-peek-keep className={`fixed right-5 bottom-5 flex flex-col gap-2 pb-[env(safe-area-inset-bottom)] print:hidden ${BUTTONS_LAYER}`}>
+        <div data-peek-keep className={`fixed end-5 bottom-5 flex flex-col gap-2 pb-[env(safe-area-inset-bottom)] print:hidden ${BUTTONS_LAYER}`}>
           {panels.map(({ id, panel }) => {
             const news = panel.badge?.() ?? false;
             const label = news ? t(news === "working" ? "panel.working" : "panel.news", { label: panel.label }) : panel.label;
@@ -187,7 +187,7 @@ export function PagePanels({
                 className="relative flex h-12 w-12 items-center justify-center rounded-full border border-neutral-200 bg-white text-xl shadow-lg transition hover:scale-105 hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:scale-100 dark:border-neutral-700 dark:bg-neutral-800"
               >
                 {panel.icon ?? "🧩"}
-                {news && <span aria-hidden="true" data-panel-badge className="absolute top-0 right-0 h-3.5 w-3.5 rounded-full bg-red-500 ring-2 ring-white dark:ring-neutral-800" />}
+                {news && <span aria-hidden="true" data-panel-badge className="absolute top-0 end-0 h-3.5 w-3.5 rounded-full bg-red-500 ring-2 ring-white dark:ring-neutral-800" />}
               </button>
             );
           })}
@@ -230,9 +230,9 @@ export function PagePanels({
             data-peek-keep
             className={`nt-dialog fixed flex flex-col overflow-hidden border-neutral-200 bg-white shadow-2xl outline-none dark:border-neutral-700 dark:bg-neutral-900 print:hidden ${full ? "z-40" : PANEL_LAYER} ${BOX[size.size]}`}
           >
-            <div className="flex items-center gap-1 border-b border-neutral-200 px-4 py-2.5 max-md:py-1 max-md:pr-2 dark:border-neutral-800" data-panel-head>
+            <div className="flex items-center gap-1 border-b border-neutral-200 px-4 py-2.5 max-md:py-1 max-md:pe-2 dark:border-neutral-800" data-panel-head>
               <span className="text-lg">{current.panel.icon}</span>
-              <span className="mr-auto flex-1 truncate pl-1 font-semibold">{current.panel.label}</span>
+              <span className="me-auto flex-1 truncate ps-1 font-semibold">{current.panel.label}</span>
               {current.panel.resizable && (
                 <>
                   {/* On a phone the panel is one size already: only full size, the dialog, is a choice. */}

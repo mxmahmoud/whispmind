@@ -3,7 +3,7 @@ import { t, type Locale } from "@whispmind/shared";
 import { askConfirm } from "../../lib/confirm";
 import { keptFor } from "../../lib/offline";
 import { browserCanHear, canAskMicrophone, canRecord, recognitionEar, recorderEar, type Ear, type TurnEnd } from "./ear";
-import { chosenLanguage, voiceLanguage } from "./language";
+import { chosenLanguage, heardAs, voiceLanguage } from "./language";
 import { createMouth, readable, type Mouth, type MouthOptions } from "./mouth";
 import { phoneAnswers, phoneRecognizer, phoneSpeech } from "./phone";
 import { sound } from "./sound";
@@ -71,7 +71,7 @@ export function makeEar(voice: VoiceInfo, request: VoiceRequest, end: TurnEnd = 
     const knows = told("phone").includes(keptFor() ?? "") ? phoneSpeech(language)?.listen : "device";
     return recognitionEar({ ...end, seconds: voice.seconds, language, by: phoneRecognizer(language, knows, () => agreed(voice)) });
   }
-  if (by === "browser") return recognitionEar({ ...end, seconds: voice.seconds, language });
+  if (by === "browser") return recognitionEar({ ...end, seconds: voice.seconds, language: heardAs(language) });
   return recorderEar({
     ...end,
     context: sound,

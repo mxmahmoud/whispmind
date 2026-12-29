@@ -1,6 +1,7 @@
 import {
   AI_STEP_KINDS_MAX,
   AI_STEP_ROWS_MAX,
+  foldText,
   isPlaceName,
   LOCALES,
   rowsEachMax,
@@ -134,12 +135,7 @@ export const COLUMN_NAMES: Record<HelpfulColumn, MessageKey> = {
   opinion: "routine.find.column.opinion",
 };
 
-const fold = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
+const fold = (text: string) => foldText(text).trim();
 
 /** Other names for the same, beside those that the app gives them in its languages. */
 const ALSO: Partial<Record<HelpfulColumn, string>> = {

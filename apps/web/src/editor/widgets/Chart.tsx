@@ -11,6 +11,7 @@ import { pageIcon } from "../../lib/icons";
 import { formatCalc, formatNumber, formatValue, numberFormatOf } from "../../database/format";
 import { Widget, empty, isPublic } from "../HomeWidgets";
 import { DatabaseFields, Field, OPTION_HEX, PALETTE, field, periodLabel, useSettings, useViewRows } from "./shared";
+import { dirFor } from "../../lib/direction";
 
 type Kind = "bar" | "column" | "line" | "donut";
 interface Group {
@@ -437,8 +438,8 @@ function ChartBody({ kind, list, fmt, fmtTick, display, integer }: { kind: Kind;
   const readout = picked && (
     <p data-chart-readout className="mt-2 flex items-center gap-2 text-neutral-600 dark:text-neutral-300" style={{ fontSize: ROW_PX }}>
       <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: lineColor }} />
-      <span className="min-w-0 truncate">{picked.label}</span>
-      <span className="ml-auto font-medium tabular-nums">{fmt(picked.value)}</span>
+      <span dir={dirFor(picked.label)} className="min-w-0 truncate">{picked.label}</span>
+      <span className="ms-auto font-medium tabular-nums">{fmt(picked.value)}</span>
     </p>
   );
   // Hover is for mice only: a tap would otherwise leave a stale hover behind.
@@ -458,9 +459,10 @@ function ChartBody({ kind, list, fmt, fmtTick, display, integer }: { kind: Kind;
     const valueW = Math.ceil(Math.max(...list.map((g) => measure(fmt(g.value)))) * 1.1) + 4;
     return (
       <div className={`${box} space-y-1.5 compact:space-y-1 compact:touch:space-y-0 compact:touch:py-0`} data-chart="bar" onPointerDown={keepFocus}>
+        {/* A plot runs from left to right in every language, as its axes do. */}
         {list.map((g) => (
-          <div key={g.key} className="flex cursor-pointer items-center gap-2 compact:touch:min-h-10" style={{ fontSize: ROW_PX }} data-chart-group={g.key} {...handlers(g)}>
-            <span className="w-28 shrink-0 truncate text-right text-neutral-500" title={g.label}>
+          <div key={g.key} dir="ltr" className="flex cursor-pointer items-center gap-2 compact:touch:min-h-10" style={{ fontSize: ROW_PX }} data-chart-group={g.key} {...handlers(g)}>
+            <span dir={dirFor(g.label)} className="w-28 shrink-0 truncate text-right text-neutral-500" title={g.label}>
               {g.label}
             </span>
             <span className="relative h-5 min-w-0 flex-1">
@@ -515,8 +517,8 @@ function ChartBody({ kind, list, fmt, fmtTick, display, integer }: { kind: Kind;
             {list.map((g) => (
               <li key={g.key} className="flex cursor-pointer items-center gap-2 compact:touch:min-h-10" style={{ opacity: dim(g) }} {...handlers(g)}>
                 <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: g.color }} />
-                <span className="min-w-0 truncate">{g.label}</span>
-                <span className="ml-auto tabular-nums text-neutral-500">
+                <span dir={dirFor(g.label)} className="min-w-0 truncate">{g.label}</span>
+                <span className="ms-auto tabular-nums text-neutral-500">
                   {fmt(g.value)} · {Math.round((g.value / total) * 100)}%
                 </span>
               </li>

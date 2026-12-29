@@ -15,7 +15,7 @@ export function formatMentionDate(date: string, now = new Date()): string {
   let day: string;
   if (Math.abs(days) <= 1) {
     const rel = new Intl.RelativeTimeFormat(intlLocale(), { numeric: "auto" }).format(days, "day");
-    day = rel.charAt(0).toUpperCase() + rel.slice(1);
+    day = rel.charAt(0).toLocaleUpperCase(intlLocale()) + rel.slice(1);
   } else {
     const sameYear = d.getFullYear() === now.getFullYear();
     day = d.toLocaleDateString(
@@ -187,7 +187,8 @@ export function useReminderNotifications() {
 /**
  * How notifications stand on this device. `held`: on in the Android app, though Android may hold it back to save battery.
  * The others say why there are none: `insecure…` without HTTPS, `denied` by the person, `appSilent` in the Android app when
- * it doesn't answer this page, `oldApp` and `oldView` when it can't, `desktop` in the app for computers, `iphone…` in a tab there, or with a system that is too old.
+ * it doesn't answer this page, `oldApp` and `oldView` when it can't, `desktop` in the app for computers, `iphone…` in a tab
+ * there or in the app for it, or with a system that is too old.
  */
 export type PushState =
   | "on"

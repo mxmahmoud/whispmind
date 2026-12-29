@@ -1,9 +1,9 @@
 /**
- * What the Whispmind app for Android adds to a server's pages (`server_page_script` in apps/desktop/src-tauri/src/lib.rs):
+ * What the Whispmind apps for phones add to a server's pages (`server_page_script` in apps/desktop/src-tauri/src/lib.rs):
  * `window.whispmindApp.switchServer()`, which leads to the app's list of servers, since the app has no menu bar for
  * it, and the ways to what the phone itself can do: `speech`, its speech recognition and voices (ai/voice/phone.ts), and
  * `notices`, its notifications (lib/appNotices.ts). It is absent in a browser and in the desktop app, which has its menu;
- * an older app has no `speech` or no `notices`.
+ * an older app has no `speech` or no `notices`. The app for iPhone and iPad has neither, and says `system: "ios"` instead.
  */
 import { leaveFor } from "./leaving";
 
@@ -52,11 +52,12 @@ export function speechPort(): AppPort | undefined {
 
 /**
  * The way to the phone's notifications; nothing outside the Android app. Where the app is there without that way, what is
- * too old for it: the app, or the web view that shows its pages. To be called each time, as `switchServer`.
+ * too old for it: the app, or the web view that shows its pages. The app for iPhone and iPad has none at all, whatever its
+ * age: there it is as in a browser. To be called each time, as `switchServer`.
  */
 export function noticesPort(): AppPort | "oldApp" | "oldView" | undefined {
-  const app = fromTheApp()?.app as { notices?: Partial<AppPort> } | undefined;
-  if (!app) return undefined;
+  const app = fromTheApp()?.app as { notices?: Partial<AppPort>; system?: unknown } | undefined;
+  if (!app || app.system === "ios") return undefined;
   return portOf(app.notices) ?? ("notices" in app ? "oldView" : "oldApp");
 }
 

@@ -32,7 +32,7 @@ export function SelectionMenuEntries({ menu, onPick }: { menu: PluginSelectionMe
           key={a.id}
           role="menuitem"
           type="button"
-          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-neutral-100 max-md:py-2.5 dark:hover:bg-neutral-800"
+          className="flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm hover:bg-neutral-100 max-md:py-2.5 dark:hover:bg-neutral-800"
           onClick={() => onPick(a)}
         >
           <span className="w-5 text-center">{a.icon ?? ""}</span>
@@ -81,7 +81,7 @@ export function PluginSelectionButtons({ editor, pageId }: { editor: Editor; pag
             <ChevronDown size={13} />
           </button>
           {open === id && (
-            <div className="nt-pop absolute top-full left-0 z-50 mt-1.5 rounded-lg border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+            <div className="nt-pop absolute top-full start-0 z-50 mt-1.5 rounded-lg border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
               <SelectionMenuEntries
                 menu={menu}
                 onPick={(a) => {

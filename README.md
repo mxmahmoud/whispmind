@@ -80,15 +80,30 @@ Turn a list into a form and share its link. Every answer becomes a new row, righ
 
 The assistant answers from what you may read and names the page. What it needs for an answer it looks up by itself: in
 your pages and, once you say yes, on the web. It can also make changes: they wait until you press Apply, or are made at
-once with an Undo beside them, as you choose. "Remind me tomorrow at 8 to call the plumber" sets a reminder, typed or
-spoken, and you can lock the phone while it works: the answer waits for you.
-[More about the assistant](docs/AI_ASSISTANT.md)
+once with an Undo beside them, as you choose. Deleting always asks first: a card names each row that would go, it goes
+to the trash, and Undo brings it back. [More about the assistant](docs/AI_ASSISTANT.md)
 
 <p align="center">
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/ask-still.webp">
-  <source type="image/webp" srcset="docs/media/ask.webp">
-  <img src="docs/media/ask-still.webp" width="100%" alt="Asked “What do we do on Saturday if it rains?”, the assistant answers from the page about the wedding party. Asked to add 20 umbrellas to the shopping list, it does so after a press of Apply">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/assistant-still.webp">
+  <source type="image/webp" srcset="docs/media/assistant.webp">
+  <img src="docs/media/assistant-still.webp" width="100%" alt="Asked “What do we do on Saturday if it rains?”, the assistant answers from the page about the wedding party and names it. Asked to delete the old bookings, it shows a card for each of the two, which waits for a press of Apply. After it, the two rows are gone from the list and stand in the trash. Undo all brings them back">
+</picture>
+</p>
+
+## Or just say it
+
+In the voice chat you speak, and the answer is read aloud and written down. "Add batteries to the shopping list" is done
+while your hands are full, and "Undo" takes it back. "Remind me tomorrow at 8 to call the plumber" sets a reminder, and
+you can lock the phone while it works: the answer waits for you. The clip is silent here; the
+[website](https://mxmahmoud.github.io/whispmind/#voice) has it with sound.
+[More about talking with the assistant](docs/AI_ASSISTANT.md#talking-with-the-assistant)
+
+<p align="center">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/voice-still.webp">
+  <source type="image/webp" srcset="docs/media/voice.webp">
+  <img src="docs/media/voice-still.webp" width="100%" alt="On a phone, someone asks aloud where the band is setting up on Saturday, and the answer is read aloud and written in the chat. “Add batteries to the shopping list” adds a row, which appears in the list on a computer, and “Undo” takes it away again. What is spoken stands below as subtitles">
 </picture>
 </p>
 
@@ -108,7 +123,8 @@ remind you, add the tasks that come back every week, or tell you what is new and
 
 The assistant and the web search are optional and off until an administrator turns them on. The assistant uses a model on
 your own network, or an AI service with your own key, which then receives what it needs from your pages. The web search
-needs a search service too, which can be your own. Reminders and everything else work without AI.
+needs a search service too, and the voice chat a speech service, both of which can be your own; or the browser or the phone
+recognises what you say. Reminders and everything else work without AI.
 
 ## Good to know
 

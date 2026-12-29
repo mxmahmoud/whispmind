@@ -7,31 +7,47 @@ export const FPS = 30;
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 export class Take {
-  /** `scale`: pixels of a picture for one of the page. */
-  static async start(page, dir, { scale = 2 } = {}) {
+  /**
+   * `scale`: pixels of a picture for one of the page. `slow`: for a scene with sound, which plays at a pace of its own: so
+   * many times slower than the clip is it filmed, picture after picture at even steps. Without it, a picture takes its time.
+   */
+  static async start(page, dir, { scale = 2, slow } = {}) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const take = new this();
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Animation.enable");
     // Taking a picture lasts about four times as long as it is shown: the app's own transitions wait for it.
-    await cdp.send("Animation.setPlaybackRate", { playbackRate: 1 / 4 });
+    await cdp.send("Animation.setPlaybackRate", { playbackRate: 1 / (slow ?? 4) });
     const { width, height } = page.viewportSize();
-    Object.assign(take, { page, dir, cdp, scale, width, height, frames: [], x: width * 0.62, y: height * 0.72, down: false, hidden: false, line: "" });
+    Object.assign(take, { page, dir, cdp, scale, slow, clock: { began: 0, late: 0 }, sounds: [], cues: [], width, height, frames: [], x: width * 0.62, y: height * 0.72, down: false, hidden: false, line: "" });
     take.cam = { x: width / 2, y: height / 2, zoom: 1 };
     await page.mouse.move(take.x, take.y);
     return take;
   }
 
+  /** At an even pace: waits until the next picture is due. One that is late is counted, and the next ones catch up. */
+  async due() {
+    if (!this.slow || this.beside?.busy) return;
+    const step = (this.slow * 1000) / FPS;
+    const now = performance.now();
+    if (!this.frames.length) this.clock.began = now;
+    const left = this.clock.began + this.frames.length * step - now;
+    if (left > 0) await new Promise((r) => setTimeout(r, left));
+    else if (left < -step) this.clock.late++;
+  }
+
   /** Takes one picture. */
   async frame() {
+    await this.due();
+    for (const cue of this.cues) if (this.frames.length >= cue.at && !cue.over) [this.said, cue.over] = [cue.said, true];
     // The clip counts from the top of the document, which is out of sight once the page itself has scrolled.
     const { cssVisualViewport: seen } = await this.cdp.send("Page.getLayoutMetrics");
     const clip = { x: seen.pageX, y: seen.pageY, width: this.width, height: this.height, scale: this.scale };
     const { data } = await this.cdp.send("Page.captureScreenshot", { format: "png", optimizeForSpeed: true, clip });
     const n = this.frames.length;
     writeFileSync(`${this.dir}/${String(n).padStart(5, "0")}.png`, Buffer.from(data, "base64"));
-    this.frames.push({ x: this.x, y: this.y, down: this.down, hidden: this.hidden, line: this.line, cam: { ...this.cam }, ...(this.held && { held: this.held }) });
+    this.frames.push({ x: this.x, y: this.y, down: this.down, hidden: this.hidden, line: this.line, ...(this.said && { said: this.said }), cam: { ...this.cam }, ...(this.held && { held: this.held }) });
     if (this.beside && !this.beside.busy) await this.beside.follow(this);
   }
 
@@ -39,6 +55,7 @@ export class Take {
   with(other) {
     this.beside = other;
     other.beside = this;
+    other.clock = this.clock;
   }
 
   async follow(leader) {
@@ -50,6 +67,22 @@ export class Take {
   /** The line shown from here on ("" for none). */
   say(line) {
     this.line = line;
+    this.said = null;
+  }
+
+  /**
+   * A sound that begins now (`at`: at that picture), with its subtitles. sentences: { who, text, file, seconds } one after the
+   * other, `gap` seconds apart. The words of a sentence stay until others come; a very short one is shown with the one before it.
+   */
+  sound(sentences, { at = this.frames.length, gap = 0 } = {}) {
+    for (const { who, text, file, seconds } of sentences) {
+      this.sounds.push({ at, seconds, who, text, file });
+      const before = this.cues.at(-1);
+      if (seconds < 1 && before?.said.who === who) before.said.text += ` ${text}`;
+      else this.cues.push({ at, said: { who, text } });
+      at += Math.round((seconds + gap) * FPS);
+    }
+    return at;
   }
 
   /** The camera looks at this place from here on; the edit moves it there smoothly. */
@@ -64,7 +97,9 @@ export class Take {
 
   /** Waits without filming, for what the viewer needn't wait for. */
   async cut(ms) {
+    const began = performance.now();
     await this.page.waitForTimeout(ms);
+    this.clock.began += performance.now() - began;
   }
 
   async place(target) {
@@ -157,7 +192,8 @@ export class Take {
   }
 
   end() {
-    writeFileSync(`${this.dir}/track.json`, JSON.stringify({ width: this.width, height: this.height, fps: FPS, frames: this.frames }));
-    console.log(`${this.dir}: ${this.frames.length} pictures, ${(this.frames.length / FPS).toFixed(1)} s`);
+    writeFileSync(`${this.dir}/track.json`, JSON.stringify({ width: this.width, height: this.height, fps: FPS, frames: this.frames, sounds: this.sounds }));
+    const late = this.clock.late ? `, ${this.clock.late} of them late: the sound may not fit, film it slower` : "";
+    console.log(`${this.dir}: ${this.frames.length} pictures, ${(this.frames.length / FPS).toFixed(1)} s${late}`);
   }
 }

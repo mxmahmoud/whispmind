@@ -12,6 +12,7 @@ import { atOf, closeAt, createState, insertText, openOf, OUTSIDE, pasteText, rep
 import { CALCULATION, entriesFor, movedTo, optionId, rawOf, useEscape, ValueList, type ListEntry } from "./ValueList";
 import { editorView, setValuesAsText } from "./valueMode";
 import { formulaIn, grouped, saidAs, shown, wrongWith, type Shown, type ValueContext, type ValueOffer } from "./values";
+import { dirFor } from "../lib/direction";
 
 /*
  * The fields that take values. In the one, a value stands as its name, and a press on it shows what it is (ValueField); in the
@@ -595,7 +596,7 @@ function ValuePanel({
     <Box close={() => onClose(!!box.current?.contains(document.activeElement))}>
       <div ref={box} className="space-y-2" role="group" aria-label={saidAs(is)} data-value-panel>
         <div className="flex flex-wrap items-baseline gap-x-3">
-          <span className="min-w-0 font-medium break-words">{is.label}</span>
+          <span dir={dirFor(is.label)} className="min-w-0 font-medium break-words">{is.label}</span>
           {is.example && <span className="text-xs text-neutral-500 dark:text-neutral-400">{is.example}</span>}
         </div>
         {wrong && <p className="text-xs text-amber-700 dark:text-amber-400">{wrong}</p>}

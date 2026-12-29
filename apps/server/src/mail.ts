@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import nodemailer from "nodemailer";
 import {
   appName,
+  directionOf,
   EMAIL_KINDS,
   mailSettingsInput,
   t,
@@ -28,6 +29,8 @@ export interface Mail {
   text: string;
   /** A button under the text. */
   action?: { label: string; url: string };
+  /** The language it is written in: the direction it is read in goes by it. */
+  locale?: string;
   /** Small print under the button (why this e-mail, how to stop it). */
   footer?: string;
 }
@@ -37,19 +40,23 @@ const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<":
 /** A plain, readable e-mail that looks fine in every client (tables and inline styles only). */
 /** `logoUrl`: the instance's own logo (absolute address), shown before its name at the top. */
 export function renderMail(mail: Mail, appUrl: string, logoUrl: string | null = null): { html: string; text: string } {
+  // On the cells too: mail programs drop the page around the message. A paragraph may begin with a title in another script.
+  const direction = mail.locale ? directionOf(mail.locale) : null;
+  const dir = direction ? ` dir="${direction}"` : "";
+  const auto = direction ? ` dir="auto"` : "";
   const paragraphs = mail.text
     .split(/\n{2,}/)
-    .map((p) => `<p style="margin:0 0 14px;line-height:1.55">${escape(p).replace(/\n/g, "<br>")}</p>`)
+    .map((p) => `<p${auto} style="margin:0 0 14px;line-height:1.55">${escape(p).replace(/\n/g, "<br>")}</p>`)
     .join("");
   const button = mail.action
     ? `<p style="margin:22px 0"><a href="${escape(mail.action.url)}" style="display:inline-block;background:#2383e2;color:#fff;text-decoration:none;padding:10px 18px;border-radius:6px;font-weight:600">${escape(mail.action.label)}</a></p>`
     : "";
-  const footer = mail.footer ? `<p style="margin:24px 0 0;color:#8a8a8a;font-size:12px;line-height:1.5">${escape(mail.footer)}</p>` : "";
-  const html = `<!doctype html><html><body style="margin:0;background:#f6f6f5;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#262626;font-size:15px">
+  const footer = mail.footer ? `<p${auto} style="margin:24px 0 0;color:#8a8a8a;font-size:12px;line-height:1.5">${escape(mail.footer)}</p>` : "";
+  const html = `<!doctype html><html${mail.locale ? ` lang="${escape(mail.locale)}"` : ""}${dir}><body${dir} style="margin:0;background:#f6f6f5;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#262626;font-size:15px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border:1px solid #e5e5e5;border-radius:10px">
-<tr><td style="padding:28px 28px 8px"><a href="${escape(appUrl)}" style="color:#262626;text-decoration:none;font-weight:700;font-size:16px">${logoUrl ? `<img src="${escape(logoUrl)}" alt="" height="28" style="height:28px;width:auto;max-width:120px;vertical-align:middle;margin-right:8px;border:0">` : ""}<span style="vertical-align:middle">${escape(appName())}</span></a></td></tr>
-<tr><td style="padding:8px 28px 28px">${paragraphs}${button}${footer}</td></tr>
+<tr><td${dir} style="padding:28px 28px 8px"><a href="${escape(appUrl)}" style="color:#262626;text-decoration:none;font-weight:700;font-size:16px">${logoUrl ? `<img src="${escape(logoUrl)}" alt="" height="28" style="height:28px;width:auto;max-width:120px;vertical-align:middle;margin-${direction === "rtl" ? "left" : "right"}:8px;border:0">` : ""}<span style="vertical-align:middle">${escape(appName())}</span></a></td></tr>
+<tr><td${dir} style="padding:8px 28px 28px">${paragraphs}${button}${footer}</td></tr>
 </table></td></tr></table></body></html>`;
   const text = [mail.text, mail.action ? `${mail.action.label}: ${mail.action.url}` : "", mail.footer ?? ""].filter(Boolean).join("\n\n");
   return { html, text };
@@ -184,6 +191,7 @@ export function createMailer(opts: { db: Db; appSecret: string; appUrl: string; 
     try {
       await send({
         to: u.email,
+        locale,
         subject: n.title,
         text: n.body ? `${n.title}\n\n${n.body}` : n.title,
         action: { label: tIn(locale, "mail.open"), url: new URL(n.url, opts.appUrl).toString() },

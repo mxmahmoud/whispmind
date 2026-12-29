@@ -146,13 +146,14 @@ describe("trackColumnDrag", () => {
   });
 
   /** Column 1 of `widths` is pressed at 300. */
-  const press = () =>
+  const press = (sign: 1 | -1 = 1) =>
     trackColumnDrag({
       widths,
       from: 1,
       fixed: 0,
       x: 300,
       pointerId: 1,
+      sign,
       scrolled: () => scroll,
       onLift: () => told.push("lift"),
       onMove: (dx, to) => told.push([dx, to]),
@@ -169,6 +170,23 @@ describe("trackColumnDrag", () => {
   const click = () => send("click");
   const swallowed = { prevented: true, stopped: true };
   const untouched = { prevented: false, stopped: false };
+
+  it("counts along the line where the columns go to the left", () => {
+    press(-1);
+    // To the left is on: past the middle of the next column, which stands there.
+    pointer("pointermove", 240);
+    expect(told).toEqual(["lift", [60, 2]]);
+    // The table scrolled 40 px further to the left, which counts below zero there.
+    scroll = -40;
+    pointer("pointermove", 240);
+    expect(told.at(-1)).toEqual([100, 2]);
+    scroll = 0;
+    // To the right is back: no further than the title, whose place it doesn't take.
+    pointer("pointermove", 900);
+    expect(told.at(-1)).toEqual([-260, 1]);
+    pointer("pointerup", 900);
+    expect(told.at(-1)).toEqual({ end: 1 });
+  });
 
   it("a press that stays within 4 pixels lifts nothing and swallows no click", () => {
     expect(COLUMN_LIFT_PX).toBe(4);

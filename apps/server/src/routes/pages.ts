@@ -842,6 +842,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       try {
         await app.mailer.send({
           to: input.email,
+          locale,
           subject: tIn(locale, "mail.guestInviteSubject", { name: user.name, title }),
           text: tIn(locale, "mail.guestInviteBody", { name: user.name, title }),
           action: { label: tIn(locale, "mail.guestInviteAction"), url },

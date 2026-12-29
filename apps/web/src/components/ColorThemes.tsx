@@ -126,7 +126,7 @@ export function ColorThemes() {
   }
 
   const card = (selected: boolean) =>
-    `flex w-full flex-col gap-2 rounded-lg border p-2 text-left text-sm transition-colors ${selected ? "border-blue-500 ring-2 ring-blue-500/30" : "border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/60"}`;
+    `flex w-full flex-col gap-2 rounded-lg border p-2 text-start text-sm transition-colors ${selected ? "border-blue-500 ring-2 ring-blue-500/30" : "border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/60"}`;
   const iconButton =
     "rounded p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40";
 
@@ -149,7 +149,7 @@ export function ColorThemes() {
           const selected = active?.id === theme.id;
           return (
             <div key={theme.id} className={card(selected)} data-theme-card={theme.id}>
-              <button role="radio" aria-checked={selected} onClick={() => setColorTheme(theme)} className="flex flex-col gap-2 text-left outline-none">
+              <button role="radio" aria-checked={selected} onClick={() => setColorTheme(theme)} className="flex flex-col gap-2 text-start outline-none">
                 <ThemeSwatch base={theme.base} colors={theme.colors} />
                 <span className="flex min-w-0 items-center gap-1 px-1 font-medium">
                   {selected && <Check size={14} className="shrink-0 text-blue-600 dark:text-blue-400" />}
@@ -296,7 +296,7 @@ function ThemeEditor({ theme, onClose, onSave }: { theme: CustomTheme | null; on
                 data-preset={p.key}
               >
                 <span className="h-3 w-3 rounded-full" style={{ background: p.colors.accent }} />
-                <span className="ml-1 h-1.5 w-3 rounded-full" style={{ background: p.colors.text }} />
+                <span className="ms-1 h-1.5 w-3 rounded-full" style={{ background: p.colors.text }} />
               </button>
             ))}
           </div>

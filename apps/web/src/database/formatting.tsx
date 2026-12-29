@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { CircleCheck, Clock, Flag, Info, Star, TriangleAlert } from "lucide-react";
 import { evaluateFormatRules, t, type DatabaseRow, type DatabaseViewInfo, type FormatBadgeIcon, type FormatStyle, type MessageKey, type RowFormat, type ViewContext } from "@whispmind/shared";
+import { dirFor } from "../lib/direction";
 
 const NONE = new Map<string, RowFormat>();
 const RowFormatContext = createContext<{ formats: Map<string, RowFormat>; titleId?: string }>({ formats: NONE });
@@ -42,7 +43,7 @@ export function FormatBadge({ badge, className = "" }: { badge: NonNullable<Form
   return (
     <span data-format-badge={badge.icon} title={label || badgeIconName(badge.icon)} className={`inline-flex max-w-full shrink-0 items-center gap-0.5 align-middle text-xs font-medium ${className}`}>
       <Icon size={13} aria-hidden className="shrink-0" />
-      {label ? <span className="truncate">{label}</span> : <span className="sr-only">{badgeIconName(badge.icon)}</span>}
+      {label ? <span dir={dirFor(label)} className="truncate">{label}</span> : <span className="sr-only">{badgeIconName(badge.icon)}</span>}
     </span>
   );
 }
@@ -53,7 +54,7 @@ export function titleBadges(format: RowFormat | undefined, titleId: string | und
 }
 
 /** Content followed by badges on the same line, or the content alone when there are none. */
-export function WithBadges({ badges, children, className = "", badgeClassName = "pt-1.5 pr-1" }: {
+export function WithBadges({ badges, children, className = "", badgeClassName = "pt-1.5 pe-1" }: {
   badges: (FormatStyle["badge"] | undefined)[]; children: ReactNode; className?: string; badgeClassName?: string;
 }) {
   const shown = badges.filter((b): b is NonNullable<FormatStyle["badge"]> => !!b);

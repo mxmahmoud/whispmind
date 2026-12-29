@@ -1,6 +1,8 @@
+import { foldText } from "./fold.js";
+
 /**
  * A person's own words about looking something up on the web, read without a model: a short yes or no to the assistant's
- * question "Look this up on the web?", typed or spoken, and whether a question itself asks for the web. All five
+ * question "Look this up on the web?", typed or spoken, and whether a question itself asks for the web. All
  * languages of the app count at once, whatever the language of the interface: people answer in the one they speak, and a
  * voice is not always heard in the language that was set.
  *
@@ -16,10 +18,10 @@ const spelled = (text: string): string[] =>
     .replace(/['’‘`´]/g, "")
     .split(/[^\p{L}\p{M}\p{N}]+/u)
     .filter(Boolean);
-/** A word without its accents. */
-const plain = (word: string) => word.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/œ/g, "oe");
+/** A word without its accents, as the lists below are compared: also the Turkish "ı" and the Arabic letters (see foldText). */
+const plain = (word: string) => foldText(word).replace(/ß/g, "ss").replace(/œ/g, "oe");
 
-const list = (...lines: string[]) => lines.flatMap((line) => line.split(",").map((entry) => entry.trim())).filter(Boolean);
+const list = (...lines: string[]) => lines.flatMap((line) => line.split(",").map((entry) => plain(entry.trim()))).filter(Boolean);
 
 /** Politeness, or a sound: it goes with a yes as well as with a no, and is neither. */
 const FILLER = new Set(
@@ -29,6 +31,8 @@ const FILLER = new Set(
     "sil vous plait, sil te plait, svp, stp, merci, merci beaucoup, alors",
     "por favor, porfavor, porfa, gracias, muchas gracias, pues",
     "per favore, per piacere, per cortesia, grazie, grazie mille, mille grazie, allora",
+    "lütfen, teşekkürler, teşekkür ederim, sağ ol, sağol, sağ olun, zahmet olmazsa, hadi",
+    "من فضلك, لو سمحت, لو سمحتي, رجاء, شكرا, شكرا لك, شكرا جزيلا",
   ),
 );
 
@@ -51,6 +55,12 @@ const YES = new Set(
     // Italian
     "va bene, certo, ma certo, ma si, certamente, daccordo, d accordo, volentieri, bene, perfetto, sempre",
     "fallo, vai, vai pure, fai pure, vai avanti, procedi, cerca, cercalo",
+    // Turkish
+    "evet, evet evet, tabii, tabi, tabii ki, tabi ki, elbette, tamam, tamamdır, olur, peki, kesinlikle, memnuniyetle, aynen, iyi olur, uygun, her zaman",
+    "ara, araştır, bak, yap, internette ara, webde ara, araştırabilirsin, arayabilirsin, bakabilirsin, yapabilirsin, devam et",
+    // Arabic, also as it is spoken
+    "نعم, نعم نعم, أجل, أي نعم, أيوه, ايوا, إي, بالتأكيد, أكيد, طبعا, بالطبع, حسنا, طيب, تمام, موافق, أوكي, ماشي, ممتاز, دائما, لا مانع, لا بأس",
+    "ابحث, ابحث عنه, ابحث عن ذلك, ابحث في الإنترنت, افعل, افعل ذلك, تفضل, يمكنك ذلك, دور",
   ),
 );
 
@@ -62,6 +72,8 @@ const NO = new Set(
     "non, mais non, surtout pas, plutot pas, pas maintenant, jamais, laisse tomber, oublie, annule, pas dinternet",
     "mejor no, ahora no, nunca, jamas, dejalo, olvidalo, cancela, sin internet",
     "meglio di no, ma no, non ora, non adesso, mai, lascia stare, lascia perdere, annulla, senza internet",
+    "hayır, yok, olmaz, istemiyorum, istemem, gerek yok, gerekmez, gerekmiyor, şimdi değil, asla, hiçbir zaman, vazgeç, vazgeçtim, boş ver, boşver, iptal, iptal et, arama, yapma, bakma, internetsiz",
+    "لا, لا لا, كلا, لا شكرا, لا داعي, لا أريد, ليس الآن, مش الآن, أبدا, مطلقا, لا تبحث, لا تفعل, لا تفعل ذلك, انس الأمر, إلغاء, ألغ, توقف, بدون إنترنت, بلا إنترنت",
   ),
 );
 
@@ -85,9 +97,16 @@ function madeOf(words: string[], phrases: Set<string>): boolean {
 }
 
 /** What agrees whatever follows, unless something of the sentence takes it back. */
-const PLAIN_YES = new Set(list("ja, jo, jep, klar, gern, gerne, yes, yeah, yep, sure, oui, ouais, si"));
+const PLAIN_YES = new Set(list("ja, jo, jep, klar, gern, gerne, yes, yeah, yep, sure, oui, ouais, si, evet, tabii, tabi, elbette, نعم, أجل, أيوه, ايوا, أكيد, طبعا"));
 /** Of these, the ones that only French has: "ma" is then a "my", and no Italian "but". */
 const FRENCH_YES = new Set(list("oui, ouais"));
+/** The Turkish ones: its "not" is often a syllable of the verb ("bakma"), which `TURKISH_NOT` finds. */
+const TURKISH_YES = new Set(list("evet, tabii, tabi, elbette"));
+/**
+ * A Turkish word that may say "don't" or "without". A noun such as "arama" (a search) ends the same way: then it isn't sure what was
+ * meant, and that is no yes.
+ */
+const TURKISH_NOT = /^(?!(?:liste|takvim|sayfa|not|defter|tablo))\p{L}*(?:m[ae]|m[ae]y[iu]n(?:[iu]z)?|m[ae]s[iu]n|m[ae]z(?:s[iu]n)?|m[iu]yor\p{L}*|m[ae]d[ae]n|m[ae]yal[iu]m|s[iu]z)$/u;
 
 /** A "not", in any form. */
 const NOT = list(
@@ -96,6 +115,8 @@ const NOT = list(
   "non, pas, jamais, sans, rien, aucun, aucune",
   "nunca, jamas, sin, ni, tampoco, ningun, ninguna, nada",
   "senza, nessun, nessuna, niente, neanche, nemmeno",
+  "değil, yok, hayır, hiç, hiçbir, asla, olmaz, istemiyorum, olmadan",
+  "لا, لم, لن, ليس, ليست, كلا, بدون, دون, بلا, غير, مش, مو, موش, ولا, أبدا",
 );
 
 /** Takes a yes back, wherever it stands: a "not", a "but" or a limit, what calls it off or puts it off, and a word that asks. */
@@ -109,27 +130,39 @@ const TAKES_BACK = new Set([
     "mais, sauf, plutot, seulement, uniquement, lieu, fois, bof",
     "pero, sino, excepto, salvo, solo, solamente, unicamente, mejor, lugar, vez",
     "ma, pero, tranne, eccetto, soltanto, invece, meglio, volta",
+    "لكن, ولكن, بس, فقط, إلا, سوى, بدلا, بدل, عوضا, باستثناء, ماعدا, مرة",
     // Calling it off, putting it off, or doing it oneself
     "vergiss, vergesst, lass, lasst, egal, stopp, halt, abbrechen, abbruch, ruckgangig, warte, moment, spater, selbst, selber",
     "forget, stop, cancel, abort, skip, undo, revert, wait, hold, later, myself, nevermind",
     "oublie, oubliez, laisse, laissez, annule, annuler, annulez, arrete, attends, attendez, tard",
     "olvida, olvidalo, deja, dejalo, cancela, cancelalo, deshaz, deshazlo, espera, luego, tarde",
     "lascia, lascialo, dimentica, dimenticalo, annulla, annullalo, ferma, fermati, aspetta, momento, tardi",
+    "انس, ألغ, إلغاء, توقف, قف, انتظر, لحظة, دقيقة, لاحقا, بعدين, بنفسي, تراجع, اترك, دعك",
     // Asking
     "wie, was, wann, wo, wohin, woher, wozu, warum, wieso, weshalb, wer, wen, wem, welche, welcher, welches, welchen, welchem",
     "what, whats, when, where, why, who, whos, whose, how, hows, which",
     "comment, quoi, quand, ou, pourquoi, qui, quel, quelle, quels, quelles, combien",
     "cuando, donde, como, quien, quienes, cual, cuales, cuanto, cuanta, cuantos, cuantas",
     "che, cosa, quando, dove, come, perche, chi, quale, quali, quanto, quanta, quanti, quante",
+    "ماذا, ما, متى, أين, وين, من, مين, لماذا, ليش, ليه, كيف, كم, أي, هل, شو, ايش",
   ),
 ]);
+
+/** The same in Turkish, looked for only behind a Turkish yes: "mi" asks there, and is "my" in Spanish. */
+const TAKES_BACK_TURKISH = new Set(
+  list(
+    "ama, fakat, ancak, yalnız, yalnızca, sadece, yerine, hariç, dışında, keşke, bari, sefer, sefere, kere",
+    "unut, vazgeç, vazgeçtim, bırak, iptal, dur, durdur, bekle, dakika, sonra, birazdan, kendim, boşver, geri",
+    "ne, neden, niçin, niye, nasıl, nerede, nereye, nereden, kim, kime, hangi, hangisi, kaç, mi, mu",
+  ),
+);
 
 /** The longest sentence read as a yes: a longer one says more than that. */
 const LONGEST = 100;
 
 /** A letter of a script that the lists don't know, or a sign that turns down: left out, "не ok" would read "ok". */
-const UNREAD = /[^\p{Script=Latin}\P{L}]|[👎❌🚫🙅]/u;
-const ASKS = /[?¿？]/;
+const UNREAD = /[^\p{Script=Latin}\p{Script=Arabic}\P{L}]|[👎❌🚫🙅]/u;
+const ASKS = /[?¿？؟]/;
 
 /** The yes or no of a message that says nothing else. */
 function onlyWords(message: string): "yes" | "no" | null {
@@ -153,6 +186,7 @@ function sentenceAgrees(message: string): boolean {
     if (word === "ma" && FRENCH_YES.has(words[0]!)) return false;
     // "Luego" alone puts it off; "y luego" is what comes after it.
     if (word === "luego" && words[at - 1] === "y") return false;
+    if (TURKISH_YES.has(words[0]!) && (TAKES_BACK_TURKISH.has(word) || TURKISH_NOT.test(word))) return true;
     return TAKES_BACK.has(word);
   });
 }
@@ -182,6 +216,8 @@ const LOOKING = new Set(
     "cherche, cherches, cherchez, chercher, recherche, rechercher, regarde, regardez, regarder, trouve, trouver, verifie, verifier",
     "busca, buscas, busque, buscar, buscalo, buscala, buscame, mira, mirar, miralo, encuentra, encontrar, averigua, investiga, consulta",
     "cerca, cerchi, cercare, cercalo, cercala, cercami, guarda, guardare, trova, trovare, controlla, verifica",
+    "ara, arayın, arar, arayabilir, araştır, araştırın, araştırır, araştırabilir, bak, bakın, bakar, bakabilir, bul, bulun, bulur, bulabilir",
+    "ابحث, ابحثي, تبحث, البحث, بحث, دور, دوري, تدور, فتش, جد, تجد, اعثر, تحقق, شوف, انظر",
   ),
 );
 /** What is done with the web itself: "search the web", "nutze das Internet", "une recherche internet". */
@@ -192,6 +228,7 @@ const SEARCHES = new Set(
     "recherche, consulte, utilise, fouille, parcours, demande",
     "busqueda, usa, utiliza, consulta, explora, pregunta",
     "ricerca, utilizza, esplora, chiedi",
+    "استخدم, تصفح, اسأل",
   ),
 );
 const ARTICLES = new Set(list("the, das, le, la, il, el"));
@@ -207,6 +244,13 @@ const IN_THE_WEB = new Set(
     "su, sul, nel, dal, da, in",
   ),
 );
+/** The web with "on" or "from" in the same word, as Turkish and Arabic write it: it asks for the web beside a word of looking something up. */
+const WEB_WORDS = new Set(
+  list(
+    "internette, internetten, internete, internetteki, webde, webden, webte, nette, googleda, googledan, googlea, çevrimiçi",
+    "الإنترنت, الانترنت, انترنت, بالإنترنت, الإنترنيت, النت, نت, عالنت, بالنت, الويب, بالويب, الشبكة, أونلاين, اونلاين, جوجل, غوغل, بجوجل, قوقل",
+  ),
+);
 /** Nets of other kinds have the same names ("das Netz ist langsam", "la rete di vendita"): these are the web. */
 const WEB_PHRASES = list("im netz, ins netz, aus dem netz, ubers netz, in rete, sullinternet, dallinternet, nellinternet");
 const ONLINE = list("online, en ligne, en linea, in linea, en la red");
@@ -217,6 +261,7 @@ const WEB_SEARCH = new Set(
     "websuche, webrecherche, websearch, internetsuche, internetrecherche, internetsearch, onlinesuche, onlinerecherche, onlinesearch, googlesuche, googlesearch",
     "googel, googele, googeln, googelst, googelt, gegoogelt, ergoogeln, googled, googling",
     "googler, googlez, googlea, googlear, googlealo, googleame, googla, googlare, googlalo, googlami",
+    "googlela, googlelayın, googlelar",
   ),
 );
 const SEARCH = new Set(list("search, suche, recherche"));
@@ -245,6 +290,8 @@ const NOT_THERE = list(
   "au lieu, plutot que, sauf, que sur",
   "en lugar, en vez, excepto, salvo, que en",
   "invece di, invece che, invece del, anziche, piuttosto che, tranne, eccetto, che su",
+  "yerine, değil, dışında, hariç",
+  "بدلا من, بدل, عوضا عن, باستثناء, ما عدا",
 );
 
 const ADDRESS = /(?:^|[^a-z0-9@./-])(?:https?:\/\/|www\.)[a-z0-9[]/i;
@@ -280,6 +327,8 @@ function asksForTheWeb(words: string[]): boolean {
     const twoBefore = `${words[at - 2] ?? ""} ${before}`;
     const after = words[at + 1] ?? "";
     if (OF_ANOTHER_NAME.has(after)) return false;
+    // "Googlea" is a Spanish order, too: it stands in the list above and was found there.
+    if (looks && WEB_WORDS.has(word)) return true;
     if (looks && ONLINE.some((phrase) => phrase === word || phrase === `${before} ${word}` || phrase === `${twoBefore} ${word}`)) return true;
     const google = word === "google";
     if (!google && !WEB.has(word)) return false;
@@ -298,7 +347,7 @@ function asksForTheWeb(words: string[]): boolean {
  */
 export function namesTheWeb(message: string): boolean {
   // An address keeps its dots: only a mark followed by a space, or the end, closes a sentence.
-  for (const sentence of message.split(/[.!?…;](?=\s|$)|\n/)) {
+  for (const sentence of message.split(/[.!?…;؛؟](?=\s|$)|\n/)) {
     const words = spelled(
       sentence
         .split(/\s/)
@@ -309,6 +358,7 @@ export function namesTheWeb(message: string): boolean {
     ).map(plain);
     if (!ADDRESS.test(sentence) && !asksForTheWeb(words)) continue;
     const text = ` ${words.join(" ")} `;
+    if (TURKISH_REFUSES.test(words.join(" "))) continue;
     if (!words.some((word) => NOT_WORDS.has(word)) && !NOT_THERE.some((phrase) => text.includes(` ${phrase} `))) return true;
   }
   return false;
@@ -317,7 +367,7 @@ export function namesTheWeb(message: string): boolean {
 /** Stands for an address among the words of a sentence. */
 const AN_ADDRESS = "@";
 /** The web in one word, whatever stands before it. */
-const THE_WEB = new Set(list("web, internet, linternet, dinternet, sullinternet, dallinternet, nellinternet, google"));
+const THE_WEB = new Set([...list("web, internet, linternet, dinternet, sullinternet, dallinternet, nellinternet, google"), ...WEB_WORDS]);
 /** What names the web only after certain words: "im Netz", "en ligne", "in rete". */
 const WEB_AFTER = new Map([
   ["netz", new Set(list("im, ins, dem, das, ubers"))],
@@ -334,11 +384,19 @@ const REFUSES = new Set(
     "pas, jamais, aucun, aucune",
     "no, nunca, jamas, ningun, ninguna",
     "non, mai, nessun, nessuna",
+    "لا, ولا, أبدا",
   ),
 );
-const WITHOUT = new Set(list("ohne, without, sans, sin, senza"));
+const WITHOUT = new Set(list("ohne, without, sans, sin, senza, بدون, دون, بلا"));
+/** Turkish turns the web down behind it: "internete bakma", "internet olmadan", "internette arama yapma". "Arama yap" asks for a search. */
+const TURKISH_REFUSES = new RegExp(
+  "(?<!\\p{L})(?:internet|web|google)(?:t?[dt]?[ae](?:n|ki)?|i|u|ya)?(?: (?:sayfa|site|uzerinde)\\p{L}*)? (?:(?:hic|sakin|lutfen) )?" +
+    // Only at the end is "arama" a "don't search": "internette arama sonuçları" are results of a search.
+    "(?:(?:arama|arastirma) yapma(?!\\p{L})|(?:ara|arastir|bak|kullan|gir|git|ol|(?:arama|arastirma) yap)m[ae](?:d[ae]n|y[iu]n(?:[iu]z)?)(?!\\p{L})|(?:ara|arastir|bak|kullan|gir|git)m[ae]$)",
+  "u",
+);
 /** What may stand between a "not" and the web where no other verb is needed: "nicht im Internet", "no web", "pas sur le web". */
-const LINKS = new Set(list("im, ins, in, das, aus, dem, uber, ubers, on, the, from, to, any, with, bei, sur, le, la, dans, de, en, el, por, con, su, sul, nel, dal, da, a, al"));
+const LINKS = new Set(list("im, ins, in, das, aus, dem, uber, ubers, on, the, from, to, any, with, bei, sur, le, la, dans, de, en, el, por, con, su, sul, nel, dal, da, a, al, في, على, من, إلى, عن"));
 /** What is done with the web or a page of it, beside the words of looking something up. */
 const USES = new Set(
   list(
@@ -347,6 +405,7 @@ const USES = new Set(
     "va, vas, allez, aller, ouvre, ouvrez, ouvrir, lis, lisez, lire, visite, visitez, utilisez, utiliser, googler",
     "vayas, ir, abras, abre, abrir, leas, lee, leer, visites, uses, utilices, usar, utilizar, busques, busque, mires, consultes, googlees, googlear",
     "andare, aprire, apri, leggere, leggi, visitare, usare, utilizzare, googlare",
+    "تستخدم, تفتح, افتح, تقرأ, اقرأ, تزور, تدخل, تتصفح, استخدام, تبحثي",
   ),
 );
 /** Tells how something is, or asks: "the pool is not on the internet", "why don't you search the web?". */
@@ -358,6 +417,7 @@ const DESCRIBES = new Set(
     "esta, estan, hay, puedo, puedes, puede, tengo, tenemos, porque",
     "sono, puoi, posso, ce, abbiamo, ho, perche, se",
     "wenn, falls",
+    "يوجد, يعمل, أستطيع, يمكنني, أقدر, لدي, عندي, لماذا, هل, نحن, إذا",
   ),
 );
 /** The person speaks of themselves, which is no request, unless it is of what they want. */
@@ -409,14 +469,14 @@ function turnsDown(words: string[]): boolean {
  * doesn't print" refuses nothing, nor does "I can't open https://…". What it misses is asked about, as any other question.
  */
 export function refusesTheWeb(message: string): boolean {
-  for (const part of message.split(/[.!?…,;:](?=\s|$)|\n|\s[–—-]\s/)) {
+  for (const part of message.split(/[.!?…,;:،؛؟](?=\s|$)|\n|\s[–—-]\s/)) {
     const words = part
       .replace(/(web|internet|online|google)-(?=\p{L})/giu, "$1")
       // "N'oublie pas": the word is "oublie".
       .replace(/(?<!\p{L})n['’](?=\p{L})/giu, "")
       .split(/\s+/)
       .flatMap((piece) => (ADDRESS.test(piece) || isBareAddress(piece) ? [AN_ADDRESS] : isAddress(piece) ? [] : spelled(piece).map(plain)));
-    if (turnsDown(words)) return true;
+    if (turnsDown(words) || words.includes("internetsiz") || TURKISH_REFUSES.test(words.join(" "))) return true;
   }
   return false;
 }

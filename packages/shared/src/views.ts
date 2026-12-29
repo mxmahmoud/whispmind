@@ -11,6 +11,7 @@ import type {
   RollupValue,
   SelectOption,
 } from "./databases.js";
+import { foldText } from "./fold.js";
 import type { FormulaResult } from "./formula.js";
 import { currentLocale, dateTimeFormat, intlLocale, t } from "./i18n/index.js";
 
@@ -262,7 +263,7 @@ export function filterKind(prop: DatabaseProperty, ctx: Pick<ViewContext, "rows"
   return "text";
 }
 
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+const norm = (s: string) => foldText(s).trim();
 const pad = (n: number) => String(n).padStart(2, "0");
 const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 

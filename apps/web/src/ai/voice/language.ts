@@ -44,6 +44,19 @@ export const voiceLanguage = (): Locale => chosenLanguage() ?? deviceLanguage() 
  */
 export const readingLanguage = (): Locale => chosenLanguage() ?? currentLocale();
 
+/**
+ * A language as a browser's recognition is asked for it. Two letters are enough for most; Turkish and Arabic are listed by their regions
+ * only. Arabic sounds different from one country to the next: the device's own region is taken ("ar-LB"), else Egypt's, as Unicode and
+ * Android do.
+ */
+export function heardAs(language: Locale): string {
+  if (language === "tr") return "tr-TR";
+  if (language !== "ar") return language;
+  const tags = typeof navigator === "undefined" ? [] : (navigator.languages ?? [navigator.language]);
+  const region = tags.map((tag) => /^ar(?:-[a-z]{4})?-([a-z]{2})\b/i.exec(String(tag ?? ""))?.[1]).find(Boolean);
+  return `ar-${(region ?? "EG").toUpperCase()}`;
+}
+
 /** Chooses the language, for this device, and tells whoever hears or reads to begin anew. */
 export function setVoiceLanguage(language: Locale) {
   unkept = language;

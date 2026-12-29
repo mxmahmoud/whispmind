@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Copy, CornerDownRight, ExternalLink, Link2, Maximize2, Pencil, SmilePlus, Star, Trash2 } from "lucide-react";
-import { intlLocale, subItemProps, t, type DatabaseData, type DatabaseRow } from "@whispmind/shared";
+import { foldText, intlLocale, subItemProps, t, type DatabaseData, type DatabaseRow } from "@whispmind/shared";
 import { addSubItem } from "./subItems";
 import { api } from "../lib/api";
 import { copyText } from "../lib/browser";
@@ -126,8 +126,7 @@ export function RowMenu({
     );
   }
 
-  const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase();
-  const shown = query ? entries.filter((e) => fold(e.label).includes(fold(query))) : entries;
+  const shown = query ? entries.filter((e) => foldText(e.label).includes(foldText(query))) : entries;
   const [active, setActive] = useState(0);
   useEffect(() => setActive(0), [query]);
 
@@ -197,7 +196,7 @@ export function RowMenu({
               role="menuitem"
               onClick={e.run}
               onMouseEnter={() => setActive(i)}
-              className={`flex w-full items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-left ${i === active ? "bg-neutral-100 dark:bg-neutral-800" : ""} ${e.danger ? "text-red-600 dark:text-red-400" : ""}`}
+              className={`flex w-full items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-start ${i === active ? "bg-neutral-100 dark:bg-neutral-800" : ""} ${e.danger ? "text-red-600 dark:text-red-400" : ""}`}
             >
               <span className="flex w-4 shrink-0 justify-center text-neutral-500">{e.icon}</span>
               <span className="flex-1">{e.label}</span>

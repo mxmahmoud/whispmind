@@ -59,7 +59,7 @@ export function GuestsAdmin() {
               <div className="min-w-0 flex-1">
                 <div className="font-medium">
                   {g.name}
-                  {g.disabled && <span className="ml-2 text-xs font-normal text-neutral-500">{t("guest.disabled")}</span>}
+                  {g.disabled && <span className="ms-2 text-xs font-normal text-neutral-500">{t("guest.disabled")}</span>}
                 </div>
                 <div className="truncate text-neutral-500">{g.email}</div>
                 <div className="mt-1 text-xs text-neutral-500">

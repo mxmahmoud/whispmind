@@ -1,28 +1,38 @@
+import { ar } from "./ar.js";
 import { de } from "./de.js";
 import { en } from "./en.js";
 import { es } from "./es.js";
 import { fr } from "./fr.js";
 import { it } from "./it.js";
+import { tr } from "./tr.js";
 import type { Catalogue, Message, MessageKey } from "./types.js";
 
+export { directionOf } from "./direction.js";
 export type { Catalogue, Message, MessageKey, Messages, PluralForms } from "./types.js";
 
 /**
  * The languages shipped. Adding one: copy en.ts to <code>.ts, translate it (a partial file works: missing texts are
  * shown in English), add it here and below, then run `pnpm i18n:check`. See docs/TRANSLATING.md.
  */
-export const LOCALES = ["en", "fr", "de", "es", "it"] as const;
+export const LOCALES = ["en", "fr", "de", "es", "it", "tr", "ar"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "en";
 
 /** Each language's name, written in that language. */
-export const LOCALE_NAMES: Record<Locale, string> = { en: "English", fr: "Français", de: "Deutsch", es: "Español", it: "Italiano" };
+export const LOCALE_NAMES: Record<Locale, string> = { en: "English", fr: "Français", de: "Deutsch", es: "Español", it: "Italiano", tr: "Türkçe", ar: "العربية" };
 
 /** English is the reference: every other catalogue may lack texts, which are then shown in English. */
-export const CATALOGUES: Record<Locale, Catalogue> = { en, fr, de, es, it };
+export const CATALOGUES: Record<Locale, Catalogue> = { en, fr, de, es, it, tr, ar };
 
-/** Locale used by Intl to format dates and numbers. */
-const INTL: Record<Locale, string> = { en: "en-US", fr: "fr-FR", de: "de-DE", es: "es-ES", it: "it-IT" };
+/**
+ * Locale used by Intl to format dates and numbers.
+ *
+ * Arabic names no country, as its readers live in many: "ar-SY" or "ar-LB" would call January "كانون الثاني", which few in the Gulf or
+ * Egypt read, while "يناير" is understood in the Levant too; "ar-SA" could bring the Hijri calendar. What differs between browsers and
+ * versions of plain "ar" is said outright: digits 0 to 9 ("latn", as in the rest of the app and in what people type) and the Gregorian
+ * calendar. The week then begins on Saturday and the clock has 12 hours ("8:05 م"), as in most Arab countries.
+ */
+const INTL: Record<Locale, string> = { en: "en-US", fr: "fr-FR", de: "de-DE", es: "es-ES", it: "it-IT", tr: "tr-TR", ar: "ar-u-ca-gregory-nu-latn" };
 
 const completions = new Map<Locale, number>();
 

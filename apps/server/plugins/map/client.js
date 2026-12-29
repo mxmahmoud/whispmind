@@ -324,6 +324,134 @@ export const TEXTS = {
     km: "{n} km",
     m: "{n} m",
   },
+  tr: {
+    title: "Harita",
+    intro: "Bir veritabanındaki yerleri haritada gösterin. Yeni bir veritabanı her yer için ad, yer (koordinatlar), adres, ülke ve durum (görülecek / görüldü) tutar.",
+    create: "Burada “Gezilecek yerler” veritabanı oluştur",
+    creating: "Veritabanı oluşturuluyor…",
+    existing: "Ya da koordinatları olan bir veritabanını göster:",
+    choose: "Seçin…",
+    use: "Göster",
+    notSetUp: "Bu harita henüz ayarlanmadı.",
+    signIn: "Bu haritayı görmek için oturum açın.",
+    loading: "Harita yükleniyor…",
+    search: "Adres, şehir veya yer ara…",
+    searchAddress: "Adresi ara",
+    inList: "Listede",
+    searching: "Aranıyor…",
+    noResult: "Hiçbir şey bulunamadı.",
+    linkWithoutCoords: "Bu bağlantıda koordinat yok.",
+    tryAgain: "Tekrar dene",
+    nearMe: "Yakınımda",
+    nearMeEnd: "“Yakınımda” modunu kapat",
+    locating: "Konum bulunuyor…",
+    add: "Yer ekle",
+    addHint: "Haritada yerin bulunduğu noktaya tıklayın veya yukarıda adresini arayın.",
+    cancel: "İptal",
+    name: "Ad",
+    namePlaceholder: "Yerin adı",
+    status: "Durum",
+    addToList: "Listeye ekle",
+    adding: "Ekleniyor…",
+    lookingUp: "Adres aranıyor…",
+    all: "Tümü",
+    nearby: "En yakın yerler",
+    aroundMe: "çevrenizde",
+    aroundCenter: "haritanın ortası çevresinde",
+    within: "en çok",
+    anywhere: "her yerde",
+    none: "Burada henüz yer yok.",
+    noneNear: "Bu mesafe içinde yer yok.",
+    more: "Daha fazla göster",
+    open: "Aç",
+    directions: "Yol tarifi",
+    move: "İğneyi taşı",
+    moveHint: "İğneyi sürükleyin, yeni yerini kaydetmek için bırakın.",
+    fullscreen: "Tam ekran",
+    exitFullscreen: "Tam ekrandan çık",
+    fit: "Tüm yerleri göster",
+    openDb: "Veritabanını aç",
+    otherDb: "Başka bir veritabanı göster",
+    unplaced: "Koordinatı olmayan {n} satır haritada yok.",
+    insecure: "Konumunuz için Whispmind'a güvenli (https) bir bağlantı gerekiyor.",
+    denied: "Konumunuz alınamadı (tarayıcının iznini kontrol edin).",
+    noGeo: "Bu tarayıcı konum bilgisi vermiyor.",
+    readOnly: "Bu veritabanına yer ekleyemezsiniz.",
+    placeDialog: "Yer",
+    coords: "Koordinatlar",
+    coordsHelp: "Enlem, boylam: 48.85837, 2.29448. Google Haritalar veya OpenStreetMap bağlantısı da olur.",
+    myPosition: "Konumumu kullan",
+    save: "Kaydet",
+    clear: "Temizle",
+    badCoords: "Bunlar koordinat değil.",
+    showOnMap: "Haritada göster",
+    km: "{n} km",
+    m: "{n} m",
+  },
+  ar: {
+    title: "خريطة",
+    intro: "اعرض أماكن قاعدة بيانات على خريطة. تضم قاعدة البيانات الجديدة لكل مكان اسمًا ومكانًا (إحداثيات) وعنوانًا وبلدًا وحالة (للزيارة / تمت زيارته).",
+    create: "إنشاء قاعدة بيانات «أماكن للزيارة» هنا",
+    creating: "جارٍ إنشاء قاعدة البيانات…",
+    existing: "أو اعرض قاعدة بيانات فيها إحداثيات:",
+    choose: "اختيار…",
+    use: "إظهارها",
+    notSetUp: "لم تُعدّ هذه الخريطة بعد.",
+    signIn: "سجّل الدخول لرؤية هذه الخريطة.",
+    loading: "جارٍ تحميل الخريطة…",
+    search: "البحث عن عنوان أو مدينة أو مكان…",
+    searchAddress: "البحث عن العنوان",
+    inList: "في القائمة",
+    searching: "جارٍ البحث…",
+    noResult: "لم يُعثر على شيء.",
+    linkWithoutCoords: "لا إحداثيات في هذا الرابط.",
+    tryAgain: "إعادة المحاولة",
+    nearMe: "بالقرب مني",
+    nearMeEnd: "إنهاء «بالقرب مني»",
+    locating: "جارٍ تحديد الموقع…",
+    add: "إضافة مكان",
+    addHint: "انقر على موضع المكان في الخريطة، أو ابحث عن عنوانه في الأعلى.",
+    cancel: "إلغاء",
+    name: "الاسم",
+    namePlaceholder: "اسم المكان",
+    status: "الحالة",
+    addToList: "إضافة إلى القائمة",
+    adding: "جارٍ الإضافة…",
+    lookingUp: "جارٍ البحث عن العنوان…",
+    all: "الكل",
+    nearby: "أقرب الأماكن",
+    aroundMe: "من حولك",
+    aroundCenter: "حول منتصف الخريطة",
+    within: "ضمن",
+    anywhere: "في أي مكان",
+    none: "لا أماكن هنا بعد.",
+    noneNear: "لا أماكن ضمن هذه المسافة.",
+    more: "إظهار المزيد",
+    open: "فتح",
+    directions: "الاتجاهات",
+    move: "نقل الدبوس",
+    moveHint: "اسحب الدبوس ثم اتركه لحفظ مكانه الجديد.",
+    fullscreen: "ملء الشاشة",
+    exitFullscreen: "إنهاء ملء الشاشة",
+    fit: "إظهار كل الأماكن",
+    openDb: "فتح قاعدة البيانات",
+    otherDb: "إظهار قاعدة بيانات أخرى",
+    unplaced: "صفوف بلا إحداثيات ليست على الخريطة: {n}.",
+    insecure: "يتطلب موقعك اتصالًا آمنًا (https) مع Whispmind.",
+    denied: "لم يُتح موقعك (تحقق من إذن المتصفح).",
+    noGeo: "لا يتيح هذا المتصفح موقعه.",
+    readOnly: "لا يمكنك إضافة أماكن إلى قاعدة البيانات هذه.",
+    placeDialog: "المكان",
+    coords: "الإحداثيات",
+    coordsHelp: "خط العرض، خط الطول: 48.85837, 2.29448. يمكن أيضًا استخدام رابط من خرائط Google أو OpenStreetMap.",
+    myPosition: "استخدام موقعي",
+    save: "حفظ",
+    clear: "مسح",
+    badCoords: "هذه ليست إحداثيات.",
+    showOnMap: "إظهار على الخريطة",
+    km: "{n} كم",
+    m: "{n} م",
+  },
 };
 
 const RADII = [5, 20, 50, 100, 300, 0];
@@ -352,7 +480,7 @@ const CSS = `
 .mp-search .mp-input { width: 100%; }
 .mp-results { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 1001; background: #fff; color: #111; border: 1px solid rgba(128,128,128,.35); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); max-height: 320px; overflow-y: auto; font-size: 13px; }
 .dark .mp-results { background: #262626; color: #eee; }
-.mp-results button { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: inherit; padding: 7px 10px; cursor: pointer; font-family: inherit; font-size: 13px; }
+.mp-results button { display: block; width: 100%; text-align: start; border: 0; background: transparent; color: inherit; padding: 7px 10px; cursor: pointer; font-family: inherit; font-size: 13px; }
 @media (hover: hover) { .mp-results button:hover { background: rgba(128,128,128,.12); } }
 .mp-results button[aria-selected="true"] { background: rgba(37,99,235,.14); }
 .mp-results small { display: block; opacity: .6; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -364,7 +492,7 @@ const CSS = `
 .mp-chip[aria-pressed="true"] { border-color: #2563eb; background: rgba(37,99,235,.14); }
 .mp-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
 .mp-wrap { position: relative; }
-.mp-map { height: min(62vh, 460px); min-height: 260px; z-index: 0; }
+.mp-map { height: min(62vh, 460px); min-height: 260px; z-index: 0; direction: ltr; }
 .mp-adding .mp-map, .mp-adding .mp-map .leaflet-grab { cursor: crosshair; }
 .whispmind-content .mp-map img, .mp-map img { margin: 0 !important; border-radius: 0 !important; max-width: none !important; }
 .mp-hint { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 1000; background: rgba(17,17,17,.82); color: #fff; font-size: 12px; padding: 5px 10px; border-radius: 6px; max-width: calc(100% - 100px); text-align: center; pointer-events: none; }
@@ -379,10 +507,10 @@ const CSS = `
 .mp-box .mp-items { list-style: none !important; margin: 6px 0 0 !important; padding: 0 !important; }
 .mp-box .mp-items li::before, .mp-box .mp-items li::marker { content: none !important; }
 .mp-box .mp-items li { margin: 0 !important; padding: 0 !important; display: block; }
-.mp-item { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; color: inherit; text-align: left; padding: 5px 4px; border-radius: 6px; cursor: pointer; font-family: inherit; font-size: 13px; }
+.mp-item { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; color: inherit; text-align: start; padding: 5px 4px; border-radius: 6px; cursor: pointer; font-family: inherit; font-size: 13px; }
 @media (hover: hover) { .mp-item:hover { background: rgba(128,128,128,.1); } }
 .mp-item .mp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mp-item .mp-name small { opacity: .6; margin-left: 6px; }
+.mp-item .mp-name small { opacity: .6; margin-inline-start: 6px; }
 .mp-item .mp-dist { font-size: 12px; opacity: .7; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mp-link { background: none; border: 0; padding: 0; color: #3b82f6 !important; cursor: pointer; font-size: 12px; text-decoration: none !important; font-family: inherit; }
 @media (hover: hover) { .mp-link:hover { text-decoration: underline !important; } }
@@ -395,6 +523,7 @@ const CSS = `
 .mp-pin span { position: absolute; left: 0; top: 4px; width: 28px; text-align: center; font-size: 13px; line-height: 20px; }
 .mp-me { width: 14px; height: 14px; border-radius: 50%; background: #2563eb; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(37,99,235,.35), 0 1px 4px rgba(0,0,0,.4); box-sizing: border-box; }
 .mp-popup { font-size: 13px; min-width: 160px; }
+[dir="rtl"] .mp-popup { direction: rtl; }
 .mp-popup b { font-size: 14px; display: block; margin-bottom: 2px; }
 .mp-popup .mp-addr { opacity: .75; font-size: 12px; margin-bottom: 4px; }
 .mp-popup .mp-meta { display: flex; gap: 6px; align-items: center; font-size: 12px; margin-bottom: 6px; }

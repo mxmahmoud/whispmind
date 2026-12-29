@@ -76,7 +76,12 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 ## Platforms
 
 - **Signed desktop installers** for Windows and macOS, and an opt-in desktop updater.
-- **iOS** build from the Tauri shell, as the Android app is built ([PLATFORMS.md](PLATFORMS.md)).
+- **The app for iPhone and iPad on real devices.** The workflow builds and checks it, but nothing there runs it. To be tried
+  by hand: links that leave for Safari, the swipe back to the list of servers, a download that opens the Files app, the
+  room around the page in both orientations and with the keyboard, the voice chat, and the question for the local network.
+  The strip behind the clock takes the colour of the page, and the clock that of the system's light or dark theme.
+- **Notifications in the app for iPhone and iPad.** Reminders could be set on the device (local notifications), without
+  Apple's push service, as the Android app sets its alarms. It needs a Swift part like `Notices.kt`.
 - **Verified Gradle libraries for the Android app.** The Desktop workflow checks Gradle itself, but not the
   libraries Gradle downloads (Android Gradle plugin, Kotlin, AndroidX), which have no lockfile here
   ([SUPPLY-CHAIN.md](SUPPLY-CHAIN.md#android-app-gradle)). Gradle's dependency verification file

@@ -147,7 +147,7 @@ export function BackupsAdmin() {
         {form.type === "folder" ? (
           field(
             t("backup.path"),
-            <input className={input} required value={form.path} placeholder="/backups" onChange={(e) => set({ path: e.target.value })} />,
+            <input className={input} required value={form.path} dir="ltr" data-dir-fixed placeholder="/backups" onChange={(e) => set({ path: e.target.value })} />,
             t("backup.pathHelp"),
           )
         ) : (
@@ -159,7 +159,7 @@ export function BackupsAdmin() {
                 required
                 type="url"
                 value={form.url}
-                placeholder="https://cloud.example.com/remote.php/dav/files/…/Whispmind"
+                dir="ltr" data-dir-fixed placeholder="https://cloud.example.com/remote.php/dav/files/…/Whispmind"
                 onChange={(e) => set({ url: e.target.value })}
               />,
               t("backup.urlHelp"),
@@ -196,7 +196,7 @@ export function BackupsAdmin() {
           )}
           {saved && <span className="text-sm text-neutral-500">{t("backup.saved")}</span>}
           {s && (
-            <Button type="button" variant="danger" className="ml-auto" disabled={!!busy} onClick={() => void act("stop")}>
+            <Button type="button" variant="danger" className="ms-auto" disabled={!!busy} onClick={() => void act("stop")}>
               {t("backup.stop")}
             </Button>
           )}

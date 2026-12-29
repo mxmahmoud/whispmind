@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { Link, useLocation } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
 import { TAKE_OVER, wasPutBack } from "../lib/scrollMemory";
+import { inlineSign } from "../lib/direction";
 
 /** One entry of a settings page's menu: the menu on the left and the page's cards share these ids. */
 export interface NavSection {
@@ -129,7 +130,7 @@ export function SectionNav({
     const tab = bar?.querySelector<HTMLElement>(`[data-nav-id='${current}']`);
     if (!bar || !tab || !bar.offsetParent) return;
     const left = tab.offsetLeft - bar.offsetLeft;
-    if (left < bar.scrollLeft || left + tab.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollTo({ left: left - 20, behavior: "smooth" });
+    if (left < bar.scrollLeft || left + tab.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollTo({ left: inlineSign(bar) > 0 ? left - 20 : left + tab.offsetWidth + 20 - bar.clientWidth, behavior: "smooth" });
   }, [current]);
   const go = (id: string) => {
     onPick?.(id);

@@ -1,10 +1,10 @@
 // "assistant" plugin: help about Whispmind itself, for questions about the app ("How do I add a reminder?"). A short
-// sheet, help/en.md, in sections, each with a line of words in the app's five languages that finds it, and before them
+// sheet, help/en.md, in sections, each with a line of words in the app's languages that finds it, and before them
 // a list of the app's features. It has its own small index by words, built when the plugin starts and apart from the
 // index of the pages: it holds nobody's notes, so it needs no rights check, and its passages are never mixed with theirs.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { likeness, searchTerms, stem, words } from "./knowledge.js";
+import { fold, likeness, searchTerms, stem, words } from "./knowledge.js";
 
 /** The help sheet shipped with the plugin. */
 export const HELP_FILE = fileURLToPath(new URL("./help/en.md", import.meta.url));
@@ -14,7 +14,7 @@ export const MAX_FEATURES = 1500;
 export const MAX_SECTIONS = 6;
 export const MAX_HELP = 8000;
 /** The languages of the titles and of the keywords of a section, in this order. */
-const LANGUAGES = ["en", "fr", "de", "es", "it"];
+const LANGUAGES = ["en", "fr", "de", "es", "it", "tr", "ar"];
 /** A section is kept when what it adds is worth at least this share of the best one. */
 const SHARE = 0.3;
 /** What a word counts once a section found before is about it: the next one is for another part of the question. */
@@ -32,7 +32,7 @@ const ABOUT = 0.33;
 
 /**
  * Words of a question that say nothing about which part of the app it is about: asking how to do something, in the
- * five languages, and the app's name.
+ * app's languages, and the app's name.
  */
 const NOT_TELLING = new Set(
   words(
@@ -41,27 +41,31 @@ const NOT_TELLING = new Set(
       "machen mache möchte will benutzen nutzen verwenden möglich bitte hinzufügen füge hinzu erstellen erstelle anlegen lege " +
       "stelle stellen schalte schalten einschalten ausschalten einrichten neue neuen neues eigene eigenen funktioniert geht gehen gibt man " +
       "hacer hago puedo quiero usar utilizar posible añadir añado agregar agrego crear creo crea nuevo nueva funciona " +
-      "fare faccio posso voglio usare utilizzare possibile aggiungere creare imposto nuovo nuova funziona",
+      "fare faccio posso voglio usare utilizzare possibile aggiungere creare imposto nuovo nuova funziona " +
+      "uygulama sayfa sayfalar sayfayı yapmak yapabilir yapılır yapabilirim istiyorum kullanmak kullanılır mümkün lütfen ekle eklemek eklerim eklenir " +
+      "oluştur oluşturmak oluştururum oluşturulur ayarlarım yeni kendi çalışıyor çalışır " +
+      "تطبيق صفحة صفحات استخدام استخدم أستخدم أريد يمكن يمكنني أستطيع ممكن فضلك إضافة أضيف إنشاء أنشئ جديد جديدة خاص يعمل تعمل أعمل طريقة",
   ).map(stem),
 );
 /** Words for a page: what a question about the app asks for when none of its words tells more ("How do I create a page?"). */
-const PAGE = new Set(words("page pages seite seiten página páginas pagina pagine").map(stem));
+const PAGE = new Set(words("page pages seite seiten página páginas pagina pagine sayfa sayfalar sayfayı صفحة صفحات").map(stem));
 /** The section that answers it, by its id. */
 const PAGES = "pages-and-the-sidebar";
 /** Words of "where do I find…": about searching only when nothing else in the question tells. */
-const FINDING = new Set(words("find trouver retrouver finde finden encontrar encuentro trovare trovo").map(stem));
+const FINDING = new Set(words("find trouver retrouver finde finden encontrar encuentro trovare trovo bul bulmak bulurum bulabilirim أجد إيجاد العثور").map(stem));
 /** Words for "how" that are something else in another language (the French "comment"): left out when they start a question. */
 const OPENING = new Set(["comment", "come"].map(stem));
 
-/** What parts a question: the end of a sentence or a clause, and "and" and "or" in the five languages. */
-const PARTS = /[.,;:!?¿¡…()\n]+|(?<![\p{L}\p{N}])(?:and|or|et|ou|und|oder|sowie|y|o|u|e|ed|od)(?![\p{L}\p{N}])/iu;
+/** What parts a question: the end of a sentence or a clause, and "and" and "or" in the app's languages. */
+const PARTS = /[.,;:!?¿¡…()،؛؟\n]+|(?<![\p{L}\p{N}])(?:and|or|et|ou|und|oder|sowie|y|o|u|e|ed|od|ve|veya|ya da|أو|ثم)(?![\p{L}\p{N}])/iu;
 
 /**
- * Ways of asking what the app can do or how, in the five languages, in a sentence as `spoken` gives it. Some only at its
+ * Ways of asking what the app can do or how, in the app's languages, in a sentence as `spoken` gives it. Some only at its
  * beginning: "come" is "how" in Italian, but not in "Can Anna come?".
  */
 const ASKS_APP = new RegExp(
-  "\\b(?:" +
+  // Not only `\b`: it sees no words in Arabic letters.
+  "(?<![\\p{L}\\p{N}])(?:" +
     [
       "whispmind",
       "(?:how|where) (?:do|can|to|does|could|should|would)",
@@ -96,24 +100,39 @@ const ASKS_APP = new RegExp(
       "was (?:bedeutet|heisst|bewirkt)",
       "que significa",
       "(?:cosa|che) significa",
+      // Turkish asks with the verb: "nasıl eklerim", "paylaşabilir miyim", "mümkün mü"; "nasıl" alone may be "how is …".
+      "nasil (?:\\p{L}+ ){0,3}\\p{L}+(?:[aeiu]r[iu]m|[aeiu]r[iu]z|[iu]l[iu]r|[iu]n[iu]r|n[iu]r|r[iu]m|r[iu]z)",
+      "\\p{L}+(?:[ae]bil[iu]r|[iu]l[iu]r|n[iu]r) m[iu](?:y[iu]m|y[iu]z|s[iu]n)?",
+      "mumkun mu",
+      "(?:bir )?(?:yolu|yontemi) var mi",
+      "nere(?:de|den|ye) (?:bulurum|bulabilirim|acarim|\\p{L}+[iu]r[iu]m)",
+      "ne (?:demek|ise yarar)",
+      "nedir",
+      // Arabic, folded
+      "كيف (?:يمكن(?:ني|نا)?|استطيع|اقدر|اضيف|انشي|اعمل|اشارك|استخدم|احذف|اغير|اضبط|اسوي|يتم|[ان]\\p{L}+)",
+      "هل (?:يمكن(?:ني|نا|ه|ها)?|استطيع|اقدر|بامكاني|من الممكن|توجد طريقه|هناك طريقه|في طريقه|يستطيع|يدعم)",
+      "اين (?:يمكنني|اجد|استطيع)",
+      "ما معني|ماذا (?:يعني|تعني)",
     ].join("|") +
-    ")\\b",
+    ")(?:\\b|(?![\\p{L}\\p{N}]))",
+  "u",
 );
 /** "Can…" of anything: about the app when the keywords of the help hold two words of the question at least. */
-const ASKS_CAN = /\b(?:can|could|does|peut|peuvent|kann|konnen|darf|durfen|puede|pueden|puo|possono)\b/;
+const ASKS_CAN = /(?<![\p{L}\p{N}])(?:can|could|does|peut|peuvent|kann|konnen|darf|durfen|puede|pueden|puo|possono|\p{L}+[ae]bil[iu]r(?:ler)? m[iu]|يمكن|يستطيع)(?![\p{L}\p{N}])/u;
 /** Ways of asking about what one's pages and rows hold rather than about the app. */
 const ASKS_NOTES = new RegExp(
   "^(?:(?:which|what|who|when|how (?:many|much|long)|list|show|summari[sz]e|quel(?:le)?s?|qui|quand|combien|montre|liste|resume[rz]?|" +
     "welche[rsn]?|was|wer|wann|wie (?:viele?|hoch|lange)|zeige?|liste|fasse|cuanto?s?|cuantas?|cuales?|quien(?:es)?|cuando|que|muestra|resume|" +
-    "qual[ei]?|quant[oiae]|chi|quando|che|cosa|mostra|elenca|riassumi)\\b)",
+    "qual[ei]?|quant[oiae]|chi|quando|che|cosa|mostra|elenca|riassumi)\\b)" +
+    // The verb or the question word of a Turkish sentence may stand anywhere in it.
+    "|(?<!\\p{L})(?:hangi(?:leri|si)?|kac(?:ta)?|ne (?:zaman|kadar|var)|kimler?|goster|listele|ozetle)(?!\\p{L})" +
+    "|^(?:ما(?! معني)|متي|كم|من|ماذا|اي|اعرض|لخص|اذكر|ارني)(?!\\p{L})",
+  "u",
 );
 
 /** A question as ASKS_APP and ASKS_NOTES read it: lower case, without accents, one space between words. */
 const spoken = (text) =>
-  text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+  fold(text)
     .replace(/ß/g, "ss")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
@@ -121,7 +140,7 @@ const spoken = (text) =>
 /**
  * The sheet, read: { features, sections: [{ id, title, titles, keywords, text }] }. The text before the first "## "
  * heading (after the "# " title) is the list of features; each section starts with "## Title", then a line "Titles: …"
- * (its title in French, German, Spanish and Italian between "|") and a line "Keywords: …" (the words of each of the five
+ * (its title in French, German, Spanish, Italian, Turkish and Arabic between "|") and a line "Keywords: …" (the words of each of the
  * languages between "|"), used to find it and never sent to the model.
  */
 export function parseHelp(markdown) {
@@ -189,7 +208,7 @@ export function createHelp({ features, sections }) {
   function search(question, { max = MAX_SECTIONS, language = "en" } = {}) {
     const text = String(question ?? "");
     const first = words(text)[0];
-    const asksApp = text.split(/[.,;:!?\n]+/).some((one) => ASKS_APP.test(spoken(one)));
+    const asksApp = text.split(/[.,;:!?،؛؟\n]+/).some((one) => ASKS_APP.test(spoken(one)));
     const given = ({ id, title, titles, text: said }, clear) => ({ id, title: titles[language] ?? title, text: said, clear });
     const asked = [
       ...new Set(

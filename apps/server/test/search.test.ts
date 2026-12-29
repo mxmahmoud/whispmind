@@ -48,6 +48,17 @@ describe("search", () => {
     expect(await search(boris, '"*) OR (')).toEqual([]);
   });
 
+  it("finds Turkish and Arabic words as people type them", async () => {
+    const written = ["Işık ve gölge", "ALIŞVERİŞ LİSTESİ", "زيارة أحمد", "المدرسة الجديدة"];
+    const ws = await boris.personalWorkspace();
+    for (const title of written) await boris.createPage(ws, title);
+    const found = async (q: string) => (await search(boris, q)).map((r: { title: string }) => r.title);
+    for (const q of ["ışık", "IŞIK", "Işık"]) expect(await found(q), q).toEqual([written[0]]);
+    for (const q of ["alışveriş", "Alışveriş listesi"]) expect(await found(q), q).toEqual([written[1]]);
+    for (const q of ["احمد", "أحمد", "أَحمد"]) expect(await found(q), q).toEqual([written[2]]);
+    for (const q of ["مدرسة", "المدرسه", "المدرسة"]) expect(await found(q), q).toEqual([written[3]]);
+  });
+
   it("only shows pages the user can read", async () => {
     const ws = await boris.personalWorkspace();
     const root = await boris.createPage(ws, "Secret budget");
@@ -111,6 +122,13 @@ describe("search", () => {
     expect(ftsQuery("Café  au lait")).toBe('"Café" "au" "lait"*');
     expect(ftsQuery('a" OR b')).toBe('"a" "OR" "b"*');
     expect(ftsQuery("--")).toBeNull();
+    // Turkish words are looked for with and without the dot, also where the reader's language is another.
+    expect(ftsQuery("ışık")).toBe('("işik"* OR "işık"* OR "ışik"* OR "ışık"*)');
+    expect(ftsQuery("isik liste", true)).toBe('("isik" OR "isık" OR "ısik" OR "ısık") AND ("liste"* OR "lıste"*)');
+    expect(ftsQuery("isik", false)).toBe('"isik"*');
+    // Arabic ones without vowel signs, with a hamza or none, and with the article.
+    expect(ftsQuery("مُدَرِّس")).toBe('("مدرس"* OR "المدرس"*)');
+    expect(ftsQuery("المدرسه")).toBe('("المدرسه"* OR "المدرسة"*)');
   });
 });
 

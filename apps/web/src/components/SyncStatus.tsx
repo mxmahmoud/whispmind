@@ -28,7 +28,7 @@ export function SyncStatus({ className = "", short = false }: { className?: stri
     return (
       <span role="status" data-sync-status className={`${pill} bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300`} title={failures.join("\n")}>
         <TriangleAlert size={13} /> {words(failedWords(failures))}
-        <button onClick={dismissFailures} aria-label={t("common.close")} className="-mr-1 rounded-full p-0.5 hover:bg-red-100 dark:hover:bg-red-900">
+        <button onClick={dismissFailures} aria-label={t("common.close")} className="-me-1 rounded-full p-0.5 hover:bg-red-100 dark:hover:bg-red-900">
           <X size={12} />
         </button>
       </span>

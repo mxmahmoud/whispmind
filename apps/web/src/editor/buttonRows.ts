@@ -2,6 +2,7 @@ import type { Node } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { BUTTON_LAYOUTS, type ButtonLayout } from "@whispmind/shared";
+import { inlineSign } from "../lib/direction";
 
 /** Tiles to a line, as wide as index.css makes them. */
 const TILES = 3;
@@ -72,17 +73,18 @@ const draw = (doc: Node): DecorationSet =>
   );
 
 /** The button on a shared line that something is dragged over, and whether the pointer is on its first half. */
-function draggedOver(view: EditorView, e: DragEvent): { box: DOMRect; first: boolean } | null {
+function draggedOver(view: EditorView, e: DragEvent): { box: DOMRect; first: boolean; sign: 1 | -1 } | null {
   const button = e.target instanceof Element ? e.target.closest(".button-beside, .button-tile") : null;
   // Not one of a synced block in the page, which has an editor of its own.
   if (!button || button.closest(".ProseMirror") !== view.dom) return null;
   const box = button.getBoundingClientRect();
-  return { box, first: e.clientX < (box.left + box.right) / 2 };
+  const sign = inlineSign(button.parentElement);
+  return { box, first: sign * (e.clientX - (box.left + box.right) / 2) < 0, sign };
 }
 
 /**
  * The editor puts what is dropped on a block above or below it, by the half the pointer is on. Side by side that is before or after it, by the
- * left and right half: so the drop is told a place in the upper or lower half of the button.
+ * half towards the start of the line and the other: so the drop is told a place in the upper or lower half of the button.
  */
 function aim(view: EditorView, e: DragEvent) {
   const over = draggedOver(view, e);
@@ -101,11 +103,11 @@ function showBetween(view: EditorView) {
     ours = null;
     const over = draggedOver(view, e);
     if (!over) return;
-    const { box, first } = over;
+    const { box, first, sign } = over;
     const lying = line.style.cssText;
     const is = line.getBoundingClientRect();
     // It is placed from an element around the editor, whichever that is: so it is moved by what is missing.
-    line.style.left = `${parseFloat(line.style.left) + (first ? box.left - 4 : box.right + 1) - is.left}px`;
+    line.style.left = `${parseFloat(line.style.left) + (first === sign > 0 ? box.left - 4 : box.right + 1) - is.left}px`;
     line.style.top = `${parseFloat(line.style.top) + box.top - is.top}px`;
     line.style.width = "3px";
     line.style.height = `${box.height}px`;

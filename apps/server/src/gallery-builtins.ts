@@ -1079,8 +1079,8 @@ const CATEGORY: Record<BuiltinTemplate, "work" | "personal" | "both"> = {
 };
 export const builtinCategory = (key: BuiltinTemplate) => CATEGORY[key];
 
-/** The currency of the examples: the euro, but the dollar in English. */
-const currencyOf = (locale: Locale) => (locale === "en" ? "USD" : "EUR");
+/** The currency of the examples: the euro, but the dollar in English and Arabic, which is read in many countries, and the lira in Turkish. */
+const currencyOf = (locale: Locale) => (locale === "en" || locale === "ar" ? "USD" : locale === "tr" ? "TRY" : "EUR");
 
 /** A ready-made template, in that language. */
 export function builtinTemplate(key: BuiltinTemplate, locale: Locale): TemplateFile {

@@ -53,6 +53,7 @@ import { blockRange, blocksIn, deleteRange, duplicateRange, extendTo, moveRange,
 import { forInputMethod, showAlert } from "../lib/confirm";
 import { normalize } from "../lib/actions";
 import { NESTED_HANDLES } from "./handleTargets";
+import { dirFor, inlineKey, inlineSign, isRtl } from "../lib/direction";
 
 /**
  * The handles shown left of the block under the mouse: "+" adds a block below it (the "/" menu opens),
@@ -141,14 +142,15 @@ export function BlockHandle({
     setMenu({ block, anchor, group });
   }
 
-  // The handle goes left of what is drawn before a block's text: a list's bullet or number, a callout's emoji.
-  const position = useMemo(() => ({ placement: "left-start" as const, strategy: "absolute" as const, middleware: [clearMarkers(editor, current)] }), [editor]);
+  // The handle goes left of what is drawn before a block's text: a list's bullet or number, a callout's emoji. Right of it in a
+  // right-to-left interface.
+  const position = useMemo(() => ({ placement: isRtl() ? ("right-start" as const) : ("left-start" as const), strategy: "absolute" as const, middleware: [clearMarkers(editor, current)] }), [editor]);
 
   const button = "flex h-6 w-6 items-center justify-center rounded text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800";
   return (
     <>
       <DragHandle editor={editor} nested={NESTED_HANDLES} computePositionConfig={position} onNodeChange={({ node, pos }) => (current.current = node ? { node, pos } : null)}>
-        <div className="nt-block-handle flex items-center pr-1" data-block-handle>
+        <div className="nt-block-handle flex items-center pe-1" data-block-handle>
           <button type="button" className={button} onClick={addBelow} title={t("editor.addBelow")} aria-label={t("editor.addBelow")}>
             <Plus size={16} />
           </button>
@@ -205,6 +207,8 @@ function sameGroup(editor: Editor, group: BlockRange): boolean {
  * And beside a callout it goes down to its first line, whose handle it is too.
  *
  * A button that stands right of another one has its handle above it: on its left, it would cover the other one and the way to its settings.
+ *
+ * In a right-to-left interface the handles stand on the right: there it is all the other way round.
  */
 function clearMarkers(editor: Editor, current: { current: Block | null }): Middleware {
   return {
@@ -216,23 +220,25 @@ function clearMarkers(editor: Editor, current: { current: Block | null }): Middl
       if (!(dom instanceof HTMLElement)) return {};
       const ref = elements.reference.getBoundingClientRect();
       const before = dom.matches(".button-beside, .button-tile") ? dom.previousElementSibling?.getBoundingClientRect() : undefined;
-      if (before && before.right <= ref.left && before.bottom > ref.top) {
+      const rtl = isRtl();
+      if (before && (rtl ? before.left >= ref.right : before.right <= ref.left) && before.bottom > ref.top) {
         const { width, height } = elements.floating.getBoundingClientRect();
-        return { x: x + width, y: y - height };
+        return { x: rtl ? x - width : x + width, y: y - height };
       }
-      // Where the handle's right side goes.
-      let edge = ref.left;
+      // Where the handle's right side goes (its left one in a right-to-left interface).
+      const from = rtl ? ref.right : ref.left;
+      let edge = from;
       const list = markerList(dom);
-      if (list) edge = Math.min(edge, list.getBoundingClientRect().left);
+      if (list) edge = rtl ? Math.max(edge, list.getBoundingClientRect().right) : Math.min(edge, list.getBoundingClientRect().left);
       const callout = dom.parentElement?.closest<HTMLElement>(".callout");
       const icon = callout && calloutIconBox(callout);
       if (icon) {
         const width = elements.floating.getBoundingClientRect().width;
-        const overlaps = ref.top < icon.bottom && edge - width < icon.right && edge > icon.left;
-        if (overlaps) edge = icon.left;
+        const overlaps = ref.top < icon.bottom && (rtl ? edge < icon.right && edge + width > icon.left : edge - width < icon.right && edge > icon.left);
+        if (overlaps) edge = rtl ? icon.right : icon.left;
       }
       const line = dom.matches(".callout") ? dom.firstElementChild?.getBoundingClientRect().top : undefined;
-      return { x: x - (ref.left - edge), y: line === undefined ? y : y + line - ref.top };
+      return { x: x + edge - from, y: line === undefined ? y : y + line - ref.top };
     },
   };
 }
@@ -584,16 +590,17 @@ function BlockMenu({
         data-block-menu
         onKeyDown={(e) => {
           if (forInputMethod(e.nativeEvent)) return;
+          const key = inlineKey(e.key, inlineSign(e.currentTarget));
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             setActive((index + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % Math.max(1, shown.length));
           } else if (e.key === "Enter") {
             e.preventDefault();
             shown[index]?.run();
-          } else if (e.key === "ArrowLeft" && sub && !query) {
+          } else if (key === "ArrowLeft" && sub && !query) {
             e.preventDefault();
             setSub(null);
-          } else if (e.key === "ArrowRight" && shown[index]?.sub) {
+          } else if (key === "ArrowRight" && shown[index]?.sub) {
             e.preventDefault();
             shown[index].run();
           }
@@ -616,7 +623,7 @@ function BlockMenu({
           <button
             type="button"
             onClick={() => setSub(null)}
-            className="flex w-full items-center gap-1 rounded px-2 py-1 text-left text-xs font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            className="flex w-full items-center gap-1 rounded px-2 py-1 text-start text-xs font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
           >
             <ChevronLeft size={14} /> {sub === "turn" ? t("block.turnInto") : sub === "repeat" ? t("task.repeat") : t("block.color")}
           </button>
@@ -635,11 +642,11 @@ function BlockMenu({
                 onClick={a.run}
                 onMouseEnter={() => setActive(i)}
                 data-action={a.id}
-                className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left ${i === index ? "bg-neutral-100 dark:bg-neutral-800" : ""} ${a.danger ? "text-red-600 dark:text-red-400" : ""}`}
+                className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-start ${i === index ? "bg-neutral-100 dark:bg-neutral-800" : ""} ${a.danger ? "text-red-600 dark:text-red-400" : ""}`}
               >
                 <span className="flex w-5 shrink-0 justify-center text-neutral-500">{a.icon}</span>
                 <span className="min-w-0 flex-1 break-words">{a.label}</span>
-                {a.keys && <span className="shrink-0 text-xs text-neutral-400">{a.keys}</span>}
+                {a.keys && <span dir={dirFor(a.keys) ?? "ltr"} className="shrink-0 text-xs text-neutral-400">{a.keys}</span>}
                 {a.checked && <Check size={14} className="shrink-0 text-neutral-500" />}
                 {a.sub && <ChevronRight size={14} className="shrink-0 text-neutral-400" />}
               </button>

@@ -145,7 +145,7 @@ export function QuickCaptureDialog({ onClose }: { onClose: () => void }) {
               </span>
             )}
           </span>
-          <span className="ml-auto flex shrink-0 gap-2">
+          <span className="ms-auto flex shrink-0 gap-2">
             <CancelButton onClose={onClose} label={t("common.close")} />
             <Button type="submit" disabled={saving || !text.trim()}>
               {t("inbox.add")}

@@ -140,6 +140,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       try {
         await app.mailer.send({
           to: input.email,
+          locale,
           subject: tIn(locale, "mail.inviteSubject", { name: admin.name }),
           text: tIn(locale, "mail.inviteBody", { name: admin.name }),
           action: { label: tIn(locale, "mail.inviteAction"), url },

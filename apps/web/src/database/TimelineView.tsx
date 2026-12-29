@@ -4,6 +4,7 @@ import { calendarDateProp, dependencyProps, daysBetween, intlLocale, localDay, r
 import { RowTitle, type MoreViewProps } from "./MoreViews";
 import { ROWS_BATCH, ShowMoreRows, useShownRows } from "./progressive";
 import { useOpenRow } from "../components/RowPeek";
+import { dirFor, inlineSign, setInlineScroll } from "../lib/direction";
 
 type Scale = "day" | "week" | "month";
 
@@ -63,12 +64,12 @@ export function TimelineView(props: MoreViewProps) {
       });
   }, [days, scale]);
 
-  // Today near the left of what is visible, on phones too.
+  // Today near the start of what is visible, on phones too.
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
     const offset = daysBetween(from, today);
-    if (offset >= 0 && offset < span) el.scrollLeft = Math.max(0, offset * px - el.clientWidth / 4);
+    if (offset >= 0 && offset < span) setInlineScroll(el, Math.max(0, offset * px - el.clientWidth / 4));
   }, [from, px, span, today]);
 
   if (!prop) {
@@ -109,7 +110,7 @@ export function TimelineView(props: MoreViewProps) {
   const onPointerMove = (e: React.PointerEvent) => {
     const d = dragRef.current;
     if (!d) return;
-    const delta = Math.round((e.clientX - d.x) / px);
+    const delta = Math.round((inlineSign(e.currentTarget) * (e.clientX - d.x)) / px);
     const moved = d.moved || Math.abs(e.clientX - d.x) > 4;
     if (delta !== d.delta || moved !== d.moved) setDrag((dragRef.current = { ...d, delta, moved }));
   };
@@ -138,12 +139,12 @@ export function TimelineView(props: MoreViewProps) {
   const btn = "rounded p-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800";
   const seg = (on: boolean) =>
     `px-2 py-0.5 ${on ? "bg-neutral-100 font-medium dark:bg-neutral-800" : "text-neutral-500 hover:bg-neutral-50 dark:hover:bg-neutral-800/60"}`;
-  const titleCol = "sticky left-0 z-10 w-28 shrink-0 truncate border-r border-neutral-200 bg-white px-2 sm:w-48 dark:border-neutral-800 dark:bg-neutral-900";
+  const titleCol = "sticky start-0 z-10 w-28 shrink-0 truncate border-e border-neutral-200 bg-white px-2 sm:w-48 dark:border-neutral-800 dark:bg-neutral-900";
 
   return (
     <div className="text-sm">
       <div className="mb-2 flex flex-wrap items-center gap-1">
-        <div className="mr-auto flex overflow-hidden rounded border border-neutral-200 text-xs dark:border-neutral-700">
+        <div className="me-auto flex overflow-hidden rounded border border-neutral-200 text-xs dark:border-neutral-700">
           {(["day", "week", "month"] as const).map((s) => (
             <button key={s} className={seg(scale === s)} onClick={() => setScale(s)}>
               {t(`timeline.${s}`)}
@@ -195,15 +196,15 @@ export function TimelineView(props: MoreViewProps) {
             <div className="relative h-10" style={{ width }}>
               {scale !== "month" &&
                 months.map((m) => (
-                  <span key={m} className="absolute top-0.5 whitespace-nowrap pl-1 font-medium first-letter:uppercase" style={{ left: x(m) }}>
+                  <span key={m} className="absolute top-0.5 whitespace-nowrap ps-1 font-medium first-letter:uppercase" style={{ insetInlineStart: x(m) }}>
                     {dateOf(m).toLocaleDateString(intlLocale(), { month: "long", year: "numeric" })}
                   </span>
                 ))}
               {ticks.map(({ day }) => (
                 <span
                   key={day}
-                  className={`absolute bottom-0.5 whitespace-nowrap border-l border-neutral-200 pl-1 dark:border-neutral-800 ${day === today ? "font-semibold text-red-500" : ""}`}
-                  style={{ left: x(day) }}
+                  className={`absolute bottom-0.5 whitespace-nowrap border-s border-neutral-200 ps-1 dark:border-neutral-800 ${day === today ? "font-semibold text-red-500" : ""}`}
+                  style={{ insetInlineStart: x(day) }}
                 >
                   {label(day)}
                 </span>
@@ -225,8 +226,10 @@ export function TimelineView(props: MoreViewProps) {
                 style={{ height: ROW_HEIGHT }}
                 data-row={row.id}
               >
-                <button onClick={() => openRow(rowHref(row))} className={`${titleCol} text-left hover:underline`} title={row.title || t("common.untitled")}>
-                  <RowTitle row={row} />
+                <button onClick={() => openRow(rowHref(row))} className={`${titleCol} text-start hover:underline`} title={row.title || t("common.untitled")}>
+                  <span dir={dirFor(row.title)} className="block truncate">
+                    <RowTitle row={row} />
+                  </span>
                 </button>
                 <div
                   className={`relative ${!r && editableDates ? "cursor-copy" : ""}`}
@@ -234,21 +237,22 @@ export function TimelineView(props: MoreViewProps) {
                   onClick={(e) => {
                     // A row without a date gets the clicked day.
                     if (r || !editableDates) return;
-                    const day = addDays(from, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left) / px));
+                    const line = e.currentTarget.getBoundingClientRect();
+                    const day = addDays(from, Math.floor((inlineSign(e.currentTarget) > 0 ? e.clientX - line.left : line.right - e.clientX) / px));
                     actions!.updateCell.mutate({ rowId: row.id, propId: prop.id, value: { start: day, end: null } });
                   }}
                   title={!r && editableDates ? t("timeline.setDate") : undefined}
                 >
                   {today >= from && today <= days[days.length - 1]! && (
-                    <div className="pointer-events-none absolute inset-y-0 w-px bg-red-400/70" style={{ left: x(today) + px / 2 }} />
+                    <div className="pointer-events-none absolute inset-y-0 w-px bg-red-400/70" style={{ insetInlineStart: x(today) + px / 2 }} />
                   )}
                   {visible && !wide && (
                     // Short bars: the title follows the bar.
                     <span
-                      className="pointer-events-none absolute top-1/2 -translate-y-1/2 truncate pl-1.5 text-xs text-neutral-600 dark:text-neutral-300"
-                      style={{ left: x(start) + barWidth, maxWidth: 220 }}
+                      className="pointer-events-none absolute top-1/2 -translate-y-1/2 truncate ps-1.5 text-xs text-neutral-600 dark:text-neutral-300"
+                      style={{ insetInlineStart: x(start) + barWidth, maxWidth: 220 }}
                     >
-                      {row.title || t("common.untitled")}
+                      <bdi>{row.title || t("common.untitled")}</bdi>
                     </span>
                   )}
                   {visible && (
@@ -261,7 +265,7 @@ export function TimelineView(props: MoreViewProps) {
                       onPointerUp={() => onPointerUp(row)}
                       onClick={(e) => !editableDates && (e.stopPropagation(), openRow(rowHref(row)))}
                       className={`group absolute top-1 flex items-center overflow-hidden rounded-md border border-blue-300 bg-blue-100 px-1.5 text-xs text-blue-900 shadow-sm select-none dark:border-blue-700 dark:bg-blue-900/60 dark:text-blue-100 ${editableDates ? "cursor-grab touch-none active:cursor-grabbing" : "cursor-pointer"} ${drag?.rowId === row.id ? "ring-2 ring-blue-400" : ""}`}
-                      style={{ left: x(start), width: barWidth, height: ROW_HEIGHT - 8 }}
+                      style={{ insetInlineStart: x(start), width: barWidth, height: ROW_HEIGHT - 8 }}
                     >
                       {resizable && (
                         <span
@@ -269,17 +273,17 @@ export function TimelineView(props: MoreViewProps) {
                           onPointerDown={(e) => startDrag(e, row, "start")}
                           onPointerMove={onPointerMove}
                           onPointerUp={() => onPointerUp(row)}
-                          className="absolute inset-y-0 left-0 w-2 cursor-ew-resize hover:bg-blue-300/60"
+                          className="absolute inset-y-0 start-0 w-2 cursor-ew-resize hover:bg-blue-300/60"
                         />
                       )}
-                      {wide && <span className="truncate">{row.title || t("common.untitled")}</span>}
+                      {wide && <span dir={dirFor(row.title)} className="truncate">{row.title || t("common.untitled")}</span>}
                       {resizable && (
                         <span
                           data-edge="end"
                           onPointerDown={(e) => startDrag(e, row, "end")}
                           onPointerMove={onPointerMove}
                           onPointerUp={() => onPointerUp(row)}
-                          className="absolute inset-y-0 right-0 w-2 cursor-ew-resize hover:bg-blue-300/60"
+                          className="absolute inset-y-0 end-0 w-2 cursor-ew-resize hover:bg-blue-300/60"
                         />
                       )}
                     </div>
@@ -288,7 +292,7 @@ export function TimelineView(props: MoreViewProps) {
               </div>
             );
           })}
-          <ShowMoreRows shown={rows.length} total={allRows.length} onMore={more} paging={paging} className="sticky left-0" />
+          <ShowMoreRows shown={rows.length} total={allRows.length} onMore={more} paging={paging} className="sticky start-0" />
           {!rows.length && <p className="px-2 py-3 text-neutral-400">{t("view.noRows")}</p>}
         </div>
       </div>
@@ -303,6 +307,17 @@ interface Arrow {
   late: boolean;
 }
 
+/** The arrow from the end of one bar (x1, y1) to the start of another; `sign`: -1 where the days go to the left. */
+export function dependencyPath(x1: number, y1: number, x2: number, y2: number, sign: 1 | -1 = 1): Pick<Arrow, "d" | "late"> {
+  const room = sign * (x2 - x1);
+  const d =
+    room >= 16
+      ? `M${x1},${y1} H${x1 + 8 * sign} V${y2} H${x2 - sign}`
+      : // Not enough room: round the bars, between the two lines.
+        `M${x1},${y1} H${x1 + 8 * sign} V${(y1 + y2) / 2} H${x2 - 10 * sign} V${y2} H${x2 - sign}`;
+  return { d, late: room < -1 };
+}
+
 /** Arrows between the bars shown, measured on the page after each render (bars move while being dragged). */
 function useDependencyArrows(scroller: React.RefObject<HTMLDivElement | null>, blocksId: string | null, rows: DatabaseRow[], deps: unknown[]): Arrow[] {
   const [arrows, setArrows] = useState<Arrow[]>([]);
@@ -313,6 +328,7 @@ function useDependencyArrows(scroller: React.RefObject<HTMLDivElement | null>, b
       return;
     }
     const box = root.getBoundingClientRect();
+    const sign = inlineSign(root);
     const bars = new Map<string, DOMRect>();
     root.querySelectorAll<HTMLElement>("[data-bar]").forEach((el) => bars.set(el.dataset.bar!, el.getBoundingClientRect()));
     const next: Arrow[] = [];
@@ -322,16 +338,12 @@ function useDependencyArrows(scroller: React.RefObject<HTMLDivElement | null>, b
       for (const id of (row.values[blocksId] as string[] | null) ?? []) {
         const to = bars.get(id);
         if (!to) continue;
-        const x1 = from.right - box.left;
+        // From the end of one bar to the start of the other, whichever side these are on.
+        const x1 = (sign > 0 ? from.right : from.left) - box.left;
         const y1 = from.top + from.height / 2 - box.top;
-        const x2 = to.left - box.left;
+        const x2 = (sign > 0 ? to.left : to.right) - box.left;
         const y2 = to.top + to.height / 2 - box.top;
-        const d =
-          x2 - x1 >= 16
-            ? `M${x1},${y1} H${x1 + 8} V${y2} H${x2 - 1}`
-            : // Not enough room: round the bars, between the two lines.
-              `M${x1},${y1} H${x1 + 8} V${(y1 + y2) / 2} H${x2 - 10} V${y2} H${x2 - 1}`;
-        next.push({ key: `${row.id}>${id}`, d, late: to.left < from.right - 1 });
+        next.push({ key: `${row.id}>${id}`, ...dependencyPath(x1, y1, x2, y2, sign) });
       }
     }
     if (JSON.stringify(next) !== JSON.stringify(arrows)) setArrows(next);

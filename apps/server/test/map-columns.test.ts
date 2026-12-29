@@ -152,7 +152,7 @@ describe("what the map reads", () => {
 
   it("writes its texts in every language", () => {
     for (const texts of [SERVER_TEXTS, CLIENT_TEXTS] as Record<string, Record<string, string>>[]) {
-      expect(Object.keys(texts).sort()).toEqual(["de", "en", "es", "fr", "it"]);
+      expect(Object.keys(texts).sort()).toEqual(["ar", "de", "en", "es", "fr", "it", "tr"]);
       for (const lang of Object.keys(texts)) {
         expect(Object.keys(texts[lang]!).sort(), lang).toEqual(Object.keys(texts.en!).sort());
         for (const [key, text] of Object.entries(texts[lang]!)) {
@@ -172,7 +172,7 @@ describe("what the map reads", () => {
       if (!value || typeof value !== "object") return;
       if ("en" in value) {
         found++;
-        expect(Object.keys(value).sort(), JSON.stringify(value)).toEqual(["de", "en", "es", "fr", "it"]);
+        expect(Object.keys(value).sort(), JSON.stringify(value)).toEqual(["ar", "de", "en", "es", "fr", "it", "tr"]);
       } else Object.values(value).forEach(visit);
     };
     visit(manifest);

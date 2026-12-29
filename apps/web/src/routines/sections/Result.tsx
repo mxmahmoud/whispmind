@@ -150,7 +150,7 @@ export function Result({ form, set, ctx }: SectionProps) {
               <span>{t(label)}</span>
             </label>
             {result.to === to && to !== "message" && (
-              <div className="space-y-2 pb-1 pl-7" data-result-place>
+              <div className="space-y-2 pb-1 ps-7" data-result-place>
                 {result.to === "rows" && (
                   <>
                     <PlaceField

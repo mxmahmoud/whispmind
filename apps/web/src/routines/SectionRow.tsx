@@ -63,7 +63,7 @@ export function SectionRow({
         aria-controls={open ? region : undefined}
         onClick={onToggle}
         style={{ height: open ? ROW_OPEN : phone ? ROW_PHONE : ROW }}
-        className={`flex w-full items-center gap-3 px-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 focus-visible:ring-inset ${
+        className={`flex w-full items-center gap-3 px-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 focus-visible:ring-inset ${
           open ? "rounded-lg" : "border-t border-neutral-100 hover:bg-neutral-50 group-first/row:border-t-0 dark:border-neutral-800 dark:hover:bg-neutral-800/50"
         }`}
       >

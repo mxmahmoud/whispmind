@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Schema } from "@tiptap/pm/model";
-import { columnShares, columnsTemplate } from "../src/editor/columnResize";
+import { betweenColumns, columnShares, columnsTemplate } from "../src/editor/columnResize";
 
 // Just enough of the editor's schema for a row of columns.
 const schema = new Schema({
@@ -14,6 +14,15 @@ const schema = new Schema({
 });
 const row = (...widths: (number | null)[]) =>
   schema.nodeFromJSON({ type: "columns", content: widths.map((width) => ({ type: "column", attrs: { width }, content: [{ type: "paragraph" }] })) });
+
+describe("the bar between two columns", () => {
+  it("stands in the middle of their gap, whichever comes first on the screen", () => {
+    const left = { left: 0, right: 300 };
+    const right = { left: 340, right: 700 };
+    expect(betweenColumns(left, right)).toBe(320);
+    expect(betweenColumns(right, left)).toBe(320);
+  });
+});
 
 describe("column widths", () => {
   it("leaves columns that keep no width to equal shares", () => {

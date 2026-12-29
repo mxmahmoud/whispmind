@@ -8,6 +8,7 @@ import { pageTitle } from "../../lib/tree";
 import { pickFiles, uploadFile } from "../upload";
 import { Widget, empty, isPublic } from "../HomeWidgets";
 import { DatabaseFields, Field, OPTION_HEX, field, useNow, useSettings, useViewRows } from "./shared";
+import { dirFor, inlineKey, inlineSign, isRtl } from "../../lib/direction";
 
 const box = "rounded-xl border border-neutral-200 p-4 dark:border-neutral-800";
 
@@ -73,7 +74,7 @@ export function HabitView({ node, updateAttributes, editor, extension }: NodeVie
           {editable && (
             <button
               onClick={() => toggle(todayKey)}
-              className={`ml-auto rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${done.has(todayKey) ? "text-white" : "border border-neutral-300 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"}`}
+              className={`ms-auto rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${done.has(todayKey) ? "text-white" : "border border-neutral-300 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"}`}
               style={done.has(todayKey) ? { background: color } : undefined}
               aria-pressed={done.has(todayKey)}
             >
@@ -196,7 +197,9 @@ export function WeatherView({ node, updateAttributes, editor, extension }: NodeV
           <div className="flex items-center gap-3">
             <span className="text-5xl leading-none">{weather(f.current.weatherCode)[0]}</span>
             <div>
-              <div className="text-3xl font-semibold tabular-nums">{round(f.current.temperature)}</div>
+              <div className="text-3xl font-semibold tabular-nums">
+                <span dir="ltr">{round(f.current.temperature)}</span>
+              </div>
               <div className="text-xs text-neutral-500">
                 {weather(f.current.weatherCode)[1]} · {t("weather.feels", { temp: round(f.current.apparentTemperature) })} ·{" "}
                 {Math.round(f.current.windSpeed)} km/h
@@ -212,7 +215,7 @@ export function WeatherView({ node, updateAttributes, editor, extension }: NodeV
                 <span className="text-lg" title={weather(day.weatherCode)[1]}>
                   {weather(day.weatherCode)[0]}
                 </span>
-                <span className="tabular-nums">
+                <span dir="ltr" className="tabular-nums">
                   {round(day.max)} <span className="text-neutral-400">{round(day.min)}</span>
                 </span>
               </div>
@@ -229,7 +232,7 @@ export function WeatherView({ node, updateAttributes, editor, extension }: NodeV
           {(search.data ?? []).map((p) => (
             <button
               key={`${p.latitude},${p.longitude}`}
-              className="block w-full truncate rounded px-2 py-1 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              className="block w-full truncate rounded px-2 py-1 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800"
               onClick={() => {
                 updateAttributes({ city: p.name, latitude: p.latitude, longitude: p.longitude });
                 setQuery("");
@@ -359,10 +362,10 @@ export function QuoteView({ node, updateAttributes, editor, extension }: NodeVie
       ) : !text ? (
         <p className={empty}>{t("widget.rowsEmpty")}</p>
       ) : (
-        <figure key={text} className={`${box} relative animate-[nt-fade-in_400ms_ease-out] pl-10`} data-quote>
-          <span className="absolute top-1 left-3 font-serif text-5xl leading-none text-neutral-200 dark:text-neutral-700">“</span>
+        <figure key={text} dir={dirFor(text)} className={`${box} relative animate-[nt-fade-in_400ms_ease-out] ps-10`} data-quote>
+          <span className="absolute top-1 start-3 font-serif text-5xl leading-none text-neutral-200 dark:text-neutral-700">“</span>
           <p className="text-lg leading-relaxed text-pretty">{text}</p>
-          {by && <figcaption className="mt-2 text-sm text-neutral-500">— {by}</figcaption>}
+          {by && <figcaption className="mt-2 text-sm text-neutral-500">— <bdi>{by}</bdi></figcaption>}
         </figure>
       )}
       {settings.panel(
@@ -467,8 +470,9 @@ export function CarouselView({ node, updateAttributes, editor, extension }: Node
           onMouseLeave={() => setPaused(false)}
           tabIndex={0}
           onKeyDown={(e) => {
-            if (e.key === "ArrowLeft") go(-1);
-            if (e.key === "ArrowRight") go(1);
+            const key = inlineKey(e.key, inlineSign(e.currentTarget));
+            if (key === "ArrowLeft") go(-1);
+            if (key === "ArrowRight") go(1);
           }}
           role="region"
           aria-roledescription="carousel"
@@ -488,10 +492,10 @@ export function CarouselView({ node, updateAttributes, editor, extension }: Node
           ))}
           {count > 1 && (
             <>
-              <button className={`${arrow} left-2`} onClick={() => go(-1)} aria-label={t("widget.previous")}>
+              <button className={`${arrow} start-2`} onClick={() => go(-1)} aria-label={t("widget.previous")}>
                 <ChevronLeft size={18} />
               </button>
-              <button className={`${arrow} right-2`} onClick={() => go(1)} aria-label={t("widget.next")}>
+              <button className={`${arrow} end-2`} onClick={() => go(1)} aria-label={t("widget.next")}>
                 <ChevronRight size={18} />
               </button>
               <div className="absolute inset-x-0 bottom-2 flex justify-center gap-1.5">
@@ -520,7 +524,7 @@ export function CarouselView({ node, updateAttributes, editor, extension }: Node
                     disabled={i === 0}
                     onClick={() => move(i, -1)}
                     className="rounded p-0.5 text-white disabled:opacity-30"
-                    aria-label={t("widget.moveLeft")}
+                    aria-label={isRtl() ? t("widget.moveRight") : t("widget.moveLeft")}
                   >
                     <ChevronLeft size={12} />
                   </button>
@@ -531,7 +535,7 @@ export function CarouselView({ node, updateAttributes, editor, extension }: Node
                     disabled={i === count - 1}
                     onClick={() => move(i, 1)}
                     className="rounded p-0.5 text-white disabled:opacity-30"
-                    aria-label={t("widget.moveRight")}
+                    aria-label={isRtl() ? t("widget.moveLeft") : t("widget.moveRight")}
                   >
                     <ChevronRight size={12} />
                   </button>

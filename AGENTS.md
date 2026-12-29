@@ -7,7 +7,8 @@ Guidance for automated coding assistants working in this repository. Humans: see
 - `apps/server` — Fastify API on SQLite (drizzle-orm, better-sqlite3), real-time collaboration (Yjs),
   imports, automations, MCP server, plugins (`apps/server/plugins`). Migrations in `apps/server/migrations`.
 - `apps/web` — React + Vite web app, installable PWA.
-- `apps/desktop` — Tauri 2 desktop app (Rust) that bundles a local server.
+- `apps/desktop` — Tauri 2 desktop app (Rust) that bundles a local server; built for Android and for iPhone and iPad too,
+  without that server. The Android and Xcode projects are generated in the Desktop workflow, not kept here.
 - `packages/shared` — types, formulas, validation and translations (`src/i18n`) shared by server and web.
 - `docker/` — production image (`Dockerfile`) and CI/dev images (`Dockerfile.ci`, `compose.dev.yml`).
 - `docs/` — user and developer documentation; `docs/project/` — project governance.

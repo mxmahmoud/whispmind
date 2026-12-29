@@ -306,13 +306,14 @@ export function AuditLogAdmin() {
       <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_auto_auto]">
         <FilterLabel label={t("search.title")} className="col-span-2 md:col-span-4">
           <span className="relative">
-            <Search size={14} className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-neutral-400" />
+            <Search size={14} className="pointer-events-none absolute top-1/2 start-2 -translate-y-1/2 text-neutral-400" />
             <input
               type="search"
+              data-dir-fixed
               value={words}
               onChange={(e) => setWords(e.target.value)}
               placeholder={t("audit.search")}
-              className="w-full rounded-md border border-neutral-300 bg-transparent py-1.5 pr-2 pl-7 text-sm text-neutral-900 dark:border-neutral-700 dark:text-neutral-100"
+              className="w-full rounded-md border border-neutral-300 bg-transparent py-1.5 pe-2 ps-7 text-sm text-neutral-900 dark:border-neutral-700 dark:text-neutral-100"
               data-audit-search
             />
           </span>

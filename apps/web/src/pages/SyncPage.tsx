@@ -9,6 +9,7 @@ import { pageTitle } from "../lib/tree";
 import { Button, ErrorText, Field } from "../components/ui";
 import { useIsDesktopLocal } from "../components/UpdateNotice";
 import { askConfirm } from "../lib/confirm";
+import { dirFor } from "../lib/direction";
 
 /** A space of the desktop app kept in sync with a Whispmind server (server: desktop-sync.ts). */
 export interface SyncLink {
@@ -126,7 +127,7 @@ export function SyncPage() {
           {links.data.map((l) => (
             <li key={l.workspaceId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-3 text-sm" data-sync-link={l.workspaceId}>
               <div className="min-w-0">
-                <div className="font-medium">{l.name}</div>
+                <div dir={dirFor(l.name)} className="font-medium">{l.name}</div>
                 <div className="truncate text-neutral-500">{l.serverUrl}</div>
                 <div className={`mt-1 flex items-center gap-1 text-xs ${l.lastError ? "text-red-600" : "text-neutral-500"}`}>
                   {l.syncing ? (
@@ -170,7 +171,7 @@ export function SyncPage() {
           label={t("sync.serverUrl")}
           autoComplete="url"
           inputMode="url"
-          placeholder="https://whispmind.example.com"
+          dir="ltr" data-dir-fixed placeholder="https://whispmind.example.com"
           required
           value={serverUrl}
           onChange={(e) => setServerUrl(e.target.value)}

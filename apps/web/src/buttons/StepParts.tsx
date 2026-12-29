@@ -1,6 +1,7 @@
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { Info, Plus, X } from "lucide-react";
 import { t } from "@whispmind/shared";
+import { dirFor } from "../lib/direction";
 
 // What an open step of a routine shares with the rows of the overlay around it. The button editor draws none of this.
 
@@ -48,7 +49,7 @@ export function AddButton({ children, ...props }: Omit<ComponentProps<"button">,
   return (
     <button
       type="button"
-      className="inline-flex min-h-11 items-center gap-2 rounded-md border border-dashed border-neutral-300 px-3 text-left text-sm font-medium outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-400/60 md:min-h-9 dark:border-neutral-700 dark:hover:bg-neutral-800"
+      className="inline-flex min-h-11 items-center gap-2 rounded-md border border-dashed border-neutral-300 px-3 text-start text-sm font-medium outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-400/60 md:min-h-9 dark:border-neutral-700 dark:hover:bg-neutral-800"
       {...props}
     >
       <Plus size={16} aria-hidden /> {children}
@@ -68,8 +69,8 @@ export function RemoveButton({ label, onClick, className = SIGN }: { label: stri
 /** Someone chosen, as in the row "Who is told". */
 export function PersonChip({ name, onRemove }: { name: string; onRemove: () => void }) {
   return (
-    <li className="flex max-w-full items-center rounded-lg border border-neutral-200 bg-white pl-3 text-sm dark:border-neutral-700 dark:bg-neutral-900">
-      <span className="min-w-0 truncate">{name}</span>
+    <li className="flex max-w-full items-center rounded-lg border border-neutral-200 bg-white ps-3 text-sm dark:border-neutral-700 dark:bg-neutral-900">
+      <span dir={dirFor(name)} className="min-w-0 truncate">{name}</span>
       <RemoveButton
         label={t("routine.read.remove", { name })}
         onClick={onRemove}

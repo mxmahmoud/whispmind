@@ -6,7 +6,8 @@
 #     what the phone itself has (android/Speech.kt), what shows notifications (android/Notices.kt and NoticeKeeper.kt, with
 #     their sign, android/ic_notice.xml), the widgets for the home screen (android/Widget….kt, and all of android/res),
 #     what both share (android/Servers.kt), and what opens links to other websites in the browser (android/Links.kt);
-#   - our network settings (android/network_security_config.xml) take the place of the manifest's switch for plain HTTP;
+#   - our network settings (android/network_security_config.xml) take the place of the manifest's switch for plain HTTP, and
+#     beside them it says that the app's own views, such as the widgets, run from right to left where the language does;
 #   - the manifest names the permissions for the local network, for the microphone and for notifications, says that the app
 #     also runs without a microphone, and that it looks for the phone's speech recognition and its voices, and names what
 #     Android may start of the app without its window: for a reminder, after a restart, to ask the servers what is new, and
@@ -102,6 +103,8 @@ resources() { (cd "$ours/res" && find . -type f | sort | cut -c3-); }
 # As it stands in the manifest: Gradle fills the braces in, not this script.
 cleartext='android:usesCleartextTraffic="${usesCleartextTraffic}"'
 reference='android:networkSecurityConfig="@xml/network_security_config"'
+# Without it, Android mirrors nothing for Arabic, and the start of a line stays on the left.
+mirrored='android:supportsRtl="true"'
 
 # Stops the build: what was expected and found, then the file in question, if one is given.
 changed() {
@@ -124,6 +127,8 @@ verify() {
     wrong="there is no AndroidManifest.xml"
   elif [ "$(times "$reference" "$manifest")" -ne 1 ] || [ "$(times android:usesCleartextTraffic "$manifest")" -ne 0 ]; then
     wrong="the manifest does not name the network settings once, or has the switch for plain HTTP"
+  elif [ "$(times "$mirrored" "$manifest")" -ne 1 ]; then
+    wrong="the manifest does not say once that the app supports languages from right to left (supportsRtl)"
   elif ! cmp -s "$ours/network_security_config.xml" "$settings"; then
     wrong="res/xml/network_security_config.xml is not apps/desktop/android/network_security_config.xml"
   elif [ ! -f "$activity" ] || ! cmp -s "$ours/MainActivity.kt" "$activity"; then
@@ -194,7 +199,7 @@ found=$(lines "$application_line" "$manifest")
 found=$(lines "$activity_line" "$manifest")
 [ "$found" -eq 1 ] || changed "expected the line '$activity_line' once in the manifest, found $found"
 for name in ACCESS_LOCAL_NETWORK RECORD_AUDIO MODIFY_AUDIO_SETTINGS android.hardware.microphone POST_NOTIFICATIONS \
-  RECEIVE_BOOT_COMPLETED EXACT_ALARM ACCESS_NETWORK_STATE '<queries' '<receiver' '<service' android.app.shortcuts; do
+  RECEIVE_BOOT_COMPLETED EXACT_ALARM ACCESS_NETWORK_STATE supportsRtl '<queries' '<receiver' '<service' android.app.shortcuts; do
   found=$(times "$name" "$manifest")
   [ "$found" -eq 0 ] || changed "expected no $name in the manifest, found $found"
 done
@@ -235,7 +240,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 printf '%s\n' "${added_lines[@]}" > "$work/added"
 printf '%s\n' "${parts_lines[@]}" > "$work/parts"
-awk -v internet="$internet_line" -v added="$work/added" -v old="$cleartext" -v new="$reference" \
+awk -v internet="$internet_line" -v added="$work/added" -v old="$cleartext" -v new="$reference $mirrored" \
   -v application="$application_line" -v parts="$work/parts" -v activity="$activity_line" -v shortcuts="$shortcuts_line" '
   { at = index($0, old) }
   at { $0 = substr($0, 1, at - 1) new substr($0, at + length(old)) }

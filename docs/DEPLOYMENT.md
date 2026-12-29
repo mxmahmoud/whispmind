@@ -584,7 +584,8 @@ Browsers only offer this over **HTTPS** (or on `localhost`), so put Whispmind be
 (Nginx Proxy Manager, Caddy, Traefik, or a Tailscale / Cloudflare tunnel) and set `APP_URL` to the `https://…` address.
 
 - **Android (Chrome, Edge, Samsung Internet)**: open Whispmind, then menu › *Install app* (or *Add to home screen*).
-- **iPhone / iPad (Safari)**: Share button › *Add to Home Screen*.
+- **iPhone / iPad (Safari)**: Share button › *Add to Home Screen*, with *Open as Web App* on
+  ([step by step](DESKTOP.md#on-the-home-screen), and what an app of its own would bring there).
 - **Computer (Chrome, Edge)**: the install icon at the right of the address bar.
 
 On a phone the sidebar opens from the ☰ button, its shortcuts show as a grid of icons with their names (the button in

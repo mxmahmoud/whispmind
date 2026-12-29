@@ -1,16 +1,20 @@
+import { foldText } from "./fold.js";
+
 /**
  * Columns that say where something takes place, known by their names. A routine that looks for entries tells two apart by the
  * place among other things (the server's ai-finds.ts), and a rating is given it apart from the text that says what an entry is.
  */
 
-/** What a column for a place is called, in the five languages. */
+/** What a column for a place is called, in the app's languages. */
 const PLACE = new Set(
   (
     "place location venue where address town city hall " +
     "ort veranstaltungsort wo adresse anschrift stadt " +
     "lieu endroit salle ville " +
     "lugar sitio donde direccion ciudad sala " +
-    "luogo posto dove indirizzo citta sede"
+    "luogo posto dove indirizzo citta sede " +
+    "yer yeri mekan konum adres adresi sehir salon " +
+    "مكان المكان موقع الموقع عنوان العنوان مدينه المدينه قاعه القاعه اين"
   ).split(" "),
 );
 
@@ -23,9 +27,6 @@ const isWhere = (name: string): boolean => {
 /** Whether a column's name says that it holds a place. */
 export const isPlaceName = (name: string): boolean =>
   isWhere(name) ||
-  name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .split(/[^a-z]+/)
+  foldText(name)
+    .split(/[^a-z\p{Script=Arabic}]+/u)
     .some((word) => PLACE.has(word));

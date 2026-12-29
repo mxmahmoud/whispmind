@@ -138,7 +138,7 @@ export function RowsFound<T extends RowsSettings>({ value, onChange, database }:
         />
       )}
       {each && column && (
-        <div className="space-y-1 pl-2">
+        <div className="space-y-1 ps-2">
           <Ticks
             label={t("routine.find.kinds")}
             name="kinds"
@@ -215,7 +215,7 @@ function Rating<T extends RowsSettings>({ value, onChange, database }: { value: 
         onChange={(on) => onChange(withRate(value, on ? pickedRate(columns, database.rows ?? [], each) : undefined))}
       />
       {rate && (
-        <div className="space-y-1 pl-2">
+        <div className="space-y-1 ps-2">
           <Pick label={t("routine.find.rating")} name="rating" value={rate.propertyId} onChange={(id) => change({ propertyId: id })}>
             <ColumnOptions columns={others(each?.propertyId, rate.reasonId).filter((c) => c.type === "number")} value={rate.propertyId} />
           </Pick>
@@ -238,7 +238,7 @@ function Rating<T extends RowsSettings>({ value, onChange, database }: { value: 
             onClick={() => setMore(!more)}
             data-rows-found-more
           >
-            <ChevronRight size={16} aria-hidden className={`transition-transform motion-reduce:transition-none ${more ? "rotate-90" : ""}`} />
+            <ChevronRight size={16} aria-hidden className={`transition-transform motion-reduce:transition-none ${more ? "rotate-[calc(90deg*var(--nt-dir))]" : ""}`} />
             {t("routine.find.more")}
           </button>
           {more && (

@@ -8,6 +8,7 @@ import {
   buttonConfigSchema,
   buttonStepSchema,
   templateAutomationProblem,
+  tIn,
   type AiTaskResult,
   type Automation,
   type DatabaseProperty,
@@ -619,7 +620,7 @@ describe("what an AI step is given", () => {
     expect(given()).not.toContain("DECIDED-AT-THE-END");
     expect((runsOf(id).at(-1)!.result as AiTaskResult).notices).toEqual(["page_in_part"]);
     expect(runsOf(id).at(-1)!.input).toMatchObject({ request: { data: [{ chosen: "part" }] } });
-    expect((await listed(id)).runs[0]).toMatchObject({ status: "ok", note: "Seules des parties ont été lues : il y a trop à lire pour tout prendre." });
+    expect((await listed(id)).runs[0]).toMatchObject({ status: "ok", note: tIn("fr", "ai.notice.page_in_part") });
 
     // Without a line to end at, it is cut between two characters, wherever the cut falls.
     for (const title of ["One", "More"]) {
@@ -696,7 +697,7 @@ describe("what an AI step is given", () => {
     expect(pagesOf.seen.map((r) => r.url)).toEqual(["/lake"]);
     expect(fake.calls.at(-1)!.text).toContain("Every June, by the water.");
     expect((await values(mine))[cols.Summary!]).toBe(`Every June: [the page](${pagesOf.origin}/lake).`);
-    const unread = "L'adresse web de la ligne n'a pas été lue.";
+    const unread = tIn("fr", "ai.notice.link_not_read");
     expect((await listed(id)).runs[0]!.note ?? "").not.toContain(unread);
 
     const { form } = (await boris.put(`/api/databases/${db}/form`, { config: { questions: [{ propertyId: cols.title }, { propertyId: cols.Link }] } })).json();
@@ -1269,7 +1270,7 @@ describe("rows an AI step adds", () => {
     expect(fake.calls[0]!.text).not.toContain("- Summary");
     const run = (await listed(id)).runs[0]!;
     expect(run).toMatchObject({ status: "ok", error: null });
-    expect(run.note).toContain("2 propositions ont été laissées de côté : elles sont déjà dans la base («\u00a0Now known by its link\u00a0», «\u00a0ete au PARC\u00a0»).");
+    expect(run.note).toContain("2 propositions ont été ignorées : elles sont déjà dans la base («\u00a0Now known by its link\u00a0», «\u00a0ete au PARC\u00a0»).");
     const all = await rowsOf(db);
     expect(all.map((r) => r.title).sort()).toEqual(["And one more", "Known by link", "New one x", "No address", "Été au parc"].sort());
     const one = all.find((r) => r.title === "New one x")!;

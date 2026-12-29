@@ -3,31 +3,34 @@
  * whether a database can be shown on a map (src/routes/map-blocks.ts): one file for both, so that they never answer differently.
  */
 
-/** A text without accents and capitals, to compare names. */
+/** A text without accents and capitals, to compare names; the Turkish "ı" is an "i", and Arabic goes without hamza and vowel signs. */
 export const norm = (s) =>
   String(s ?? "")
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
+    .replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, "")
+    .toLowerCase()
+    .replace(/ı/g, "i");
 
 /** A column's name as plain words: "Breiten-/Längengrad" is "breiten langengrad", "geoLat1" is "geo lat 1". */
 const words = (name) =>
   norm(String(name ?? "").replace(/\p{Ll}(?=\p{Lu})|\p{L}(?=\d)|\d(?=\p{L})|\p{Lu}(?=\p{Lu}\p{Ll})/gu, "$& "))
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[^a-z0-9\p{Script=Arabic}]+/gu, " ")
     .trim();
 
-const LAT = "lat|latitude|latitud|latitudine|breiten(?:grad)?";
-const LNG = "lng|long?|longitude|longitud|longitudine|lae?ngengrad";
+const LAT = "lat|latitude|latitud|latitudine|breiten(?:grad)?|enlem";
+const LNG = "lng|long?|longitude|longitud|longitudine|lae?ngengrad|boylam";
 /** Words that say "coordinates" wherever they stand in a name, also at the end of a longer one ("Geokoordinaten"). */
 const COORDINATES = new RegExp(
-  `\\b(?:\\w*(?:coords?|coordinates?|coordonnees?|coordenadas?|coordinat[ae]|koordinaten?)|gps|geo ?(?:locations?|positions?|localisation|localizacion|localizzazione)|(?:${LAT}) ?(?:(?:and|et|und|y|e) )?(?:${LNG}))\\b`,
+  `\\b(?:\\w*(?:coords?|coordinates?|coordonnees?|coordenadas?|coordinat[ae]|koordinaten?|koordinat(?:lar|lari|i)?)|gps|geo ?(?:locations?|positions?|localisation|localizacion|localizzazione)|(?:${LAT}) ?(?:(?:and|et|und|y|e|ve) )?(?:${LNG}))\\b`,
 );
+/** The same in Arabic, whose letters `\\b` knows nothing of. */
+const COORDINATES_ARABIC = /(?<!\p{L})(?:ال)?احداثي(?:ات|ة)?(?!\p{L})/u;
 /** Words that do so only alone: a "Job position" is no place on Earth. */
-const POSITION = /^(?:positions?|locations?|places?|lieux?|emplacements?|standorte?|posicion|ubicacion|posizione)$/;
+const POSITION = /^(?:positions?|locations?|places?|lieux?|emplacements?|standorte?|posicion|ubicacion|posizione|konum|konumu|(?:ال)?موقع)$/;
 /** What may stand beside those: "Location link", "My location", "Position actuelle", "Lieu 2". */
 const BESIDE =
-  /^(?:google|openstreetmap|osm|maps?|carte|karte|mapa|mappa|links?|url|lien|enlace|pin|on|the|sur|la|auf|der|en|el|sulla|my|exact|current|ma|mon|exacte?|actuel(?:le)?|meine?|genaue[rs]?|exakte[rs]?|aktuelle[rs]?|mi|exacta|actual|mia|esatta|attuale|\d+)$/;
-const namesCoordinates = (name) => COORDINATES.test(words(name));
+  /^(?:google|openstreetmap|osm|maps?|carte|karte|mapa|mappa|links?|url|lien|enlace|pin|on|the|sur|la|auf|der|en|el|sulla|my|exact|current|ma|mon|exacte?|actuel(?:le)?|meine?|genaue[rs]?|exakte[rs]?|aktuelle[rs]?|mi|exacta|actual|mia|esatta|attuale|harita|baglanti|baglantisi|tam|guncel|رابط|الخريطة|خريطة|الحالي|\d+)$/;
+const namesCoordinates = (name) => COORDINATES.test(words(name)) || COORDINATES_ARABIC.test(words(name));
 function namesPosition(name) {
   const said = words(name)
     .split(" ")
@@ -35,11 +38,11 @@ function namesPosition(name) {
   return said.length > 0 && said.every((word) => POSITION.test(word));
 }
 // The short forms only at the beginning: "How long" is no longitude.
-const namesLatitude = (name) => /^lat(?![a-z])|\blatitude|\b(?:latitud|latitudine|breitengrad|geogra(?:f|ph)ische breite)\b/.test(words(name));
-const namesLongitude = (name) => /^(?:lng|long?)(?![a-z])|\blongitude|\b(?:longitud|longitudine|lae?ngengrad|geogra(?:f|ph)ische lae?nge)\b/.test(words(name));
-const namesAddress = (name) => /adres|addr|direccion|indirizzo/.test(words(name));
+const namesLatitude = (name) => /^lat(?![a-z])|\blatitude|\b(?:latitud|latitudine|breitengrad|geogra(?:f|ph)ische breite|enlem)\b|^(?:خط )?(?:ال)?عرض$/.test(words(name));
+const namesLongitude = (name) => /^(?:lng|long?)(?![a-z])|\blongitude|\b(?:longitud|longitudine|lae?ngengrad|geogra(?:f|ph)ische lae?nge|boylam)\b|^(?:خط )?(?:ال)?طول$/.test(words(name));
+const namesAddress = (name) => /adres|addr|direccion|indirizzo|عنوان/.test(words(name));
 /** An e-mail address, that is; "Mailing address" and "Postal mail address" are where the post goes. */
-const namesEmail = (name) => /\b(?:e ?mail|mail(?!ing|box)|courriel|correo|posta elettronica)/.test(words(name)) && !/\bpostale?\b/.test(words(name));
+const namesEmail = (name) => /\b(?:e ?mail|mail(?!ing|box)|courriel|correo|posta elettronica|eposta|e posta)|بريد/.test(words(name)) && !/\bpostale?\b/.test(words(name));
 
 /**
  * Which columns of a database hold what: coordinates (a Place column, or latitude and longitude numbers, or a text

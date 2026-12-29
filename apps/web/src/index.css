@@ -12,6 +12,78 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
+/* ---------- Reading direction ----------
+   <html dir> is that of the interface's language (lib/direction.ts), and a block of a page or a text that runs against it has a
+   dir of its own. Classes and rules name the start and the end of a line (ms-, ps-, start-, text-end …), never its left and
+   right. What has no such form (a movement, a turn, the origin of a transform) multiplies by --nt-dir or names --nt-start; inherited
+   from the nearest dir, they hold in a left-to-right part of a right-to-left page too, which a variant such as rtl: does not. */
+:root,
+[dir="ltr"] {
+  --nt-dir: 1;
+  --nt-start: left;
+  --nt-end: right;
+}
+[dir="rtl"] {
+  --nt-dir: -1;
+  --nt-start: right;
+  --nt-end: left;
+}
+@layer base {
+  /* Icons that point along the line. Not those of time and media (play, clock, history), nor charts. */
+  :is(
+    .lucide-chevron-left, .lucide-chevron-right, .lucide-chevrons-left, .lucide-chevrons-right, .lucide-arrow-left,
+    .lucide-arrow-right, .lucide-undo-2, .lucide-redo-2, .lucide-corner-up-right, .lucide-corner-down-right, .lucide-log-in,
+    .lucide-log-out, .lucide-list-indent-increase, .lucide-list-indent-decrease, .lucide-panel-right, .lucide-layout-panel-left,
+    .lucide-send, .lucide-list, .lucide-list-tree, .lucide-list-collapse, .lucide-text
+  ) {
+    scale: var(--nt-dir) 1;
+  }
+  /* What reads the same in every language: code, formulas, drawings (the anchors of their texts would turn), pages of a PDF. Not an
+     svg as a whole: an icon's own margins go by its direction. */
+  :is(pre, svg text, .katex, .math-source, .mermaid-diagram, .whispmind-pdf-page) {
+    direction: ltr;
+  }
+  /* Keys and code in a line: from left to right without touching their box, whose margins go by the line. */
+  :is(code, kbd, samp) {
+    unicode-bidi: plaintext;
+  }
+  /* Addresses, code and numbers being typed; an empty field starts where its placeholder does. */
+  input:is([type="email"], [type="url"], [type="tel"], [type="password"]):not(:placeholder-shown),
+  input:is([type="number"], [inputmode="decimal"], [inputmode="numeric"]),
+  :is(input, textarea).font-mono {
+    direction: ltr;
+  }
+  /* What is typed on one line reads its own way, but stands where the interface has it: it doesn't jump to the other side with its
+     first letter. A longer text (a textarea) stands at its own side, as the blocks of a page do. */
+  [dir="rtl"] input {
+    text-align: right;
+  }
+  [dir="ltr"] input[dir="rtl"] {
+    text-align: left;
+  }
+  /* Emptied by the app (a question that was sent), it goes by what is around it again. */
+  :is(input, textarea)[dir]:placeholder-shown:not([data-dir-fixed]) {
+    direction: inherit;
+  }
+  /* Browsers centre the head of a column unless something around it says otherwise, and "start" is what is there anyway. */
+  :is(table, thead, tbody, tr).text-start th {
+    text-align: start;
+  }
+  /* Firefox aligns an item as its list, also one that runs against it. */
+  li[dir] {
+    text-align: start;
+  }
+  /* A name in a list, a menu or a cell reads its own way (and is cut at its own end), but stands with the others. */
+  :is(span, a, .truncate)[dir] {
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+  }
+}
+/* The letters of Arabic are joined: space between them would tear the words apart. */
+[dir="rtl"] :is(.tracking-wide, .tracking-tight) {
+  letter-spacing: normal;
+}
+
 html,
 body,
 #root {
@@ -87,7 +159,7 @@ body {
 @keyframes nt-slide-in {
   from {
     opacity: 0;
-    transform: translateX(var(--nt-slide, 8px));
+    transform: translateX(calc(var(--nt-slide, 8px) * var(--nt-dir)));
   }
 }
 /* Sub-pages of the sidebar, rows that appear: they unfold from just above. */
@@ -104,7 +176,7 @@ body {
   animation: nt-rise-in var(--nt-dur-slow) var(--nt-ease-out) backwards;
 }
 .nt-pop {
-  transform-origin: top left;
+  transform-origin: top var(--nt-start);
   animation: nt-pop-in var(--nt-dur-base) var(--nt-ease-out) backwards;
 }
 /* Opened, but what is in it isn't settled yet (Popover.tsx): it comes up once it is. */
@@ -133,15 +205,15 @@ body {
   animation: nt-sink-out 140ms var(--nt-ease-in) forwards;
 }
 
-/* The comments panel slides in from the right edge, and back out when closed. */
+/* The comments panel slides in from the edge at the end of the line (the right one in English), and back out when closed. */
 @keyframes nt-panel-in {
   from {
-    transform: translateX(100%);
+    transform: translateX(calc(100% * var(--nt-dir)));
   }
 }
 @keyframes nt-panel-out {
   to {
-    transform: translateX(100%);
+    transform: translateX(calc(100% * var(--nt-dir)));
   }
 }
 .nt-panel-right {
@@ -205,6 +277,8 @@ body {
 
 /* The handles beside the block under the mouse fade in (tiptap shows them by clearing "visibility: hidden"). */
 .drag-handle {
+  /* Until it is placed: at the start of a right-to-left line it would stand out of the window, which could then be scrolled. */
+  left: 0;
   transition: opacity var(--nt-dur-fast) ease-out;
 }
 .drag-handle[style*="visibility: hidden"] {
@@ -328,16 +402,20 @@ body {
   @apply cursor-pointer text-blue-600 underline decoration-blue-300 underline-offset-2 dark:text-blue-400;
 }
 .whispmind-content ul {
-  @apply list-disc pl-6;
+  @apply list-disc ps-6;
 }
 .whispmind-content ol {
-  @apply list-decimal pl-6;
+  @apply list-decimal ps-6;
+}
+/* An item that runs against its list: its bullet stands at its own start, inside the column. */
+.whispmind-content :is(ul, ol):not([data-type="taskList"]) > li[dir] {
+  margin-inline: 1.5rem -1.5rem;
 }
 .whispmind-content li > p {
   @apply my-0.5;
 }
 .whispmind-content ul[data-type="taskList"] {
-  @apply list-none pl-1;
+  @apply list-none ps-1;
 }
 .whispmind-content ul[data-type="taskList"] li {
   @apply flex items-start gap-2;
@@ -365,7 +443,7 @@ body {
   display: inline-block;
   width: 13px;
   height: 13px;
-  margin-left: 6px;
+  margin-inline-start: 6px;
   vertical-align: -1px;
   background: currentColor;
   opacity: 0.4;
@@ -419,7 +497,7 @@ body {
   }
 }
 .whispmind-content blockquote {
-  @apply border-l-4 border-neutral-300 pl-4 text-neutral-600 dark:border-neutral-600 dark:text-neutral-300;
+  @apply border-s-4 border-neutral-300 ps-4 text-neutral-600 dark:border-neutral-600 dark:text-neutral-300;
 }
 .whispmind-content code {
   @apply rounded bg-neutral-100 px-1 py-0.5 font-mono text-[0.9em] text-rose-600 dark:bg-neutral-800 dark:text-rose-400;
@@ -748,7 +826,7 @@ body.nt-marquee-active .drag-handle {
   @apply outline-2 outline-offset-2 outline-amber-400 dark:outline-amber-500;
 }
 .whispmind-content .image-toolbar {
-  @apply absolute top-2 right-2 z-10 flex items-center gap-0.5 rounded-md border border-neutral-200 bg-white/95 p-0.5 opacity-0 shadow-md backdrop-blur-sm transition-opacity duration-150 dark:border-neutral-700 dark:bg-neutral-900/95;
+  @apply absolute top-2 end-2 z-10 flex items-center gap-0.5 rounded-md border border-neutral-200 bg-white/95 p-0.5 opacity-0 shadow-md backdrop-blur-sm transition-opacity duration-150 dark:border-neutral-700 dark:bg-neutral-900/95;
   pointer-events: none;
 }
 .whispmind-content .image-handle {
@@ -794,7 +872,7 @@ body.nt-marquee-active .drag-handle {
   }
 }
 .whispmind-content .image-comments {
-  @apply absolute right-2 bottom-2 z-10 flex items-center gap-1 rounded-full bg-amber-300 px-2 py-1 text-xs font-medium text-neutral-900 shadow hover:bg-amber-400 dark:bg-amber-500;
+  @apply absolute end-2 bottom-2 z-10 flex items-center gap-1 rounded-full bg-amber-300 px-2 py-1 text-xs font-medium text-neutral-900 shadow hover:bg-amber-400 dark:bg-amber-500;
 }
 .whispmind-content .image-caption {
   @apply mt-1.5 w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-sm leading-snug text-neutral-500 outline-none placeholder:text-neutral-400 dark:text-neutral-400 dark:placeholder:text-neutral-500;
@@ -803,7 +881,7 @@ body.nt-marquee-active .drag-handle {
   @apply text-center;
 }
 .whispmind-content .image-block[data-align="right"] .image-caption {
-  @apply text-right;
+  @apply text-end;
 }
 @media print {
   .whispmind-content .image-toolbar,
@@ -884,14 +962,14 @@ body.nt-marquee-active .drag-handle {
 }
 /* The emoji sits in the left margin; the blocks of the callout go one under the other. */
 .whispmind-content .callout {
-  @apply relative rounded-lg bg-neutral-100 py-4 pr-4 pl-12 dark:bg-neutral-800;
+  @apply relative rounded-lg bg-neutral-100 py-4 pe-4 ps-12 dark:bg-neutral-800;
 }
 .whispmind-content .callout[data-emoji=""] {
-  @apply pl-4;
+  @apply ps-4;
 }
 .whispmind-content .callout::before {
   content: attr(data-emoji);
-  @apply absolute top-4 left-4 text-xl leading-7;
+  @apply absolute top-4 start-4 text-xl leading-7;
 }
 /* An uploaded image in the place of the emoji, as big as that one; on paper too, where a browser leaves backgrounds out. */
 .whispmind-content .callout[data-callout-image]::before {
@@ -921,10 +999,11 @@ body.nt-marquee-active .drag-handle {
 }
 .whispmind-content [data-type="details"] > button::before {
   content: "▶";
+  scale: var(--nt-dir) 1;
   @apply text-[10px] transition-transform duration-(--nt-dur-base) ease-(--nt-ease-out);
 }
 .whispmind-content [data-type="details"].is-open > button::before {
-  @apply rotate-90;
+  rotate: calc(90deg * var(--nt-dir));
 }
 .whispmind-content [data-type="details"] > div {
   @apply min-w-0 flex-1;
@@ -1050,7 +1129,11 @@ body.nt-dragging-column * {
   @apply mt-0;
 }
 .whispmind-content .nested-block > :not(:first-child) {
-  @apply ml-6;
+  @apply ms-6;
+}
+/* One that runs against the block above it: its own start is on the other side, the indent stays where it is. */
+.whispmind-content .nested-block > [dir]:not(:first-child) {
+  margin-inline: 0 1.5rem;
 }
 .whispmind-content .nested-block:has(> h1:first-child) {
   @apply mt-8;
@@ -1184,16 +1267,16 @@ body.nt-dragging-column * {
     @apply text-xl leading-tight;
   }
   .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block[data-size] [data-metric-value] {
-    @apply pr-0 text-lg leading-tight;
+    @apply pe-0 text-lg leading-tight;
   }
   .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block > div > div:first-child {
     @apply text-[13px];
   }
   .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block > div > div:first-child:has(> [data-print-hide]) {
-    @apply pr-6;
+    @apply pe-6;
   }
   .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block > div > div:first-child > [data-print-hide] {
-    @apply top-1 right-0 bottom-auto;
+    @apply top-1 end-0 bottom-auto;
   }
   .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block > div > div:first-child > span[aria-hidden] {
     display: none;
@@ -1214,7 +1297,7 @@ body.nt-dragging-column * {
   display: inline-block;
   max-width: 100%;
   margin-top: var(--button-gap);
-  margin-right: var(--button-gap);
+  margin-inline-end: var(--button-gap);
   margin-bottom: 0;
   vertical-align: top;
 }
@@ -1229,7 +1312,7 @@ body.nt-dragging-column * {
   width: calc((100% - 2 * var(--button-gap)) / 3 - 0.1px);
 }
 .whispmind-content .react-renderer.button-tile-end {
-  margin-right: 0;
+  margin-inline-end: 0;
 }
 /* What parts two such lines takes no room itself. */
 .whispmind-content .react-renderer + .button-part {
@@ -1251,7 +1334,7 @@ body.nt-dragging-column * {
 }
 /* The way to its settings stands on a tile's corner, on a ground of its own: tiles have colors. */
 .whispmind-content .button-tile [data-button-settings] {
-  @apply absolute top-0.5 right-0.5 bg-white/85 p-0.5 text-neutral-600 opacity-80 dark:bg-neutral-900/85 dark:text-neutral-300;
+  @apply absolute top-0.5 end-0.5 bg-white/85 p-0.5 text-neutral-600 opacity-80 dark:bg-neutral-900/85 dark:text-neutral-300;
 }
 /* The name keeps clear of it, and in the middle. */
 .whispmind-content .button-tile [data-button-run]:has(~ [data-button-settings]) {
@@ -1309,7 +1392,7 @@ body.nt-dragging-over-link .nt-dropcursor {
     background-color: rgb(35 131 226 / 0.3);
   }
 }
-/* A synced block: a thin frame on hover, and its bar ("Synced in 3 pages", copy, unsync) at its top right. */
+/* A synced block: a thin frame on hover, and its bar ("Synced in 3 pages", copy, unsync) at the end of its top edge. */
 .whispmind-content .synced-block {
   @apply relative -mx-2 rounded-md border border-transparent px-2 py-0.5 transition-colors;
 }
@@ -1320,7 +1403,7 @@ body.nt-dragging-over-link .nt-dropcursor {
   @apply border-orange-300 dark:border-orange-700/70;
 }
 .whispmind-content .synced-block-bar {
-  @apply pointer-events-none absolute -top-3 right-2 z-10 flex items-center gap-0.5 rounded-md border border-orange-200 bg-white px-0.5 text-xs leading-5 text-orange-700 opacity-0 shadow-sm transition-opacity dark:border-orange-800 dark:bg-neutral-900 dark:text-orange-300;
+  @apply pointer-events-none absolute -top-3 end-2 z-10 flex items-center gap-0.5 rounded-md border border-orange-200 bg-white px-0.5 text-xs leading-5 text-orange-700 opacity-0 shadow-sm transition-opacity dark:border-orange-800 dark:bg-neutral-900 dark:text-orange-300;
 }
 .whispmind-content .synced-block:hover > .synced-block-bar,
 .whispmind-content .synced-block:focus-within > .synced-block-bar,
@@ -1330,7 +1413,7 @@ body.nt-dragging-over-link .nt-dropcursor {
 }
 /* On touch screens there is no hover: the bar stays, above the content, without covering it. */
 .whispmind-content .synced-block-touch > .synced-block-bar {
-  @apply static mb-1 ml-auto w-fit;
+  @apply static mb-1 ms-auto w-fit;
 }
 /* The block's own editor: no minimum height, the content's spacing. */
 .whispmind-content .synced-block-content {
@@ -1375,7 +1458,7 @@ body.nt-dragging-over-link .nt-dropcursor {
   @apply relative border border-neutral-300 px-2 py-1 align-top dark:border-neutral-700;
 }
 .whispmind-content th {
-  @apply bg-neutral-50 text-left font-semibold dark:bg-neutral-800;
+  @apply bg-neutral-50 text-start font-semibold dark:bg-neutral-800;
 }
 .whispmind-content .selectedCell::after {
   content: "";
@@ -1393,7 +1476,8 @@ body.nt-dragging-over-link .nt-dropcursor {
 .whispmind-content h3.is-empty::before,
 .whispmind-content summary:has(> br.ProseMirror-trailingBreak:only-child)::before {
   content: attr(data-placeholder);
-  @apply pointer-events-none float-left h-0 text-neutral-400;
+  float: var(--nt-start);
+  @apply pointer-events-none h-0 text-neutral-400;
 }
 .whispmind-content[contenteditable="false"] .is-empty::before,
 .whispmind-content[contenteditable="false"] summary::before {
@@ -1406,7 +1490,7 @@ body.nt-dragging-over-link .nt-dropcursor {
   word-break: normal;
 }
 .collaboration-carets__label {
-  @apply absolute -top-5 -left-px rounded rounded-bl-none px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-white select-none;
+  @apply absolute -top-5 -start-px rounded rounded-es-none px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-white select-none;
 }
 
 /* ---------- Native drop-down lists ----------
@@ -1646,7 +1730,7 @@ body.nt-dragging-over-link .nt-dropcursor {
 
   /* Toggles: their arrow pointing down (opened in the base layer below). */
   .whispmind-content [data-type="details"] > button::before {
-    rotate: 90deg;
+    rotate: calc(90deg * var(--nt-dir));
   }
 
   /* Blocks that make no sense split across two sheets. */

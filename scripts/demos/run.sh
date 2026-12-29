@@ -2,7 +2,7 @@
 # Films the clips of the README again (docs/media), in the app as it is in this working tree, with made-up data.
 # Everything runs in Docker. Look at the new clips before committing them. Several runs may go on at the same time.
 #
-#   scripts/demos/run.sh [scene…]     views together form ask routine; "whole", "phone" and "hero": see README.md
+#   scripts/demos/run.sh [scene…]     views together form ask assistant voice routine; "whole", "phone" and "hero": see README.md
 #   APP=ghcr.io/mxmahmoud/whispmind:6.3.3 scripts/demos/run.sh views     in a released version, without building
 #   DEMO_LANG=de scripts/demos/run.sh views       the German interface and sample data: views-de.webp
 #   TAKES=<folder> scripts/demos/run.sh views     keeps what was filmed in <folder>/<language>/<scene>, for web.sh
@@ -19,7 +19,7 @@ fi
 cd "$(dirname "$0")/../.."
 here="$(path .)"
 
-[ $# -gt 0 ] || set -- views together form ask routine
+[ $# -gt 0 ] || set -- views together form ask assistant voice routine
 for scene in "$@"; do [ -f "scripts/demos/scenes/$scene.mjs" ] || { echo "No such scene: $scene" >&2; exit 1; }; done
 # The language of the interface and of the sample data.
 DEMO_LANG="${DEMO_LANG:-en}"
@@ -66,15 +66,17 @@ docker build --file scripts/demos/Dockerfile --tag whispmind:demos-recorder scri
 docker run --detach --name "$name-recorder" --network "$name" --shm-size 2g --volume "$here/scripts/demos:/src:ro" \
   whispmind:demos-recorder sleep infinity >/dev/null
 docker exec "$name-recorder" cp -r /src/. /work/
-record() { docker exec --workdir /work --env BASE=http://wm-app:3000 --env DEMO_LANG="$DEMO_LANG" "$name-recorder" node "$@"; }
+record() { docker exec --workdir /work --env BASE="$base" --env SERVER=http://wm-app:3000 --env DEMO_LANG="$DEMO_LANG" "$name-recorder" node "$@"; }
 
 mkdir -p docs/media
 for scene in "$@"; do
   echo "== $scene"
   docker rm --force --volumes "$name-app" "$name-service" >/dev/null 2>&1 || true
-  # Scenes with the assistant have a stand-in for the AI service.
+  # A page gets the microphone over HTTPS or on this very computer: for the browser, that is what ".localhost" says (lib/browser.mjs).
+  if [ "$scene" = voice ]; then base=http://hotel.localhost:3000; else base=http://wm-app:3000; fi
+  # Scenes with the assistant have a stand-in for the AI service, and for the speech service, which the app names on screen.
   if [ -f "scripts/demos/services/$scene.mjs" ]; then
-    docker create --name "$name-service" --network "$name" --network-alias wm-service --env DEMO_LANG="$DEMO_LANG" \
+    docker create --name "$name-service" --network "$name" --network-alias wm-service --network-alias speech.hotel.example --env DEMO_LANG="$DEMO_LANG" \
       --volume "$here/scripts/demos:/src:ro" whispmind:demos-recorder node "/src/services/$scene.mjs" >/dev/null
     docker network connect "$name-pages" "$name-service"
     docker start "$name-service" >/dev/null
@@ -87,11 +89,13 @@ for scene in "$@"; do
     phone) start="09:17:00" ;;
     form) start="13:09:00" ;;
     ask) start="17:59:00" ;;
+    assistant) start="15:59:00" ;;
+    voice) start="08:39:00" ;;
     *) start="06:58:00" ;;
   esac
   # A server of its own for each scene, as a scene changes the data. Its secret is for this run only.
   docker run --detach --name "$name-app" --network "$name" --network-alias wm-app \
-    --env APP_URL=http://wm-app:3000 --env APP_SECRET="$(od -An -tx1 -N24 /dev/urandom | tr -d ' \n')" \
+    --env APP_URL="$base" --env APP_SECRET="$(od -An -tx1 -N24 /dev/urandom | tr -d ' \n')" \
     --env TZ=Europe/Berlin --env FAKETIME="@2027-04-15 $start" \
     "$name:server" >/dev/null
   docker network connect "$name-pages" "$name-app"

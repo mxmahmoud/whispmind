@@ -30,7 +30,7 @@ async function draw(at: Date): Promise<FakeNode> {
 
 it.each<[Locale, string]>([
   ["en", "Edited at 8:58 AM"],
-  ["de", "Bearbeitet um 08:58"],
+  ["de", "Um 08:58 bearbeitet"],
 ])("says the hour as it is written in the language (%s)", async (language, text) => {
   setLocaleResolver(() => language);
   // Some versions of Node put a narrow space before AM.

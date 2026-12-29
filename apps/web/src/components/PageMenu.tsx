@@ -6,7 +6,7 @@ import { localGraphPath, useLocalGraph } from "../lib/localGraph";
 import { useTabs } from "../lib/tabs";
 import { openInTab } from "./TabBar";
 import { FileImportDialog } from "./FileImport";
-import { t, type PageSummary } from "@whispmind/shared";
+import { foldText, t, type PageSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { usePageActions } from "../lib/pageActions";
 import { useStartPage } from "../lib/home";
@@ -21,6 +21,7 @@ import { OwnWordsItem, useOutsideMarks } from "./OwnWords";
 import { ReminderDialog } from "./ReminderDialog";
 import { pageIcon } from "../lib/icons";
 import { showAlert } from "../lib/confirm";
+import { dirFor } from "../lib/direction";
 
 /** Where a menu opens: under a button, or where the mouse was right-clicked. */
 export type MenuAnchor = HTMLElement | { x: number; y: number };
@@ -34,7 +35,7 @@ function Item({ icon, children, onClick, danger }: { icon: ReactNode; children: 
       type="button"
       role="menuitem"
       onClick={onClick}
-      className={`flex w-full items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800 ${danger ? "text-red-600 dark:text-red-400" : ""}`}
+      className={`flex w-full items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800 ${danger ? "text-red-600 dark:text-red-400" : ""}`}
     >
       <span className="flex w-4 shrink-0 justify-center text-neutral-500">{icon}</span>
       {children}
@@ -179,10 +180,10 @@ export function MoveDialog({ page, all, onClose }: { page: PageSummary; all: Pag
       grew = false;
       for (const p of all) if (p.parentId && below.has(p.parentId) && !below.has(p.id)) (below.add(p.id), (grew = true));
     }
-    const q = query.trim().toLocaleLowerCase();
+    const q = foldText(query.trim());
     const pagesThere = crossing ? (otherPages.data ?? []) : all;
     return pagesThere
-      .filter((p) => !below.has(p.id) && p.id !== page.parentId && p.kind === "page" && pageTitle(p.title).toLocaleLowerCase().includes(q))
+      .filter((p) => !below.has(p.id) && p.id !== page.parentId && p.kind === "page" && foldText(pageTitle(p.title)).includes(q))
       .slice(0, 50);
   }, [all, crossing, otherPages.data, page, query]);
 
@@ -214,7 +215,7 @@ export function MoveDialog({ page, all, onClose }: { page: PageSummary; all: Pag
     );
   }
 
-  const row = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800";
+  const row = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800";
   return (
     <Modal title={t("page.moveTitle", { title: pageTitle(page.title) })} onClose={onClose}>
       {targets.length > 1 && (
@@ -252,7 +253,7 @@ export function MoveDialog({ page, all, onClose }: { page: PageSummary; all: Pag
                   <FileText size={14} className="inline text-neutral-400" />
                 ))}
             </span>
-            <span className="truncate">{pageTitle(p.title)}</span>
+            <span dir={dirFor(pageTitle(p.title))} className="truncate">{pageTitle(p.title)}</span>
           </button>
         ))}
         {choices.length === 0 && !crossing && <p className="px-2 py-1.5 text-sm text-neutral-500">{t("page.moveNone")}</p>}

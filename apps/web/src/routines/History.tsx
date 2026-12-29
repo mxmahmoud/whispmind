@@ -238,7 +238,7 @@ export function History({
                 >
                   <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{whenText(run)}</p>
                   <p className={`text-sm break-words ${run.status === "error" ? "text-red-600 dark:text-red-400" : ""}`}>
-                    {live && <Loader2 size={12} className="mr-1 inline animate-spin motion-reduce:animate-none" aria-hidden />}
+                    {live && <Loader2 size={12} className="me-1 inline animate-spin motion-reduce:animate-none" aria-hidden />}
                     {runText(run, refs)}
                   </p>
                 </AiRunLine>

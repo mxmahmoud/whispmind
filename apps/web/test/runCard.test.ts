@@ -578,9 +578,11 @@ describe("what a routine was given to read", () => {
     const said = {
       en: ["Read 1 source · 1 column left out", "Read 3 sources · 3 left out · 2 columns left out"],
       de: ["Gelesen: 1 Quelle · 1 Spalte ausgelassen", "Gelesen: 3 Quellen · 3 ausgelassen · 2 Spalten ausgelassen"],
-      fr: ["Lu : 1 source · 1 colonne laissée de côté", "Lu : 3 sources · 3 laissées de côté · 2 colonnes laissées de côté"],
+      fr: ["Lu : 1 source · 1 colonne ignorée", "Lu : 3 sources · 3 ignorées · 2 colonnes ignorées"],
       es: ["Leído: 1 fuente · 1 columna omitida", "Leído: 3 fuentes · 3 omitidas · 2 columnas omitidas"],
       it: ["Letto: 1 fonte · 1 colonna tralasciata", "Letto: 3 fonti · 3 tralasciate · 2 colonne tralasciate"],
+      tr: ["Okunan: 1 kaynak · 1 sütun dışarıda bırakıldı", "Okunan: 3 kaynak · 3 dışarıda bırakıldı · 2 sütun dışarıda bırakıldı"],
+      ar: ["تمت قراءة مصدر واحد · استُبعد عمود واحد", "تمت قراءة 3 مصادر · استُبعدت 3 عناصر · استُبعد عمودان"],
     };
     for (const locale of LOCALES) {
       setLocaleResolver(() => locale);
@@ -595,9 +597,11 @@ describe("what a routine was given to read", () => {
     const said = {
       en: "Read 1 source · 2 could not be opened · 1 read in part · 4 left out",
       de: "Gelesen: 1 Quelle · 2 ließen sich nicht öffnen · 1 nur teilweise gelesen · 4 ausgelassen",
-      fr: "Lu : 1 source · 2 n'ont pas pu être ouvertes · 1 lue en partie · 4 laissées de côté",
+      fr: "Lu : 1 source · 2 n'ont pas pu être ouvertes · 1 lue en partie · 4 ignorées",
       es: "Leído: 1 fuente · 2 no se pudieron abrir · 1 leída en parte · 4 omitidas",
       it: "Letto: 1 fonte · 2 non si sono potute aprire · 1 letta in parte · 4 tralasciate",
+      tr: "Okunan: 1 kaynak · 2 kaynak açılamadı · 1 kaynak kısmen okundu · 4 dışarıda bırakıldı",
+      ar: "تمت قراءة مصدر واحد · تعذّر فتح مصدرين · مصدر واحد قُرئ جزئيًا · استُبعدت 4 عناصر",
     };
     for (const locale of LOCALES) {
       setLocaleResolver(() => locale);

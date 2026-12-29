@@ -19,6 +19,14 @@ const UNDO = [
   ["deshacer", "deshaz", "deshazlo", "deshaz eso", "deshaz esto", "deshaz el cambio", "deshaz el ultimo cambio", "deshacer el ultimo cambio", "deshacer eso"],
   // Italian
   ["annulla", "annullalo", "annulla questo", "annulla quello", "annulla la modifica", "annulla l'ultima modifica", "annullare", "annulla l'ultimo cambiamento"],
+  // Turkish
+  ["geri al", "geri alin", "bunu geri al", "onu geri al", "sunu geri al", "bunu geri alir misin", "geri alir misin", "degisikligi geri al", "bu degisikligi geri al"],
+  ["son degisikligi geri al", "degisiklikleri geri al", "son islemi geri al", "islemi geri al", "tümünü geri al", "hepsini geri al"],
+  // Arabic; `fold` writes them as it writes what is typed
+  ["تراجع", "تراجع عن ذلك", "تراجع عن هذا", "تراجع عنه", "تراجع عن التغيير", "تراجع عن آخر تغيير", "تراجع عن التغيير الأخير", "تراجع عن التغييرات", "التراجع", "التراجع عن ذلك"],
+  ["التراجع عن آخر تغيير", "التراجع عن التغيير", "ألغ آخر تغيير", "ألغ التغيير الأخير", "تراجع عن الكل", "التراجع عن الكل"],
+  // Not "ألغ" or "إلغاء" alone, which turn a question down.
+  ["ألغ ذلك", "ألغ هذا", "ألغ التغيير", "ألغي التغيير", "إلغاء التغيير", "إلغاء آخر تغيير"],
 ].flat();
 const REDO = [
   ["redo", "redo that", "redo it", "redo this", "redo the change", "redo the last change", "undo the undo"],
@@ -26,19 +34,21 @@ const REDO = [
   ["retablir", "retablis", "retablis ca", "retablis cela", "retablissez", "retablissez cela", "retablis la modification"],
   ["rehacer", "rehazlo", "rehaz eso", "rehaz el cambio"],
   ["ripeti", "ripetilo", "ripeti la modifica", "ripetere", "ripristina", "ripristinalo", "ripristina la modifica", "ripristinare"],
+  ["yinele", "bunu yinele", "onu yinele", "degisikligi yinele", "son degisikligi yinele", "geri yukle", "bunu geri yukle", "geri almayi geri al", "tümünü yinele", "hepsini yinele"],
+  ["إعادة", "أعد التغيير", "أعد تنفيذ التغيير", "إعادة الكل", "إعادة تنفيذ الكل", "إعادة تنفيذ التغيير", "أعد تنفيذ ذلك", "إعادة التغيير", "استعد التغيير", "استعادة التغيير", "تراجع عن التراجع"],
 ].flat();
 
-const WORDS = new Map<string, "undo" | "redo">([...UNDO.map((w) => [w, "undo"] as const), ...REDO.map((w) => [w, "redo"] as const)]);
+const WORDS = new Map<string, "undo" | "redo">([...UNDO.map((w) => [fold(w), "undo"] as const), ...REDO.map((w) => [fold(w), "redo"] as const)]);
 /** Said with it, and meaning nothing here: politeness anywhere, a "no" or an "oops" before it. */
-const POLITE = /(?:^|\s)(?:please|bitte|s'il (?:te|vous) plait|svp|por favor|per favore)(?=\s|$)/g;
-const BEFORE = /^(?:ok|okay|oh|no|nein|non|ups|oops)\s+/;
+const POLITE = /(?:^|\s)(?:please|bitte|s'il (?:te|vous) plait|svp|por favor|per favore|lutfen|من فضلك|لو سمحت|رجاء)(?=\s|$)/g;
+const BEFORE = /^(?:ok|okay|oh|no|nein|non|ups|oops|tamam|hayir|حسنا|لا|طيب)\s+/;
 
 /** Whether the whole message asks for the last change to be undone or made again, in plain words. */
 export function undoWords(message: string): "undo" | "redo" | null {
   if (message.length > 100) return null;
   const text = fold(message)
     .replace(/[’`´]/g, "'")
-    .replace(/[.!?…,;:¡¿"„“”«»]+/g, " ")
+    .replace(/[.!?…,;:¡¿"„“”«»،؛؟]+/g, " ")
     .replace(/\s+/g, " ")
     .replace(POLITE, "")
     .trim();

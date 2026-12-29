@@ -349,8 +349,18 @@ internal object NoticeKeeper {
       "Du bist dort abgemeldet. Melde dich wieder an, um Benachrichtigungen zu erhalten.",
       "Has cerrado sesión ahí. Inicia sesión de nuevo para recibir notificaciones.",
       "Sei disconnesso da lì. Accedi di nuovo per ricevere le notifiche.",
+      "Orada oturumunuz kapalı. Bildirim almak için yeniden oturum açın.",
+      "سُجّل خروجك هناك. سجّل الدخول مجددًا لتلقي الإشعارات.",
     )
-    val outside = tr("Sign in again", "Reconnectez-vous", "Melde dich wieder an", "Inicia sesión de nuevo", "Accedi di nuovo")
+    val outside = tr(
+      "Sign in again",
+      "Reconnectez-vous",
+      "Melde dich wieder an",
+      "Inicia sesión de nuevo",
+      "Accedi di nuovo",
+      "Yeniden oturum açın",
+      "سجّل الدخول مجددًا",
+    )
     val notice = builder(context, origin, MESSAGE, outside).setContentTitle(Servers.hostOf(origin)).setContentText(text)
     notice.setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(opening(context, origin))
     manager(context).notify(origin, ID, notice.build())
@@ -365,8 +375,8 @@ internal object NoticeKeeper {
         .setColor(COLOR)
         .setContentTitle(APP)
         .setContentText(
-          said ?: if (kind == REMINDER) tr("Reminder", "Rappel", "Erinnerung", "Recordatorio", "Promemoria")
-          else tr("New message", "Nouveau message", "Neue Nachricht", "Mensaje nuevo", "Nuovo messaggio")
+          said ?: if (kind == REMINDER) tr("Reminder", "Rappel", "Erinnerung", "Recordatorio", "Promemoria", "Hatırlatıcı", "تذكير")
+          else tr("New message", "Nouveau message", "Neue Nachricht", "Mensaje nuevo", "Nuovo messaggio", "Yeni ileti", "رسالة جديدة")
         )
     val builder =
       NotificationCompat.Builder(context, kind)
@@ -388,13 +398,15 @@ internal object NoticeKeeper {
   /** What Android's settings list for the app: each can be silenced there on its own. */
   private fun channels(context: Context) {
     if (Build.VERSION.SDK_INT < 26) return
-    val reminders = tr("Reminders", "Rappels", "Erinnerungen", "Recordatorios", "Promemoria")
+    val reminders = tr("Reminders", "Rappels", "Erinnerungen", "Recordatorios", "Promemoria", "Hatırlatıcılar", "التذكيرات")
     val messages = tr(
       "Mentions, replies, routines",
       "Mentions, réponses, routines",
       "Erwähnungen, Antworten, Routinen",
       "Menciones, respuestas, rutinas",
       "Menzioni, risposte, routine",
+      "Bahsetmeler, yanıtlar, rutinler",
+      "الإشارات والردود والروتينات",
     )
     manager(context).createNotificationChannels(
       listOf(
@@ -441,12 +453,14 @@ internal object NoticeKeeper {
   private const val APP = "Whispmind"
 
   /** In the phone's language, as the list of servers is (src-tauri/src/i18n.rs), in the same order. */
-  private fun tr(en: String, fr: String, de: String, es: String, it: String) =
+  private fun tr(en: String, fr: String, de: String, es: String, it: String, tr: String, ar: String) =
     when (Locale.getDefault().language) {
       "fr" -> fr
       "de" -> de
       "es" -> es
       "it" -> it
+      "tr" -> tr
+      "ar" -> ar
       else -> en
     }
 }

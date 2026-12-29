@@ -6,6 +6,7 @@ import { t, type Backlink } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { pageTitle } from "../lib/tree";
 import { PageGlyph } from "../lib/icons";
+import { dirFor } from "../lib/direction";
 
 /** "Linked from": the pages that link to or mention this one. Hidden when there are none. */
 export function Backlinks({ pageId }: { pageId: string }) {
@@ -23,7 +24,7 @@ export function Backlinks({ pageId }: { pageId: string }) {
         aria-expanded={open}
         className="flex items-center gap-1.5 text-sm font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
       >
-        <ChevronRight size={14} className={`transition ${open ? "rotate-90" : ""}`} />
+        <ChevronRight size={14} className={`transition ${open ? "rotate-[calc(90deg*var(--nt-dir))]" : ""}`} />
         <Link2 size={14} /> {t("backlinks.title", { count: links.data.length })}
       </button>
       {open && (
@@ -35,9 +36,9 @@ export function Backlinks({ pageId }: { pageId: string }) {
                   <span className="w-5 shrink-0 text-center">
                     <PageGlyph icon={p.icon} kind={p.kind} size={16} fallback="📄" />
                   </span>
-                  <span className="truncate">{pageTitle(p.title)}</span>
+                  <span dir={dirFor(pageTitle(p.title))} className="truncate">{pageTitle(p.title)}</span>
                 </span>
-                {p.excerpt && <span className="ml-7 block truncate text-xs text-neutral-500">{p.excerpt}</span>}
+                {p.excerpt && <span className="ms-7 block truncate text-xs text-neutral-500">{p.excerpt}</span>}
               </Link>
             </li>
           ))}

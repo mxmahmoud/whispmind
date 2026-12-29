@@ -29,7 +29,7 @@ export type LeftOut = ReadonlySet<string>;
 export const leftOut = (header: HTMLElement | null): LeftOut =>
   new Set([...(header?.querySelectorAll<HTMLElement>("[data-or-in-menu]") ?? [])].filter((el) => el.offsetWidth <= 1).map((el) => el.getAttribute("data-or-in-menu")!));
 
-const row = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-neutral-800";
+const row = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-start hover:bg-neutral-100 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-neutral-800";
 const setting = "flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800";
 const part = "border-neutral-200 dark:border-neutral-800";
 

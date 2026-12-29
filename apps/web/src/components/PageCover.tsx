@@ -146,7 +146,7 @@ export function PageCover({
           <span className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm font-medium text-white drop-shadow">
             {t("cover.dragHint")}
           </span>
-          <div className="absolute bottom-2 right-2 flex gap-1">
+          <div className="absolute bottom-2 end-2 flex gap-1">
             <button
               className={btn}
               onClick={() => {
@@ -164,7 +164,7 @@ export function PageCover({
       )}
       {moving === null && (editable || credit) && (
         // The credit sits in the bottom right corner, barely visible until the cover is hovered; the buttons appear left of it.
-        <div className="absolute bottom-2 right-2 flex max-w-[calc(100%-1rem)] items-center justify-end gap-1">
+        <div className="absolute bottom-2 end-2 flex max-w-[calc(100%-1rem)] items-center justify-end gap-1">
           {editable && (
             <div className="flex shrink-0 gap-1 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100">
               <button className={btn} onClick={(e) => setPicker(e.currentTarget)}>
@@ -258,7 +258,7 @@ export function CoverPicker({
     }
   }
 
-  const item = "w-full rounded px-2 py-1.5 text-left hover:bg-neutral-100 disabled:opacity-50 dark:hover:bg-neutral-800";
+  const item = "w-full rounded px-2 py-1.5 text-start hover:bg-neutral-100 disabled:opacity-50 dark:hover:bg-neutral-800";
   const tabClass = (on: boolean) =>
     `shrink-0 rounded px-2 py-1 text-xs font-medium ${on ? "bg-neutral-200/70 text-neutral-900 dark:bg-neutral-700 dark:text-white" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"}`;
   return (
@@ -395,7 +395,7 @@ function PhotoSearch({ source, pageId, onPick }: { source: CoverSource; pageId: 
               className="group/photo relative h-[4.5rem] overflow-hidden rounded bg-neutral-100 ring-blue-500 hover:ring-2 disabled:cursor-wait dark:bg-neutral-800"
             >
               <img src={p.thumb} alt={p.alt} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
-              <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-1 pb-0.5 pt-3 text-left text-[10px] text-white opacity-0 transition group-hover/photo:opacity-100 touch:opacity-100">
+              <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-1 pb-0.5 pt-3 text-start text-[10px] text-white opacity-0 transition group-hover/photo:opacity-100 touch:opacity-100">
                 {p.credit.author}
               </span>
               {picking === p.id && (
@@ -427,7 +427,7 @@ export function CoverBanner({ cover, position, credit }: { cover: string; positi
   return (
     <div className={`group ${BANNER}`}>
       <CoverFill cover={cover} position={position} />
-      {credit && <CoverCreditLine credit={credit} className="absolute bottom-2 right-2 opacity-40 transition hover:opacity-100 group-hover:opacity-90" />}
+      {credit && <CoverCreditLine credit={credit} className="absolute bottom-2 end-2 opacity-40 transition hover:opacity-100 group-hover:opacity-90" />}
     </div>
   );
 }

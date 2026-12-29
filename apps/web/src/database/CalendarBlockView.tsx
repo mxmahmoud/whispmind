@@ -31,6 +31,7 @@ import { copyText } from "../lib/browser";
 import { pageIcon } from "../lib/icons";
 import { showAlert } from "../lib/confirm";
 import { markNewPage } from "../lib/newPage";
+import { dirFor } from "../lib/direction";
 
 export interface Loaded {
   source: CalendarSource;
@@ -192,11 +193,11 @@ export function CalendarBlockView({ node, updateAttributes, editor, extension }:
           {writable.map((w) => (
             <button
               key={w.data.id}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
               onClick={() => addRow(w, adding.day)}
             >
               <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${OPTION_CLASSES[w.source.color]}`} />
-              <span className="truncate">{pageTitle(w.data.title)}</span>
+              <span dir={dirFor(pageTitle(w.data.title))} className="truncate">{pageTitle(w.data.title)}</span>
             </button>
           ))}
         </Popover>
@@ -250,7 +251,7 @@ export function SourcesPanel({
                 </option>
               ))}
             </select>
-            <span className="min-w-0 flex-1 truncate">{data ? pageTitle(data.title) : "🔒"}</span>
+            <span dir={dirFor(data ? pageTitle(data.title) : "🔒")} className="min-w-0 flex-1 truncate">{data ? pageTitle(data.title) : "🔒"}</span>
             {dates.length > 0 && (
               <select
                 aria-label={t("calendarBlock.dateProperty")}
@@ -288,7 +289,7 @@ export function SourcesPanel({
           <button
             key={d.id}
             onClick={() => onChange([...sources, { databaseId: d.id, propertyId: null, color: OPTION_COLORS[(sources.length + 5) % OPTION_COLORS.length]! }])}
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
           >
             <CalendarPlus size={14} className="shrink-0 text-neutral-400" />
             <span className="truncate">

@@ -219,7 +219,7 @@ export function AiActivity({ runs, usage }: { runs: AiOwnRun[] | undefined; usag
             })}
           </ul>
           {runs.length >= AI_ACTIVITY_LIMIT && <p className="mt-2 text-neutral-500 dark:text-neutral-400">{t("ai.activity.latest", { count: runs.length })}</p>}
-          <Button variant="danger" className="mt-2 -ml-3" disabled={busy} onClick={() => void deleteAll()} data-ai-activity-delete-all>
+          <Button variant="danger" className="mt-2 -ms-3" disabled={busy} onClick={() => void deleteAll()} data-ai-activity-delete-all>
             {t("ai.activity.deleteAll")}
           </Button>
         </>

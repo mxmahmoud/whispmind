@@ -1933,7 +1933,7 @@ describe("MCP server", () => {
     const invalid = { workspaceId: 42, title: "x" };
     expect((await boris.post("/api/pages", invalid)).json().message).toContain("attendu");
     expect((await boris.post("/api/pages", invalid, englishErrorsHeader)).json().message).toContain("expected");
-    expect((await boris.patch("/api/databases/" + db.id + "/rows/" + other.id, { values: { Files: [{ id: a.id, name: a.filename }] } })).json().message).toBe("Fichier inconnu : envoyez-le d'abord sur cette ligne.");
+    expect((await boris.patch("/api/databases/" + db.id + "/rows/" + other.id, { values: { Files: [{ id: a.id, name: a.filename }] } })).json().message).toBe(tIn("fr", "error.unknownFile"));
     expect((await boris.put("/api/pages/" + row.id + "/shares", { userId: memberId, role: "viewer" })).statusCode).toBe(200);
     // The existing token retains its space scope after membership is revoked; only the row share remains.
     expect((await boris.put("/api/workspaces/" + team + "/members", { userId: memberId, role: "viewer" })).statusCode).toBe(200);

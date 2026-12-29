@@ -100,7 +100,7 @@ export function SidebarShortcuts({
             const badge = s.badge ? (
               <span
                 {...s.attrs}
-                className="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] font-semibold leading-4 text-white"
+                className="absolute top-0.5 end-0.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] font-semibold leading-4 text-white"
               >
                 {s.badge}
               </span>
@@ -127,7 +127,7 @@ export function SidebarShortcuts({
             <NavLink key={s.key} to={s.to} end={s.end} className={({ isActive }) => `${rowBase} ${isActive ? rowOn : rowOff}`} {...s.linkAttrs}>
               {s.icon} {s.label}
               {s.badge ? (
-                <span {...s.attrs} className="ml-auto rounded-full bg-red-600 px-1.5 text-[11px] font-semibold leading-[18px] text-white">
+                <span {...s.attrs} className="ms-auto rounded-full bg-red-600 px-1.5 text-[11px] font-semibold leading-[18px] text-white">
                   {s.badge}
                 </span>
               ) : null}

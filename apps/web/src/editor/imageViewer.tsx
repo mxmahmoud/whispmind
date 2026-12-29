@@ -9,6 +9,7 @@ import { useClosing } from "../components/ui";
 import { leaveEditor } from "../lib/focus";
 import { useBackCloses } from "../lib/leaving";
 import { boundedZoom, clamp, distance, DOUBLE_TAP_ZOOM, MAX_ZOOM, middle, NO_ZOOM, pinchGoesOn, zoomAt, type ScreenPoint, type Zoom } from "./imageZoom";
+import { inlineKey, inlineSign } from "../lib/direction";
 
 export type ViewerImage = { src: string; alt: string };
 
@@ -142,9 +143,10 @@ function Viewer({ images, start, onClose }: { images: ViewerImage[]; start: numb
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-      else if (e.key === "ArrowLeft" && many) go(-1);
-      else if (e.key === "ArrowRight" && many) go(1);
+      const key = inlineKey(e.key, inlineSign());
+      if (key === "Escape") close();
+      else if (key === "ArrowLeft" && many) go(-1);
+      else if (key === "ArrowRight" && many) go(1);
       else return;
       e.preventDefault();
       e.stopPropagation();
@@ -270,7 +272,7 @@ function Viewer({ images, start, onClose }: { images: ViewerImage[]; start: numb
     if (dy > 100 && dy > Math.abs(dx)) return close();
     setSettling(true);
     setPull(0);
-    if (many && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
+    if (many && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(inlineSign() * dx < 0 ? 1 : -1);
   };
   const zoomed = zoom.scale > 1 || zoom.x !== 0 || zoom.y !== 0;
 
@@ -291,6 +293,7 @@ function Viewer({ images, start, onClose }: { images: ViewerImage[]; start: numb
     >
       <div
         ref={scroller}
+        dir="ltr"
         className={`absolute inset-0 overflow-auto ${full ? "" : "flex items-center justify-center p-4 sm:p-12"}`}
         // A click beside the image closes the viewer.
         onClick={(e) => e.target === e.currentTarget && close()}
@@ -331,7 +334,7 @@ function Viewer({ images, start, onClose }: { images: ViewerImage[]; start: numb
           </span>
         )}
         {image.alt && <span className="min-w-0 truncate text-sm text-white/70">{image.alt}</span>}
-        <div className="pointer-events-auto ml-auto flex gap-2">
+        <div className="pointer-events-auto ms-auto flex gap-2">
           <a className={button} href={image.src} target="_blank" rel="noopener noreferrer" title={t("imageViewer.open")} aria-label={t("imageViewer.open")}>
             <ExternalLink size={18} />
           </a>
@@ -345,7 +348,7 @@ function Viewer({ images, start, onClose }: { images: ViewerImage[]; start: numb
         <>
           <button
             type="button"
-            className={`${button} absolute top-1/2 left-3 max-sm:hidden -translate-y-1/2`}
+            className={`${button} absolute top-1/2 start-3 max-sm:hidden -translate-y-1/2`}
             onClick={() => go(-1)}
             title={t("imageViewer.previous")}
             aria-label={t("imageViewer.previous")}
@@ -354,7 +357,7 @@ function Viewer({ images, start, onClose }: { images: ViewerImage[]; start: numb
           </button>
           <button
             type="button"
-            className={`${button} absolute top-1/2 right-3 max-sm:hidden -translate-y-1/2`}
+            className={`${button} absolute top-1/2 end-3 max-sm:hidden -translate-y-1/2`}
             onClick={() => go(1)}
             title={t("imageViewer.next")}
             aria-label={t("imageViewer.next")}

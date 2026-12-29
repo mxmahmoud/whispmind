@@ -103,7 +103,11 @@ const dayText = (day: string) => dateTimeFormat({ dateStyle: "medium", timeZone:
 /* ---------- When ---------- */
 
 // 2023-01-01 was a Sunday.
-const weekday = (day: number) => dateTimeFormat({ weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2023, 0, 1 + day)));
+const weekday = (day: number) => {
+  const name = dateTimeFormat({ weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2023, 0, 1 + day)));
+  // Turkish writes the day of a date with a capital, as Intl gives it, and a day that comes back without one.
+  return currentLocale() === "tr" ? name.toLocaleLowerCase("tr") : name;
+};
 
 const mondayFirst = (days: readonly number[]) => [...new Set(days)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
 const weekdaysText = (days: readonly number[]) => andList(mondayFirst(days).map(weekday));

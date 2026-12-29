@@ -9,6 +9,7 @@ import { useUserDirectory } from "../../lib/queries";
 import { replacesNotices, runnerStep, toldOf, withTold } from "../form";
 import { SwitchRow } from "./AskFirst";
 import type { SectionProps } from "./types";
+import { dirFor } from "../../lib/direction";
 
 /** The model's text, and the app's own line about what was written where. */
 const AI_TEXT = "{{ai.text}}";
@@ -118,10 +119,10 @@ export function Told({ form, set, ctx }: SectionProps) {
               {chosen.map((id) => (
                 <li
                   key={id}
-                  className="flex max-w-full items-center rounded-lg border border-neutral-200 bg-white pl-3 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+                  className="flex max-w-full items-center rounded-lg border border-neutral-200 bg-white ps-3 text-sm dark:border-neutral-700 dark:bg-neutral-900"
                   data-told-person={id}
                 >
-                  <span className="min-w-0 truncate">{nameOf(id)}</span>
+                  <span dir={dirFor(nameOf(id))} className="min-w-0 truncate">{nameOf(id)}</span>
                   <button
                     type="button"
                     className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-neutral-400 outline-none hover:text-neutral-800 focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:hover:text-neutral-200"

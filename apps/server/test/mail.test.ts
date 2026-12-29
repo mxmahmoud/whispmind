@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { renderMail } from "../src/mail.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -87,5 +88,37 @@ describe("e-mail", () => {
     expect((await alice.get("/api/auth/me")).statusCode).toBe(401);
     expect((await anon.post("/api/auth/reset", { token, password: "another-password" })).statusCode).toBe(404);
     expect((await anon.post("/api/auth/login", { email: "alice@example.com", password: "a-brand-new-password" })).statusCode).toBe(200);
+  });
+});
+
+describe("the direction of an e-mail", () => {
+  const mail = { to: "alice@example.com", subject: "s", text: "One\n\nTwo", action: { label: "Open", url: "http://localhost:3000" }, footer: "Why" };
+  const html = (locale?: string) => renderMail({ ...mail, locale }, "http://localhost:3000", "http://localhost:3000/logo.png").html;
+
+  it("is that of the language it is written in, on every part a mail program may keep", () => {
+    const arabic = html("ar");
+    expect(arabic).toContain('<html lang="ar" dir="rtl"><body dir="rtl"');
+    expect(arabic.match(/<td dir="rtl"/g)).toHaveLength(2);
+    // The space between the logo and the name is on the logo's left.
+    expect(arabic).toContain("margin-left:8px");
+    // A paragraph may begin with a title in another script.
+    expect(arabic.match(/<p dir="auto"/g)).toHaveLength(3);
+    expect(html("en")).toContain('<html lang="en" dir="ltr">');
+    expect(html("en")).toContain("margin-right:8px");
+  });
+
+  it("is left out where the language is not known", () => {
+    expect(html()).toContain("<!doctype html><html><body style=");
+    expect(html()).not.toContain(" dir=");
+  });
+
+  it("goes by the language of the person it is sent to", async () => {
+    await boris.put("/api/admin/mail", SMTP);
+    const page = await boris.createPage(await boris.personalWorkspace(), "Budget");
+    const aliceId = await alice.id();
+    await boris.put(`/api/pages/${page}/shares`, { userId: aliceId, role: "commenter" });
+    await boris.post(`/api/pages/${page}/comments`, { body: `<@${aliceId}> can you check?` });
+    await app.mailer.idle();
+    expect(mails[0]!.html).toContain('<html lang="en" dir="ltr">');
   });
 });

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Whispmind</title>
     <link rel="stylesheet" href="launcher.css" />
+    <script defer src="ios.js"></script>
     <!-- Tells an old web view that it is one, where the script after it can't start. -->
     <script defer src="old-browser.js"></script>
     <script type="module" src="launcher.js"></script>
@@ -36,7 +37,7 @@
         <form id="add-form" autocomplete="off">
           <label>
             <span data-t="address"></span>
-            <input id="url" type="text" inputmode="url" spellcheck="false" placeholder="notes.example.org" required />
+            <input id="url" type="text" dir="ltr" inputmode="url" spellcheck="false" placeholder="notes.example.org" required />
           </label>
           <label>
             <span data-t="name"></span>

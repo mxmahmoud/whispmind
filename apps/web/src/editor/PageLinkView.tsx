@@ -22,7 +22,7 @@ export function PageLinkView({ node }: NodeViewProps) {
   return (
     <NodeViewWrapper as="span" contentEditable={false}>
       <Link to={`/page/${pageId}`} className="page-link" data-page-link={pageId}>
-        <span className="page-link-icon">{pageIcon(page.data?.icon) ?? "📄"}</span> <span className="page-link-title">{pageTitle(page.data?.title ?? String(node.attrs.title ?? ""))}</span>
+        <span className="page-link-icon">{pageIcon(page.data?.icon) ?? "📄"}</span> <bdi className="page-link-title">{pageTitle(page.data?.title ?? String(node.attrs.title ?? ""))}</bdi>
       </Link>
     </NodeViewWrapper>
   );

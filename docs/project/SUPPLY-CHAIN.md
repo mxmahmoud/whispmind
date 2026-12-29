@@ -97,6 +97,26 @@ a new Gradle version needs its checksums, from [gradle.org](https://gradle.org/r
 `.github/workflows/desktop.yml`. Read the template's `MainActivity.kt` and `AndroidManifest.xml` too, and start the
 Desktop workflow by hand before the release: the stops above show only in a build.
 
+## iPhone and iPad app (Xcode)
+
+The Xcode project is generated in the Desktop workflow by Tauri's command line (`tauri ios init`), as Android's is, and built
+with the Xcode and the iOS SDK of the runner's image (`macos-26`), which are not pinned further. Three things come from
+outside besides the npm packages and crates:
+
+- **XcodeGen** writes the project. Tauri would install it with Homebrew in the version of the day. The workflow takes a fixed
+  release instead and checks it against a SHA-256 kept there. For another version, set both, after reading its release notes.
+  An empty stand-in takes the place of `idevicesyslog`, which Tauri asks for too and a build doesn't use.
+- **swift-rs**, the Swift side of a crate of the same name, is a package that Tauri's own Swift code takes from GitHub by a version
+  ("1.0.9 or later") and without a lock file. The workflow reads after the build which commit was taken, and stops unless it
+  is the one it names. That comes after the code was compiled, but before anything is kept. When it stops: read the
+  changes in swift-rs, then set the new commit.
+- **CocoaPods** comes with the runner. Tauri asks whether it is there; the app has no pods.
+
+The template isn't compared as a whole: `prepare-ios-project.sh` stops when the places it needs are gone, and
+`check-ios-ipa.mjs` judges the finished file. When reviewing an update of `@tauri-apps/cli`, read the changes to its iOS
+template (`project.yml`) too. The `objc2` crate, a dependency of the app for iOS alone, is the one through which Tauri
+itself speaks to Apple's systems, in the same version.
+
 ## Container images
 
 - Base images are referenced by digest, the Node images with their full Node release in the tag; Dependabot proposes

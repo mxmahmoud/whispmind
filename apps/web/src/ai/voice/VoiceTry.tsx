@@ -181,7 +181,7 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
   return (
     <div ref={root} data-voice-try={state} className="rounded-md border border-neutral-200 p-3 text-sm dark:border-neutral-800">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button type="button" className="text-left max-md:min-h-11" disabled={unsaved && !busy} onClick={() => (under.current ? under.current.press() : void start())}>
+        <Button type="button" className="text-start max-md:min-h-11" disabled={unsaved && !busy} onClick={() => (under.current ? under.current.press() : void start())}>
           <Icon size={16} aria-hidden className="shrink-0" />
           {words}
         </Button>

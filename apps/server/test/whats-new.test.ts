@@ -246,6 +246,13 @@ describe("translated changelog", () => {
     }
   });
 
+  it("shows a language whose file holds no release yet everything in English", () => {
+    for (const locale of ["tr", "ar"]) {
+      expect(translationFile(locale), locale).toEqual([]);
+      expect(changelog(locale), locale).toEqual(changelog());
+    }
+  });
+
   it("leaves the releases that have no translation, and the languages that have no file, in English", () => {
     const english = changelog();
     for (const locale of LOCALES) {

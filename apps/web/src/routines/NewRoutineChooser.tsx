@@ -53,7 +53,7 @@ export function startersFor(offers: Offers | undefined, guest: boolean) {
 export const moreStarters = (missing: readonly Missing[]) => t("routine.home.moreStarters", { what: andList(missing.map((name) => t(NAMES[name]))) });
 
 const row =
-  "flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm outline-none hover:bg-neutral-100 focus-visible:bg-neutral-100 dark:hover:bg-neutral-800 dark:focus-visible:bg-neutral-800";
+  "flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-start text-sm outline-none hover:bg-neutral-100 focus-visible:bg-neutral-100 dark:hover:bg-neutral-800 dark:focus-visible:bg-neutral-800";
 const note = "px-3 py-2 text-xs text-neutral-500 dark:text-neutral-400";
 
 /**

@@ -95,7 +95,7 @@ export function FormulaText({
           <li className="text-neutral-500">{t("formula.operators")}</li>
           {Object.entries(FUNCTIONS).map(([name, f]) => (
             <li key={name}>
-              <button type="button" onClick={() => insert(`${name}(`)} className="text-left font-mono hover:underline">
+              <button type="button" onClick={() => insert(`${name}(`)} className="text-start font-mono hover:underline">
                 {f.help}
               </button>
             </li>

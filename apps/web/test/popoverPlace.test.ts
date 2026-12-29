@@ -22,6 +22,16 @@ describe("where a floating panel goes", () => {
     expect(panelLeft({ left: 1200, right: 1279 }, 420, 1280, "end")).toBe(852);
   });
 
+  it("begins at the right of its anchor in a right-to-left interface, and ends at its left", () => {
+    const button = { left: 160, right: 281 };
+    expect(panelLeft({ left: 860, right: 980 }, 420, 1280, "start", true)).toBe(560);
+    expect(panelLeft(button, 420, 1280, "end", true)).toBe(160);
+    expect(panelLeft(button, 420, 1280, "start", true)).toBe(8);
+    expect(panelLeft({ left: 1240, right: 1270 }, 420, 1280, "end", true)).toBe(852);
+    // A right-click: a point, from which the menu opens towards the end of the line.
+    expect(panelLeft({ left: 700, right: 700 }, 240, 1280, "start", true)).toBe(460);
+  });
+
   it("moves a panel that has grown out of the window", () => {
     // "Later" on a small screen: the date field and its button open in a menu that fitted without them.
     const anchor = { top: 516, bottom: 552 };

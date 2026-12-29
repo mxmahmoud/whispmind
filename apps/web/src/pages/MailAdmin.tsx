@@ -112,7 +112,7 @@ export function MailAdmin() {
         </fieldset>
         {field(
           t("mail.from"),
-          <input className={input} required value={form.from} placeholder="Whispmind <whispmind@example.com>" onChange={(e) => set({ from: e.target.value })} />,
+          <input className={input} required value={form.from} dir="ltr" data-dir-fixed placeholder="Whispmind <whispmind@example.com>" onChange={(e) => set({ from: e.target.value })} />,
           t("mail.fromHelp"),
         )}
         {form.provider === "smtp" ? (
@@ -120,7 +120,7 @@ export function MailAdmin() {
             <div className="grid gap-3 sm:grid-cols-[1fr_7rem_10rem]">
               {field(
                 t("mail.host"),
-                <input className={input} required value={form.host} placeholder="smtp.example.com" onChange={(e) => set({ host: e.target.value })} />,
+                <input className={input} required value={form.host} dir="ltr" data-dir-fixed placeholder="smtp.example.com" onChange={(e) => set({ host: e.target.value })} />,
               )}
               {field(
                 t("mail.port"),
@@ -186,7 +186,7 @@ export function MailAdmin() {
           )}
           {notice && <span className="text-sm text-neutral-500">{notice}</span>}
           {s && (
-            <Button type="button" variant="danger" className="ml-auto" disabled={!!busy} onClick={() => void act("stop")}>
+            <Button type="button" variant="danger" className="ms-auto" disabled={!!busy} onClick={() => void act("stop")}>
               {t("mail.stop")}
             </Button>
           )}

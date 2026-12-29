@@ -9,4 +9,4 @@ export { labelledOnCard } from "@whispmind/shared";
 
 /** The property name before such a value. Other values have the padding of their cell; a checkbox has none. */
 export const cardLabelClass = (prop: { type: string }) =>
-  `max-w-[50%] shrink-0 truncate py-0.5 pl-2 text-neutral-400 ${prop.type === "checkbox" ? "pr-1.5" : ""}`;
+  `max-w-[50%] shrink-0 truncate py-0.5 ps-2 text-neutral-400 ${prop.type === "checkbox" ? "pe-1.5" : ""}`;

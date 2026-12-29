@@ -30,6 +30,7 @@ import { pluginNodes } from "../plugins/nodes";
 import { BlockAttributes } from "./blockAttrs";
 import { HandleTargets } from "./handleTargets";
 import { ColumnResize } from "./columnResize";
+import { BlockDirection } from "./blockDirection";
 import { LinkClicks } from "./linkClicks";
 import { ImageViewer } from "./imageViewer";
 import { WhispmindImage } from "./imageBlock";
@@ -41,6 +42,7 @@ import { SyncedBlock } from "./syncedBlock";
 import { WhispmindTableCell, WhispmindTableHeader } from "./tableCells";
 import { foreignIn, standIns } from "./foreignBlocks";
 import { t } from "@whispmind/shared";
+import { isRtl } from "../lib/direction";
 
 /** Whether PDFs show their pages in an editor: where its caller asks for it, never in public views. */
 export function pdfPreview(opts: { pdfPreview?: boolean; publicToken?: string }): boolean {
@@ -101,7 +103,8 @@ export function baseExtensions(opts: {
     TaskList,
     RepeatingTaskItem.configure({ nested: true }),
     TaskRepeatExtension,
-    TableKit.configure({ table: { resizable: true }, tableCell: false, tableHeader: false }),
+    // Its columns are resized by their right edge only, which is the wrong one where they go to the left.
+    TableKit.configure({ table: { resizable: !isRtl() }, tableCell: false, tableHeader: false }),
     WhispmindTableCell,
     WhispmindTableHeader,
     WhispmindImage,
@@ -137,6 +140,7 @@ export function baseExtensions(opts: {
     BlockAttributes,
     HandleTargets,
     ColumnResize,
+    BlockDirection,
     // The read-only views keep the links' own behaviour (openOnClick above).
     ...(opts.collaborative ? [LinkClicks.configure({ navigate: opts.navigate ?? null })] : []),
     Placeholder.configure({

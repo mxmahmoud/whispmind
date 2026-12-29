@@ -157,7 +157,7 @@ import { getInstanceSettings } from "./settings.js";
  * module gives it what to ask, and reads what comes (QuickTurn).
  */
 
-const LANGUAGES: Record<Locale, string> = { en: "English", fr: "French", de: "German", es: "Spanish", it: "Italian" };
+const LANGUAGES: Record<Locale, string> = { en: "English", fr: "French", de: "German", es: "Spanish", it: "Italian", tr: "Turkish", ar: "Arabic" };
 
 /** Characters of the message at most, by what they are for. */
 const ROOM = { page: 14_000, places: 9_000, rows: 15_000, found: 12_000 };
@@ -697,9 +697,24 @@ function changesIn(told: Record<string, unknown> | null): WrittenChange[] {
 /** Words a question starts with that asks to be told something, in the app's languages. */
 const ASKING =
   /^(?:what|when|where|who|whom|whose|which|why|how|was|wann|wo|wer|wem|wen|wessen|welche[rsnm]?|warum|wieso|wie|wieviele?|woher|wohin|que|quoi|quand|ou|qui|quel(?:le)?s?|pourquoi|combien|comment|qu|cuando|donde|quien(?:es)?|cual(?:es)?|cuant[oa]s?|como|che|cosa|quando|dove|chi|quale|quali|quant[oaie]|perche|come|cos)(?=[\s'’]|$)/;
+/**
+ * The same in Turkish, where they may stand anywhere ("yarın hangi toplantılar var", "toplantı saat kaçta"), and in Arabic, where some
+ * are also other words: "من فضلك" is "please". Folded, as all of these are. Turkish "ne" alone isn't taken: it is "not" in French.
+ */
+const ASKING_TURKISH =
+  /(?<![\p{L}\p{N}])(?:ne (?:zaman|kadar|var|yok|oldu|olacak|yap\p{L}*|demek|diyor|yaz\p{L}*)|neler|nedir|nere(?:de|ye|den)|nerde|hangi(?:si|leri)?|neden|nicin|niye|nasil|kac(?:ta|inci|i|a)?|kimler|kimin|kimdir|kim var)(?![\p{L}\p{N}])/u;
+const ASKING_ARABIC =
+  /^و?(?:[بل]?ماذا|ما|متي|امتي|اين|وين|من(?= (?:هو|هي|هم|قال|كتب|س?ي\p{L}+)(?!\p{L}))|مين|لماذا|ليش|ليه|كيف|كم|اي|ايه|ايش|شو|هل(?! (?:يمكنك|تستطيع|بامكانك|لك|ممكن)))(?![\p{L}\p{N}])/u;
 /** Words that ask politely for something to be done, also with a question mark: the formal ones, and those with the person before the verb. */
 const ASKING_FOR =
   /^(?:can|could|would|will|please|kannst|konntest|wurdest|magst|bitte|(?:konnen|konnten|wurden) sie|peux|pourrais|pouvez|pourriez|veux|(?:est-ce que )?(?:tu (?:peux|pourrais)|vous (?:pouvez|pourriez))|puedes|podrias|puede|podria|quieres|me (?:puedes|podrias|puede|podria)|puoi|potresti|puo|potrebbe|vuoi|mi (?:puoi|potresti|puo|potrebbe))\b/;
+/**
+ * Turkish asks for it with the verb at the end ("listeye süt ekler misin?"), but "biliyor musun?" and "var mı?" ask to be told; in
+ * Arabic, "هل يمكنك أن …؟" and its like. Both are read before the question mark is.
+ */
+const ASKING_FOR_TURKISH = /(?<!\p{L}[iu]yo)r m[iu]s[iu]n(?:iz)?[\s.!?]*$/u;
+const POLITE_ARABIC = "(?:هل |ا)?(?:يمكنك|تستطيع|بامكانك|لك|ممكن)(?: ان)?|من فضلك|لو سمحت|رجاء|ارجوك|اريدك ان|اريد منك ان";
+const ASKING_FOR_ARABIC = new RegExp(`^(?:${POLITE_ARABIC})(?![\\p{L}\\p{N}])`, "u");
 /** Who is asked, and how politely: what may stand before the verb of a request ("could you please …", "können Sie …", "est-ce que tu peux …"). */
 const POLITE =
   "can|could|would|will|please|you|kannst|konntest|wurdest|magst|konnen|konnten|wurden|bitte|du|sie|est-ce que|peux|pourrais|pouvez|pourriez|veux|tu|vous|" +
@@ -718,6 +733,15 @@ const TELL_ME = new RegExp(
     "|dimmi|dicci|mostrami|mostraci|(?:dir|mostrar)(?:mi|ci)|mi (?:dici|dica|mostri|(?:puoi|potresti|puo|potrebbe) (?:dire|mostrare))" +
     ")\\b",
 );
+/** How a Turkish verb asks for something: "ekle", "ekleyin", "ekler misin", "ekleyebilir misiniz". */
+const TURKISH_ORDER = "(?:y?[iu]n(?:[iu]z)?|sene|sana|(?:y?[ae]bil)?[aeiu]?r m[iu]s[iu]n(?:iz)?)?";
+/** The same in Turkish, where the verb ends the sentence, and in Arabic. */
+const TELL_ME_TURKISH = new RegExp(`(?:^| )(?:soyle|goster|anlat|listele|ozetle|acikla)${TURKISH_ORDER}[ .!?]*$`, "u");
+const TELL_ME_ARABIC = new RegExp(`^(?:(?:${POLITE_ARABIC}) )*و?(?:اخبرني|قل لي|قولي لي|ارني|اعرض لي|اذكر لي|احك لي|تخبرني|تقول لي|تريني|تعرض لي|اخباري|لخص(?: لي)?|تلخص(?: لي)?)(?![\\p{L}\\p{N}])`, "u");
+/** Whether a text, folded, asks to be told something by a word that says so. */
+const asksByWord = (text: string): boolean =>
+  ASKING.test(text) || TELL_ME.test(text) || ASKING_ARABIC.test(text) || TELL_ME_ARABIC.test(text) || ((ASKING_TURKISH.test(text) || TELL_ME_TURKISH.test(text)) && !CHANGE_TURKISH.test(text));
+
 /**
  * A verb before its subject asks a question in English, German and French, also without the mark, which a question said aloud doesn't
  * have. Not in Spanish or Italian, where a statement starts the same way ("tengo", "devo").
@@ -728,20 +752,21 @@ const VERB_FIRST = new RegExp(`^(?:${VERBS_FIRST})(?=[\\s'’]|$)`);
 /** Whether somebody asks to be told something, rather than for something to be done. In doubt they don't. */
 export function asksToKnow(question: string): boolean {
   const text = fold(question).replace(/^[^\p{L}]+/u, "");
-  if (ASKING.test(text) || TELL_ME.test(text)) return true;
+  if (asksByWord(text)) return true;
   // Also the mark a Chinese or Japanese keyboard writes, and the Arabic one.
-  return !ASKING_FOR.test(text) && (VERB_FIRST.test(text) || /[?\uFF1F\u061F]\s*$/.test(text));
+  return !(ASKING_FOR.test(text) || ASKING_FOR_TURKISH.test(text) || ASKING_FOR_ARABIC.test(text) || CHANGE_TURKISH.test(text)) && (VERB_FIRST.test(text) || /[?\uFF1F\u061F]\s*$/.test(text));
 }
 
 /** What sets the parts of a message apart: each may ask for something else. */
-const PARTS = /[.,;:!?]+|(?<![\p{L}\p{N}])(?:and|then|also|und|dann|auch|et|puis|aussi|y|luego|e|poi|anche)(?![\p{L}\p{N}])/u;
+const PARTS =
+  /[.,;:!?،؛؟]+|(?<![\p{L}\p{N}])(?:(?:and|then|also|und|dann|auch|et|puis|aussi|y|luego|e|poi|anche|ve|sonra|ayrica|ثم|وايضا)(?![\p{L}\p{N}])|و(?=(?:ماذا|ما|متي|اين|كم|كيف|هل|لماذا)(?![\p{L}\p{N}])))/u;
 /** Whether a message asks to be told something, be it beside what is to be done: a short reply may then hold the answer to it. */
 const asksBeside = (question: string): boolean =>
   asksToKnow(question) ||
   fold(question)
     .split(PARTS)
     .map((part) => part.trim())
-    .some((part) => ASKING.test(part) || TELL_ME.test(part) || VERB_FIRST.test(part));
+    .some((part) => asksByWord(part) || VERB_FIRST.test(part));
 
 /** Words that begin a request before its verb ("ok, …", "und …"). */
 const LEAD = "ok|okay|yes|and|then|ja|und|dann|oui|et|puis|si|y|e|poi";
@@ -754,10 +779,23 @@ const CHANGE_FIRST =
   "aggiungi|aggiunga|aggiungere|metti|metta|mettere|sposta(?:re)?|sposti|cancella(?:re)?|cancelli|elimini|togli|tolga|togliere|rimuovi|rimuovere";
 /** The same after polite words in German, where the verb comes last ("kannst du … eintragen"). */
 const CHANGE_LAST = "eintragen|hinzufugen|setzen|verschieben|loschen|entfernen|streichen|abhaken|umbenennen";
+/**
+ * In Turkish the verb ends the request: "listeye süt ekle", "bunu siler misin?". Not "ara" or "yaz", which ask for other things too.
+ * "Ekleme" is no order but a "don't", or an addition.
+ */
+const CHANGE_TURKISH = new RegExp(
+  `(?:^|[ ,])(?:ekle|sil|kaldir|tasi|cikar|yerlestir|isaretle|yeniden adlandir|adini degistir|(?:cop kutusuna|takvime|listeye) (?:at|koy|yaz)|not (?:al|et))${TURKISH_ORDER}(?: lutfen)?[ .!?]*$`,
+  "u",
+);
+/** In Arabic it comes first: as an order, after polite words, or as a noun ("هل يمكنك إضافة …"). */
+const CHANGE_ARABIC = new RegExp(
+  `^(?:(?:${POLITE_ARABIC}|حسنا|نعم|طيب) )*و?(?:[اتن]?ضيف|ضف|اضف|اضافه|ضع|تضع|وضع|حط|تحط|انقل|تنقل|نقل|احذف|تحذف|حذف|امسح|تمسح|ازل|تزيل|ازاله|شيل|اشطب|تشطب|غير اسم|تغير اسم|تغيير اسم|اعد تسميه|تعيد تسميه|اعاده تسميه)(?:ها|هم|هما|ه)?(?![\\p{L}\\p{N}])`,
+  "u",
+);
 const CHANGE_ASKED = new RegExp(`^(?:(?:${LEAD})[ ,]+)?(?:(?:(?:${POLITE})[ ,-]+){0,5}(?:${CHANGE_FIRST})|(?:(?:${POLITE})[ ,-]+){1,5}.*\\b(?:${CHANGE_LAST})[ .!?]*$)(?![\\p{L}\\p{N}])`, "u");
-/** What people call the places of their things: a list, a calendar, a page. */
+/** What people call the places of their things: a list, a calendar, a page. Turkish words with their endings ("listeye", "takvimime"). */
 const PLACE_NAMED =
-  /(?:list|liste|lista|calendar|kalender|calendrier|calendario|page|seite|pagina|table|tabelle|tableau|tabla|tabella|database|datenbank|tasks?|aufgaben?|taches?|tareas?|attivita|appointments?|termine?|rendez-vous|citas?|appuntament[oi])(?![\p{L}\p{N}])/u;
+  /(?:list|liste|lista|calendar|kalender|calendrier|calendario|page|seite|pagina|table|tabelle|tableau|tabla|tabella|database|datenbank|tasks?|aufgaben?|taches?|tareas?|attivita|appointments?|termine?|rendez-vous|citas?|appuntament[oi]|(?:liste|takvim|sayfa|tablo|veritaban|gorev|randevu|etkinli[kg])\p{L}*|قايم\p{L}+|لايح\p{L}+|تقويم\p{L}*|صفح\p{L}+|جدول\p{L}*|بيانات\p{L}*|مهم\p{L}+|مهام\p{L}*|موعد\p{L}*|مواعيد\p{L}*)(?![\p{L}\p{N}])/u;
 
 /**
  * Whether the words of a request say for certain that something in the workspace is to be changed: a verb of change where a request
@@ -766,7 +804,7 @@ const PLACE_NAMED =
  */
 export function asksForChange(question: string, names = false): boolean {
   const text = fold(question).replace(/^[^\p{L}]+/u, "").replace(/\s+/g, " ").trim();
-  return !asksToKnow(question) && CHANGE_ASKED.test(text) && (names || PLACE_NAMED.test(text));
+  return !asksToKnow(question) && (CHANGE_ASKED.test(text) || CHANGE_TURKISH.test(text) || CHANGE_ARABIC.test(text)) && (names || PLACE_NAMED.test(text));
 }
 
 /**
@@ -779,28 +817,37 @@ const REMIND_ME =
   "(?:^|(?:kannst|konntest|wurdest|magst|bitte|du|sie) )(?:mich|uns) (?:[^?!]{0,200} )?erinnern|(?:stell|setz|mach|leg|erstell)e?(?: mir)?(?: bitte)?(?: noch)? eine erinnerung|" +
   "rappel(?:le|ez)[ -](?:moi|nous)|(?:tu|vous|peux|pourrais|pouvez|pourriez) (?:me|nous) rappeler|fai(?:s|tes)[ -](?:moi|nous) penser|(?<!(?:^|[ '’-])(?:ai|as|a|avons|avez|ont) )(?:mets|mettez|cree[rz]?|ajoute[rz]?)(?:[ -]moi)? un (?:autre )?rappel|" +
   "recuerd[ae](?:me|nos)|(?:puedes|podrias|puede|podria|quieres) recordar(?:me|nos)|(?:me|nos) (?:recuerdas|(?:puedes|podrias|puede|podria) recordar)|(?:pon|ponga|crea|cree|anade|anada)(?:me)? (?:un|otro) recordatorio|" +
-  "ricorda(?:mi|ci)|(?:puoi|potresti|puo|potrebbe|vuoi) ricordar(?:mi|ci)|(?:mi|ci) (?:ricordi|(?:puoi|potresti|puo|potrebbe) ricordare)|(?:metti|crea|imposta|aggiungi)(?:mi)? un (?:altro )?promemoria";
+  "ricorda(?:mi|ci)|(?:puoi|potresti|puo|potrebbe|vuoi) ricordar(?:mi|ci)|(?:mi|ci) (?:ricordi|(?:puoi|potresti|puo|potrebbe) ricordare)|(?:metti|crea|imposta|aggiungi)(?:mi)? un (?:altro )?promemoria|" +
+  // "Hatırlatır mısın", "hatırlatabilir misiniz"; not "hatırlatma", which is a "don't".
+  "hatirlat(?:in(?:iz)?|sana|sene|(?:abil)?ir m[iu]s[iu]n(?:iz)?)?|hatirlatici (?:kur|ekle|olustur|ayarla)(?:yin|un|in)?|" +
+  // The "and" of Arabic is written onto its word: "وذكرني".
+  "[وف]?(?:ذكرني|ذكريني|ذكرنا|فكرني|نبهني)|(?:ان )?تذكرني|تذكيري|و?(?:اضف|ضف|ضع|انشي|اعمل|اضبط)(?: لي)? تذكيرا?";
 /** What follows such words when they ask to be told something again: "remind me what is on tomorrow", "remind me of the password". */
 const REMIND_WHAT =
   "of|what|when|where|who|whom|which|why|how|whether|was|wann|wo|wer|wen|wem|welche[rsnm]?|warum|ob|ce (?:qu[ei]?|dont)|quand|ou|qui|quoi|quel(?:le)?s?|comment|combien|pourquoi|" +
   "cuando|donde|quien|cual|cuant[oa]s?|che cosa|che ora|cosa?|quando|dove?|chi|qual[ei]?|quant[oaie]|com|" +
   // Not "as always" and "as yesterday", which say how to be reminded.
+  "ب?ماذا|بما|ما|متي|اين|من|كيف|كم|لماذا|باي|اي|" +
   `(?:wie|como|come)(?! (?:immer|ublich|gewohnt|gestern|siempre|ayer|sempre|ieri|al solito))|${VERBS_FIRST}`;
 /** What may stand between the two: "remind me again what …", "erinnere mich bitte daran, was …", "rappelle-moi à quelle heure …". */
-const REMIND_MORE = "again|please|bitte|noch ?(?:ein)?mal|nochmals|mal|kurz|daran|encore(?: une fois)?|s['’]il (?:te|vous) plait|otra vez|por favor|di nuovo|ancora|per favore";
+const REMIND_MORE = "again|please|bitte|noch ?(?:ein)?mal|nochmals|mal|kurz|daran|encore(?: une fois)?|s['’]il (?:te|vous) plait|otra vez|por favor|di nuovo|ancora|per favore|مره اخري|مجددا|من فضلك|لو سمحت";
 const REMIND_AT = "at|in|on|for|with|by|um|mit|fur|bis|zu|a|avec|pour|de|dans|con|para|per|di|da";
 const REMINDER_ASKED = new RegExp(
   `(?<![\\p{L}\\p{N}])(?:${REMIND_ME})(?![\\p{L}\\p{N}])(?![ ,:]+(?:(?:${REMIND_MORE})[ ,:]+){0,3}(?:(?:${REMIND_AT}) )?(?:${REMIND_WHAT})(?![\\p{L}\\p{N}]))`,
   "gu",
 );
+/** In Turkish what is asked stands before the verb: "yarın ne olduğunu hatırlat", "saat kaçta olduğunu hatırlat". */
+const REMIND_WHAT_TURKISH = /(?<![\p{L}\p{N}])(?:(?:ne|kim|hangi|nerede|nasil|neden|kac\p{L}*)(?![\p{L}\p{N}]).*|\p{L}+(?:dig|dug|tig|tug|acag|eceg)[iu]\p{L}* )$/u;
 /** What begins a question about reminders, beside the question words: whether one was set, or can be ("did you set a reminder …?"). */
 const REMINDER_KNOWN =
-  /^(?:did|has|had|(?:do|have) (?:you|i|we)(?! think you c)|(?:can|could|should) (?:i|we)(?! (?:ask|get|have))|hast du|haben sie|habe? ich|as-tu|avez-vous|ai-je|puis-je|peut-on|(?:est-ce que )?(?:je peux|on peut|qu['’]on peut))(?![\p{L}\p{N}])/u;
+  /^(?:did|has|had|(?:do|have) (?:you|i|we)(?! think you c)|(?:can|could|should) (?:i|we)(?! (?:ask|get|have))|hast du|haben sie|habe? ich|as-tu|avez-vous|ai-je|puis-je|peut-on|(?:est-ce que )?(?:je peux|on peut|qu['’]on peut)|هل)(?![\p{L}\p{N}])/u;
 /** Ways to ask for one that begin like a question: "why don't you remind me at eight?"; with a day or a time, "can we set a reminder for eight?". */
 const REMINDER_WISHED = /^(?:why (?:don['’]t|won['’]t) you(?!.* (?:any ?more|ever)(?![\p{L}\p{N}]))|why not|how about|perche non)(?![\p{L}\p{N}])/u;
 const WE_MAY = /^(?:can|could) we /;
 /** A word that joins a request to a question before it: "what is on tomorrow and remind me at eight", "… and can you please remind me". */
-const JOINED = new RegExp(`(?:^| )(?:${LEAD}) (?:(?:${POLITE}|also|auch|aussi|tambien|anche)[ ,-]+){0,5}$`);
+const JOINED = new RegExp(`(?:^| )(?:${LEAD}|ve|ثم) (?:(?:${POLITE}|also|auch|aussi|tambien|anche|bana|bize|${POLITE_ARABIC})[ ,-]+){0,5}$`);
+/** The same in Turkish, where the time stands between the two: "yarın ne var ve sekizde bana hatırlat". */
+const JOINED_TURKISH = / ve (?:[^ ]+ ){0,6}$/;
 
 /**
  * Whether the words of a request ask to be reminded of something at some time, rather than to be told it now, or whether there is a
@@ -809,12 +856,15 @@ const JOINED = new RegExp(`(?:^| )(?:${LEAD}) (?:(?:${POLITE}|also|auch|aussi|ta
 export function asksForReminder(question: string): boolean {
   // "Recuérdame qué …" asks to be told and "recuérdame que …" to be reminded. Only the accent tells, which goes: "cuál" asks as well.
   const text = fold(question.normalize("NFC").replace(/(?<!\p{L})qué(?!\p{L})/giu, "cuál"));
-  return [...text.matchAll(REMINDER_ASKED)].some(({ index }) => {
-    const before = text.slice(0, index).split(/[.,;:!?]/).at(-1)!;
-    if (JOINED.test(before)) return true;
+  return [...text.matchAll(REMINDER_ASKED)].some(({ index, 0: found }) => {
+    const before = text.slice(0, index).split(/[.,;:!?،؛؟]/).at(-1)!;
+    const turkish = found.startsWith("hatirlat");
+    if (JOINED.test(before) || (found.startsWith("و") && before.trim())) return true;
+    if (turkish) return !REMIND_WHAT_TURKISH.test(before.split(JOINED_TURKISH.test(before) ? " ve " : "\n").at(-1)!);
     const clause = text.slice(index - before.length).replace(/^[^\p{L}]+/u, "");
     if (REMINDER_WISHED.test(clause) || (WE_MAY.test(clause) && (/\d/.test(clause) || DAYS_MEANT.test(clause)))) return true;
-    return !ASKING.test(clause) && !REMINDER_KNOWN.test(clause);
+    if (ASKING_FOR_ARABIC.test(clause)) return true;
+    return !ASKING.test(clause) && !ASKING_ARABIC.test(clause) && !REMINDER_KNOWN.test(clause);
   });
 }
 
@@ -824,7 +874,9 @@ const REMINDERS_NAMED =
   "erinnerung(?:en)?|erinnert (?:werden|wird|wurden?|worden)|(?:werden?|wird|wurden?|wollten?|sollten?) (?:[^.?!]{0,60} )?erinnert|(?:du|sie|soll(?:st)?) (?:mich|uns) (?:[^.?!]{0,60} )?erinner(?:n|t|st|test|ten)|" +
   "rappels?|(?:tu|vous|on)(?: \\p{L}+)? (?:me|nous) rappel\\p{L}+|(?:m['’]as|m['’]a|m['’]avez|nous as|nous a|nous avez) rappele|etre rappele|" +
   "recordatorios?|recordar(?:me|nos)|(?:me|nos) (?:recuerdas?|record(?:aras?|abas?|aste)|(?:[^.?!]{0,30} )?recordar)|" +
-  "promemoria|ricordar(?:mi|ci)|(?:mi|ci) (?:ricord(?:a|i|avi|assi|erai)|(?:[^.?!]{0,30} )?ricordare)";
+  "promemoria|ricordar(?:mi|ci)|(?:mi|ci) (?:ricord(?:a|i|avi|assi|erai)|(?:[^.?!]{0,30} )?ricordare)|" +
+  "hatirlatici\\p{L}*|hatirlatma(?:lar\\p{L}*|m|ni|nin)|hatirlat(?:acak|ti|iyor)\\p{L}*|" +
+  "(?:ال)?تذكير(?:ات)?\\p{L}*|(?:س|ال)?تذكرني|ذكرتني";
 const REMINDERS_MEANT = new RegExp(`(?<![\\p{L}\\p{N}])(?:${REMIND_ME}|${REMINDERS_NAMED})(?![\\p{L}\\p{N}])`, "u");
 /** Whether a question is about reminders: which there are, or what one was of. One that only asks for a new one isn't. */
 export const asksOfReminders = (question: string): boolean => REMINDERS_MEANT.test(fold(question)) && (!asksForReminder(question) || asksToKnow(question));
@@ -842,7 +894,9 @@ const DAYS_MEANT = new RegExp(
     "aujourd['’]hui|ce soir|(?:apres-)?demain|week-end|(?:cette|la) semaine|semaine prochaine|ce mois(?:-ci)?|mois prochain|" +
     "hoy|esta noche|manana|ayer|fin de semana|(?:esta|la|proxima) semana|semana que viene|(?:este|proximo) mes|mes que viene|" +
     "oggi|stasera|(?:dopo)?domani|ieri|fine settimana|(?:questa|la|prossima) settimana|settimana prossima|(?:questo|prossimo) mese|mese prossimo|" +
-    `(?:${WEEKDAYS})s?|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}\\.\\d{1,2}\\.(?:\\d{2,4})?|\\d{1,2}/\\d{1,2}/\\d{2,4}|` +
+    "(?:bugun|yarin)(?:ku|ki)?|dunku|dun|bu aksam|bu gece|obur gun|(?:bu )?hafta sonu\\p{L}*|(?:bu|gelecek|onumuzdeki) (?:hafta|ay)\\p{L}*|haftaya|" +
+    "(?:ال)?يوم|الليله|هذا المساء|غدا?|بكرا|بكره|بعد غد|امس|البارحه|نهايه (?:هذا )?الاسبوع|(?:هذا )?الاسبوع(?: (?:القادم|المقبل))?|(?:هذا )?الشهر(?: (?:القادم|المقبل))?|" +
+    `(?:${WEEKDAYS})(?:s|y[aei]|si)?|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}\\.\\d{1,2}\\.(?:\\d{2,4})?|\\d{1,2}/\\d{1,2}/\\d{2,4}|` +
     `\\d{1,2}(?:\\.|er|st|nd|rd|th|º)?(?: of| de)? (?:${MONTHS})|(?:${MONTHS}) \\d{1,2}(?:st|nd|rd|th)?` +
     ")(?![\\p{L}\\p{N}])",
   "u",
@@ -875,7 +929,7 @@ const WORD_SIGN = "[\\p{Script=Latin}\\p{Script=Greek}\\p{Script=Cyrillic}\\p{N}
 const holdsName = (text: string, name: string): boolean =>
   new RegExp(`(?<!${WORD_SIGN})${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!${WORD_SIGN})`, "u").test(text);
 
-const TEMPLATE_WORDS = /template|vorlage|modele|plantilla|modello/;
+const TEMPLATE_WORDS = /template|vorlage|modele|plantilla|modello|sablon|قالب|قوالب/;
 
 // --- What the model is told ----------------------------------------------------------------------------------------------------------
 
@@ -984,7 +1038,7 @@ function systemText(opts: {
             `What a change can be ("tool"), and its arguments:\n${describeTools(tools)}\n` +
             "Name a space, page, row, database or template by its ref (S1, P1, R1, D1, T1), nothing else: a row without a ref can't be changed. " +
             "Put several new rows of one database into one change. A new row whose title a row of that database has already, not done, is not added a second time: the app asks the person first. " +
-            `Write "again":true beside "values" in a row only when they say they want one more of it ("another one", "add it anyway"). ${VALUES_HELP} A date with an end is written {"start":"…","end":"…"}. To move a row to another day or time, write its new start alone: the row keeps its length. A day alone ("2027-01-08") keeps its time too; "2027-01-08T15:00" sets the time. ` +
+            `Write "again":true beside "values" in a row only when they say they want one more of it ("another one", "add it anyway", "yine de ekle", "أضفها على أي حال"). ${VALUES_HELP} A date with an end is written {"start":"…","end":"…"}. To move a row to another day or time, write its new start alone: the row keeps its length. A day alone ("2027-01-08") keeps its time too; "2027-01-08T15:00" sets the time. ` +
             'A date written with "end" is taken as it is: {"start":"…","end":null} drops the end, and {"start":"2027-01-08","end":null} is that day without a time and without an end. ' +
             "To tick something off, set its checkbox to true or its status to the option that means done. Choose the database by its name and columns. Texts are Markdown, ready to use, in the language of the message, without numbers of sources. summary: one short sentence that says what the change does.",
         ]
@@ -992,7 +1046,7 @@ function systemText(opts: {
     `- asks: true when you ask back. When more than one row, page or database could be meant, or a needed detail is missing, ask for it in one short sentence that names the candidates${tools.length ? ", and write no changes: never guess between two" : ""}.`,
     ...(tools.length ? ["- undo: true when they want what you changed last taken back, in whatever words."] : []),
     ...(opts.help ? [opts.help] : []),
-    // The app speaks five languages and its help one: a name that the model translates itself may be none that the person finds.
+    // The app speaks several languages and its help one: a name that the model translates itself may be none that the person finds.
     ...(opts.helpOn
       ? ["The help is written in English. In an answer in another language, give the names of buttons, menus and settings as the help has them, and don't pass off a translation of your own as what the app shows."]
       : []),

@@ -51,9 +51,9 @@ export function ApiTokens() {
                   <div className="font-medium">
                     {tk.name}{" "}
                     {tk.app ? (
-                      <span className="ml-1 rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-700 dark:bg-blue-950 dark:text-blue-300">{t("tokens.app")}</span>
+                      <span className="ms-1 rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-700 dark:bg-blue-950 dark:text-blue-300">{t("tokens.app")}</span>
                     ) : (
-                      <code className="ml-1 text-xs text-neutral-500">{tk.prefix}…</code>
+                      <code className="ms-1 text-xs text-neutral-500">{tk.prefix}…</code>
                     )}
                   </div>
                   <div className="text-xs text-neutral-500">

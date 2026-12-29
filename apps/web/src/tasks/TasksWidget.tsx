@@ -31,7 +31,7 @@ export function TasksListView({ node, extension }: NodeViewProps) {
     >
       {query.data && !sorted.length && <p className={empty}>{t(planned && query.data.hidden ? "tasks.plannedEmpty" : "widget.tasksEmpty")}</p>}
       {sorted.length > 0 && (
-        <ul className="nt-tasks -mx-3 list-none! pl-0!" data-tasks-widget>
+        <ul className="nt-tasks -mx-3 list-none! ps-0!" data-tasks-widget>
           {sorted.slice(0, limit).map((task) => (
             <TaskLine key={`${task.pageId}/${task.key}`} task={task} today={today} showPage />
           ))}

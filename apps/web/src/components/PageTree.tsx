@@ -14,6 +14,7 @@ import { DRAG_SPACE_TYPE, PendingSpaceMoveDialog, readDraggedSpace, type Pending
 import { showAlert } from "../lib/confirm";
 import { markNewPage } from "../lib/newPage";
 import { ancestorsOf, setTreeOpen, showWayTo, useTreeOpen } from "../lib/treeOpen";
+import { dirFor } from "../lib/direction";
 
 export const DRAG_TYPE = "application/x-whispmind-page";
 /** A starred page dragged from the favorites. */
@@ -126,8 +127,8 @@ function PageTreeItem({ node, depth, workspaceId, editable, all }: TreeProps & {
   return (
     <li>
       <div
-        className={`group flex items-center rounded-md pr-1 ${dropStyle}`}
-        style={{ paddingLeft: depth * 12 }}
+        className={`group flex items-center rounded-md pe-1 ${dropStyle}`}
+        style={{ paddingInlineStart: depth * 12 }}
         draggable={editable && !touch}
         onDragStart={(e) => {
           e.dataTransfer.setData(DRAG_TYPE, page.id);
@@ -151,11 +152,12 @@ function PageTreeItem({ node, depth, workspaceId, editable, all }: TreeProps & {
           onClick={() => setOpen(!open)}
           aria-label={open ? t("tree.collapse") : t("tree.expand")}
         >
-          <ChevronRight size={14} className={`transition-transform duration-(--nt-dur-base) ease-(--nt-ease-out) ${open ? "rotate-90" : ""} ${children.length ? "" : "opacity-30"}`} />
+          <ChevronRight size={14} className={`transition-transform duration-(--nt-dur-base) ease-(--nt-ease-out) ${open ? "rotate-[calc(90deg*var(--nt-dir))]" : ""} ${children.length ? "" : "opacity-30"}`} />
         </button>
         {renaming ? (
           <input
             autoFocus
+            dir={dirFor(page.title)}
             defaultValue={page.title}
             aria-label={t("common.rename")}
             className="min-w-0 flex-1 rounded border border-blue-500 bg-white px-1 py-0.5 text-sm outline-none dark:bg-neutral-900"
@@ -178,7 +180,7 @@ function PageTreeItem({ node, depth, workspaceId, editable, all }: TreeProps & {
           <span className="w-4 shrink-0 text-center">
             <PageGlyph icon={page.icon} kind={page.kind} />
           </span>
-          <span className="truncate">{pageTitle(page.title)}</span>
+          <span dir={dirFor(pageTitle(page.title))} className="truncate">{pageTitle(page.title)}</span>
         </NavLink>
         )}
         <span className={`shrink-0 items-center group-hover:flex touch:flex ${menu ? "flex" : "hidden"}`}>

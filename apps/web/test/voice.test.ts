@@ -3,7 +3,7 @@ import { act } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { formatDateString, setLocaleResolver, type Locale } from "@whispmind/shared";
+import { formatDateString, setLocaleResolver, tIn, type Locale } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load.
 vi.hoisted(() => {
@@ -586,7 +586,7 @@ describe("the voice chat", () => {
     await german.say("Ja");
     german.chat.resumed();
     german.answer({ text: "Es öffnet" });
-    expect(german.log).toEqual(["read Soll ich im Web nach «Schwimmbad Öffnungszeiten» suchen? Sag Ja oder Nein. Ja gilt für diese Unterhaltung.", "end of text", "listen", "ask Ja", "read Okay."]);
+    expect(german.log).toEqual([`read ${tIn("de", "ai.voice.askWebFor", { words: "Schwimmbad Öffnungszeiten" })}`, "end of text", "listen", "ask Ja", "read Okay."]);
     german.chat.end();
   });
 
@@ -973,7 +973,7 @@ describe("the voice chat", () => {
     expect(said({ content: "Milch steht auf der Liste.", changes: [change("applied")] })).toEqual(["Erledigt."]);
     // And so is the change it names when the answer has no words: nobody hears two languages in one breath.
     expect(said({ changes: [change("applied")] })).toEqual(["Zu Shopping hinzugefügt: Milk.", "Erledigt."]);
-    expect(said({ content: "Der Zahnarzt ist um 3.", changes: [same] })).toEqual(["Steht schon so da: Shopping."]);
+    expect(said({ content: "Der Zahnarzt ist um 3.", changes: [same] })).toEqual(["Ist schon so: Shopping."]);
   });
 
   it("says its own sentences in the language spoken, whatever language the interface is in", async () => {
@@ -985,11 +985,11 @@ describe("the voice chat", () => {
     s.answer({ looking: true, web: true });
     s.answer({ text: "Milch steht auf der Liste. Siehe https://example.org/liste.", done: true, changes: 1, broke: true });
     expect(s.log).toEqual([
-      "read Die Verbindung ist abgebrochen, und ich sehe nach, ob es erledigt wurde.",
+      `read ${tIn("de", "ai.voice.lost")}`,
       "read Ich sehe im Web nach.",
       "read Milch steht auf der Liste.",
       "read Siehe ein Link.",
-      "read Es gibt einen Änderungsvorschlag. Er wird erst übernommen, wenn du auf Übernehmen drückst.",
+      `read ${tIn("de", "ai.voice.changes", { count: 1 })}`,
       "end of text",
     ]);
     s.chat.end();
@@ -1006,9 +1006,9 @@ describe("the voice chat", () => {
     french.answer({ text: "C'est noté.", done: true, changes: 2 });
     expect(french.log).toEqual([
       "read Je réfléchis encore.",
-      "read Encore un instant.",
+      `read ${tIn("fr", "ai.voice.moment")}`,
       "read C'est noté.",
-      "read Il y a 2 modifications suggérées. Chacune n'est faite que si vous appuyez sur Appliquer.",
+      `read ${tIn("fr", "ai.voice.changes", { count: 2 })}`,
       "end of text",
     ]);
     french.chat.end();
@@ -2022,7 +2022,7 @@ describe("the microphone and the speech service", () => {
     expect([box.querySelector("[data-voice-heard]")!.textContent, large.getAttribute("aria-disabled")]).toEqual(["Choose the language you speak, and I'll listen.", "true"]);
     await say();
     expect([state(), request.mock.calls, asked, recorders.length]).toEqual(["paused", [], [], 0]);
-    expect(choice().querySelectorAll("option").map((o) => o.textContent)).toEqual(["English", "Français", "Deutsch", "Español", "Italiano"]);
+    expect(choice().querySelectorAll("option").map((o) => o.textContent)).toEqual(["English", "Français", "Deutsch", "Español", "Italiano", "Türkçe", "العربية"]);
     expect([question()!.textContent, question()!.querySelectorAll("button").map((b) => b.textContent)]).toEqual(["Which language do you speak?DeutschEnglish", ["Deutsch", "English"]]);
     // "Deutsch", the one it would have taken itself: remembered, not asked again, and it listens.
     await act(async () => void (pressNode(question()!.querySelectorAll("button")[0]), await settle()));
@@ -2456,6 +2456,17 @@ describe("the browser's own recognition", () => {
     const plain = makeEar(voice, async () => new Response("{}"));
     void plain.listen({});
     expect(made.at(-1)!.lang).toBe("es");
+    // Browsers list Turkish and Arabic by their regions only: the device's own, else Egypt's.
+    const regions = [];
+    for (const [language, tags] of [["tr", ["de-DE"]], ["ar", ["de-DE"]], ["ar", ["ar"]], ["ar", ["en-US", "ar-LB"]]] as const) {
+      speaks([...tags], { mediaDevices: { getUserMedia: () => {} } });
+      setVoiceLanguage(language);
+      const one = makeEar(voice, async () => new Response("{}"));
+      void one.listen({});
+      regions.push(made.at(-1)!.lang);
+      one.close();
+    }
+    expect(regions).toEqual(["tr-TR", "ar-EG", "ar-EG", "ar-LB"]);
     for (const one of [ear, other, plain]) one.close();
   });
 
@@ -2858,14 +2869,14 @@ describe("an answer read aloud at a press", () => {
     const cutOff = { arrayBuffer: () => Promise.reject(new TypeError("network error")), json: () => Promise.reject(new TypeError("network error")) } as unknown as Response;
     const { click, problems, leave } = await answers({ request: async () => cutOff }, { ...device, speak: "service", host: "speech.example.org" });
     await click(0);
-    expect(problems).toEqual([null, "Der Sprachdienst konnte das nicht vorlesen. Die Antwort des Sprachdienstes ist nicht verwendbar."]);
+    expect(problems).toEqual([null, `Der Sprachdienst konnte das nicht vorlesen. ${tIn("de", "ai.voice.badAnswer")}`]);
     await leave();
     const { context } = { context: () => ({ decodeAudioData: () => Promise.reject(new DOMException("Unable to decode audio data", "EncodingError")) }) as unknown as AudioContext };
     const said: string[] = [];
     const mouth = createMouth({ context, fetchSound: async () => new ArrayBuffer(8), onStart: () => {}, onDone: () => {}, onSilent: () => {}, onFallback: (e) => said.push((e as Error).message) });
     mouth.add(["Eins."]);
     await settle();
-    expect(said).toEqual(["Die Antwort des Sprachdienstes ist nicht verwendbar."]);
+    expect(said).toEqual([tIn("de", "ai.voice.badAnswer")]);
     mouth.stop();
   });
 

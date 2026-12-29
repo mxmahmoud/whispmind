@@ -11,6 +11,7 @@ import { workspaceRoleLabel } from "../lib/labels";
 import { Button, ErrorText, Field, Select } from "../components/ui";
 import { t } from "@whispmind/shared";
 import { askConfirm, showAlert } from "../lib/confirm";
+import { dirFor } from "../lib/direction";
 
 export function WorkspacePage() {
   const { id = "" } = useParams();
@@ -167,7 +168,7 @@ export function WorkspacePage() {
                       <Users size={15} />
                     </span>
                     <div className="min-w-0">
-                      <div className="truncate font-medium">{g.name}</div>
+                      <div dir={dirFor(g.name)} className="truncate font-medium">{g.name}</div>
                       <div className="truncate text-xs text-neutral-500">{t("group.memberCount", { count: g.memberCount })}</div>
                     </div>
                   </div>

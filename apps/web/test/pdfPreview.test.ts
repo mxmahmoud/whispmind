@@ -109,7 +109,9 @@ describe("Colours of highlights", () => {
         const sentence = tIn(locale, `pdf.highlightIn.${c}`);
         // The label alone ("Yellow") starts with a capital; in a sentence, only German writes the colour so.
         expect(sentence, `${locale} ${c}`).not.toMatch(/^pdf\./);
-        expect(sentence, `${locale} ${c}`).toContain(locale === "de" ? label : label.toLowerCase());
+        // A Turkish one begins with it.
+        if (locale === "tr") expect(sentence.toLocaleLowerCase("tr"), `${locale} ${c}`).toContain(label.toLocaleLowerCase("tr"));
+        else expect(sentence, `${locale} ${c}`).toContain(locale === "de" ? label : label.toLowerCase());
       }
     }
   });

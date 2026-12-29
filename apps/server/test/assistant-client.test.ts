@@ -2238,11 +2238,11 @@ describe("the chat on a phone", () => {
     expect(field).toContain("max-height: calc(5 * 1.5em + 20px);");
   });
 
-  it("has the same texts in each of its five languages", () => {
+  it("has the same texts in each of its languages", () => {
     const keys = (table: Record<string, unknown>, at = ""): string[] =>
       Object.entries(table).flatMap(([key, value]) => (value && typeof value === "object" ? keys(value as Record<string, unknown>, `${at}${key}.`) : [`${at}${key}`]));
     const tables = TEXTS as Record<string, Record<string, unknown>>;
-    expect(Object.keys(tables).sort()).toEqual(["de", "en", "es", "fr", "it"]);
+    expect(Object.keys(tables).sort()).toEqual(["ar", "de", "en", "es", "fr", "it", "tr"]);
     for (const [language, table] of Object.entries(tables)) expect(keys(table).sort(), language).toEqual(keys(tables.en!).sort());
     expect(keys(tables.en!)).toContain("noteAbout");
   });
@@ -2255,7 +2255,7 @@ describe("the chat on a phone", () => {
       expect(namesTheWeb(table.w1!), language).toBe(true);
       // The words of a search stand between marks of their own, and the service they go to is named.
       expect(table.consentGoes, language).toContain("{host}");
-      expect(table.lookWeb, language).toMatch(/«\s?\{words\}\s?»/);
+      expect(table.lookWeb, language).toMatch(/[«“]\s?\{words\}\s?[»”]/);
     }
   });
 });

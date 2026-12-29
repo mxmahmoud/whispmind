@@ -186,7 +186,7 @@ describe("an open panel", () => {
 
       await click("[data-page-panel]");
       expect(phone()).toEqual(whole);
-      expect(desktop()).toEqual(["md:right-5", "md:bottom-5", "md:h-[min(640px,calc(100dvh-6rem))]", "md:w-[400px]", "md:rounded-xl", "md:border"]);
+      expect(desktop()).toEqual(["md:end-5", "md:bottom-5", "md:h-[min(640px,calc(100dvh-6rem))]", "md:w-[400px]", "md:rounded-xl", "md:border"]);
 
       // The buttons of the panel's head are large enough for a finger.
       const head = box.querySelector("[data-panel-head]")!.querySelectorAll("button");
@@ -196,7 +196,7 @@ describe("an open panel", () => {
       await click("[data-panel-wide]");
       expect(box.querySelector("[data-panel-size]")!.getAttribute("data-panel-size")).toBe("wide");
       expect(phone()).toEqual(whole);
-      expect(desktop()).toEqual(["md:top-5", "md:right-5", "md:bottom-5", "md:w-[min(720px,calc(100vw-2.5rem))]", "md:rounded-xl", "md:border"]);
+      expect(desktop()).toEqual(["md:top-5", "md:end-5", "md:bottom-5", "md:w-[min(720px,calc(100vw-2.5rem))]", "md:rounded-xl", "md:border"]);
       await act(async () => root.unmount());
     } finally {
       vi.unstubAllGlobals();

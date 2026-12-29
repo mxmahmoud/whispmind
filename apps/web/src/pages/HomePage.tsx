@@ -10,6 +10,7 @@ import { useSharedPages } from "../lib/queries";
 import { pageIcon } from "../lib/icons";
 import { pageTitle } from "../lib/tree";
 import { PageSkeleton } from "../components/Skeleton";
+import { dirFor } from "../lib/direction";
 
 /**
  * What opens at start: the page the person chose (see the page menu), or else their home page, an ordinary page of
@@ -65,7 +66,7 @@ export function GuestHomePage() {
                   {pageIcon(p.icon) ??
                     (p.kind === "database" ? <Database size={18} className="inline text-neutral-400" /> : <FileText size={18} className="inline text-neutral-400" />)}
                 </span>
-                <span className="truncate font-medium">{pageTitle(p.title)}</span>
+                <span dir={dirFor(pageTitle(p.title))} className="truncate font-medium">{pageTitle(p.title)}</span>
               </Link>
             </li>
           ))}

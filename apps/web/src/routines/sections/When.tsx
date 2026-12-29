@@ -100,7 +100,7 @@ export function When(props: SectionProps) {
             {whenChoiceLabel(choice)}
           </label>
           {chosen === choice && (
-            <div className="space-y-2 pb-2 md:pl-6">
+            <div className="space-y-2 pb-2 md:ps-6">
               {choice === "times" && <Times {...props} />}
               {choice === "date" && <BeforeDate {...props} />}
               {choice === "change" && <Changes {...props} />}
@@ -282,7 +282,7 @@ function FurtherTimes({ form, set, ctx }: SectionProps) {
       </div>
       <div ref={adding}>
         {times.length + 1 < SCHEDULE_TIMES_MAX ? (
-          <Button type="button" variant="ghost" className="-ml-3 max-md:min-h-11" onClick={add} data-routine-add-time>
+          <Button type="button" variant="ghost" className="-ms-3 max-md:min-h-11" onClick={add} data-routine-add-time>
             <Plus size={16} aria-hidden />
             {t("routine.when.addTime")}
           </Button>

@@ -349,7 +349,9 @@ const COMMON = new Set(
     "today tomorrow yesterday week month der die das den dem des ein eine einen einem und oder ist sind war mit von fur auf bei wie wann was wer bitte fuge neue neuen " +
     "mach mache setze stell heute morgen gestern woche monat nicht alle les des une est sont dans pour avec sur par que qui quoi ajoute mets deplace nouveau aujourd'hui " +
     "demain hier semaine mois los las una unos con por para del como cuando pon anade mueve nuevo hoy manana ayer semana mes gli della delle dei nel con per che " +
-    "come quando chi metti aggiungi sposta nuovo oggi domani ieri settimana mese"
+    "come quando chi metti aggiungi sposta nuovo oggi domani ieri settimana mese " +
+    "bir icin ile olan var yok hangi nasil neden zaman nerede kac bana benim ekle sil tasi goster yeni bugun yarin hafta lutfen " +
+    "في من الي عن مع هذا هذه ذلك التي الذي ماذا متي اين كيف كم هل اضف ضع انقل احذف جديد جديده اليوم غدا امس اسبوع الاسبوع شهر الشهر فضلك"
   ).split(" "),
 );
 /** Words of a question worth looking for in titles, each once. */

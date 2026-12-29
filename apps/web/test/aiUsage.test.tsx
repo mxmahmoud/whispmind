@@ -133,7 +133,7 @@ describe("the tokens of the AI", () => {
     // On a phone the rest is scrolled sideways under the names.
     const first = box.all().filter((n) => n.nodeName === "TR").map((n) => n.children[0]!.getAttribute("class")!.split(" "));
     expect(first).toHaveLength(10);
-    for (const classes of first) expect(classes).toEqual(expect.arrayContaining(["sticky", "left-0", "bg-white", "dark:bg-neutral-900"]));
+    for (const classes of first) expect(classes).toEqual(expect.arrayContaining(["sticky", "start-0", "bg-white", "dark:bg-neutral-900"]));
   });
 
   it("says about what a month cost once a price was typed", async () => {
@@ -151,9 +151,10 @@ describe("the tokens of the AI", () => {
   it("has its texts in every language, with all that they name", () => {
     for (const one of LOCALES) {
       locale = one;
-      expect(t("ai.usage.used", { count: 2, in: 3, out: 4 }), one).toMatch(/2.*3.*4/);
-      expect(t("ai.usage.unknown", { count: 2, days: 30 }), one).toMatch(/2.*30/);
-      expect(t("ai.admin.usagePrice", { sum: "12 €", days: 30 }), one).toMatch(/12 €.*30/);
+      expect(t("ai.usage.used", { count: 5, in: 3, out: 4 }), one).toMatch(/5.*3.*4/);
+      // Turkish says the days first, and Arabic two of a thing in one word.
+      expect(t("ai.usage.unknown", { count: 5, days: 30 }), one).toMatch(/5.*30|30.*5/);
+      expect(t("ai.admin.usagePrice", { sum: "12 €", days: 30 }), one).toMatch(/12 €.*30|30.*12 €/);
     }
   });
 });

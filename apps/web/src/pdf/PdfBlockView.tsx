@@ -147,7 +147,7 @@ function PdfPreview({
         {renaming && onRenamed ? (
           <FileNameInput attachmentId={attachmentId} name={info.data?.filename ?? name} onRenamed={onRenamed} onDone={() => setRenaming(false)} />
         ) : (
-          <button className="min-w-0 truncate text-left font-medium hover:underline" onClick={() => show()} title={t("pdf.open")}>
+          <button className="min-w-0 truncate text-start font-medium hover:underline" onClick={() => show()} title={t("pdf.open")}>
             {name}
           </button>
         )}

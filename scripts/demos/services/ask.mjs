@@ -1,9 +1,9 @@
-// A stand-in for the AI service of the clip "ask": it speaks like a server compatible with OpenAI's API. It knows
+// A stand-in for the AI service of the clips "ask", "assistant" and "voice": it speaks like a server compatible with OpenAI's API. It knows
 // nothing by itself: an answer is a line of the pages the app sent with the question, a change is about a list the app
 // named. When no page it was sent holds the answer, it asks the app to search the person's pages, as a model does, and
 // answers from what comes back. Searching the pages, naming the source and changing the list is the app's own work.
 import { createServer } from "node:http";
-import { by, t } from "../lib/words.mjs";
+import { LANG, by, t } from "../lib/words.mjs";
 
 /** Where the scenes find it. A test asks for any port that is free. */
 const PORT = Number(process.env.SERVICE_PORT ?? 9000);
@@ -15,6 +15,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const COMMON = new Set(by({ en: "what when where which happen does will with from this that have about there their", de: "was wann wenn wird werden machen passiert" }).split(" "));
 /** How somebody asks for a new row: what it is, and the list. */
 const ADD = by({ en: /^add (.+) to the (.+)/i, de: /^setz (.+) auf die (\p{L}+)/iu });
+/** How somebody asks to have the old rows of a list deleted. */
+const CLEAR = by({ en: /^delete the old (.+)/i, de: /^lösch die alten (.+)/iu });
 /** "If it rains, dinner moves" answers "What do we do if it rains?" with "Dinner moves": what the first words become. */
 const IF = by({ en: [/^if [^,]+, /i, ""], de: [/^wenn [^,]+, /i, "dann "] });
 const stems = (text) => (text.toLowerCase().match(/\p{L}{4,}/gu) ?? []).map((w) => w.replace(/s$/, "")).filter((w) => !COMMON.has(w));
@@ -30,6 +32,18 @@ const blocksOf = (text) =>
     body,
   }));
 
+/**
+ * The rows that the app listed for the question ("ref | date | title | database | done | other cells"), for those that it lets
+ * be changed, the oldest first: their ref, title, database and cells.
+ */
+const rowsOf = (blocks) =>
+  blocks
+    .flatMap((b) => b.body.split("\n"))
+    .filter((line) => /^R\d+ \| /.test(line))
+    .map((line) => line.split(" | "))
+    .map(([ref, date, title, database, , ...cells]) => ({ ref, day: /\d{4}-\d\d-\d\d/.exec(date)?.[0] ?? "", title, database: database.replace(/ \(D\d+\)$/, ""), cells: cells.join(" | ") }))
+    .sort((a, b) => a.day.localeCompare(b.day));
+
 /** What a model would write: the text, then what it tells the app, in the tag it was given for that. */
 function answer(messages) {
   const [system, sent] = [messages[0].content, messages.at(-1).content];
@@ -37,7 +51,8 @@ function answer(messages) {
   // The message with the question ends with it. The one with what was looked up for the answer says it again.
   const looked = sent.startsWith(RESULTS);
   const blocks = blocksOf(sent);
-  const question = looked ? (ASKED.exec(sent)?.[1] ?? "") : sent.trim().split("\n").at(-1);
+  // Written down from speech, a request ends with a full stop.
+  const question = (looked ? (ASKED.exec(sent)?.[1] ?? "") : sent.trim().split("\n").at(-1)).replace(/[.!]$/, "");
 
   const add = ADD.exec(question);
   const list = add && blocks.find((b) => b.kind === "database" && b.title.toLowerCase() === add[2].toLowerCase());
@@ -45,9 +60,18 @@ function answer(messages) {
     const [, title] = /^- (.+) \(title\)$/m.exec(list.body);
     const other = t("Other");
     const [, choice] = new RegExp(`^- (.+) \\(select: .*\\b${other}\\b.*\\)$`, "m").exec(list.body) ?? [];
-    const row = { values: { [title]: add[1], ...(choice && { [choice]: other }) } };
-    const change = { tool: "add_database_row", arguments: { database: list.ref, rows: [row] }, summary: t("Adds {what}", { what: add[1] }) };
-    return `${t("{what} for the shopping list.", { what: add[1] })}\n<${act}>${JSON.stringify({ changes: [change] })}`;
+    const what = add[1][0].toUpperCase() + add[1].slice(1);
+    const row = { values: { [title]: what, ...(choice && { [choice]: other }) } };
+    const change = { tool: "add_database_row", arguments: { database: list.ref, rows: [row] }, summary: t("Adds {what}", { what }) };
+    return `${t("{what} for the shopping list.", { what })}\n<${act}>${JSON.stringify({ changes: [change] })}`;
+  }
+
+  const clear = CLEAR.exec(question)?.[1].toLowerCase();
+  const old = clear ? rowsOf(blocks).filter((row) => row.database.toLowerCase() === clear && row.cells.includes(t("Checked out"))) : [];
+  if (old.length) {
+    const names = new Intl.ListFormat(LANG).format(old.map((row) => row.title));
+    const changes = old.map((row) => ({ tool: "trash_row", arguments: { row: row.ref }, summary: t("Removes {what}", { what: row.title }) }));
+    return `${t("{names} have checked out.", { names })}\n<${act}>${JSON.stringify({ changes })}`;
   }
 
   const about = stems(question.split(by({ en: /\bif\b/, de: /\bwenn\b/ })).at(-1)); // "What do we do if it rains?" is about the rain.

@@ -187,7 +187,7 @@ describe("automation lines", () => {
     }
   });
 
-  it("labels every action and the family in all five languages", () => {
+  it("labels every action and the family in every language", () => {
     for (const locale of LOCALES) {
       const labels = AUTOMATION_ACTIONS.map((action) => tIn(locale, `audit.action.${action}` as MessageKey));
       for (const [i, label] of labels.entries()) {

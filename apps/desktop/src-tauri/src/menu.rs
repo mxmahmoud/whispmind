@@ -26,7 +26,15 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let switch = MenuItem::with_id(
         app,
         SWITCH,
-        tr(["Switch server…", "Changer de serveur…", "Server wechseln…", "Cambiar de servidor…", "Cambia server…"]),
+        tr([
+            "Switch server…",
+            "Changer de serveur…",
+            "Server wechseln…",
+            "Cambiar de servidor…",
+            "Cambia server…",
+            "Sunucu değiştir…",
+            "تغيير الخادم…",
+        ]),
         false,
         Some("CmdOrCtrl+Shift+O"),
     )?;
@@ -40,20 +48,37 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             "Plugin-Ordner öffnen",
             "Abrir la carpeta de plugins",
             "Apri la cartella dei plugin",
+            "Eklentiler klasörünü aç",
+            "فتح مجلد المكوّنات الإضافية",
         ]),
         local::available(app),
         None::<&str>,
     )?;
-    let reload =
-        MenuItem::with_id(app, RELOAD, tr(["Reload", "Recharger", "Neu laden", "Recargar", "Ricarica"]), false, Some("CmdOrCtrl+R"))?;
-    let zoom_in =
-        MenuItem::with_id(app, ZOOM_IN, tr(["Zoom in", "Zoom avant", "Vergrößern", "Ampliar", "Ingrandisci"]), true, Some("CmdOrCtrl+="))?;
-    let zoom_out =
-        MenuItem::with_id(app, ZOOM_OUT, tr(["Zoom out", "Zoom arrière", "Verkleinern", "Reducir", "Riduci"]), true, Some("CmdOrCtrl+-"))?;
+    let reload = MenuItem::with_id(
+        app,
+        RELOAD,
+        tr(["Reload", "Recharger", "Neu laden", "Recargar", "Ricarica", "Yeniden yükle", "إعادة التحميل"]),
+        false,
+        Some("CmdOrCtrl+R"),
+    )?;
+    let zoom_in = MenuItem::with_id(
+        app,
+        ZOOM_IN,
+        tr(["Zoom in", "Zoom avant", "Vergrößern", "Ampliar", "Ingrandisci", "Yakınlaştır", "تكبير"]),
+        true,
+        Some("CmdOrCtrl+="),
+    )?;
+    let zoom_out = MenuItem::with_id(
+        app,
+        ZOOM_OUT,
+        tr(["Zoom out", "Zoom arrière", "Verkleinern", "Reducir", "Riduci", "Uzaklaştır", "تصغير"]),
+        true,
+        Some("CmdOrCtrl+-"),
+    )?;
     let zoom_reset = MenuItem::with_id(
         app,
         ZOOM_RESET,
-        tr(["Actual size", "Taille réelle", "Originalgröße", "Tamaño real", "Dimensioni reali"]),
+        tr(["Actual size", "Taille réelle", "Originalgröße", "Tamaño real", "Dimensioni reali", "Gerçek boyut", "الحجم الفعلي"]),
         true,
         Some("CmdOrCtrl+0"),
     )?;
@@ -71,6 +96,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                     "Über Whispmind",
                     "Acerca de Whispmind",
                     "Informazioni su Whispmind",
+                    "Whispmind Hakkında",
+                    "حول Whispmind",
                 ])),
                 None,
             )?,
@@ -81,39 +108,63 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             #[cfg(target_os = "macos")]
             &PredefinedMenuItem::hide(
                 app,
-                Some(tr(["Hide Whispmind", "Masquer Whispmind", "Whispmind ausblenden", "Ocultar Whispmind", "Nascondi Whispmind"])),
+                Some(tr([
+                    "Hide Whispmind",
+                    "Masquer Whispmind",
+                    "Whispmind ausblenden",
+                    "Ocultar Whispmind",
+                    "Nascondi Whispmind",
+                    "Whispmind'ı Gizle",
+                    "إخفاء Whispmind",
+                ])),
             )?,
             #[cfg(target_os = "macos")]
             &PredefinedMenuItem::hide_others(
                 app,
-                Some(tr(["Hide Others", "Masquer les autres", "Andere ausblenden", "Ocultar otros", "Nascondi altre"])),
+                Some(tr([
+                    "Hide Others",
+                    "Masquer les autres",
+                    "Andere ausblenden",
+                    "Ocultar otros",
+                    "Nascondi altre",
+                    "Diğerlerini Gizle",
+                    "إخفاء البقية",
+                ])),
             )?,
             #[cfg(target_os = "macos")]
             &PredefinedMenuItem::separator(app)?,
             // Not the predefined item: it does nothing on Linux, and quitting must stop the local server.
-            &MenuItem::with_id(app, QUIT, tr(["Quit", "Quitter", "Beenden", "Salir", "Esci"]), true, Some("CmdOrCtrl+Q"))?,
+            &MenuItem::with_id(app, QUIT, tr(["Quit", "Quitter", "Beenden", "Salir", "Esci", "Çık", "إنهاء"]), true, Some("CmdOrCtrl+Q"))?,
         ],
     )?;
     let edit = Submenu::with_items(
         app,
-        tr(["Edit", "Édition", "Bearbeiten", "Edición", "Modifica"]),
+        tr(["Edit", "Édition", "Bearbeiten", "Edición", "Modifica", "Düzen", "تحرير"]),
         true,
         &[
-            &PredefinedMenuItem::undo(app, Some(tr(["Undo", "Annuler", "Rückgängig", "Deshacer", "Annulla"])))?,
-            &PredefinedMenuItem::redo(app, Some(tr(["Redo", "Rétablir", "Wiederholen", "Rehacer", "Ripeti"])))?,
+            &PredefinedMenuItem::undo(app, Some(tr(["Undo", "Annuler", "Rückgängig", "Deshacer", "Annulla", "Geri Al", "تراجع"])))?,
+            &PredefinedMenuItem::redo(app, Some(tr(["Redo", "Rétablir", "Wiederholen", "Rehacer", "Ripeti", "Yinele", "إعادة"])))?,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::cut(app, Some(tr(["Cut", "Couper", "Ausschneiden", "Cortar", "Taglia"])))?,
-            &PredefinedMenuItem::copy(app, Some(tr(["Copy", "Copier", "Kopieren", "Copiar", "Copia"])))?,
-            &PredefinedMenuItem::paste(app, Some(tr(["Paste", "Coller", "Einfügen", "Pegar", "Incolla"])))?,
+            &PredefinedMenuItem::cut(app, Some(tr(["Cut", "Couper", "Ausschneiden", "Cortar", "Taglia", "Kes", "قص"])))?,
+            &PredefinedMenuItem::copy(app, Some(tr(["Copy", "Copier", "Kopieren", "Copiar", "Copia", "Kopyala", "نسخ"])))?,
+            &PredefinedMenuItem::paste(app, Some(tr(["Paste", "Coller", "Einfügen", "Pegar", "Incolla", "Yapıştır", "لصق"])))?,
             &PredefinedMenuItem::select_all(
                 app,
-                Some(tr(["Select All", "Tout sélectionner", "Alles auswählen", "Seleccionar todo", "Seleziona tutto"])),
+                Some(tr([
+                    "Select All",
+                    "Tout sélectionner",
+                    "Alles auswählen",
+                    "Seleccionar todo",
+                    "Seleziona tutto",
+                    "Tümünü Seç",
+                    "تحديد الكل",
+                ])),
             )?,
         ],
     )?;
     let view = Submenu::with_items(
         app,
-        tr(["View", "Affichage", "Ansicht", "Ver", "Vista"]),
+        tr(["View", "Affichage", "Ansicht", "Ver", "Vista", "Görünüm", "عرض"]),
         true,
         &[
             &reload,
@@ -124,7 +175,15 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::fullscreen(
                 app,
-                Some(tr(["Toggle Full Screen", "Plein écran", "Vollbild", "Pantalla completa", "Schermo intero"])),
+                Some(tr([
+                    "Toggle Full Screen",
+                    "Plein écran",
+                    "Vollbild",
+                    "Pantalla completa",
+                    "Schermo intero",
+                    "Tam Ekran",
+                    "ملء الشاشة",
+                ])),
             )?,
             #[cfg(debug_assertions)]
             &MenuItem::with_id(
@@ -136,6 +195,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                     "Entwicklertools",
                     "Herramientas de desarrollo",
                     "Strumenti per sviluppatori",
+                    "Geliştirici araçları",
+                    "أدوات المطوّر",
                 ]),
                 true,
                 Some("CmdOrCtrl+Alt+I"),
@@ -144,11 +205,17 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     )?;
     let window = Submenu::with_items(
         app,
-        tr(["Window", "Fenêtre", "Fenster", "Ventana", "Finestra"]),
+        tr(["Window", "Fenêtre", "Fenster", "Ventana", "Finestra", "Pencere", "نافذة"]),
         true,
         &[
-            &PredefinedMenuItem::minimize(app, Some(tr(["Minimize", "Réduire", "Minimieren", "Minimizar", "Riduci a icona"])))?,
-            &PredefinedMenuItem::maximize(app, Some(tr(["Maximize", "Agrandir", "Maximieren", "Maximizar", "Massimizza"])))?,
+            &PredefinedMenuItem::minimize(
+                app,
+                Some(tr(["Minimize", "Réduire", "Minimieren", "Minimizar", "Riduci a icona", "Küçült", "تصغير إلى أيقونة"])),
+            )?,
+            &PredefinedMenuItem::maximize(
+                app,
+                Some(tr(["Maximize", "Agrandir", "Maximieren", "Maximizar", "Massimizza", "Büyüt", "تكبير إلى أقصى حد"])),
+            )?,
         ],
     )?;
     Menu::with_items(app, &[&app_menu, &edit, &view, &window])

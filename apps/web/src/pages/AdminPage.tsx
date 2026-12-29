@@ -132,7 +132,7 @@ function UsersAdmin() {
       <ErrorText error={updateUser.error} />
       <div className="overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800">
         <table className="w-full text-sm">
-          <thead className="bg-neutral-50 text-left text-neutral-500 dark:bg-neutral-950">
+          <thead className="bg-neutral-50 text-start text-neutral-500 dark:bg-neutral-950">
             <tr>
               <th className="px-3 py-2 font-medium">{t("auth.name")}</th>
               <th className="px-3 py-2 font-medium">{t("auth.email")}</th>
@@ -150,7 +150,7 @@ function UsersAdmin() {
                     {u.name}
                     {u.twoFactor && (
                       <span
-                        className="ml-2 rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-800 dark:bg-green-900/40 dark:text-green-300"
+                        className="ms-2 rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-800 dark:bg-green-900/40 dark:text-green-300"
                         title={t("twoFactor.title")}
                       >
                         {t("twoFactor.badge")}
@@ -192,7 +192,7 @@ function UsersAdmin() {
                     {u.twoFactor && u.id !== me?.id && (
                       <Button
                         variant="ghost"
-                        className="ml-2"
+                        className="ms-2"
                         onClick={async () => {
                           if (
                             await askConfirm(

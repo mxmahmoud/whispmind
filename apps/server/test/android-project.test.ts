@@ -90,6 +90,7 @@ ${["Today", "Tasks", "Quick", "List"]
   .join("")}`;
 const CLEARTEXT = 'android:usesCleartextTraffic="${usesCleartextTraffic}"';
 const REFERENCE = 'android:networkSecurityConfig="@xml/network_security_config"';
+const MIRRORED = 'android:supportsRtl="true"';
 
 // A project with just the places the script looks at. The activity's text is the test's own.
 const generated: Record<string, string> = {
@@ -172,7 +173,7 @@ describe("the script that changes the generated Android project", () => {
     // The manifest is the generated one but for four places; the new lines have the spaces of the one before them.
     expect(after[MANIFEST]).toBe(
       generated[MANIFEST]
-        .replace(CLEARTEXT, () => REFERENCE)
+        .replace(CLEARTEXT, () => `${REFERENCE} ${MIRRORED}`)
         .replace(`${INTERNET_LINE}\n`, () => `${[INTERNET_LINE, ...ADDED].join("\n")}\n`)
         .replace(ACTIVITY_END, () => SHORTCUTS + ACTIVITY_END)
         .replace(APPLICATION_END, () => PARTS + APPLICATION_END),
@@ -230,6 +231,7 @@ describe("the script that changes the generated Android project", () => {
     ["no folder for the sign", { "app/src/main/res/drawable/ic_launcher_background.xml": null }, "app/src/main/res/drawable"],
     ["no switch for plain HTTP", manifest(CLEARTEXT, 'android:allowBackup="false"'), CLEARTEXT],
     ["network settings already named", manifest(CLEARTEXT, `${CLEARTEXT} ${REFERENCE}`), "no networkSecurityConfig"],
+    ["its own word on right to left", manifest(CLEARTEXT, `${CLEARTEXT} ${MIRRORED}`), "no supportsRtl"],
     ["network settings already there", { [SETTINGS]: "<network-security-config />\n" }, "no network_security_config.xml"],
     ["no folder for the network settings", { "app/src/main/res/xml/file_paths.xml": null }, "app/src/main/res/xml"],
   ];
@@ -296,6 +298,7 @@ describe("the script that changes the generated Android project", () => {
     ["the restart of the phone", (dir) => edit(dir, '                <action android:name="android.intent.action.BOOT_COMPLETED" />\n', ""), "NoticesReceiver"],
     ["the settings file", (dir) => fs.writeFileSync(path.join(dir, SETTINGS), "<other />\n"), "network_security_config.xml"],
     ["the switch for plain HTTP", (dir) => edit(dir, REFERENCE, CLEARTEXT), "network settings"],
+    ["right to left", (dir) => edit(dir, ` ${MIRRORED}`, ""), "supportsRtl"],
     ...ADDED.map((line): [string, (dir: string) => void, string] => [line, (dir) => edit(dir, `${line}\n`, ""), line.trim()]),
     ["the microphone left to choice", (dir) => edit(dir, ' android:required="false"', ""), ADDED.find((line) => line.includes("microphone"))!.trim()],
   ];
@@ -380,7 +383,7 @@ describe("the files of the Android app", () => {
     expect(text.match(/startActivity\(/g)).toHaveLength(1);
     expect(text.match(/\bopen\(/g)).toHaveLength(2);
     // The opener plugin's own script would hold up the same links, and ask for a command that no page may call.
-    expect(rust).toMatch(/#\[cfg\(target_os = "android"\)\]\n {4}let builder = builder\.plugin\(tauri_plugin_opener::Builder::new\(\)\.open_js_links_on_click\(false\)\.build\(\)\);/);
+    expect(rust).toMatch(/#\[cfg\(mobile\)\]\n {4}let builder = builder\.plugin\(tauri_plugin_opener::Builder::new\(\)\.open_js_links_on_click\(false\)\.build\(\)\);/);
   });
 
   // docs/DESKTOP.md promises that a text read aloud never leaves the device.
@@ -529,7 +532,7 @@ describe("the files of the Android app", () => {
     const english = texts("values");
     expect(english.length).toBeGreaterThan(25);
     const placeholders = (text: string) => text.match(/%\d\$[sd]|%/g) ?? [];
-    for (const language of ["de", "fr", "es", "it"]) {
+    for (const language of ["de", "fr", "es", "it", "tr", "ar"]) {
       const translated = texts(`values-${language}`);
       expect(translated.map(([key]) => key), language).toEqual(english.map(([key]) => key));
       expect(translated.map(([, text]) => placeholders(text)), language).toEqual(english.map(([, text]) => placeholders(text)));

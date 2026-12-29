@@ -191,6 +191,8 @@ afterEach(async () => {
   await settled();
   client.clear();
   vi.unstubAllGlobals();
+  // Also when a test failed halfway through the languages.
+  setLocaleResolver(() => "en");
 });
 
 async function does(fn: () => void) {
@@ -448,9 +450,11 @@ describe("the list", () => {
     const words = {
       en: ["Failed", "Paused", "Your OK", "Off"],
       de: ["Fehlgeschlagen", "Pausiert", "Dein OK", "Aus"],
-      fr: ["Échec", "En pause", "Votre accord", "Désactivée"],
-      es: ["Con error", "En pausa", "Tu visto bueno", "Desactivada"],
-      it: ["Fallita", "In pausa", "Il tuo OK", "Disattivata"],
+      fr: ["Échec", "En pause", "À valider", "Désactivée"],
+      es: ["Con error", "En pausa", "Por confirmar", "Desactivada"],
+      it: ["Non riuscita", "In pausa", "Il tuo OK", "Disattivata"],
+      tr: ["Başarısız oldu", "Duraklatıldı", "Onayınız", "Kapalı"],
+      ar: ["فشل", "متوقف مؤقتًا", "موافقتك", "غير مفعّل"],
     };
     for (const locale of LOCALES) {
       setLocaleResolver(() => locale);

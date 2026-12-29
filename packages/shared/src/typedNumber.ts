@@ -1,3 +1,5 @@
+import { latinDigits } from "./fold.js";
+
 /** At most a sign, 1 to 3 digits that don't begin with 0, and groups of three: how a number with thousands separators looks. */
 const GROUPED = /^[+-]?[1-9]\d{0,2}(?:[.,]\d{3})+$/;
 
@@ -10,8 +12,12 @@ const GROUPED = /^[+-]?[1-9]\d{0,2}(?:[.,]\d{3})+$/;
  * decimal mark, one that comes several times groups, and any other single mark is a decimal mark, point or comma.
  */
 export function readTypedNumber(text: string, group: "." | "," | null): number | null {
-  const typed = text
-    .replace(/[\s\p{Sc}%]/gu, "")
+  const typed = latinDigits(text)
+    // The marks of an Arabic keyboard: its decimal and thousands signs, and its percent.
+    .replace(/٫/g, ".")
+    .replace(/٬/g, "'")
+    // With the signs that Intl puts around a minus or a percent in Arabic, to keep them on their side.
+    .replace(/[\s\p{Sc}%٪\u200e\u200f\u061c]/gu, "")
     .replace(/\u2212/g, "-")
     // Swiss thousands: 1'234.5.
     .replace(/(\d)['’](?=\d{3}(?!\d))/g, "$1");

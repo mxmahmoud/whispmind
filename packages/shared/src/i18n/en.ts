@@ -3121,6 +3121,7 @@ export const en = {
   "recurrence.yearly": "Yearly",
   "recurrence.yearlyHelp": "Repeats on this day every year.",
   "relation.alsoShowIn": "Also show in",
+  "relation.alsoShowInThis": "Also show in this database",
   "relation.create": "Create relation",
   "relation.linkedTo": "Related to",
   "relation.none": "No databases.",

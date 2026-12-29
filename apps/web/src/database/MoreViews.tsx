@@ -92,10 +92,10 @@ export function RowTitle({ row, badgesFirst }: { row: DatabaseRow; badgesFirst?:
   const { titleBadges } = useRowFormat(row.id);
   return (
     <>
-      {badgesFirst && titleBadges.map((b, i) => <FormatBadge key={i} badge={b} className="mr-1" />)}
-      {row.icon && <span className="mr-1">{pageIcon(row.icon)}</span>}
-      {row.title ? row.title : <span className="text-neutral-400">{pageTitle("")}</span>}
-      {!badgesFirst && titleBadges.map((b, i) => <FormatBadge key={i} badge={b} className="ml-1.5" />)}
+      {badgesFirst && titleBadges.map((b, i) => <FormatBadge key={i} badge={b} className="me-1" />)}
+      {row.icon && <span className="me-1">{pageIcon(row.icon)}</span>}
+      {row.title ? <bdi>{row.title}</bdi> : <span className="text-neutral-400">{pageTitle("")}</span>}
+      {!badgesFirst && titleBadges.map((b, i) => <FormatBadge key={i} badge={b} className="ms-1.5" />)}
     </>
   );
 }

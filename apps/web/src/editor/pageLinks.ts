@@ -1,6 +1,6 @@
-import type { SearchResult } from "@whispmind/shared";
+import { foldText, type SearchResult } from "@whispmind/shared";
 
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const norm = foldText;
 
 /** A page's id in a link to it: "/page/<id>" in the app, "/p/<token>/<id>" in a public view. */
 const PAGE_HREF = /\/(?:page|p\/[^/?#]+)\/([A-Za-z0-9_-]+)\/?(?:[?#]|$)/;

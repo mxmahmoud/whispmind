@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
+import { tIn } from "@whispmind/shared";
 import { isOutside } from "../src/ai-outside.js";
 import { automationRuns, carriedWords } from "../src/db/schema.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
@@ -230,7 +231,7 @@ describe("a webhook set off from outside", () => {
     await answer({ [db.title]: `@localhost:${(server.address() as AddressInfo).port}/other` });
     await answer({ [db.title]: `${base}/other` });
     expect([run()?.status, own()?.status]).toEqual(["error", "error"]);
-    expect(own()?.error).toContain("Écrivez le serveur");
+    expect(own()?.error).toContain(tIn("fr", "button.webhookServer"));
     expect(seen).toEqual([]);
   });
 

@@ -12,6 +12,7 @@ import { accentVariables } from "../lib/themeColors";
 import { MobileBar, SidebarLayout } from "../components/SidebarLayout";
 import { Snippet } from "../components/SearchDialog";
 import { PublicTree } from "./PublicPage";
+import { dirFor } from "../lib/direction";
 
 /** The pages of a site in reading order: each page, then its subpages. */
 export function readingOrder(tree: TreeNode[]): PageSummary[] {
@@ -98,7 +99,7 @@ export function SiteLayout({
         <div className="flex min-h-0 flex-1 flex-col" data-site-sidebar>
           <Link to={home} className="flex items-center gap-2 px-4 pt-4 pb-3 font-semibold" data-site-title>
             {logo}
-            <span className="truncate">{site.title}</span>
+            <span dir={dirFor(site.title)} className="truncate">{site.title}</span>
           </Link>
           <SiteSearch token={token} />
           <div className="flex-1 overflow-y-auto p-2" data-site-nav>
@@ -126,7 +127,7 @@ export function SiteLayout({
                     {pageTitle(p.title)}
                   </Link>
                 ) : (
-                  <span className="truncate text-neutral-700 dark:text-neutral-300">{pageTitle(p.title)}</span>
+                  <span dir={dirFor(pageTitle(p.title))} className="truncate text-neutral-700 dark:text-neutral-300">{pageTitle(p.title)}</span>
                 )}
               </li>
             ))}
@@ -150,7 +151,7 @@ function PagerLink({ token, page, rootId, direction }: { token: string; page: Pa
   return (
     <Link
       to={publicPath(token, page.id === rootId ? null : page.id)}
-      className={`group flex flex-col gap-0.5 rounded-lg border border-neutral-200 px-4 py-3 text-sm transition-colors hover:border-blue-500 dark:border-neutral-800 dark:hover:border-blue-400 ${isNext ? "col-start-2 items-end text-right" : ""}`}
+      className={`group flex flex-col gap-0.5 rounded-lg border border-neutral-200 px-4 py-3 text-sm transition-colors hover:border-blue-500 dark:border-neutral-800 dark:hover:border-blue-400 ${isNext ? "col-start-2 items-end text-end" : ""}`}
       data-site-pager-link={direction}
     >
       <span className="flex items-center gap-1 text-xs text-neutral-500">
@@ -160,7 +161,7 @@ function PagerLink({ token, page, rootId, direction }: { token: string; page: Pa
       </span>
       <span className="flex max-w-full items-center gap-1.5 font-medium text-blue-600 dark:text-blue-400">
         <PageGlyph icon={page.icon} kind={page.kind} />
-        <span className="truncate">{pageTitle(page.title)}</span>
+        <span dir={dirFor(pageTitle(page.title))} className="truncate">{pageTitle(page.title)}</span>
       </span>
     </Link>
   );
@@ -252,11 +253,11 @@ function SiteSearch({ token }: { token: string }) {
                 type="button"
                 onClick={() => open(r)}
                 onMouseEnter={() => setActive(i)}
-                className={`block w-full rounded px-2 py-1.5 text-left text-sm ${i === active ? "bg-neutral-200/80 dark:bg-neutral-800" : ""}`}
+                className={`block w-full rounded px-2 py-1.5 text-start text-sm ${i === active ? "bg-neutral-200/80 dark:bg-neutral-800" : ""}`}
               >
                 <span className="flex items-center gap-1.5 font-medium">
                   <PageGlyph icon={r.icon} kind={r.kind as PageSummary["kind"]} />
-                  <span className="truncate">{pageTitle(r.title)}</span>
+                  <span dir={dirFor(pageTitle(r.title))} className="truncate">{pageTitle(r.title)}</span>
                 </span>
                 {r.snippet && (
                   <span className="mt-0.5 line-clamp-2 block text-xs text-neutral-500">
