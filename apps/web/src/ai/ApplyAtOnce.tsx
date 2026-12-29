@@ -43,7 +43,7 @@ function TrustedSpaces() {
   const save = useTrust();
   if (!spaces.data?.length) return <ErrorText error={spaces.error} />;
   return (
-    <div role="group" aria-labelledby={title} aria-describedby={plain} className="mt-3 ml-6 space-y-1.5" data-ai-trust>
+    <div role="group" aria-labelledby={title} aria-describedby={plain} className="mt-3 ms-6 space-y-1.5" data-ai-trust>
       <p id={title}>{t("ai.trust.title")}</p>
       <ul>
         {spaces.data.map((s) => (

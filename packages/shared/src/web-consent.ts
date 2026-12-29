@@ -1,8 +1,12 @@
+import { foldText } from "./fold.js";
+import { MORE_CONSENT, moreAsks, moreDoubt, moreLanguageOf, moreRefuses, surelyMeant, turnsBack } from "./web-consent-tr-ar.js";
+
 /**
  * A person's own words about looking something up on the web, read without a model: a short yes or no to the assistant's
- * question "Look this up on the web?", typed or spoken, and whether a question itself asks for the web. All five
+ * question "Look this up on the web?", typed or spoken, and whether a question itself asks for the web. All
  * languages of the app count at once, whatever the language of the interface: people answer in the one they speak, and a
- * voice is not always heard in the language that was set.
+ * voice is not always heard in the language that was set. The lists here are for English, French, German, Spanish and
+ * Italian. Turkish and Arabic, which write a "not" into other words, have rules of their own (web-consent-tr-ar.ts).
  *
  * Both err on the side of asking: what is not plainly a yes is none, and a sentence that names the web and holds a
  * "not" allows nothing. Whether a question refuses the web is read as closely: only a sentence that says so counts.
@@ -65,11 +69,13 @@ const NO = new Set(
   ),
 );
 
-/** The most words in one entry of the lists above. */
-const LONGEST_PHRASE = Math.max(...[...FILLER, ...YES, ...NO].map((phrase) => phrase.split(" ").length));
+/** The most words in one entry of the lists above, and of those for Turkish and Arabic. */
+const LONGEST_PHRASE = [FILLER, YES, NO, ...Object.values(MORE_CONSENT).flatMap((said) => Object.values(said))]
+  .flatMap((phrases) => [...phrases])
+  .reduce((most, phrase) => Math.max(most, phrase.split(" ").length), 1);
 
 /** Whether words are made only of the phrases asked for and of filler, with one of those phrases at least. */
-function madeOf(words: string[], phrases: Set<string>): boolean {
+function madeOf(words: string[], phrases: Set<string>, filler = FILLER): boolean {
   // For each place between two words: how it can be reached, 1 by filler alone and 2 with one of the phrases.
   const reached = new Array<number>(words.length + 1).fill(0);
   reached[0] = 1;
@@ -78,7 +84,7 @@ function madeOf(words: string[], phrases: Set<string>): boolean {
     for (let end = at + 1; end <= Math.min(words.length, at + LONGEST_PHRASE); end++) {
       const phrase = words.slice(at, end).join(" ");
       if (phrases.has(phrase)) reached[end]! |= 2;
-      if (FILLER.has(phrase)) reached[end]! |= reached[at]!;
+      if (filler.has(phrase)) reached[end]! |= reached[at]!;
     }
   }
   return (reached[words.length]! & 2) !== 0;
@@ -115,6 +121,9 @@ const TAKES_BACK = new Set([
     "oublie, oubliez, laisse, laissez, annule, annuler, annulez, arrete, attends, attendez, tard",
     "olvida, olvidalo, deja, dejalo, cancela, cancelalo, deshaz, deshazlo, espera, luego, tarde",
     "lascia, lascialo, dimentica, dimenticalo, annulla, annullalo, ferma, fermati, aspetta, momento, tardi",
+    // Keeping off, or not being sure: "yes, leave it", "ja, das reicht", "sì, basta così"
+    "hor, spar, verzichte, unterlass, reicht, ungern, vielleicht, leave, drop, avoid, refrain, enough, offline, maybe",
+    "evite, evitez, suffit, renonce, evita, basta, quizas, forse",
     // Asking
     "wie, was, wann, wo, wohin, woher, wozu, warum, wieso, weshalb, wer, wen, wem, welche, welcher, welches, welchen, welchem",
     "what, whats, when, where, why, who, whos, whose, how, hows, which",
@@ -129,22 +138,33 @@ const LONGEST = 100;
 
 /** A letter of a script that the lists don't know, or a sign that turns down: left out, "не ok" would read "ok". */
 const UNREAD = /[^\p{Script=Latin}\P{L}]|[👎❌🚫🙅]/u;
-const ASKS = /[?¿？]/;
+const TURNS_DOWN = /[👎❌🚫🙅]/u;
+const ASKS = /[?¿？؟]/;
+
+/** The yes or no of a message in Turkish or Arabic, made only of the few words that are one. */
+function onlyMoreWords(message: string): "yes" | "no" | null {
+  if (TURNS_DOWN.test(message) || ASKS.test(message)) return null;
+  const written = spelled(message);
+  if (!surelyMeant(written)) return null;
+  const words = written.map(foldText);
+  const said = Object.values(MORE_CONSENT);
+  return said.some(({ yes, filler }) => madeOf(words, yes, filler)) ? "yes" : said.some(({ no, filler }) => madeOf(words, no, filler)) ? "no" : null;
+}
 
 /** The yes or no of a message that says nothing else. */
 function onlyWords(message: string): "yes" | "no" | null {
-  if (UNREAD.test(message) || ASKS.test(message)) return null;
+  if (UNREAD.test(message) || ASKS.test(message)) return onlyMoreWords(message);
   const words = spelled(message).map(plain);
-  return madeOf(words, YES) ? "yes" : madeOf(words, NO) ? "no" : null;
+  return madeOf(words, YES) ? "yes" : madeOf(words, NO) ? "no" : onlyMoreWords(message);
 }
 
-/** Whether a sentence begins with a plain yes and holds nothing that takes it back. */
+/** Whether a sentence begins with a plain yes and holds nothing that takes it back. One that goes on in Turkish isn't read. */
 function sentenceAgrees(message: string): boolean {
   const said = message.trim();
   if (said.length > LONGEST || UNREAD.test(said) || ASKS.test(said)) return false;
   const written = spelled(said);
   const words = written.map(plain);
-  if (!words.length || !PLAIN_YES.has(words[0]!)) return false;
+  if (!words.length || !PLAIN_YES.has(words[0]!) || moreLanguageOf(written.slice(1)) || turnsBack(written)) return false;
   // Without its accent and with no mark after it, "si" is an "if": "si puedes, mira en mis páginas".
   if (written[0] === "si" && !/^[^\p{L}]*si\s*[,.!;:…–-]/iu.test(said)) return false;
   // "Que" is a "that" in the middle of a yes ("sí, quiero que lo busques"); it asks with its accent, or after an "and".
@@ -159,8 +179,8 @@ function sentenceAgrees(message: string): boolean {
 
 /**
  * Whether a message says yes or no to "Look this up on the web?". A yes is a message made only of words that agree, or a
- * short sentence that begins with a plain yes and holds nothing that takes it back, limits it or asks. A no is a message
- * made only of words that turn it down. Anything else is null: a new question.
+ * short sentence that begins with a plain yes and holds nothing that takes it back, limits it or asks; in Turkish and Arabic
+ * only the first. A no is a message made only of words that turn it down. Anything else is null: a new question.
  */
 export function consentWords(message: string): "yes" | "no" | null {
   return onlyWords(message) ?? (sentenceAgrees(message) ? "yes" : null);
@@ -290,28 +310,51 @@ function asksForTheWeb(words: string[]): boolean {
   });
 }
 
+/** The words of a sentence without those of its addresses. */
+const wordsBesideAddresses = (sentence: string): string[] =>
+  spelled(
+    sentence
+      .split(/\s/)
+      .filter((piece) => !isAddress(piece))
+      .join(" ")
+      // "Online-Banking" is one word, and so is "Web-Suche".
+      .replace(/(web|internet|online|google)-(?=\p{L})/giu, "$1"),
+  );
+
+/** A line of a list: "- internette otel ara" is something to do some day. Read for Turkish and Arabic only. */
+const LIST_ITEM = /^[^\S\n]*(?:[-*•+–]|\d{1,2}[.)]|\[[ xX]?\]|☐)\s/m;
+/** A sentence up to its colon and without what stands in quotes: neither is an order, but what is to be written, found or explained. */
+const unquoted = (sentence: string): string => sentence.replace(/["“”„«][^"“”„«»]*["“”»]/g, " … ").split(/:(?!\d)/)[0]!;
+
 /**
  * Whether a question itself asks for the web, by naming it as the place to look ("search the web for…", "google…", "im
  * Netz", "cherche en ligne") or by an address: the person then needs no further question before a lookup. A website, a
  * web app or online banking is something else. Read sentence by sentence; one that also holds a "not" or an "instead of"
- * counts for nothing, so that the assistant asks.
+ * counts for nothing, so that the assistant asks. In Turkish and Arabic such a sentence also takes back what was asked before it.
  */
 export function namesTheWeb(message: string): boolean {
+  let asked = false;
+  /** Behind a Turkish or Arabic line that ends with a colon stands what is to be written down: "Listeme ekle:", and then the list. */
+  let listed = LIST_ITEM.test(message);
+  let headed = false;
   // An address keeps its dots: only a mark followed by a space, or the end, closes a sentence.
-  for (const sentence of message.split(/[.!?…;](?=\s|$)|\n/)) {
-    const words = spelled(
-      sentence
-        .split(/\s/)
-        .filter((piece) => !isAddress(piece))
-        .join(" ")
-        // "Online-Banking" is one word, and so is "Web-Suche".
-        .replace(/(web|internet|online|google)-(?=\p{L})/giu, "$1"),
-    ).map(plain);
-    if (!ADDRESS.test(sentence) && !asksForTheWeb(words)) continue;
+  for (const sentence of message.split(/[.!?…;؛؟](?=\s|$)|\n/)) {
+    const written = wordsBesideAddresses(sentence);
+    const more = moreLanguageOf(written);
+    const inList = listed;
+    if (more && /:\s*$/.test(sentence)) listed = headed = true;
+    if (more && moreDoubt(more, written)) {
+      asked = false;
+      continue;
+    }
+    const words = written.map(plain);
+    if (!ADDRESS.test(sentence) && !(more ? !inList && moreAsks(more, unquoted(sentence).split(/[,،]/).map(wordsBesideAddresses)) : !(inList && headed) && asksForTheWeb(words))) continue;
     const text = ` ${words.join(" ")} `;
-    if (!words.some((word) => NOT_WORDS.has(word)) && !NOT_THERE.some((phrase) => text.includes(` ${phrase} `))) return true;
+    if (words.some((word) => NOT_WORDS.has(word)) || NOT_THERE.some((phrase) => text.includes(` ${phrase} `))) continue;
+    if (!more) return true;
+    asked = true;
   }
-  return false;
+  return asked;
 }
 
 /** Stands for an address among the words of a sentence. */
@@ -409,14 +452,14 @@ function turnsDown(words: string[]): boolean {
  * doesn't print" refuses nothing, nor does "I can't open https://…". What it misses is asked about, as any other question.
  */
 export function refusesTheWeb(message: string): boolean {
-  for (const part of message.split(/[.!?…,;:](?=\s|$)|\n|\s[–—-]\s/)) {
-    const words = part
+  for (const part of message.split(/[.!?…,;:،؛؟](?=\s|$)|\n|\s[–—-]\s/)) {
+    const written = part
       .replace(/(web|internet|online|google)-(?=\p{L})/giu, "$1")
       // "N'oublie pas": the word is "oublie".
       .replace(/(?<!\p{L})n['’](?=\p{L})/giu, "")
       .split(/\s+/)
-      .flatMap((piece) => (ADDRESS.test(piece) || isBareAddress(piece) ? [AN_ADDRESS] : isAddress(piece) ? [] : spelled(piece).map(plain)));
-    if (turnsDown(words)) return true;
+      .flatMap((piece) => (ADDRESS.test(piece) || isBareAddress(piece) ? [AN_ADDRESS] : isAddress(piece) ? [] : spelled(piece)));
+    if (turnsDown(written.map(plain)) || moreRefuses(written)) return true;
   }
   return false;
 }

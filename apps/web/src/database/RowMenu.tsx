@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Copy, CornerDownRight, ExternalLink, Link2, Maximize2, Pencil, SmilePlus, Star, Trash2 } from "lucide-react";
-import { intlLocale, subItemProps, t, type DatabaseData, type DatabaseRow } from "@whispmind/shared";
+import { foldText, formatMoment, subItemProps, t, type DatabaseData, type DatabaseRow } from "@whispmind/shared";
 import { addSubItem } from "./subItems";
 import { api } from "../lib/api";
 import { copyText } from "../lib/browser";
@@ -12,12 +12,13 @@ import { IconPanel, remember } from "../components/IconPicker";
 import type { useDatabaseActions } from "./hooks";
 import { useOpenRow } from "../components/RowPeek";
 import { askConfirm, forInputMethod, showAlert } from "../lib/confirm";
+import { controlKey } from "../lib/keys";
 import { menuField } from "../lib/mobile";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
-const MOD = isMac ? "⌘" : "Ctrl+";
+const mod = () => (isMac ? "⌘" : `${controlKey()}+`);
 
 interface Entry {
   key: string;
@@ -121,13 +122,12 @@ export function RowMenu({
     const several = row ? undefined : t("rowMenu.rows", { count: rows.length });
     if (several && onEdit) entries.push({ key: "edit", section: several, icon: <Pencil size={15} />, label: t("selection.edit"), run: close(onEdit) });
     entries.push(
-      { key: "duplicate", section: onEdit ? undefined : several, icon: <Copy size={15} />, label: t("page.duplicate"), shortcut: `${MOD}D`, run: close(duplicate) },
+      { key: "duplicate", section: onEdit ? undefined : several, icon: <Copy size={15} />, label: t("page.duplicate"), shortcut: `${mod()}D`, run: close(duplicate) },
       { key: "trash", icon: <Trash2 size={15} />, label: t("page.trash"), shortcut: t("rowMenu.del"), danger: true, run: close(trash) },
     );
   }
 
-  const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase();
-  const shown = query ? entries.filter((e) => fold(e.label).includes(fold(query))) : entries;
+  const shown = query ? entries.filter((e) => foldText(e.label).includes(foldText(query))) : entries;
   const [active, setActive] = useState(0);
   useEffect(() => setActive(0), [query]);
 
@@ -163,7 +163,7 @@ export function RowMenu({
     );
   }
 
-  const when = (iso: string) => new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  const when = (iso: string) => formatMoment(iso);
   const author = row?.createdBy ? data.people[row.createdBy] : undefined;
 
   return (
@@ -197,7 +197,7 @@ export function RowMenu({
               role="menuitem"
               onClick={e.run}
               onMouseEnter={() => setActive(i)}
-              className={`flex w-full items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-left ${i === active ? "bg-neutral-100 dark:bg-neutral-800" : ""} ${e.danger ? "text-red-600 dark:text-red-400" : ""}`}
+              className={`flex w-full items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-start ${i === active ? "bg-neutral-100 dark:bg-neutral-800" : ""} ${e.danger ? "text-red-600 dark:text-red-400" : ""}`}
             >
               <span className="flex w-4 shrink-0 justify-center text-neutral-500">{e.icon}</span>
               <span className="flex-1">{e.label}</span>

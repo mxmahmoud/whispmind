@@ -30,6 +30,7 @@ import { useColumnNote } from "./ColumnNote";
 import { visibilityLabel } from "./propertyVisibility";
 import { optionIds, startOrderSave, withOptionEdit, withOptionOrder, withOptionsChange, type OptionsChange } from "./optionOrder";
 import { columnMutationKey, columnPath, columnProblem, columnsSettled, useCellSave, withCellsUnderWay } from "./hooks";
+import { dirFor } from "../lib/direction";
 
 interface RowData {
   properties: DatabaseProperty[];
@@ -57,7 +58,7 @@ export function PropertyLabel({ prop, onOpen }: { prop: DatabaseProperty; onOpen
       <span className="mt-[3px] flex">
         <PropertyIcon type={prop.type} size={14} />
       </span>
-      <span className="line-clamp-2 min-w-0 break-words">{prop.name}</span>
+      <span dir={dirFor(prop.name)} className="line-clamp-2 min-w-0 break-words">{prop.name}</span>
       {description && <Info size={12} aria-hidden className="mt-1 shrink-0 text-neutral-400" data-column-described />}
     </>
   );
@@ -75,7 +76,7 @@ export function PropertyLabel({ prop, onOpen }: { prop: DatabaseProperty; onOpen
             about.hide();
             onOpen(e.currentTarget);
           }}
-          className="-ml-1 flex w-32 shrink-0 items-start gap-1.5 rounded px-1 py-1.5 text-left text-neutral-500 hover:bg-neutral-100 sm:w-40 dark:hover:bg-neutral-800"
+          className="-ms-1 flex w-32 shrink-0 items-start gap-1.5 rounded px-1 py-1.5 text-start text-neutral-500 hover:bg-neutral-100 sm:w-40 dark:hover:bg-neutral-800"
           data-property-label
         >
           {inner}
@@ -234,7 +235,7 @@ export function RowProperties({
   if (mode === "collapsed" && !expanded)
     return (
       <div className="mt-4 border-b border-neutral-200 pb-2 text-sm dark:border-neutral-800" aria-label={t("row.properties")} data-row-properties="collapsed">
-        <button type="button" className={`-ml-1 ${fold}`} onClick={() => setExpanded(true)} aria-expanded={false} data-row-properties-toggle>
+        <button type="button" className={`-ms-1 ${fold}`} onClick={() => setExpanded(true)} aria-expanded={false} data-row-properties-toggle>
           <ChevronRight size={14} /> {t("rowProps.collapsed", { count: shown.length + more.length })}
         </button>
       </div>
@@ -243,14 +244,14 @@ export function RowProperties({
   return (
     <div className="mt-4 space-y-0.5 border-b border-neutral-200 pb-4 text-sm dark:border-neutral-800" aria-label={t("row.properties")} data-row-properties={mode}>
       {mode === "collapsed" && (
-        <button type="button" className={`-ml-1 ${fold}`} onClick={() => setExpanded(false)} aria-expanded data-row-properties-toggle>
+        <button type="button" className={`-ms-1 ${fold}`} onClick={() => setExpanded(false)} aria-expanded data-row-properties-toggle>
           <ChevronDown size={14} /> {t("rowProps.collapsed", { count: shown.length + more.length })}
         </button>
       )}
       {shown.map(line)}
       {more.length > 0 && (
         <>
-          <button type="button" className={`-ml-1 ${fold}`} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen} data-more-properties>
+          <button type="button" className={`-ms-1 ${fold}`} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen} data-more-properties>
             {moreOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             {moreOpen ? t("rowProps.lessProperties") : t("rowProps.moreProperties", { count: more.length })}
           </button>
@@ -275,7 +276,7 @@ export function RowProperties({
                 type="button"
                 role="menuitemradio"
                 aria-checked={current}
-                className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-start text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 onClick={() => {
                   setMenu(null);
                   if (!current) setVisibility.mutate({ prop: menuProp, visibility: v });

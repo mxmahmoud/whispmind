@@ -1,5 +1,6 @@
 // A table column moved by its header with a mouse or a pen (DatabaseTable.tsx): where it lands, how the others make room,
-// and what the pointer and the keyboard do meanwhile. No React and nothing of the page is read as this file loads.
+// and what the pointer and the keyboard do meanwhile. Places and distances are counted along the line, from its start: "left" is
+// before and "right" after, whichever way it runs. No React and nothing of the page is read as this file loads.
 
 /** Left edge of each column, from their widths. */
 export function columnLefts(widths: number[]): number[] {
@@ -85,7 +86,9 @@ export interface ColumnDragOptions {
   x: number;
   /** The pointer that pressed: no other one moves or drops the column. */
   pointerId: number;
-  /** How far the table has scrolled sideways since the press. */
+  /** 1 where the columns go to the right, -1 where they go to the left (lib/direction.ts). */
+  sign?: 1 | -1;
+  /** How far the table has scrolled sideways since the press, on the screen: below zero to the left. */
   scrolled: () => number;
   /** The press has become a move. */
   onLift: () => void;
@@ -102,14 +105,14 @@ export interface ColumnDragOptions {
  * browser takes for itself (`pointercancel`: it scrolls, or starts a drag of its own) and the window losing the focus
  * put it back.
  */
-export function trackColumnDrag({ widths, from, fixed, x: x0, pointerId, scrolled, onLift, onMove, onEnd, target = window }: ColumnDragOptions) {
+export function trackColumnDrag({ widths, from, fixed, x: x0, pointerId, sign = 1, scrolled, onLift, onMove, onEnd, target = window }: ColumnDragOptions) {
   let x = x0;
   let to = from;
   let lifted = false;
 
   const update = () => {
     if (!lifted) return;
-    const dx = clampOffset(widths, from, x - x0 + scrolled());
+    const dx = clampOffset(widths, from, sign * (x - x0 + scrolled()));
     to = dropIndex(widths, from, dx, fixed);
     onMove(dx, to);
   };

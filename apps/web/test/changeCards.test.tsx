@@ -145,7 +145,7 @@ describe("the line of a change", () => {
   it("keeps the words of each language around the link", () => {
     const lines = LOCALES.map((l) => ((locale = l), changeText(change("p1"))));
     expect(new Set(lines).size).toBe(LOCALES.length);
-    for (const line of lines) expect(line).toMatch(/Shopping.*Milk, Bread/);
+    for (const line of lines) expect(line).toMatch(/Shopping.*Milk, Bread|Shopping.*Milk\u2069، \u2068Bread/);
     for (const line of lines) expect(line).not.toMatch(/[{}\u0001]/);
   });
 });
@@ -311,6 +311,8 @@ describe("the changes under a quick answer", () => {
     const [was, is] = [box.querySelector("del")!, box.querySelector("dd")!];
     expect(was.textContent).toBe("9:00");
     expect(is.textContent).toBe("9:00 →  becomes 15:00");
+    // Each reads by itself: between two Latin values, the arrow of an interface from right to left would point at the old one.
+    expect(box.all().flatMap((n) => (n.nodeName === "BDI" ? [n.textContent] : []))).toEqual(["9:00", "15:00"]);
     expect(box.querySelector("[data-ai-left]")!.textContent).toBe("This stayed as it was: Time, Room.");
   });
 

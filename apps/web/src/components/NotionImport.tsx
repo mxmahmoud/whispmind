@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, ExternalLink } from "lucide-react";
 import {
-  intlLocale,
+  formatMoment,
   t,
   type NotionImportDetail,
   type NotionImportJob,
@@ -100,7 +100,7 @@ export function NotionImport() {
           {askToken && (
             <section className="space-y-3">
               <h4 className="text-sm font-semibold">{t("notion.howTo")}</h4>
-              <ol className="list-decimal space-y-1.5 pl-5 text-sm text-neutral-700 dark:text-neutral-300">
+              <ol className="list-decimal space-y-1.5 ps-5 text-sm text-neutral-700 dark:text-neutral-300">
                 {(["notion.step1", "notion.step2", "notion.step3", "notion.step4"] as const).map((k) => (
                   <li key={k}>
                     <Rich text={t(k)} />
@@ -131,7 +131,7 @@ export function NotionImport() {
                   label={t("notion.token")}
                   type="password"
                   autoComplete="off"
-                  placeholder="ntn_…"
+                  dir="ltr" data-dir-fixed placeholder="ntn_…"
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
                 />
@@ -154,7 +154,7 @@ export function NotionImport() {
                   {t("notion.connected")}{" "}
                   {status.data?.lastImportAt &&
                     t("notion.lastImport", {
-                      date: new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(status.data.lastImportAt)),
+                      date: formatMoment(status.data.lastImportAt),
                     })}
                 </p>
                 <p className="text-sm text-neutral-500">{t("notion.againHelp")}</p>
@@ -264,11 +264,11 @@ function JobView({ job }: { job: NotionImportJob }) {
                 <li key={kind}>
                   {details.length ? (
                     <details>
-                      <summary className="cursor-pointer hover:text-neutral-900 dark:hover:text-neutral-100">{label}{coverage && <span className="ml-1 text-xs text-neutral-500">· {coverage}</span>}</summary>
+                      <summary className="cursor-pointer hover:text-neutral-900 dark:hover:text-neutral-100">{label}{coverage && <span className="ms-1 text-xs text-neutral-500">· {coverage}</span>}</summary>
                       <DetailList kind={kind} details={details} more={n - details.length} />
                     </details>
                   ) : (
-                    <span className="block pl-4">{label} <span className="text-xs text-neutral-500">· {coverage}</span></span>
+                    <span className="block ps-4">{label} <span className="text-xs text-neutral-500">· {coverage}</span></span>
                   )}
                 </li>
               );
@@ -280,7 +280,7 @@ function JobView({ job }: { job: NotionImportJob }) {
         <div>
           <h3 className="mb-1 text-sm font-semibold">{t("notion.formulasTitle")}</h3>
           <p className="mb-1 text-xs text-neutral-500">{t("notion.formulasHelp")}</p>
-          <ul className="list-disc space-y-0.5 pl-5 text-sm text-neutral-600 dark:text-neutral-400">
+          <ul className="list-disc space-y-0.5 ps-5 text-sm text-neutral-600 dark:text-neutral-400">
             {r.formulas.map((f) => (
               <li key={`${f.database}/${f.name}`}>
                 {f.database} › {f.name}
@@ -315,7 +315,7 @@ function NotionLink({ url }: { url: string }) {
 /** Bounded details, with source links only where available. */
 function DetailList({ kind, details, more }: { kind: string; details: NotionImportDetail[]; more: number }) {
   return (
-    <ul className="mb-2 ml-1.5 mt-1 max-h-72 space-y-1 overflow-y-auto border-l border-neutral-200 pl-3 dark:border-neutral-800">
+    <ul className="mb-2 ms-1.5 mt-1 max-h-72 space-y-1 overflow-y-auto border-s border-neutral-200 ps-3 dark:border-neutral-800">
       {details.map((d, i) => (
         <li key={i} className="flex flex-wrap items-baseline gap-x-2 break-words">
           <span className="text-neutral-800 dark:text-neutral-200">

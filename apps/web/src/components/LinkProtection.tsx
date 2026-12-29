@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CalendarClock, KeyRound } from "lucide-react";
-import { currentLocale, PUBLIC_LINK_PASSWORD_MIN, t, type PublicLinkProtectionInput } from "@whispmind/shared";
+import { formatMoment, PUBLIC_LINK_PASSWORD_MIN, t, type PublicLinkProtectionInput } from "@whispmind/shared";
 import { Button, ErrorText, Select } from "./ui";
 
 const DAY = 86_400_000;
@@ -11,7 +11,7 @@ interface Protection {
   expired: boolean;
 }
 
-const formatEnd = (iso: string) => new Date(iso).toLocaleString(currentLocale(), { dateStyle: "long", timeStyle: "short" });
+const formatEnd = (iso: string) => formatMoment(iso, "long");
 
 /** The end of a day picked in a date field, in the visitor's own time zone. */
 const endOfDay = (date: string) => new Date(`${date}T23:59:59`).toISOString();
@@ -66,7 +66,7 @@ export function LinkProtection({ value, onChange }: { value: Protection; onChang
         <KeyRound size={14} /> {t("share.askPassword")}
       </label>
       {askPassword && (
-        <div className="ml-6 space-y-1">
+        <div className="ms-6 space-y-1">
           {value.hasPassword && !editingPassword ? (
             <div className="flex items-center gap-2">
               <span>{t("share.passwordSet")}</span>
@@ -106,7 +106,7 @@ export function LinkProtection({ value, onChange }: { value: Protection; onChang
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <CalendarClock size={14} className="ml-0.5" />
+        <CalendarClock size={14} className="ms-0.5" />
         <span>{t("share.expiry")}</span>
         <Select
           value={choice}
@@ -140,7 +140,7 @@ export function LinkProtection({ value, onChange }: { value: Protection; onChang
       </div>
       {value.expiresAt && !pickDate && (
         <div
-          className={`ml-6 flex flex-wrap items-center gap-2 text-xs ${value.expired ? "text-amber-700 dark:text-amber-400" : "text-neutral-500"}`}
+          className={`ms-6 flex flex-wrap items-center gap-2 text-xs ${value.expired ? "text-amber-700 dark:text-amber-400" : "text-neutral-500"}`}
           data-link-expiry
         >
           {value.expired ? t("share.expiredOn", { date: formatEnd(value.expiresAt) }) : t("share.expiresOn", { date: formatEnd(value.expiresAt) })}

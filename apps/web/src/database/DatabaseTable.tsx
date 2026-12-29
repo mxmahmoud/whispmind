@@ -76,6 +76,7 @@ import { moveVisibleColumn, shiftOf, slotOffset, trackColumnDrag } from "./colum
 import { columnWidth, draggedWidth, isNarrow, placeBeside, placeCopy } from "./columnWidth";
 import { useColumnNote } from "./ColumnNote";
 import { onRefused } from "./optionOrder";
+import { dirFor, inlineSign } from "../lib/direction";
 
 /** The cells of a column too narrow for more than its checkboxes: they stand in the middle, under the icon of the header. */
 const NARROW_CELL = "[&_[data-checkbox-cell]]:justify-center [&_[data-checkbox-cell]]:px-0";
@@ -207,7 +208,7 @@ export function DatabaseViews(props: ViewProps) {
         <div role="alert" data-import-view-warning className="py-2 text-sm text-amber-700 dark:text-amber-300">
           {t(view.importState === "degraded" ? "view.importDegraded" : "view.importLocallyModified")}
           {viewsEditable && online && actions && (
-            <button type="button" className="ml-2 underline" data-import-view-review onClick={() => actions.updateView.mutate({ viewId: view.id, markImportReviewed: true })}>
+            <button type="button" className="ms-2 underline" data-import-view-review onClick={() => actions.updateView.mutate({ viewId: view.id, markImportReviewed: true })}>
               {t("view.importMarkReviewed")}
             </button>
           )}
@@ -232,7 +233,7 @@ export function DatabaseViews(props: ViewProps) {
         <div role="alert" data-relation-filter-unavailable className="py-4 text-sm text-neutral-500">
           {t("filter.identityUnavailable")}
           {view && viewsEditable && online && removable && (
-            <button className="ml-2 underline" onClick={() => actions?.updateView.mutate({ viewId: view.id, config: {
+            <button className="ms-2 underline" onClick={() => actions?.updateView.mutate({ viewId: view.id, config: {
               filters: (view.config.filters ?? []).filter(valid), simpleFilters: (view.config.simpleFilters ?? []).filter(valid),
               ...(view.config.filterGroup ? { filters: [], filterGroup: pruneFilterGroup(view.config.filterGroup, (f) => !!valid(f)) } : {}),
             } })}>{t("filter.removeUnavailableIdentity")}</button>
@@ -541,6 +542,7 @@ export function TableView({
     const all = visible.map(widthOf);
     const scroller = scrollRef.current;
     const scrolledBefore = scroller?.scrollLeft ?? 0;
+    const sign = inlineSign(grid);
     let over = from;
     let frame = 0;
 
@@ -563,6 +565,7 @@ export function TableView({
       fixed: visible.findIndex((c) => c.prop.type === "title"),
       x: e.clientX,
       pointerId: e.pointerId,
+      sign,
       scrolled: () => (scroller?.scrollLeft ?? 0) - scrolledBefore,
       onLift: () => {
         press.lifted = true;
@@ -575,7 +578,7 @@ export function TableView({
         frame = requestAnimationFrame(scrollAlong);
       },
       onMove: (dx, to) => {
-        grid.style.setProperty("--nt-col-dx", `${dx}px`);
+        grid.style.setProperty("--nt-col-dx", `${sign * dx}px`);
         if (to === over) return;
         over = to;
         setColDrag((d) => d && { ...d, to });
@@ -585,7 +588,7 @@ export function TableView({
         cancelAnimationFrame(frame);
         document.body.classList.remove("nt-dragging-column");
         // It glides into its place, then the new order is saved.
-        grid.style.setProperty("--nt-col-dx", `${slotOffset(all, from, to)}px`);
+        grid.style.setProperty("--nt-col-dx", `${sign * slotOffset(all, from, to)}px`);
         setColDrag((d) => d && { ...d, to, settling: true });
         const settled = () => {
           press.lifted = false;
@@ -603,7 +606,7 @@ export function TableView({
   function columnMotion(i: number, id: string): { className: string; style?: React.CSSProperties } {
     if (!colDrag) return { className: "" };
     if (id === colDrag.id) return { className: colDrag.settling ? "nt-col-lifted nt-col-settling" : "nt-col-lifted" };
-    const dx = shiftOf(i, colDrag.from, colDrag.to, colDrag.width);
+    const dx = inlineSign(gridRef.current) * shiftOf(i, colDrag.from, colDrag.to, colDrag.width);
     return { className: "nt-col-shift", style: dx ? { transform: `translateX(${dx}px)` } : undefined };
   }
 
@@ -612,9 +615,10 @@ export function TableView({
     e.preventDefault();
     e.stopPropagation();
     const x0 = e.clientX;
+    const sign = inlineSign(e.currentTarget);
     let w = start;
     const onMove = (ev: PointerEvent) => {
-      w = draggedWidth(prop.type, start + ev.clientX - x0);
+      w = draggedWidth(prop.type, start + sign * (ev.clientX - x0));
       setAllWidths((all) => ({ ...all, [viewId]: { ...all[viewId], [propId]: w } }));
     };
     const onUp = () => {
@@ -655,7 +659,7 @@ export function TableView({
     const progress = node.childCount ? subItemsOf(data.properties, data.rows, node.row) : null;
     const open = !folded.has(node.row.id);
     return (
-      <span className="flex h-[34px] shrink-0 items-center" style={{ paddingLeft: 4 + node.depth * 20 }} data-tree-depth={node.depth}>
+      <span className="flex h-[34px] shrink-0 items-center" style={{ paddingInlineStart: 4 + node.depth * 20 }} data-tree-depth={node.depth}>
         {node.childCount ? (
           <button
             type="button"
@@ -672,7 +676,7 @@ export function TableView({
         )}
         {progress && progress.done !== null && (
           <span
-            className={`ml-0.5 rounded px-1 text-[11px] tabular-nums ${progress.done === progress.items.length ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300" : "bg-neutral-100 text-neutral-500 dark:bg-neutral-800"}`}
+            className={`ms-0.5 rounded px-1 text-[11px] tabular-nums ${progress.done === progress.items.length ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300" : "bg-neutral-100 text-neutral-500 dark:bg-neutral-800"}`}
             title={t("subItems.progress", { done: progress.done, count: progress.items.length })}
             data-sub-progress
           >
@@ -708,7 +712,7 @@ export function TableView({
             >
               {dropAt?.rowId === row.id && <div className={`pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-blue-500 ${dropAt.before ? "-top-px" : "-bottom-px"}`} />}
               {actions && (
-                <div className="absolute right-full top-0 flex h-full items-start pr-0.5 pt-1.5 opacity-0 group-hover:opacity-100 has-[:focus-visible]:opacity-100" data-row-handle>
+                <div className="absolute end-full top-0 flex h-full items-start pe-0.5 pt-1.5 opacity-0 group-hover:opacity-100 has-[:focus-visible]:opacity-100" data-row-handle data-print-hide>
                   {editable && (
                     <button
                       type="button"
@@ -768,14 +772,14 @@ export function TableView({
                 const motion = columnMotion(i, c.prop.id);
                 const width = widthOf(c);
                 return (
-                <div key={c.prop.id} style={{ width, ...motion.style }} className={`relative shrink-0 border-r border-neutral-200 dark:border-neutral-800 ${isNarrow(width) ? NARROW_CELL : ""} ${motion.className}`} data-nav-col={c.prop.id} {...formatAttrs(fmt?.cells[c.prop.id])}>
+                <div key={c.prop.id} style={{ width, ...motion.style }} className={`relative shrink-0 border-e border-neutral-200 dark:border-neutral-800 ${isNarrow(width) ? NARROW_CELL : ""} ${motion.className}`} data-nav-col={c.prop.id} {...formatAttrs(fmt?.cells[c.prop.id])}>
                   <WithBadges badges={c.prop.type === "title" ? titleBadges(fmt, c.prop.id) : [fmt?.cells[c.prop.id]?.badge]}>
                   {c.prop.type === "title" && (row.icon || node) ? (
                     // The row's page icon, before its title (after the indent of a sub-item).
                     <div className="flex items-start">
                       {node && treeLead(node)}
                       {row.icon && (
-                        <span className="flex h-[34px] shrink-0 items-center pl-2 leading-none [&_img]:h-4 [&_img]:w-4" data-row-icon>
+                        <span className="flex h-[34px] shrink-0 items-center ps-2 leading-none [&_img]:h-4 [&_img]:w-4" data-row-icon>
                           {pageIcon(row.icon)}
                         </span>
                       )}
@@ -829,7 +833,7 @@ export function TableView({
                       data-row-open
                       title={t("common.open")}
                       aria-label={t("table.openRow", { title: row.title || t("common.untitled") })}
-                      className="absolute right-1 top-1.5 z-[5] flex items-center gap-1 rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-xs text-neutral-500 opacity-0 hover:bg-neutral-100 group-hover:opacity-100 dark:border-neutral-700 dark:bg-neutral-900"
+                      className="absolute end-1 top-1.5 z-[5] flex items-center gap-1 rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-xs text-neutral-500 opacity-0 hover:bg-neutral-100 group-hover:opacity-100 dark:border-neutral-700 dark:bg-neutral-900"
                     >
                       <Maximize2 size={11} /> {t("common.open")}
                     </Link>
@@ -865,7 +869,7 @@ export function TableView({
                     {fn ? (
                       <>
                         {!isNarrow(width) && <span className="truncate text-neutral-400">{calcShort(fn)}</span>}
-                        <span className="font-medium tabular-nums text-neutral-800 dark:text-neutral-200">{result ? formatCalc(result, calcFormatProp(data, c.prop)) : "—"}</span>
+                        <span dir="ltr" className="font-medium tabular-nums text-neutral-800 dark:text-neutral-200">{result ? formatCalc(result, calcFormatProp(data, c.prop)) : "—"}</span>
                       </>
                     ) : (
                       <span className="truncate opacity-0 group-hover/calc:opacity-100">{t("table.calculate")}</span>
@@ -926,8 +930,8 @@ export function TableView({
           </button>
         </div>
       )}
-      {/* The rows' + and ⋮⋮ buttons sit in the margin on the left. */}
-      <div ref={scrollRef} className={`thin-scroll overflow-x-auto ${actions ? "-ml-12 pl-12" : ""} ${compact ? "" : "pb-2"}`}>
+      {/* The rows' + and ⋮⋮ buttons sit in the margin on the left. On paper there is neither: what sticks out would shift the sheet. */}
+      <div ref={scrollRef} className={`thin-scroll overflow-x-auto ${actions ? "-ms-12 ps-12 print:ms-0 print:ps-0" : ""} ${compact ? "" : "pb-2"}`}>
         <GridNavContext.Provider value={true}>
         <div ref={gridRef} role="grid" aria-label={data.title || t("common.database")} onKeyDown={onGridKeyDown} {...keptFocus} className="inline-block min-w-full align-top">
           {/* Header */}
@@ -977,7 +981,7 @@ export function TableView({
                 onDragOver={(e) => structure && drag.current && c.prop.type !== "title" && e.preventDefault()}
                 onDrop={() => drag.current && move(drag.current, c.prop.id)}
                 onDragEnd={() => (drag.current = null)}
-                className={`relative shrink-0 select-none border-r border-neutral-200 dark:border-neutral-800 ${motion.className}`}
+                className={`relative shrink-0 select-none border-e border-neutral-200 dark:border-neutral-800 ${motion.className}`}
               >
                 <button
                   // Without a menu to open, it says what the column is for.
@@ -986,11 +990,11 @@ export function TableView({
                   aria-label={narrow ? c.prop.name : undefined}
                   aria-description={description}
                   title={narrow && !description ? c.prop.name : undefined}
-                  className={`flex min-h-8 w-full items-center gap-1.5 py-1.5 text-left enabled:hover:bg-neutral-100 dark:enabled:hover:bg-neutral-800 ${narrow ? "justify-center" : "px-2"}`}
+                  className={`flex min-h-8 w-full items-center gap-1.5 py-1.5 text-start enabled:hover:bg-neutral-100 dark:enabled:hover:bg-neutral-800 ${narrow ? "justify-center" : "px-2"}`}
                 >
                   <PropertyIcon type={c.prop.type} size={14} />
                   {!narrow && (
-                    <span className="truncate" title={description ? undefined : c.prop.name}>
+                    <span dir={dirFor(c.prop.name)} className="truncate" title={description ? undefined : c.prop.name}>
                       {c.prop.name}
                     </span>
                   )}
@@ -999,7 +1003,7 @@ export function TableView({
                 {structure && (
                   <div
                     onPointerDown={(e) => startResize(e, c.prop, width)}
-                    className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize hover:bg-blue-400/40"
+                    className="absolute -end-1 top-0 z-10 h-full w-2 cursor-col-resize hover:bg-blue-400/40"
                   />
                 )}
               </div>
@@ -1024,27 +1028,27 @@ export function TableView({
               const cut = shownRows.length < sizeOf(g);
               return (
                 <Fragment key={g.key}>
-                  <div role="row" aria-label={t("table.group", { name: g.label })} className="flex items-center gap-1.5 border-b border-neutral-200 py-1.5 pl-1 dark:border-neutral-800">
+                  <div role="row" aria-label={t("table.group", { name: g.label })} className="flex items-center gap-1.5 border-b border-neutral-200 py-1.5 ps-1 dark:border-neutral-800">
                     <button
                       aria-label={open ? t("table.collapseGroup") : t("table.expandGroup")}
                       aria-expanded={open}
                       onClick={() => toggleGroup(g.key)}
                       disabled={!actions || searching}
-                      className="sticky left-1 flex items-center gap-1.5 rounded px-1 py-0.5 enabled:hover:bg-neutral-100 dark:enabled:hover:bg-neutral-800"
+                      className="sticky start-1 flex items-center gap-1.5 rounded px-1 py-0.5 enabled:hover:bg-neutral-100 dark:enabled:hover:bg-neutral-800"
                     >
                       {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                      {g.option ? <OptionChip option={g.option} status={groupProp?.type === "status"} /> : <span className="font-medium">{g.label}</span>}
+                      {g.option ? <OptionChip option={g.option} status={groupProp?.type === "status"} /> : <span dir={dirFor(g.label)} className="font-medium">{g.label}</span>}
                       <span className="text-xs text-neutral-400">{sizeOf(g)}</span>
                     </button>
-                    {view?.config.groupHeaderCalcs && <CalcSummary data={data} view={view} rows={g.rows} groupKey={g.key} columns={visible} className="ml-2" />}
+                    {view?.config.groupHeaderCalcs && <CalcSummary data={data} view={view} rows={g.rows} groupKey={g.key} columns={visible} className="ms-2" />}
                   </div>
                   {open && shownRows.map((r) => renderRow(r))}
-                  {open && cut && !paging && <ShowMoreRows shown={limit} total={openRows(groups)} onMore={more} className="sticky left-0" />}
+                  {open && cut && !paging && <ShowMoreRows shown={limit} total={openRows(groups)} onMore={more} className="sticky start-0" />}
                   {open && !cut && editable && canMoveBetweenGroups(groupProp!.type) && (
                     <button
                       data-print-hide
                       onClick={() => addRow({ prop: groupProp!, key: g.key })}
-                      className="sticky left-0 flex items-center gap-1.5 px-2 py-1 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
+                      className="sticky start-0 flex items-center gap-1.5 px-2 py-1 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
                     >
                       <Plus size={14} /> {t("table.newRow")}
                     </button>
@@ -1054,14 +1058,14 @@ export function TableView({
                 </Fragment>
               );
             })}
-            {paging && <ShowMoreRows shown={limit} total={openRows(groups)} onMore={more} paging={paging} className="sticky left-0" />}
+            {paging && <ShowMoreRows shown={limit} total={openRows(groups)} onMore={more} paging={paging} className="sticky start-0" />}
             </>
           ) : (
             <>
               {tree
                 ? (tree.length > limit ? tree.slice(0, limit) : tree).map((n) => renderRow(n.row, n))
                 : (rows.length > limit ? rows.slice(0, limit) : rows).map((r) => renderRow(r))}
-              <ShowMoreRows shown={Math.min(limit, (tree ?? rows).length)} total={(tree ?? rows).length} onMore={more} paging={paging} className="sticky left-0" />
+              <ShowMoreRows shown={Math.min(limit, (tree ?? rows).length)} total={(tree ?? rows).length} onMore={more} paging={paging} className="sticky start-0" />
               {renderCalcs(rows)}
             </>
           )}
@@ -1153,7 +1157,7 @@ export function TableView({
                   actions.updateView.mutate({ viewId: view.id, config: { calculations } });
                   setCalcMenu(null);
                 }}
-                className="flex w-full items-center rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                className="flex w-full items-center rounded px-2 py-1.5 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800"
               >
                 {fn ? calcLabel(fn) : t("calc.none")}
               </button>
@@ -1203,10 +1207,10 @@ export function TableView({
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 enabled:hover:bg-neutral-100 dark:enabled:hover:bg-neutral-800"
             >
               <PropertyIcon type={c.prop.type} size={14} />{" "}
-              <span className="truncate" title={c.prop.name}>
+              <span dir={dirFor(c.prop.name)} className="truncate" title={c.prop.name}>
                 {c.prop.name}
               </span>
-              {structure && <span className="ml-auto text-xs text-blue-600">{t("common.show")}</span>}
+              {structure && <span className="ms-auto text-xs text-blue-600">{t("common.show")}</span>}
             </button>
           ))}
         </Popover>

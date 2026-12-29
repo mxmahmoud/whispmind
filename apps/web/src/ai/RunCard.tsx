@@ -104,7 +104,7 @@ export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, chan
         ) : (
           <AlertTriangle size={16} aria-hidden="true" className="shrink-0 text-red-600" />
         )}
-        <span id={head} className="mr-auto font-medium" data-ai-headline>
+        <span id={head} className="me-auto font-medium" data-ai-headline>
           {headline(state)}
         </span>
         {state.canStop && (
@@ -144,7 +144,7 @@ export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, chan
                   <span className={mark === "pending" || mark === "skipped" ? "text-neutral-500" : ""}>{stepName(step)}</span>
                   <span className="sr-only">: {t(`ai.card.state.${mark}`)}</span>
                   {mark === "skipped" && (
-                    <span aria-hidden="true" className="ml-1 text-xs text-neutral-500 dark:text-neutral-400">
+                    <span aria-hidden="true" className="ms-1 text-xs text-neutral-500 dark:text-neutral-400">
                       {t("ai.card.state.skipped")}
                     </span>
                   )}

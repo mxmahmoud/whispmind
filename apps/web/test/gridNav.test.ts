@@ -14,6 +14,16 @@ describe("moving through a grid of three rows and four columns", () => {
     expect(move(1, 1, "ArrowRight")).toEqual({ row: 1, col: 2 });
   });
 
+  it("goes the way the columns go: the arrow to the left is the next one where they go to the left", () => {
+    const rtl = (col: number, key: string, held: Omit<GridKey, "key"> = {}) => gridMove({ row: 1, col }, { rows: 3, cols: 4 }, { key, ...held }, -1);
+    expect(rtl(1, "ArrowLeft")).toEqual({ row: 1, col: 2 });
+    expect(rtl(1, "ArrowRight")).toEqual({ row: 1, col: 0 });
+    expect(rtl(1, "ArrowLeft", { ctrlKey: true })).toEqual({ row: 1, col: 3 });
+    expect(rtl(3, "ArrowLeft")).toBeNull();
+    expect(rtl(1, "Home")).toEqual({ row: 1, col: 0 });
+    expect(rtl(1, "ArrowDown")).toEqual({ row: 2, col: 1 });
+  });
+
   it("stops at the edges", () => {
     expect(move(0, 1, "ArrowUp")).toBeNull();
     expect(move(2, 1, "ArrowDown")).toBeNull();

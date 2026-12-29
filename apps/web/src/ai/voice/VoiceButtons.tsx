@@ -266,7 +266,7 @@ export function CommandLine({ voice, state, said, meter }: CommandLineProps) {
         {/* The browser's own recognition doesn't say how loud it is. */}
         {state === "on" && (voice.listen === "service" || hearer(voice) === "phone") && (
           <span aria-hidden="true" className="h-2 max-w-40 flex-1 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-700">
-            <span ref={meter} data-voice-level className="block h-full w-full origin-left rounded-full bg-violet-600 dark:bg-violet-400" style={{ transform: "scaleX(var(--voice-level, 0))" }} />
+            <span ref={meter} data-voice-level className="block h-full w-full origin-(--nt-start) rounded-full bg-violet-600 dark:bg-violet-400" style={{ transform: "scaleX(var(--voice-level, 0))" }} />
           </span>
         )}
       </p>

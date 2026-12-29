@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Redo2, Trash2, Undo2 } from "lucide-react";
-import { t, type AiProposalPreview, type AiRunProposalView, type AiStays, type AiUndoState } from "@whispmind/shared";
+import { listText, t, type AiProposalPreview, type AiRunProposalView, type AiStays, type AiUndoState } from "@whispmind/shared";
 import { Button, ErrorText } from "../components/ui";
 import { ApiError, isOfflineError, onBack } from "../lib/api";
 import { askAgainIn } from "../lib/askServer";
@@ -142,7 +142,7 @@ function Left({ names }: { names: readonly string[] }) {
   if (!names.length) return null;
   return (
     <p className="text-xs break-words text-amber-700 dark:text-amber-400" data-ai-left>
-      {t("ai.changes.left", { items: names.join(", ") })}
+      {t("ai.changes.left", { items: listText(names) })}
     </p>
   );
 }
@@ -182,8 +182,8 @@ function Stays({ answer, proposal, stays, onGone }: { answer: string; proposal: 
     <div className="space-y-1 text-xs" data-ai-stays={stays.id}>
       <p id={said} className="break-words text-amber-700 dark:text-amber-400">
         {/* The others may have taken back what they added: it is still there, and can still go, but not because of them. */}
-        {stays.added.length ? t("ai.changes.stays", { title, what: stays.added.map((kind) => t(`ai.changes.stays.${kind}`)).join(", ") }) : t("ai.changes.left", { items: title })}
-        {stays.pages.length > 0 && ` ${t("ai.changes.staysWith", { pages: stays.pages.map((p) => p || t("common.untitled")).join(", ") + (stays.more ? ` +${stays.more}` : "") })}`}
+        {stays.added.length ? t("ai.changes.stays", { title, what: listText(stays.added.map((kind) => t(`ai.changes.stays.${kind}`))) }) : t("ai.changes.left", { items: title })}
+        {stays.pages.length > 0 && ` ${t("ai.changes.staysWith", { pages: listText(stays.pages.map((p) => p || t("common.untitled"))) + (stays.more ? ` +${stays.more}` : "") })}`}
       </p>
       {stays.mayTrash && (
         <Button

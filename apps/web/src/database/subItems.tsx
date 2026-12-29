@@ -5,6 +5,7 @@ import { atLeast, dependencyProps, rowDone, subItemProps, subItemsOf, t, type Da
 import { useDatabase, useDatabaseActions } from "./hooks";
 import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
+import { dirFor } from "../lib/direction";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
 
@@ -100,7 +101,7 @@ export function RowStructure({ databaseId, rowId }: { databaseId: string; rowId:
                       {finished && <Check size={11} />}
                     </span>
                     {r.icon && <span className="[&_img]:h-4 [&_img]:w-4">{pageIcon(r.icon)}</span>}
-                    <span className={`truncate ${finished ? "text-neutral-400 line-through" : ""}`}>{pageTitle(r.title)}</span>
+                    <span dir={dirFor(pageTitle(r.title))} className={`truncate ${finished ? "text-neutral-400 line-through" : ""}`}>{pageTitle(r.title)}</span>
                   </Link>
                 </li>
               );

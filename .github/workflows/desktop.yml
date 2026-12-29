@@ -1,9 +1,10 @@
 # The desktop app (apps/desktop, Tauri):
 #   - pull request or push touching apps/desktop -> Rust format, lints and tests, in a Rust container, and lints
-#     of the Android build; for a pull request also the installers for Windows and macOS, built to see that they
-#     can be, and not kept
-#   - git tag "v1.2.3" or "desktop-v1.2.3", or "Run workflow" -> installers for Windows, macOS and Linux, and the
-#     Android app (.apk), attached to a draft GitHub release (tag) or kept as run artifacts ("Run workflow")
+#     of the Android build; for a pull request also the installers for Windows and macOS and the app for iPhone and
+#     iPad, built to see that they can be, and not kept
+#   - git tag "v1.2.3" or "desktop-v1.2.3", or "Run workflow" -> installers for Windows, macOS and Linux, the
+#     Android app (.apk), and the app for iPhone and iPad (.ipa, unsigned), attached to a draft GitHub release (tag)
+#     or kept as run artifacts ("Run workflow")
 #
 # Windows and macOS installers can only be built on Windows and macOS runners, so the build job runs there
 # directly (Linux too, to share one path). Signing secrets, when configured, are only available to the
@@ -14,7 +15,8 @@
 # restore no cache. Only the publish job may change releases, and it runs no project code: it attaches
 # the installers the builds produced to a draft release. The Android key is only given to android-sign,
 # which runs no project code either: it signs the .apk the android job built. The installers for Windows,
-# macOS and Linux are published even when the Android app could not be built or signed.
+# macOS and Linux are published even when the Android app could not be built or signed, or the app for iPhone and iPad
+# could not be built.
 name: Desktop
 
 on:
@@ -225,6 +227,101 @@ jobs:
           path: apps/desktop/src-tauri/target/**/release/bundle/
           if-no-files-found: error
 
+  # The app for iPhone and iPad: like the Android app, it connects to Whispmind servers. Built for real devices with code
+  # signing off, so it needs no Apple account and no secret, and iOS installs it only once the person's own Apple account
+  # has signed it (docs/DESKTOP.md, iPhone and iPad). The Xcode project (src-tauri/gen/apple) is generated here by Tauri
+  # rather than kept in the repository. A pull request builds it too, and keeps nothing.
+  ios:
+    name: iPhone and iPad app
+    needs: check
+    if: github.repository == 'mxmahmoud/whispmind' && (startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request')
+    permissions:
+      contents: read # read-only: this job runs dependencies' code
+    # By its number: another macOS brings another Xcode, and with it another iOS SDK. An Intel Mac builds the same app, and is
+    # free sooner than one with an Apple chip.
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No cache in a release build: a cache can be written by other runs (cache poisoning).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      # rustup, Xcode and CocoaPods come with the runner: no third-party action needed.
+      - run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add aarch64-apple-ios
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+      # Tauri would install what it misses with Homebrew, in whatever version that has: XcodeGen, which writes the Xcode
+      # project, comes from its release instead, checked against the SHA-256 that GitHub shows for that file. The
+      # other, idevicesyslog, only reads the log of a phone on a cable: an empty stand-in is enough.
+      - name: XcodeGen
+        env:
+          XCODEGEN_VERSION: 2.49.1
+          XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o xcodegen.zip "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  xcodegen.zip" | shasum -a 256 --check
+          unzip -q xcodegen.zip -d tools
+          printf '#!/bin/sh\nexit 1\n' > tools/xcodegen/bin/idevicesyslog
+          chmod +x tools/xcodegen/bin/idevicesyslog
+          echo "$RUNNER_TEMP/tools/xcodegen/bin" >> "$GITHUB_PATH"
+          tools/xcodegen/bin/xcodegen --version
+      # Only the Tauri command line: the app ships neither the server nor the web app.
+      - run: pnpm install --frozen-lockfile --filter @whispmind/desktop
+      # Fails if Cargo.lock does not match Cargo.toml, so the build below uses exactly the reviewed crates.
+      - run: cargo fetch --locked
+        working-directory: apps/desktop/src-tauri
+      - name: Xcode project
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1 # Tauri only asks Homebrew what is outdated
+        run: |
+          pnpm tauri ios init --ci --skip-targets-install
+          pnpm tauri icon ios/icon/icon.png
+          bash scripts/prepare-ios-project.sh src-tauri/gen/apple
+      - run: pnpm tauri ios build --no-sign --target aarch64
+      # The Swift side of Tauri takes one package from GitHub, by a version and without a lock file: it has to be the commit
+      # that was looked at. Swift notes what it took.
+      - name: Check the Swift packages
+        env:
+          SWIFT_RS_COMMIT: 207e4bfe5d36fdd0cc08f28d1849ff94ac7e24b8 # 1.0.9
+        run: |
+          find src-tauri/target -name workspace-state.json -path '*/swift-rs/*' -print0 > "$RUNNER_TEMP/states"
+          if [ ! -s "$RUNNER_TEMP/states" ]; then echo "::error::Swift left no note of the packages it took (workspace-state.json)."; exit 1; fi
+          xargs -0 jq -r '.object.dependencies[] | select(.state.checkoutState) | "\(.packageRef.location) \(.state.checkoutState.revision)"' < "$RUNNER_TEMP/states" | sort -u > "$RUNNER_TEMP/packages"
+          cat "$RUNNER_TEMP/packages"
+          if [ "$(sed 's/\.git / /' "$RUNNER_TEMP/packages" | sort -u)" != "https://github.com/Brendonovich/swift-rs $SWIFT_RS_COMMIT" ]; then
+            echo "::error::The build took other Swift packages than swift-rs at $SWIFT_RS_COMMIT: see docs/project/SUPPLY-CHAIN.md."
+            exit 1
+          fi
+      - name: Name the .ipa
+        run: |
+          shopt -s nullglob
+          built=(src-tauri/gen/apple/build/arm64/*.ipa)
+          if [ "${#built[@]}" -ne 1 ]; then echo "::error::Expected one .ipa, found ${#built[@]}."; exit 1; fi
+          version=$(jq -r .version package.json)
+          mkdir -p "$RUNNER_TEMP/ios"
+          # iOS refuses it as it is: the name says that it has to be signed first.
+          cp "${built[0]}" "$RUNNER_TEMP/ios/Whispmind_${version}_ios-unsigned.ipa"
+      # Before the upload, so that an .ipa that is not as it should be is not kept.
+      - name: Check the .ipa
+        run: node scripts/check-ios-ipa.mjs "$RUNNER_TEMP/ios/"*.ipa "$(jq -r .version package.json)"
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: whispmind-desktop-ios
+          path: ${{ runner.temp }}/ios/*.ipa
+          if-no-files-found: error
+
   # The Android app: the same app without the local server (Android has no Node to run it), which connects to
   # Whispmind servers. One .apk for x86_64 and arm64 processors. The Android project (src-tauri/gen/android) is
   # generated here by Tauri rather than kept in the repository, and changed by a script that first checks what it
@@ -388,11 +485,12 @@ jobs:
           path: signed/*.apk
           if-no-files-found: error
 
-  # Once every installer is built, whatever happened to the Android app: its build failing, or android-sign
-  # failing or rejected, leaves the .apk out of the release with a warning. Not when the run was cancelled.
+  # Once every installer is built, whatever happened to the apps for phones: the Android app's build failing, or
+  # android-sign failing or rejected, leaves the .apk out of the release with a warning, and a failed build for iPhone
+  # and iPad the .ipa. Not when the run was cancelled.
   publish:
     name: Draft release
-    needs: [build, android, android-sign]
+    needs: [build, android, android-sign, ios]
     if: github.repository == 'mxmahmoud/whispmind' && startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.build.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -404,6 +502,10 @@ jobs:
           BUILT: ${{ needs.android.result }}
           SIGNED: ${{ needs.android-sign.result }}
         run: echo "::warning::The Android app is left out of this release (build $BUILT, signing $SIGNED)."
+      - if: needs.ios.result != 'success'
+        env:
+          BUILT: ${{ needs.ios.result }}
+        run: echo "::warning::The app for iPhone and iPad is left out of this release (build $BUILT)."
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: whispmind-desktop-*
@@ -416,7 +518,7 @@ jobs:
         run: |
           set -euo pipefail
           # Only Whispmind's own files: beside its AppImage, Linux leaves the tools it was made with (linuxdeploy).
-          mapfile -t files < <(find dist -type f -name 'Whispmind*' \( -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.exe' -o -name '*.msi' -o -name '*.apk' \) | sort)
+          mapfile -t files < <(find dist -type f -name 'Whispmind*' \( -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.exe' -o -name '*.msi' -o -name '*.apk' -o -name '*.ipa' \) | sort)
           if [ "${#files[@]}" -eq 0 ]; then echo "::error::No installers in the build artifacts."; exit 1; fi
           printf '%s\n' "${files[@]}"
           # What every release has, with one .dmg for each kind of Mac. A file that goes by another name is noticed here.
@@ -431,6 +533,7 @@ jobs:
           if [ "$missing" -ne 0 ]; then exit 1; fi
           notes="Installers for Windows (.exe, .msi), macOS (.dmg, Apple chips and Intel) and Linux (.AppImage, .deb, .rpm)"
           if printf '%s\n' "${files[@]}" | grep -q '\.apk$'; then notes="$notes, and the Android app (.apk, x86_64 and arm64)"; fi
+          if printf '%s\n' "${files[@]}" | grep -q '\.ipa$'; then notes="$notes, and the app for iPhone and iPad (.ipa, to be signed with your own Apple account first: docs/DESKTOP.md)"; fi
           case "$TAG" in
             v*) title="Whispmind $TAG"; prerelease=() ;;
             *) title="Whispmind Desktop $TAG"; prerelease=(--prerelease) ;;

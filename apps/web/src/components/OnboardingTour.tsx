@@ -30,10 +30,12 @@ import { useRefreshPages } from "../lib/queries";
 import { setTabsEnabled, useTabs } from "../lib/tabs";
 import { usePlugins } from "../plugins/registry";
 import { captureShortcutLabel, isMac } from "./QuickCapture";
+import { controlKey } from "../lib/keys";
 import { journalShortcutLabel, today, useDailyNotes } from "./Journal";
 import { Button, Rich, useClosing } from "./ui";
 import { PagePropertiesChoice } from "./PagePropertiesChoice";
 import { useNameNewPages } from "../lib/newPage";
+import { inlineKey, inlineSign } from "../lib/direction";
 
 /** A keyboard key, drawn as on a keyboard. */
 function Key({ children }: { children: ReactNode }) {
@@ -44,7 +46,7 @@ function Key({ children }: { children: ReactNode }) {
   );
 }
 
-const paletteKey = () => (isMac() ? "⌘ K" : "Ctrl K");
+const paletteKey = () => (isMac() ? "⌘ K" : `${controlKey()} K`);
 
 /* ---------- Illustrations: small drawings of each feature, made of HTML so that they follow the theme ---------- */
 
@@ -61,7 +63,7 @@ function EditorArt() {
     <div className="w-60 space-y-2">
       <div className={`${card} px-3 py-2 text-sm`}>
         <span className="text-neutral-400">/</span>
-        <span className="ml-0.5 inline-block h-4 w-px animate-pulse bg-neutral-500 align-middle" />
+        <span className="ms-0.5 inline-block h-4 w-px animate-pulse bg-neutral-500 align-middle" />
       </div>
       <ul className={`${card} p-1 text-sm`}>
         {items.map(([icon, label], i) => (
@@ -177,7 +179,7 @@ function TabsArt() {
         {tabs.map(([icon, label, pinned], i) => (
           <span
             key={icon}
-            className={`flex h-6 items-center gap-1 rounded-md ${pinned ? "w-7 justify-center" : "min-w-0 flex-1 pr-1 pl-1.5"} ${i === 1 ? "bg-neutral-100 font-medium ring-1 ring-neutral-200 dark:bg-neutral-800 dark:ring-neutral-700" : "text-neutral-500"}`}
+            className={`flex h-6 items-center gap-1 rounded-md ${pinned ? "w-7 justify-center" : "min-w-0 flex-1 pe-1 ps-1.5"} ${i === 1 ? "bg-neutral-100 font-medium ring-1 ring-neutral-200 dark:bg-neutral-800 dark:ring-neutral-700" : "text-neutral-500"}`}
           >
             <span>{icon}</span>
             {!pinned && <span className="min-w-0 flex-1 truncate">{label}</span>}
@@ -227,7 +229,7 @@ function TasksArt() {
             {done && "✓"}
           </span>
           <span className={done ? "text-neutral-400 line-through" : ""}>{label}</span>
-          {date && <span className="ml-auto rounded bg-blue-50 px-1.5 text-xs text-blue-700 dark:bg-blue-950 dark:text-blue-300">@{date}</span>}
+          {date && <span className="ms-auto rounded bg-blue-50 px-1.5 text-xs text-blue-700 dark:bg-blue-950 dark:text-blue-300">@{date}</span>}
         </li>
       ))}
     </ul>
@@ -272,7 +274,7 @@ function NameNewPagesSwitch() {
       aria-checked={enabled}
       onClick={() => void setEnabled(!enabled)}
       data-tour-name-new-pages
-      className={`mt-4 flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm font-medium transition-colors ${enabled ? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300" : "border-neutral-300 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"}`}
+      className={`mt-4 flex items-center gap-2 rounded-lg border px-3 py-2 text-start text-sm font-medium transition-colors ${enabled ? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300" : "border-neutral-300 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"}`}
     >
       {enabled ? <Check size={16} className="shrink-0" /> : <TextCursorInput size={16} className="shrink-0" />}
       {t("tour.editor.nameNewPages")}
@@ -321,7 +323,7 @@ function CollabArt() {
       <div className={`${card} p-3 text-sm`}>
         <span className="rounded bg-amber-100 px-0.5 dark:bg-amber-500/30">{t("tour.art.commented")}</span>
         <div className="mt-2 rounded-md bg-neutral-50 p-2 text-xs dark:bg-neutral-800">
-          <span className="font-semibold">Alice</span> · <span className="text-blue-600 dark:text-blue-400">@Marc</span> {t("tour.art.comment")}
+          <bdi className="font-semibold">Alice</bdi> · <bdi className="text-blue-600 dark:text-blue-400">@Marc</bdi> {t("tour.art.comment")}
         </div>
       </div>
     </div>
@@ -334,14 +336,14 @@ function AssistantArt() {
       <div className={`${card} p-3 text-sm leading-relaxed`}>
         {t("tour.art.before")} <span className="rounded bg-blue-200/70 px-0.5 dark:bg-blue-500/40">{t("tour.art.selected")}</span>
       </div>
-      <div className={`${card} mt-2 ml-6 w-44 p-1 text-xs`}>
+      <div className={`${card} mt-2 ms-6 w-44 p-1 text-xs`}>
         {(["tour.art.summarise", "tour.art.translate", "tour.art.improve"] as const).map((k, i) => (
           <div key={k} className={`flex items-center gap-1.5 rounded px-2 py-1 ${i === 0 ? "bg-violet-50 dark:bg-violet-950" : ""}`}>
             <Sparkles size={12} className="text-violet-500" /> {t(k)}
           </div>
         ))}
       </div>
-      <span className="absolute -right-1 -bottom-3 flex h-9 w-9 items-center justify-center rounded-full bg-violet-600 text-white shadow-lg">
+      <span className="absolute -end-1 -bottom-3 flex h-9 w-9 items-center justify-center rounded-full bg-violet-600 text-white shadow-lg">
         <Sparkles size={16} />
       </span>
     </div>
@@ -476,7 +478,7 @@ function steps(assistant: boolean, wide: boolean): Step[] {
       title: "tour.tabs.title",
       body: "tour.tabs.body",
       tips: [
-        { keys: [isMac() ? "⌘" : "Ctrl"], text: "tour.tabs.tipOpen" },
+        { keys: [isMac() ? "⌘" : controlKey()], text: "tour.tabs.tipOpen" },
         { keys: ["📌"], text: "tour.tabs.tipPin" },
       ],
       art: () => <TabsArt />,
@@ -525,7 +527,7 @@ function steps(assistant: boolean, wide: boolean): Step[] {
       tint: "from-lime-50 to-green-100 dark:from-lime-950 dark:to-green-950",
       title: "tour.more.title",
       body: "tour.more.body",
-      tips: [{ text: "tour.more.tipImport" }, { keys: [isMac() ? "⌘ P" : "Ctrl P"], text: "tour.more.tipPrint" }, { text: "tour.more.tipApps" }],
+      tips: [{ text: "tour.more.tipImport" }, { keys: [isMac() ? "⌘ P" : `${controlKey()} P`], text: "tour.more.tipPrint" }, { text: "tour.more.tipApps" }],
       art: () => <MoreArt />,
     },
     {
@@ -595,9 +597,10 @@ function TourDialog({ demoPageId, onClose }: { demoPageId: string | null; onClos
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      if (e.key === "Escape") close();
-      else if (e.key === "ArrowRight" && !last) setIndex((i) => i + 1);
-      else if (e.key === "ArrowLeft") setIndex((i) => Math.max(0, i - 1));
+      const key = inlineKey(e.key, inlineSign());
+      if (key === "Escape") close();
+      else if (key === "ArrowRight" && !last) setIndex((i) => i + 1);
+      else if (key === "ArrowLeft") setIndex((i) => Math.max(0, i - 1));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -627,7 +630,7 @@ function TourDialog({ demoPageId, onClose }: { demoPageId: string | null; onClos
         <button
           type="button"
           onClick={close}
-          className="absolute top-3 right-3 z-10 rounded-full bg-white/70 p-1.5 text-neutral-500 hover:bg-white hover:text-neutral-800 dark:bg-neutral-900/70 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
+          className="absolute top-3 end-3 z-10 rounded-full bg-white/70 p-1.5 text-neutral-500 hover:bg-white hover:text-neutral-800 dark:bg-neutral-900/70 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
           aria-label={t("tour.skip")}
           title={t("tour.skip")}
         >
@@ -650,7 +653,7 @@ function TourDialog({ demoPageId, onClose }: { demoPageId: string | null; onClos
               {step.tips.map((tip) => (
                 <li key={tip.text} className="flex items-start gap-2.5">
                   <span className={`flex shrink-0 flex-wrap gap-1 pt-0.5 ${step.tips!.some((x) => x.keys) ? "w-20" : ""}`}>
-                    {tip.keys ? tip.keys.map((k) => <Key key={k}>{k}</Key>) : <span className="mt-2 ml-1 h-1.5 w-1.5 rounded-full bg-neutral-400" />}
+                    {tip.keys ? tip.keys.map((k) => <Key key={k}>{k}</Key>) : <span className="mt-2 ms-1 h-1.5 w-1.5 rounded-full bg-neutral-400" />}
                   </span>
                   <span className="text-neutral-700 dark:text-neutral-300">
                     <Rich text={t(tip.text)} />
@@ -661,8 +664,9 @@ function TourDialog({ demoPageId, onClose }: { demoPageId: string | null; onClos
           )}
           {step.action?.()}
         </div>
-        <div className="flex shrink-0 items-center gap-3 border-t border-neutral-100 px-6 py-4 dark:border-neutral-800">
-          <div className="flex flex-1 flex-wrap gap-1.5" role="tablist" aria-label={t("tour.title")}>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-neutral-100 px-6 py-4 dark:border-neutral-800">
+          {/* A line of their own on a phone where the buttons have words: beside them the dots would stand on top of each other. */}
+          <div className={`flex flex-1 flex-wrap gap-1.5 ${last || index === 0 ? "basis-full sm:basis-0" : ""}`} role="tablist" aria-label={t("tour.title")}>
             {list.map((s, i) => (
               <button
                 key={s.id}

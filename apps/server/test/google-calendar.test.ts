@@ -288,7 +288,7 @@ describe("google calendar plugin", () => {
     g.revoked.push("refresh-1");
     await boris.patch("/api/admin/plugins/google_calendar", { enabled: true });
     const failed = (await boris.post(`/api/plugins/google_calendar/syncs/${sync.id}/run`)).json().sync;
-    expect(failed.error).toBe("Le compte Google de Boris n'est plus connecté : il faut le reconnecter.");
+    expect(failed.error).toBe("Le compte Google de Boris n'est plus connecté\u00a0: il faut le reconnecter.");
     expect(failed).toMatchObject({ reconnect: true, mine: true, retryAt: null });
     expect((await boris.get("/api/plugins/google_calendar/status")).json()).toMatchObject({ configured: true, connected: false });
     // Nothing is asked of Google while the account is not connected.
@@ -311,7 +311,7 @@ describe("google calendar plugin", () => {
     g.tokenError = { status: 401, error: "invalid_client" };
     g.fail(1, 401);
     const refused = await runSync(sync.id);
-    expect(refused).toMatchObject({ error: "Google a répondu : invalid_client", reconnect: false });
+    expect(refused).toMatchObject({ error: "Google a répondu\u00a0: invalid_client", reconnect: false });
     expect((await boris.get("/api/plugins/google_calendar/status")).json().connected).toBe(true);
     g.tokenError = null;
     expect((await runSync(sync.id)).error).toBeNull();
@@ -516,7 +516,7 @@ describe("google calendar plugin", () => {
     // Its owner's "Sync now" reads it again on its own, at once. When Google refuses to give it, the sync goes on all
     // the same and it is asked again next time.
     g.fail(1, 403, { reason: "forbidden", match: (c) => c === `GET ${EVENTS}/b` });
-    expect(await runSync(sync.id)).toMatchObject({ error: null, events: 2, result: { received: 0, failed: 1, problem: "Bilan: Google a répondu : forbidden" } });
+    expect(await runSync(sync.id)).toMatchObject({ error: null, events: 2, result: { received: 0, failed: 1, problem: "Bilan: Google a répondu\u00a0: forbidden" } });
     // Once it can be imported, it is.
     g.events.get("b")!.location = "Salle B";
     const before = g.calls.length;
@@ -531,7 +531,7 @@ describe("google calendar plugin", () => {
     g.fail(1, 403, { reason: "forbiddenForNonOrganizer", match: (c) => c === `PATCH ${EVENTS}/a` });
     const partly = await runSync(sync.id);
     expect(partly).toMatchObject({ error: null, result: { sent: 1, failed: 1 } });
-    expect(partly.result.problem).toBe("Atelier bois: Google a répondu : forbiddenForNonOrganizer");
+    expect(partly.result.problem).toBe("Atelier bois: Google a répondu\u00a0: forbiddenForNonOrganizer");
     expect(g.events.get("c")!.summary).toBe("Conseil d'école");
     expect(g.events.get("a")!.summary).toBe("Atelier");
     // Another person's "Sync now" doesn't send it again before its turn…
@@ -612,7 +612,7 @@ describe("google calendar plugin", () => {
     g.fail(100, 429);
     const before = g.calls.length;
     const limited = await runSync(sync.id);
-    expect(limited.error).toBe("Google limite les demandes pour l'instant : la synchronisation reprendra d'elle-même plus tard.");
+    expect(limited.error).toBe("Google limite les demandes pour l'instant\u00a0: la synchronisation reprendra d'elle-même plus tard.");
     expect(g.calls.length - before).toBe(4);
     expect(Date.parse(limited.retryAt) - Date.now()).toBeGreaterThan(60_000);
     expect(limited.lastTry > limited.lastSync).toBe(true);
@@ -633,7 +633,7 @@ describe("google calendar plugin", () => {
 
   it("writes its texts in every language, and reads dates, descriptions and waits as said", () => {
     for (const texts of [SERVER_TEXTS, CLIENT_TEXTS] as Record<string, Record<string, string>>[]) {
-      expect(Object.keys(texts).sort()).toEqual(["de", "en", "es", "fr", "it"]);
+      expect(Object.keys(texts).sort()).toEqual(["ar", "de", "en", "es", "fr", "it", "tr"]);
       for (const lang of Object.keys(texts)) {
         expect(Object.keys(texts[lang]!).sort(), lang).toEqual(Object.keys(texts.en!).sort());
         for (const [key, text] of Object.entries(texts[lang]!)) {
@@ -642,6 +642,8 @@ describe("google calendar plugin", () => {
         }
       }
     }
+    // From right to left each name stands by itself, or two Latin ones would turn round and the arrow point the other way.
+    expect(CLIENT_TEXTS.ar.synced).toBe("\u2068{database}\u2069 {arrow} \u2068{calendar}\u2069");
     expect(localTime("2026-11-05", "Europe/Paris")).toBe("2026-11-05");
     expect(localTime("2026-11-05T09:30", "Europe/Paris")).toBe("2026-11-05T09:30");
     expect(localTime("2026-11-05T09:30:45", "Europe/Paris")).toBe("2026-11-05T09:30");

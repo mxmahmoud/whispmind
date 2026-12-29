@@ -56,7 +56,8 @@ an open-source app you host yourself, and the databases that make a workspace re
 - **Open for good.** Licensed under the AGPL-3.0: the code, and the code of any hosted version of it, stays open.
 - **Light.** Runs on a small home server or NAS (amd64 and arm64), no separate database server or Redis.
 
-The interface is available in English, French, German, Spanish and Italian; each user picks their language.
+The interface is available in English, French, German, Spanish, Italian, Turkish and Arabic; each user picks their
+language.
 
 ## Screenshots
 
@@ -65,7 +66,7 @@ The interface is available in English, French, German, Spanish and Italian; each
 | | |
 | --- | --- |
 | ![The summary of a paragraph, written under it, with "Insert below", "Replace", "Try again" and "Discard"](docs/screenshots/ai-assistant.png) | ![The command palette in German, listing the actions of the open page](docs/screenshots/languages.png) |
-| **AI assistant** (optional plugin): summarise, translate, rewrite or chat about a page, with your own key or a local model. | **Five languages** and a **command palette** (Ctrl+K) for pages and actions. Here in German. |
+| **AI assistant** (optional plugin): summarise, translate, rewrite or chat about a page, with your own key or a local model. | **Seven languages** and a **command palette** (Ctrl+K) for pages and actions. Here in German. |
 
 - **Tabs of open pages** (optional), as in a web browser: go back and forth between pages, Ctrl+click a link to open
   it in a new tab, pin tabs on the left and drag them to reorder.
@@ -159,7 +160,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 - Colour themes of one's own (My account › Themes): a background, a text colour and an accent on a light or dark
   base, six ready-made ones to start from, exported and imported as `.whispmind-theme.json` files. See
   [docs/EDITOR.md](docs/EDITOR.md#colour-themes).
-- Interface in English, French, German, Spanish and Italian, chosen per user; dates, numbers and plurals follow the language, and a partly translated language falls back to English text by text.
+- Interface in English, French, German, Spanish, Italian, Turkish and Arabic, chosen per user; dates, numbers and
+  plurals follow the language, and a partly translated language falls back to English text by text.
 
 ### Pages and editor
 
@@ -338,7 +340,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
     looks up. An answer goes on when one leaves, and is there when one comes back. When an administrator allows it, the
     chat also sets reminders and makes the changes one asks for, which wait for Apply or are made at once with Undo, as
     each person chooses; it looks things up on the web, once the person has said yes; and routines can give the AI a
-    task. Under "About me" each person can write once what they like, for the assistant to go by. Nothing is sent
+    task. One can also talk with it. Two clips show it: [asking and deleting](README.md#ask-your-own-pages) and
+    [talking](README.md#or-just-say-it). Under "About me" each person can write once what they like, for the assistant to go by. Nothing is sent
     without a click, except by routines that someone set up with the AI and by the search by meaning, which indexes the
     pages, once an administrator allows them. Administrators see how many tokens each person uses, and about what they
     cost ([docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)).
@@ -366,6 +369,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 - An Android app with notifications and widgets for the home screen: appointments, to-dos and reminders of today and
   tomorrow, to-dos to tick off, a view of a database such as a shopping list, and buttons for a note, the search and the
   assistant. See [docs/DESKTOP.md](docs/DESKTOP.md#widgets-on-the-home-screen).
+- On iPhone and iPad, Whispmind goes on the home screen with Safari, notifications included. There is also an app without
+  them, an unsigned `.ipa` to sign with your own Apple account. See [docs/DESKTOP.md](docs/DESKTOP.md#iphone-and-ipad).
 - Works offline: pages already opened stay readable and editable, and changes sync when the connection comes back
   (page content is merged with others' changes, database cells are sent in order).
 

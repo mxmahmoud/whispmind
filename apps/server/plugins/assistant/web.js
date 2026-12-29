@@ -9,7 +9,7 @@ export const BRAVE_URL = "https://api.search.brave.com/res/v1/web/search";
 /** The version of Brave's web search the requests are written for. */
 const BRAVE_VERSION = "2023-10-11";
 /** Languages Brave is asked for results in: those of the app. In any other, it is asked in its own default. */
-const BRAVE_LANGUAGES = new Set(["en", "fr", "de", "es", "it"]);
+const BRAVE_LANGUAGES = new Set(["en", "fr", "de", "es", "it", "tr", "ar"]);
 /** Where DeepSeek is asked. The key goes to no other address. */
 export const DEEPSEEK_URL = "https://api.deepseek.com/v1/tools/search";
 

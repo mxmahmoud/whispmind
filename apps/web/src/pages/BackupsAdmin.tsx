@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Check } from "lucide-react";
-import { intlLocale, t, type BackupSchedule, type BackupScheduleInput } from "@whispmind/shared";
+import { formatMoment, t, type BackupSchedule, type BackupScheduleInput } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { weekdayName } from "../lib/weekdays";
 import { Button, Select } from "../components/ui";
 import { formatSize } from "../editor/nodes";
 
 const key = ["admin", "backup-schedule"];
 const input =
   "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
-const when = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
-const weekdayName = (d: number) => new Date(Date.UTC(2023, 0, 1 + d)).toLocaleDateString(intlLocale(), { weekday: "long", timeZone: "UTC" });
+const when = (iso: string) => formatMoment(iso);
 
 type Form = Omit<BackupScheduleInput, "destination"> & { type: "folder" | "webdav"; path: string; url: string; username: string; password: string };
 
@@ -147,7 +147,7 @@ export function BackupsAdmin() {
         {form.type === "folder" ? (
           field(
             t("backup.path"),
-            <input className={input} required value={form.path} placeholder="/backups" onChange={(e) => set({ path: e.target.value })} />,
+            <input className={input} required value={form.path} dir="ltr" data-dir-fixed placeholder="/backups" onChange={(e) => set({ path: e.target.value })} />,
             t("backup.pathHelp"),
           )
         ) : (
@@ -159,7 +159,7 @@ export function BackupsAdmin() {
                 required
                 type="url"
                 value={form.url}
-                placeholder="https://cloud.example.com/remote.php/dav/files/…/Whispmind"
+                dir="ltr" data-dir-fixed placeholder="https://cloud.example.com/remote.php/dav/files/…/Whispmind"
                 onChange={(e) => set({ url: e.target.value })}
               />,
               t("backup.urlHelp"),
@@ -196,7 +196,7 @@ export function BackupsAdmin() {
           )}
           {saved && <span className="text-sm text-neutral-500">{t("backup.saved")}</span>}
           {s && (
-            <Button type="button" variant="danger" className="ml-auto" disabled={!!busy} onClick={() => void act("stop")}>
+            <Button type="button" variant="danger" className="ms-auto" disabled={!!busy} onClick={() => void act("stop")}>
               {t("backup.stop")}
             </Button>
           )}

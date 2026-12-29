@@ -81,6 +81,7 @@ import { downloadTemplate, galleryKey, openTemplateGallery, RoutinesNotInFile, u
 import { PageSkeleton } from "../components/Skeleton";
 import { usePageFontFamily } from "../lib/fonts";
 import { focusTitle, markNewPage, takeNewPage, useNameNewPages } from "../lib/newPage";
+import { dirFor } from "../lib/direction";
 
 /** A page, by the id in the address (or the one given, for the home page). */
 export function PagePage({ id: given }: { id?: string }) {
@@ -268,14 +269,14 @@ function PageView({ page }: { page: PageDetail }) {
             return (
               // The parent gives way to the page's name, but always keeps enough of a link to be pressed, and its arrow.
               <span key={b.id} className={`items-center gap-1 ${parent ? "flex min-w-12.5 shrink-4" : "hidden min-w-0 overflow-x-clip @[56rem]:flex"}`}>
-                <Link to={`/page/${b.id}`} className={`truncate rounded px-1 touch:py-2 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${parent ? "min-w-8" : ""}`}>
+                <Link dir={dirFor(b.title)} to={`/page/${b.id}`} className={`truncate rounded px-1 touch:py-2 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${parent ? "min-w-8" : ""}`}>
                   <PageGlyph icon={b.icon} kind={b.kind} generic={false} /> {pageTitle(b.title)}
                 </Link>
                 <ChevronRight size={14} className="shrink-0" />
               </span>
             );
           })}
-          <span className="truncate px-1 text-neutral-800 dark:text-neutral-200">
+          <span dir={dirFor(title)} className="truncate px-1 text-neutral-800 dark:text-neutral-200">
             <PageGlyph icon={page.icon} kind={page.kind} generic={false} /> {pageTitle(title)}
           </span>
         </nav>
@@ -393,6 +394,7 @@ function PageView({ page }: { page: PageDetail }) {
             <textarea
               ref={titleRef}
               rows={1}
+              dir={dirFor(title)}
               value={title}
               readOnly={!canEdit}
               maxLength={TITLE_MAX}
@@ -407,7 +409,8 @@ function PageView({ page }: { page: PageDetail }) {
               }}
               placeholder={page.template ? t("template.untitled") : t("common.untitled")}
               aria-label={t("page.titleLabel")}
-              className="w-full resize-none overflow-hidden bg-transparent text-3xl font-bold sm:text-4xl outline-none placeholder:text-neutral-300 dark:placeholder:text-neutral-600 compact:w-0 compact:flex-1 compact:text-2xl compact:touch:py-1"
+              // Wider than its text: at the very edge a letter that leans out of its place (the dots of a first ت) would be cut.
+              className="-mx-1 w-[calc(100%+0.5rem)] resize-none overflow-hidden bg-transparent px-1 text-3xl font-bold sm:text-4xl outline-none placeholder:text-neutral-300 dark:placeholder:text-neutral-600 compact:w-0 compact:flex-1 compact:text-2xl compact:touch:py-1"
             />
           )}
         </div>
@@ -785,7 +788,7 @@ function TemplateFileActions({ page }: { page: PageDetail }) {
   const copy = shared.data;
   return (
     <span className="mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-1 text-xs" data-template-file-actions>
-      <button type="button" className={`-ml-2 flex items-center gap-1 ${action}`} onClick={() => void exportFile()} disabled={!!busy} data-template-export>
+      <button type="button" className={`-ms-2 flex items-center gap-1 ${action}`} onClick={() => void exportFile()} disabled={!!busy} data-template-export>
         <Download size={13} /> {t("gallery.exportTemplate")}
       </button>
       {admin && (

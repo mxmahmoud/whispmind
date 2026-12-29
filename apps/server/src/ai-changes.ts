@@ -4,12 +4,14 @@ import {
   BUILTIN_TEMPLATES,
   DAY_REMINDER_HOUR,
   daysBetween,
+  foldText,
   hasOptions,
   isSingleOption,
   parseNaturalDate,
   REMINDER_TEXT_MAX,
   shiftDate,
   valueSchema,
+  yesOrNo,
   type AiLeftOut,
   type Locale,
   type PropertyType,
@@ -106,13 +108,7 @@ const mayCreateIn = (db: Db, userId: string, spaceId: string) => {
 };
 
 /** Compares names and words: case, accents and spaces around them don't count. */
-export const fold = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
+export const fold = (text: string) => foldText(text).replace(/\s+/g, " ").trim();
 
 /**
  * What the suggested changes of a run may be about, with the person's rights now: the pages it found (`pageIds`, the
@@ -395,16 +391,8 @@ export function numberOf(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Yes and no as a model may write them, in the app's languages. */
-const YES = ["true", "yes", "ja", "oui", "sí", "sì", "si"];
-const NO = ["false", "no", "nein", "non"];
-
-/** Yes or no, also as a text; null when it is neither. */
-export function yesNo(value: unknown): boolean | null {
-  if (typeof value === "boolean") return value;
-  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
-  return YES.includes(text) ? true : NO.includes(text) ? false : null;
-}
+/** Yes or no, also as a text in one of the app's languages; null when it is neither. */
+export const yesNo = (value: unknown): boolean | null => (typeof value === "boolean" ? value : typeof value === "string" ? yesOrNo(value) : null);
 
 const oneLine = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max).trim();
 

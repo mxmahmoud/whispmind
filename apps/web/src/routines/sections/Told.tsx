@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { X } from "lucide-react";
 import { namesAiResult, NOTIFY_RECIPIENTS_MAX, NOTIFY_TARGETS_MAX, t, type NotifyStep, type NotifyTarget } from "@whispmind/shared";
+import { inTabOfItsOwn } from "../../ai/links";
 import { PersonChooser } from "../../components/PersonChooser";
 import { hasRow } from "../../database/automationForm";
 import { peopleColumns } from "../../database/remindForm";
@@ -9,6 +10,7 @@ import { useUserDirectory } from "../../lib/queries";
 import { replacesNotices, runnerStep, toldOf, withTold } from "../form";
 import { SwitchRow } from "./AskFirst";
 import type { SectionProps } from "./types";
+import { dirFor } from "../../lib/direction";
 
 /** The model's text, and the app's own line about what was written where. */
 const AI_TEXT = "{{ai.text}}";
@@ -118,10 +120,10 @@ export function Told({ form, set, ctx }: SectionProps) {
               {chosen.map((id) => (
                 <li
                   key={id}
-                  className="flex max-w-full items-center rounded-lg border border-neutral-200 bg-white pl-3 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+                  className="flex max-w-full items-center rounded-lg border border-neutral-200 bg-white ps-3 text-sm dark:border-neutral-700 dark:bg-neutral-900"
                   data-told-person={id}
                 >
-                  <span className="min-w-0 truncate">{nameOf(id)}</span>
+                  <span dir={dirFor(nameOf(id))} className="min-w-0 truncate">{nameOf(id)}</span>
                   <button
                     type="button"
                     className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-neutral-400 outline-none hover:text-neutral-800 focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:hover:text-neutral-200"
@@ -210,9 +212,7 @@ export function Told({ form, set, ctx }: SectionProps) {
       <p className="text-xs text-neutral-500 dark:text-neutral-400">{t("routine.told.failures")}</p>
       {/* In a tab of its own: what is being set up here stays. */}
       <a
-        href="/account#email"
-        target="_blank"
-        rel="noopener"
+        {...inTabOfItsOwn("/account#email")}
         className="inline-flex min-h-11 items-center text-sm font-medium text-blue-700 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:text-blue-400"
         data-told-settings
       >

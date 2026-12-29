@@ -219,6 +219,92 @@ const TEXT = {
     err_save_failed: "Il server risponde, ma non è stato possibile salvarlo su questo dispositivo.",
     err_unknown: "Si è verificato un errore imprevisto.",
   },
+  tr: {
+    tagline: "Whispmind sunucunuzu veya bu bilgisayardaki bir alanı açın.",
+    taglineServersOnly: "Whispmind sunucunuzu açın.",
+    yourServers: "Sunucularınız",
+    addServer: "Sunucu ekle",
+    editServer: "Sunucuyu düzenle",
+    address: "Sunucu adresi",
+    name: "Ad (isteğe bağlı)",
+    namePlaceholder: "Ev, İş…",
+    connect: "Bağlan",
+    save: "Kaydet",
+    connectAnyway: "Yine de bağlan",
+    cancel: "İptal",
+    checking: "Sunucu kontrol ediliyor…",
+    opening: "Açılıyor…",
+    edit: "Düzenle",
+    remove: "Kaldır",
+    confirmRemove: "Kaldırılsın mı?",
+    localTitle: "Bu bilgisayarda",
+    localText: "Yalnızca size ait, bu bilgisayarda saklanan bir Whispmind alanı. Sunucu veya bağlantı gerekmez.",
+    openLocal: "Aç",
+    startingLocal: "Başlatılıyor…",
+    loading: "Yükleniyor…",
+    connectingTo: "Bağlanılıyor: {name}…",
+    startingLocalSpace: "Bu bilgisayardaki alanınız başlatılıyor…",
+    slowHint: "Biraz daha…",
+    chooseAnother: "Başka bir sunucu seç",
+    stuckHint: "Hiçbir şey açılmıyorsa: Sunucu kapalı veya erişilemez olabilir ya da bu cihaz sunucunun HTTPS sertifikasına güvenmiyor olabilir.",
+    stuckAuthorityHint: "Hiçbir şey açılmıyorsa: Whispmind sertifikayı veren sertifika yetkilisini tanımadığı için bu cihaz da sunucunun HTTPS sertifikasına güvenmiyor olabilir. Bu yetkilinin sertifikası cihazda henüz yüklü değilse Android ayarlarından “CA sertifikası” olarak yükleyin, sonra buraya dönüp sunucuyu yeniden seçin. Zaten yüklüyse sunucu kapalı veya erişilemez olabilir.",
+    err_local: "Yerel alan başlatılamadı. Ayrıntılar uygulamanın klasöründeki server.log dosyasında.",
+    neverOpened: "hiç açılmadı",
+    moved: "Bu adres şuraya yönlendiriyor: {url}. Yalnızca bu sizin sunucunuzsa bağlanın.",
+    insecure: "Bu sunucu HTTPS kullanmıyor: Parolanız ağ üzerinden şifrelenmeden gönderilir.",
+    unverified: "Whispmind bu sunucunun HTTPS sertifikasını doğrulayamadı. Sertifika kendi sertifika yetkilinizden geliyorsa önce o yetkilinin sertifikasını bu cihaza yükleyin: Android sertifikayı sunucu her açıldığında kontrol eder ve güvenmediği hiçbir şeyi açmaz.",
+    err_invalid_url: "Bu adres geçerli değil. Örnek: notes.example.org",
+    err_unreachable: "Bu sunucuya ulaşılamıyor. Adresi ve bağlantınızı kontrol edin.",
+    err_timeout: "Sunucu yanıt vermiyor (zaman aşımı).",
+    localNetworkHint: "Sunucu ev ağınızdaysa: Android 17'den itibaren Whispmind ona ancak yakındaki cihazlara erişim izni varsa ulaşabilir (Android ayarları, Uygulamalar, Whispmind, İzinler).",
+    err_tls: "Bu sunucunun HTTPS sertifikası geçerli değil.",
+    err_not_whispmind: "Bu adreste yanıt veren bir şey var ama Whispmind değil.",
+    err_save_failed: "Sunucu yanıt veriyor ama bu cihaza kaydedilemedi.",
+    err_unknown: "Beklenmeyen bir hata oluştu.",
+  },
+  ar: {
+    tagline: "افتح خادم Whispmind الخاص بك، أو مساحة على هذا الحاسوب.",
+    taglineServersOnly: "افتح خادم Whispmind الخاص بك.",
+    yourServers: "خوادمك",
+    addServer: "إضافة خادم",
+    editServer: "تعديل الخادم",
+    address: "عنوان الخادم",
+    name: "الاسم (اختياري)",
+    namePlaceholder: "المنزل، العمل…",
+    connect: "اتصال",
+    save: "حفظ",
+    connectAnyway: "الاتصال على أي حال",
+    cancel: "إلغاء",
+    checking: "جارٍ التحقق من الخادم…",
+    opening: "جارٍ الفتح…",
+    edit: "تعديل",
+    remove: "إزالة",
+    confirmRemove: "هل تريد الإزالة؟",
+    localTitle: "على هذا الحاسوب",
+    localText: "مساحة Whispmind خاصة بك وحدك، محفوظة على هذا الحاسوب. لا حاجة إلى خادم أو اتصال.",
+    openLocal: "فتح",
+    startingLocal: "جارٍ البدء…",
+    loading: "جارٍ التحميل…",
+    connectingTo: "جارٍ الاتصال مع {name}…",
+    startingLocalSpace: "جارٍ بدء مساحتك على هذا الحاسوب…",
+    slowHint: "لحظات أخرى…",
+    chooseAnother: "اختيار خادم آخر",
+    stuckHint: "إن لم يُفتح شيء: فقد يكون الخادم متوقفًا أو يتعذّر الوصول إليه، أو لا يثق هذا الجهاز بشهادة HTTPS الخاصة به.",
+    stuckAuthorityHint: "إن لم يُفتح شيء: فقد لا يثق هذا الجهاز بشهادة HTTPS الخاصة بالخادم، لأن Whispmind لا يعرف جهة إصدار الشهادات التي أصدرتها. إن لم تكن شهادة هذه الجهة مثبّتة على الجهاز بعد، فثبّتها بصفة «شهادة CA» في إعدادات Android، ثم عد إلى هنا واختر الخادم من جديد. وإن كانت مثبّتة، فقد يكون الخادم متوقفًا أو يتعذّر الوصول إليه.",
+    err_local: "تعذّر بدء المساحة المحلية. التفاصيل في ملف server.log في مجلد التطبيق.",
+    neverOpened: "لم يُفتح قط",
+    moved: "يؤدي هذا العنوان إلى {url}. لا تتصل به إلا إن كان ذلك خادمك.",
+    insecure: "لا يستخدم هذا الخادم HTTPS: ستُرسل كلمة مرورك عبر الشبكة دون تشفير.",
+    unverified: "تعذّر على Whispmind تأكيد شهادة HTTPS الخاصة بهذا الخادم. إن كانت صادرة عن جهة إصدار شهادات خاصة بك، فثبّت شهادة تلك الجهة على هذا الجهاز أولًا: يتحقق Android من الشهادة كلما فُتح الخادم، ولا يفتح شيئًا لا يثق به.",
+    err_invalid_url: "هذا العنوان غير صالح. مثال: notes.example.org",
+    err_unreachable: "يتعذّر الوصول إلى هذا الخادم. تحقق من العنوان ومن اتصالك.",
+    err_timeout: "لا يستجيب الخادم (انتهت المهلة).",
+    localNetworkHint: "إن كان الخادم على شبكة منزلك: ابتداءً من Android 17 لا يصل Whispmind إليه إلا إذا سُمح له بالوصول إلى الأجهزة القريبة (إعدادات Android، التطبيقات، Whispmind، الأذونات).",
+    err_tls: "شهادة HTTPS الخاصة بهذا الخادم غير صالحة.",
+    err_not_whispmind: "يوجد ما يستجيب في هذا العنوان، لكنه ليس Whispmind.",
+    err_save_failed: "يستجيب الخادم، لكن تعذّر حفظه على هذا الجهاز.",
+    err_unknown: "حدث خطأ غير متوقع.",
+  },
 };
 
 /** "fr-FR" → "fr", or English when the launcher doesn't speak that language. */
@@ -231,7 +317,8 @@ const pickLang = (code) => {
 
 // Until the app says which language to use, follow the system's, so the first words shown are right.
 let lang = pickLang(navigator.language);
-const t = (key, vars = {}) => (TEXT[lang][key] ?? key).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
+// An iPhone or iPad has a few texts of its own (ios.js).
+const t = (key, vars = {}) => (window.whispmindTexts?.[lang]?.[key] ?? TEXT[lang][key] ?? key).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
 
 const $ = (id) => document.getElementById(id);
 const form = $("add-form");
@@ -253,6 +340,7 @@ let localAvailable = true;
 
 function translate() {
   document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
   for (const el of document.querySelectorAll("[data-t-placeholder]")) el.placeholder = t(el.dataset.tPlaceholder);
 }
@@ -266,7 +354,7 @@ function say(text, kind = "") {
 function errorText(e) {
   const code = typeof e === "object" && e && "code" in e ? e.code : "unknown";
   const text = TEXT[lang][`err_${code}`] ? t(`err_${code}`) : t("err_unknown");
-  // From Android 17 on, a server on the home network stays silent until the app may reach it.
+  // On an iPhone, and from Android 17 on, a server on the home network stays silent until the app may reach it.
   return !localAvailable && (code === "timeout" || code === "unreachable") ? `${text} ${t("localNetworkHint")}` : text;
 }
 
@@ -295,7 +383,7 @@ function showSplash(text, server = null) {
   if (!server) return;
   splashTimers.push(
     setTimeout(() => {
-      // Android's web view shows no error of its own when it refuses a certificate: this is all that is said then.
+      // The web view of a phone shows no error of its own when it refuses a certificate: this is all that is said then.
       // When the app didn't know the certificate's authority as the server was saved, the device may not either.
       splashHint.textContent = t(server.unknownAuthority ? "stuckAuthorityHint" : "stuckHint");
       splashHint.hidden = false;

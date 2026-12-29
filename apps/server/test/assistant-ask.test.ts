@@ -136,6 +136,13 @@ describe("AI assistant: questions on everything one can read", () => {
     // Nor does a word count for the one before a punctuation mark: "son, but" and "A, but" are no goal.
     expect(searchTerms("Who wrote to my son, but not to Anna?")).toEqual(["wrote", "son", "anna"]);
     expect(searchTerms("Is there a plan A, but cheaper?")).toEqual(["plan", "cheaper"]);
+    // Small words of Turkish that name something in another language are left out only of a Turkish question.
+    expect(searchTerms("When is Ben's birthday?")).toEqual(["ben", "birthday"]);
+    expect(searchTerms("What size is the tent?")).toEqual(["size", "tent"]);
+    expect(searchTerms("shoe size")).toEqual(["shoe", "size"]);
+    expect(searchTerms("Wie schalte ich die ki aus?")).toEqual(["schalte", "ki"]);
+    expect(searchTerms("Où sont les photos de l'île ?")).toEqual(["photo", "ile"]);
+    expect(searchTerms("Ben Ayşe ile ne zaman buluşuyorum?")).toEqual(["ayse", "bulusuyorum"]);
     // Capitals say nothing in a question written all in capitals.
     expect(searchTerms("WHAT IS THE PRICE?")).toEqual(["price"]);
   });
@@ -792,9 +799,9 @@ describe("AI assistant: help about the app itself", () => {
     return { system: body.messages[0].content as string, last: body.messages[body.messages.length - 1].content as string };
   };
 
-  it("has a short help sheet whose sections are found in the five languages", () => {
+  it("has a short help sheet whose sections are found in the app's languages", () => {
     const raw = fs.readFileSync(HELP_FILE, "utf8");
-    expect(Buffer.byteLength(raw)).toBeLessThanOrEqual(56 * 1024);
+    expect(Buffer.byteLength(raw)).toBeLessThanOrEqual(72 * 1024);
     const sheet = parseHelp(raw);
     expect(sheet.features.length).toBeGreaterThan(500);
     expect(sheet.features.length).toBeLessThanOrEqual(MAX_FEATURES);
@@ -804,12 +811,12 @@ describe("AI assistant: help about the app itself", () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const section of sheet.sections as { id: string; titles: Record<string, string>; keywords: string; text: string }[]) {
       // A title in each language, which the reader is shown.
-      expect(Object.keys(section.titles), section.id).toEqual(["en", "fr", "de", "es", "it"]);
+      expect(Object.keys(section.titles), section.id).toEqual(["en", "fr", "de", "es", "it", "tr", "ar"]);
       for (const title of Object.values(section.titles)) expect(title.length, section.id).toBeGreaterThan(3);
       expect(section.text).not.toContain("Titles:");
-      // Words for each of the five languages, kept out of what the model is sent.
+      // Words for each of the languages, kept out of what the model is sent.
       const languages = section.keywords.split("|").map((k) => k.trim());
-      expect(languages, section.id).toHaveLength(5);
+      expect(languages, section.id).toHaveLength(7);
       for (const words of languages) expect(words.length, section.id).toBeGreaterThan(0);
       expect(section.text).not.toContain("Keywords:");
       expect(section.text.length, section.id).toBeLessThanOrEqual(2000);
@@ -822,6 +829,11 @@ describe("AI assistant: help about the app itself", () => {
     expect(found("Comment partager une page avec un invité ?")[0]).toBe("sharing-spaces-guests-and-groups");
     expect(found("¿Cómo sincronizo un calendario de Google?")[0]).toBe("calendars");
     expect(found("Come creo un'automazione?")[0]).toBe("routines");
+    for (const q of ["Nasıl hatırlatıcı eklerim?", "كيف أضيف تذكيرًا؟", "كيف أضيف تذكيرا؟"]) expect(found(q)[0], q).toBe("reminders");
+    for (const q of ["Bir sayfayı nasıl paylaşırım?", "كيف أشارك صفحة؟"]) expect(found(q)[0], q).toBe("sharing-spaces-guests-and-groups");
+    for (const q of ["Çevrimdışı kullanabilir miyim?", "هل يمكنني استخدام التطبيق بدون إنترنت؟"]) expect(found(q)[0], q).toBe("phone-offline-and-desktop");
+    for (const q of ["Sayfa nasıl oluşturulur?", "كيف أنشئ صفحة جديدة؟"]) expect(help.search(q), q).toMatchObject([{ id: "pages-and-the-sidebar", clear: true }]);
+    expect(help.search("Alışveriş listesinde ne var?")).toEqual([]);
     expect(found("Kann ich eine Datenbank als CSV exportieren?")).toContain("import-export-and-backups");
     // "Comment" asks how, in French: the comments of pages aren't what the question is about.
     expect(found("Comment déplacer une page dans la corbeille ?")).not.toContain("comments-and-mentions");
@@ -945,6 +957,12 @@ describe("AI assistant: help about the app itself", () => {
       ["¿Puede un botón añadir una fila y puede una automatización preguntar a la IA?", ["buttons", "ai-in-routines"]],
       ["Come ripristino una pagina dal cestino, e come vedo una versione precedente?", ["pages-and-the-sidebar", "page-history"]],
       ["Come collego un calendario Google e come imposto un promemoria per gli appuntamenti?", ["calendars", "reminders"]],
+      ["Bir rutini hafta içi çalıştırabilir miyim?", ["routines", "schedules-weekdays-and-times"]],
+      ["Google takvimi nasıl bağlanır?", ["calendars"]],
+      ["Çöp kutusundaki bir sayfayı nasıl geri yüklerim ve eski sürümü nasıl görürüm?", ["pages-and-the-sidebar", "page-history"]],
+      ["كيف أزامن تقويم Google؟", ["calendars"]],
+      ["كيف أصدر قاعدة بيانات وكيف أنشئ نسخة احتياطية؟", ["import-export-and-backups"]],
+      ["كيف أستعيد صفحة من سلة المهملات؟", ["pages-and-the-sidebar"]],
     ];
     expect(table.length).toBeGreaterThanOrEqual(85);
     for (const [question, sections] of table) {
@@ -977,6 +995,8 @@ describe("AI assistant: help about the app itself", () => {
       "Comment s'appelle le couvreur ?",
       "¿Qué facturas quedan por pagar?",
       "Quali fatture sono ancora da pagare?",
+      "Hangi görevler gecikmiş?",
+      "ما المهام المتأخرة؟",
       "Which tasks are due on Friday, and who is responsible for the invoice?",
       "Zeig mir die Aufgaben und Termine für Montag",
       "Quels paiements sont en retard et qui est responsable ?",

@@ -66,7 +66,7 @@ export function What(props: SectionProps) {
               </span>
             </label>
             {chosen && (
-              <div className="space-y-2 pb-2 md:pl-6">
+              <div className="space-y-2 pb-2 md:ps-6">
                 <Fields kind={kind} {...props} />
               </div>
             )}

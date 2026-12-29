@@ -29,6 +29,7 @@ import {
   defaultStatusOptions,
   hasOptions,
   isSingleOption,
+  isTick,
   normalizeOptions,
   PEOPLE_TYPES,
   uniqueIdText,
@@ -1022,8 +1023,6 @@ export function validateValues(db: DbLike, properties: DatabaseProperty[], rowId
 
 // --- Changing a column's type -------------------------------------------------------------
 
-export const TRUE_WORDS = new Set(["oui", "yes", "true", "vrai", "ja", "wahr", "sí", "si", "verdadero", "vero", "1", "x", "✓", "✔"]);
-
 export function parseNumber(s: string): number | null {
   const cleaned = s.replace(/[\s €$£%]/g, "").replace(",", ".");
   if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return null;
@@ -1113,7 +1112,7 @@ export function convertColumn(rowValues: CellValue[], from: DatabaseProperty, to
       case "percent":
         return typeof rowValues[i] === "number" ? (rowValues[i] as number) : parseNumber(t);
       case "checkbox":
-        return TRUE_WORDS.has(t.trim().toLowerCase()) || rowValues[i] === true;
+        return isTick(t) || rowValues[i] === true;
       case "date": {
         const d = parseDate(t);
         return d ? { start: d, end: null } : null;

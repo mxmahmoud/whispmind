@@ -29,7 +29,7 @@ pub struct ProbeOk {
     pub version: Option<String>,
     /// http:// to a machine that isn't this one: passwords would travel unencrypted.
     pub insecure: bool,
-    /// The app's own list of authorities doesn't confirm the server's certificate. Android's web view, which knows
+    /// The app's own list of authorities doesn't confirm the server's certificate. The phone's web view, which knows
     /// those of the device, decides each time the server is opened. Whether Whispmind answers there isn't known.
     pub unverified: bool,
     /// A redirect led to another host than the one typed: `url` is an address nobody typed. Whoever is on the way of a
@@ -103,7 +103,7 @@ impl From<ProbeError> for Failure {
 /// the way could show a bad one so that the password travels unencrypted.
 /// A server that doesn't answer at all isn't tried twice: that would double the wait.
 pub async fn probe(input: &str) -> Result<ProbeOk, ProbeError> {
-    probe_with(input, cfg!(target_os = "android"), probe_url).await
+    probe_with(input, cfg!(mobile), probe_url).await
 }
 
 /// `probe` once more, just before an address is saved. `shown` is the one an earlier check gave. When the server leads

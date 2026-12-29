@@ -178,7 +178,7 @@ describe("a note added with quick capture", () => {
     const line = added.parentNode!.parentNode!;
     expect(has(line, "flex-wrap")).toBe(true);
     // The buttons keep to the right, on a line of their own too.
-    expect(has(line.children.at(-1)!, "ml-auto")).toBe(true);
+    expect(has(line.children.at(-1)!, "ms-auto")).toBe(true);
   });
 });
 

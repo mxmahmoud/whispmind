@@ -117,7 +117,7 @@ function ConditionFrame({ label, onRemove, children, name }: { label: string; on
         <span className={HINT}>{label}</span>
         <button
           type="button"
-          className="ml-auto rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-neutral-800"
+          className="ms-auto rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-neutral-800"
           aria-label={t("automation.removeCondition")}
           title={t("automation.removeCondition")}
           onClick={onRemove}
@@ -157,7 +157,7 @@ function RowConditionEditor({ data, condition, onChange, onRemove }: { data: Dat
         <div className={`space-y-1.5 overflow-x-auto ${LEADS}`}>
           <FilterGroupRows data={scope} tree={tree} group={tree} path={[]} save={save} fresh={fresh} keepsOne />
           {/* On a phone the words of both take two lines in some languages: they begin beside their sign. */}
-          <div ref={adding} className="flex items-center text-xs [&_button]:text-left">
+          <div ref={adding} className="flex items-center text-xs [&_button]:text-start">
             <AddRuleButtons tree={tree} path={[]} save={save} fresh={fresh} ruleLabel={t("format.addCondition")} />
           </div>
         </div>
@@ -249,7 +249,7 @@ export function PlacePicker({ place, onPick }: { place: WeatherCondition["place"
     return (
       <button
         type="button"
-        className={`${field} flex items-center gap-1 text-left hover:bg-neutral-50 dark:hover:bg-neutral-800`}
+        className={`${field} flex items-center gap-1 text-start hover:bg-neutral-50 dark:hover:bg-neutral-800`}
         title={t("automation.weather.change")}
         onClick={() => setEditing(true)}
         data-weather-place
@@ -278,7 +278,7 @@ export function PlacePicker({ place, onPick }: { place: WeatherCondition["place"
             <li key={`${p.latitude},${p.longitude}`}>
               <button
                 type="button"
-                className="block w-full truncate px-2 py-1 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                className="block w-full truncate px-2 py-1 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 onClick={() => {
                   onPick({ name: p.name.slice(0, 100), latitude: p.latitude, longitude: p.longitude });
                   setEditing(false);

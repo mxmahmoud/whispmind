@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { FORM_CHOICES_MAX, t, type ButtonChoice, type ButtonChoices, type FormField } from "@whispmind/shared";
 import { ErrorText, Select } from "../components/ui";
 import { pageIcon } from "../lib/icons";
+import { dirFor } from "../lib/direction";
 
 /*
  * The questions of a button's form that offer choices: those typed in the question, those of a column, which the server is asked for
@@ -198,8 +199,8 @@ function RowChoices({
           {chosen.map((id) => {
             const name = nameOf(seen.current.get(id) ?? { id, name: "" });
             return (
-              <li key={id} className="flex max-w-full items-center gap-1 rounded bg-neutral-100 py-0.5 pr-1 pl-2 text-sm dark:bg-neutral-800">
-                <span className="truncate">{name}</span>
+              <li key={id} className="flex max-w-full items-center gap-1 rounded bg-neutral-100 py-0.5 pe-1 ps-2 text-sm dark:bg-neutral-800">
+                <span dir={dirFor(name)} className="truncate">{name}</span>
                 <button
                   type="button"
                   title={t("common.remove")}
@@ -244,7 +245,7 @@ function RowChoices({
             type="button"
             disabled={found.isFetchingNextPage}
             onClick={() => void found.fetchNextPage()}
-            className="w-full rounded px-2 py-1 text-left text-sm text-neutral-500 touch:min-h-11 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            className="w-full rounded px-2 py-1 text-start text-sm text-neutral-500 touch:min-h-11 hover:bg-neutral-100 dark:hover:bg-neutral-800"
             data-form-more
           >
             {t("routine.list.showMore")}

@@ -21,6 +21,8 @@ const TEXTS = {
   de: { writing: "Diese Frage wird noch beantwortet. Warte einen Moment.", unknown: "Diese Frage ist nicht beim Server angekommen." },
   es: { writing: "Todavía se está respondiendo a esta pregunta. Espera un momento.", unknown: "Esta pregunta no ha llegado al servidor." },
   it: { writing: "La risposta a questa domanda è ancora in corso. Attendi un momento.", unknown: "Questa domanda non è arrivata al server." },
+  tr: { writing: "Bu soru hâlâ yanıtlanıyor. Biraz bekleyin.", unknown: "Bu soru sunucuya ulaşmadı." },
+  ar: { writing: "لا تزال الإجابة عن هذا السؤال جارية. انتظر قليلًا.", unknown: "لم يصل هذا السؤال إلى الخادم." },
 };
 
 /**

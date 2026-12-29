@@ -303,7 +303,9 @@ again**, which asks the same question anew without making a change twice that wa
 (`https://example.org/opening-hours`), when you said **Yes** earlier in the conversation, or when you chose **Always**.
 The words of your question cover that one answer only. A sentence that names the web and holds a "not" or an "instead
 of" ("search the web for why my printer doesn't print") isn't taken as a yes, so the assistant asks; and a website, a
-web app or online banking is no such name.
+web app or online banking is no such name. Turkish and Arabic write a "not" into other words, so there only a plain
+order to look on the web counts ("internette otel ara", "ابحث في الإنترنت عن فندق"): with a doubt, a condition or your
+own pages in the sentence, the assistant asks.
 
 **When you say not to.** A question that says that the web is not to be used is answered without it, and no card comes:
 "Don't search the web: what do my notes say about the pool?", "ohne Internet", "pas sur internet", "sin internet",
@@ -312,13 +314,14 @@ that stands in the question.
 
 **Yes and no in words.** While a card waits, a short message is taken as the answer to it, not as a new question: "yes",
 "ok", "sure, go ahead", "ja, mach das", "oui", "vale", "va bene" and their like say yes; "no, thanks", "not now",
-"nein", "lieber nicht", "non" say no. That works typed and spoken, in English, French, German, Spanish and Italian at
-once, whatever language you use the app in, and also in a conversation that is full.
+"nein", "lieber nicht", "non", "hayır", "لا" say no. That works typed and spoken, in English, French, German, Spanish,
+Italian, Turkish and Arabic at once, whatever language you use the app in, and also in a conversation that is full.
 
 - A message that is made only of such words, with a "please" or an "oh" around them, is the yes or the no.
 - A sentence of at most 100 characters that begins with a plain yes and goes on is a yes as well: "Yes, and then add it
   to my shopping list". What you said beyond the yes, up to 300 characters, is given to the assistant with your
-  question.
+  question. Not in Turkish and Arabic: there only a message as in the first point is a yes, and "evet, listeme ekle" is a
+  new question.
 - It is a new question when something takes the yes back, limits it or asks: "yes, but only this once", "ja, aber nicht
   im Internet", "yes?", "ok, forget it". So is a no that goes on ("no, look in my notes"), and anything else. The card
   then goes.
@@ -512,6 +515,8 @@ that you read it in the history and on other devices as well.
 
 ### Talking with the assistant
 
+A clip on the [front page](../README.md#or-just-say-it) shows a short talk: a question, a new row, and "Undo".
+
 Where an administrator set up a speech service that understands speech, or allowed the browser's or the device's speech
 recognition, the chat has two more buttons beside the question field:
 
@@ -555,7 +560,7 @@ three sentences, and offers to go on when there is more to say. It is worked out
 chose an effort for the conversation. What you ask for is changed as it would be if you had typed it: the voice says
 "Done." as soon as the change is made, and how to take it back, "Say “undo” to take it back.", once the answer is over.
 It also reads the line under the cards that says when some changes were left out, and names what is there already: say
-"add it anyway" if you want it twice. "Undo that" and its like, in English, French, German, Spanish and Italian,
+"add it anyway" if you want it twice. "Undo that" and its like, in all languages of the app ("geri al", "تراجع"),
 undo what the last answer changed. A change that waits still waits for **Apply**: no word presses that button, and the
 voice tells you so.
 
@@ -575,14 +580,15 @@ answer changed before it stopped is said before the question. After a yes, the v
 goes on, and then reads it. After a no that you say, it says "All right, not on the web." at once; after a press on
 **No**, only "Okay."
 
-**The language it listens in** stands in the voice window, "Listening in: Deutsch", with the app's five languages to
-choose from. Without a choice it is the first language of your device that is one of the five, else the language you use
-the app in. When the device and the app name two different languages and you have chosen none, the window asks once
-**Which language do you speak?**, with a button for each. The microphone stays off until you choose. The choice is kept
-on the device and holds from the next time it listens; an answer that is awaited or read goes on to its end first. It
-counts for the recognition of the browser or of the phone, for the voice that reads, for the voice's own sentences, and
-it goes with each recording to the speech service. The same line stands above the field while a voice command is spoken
-or its text waits to be looked over.
+**The language it listens in** stands in the voice window, "Listening in: Deutsch", with the app's languages to choose
+from. Without a choice it is the first language of your device that is one of them, else the language you use the app
+in. When the device and the app name two different languages and you have chosen none, the window asks once **Which
+language do you speak?**, with a button for each. The microphone stays off until you choose. The choice is kept on the
+device and holds from the next time it listens; an answer that is awaited or read goes on to its end first. It counts
+for the recognition of the browser or of the phone, for the voice that reads, for the voice's own sentences, and it goes
+with each recording to the speech service. The same line stands above the field while a voice command is spoken or its
+text waits to be looked over. For Arabic, a browser is asked for the region of your device ("ar-LB"), else for that of
+Egypt; the phone does the same, and a speech service is only told that it is Arabic.
 
 #### Answers read aloud
 
@@ -606,7 +612,7 @@ must allow `microphone=(self)`; Whispmind sends that itself, and forbids the mic
 
 **In Whispmind's apps.** The Android app hears and reads aloud with what the device itself has, free of charge, also on
 a server opened over `http://` or with a certificate of your own: see [Speech of the
-device](DESKTOP.md#speech-of-the-device). The macOS app uses its web view's recognition. The Windows app has none: use a
+device](DESKTOP.md#speech-of-the-device). The apps for macOS and for iPhone and iPad use their web view's recognition. The Windows app has none: use a
 speech service, or open the server in the browser. The app for Linux gets no microphone. More in [What it does
 today](DESKTOP.md#what-it-does-today).
 
@@ -769,7 +775,7 @@ How the passages are found:
   passages of about 1,200 characters. It is built in the background when the plugin starts, follows each change
   within seconds, and stays in the plugin's folder (`/data/plugin-data/assistant/knowledge.json`). A search goes by the
   words that say what it is about: articles, prepositions, pronouns and question words ("the", "what", "dans",
-  "combien", "welche", "quando"…) don't count, in the app's five languages, unless they name something (written in
+  "combien", "welche", "quando"…) don't count, in the app's languages, unless they name something (written in
   capitals among words that aren't, "IT", "the US", or right after an article, "le but", "the will"); a page's title
   counts twice, and passages far behind the best one you may read are left out. Between two passages as good, the page
   changed last comes first.
@@ -1124,9 +1130,9 @@ above; without the service for it each answers 404 `not_enabled`:
 
 - `POST /voice/text`, the recording itself as the body (`content-type: audio/webm`, `audio/ogg`, `audio/mp4` or
   `audio/wav`) → `{ text }`, `""` when nothing was understood. The kind and the length are read from the recording.
-  `?lang=` says which language was spoken, as one of `en`, `fr`, `de`, `es`, `it` written exactly so; anything else, and
-  none, is the language of the account. Errors: 415 `bad_recording`, 413 `too_large`, 400 `too_long`. It asks the
-  service's `POST {address}/audio/transcriptions`.
+  `?lang=` says which language was spoken, as one of `en`, `fr`, `de`, `es`, `it`, `tr`, `ar` written exactly so;
+  anything else, and none, is the language of the account. Errors: 415 `bad_recording`, 413 `too_large`, 400 `too_long`.
+  It asks the service's `POST {address}/audio/transcriptions`.
 - `POST /voice/speech { text }` (1,000 characters at most) → the sound as it comes, as `application/octet-stream`. It asks
   `POST {address}/audio/speech` of the service that reads aloud.
 
@@ -1543,7 +1549,7 @@ own, in its owner's name and with their rights at that moment.
   nothing is searched for: they are read by their ids, and what they lead to stays out. With everything, the task's text
   is searched for among the pages, and the rows of up to three databases that fit are read: those whose title, views,
   columns or options hold the task's words, in any form ("payment", "payments"), and those that the passages found lead
-  to. For titles, the common words for the same thing count as equal in the app's five languages, by a small fixed list
+  to. For titles, the common words for the same thing count as equal in the app's languages, by a small fixed list
   (tasks, payments and bills, appointments and events, contacts, projects, notes, ideas, shopping and a few more): a
   task about "tasks" finds a database called "Aufgaben" or "Tâches". The task and what is read for it are sent to the
   service. See [What it may read](ROUTINES.md#what-it-may-read).
@@ -1692,9 +1698,9 @@ result, the lines around the texts included:
   where the answer goes on after a lookup, and ends it with its own sentence. A text stays when it is longer, or when the
   message also asks to be told something, as it may hold the answer to that.
 - **Reminders** go with a question that names them, or that asks about a day (`asksOfReminders` and `asksOfDays`, in the
-  app's five languages), and with the lookup `days`: those that `GET /api/reminders` lists, each under the number of its
-  page. Asked about them, the model is also told when there are none. Where questions on everything are off, only those of
-  the open page are given.
+  app's languages), and with the lookup `days`: those that `GET /api/reminders` lists, each under the number of its
+  page. Asked about them, the model is also told when there are none. Where questions on everything are off, only those
+  of the open page are given.
 - **Before the web, the person is asked.** When a reply asks for `web` or `page` and the web isn't allowed for this
   answer yet, none of its lookups run: the answer stops with the event `consent`, and is kept as a message that waits.
   The web is allowed by the person's choice (**Always**), by their yes for the conversation, by the words of the

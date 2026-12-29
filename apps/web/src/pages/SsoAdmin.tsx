@@ -185,7 +185,7 @@ export function SsoAdmin() {
               required
               type="url"
               value={form.issuer}
-              placeholder="https://login.microsoftonline.com/<tenant-id>/v2.0"
+              dir="ltr" data-dir-fixed placeholder="https://login.microsoftonline.com/<tenant-id>/v2.0"
               onChange={(e) => set({ issuer: e.target.value })}
             />,
             t("sso.issuerHelp"),
@@ -236,7 +236,7 @@ export function SsoAdmin() {
                 className={input}
                 required
                 value={form.domains}
-                placeholder="example.com, example.fr"
+                dir="ltr" data-dir-fixed placeholder="example.com, example.fr"
                 onChange={(e) => set({ domains: e.target.value })}
               />,
             )}
@@ -327,7 +327,7 @@ export function SsoAdmin() {
             <Button
               type="button"
               variant="danger"
-              className="ml-auto"
+              className="ms-auto"
               disabled={busy}
               onClick={() =>
                 void act(() => api("/admin/sso", { method: "DELETE" }))
@@ -382,7 +382,7 @@ export function SsoAdmin() {
                 <Button
                   type="button"
                   variant="danger"
-                  className="ml-auto"
+                  className="ms-auto"
                   disabled={busy}
                   onClick={() =>
                     void act(

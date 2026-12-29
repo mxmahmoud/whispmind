@@ -14,7 +14,7 @@ import { assertUnlocked, isLocked } from "../locks.js";
 import { getPageRole, pageReader, requirePageRole } from "../permissions.js";
 import { isSyncedSpace } from "../spaces-move.js";
 import { audit } from "../audit.js";
-import { atLeast, plainFileName, renameAttachmentInput, renamedFilename, t } from "@whispmind/shared";
+import { atLeast, listText, plainFileName, renameAttachmentInput, renamedFilename, t } from "@whispmind/shared";
 
 export const attachmentRoutes: FastifyPluginAsync = async (app) => {
   const db = app.db;
@@ -84,7 +84,7 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
       const seen = shownPages(user.id, uses);
       const names = seen.map((p) => `"${p.title}" (${p.id})`);
       if (seen.length < uses.pageIds.size) names.push(t("error.attachmentInUseHidden"));
-      throw new HttpError(409, "attachment_in_use", t("error.attachmentInUse", { count: uses.pageIds.size, pages: names.join(", ") }));
+      throw new HttpError(409, "attachment_in_use", t("error.attachmentInUse", { count: uses.pageIds.size, pages: listText(names) }));
     }
     if (uses.elsewhere) throw new HttpError(409, "attachment_in_use", t("error.fileInUseElsewhere"));
     await removeAttachment(req, a, page);
@@ -177,7 +177,7 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
         });
         return {
           error: "file_in_use",
-          message: names.length ? t("error.fileInUse", { pages: names.join(", ") }) : t("error.fileInUseElsewhere"),
+          message: names.length ? t("error.fileInUse", { pages: listText(names) }) : t("error.fileInUseElsewhere"),
           pages: shown,
           elsewhere: uses.pageIds.size - shown.length + uses.elsewhere,
         };

@@ -39,6 +39,7 @@ import { InsertContext, resultVariables, VariableFields, variableNames, type Ins
 import { AddButton, BehindInfo, CHOICE, GROUND, HINT, LABEL, PersonChip, RemoveButton, showInBody, TOUCH, toTopOfBody } from "./StepParts";
 import { inputClass, PlainField, ValueField, type FieldProps } from "./ValueField";
 import { chipsWork, useValuesAsText } from "./valueMode";
+import { dirFor } from "../lib/direction";
 
 export { inputClass };
 
@@ -300,7 +301,7 @@ function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesEl
                   setOpen(isOpen ? null : i);
                   setAdding(false);
                 }}
-                className="flex h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 focus-visible:ring-inset"
+                className="flex h-11 w-full items-center gap-2 rounded-lg px-3 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 focus-visible:ring-inset"
                 data-step-head
               >
                 <span className="shrink-0 font-medium">{i + 1} ·</span>
@@ -630,7 +631,7 @@ function StepEditor({
                 />
                 {t("routine.told.daily")}
               </label>
-              <p className="pl-6 text-xs text-neutral-500 dark:text-neutral-400">{t("routine.told.dailyHint")}</p>
+              <p className="ps-6 text-xs text-neutral-500 dark:text-neutral-400">{t("routine.told.dailyHint")}</p>
             </div>
           )}
           {!compact && <p className="text-xs text-neutral-500">{t("button.notifyHint")}</p>}
@@ -1040,7 +1041,7 @@ export function ColumnValues({ compact, ...props }: ColumnValuesProps & { compac
       {editable.map((p) => (
         <div key={p.id} className="flex items-start gap-2">
           <span className="flex w-28 shrink-0 items-center gap-1 truncate pt-1.5 text-xs text-neutral-600 sm:w-36 dark:text-neutral-400">
-            <PropertyIcon type={p.type} size={12} /> <span className="truncate">{p.name}</span>
+            <PropertyIcon type={p.type} size={12} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
           </span>
           <div className="min-w-0 flex-1">
             <ValueInput property={p} values={props.values} onChange={props.onChange} />
@@ -1090,7 +1091,7 @@ function ValueLines({ properties, values, onChange }: ColumnValuesProps) {
         <div key={p.id} data-value-line={p.id}>
           <span className={LABEL}>
             <span className="flex items-center gap-1">
-              <PropertyIcon type={p.type} size={12} /> <span className="truncate">{p.name}</span>
+              <PropertyIcon type={p.type} size={12} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
             </span>
           </span>
           <div className="flex items-start gap-1">
@@ -1119,7 +1120,7 @@ function ValueLines({ properties, values, onChange }: ColumnValuesProps) {
             <div role="group" aria-label={t("routine.step.addValue")} className="mt-2 flex max-h-54 flex-wrap gap-1 overflow-y-auto md:max-h-50" data-add-value>
               {others.map((p) => (
                 <button key={p.id} type="button" className={CHOICE} onClick={() => choose(p.id)} data-add-value-of={p.id}>
-                  <PropertyIcon type={p.type} size={14} /> <span className="truncate">{p.name}</span>
+                  <PropertyIcon type={p.type} size={14} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
                 </button>
               ))}
             </div>
@@ -1175,7 +1176,7 @@ export function PagePicker({ value, onChange, emptyLabel }: { value: string | nu
             <li key={r.id}>
               <button
                 type="button"
-                className="block w-full truncate px-2 py-1 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                className="block w-full truncate px-2 py-1 text-start text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 onClick={() => {
                   onChange(r.id);
                   setQuery("");
@@ -1183,7 +1184,7 @@ export function PagePicker({ value, onChange, emptyLabel }: { value: string | nu
               >
                 {r.icon && <>{pageIcon(r.icon)} </>}
                 {r.title || t("common.untitled")}
-                {r.path.length > 0 && <span className="ml-1 text-xs text-neutral-500">· {r.path.join(" / ")}</span>}
+                {r.path.length > 0 && <span className="ms-1 text-xs text-neutral-500">· {r.path.join(" / ")}</span>}
               </button>
             </li>
           ))}

@@ -19,7 +19,7 @@ import { toModelMarkdown } from "./markdown.js";
 import { getChain, isTrashed, pageReader, roleFromChain, spacesReadBy } from "./permissions.js";
 import { goesOff, listReminders } from "./reminders.js";
 import { refreshCellsText, rowCellsText } from "./search-index.js";
-import { matchesMoreThan, openMatches, pageMatches, readBy } from "./search-matches.js";
+import { matchesMoreThan, openMatches, pageMatches, readBy, wordAsked } from "./search-matches.js";
 import { getInstanceSettings } from "./settings.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 
@@ -349,25 +349,42 @@ const COMMON = new Set(
     "today tomorrow yesterday week month der die das den dem des ein eine einen einem und oder ist sind war mit von fur auf bei wie wann was wer bitte fuge neue neuen " +
     "mach mache setze stell heute morgen gestern woche monat nicht alle les des une est sont dans pour avec sur par que qui quoi ajoute mets deplace nouveau aujourd'hui " +
     "demain hier semaine mois los las una unos con por para del como cuando pon anade mueve nuevo hoy manana ayer semana mes gli della delle dei nel con per che " +
-    "come quando chi metti aggiungi sposta nuovo oggi domani ieri settimana mese"
+    "come quando chi metti aggiungi sposta nuovo oggi domani ieri settimana mese " +
+    "bir icin ile olan var yok hangi nasil neden zaman nerede kac bana benim ekle sil tasi goster yeni bugun yarin hafta lutfen " +
+    "في من الي عن مع هذا هذه ذلك التي الذي ماذا متي اين كيف كم هل اضف ضع انقل احذف جديد جديده اليوم غدا امس اسبوع الاسبوع شهر الشهر فضلك"
   ).split(" "),
 );
-/** Words of a question worth looking for in titles, each once. */
-export const wordsOf = (text: string): string[] => [...new Set((fold(text).match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => w.length >= 3 && !COMMON.has(w)))].slice(0, 16);
+/** A word with the accents and vowel signs that stand on its letters, which `fold` takes away. */
+const WORD = /[\p{L}\p{N}][\p{L}\p{N}\u0300-\u036f\u064b-\u065f\u0670]*/gu;
+/** Words of a question worth looking for in titles, each once, as they are typed: the index is asked for these. */
+export const wordsTyped = (text: string): string[] => {
+  const words = new Map<string, string>();
+  for (const [typed] of text.normalize("NFC").matchAll(WORD)) {
+    const w = fold(typed);
+    if (w.length >= 3 && !COMMON.has(w) && !words.has(w)) words.set(w, typed);
+  }
+  return [...words.values()].slice(0, 16);
+};
+/** The same words as they are compared. */
+export const wordsOf = (text: string): string[] => wordsTyped(text).map(fold);
 
 /** A word found in more pages than this tells none of them apart, and would cost the search too much. */
 const TOO_COMMON = 2_000;
 
 /**
  * Rows and pages of the person's whose title holds words of the question (with `body`: or whose text does), the best first.
- * Rare words count more than common ones, as in the search, and the most common ones only when all are.
+ * Rare words count more than common ones, as in the search, and the most common ones only when all are. `words` are as they were
+ * typed (`wordsTyped`): the index keeps letters apart that `fold` makes one.
  */
 export function pagesFor(db: Db, userId: string, words: readonly string[], opts: { body: boolean; most: number }): { id: string; kind: "page" | "row" }[] {
   if (!words.length) return [];
   refreshCellsText(db, 500);
   const where = (expression: string) => (opts.body ? expression : `title : (${expression})`);
   // Also in a longer word that starts with it, unless it is so short that it starts too many.
-  const asked = words.map((w) => `"${w}"${w.length > 3 ? "*" : ""}`);
+  const asked = words.map((w) => {
+    const ways = wordAsked(w, { unfinished: fold(w).length > 3 });
+    return ways.length > 1 ? `(${ways.join(" OR ")})` : ways[0]!;
+  });
   const spaces = spacesReadBy(db, userId);
   // A word that is in most pages of a space they aren't in may well tell their own apart.
   const telling = asked.filter((w) => !(matchesMoreThan(db, where(w), TOO_COMMON) && matchesMoreThan(db, where(w), TOO_COMMON, spaces)));
@@ -756,7 +773,7 @@ export async function find(ctx: LookContext, words: string): Promise<LookResult>
   const may = reader(ctx);
   const noted = noting(ctx);
   const passages = (Array.isArray(got?.passages) ? got.passages : []).filter((p) => typeof p?.id === "string" && typeof p.text === "string" && may(p.id)).slice(0, PASSAGES);
-  const matches = pagesFor(db, userId, wordsOf(words), { body: true, most: FOUND * 2 }).filter((p) => may(p.id));
+  const matches = pagesFor(db, userId, wordsTyped(words), { body: true, most: FOUND * 2 }).filter((p) => may(p.id));
   const rowIds = matches.flatMap((p) => (p.kind === "row" ? [p.id] : [])).slice(0, FOUND);
   const homes = new Map<string, { id: string; title: string }>();
   for (const id of rowIds) {

@@ -13,6 +13,7 @@ import { Button, ErrorText, Select, useClosing } from "./ui";
 import { markNewPage } from "../lib/newPage";
 import { useDialogFocus } from "../lib/dialogFocus";
 import { useBackCloses } from "../lib/leaving";
+import { dirFor } from "../lib/direction";
 
 /*
  * The template gallery: the ready-made templates, those shared with the whole server, and the template pages of
@@ -203,7 +204,7 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
           <h2 className="flex items-center gap-2 text-lg font-semibold">
             <LayoutTemplate size={18} className="text-neutral-500" /> {t("gallery.title")}
           </h2>
-          <div className="ml-auto flex items-center gap-2 text-sm text-neutral-500">
+          <div className="ms-auto flex items-center gap-2 text-sm text-neutral-500">
             {intoPage ? (
               <span className="max-w-64 truncate" data-gallery-target>
                 {t("gallery.intoPage", { title: pageTitle(intoPage.pageTitle) })}
@@ -232,7 +233,7 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
         <div className={brought ? "hidden" : "flex min-h-0 flex-1"}>
           {/* Filters, on wide screens. */}
           <nav
-            className="hidden w-48 shrink-0 flex-col gap-0.5 border-r border-neutral-200 p-3 sm:flex dark:border-neutral-800"
+            className="hidden w-48 shrink-0 flex-col gap-0.5 border-e border-neutral-200 p-3 sm:flex dark:border-neutral-800"
             aria-label={t("gallery.filters")}
           >
             {filters.map((f) => (
@@ -244,7 +245,7 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
                   setSelected(null);
                 }}
                 aria-pressed={filter === f}
-                className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-left text-sm ${filter === f ? "bg-neutral-100 font-medium dark:bg-neutral-800" : "text-neutral-600 hover:bg-neutral-50 dark:text-neutral-300 dark:hover:bg-neutral-800/60"}`}
+                className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-start text-sm ${filter === f ? "bg-neutral-100 font-medium dark:bg-neutral-800" : "text-neutral-600 hover:bg-neutral-50 dark:text-neutral-300 dark:hover:bg-neutral-800/60"}`}
                 data-gallery-filter={f}
               >
                 {filterLabel(f)}
@@ -256,7 +257,7 @@ function TemplateGallery({ target, onClose }: { target: Target; onClose: () => v
                 type="button"
                 onClick={() => void importFile()}
                 disabled={busy || !space}
-                className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm whitespace-nowrap text-neutral-600 hover:bg-neutral-50 disabled:opacity-50 dark:text-neutral-300 dark:hover:bg-neutral-800/60"
+                className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-start text-sm whitespace-nowrap text-neutral-600 hover:bg-neutral-50 disabled:opacity-50 dark:text-neutral-300 dark:hover:bg-neutral-800/60"
                 data-gallery-import
               >
                 <Upload size={15} className="shrink-0" /> {t("gallery.import")}
@@ -369,15 +370,15 @@ function Card({ tpl, onOpen }: { tpl: GalleryTemplate; onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="group flex h-full w-full flex-col gap-2 rounded-lg border border-neutral-200 p-3.5 text-left transition hover:-translate-y-px hover:border-neutral-300 hover:shadow-sm dark:border-neutral-800 dark:hover:border-neutral-700"
+      className="group flex h-full w-full flex-col gap-2 rounded-lg border border-neutral-200 p-3.5 text-start transition hover:-translate-y-px hover:border-neutral-300 hover:shadow-sm dark:border-neutral-800 dark:hover:border-neutral-700"
       data-gallery-card={tpl.id}
     >
       <span className="flex items-start justify-between gap-2">
         <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-neutral-50 text-2xl dark:bg-neutral-800">{pageIcon(tpl.icon) ?? "📄"}</span>
         <Badge tpl={tpl} />
       </span>
-      <span className="font-medium">{pageTitle(tpl.name)}</span>
-      {tpl.description && <span className="line-clamp-2 text-sm text-neutral-500">{tpl.description}</span>}
+      <span dir={dirFor(pageTitle(tpl.name))} className="font-medium">{pageTitle(tpl.name)}</span>
+      {tpl.description && <span dir={dirFor(tpl.description)} className="line-clamp-2 text-sm text-neutral-500">{tpl.description}</span>}
       {tpl.contents.length > 0 && (
         <span className="mt-auto flex flex-wrap gap-1 pt-1">
           {tpl.contents.slice(0, 3).map((c, i) => (
@@ -466,7 +467,7 @@ function Details({
                         <FileText size={15} className="inline text-neutral-400" />
                       ))}
                   </span>
-                  <span className="min-w-0 flex-1 truncate">{pageTitle(c.title)}</span>
+                  <span dir={dirFor(pageTitle(c.title))} className="min-w-0 flex-1 truncate">{pageTitle(c.title)}</span>
                   <span className="text-xs text-neutral-400">
                     {c.kind === "database" ? `${t("gallery.database")} · ${t("gallery.rows", { count: c.rows ?? 0 })}` : t("gallery.page")}
                   </span>

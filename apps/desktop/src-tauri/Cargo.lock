@@ -4234,6 +4234,7 @@ dependencies = [
 name = "whispmind-desktop"
 version = "0.0.0"
 dependencies = [
+ "objc2",
  "open",
  "rand",
  "reqwest 0.12.28",

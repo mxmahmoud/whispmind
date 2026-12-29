@@ -175,7 +175,7 @@ function SearchStatus({ web }: { web: AssistantService["web"] }) {
   // A service of one's own without an address has no host yet.
   const host = web ? web.host || (web.service === "searx" ? "SearXNG" : web.service) : "";
   return (
-    <p className={`mt-1 ml-6 ${problem || !web ? "text-amber-700 dark:text-amber-400" : "text-neutral-500 dark:text-neutral-400"}`} data-ai-search>
+    <p className={`mt-1 ms-6 ${problem || !web ? "text-amber-700 dark:text-amber-400" : "text-neutral-500 dark:text-neutral-400"}`} data-ai-search>
       {!web
         ? t("ai.admin.searchNone")
         : web.error
@@ -282,7 +282,7 @@ export function AiAdmin() {
                 </span>
               </label>
               {key === "aiWeb" && <SearchStatus web={service.data?.web} />}
-              <div className="ml-6">
+              <div className="ms-6">
                 <SaveResult outcome={outcome} part={key} />
               </div>
             </div>
@@ -291,7 +291,7 @@ export function AiAdmin() {
       </div>
 
       {/* Editable while the web is off too, so that the domains can be listed before it is turned on. */}
-      <form className="mt-3 ml-6 text-sm" onSubmit={saveLists}>
+      <form className="mt-3 ms-6 text-sm" onSubmit={saveLists}>
         <div className="grid gap-3 sm:grid-cols-2">
           {AI_WEB_LISTS.map(({ key, label, help }) => (
             <label key={key} className="block">

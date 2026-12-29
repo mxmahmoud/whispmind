@@ -1,13 +1,15 @@
 {
   "id": "caldav",
-  "name": { "en": "CalDAV calendar", "fr": "Agenda CalDAV", "de": "CalDAV-Kalender", "es": "Calendario CalDAV", "it": "Calendario CalDAV" },
-  "version": "1.2.2",
+  "name": { "en": "CalDAV calendar", "fr": "Agenda CalDAV", "de": "CalDAV-Kalender", "es": "Calendario CalDAV", "it": "Calendario CalDAV", "tr": "CalDAV takvimi", "ar": "تقويم CalDAV" },
+  "version": "1.2.3",
   "description": {
     "en": "Syncs a database with a calendar of any CalDAV server (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), both ways: rows with a date become events, and events created, moved or deleted in the calendar change the database. Each person connects their own account. A calendar can also be followed by its address (an .ics link), read only. Command \"/caldav\".",
-    "fr": "Synchronise une base de données avec un agenda de n'importe quel serveur CalDAV (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), dans les deux sens : les lignes datées deviennent des événements, et les événements créés, déplacés ou supprimés dans l'agenda modifient la base. Chacun connecte son propre compte. Un agenda peut aussi être suivi par son adresse (un lien .ics), en lecture seule. Commande « /caldav ».",
-    "de": "Synchronisiert eine Datenbank mit einem Kalender eines beliebigen CalDAV-Servers (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), in beide Richtungen: Zeilen mit Datum werden zu Terminen, und im Kalender angelegte, verschobene oder gelöschte Termine ändern die Datenbank. Jede Person verbindet ihr eigenes Konto. Ein Kalender lässt sich auch über seine Adresse (einen .ics-Link) verfolgen, nur lesend. Befehl „/caldav“.",
+    "fr": "Synchronise une base de données avec un agenda de n'importe quel serveur CalDAV (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), dans les deux sens : les lignes datées deviennent des événements, et les événements créés, déplacés ou supprimés dans l'agenda modifient la base. Chacun connecte son propre compte. Un agenda peut aussi être suivi par son adresse (un lien .ics), en lecture seule. Commande « /caldav ».",
+    "de": "Synchronisiert eine Datenbank mit einem Kalender eines beliebigen CalDAV-Servers (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), in beide Richtungen: Zeilen mit Datum werden zu Terminen, und im Kalender erstellte, verschobene oder gelöschte Termine ändern die Datenbank. Jede Person verbindet ihr eigenes Konto. Ein Kalender lässt sich auch über seine Adresse (einen .ics-Link) abonnieren, nur zum Lesen. Befehl „/caldav“.",
     "es": "Sincroniza una base de datos con un calendario de cualquier servidor CalDAV (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), en ambos sentidos: las filas con fecha se convierten en eventos, y los eventos creados, movidos o eliminados en el calendario cambian la base de datos. Cada persona conecta su propia cuenta. También se puede seguir un calendario por su dirección (un enlace .ics), solo de lectura. Comando «/caldav».",
-    "it": "Sincronizza un database con un calendario di qualsiasi server CalDAV (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), in entrambi i versi: le righe con una data diventano eventi, e gli eventi creati, spostati o eliminati nel calendario modificano il database. Ognuno collega il proprio account. Un calendario si può anche seguire tramite il suo indirizzo (un link .ics), in sola lettura. Comando «/caldav»."
+    "it": "Sincronizza un database con un calendario di qualsiasi server CalDAV (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), in entrambi i versi: le righe con una data diventano eventi, e gli eventi creati, spostati o eliminati nel calendario modificano il database. Ognuno collega il proprio account. Un calendario si può anche seguire tramite il suo indirizzo (un link .ics), in sola lettura. Comando «/caldav».",
+    "tr": "Bir veritabanını herhangi bir CalDAV sunucusundaki (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…) bir takvimle iki yönlü senkronize eder: Tarihi olan satırlar etkinliğe dönüşür; takvimde oluşturulan, taşınan veya silinen etkinlikler de veritabanını değiştirir. Herkes kendi hesabını bağlar. Bir takvim, adresiyle de (.ics bağlantısı) salt okunur olarak izlenebilir. Komut: “/caldav”.",
+    "ar": "يزامن قاعدة بيانات مع تقويم في أي خادم CalDAV (Radicale وNextcloud وBaïkal وiCloud وFastmail وInfomaniak وSynology…) في الاتجاهين: تصبح الصفوف التي لها تاريخ أحداثًا، والأحداث التي تُنشأ أو تُنقل أو تُحذف في التقويم تغيّر قاعدة البيانات. يربط كل شخص حسابه الخاص. يمكن أيضًا متابعة تقويم بعنوانه (رابط \u200e.ics) للقراءة فقط. الأمر «\u200e/caldav»."
   },
   "author": "Whispmind",
   "server": "server.js",
@@ -15,13 +17,15 @@
   "blocks": [
     {
       "id": "sync",
-      "title": { "en": "CalDAV calendar", "fr": "Agenda CalDAV", "de": "CalDAV-Kalender", "es": "Calendario CalDAV", "it": "Calendario CalDAV" },
+      "title": { "en": "CalDAV calendar", "fr": "Agenda CalDAV", "de": "CalDAV-Kalender", "es": "Calendario CalDAV", "it": "Calendario CalDAV", "tr": "CalDAV takvimi", "ar": "تقويم CalDAV" },
       "description": {
         "en": "Sync a database with a CalDAV calendar",
-        "fr": "Synchroniser une base avec un agenda CalDAV",
-        "de": "Eine Datenbank mit einem CalDAV-Kalender synchronisieren",
-        "es": "Sincronizar una base de datos con un calendario CalDAV",
-        "it": "Sincronizzare un database con un calendario CalDAV"
+        "fr": "Synchroniser une base avec CalDAV",
+        "de": "Datenbank mit CalDAV synchronisieren",
+        "es": "Base de datos sincronizada con CalDAV",
+        "it": "Sincronizzare un database con CalDAV",
+        "tr": "Veritabanını CalDAV ile senkronize et",
+        "ar": "مزامنة قاعدة بيانات مع تقويم CalDAV"
       },
       "icon": "🗓️",
       "keywords": {
@@ -29,7 +33,9 @@
         "fr": "caldav agenda calendrier synchro synchroniser événements radicale nextcloud icloud fastmail baikal",
         "de": "caldav kalender synchronisieren termine ereignisse radicale nextcloud icloud fastmail baikal",
         "es": "caldav calendario sincronizar eventos radicale nextcloud icloud fastmail baikal",
-        "it": "caldav calendario sincronizzare eventi radicale nextcloud icloud fastmail baikal"
+        "it": "caldav calendario sincronizzare eventi radicale nextcloud icloud fastmail baikal",
+        "tr": "caldav takvim senkronizasyon etkinlik randevu radicale nextcloud icloud fastmail baikal",
+        "ar": "caldav تقويم مزامنة أحداث مواعيد radicale nextcloud icloud fastmail baikal"
       }
     }
   ],
@@ -41,15 +47,19 @@
         "fr": "Adresse du serveur (facultatif)",
         "de": "Serveradresse (optional)",
         "es": "Dirección del servidor (opcional)",
-        "it": "Indirizzo del server (facoltativo)"
+        "it": "Indirizzo del server (facoltativo)",
+        "tr": "Sunucu adresi (isteğe bağlı)",
+        "ar": "عنوان الخادم (اختياري)"
       },
       "type": "text",
       "help": {
         "en": "To have everyone use the same CalDAV server, e.g. http://radicale:5232 or https://cloud.example.org/remote.php/dav. It may be on the local network. Empty: each person types the address of their own server. See https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
-        "fr": "Pour que tout le monde utilise le même serveur CalDAV, par exemple http://radicale:5232 ou https://cloud.exemple.fr/remote.php/dav. Il peut être sur le réseau local. Vide : chacun indique l'adresse de son propre serveur. Voir https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
+        "fr": "Pour que tout le monde utilise le même serveur CalDAV, par exemple http://radicale:5232 ou https://cloud.exemple.fr/remote.php/dav. Il peut être sur le réseau local. Vide : chacun indique l'adresse de son propre serveur. Voir https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
         "de": "Damit alle denselben CalDAV-Server verwenden, z. B. http://radicale:5232 oder https://cloud.example.org/remote.php/dav. Er darf im lokalen Netzwerk liegen. Leer: Jede Person gibt die Adresse ihres eigenen Servers ein. Siehe https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
         "es": "Para que todos usen el mismo servidor CalDAV, p. ej. http://radicale:5232 o https://cloud.example.org/remote.php/dav. Puede estar en la red local. Vacío: cada persona escribe la dirección de su propio servidor. Consulta https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
-        "it": "Perché tutti usino lo stesso server CalDAV, ad es. http://radicale:5232 o https://cloud.example.org/remote.php/dav. Può essere nella rete locale. Vuoto: ognuno inserisce l'indirizzo del proprio server. Vedi https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md."
+        "it": "Perché tutti usino lo stesso server CalDAV, ad es. http://radicale:5232 o https://cloud.example.org/remote.php/dav. Può essere nella rete locale. Vuoto: ognuno inserisce l'indirizzo del proprio server. Vedi https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
+        "tr": "Herkesin aynı CalDAV sunucusunu kullanması için, örneğin http://radicale:5232 veya https://cloud.example.org/remote.php/dav. Yerel ağda olabilir. Boş: Herkes kendi sunucusunun adresini yazar. Bkz. https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
+        "ar": "ليستخدم الجميع خادم CalDAV نفسه، مثل http://radicale:5232 أو https://cloud.example.org/remote.php/dav. يمكن أن يكون على الشبكة المحلية. فارغ: يكتب كل شخص عنوان خادمه. انظر https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md."
       }
     },
     {
@@ -59,16 +69,20 @@
         "fr": "Autoriser les serveurs du réseau local",
         "de": "Server im lokalen Netzwerk erlauben",
         "es": "Permitir servidores de la red local",
-        "it": "Consenti server della rete locale"
+        "it": "Consenti server della rete locale",
+        "tr": "Yerel ağdaki sunuculara izin ver",
+        "ar": "السماح بخوادم الشبكة المحلية"
       },
       "type": "boolean",
       "default": false,
       "help": {
         "en": "Lets people type a local address (192.168.…, a Docker name…): for the server's address when the address above is empty, and for calendar addresses (.ics links) always. Leave it off if you don't trust everyone who uses Whispmind: they could make the server read the local network.",
-        "fr": "Permet d'indiquer une adresse locale (192.168.…, un nom Docker…) : pour l'adresse du serveur quand l'adresse du dessus est vide, et toujours pour les adresses d'agenda (liens .ics). Laissez désactivé si vous ne faites pas confiance à tous ceux qui utilisent Whispmind : ils pourraient faire lire le réseau local au serveur.",
+        "fr": "Permet d'indiquer une adresse locale (192.168.…, un nom Docker…) : pour l'adresse du serveur quand l'adresse du dessus est vide, et toujours pour les adresses d'agenda (liens .ics). Laissez désactivé si vous ne faites pas confiance à tous ceux qui utilisent Whispmind : ils pourraient faire lire le réseau local au serveur.",
         "de": "Erlaubt, eine lokale Adresse einzugeben (192.168.…, ein Docker-Name…): für die Serveradresse, wenn die Adresse oben leer ist, und für Kalenderadressen (.ics-Links) immer. Lass es aus, wenn du nicht allen vertraust, die Whispmind nutzen: Sie könnten den Server das lokale Netzwerk lesen lassen.",
         "es": "Permite escribir una dirección local (192.168.…, un nombre de Docker…): para la dirección del servidor cuando la de arriba está vacía, y siempre para las direcciones de calendario (enlaces .ics). Déjalo desactivado si no confías en todas las personas que usan Whispmind: podrían hacer que el servidor lea la red local.",
-        "it": "Permette di inserire un indirizzo locale (192.168.…, un nome Docker…): per l'indirizzo del server quando quello sopra è vuoto, e sempre per gli indirizzi di calendario (link .ics). Lascialo disattivato se non ti fidi di tutti quelli che usano Whispmind: potrebbero far leggere la rete locale al server."
+        "it": "Permette di inserire un indirizzo locale (192.168.…, un nome Docker…): per l'indirizzo del server quando quello sopra è vuoto, e sempre per gli indirizzi di calendario (link .ics). Lascialo disattivato se non ti fidi di tutti quelli che usano Whispmind: potrebbero far leggere la rete locale al server.",
+        "tr": "Kişilerin yerel bir adres (192.168.…, bir Docker adı…) yazabilmesini sağlar: yukarıdaki adres boşken sunucu adresi için, takvim adresleri (.ics bağlantıları) için ise her zaman. Whispmind'ı kullanan herkese güvenmiyorsanız kapalı bırakın: Sunucuya yerel ağı okutabilirler.",
+        "ar": "يتيح للأشخاص كتابة عنوان محلي (192.168.… أو اسم Docker…): لعنوان الخادم حين يكون العنوان أعلاه فارغًا، ولعناوين التقاويم (روابط \u200e.ics) دائمًا. أبقِه معطّلًا إن كنت لا تثق بكل من يستخدم Whispmind: فقد يجعلون الخادم يقرأ الشبكة المحلية."
       }
     }
   ]

@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import WebSocket from "ws";
+import { tIn, type MessageKey } from "@whispmind/shared";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { buildApp } from "../src/app.js";
@@ -706,17 +707,20 @@ try {
   assert.ok(importReport.notes.converted > 0);
   assert.ok(importReport.notes.omitted > 0);
   assert.ok(importReport.notes.unresolved > 0);
-  await checkImportScreen("completed report", "!!document.querySelector('#notion [aria-live=polite]') && /import finished|import terminé/i.test(document.querySelector('#notion [aria-live=polite]').textContent) && /converted|converties/i.test(document.querySelector('#notion [aria-live=polite]').textContent)");
+  await checkImportScreen("completed report", "!!document.querySelector('#notion [aria-live=polite]') && /import finished|import terminé/i.test(document.querySelector('#notion [aria-live=polite]').textContent) && /converted|importées/i.test(document.querySelector('#notion [aria-live=polite]').textContent)");
   await reload();
   await checkImportScreen("reopened existing report", "!!document.querySelector('#notion [aria-live=polite]') && /import finished|import terminé/i.test(document.querySelector('#notion [aria-live=polite]').textContent)");
   assert.deepEqual(importUiFailures, [], "Import UI must remain usable while running, after completion and when reopened");
   const importSectionText = (text: string) => "!!document.querySelector('#notion [aria-live=polite]') && document.querySelector('#notion [aria-live=polite]').textContent.includes(" + JSON.stringify(text) + ")";
-  for (const label of ["Vues converties avec succès", "Vues converties avec limitations", "Éléments non pris en charge omis", "Éléments non résolus"]) {
+  const said = (key: MessageKey) => tIn("fr", key);
+  const outcomes = (["converted", "degraded", "omitted", "unresolved"] as const).map((kind) => said(`notion.note.${kind}`));
+  const inPart = said("notion.note.degraded");
+  for (const label of outcomes) {
     await visible(importSectionText(label));
   }
-  await visible("(() => { const s = Array.from(document.querySelectorAll('#notion summary')).find(e => e.textContent.includes('Vues converties avec limitations')); if (!s) return false; s.click(); return true; })()");
-  await visible(importSectionText("Davantage de lignes autorisées peuvent apparaître."));
-  await visible(importSectionText("Vues converties avec limitations (4)"));
+  await visible("(() => { const s = Array.from(document.querySelectorAll('#notion summary')).find(e => e.textContent.includes(" + JSON.stringify(inPart) + ")); if (!s) return false; s.click(); return true; })()");
+  await visible(importSectionText(said("notion.reason.filter")));
+  await visible(importSectionText(`${inPart} (4)`));
   await visible(importSectionText("Mixed ordinary table 2"));
   const downloadDir = path.join(root, "import-report-download");
   await fs.mkdir(downloadDir);
@@ -725,12 +729,12 @@ try {
   const csv = await eventually(async () => {
     try { return await fs.readFile(path.join(downloadDir, "notion-import.csv"), "utf8"); } catch { return undefined; }
   }, "Native CSV download missing");
-  assert.ok(csv.includes('"Total signalé";"Détails listés"'));
-  for (const label of ["Vues converties avec succès", "Vues converties avec limitations", "Éléments non pris en charge omis", "Éléments non résolus"]) assert.ok(csv.includes(label));
-  assert.ok(csv.includes("Davantage de lignes autorisées peuvent apparaître."));
-  assert.ok(csv.includes('"Vues converties avec limitations";"";"";"";"";"4";"4"'));
+  assert.ok(csv.includes(`"${said("notion.csv.total")}";"${said("notion.csv.listed")}"`));
+  for (const label of outcomes) assert.ok(csv.includes(label));
+  assert.ok(csv.includes(said("notion.reason.filter")));
+  assert.ok(csv.includes(`"${inPart}";"";"";"";"";"4";"4"`));
   assert.ok(csv.includes("Mixed ordinary table 2"));
-  assert.equal(csv.split("\r\n").filter(line => line.startsWith('"Vues converties avec limitations";')).length, 5);
+  assert.equal(csv.split("\r\n").filter(line => line.startsWith(`"${inPart}";`)).length, 5);
   assert.ok(!csv.includes("secret_good_token"));
   console.log("Chromium downloaded the actual import CSV with translated outcome counts and safe diagnostics.");
   const importedPages = (await importAdmin.get("/api/workspaces/" + workspaceId + "/pages")).json().pages as { id: string; title: string }[];
@@ -811,7 +815,7 @@ try {
   await selectImportSpace(spare);
   await visible("!!document.querySelector('#notion input[type=password]') && !document.querySelector('#notion [aria-live=polite]')");
   await selectImportSpace(workspaceId);
-  await visible(importSectionText("Import terminé avec des diagnostics."));
+  await visible(importSectionText(said("notion.doneWithIssues")));
   const bindingIds = new Set(app.db.select().from(notionLinks).all().filter(l => l.workspaceId === workspaceId).map(l => l.pageId));
   const roots = app.db.select().from(pages).all().filter(p => bindingIds.has(p.id) && p.parentId === null && ["page", "database"].includes(p.kind));
   assert.ok(roots.some(p => p.id === importedHome.id));
@@ -843,10 +847,10 @@ try {
     assert.equal(createHash("sha256").update(JSON.stringify(afterMoveRetry[key])).digest("hex"),
       createHash("sha256").update(JSON.stringify(preserved[key])).digest("hex"), "Moved-subtree witness changed: " + key);
   }
-  await visible(importSectionText("Import terminé sans création ni mise à jour d’objets."));
-  await visible("(() => { const s = Array.from(document.querySelectorAll('#notion summary')).find(e => e.textContent.includes('Conflits d’import')); if (!s) return false; if (!s.parentElement.open) s.click(); return true; })()");
-  await visible(importSectionText("Cible déplacée"));
-  assert.ok(!(await cdp("Runtime.evaluate", { expression: importSectionText("Aucun objet source accessible n’a été trouvé."), returnByValue: true })).result.value);
+  await visible(importSectionText(said("notion.doneNoChangesWithIssues")));
+  await visible("(() => { const s = Array.from(document.querySelectorAll('#notion summary')).find(e => e.textContent.includes(" + JSON.stringify(said("notion.note.conflict")) + ")); if (!s) return false; if (!s.parentElement.open) s.click(); return true; })()");
+  await visible(importSectionText(said("notion.reason.moved")));
+  assert.ok(!(await cdp("Runtime.evaluate", { expression: importSectionText(said("notion.nothing")), returnByValue: true })).result.value);
   console.log("Chromium moved-subtree retry reported conflicts; existing pages, files and provenance unchanged.");
 
   // Actual empty discovery, then a failure after view outcomes in a separate destination.
@@ -867,20 +871,20 @@ try {
   const emptyJob = await eventually(async () => { const j = await spareStatus(); return j?.status === "done" ? j : undefined; }, "Empty discovery did not finish");
   assert.equal(emptyJob.report.pages + emptyJob.report.databases + emptyJob.report.rows, 0);
   assert.deepEqual(emptyJob.report.notes, {});
-  await visible(importSectionText("Aucun objet source accessible n’a été trouvé."));
+  await visible(importSectionText(said("notion.nothing")));
   notion.emptyDiscovery(false);
   notion.breakContent(true);
   await startInSpare(false);
   const failedJob = await eventually(async () => { const j = await spareStatus(); return j?.id !== emptyJob.id && j?.status === "failed" ? j : undefined; }, "Partial import did not fail as expected");
   assert.ok(failedJob.report.notes.converted > 0 && failedJob.report.notes.degraded > 0);
-  await visible(importSectionText("L'import s'est arrêté :"));
-  await visible(importSectionText("Vues converties avec succès"));
+  await visible(importSectionText("L'import s'est arrêté\u00a0:"));
+  await visible(importSectionText(said("notion.note.converted")));
   const partialBindings = snapshots();
   await selectImportSpace(workspaceId);
-  await visible(importSectionText("Import terminé sans création ni mise à jour d’objets."));
+  await visible(importSectionText(said("notion.doneNoChangesWithIssues")));
   await selectImportSpace(spare);
-  await visible(importSectionText("L'import s'est arrêté :"));
-  await visible(importSectionText("Vues converties avec limitations"));
+  await visible(importSectionText("L'import s'est arrêté\u00a0:"));
+  await visible(importSectionText(inPart));
   assert.deepEqual(snapshots(), partialBindings);
   notion.breakContent(false);
   console.log("Chromium distinguished empty discovery from a failed partial import and reopened the stored failed report.");

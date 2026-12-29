@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AudioLines, Send, Square } from "lucide-react";
-import { numberFormat, t } from "@whispmind/shared";
+import { listText, numberFormat, t } from "@whispmind/shared";
 import { Button } from "../../components/ui";
 import { endVoice, onScreen, watchLeaving } from "./leaving";
 import { nowReading } from "./ListenButton";
@@ -40,7 +40,7 @@ const SAYS: Record<Exclude<State, "off">, () => string> = {
 };
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const named = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(", ");
+const named = (...parts: (string | null | undefined)[]) => listText(parts.filter((part): part is string => !!part));
 
 /**
  * Tries the speech services as they are saved, by the ways and the limits of the voice chat: one reads a sentence aloud, and
@@ -181,7 +181,7 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
   return (
     <div ref={root} data-voice-try={state} className="rounded-md border border-neutral-200 p-3 text-sm dark:border-neutral-800">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button type="button" className="text-left max-md:min-h-11" disabled={unsaved && !busy} onClick={() => (under.current ? under.current.press() : void start())}>
+        <Button type="button" className="text-start max-md:min-h-11" disabled={unsaved && !busy} onClick={() => (under.current ? under.current.press() : void start())}>
           <Icon size={16} aria-hidden className="shrink-0" />
           {words}
         </Button>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import { t } from "@whispmind/shared";
+import { dirFor } from "../lib/direction";
 
 interface Heading {
   pos: number;
@@ -42,16 +43,16 @@ export function TableOfContentsView({ editor }: NodeViewProps) {
   return (
     <NodeViewWrapper className="table-of-contents my-2" data-table-of-contents contentEditable={false}>
       {headings.length ? (
-        <nav aria-label={t("toc.title")} className="border-l-2 border-neutral-200 py-0.5 dark:border-neutral-700">
+        <nav aria-label={t("toc.title")} className="border-s-2 border-neutral-200 py-0.5 dark:border-neutral-700">
           {headings.map((h) => (
             <button
               key={h.pos}
               type="button"
               onClick={() => go(h.pos)}
-              style={{ paddingLeft: `${0.75 + (h.level - top) * 1}rem` }}
-              className="block w-full truncate rounded-r py-0.5 pr-2 text-left text-sm text-neutral-500 underline decoration-neutral-300 underline-offset-2 hover:bg-neutral-100 hover:text-neutral-800 dark:decoration-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+              style={{ paddingInlineStart: `${0.75 + (h.level - top) * 1}rem` }}
+              className="block w-full truncate rounded-e py-0.5 pe-2 text-start text-sm text-neutral-500 underline decoration-neutral-300 underline-offset-2 hover:bg-neutral-100 hover:text-neutral-800 dark:decoration-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
             >
-              {h.text}
+              <span dir={dirFor(h.text)}>{h.text}</span>
             </button>
           ))}
         </nav>

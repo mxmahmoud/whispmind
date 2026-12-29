@@ -88,7 +88,7 @@ export function SiteSettings({
       </label>
 
       {site.enabled && policy.sites && (
-        <div className="space-y-3 pl-6">
+        <div className="space-y-3 ps-6">
           {site.domain && policy.domains && (
             <div className="flex items-center gap-2 rounded-md bg-neutral-100 p-2 dark:bg-neutral-800" data-site-url>
               <code className="flex-1 break-all">{site.url}</code>
@@ -184,7 +184,7 @@ export function SiteSettings({
             >
               <span className="block text-xs font-medium text-neutral-600 dark:text-neutral-400">{t("site.domain")}</span>
               <div className="flex gap-2">
-                <input className={inputClass} value={domain} placeholder="docs.example.org" onChange={(e) => setDomain(e.target.value)} data-site-domain />
+                <input className={inputClass} value={domain} dir="ltr" data-dir-fixed placeholder="docs.example.org" onChange={(e) => setDomain(e.target.value)} data-site-domain />
                 <Button type="submit" disabled={busy || domain.trim() === (site.domain ?? "")}>
                   {t("common.save")}
                 </Button>

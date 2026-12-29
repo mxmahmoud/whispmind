@@ -128,7 +128,7 @@ export function clampOffset(n: number, unit: DateOffsetUnit): DateOffset {
 }
 
 /** "2 days", "3 hours". */
-export const offsetText = (offset: DateOffset) => `${offset.n} ${t(`automation.offsetUnit.${offset.unit}` as MessageKey, { count: offset.n })}`;
+export const offsetText = (offset: DateOffset) => t(`automation.offsetCount.${offset.unit}` as MessageKey, { count: offset.n });
 
 /** A time as the time field of a form gives it; anything else (a cleared field) is no time. */
 export const validTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);

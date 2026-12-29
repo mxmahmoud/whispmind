@@ -229,7 +229,7 @@ function mp4Seconds(d) {
 const auth = (service) => (service.key ? { authorization: `Bearer ${service.key}` } : {});
 
 /** The languages a recording may be said to be in: those the app speaks, in two letters. */
-const SPOKEN = /^(?:en|fr|de|es|it)$/;
+const SPOKEN = /^(?:en|fr|de|es|it|tr|ar)$/;
 
 /**
  * The language of a recording: the one the browser says is spoken (`said`, a value of the address), when that is one of the

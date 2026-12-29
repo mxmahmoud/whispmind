@@ -43,6 +43,7 @@ export const mailRoutes: FastifyPluginAsync = async (app) => {
     const locale = admin.locale as Locale;
     await mailer.send({
       to: to ?? admin.email,
+      locale,
       subject: tIn(locale, "mail.testSubject"),
       text: tIn(locale, "mail.testBody"),
       action: { label: tIn(locale, "mail.openWhispmind"), url: app.config.appUrl },
@@ -87,6 +88,7 @@ export const passwordResetRoutes: FastifyPluginAsync = async (app) => {
       void mailer
         .send({
           to: user.email,
+          locale,
           subject: tIn(locale, "mail.resetSubject"),
           text: tIn(locale, "mail.resetBody", { name: user.name }),
           action: { label: tIn(locale, "mail.resetAction"), url: `${app.config.appUrl}/reset/${token}` },

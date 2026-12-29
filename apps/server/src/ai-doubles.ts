@@ -3,28 +3,24 @@
  * from another page, the same thing on another day, or two things. A rule and no question to a model: it gives the same answer each
  * time, costs nothing, and can be explained. It goes by the words of the titles first, then by the days, the place and the link.
  */
+import { foldText } from "@whispmind/shared";
 
 /** Small letters without accents, also those that don't come apart: "Straße" and "Strasse". */
 const plain = (text: string) =>
-  text
-    .replace(/ß/g, "ss")
-    .replace(/æ/gi, "ae")
-    .replace(/œ/gi, "oe")
-    .replace(/ø/gi, "o")
-    .replace(/ł/gi, "l")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+  foldText(text.replace(/ß/g, "ss").replace(/æ/gi, "ae").replace(/œ/gi, "oe").replace(/ø/gi, "o").replace(/ł/gi, "l"));
 
 const setOf = (...lists: string[]) => new Set(lists.join(" ").split(" "));
-/** Words that say nothing of what a thing is, in the five languages. */
+/** Words that say nothing of what a thing is, in the app's languages. */
 const FILLER = setOf(
   "a an the of at in on for to with and or by from this your our",
   "der die das den dem des ein eine einer eines einem einen und oder im am auf bei mit fur von vom zu zum zur aus",
   "le la les un une du de d l et ou au aux en dans sur pour avec par chez",
   "el los las una unos unas y o del al con para por",
   "il lo gli i uno e ed di della dello dei delle degli da dal nel nella alla ai per su",
-  "live ticket tickets event veranstaltung evenement evento",
+  // Not "ki" and "ile": without accents and capitals, they are the German "KI" (AI) and the French "île".
+  "bir ve veya icin de da bu",
+  "في من الي عن مع و او هذا هذه",
+  "live ticket tickets event veranstaltung evenement evento etkinlik bilet فعاليه حدث تذاكر",
 );
 const DAYS = setOf(
   "monday tuesday wednesday thursday friday saturday sunday",
@@ -32,6 +28,9 @@ const DAYS = setOf(
   "lundi mardi mercredi jeudi vendredi samedi dimanche",
   "lunes martes miercoles jueves viernes sabado domingo",
   "lunedi martedi mercoledi giovedi venerdi sabato domenica",
+  // Not "pazar", which is also a market.
+  "pazartesi sali carsamba persembe cuma cumartesi",
+  "الاحد الاثنين الثلاثاء الاربعاء الخميس الجمعه السبت",
 );
 const MONTHS = setOf(
   "january february march april may june july august september october november december",
@@ -39,6 +38,8 @@ const MONTHS = setOf(
   "janvier fevrier mars avril juin juillet aout septembre octobre novembre decembre",
   "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre",
   "gennaio febbraio aprile maggio giugno luglio settembre ottobre dicembre",
+  "ocak subat nisan mayis haziran temmuz agustos eylul ekim kasim aralik",
+  "يناير فبراير مارس ابريل مايو يونيو يوليو اغسطس سبتمبر اكتوبر نوفمبر ديسمبر شباط اذار نيسان ايار حزيران تموز ايلول",
 );
 /** Words that set a thing apart from one that is called the same without them: for whom it is, and that one takes part in it. */
 const APART = setOf(
@@ -47,16 +48,19 @@ const APART = setOf(
   "enfants enfant ados adolescents familles debutants debutant avances adultes atelier ateliers",
   "ninos ninas jovenes familias principiantes avanzados mayores adultos taller talleres",
   "bambini ragazzi famiglie principianti avanzati anziani adulti laboratorio laboratori",
+  "cocuk cocuklar cocuklara gencler aileler baslangic ileri yaslilar yetiskinler atolye atolyesi",
+  "للاطفال اطفال الاطفال للشباب للعايلات للمبتديين للمتقدمين لكبار للكبار ورشه ورش",
 );
 const MONTH = [...MONTHS].join("|");
-const DATED = new RegExp(`\\b\\d{1,2}(?:\\.|st|nd|rd|th|er)?\\s+(?:${MONTH})\\b|\\b(?:${MONTH})\\s+\\d{1,2}(?:st|nd|rd|th)?\\b`, "g");
+// Not `\\b`: it sees no words in Arabic letters.
+const DATED = new RegExp(`(?<![\\p{L}\\p{N}])(?:\\d{1,2}(?:\\.|st|nd|rd|th|er)?\\s+(?:${MONTH})|(?:${MONTH})\\s+\\d{1,2}(?:st|nd|rd|th)?)(?![\\p{L}\\p{N}])`, "gu");
 
 /** German writes in one word what others write in two: "Flohmarkt", "Museumsnacht". Such a word says as much as two. */
 const COMPOUND =
   /^\p{L}{3,}(?:markte?|basar|borse|messe|fest|festival|konzerte?|kurse?|abende?|nacht|lauf|fuhrung|fuhrungen|theater|kino|umzug|verkostung|ausstellung|lesung)$/u;
 
 /** That nothing is to be paid is no part of a name. */
-const FREE_ENTRY = /\b(?:eintritt (?:ist )?frei|freier eintritt|free (?:entry|admission)|admission free|entree (?:libre|gratuite)|entrada (?:libre|gratuita|gratis)|ingresso (?:libero|gratuito|gratis))\b/g;
+const FREE_ENTRY = /\b(?:eintritt (?:ist )?frei|freier eintritt|free (?:entry|admission)|admission free|entree (?:libre|gratuite)|entrada (?:libre|gratuita|gratis)|ingresso (?:libero|gratuito|gratis)|giris ucretsiz|ucretsiz giris)\b|الدخول مجاني|دخول مجاني|مجانا/g;
 
 /** The longest text looked at, and its words. */
 const MOST_TEXT = 300;

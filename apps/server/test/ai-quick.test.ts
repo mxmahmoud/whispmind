@@ -1102,7 +1102,7 @@ describe("what an answer looks up", () => {
     expect(types(got.end)).toEqual(["sources", "timing"]);
     // In the person's language.
     const german = await replying(await app.aiRuns.quick(borisId, { question: "Wann öffnet das Schwimmbad?", tz: ZONE, turns: 2 }, "de"), [looking({ table: "Appointments" }), looking({ days: { from: today(), to: today() } })]);
-    expect(german.end.text).toBe("Das habe ich im Rahmen einer Antwort nicht geschafft. Frag noch einmal, oder frag nach weniger auf einmal.");
+    expect(german.end.text).toBe(tIn("de", "ai.quick.noAnswer"));
     // What was shown in passing before a lookup is no word of the answer.
     const noted = await replying(await quick("When does the pool open?", { turns: 2 }), [(_seen, act) => `Let me see.\n<${act}>{"tools":[{"table":"Appointments"}]}`, more], { note: "Let me see." });
     expect(noted.end.text).toBe(NO_ANSWER);
@@ -3515,6 +3515,26 @@ describe("reminders", () => {
     }
   });
 
+  it("are asked for in Turkish and Arabic, and not by who wants to be told something", () => {
+    for (const asks of [
+      "Yarın saat 8'de tesisatçıyı aramamı hatırlat", "Bana cuma günü randevuyu hatırlatır mısın?", "Yarın için hatırlatıcı kur", "Yarın ne var ve sekizde bana hatırlat", "Süt ekle ve akşam 8'de hatırlat",
+      "ذكرني غدا الساعة 8 بالاتصال بالسباك", "ذكّرني بموعد الطبيب يوم الجمعة", "هل يمكنك أن تذكرني غدا؟", "أضف الحليب وذكرني الساعة 8", "ماذا لدي غدا وذكرني الساعة 8", "اضبط تذكيرا ليوم الجمعة",
+    ])
+      expect(asksForReminder(asks), asks).toBe(true);
+    for (const other of [
+      "Yarın ne olduğunu hatırlat", "Toplantının saat kaçta olduğunu hatırlat", "Hangi hatırlatıcılar var?", "Hatırlatıcı nasıl eklenir?", "Listeye süt ekle",
+      "ذكرني ماذا لدي غدا", "ذكرني متى الاجتماع", "ما التذكيرات الموجودة؟", "كيف أضيف تذكيرا؟", "أضف الحليب إلى القائمة",
+    ])
+      expect(asksForReminder(other), other).toBe(false);
+    // A "not", also before the word: the assistant is then not told that a reminder is missing.
+    for (const not of ["Bana hatırlatma", "hatırlatmana gerek yok", "hatırlat demedim", "لا تذكرني بالموعد", "لا أريدك أن تذكرني غدا", "مش عايزك تذكرني", "لا داعي أن تذكرني", "بدون تذكيري", "توقف عن تذكيري", "هذا ذكرني بالصيف"])
+      expect(asksForReminder(not), not).toBe(false);
+    for (const asks of ["لا تنس أن تذكرني غدا", "غدا الساعة 8 ذكرني بالدواء"]) expect(asksForReminder(asks), asks).toBe(true);
+    for (const about of ["Hangi hatırlatıcılarım var?", "Yarın ne olduğunu hatırlat", "ما التذكيرات الموجودة؟", "ذكرني ماذا لدي غدا"]) expect(asksOfReminders(about), about).toBe(true);
+    for (const day of ["Yarın ne var?", "Cuma günü boş muyum?", "4 Mart'ta ne var?", "Bu hafta neler var", "ماذا لدي غدا؟", "هل لدي موعد يوم الجمعة؟", "ما الموجود هذا الأسبوع؟"]) expect(asksOfDays(day), day).toBe(true);
+    for (const other of ["Yarın için süt ekle", "Listede ne var?", "أضف الحليب ليوم غد", "ما الموجود في القائمة؟"]) expect(asksOfDays(other), other).toBe(false);
+  });
+
   it("are asked for in five languages, and not by who wants to be told something or remembers", () => {
     for (const asks of [
       "Remind me tomorrow at 8 to call the plumber", "Add milk, and set a reminder for eight", "Could you remind us on Friday?",
@@ -4155,16 +4175,33 @@ describe("the setting", () => {
 });
 
 describe("undoing by a word", () => {
-  it("is understood in five languages, when it is all that is said", () => {
+  it("is understood in every language, when it is all that is said", () => {
     for (const said of ["Undo that.", "undo", "Please undo that!", "Mach das rückgängig", "Mach das bitte rückgängig.", "Bitte rückgängig machen", "Annule ça", "Annulez, s’il vous plaît", "Deshazlo", "¡Deshaz eso!", "Annulla", "Annulla l’ultima modifica"])
       expect(undoWords(said), said).toBe("undo");
     for (const said of ["Redo that", "Stell das wieder her", "Wiederhole das.", "Rétablis ça", "Rehazlo", "Ripristina"]) expect(undoWords(said), said).toBe("redo");
+    for (const said of ["Geri al", "Bunu geri al lütfen", "Tamam, son değişikliği geri al.", "Tümünü geri al", "تراجع", "تراجع عن ذلك من فضلك", "ألغِ آخر تغيير", "التراجع عن الكل"]) expect(undoWords(said), said).toBe("undo");
+    for (const said of ["Yinele", "bunu yinele", "إعادة", "أعد التغيير"]) expect(undoWords(said), said).toBe("redo");
+    for (const said of ["iptal", "Pazartesi planını geri al ve yenisini yaz", "إلغاء", "لا", "ألغ الموعد"]) expect(undoWords(said), said).toBeNull();
     // The words on the buttons are understood too.
-    for (const locale of ["en", "de", "fr", "es", "it"] as const) {
+    for (const locale of LOCALES) {
       expect(undoWords(tIn(locale, "ai.changes.undo")), locale).toBe("undo");
       expect(undoWords(tIn(locale, "ai.changes.redo")), locale).toBe("redo");
     }
     for (const said of ["Undo the plan for Monday and write a new one", "How do I undo something?", "Annule le rendez-vous chez le dentiste", "", "Move that back to Friday"]) expect(undoWords(said), said).toBeNull();
+    // "Don't undo", as Italian and Spanish say it; with a mark behind the "no" it is an "undo".
+    for (const said of ["Non annullare", "non ripristinare!", "Per favore non annullare", "No deshacer", "no rehacer"]) expect(undoWords(said), said).toBeNull();
+    for (const said of ["No, annulla", "No, deshazlo", "No. Deshacer"]) expect(undoWords(said), said).toBe("undo");
+  });
+
+  it("undoes nothing in Turkish or Arabic for a no, a question or a sentence about undoing", () => {
+    // "لا تراجع" is "no undo"; only with a mark behind it is the "لا" a no to something else.
+    for (const said of ["Hayır, geri al", "tamam geri al", "Geri alır mısın?", "لا، تراجع", "لا. تراجع عن ذلك", "طيب تراجع", "تراجع لو سمحت"]) expect(undoWords(said), said).toBe("undo");
+    for (const said of [
+      "لا تراجع", "لا تراجع!", "لا تراجع عن ذلك", "لا تراجع عن آخر تغيير", "من فضلك لا تراجع", "حسنا لا تراجع", "لا، لا تراجع", "لا إلغاء التغيير", "لا الغاء التغيير", "لا إعادة", "لا أعد التغيير", "لا إعادة التغيير",
+      "تراجع؟", "تراجع عن التغيير؟", "إعادة؟", "لا تتراجع", "لا ترجعها", "ما ترجعهاش", "لا تلغِ التغيير", "تراجعت", "تراجع السعر", "هل يمكن التراجع؟", "بدون تراجع",
+      "geri alma", "Hayır, geri alma", "tamam geri alma", "geri al ma", "Geri al?", "Bunu geri al?", "Yinele?", "geri alayım mı", "geri aldın mı", "geri alma nasıl yapılır", "parayı geri al", "geri al deme", "yineleme", "tekrar yapma",
+    ])
+      expect(undoWords(said), said).toBeNull();
   });
 
   it("takes the last answer's changes back without a model, once, and makes them again", async () => {
@@ -4267,6 +4304,30 @@ describe("asking and telling", () => {
       expect(asksToKnow(q), q).toBe(true);
     for (const q of ["Add milk and bread", "Move the dentist to Friday at 3", "Can you add milk?", "Könntest du Milch hinzufügen?", "Hake die Miete ab", "Peux-tu ajouter du lait ?", "¿Puedes añadir leche?", "Puoi aggiungere il latte?", "Tick off the rent"])
       expect(asksToKnow(q), q).toBe(false);
+  });
+
+  it("tells them apart in Turkish, where the verb ends the sentence, and in Arabic", () => {
+    for (const q of [
+      "Yarın ne var", "yarın hangi toplantılar var", "Toplantı saat kaçta?", "Diş hekimi ne zaman", "Bana yarınki randevularımı göster", "Yarın ne olduğunu söyler misin?", "Cuma günü boş muyum?", "Listede süt var mı?", "Bunu biliyor musun?",
+      "ماذا لدي غدا", "متى موعد طبيب الأسنان", "أين العقد", "هل لدي موعد يوم الجمعة", "كم مهمة بقيت؟", "أخبرني بما لدي غدا", "هل يمكنك أن تخبرني متى الاجتماع؟", "شو في بكرا", "لدي موعد غدا؟",
+    ])
+      expect(asksToKnow(q), q).toBe(true);
+    for (const q of [
+      "Süt ve ekmek ekle", "Listeye süt ekler misin?", "Diş hekimini cumaya taşıyabilir misiniz?", "Kirayı işaretle", "Bu satırı sil lütfen",
+      "أضف الحليب والخبز", "هل يمكنك إضافة الحليب؟", "هل يمكنك أن تنقل الموعد إلى الجمعة؟", "من فضلك احذف هذا الصف", "ممكن تضيف الحليب؟",
+    ])
+      expect(asksToKnow(q), q).toBe(false);
+  });
+
+  it("knows a request for a change in Turkish and Arabic", () => {
+    for (const request of [
+      "Alışveriş listesine süt ekle", "Listeye süt ekler misin?", "Takvimdeki randevuyu cumaya taşı", "Bu sayfayı siler misiniz", "Görevi işaretle lütfen",
+      "أضف الحليب إلى قائمة المشتريات", "هل يمكنك إضافة الحليب إلى القائمة؟", "احذف الموعد يوم الاثنين", "أضفها إلى القائمة", "من فضلك انقل المهمة إلى الغد",
+    ])
+      expect(asksForChange(request), request).toBe(true);
+    for (const other of ["Listede ne var?", "Listeye ekleme", "Liste uzun", "ما الموجود في القائمة؟", "القائمة طويلة", "اكتب قائمة أفكار"]) expect(asksForChange(other), other).toBe(false);
+    // A "not", and what tells that something was done, or how it is.
+    for (const other of ["Listeden sütü silme", "Listeyi sildin mi", "لا تحذف الصفحة", "من فضلك لا تحذف الصفحة", "حذف أحمد الصفحة", "حذف الصفحة ممنوع", "وضع القائمة سيئ", "نقل الموعد أحمد", "تحذف الصفحة ليه"]) expect(asksForChange(other), other).toBe(false);
   });
 
   it("takes \"tell me\" and \"show me\" for a question, also after polite words", () => {

@@ -124,7 +124,7 @@ function RuleEditor({ data, rule, index, count, fresh, onChange, onMove, onDelet
     <div role="group" aria-label={label} className="space-y-1.5 rounded border border-neutral-200 p-2 dark:border-neutral-700" data-format-rule={rule.id}>
       <div className="flex items-center gap-1.5">
         <span className="text-xs font-medium text-neutral-500">{label}</span>
-        <label className="ml-2 flex items-center gap-1 text-xs text-neutral-500">
+        <label className="ms-2 flex items-center gap-1 text-xs text-neutral-500">
           {t("format.target")}
           <select
             className={`${control} w-36 min-w-0`}
@@ -138,7 +138,7 @@ function RuleEditor({ data, rule, index, count, fresh, onChange, onMove, onDelet
             {target && !data.properties.some((p) => p.id === target) && <option value={target} disabled>{t("format.deletedProperty")}</option>}
           </select>
         </label>
-        <span className="ml-auto flex items-center">
+        <span className="ms-auto flex items-center">
           <button className={iconButton} aria-label={t("format.moveUp")} disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp size={14} /></button>
           <button className={iconButton} aria-label={t("format.moveDown")} disabled={index === count - 1} onClick={() => onMove(1)}><ArrowDown size={14} /></button>
           <button className={`${iconButton} hover:text-red-600`} aria-label={t("format.delete")} onClick={onDelete}><Trash2 size={14} /></button>
@@ -184,7 +184,7 @@ function RuleEditor({ data, rule, index, count, fresh, onChange, onMove, onDelet
             />
           </label>
         )}
-        <span className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5" {...formatAttrs(style)} data-format-preview aria-label={t("format.preview")}>
+        <span className="ms-auto flex items-center gap-1 rounded px-1.5 py-0.5" {...formatAttrs(style)} data-format-preview aria-label={t("format.preview")}>
           {t("format.sample")}
           {style.badge && <FormatBadge badge={style.badge} />}
         </span>

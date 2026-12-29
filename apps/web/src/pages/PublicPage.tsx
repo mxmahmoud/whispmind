@@ -20,6 +20,8 @@ import { usePageFontFamily } from "../lib/fonts";
 import { useScrollMemory } from "../lib/scrollMemory";
 import { domainSiteToken, publicPath } from "../lib/site";
 import { SiteLayout } from "./PublicSite";
+import { publishedDirection } from "../editor/blockDirection";
+import { dirFor, uiDir } from "../lib/direction";
 
 /** Read-only view of a page published with a public link. Works without an account. */
 export function PublicPage() {
@@ -72,6 +74,7 @@ export function PublicPage() {
     );
   }
   const { root, pages, site: siteView } = site.data!;
+  const pageDir = page.data ? publishedDirection(page.data.content, page.data.title) : uiDir();
   const tree = buildTree([root, ...pages]);
 
   const body = (
@@ -84,13 +87,13 @@ export function PublicPage() {
       >
         {page.data && (
           <>
-            <div className={page.data.compact ? "flex items-start gap-x-2" : undefined}>
+            <div dir={pageDir === uiDir() ? undefined : pageDir} className={page.data.compact ? "flex items-start gap-x-2" : undefined}>
               {page.data.icon && <div className="mb-2 text-5xl compact:mb-0 compact:text-2xl">{pageIcon(page.data.icon)}</div>}
-              <h1 className="text-3xl font-bold sm:text-4xl compact:min-w-0 compact:text-2xl">{pageTitle(page.data.title)}</h1>
+              <h1 dir={dirFor(pageTitle(page.data.title))} className="text-3xl font-bold sm:text-4xl compact:min-w-0 compact:text-2xl">{pageTitle(page.data.title)}</h1>
             </div>
             {page.data.row && <PublicRowProperties key={page.data.id} row={page.data.row} token={token} rowId={page.data.id} display={page.data.propertiesDisplay ?? "shown"} />}
             {page.data.kind === "database" && page.data.description && (
-              <p className="mt-2 whitespace-pre-wrap text-sm text-neutral-600 dark:text-neutral-300">{page.data.description}</p>
+              <p dir={dirFor(page.data.description)} className="mt-2 whitespace-pre-wrap text-sm text-neutral-600 dark:text-neutral-300">{page.data.description}</p>
             )}
             {page.data.kind === "database" && (
               <div className="mt-6 compact:mt-1">
@@ -99,7 +102,7 @@ export function PublicPage() {
             )}
             {page.data.content && (
               <div className="mt-6 compact:mt-1">
-                <PublicContent content={page.data.content} token={token} />
+                <PublicContent content={page.data.content} token={token} title={page.data.title} />
               </div>
             )}
           </>
@@ -174,7 +177,7 @@ function PublicRowProperties({ row, token, rowId, display }: { row: PublicRow; t
       {display === "collapsed" && (
         <button
           type="button"
-          className="-ml-1 flex items-center gap-1 rounded px-1 py-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          className="-ms-1 flex items-center gap-1 rounded px-1 py-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
           onClick={() => setOpen(!open)}
           aria-expanded={open}
         >
@@ -227,12 +230,12 @@ export function PublicTree({
           <Link
             to={publicPath(token, page.id === rootId ? null : page.id)}
             className={`flex items-center gap-1.5 rounded px-2 py-1 text-sm ${page.id === currentId ? "bg-neutral-200/80 font-medium dark:bg-neutral-800" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"}`}
-            style={{ paddingLeft: 8 + depth * 12 }}
+            style={{ paddingInlineStart: 8 + depth * 12 }}
           >
             <span className="w-4 shrink-0 text-center">
               <PageGlyph icon={page.icon} kind={page.kind} />
             </span>
-            <span className="truncate">{pageTitle(page.title)}</span>
+            <span dir={dirFor(pageTitle(page.title))} className="truncate">{pageTitle(page.title)}</span>
           </Link>
           {children.length > 0 && <PublicTree nodes={children} token={token} currentId={currentId} rootId={rootId} depth={depth + 1} />}
         </li>

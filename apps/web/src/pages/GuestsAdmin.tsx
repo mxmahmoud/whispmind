@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { t, type GuestInfo, type InstanceSettings } from "@whispmind/shared";
 import { api } from "../lib/api";
-import { pageRoleLabel } from "../lib/labels";
+import { inBrackets, pageRoleLabel } from "../lib/labels";
 import { pageTitle } from "../lib/tree";
 import { Button, ErrorText } from "../components/ui";
 import { askConfirm } from "../lib/confirm";
@@ -59,7 +59,7 @@ export function GuestsAdmin() {
               <div className="min-w-0 flex-1">
                 <div className="font-medium">
                   {g.name}
-                  {g.disabled && <span className="ml-2 text-xs font-normal text-neutral-500">{t("guest.disabled")}</span>}
+                  {g.disabled && <span className="ms-2 text-xs font-normal text-neutral-500">{t("guest.disabled")}</span>}
                 </div>
                 <div className="truncate text-neutral-500">{g.email}</div>
                 <div className="mt-1 text-xs text-neutral-500">
@@ -72,7 +72,7 @@ export function GuestsAdmin() {
                           <Link to={`/page/${p.id}`} className="underline decoration-neutral-300 underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200">
                             {pageTitle(p.title)}
                           </Link>{" "}
-                          ({pageRoleLabel(p.role).toLowerCase()})
+                          ({inBrackets(pageRoleLabel(p.role))})
                         </span>
                       ))}
                     </>

@@ -174,7 +174,7 @@ export function RunOfferCard(props: RunOfferCardProps) {
             <div>
               <p className="font-medium">{t("ai.consent.steps")}</p>
               {/* Room for numbers of two digits: what hangs out is cut in the dialog of a phone. */}
-              <ol className="mt-1 list-decimal pl-7 text-neutral-600 dark:text-neutral-400">
+              <ol className="mt-1 list-decimal ps-7 text-neutral-600 dark:text-neutral-400">
                 {preview.steps.map((step, i) => (
                   <li key={i}>{t(aiStepKey(step.kind))}</li>
                 ))}
@@ -184,7 +184,7 @@ export function RunOfferCard(props: RunOfferCardProps) {
 
           <div>
             <p className="font-medium">{t("ai.consent.reads")}</p>
-            <ul className="mt-1 list-disc pl-5 text-neutral-600 dark:text-neutral-400">
+            <ul className="mt-1 list-disc ps-5 text-neutral-600 dark:text-neutral-400">
               <li>{t(scope === "page" ? "ai.consent.readsPage" : "ai.consent.readsAll")}</li>
               <li>{t("ai.consent.readsHelp")}</li>
               {choice.web && <li>{t("ai.consent.readsWeb", { host: preview?.searchHost ?? info?.searchHost ?? "" })}</li>}

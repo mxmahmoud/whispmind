@@ -47,6 +47,7 @@ import { visibilityLabel } from "./propertyVisibility";
 import { Cell } from "./Cell";
 import { RemindPreset } from "./RemindPreset";
 import { useSession } from "../lib/session";
+import { isRtl } from "../lib/direction";
 
 /** The types whose values can be too long for their column, and go on over several lines when it wraps. The title always does. */
 const WRAPPING: readonly PropertyType[] = ["text", "url", "email", "phone", "multi_select", "person", "created_by", "last_edited_by", "relation", "rollup", "formula", "file"];
@@ -121,7 +122,7 @@ export function PropertyMenu({
   const isNumeric = prop.type === "number" || prop.type === "currency" || prop.type === "percent" || prop.type === "formula";
   const isCurrency = prop.type === "currency" || (prop.type === "formula" && prop.config.formulaFormat === "currency");
   const field = "w-full rounded border border-neutral-200 bg-transparent px-2 py-1 touch:min-h-11 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";
-  const entry = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left touch:min-h-11 hover:bg-neutral-100 dark:hover:bg-neutral-800";
+  const entry = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-start touch:min-h-11 hover:bg-neutral-100 dark:hover:bg-neutral-800";
   // Still there for the keyboard's focus while a copy is made (see `copying`).
   const copyEntry = { "aria-disabled": copying || undefined, className: `${entry} aria-disabled:cursor-progress aria-disabled:opacity-50` };
   const ownValues = prop.type !== "title" && !COMPUTED_TYPES.includes(prop.type);
@@ -165,7 +166,7 @@ export function PropertyMenu({
       </label>
 
       {prop.type === "button" && (
-        <button type="button" className={`${field} text-left hover:bg-neutral-50 dark:hover:bg-neutral-800`} onClick={() => void mayEditButton(button.reading).then((may) => may && setButtonEditor(true))} data-configure-button>
+        <button type="button" className={`${field} text-start hover:bg-neutral-50 dark:hover:bg-neutral-800`} onClick={() => void mayEditButton(button.reading).then((may) => may && setButtonEditor(true))} data-configure-button>
           {t("button.configure")}…
           {button.reading === "unreadable" && (
             <span className="block text-xs text-amber-700 dark:text-amber-400" data-button-unreadable>
@@ -262,7 +263,7 @@ export function PropertyMenu({
       {/* Guests can't set up steps that tell people. */}
       {prop.type === "date" && user && user.role !== "guest" && (
         <>
-          <button type="button" className={`${field} flex items-center gap-2 text-left hover:bg-neutral-50 dark:hover:bg-neutral-800`} onClick={() => setReminder(true)} data-remind-before>
+          <button type="button" className={`${field} flex items-center gap-2 text-start hover:bg-neutral-50 dark:hover:bg-neutral-800`} onClick={() => setReminder(true)} data-remind-before>
             <BellRing size={14} /> {t("property.remind")}
           </button>
           {reminder && <RemindPreset data={data} column={prop} onClose={() => setReminder(false)} />}
@@ -293,18 +294,18 @@ export function PropertyMenu({
       <div className="border-t border-neutral-200 pt-1 dark:border-neutral-700">
         {onWrap && WRAPPING.includes(prop.type) && (
           <button onClick={() => onWrap(!wrapped)} aria-pressed={!!wrapped} className={entry} data-wrap-column>
-            <WrapText size={14} /> {t("property.wrap")} {wrapped && <Check size={14} className="ml-auto text-blue-600 dark:text-blue-400" />}
+            <WrapText size={14} /> {t("property.wrap")} {wrapped && <Check size={14} className="ms-auto text-blue-600 dark:text-blue-400" />}
           </button>
         )}
-        {/* The title is always the first column. */}
+        {/* "left" is before, "right" after it: the texts and icons name the side that is on the screen. The title is always the first column. */}
         {onInsert && prop.type !== "title" && (
           <button onClick={() => onInsert("left")} className={entry} data-insert-column="left">
-            <ArrowLeftToLine size={14} /> {t("property.insertLeft")}
+            {isRtl() ? <ArrowRightToLine size={14} /> : <ArrowLeftToLine size={14} />} {isRtl() ? t("property.insertRight") : t("property.insertLeft")}
           </button>
         )}
         {onInsert && (
           <button onClick={() => onInsert("right")} className={entry} data-insert-column="right">
-            <ArrowRightToLine size={14} /> {t("property.insertRight")}
+            {isRtl() ? <ArrowLeftToLine size={14} /> : <ArrowRightToLine size={14} />} {isRtl() ? t("property.insertLeft") : t("property.insertRight")}
           </button>
         )}
         {onDuplicate && prop.type !== "title" && (

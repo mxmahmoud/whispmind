@@ -207,7 +207,7 @@ function Kept({ form, set, ctx, rows }: SectionProps & { rows: RowsSettings }) {
                 }}
                 onBlur={() => setTyped(null)}
               />
-              {t("routine.more.withinDays", { count: rows.within ?? 2 })}
+              {t("routine.more.withinDays", { count: rows.within ?? 3 })}
             </span>
           </label>
           <p id={id} className={HINT}>

@@ -3,6 +3,7 @@ import { execFile, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { launch } from "./browser.mjs";
+import { by } from "./words.mjs";
 
 const run = promisify(execFile);
 const HERE = new URL(".", import.meta.url).pathname;
@@ -21,6 +22,8 @@ const LAYOUT = {
   turn: 14,
   caption: { y: 755, size: 44 },
   window: { x: 72, y: 28, w: 1136, h: 682, r: 14 },
+  // Around spoken words, then within them.
+  quotes: by({ en: "“”‘’", de: "„“‚‘" }),
 };
 
 /**
@@ -68,7 +71,19 @@ export async function compose(out, acts, layout = {}) {
     }),
   );
   await browser.close();
-  return { count: total, fps: film.fps };
+  return { count: total, fps: film.fps, sounds: soundsOf(film) };
+}
+
+/** What is heard, with the second of the clip at which it begins. */
+function soundsOf(film) {
+  let start = 0;
+  return film.acts.flatMap(({ screens }) => {
+    const mine = screens.flatMap(({ track, part }) =>
+      (track.sounds ?? []).map((sound) => ({ ...sound, at: (start + sound.at) / film.fps - (part?.[0] ?? 0) })).filter(({ at }) => at >= start / film.fps && at < (start + track.frames.length) / film.fps),
+    );
+    start += screens[0].track.frames.length - film.turn;
+    return mine;
+  });
 }
 
 const size = (file) => `${(statSync(file).size / 1e6).toFixed(2)} MB`;

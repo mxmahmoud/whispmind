@@ -6,7 +6,7 @@ welcome. This page explains how to get started and how changes get in.
 ## Ways to help
 
 - **Report a bug** or **suggest a feature**: open an issue with the matching template.
-- **Translate**: the interface exists in English, French, German, Spanish and Italian
+- **Translate**: the interface exists in English, French, German, Spanish, Italian, Turkish and Arabic
   (`packages/shared/src/i18n/`). Missing texts fall back to English; new languages are welcome.
 - **Improve the docs** in `docs/`.
 - **Write code**: pick an issue labelled `good first issue` or `help wanted`, or open an issue first for

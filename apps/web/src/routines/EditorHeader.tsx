@@ -107,7 +107,7 @@ export function EditorHeader({
             <button
               type="button"
               onClick={onStatus}
-              className="-mx-2 min-w-0 rounded-md px-2 text-left font-medium text-blue-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-neutral-400/60 max-md:-my-1.5 max-md:min-h-11 dark:text-blue-400"
+              className="-mx-2 min-w-0 rounded-md px-2 text-start font-medium text-blue-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-neutral-400/60 max-md:-my-1.5 max-md:min-h-11 dark:text-blue-400"
               data-routine-waits
             >
               {status}

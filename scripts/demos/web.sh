@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Makes videos for a website of the takes that run.sh kept: <scene>-<language>.mp4 (H.264) and .webm (AV1), 1920 x 1200 pixels
-# without sound, and a still of each as .webp and .avif. Films nothing, so what was looked at is what is shown.
+# and a still of each as .webp and .avif. Only "voice" has sound, and its subtitles as .vtt. Films nothing, so what was looked at is
+# what is shown.
 #
 #   TAKES=<folder> DEMO_LANG=de scripts/demos/run.sh views together
 #   DEMO_LANG=de scripts/demos/web.sh <the same folder> <folder for the videos> views together
@@ -9,7 +10,7 @@ set -euo pipefail
 
 export MSYS_NO_PATHCONV=1
 path() { if command -v cygpath >/dev/null; then cygpath -am "$1"; else realpath "$1"; fi; }
-[ $# -gt 2 ] || { sed -n '2,7p' "$0" >&2; exit 1; }
+[ $# -gt 2 ] || { sed -n '2,8p' "$0" >&2; exit 1; }
 DEMO_LANG="${DEMO_LANG:-en}"
 [ -d "$1/$DEMO_LANG" ] || { echo "No takes in $1/$DEMO_LANG: TAKES=$1 scripts/demos/run.sh keeps them" >&2; exit 1; }
 mkdir -p "$2"

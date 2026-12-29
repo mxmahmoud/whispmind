@@ -1,5 +1,6 @@
 import { createContext, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
 import { forInputMethod } from "../lib/focus";
+import { inlineKey, inlineSign } from "../lib/direction";
 
 // The keys of a table, as in a spreadsheet: the arrow keys, Home and End go from cell to cell, and a character typed on
 // a cell starts editing it. Tab is no key of the table: it stops at the cells that can be edited, and at the buttons and
@@ -26,16 +27,17 @@ const GRID_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "E
  */
 export const isGridKey = (e: GridKey) => GRID_KEYS.includes(e.key) && !e.altKey && !e.shiftKey;
 
-/** The cell a key moves to, in a grid of `rows` rows of `cols` cells; null when it moves nowhere. */
-export function gridMove(pos: GridPos, size: { rows: number; cols: number }, e: GridKey): GridPos | null {
+/** The cell a key moves to, in a grid of `rows` rows of `cols` cells; null when it moves nowhere. `sign`: -1 where the columns go to the left. */
+export function gridMove(pos: GridPos, size: { rows: number; cols: number }, e: GridKey, sign: 1 | -1 = 1): GridPos | null {
   if (!isGridKey(e) || size.rows <= 0 || size.cols <= 0) return null;
   const toEdge = !!(e.ctrlKey || e.metaKey);
   const last = { row: size.rows - 1, col: size.cols - 1 };
   let { row, col } = pos;
+  const key = inlineKey(e.key, sign);
   if (e.key === "ArrowUp") row = toEdge ? 0 : Math.max(0, row - 1);
   if (e.key === "ArrowDown") row = toEdge ? last.row : Math.min(last.row, row + 1);
-  if (e.key === "ArrowLeft") col = toEdge ? 0 : Math.max(0, col - 1);
-  if (e.key === "ArrowRight") col = toEdge ? last.col : Math.min(last.col, col + 1);
+  if (key === "ArrowLeft") col = toEdge ? 0 : Math.max(0, col - 1);
+  if (key === "ArrowRight") col = toEdge ? last.col : Math.min(last.col, col + 1);
   if (e.key === "Home") {
     col = 0;
     if (toEdge) row = 0;
@@ -125,7 +127,7 @@ export function gridTarget(grid: HTMLElement, target: HTMLElement, e: GridKey): 
   const rows = rowsOf(grid);
   const row = rows.findIndex((r) => r.contains(cell));
   const cols = colsOf(rows[row]);
-  const to = gridMove({ row, col: cols.findIndex((c) => c.contains(cell)) }, { rows: rows.length, cols: cols.length }, e);
+  const to = gridMove({ row, col: cols.findIndex((c) => c.contains(cell)) }, { rows: rows.length, cols: cols.length }, e, inlineSign(cell));
   return (to && colsOf(rows[to.row])[to.col]?.querySelector<HTMLElement>("[data-nav-cell]")) ?? null;
 }
 

@@ -1,10 +1,12 @@
 import { z } from "zod";
+import { arabicDate, turkishDate } from "./dateWords.js";
+import { foldText } from "./fold.js";
 import { t } from "./i18n/index.js";
 
 /**
  * Dates written in plain words, in any of the interface's languages whatever the one chosen: "demain 9h",
  * "next friday", "dans 3 jours", "15 novembre", "11/15 at 2pm", "rappel lundi 8h30", "morgen um 9 Uhr",
- * "el próximo viernes", "domani alle 15"…
+ * "el próximo viernes", "domani alle 15", "yarın 9'da", "بعد 3 أيام"… The words of Turkish and Arabic are in dateWords.ts.
  *
  * Dates are wall-clock dates, as in date columns: "2026-11-15" for a day, "2026-11-15T09:00" with a time.
  */
@@ -16,7 +18,7 @@ export interface ParsedDate {
   remind: boolean;
 }
 
-/** Order of day and month in "03/04": the day first in French (and German, Spanish, Italian), the month first in English. */
+/** Order of day and month in "03/04": the month first in English, the day first in every other language of the app. */
 export type DateOrder = "dmy" | "mdy";
 
 // prettier-ignore
@@ -106,14 +108,12 @@ function numberOf(word: string): number | null {
   return NUMBERS[word] ?? null;
 }
 
-/** Lowercase, without accents nor extra spaces and punctuation. */
+/** Lowercase, without accents nor extra spaces and punctuation; digits as 0 to 9. */
 function normalize(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
+  return foldText(text)
+    .replace(/[\u200e\u200f\u061c]/g, "")
     .replace(/[’`]/g, "'")
-    .replace(/[,;!?]+/g, " ")
+    .replace(/[,;!?،؛؟]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/\.$/, "");
@@ -257,7 +257,7 @@ function takeDay(text: string, today: Date, now: Date, order: DateOrder): Date |
  * decides how "03/04" is read.
  */
 export function parseNaturalDate(input: string, now: Date = new Date(), order: DateOrder = "dmy"): ParsedDate | null {
-  let text = normalize(input);
+  let text = arabicDate(turkishDate(normalize(input)));
   let remind = false;
   const r = text.match(
     /^(rappelle[- ]moi|rappel(?:er)?|remind(?: me)?|reminder|erinnere mich|erinnerung|recuerdame|recordatorio|ricordami|promemoria)(?: (?:de |to |on |le |a |at |an |am |el |il ))?(.*)$/,

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { intlLocale, t, type AgentActivity, type ApiToken } from "@whispmind/shared";
+import { formatMoment, intlLocale, listText, t, type AgentActivity, type ApiToken } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
@@ -51,13 +51,13 @@ export function ApiTokens() {
                   <div className="font-medium">
                     {tk.name}{" "}
                     {tk.app ? (
-                      <span className="ml-1 rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-700 dark:bg-blue-950 dark:text-blue-300">{t("tokens.app")}</span>
+                      <span className="ms-1 rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-700 dark:bg-blue-950 dark:text-blue-300">{t("tokens.app")}</span>
                     ) : (
-                      <code className="ml-1 text-xs text-neutral-500">{tk.prefix}…</code>
+                      <code className="ms-1 text-xs text-neutral-500">{tk.prefix}…</code>
                     )}
                   </div>
                   <div className="text-xs text-neutral-500">
-                    {tk.readOnly ? t("tokens.readOnly") : t("tokens.readWrite")} · {tk.workspaceIds.map((id) => names.get(id) ?? "?").join(", ")}
+                    {tk.readOnly ? t("tokens.readOnly") : t("tokens.readWrite")} · {listText(tk.workspaceIds.map((id) => names.get(id) ?? "?"))}
                   </div>
                   <div className={`text-xs ${expired ? "text-red-600 dark:text-red-400" : "text-neutral-500"}`}>
                     {tk.lastUsedAt ? t("tokens.lastUsed", { date: day(tk.lastUsedAt) }) : t("tokens.neverUsed")}
@@ -247,7 +247,7 @@ export function McpConnect() {
 /** What apps and agents changed with the user's tokens, latest first. */
 export function AgentActivityList() {
   const activity = useQuery({ queryKey: ["agent-activity"], queryFn: async () => (await api<{ activity: AgentActivity[] }>("/tokens/activity")).activity });
-  const when = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
+  const when = (iso: string) => formatMoment(iso);
   return (
     <div data-agent-activity>
       <h3 className="mb-2 text-sm font-medium">{t("activity.title")}</h3>

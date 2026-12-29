@@ -90,6 +90,8 @@ See [Single sign-on](../../docs/SSO.md) and [Securing your instance](../../docs/
 - **Desktop app** for Windows, macOS and Linux. See [Install the desktop app](install-desktop.md).
 - **Android app** with notifications and widgets for the home screen: the `.apk` file in the
   [releases](https://github.com/mxmahmoud/whispmind/releases). See [Android](../../docs/DESKTOP.md#android).
+- **iPhone and iPad**: on the home screen with Safari, notifications included. See
+  [iPhone and iPad](../../docs/DESKTOP.md#iphone-and-ipad).
 
 ## Extend it
 
@@ -113,6 +115,6 @@ and [MCP server](../../docs/MCP.md).
 - One container, amd64 and arm64, data in one folder; attached files can go to **S3-compatible storage**.
 - A **setup assistant** after the first launch, a **guided tour** for each new account.
 - Your **own name and logo** for the instance.
-- The interface in **English, French, German, Spanish and Italian**, chosen by each user, and **colour themes**
-  each person makes and shares as files.
+- The interface in **English, German, French, Spanish, Italian, Turkish and Arabic**, chosen by each user, and
+  **colour themes** each person makes and shares as files.
 - A "What's new" window after each update.

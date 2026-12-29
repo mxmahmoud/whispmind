@@ -1,13 +1,15 @@
 {
   "id": "google_calendar",
-  "name": { "en": "Google Calendar", "fr": "Google Agenda", "de": "Google Kalender", "es": "Google Calendar", "it": "Google Calendar" },
-  "version": "1.1.1",
+  "name": { "en": "Google Calendar", "fr": "Google Agenda", "de": "Google Kalender", "es": "Google Calendar", "it": "Google Calendar", "tr": "Google Takvim", "ar": "تقويم Google" },
+  "version": "1.1.2",
   "description": {
     "en": "Syncs a database with a Google calendar, both ways or only one: rows with a date become events, and events created, moved or deleted in Google change the database. Each person connects their own Google account. Command \"/google calendar\".",
-    "fr": "Synchronise une base de données avec un agenda Google, dans les deux sens ou dans un seul : les lignes datées deviennent des événements, et les événements créés, déplacés ou supprimés dans Google modifient la base. Chacun connecte son propre compte Google. Commande « /google agenda ».",
-    "de": "Synchronisiert eine Datenbank mit einem Google-Kalender, in beide Richtungen oder nur in eine: Zeilen mit Datum werden zu Terminen, und in Google angelegte, verschobene oder gelöschte Termine ändern die Datenbank. Jede Person verbindet ihr eigenes Google-Konto. Befehl „/google kalender“.",
+    "fr": "Synchronise une base de données avec un agenda Google, dans les deux sens ou dans un seul : les lignes datées deviennent des événements, et les événements créés, déplacés ou supprimés dans Google modifient la base. Chacun connecte son propre compte Google. Commande « /google agenda ».",
+    "de": "Synchronisiert eine Datenbank mit einem Google-Kalender, in beide Richtungen oder nur in eine: Zeilen mit Datum werden zu Terminen, und in Google erstellte, verschobene oder gelöschte Termine ändern die Datenbank. Jede Person verbindet ihr eigenes Google-Konto. Befehl „/google kalender“.",
     "es": "Sincroniza una base de datos con un calendario de Google, en ambos sentidos o solo en uno: las filas con fecha se convierten en eventos, y los eventos creados, movidos o eliminados en Google cambian la base de datos. Cada persona conecta su propia cuenta de Google. Comando «/google calendar».",
-    "it": "Sincronizza un database con un calendario Google, in entrambi i versi o in uno solo: le righe con una data diventano eventi, e gli eventi creati, spostati o eliminati in Google modificano il database. Ognuno collega il proprio account Google. Comando «/google calendar»."
+    "it": "Sincronizza un database con un calendario Google, in entrambi i versi o in uno solo: le righe con una data diventano eventi, e gli eventi creati, spostati o eliminati in Google modificano il database. Ognuno collega il proprio account Google. Comando «/google calendar».",
+    "tr": "Bir veritabanını Google takvimiyle iki yönlü veya tek yönlü senkronize eder: Tarihi olan satırlar etkinliğe dönüşür; Google'da oluşturulan, taşınan veya silinen etkinlikler de veritabanını değiştirir. Herkes kendi Google hesabını bağlar. Komut: “/google takvim”.",
+    "ar": "يزامن قاعدة بيانات مع تقويم Google، في الاتجاهين أو في اتجاه واحد: تصبح الصفوف التي لها تاريخ أحداثًا، والأحداث التي تُنشأ أو تُنقل أو تُحذف في Google تغيّر قاعدة البيانات. يربط كل شخص حساب Google الخاص به. الأمر «\u200e/google calendar»."
   },
   "author": "Whispmind",
   "server": "server.js",
@@ -15,13 +17,15 @@
   "blocks": [
     {
       "id": "sync",
-      "title": { "en": "Google Calendar", "fr": "Google Agenda", "de": "Google Kalender", "es": "Google Calendar", "it": "Google Calendar" },
+      "title": { "en": "Google Calendar", "fr": "Google Agenda", "de": "Google Kalender", "es": "Google Calendar", "it": "Google Calendar", "tr": "Google Takvim", "ar": "تقويم Google" },
       "description": {
         "en": "Sync a database with a Google calendar",
-        "fr": "Synchroniser une base avec un agenda Google",
-        "de": "Eine Datenbank mit einem Google-Kalender synchronisieren",
-        "es": "Sincronizar una base de datos con un calendario de Google",
-        "it": "Sincronizzare un database con un calendario Google"
+        "fr": "Synchroniser une base avec Google",
+        "de": "Datenbank mit Google synchronisieren",
+        "es": "Base de datos sincronizada con Google",
+        "it": "Sincronizzare un database con Google",
+        "tr": "Veritabanını Google ile senkronize et",
+        "ar": "مزامنة قاعدة بيانات مع تقويم Google"
       },
       "icon": "📅",
       "keywords": {
@@ -29,21 +33,25 @@
         "fr": "google agenda calendrier synchro synchroniser événements",
         "de": "google kalender synchronisieren termine ereignisse",
         "es": "google calendar calendario sincronizar eventos",
-        "it": "google calendar calendario sincronizzare eventi"
+        "it": "google calendar calendario sincronizzare eventi",
+        "tr": "google calendar takvim senkronizasyon etkinlik randevu",
+        "ar": "google calendar تقويم مزامنة أحداث مواعيد جوجل"
       }
     }
   ],
   "settings": [
     {
       "key": "clientId",
-      "label": { "en": "OAuth client ID", "fr": "ID client OAuth", "de": "OAuth-Client-ID", "es": "ID de cliente OAuth", "it": "ID client OAuth" },
+      "label": { "en": "OAuth client ID", "fr": "ID client OAuth", "de": "OAuth-Client-ID", "es": "ID de cliente OAuth", "it": "ID client OAuth", "tr": "OAuth istemci kimliği", "ar": "معرّف عميل OAuth" },
       "type": "text",
       "help": {
         "en": "From Google Cloud Console › APIs & Services › Credentials (type \"Web application\"). See https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md.",
-        "fr": "Depuis Google Cloud Console › API et services › Identifiants (type « Application Web »). Voir https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md.",
+        "fr": "Depuis Google Cloud Console › API et services › Identifiants (type « Application Web »). Voir https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md.",
         "de": "Aus der Google Cloud Console › APIs & Dienste › Anmeldedaten (Typ „Webanwendung“). Siehe https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md.",
         "es": "Desde Google Cloud Console › APIs y servicios › Credenciales (tipo «Aplicación web»). Consulta https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md.",
-        "it": "Da Google Cloud Console › API e servizi › Credenziali (tipo «Applicazione web»). Vedi https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md."
+        "it": "Da Google Cloud Console › API e servizi › Credenziali (tipo «Applicazione web»). Vedi https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md.",
+        "tr": "Google Cloud Console → API'ler ve Hizmetler → Kimlik bilgileri bölümünden (tür: “Web uygulaması”). Bkz. https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md.",
+        "ar": "من Google Cloud Console ← APIs & Services ← Credentials (النوع «Web application»). انظر https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md."
       }
     },
     {
@@ -53,7 +61,9 @@
         "fr": "Code secret du client OAuth",
         "de": "OAuth-Clientschlüssel",
         "es": "Secreto de cliente OAuth",
-        "it": "Client secret OAuth"
+        "it": "Client secret OAuth",
+        "tr": "OAuth istemci gizli anahtarı",
+        "ar": "المفتاح السري لعميل OAuth"
       },
       "type": "password",
       "tiedTo": ["clientId"],
@@ -62,7 +72,9 @@
         "fr": "Changer d'ID client l'efface.",
         "de": "Wird gelöscht, wenn du die Client-ID änderst.",
         "es": "Cambiar el ID de cliente lo borra.",
-        "it": "Cambiare l'ID client lo cancella."
+        "it": "Cambiare l'ID client lo cancella.",
+        "tr": "İstemci kimliği değiştirilince silinir.",
+        "ar": "يُحذف عند تغيير معرّف العميل."
       }
     }
   ]

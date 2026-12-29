@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useState, type ReactNode } from "react";
+import { dirFor } from "../lib/direction";
 
 export interface MenuItem {
   title: string;
@@ -47,11 +48,11 @@ export const SuggestionMenu = forwardRef<SuggestionMenuHandle, { items: MenuItem
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => item.run()}
           onMouseEnter={() => setSelected(i)}
-          className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm ${i === selected ? "bg-neutral-100 dark:bg-neutral-800" : ""}`}
+          className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-sm ${i === selected ? "bg-neutral-100 dark:bg-neutral-800" : ""}`}
         >
           {item.icon && <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-neutral-200 text-neutral-600 dark:border-neutral-700 dark:text-neutral-300">{item.icon}</span>}
           <span className="min-w-0">
-            <span className="block truncate">{item.title}</span>
+            <span dir={dirFor(item.title)} className="block truncate">{item.title}</span>
             {item.hint && <span className="block truncate text-xs text-neutral-500">{item.hint}</span>}
           </span>
         </button>

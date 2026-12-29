@@ -3,18 +3,19 @@
  * here comes from a model or from the web: it is drawn as plain text.
  */
 import type { ReactNode } from "react";
-import { t, type AiRunStepView, type AiStepShown, type MessageKey } from "@whispmind/shared";
+import { listText, t, type AiRunStepView, type AiStepShown, type MessageKey } from "@whispmind/shared";
 import { goToPage, hostOf, openExternal } from "./links";
+import { dirFor } from "../lib/direction";
 
 const chip = "inline-flex max-w-full items-center gap-1 rounded-full border border-neutral-200 px-2 py-0.5 text-xs dark:border-neutral-700";
-const list = "list-disc pl-4";
+const list = "list-disc ps-4";
 
 function PageChip({ source }: { source: { n: number; id?: string; title: string } }) {
   const href = source.id && /^[\w-]+$/.test(source.id) ? `/page/${source.id}` : null;
   return (
     <button type="button" className={`${chip} touch:min-h-11 ${href ? "hover:bg-neutral-100 dark:hover:bg-neutral-800" : ""}`} disabled={!href} onClick={() => href && goToPage(href)}>
       <span className="text-neutral-500">[{source.n}]</span>
-      <span className="truncate">{source.title}</span>
+      <span dir={dirFor(source.title)} className="truncate">{source.title}</span>
     </button>
   );
 }
@@ -25,12 +26,12 @@ function PageChip({ source }: { source: { n: number; id?: string; title: string 
  * and the site is part of the button.
  */
 export function SourceLink({ n, title, note, hint, onOpen }: { n?: number | null; title: string; note?: string; hint?: string; onOpen?: () => void }) {
-  const said = note && <span className="ml-1 text-neutral-500">({note})</span>;
+  const said = note && <span className="ms-1 text-neutral-500">({note})</span>;
   return (
     <span className="flex items-baseline gap-1">
       {typeof n === "number" && <span className="shrink-0 text-neutral-500">[{n}]</span>}
       {onOpen ? (
-        <button type="button" title={hint} className="min-w-0 text-left break-words touch:min-h-11 touch:min-w-11" onClick={onOpen}>
+        <button type="button" title={hint} className="min-w-0 text-start break-words touch:min-h-11 touch:min-w-11" onClick={onOpen}>
           <span className="underline decoration-neutral-400 underline-offset-2">{title}</span>
           {said}
         </button>
@@ -211,7 +212,7 @@ export function stepDetails(step: Pick<AiRunStepView, "kind" | "shown">): ReactN
         ["ai.card.removedReferences", removed?.references ?? 0],
       ] as const;
       const parts = kinds.filter(([, count]) => count > 0).map(([key, count]) => t(key, { count }));
-      return parts.length ? <p>{t("ai.card.removed", { items: parts.join(", ") })}</p> : null;
+      return parts.length ? <p>{t("ai.card.removed", { items: listText(parts) })}</p> : null;
     }
     default:
       return null;

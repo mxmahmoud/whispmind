@@ -1,6 +1,7 @@
 // Opens the app as one of the people, ready to be filmed.
 import { readFileSync } from "node:fs";
 import { BASE, apiOf, followClock, launch } from "./browser.mjs";
+import { microphone } from "./mic.mjs";
 import { Take } from "./take.mjs";
 import { LOCALE } from "./words.mjs";
 
@@ -8,8 +9,8 @@ const STATE = process.env.STATE ?? "/work/state";
 export const OUT = process.env.OUT ?? "/work/out";
 export const world = () => JSON.parse(readFileSync(`${STATE}/world.json`, "utf8"));
 
-/** A window of the app: signed in as `who` (nobody when null), its sidebar shut unless `sidebar` says otherwise. */
-export async function open(browser, { who = "ada", start = "/", width = 900, height = 540, scale = 2, phone = false, sidebar = false } = {}) {
+/** A window of the app: signed in as `who` (nobody when null), its sidebar shut unless `sidebar` says otherwise. `mic`: it hears what the scene plays. */
+export async function open(browser, { who = "ada", start = "/", width = 900, height = 540, scale = 2, phone = false, sidebar = false, mic = false } = {}) {
   const ctx = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: scale,
@@ -20,6 +21,7 @@ export async function open(browser, { who = "ada", start = "/", width = 900, hei
     ...(who ? { storageState: `${STATE}/${who}.json` } : {}),
   });
   if (!sidebar) await ctx.addInitScript(() => localStorage.setItem("whispmind-sidebar-collapsed", "1"));
+  if (mic) await ctx.addInitScript(microphone);
   await followClock(ctx);
   const page = await ctx.newPage();
   page.setDefaultTimeout(6000);

@@ -81,10 +81,10 @@ describe("a figure", () => {
     const name = classesAt(html.slice(html.indexOf('title="Tasks')), "class=");
     expect(name).toEqual(expect.arrayContaining(["truncate", "touch:line-clamp-2"]));
     // The room of the button: on the first line, or on a compact page beside the figure.
-    const room = "[@media(hover:none)]:pr-6";
+    const room = "[@media(hover:none)]:pe-6";
     if (compact) expect(html).not.toContain(room);
     else expect(html).toContain(room);
-    expect(classesAt(html.slice(html.indexOf("absolute right-2") - 200), "absolute right-2")).toContain(compact ? "bottom-1" : "top-2");
+    expect(classesAt(html.slice(html.indexOf("absolute end-2") - 200), "absolute end-2")).toContain(compact ? "bottom-1" : "top-2");
   });
 });
 
@@ -92,7 +92,7 @@ describe("the settings button of a figure on a compact page", () => {
   const attrs = { mode: "aggregate", databaseId: "db", viewId: null, rowId: null, property: null, fn: "count_all", label: "Open tasks", icon: null, size: "m", color: "blue", rules: [], dateProp: null, period: "month", cumulative: false, invertTrend: false };
   const button = (change: object) => {
     const html = draw(<MetricView {...node("metric", { ...attrs, ...change })} />, true);
-    return classesAt(html.slice(html.indexOf("absolute right-2") - 200), "absolute right-2");
+    return classesAt(html.slice(html.indexOf("absolute end-2") - 200), "absolute end-2");
   };
   beforeEach(() => void (shown.data = database([property("cost", "number")], [row("a", { cost: 3 })])));
 
@@ -126,7 +126,7 @@ describe("the upcoming events", () => {
     events(1);
     const html = draw(<UpcomingEventsView {...node("upcomingEvents", attrs)} />);
     const head = html.slice(html.indexOf("data-widget-head"), html.indexOf("data-upcoming-day"));
-    expect(head).toMatch(/<span class="-mr-0\.5 ml-auto flex min-w-10 shrink-\[100000\]"[^>]*><button class="[^"]*\bmin-w-0\b[^"]*" title="Next 14 days"><span class="truncate">Next 14 days<\/span><\/button>/);
+    expect(head).toMatch(/<span class="-me-0\.5 ms-auto flex min-w-10 shrink-\[100000\]"[^>]*><button class="[^"]*\bmin-w-0\b[^"]*" title="Next 14 days"><span class="truncate">Next 14 days<\/span><\/button>/);
     // The button of the settings keeps its place.
     expect(head).toMatch(/<span class="shrink-0 flex items-center gap-1"/);
   });

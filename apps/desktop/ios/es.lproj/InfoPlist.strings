@@ -1,0 +1,6 @@
+/* What iOS shows when it asks for a permission (src-tauri/Info.ios.plist). */
+"NSMicrophoneUsageDescription" = "Whispmind usa el micrófono mientras hablas con el asistente o dictas un texto.";
+"NSSpeechRecognitionUsageDescription" = "Whispmind convierte en texto lo que dices al asistente o dictas. Para ello, lo que dices puede enviarse a Apple.";
+"NSCameraUsageDescription" = "Whispmind usa la cámara cuando haces una foto o un vídeo para una página.";
+"NSPhotoLibraryAddUsageDescription" = "Whispmind guarda una imagen en tus fotos cuando lo pides.";
+"NSLocalNetworkUsageDescription" = "Whispmind lo necesita para llegar a un servidor de tu red doméstica.";

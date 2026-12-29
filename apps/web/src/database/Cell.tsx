@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { Check, FileText, FileX, Paperclip, Upload, X } from "lucide-react";
 import {
   COMPUTED_TYPES,
+  foldText,
+  listText,
   type CellValue,
   type DatabaseProperty,
   type DateValue,
@@ -37,6 +39,7 @@ import { menuField, pressedKey } from "../lib/mobile";
 import { keptFor } from "../lib/offline";
 import { onPageLeft } from "../lib/pageLeft";
 import { caretToEnd, focusCell, GridNavContext, isGridKey, typedOnCell } from "./gridNav";
+import { dirFor, textDirection } from "../lib/direction";
 
 export interface CellProps {
   prop: DatabaseProperty;
@@ -344,6 +347,13 @@ function ProgressBar({ value, label }: { value: number; label: string }) {
   );
 }
 
+/** A number: its sign stands before it in every language, and numbers line up by their last digit. */
+const numberLine = (text: string, variant: CellProps["variant"]) => (
+  <div className={`tabular-nums ${variant === "panel" ? "" : "text-right"}`}>
+    <span dir="ltr">{text}</span>
+  </div>
+);
+
 function Display(props: CellProps) {
   const { prop, value, people, variant, fileUrl = (id) => `/api/attachments/${id}`, related = {}, rowHref = (id) => `/page/${id}` } = props;
   const wrap = variant === "panel" || props.wrap ? "flex flex-wrap gap-1" : "flex gap-1 overflow-hidden whitespace-nowrap";
@@ -352,21 +362,21 @@ function Display(props: CellProps) {
   if (value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0)) return variant === "panel" ? EMPTY : null;
   switch (prop.type) {
     case "title":
-      return <span className="font-medium [overflow-wrap:anywhere]">{String(value)}</span>;
+      return <span dir={dirFor(String(value))} className="font-medium [overflow-wrap:anywhere]">{String(value)}</span>;
     case "checkbox":
       return <span>{value ? "☑" : "☐"}</span>;
     case "percent":
       if (prop.config.showAs === "bar") return <ProgressBar value={value as number} label={formatNumber(value as number, prop)} />;
-      return <div className={`tabular-nums ${variant === "panel" ? "" : "text-right"}`}>{formatNumber(value as number, prop)}</div>;
+      return numberLine(formatNumber(value as number, prop), variant);
     case "number":
     case "currency":
-      return <div className={`tabular-nums ${variant === "panel" ? "" : "text-right"}`}>{formatNumber(value as number, prop)}</div>;
+      return numberLine(formatNumber(value as number, prop), variant);
     case "unique_id":
       return <span className="tabular-nums text-neutral-500">{uniqueIdText(prop, value)}</span>;
     case "phone": {
       const href = phoneHref(String(value));
       return href ? (
-        <a href={href} title={String(value)} onClick={(e) => e.stopPropagation()} className={`${clip} ${LINK}`}>
+        <a dir="ltr" href={href} title={String(value)} onClick={(e) => e.stopPropagation()} className={`${clip} ${LINK}`}>
           {String(value)}
         </a>
       ) : (
@@ -389,14 +399,14 @@ function Display(props: CellProps) {
           </span>
         );
       return (
-        <a href={href} title={String(value)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={`${clip} ${LINK}`}>
+        <a dir="ltr" href={href} title={String(value)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={`${clip} ${LINK}`}>
           {String(value)}
         </a>
       );
     }
     case "email":
       return (
-        <a href={`mailto:${value}`} title={String(value)} onClick={(e) => e.stopPropagation()} className={`${clip} ${LINK}`}>
+        <a dir="ltr" href={`mailto:${value}`} title={String(value)} onClick={(e) => e.stopPropagation()} className={`${clip} ${LINK}`}>
           {String(value)}
         </a>
       );
@@ -434,7 +444,7 @@ function Display(props: CellProps) {
               className={`flex max-w-full items-center gap-1 rounded bg-neutral-100 px-1.5 py-0.5 text-xs underline-offset-2 hover:underline dark:bg-neutral-800 ${props.wrap ? "" : "truncate"}`}
             >
               {pageIcon(related[id]?.icon) ?? <FileText size={11} className="shrink-0" />}{" "}
-              <span className={props.wrap ? `min-w-0 ${LINES}` : "truncate"}>{pageTitle(related[id]?.title ?? "")}</span>
+              <span dir={dirFor(pageTitle(related[id]?.title ?? ""))} className={props.wrap ? `min-w-0 ${LINES}` : "truncate"}>{pageTitle(related[id]?.title ?? "")}</span>
             </Link>
           ))}
         </div>
@@ -443,13 +453,13 @@ function Display(props: CellProps) {
       const f = value as FormulaResult;
       switch (f.kind) {
         case "number":
-          return <div className={`tabular-nums ${variant !== "panel" ? "text-right" : ""}`}>{formatNumber(f.value, numberFormatOf(prop))}</div>;
+          return numberLine(formatNumber(f.value, numberFormatOf(prop)), variant);
         case "boolean":
           return <span>{f.value ? "☑" : "☐"}</span>;
         case "date":
           return <span>{formatDateString(f.value)}</span>;
         case "list":
-          return <span className={line}>{f.value.join(", ")}</span>;
+          return <span dir={textDirection(f.value.join(", ")) ?? undefined} className={line}>{listText(f.value)}</span>;
         case "error":
           return (
             <span title={f.value} className={`${line} text-red-600 dark:text-red-400`}>
@@ -457,7 +467,7 @@ function Display(props: CellProps) {
             </span>
           );
         default:
-          return <span className={variant === "panel" ? "whitespace-pre-wrap" : line}>{f.value}</span>;
+          return <span dir={dirFor(f.value)} className={variant === "panel" ? "whitespace-pre-wrap" : line}>{f.value}</span>;
       }
     }
     case "rollup": {
@@ -476,7 +486,7 @@ function Display(props: CellProps) {
         );
       }
       const numeric = r.kind === "number" || r.kind === "count" || r.kind === "percent" || r.kind === "days";
-      return <div className={`tabular-nums ${numeric && variant !== "panel" ? "text-right" : ""}`}>{formatCalc(r, target)}</div>;
+      return numeric ? numberLine(formatCalc(r, target), variant) : <div className="tabular-nums">{formatCalc(r, target)}</div>;
     }
     case "file":
       return (
@@ -490,14 +500,14 @@ function Display(props: CellProps) {
               onClick={(e) => e.stopPropagation()}
               className={`flex max-w-full items-center gap-1 rounded bg-neutral-100 px-1.5 py-0.5 text-xs hover:underline dark:bg-neutral-800 ${props.wrap ? LINES : "truncate"}`}
             >
-              <Paperclip size={11} className="shrink-0" /> {f.name}
+              <Paperclip size={11} className="shrink-0" /> <span dir={dirFor(f.name)} className={props.wrap ? "" : "truncate"}>{f.name}</span>
             </a>
           ))}
         </div>
       );
     default:
       return (
-        <span title={props.wrap ? undefined : String(value)} className={line}>
+        <span dir={dirFor(String(value))} title={props.wrap ? undefined : String(value)} className={line}>
           {String(value)}
         </span>
       );
@@ -573,6 +583,7 @@ function InlineEditor({ prop, value, onChange, onDone, seed }: CellProps & { onD
         inputMode={isNumber ? "decimal" : undefined}
         aria-label={prop.name}
         aria-describedby={isNumber ? hint : undefined}
+        dir={isNumber ? undefined : dirFor(text)}
         value={text}
         onChange={(e) => {
           setText(e.target.value);
@@ -692,7 +703,7 @@ export function DateEditor({ prop, value, onChange, canClear = true }: ValueProp
             setTime(e.target.value);
             update({ [key === "start" ? "startTime" : "endTime"]: e.target.value });
           }}
-          className={`${input} w-[6.5rem]`}
+          className={`${input} w-28`}
         />
       )}
     </label>
@@ -707,7 +718,7 @@ export function DateEditor({ prop, value, onChange, canClear = true }: ValueProp
     >
       {label}
       <span className={`relative h-4 w-7 rounded-full transition-colors ${on ? "bg-[#2383e2]" : "bg-neutral-300 dark:bg-neutral-600"}`}>
-        <span className={`absolute top-0.5 left-0.5 h-3 w-3 rounded-full bg-white shadow transition-transform ${on ? "translate-x-3" : ""}`} />
+        <span className={`absolute top-0.5 start-0.5 h-3 w-3 rounded-full bg-white shadow transition-transform ${on ? "translate-x-[calc(0.75rem*var(--nt-dir))]" : ""}`} />
       </span>
     </button>
   );
@@ -739,7 +750,7 @@ export function DateEditor({ prop, value, onChange, canClear = true }: ValueProp
               setHasEnd(false);
               onChange(null);
             }}
-            className="w-full rounded px-1 py-1 text-left text-sm text-neutral-500 hover:bg-neutral-100 touch:min-h-11 dark:hover:bg-neutral-800"
+            className="w-full rounded px-1 py-1 text-start text-sm text-neutral-500 hover:bg-neutral-100 touch:min-h-11 dark:hover:bg-neutral-800"
           >
             {t("cell.clearDate")}
           </button>
@@ -753,12 +764,7 @@ export function RelationPicker({ prop, value, onChange }: ValueProps) {
   const target = useDatabase(prop.config.databaseId ?? "");
   const [query, setQuery] = useState("");
   const selected = (value as string[] | null) ?? [];
-  const norm = (s: string) =>
-    s
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase();
-  const rows = (target.data?.rows ?? []).filter((r) => norm(pageTitle(r.title)).includes(norm(query)));
+  const rows = (target.data?.rows ?? []).filter((r) => foldText(pageTitle(r.title)).includes(foldText(query)));
   // Opened above the cell: the field goes last, against the cell, and the rows above it.
   const above = usePopoverSide() === "above";
   return (
@@ -780,7 +786,7 @@ export function RelationPicker({ prop, value, onChange }: ValueProps) {
           >
             <span className="flex min-w-0 items-center gap-1.5">
               {pageIcon(r.icon) ?? <FileText size={14} className="shrink-0 text-neutral-400" />}
-              <span className="truncate">{pageTitle(r.title)}</span>
+              <span dir={dirFor(pageTitle(r.title))} className="truncate">{pageTitle(r.title)}</span>
             </span>
             {selected.includes(r.id) && <Check size={14} />}
           </button>
@@ -853,7 +859,7 @@ export function PersonPicker({ label, selected, onChange }: { label: string; sel
           onClick={() => onChange(selected.includes(u.id) ? selected.filter((s) => s !== u.id) : [...selected, u.id])}
           className={`flex w-full items-center justify-between rounded px-2 py-1.5 hover:bg-neutral-100 touch:min-h-11 dark:hover:bg-neutral-800 ${FOCUS}`}
         >
-          <span className="truncate">{u.name}</span>
+          <span dir={dirFor(u.name)} className="truncate">{u.name}</span>
           {selected.includes(u.id) && <Check size={14} />}
         </button>
       ))}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileUp, Undo2, X } from "lucide-react";
-import { FILE_IMPORT_ACCEPT, t, type FileImportJob, type FileImportStatus, type MessageKey } from "@whispmind/shared";
+import { FILE_IMPORT_ACCEPT, listText, t, type FileImportJob, type FileImportStatus, type MessageKey } from "@whispmind/shared";
 import { api, ApiError, isServerAway } from "../lib/api";
 import { useRefreshPages, useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
@@ -10,6 +10,7 @@ import { formatSize } from "../editor/nodes";
 import { OwnWordsTick } from "./OwnWords";
 import { Button, ErrorText, Modal, Select } from "./ui";
 import { askConfirm } from "../lib/confirm";
+import { dirFor } from "../lib/direction";
 
 const COUNTS = ["pages", "databases", "rows", "files", "links"] as const;
 
@@ -163,7 +164,7 @@ export function FileImport({ workspaceId: fixedSpace, parentId, parentTitle }: {
           <ul className="max-h-40 space-y-0.5 overflow-y-auto text-sm text-neutral-600 dark:text-neutral-400">
             {files.map((f) => (
               <li key={f.name + f.size} className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                <span dir={dirFor(f.name)} className="min-w-0 flex-1 truncate">{f.name}</span>
                 <span className="shrink-0 text-xs text-neutral-500">{formatSize(f.size)}</span>
                 <button
                   type="button"
@@ -202,7 +203,7 @@ function JobView({ job, onUndo, undoing }: { job: FileImportJob; onUndo: () => v
   const notes = Object.entries(r.notes);
   return (
     <section className="space-y-3 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800" aria-live="polite" data-file-import-job>
-      <p className="truncate text-xs text-neutral-500">{job.sources.join(", ")}</p>
+      <p className="truncate text-xs text-neutral-500">{listText(job.sources)}</p>
       {job.status === "running" ? (
         <div className="space-y-2">
           <p className="text-sm font-medium">{t(`fileImport.phase.${job.phase}` as MessageKey)}</p>
@@ -235,19 +236,19 @@ function JobView({ job, onUndo, undoing }: { job: FileImportJob; onUndo: () => v
                   {details.length ? (
                     <details>
                       <summary className="cursor-pointer hover:text-neutral-900 dark:hover:text-neutral-100">{label}</summary>
-                      <ul className="mb-2 ml-1.5 mt-1 max-h-60 space-y-0.5 overflow-y-auto border-l border-neutral-200 pl-3 dark:border-neutral-800">
+                      <ul className="mb-2 ms-1.5 mt-1 max-h-60 space-y-0.5 overflow-y-auto border-s border-neutral-200 ps-3 dark:border-neutral-800">
                         {details.map((d, i) => (
                           <li key={i} className="break-all">
                             <span className="text-neutral-800 dark:text-neutral-200">{d.where}</span>
                             {d.item && <> › {d.item}</>}
-                            {d.info && <span className="ml-2 text-xs text-neutral-500">{d.info}</span>}
+                            {d.info && <span className="ms-2 text-xs text-neutral-500">{d.info}</span>}
                           </li>
                         ))}
                         {n > details.length && <li className="text-xs text-neutral-500">{t("notion.details.more", { count: n - details.length })}</li>}
                       </ul>
                     </details>
                   ) : (
-                    <span className="block pl-4">{label}</span>
+                    <span className="block ps-4">{label}</span>
                   )}
                 </li>
               );

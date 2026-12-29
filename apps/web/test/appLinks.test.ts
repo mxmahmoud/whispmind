@@ -7,6 +7,8 @@ import { describe, expect, it, vi } from "vitest";
 // browser (apps/desktop/src-tauri/src/links.js). It runs here on a page that is just enough for it, in a web view that
 // opens in the window what would open a tab.
 const script = readFileSync(join(__dirname, "../../desktop/src-tauri/src/links.js"), "utf8");
+// What the app for iPhone and iPad puts before it (ios.rs): the way to the app, which there is an address.
+const iphone = readFileSync(join(__dirname, "../../desktop/src-tauri/src/links-ios.js"), "utf8").replace('"KEY"', '"k&1"');
 
 const HOME = "https://notes.example.org";
 const POOL = "https://pool.example/hours";
@@ -23,12 +25,16 @@ interface Place {
   href?: string;
   target?: string;
   isContentEditable?: boolean;
+  hasAttribute?: (name: string) => boolean;
   /** What the page's own listener there does. */
   heard?: (event: Click) => void;
 }
 
-/** A page in the app's window. `old`: the web view has no way to the app. `framed`: the page is in a frame of another. */
-function open({ at = `${HOME}/page/1`, old = false, framed = false } = {}) {
+/**
+ * A page in the app's window. `old`: the web view has no way to the app. `framed`: the page is in a frame of another. `ios`: in
+ * the app for iPhone and iPad.
+ */
+function open({ at = `${HOME}/page/1`, old = false, framed = false, ios = false } = {}) {
   const capture: Record<string, ((event: unknown) => void)[]> = {};
   const bubble: Record<string, ((event: unknown) => void)[]> = {};
   const told: string[] = [];
@@ -40,9 +46,11 @@ function open({ at = `${HOME}/page/1`, old = false, framed = false } = {}) {
     open: vi.fn((address: string) => void went.push(address)),
   };
   window.top = framed ? {} : window;
-  if (!old) window.whispmindLinks = { postMessage: (message: string) => void told.push(message), addEventListener: (_: string, listener: () => void) => (hears = listener) };
+  if (!old && !ios) window.whispmindLinks = { postMessage: (message: string) => void told.push(message), addEventListener: (_: string, listener: () => void) => (hears = listener) };
   const native = window.open;
-  runInNewContext(script, { window, document: { baseURI: at }, location: new URL(at), URL, queueMicrotask });
+  const location = Object.assign(new URL(at), { assign: (address: string) => void went.push(address) });
+  const run = (code: string) => runInNewContext(code, { window, document: { baseURI: at }, location, URL, queueMicrotask });
+  run(ios ? `${iphone}\n${script}` : script);
 
   /** Presses a link, inside `around`. A browser runs microtasks after each listener, but not while a script's click goes on. */
   async function press(link: Partial<Place>, around: Partial<Place>[] = [], byScript = false) {
@@ -70,6 +78,7 @@ function open({ at = `${HOME}/page/1`, old = false, framed = false } = {}) {
     window,
     native,
     went,
+    run,
     press,
     /** The addresses handed to the app. */
     handed: () => told.filter((message) => message !== "ask"),
@@ -206,5 +215,51 @@ describe("a page that the app doesn't know as one of a server in the list", () =
       expect(page.window.open).toBe(page.native);
       expect([page.asked(), page.went]).toEqual([0, [POOL]]);
     }
+  });
+});
+
+// WebKit tells the app of an address before it goes there, and the app keeps it from going (ios.rs).
+describe("links in the app for iPhone and iPad", () => {
+  const handedOver = (url: string) => `whispmind-link:open?key=k%261&url=${encodeURIComponent(url)}`;
+
+  it("hand other websites and mail addresses to the app, by an address that no page has", async () => {
+    const page = open({ ios: true });
+    await page.press({ href: `${POOL}?day=1&x=2#y`, target: "_blank" });
+    await page.press({ href: "mailto:pool@example.org" });
+    expect(page.window.open(POOL, "_blank", "noopener")).toBeNull();
+    expect(page.went).toEqual([`${POOL}?day=1&x=2#y`, "mailto:pool@example.org", POOL].map(handedOver));
+    const read = new URL(page.went[0]!).searchParams;
+    expect([read.get("key"), read.get("url")]).toEqual(["k&1", `${POOL}?day=1&x=2#y`]);
+  });
+
+  // This web view would do nothing at all with them.
+  it("open pages and files of the server in the window, where they are for a new tab", async () => {
+    const page = open({ ios: true });
+    await page.press({ href: `${HOME}/api/attachments/1`, target: "_blank" });
+    expect(page.window.open("/page/2", "_blank", "noopener")).toBeNull();
+    expect(page.went).toEqual([`${HOME}/api/attachments/1`, `${HOME}/page/2`]);
+    expect(page.native).not.toHaveBeenCalled();
+  });
+
+  it("leave to the web view what opens no tab, or is to be kept", async () => {
+    const page = open({ ios: true });
+    await page.press({ href: "https://login.example.com/authorize" });
+    await page.press({ href: `${HOME}/export`, target: "_blank", hasAttribute: (name) => name === "download" });
+    page.window.open(POOL, "_self");
+    expect(page.went).toEqual(["https://login.example.com/authorize", `${HOME}/export`, POOL]);
+    expect(page.native).toHaveBeenCalledTimes(1);
+  });
+
+  it("go once, also when the page is come back to and gets the script again", async () => {
+    const page = open({ ios: true });
+    page.run(iphone);
+    await page.press({ href: POOL, target: "_blank" });
+    expect(page.went).toEqual([handedOver(POOL)]);
+  });
+
+  it("are left alone in a frame", async () => {
+    const page = open({ ios: true, framed: true });
+    await page.press({ href: POOL, target: "_blank" });
+    expect(page.went).toEqual([POOL]);
   });
 });

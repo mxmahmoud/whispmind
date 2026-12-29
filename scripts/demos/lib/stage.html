@@ -35,11 +35,12 @@
     return path;
   }
 
-  /** Lines under the picture, with when each one starts. */
+  /** Lines under the picture, with when each one starts: those of the clip, and what is spoken (`who` says it). */
   function lines(track) {
     const list = [];
     track.frames.forEach((f, i) => {
-      if (!list.length || list.at(-1).text !== f.line) list.push({ text: f.line, from: i });
+      const { who, text } = f.said ?? { text: f.line };
+      if (!list.length || list.at(-1).text !== text || list.at(-1).who !== who) list.push({ who, text, from: i });
     });
     return list;
   }
@@ -191,8 +192,35 @@
     const place = { ...film.caption, ...act.caption };
     const i = act.captions.findLastIndex((c) => c.from <= n);
     const c = act.captions[i];
-    const say = (text, alpha, dy) => {
+    /** Spoken words stand in quotation marks, behind a sign: a microphone for the person, a loudspeaker for the assistant. */
+    const spoken = ({ who, text }, alpha, dy) => {
+      g.save();
+      g.globalAlpha *= alpha;
+      const quoted = film.quotes[0] + text.replaceAll(film.quotes[0], film.quotes[2]).replaceAll(film.quotes[1], film.quotes[3]) + film.quotes[1];
+      let size = 38;
+      const sign = () => size * 1.1;
+      const width = () => ((g.font = `500 ${size}px Inter`), g.measureText(quoted).width + sign() + size * 0.45);
+      while (width() > film.width - 80) size--;
+      const x = (place.x ?? film.width / 2) - width() / 2;
+      const y = place.y + dy;
+      g.fillStyle = g.strokeStyle = "#fff";
+      shadow("rgba(5,25,60,.35)", 10, 1);
+      g.textBaseline = "middle";
+      g.fillText(quoted, x + sign() + size * 0.45, y);
+      g.translate(x, y - sign() / 2);
+      g.scale(sign() / 24, sign() / 24);
+      g.lineWidth = 2.2;
+      g.lineCap = g.lineJoin = "round";
+      const solid = new Path2D(who === "asks" ? "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0Z" : "M11 5 6.5 9H3v6h3.5L11 19Z");
+      g.fill(solid);
+      g.stroke(solid);
+      g.stroke(new Path2D(who === "asks" ? "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" : "M15 9a4.2 4.2 0 0 1 0 6M18 6a8.5 8.5 0 0 1 0 12"));
+      g.restore();
+    };
+    const say = (line, alpha, dy) => {
+      const { who, text } = line;
       if (!text || alpha <= 0) return;
+      if (who) return spoken(line, alpha, dy);
       g.save();
       g.globalAlpha *= alpha;
       g.font = `600 ${place.size}px Inter`;
@@ -204,11 +232,11 @@
       g.restore();
     };
     const t = clamp((n - c.from) / (film.fps * 0.24), 0, 1);
-    if (i === 0) return say(c.text, 1, 0);
+    if (i === 0) return say(c, 1, 0);
     // The old line is gone before the new one comes.
-    say(act.captions[i - 1].text, 1 - t * 2.5, -8 * t);
+    say(act.captions[i - 1], 1 - t * 2.5, -8 * t);
     const u = clamp((t - 0.35) / 0.65, 0, 1);
-    say(c.text, out(u), 12 * (1 - out(u)));
+    say(c, out(u), 12 * (1 - out(u)));
   }
 
   async function whole(n) {

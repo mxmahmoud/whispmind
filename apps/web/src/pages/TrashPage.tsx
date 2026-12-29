@@ -1,15 +1,14 @@
 import { useQueries } from "@tanstack/react-query";
-import { intlLocale, t, type TrashedPage } from "@whispmind/shared";
+import { formatMoment, t, type TrashedPage } from "@whispmind/shared";
 import { workspaceName } from "../lib/labels";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { useRefreshPages, useWorkspaces } from "../lib/queries";
+import { dirFor } from "../lib/direction";
 import { pageTitle } from "../lib/tree";
 import { Button } from "../components/ui";
 import { pageIcon } from "../lib/icons";
 import { askConfirm } from "../lib/confirm";
-
-const dateFmt = () => new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
 
 export function TrashPage() {
   const workspaces = useWorkspaces();
@@ -43,8 +42,14 @@ export function TrashPage() {
           <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
             {pages.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-                <span className="min-w-0 truncate">
-                  {pageIcon(p.icon)} {pageTitle(p.title)} <span className="text-neutral-400">· {t("trash.deletedOn", { date: dateFmt().format(new Date(p.deletedAt)) })}</span>
+                <span className="min-w-0 sm:truncate">
+                  <span dir={dirFor(pageTitle(p.title))} className="max-sm:block max-sm:truncate">
+                    {pageIcon(p.icon)} {pageTitle(p.title)}
+                  </span>{" "}
+                  <span className="text-neutral-400 max-sm:block max-sm:text-xs">
+                    <span className="max-sm:hidden">· </span>
+                    {t("trash.deletedOn", { date: formatMoment(p.deletedAt) })}
+                  </span>
                 </span>
                 <span className="flex shrink-0 gap-1">
                   <Button variant="ghost" onClick={() => restore(p.id)}>

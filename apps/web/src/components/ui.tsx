@@ -6,6 +6,7 @@ import { currentLocale, localeLabel, LOCALES, SOURCE_CODE_URL, t, type Locale } 
 import { BrandLogo, useBranding } from "../lib/branding";
 import { useDialogFocus } from "../lib/dialogFocus";
 import { switchServer } from "../lib/whispmindApp";
+import { inlineSign } from "../lib/direction";
 
 export function Button({ variant = "primary", className = "", ...props }: React.ComponentProps<"button"> & { variant?: "primary" | "ghost" | "danger" }) {
   const styles = {
@@ -57,7 +58,7 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
         </div>
         {children}
       </div>
-      {/* In the Android app: these pages have no sidebar, and the app no menu bar. */}
+      {/* In the apps for phones: these pages have no sidebar, and the app no menu bar. */}
       {toServers && (
         <p className="mt-4 text-center text-sm">
           <button type="button" onClick={toServers} className="inline-flex min-h-11 items-center gap-1.5 text-neutral-500 hover:underline" data-switch-server>
@@ -125,10 +126,12 @@ export function CancelButton({ onClose, label = t("common.cancel"), disabled }: 
 
 /**
  * Whether a press on a dialog's backdrop is one beside the dialog, which closes it: not one in the dialog, nor on the
- * backdrop's own scroll bar.
+ * backdrop's own scroll bar, which stands at the end of a line.
  */
-export const pressedBeside = (e: Pick<React.MouseEvent<HTMLElement>, "target" | "currentTarget" | "clientX">) =>
-  e.target === e.currentTarget && e.clientX < e.currentTarget.clientWidth;
+export const pressedBeside = (e: Pick<React.MouseEvent<HTMLElement>, "target" | "currentTarget" | "clientX">) => {
+  const el = e.currentTarget;
+  return e.target === el && (inlineSign(el) > 0 ? e.clientX < el.clientWidth : e.clientX >= el.offsetWidth - el.clientWidth);
+};
 
 /**
  * Leaves a dialog that may ask first, by a press beside it. The focus stays where it was: the browser would take it to the
@@ -195,7 +198,9 @@ export function Modal({
 }
 
 export function Select({ className = "", ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={`rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900 ${className}`} {...props} />;
+  // As wide as its longest entry, but never out of what is around it: the name of a space can be longer than a phone is wide.
+  const limit = className.includes("max-w-") ? "" : "max-w-full";
+  return <select className={`${limit} rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900 ${className}`} {...props} />;
 }
 
 /** Choice of the interface language, each one written in its own language, with its progress when unfinished. */

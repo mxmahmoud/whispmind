@@ -13,6 +13,7 @@ import { CalcSummary } from "./CalcSummary";
 import { useOpenRow } from "../components/RowPeek";
 import { showAlert } from "../lib/confirm";
 import { markNewPage } from "../lib/newPage";
+import { dirFor } from "../lib/direction";
 
 /**
  * Table view on phones: one card per row with its filled-in properties. A tap opens the row,
@@ -92,17 +93,17 @@ export function RowCards({
             checked={selection.selected.has(row.id)}
             onChange={() => selection.set(toggled(selection.selected, row.id))}
             onClick={(e) => e.stopPropagation()}
-            className={`absolute top-3 right-3 h-4 w-4 accent-blue-600 ${selecting ? "" : "pointer-events-none opacity-0 focus-visible:opacity-100"}`}
+            className={`absolute top-3 end-3 h-4 w-4 accent-blue-600 ${selecting ? "" : "pointer-events-none opacity-0 focus-visible:opacity-100"}`}
           />
         )}
-        <div className={`font-medium ${selecting ? "pr-7" : ""}`}>
+        <div className={`font-medium ${selecting ? "pe-7" : ""}`}>
           <RowTitle row={row} />
         </div>
         {shown
           .filter((c) => shownOnCard(c.prop, row.values[c.prop.id]))
           .map((c) => (
             <div key={c.prop.id} {...formatAttrs(formats.get(row.id)?.cells[c.prop.id])} className="-mx-2 flex items-start gap-2 text-xs [&_[role=gridcell]]:min-h-0 [&_[role=gridcell]]:py-0.5 [&_[role=gridcell]]:hover:bg-transparent">
-              <span className="w-24 shrink-0 truncate px-2 py-0.5 text-neutral-400" title={c.prop.name}>
+              <span dir={dirFor(c.prop.name)} className="w-24 shrink-0 truncate px-2 py-0.5 text-neutral-400" title={c.prop.name}>
                 {c.prop.name}
               </span>
               <div className="min-w-0 flex-1">
@@ -156,9 +157,9 @@ export function RowCards({
         <div
           data-print-hide
           data-card-selection
-          className="flex items-center rounded-lg border border-neutral-200 bg-white pl-2 shadow-sm dark:border-neutral-700 dark:bg-neutral-900"
+          className="flex items-center rounded-lg border border-neutral-200 bg-white ps-2 shadow-sm dark:border-neutral-700 dark:bg-neutral-900"
         >
-          <span className="mr-auto min-w-0 truncate px-1" aria-live="polite">
+          <span className="me-auto min-w-0 truncate px-1" aria-live="polite">
             {t("table.selected", { count: selection.selected.size })}
           </span>
           <button onClick={() => selection.set(new Set(rows.map((r) => r.id)))} disabled={all} className={`${barButton} active:bg-neutral-100 disabled:opacity-40 dark:active:bg-neutral-800`}>
@@ -189,7 +190,7 @@ export function RowCards({
         limitGroups(groups, limit, () => true, sizeOf).map(({ group: g, rows: shownRows }) => (
           <section key={g.key} aria-label={t("table.group", { name: g.label })} className="mb-3">
             <header className="flex items-center gap-1.5 px-1 py-1.5">
-              {g.option ? <OptionChip option={g.option} status={groupProp?.type === "status"} /> : <span className="font-medium">{g.label}</span>}
+              {g.option ? <OptionChip option={g.option} status={groupProp?.type === "status"} /> : <span dir={dirFor(g.label)} className="font-medium">{g.label}</span>}
               <span className="text-xs text-neutral-400">{sizeOf(g)}</span>
             </header>
             {/* Phones show no calculation row: each group's calculations come under its name. */}

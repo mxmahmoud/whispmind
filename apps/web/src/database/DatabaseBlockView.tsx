@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Link2 } from "lucide-react";
-import { atLeast, TITLE_MAX, type DatabaseData, type ViewOwner } from "@whispmind/shared";
+import { atLeast, foldText, TITLE_MAX, type DatabaseData, type ViewOwner } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { forInputMethod } from "../lib/focus";
 import { sendOrQueue } from "../lib/offline";
@@ -15,6 +15,7 @@ import { focusOnOpen } from "../lib/mobile";
 import { DatabaseTable, DatabaseViews, saysNoDatabase } from "./DatabaseTable";
 import { useDatabase, useDatabaseList } from "./hooks";
 import { t } from "@whispmind/shared";
+import { dirFor } from "../lib/direction";
 
 /** Database embedded in a page's content. */
 export function DatabaseBlockView({ node, extension, editor, updateAttributes }: NodeViewProps) {
@@ -136,7 +137,7 @@ function LinkedHeading({ title, icon, to }: { title: string; icon: string | null
   const text = (
     <>
       <span>{pageIcon(icon) ?? "🗃"}</span>
-      <span className="truncate">{pageTitle(title)}</span>
+      <span dir={dirFor(pageTitle(title))} className="truncate">{pageTitle(title)}</span>
     </>
   );
   return (
@@ -161,7 +162,7 @@ function LinkedViewSetup({ editable, onPick }: { editable: boolean; onPick: (id:
   const [query, setQuery] = useState("");
   if (!editable)
     return <div className="rounded border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500 dark:border-neutral-700">{t("linkedView.none")}</div>;
-  const norm = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const norm = foldText;
   const databases = (list.data ?? []).filter((d) => norm(pageTitle(d.title)).includes(norm(query)));
   return (
     <div className="rounded border border-neutral-200 p-2 text-sm dark:border-neutral-700">
@@ -178,9 +179,9 @@ function LinkedViewSetup({ editable, onPick }: { editable: boolean; onPick: (id:
       />
       <div className="max-h-64 overflow-y-auto">
         {databases.map((d) => (
-          <button key={d.id} onClick={() => onPick(d.id)} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800">
+          <button key={d.id} onClick={() => onPick(d.id)} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800">
             <span className="w-4 text-center">{pageIcon(d.icon) ?? "🗃"}</span>
-            <span className="truncate">{pageTitle(d.title)}</span>
+            <span dir={dirFor(pageTitle(d.title))} className="truncate">{pageTitle(d.title)}</span>
           </button>
         ))}
         {list.isLoading && <p className="px-2 py-1 text-neutral-400">{t("common.loading")}</p>}

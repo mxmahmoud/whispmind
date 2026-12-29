@@ -770,7 +770,7 @@ const changesSchema = objectSchema<WrittenChange[]>((o) => {
 // --- Prompts -----------------------------------------------------------------------------------------------------------
 
 /** The language a run writes in when the request doesn't tell, as a model reads it. */
-const LANGUAGES: Record<string, string> = { en: "English", fr: "French", de: "German", es: "Spanish", it: "Italian" };
+const LANGUAGES: Record<string, string> = { en: "English", fr: "French", de: "German", es: "Spanish", it: "Italian", tr: "Turkish", ar: "Arabic" };
 const languageOf = (ctx: AiStepContext) => LANGUAGES[ctx.run.input.locale] ?? "English";
 const APP = "Whispmind, someone's workspace of notes and databases";
 const JSON_ONLY = "Reply with one JSON object and nothing else, in this form:";

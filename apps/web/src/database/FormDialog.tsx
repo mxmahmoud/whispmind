@@ -26,6 +26,7 @@ import { FormQuestions } from "./FormQuestions";
 import { askConfirm } from "../lib/confirm";
 import { typeDecimalMark } from "../components/numberField";
 import { numberInputText, parseNumberInput } from "./format";
+import { dirFor } from "../lib/direction";
 
 const formKey = (databaseId: string) => ["database-form-settings", databaseId] as const;
 
@@ -152,7 +153,7 @@ export function FormDialog({ data, onClose }: { data: DatabaseData; onClose: () 
 
   return (
     <Modal title={title} onClose={onClose} wide>
-      <div className="-mr-2 max-h-[70vh] space-y-5 overflow-y-auto pr-2 text-sm" data-database-form-editor>
+      <div className="-me-2 max-h-[70vh] space-y-5 overflow-y-auto pe-2 text-sm" data-database-form-editor>
         {!query.data.available && (
           <p className="rounded-lg bg-amber-50 p-2 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">{t("dbForm.unavailable")}</p>
         )}
@@ -259,7 +260,7 @@ export function FormDialog({ data, onClose }: { data: DatabaseData; onClose: () 
                 >
                   <div className="flex items-center gap-1.5 text-xs text-neutral-500">
                     <PropertyIcon type={prop.type} size={13} />
-                    <span className="min-w-0 flex-1 truncate">{prop.name}</span>
+                    <span dir={dirFor(prop.name)} className="min-w-0 flex-1 truncate">{prop.name}</span>
                     <button
                       type="button"
                       className="rounded p-1 hover:bg-neutral-100 disabled:opacity-30 dark:hover:bg-neutral-800"
@@ -374,7 +375,7 @@ export function FormDialog({ data, onClose }: { data: DatabaseData; onClose: () 
               className={inputClass}
               type="url"
               value={draft.thanks.redirectUrl}
-              placeholder="https://"
+              dir="ltr" data-dir-fixed placeholder="https://"
               maxLength={2000}
               onChange={(e) => update({ thanks: { ...draft.thanks, redirectUrl: e.target.value } })}
             />
@@ -400,7 +401,7 @@ export function FormDialog({ data, onClose }: { data: DatabaseData; onClose: () 
         <Button type="button" variant="danger" onClick={() => void remove()} data-form-remove>
           {t("dbForm.remove")}
         </Button>
-        <Button type="button" variant="ghost" className="ml-auto" onClick={() => setPreview((p) => !p)}>
+        <Button type="button" variant="ghost" className="ms-auto" onClick={() => setPreview((p) => !p)}>
           <Eye size={14} /> {t("dbForm.preview")}
         </Button>
         <Button type="button" disabled={!dirty && !saved} onClick={() => void save()} data-form-save>

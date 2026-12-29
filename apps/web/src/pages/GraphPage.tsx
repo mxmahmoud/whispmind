@@ -98,7 +98,7 @@ export function GraphPage() {
   return (
     <div className="flex h-[calc(100dvh-3.25rem)] flex-col md:h-dvh">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 pt-6 pb-3 sm:px-8">
-        <h1 className="mr-auto text-2xl font-bold">{t("graph.title")}</h1>
+        <h1 className="me-auto text-2xl font-bold">{t("graph.title")}</h1>
         <label className={label}>
           <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={children} onChange={(e) => setChildren(e.target.checked)} />
           {t("graph.children")}
@@ -149,7 +149,7 @@ export function GraphPage() {
         )}
         {focus ? (
           <span
-            className="flex items-center gap-1.5 rounded-md bg-blue-50 py-0.5 pr-1 pl-2 text-sm text-blue-800 dark:bg-blue-950/60 dark:text-blue-200"
+            className="flex items-center gap-1.5 rounded-md bg-blue-50 py-0.5 pe-1 ps-2 text-sm text-blue-800 dark:bg-blue-950/60 dark:text-blue-200"
             data-graph-local
           >
             <Crosshair size={14} aria-hidden />

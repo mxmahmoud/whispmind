@@ -88,7 +88,7 @@ fn server_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Err("server_missing".into())
 }
 
-/// Never on Android: there is no Node to run the server.
+/// Never on phones: there is no Node to run the server.
 pub fn available(app: &AppHandle) -> bool {
     cfg!(desktop) && server_dir(app).is_ok()
 }
@@ -147,7 +147,7 @@ impl Local {
     }
 
     /// The port of the local server, once it was started.
-    #[cfg(any(target_os = "android", target_os = "macos"))] // only the question of the microphone needs it
+    #[cfg(any(mobile, target_os = "macos"))] // only the question of the microphone needs it
     pub fn port(&self) -> Option<u16> {
         self.running.lock().unwrap().as_ref().map(|running| running.port)
     }

@@ -142,7 +142,7 @@ describe("import from files", () => {
     const exp = await zip({
       [`Projets ${id}.md`]: `# Projets\n\n[Tâches](Projets%20${id}/T%C3%A2ches%20${id}.csv)`,
       [`Projets ${id}/Tâches ${id}.csv`]: "Nom,Statut,Points,Fait\nÉcrire,En cours,3,Oui\nRelire,À faire,5,Non\n",
-      [`Projets ${id}/Tâches ${id}_all.csv`]: "Nom,Statut,Points,Fait\nÉcrire,En cours,3,Oui\nRelire,À faire,5,Non\nPublier,À faire,1,Non\n",
+      [`Projets ${id}/Tâches ${id}_all.csv`]: "Nom,Statut,Points,Fait,Bitti,منجز\nÉcrire,En cours,3,Oui,Evet,نعم\nRelire,À faire,5,Non,HAYIR,لا\nPublier,À faire,1,Non,Hayır,لا\n",
       [`Projets ${id}/Tâches ${id}/Écrire ${id.replace(/0/g, "1")}.md`]: "# Écrire\n\nStatut: En cours\n\nLe brouillon est prêt.",
     });
     const job = await runImport([{ name: "Export-123.zip", data: exp }]);
@@ -158,10 +158,15 @@ describe("import from files", () => {
       ["Statut", "text"],
       ["Points", "number"],
       ["Fait", "checkbox"],
+      ["Bitti", "checkbox"],
+      ["منجز", "checkbox"],
     ]);
     const rows = live().filter((p) => p.parentId === db.id);
     expect(rows.map((r) => r.title).sort()).toEqual(["Publier", "Relire", "Écrire"]);
     const write = rows.find((r) => r.title === "Écrire")!;
+    // The yes and the no of each language.
+    const ticked = (title: string) => columns.filter((c) => c.type === "checkbox").map((c) => (rows.find((r) => r.title === title)!.props as Record<string, unknown>)[c.id]);
+    expect([ticked("Écrire"), ticked("Publier")]).toEqual([[true, true, true], [false, false, false]]);
     expect(write.kind).toBe("row");
     expect(JSON.stringify(contentOf(write.id))).toContain("Le brouillon est prêt.");
     expect(find(contentOf(projets.id), "pageLink")[0]!.attrs!.pageId).toBe(db.id);

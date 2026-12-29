@@ -193,7 +193,7 @@ const held = (words: string) => {
   };
   return hold;
 };
-const SLOW = "La réponse a été coupée : elle prenait trop de temps.";
+const SLOW = "La réponse a été coupée\u00a0: elle prenait trop de temps.";
 
 describe("AI assistant: quick answers", () => {
   it("answers with one call at the effort of the conversation, streams the text and then the changes, and keeps both", async () => {
@@ -2847,6 +2847,8 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     // Asked again after a reload, under a new id, the service refuses it: the message of that knows the first question as well.
     reply = refusing;
     expect((await boris.post(`${A}/ask`, { way: "quick", v: 2, chatId, askId: "question-under-03", question: WISH, answerOf: "question-under-01" })).statusCode).toBe(502);
+    // It is kept once the reply is out: on a busy machine a moment later.
+    await waitFor(async () => (await messagesOf(chatId)).at(-1)!.role === "assistant");
     const refusedNow = (await messagesOf(chatId)).at(-1)!;
     expect(refusedNow).toMatchObject({ error: expect.any(String), answerOf: "question-under-01" });
     reply = milkAndPool(list);

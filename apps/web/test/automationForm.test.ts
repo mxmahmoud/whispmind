@@ -6,6 +6,7 @@ import {
   automationTriggerSchema,
   LEGACY_ACCESS,
   NO_AI_SOURCES,
+  setLocaleResolver,
   t,
   type Automation,
   type AutomationRun,
@@ -153,6 +154,9 @@ describe("how long before a date", () => {
     expect(offsetText({ n: 1, unit: "days" })).toBe("1 day");
     expect(offsetText({ n: 3, unit: "hours" })).toBe("3 hours");
     expect(offsetText({ n: 2, unit: "weeks" })).toBe("2 weeks");
+    setLocaleResolver(() => "ar");
+    expect([1, 2, 3, 15].map((n) => offsetText({ n, unit: "days" }))).toEqual(["يوم واحد", "يومين", "3 أيام", "15 يومًا"]);
+    setLocaleResolver(() => "en");
   });
 
   it("takes a time only when the field holds one", () => {

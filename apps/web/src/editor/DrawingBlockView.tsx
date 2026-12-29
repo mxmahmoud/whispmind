@@ -33,6 +33,7 @@ import {
   drawingStrokes,
   drawingToSvg,
   drawingViewBox,
+  numberFormat,
   simplifyPoints,
   strokeOpacity,
   textFontSize,
@@ -335,7 +336,7 @@ function Toolbar({
         </ToolButton>
       )}
       {panel && showStyle && (
-        <div className="nt-pop absolute top-full left-1 z-10 mt-1 w-56 rounded-lg border border-neutral-200 bg-white p-2 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+        <div className="nt-pop absolute top-full start-1 z-10 mt-1 w-56 rounded-lg border border-neutral-200 bg-white p-2 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
           <div className="grid grid-cols-5 gap-1">
             {DRAWING_COLORS.map((c) => (
               <button
@@ -784,11 +785,11 @@ function Canvas({
         </div>
       )}
       {full && (
-        <div className="absolute right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center gap-0.5 rounded-lg border border-neutral-200 bg-white/90 p-0.5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900/90">
+        <div className="absolute end-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center gap-0.5 rounded-lg border border-neutral-200 bg-white/90 p-0.5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900/90">
           <ToolButton label={t("drawing.zoomOut")} onClick={() => zoomAt(1 / 1.25, screen.w / 2, screen.h / 2)}>
             <ZoomOut size={16} />
           </ToolButton>
-          <span className="w-12 text-center text-xs text-neutral-500 tabular-nums">{Math.round((view?.zoom ?? 1) * 100)} %</span>
+          <span dir="ltr" className="w-12 text-center text-xs text-neutral-500 tabular-nums">{numberFormat({ style: "percent", maximumFractionDigits: 0 }).format(view?.zoom ?? 1)}</span>
           <ToolButton label={t("drawing.zoomIn")} onClick={() => zoomAt(1.25, screen.w / 2, screen.h / 2)}>
             <ZoomIn size={16} />
           </ToolButton>
@@ -798,7 +799,7 @@ function Canvas({
         </div>
       )}
       {full && (
-        <div className="pointer-events-none absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 hidden max-w-md text-xs text-neutral-400 md:block">{t("drawing.hint")}</div>
+        <div className="pointer-events-none absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] start-3 hidden max-w-md text-xs text-neutral-400 md:block">{t("drawing.hint")}</div>
       )}
       {!full && b.editable && (
         <div

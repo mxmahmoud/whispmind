@@ -138,9 +138,10 @@ phone, the box opens in a row of its own under the bar.
 
 - **What is read**: the row's title, the text, URL, email and phone columns, and the names of the choices chosen in
   select, multi-select and status columns. Columns the view hides are read too, so a row can match through a value the
-  view does not show. Every word must be found somewhere in the row; capitals and accents are ignored. Numbers, dates,
-  people, relations, rollups, formulas, files and IDs are not read: the app's own search (Ctrl+K or ⌘K) also finds rows
-  by their numbers, people, file names and IDs, and a filter looks at one column.
+  view does not show. Every word must be found somewhere in the row; capitals and accents are ignored, as are the dot of
+  the Turkish i and the hamza and vowel signs of Arabic. Numbers, dates, people, relations, rollups, formulas, files and
+  IDs are not read: the app's own search (Ctrl+K or ⌘K) also finds rows by their numbers, people, file names and IDs,
+  and a filter looks at one column.
 - **What is shown**: a line under the bar says how many rows match. In a table, every group and every sub-item is opened
   while you search (their arrows work again once the box is empty), the parents of a matching sub-item are shown in
   grey, and the counts and calculations are those of the rows found. A board keeps the matching cards in their columns.
@@ -280,11 +281,12 @@ a cell that can be edited opens its editor: Escape closes it and stays on the ce
   with an accent that takes two keys or a character that takes Option on a Mac, press Enter first. Once saved, a
   replaced value can't be undone.
 - **Numbers** are read as the app writes them in your language: "1,234" is 1234 in English and 1.234 in German, "1.234"
-  the other way round, with Spanish and Italian like German. In French, which groups the thousands with a space, both
-  are 1.234. While a single mark is read as grouping the thousands, the field says so: "= 1234". Every other text is
-  read alike in all languages: "1234.5", "1234,5", "1,234.5", "1.234,5" and "1 234,5" are 1234.5. The decimal key of
-  the number pad types the decimal mark of your language. Filters read numbers in the same way; imports and the API
-  don't: there, a single point or comma is always the decimal mark.
+  the other way round, with Spanish, Italian and Turkish like German and Arabic like English. In French, which groups
+  the thousands with a space, both are 1.234. While a single mark is read as grouping the thousands, the field says so:
+  "= 1234". Every other text is read alike in all languages: "1234.5", "1234,5", "1,234.5", "1.234,5" and "1 234,5" are
+  1234.5. The decimal key of the number pad types the decimal mark of your language. The digits and marks of an Arabic
+  keyboard ("١٢٣٤٫٥") are read too. Filters read numbers in the same way; imports and the API don't: there, a single
+  point or comma is always the decimal mark.
 - **Space** or **Enter** ticks a checkbox cell, also when Tab or a click has led to the box in it, and presses a button
   cell, once per press.
 - Cells that can't be edited (formulas, rollups, the columns of creation and last edit, IDs, any cell of a table one may

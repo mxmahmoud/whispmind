@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode }
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronRight, CircleAlert, CircleCheck, FolderOpen, PackagePlus, RefreshCw, Search, Trash2, X } from "lucide-react";
-import { changedTies, t, type AdminPluginInfo, type PluginSetting } from "@whispmind/shared";
+import { changedTies, foldText, t, type AdminPluginInfo, type PluginSetting } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { pickFiles } from "../editor/upload";
 import { Button, ErrorText, Rich } from "../components/ui";
@@ -14,6 +14,7 @@ import { AI_INFO_KEY } from "../ai/hooks";
 import { VoiceExtras } from "../ai/voice/VoiceExtras";
 import { VoiceStatus } from "../ai/voice/VoiceStatus";
 import { wasPutBack } from "../lib/scrollMemory";
+import { dirFor } from "../lib/direction";
 
 interface AdminPluginList {
   plugins: AdminPluginInfo[];
@@ -29,12 +30,7 @@ interface AdminPluginList {
 type Values = Record<string, string | number | boolean | null>;
 
 /** Lowercase, without accents, so that "integration" finds "Intégrations". */
-function fold(text: string) {
-  return text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase();
-}
+const fold = foldText;
 
 function matches(p: AdminPluginInfo, query: string) {
   const q = fold(query.trim());
@@ -163,15 +159,16 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
       {plugins.length > 1 && (
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="relative min-w-0 flex-1 basis-56">
-            <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-neutral-400" aria-hidden />
+            <Search size={15} className="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 text-neutral-400" aria-hidden />
             <input
               type="search"
+              data-dir-fixed
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => e.key === "Escape" && !forInputMethod(e.nativeEvent) && setQuery("")}
               placeholder={t("plugins.search")}
               aria-label={t("plugins.search")}
-              className="w-full rounded-md border border-neutral-300 bg-white py-2 pr-8 pl-9 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-800 [&::-webkit-search-cancel-button]:hidden"
+              className="w-full rounded-md border border-neutral-300 bg-white py-2 pe-8 ps-9 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-800 [&::-webkit-search-cancel-button]:hidden"
             />
             {query && (
               <button
@@ -179,7 +176,7 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
                 onClick={() => setQuery("")}
                 aria-label={t("plugins.clearSearch")}
                 title={t("plugins.clearSearch")}
-                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-700"
+                className="absolute top-1/2 end-2 -translate-y-1/2 rounded p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-700"
               >
                 <X size={14} />
               </button>
@@ -305,25 +302,25 @@ function PluginRow({
   return (
     // The margin of the cards: moved to, the row is not left under the phone's top bar and the row of tabs.
     <li ref={row} aria-label={`Plugin ${p.name}`} data-plugin={p.id} className="scroll-mt-28 lg:scroll-mt-16">
-      <div className="flex items-center gap-2 pr-3 sm:pr-4">
+      <div className="flex items-center gap-2 pe-3 sm:pe-4">
         <button
           type="button"
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((o) => !o)}
-          className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-3 text-left hover:bg-neutral-50 sm:pl-4 dark:hover:bg-neutral-900"
+          className="flex min-w-0 flex-1 items-center gap-3 py-3 ps-3 text-start hover:bg-neutral-50 sm:ps-4 dark:hover:bg-neutral-900"
         >
-          <ChevronRight size={16} className={`shrink-0 text-neutral-400 transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden />
+          <ChevronRight size={16} className={`shrink-0 text-neutral-400 transition-transform duration-150 ${open ? "rotate-[calc(90deg*var(--nt-dir))]" : ""}`} aria-hidden />
           <StatusMark plugin={p} />
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline gap-2">
-              <span className="truncate font-medium">{p.name}</span>
+              <span dir={dirFor(p.name)} className="truncate font-medium">{p.name}</span>
               <span className="hidden shrink-0 text-xs text-neutral-400 sm:inline">
                 v{p.version}
                 {p.builtin && ` · ${t("plugins.builtin")}`}
               </span>
             </span>
-            {!open && <span className="block truncate text-sm text-neutral-500">{p.description}</span>}
+            {!open && <span dir={dirFor(p.description)} className="block truncate text-sm text-neutral-500">{p.description}</span>}
           </span>
           {p.settings.length > 0 && (
             <span className="hidden shrink-0 text-xs text-neutral-400 md:inline">{t("plugins.settingsCount", { count: p.settings.length })}</span>
@@ -331,8 +328,8 @@ function PluginRow({
         </button>
         <Toggle label={p.name} checked={p.enabled} disabled={pending} onChange={(enabled) => onUpdate({ enabled })} />
       </div>
-      <div id={panelId} hidden={!open} className="px-4 pb-4 sm:pl-[74px]">
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">{p.description}</p>
+      <div id={panelId} hidden={!open} className="px-4 pb-4 sm:ps-[74px]">
+        <p dir={dirFor(p.description)} className="text-sm text-neutral-600 dark:text-neutral-400">{p.description}</p>
         {p.author && <p className="mt-1 text-xs text-neutral-400">{p.author}</p>}
         {p.homepage && (
           <a href={p.homepage} target="_blank" rel="noopener noreferrer" className="text-xs break-all text-blue-600 hover:underline">
@@ -370,7 +367,7 @@ function PluginRow({
           </form>
         )}
         {onUninstall && (
-          <Button type="button" variant="danger" className="mt-3 -ml-3" disabled={pending} onClick={onUninstall}>
+          <Button type="button" variant="danger" className="mt-3 -ms-3" disabled={pending} onClick={onUninstall}>
             <Trash2 size={15} aria-hidden />
             {t("plugins.uninstall")}
           </Button>
@@ -394,7 +391,7 @@ function Toggle({ label, checked, disabled, onChange }: { label: string; checked
         onChange={(e) => onChange(e.target.checked)}
       />
       <span className="h-5 w-9 rounded-full bg-neutral-300 transition-colors peer-checked:bg-green-600 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 peer-focus-visible:ring-offset-2 peer-disabled:opacity-60 dark:bg-neutral-700 dark:peer-checked:bg-green-600 dark:peer-focus-visible:ring-offset-neutral-950" />
-      <span className="pointer-events-none absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform peer-checked:translate-x-4" />
+      <span className="pointer-events-none absolute top-0.5 start-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform peer-checked:translate-x-[calc(1rem*var(--nt-dir))]" />
     </label>
   );
 }
@@ -423,7 +420,7 @@ export function SettingField({
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-0.5 h-4 w-4 accent-blue-600" checked={checked} onChange={(e) => onChange(e.target.checked)} />
         <span>
-          <span className="font-medium">{s.label}</span>
+          <span dir={dirFor(s.label)} className="font-medium">{s.label}</span>
           {help}
         </span>
       </label>
@@ -434,7 +431,7 @@ export function SettingField({
   const passwordSet = s.type === "password" && typeof current === "object" && current?.set && !droppedBy;
   return (
     <label className="block text-sm">
-      <span className="mb-1 block font-medium">{s.label}</span>
+      <span dir={dirFor(s.label)} className="mb-1 block font-medium">{s.label}</span>
       {s.type === "select" ? (
         <select className={input} value={String(shown)} onChange={(e) => onChange(e.target.value)}>
           {s.options?.map((o) => (

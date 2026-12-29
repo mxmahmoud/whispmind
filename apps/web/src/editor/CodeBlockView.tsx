@@ -106,7 +106,7 @@ export function CodeBlockView({ node, updateAttributes, editor, decorations, get
         ) : (
           <span className="px-1.5 py-0.5 text-xs text-neutral-500 dark:text-neutral-400">{language === null && !detected ? "" : label}</span>
         )}
-        <span className="code-block-actions ml-auto flex items-center gap-0.5">
+        <span className="code-block-actions ms-auto flex items-center gap-0.5">
           {diagram && editable && !showSource && (
             <button type="button" className={barButton} onClick={editSource} title={t("mermaid.edit")} aria-label={t("mermaid.edit")}>
               <Pencil size={14} />
@@ -216,7 +216,7 @@ function LanguageMenu({
               aria-selected={isCurrent(c)}
               onMouseEnter={() => setActive(i)}
               onClick={() => onPick(c.id)}
-              className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left ${i === index ? "bg-neutral-100 dark:bg-neutral-800" : ""}`}
+              className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-start ${i === index ? "bg-neutral-100 dark:bg-neutral-800" : ""}`}
             >
               <span className="min-w-0 flex-1 truncate">{c.label}</span>
               {isCurrent(c) && <Check size={14} className="shrink-0 text-neutral-500" />}

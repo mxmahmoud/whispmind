@@ -484,7 +484,7 @@ describe("a saved routine", () => {
   });
 
   it("has its name on the edge of the sentence, except behind a back arrow", async () => {
-    const moved = () => name().parentNode!.getAttribute("class")!.includes("-ml-[13px]");
+    const moved = () => name().parentNode!.getAttribute("class")!.includes("-ms-[13px]");
     await open(automation());
     expect(moved()).toBe(true);
     await teardown();

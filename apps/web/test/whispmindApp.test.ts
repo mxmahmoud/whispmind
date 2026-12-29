@@ -81,6 +81,11 @@ describe("the way to the phone's notifications", () => {
     expect(noticesPort()).toBeUndefined();
     page.whispmindApp = Object.freeze({ switchServer: () => {}, speech: undefined });
     expect(noticesPort()).toBe("oldApp");
+    // The app for iPhone and iPad has none, and none that is too old.
+    page.whispmindApp = { switchServer: () => {}, system: "ios" };
+    expect(noticesPort()).toBeUndefined();
+    expect(switchServer()).toBeTypeOf("function");
+    expect(inDesktopApp()).toBe(false);
     page.whispmindApp = Object.freeze({ switchServer: () => {}, speech: undefined, notices: undefined });
     expect(noticesPort()).toBe("oldView");
     page.whispmindApp = Object.freeze({ switchServer: () => {}, speech: undefined, notices });

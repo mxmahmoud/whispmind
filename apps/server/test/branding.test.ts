@@ -144,7 +144,7 @@ describe("branding", () => {
     await boris.put("/api/admin/settings", { appName: "Acme" });
     const url: string = (await upload(boris, PNG)).json().branding.logoUrl;
     await boris.post("/api/admin/mail/test", {});
-    expect(mails[0]!.subject).toBe("Acme : e-mail de test");
+    expect(mails[0]!.subject).toBe("Acme\u00a0: e-mail de test");
     expect(mails[0]!.html).toContain(`<img src="http://localhost:3000${url}"`);
     expect(mails[0]!.html).toContain(">Acme</span>");
     // SVG logos are left out: many mail apps don't show them.

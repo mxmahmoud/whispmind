@@ -1,0 +1,6 @@
+/* What iOS shows when it asks for a permission (src-tauri/Info.ios.plist). */
+"NSMicrophoneUsageDescription" = "Whispmind, siz asistanla konuşurken veya bir metin dikte ederken mikrofonu kullanır.";
+"NSSpeechRecognitionUsageDescription" = "Whispmind, asistana söylediklerinizi veya dikte ettiklerinizi metne dönüştürür. Bunun için söyledikleriniz Apple'a gönderilebilir.";
+"NSCameraUsageDescription" = "Whispmind, bir sayfa için fotoğraf veya video çektiğinizde kamerayı kullanır.";
+"NSPhotoLibraryAddUsageDescription" = "Whispmind, siz istediğinizde bir resmi fotoğraflarınıza kaydeder.";
+"NSLocalNetworkUsageDescription" = "Whispmind, ev ağınızdaki bir sunucuya ulaşmak için buna ihtiyaç duyar.";

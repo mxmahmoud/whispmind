@@ -131,7 +131,7 @@ export function useRowsEdit({
       <EditPanel anchor={anchor} rows={rows} columns={columns} onCreateOption={onCreateOption} onApply={change} onClose={() => setAnchor(null)} />
     ),
     line: says && (
-      <div ref={lineBox} data-rows-edited data-print-hide className="flex w-fit max-w-full items-center gap-1 rounded-lg border border-neutral-200 bg-white py-0.5 pr-0.5 pl-3 text-sm shadow-sm dark:border-neutral-700 dark:bg-neutral-900">
+      <div ref={lineBox} data-rows-edited data-print-hide className="flex w-fit max-w-full items-center gap-1 rounded-lg border border-neutral-200 bg-white py-0.5 pe-0.5 ps-3 text-sm shadow-sm dark:border-neutral-700 dark:bg-neutral-900">
         <span role="status" className="min-w-0 py-1 [overflow-wrap:anywhere]">
           {says}
         </span>
@@ -207,7 +207,7 @@ function EditPanel({
                   type="button"
                   data-rows-edit-column={p.id}
                   onClick={() => setPicked(p.id)}
-                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-inset touch:min-h-11 dark:hover:bg-neutral-800"
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-inset touch:min-h-11 dark:hover:bg-neutral-800"
                 >
                   <PropertyIcon type={p.type} size={14} />
                   <span className="truncate" title={p.name}>

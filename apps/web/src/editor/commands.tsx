@@ -47,7 +47,7 @@ import {
   SmilePlus,
   Users,
 } from "lucide-react";
-import { currentLocale, parseNaturalDate, pluginNodeName, type ClientPluginInfo, type GroupSummary, type PageSummary, type SearchResult, type UserDirectoryEntry } from "@whispmind/shared";
+import { currentLocale, foldText, parseNaturalDate, pluginNodeName, type ClientPluginInfo, type GroupSummary, type PageSummary, type SearchResult, type UserDirectoryEntry } from "@whispmind/shared";
 import { formatMentionDate } from "../lib/reminders";
 import { api } from "../lib/api";
 import { pageTitle } from "../lib/tree";
@@ -79,7 +79,7 @@ export interface CommandContext {
   groups?: () => GroupSummary[];
 }
 
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const norm = foldText;
 
 /** The command for a callout's icon, offered in a callout. */
 const CALLOUT_ICON = "Callout icon";

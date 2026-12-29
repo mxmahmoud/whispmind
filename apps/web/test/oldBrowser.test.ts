@@ -136,18 +136,18 @@ describe("a browser that is too old for the app", () => {
       page.loaded();
       return page.state.shown[0]!.lang;
     };
-    expect(["en", "fr", "de", "es", "it"].map((saved) => lang({ saved }))).toEqual(["en", "fr", "de", "es", "it"]);
+    expect(["en", "fr", "de", "es", "it", "tr", "ar"].map((saved) => lang({ saved }))).toEqual(["en", "fr", "de", "es", "it", "tr", "ar"]);
     expect(lang({ languages: ["nl-NL", "de-AT", "en"] })).toBe("de");
     expect(lang({ languages: ["nl-NL"] })).toBe("en");
     // Each has its own sentence for the app and for a browser.
-    const texts = ["en", "fr", "de", "es", "it"].flatMap((saved) =>
+    const texts = ["en", "fr", "de", "es", "it", "tr", "ar"].flatMap((saved) =>
       [WEB_VIEW, CHROME].map((agent) => {
         const page = open({ saved, agent });
         page.loaded();
         return page.says();
       }),
     );
-    expect(new Set(texts).size).toBe(10);
+    expect(new Set(texts).size).toBe(14);
     for (const text of texts) expect(text).toMatch(/^[^.]+\.$/);
   });
 });
@@ -184,12 +184,13 @@ describe("a browser that opens the app but lacks its colours", () => {
     expect(page.above()).toBeUndefined();
   });
 
-  it("is told in five languages, in the Android app what to update there", () => {
-    const said = ["en", "fr", "de", "es", "it"].flatMap((saved) => [WEB_VIEW, CHROME].map((agent) => words(opened({ saved, agent }))!));
-    expect(new Set(said.map(([text]) => text)).size).toBe(10);
-    expect(new Set(said.map(([, close]) => close)).size).toBe(5);
+  it("is told in every language of the app, in the Android app what to update there", () => {
+    const said = ["en", "fr", "de", "es", "it", "tr", "ar"].flatMap((saved) => [WEB_VIEW, CHROME].map((agent) => words(opened({ saved, agent }))!));
+    expect(new Set(said.map(([text]) => text)).size).toBe(14);
+    expect(new Set(said.map(([, close]) => close)).size).toBe(7);
     said.forEach(([text], i) => expect(text!.includes("Android System WebView"), text).toBe(i % 2 === 0));
     expect(opened({ saved: "de" }).above()!.lang).toBe("de");
+    expect(["de", "ar"].map((saved) => (opened({ saved }).above() as unknown as { dir: string }).dir)).toEqual(["ltr", "rtl"]);
   });
 
   it("is told nothing in the list of servers, which has none of those colours", () => {

@@ -17,6 +17,7 @@ import {
   isSingleOption,
   isRelationIdentityOperator,
   FORMULA_TEMPLATE,
+  listText,
   namesAiResult,
   NOTIFY_PER_HOUR,
   NOTIFY_RECIPIENTS_MAX,
@@ -667,7 +668,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
       const place = nameOf(databaseId);
       if (place === null) return tIn(locale, "routine.line.rowsAdded", { count });
       const line = tIn(locale, "routine.result.rows", { count, place });
-      const list = databaseId === lookedIn ? kindCounts(databaseId, done.kinds) : "";
+      const list = databaseId === lookedIn ? kindCounts(databaseId, done.kinds, locale) : "";
       return list ? tIn(locale, "routine.line.ofWhich", { line, list }) : line;
     });
     const [made] = done.pages;
@@ -682,15 +683,15 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
     }
     if (done.updated.size) parts.push(tIn(locale, "routine.line.updated", { count: done.updated.size }));
     if (done.rated.size) parts.push(tIn(locale, "routine.result.rated", { count: done.rated.size }));
-    const text = parts.join(", ");
+    const text = listText(parts, locale);
     return text.charAt(0).toLocaleUpperCase(intlLocale(locale)) + text.slice(1);
   };
   /** The database in which an AI step looked for rows by kind. */
   let lookedIn: string | null = null;
   /** "Music 5, Food 4": how many rows of each kind there are now, by the names of the choices. */
-  const kindCounts = (databaseId: string, kinds: ReadonlyMap<string, number>) => {
+  const kindCounts = (databaseId: string, kinds: ReadonlyMap<string, number>, locale: Locale) => {
     const names = new Map(listProperties(db, databaseId).flatMap((p) => (p.config.options ?? []).map((o) => [o.id, o.name] as const)));
-    return [...kinds].flatMap(([id, n]) => (names.has(id) ? [`${names.get(id)} ${n}`] : [])).join(", ");
+    return listText([...kinds].flatMap(([id, n]) => (names.has(id) ? [`${names.get(id)} ${n}`] : [])), locale);
   };
   /** A text written into a page as Markdown. */
   const markdown = (text: string) => (ctx.ai && holdsModelText(text) ? aiMarkdown(formulas(text), vars, ctx.ai.scope, titledByModel ? [CREATED_TITLE] : []) : fill(text));
@@ -1156,7 +1157,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
             note(t("automation.aiOtherDays", { title: t("automation.aiNamed", { name: title }), days: daysText(days!) }));
           if (unread.length) {
             const kinds = each ? kindsOf(listProperties(db, databaseId), { propertyId: each.propertyId, optionIds: unread }) : [];
-            if (kinds.length) note(t("automation.aiKindsUnread", { names: kinds.map((kind) => kind.name).join(", ") }));
+            if (kinds.length) note(t("automation.aiKindsUnread", { names: listText(kinds.map((kind) => kind.name)) }));
           }
           if (unwritten) note(t("automation.aiRatedCell", { count: unwritten }));
         } else Object.assign(vars, aiVariables(ai));

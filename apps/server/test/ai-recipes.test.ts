@@ -393,8 +393,8 @@ describe("references and values", () => {
     for (const vague of ["1,000", "3,141", "48,137", "-1,250"]) for (const type of ["number", "percent"]) expect([vague, cell(type, vague)]).toEqual([vague, null]);
 
     // Yes and no in the app's languages.
-    for (const yes of ["yes", "Ja", "oui", "Sí", "sì", "si", "TRUE"]) expect([yes, cell("checkbox", yes)]).toEqual([yes, true]);
-    for (const no of ["no", "Nein", "non", "false"]) expect([no, cell("checkbox", no)]).toEqual([no, false]);
+    for (const yes of ["yes", "Ja", "oui", "Sí", "sì", "si", "TRUE", "Evet", "DOĞRU", "نعم"]) expect([yes, cell("checkbox", yes)]).toEqual([yes, true]);
+    for (const no of ["no", "Nein", "non", "false", "Hayır", "HAYIR", "yanlış", "لا"]) expect([no, cell("checkbox", no)]).toEqual([no, false]);
     for (const vague of ["maybe", "x", "1", "yes, on Sundays"]) expect([vague, cell("checkbox", vague)]).toEqual([vague, null]);
   });
 });

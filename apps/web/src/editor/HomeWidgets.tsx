@@ -36,6 +36,7 @@ import { useDatabase, useDatabaseActions, useDatabaseList } from "../database/ho
 import { Popover } from "../database/Popover";
 import { useCompact } from "../lib/compact";
 import { PageGlyph, pageIcon } from "../lib/icons";
+import { dirFor, isRtl } from "../lib/direction";
 
 /**
  * Frame of a widget: a small title with an icon, optional tools on the right. `range` is a tool with a text of its own
@@ -64,11 +65,11 @@ export function Widget({
           {title}
         </span>
         {range && (
-          <span className="-mr-0.5 ml-auto flex min-w-10 shrink-[100000]" data-print-hide>
+          <span className="-me-0.5 ms-auto flex min-w-10 shrink-[100000]" data-print-hide>
             {range}
           </span>
         )}
-        <span className={`${range ? "shrink-0" : "ml-auto"} flex items-center gap-1`} data-print-hide>
+        <span className={`${range ? "shrink-0" : "ms-auto"} flex items-center gap-1`} data-print-hide>
           {tools}
         </span>
       </div>
@@ -132,7 +133,7 @@ export function RecentPagesView({ extension }: NodeViewProps) {
             <div className="h-12 bg-neutral-100 dark:bg-neutral-800">{p.cover && <CoverFill cover={p.cover} position={p.coverPosition} />}</div>
             <div className="-mt-4 flex flex-1 flex-col gap-1 px-3 pb-3">
               <span className="text-2xl leading-none">{pageIcon(p.icon) ?? (p.kind === "database" ? "🗃" : <FileText size={22} className="text-neutral-400" />)}</span>
-              <span className="line-clamp-2 text-sm font-medium">{pageTitle(p.title)}</span>
+              <span dir={dirFor(pageTitle(p.title))} className="line-clamp-2 text-sm font-medium">{pageTitle(p.title)}</span>
               <span className="mt-auto text-xs text-neutral-400">{shortDate(p.visitedAt)}</span>
             </div>
           </Link>
@@ -159,7 +160,7 @@ export function FavoritesListView({ extension }: NodeViewProps) {
             <span className="w-5 shrink-0 text-center">
               <PageGlyph icon={p.icon} kind={p.kind} size={16} fallback="📄" />
             </span>
-            <span className="truncate">{pageTitle(p.title)}</span>
+            <span dir={dirFor(pageTitle(p.title))} className="truncate">{pageTitle(p.title)}</span>
           </Link>
         ))}
       </div>
@@ -238,6 +239,8 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
   const events = compact && !all ? found.slice(0, COMPACT_EVENTS) : found;
   const range = t("widget.nextDays", { count: days });
   const byDay = [...new Set(events.map((e) => e.day))];
+  /** Arabic has no short names of the days. */
+  const wideDays = isRtl();
   return (
     <Widget
       name="upcoming"
@@ -283,7 +286,7 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
               data-upcoming-day={day}
             >
               <div
-                className={`text-xs first-letter:uppercase @md:w-32 @md:shrink-0 @md:pt-0.5 compact:truncate compact:pt-0 compact:text-[13px] compact:leading-5 compact:@[14rem]:w-18 compact:@[14rem]:shrink-0 compact:@[14rem]:touch:leading-10 ${day === today ? "font-semibold text-red-500" : "text-neutral-500"}`}
+                className={`text-xs first-letter:uppercase @md:w-32 @md:shrink-0 @md:pt-0.5 compact:truncate compact:pt-0 compact:text-[13px] compact:leading-5 ${wideDays ? "compact:@[14rem]:w-22" : "compact:@[14rem]:w-18"} compact:@[14rem]:shrink-0 compact:@[14rem]:touch:leading-10 ${day === today ? "font-semibold text-red-500" : "text-neutral-500"}`}
                 title={compact ? dayLabel(day, today) : undefined}
               >
                 {compact ? shortDayLabel(day, today) : dayLabel(day, today)}
@@ -305,7 +308,7 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
                         {pageTitle(e.row.title)}
                       </span>
                       {/* On a compact page only a wide list names the database beside the time: the color says which one it is. */}
-                      <span className="ml-auto min-w-0 truncate text-xs text-neutral-400 compact:shrink-0 compact:text-[13px]">
+                      <span className="ms-auto min-w-0 truncate text-xs text-neutral-400 compact:shrink-0 compact:text-[13px]">
                         {e.time}
                         <span className={compact ? "sr-only @md:not-sr-only" : undefined}>
                           {e.time && " · "}
@@ -323,7 +326,7 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
               type="button"
               aria-expanded={all}
               onClick={() => setAll(!all)}
-              className="block w-full px-2 py-1 text-left text-[13px] leading-5 text-neutral-500 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 compact:touch:min-h-10"
+              className="block w-full px-2 py-1 text-start text-[13px] leading-5 text-neutral-500 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 compact:touch:min-h-10"
               data-upcoming-more
             >
               {all ? t("view.showLess") : t("widget.more", { count: found.length - COMPACT_EVENTS })}
@@ -350,7 +353,7 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
                 updateAttributes({ days: n });
                 setPanel(null);
               }}
-              className={`w-full rounded px-2 py-1.5 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800 ${n === days ? "font-medium" : ""}`}
+              className={`w-full rounded px-2 py-1.5 text-start text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800 ${n === days ? "font-medium" : ""}`}
             >
               {t("widget.nextDays", { count: n })}
             </button>
@@ -597,7 +600,7 @@ function RowsSettings({
             <span className="mb-0.5 block text-xs text-neutral-500">{t("widget.columns")}</span>
             {chosen.map((prop) => (
               <div key={prop.id} className="flex items-center gap-1 py-0.5">
-                <span className="min-w-0 flex-1 truncate">{prop.name}</span>
+                <span dir={dirFor(prop.name)} className="min-w-0 flex-1 truncate">{prop.name}</span>
                 <button
                   className={tool}
                   aria-label={t("widget.columnRemove", { name: prop.name })}

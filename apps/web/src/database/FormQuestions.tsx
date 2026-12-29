@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import { t, visibleQuestions, type PropertyType, type PublicFormQuestion } from "@whispmind/shared";
 import { NumberHint, numberAnswer, typeDecimalMark } from "../components/numberField";
 import { Button, ErrorText, Select } from "../components/ui";
+import { uiDir } from "../lib/direction";
 
 const inputClass =
   "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
@@ -60,18 +61,23 @@ export function FormQuestions({
           <QuestionInput question={q} value={answerOf(q)} onChange={(v) => set(q.id, v)} />
         </div>
       ))}
-      {/* Left empty by people, who don't see it; robots fill every field in. */}
+      {/* Left empty by people, who don't see it; robots fill every field in. Out of the window on the side that can't be scrolled to. */}
       <input
         type="text"
+        dir={uiDir()}
         name="website"
         tabIndex={-1}
         autoComplete="off"
         aria-hidden="true"
-        className="absolute -left-[9999px] h-px w-px opacity-0"
+        className="absolute -start-[9999px] h-px w-px opacity-0"
         value={website}
         onChange={(e) => setWebsite(e.target.value)}
       />
-      <ErrorText error={error} />
+      {!!error && (
+        <div dir={uiDir()}>
+          <ErrorText error={error} />
+        </div>
+      )}
       <div className="flex justify-end pt-1">
         <Button type="submit" disabled={busy || disabled} data-form-send>
           {busy && <Loader2 size={14} className="animate-spin" />} {submitLabel || t("dbForm.send")}
@@ -87,10 +93,14 @@ function QuestionInput({ question: q, value, onChange }: { question: PublicFormQ
   const heading = (
     <>
       <span className="block text-sm font-medium text-neutral-800 dark:text-neutral-200">
-        {q.label}
+        <bdi>{q.label}</bdi>
         {q.required && <span className="text-red-500"> *</span>}
       </span>
-      {q.help && <span className="mt-0.5 block text-xs text-neutral-500">{q.help}</span>}
+      {q.help && (
+        <span className="mt-0.5 block text-xs text-neutral-500">
+          <bdi>{q.help}</bdi>
+        </span>
+      )}
     </>
   );
   const options = q.options ?? [];
@@ -117,7 +127,7 @@ function QuestionInput({ question: q, value, onChange }: { question: PublicFormQ
                   checked={picked.includes(o.id)}
                   onChange={(e) => onChange(e.target.checked ? [...picked, o.id] : picked.filter((id) => id !== o.id))}
                 />
-                {o.name}
+                <bdi>{o.name}</bdi>
               </label>
             ))}
           </div>
@@ -141,7 +151,7 @@ function QuestionInput({ question: q, value, onChange }: { question: PublicFormQ
                     required={q.required}
                     onChange={() => onChange(o.id)}
                   />
-                  {o.name}
+                  <bdi>{o.name}</bdi>
                 </label>
               ))}
             </div>

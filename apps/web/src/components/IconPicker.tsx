@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ImagePlus, Shuffle, SmilePlus, X } from "lucide-react";
-import { CUSTOM_ICON_PREFIX, currentLocale, ICON_MAX_BYTES, t, type CustomIcon, type Locale } from "@whispmind/shared";
+import { CUSTOM_ICON_PREFIX, currentLocale, foldText, ICON_MAX_BYTES, t, type CustomIcon, type Locale } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { pageIcon } from "../lib/icons";
 import { menuField } from "../lib/mobile";
@@ -19,13 +19,18 @@ interface Emoji {
 const GROUPS = [0, 1, 3, 4, 5, 6, 7, 8, 9] as const;
 const RECENT_KEY = "whispmind-recent-icons";
 
-/** Names and keywords of emojis in each language (loaded on demand, one file per language). */
+/**
+ * Names and keywords of emojis in each language (loaded on demand, one file per language). emojibase-data has neither Turkish nor
+ * Arabic: there they are found by their English names.
+ */
 const EMOJI_DATA: Record<Locale, () => Promise<{ default: Emoji[] }>> = {
   en: () => import("emojibase-data/en/compact.json"),
   fr: () => import("emojibase-data/fr/compact.json"),
   de: () => import("emojibase-data/de/compact.json"),
   es: () => import("emojibase-data/es/compact.json"),
   it: () => import("emojibase-data/it/compact.json"),
+  tr: () => import("emojibase-data/en/compact.json"),
+  ar: () => import("emojibase-data/en/compact.json"),
 };
 
 /** Every emoji with its name and keywords in the interface language, loaded the first time the picker opens. */
@@ -41,11 +46,7 @@ function useEmojis() {
   });
 }
 
-const fold = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase();
+const fold = foldText;
 
 function readRecent(): string[] {
   try {
@@ -128,7 +129,7 @@ export function IconPanel({
           {hasIcon && (
             <button
               type="button"
-              className="ml-auto rounded px-2 py-1 text-sm text-neutral-500 touch:min-h-11 touch:px-3 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              className="ms-auto rounded px-2 py-1 text-sm text-neutral-500 touch:min-h-11 touch:px-3 hover:bg-neutral-100 dark:hover:bg-neutral-800"
               onClick={() => onPick(null)}
             >
               {t("icon.remove")}
@@ -288,7 +289,7 @@ function CustomTab({ onPick }: { onPick: (icon: string) => void }) {
                 title={t("icon.delete")}
                 aria-label={t("icon.delete")}
                 onClick={() => void remove(i)}
-                className="absolute -top-1 -right-1 hidden h-4 w-4 items-center justify-center rounded-full bg-neutral-700 text-white group-hover:flex"
+                className="absolute -top-1 -end-1 hidden h-4 w-4 items-center justify-center rounded-full bg-neutral-700 text-white group-hover:flex"
               >
                 <X size={10} />
               </button>

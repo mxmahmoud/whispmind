@@ -402,7 +402,7 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
       )}
       {/* Not in the form, which is marked busy: screen readers keep to themselves what changes in there. Under the buttons,
           and partly in the dialog's margin, it moves nothing as it comes and goes. */}
-      <p ref={status} role="status" className="text-right text-xs text-neutral-500 dark:text-neutral-400">
+      <p ref={status} role="status" className="text-end text-xs text-neutral-500 dark:text-neutral-400">
         {said && <span className="-mb-3 block pt-2">{t(said)}</span>}
       </p>
     </Modal>
@@ -583,7 +583,7 @@ function ReminderForm({
             <Zap size={14} aria-hidden className="shrink-0 text-neutral-500 dark:text-neutral-400" />
             {/* Two lines fit the height of the row on a phone: the name is how somebody knows which routine this is. */}
             <span className="line-clamp-2 min-w-0 leading-tight [overflow-wrap:anywhere]">{t("remind.routine", { name: routineName })}</span>
-            <span className="ml-auto shrink-0 font-medium text-blue-600 dark:text-blue-400">{t("common.open")}</span>
+            <span className="ms-auto shrink-0 font-medium text-blue-600 dark:text-blue-400">{t("common.open")}</span>
           </Link>
         ) : (
           <p className={HINT}>{t("routine.remind.help", { column: column.name })}</p>
@@ -698,7 +698,7 @@ function ReminderForm({
           <ConditionsEditor data={data} trigger={trigger} conditions={form.conditions} onChange={(conditions) => set({ conditions })} />
 
           {/* The switch is drawn a little inside its button: moved by that, it stands under the fields. */}
-          <label className="-ml-1 flex w-fit cursor-pointer items-center gap-1 text-sm">
+          <label className="-ms-1 flex w-fit cursor-pointer items-center gap-1 text-sm">
             <Switch checked={form.enabled} onChange={(enabled) => set({ enabled })} label={t("routine.remind.enabled")} />
             {t("routine.remind.enabled")}
           </label>
@@ -709,12 +709,12 @@ function ReminderForm({
       <div className="mx-2 mt-3 flex shrink-0 items-center gap-2 border-t border-neutral-200 px-1 pt-3 max-md:[&_button]:min-h-11 dark:border-neutral-800" data-remind-actions>
         {existing && (
           // On a phone a bin: in words it leaves no room beside it for the other two in most languages.
-          <Button type="button" variant="danger" className="-ml-3 max-md:w-11" disabled={saving} onClick={() => void remove()} data-remind-remove>
+          <Button type="button" variant="danger" className="-ms-3 max-md:w-11" disabled={saving} onClick={() => void remove()} data-remind-remove>
             <Trash2 size={18} aria-hidden className="shrink-0 md:hidden" />
             <span className="max-md:sr-only">{t("remind.remove")}</span>
           </Button>
         )}
-        <span className="ml-auto flex gap-2">
+        <span className="ms-auto flex gap-2">
           <CancelButton onClose={onClose} disabled={holding} />
           <Button type="submit" disabled={saving} data-remind-save>
             {t("common.save")}

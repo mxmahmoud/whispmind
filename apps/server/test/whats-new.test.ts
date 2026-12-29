@@ -184,6 +184,7 @@ describe("changelog", () => {
 });
 
 describe("translated changelog", () => {
+  /** Those whose files hold releases before 6.4.1; Turkish and Arabic begin with that one. */
   const LOCALES = ["fr", "de", "es", "it"];
   /** The releases of changelog/CHANGELOG.<locale>.md, as the file has them. */
   const translationFile = (locale: string) => parseChangelog(fs.readFileSync(fileURLToPath(new URL(`../../../changelog/CHANGELOG.${locale}.md`, import.meta.url)), "utf8"));
@@ -232,7 +233,7 @@ describe("translated changelog", () => {
 
   it("has every translated release in English too, with the same outline, and shows it", () => {
     const english = new Map(changelog().map((r) => [r.version, r]));
-    for (const locale of LOCALES) {
+    for (const locale of [...LOCALES, "tr", "ar"]) {
       const file = translationFile(locale);
       expect(file.length, locale).toBeGreaterThan(0);
       const shown = changelog(locale);
@@ -243,6 +244,15 @@ describe("translated changelog", () => {
         expect(shown.find((s) => s.version === r.version)!.markdown).toBe(r.markdown);
         expect(r.markdown).not.toBe(english.get(r.version)!.markdown);
       }
+    }
+  });
+
+  it("begins Turkish and Arabic with 6.4.1, and shows the releases before it in English", () => {
+    const english = changelog();
+    for (const locale of ["tr", "ar"]) {
+      expect(translationFile(locale).at(-1)?.version, locale).toBe("6.4.1");
+      const first = english.findIndex((r) => r.version === "6.4.1");
+      expect(changelog(locale).slice(first + 1), locale).toEqual(english.slice(first + 1));
     }
   });
 

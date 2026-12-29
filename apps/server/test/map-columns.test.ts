@@ -81,6 +81,19 @@ describe("what the map reads", () => {
     expect(takes(name, "date")).toMatchObject({ place: null, sources: [] });
   });
 
+  it("knows the columns of the database it makes itself, in every language", () => {
+    for (const [language, said] of Object.entries(SERVER_TEXTS as Record<string, Record<string, string>>)) {
+      const columns = [
+        { id: "o", name: "Priority", type: "select", config: { options: [] } },
+        { id: "s", name: said.status, type: "select", config: { options: [] } },
+        { id: "p", name: said.place, type: "plugin", config: { plugin: { id: "map", type: "place" } } },
+        { id: "a", name: said.address, type: "text" },
+        { id: "c", name: said.country, type: "text" },
+      ];
+      expect(detectColumns(columns), language).toMatchObject({ status: "s", place: "p", address: "a", country: "c" });
+    }
+  });
+
   it.each(["Place of birth", "WorkPlace", "Position in list", "Location type", "Exact", "Karte 1", "Job position", "Workplace", "Placeholder", "Coordinator", "Coordination", "Birthplace", "Meeting place", "Latest long text", "Adresse du lieu", "Ort", "Notes"])(
     "leaves a text column named %s alone",
     (name) => {
@@ -152,7 +165,7 @@ describe("what the map reads", () => {
 
   it("writes its texts in every language", () => {
     for (const texts of [SERVER_TEXTS, CLIENT_TEXTS] as Record<string, Record<string, string>>[]) {
-      expect(Object.keys(texts).sort()).toEqual(["de", "en", "es", "fr", "it"]);
+      expect(Object.keys(texts).sort()).toEqual(["ar", "de", "en", "es", "fr", "it", "tr"]);
       for (const lang of Object.keys(texts)) {
         expect(Object.keys(texts[lang]!).sort(), lang).toEqual(Object.keys(texts.en!).sort());
         for (const [key, text] of Object.entries(texts[lang]!)) {
@@ -172,7 +185,7 @@ describe("what the map reads", () => {
       if (!value || typeof value !== "object") return;
       if ("en" in value) {
         found++;
-        expect(Object.keys(value).sort(), JSON.stringify(value)).toEqual(["de", "en", "es", "fr", "it"]);
+        expect(Object.keys(value).sort(), JSON.stringify(value)).toEqual(["ar", "de", "en", "es", "fr", "it", "tr"]);
       } else Object.values(value).forEach(visit);
     };
     visit(manifest);

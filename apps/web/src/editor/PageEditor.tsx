@@ -20,7 +20,7 @@ import { mentionItems, slashItems, type CommandContext } from "./commands";
 import { insertFiles } from "./upload";
 import { usePlugins } from "../plugins/registry";
 import type { ClientPluginInfo } from "@whispmind/shared";
-import { t } from "@whispmind/shared";
+import { intlLocale, t } from "@whispmind/shared";
 import { MobileToolbar } from "./MobileToolbar";
 import { SelectionPanels } from "./selectionPanel";
 import { PluginSelectionButtons } from "../plugins/SelectionMenus";
@@ -326,7 +326,7 @@ function CollabEditor({
             style={{ background: p.color }}
             title={t("editor.presence", { name: p.name })}
           >
-            {p.name.slice(0, 1).toUpperCase()}
+            {p.name.slice(0, 1).toLocaleUpperCase(intlLocale())}
           </span>
         ))}
         {status && (
@@ -366,7 +366,7 @@ function CollabEditor({
 /** Loads the app anew, as it is on the server by now. */
 export function ReloadButton() {
   return (
-    <button type="button" className="ml-2 font-medium underline touch:min-h-11 touch:px-2" onClick={() => window.location.reload()} data-reload>
+    <button type="button" className="ms-2 font-medium underline touch:min-h-11 touch:px-2" onClick={() => window.location.reload()} data-reload>
       {t("editor.reload")}
     </button>
   );

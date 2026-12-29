@@ -65,12 +65,12 @@ function Notes({ markdown }: { markdown: string }) {
     paragraph = [];
     if (list.length)
       out.push(
-        <ul key={out.length} className="list-disc space-y-1.5 pl-5">
+        <ul key={out.length} className="list-disc space-y-1.5 ps-5">
           {list.map((item, i) => (
             <li key={i}>
               {inline(item.text)}
               {item.children.length > 0 && (
-                <ul className="mt-1 list-[circle] space-y-1 pl-5">
+                <ul className="mt-1 list-[circle] space-y-1 ps-5">
                   {item.children.map((c, j) => (
                     <li key={j}>{inline(c)}</li>
                   ))}

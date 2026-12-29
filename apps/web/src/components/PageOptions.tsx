@@ -17,6 +17,7 @@ import { EditedWords } from "./EditedAt";
 import { FontTiles } from "./FontPicker";
 import { OwnWordsItem, useOutsideMarks } from "./OwnWords";
 import { isMac } from "./QuickCapture";
+import { controlKey } from "../lib/keys";
 import { SyncWords } from "./SyncStatus";
 
 /** What a narrow header leaves out, by the name each part of it has in `data-or-in-menu`. */
@@ -29,7 +30,7 @@ export type LeftOut = ReadonlySet<string>;
 export const leftOut = (header: HTMLElement | null): LeftOut =>
   new Set([...(header?.querySelectorAll<HTMLElement>("[data-or-in-menu]") ?? [])].filter((el) => el.offsetWidth <= 1).map((el) => el.getAttribute("data-or-in-menu")!));
 
-const row = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-neutral-800";
+const row = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-start hover:bg-neutral-100 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-neutral-800";
 const setting = "flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800";
 const part = "border-neutral-200 dark:border-neutral-800";
 
@@ -208,7 +209,7 @@ export function PageOptions({
       </a>
       <Item
         icon={<Printer size={15} />}
-        hint={<kbd className="text-xs text-neutral-400">{isMac() ? "⌘P" : "Ctrl+P"}</kbd>}
+        hint={<kbd className="text-xs text-neutral-400">{isMac() ? "⌘P" : `${controlKey()}+P`}</kbd>}
         onClick={then(() => onOpen("print"))}
         data-print-page
       >

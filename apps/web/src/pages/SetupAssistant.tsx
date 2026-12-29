@@ -297,7 +297,7 @@ export function SetupAssistantPage() {
                     type="button"
                     onClick={() => go(i)}
                     aria-current={i === index ? "step" : undefined}
-                    className={`flex w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-left text-sm ${
+                    className={`flex w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-start text-sm ${
                       i === index
                         ? "bg-white font-medium text-neutral-900 shadow-sm dark:bg-neutral-800 dark:text-neutral-100"
                         : "text-neutral-500 hover:bg-white/60 hover:text-neutral-800 dark:hover:bg-neutral-900 dark:hover:text-neutral-200"
@@ -417,7 +417,7 @@ export function SetupAssistantCard() {
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-600 text-white">
         <Wand2 size={18} />
       </span>
-      <div className="min-w-0 flex-1 text-sm">
+      <div className="min-w-0 flex-1 basis-48 text-sm">
         <p className="font-semibold">{t("setupWizard.cardTitle")}</p>
         <p className="text-neutral-600 dark:text-neutral-400">{t("setupWizard.cardBody")}</p>
       </div>

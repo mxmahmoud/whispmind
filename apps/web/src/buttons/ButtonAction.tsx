@@ -54,7 +54,7 @@ export function ButtonAction({
   const written = useRef<HTMLSpanElement>(null);
   useTileName(written, name, tile, font);
   // On a tile over its corner: beside the name it would take room from it, and the name would break anew while the steps run.
-  const sign = tile ? "absolute top-0.5 left-0.5" : "";
+  const sign = tile ? "absolute top-0.5 start-0.5" : "";
   const signSize = compact || tile ? 12 : 14;
   const hint = useId();
   const navigate = useNavigate();
@@ -128,7 +128,7 @@ export function ButtonAction({
           title={t("button.unreadable")}
           // In a cell it gives way before the name does, down to its sign: without room for a word or two beside that, the words go to a
           // second line, which is cut off.
-          className={`text-xs text-amber-700 dark:text-amber-400 ${compact ? "ml-1.5 flex h-4 min-w-3.5 shrink-[1000] flex-wrap gap-x-1 overflow-hidden" : "order-last col-span-2 block"}`}
+          className={`text-xs text-amber-700 dark:text-amber-400 ${compact ? "ms-1.5 flex h-4 min-w-3.5 shrink-[1000] flex-wrap gap-x-1 overflow-hidden" : "order-last col-span-2 block"}`}
           data-button-unreadable
         >
           {compact && <TriangleAlert size={14} aria-hidden className="my-px shrink-0" />}

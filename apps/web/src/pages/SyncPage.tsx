@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { intlLocale, t } from "@whispmind/shared";
+import { intlLocale, listText, t } from "@whispmind/shared";
 import { CheckCircle2, CloudOff, Link2, RefreshCw, Unlink } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useRefreshPages } from "../lib/queries";
@@ -126,7 +126,7 @@ export function SyncPage() {
           {links.data.map((l) => (
             <li key={l.workspaceId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-3 text-sm" data-sync-link={l.workspaceId}>
               <div className="min-w-0">
-                <div className="font-medium">{l.name}</div>
+                <div className="font-medium"><bdi>{l.name}</bdi></div>
                 <div className="truncate text-neutral-500">{l.serverUrl}</div>
                 <div className={`mt-1 flex items-center gap-1 text-xs ${l.lastError ? "text-red-600" : "text-neutral-500"}`}>
                   {l.syncing ? (
@@ -146,7 +146,7 @@ export function SyncPage() {
                 </div>
                 {!!l.held?.length && (
                   <p className="mt-1 text-xs text-amber-700 dark:text-amber-400" data-sync-held>
-                    {t("sync.held", { count: l.held.length, titles: `${l.held.slice(0, HELD_NAMED).map((p) => pageTitle(p.title)).join(", ")}${l.held.length > HELD_NAMED ? ", …" : ""}` })}
+                    {t("sync.held", { count: l.held.length, titles: listText([...l.held.slice(0, HELD_NAMED).map((p) => pageTitle(p.title)), ...(l.held.length > HELD_NAMED ? ["…"] : [])]) })}
                   </p>
                 )}
               </div>
@@ -170,7 +170,7 @@ export function SyncPage() {
           label={t("sync.serverUrl")}
           autoComplete="url"
           inputMode="url"
-          placeholder="https://whispmind.example.com"
+          dir="ltr" data-dir-fixed placeholder="https://whispmind.example.com"
           required
           value={serverUrl}
           onChange={(e) => setServerUrl(e.target.value)}

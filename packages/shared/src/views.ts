@@ -11,6 +11,7 @@ import type {
   RollupValue,
   SelectOption,
 } from "./databases.js";
+import { foldText } from "./fold.js";
 import type { FormulaResult } from "./formula.js";
 import { currentLocale, dateTimeFormat, intlLocale, t } from "./i18n/index.js";
 
@@ -262,7 +263,7 @@ export function filterKind(prop: DatabaseProperty, ctx: Pick<ViewContext, "rows"
   return "text";
 }
 
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+const norm = (s: string) => foldText(s).trim();
 const pad = (n: number) => String(n).padStart(2, "0");
 const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
@@ -799,8 +800,9 @@ function groupKeysOf(prop: DatabaseProperty, row: DatabaseRow, ctx: ViewContext)
  */
 export function groupRows(prop: DatabaseProperty, rows: DatabaseRow[], ctx: ViewContext): RowGroup[] {
   const groups = new Map<string, RowGroup>();
-  // Inside a phrase the name takes a small letter ("No status"), but for German nouns, which keep their capital.
-  const name = currentLocale() === "de" ? prop.name : prop.name.toLowerCase();
+  // Inside a phrase the name takes a small letter ("No status"), but for German nouns, which keep their capital, and in Turkish, where
+  // it comes first ("Durum boş").
+  const name = ["de", "tr"].includes(currentLocale()) ? prop.name : prop.name.toLocaleLowerCase(intlLocale());
   const empty: RowGroup = { key: "", label: t("group.none", { name }), rows: [] };
   if (hasOptions(prop.type)) {
     for (const o of orderedOptions(prop)) groups.set(o.id, { key: o.id, label: o.name, option: o, rows: [] });

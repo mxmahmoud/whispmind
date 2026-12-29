@@ -61,7 +61,7 @@ it("exports full reported counts separately from bounded details and handles unk
     expect(importDetails(r, "constructor")).toEqual([]);
     expect(importDetails(r, "__proto__")).toEqual([]);
     const csv = importReportCsv(r);
-    const sep = locale === "en" ? "," : ";";
+    const sep = locale === "en" || locale === "ar" ? "," : ";";
     expect(csv).toContain('"' + tIn(locale, "notion.csv.total") + '"' + sep + '"' + tIn(locale, "notion.csv.listed") + '"');
     expect(csv).toContain('"503"' + sep + '"500"');
     expect(csv).toContain('"2"' + sep + '"1"');

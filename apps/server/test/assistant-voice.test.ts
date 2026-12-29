@@ -115,8 +115,10 @@ describe("what is said, as text", () => {
     // An account in French whose owner speaks German, and one in German whose owner speaks Italian.
     expect(await heardIn(boris, "?lang=de")).toBe("de");
     expect(await heardIn(a, "?lang=it")).toBe("it");
+    expect(await heardIn(a, "?lang=tr")).toBe("tr");
+    expect(await heardIn(a, "?lang=ar")).toBe("ar");
     expect(await heardIn(a, "")).toBe("de");
-    // Two letters of the five, written exactly so. Anything else is not handed on: a region, other letters, two values,
+    // Two letters of one of the app's languages, written exactly so. Anything else is not handed on: a region, other letters, two values,
     // a line break that would begin another field of the form.
     for (const bad of ["?lang=DE", "?lang=de-DE", "?lang=deu", "?lang=nl", "?lang=", "?lang=de&lang=it", "?lang=de%0D%0Ax", "?lang=%20de", "?lang[]=de", "?language=it"]) {
       expect([bad, await heardIn(boris, bad)]).toEqual([bad, "fr"]);
@@ -218,7 +220,7 @@ describe("what is said, as text", () => {
     const member = await alice();
     const cases: [http.RequestListener, number, string, RegExp][] = [
       [json({ error: { message: "account 4711 unknown" } }, 401), 502, "provider_key", /Schlüssel/],
-      [json({ error: { message: "account 4711 slow down" } }, 429, { "retry-after": "7" }), 502, "provider_rate_limited", /Anfragegrenze/],
+      [json({ error: { message: "account 4711 slow down" } }, 429, { "retry-after": "7" }), 502, "provider_rate_limited", /Limit erreicht/],
       [json({ error: { message: "account 4711 no model" } }, 404), 502, "provider_model", /whisper-1/],
       [json({ detail: "account 4711 odd" }, 422), 502, "provider_error", /HTTP 422/],
       [json("<html>fine</html>"), 502, "provider_error", /Sprachdienst/],

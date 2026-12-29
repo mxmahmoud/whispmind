@@ -8,11 +8,12 @@ import { forInputMethod } from "../lib/focus";
 import { useBackCloses } from "../lib/leaving";
 import { useRefreshPages } from "../lib/queries";
 import { fromInputValue, reminderBody, remindersKey, whenError } from "../lib/reminders";
+import { controlKey } from "../lib/keys";
 import { WhenPicker } from "./ReminderDialog";
 import { Button, CancelButton, Modal } from "./ui";
 
 export const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
-export const captureShortcutLabel = () => (isMac() ? "⌘⌥N" : "Ctrl Alt N");
+export const captureShortcutLabel = () => (isMac() ? "⌘⌥N" : `${controlKey()} Alt N`);
 
 /** Opens quick capture with Ctrl+Alt+N (Cmd+Option+N on a Mac). */
 export function useCaptureShortcut(open: () => void) {
@@ -145,7 +146,7 @@ export function QuickCaptureDialog({ onClose }: { onClose: () => void }) {
               </span>
             )}
           </span>
-          <span className="ml-auto flex shrink-0 gap-2">
+          <span className="ms-auto flex shrink-0 gap-2">
             <CancelButton onClose={onClose} label={t("common.close")} />
             <Button type="submit" disabled={saving || !text.trim()}>
               {t("inbox.add")}

@@ -829,7 +829,7 @@ function DemoSection() {
       >
         ✨ {t("account.demoCreate")}
       </Button>
-      <Button variant="ghost" className="ml-2" onClick={startTour} data-tour-restart>
+      <Button variant="ghost" className="ms-2" onClick={startTour} data-tour-restart>
         {t("tour.restart")}
       </Button>
     </Section>
@@ -840,7 +840,7 @@ function ImportSection() {
   return (
     <Section title={t("account.import")} id="import">
       <p className="mb-2 text-sm text-neutral-600 dark:text-neutral-400">{t("account.importIntro")}</p>
-      <ul className="mb-5 list-disc space-y-1 pl-5 text-sm text-neutral-600 dark:text-neutral-400">
+      <ul className="mb-5 list-disc space-y-1 ps-5 text-sm text-neutral-600 dark:text-neutral-400">
         {(["account.importFiles", "account.importNotion", "account.importCsv", "account.importBackup"] as const).map((k) => (
           <li key={k}>
             <Rich text={t(k)} />
@@ -904,7 +904,7 @@ function DiagnosticsSection() {
                 <div className="flex flex-wrap gap-x-2">
                   <span className="font-medium">{startupType(entry.type)}</span>
                   <span className="text-neutral-500">{new Date(entry.at).toLocaleString(intlLocale())}</span>
-                  <span className="min-w-0 truncate text-neutral-500">{entry.path}</span>
+                  <span dir="ltr" className="min-w-0 truncate text-neutral-500">{entry.path}</span>
                 </div>
                 {details && <p className="mt-0.5 text-xs break-words text-neutral-500">{details}</p>}
               </li>

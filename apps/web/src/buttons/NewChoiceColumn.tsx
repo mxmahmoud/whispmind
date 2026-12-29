@@ -15,7 +15,7 @@ const FIELD =
   "w-full rounded-md border border-neutral-300 bg-white px-2 py-2 text-sm outline-none focus:border-neutral-500 focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:border-neutral-700 dark:bg-neutral-900";
 /** A button that adds something, as "Add columns that help" looks. */
 export const ADD_BUTTON =
-  "inline-flex min-h-11 max-w-full items-center gap-2 rounded-md border border-dashed border-neutral-300 px-3 py-1.5 text-left text-sm font-medium outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-400/60 aria-disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800";
+  "inline-flex min-h-11 max-w-full items-center gap-2 rounded-md border border-dashed border-neutral-300 px-3 py-1.5 text-start text-sm font-medium outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-400/60 aria-disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800";
 
 const EDITS: readonly string[] = ["editor", "full"];
 /** Whether the reader may add columns to a database. */

@@ -3,6 +3,7 @@ import { t, type RoutineRefs } from "@whispmind/shared";
 import { PageGlyph } from "../lib/icons";
 import { useNextFocus } from "../lib/nextFocus";
 import { SourceChooser, type ChosenPlace } from "./SourceChooser";
+import { dirFor } from "../lib/direction";
 
 /**
  * One chosen page or database: its name as a chip with "Change", which opens the search under it; without a choice a
@@ -46,7 +47,7 @@ export function PlaceField({
             {shown ? (
               <>
                 <PageGlyph icon={shown.icon} kind={shown.kind} size={14} />
-                <span className="truncate">{shown.title || t("common.untitled")}</span>
+                <span dir={dirFor(shown.title)} className="truncate">{shown.title || t("common.untitled")}</span>
               </>
             ) : (
               <span className="truncate text-neutral-500 dark:text-neutral-400">{t("routine.place.unknown")}</span>

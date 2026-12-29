@@ -87,7 +87,8 @@ li {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 10px 10px 14px;
+  padding-block: 10px;
+  padding-inline: 14px 10px;
   border-top: 1px solid var(--border);
 }
 li:first-child {
@@ -96,7 +97,7 @@ li:first-child {
 li .open {
   flex: 1;
   min-width: 0;
-  text-align: left;
+  text-align: start;
   background: none;
   border: 0;
   padding: 0;
@@ -156,6 +157,12 @@ input {
 }
 input:focus {
   border-color: var(--muted);
+}
+/* An iPhone, which alone knows this property, zooms in on a field with smaller letters, and stays there. */
+@supports (-webkit-touch-callout: none) {
+  input {
+    font-size: 16px;
+  }
 }
 .actions {
   display: flex;

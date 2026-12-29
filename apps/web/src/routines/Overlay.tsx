@@ -407,7 +407,7 @@ export function Overlay({
                 aria-label={backLabel}
                 title={backLabel}
                 onClick={request}
-                className="-ml-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-neutral-600 outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                className="-ms-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-neutral-600 outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:text-neutral-300 dark:hover:bg-neutral-800"
                 data-overlay-back
               >
                 <ArrowLeft size={18} aria-hidden />

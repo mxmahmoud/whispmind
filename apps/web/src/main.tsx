@@ -15,6 +15,7 @@ import "./index.css";
 import { initTheme } from "./lib/theme";
 import { installDragGuard } from "./lib/dragGuard";
 import { watchPresses } from "./lib/mobile";
+import { watchFields } from "./lib/direction";
 import { watchHistory } from "./lib/leaving";
 import { startStartupLog } from "./lib/startupLog";
 import { EditorView } from "@tiptap/pm/view";
@@ -25,6 +26,8 @@ initTheme();
 installDragGuard();
 // Notes whether a finger, a mouse or a key was pressed last: after a tap, a menu or a block must not bring up the keyboard.
 watchPresses();
+// Fields take the direction of what is typed in them.
+watchFields();
 // Before the router listens: it must not hear of a step back that would take unsaved changes away until that is agreed to.
 watchHistory();
 // Notes how the app started (opened, reloaded, back after being unloaded), shown in My account › Diagnostics.

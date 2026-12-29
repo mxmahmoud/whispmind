@@ -3,8 +3,12 @@ import { ReactRenderer } from "@tiptap/react";
 import Suggestion, { type SuggestionOptions } from "@tiptap/suggestion";
 import { PluginKey } from "@tiptap/pm/state";
 import { SuggestionMenu, type MenuItem, type SuggestionMenuHandle } from "./SuggestionMenu";
+import { isRtl } from "../lib/direction";
 
 export type ItemsFn = (args: { query: string; editor: Editor; range: Range }) => MenuItem[] | Promise<MenuItem[]>;
+
+/** How wide SuggestionMenu is (w-72). */
+const MENU_WIDTH = 288;
 
 /** Builds an extension that opens a SuggestionMenu after typing `char`. */
 export function createSuggestionExtension(name: string, char: string, items: ItemsFn, empty: string) {
@@ -32,7 +36,7 @@ export function createSuggestionExtension(name: string, char: string, items: Ite
             const spaceBelow = visibleBottom - below - 8;
             const spaceAbove = rect.top - 6 - visibleTop - 8;
             const fitsBelow = spaceBelow >= 320 || spaceBelow >= spaceAbove;
-            popup.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 296))}px`;
+            popup.style.left = `${Math.max(8, Math.min(isRtl() ? rect.right - MENU_WIDTH : rect.left, window.innerWidth - MENU_WIDTH - 8))}px`;
             popup.style.top = fitsBelow ? `${below}px` : "";
             popup.style.bottom = fitsBelow ? "" : `${window.innerHeight - rect.top + 6}px`;
             popup.style.setProperty("--menu-max", `${Math.max(120, Math.min(320, fitsBelow ? spaceBelow : spaceAbove))}px`);

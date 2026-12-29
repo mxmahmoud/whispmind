@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from "react";
 import { Check, FileText, MessageSquare, MoreHorizontal, RotateCcw, X } from "lucide-react";
-import { formatTime, intlLocale, plainFileName, t, type CommentInfo, type CommentThread, type UserDirectoryEntry } from "@whispmind/shared";
+import { foldText, formatTime, intlLocale, plainFileName, t, type CommentInfo, type CommentThread, type UserDirectoryEntry } from "@whispmind/shared";
 import { openPdfViewer } from "../pdf/open";
 import { api } from "../lib/api";
 import { useUserDirectory } from "../lib/queries";
@@ -10,6 +10,7 @@ import { Popover } from "../database/Popover";
 import { Button, useClosing } from "../components/ui";
 import { useComments, useThreadUpdate } from "./queries";
 import { askConfirm, forInputMethod, showAlert } from "../lib/confirm";
+import { dirFor } from "../lib/direction";
 
 /** A passage picked in the page, waiting for its first comment. */
 export interface DraftAnchor {
@@ -63,7 +64,7 @@ export function CommentsPanel({
   return (
     <aside
       aria-label={t("comments.title")}
-      className="nt-panel-right fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-neutral-200 bg-white shadow-xl sm:w-96 dark:border-neutral-800 dark:bg-neutral-900"
+      className="nt-panel-right fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-neutral-200 bg-white shadow-xl sm:w-96 dark:border-neutral-800 dark:bg-neutral-900"
       data-closing={closing || undefined}
       data-comments-panel
     >
@@ -118,7 +119,7 @@ export function CommentsPanel({
 
 function Quote({ text }: { text: string }) {
   if (!text) return null;
-  return <p className="mb-2 line-clamp-3 border-l-2 border-amber-400 pl-2 text-sm text-neutral-500">{text}</p>;
+  return <p dir={dirFor(text)} className="mb-2 line-clamp-3 border-s-2 border-amber-400 ps-2 text-sm text-neutral-500">{text}</p>;
 }
 
 function Thread({
@@ -220,7 +221,7 @@ function Comment({ comment, pageId, threadId, canComment }: { comment: CommentIn
     <div className="group text-sm" data-comment={comment.id}>
       <div className="mb-0.5 flex items-center gap-2">
         <Avatar name={comment.authorName} url={comment.authorAvatarUrl} size={20} />
-        <span className="font-medium">{comment.authorName}</span>
+        <span dir={dirFor(comment.authorName)} className="font-medium">{comment.authorName}</span>
         <span className="text-xs text-neutral-400" title={new Date(comment.createdAt).toLocaleString(intlLocale())}>
           {when(comment.createdAt)}
           {comment.editedAt && ` · ${t("comments.edited")}`}
@@ -231,7 +232,7 @@ function Comment({ comment, pageId, threadId, canComment }: { comment: CommentIn
               e.stopPropagation();
               setMenu(e.currentTarget);
             }}
-            className="ml-auto rounded p-0.5 text-neutral-400 opacity-0 group-hover:opacity-100 hover:bg-neutral-100 focus:opacity-100 touch:opacity-100 dark:hover:bg-neutral-800"
+            className="ms-auto rounded p-0.5 text-neutral-400 opacity-0 group-hover:opacity-100 hover:bg-neutral-100 focus:opacity-100 touch:opacity-100 dark:hover:bg-neutral-800"
             aria-label={t("comments.options")}
           >
             <MoreHorizontal size={14} />
@@ -250,14 +251,16 @@ function Comment({ comment, pageId, threadId, canComment }: { comment: CommentIn
           }}
         />
       ) : (
-        <p className="whitespace-pre-wrap break-words pl-7 text-neutral-800 dark:text-neutral-200">
-          <CommentText body={comment.body} users={users.data ?? []} />
+        <p className="whitespace-pre-wrap break-words ps-7 text-neutral-800 dark:text-neutral-200">
+          <bdi dir={dirFor(comment.body)} className="block">
+            <CommentText body={comment.body} users={users.data ?? []} />
+          </bdi>
         </p>
       )}
       {menu && (
         <Popover anchor={menu} onClose={() => setMenu(null)} width={180}>
           <button
-            className="w-full rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            className="w-full rounded px-2 py-1.5 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800"
             onClick={() => {
               setMenu(null);
               setEditing(true);
@@ -266,7 +269,7 @@ function Comment({ comment, pageId, threadId, canComment }: { comment: CommentIn
             {t("comments.edit")}
           </button>
           <button
-            className="w-full rounded px-2 py-1.5 text-left text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
+            className="w-full rounded px-2 py-1.5 text-start text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
             onClick={async () => {
               setMenu(null);
               if (await askConfirm(t("comments.confirmDelete"), { danger: true }))
@@ -348,7 +351,7 @@ export function Composer({
   const matches = useMemo(() => {
     if (!query) return [];
     const q = query.text.toLowerCase();
-    return people.filter((u) => u.id !== user?.id && (u.name.toLowerCase().includes(q) || u.email.toLowerCase().startsWith(q))).slice(0, 6);
+    return people.filter((u) => u.id !== user?.id && (foldText(u.name).includes(foldText(q)) || u.email.toLowerCase().startsWith(q))).slice(0, 6);
   }, [query, people, user?.id]);
 
   function onChange(value: string, caret: number) {
@@ -428,7 +431,7 @@ export function Composer({
       />
       {query && matches.length > 0 && (
         <ul
-          className="nt-pop absolute bottom-full left-0 z-10 mb-1 w-64 rounded-lg border border-neutral-200 bg-white p-1 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+          className="nt-pop absolute bottom-full start-0 z-10 mb-1 w-64 rounded-lg border border-neutral-200 bg-white p-1 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
           data-mention-list
         >
           {matches.map((u, i) => (
@@ -439,10 +442,10 @@ export function Composer({
                   e.preventDefault();
                   pick(u);
                 }}
-                className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left ${i === selected ? "bg-neutral-100 dark:bg-neutral-800" : ""}`}
+                className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-start ${i === selected ? "bg-neutral-100 dark:bg-neutral-800" : ""}`}
               >
                 <Avatar name={u.name} url={u.avatarUrl} size={20} />
-                <span className="truncate">{u.name}</span>
+                <span dir={dirFor(u.name)} className="truncate">{u.name}</span>
               </button>
             </li>
           ))}

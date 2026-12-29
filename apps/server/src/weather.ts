@@ -112,7 +112,7 @@ export function createWeather(
           const latitude = num(o.latitude);
           const longitude = num(o.longitude);
           if (!placeName || latitude === null || longitude === null) return [];
-          return [{ name: placeName, latitude, longitude, region: [text(o.admin1), text(o.country)].filter(Boolean).join(", ") }];
+          return [{ name: placeName, latitude, longitude, region: [text(o.admin1), text(o.country)].filter(Boolean).join(lang === "ar" ? "، " : ", ") }];
         });
       });
     },

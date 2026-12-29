@@ -84,7 +84,7 @@ function VoiceModels({ use, label, current, onChoose }: { use: "listen" | "speak
           ref={button}
           type="button"
           variant="ghost"
-          className="-ml-3 text-left max-md:min-h-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          className="-ms-3 text-start max-md:min-h-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           aria-label={nameOf(t("ai.admin.voiceModels"))}
           // Not turned off while it asks: it would lose the focus.
           aria-disabled={list.isPending || undefined}

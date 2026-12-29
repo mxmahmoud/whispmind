@@ -1,6 +1,6 @@
 import type { CalcResult } from "./calculations.js";
 import { uniqueIdText, type CellValue, type DatabaseProperty, type DateValue, type FileValue, type PropertyType, type ViewColumn } from "./databases.js";
-import { dateTimeFormat, numberFormat, t, timeOptions } from "./i18n/index.js";
+import { arrowOnward, currentLocale, dateTimeFormat, directionOf, listText, numberFormat, t, timeOptions } from "./i18n/index.js";
 
 /** How cells are written, in the language of whoever reads them. */
 
@@ -29,14 +29,26 @@ export function formatDateString(iso: string, locale?: string): string {
 /** "8:58 AM" or "08:58", as the reader's language has it; nothing for a time that can't be read ("25:70", from a script). */
 export const formatTime = (d: Date): string => (Number.isNaN(d.getTime()) ? "" : dateTimeFormat(timeOptions()).format(d));
 
+/**
+ * A moment with its time, its date as long as asked: "Dec 30, 2026, 9:00 AM" or "30.12.2026, 09:00". On a 24-hour clock the hour has
+ * two digits as everywhere in the app, also in Spanish, which leaves the zero out of such a date (see timeOptions).
+ */
+export function formatMoment(at: Date | string, dateStyle: "medium" | "long" | "full" = "medium"): string {
+  const format = dateTimeFormat({ dateStyle, timeStyle: "short" });
+  const twoDigits = !format.resolvedOptions().hour12;
+  const parts = format.formatToParts(typeof at === "string" ? new Date(at) : at);
+  return parts.map(({ type, value }) => (twoDigits && type === "hour" ? value.padStart(2, "0") : value)).join("");
+}
+
 export function formatDate(v: DateValue): string {
   if (!v.end) return formatDateString(v.start);
+  const arrow = arrowOnward(directionOf(currentLocale()));
   // Same day with times: "14 Oct 2026, 14:00 → 15:00".
   if (v.end.length > 10 && v.start.length > 10 && v.end.slice(0, 10) === v.start.slice(0, 10)) {
     const end = new Date(v.end);
-    if (!Number.isNaN(end.getTime())) return `${formatDateString(v.start)} → ${formatTime(end)}`;
+    if (!Number.isNaN(end.getTime())) return `${formatDateString(v.start)} ${arrow} ${formatTime(end)}`;
   }
-  return `${formatDateString(v.start)} → ${formatDateString(v.end)}`;
+  return `${formatDateString(v.start)} ${arrow} ${formatDateString(v.end)}`;
 }
 
 /** Plain-text rendering of a cell (used for copy, titles, read-only displays). */
@@ -56,20 +68,17 @@ export function formatValue(prop: DatabaseProperty, value: CellValue, people: Re
     case "status":
       return prop.config.options?.find((o) => o.id === value)?.name ?? "";
     case "multi_select":
-      return (value as string[])
-        .map((id) => prop.config.options?.find((o) => o.id === id)?.name)
-        .filter(Boolean)
-        .join(", ");
+      return listText((value as string[]).map((id) => prop.config.options?.find((o) => o.id === id)?.name ?? "").filter(Boolean));
     case "person":
     case "created_by":
     case "last_edited_by":
-      return (value as string[]).map((id) => people[id] ?? "?").join(", ");
+      return listText((value as string[]).map((id) => people[id] ?? "?"));
     case "unique_id":
       return uniqueIdText(prop, value);
     case "checkbox":
       return value ? "✓" : "";
     case "file":
-      return (value as FileValue[]).map((f) => f.name).join(", ");
+      return listText((value as FileValue[]).map((f) => f.name));
     default:
       return String(value);
   }

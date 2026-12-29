@@ -14,6 +14,7 @@ import {
   automationTriggerSchema,
   buttonStepSchema,
   hasRelationIdentityFilters,
+  listText,
   readConditions,
   t,
   tIn,
@@ -63,8 +64,8 @@ export function whyNotCopied(db: Db, owner: Pick<typeof users.$inferSelect, "id"
   const outsiders = templateOutsiders(db, templateId, targetId).filter((id) => id !== owner.id);
   if (!outsiders.length) return null;
   const known = [...knownNames(db, owner, outsiders).values()].sort((a, b) => a.localeCompare(b)).slice(0, OUTSIDERS_NAMED);
-  const names = known.length ? known.join(", ") : tIn(locale, "mentions.someone");
-  return tIn(locale, "recurrence.templateEditors", { names: outsiders.length > known.length && known.length ? `${names}, …` : names });
+  const names = known.length ? listText(outsiders.length > known.length ? [...known, "…"] : known, locale) : tIn(locale, "mentions.someone");
+  return tIn(locale, "recurrence.templateEditors", { names });
 }
 
 export interface CopyTarget {

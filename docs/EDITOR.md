@@ -715,8 +715,8 @@ The graph only shows the pages and rows you can open. The [API](API.md) gives th
 - Start with **>** to list actions only.
 - **↑ ↓** choose, **Enter** opens the page or runs the action, **Esc** closes.
 
-Matching ignores accents and case, and the actions used most recently come first. Actions you can't do (editing a
-read-only page, for example) are not listed.
+Matching ignores accents and case (also the dot of the Turkish i and the hamza of Arabic letters), and the actions used
+most recently come first. Actions you can't do (editing a read-only page, for example) are not listed.
 
 The browser's **Back** and **Forward** show a page again at the place where you left it, and so does a tab of the open
 pages, until the app is reloaded or closed. With a picture, a PDF, the page history, the search, the template gallery or

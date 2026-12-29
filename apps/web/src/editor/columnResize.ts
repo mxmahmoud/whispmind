@@ -3,6 +3,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { t } from "@whispmind/shared";
 import { seenFrom } from "../lib/pageHeader";
+import { inlineSign } from "../lib/direction";
 
 /** Narrowest a column gets while resizing, in pixels: enough for a few words on a line. */
 const MIN_WIDTH = 120;
@@ -10,6 +11,10 @@ const MIN_WIDTH = 120;
 const GRAB = 8;
 /** Below this width the columns are one under the other (see index.css). */
 const STACKED = 640;
+
+/** The middle of the gap between two columns that stand side by side, in either order. */
+export const betweenColumns = (a: Pick<DOMRect, "left" | "right">, b: Pick<DOMRect, "left" | "right">) =>
+  a.left < b.left ? (a.right + b.left) / 2 : (b.right + a.left) / 2;
 
 /** The widths of columns as CSS grid columns, from the share each one keeps (equal shares for those that keep none). */
 export function columnsTemplate(columns: ProseMirrorNode): string | null {
@@ -60,9 +65,9 @@ export const ColumnResize = Extension.create({
           bar.hidden = true;
           document.body.appendChild(bar);
 
-          /** The gap the bar is in: its row of columns and the column on its left. */
+          /** The gap the bar is in: its row of columns and the column before it. */
           let target: { row: HTMLElement; index: number } | null = null;
-          let drag: { startX: number; widths: number[]; cols: HTMLElement[] } | null = null;
+          let drag: { startX: number; sign: 1 | -1; widths: number[]; cols: HTMLElement[] } | null = null;
           let frame = 0;
           let pointer: { x: number; y: number } | null = null;
           /** Where the pointer was before. */
@@ -83,9 +88,7 @@ export const ColumnResize = Extension.create({
           const place = (row: HTMLElement, index: number) => {
             const cols = columnsOf(row);
             const box = row.getBoundingClientRect();
-            const left = cols[index]!.getBoundingClientRect().right;
-            const right = cols[index + 1]!.getBoundingClientRect().left;
-            bar.style.left = `${(left + right) / 2 - GRAB / 2}px`;
+            bar.style.left = `${betweenColumns(cols[index]!.getBoundingClientRect(), cols[index + 1]!.getBoundingClientRect()) - GRAB / 2}px`;
             // Not over the page's header, whose buttons it would cover.
             const top = Math.max(box.top, seenFrom(row));
             bar.style.top = `${top}px`;
@@ -107,7 +110,7 @@ export const ColumnResize = Extension.create({
               // Two by two on a compact page (index.css): the widths don't apply there.
               if (cols.length > 2 && cols[cols.length - 1]!.getBoundingClientRect().top >= cols[0]!.getBoundingClientRect().bottom) continue;
               for (let i = 0; i < cols.length - 1; i++) {
-                const middle = (cols[i]!.getBoundingClientRect().right + cols[i + 1]!.getBoundingClientRect().left) / 2;
+                const middle = betweenColumns(cols[i]!.getBoundingClientRect(), cols[i + 1]!.getBoundingClientRect());
                 if (Math.abs(x - middle) <= GRAB / 2) found = { row, index: i, width: box.width };
               }
             }
@@ -120,13 +123,14 @@ export const ColumnResize = Extension.create({
             frame = requestAnimationFrame(() => {
               frame = 0;
               if (view.isDestroyed || !pointer || drag) return;
-              const leftwards = pointer.x < from;
+              // Towards the start of the line, where the handles stand.
+              const towardsStart = inlineSign(view.dom) * (pointer.x - from) < 0;
               from = pointer.x;
               if (document.elementFromPoint(pointer.x, pointer.y) === bar) return;
               if (toHandle && (toHandle = onHandle(pointer.x, pointer.y))) return;
               const gap = gapAt(pointer.x, pointer.y);
               // The bar would come over the middle of the handle, which could hardly be taken. From the other side it comes.
-              if (gap && leftwards && bar.hidden && (toHandle = onHandle(pointer.x, pointer.y))) return;
+              if (gap && towardsStart && bar.hidden && (toHandle = onHandle(pointer.x, pointer.y))) return;
               if (gap) place(gap.row, gap.index);
               else hide();
             });
@@ -160,22 +164,22 @@ export const ColumnResize = Extension.create({
             if (!target || e.button !== 0) return;
             e.preventDefault();
             const cols = columnsOf(target.row);
-            drag = { startX: e.clientX, widths: cols.map((c) => c.getBoundingClientRect().width), cols };
+            drag = { startX: e.clientX, sign: inlineSign(target.row), widths: cols.map((c) => c.getBoundingClientRect().width), cols };
             bar.setPointerCapture(e.pointerId);
             bar.classList.add("is-active");
             document.body.classList.add("nt-resizing-columns");
           };
 
           const widthsAt = (x: number): number[] => {
-            const { startX, widths } = drag!;
+            const { startX, sign, widths } = drag!;
             const i = target!.index;
             const pair = widths[i]! + widths[i + 1]!;
             // Narrow columns on a narrow page each keep at least a third of the two.
             const min = Math.min(MIN_WIDTH, pair / 3);
-            const left = Math.min(pair - min, Math.max(min, widths[i]! + x - startX));
+            const first = Math.min(pair - min, Math.max(min, widths[i]! + sign * (x - startX)));
             const next = [...widths];
-            next[i] = left;
-            next[i + 1] = pair - left;
+            next[i] = first;
+            next[i + 1] = pair - first;
             return next;
           };
 

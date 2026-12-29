@@ -3,6 +3,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { and, asc, eq, sql } from "drizzle-orm";
 import {
   atLeast,
+  currentLocale,
   editedSinceTime,
   hasSearchFilters,
   savedSearchInput,
@@ -21,17 +22,21 @@ import { leftElsewhere } from "../pages.js";
 import { savedSearches } from "../db/schema.js";
 import type { Db } from "../db/index.js";
 import { refreshCellsText } from "../search-index.js";
-import { bestOfBoth, fileMatches, openMatches, pageMatches, readBy, type Match, type OpenMatch } from "../search-matches.js";
+import { bestOfBoth, fileMatches, openMatches, pageMatches, readBy, wordAsked, type Match, type OpenMatch } from "../search-matches.js";
 
 /** FTS5 query from what the user typed: every word must appear, the last one may be unfinished. */
-export function ftsQuery(input: string): string | null {
+export function ftsQuery(input: string, turkish = currentLocale() === "tr"): string | null {
   const words = input
     .normalize("NFC")
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean)
+    // The vowel signs of Arabic are written inside its words: they part none.
+    .split(/[^\p{L}\p{N}\u064b-\u065f\u0670]+/u)
+    .filter((w) => /[\p{L}\p{N}]/u.test(w))
     .slice(0, 12);
   if (!words.length) return null;
-  return words.map((w, i) => `"${w}"${i === words.length - 1 ? "*" : ""}`).join(" ");
+  const terms = words.map((w, i) => wordAsked(w, { unfinished: i === words.length - 1, turkish }));
+  // Between brackets, FTS5 wants its AND written out.
+  if (terms.some((ways) => ways.length > 1)) return terms.map((ways) => `(${ways.join(" OR ")})`).join(" AND ");
+  return terms.join(" ");
 }
 
 const MAX_SAVED = 100;

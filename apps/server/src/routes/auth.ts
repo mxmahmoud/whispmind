@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
-import { APP_OPENED_HEADER, AVATAR_MAX_BYTES, deleteMeInput, loginInput, t, updateMeInput } from "@whispmind/shared";
+import { APP_OPENED_HEADER, AVATAR_MAX_BYTES, deleteMeInput, listText, loginInput, t, updateMeInput } from "@whispmind/shared";
 import { and, count, countDistinct, eq, inArray, ne, sql } from "drizzle-orm";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "../auth/password.js";
 import { deleteSession, deleteUserSessions, LEGACY_SESSION_COOKIE, ownLengthLeft, replaceSession, SESSION_COOKIE } from "../auth/sessions.js";
@@ -215,7 +215,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       // Others work in it: someone has to own it first.
       else if (ws.role === "owner" && members(ws.id, "owner") === 0) blocking.push(ws.name);
     }
-    if (blocking.length) throw new HttpError(409, "sole_owner", t("error.soleOwner", { names: blocking.join(", ") }));
+    if (blocking.length) throw new HttpError(409, "sole_owner", t("error.soleOwner", { names: listText(blocking) }));
 
     // Written before the account goes: the line keeps the person's name.
     audit(db, req, { action: "account.deleted", details: { spacesDeleted: toDelete.length } });

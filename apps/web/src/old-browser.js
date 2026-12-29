@@ -31,8 +31,8 @@
     de: [
       "Diese App kann nicht starten, weil Android System WebView, der Teil von Android, der ihre Seiten anzeigt, zu alt ist: Aktualisiere es und Chrome im Play Store und öffne die App dann neu.",
       "Diese Seite lässt sich nicht öffnen, weil dieser Browser zu alt ist: Aktualisiere ihn oder nimm einen anderen und öffne die Seite dann neu.",
-      "Android System WebView ist zu alt: Manche Schaltflächen sind nicht zu sehen. Aktualisiere es und Chrome im Play Store.",
-      "Dieser Browser ist zu alt: Manche Schaltflächen sind nicht zu sehen. Aktualisiere ihn oder nimm einen anderen.",
+      "Android System WebView ist zu alt: Manche Buttons sind nicht zu sehen. Aktualisiere es und Chrome im Play Store.",
+      "Dieser Browser ist zu alt: Manche Buttons sind nicht zu sehen. Aktualisiere ihn oder nimm einen anderen.",
       "Schließen",
     ],
     es: [
@@ -48,6 +48,20 @@
       "Android System WebView è troppo vecchio: alcuni pulsanti non si vedono. Aggiornalo, insieme a Chrome, nel Play Store.",
       "Questo browser è troppo vecchio: alcuni pulsanti non si vedono. Aggiornalo o usane un altro.",
       "Chiudi",
+    ],
+    tr: [
+      "Bu uygulama başlatılamıyor çünkü Android'in uygulama sayfalarını gösteren parçası olan Android System WebView çok eski: Play Store'dan onu ve Chrome'u güncelleyin, sonra uygulamayı yeniden açın.",
+      "Bu sayfa açılamıyor çünkü bu tarayıcı çok eski: Tarayıcıyı güncelleyin veya başka birini kullanın, sonra sayfayı yeniden açın.",
+      "Android System WebView çok eski: Bazı düğmeler görünmüyor. Play Store'dan onu ve Chrome'u güncelleyin.",
+      "Bu tarayıcı çok eski: Bazı düğmeler görünmüyor. Güncelleyin veya başka bir tarayıcı kullanın.",
+      "Kapat",
+    ],
+    ar: [
+      "يتعذّر بدء هذا التطبيق لأن Android System WebView، وهو جزء Android الذي يعرض صفحات التطبيق، قديم جدًا: حدّثه مع Chrome من Play Store، ثم افتح التطبيق من جديد.",
+      "يتعذّر فتح هذه الصفحة لأن هذا المتصفح قديم جدًا: حدّثه أو استخدم متصفحًا آخر، ثم افتح الصفحة من جديد.",
+      "Android System WebView قديم جدًا: لا تظهر بعض الأزرار. حدّثه مع Chrome من Play Store.",
+      "هذا المتصفح قديم جدًا: لا تظهر بعض الأزرار. حدّثه أو استخدم متصفحًا آخر.",
+      "إغلاق",
     ],
   };
 
@@ -86,6 +100,7 @@
     var lang = language();
     var line = document.createElement("p");
     line.lang = lang;
+    line.dir = lang === "ar" ? "rtl" : "ltr";
     line.setAttribute("role", "alert");
     line.style.cssText = "max-width: 30em; margin: 20vh auto 0; padding: 0 20px; font: 18px/1.5 sans-serif";
     line.textContent = TEXT[lang][which()];
@@ -107,6 +122,7 @@
     var text = document.createElement("span");
     var close = document.createElement("button");
     line.lang = lang;
+    line.dir = lang === "ar" ? "rtl" : "ltr";
     line.setAttribute("role", "status");
     line.style.cssText = "padding: 4px 12px; background: #fff3c4; color: #1f1f1f; font: 14px/1.4 sans-serif";
     text.textContent = TEXT[lang][2 + which()] + " ";

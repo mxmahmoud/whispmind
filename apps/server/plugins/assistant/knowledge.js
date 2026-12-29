@@ -107,13 +107,21 @@ export function chunkText(text) {
   return chunks;
 }
 
+/** Accents, and what Arabic writes on and between its letters: vowel signs, the hamza, the stretching line. */
+const MARKS = /[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g;
+/** Letters that people type for one another: the Turkish "ı", the Arabic "ى" and "ة" (as foldText does in the app). */
+const ALIKE = { ı: "i", ى: "ي", ة: "ه", ٱ: "ا" };
+const alike = (text) => text.toLowerCase().replace(/[ıىةٱ]/g, (letter) => ALIKE[letter]);
+/** A text as words are compared: lower case, without accents. */
+export const fold = (text) => alike(String(text ?? "").normalize("NFD").replace(MARKS, ""));
+/** An Arabic word without its article and the "and", "in" or "for" written onto that: "والتقويم" and "تقويم" are one word. */
+const bare = (word) => word.replace(/^(?:[وف]?(?:ال|بال|كال)|و?لل)(?=\p{L}{3})/u, "");
+
 /** The words of a text, lower case and without accents. */
 function tokens(text) {
-  return String(text ?? "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+  return fold(text)
     .split(/[^\p{L}\p{N}]+/u)
+    .map(bare)
     .filter((w) => w.length > 1 && w.length < 40);
 }
 
@@ -127,7 +135,7 @@ export function words(text) {
 
 /**
  * Words that say nothing about what a question is about (articles, prepositions, pronouns, auxiliaries, question
- * words) in the app's five languages: a passage isn't found for holding "the", "dans" or "quando". Words that also
+ * words) in the app's languages: a passage isn't found for holding "the", "dans" or "quando". Words that also
  * name something, in their language or another of the five ("car", "war", "hat", "son", "été", "may", "ai", "mes",
  * "ans"…), are left out of the list. They are compared before a plural "s" is dropped: "mais" (but) stays apart from
  * "mai" (May), "dans" (in) from "Dan". One list for each language, which also tells the language of a question: a word
@@ -174,10 +182,35 @@ const SMALL_WORDS = [
     "suo sua nostro che chi cui cosa qual quale quali quando perché quanto quanti quanta non anche più molto già",
     "la le il lo un una con in si se te me del al su mi tu lui ha so sa ne ce qui quel",
   ],
+  [
+    // Turkish, without "on" (ten), "var" and "kim"; for "ben", "size" and the like see TURKISH_ONLY
+    "bir ve veya için gibi kadar fakat ancak bu şu bunu şunu bunlar şunlar siz bana bize",
+    "onu ona benim senin bizim sizin mı mi mu mü mıdır midir ne neler nedir nasıl neden niçin niye nerede nereye nereden",
+    "hangi hangisi kaç kaçta zaman değil daha çok en da de her hiç bütün olan olarak oldu olur olduğu sonra",
+  ],
+  [
+    // Arabic; words of one letter are left out anyway
+    "في من إلى على عن مع أو ثم لكن بل هذا هذه ذلك تلك هؤلاء هو هي هم نحن أنا أنت أنتم الذي التي الذين كان كانت يكون تكون",
+    "ما ماذا متى أين كيف كم هل لماذا أي أية لا لم لن ليس ليست قد كل بعض عند لدي لديك عندي عندك لي لك له لها بها به فيه",
+    "فيها منه منها إن أن أنه أنها إذا حتى بين بعد قبل غير فقط أيضا وهو وهي شو وين ليش",
+  ],
 ].map((lines) => new Set(tokens(lines.join(" "))));
-/** The place of German among them. */
+/** The places of German and Turkish among them. */
 const GERMAN = 2;
+const TURKISH = 5;
 const STOP_WORDS = new Set(SMALL_WORDS.flatMap((list) => [...list]));
+
+/** Small words of Turkish that name something in another language, as Ben, the size or the German KI (AI): they are left out only of a Turkish question. */
+const TURKISH_ONLY = new Set(tokens("ben sen biz sana size ama önce ki ile"));
+
+/** How many different small words of each language a question holds, in the order of SMALL_WORDS. */
+function smallWordsOf(question) {
+  const said = [...new Set(tokens(question))];
+  return SMALL_WORDS.map((list) => said.filter((w) => list.has(w)).length);
+}
+
+/** Whether a question holds more small words of Turkish than of any other language. */
+const isTurkish = (question) => smallWordsOf(question).every((n, i, all) => i === TURKISH || n < all[TURKISH]);
 
 /**
  * The languages a question can be in, in the order of SMALL_WORDS: true for each of them unless another one has two more
@@ -185,14 +218,13 @@ const STOP_WORDS = new Set(SMALL_WORDS.flatMap((list) => [...list]));
  * word more doesn't tell, it can stand in a name: "Show invoices of Café de la Paix" is English.
  */
 function languagesOf(question) {
-  const said = [...new Set(tokens(question))];
-  const counts = SMALL_WORDS.map((list) => said.filter((w) => list.has(w)).length);
+  const counts = smallWordsOf(question);
   const most = Math.max(...counts);
   return counts.map((n) => most - n < 2);
 }
 
 /**
- * Words of the list that also name something in one of the five languages, and the words after which they can only
+ * Words of the list that also name something in one of the languages, and the words after which they can only
  * be that name: "le but" (the goal, in French), "the will", "a sin", "the die". Not "die" after "an" or "her",
  * German words too: "an die Bank", "hin und her die Akten".
  */
@@ -218,22 +250,23 @@ export function searchTerms(question) {
   // As in tokens(), the case kept: capitals tell a name. Each word comes with what stands before it.
   const pieces = text
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(MARKS, "")
     .matchAll(/([^\p{L}\p{N}]*)([\p{L}\p{N}]+)/gu);
   for (const [, gap, raw] of pieces) {
-    if (/[.,;:!?¿¡…]/u.test(gap)) before = "";
-    const w = raw.toLowerCase();
+    if (/[.,;:!?¿¡…،؛؟]/u.test(gap)) before = "";
+    const w = bare(alike(raw));
     if (w.length > 1 && w.length < 40) {
       all.push(w);
       const named = (!shouted && raw === raw.toUpperCase() && raw !== w) || !!NAMED_AFTER.get(w)?.has(before);
-      if (!STOP_WORDS.has(w) || named) telling.push(w);
+      const small = STOP_WORDS.has(w) || (TURKISH_ONLY.has(w) && isTurkish(text));
+      if (!small || named) telling.push(w);
     }
     before = w;
   }
   return [...new Set((telling.length ? telling : all).map(singular))];
 }
 
-/** Endings of plurals, cases and verbs in the five languages, the longest first. */
+/** Endings of plurals, cases and verbs in the European languages, the longest first; Turkish has too many of them. */
 const ENDINGS = ["ern", "ing", "en", "er", "em", "es", "ed", "a", "e", "i", "o", "s", "n", "x"];
 
 /**
@@ -241,6 +274,8 @@ const ENDINGS = ["ern", "ing", "en", "er", "em", "es", "ed", "a", "e", "i", "o",
  * Automations; fattura and fatture; partager, partage and partagée. Rough on purpose: only to be compared with others.
  */
 export function stem(word) {
+  // Arabic: only the alef of "تذكيرًا" ("a reminder", as an object) goes.
+  if (/^\p{Script=Arabic}+$/u.test(word)) return word.length > 4 && word.endsWith("ا") ? word.slice(0, -1) : word;
   let w = word;
   for (;;) {
     const ending = ENDINGS.find((e) => w.endsWith(e) && w.length - e.length >= 4);
@@ -269,33 +304,33 @@ export function likeness(term, stems) {
 }
 
 /**
- * What databases are commonly called, in the app's five languages (English | French | German | Spanish | Italian): a
- * question about "tasks" finds the database "Aufgaben". Only for choosing databases, by their titles. The words of one
+ * What databases are commonly called, in the app's languages (English | French | German | Spanish | Italian | Turkish |
+ * Arabic): a question about "tasks" finds the database "Aufgaben". Only for choosing databases, by their titles. The words of one
  * line mean the same; those of the lines beside it nearly do, and count when no title holds one of the first. Every form
  * of a word is given, without a plural "s" ("rendez" for "rendez-vous", whose "vous" is a small word), and the English
  * words that others use too ("Welche Tasks", "quali meeting"). Not "todo": it is the Spanish word for "all".
  */
 const SAME_THINGS = [
-  ["task | tâche | Aufgabe Aufgaben Task | tarea | attività compito compiti task"],
+  ["task | tâche | Aufgabe Aufgaben Task | tarea | attività compito compiti task | görev görevler görevlerim yapılacak yapılacaklar | مهمة مهام مهماتي مهامي"],
   [
-    "payment | paiement | Zahlung Zahlungen | pago | pagamento pagamenti",
-    "bill invoice | facture | Rechnung Rechnungen | factura recibo | fattura fatture bolletta bollette",
+    "payment | paiement | Zahlung Zahlungen | pago | pagamento pagamenti | ödeme ödemeler ödemelerim | دفعة دفعات مدفوعات",
+    "bill invoice | facture | Rechnung Rechnungen | factura recibo | fattura fatture bolletta bollette | fatura faturalar faturalarım | فاتورة فواتير",
   ],
   [
-    "appointment | rendez rdv | Termin Termine Terminen | cita | appuntamento appuntamenti",
-    "meeting | réunion meeting | Besprechung Besprechungen Sitzung Sitzungen Meeting | reunión reuniones | riunione riunioni meeting",
-    "event | événement évènement | Veranstaltung Veranstaltungen Ereignis Ereignisse Event | evento | evento eventi",
-    "calendar | calendrier agenda | Kalender Kalendern | calendario agenda | calendario calendari agenda",
+    "appointment | rendez rdv | Termin Termine Terminen | cita | appuntamento appuntamenti | randevu randevular randevum randevularım | موعد مواعيد مواعيدي",
+    "meeting | réunion meeting | Besprechung Besprechungen Sitzung Sitzungen Meeting | reunión reuniones | riunione riunioni meeting | toplantı toplantılar toplantım toplantılarım | اجتماع اجتماعات",
+    "event | événement évènement | Veranstaltung Veranstaltungen Ereignis Ereignisse Event | evento | evento eventi | etkinlik etkinlikler | فعالية فعاليات حدث أحداث",
+    "calendar | calendrier agenda | Kalender Kalendern | calendario agenda | calendario calendari agenda | takvim takvimde takvimim ajanda | تقويم رزنامة",
   ],
-  ["contact | contact | Kontakt Kontakte Kontakten | contacto | contatto contatti"],
-  ["customer client | client | Kunde Kunden | cliente | cliente clienti"],
-  ["project | projet | Projekt Projekte Projekten | proyecto | progetto progetti"],
-  ["note | note | Notiz Notizen | nota | nota note"],
-  ["idea | idée | Idee Ideen | idea | idea idee"],
-  ["shopping grocery groceries | course achat | Einkauf Einkäufe Einkäufen | compra | spesa acquisto acquisti"],
-  ["expense | dépense | Ausgabe Ausgaben | gasto | spesa spese"],
-  ["trip travel | voyage | Reise Reisen | viaje | viaggio viaggi"],
-  ["recipe | recette | Rezept Rezepte Rezepten | receta | ricetta ricette"],
+  ["contact | contact | Kontakt Kontakte Kontakten | contacto | contatto contatti | kişi kişiler rehber | جهات"],
+  ["customer client | client | Kunde Kunden | cliente | cliente clienti | müşteri müşteriler | عميل عملاء زبون زبائن"],
+  ["project | projet | Projekt Projekte Projekten | proyecto | progetto progetti | proje projeler projelerim | مشروع مشاريع مشاريعي"],
+  ["note | note | Notiz Notizen | nota | nota note | not notlar notlarım | ملاحظة ملاحظات ملاحظاتي"],
+  ["idea | idée | Idee Ideen | idea | idea idee | fikir fikirler | فكرة أفكار"],
+  ["shopping grocery groceries | course achat | Einkauf Einkäufe Einkäufen | compra | spesa acquisto acquisti | alışveriş alışverişi market | مشتريات تسوق مقاضي"],
+  ["expense | dépense | Ausgabe Ausgaben | gasto | spesa spese | gider giderler masraf harcama harcamalar | مصروف مصاريف مصروفات نفقات"],
+  ["trip travel | voyage | Reise Reisen | viaje | viaggio viaggi | gezi geziler seyahat seyahatler yolculuk | رحلة رحلات سفر"],
+  ["recipe | recette | Rezept Rezepte Rezepten | receta | ricetta ricette | tarif tarifler yemek | وصفة وصفات"],
 ].map((lines) => lines.map((line) => line.split("|").map(words)));
 /** What such a word counts in a title, beside the very word of the question; and one that only nearly means the same. */
 const SAME = 0.9;

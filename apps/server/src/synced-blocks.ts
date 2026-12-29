@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { atLeast, t, type PublicLinkInfo, type SyncedBlockInfo, type SyncedBlockSummary } from "@whispmind/shared";
+import { atLeast, foldText, t, type PublicLinkInfo, type SyncedBlockInfo, type SyncedBlockSummary } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, users, type publicLinks } from "./db/schema.js";
 import { withoutTokenScope } from "./api-tokens.js";
@@ -83,7 +83,7 @@ export function syncedBlockInfo(collab: Collab, db: Db, userId: string, id: stri
 
 /** Synced blocks the user can read, for "/synced": those whose text or host page matches `query`, latest first. */
 export function listSyncedBlocks(db: Db, userId: string, query: string, limit = 30): SyncedBlockSummary[] {
-  const q = query.trim().toLowerCase();
+  const q = foldText(query.trim());
   const rows = db
     .select({ id: pages.id, text: pages.contentText, updatedAt: pages.updatedAt, parentId: pages.parentId })
     .from(pages)
@@ -98,7 +98,7 @@ export function listSyncedBlocks(db: Db, userId: string, query: string, limit = 
     if (!host || !atLeast(reader.role(r.id), "viewer")) continue;
     const lines = (r.text ?? "").split("\n").map((line) => line.trim());
     const text = lines.filter(Boolean).join(" · ").replace(/\s+/g, " ");
-    if (q && !text.toLowerCase().includes(q) && !host.title.toLowerCase().includes(q)) continue;
+    if (q && !foldText(text).includes(q) && !foldText(host.title).includes(q)) continue;
     // Never used: an empty block nobody wrote in, left by a "/synced" given up at once.
     if (!text && !syncedBlockPages(db, userId, r.id, reader).length) continue;
     out.push({ id: r.id, host: { id: host.id, title: host.title, icon: host.icon }, preview: text.slice(0, 160), updatedAt: r.updatedAt.toISOString() });

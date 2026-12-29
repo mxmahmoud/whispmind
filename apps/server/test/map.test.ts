@@ -263,7 +263,7 @@ describe("map plugin", () => {
       // The next turn would be more than five seconds away, also for somebody who hasn't searched yet.
       await search("gina", gina, "Rom");
       await gina.get(`${M}/reverse?lat=1&lng=1`).then((res) => expect(res.statusCode).toBe(429));
-      expect(answers.gina).toEqual([{ status: 429, error: "map_geocoder_busy", message: "Gerade suchen viele, versuch es gleich noch einmal." }]);
+      expect(answers.gina).toEqual([{ status: 429, error: "map_geocoder_busy", message: "Gerade suchen viele. Versuche es gleich noch einmal." }]);
       // What was found before is there for everybody, and coordinates need no search.
       const known = new URL(seen[0]!, "http://x").searchParams.get("q")!;
       expect((await alice.get(`${M}/search?q=${known}`)).json().results[0].name).toBe(known);

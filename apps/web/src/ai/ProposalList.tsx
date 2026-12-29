@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import {
+  listText,
   t,
   type AiLeftOut,
   type AiProposalCell,
@@ -238,7 +239,7 @@ export function LeftOut({ left }: { left: AiLeftOut | null }) {
   if (!left) return null;
   return (
     <p className="text-xs break-words text-amber-700 dark:text-amber-400" data-left-out>
-      {left.rows > 0 && t("ai.changes.leftRows", { count: left.rows })} {left.columns.length > 0 && t("ai.changes.leftColumns", { columns: left.columns.join(", ") })}
+      {left.rows > 0 && t("ai.changes.leftRows", { count: left.rows })} {left.columns.length > 0 && t("ai.changes.leftColumns", { columns: listText(left.columns) })}
     </p>
   );
 }
@@ -408,11 +409,11 @@ function Change({ change, open, added }: { change: AiProposalChange; open: boole
     case "cells":
       return (
         // Columns of a fixed width, whose longest words are broken: what a cell would hold stays in sight on a phone.
-        <table className="w-full table-fixed border-collapse text-left [overflow-wrap:anywhere]">
+        <table className="w-full table-fixed border-collapse text-start [overflow-wrap:anywhere]">
           <thead>
             <tr className={`text-xs ${FAINT}`}>
-              <th className="w-[28%] py-1 pr-2 font-normal">{t("ai.changes.column")}</th>
-              <th className="py-1 pr-2 font-normal">{t("ai.changes.now")}</th>
+              <th className="w-[28%] py-1 pe-2 font-normal">{t("ai.changes.column")}</th>
+              <th className="py-1 pe-2 font-normal">{t("ai.changes.now")}</th>
               <th className="py-1 font-normal">{t("ai.changes.after")}</th>
             </tr>
           </thead>
@@ -421,12 +422,12 @@ function Change({ change, open, added }: { change: AiProposalChange; open: boole
               const lost = open && (cell.effect === "replace" || cell.effect === "clear");
               return (
                 <tr key={cell.property.id} data-effect={cell.effect} className={`border-t border-neutral-200 align-top dark:border-neutral-700 ${lost ? "bg-red-50 dark:bg-red-950/50" : ""}`}>
-                  <th scope="row" className="py-1 pr-2 font-normal">
+                  <th scope="row" className="py-1 pe-2 font-normal">
                     {cell.property.name}
                     {/* In words as well as in colour. */}
                     {lost && <span className="block text-xs font-medium text-red-700 dark:text-red-300">{t(cell.effect === "clear" ? "ai.changes.emptied" : "ai.changes.replaced")}</span>}
                   </th>
-                  <td className="py-1 pr-2">{lost ? <del>{cellText(cell, cell.current)}</del> : cellText(cell, cell.current)}</td>
+                  <td className="py-1 pe-2">{lost ? <del>{cellText(cell, cell.current)}</del> : cellText(cell, cell.current)}</td>
                   <td className={`py-1 ${lost ? "font-semibold" : cell.effect === "same" ? FAINT : ""}`}>{cellText(cell, cell.proposed)}</td>
                 </tr>
               );
@@ -441,7 +442,7 @@ function Change({ change, open, added }: { change: AiProposalChange; open: boole
             {change.icon} {change.name}
           </p>
           <p className="text-neutral-600 dark:text-neutral-400">{change.description}</p>
-          <ul className="mt-1 list-disc pl-5">
+          <ul className="mt-1 list-disc ps-5">
             {change.contents.map((c, i) => (
               <li key={i}>
                 {c.icon} {c.title || t("common.untitled")}

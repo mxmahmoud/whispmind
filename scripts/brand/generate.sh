@@ -6,8 +6,9 @@ web="$out/apps/web/public"
 icons="$out/apps/desktop/src-tauri/icons"
 launcher="$out/apps/desktop/launcher"
 android="$out/apps/desktop/android/icon"
+ios="$out/apps/desktop/ios/icon"
 site="$out/site/src/assets"
-mkdir -p "$web" "$icons" "$launcher" "$android" "$site" tmp
+mkdir -p "$web" "$icons" "$launcher" "$android" "$ios" "$site" tmp
 
 # --- The pictures the files are made of ---
 
@@ -66,6 +67,9 @@ node pack.mjs ico "$icons/icon.ico" tmp/bold-16.png tmp/bold-24.png tmp/bold-32.
 png2icns "$icons/icon.icns" tmp/bold-16.png tmp/bold-32.png tmp/bold-48.png > /dev/null
 node pack.mjs icns "$icons/icon.icns" ic11=tmp/bold-32.png ic12=tmp/bold-64.png \
   ic07=tmp/picture-128.png ic08=tmp/picture-256.png ic09=tmp/picture-512.png ic10=tmp/picture-1024.png
+
+# iPhone and iPad app, for `tauri icon`: the same picture as on the home screen, in the largest size that iOS takes.
+palette_png tmp/full.png 1024 "$ios/icon.png"
 
 # Android app: what apps/desktop/android/icon/icon.json names, for `tauri icon`. The one-colour shape is for themed icons.
 # 432 pixels are the largest size Android takes, so that one is used as it is.

@@ -2,13 +2,10 @@
  * Prices as a model or a web page writes them ("12,50 €", "from EUR 12", "Eintritt frei"), read for a column with a currency.
  * Nothing is converted: an amount in another currency is none here.
  */
+import { foldText } from "@whispmind/shared";
 
 /** Small letters without accents. */
-const fold = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+const fold = foldText;
 
 /** What currencies a sign or a short word may stand for. */
 const SIGNS: Record<string, readonly string[]> = {
@@ -21,6 +18,7 @@ const SIGNS: Record<string, readonly string[]> = {
   zł: ["PLN"],
   kč: ["CZK"],
   "₺": ["TRY"],
+  tl: ["TRY"],
   "₹": ["INR"],
   fr: ["CHF"],
   sfr: ["CHF"],
@@ -28,9 +26,9 @@ const SIGNS: Record<string, readonly string[]> = {
 };
 const CODES = new Set("USD CAD AUD NZD GBP JPY CNY CHF SEK NOK DKK ISK PLN CZK HUF RON BGN TRY INR BRL MXN SGD HKD ZAR ILS EUR".split(" "));
 
-/** Words that say that nothing is to be paid, in the five languages; not "sugar-free", nor "barrierefrei". */
+/** Words that say that nothing is to be paid, in the app's languages; not "sugar-free", nor "barrierefrei". */
 const FREE =
-  /(?:^|[^\p{L}-])(?:free|for free|free of charge|free entry|free admission|kostenlos|kostenfrei|gratis|eintritt(?:\s+ist)?\s+frei|eintritt\s?:\s?frei|freier eintritt|umsonst|gratuite?s?|gratuit[oai]|gratuit[oa]s|(?:entree|entrada)s?(?:\s|\s?:\s?)libres?|ingresso(?:\s|\s?:\s?)libero)(?![\p{L}-])/u;
+  /(?:^|[^\p{L}-])(?:free|for free|free of charge|free entry|free admission|kostenlos|kostenfrei|gratis|eintritt(?:\s+ist)?\s+frei|eintritt\s?:\s?frei|freier eintritt|umsonst|gratuite?s?|gratuit[oai]|gratuit[oa]s|(?:entree|entrada)s?(?:\s|\s?:\s?)libres?|ingresso(?:\s|\s?:\s?)libero|ucretsiz(?:dir)?|bedava|مجان[اي]|مجانيه|بالمجان)(?![\p{L}-])/u;
 /** The answer to "what does it cost", as a page writes it behind "Entry:"; among other words it may be free seats. */
 const ALL_FREE = /^\s*(?:frei|libres?|liber[oi])\s*\.?\s*$/;
 /** "0 €", and the like. */

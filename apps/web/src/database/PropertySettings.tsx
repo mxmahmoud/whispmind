@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { CREATABLE_TYPES, hasOptions, t, type DatabaseData, type DatabaseProperty, type PropertyType } from "@whispmind/shared";
+import { CREATABLE_TYPES, foldText, hasOptions, t, type DatabaseData, type DatabaseProperty, type PropertyType } from "@whispmind/shared";
 import { OPTIONS_WIDTH } from "./OptionsEditor";
 import { PropertyMenu } from "./PropertyMenu";
 import { PropertyIcon } from "./icons";
@@ -9,6 +9,7 @@ import { usePluginPropertyTypes } from "../plugins/registry";
 import { menuField } from "../lib/mobile";
 import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
+import { dirFor } from "../lib/direction";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
 
@@ -162,18 +163,24 @@ function RelationSetup({ data, onCreate }: { data: DatabaseData; onCreate: (data
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<{ id: string; title: string } | null>(null);
   const [twoWay, setTwoWay] = useState(true);
-  const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const norm = foldText;
   if (picked) {
     const self = picked.id === data.id;
     return (
       <div className="space-y-2 p-1">
         <p>
-          {t("relation.to")} <span className="font-medium">{pageTitle(picked.title)}</span>
+          {t("relation.to")} <span dir={dirFor(pageTitle(picked.title))} className="font-medium">{pageTitle(picked.title)}</span>
         </p>
         <label className="flex items-start gap-2">
           <input type="checkbox" className="mt-1" checked={twoWay} onChange={(e) => setTwoWay(e.target.checked)} />
           <span>
-            {t("relation.alsoShowIn")} {self ? t("relation.thisDatabase") : <span className="font-medium">{pageTitle(picked.title)}</span>}
+            {self ? (
+              t("relation.alsoShowInThis")
+            ) : (
+              <>
+                {t("relation.alsoShowIn")} <span dir={dirFor(pageTitle(picked.title))} className="font-medium">{pageTitle(picked.title)}</span>
+              </>
+            )}
             <span className="block text-xs text-neutral-500">{t("relation.twoWayHelp", { name: pageTitle(data.title) })}</span>
           </span>
         </label>
@@ -207,7 +214,7 @@ function RelationSetup({ data, onCreate }: { data: DatabaseData; onCreate: (data
           <button
             key={d.id}
             onClick={() => setPicked(d)}
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800"
           >
             <span className="w-4 text-center">{pageIcon(d.icon) ?? "🗃"}</span>
             <span className="truncate">

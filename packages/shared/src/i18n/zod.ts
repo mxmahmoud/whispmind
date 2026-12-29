@@ -8,5 +8,7 @@ const zodLocales: Record<Locale, { localeError: z.core.$ZodErrorMap }> = {
   de: z.locales.de(),
   es: z.locales.es(),
   it: z.locales.it(),
+  tr: z.locales.tr(),
+  ar: z.locales.ar(),
 };
 z.config({ localeError: (issue) => zodLocales[currentLocale("validation.zod")].localeError(issue) });

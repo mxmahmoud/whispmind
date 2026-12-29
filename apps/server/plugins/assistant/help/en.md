@@ -15,8 +15,8 @@ offline use. The help gives labels in English: the app shows them in each person
 
 ## Pages and the sidebar
 
-Titles: Pages et barre latérale | Seiten und Seitenleiste | Páginas y barra lateral | Pagine e barra laterale
-Keywords: subpage, sidebar, trash, restore, delete, favorite, favourite, icon, emoji, cover, move, lock, tab, width, subpages, bin, deleted, favorites, locked, tabs, rename | barre latérale, corbeille, restaurer, supprimer, favori, icône, couverture, déplacer, verrouiller, onglet, largeur, sous-page, sous-pages, supprimée, supprimé, favoris, verrouillage, onglets, renommer | Unterseite, Unterseiten, Seitenleiste, Papierkorb, wiederherstellen, löschen, Favorit, Favoriten, Symbol, Titelbild, verschieben, sperren, Tab, Breite, gelöscht, gelöschte, Sperre, gesperrt, Tabs, umbenennen, benenne | subpágina, barra lateral, papelera, restaurar, eliminar, borrar, favorito, icono, portada, mover, bloquear, pestaña, ancho, subpáginas, eliminada, borrada, favoritos, pestañas, renombrar | sottopagina, sottopagine, barra laterale, cestino, ripristinare, eliminare, preferito, preferiti, icona, copertina, spostare, bloccare, scheda, larghezza, eliminata, schede, bloccata, rinominare
+Titles: Pages et barre latérale | Seiten und Seitenleiste | Páginas y barra lateral | Pagine e barra laterale | Sayfalar ve kenar çubuğu | الصفحات والشريط الجانبي
+Keywords: subpage, sidebar, trash, restore, delete, favorite, favourite, icon, emoji, cover, move, lock, tab, width, subpages, bin, deleted, favorites, locked, tabs, rename | barre latérale, corbeille, restaurer, supprimer, favori, icône, couverture, déplacer, verrouiller, onglet, largeur, sous-page, sous-pages, supprimée, supprimé, favoris, verrouillage, onglets, renommer | Unterseite, Unterseiten, Seitenleiste, Papierkorb, wiederherstellen, löschen, Favorit, Favoriten, Symbol, Titelbild, verschieben, sperren, Tab, Breite, gelöscht, gelöschte, Sperre, gesperrt, Tabs, umbenennen, benenne | subpágina, barra lateral, papelera, restaurar, eliminar, borrar, favorito, icono, portada, mover, bloquear, pestaña, ancho, subpáginas, eliminada, borrada, favoritos, pestañas, renombrar | sottopagina, sottopagine, barra laterale, cestino, ripristinare, eliminare, preferito, preferiti, icona, copertina, spostare, bloccare, scheda, larghezza, eliminata, schede, bloccata, rinominare | alt sayfa, alt sayfalar, kenar çubuğu, çöp kutusu, çöp, geri yükle, geri yüklemek, geri yüklerim, sil, silmek, silerim, silinen, favori, favoriler, simge, kapak, taşı, taşımak, taşırım, kilitle, kilit, sekme, sekmeler, genişlik, yeniden adlandır, adlandırırım | صفحة فرعية, صفحات فرعية, الشريط الجانبي, سلة المهملات, المهملات, استعادة, أستعيد, استرجاع, حذف, أحذف, محذوفة, المفضلة, أيقونة, إيموجي, غلاف, نقل, أنقل, قفل, أقفل, علامة تبويب, تبويب, تبويبات, عرض كامل, إعادة تسمية
 
 - A page is created with the "+" ("New page") beside a space's name in the sidebar, or with "New page" in the command
   palette (Ctrl+K). The "+" beside a page ("Add a subpage"), or "/page" in its text, makes one inside it. A page is
@@ -32,8 +32,8 @@ Keywords: subpage, sidebar, trash, restore, delete, favorite, favourite, icon, e
 
 ## Writing in the editor
 
-Titles: Écrire dans l'éditeur | Schreiben im Editor | Escribir en el editor | Scrivere nell'editor
-Keywords: editor, block, blocks, slash, heading, toggle, callout, table, code, equation, latex, mermaid, diagram, drawing, image, video, audio, file, attachment, colour, color, highlight, synced, print, equations, columns, bold, italic, PDF | éditeur, bloc, blocs, dépliante, encadré, tableau, équation, diagramme, dessin, vidéo, fichier, pièce jointe, couleur, surligner, synchronisé, imprimer, équations, colonnes, gras, italique | Editor, Block, Blöcke, Überschrift, Aufklappliste, Hinweisbox, Tabelle, Gleichung, Diagramm, Zeichnung, Bild, Datei, Anhang, Farbe, hervorheben, synchronisiert, drucken, fett, kursiv | editor, bloque, bloques, encabezado, desplegable, tabla, código, ecuación, diagrama, dibujo, imagen, vídeo, archivo, adjunto, color, resaltar, sincronizado, imprimir, negrita, cursiva | editor, blocco, blocchi, intestazione, scomparsa, tabella, codice, equazione, diagramma, disegno, immagine, allegato, colore, evidenziare, sincronizzato, stampare, grassetto, corsivo
+Titles: Écrire dans l'éditeur | Schreiben im Editor | Escribir en el editor | Scrivere nell'editor | Düzenleyicide yazmak | الكتابة في المحرر
+Keywords: editor, block, blocks, slash, heading, toggle, callout, table, code, equation, latex, mermaid, diagram, drawing, image, video, audio, file, attachment, colour, color, highlight, synced, print, equations, columns, bold, italic, PDF | éditeur, bloc, blocs, dépliante, encadré, tableau, équation, diagramme, dessin, vidéo, fichier, pièce jointe, couleur, surligner, synchronisé, imprimer, équations, colonnes, gras, italique | Editor, Block, Blöcke, Überschrift, Aufklappliste, Hinweisbox, Tabelle, Gleichung, Diagramm, Zeichnung, Bild, Datei, Anhang, Farbe, hervorheben, synchronisiert, drucken, fett, kursiv | editor, bloque, bloques, encabezado, desplegable, tabla, código, ecuación, diagrama, dibujo, imagen, vídeo, archivo, adjunto, color, resaltar, sincronizado, imprimir, negrita, cursiva | editor, blocco, blocchi, intestazione, scomparsa, tabella, codice, equazione, diagramma, disegno, immagine, allegato, colore, evidenziare, sincronizzato, stampare, grassetto, corsivo | düzenleyici, editör, blok, bloklar, başlık, başlıklar, açılır, bilgi kutusu, tablo, kod, denklem, diyagram, çizim, görsel, fotoğraf, video, ses, dosya, ek, renk, renkler, vurgula, vurgu, senkronize, yazdır, yazdırmak, sütunlar, kalın, italik | محرر, كتلة, كتل, عنوان قسم, قابلة للطي, مربع بارز, جدول, كود, معادلة, معادلات, مخطط, رسم, صورة, صور, فيديو, صوت, ملف, مرفق, مرفقات, لون, ألوان, تمييز, متزامنة, طباعة, أطبع, أعمدة, غامق, مائل
 
 - Type "/" in a page for the list of blocks: headings, lists, to-do lists, tables, toggles, callouts, columns, quotes,
   code (coloured by its language), equations ("/equation", or $…$ in a line), Mermaid diagrams ("/mermaid"), drawings
@@ -52,8 +52,8 @@ Keywords: editor, block, blocks, slash, heading, toggle, callout, table, code, e
 
 ## Sharing, spaces, guests and groups
 
-Titles: Partage, espaces, invités et groupes | Teilen, Bereiche, Gäste und Gruppen | Compartir, espacios, invitados y grupos | Condivisione, spazi, ospiti e gruppi
-Keywords: share, space, permission, access, role, owner, viewer, commenter, guest, group, invite, public, password, mini-site, website, publish, link | partager, espace, permission, accès, rôle, propriétaire, lecteur, invité, groupe, mini-site, publier, lien public | teilen, freigeben, Freigabe, Bereich, Berechtigung, Zugriff, Rolle, Besitzer, Gast, Gruppe, einladen, öffentlich, Passwort, Mini-Site, Website, veröffentlichen, geteilt, freigegeben, eingeladen | compartir, espacio, permiso, acceso, rol, propietario, invitado, grupo, invitar, público, contraseña, minisitio, publicar, compartido, compartes | condividere, spazio, permesso, accesso, ruolo, proprietario, ospite, gruppo, invitare, pubblico, password, mini-sito, pubblicare, condiviso
+Titles: Partage, espaces, invités et groupes | Teilen, Bereiche, Gäste und Gruppen | Compartir, espacios, invitados y grupos | Condivisione, spazi, ospiti e gruppi | Paylaşma, alanlar, misafirler ve gruplar | المشاركة والمساحات والضيوف والمجموعات
+Keywords: share, space, permission, access, role, owner, viewer, commenter, guest, group, invite, public, password, mini-site, website, publish, link | partager, espace, permission, accès, rôle, propriétaire, lecteur, invité, groupe, mini-site, publier, lien public | teilen, freigeben, Freigabe, Bereich, Berechtigung, Zugriff, Rolle, Besitzer, Gast, Gruppe, einladen, öffentlich, Passwort, Mini-Site, Website, veröffentlichen, geteilt, freigegeben, eingeladen | compartir, espacio, permiso, acceso, rol, propietario, invitado, grupo, invitar, público, contraseña, minisitio, publicar, compartido, compartes | condividere, spazio, permesso, accesso, ruolo, proprietario, ospite, gruppo, invitare, pubblico, password, mini-sito, pubblicare, condiviso | paylaş, paylaşmak, paylaşırım, paylaşma, paylaşım, alan, alanlar, ortak alan, izin, izinler, erişim, rol, roller, sahip, misafir, misafirler, grup, gruplar, davet, davet et, herkese açık, parola, mini site, yayınla, yayınlamak, paylaşılan | مشاركة, أشارك, مساحة, مساحات, إذن, أذونات, صلاحية, صلاحيات, وصول, دور, أدوار, مالك, ضيف, ضيوف, مجموعة, مجموعات, دعوة, أدعو, عام, رابط عام, كلمة المرور, موقع مصغر, نشر, أنشر, مشتركة
 
 - Each person has a private personal space. Shared spaces have members with a role: owner, editor, commenter or viewer.
   A page moved into a shared space is seen by its members.
@@ -68,8 +68,8 @@ Keywords: share, space, permission, access, role, owner, viewer, commenter, gues
 
 ## Comments and mentions
 
-Titles: Commentaires et mentions | Kommentare und Erwähnungen | Comentarios y menciones | Commenti e menzioni
-Keywords: comment, comments, reply, thread, resolve, mention, mentioned | commentaire, commentaires, répondre, réponse, fil, résoudre, mention, mentionner | Kommentar, Kommentare, kommentieren, antworten, Antwort, erwähnen, Erwähnung | comentario, comentarios, comentar, responder, respuesta, hilo, resolver, mencionar, mención | commento, commenti, commentare, rispondere, risposta, risolvere, menzionare, menzione
+Titles: Commentaires et mentions | Kommentare und Erwähnungen | Comentarios y menciones | Commenti e menzioni | Yorumlar ve bahsetmeler | التعليقات والإشارات
+Keywords: comment, comments, reply, thread, resolve, mention, mentioned | commentaire, commentaires, répondre, réponse, fil, résoudre, mention, mentionner | Kommentar, Kommentare, kommentieren, antworten, Antwort, erwähnen, Erwähnung | comentario, comentarios, comentar, responder, respuesta, hilo, resolver, mencionar, mención | commento, commenti, commentare, rispondere, risposta, risolvere, menzionare, menzione | yorum, yorumlar, yorum yap, yanıtla, yanıt, bahset, bahsetme, bahsetmek, çözüldü | تعليق, تعليقات, أعلق, رد, أرد, إشارة, إشارات, أشير, نقاش
 
 - Comment on a selected passage, or on the whole page. Comments form threads with replies, can be resolved and
   reopened, and follow their passage as the page changes.
@@ -78,8 +78,8 @@ Keywords: comment, comments, reply, thread, resolve, mention, mentioned | commen
 
 ## Reminders
 
-Titles: Rappels | Erinnerungen | Recordatorios | Promemoria
-Keywords: reminder, reminders, remind, snooze, alarm, deadline, reminded, due | rappel, rappels, rappeler, tard, échéance, alarme, rappelle, rappelez, me rappeler | Erinnerung, Erinnerungen, erinnern, erinnere, erinnert, später, fällig, Frist, Wecker, erinnerst, Fälligkeit | recordatorio, recordatorios, recordar, recuérdame, recordarme, posponer, vencimiento, alarma, recuérdeme, recuerda, aviso | promemoria, ricordare, ricordami, ricordarmi, tardi, posticipare, scadenza, sveglia, ricordi, ricorda, avviso
+Titles: Rappels | Erinnerungen | Recordatorios | Promemoria | Hatırlatıcılar | التذكيرات
+Keywords: reminder, reminders, remind, snooze, alarm, deadline, reminded, due | rappel, rappels, rappeler, tard, échéance, alarme, rappelle, rappelez, me rappeler | Erinnerung, Erinnerungen, erinnern, erinnere, erinnert, später, fällig, Frist, Wecker, erinnerst, Fälligkeit | recordatorio, recordatorios, recordar, recuérdame, recordarme, posponer, vencimiento, alarma, recuérdeme, recuerda, aviso | promemoria, ricordare, ricordami, ricordarmi, tardi, posticipare, scadenza, sveglia, ricordi, ricorda, avviso | hatırlatıcı, hatırlatıcılar, hatırlatma, hatırlat, hatırlatmak, hatırlatır, ertele, ertelemek, alarm, son tarih | تذكير, تذكيرات, ذكرني, يذكرني, تذكرني, تأجيل, أؤجل, منبه, موعد نهائي, استحقاق
 
 - Dates written in a page with "@", in plain words ("@tomorrow 9am", "@friday", "@in 3 days"), can carry a reminder.
 - Reminders of your own need no date in a page: Notifications › "New reminder", or "Remind me about this page…" in a
@@ -99,8 +99,8 @@ Keywords: reminder, reminders, remind, snooze, alarm, deadline, reminded, due | 
 
 ## Notifications and e-mail
 
-Titles: Notifications et e-mails | Benachrichtigungen und E-Mails | Notificaciones y correo | Notifiche ed e-mail
-Keywords: notification, notifications, notify, notified, inbox, feed, unread, e-mail, email, mail, push, bell | notification, notifications, notifier, boîte de réception, courriel, mail, cloche | Benachrichtigung, Benachrichtigungen, benachrichtigen, Posteingang, ungelesen, E-Mail, Mail, Glocke | notificación, notificaciones, notificar, bandeja de entrada, correo, campana | notifica, notifiche, notificare, posta in arrivo, mail, campanella
+Titles: Notifications et e-mails | Benachrichtigungen und E-Mails | Notificaciones y correo | Notifiche ed e-mail | Bildirimler ve e-posta | الإشعارات والبريد الإلكتروني
+Keywords: notification, notifications, notify, notified, inbox, feed, unread, e-mail, email, mail, push, bell | notification, notifications, notifier, boîte de réception, courriel, mail, cloche | Benachrichtigung, Benachrichtigungen, benachrichtigen, Posteingang, ungelesen, E-Mail, Mail, Glocke | notificación, notificaciones, notificar, bandeja de entrada, correo, campana | notifica, notifiche, notificare, posta in arrivo, mail, campanella | bildirim, bildirimler, bildirimleri, gelen kutusu, okunmamış, e-posta, eposta, posta, anlık, zil | إشعار, إشعارات, إشعاري, تنبيه, تنبيهات, الوارد, غير مقروء, بريد, البريد الإلكتروني, إيميل, جرس
 
 - The Notifications page lists mentions, replies to your comments, reminders, and notices sent by routines and buttons
   (with a bell); each opens its page or row, or the history of the routine, and an entry about a page can become a
@@ -113,8 +113,8 @@ Keywords: notification, notifications, notify, notified, inbox, feed, unread, e-
 
 ## Tasks and to-dos
 
-Titles: Tâches et listes à faire | Aufgaben und To-dos | Tareas y listas de tareas | Attività e liste di cose da fare
-Keywords: task, tasks, todo, todos, checkbox, checked, overdue, repeat, repeating, to-do, to-dos | tâche, tâches, case à cocher, cocher, retard, répéter, récurrent, à faire | Aufgabe, Aufgaben, Kontrollkästchen, abhaken, überfällig, wiederholen, wiederkehrend, To-do, To-dos, erledigt, abgehakt | tarea, tareas, casilla, marcar, atrasada, repetir, recurrente, pendientes, pendiente | attività, compito, compiti, casella, spuntare, ritardo, ripetere, ricorrente, cose da fare
+Titles: Tâches et listes à faire | Aufgaben und Aufgabenlisten | Tareas y listas de tareas | Attività e liste di cose da fare | Görevler ve yapılacaklar | المهام
+Keywords: task, tasks, todo, todos, checkbox, checked, overdue, repeat, repeating, to-do, to-dos | tâche, tâches, case à cocher, cocher, retard, répéter, récurrent, à faire | Aufgabe, Aufgaben, Kontrollkästchen, abhaken, überfällig, wiederholen, wiederkehrend, To-do, To-dos, erledigt, abgehakt | tarea, tareas, casilla, marcar, atrasada, repetir, recurrente, pendientes, pendiente | attività, compito, compiti, casella, spuntare, ritardo, ripetere, ricorrente, cose da fare | görev, görevler, görevleri, yapılacak, yapılacaklar, onay kutusu, işaretle, işaretli, gecikmiş, geciken, tekrarla, yinelenen, tamamlandı | مهمة, مهام, مهامي, قائمة مهام, خانة اختيار, مؤشر, متأخرة, متأخر, تكرار, متكررة, منجزة
 
 - To-dos are the checkboxes of the editor: type "[]" or choose "To-do list" in the "/" menu.
 - "Tasks", in the sidebar under Notifications, lists every unchecked to-do of the pages you can read, by page or by
@@ -127,8 +127,8 @@ Keywords: task, tasks, todo, todos, checkbox, checked, overdue, repeat, repeatin
 
 ## Daily notes and quick capture
 
-Titles: Notes du jour et capture rapide | Tagesnotizen und Schnellnotiz | Notas diarias y captura rápida | Note giornaliere e cattura rapida
-Keywords: journal, daily, diary, capture, quick | journal, quotidien, quotidienne, capture, rapide, note du jour | Tagebuch, Journal, täglich, Schnellnotiz, erfassen, Tagesnotiz, Tagesnotizen, tägliche | diario, diaria, captura, rápida | diario, giornaliero, cattura, rapida
+Titles: Notes du jour et capture rapide | Tagesnotizen und Schnellnotiz | Notas diarias y captura rápida | Note giornaliere e cattura rapida | Günlük notlar ve hızlı not | ملاحظات اليوم والملاحظة السريعة
+Keywords: journal, daily, diary, capture, quick | journal, quotidien, quotidienne, capture, rapide, note du jour | Tagebuch, Journal, täglich, Schnellnotiz, erfassen, Tagesnotiz, Tagesnotizen, tägliche | diario, diaria, captura, rápida | diario, giornaliero, cattura, rapida | günlük, günlük not, günlük notlar, hızlı not, ajanda, bugünün notu | يوميات, ملاحظة اليوم, ملاحظة سريعة, سريعة, يومية, مذكرات
 
 - Daily notes are off until turned on in My account › Appearance ("Show daily notes"). Then "Today's note" (Ctrl+Alt+J,
   or ⌃⌥J on a Mac) opens the page of the day under a Journal page in your personal space, with the previous and next
@@ -138,8 +138,8 @@ Keywords: journal, daily, diary, capture, quick | journal, quotidien, quotidienn
 
 ## Databases
 
-Titles: Bases de données | Datenbanken | Bases de datos | Database
-Keywords: database, databases, column, columns, property, properties, row, rows, field, currency, csv, status, default | base de données, bases de données, colonne, colonnes, propriété, ligne, lignes, champ, devise, statut, défaut | Datenbank, Datenbanken, Spalte, Spalten, Eigenschaft, Zeile, Zeilen, Feld, Währung, Standardwert | base de datos, bases de datos, columna, columnas, propiedad, fila, filas, campo, moneda, predeterminado | database, colonna, colonne, proprietà, riga, righe, campo, valuta, predefinito
+Titles: Bases de données | Datenbanken | Bases de datos | Database | Veritabanları | قواعد البيانات
+Keywords: database, databases, column, columns, property, properties, row, rows, field, currency, csv, status, default | base de données, bases de données, colonne, colonnes, propriété, ligne, lignes, champ, devise, statut, défaut | Datenbank, Datenbanken, Spalte, Spalten, Eigenschaft, Zeile, Zeilen, Feld, Währung, Standardwert | base de datos, bases de datos, columna, columnas, propiedad, fila, filas, campo, moneda, predeterminado | database, colonna, colonne, proprietà, riga, righe, campo, valuta, predefinito | veritabanı, veritabanları, veritabanına, sütun, sütunlar, özellik, özellikler, satır, satırlar, alan, para birimi, durum, varsayılan | قاعدة بيانات, قواعد بيانات, بيانات, عمود, أعمدة, خاصية, خصائص, صف, صفوف, حقل, عملة, الحالة, افتراضي
 
 - A database is a page of its own, or sits inside a page ("/database"). Each row is also a page, with its properties at
   the top and any content below; it opens in a side panel or as a full page.
@@ -164,8 +164,8 @@ Keywords: database, databases, column, columns, property, properties, row, rows,
 
 ## Views, filters and sorting
 
-Titles: Vues, filtres et tris | Ansichten, Filter und Sortierung | Vistas, filtros y orden | Viste, filtri e ordinamento
-Keywords: view, views, board, kanban, gallery, calendar, timeline, gantt, filter, sort, group, linked, filters, filtered, sorted, sorting | vue, vues, galerie, calendrier, chronologie, filtre, filtrer, trier, grouper, liée, filtres, tri, tris | Ansicht, Ansichten, Board, Kanban, Galerie, Kalender, Zeitleiste, Filter, filtern, sortieren, gruppieren, verknüpft, Sortierung, gefiltert, gruppiert | vista, vistas, tablero, galería, calendario, cronología, filtro, filtrar, ordenar, agrupar, vinculada, filtros, orden | vista, viste, bacheca, galleria, calendario, sequenza temporale, filtro, filtrare, ordinare, raggruppare, collegata, filtri, ordinamento
+Titles: Vues, filtres et tris | Ansichten, Filter und Sortierung | Vistas, filtros y orden | Viste, filtri e ordinamento | Görünümler, filtreler ve sıralama | طرق العرض والتصفية والفرز
+Keywords: view, views, board, kanban, gallery, calendar, timeline, gantt, filter, sort, group, linked, filters, filtered, sorted, sorting | vue, vues, galerie, calendrier, chronologie, filtre, filtrer, trier, grouper, liée, filtres, tri, tris | Ansicht, Ansichten, Board, Kanban, Galerie, Kalender, Zeitleiste, Filter, filtern, sortieren, gruppieren, verknüpft, Sortierung, gefiltert, gruppiert | vista, vistas, tablero, galería, calendario, cronología, filtro, filtrar, ordenar, agrupar, vinculada, filtros, orden | vista, viste, bacheca, galleria, calendario, sequenza temporale, filtro, filtrare, ordinare, raggruppare, collegata, filtri, ordinamento | görünüm, görünümler, görünümü, pano, kanban, galeri, takvim, zaman çizelgesi, filtre, filtreler, filtrele, filtrelemek, filtrelerim, sırala, sıralama, sıralamak, grupla, gruplandır, bağlı görünüm | طريقة عرض, طرق عرض, لوحة, كانبان, معرض, تقويم, مخطط زمني, فلتر, فلاتر, تصفية, أصفي, فرز, أفرز, ترتيب, تجميع, مرتبطة
 
 - A database can have several views: table, board, list, gallery, calendar and timeline. Each has its own filters (and /
   or, relative dates such as "the next week", "me" for person columns), sorts, groups and visible columns.
@@ -177,8 +177,8 @@ Keywords: view, views, board, kanban, gallery, calendar, timeline, gantt, filter
 
 ## Formulas, relations and rollups
 
-Titles: Formules, relations et agrégations | Formeln, Relationen und Rollups | Fórmulas, relaciones y rollups | Formule, relazioni e rollup
-Keywords: formula, formulas, calculate, calculation, relation, rollup, prop, relations, rollups | formule, formules, calculer, calcul, relation, agrégation, relations, agrégations, rollup | Formel, Formeln, berechnen, Berechnung, Relation, Verknüpfung, Rollup, Relationen, Verknüpfungen, Rollups | fórmula, fórmulas, calcular, cálculo, relación, relaciones, rollup | formula, formule, calcolare, calcolo, relazione, rollup, relazioni
+Titles: Formules, relations et agrégations | Formeln, Verknüpfungen und Rollups | Fórmulas, relaciones y rollups | Formule, relazioni e rollup | Formüller, ilişkiler ve ilişki özetleri | الصيغ والعلاقات والحصيلة
+Keywords: formula, formulas, calculate, calculation, relation, rollup, prop, relations, rollups | formule, formules, calculer, calcul, relation, agrégation, relations, agrégations, rollup | Formel, Formeln, berechnen, Berechnung, Relation, Verknüpfung, Rollup, Relationen, Verknüpfungen, Rollups | fórmula, fórmulas, calcular, cálculo, relación, relaciones, rollup | formula, formule, calcolare, calcolo, relazione, rollup, relazioni | formül, formüller, formülü, hesapla, hesaplamak, hesaplama, ilişki, ilişkiler, ilişki özeti | صيغة, صيغ, حساب, أحسب, علاقة, علاقات, حصيلة, معادلة
 
 - A formula column computes a value from its row: prop("Price") * 1.2, if(prop("Paid"), "OK", "To pay"),
   dateBetween(now(), prop("Due"), "days"). The editor checks a formula as it is typed and explains each function.
@@ -189,8 +189,8 @@ Keywords: formula, formulas, calculate, calculation, relation, rollup, prop, rel
 
 ## Forms
 
-Titles: Formulaires | Formulare | Formularios | Moduli
-Keywords: form, forms, survey, embed, signup, iframe | formulaire, formulaires, sondage, intégrer, inscription | Formular, Formulare, Umfrage, einbetten, Anmeldung | formulario, formularios, encuesta, incrustar, inscripción | modulo, moduli, sondaggio, incorporare, iscrizione
+Titles: Formulaires | Formulare | Formularios | Moduli | Formlar | الاستمارات
+Keywords: form, forms, survey, embed, signup, iframe | formulaire, formulaires, sondage, intégrer, inscription | Formular, Formulare, Umfrage, einbetten, Anmeldung | formulario, formularios, encuesta, incrustar, inscripción | modulo, moduli, sondaggio, incorporare, iscrizione | form, formlar, formu, anket, kayıt, yerleştir | استمارة, استمارات, نموذج, استبيان, تضمين, تسجيل
 
 - "Form" in a database's toolbar makes a page that anyone with its link fills in without an account; each answer
   becomes a new row. Questions are columns (text, number, date, select, checkbox, e-mail, phone…), can be required, and
@@ -200,8 +200,8 @@ Keywords: form, forms, survey, embed, signup, iframe | formulaire, formulaires, 
 
 ## Buttons
 
-Titles: Boutons | Schaltflächen | Botones | Pulsanti
-Keywords: button, buttons, webhook, webhooks, variable, variables | bouton, boutons, webhook, webhooks | Schaltfläche, Schaltflächen, Knopf, Knöpfe, Button, Buttons, Webhook, Webhooks | botón, botones, webhook | pulsante, pulsanti, bottone, bottoni, webhook
+Titles: Boutons | Buttons | Botones | Pulsanti | Düğmeler | الأزرار
+Keywords: button, buttons, webhook, webhooks, variable, variables | bouton, boutons, webhook, webhooks | Schaltfläche, Schaltflächen, Knopf, Knöpfe, Button, Buttons, Webhook, Webhooks | botón, botones, webhook | pulsante, pulsanti, bottone, bottoni, webhook | düğme, düğmeler, düğmesi, buton, butonlar, webhook, değişken, değişkenler | زر, أزرار, ويب هوك, متغير, متغيرات
 
 - "/button" in a page, or a column of type Button in a database, runs steps when clicked: add a row to a database,
   change the current row, create a page (from a template or not), add text to a page, notify people, open a page or a
@@ -220,8 +220,8 @@ Keywords: button, buttons, webhook, webhooks, variable, variables | bouton, bout
 
 ## Routines
 
-Titles: Routines | Routinen | Rutinas | Routine
-Keywords: routine, automation, automatic, automatically, trigger, workflow, rule, condition, pause | routine, automatisation, automatiser, automatique, automatiquement, déclencheur, déclencher, règle, condition, pause | Routine, Automation, Automatisierung, automatisiert, automatisch, Auslöser, Regel, Bedingung, pausiert, angehalten | rutina, automatización, automatizar, automático, automáticamente, disparador, regla, condición, pausada | routine, automazione, automatizzare, automatico, automatiche, automaticamente, attivatore, regola, condizione, pausa
+Titles: Routines | Routinen | Rutinas | Routine | Rutinler | الروتينات
+Keywords: routine, automation, automatic, automatically, trigger, workflow, rule, condition, pause | routine, automatisation, automatiser, automatique, automatiquement, déclencheur, déclencher, règle, condition, pause | Routine, Automation, Automatisierung, automatisiert, automatisch, Auslöser, Regel, Bedingung, pausiert, angehalten | rutina, automatización, automatizar, automático, automáticamente, disparador, regla, condición, pausada | routine, automazione, automatizzare, automatico, automatiche, automaticamente, attivatore, regola, condizione, pausa | rutin, rutinler, rutini, otomasyon, otomasyonlar, otomatik, otomatikleştir, tetikleyici, kural, koşul, koşullar, duraklat, duraklatıldı | روتين, روتينات, أتمتة, تلقائي, تلقائيا, محفز, قاعدة, شرط, شروط, إيقاف مؤقت, متوقف
 
 - A routine is something Whispmind does by itself (formerly "automation"). "Routines" in the sidebar lists your own;
   "Routines" above a database (on a phone under "More") lists that database's, for its editors. "New routine" offers
@@ -247,8 +247,8 @@ Keywords: routine, automation, automatic, automatically, trigger, workflow, rule
 
 ## Schedules, weekdays and times
 
-Titles: Planifications, jours de la semaine et heures | Zeitpläne, Wochentage und Uhrzeiten | Programación, días de la semana y horas | Pianificazioni, giorni della settimana e orari
-Keywords: schedule, schedules, scheduled, weekday, weekdays, weekly, monthly, quarterly, yearly, recurring, monday, tuesday, wednesday, thursday, friday, saturday, sunday, timezone | planifier, planifié, planification, jour de la semaine, semaine, hebdomadaire, mensuel, mensuelle, trimestriel, annuel, récurrent, lundi, mardi, mercredi, jeudi, vendredi, samedi, dimanche, fuseau | Zeitplan, Zeitpläne, planen, Wochentag, Wochentage, Wochentagen, wöchentlich, monatlich, vierteljährlich, jährlich, regelmäßig, Montag, Dienstag, Mittwoch, Donnerstag, Freitag, Samstag, Sonntag, Uhrzeit, Uhrzeiten, Zeitzone | programar, programación, programada, día de la semana, semana, semanal, mensual, trimestral, anual, recurrente, lunes, martes, miércoles, jueves, viernes, sábado, domingo, zona horaria | pianificare, pianificazione, programmare, giorno della settimana, settimana, settimanale, mensile, trimestrale, annuale, ricorrente, lunedì, martedì, mercoledì, giovedì, venerdì, sabato, domenica, fuso orario
+Titles: Planifications, jours de la semaine et heures | Zeitpläne, Wochentage und Uhrzeiten | Programación, días de la semana y horas | Pianificazioni, giorni della settimana e orari | Zamanlamalar, haftanın günleri ve saatler | المواعيد وأيام الأسبوع والأوقات
+Keywords: schedule, schedules, scheduled, weekday, weekdays, weekly, monthly, quarterly, yearly, recurring, monday, tuesday, wednesday, thursday, friday, saturday, sunday, timezone | planifier, planifié, planification, jour de la semaine, semaine, hebdomadaire, mensuel, mensuelle, trimestriel, annuel, récurrent, lundi, mardi, mercredi, jeudi, vendredi, samedi, dimanche, fuseau | Zeitplan, Zeitpläne, planen, Wochentag, Wochentage, Wochentagen, wöchentlich, monatlich, vierteljährlich, jährlich, regelmäßig, Montag, Dienstag, Mittwoch, Donnerstag, Freitag, Samstag, Sonntag, Uhrzeit, Uhrzeiten, Zeitzone | programar, programación, programada, día de la semana, semana, semanal, mensual, trimestral, anual, recurrente, lunes, martes, miércoles, jueves, viernes, sábado, domingo, zona horaria | pianificare, pianificazione, programmare, giorno della settimana, settimana, settimanale, mensile, trimestrale, annuale, ricorrente, lunedì, martedì, mercoledì, giovedì, venerdì, sabato, domenica, fuso orario | zamanlama, zamanlamak, planla, hafta içi, haftalık, aylık, üç aylık, yıllık, düzenli, her gün, her hafta, pazartesi, salı, çarşamba, perşembe, cuma, cumartesi, pazar, saat, saatler, saat dilimi | موعد, مواعيد, جدولة, أيام الأسبوع, أسبوعي, أسبوعيا, شهري, شهريا, ربع سنوي, سنوي, سنويا, منتظم, كل يوم, كل أسبوع, الاثنين, الثلاثاء, الأربعاء, الخميس, الجمعة, السبت, الأحد, الوقت, منطقة زمنية
 
 - A routine (automation) "At set times" runs every day, every week on the weekdays you choose (Monday and Thursday, for
   example), monthly on a day, quarterly or yearly. Every 2 or more days, weeks or months, a first day and a last one are
@@ -266,8 +266,8 @@ Keywords: schedule, schedules, scheduled, weekday, weekdays, weekly, monthly, qu
 
 ## Weather conditions
 
-Titles: Conditions météo | Wetterbedingungen | Condiciones del tiempo | Condizioni meteo
-Keywords: weather, forecast, rain, raining, rains, snow, storm, temperature, sunny, dry | météo, prévision, prévisions, pluie, pleut, neige, tempête, orage, température, soleil | Wetter, Wetterbedingung, Wetterbericht, Vorhersage, Regen, regnet, Schnee, schneit, Sturm, Gewitter, Temperatur, sonnig, trocken | tiempo meteorológico, meteorología, clima, pronóstico, lluvia, llueve, nieve, tormenta, temperatura, seco | meteo, previsioni, pioggia, piove, neve, tempesta, temporale, temperatura, asciutto
+Titles: Conditions météo | Wetterbedingungen | Condiciones del tiempo | Condizioni meteo | Hava durumu koşulları | شروط الطقس
+Keywords: weather, forecast, rain, raining, rains, snow, storm, temperature, sunny, dry | météo, prévision, prévisions, pluie, pleut, neige, tempête, orage, température, soleil | Wetter, Wetterbedingung, Wetterbericht, Vorhersage, Regen, regnet, Schnee, schneit, Sturm, Gewitter, Temperatur, sonnig, trocken | tiempo meteorológico, meteorología, clima, pronóstico, lluvia, llueve, nieve, tormenta, temperatura, seco | meteo, previsioni, pioggia, piove, neve, tempesta, temporale, temperatura, asciutto | hava, hava durumu, tahmin, yağmur, yağmurlu, kar, karlı, fırtına, sıcaklık, güneşli, kuru | طقس, الطقس, توقعات, مطر, تمطر, ممطر, ثلج, عاصفة, حرارة, درجة الحرارة, مشمس, جاف
 
 - A routine (automation) can look at the weather: under "When", "When certain weather is forecast", or as a condition
   under "More options", "Add a weather condition"; then search for the place. It holds when the forecast for today, or
@@ -281,8 +281,8 @@ Keywords: weather, forecast, rain, raining, rains, snow, storm, temperature, sun
 
 ## AI in routines
 
-Titles: L'IA dans les routines | KI in Routinen | La IA en las rutinas | L'IA nelle routine
-Keywords: AI step, ask the AI, instructions | étape IA, demander à l'IA, instructions | KI-Schritt, KI fragen, Anweisung, Anweisungen | paso de IA, preguntar a la IA, instrucciones | passaggio IA, chiedere all'IA, istruzioni
+Titles: L'IA dans les routines | KI in Routinen | La IA en las rutinas | L'IA nelle routine | Rutinlerde yapay zekâ | الذكاء الاصطناعي في الروتينات
+Keywords: AI step, ask the AI, instructions | étape IA, demander à l'IA, instructions | KI-Schritt, KI fragen, Anweisung, Anweisungen | paso de IA, preguntar a la IA, instrucciones | passaggio IA, chiedere all'IA, istruzioni | yapay zekâ adımı, yapay zekâya sor, talimat, talimatlar | خطوة ذكاء اصطناعي, اسأل الذكاء الاصطناعي, تعليمات
 
 - A routine (automation) can give the AI a task: under "What it does", "Describe a task in words". Fixed steps can begin
   with "Ask the AI" too, and use its result.
@@ -307,8 +307,8 @@ Keywords: AI step, ask the AI, instructions | étape IA, demander à l'IA, instr
 
 ## Templates
 
-Titles: Modèles | Vorlagen | Plantillas | Modelli
-Keywords: template, templates, gallery, duplicate | modèle, modèles, galerie, dupliquer | Vorlage, Vorlagen, Vorlagengalerie, Galerie, duplizieren | plantilla, plantillas, galería, duplicar | modello, modelli, galleria, duplicare
+Titles: Modèles | Vorlagen | Plantillas | Modelli | Şablonlar | القوالب
+Keywords: template, templates, gallery, duplicate | modèle, modèles, galerie, dupliquer | Vorlage, Vorlagen, Vorlagengalerie, Galerie, duplizieren | plantilla, plantillas, galería, duplicar | modello, modelli, galleria, duplicare | şablon, şablonlar, şablonu, şablon galerisi, galeri, çoğalt, çoğaltmak | قالب, قوالب, معرض القوالب, إنشاء نسخة, نسخة
 
 - Mark a page as a template in its menu: empty pages then offer "Start from a template". "More templates…", or
   "Template gallery" in the command palette, opens the gallery: ready-made templates in your language (planning hub,
@@ -322,8 +322,8 @@ Keywords: template, templates, gallery, duplicate | modèle, modèles, galerie, 
 
 ## The planning hub: tasks, payments, appointments
 
-Titles: Le centre de planification : tâches, paiements, rendez-vous | Die Planungszentrale: Aufgaben, Zahlungen, Termine | El centro de planificación: tareas, pagos, citas | Il centro di pianificazione: attività, pagamenti, appuntamenti
-Keywords: planning, hub, payment, bill, invoice, appointment, household, subscription | planification, paiement, facture, rendez-vous, abonnement, échéances, foyer | Planungszentrale, Planung, Zahlung, bezahlen, Rechnung, Termin, Abonnement, Abos, Haushalt | planificación, pago, pagar, factura, cita, suscripción, hogar | pianificazione, pagamento, pagare, fattura, bolletta, appuntamento, abbonamento
+Titles: Le centre de planification : tâches, paiements, rendez-vous | Die Planungszentrale: Aufgaben, Zahlungen, Termine | El centro de planificación: tareas, pagos, citas | Il centro di pianificazione: attività, pagamenti, appuntamenti | Planlama merkezi: görevler, ödemeler, randevular | مركز التخطيط: المهام والمدفوعات والمواعيد
+Keywords: planning, hub, payment, bill, invoice, appointment, household, subscription | planification, paiement, facture, rendez-vous, abonnement, échéances, foyer | Planungszentrale, Planung, Zahlung, bezahlen, Rechnung, Termin, Abonnement, Abos, Haushalt | planificación, pago, pagar, factura, cita, suscripción, hogar | pianificazione, pagamento, pagare, fattura, bolletta, appuntamento, abbonamento | planlama, planlama merkezi, ödeme, ödemeler, fatura, faturalar, randevu, randevular, ev, abonelik, abonelikler | تخطيط, مركز التخطيط, دفعة, مدفوعات, فاتورة, فواتير, موعد, مواعيد, منزل, اشتراك, اشتراكات
 
 - "Planning hub" is a ready-made template ("Template gallery" in the command palette). It makes four linked databases
   (Tasks, Payments, Appointments, Ideas and events), a dashboard of what is due and a "Getting started" page.
@@ -338,8 +338,8 @@ Keywords: planning, hub, payment, bill, invoice, appointment, household, subscri
 
 ## Home page, widgets and dashboards
 
-Titles: Accueil, widgets et tableaux de bord | Startseite, Widgets und Dashboards | Inicio, widgets y paneles | Home, widget e cruscotti
-Keywords: home, homepage, start page, start, dashboard, dashboards, widget, widgets, chart, charts, progress, countdown, pomodoro, habit, clock, weather widget, quote, carousel, tile | accueil, page de démarrage, démarrage, tableau de bord, tableaux de bord, widget, widgets, graphique, graphiques, progression, rebours, habitude, horloge, météo, citation, carrousel, tuile | Startseite, Dashboard, Dashboards, Widget, Widgets, Diagramm, Diagramme, Fortschritt, Countdown, Gewohnheit, Uhr, Wetter, Zitat, Karussell, Kachel | inicio, página de inicio, panel, paneles, widget, widgets, gráfico, gráficos, progreso, temporizador, hábito, reloj, clima, cita del día, carrusel | home, pagina iniziale, cruscotto, cruscotti, widget, grafico, grafici, avanzamento, rovescia, abitudine, orologio, meteo, citazione, carosello
+Titles: Accueil, widgets et tableaux de bord | Startseite, Widgets und Dashboards | Inicio, widgets y paneles | Home, widget e cruscotti | Ana sayfa, widget'lar ve panolar | الصفحة الرئيسية والأدوات المصغرة ولوحات المعلومات
+Keywords: home, homepage, start page, start, dashboard, dashboards, widget, widgets, chart, charts, progress, countdown, pomodoro, habit, clock, weather widget, quote, carousel, tile | accueil, page de démarrage, démarrage, tableau de bord, tableaux de bord, widget, widgets, graphique, graphiques, progression, rebours, habitude, horloge, météo, citation, carrousel, tuile | Startseite, Dashboard, Dashboards, Widget, Widgets, Diagramm, Diagramme, Fortschritt, Countdown, Gewohnheit, Uhr, Wetter, Zitat, Karussell, Kachel | inicio, página de inicio, panel, paneles, widget, widgets, gráfico, gráficos, progreso, temporizador, hábito, reloj, clima, cita del día, carrusel | home, pagina iniziale, cruscotto, cruscotti, widget, grafico, grafici, avanzamento, rovescia, abitudine, orologio, meteo, citazione, carosello | ana sayfa, başlangıç sayfası, gösterge paneli, widget, widget'lar, grafik, grafikler, ilerleme, geri sayım, alışkanlık, saat, hava durumu, alıntı, kutucuk | الصفحة الرئيسية, صفحة البداية, لوحة معلومات, أداة مصغرة, أدوات مصغرة, رسم بياني, رسوم بيانية, تقدم, عد تنازلي, عادة, عادات, ساعة, طقس, اقتباس
 
 - Each person's home page shows widgets they arrange: recently visited pages, their to-dos, favorites, upcoming events,
   and the first rows of a database view, with up to three extra columns such as a due date or an owner.
@@ -352,8 +352,8 @@ Keywords: home, homepage, start page, start, dashboard, dashboards, widget, widg
 
 ## Search and the command palette
 
-Titles: Recherche et palette de commandes | Suche und Befehlspalette | Búsqueda y paleta de comandos | Ricerca e tavolozza dei comandi
-Keywords: search, searching, palette, shortcut, shortcuts, keyboard, ctrl, graph, find | rechercher, recherche, chercher, palette, raccourci, raccourcis, clavier, graphe, trouver, retrouver | suchen, Suche, Befehlspalette, Tastenkürzel, Tastatur, Graph, finden, finde, durchsuchen | buscar, búsqueda, paleta, atajo, atajos, teclado, grafo, encontrar, encuentro | cercare, ricerca, tavolozza, scorciatoia, scorciatoie, tastiera, grafo, trovare, trovo
+Titles: Recherche et palette de commandes | Suche und Befehlspalette | Búsqueda y paleta de comandos | Ricerca e tavolozza dei comandi | Arama ve komut paleti | البحث ولوحة الأوامر
+Keywords: search, searching, palette, shortcut, shortcuts, keyboard, ctrl, graph, find | rechercher, recherche, chercher, palette, raccourci, raccourcis, clavier, graphe, trouver, retrouver | suchen, Suche, Befehlspalette, Tastenkürzel, Tastatur, Graph, finden, finde, durchsuchen | buscar, búsqueda, paleta, atajo, atajos, teclado, grafo, encontrar, encuentro | cercare, ricerca, tavolozza, scorciatoia, scorciatoie, tastiera, grafo, trovare, trovo | ara, aramak, arama, ararım, komut paleti, kısayol, kısayollar, klavye, bağlantı haritası, bul, bulmak | بحث, أبحث, لوحة الأوامر, اختصار, اختصارات, لوحة المفاتيح, شبكة الصفحات, إيجاد
 
 - Ctrl+K (⌘K on a Mac) searches the titles and text of the pages you can read, without minding accents, and also
   inside attached files (PDFs, images and scans, text files) and database values. Filters: space, type, database,
@@ -364,8 +364,8 @@ Keywords: search, searching, palette, shortcut, shortcuts, keyboard, ctrl, graph
 
 ## Page history
 
-Titles: Historique des pages | Seitenverlauf | Historial de páginas | Cronologia delle pagine
-Keywords: history, version, versions, undo, revert, restored | historique, version, versions, annuler | Verlauf, Version, Versionen, rückgängig, Seitenverlauf, wiederherstellen | historial, versión, versiones, deshacer | cronologia, versione, versioni, annullare
+Titles: Historique des pages | Seitenverlauf | Historial de páginas | Cronologia delle pagine | Sayfa geçmişi | سجل الصفحة
+Keywords: history, version, versions, undo, revert, restored | historique, version, versions, annuler | Verlauf, Version, Versionen, rückgängig, Seitenverlauf, wiederherstellen | historial, versión, versiones, deshacer | cronologia, versione, versioni, annullare | geçmiş, geçmişi, geçmişini, sürüm, sürümü, sürümler, sürümleri, geri al, geri almak, sayfa geçmişi, geri yükle, önceki | سجل, إصدار, إصدارات, تراجع, أتراجع, سجل الصفحة, استعادة, السابق
 
 - A page's history keeps versions automatically, with their authors. Changes are highlighted, and any version can be
   restored, or only one block of it (a deleted paragraph, or the older wording of a changed one).
@@ -373,8 +373,8 @@ Keywords: history, version, versions, undo, revert, restored | historique, versi
 
 ## Import, export and backups
 
-Titles: Import, export et sauvegardes | Import, Export und Sicherungen | Importación, exportación y copias | Importazione, esportazione e backup
-Keywords: import, export, backup, backups, markdown, csv, word, docx, html, zip, migrate, notion, exported, pdf | importer, exporter, sauvegarde, sauvegardes, migrer, exportation, importation, exporte | importieren, exportieren, Sicherung, Sicherungen, Backup, migrieren, Import, Export, exportiert, Datensicherung | importar, exportar, copia de seguridad, migrar, importación, exportación, copias de seguridad | importare, esportare, backup, migrare, esportazione, importazione, copia di sicurezza
+Titles: Import, export et sauvegardes | Import, Export und Sicherungen | Importación, exportación y copias | Importazione, esportazione e backup | İçe aktarma, dışa aktarma ve yedekler | الاستيراد والتصدير والنسخ الاحتياطي
+Keywords: import, export, backup, backups, markdown, csv, word, docx, html, zip, migrate, notion, exported, pdf | importer, exporter, sauvegarde, sauvegardes, migrer, exportation, importation, exporte | importieren, exportieren, Sicherung, Sicherungen, Backup, migrieren, Import, Export, exportiert, Datensicherung | importar, exportar, copia de seguridad, migrar, importación, exportación, copias de seguridad | importare, esportare, backup, migrare, esportazione, importazione, copia di sicurezza | içe aktar, içe aktarma, içe aktarmak, dışa aktar, dışa aktarma, dışa aktarmak, yedek, yedekler, yedekleme, yedeklemek, taşımak, notion | استيراد, أستورد, تصدير, أصدر, نسخة احتياطية, نسخ احتياطي, احتياطية, نوشن, ترحيل
 
 - Import Markdown, HTML, Word (.docx), text or CSV files, or a zip of them, from My account: folders become pages with
   subpages, CSV files databases, and an import can be undone as a whole. Other tools can be imported through their API.
@@ -385,8 +385,8 @@ Keywords: import, export, backup, backups, markdown, csv, word, docx, html, zip,
 
 ## Calendars
 
-Titles: Calendriers | Kalender | Calendarios | Calendari
-Keywords: calendar, calendars, google, caldav, ics, ical, webcal, sync, synced, synchronise, synchronize, icloud, outlook, subscribe | calendrier, calendriers, agenda, synchroniser, synchronisation, abonner | Kalender, synchronisieren, Synchronisierung, abonnieren, Kalenderabo, Kalenderadresse, ICS-Link | calendario, calendarios, sincronizar, sincronizo, sincronización, suscribirse | calendario, calendari, sincronizzare, sincronizzazione, abbonarsi
+Titles: Calendriers | Kalender | Calendarios | Calendari | Takvimler | التقاويم
+Keywords: calendar, calendars, google, caldav, ics, ical, webcal, sync, synced, synchronise, synchronize, icloud, outlook, subscribe | calendrier, calendriers, agenda, synchroniser, synchronisation, abonner | Kalender, synchronisieren, Synchronisierung, abonnieren, Kalenderabo, Kalenderadresse, ICS-Link | calendario, calendarios, sincronizar, sincronizo, sincronización, suscribirse | calendario, calendari, sincronizzare, sincronizzazione, abbonarsi | takvim, takvimler, takvimi, senkronize, senkronize et, senkronizasyon, abone ol, abonelik, takvim adresi, google | تقويم, تقاويم, مزامنة, أزامن, متزامن, اشتراك, غوغل, جوجل, عنوان التقويم
 
 - Google Calendar plugin: "/google calendar" in a page syncs a database's date column with a Google calendar, both
   ways or one way; each person connects their own Google account.
@@ -402,8 +402,8 @@ Keywords: calendar, calendars, google, caldav, ics, ical, webcal, sync, synced, 
 
 ## The AI assistant
 
-Titles: L'assistant IA | Der KI-Assistent | El asistente de IA | L'assistente IA
-Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summarise, summarize, translate, voice, talk, speak, voice command, dictate, dictation, read aloud, microphone | ia, assistant, modèle d'IA, résumer, traduire, vocal, voix, parler, commande vocale, dicter, dictée, lire à voix haute, microphone | KI, KI-Assistent, Assistent, Assistenten, Modell, zusammenfassen, übersetzen, Sprachchat, Sprachbefehl, sprechen, vorlesen, diktieren, Mikrofon | ia, asistente, modelo de IA, resumir, traducir, voz, hablar, comando de voz, dictar, dictado, leer en voz alta, micrófono | ia, assistente, modello di IA, riassumere, tradurre, vocale, voce, parlare, comando vocale, dettare, dettatura, leggere ad alta voce, microfono
+Titles: L'assistant IA | Der KI-Assistent | El asistente de IA | L'assistente IA | Yapay zekâ asistanı | مساعد الذكاء الاصطناعي
+Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summarise, summarize, translate, voice, talk, speak, voice command, dictate, dictation, read aloud, microphone | ia, assistant, modèle d'IA, résumer, traduire, vocal, voix, parler, commande vocale, dicter, dictée, lire à voix haute, microphone | KI, KI-Assistent, Assistent, Assistenten, Modell, zusammenfassen, übersetzen, Sprachchat, Sprachbefehl, sprechen, vorlesen, diktieren, Mikrofon | ia, asistente, modelo de IA, resumir, traducir, voz, hablar, comando de voz, dictar, dictado, leer en voz alta, micrófono | ia, assistente, modello di IA, riassumere, tradurre, vocale, voce, parlare, comando vocale, dettare, dettatura, leggere ad alta voce, microfono | yapay zekâ, yapay zeka, asistan, asistanı, model, özetle, özetlemek, çevir, çevirmek, çeviri, sesli sohbet, sesli komut, konuş, konuşmak, sesli oku, dikte, mikrofon | ذكاء اصطناعي, مساعد, المساعد, موديل, تلخيص, ألخص, ترجمة, أترجم, محادثة صوتية, أمر صوتي, أتحدث, قراءة بصوت عال, إملاء, ميكروفون
 
 - When an administrator turns it on, select text and open "✨ AI" to summarise, translate, improve or continue it, or
   ask about it; the answer goes into the page only with a click.
@@ -429,8 +429,8 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
 
 ## What the AI assistant changes at once
 
-Titles: Ce que l'assistant IA modifie aussitôt | Was der KI-Assistent sofort ändert | Lo que el asistente de IA cambia al momento | Ciò che l'assistente IA modifica subito
-Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, redo | aussitôt, tout de suite, appliquer, attend, confiance, espaces, annuler, rétablir | sofort, übernehmen, wartet, warten, vertrauen, Bereiche, rückgängig, wiederherstellen | al momento, enseguida, aplicar, espera, confiar, confianza, espacios, deshacer, rehacer | subito, applicare, attende, aspetta, fidarsi, fiducia, spazi, annullare, ripristinare
+Titles: Ce que l'assistant IA modifie aussitôt | Was der KI-Assistent sofort ändert | Lo que el asistente de IA cambia al momento | Ciò che l'assistente IA modifica subito | Yapay zekâ asistanının hemen değiştirdikleri | ما يغيره المساعد فورا
+Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, redo | aussitôt, tout de suite, appliquer, attend, confiance, espaces, annuler, rétablir | sofort, übernehmen, wartet, warten, vertrauen, Bereiche, rückgängig, wiederherstellen | al momento, enseguida, aplicar, espera, confiar, confianza, espacios, deshacer, rehacer | subito, applicare, attende, aspetta, fidarsi, fiducia, spazi, annullare, ripristinare | hemen, uygula, uygulamak, bekliyor, bekler, güven, güvenilen, alanlar, geri al, yinele, onay | فورا, تطبيق, أطبق, ينتظر, بانتظار, موافقة, ثقة, موثوقة, مساحات, تراجع, إعادة
 
 - With "Apply the assistant's changes at once" (the settings button at the top of the chat, or My account › "AI"),
   small changes you ask for in the chat need no other click. It is off at first.
@@ -449,8 +449,8 @@ Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, 
 
 ## About me: what the assistant knows about you
 
-Titles: À propos de moi : ce que l'assistant sait de vous | Über mich: was der Assistent über dich weiß | Sobre mí: lo que el asistente sabe de ti | Su di me: cosa sa di te l'assistente
-Keywords: about me, myself, preferences, prefer, likes, dislikes, tastes, remember, personal | à propos de moi, préférences, préfère, goûts, aime, retenir, se souvenir, personnel | über mich, Vorlieben, Geschmack, mag, merken, erinnern, persönlich | sobre mí, preferencias, gustos, gusta, recordar, personal | su di me, preferenze, gusti, piace, ricordare, personale
+Titles: À propos de moi : ce que l'assistant sait de vous | Über mich: was der Assistent über dich weiß | Sobre mí: lo que el asistente sabe de ti | Su di me: cosa sa di te l'assistente | Hakkımda: asistanın sizin hakkınızda bildikleri | عني: ما يعرفه المساعد عنك
+Keywords: about me, myself, preferences, prefer, likes, dislikes, tastes, remember, personal | à propos de moi, préférences, préfère, goûts, aime, retenir, se souvenir, personnel | über mich, Vorlieben, Geschmack, mag, merken, erinnern, persönlich | sobre mí, preferencias, gustos, gusta, recordar, personal | su di me, preferenze, gusti, piace, ricordare, personale | hakkımda, tercih, tercihler, tercihlerim, zevk, severim, sevmem, hatırla, kişisel | عني, تفضيلات, تفضيلاتي, أفضل, ذوق, أحب, لا أحب, يتذكر, شخصي
 
 - In My account › "AI", "About me" takes up to 2,000 characters on what you like, what you eat, whom you plan for and what
   should never be suggested. The settings of the chat lead there. The assistant goes by it in every chat, and a routine
@@ -461,8 +461,8 @@ Keywords: about me, myself, preferences, prefer, likes, dislikes, tastes, rememb
 
 ## Conversations and thinking effort
 
-Titles: Conversations et effort de réflexion | Unterhaltungen und Denkaufwand | Conversaciones y esfuerzo de razonamiento | Conversazioni e impegno di ragionamento
-Keywords: conversation, conversations, chat, chats, effort, thinking, thorough, faster, maximum | conversation, conversations, discussion, chat, effort, réflexion, réfléchir, approfondi | Unterhaltung, Unterhaltungen, Gespräch, Gespräche, Chat, Chats, Chatverlauf, Denkaufwand, Aufwand, nachdenken, gründlich | conversación, conversaciones, chat, esfuerzo, razonamiento, pensar | conversazione, conversazioni, chat, impegno, ragionamento, riflettere
+Titles: Conversations et effort de réflexion | Chats und Denkaufwand | Conversaciones y esfuerzo de razonamiento | Conversazioni e impegno di ragionamento | Sohbetler ve düşünme düzeyi | المحادثات وعمق التفكير
+Keywords: conversation, conversations, chat, chats, effort, thinking, thorough, faster, maximum | conversation, conversations, discussion, chat, effort, réflexion, réfléchir, approfondi | Unterhaltung, Unterhaltungen, Gespräch, Gespräche, Chat, Chats, Chatverlauf, Denkaufwand, Aufwand, nachdenken, gründlich | conversación, conversaciones, chat, esfuerzo, razonamiento, pensar | conversazione, conversazioni, chat, impegno, ragionamento, riflettere | sohbet, sohbetler, sohbeti, konuşma, düşünme, düşünme düzeyi, ayrıntılı, daha hızlı, en yüksek | محادثة, محادثات, دردشة, تفكير, عمق التفكير, جهد, أسرع, معمق, أقصى
 
 - When the administrator keeps conversations, those with the AI assistant are saved for their author alone: "History" at
   the top of the chat lists them, on any device. Choose one to go on with it; "Rename", "Delete" and "Delete all" manage
@@ -478,8 +478,8 @@ Keywords: conversation, conversations, chat, chats, effort, thinking, thorough, 
 
 ## Looking things up, web search and suggested changes
 
-Titles: Ce que l'assistant consulte, recherche web et changements proposés | Nachschlagen, Websuche und Änderungsvorschläge | Lo que consulta el asistente, búsqueda web y cambios sugeridos | Ciò che l'assistente consulta, ricerca web e modifiche suggerite
-Keywords: assistant, AI, web search, internet, online, research, suggest, proposal, searxng, brave, deepseek | assistant, IA, recherche web, chercher sur le web, internet, en ligne, proposer, proposition, suggestion | Assistent, KI, Websuche, im Web suchen, Internet, Internetsuche, online, Recherche, vorschlagen, Änderungsvorschläge | asistente, IA, búsqueda web, buscar en la web, internet, en línea, investigar, sugerir, sugiere, sugerencia, propuesta | assistente, IA, ricerca web, cercare sul web, internet, online, suggerire, suggerisce, suggerimento, proposta
+Titles: Ce que l'assistant consulte, recherche web et changements proposés | Nachschlagen, Websuche und Änderungsvorschläge | Lo que consulta el asistente, búsqueda web y cambios sugeridos | Ciò che l'assistente consulta, ricerca web e modifiche suggerite | Araştırma, web araması ve önerilen değişiklikler | البحث عن المعلومات والبحث في الويب والتغييرات المقترحة
+Keywords: assistant, AI, web search, internet, online, research, suggest, proposal, searxng, brave, deepseek | assistant, IA, recherche web, chercher sur le web, internet, en ligne, proposer, proposition, suggestion | Assistent, KI, Websuche, im Web suchen, Internet, Internetsuche, online, Recherche, vorschlagen, Änderungsvorschläge | asistente, IA, búsqueda web, buscar en la web, internet, en línea, investigar, sugerir, sugiere, sugerencia, propuesta | assistente, IA, ricerca web, cercare sul web, internet, online, suggerire, suggerisce, suggerimento, proposta | asistan, yapay zekâ, web araması, internet, internette, çevrimiçi, araştırma, araştır, öneri, öneriler, önerilen değişiklik | مساعد, ذكاء اصطناعي, بحث في الويب, إنترنت, أونلاين, بحث, اقتراح, اقتراحات, تغييرات مقترحة
 
 - The assistant decides itself what a question needs. It can search your pages and rows, read a page or row in full,
   read a database, the rows of certain days, and this help, several at once and again after that. The answer shows each
@@ -500,8 +500,8 @@ Keywords: assistant, AI, web search, internet, online, research, suggest, propos
 
 ## API, MCP and plugins
 
-Titles: API, MCP et plugins | API, MCP und Plugins | API, MCP y plugins | API, MCP e plugin
-Keywords: api, token, tokens, mcp, agent, agents, integration, plugin, plugins, extension, script, zapier, n8n, integrations, extensions | jeton, jetons, intégration, extension, extensions | Token, Integration, Erweiterung, Integrationen, Erweiterungen, Schnittstelle | token, integración, extensión, extensiones, integraciones | token, integrazione, estensione, estensioni, integrazioni
+Titles: API, MCP et plugins | API, MCP und Plugins | API, MCP y plugins | API, MCP e plugin | API, MCP ve eklentiler | API وMCP والمكوّنات الإضافية
+Keywords: api, token, tokens, mcp, agent, agents, integration, plugin, plugins, extension, script, zapier, n8n, integrations, extensions | jeton, jetons, intégration, extension, extensions | Token, Integration, Erweiterung, Integrationen, Erweiterungen, Schnittstelle | token, integración, extensión, extensiones, integraciones | token, integrazione, estensione, estensioni, integrazioni | api, jeton, jetonlar, entegrasyon, entegrasyonlar, eklenti, eklentiler, eklentisi, ajan | رمز api, رموز, تكامل, مكون إضافي, مكونات إضافية, إضافات, وكيل, سكربت
 
 - My account › API tokens: personal tokens, per space, read-only or read and write, for the REST API: pages as
   Markdown, database queries, rows, files, search.
@@ -513,8 +513,8 @@ Keywords: api, token, tokens, mcp, agent, agents, integration, plugin, plugins, 
 
 ## Phone, offline and desktop
 
-Titles: Téléphone, hors ligne et ordinateur | Handy, offline und Desktop | Teléfono, sin conexión y escritorio | Telefono, offline e desktop
-Keywords: phone, mobile, android, iphone, ipad, install, installed, offline, desktop, windows, macos, linux, pwa, smartphone, app store | téléphone, portable, installer, déconnecté, bureau, hors ligne, smartphone, mobile | Handy, Smartphone, mobil, installieren, offline, Desktop, Mobilgerät, ohne Internet | teléfono, móvil, instalar, conexión, escritorio, sin conexión, descargar | telefono, cellulare, installare, offline, desktop, senza connessione, smartphone
+Titles: Téléphone, hors ligne et ordinateur | Handy, offline und Desktop | Teléfono, sin conexión y escritorio | Telefono, offline e desktop | Telefon, çevrimdışı ve masaüstü | الهاتف والعمل بلا اتصال وسطح المكتب
+Keywords: phone, mobile, android, iphone, ipad, install, installed, offline, desktop, windows, macos, linux, pwa, smartphone, app store | téléphone, portable, installer, déconnecté, bureau, hors ligne, smartphone, mobile | Handy, Smartphone, mobil, installieren, offline, Desktop, Mobilgerät, ohne Internet | teléfono, móvil, instalar, conexión, escritorio, sin conexión, descargar | telefono, cellulare, installare, offline, desktop, senza connessione, smartphone | telefon, telefonda, telefona, mobil, kur, kurmak, kurarım, yüklemek, çevrimdışı, internetsiz, masaüstü, akıllı telefon | هاتف, جوال, موبايل, تثبيت, أثبت, بلا اتصال, بدون إنترنت, سطح المكتب, أندرويد, آيفون
 
 - Whispmind works on phones and installs as an app from the browser (over HTTPS): the sidebar becomes a drawer, an
   editing bar sits above the keyboard, and database rows show as cards.
@@ -524,10 +524,10 @@ Keywords: phone, mobile, android, iphone, ipad, install, installed, offline, des
 
 ## Your account, security and appearance
 
-Titles: Compte, sécurité et apparence | Konto, Sicherheit und Darstellung | Cuenta, seguridad y apariencia | Account, sicurezza e aspetto
-Keywords: account, security, profile, password, 2fa, factor, authentication, authenticator, passkey, passkeys, language, theme, dark, font, appearance, login, signin, themes, dark mode, languages | compte, sécurité, profil, mot de passe, authentification, facteurs, clé d'accès, langue, thème, sombre, police, apparence, connexion, mode sombre, langues, thèmes | Konto, Sicherheit, Profil, Passwort, Authentifizierung, Faktor, Anmeldung, Passkey, Sprache, Design, dunkel, Schriftart, Darstellung, anmelden, Dunkelmodus, dunkles, Schrift, Sprachen | cuenta, seguridad, perfil, contraseña, autenticación, factores, llave de acceso, idioma, tema, oscuro, fuente, apariencia, sesión, modo oscuro, idiomas | account, sicurezza, profilo, password, autenticazione, fattori, passkey, lingua, tema, scuro, carattere, aspetto, accedere, modalità scura, lingue
+Titles: Compte, sécurité et apparence | Konto, Sicherheit und Darstellung | Cuenta, seguridad y apariencia | Account, sicurezza e aspetto | Hesabınız, güvenlik ve görünüş | حسابك والأمان والمظهر
+Keywords: account, security, profile, password, 2fa, factor, authentication, authenticator, passkey, passkeys, language, theme, dark, font, appearance, login, signin, themes, dark mode, languages | compte, sécurité, profil, mot de passe, authentification, facteurs, clé d'accès, langue, thème, sombre, police, apparence, connexion, mode sombre, langues, thèmes | Konto, Sicherheit, Profil, Passwort, Authentifizierung, Faktor, Anmeldung, Passkey, Sprache, Design, dunkel, Schriftart, Darstellung, anmelden, Dunkelmodus, dunkles, Schrift, Sprachen | cuenta, seguridad, perfil, contraseña, autenticación, factores, llave de acceso, idioma, tema, oscuro, fuente, apariencia, sesión, modo oscuro, idiomas | account, sicurezza, profilo, password, autenticazione, fattori, passkey, lingua, tema, scuro, carattere, aspetto, accedere, modalità scura, lingue | hesap, hesabım, güvenlik, profil, parola, parolamı, şifre, iki adımlı, doğrulama, geçiş anahtarı, dil, dili, tema, koyu, karanlık, yazı tipi, görünüş, oturum aç, oturum, diller | حساب, حسابي, أمان, ملف شخصي, كلمة المرور, كلمة السر, مصادقة, ثنائية, مفتاح مرور, لغة, اللغات, سمة, داكن, ليلي, خط, خطوط, مظهر, تسجيل الدخول
 
-- My account: name, e-mail, password, picture, language (English, French, German, Spanish, Italian), light, dark or
+- My account: name, e-mail, password, picture, language (English, French, German, Spanish, Italian, Turkish, Arabic), light, dark or
   system theme, colour themes of your own, e-mail choices, connected services, imports, and deleting the account with
   its data.
 - Two-factor authentication with an authenticator app (with recovery codes), and passkeys to sign in without typing.
@@ -544,8 +544,8 @@ Keywords: account, security, profile, password, 2fa, factor, authentication, aut
 
 ## Administration
 
-Titles: Administration | Administration | Administración | Amministrazione
-Keywords: admin, administrator, administration, user, users, member, members, invitation, disable, activity, log, audit, usage, branding, logo, sso, scim, smtp, settings, invite, admins | administrateur, utilisateur, utilisateurs, membre, membres, désactiver, activité, consommation, logo, paramètres, réglages, inviter, administrateurs | Administrator, Administratorin, Benutzer, Mitglied, Mitglieder, Einladung, deaktivieren, Protokoll, Verbrauch, Einstellungen, Administratoren, Einladungen, Admin | administrador, usuario, usuarios, miembro, miembros, invitación, desactivar, registro, consumo, ajustes, configuración, administradores, invitar | amministratore, utente, utenti, membro, membri, invito, disattivare, registro, consumo, impostazioni, amministratori, invitare
+Titles: Administration | Administration | Administración | Amministrazione | Yönetim | الإدارة
+Keywords: admin, administrator, administration, user, users, member, members, invitation, disable, activity, log, audit, usage, branding, logo, sso, scim, smtp, settings, invite, admins | administrateur, utilisateur, utilisateurs, membre, membres, désactiver, activité, consommation, logo, paramètres, réglages, inviter, administrateurs | Administrator, Administratorin, Benutzer, Mitglied, Mitglieder, Einladung, deaktivieren, Protokoll, Verbrauch, Einstellungen, Administratoren, Einladungen, Admin | administrador, usuario, usuarios, miembro, miembros, invitación, desactivar, registro, consumo, ajustes, configuración, administradores, invitar | amministratore, utente, utenti, membro, membri, invito, disattivare, registro, consumo, impostazioni, amministratori, invitare | yönetici, yöneticiler, yönetim, kullanıcı, kullanıcılar, üye, üyeler, davet, davetler, devre dışı, işlem geçmişi, kullanım, marka, logo, ayarlar | مدير, مديرون, إدارة, مستخدم, مستخدمون, مستخدمين, عضو, أعضاء, دعوة, دعوات, تعطيل, سجل النشاط, استهلاك, هوية بصرية, شعار, إعدادات
 
 - Administrators invite people by link (valid 7 days), make them administrators or members, disable accounts, and
   manage guests and groups.

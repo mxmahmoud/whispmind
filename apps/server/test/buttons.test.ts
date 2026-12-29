@@ -182,14 +182,14 @@ describe("buttons", () => {
     });
     const res = await run(boris, { source: { kind: "block", pageId: page, blockId: "btn-1" } });
     expect(res.statusCode).toBe(400);
-    expect(res.json().message).toMatch(/^Étape 2 : Cette étape modifie la ligne en cours/);
+    expect(res.json().message).toMatch(/^Étape 2\u00a0: Cette étape modifie la ligne en cours/);
 
     const adder = await pageWithButton({ steps: [{ type: "add_row", databaseId: db, values: { [col.Nom!]: "Test" } }] }, "Ajouts");
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     await boris.put(`/api/workspaces/${team}/members`, { userId: await alice.id(), role: "viewer" });
     const denied = await run(alice, { source: { kind: "block", pageId: adder, blockId: "btn-1" } });
     expect(denied.statusCode).toBe(404);
-    expect(denied.json().message).toMatch(/^Étape 1 : /);
+    expect(denied.json().message).toMatch(/^Étape 1\u00a0: /);
     expect((await boris.post(`/api/databases/${db}/query`, {})).json().total).toBe(0);
 
     // Someone who can't see the page can't run its buttons.
@@ -708,7 +708,7 @@ describe("notify and append_page steps", () => {
     expect(list).toHaveLength(30);
     expect(list[0]!.title).toBe("Ligne 30");
     const [latest, before] = (await boris.get(`/api/databases/${db}/automations`)).json().automations[0].runs;
-    expect(latest).toMatchObject({ status: "ok", error: null, note: expect.stringMatching(/^1 personne n'a pas été prévenue : au plus 30 notifications par heure/) });
+    expect(latest).toMatchObject({ status: "ok", error: null, note: expect.stringMatching(/^1 personne n'a pas été prévenue\u00a0: au plus 30 notifications par heure/) });
     expect(before).toMatchObject({ status: "ok", error: null, note: null });
 
     // A button is held back too, and says so.
@@ -782,7 +782,7 @@ describe("notify and append_page steps", () => {
     expect((await gina.post(`/api/databases/${db}/automations`, { trigger: { type: "row_added" }, steps: [{ type: "update_row", values: {} }] })).statusCode).toBe(200);
     const clicked = await run(gina, { source: { kind: "block", pageId: page, blockId: "btn-1" } });
     expect(clicked.statusCode, clicked.body).toBe(200);
-    expect(clicked.json().notes).toEqual(["Les invités ne peuvent pas prévenir des personnes : personne n'a été prévenu."]);
+    expect(clicked.json().notes).toEqual(["Les invités ne peuvent pas prévenir des personnes\u00a0: personne n'a été prévenu."]);
     expect(await notices(boris)).toEqual([]);
   });
 
@@ -802,7 +802,7 @@ describe("notify and append_page steps", () => {
     // Alice can only read: the step fails, and nothing is added.
     const denied = await run(alice.c, { source: { kind: "block", pageId: page, blockId: "btn-1" } });
     expect(denied.statusCode).toBe(404);
-    expect(denied.json().message).toMatch(/^Étape 1 : /);
+    expect(denied.json().message).toMatch(/^Étape 1\u00a0: /);
     expect((await boris.get(`/api/pages/${journal}/content`)).json().markdown).not.toContain("Alice");
 
     // From an automation, null is the row that set it off.

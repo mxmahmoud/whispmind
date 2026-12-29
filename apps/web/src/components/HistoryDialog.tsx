@@ -6,7 +6,8 @@ import { Bot, Check, History, RotateCcw, X } from "lucide-react";
 import {
   atLeast,
   diffBlocks,
-  intlLocale,
+  formatMoment,
+  listText,
   t,
   type BlockChange,
   type ClientPluginInfo,
@@ -23,6 +24,7 @@ import { usePlugins } from "../plugins/registry";
 import { formatMentionDate } from "../lib/reminders";
 import { useSession } from "../lib/session";
 import { askConfirm, showAlert } from "../lib/confirm";
+import { dirFor } from "../lib/direction";
 
 interface Node {
   type: string;
@@ -31,7 +33,7 @@ interface Node {
   content?: Node[];
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
+const when = (iso: string) => formatMoment(iso);
 
 /** Lines of text of a document, one per block, with list and heading markers: what the history compares. */
 function textLines(node: Node | null | undefined, prefix = ""): string[] {
@@ -145,13 +147,13 @@ export function HistoryDialog({ page, onClose }: { page: PageDetail; onClose: ()
                   <button
                     onClick={restore}
                     disabled={restoring}
-                    className="ml-auto flex items-center gap-1.5 rounded bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
+                    className="ms-auto flex items-center gap-1.5 rounded bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
                   >
                     <RotateCcw size={14} /> {t("history.restore")}
                   </button>
                 )}
               </div>
-              <h1 className="mb-4 text-3xl font-bold">{pageTitle(version.data?.title ?? current.title)}</h1>
+              <h1 dir={dirFor(pageTitle(version.data?.title ?? current.title))} className="mb-4 text-3xl font-bold">{pageTitle(version.data?.title ?? current.title)}</h1>
               {version.data &&
                 (changes && previous ? (
                   <Changes
@@ -169,21 +171,21 @@ export function HistoryDialog({ page, onClose }: { page: PageDetail; onClose: ()
             </>
           )}
         </section>
-        <aside className="max-h-48 shrink-0 overflow-y-auto border-b border-neutral-200 p-2 md:max-h-none md:w-72 md:border-b-0 md:border-l dark:border-neutral-800">
+        <aside className="max-h-48 shrink-0 overflow-y-auto border-b border-neutral-200 p-2 md:max-h-none md:w-72 md:border-b-0 md:border-s dark:border-neutral-800">
           {versions.map((v, i) => (
             <button
               key={v.id}
               onClick={() => setSelected(v.id)}
               aria-current={v === current}
               data-version={v.id}
-              className={`mb-0.5 block w-full rounded px-3 py-2 text-left text-sm ${v === current ? "bg-blue-50 dark:bg-blue-950/50" : "hover:bg-neutral-100 dark:hover:bg-neutral-800"}`}
+              className={`mb-0.5 block w-full rounded px-3 py-2 text-start text-sm ${v === current ? "bg-blue-50 dark:bg-blue-950/50" : "hover:bg-neutral-100 dark:hover:bg-neutral-800"}`}
             >
               <span className="block font-medium">{when(v.createdAt)}</span>
-              {i === 0 && <span className="mr-1 text-xs text-green-700 dark:text-green-400">{t("history.latest")}</span>}
-              {v.authors.length > 0 && <span className="text-xs text-neutral-500">{v.authors.map((a) => a.name).join(", ")}</span>}
+              {i === 0 && <span className="me-1 text-xs text-green-700 dark:text-green-400">{t("history.latest")}</span>}
+              {v.authors.length > 0 && <span className="text-xs text-neutral-500">{listText(v.authors.map((a) => a.name))}</span>}
               {v.agent && (
                 <span className="block text-xs text-violet-700 dark:text-violet-400" title={t("history.agentHint")} data-version-agent>
-                  <Bot size={12} className="mr-1 inline" />
+                  <Bot size={12} className="me-1 inline" />
                   {t("history.agent", { name: v.agent })}
                 </span>
               )}
@@ -286,12 +288,12 @@ function ChangedBlock({ change, restore }: { change: BlockChange; restore?: Bloc
   return (
     <div data-change={kind} data-block-path={change.block.path.join(".")} className={`group relative rounded ${style}`}>
       {(lines.length ? lines : [""]).map((text, k) => (
-        <div key={k} className={`whitespace-pre-wrap px-2 ${restore ? "pr-10 sm:pr-48" : ""} ${kind === "removed" ? "line-through" : ""}`}>
+        <div key={k} className={`whitespace-pre-wrap px-2 ${restore ? "pe-10 sm:pe-48" : ""} ${kind === "removed" ? "line-through" : ""}`}>
           {text || " "}
         </div>
       ))}
       {restore && (
-        <div className="absolute right-1 top-0.5 flex items-center">
+        <div className="absolute end-1 top-0.5 flex items-center">
           {state === "inserted" || state === "replaced" || state === "already" ? (
             <span
               className="flex items-center gap-1 rounded bg-white/90 px-1.5 py-0.5 text-xs text-green-700 no-underline dark:bg-neutral-900/90 dark:text-green-400"

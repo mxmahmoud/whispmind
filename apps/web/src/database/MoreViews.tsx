@@ -24,6 +24,7 @@ import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
 import { ROWS_BATCH, ShowMoreRows, useShownRows } from "./progressive";
 import { plainClick, useOpenRow } from "../components/RowPeek";
+import { dirFor } from "../lib/direction";
 import { markNewPage } from "../lib/newPage";
 import { RowBody, hasBody, useRowBodies } from "./RowBodies";
 import { FormatBadge, formatAttrs, useRowFormat, useRowFormats } from "./formatting";
@@ -50,8 +51,9 @@ function RowValues({
   row,
   rowHref,
   fileUrl,
+  line,
   className,
-}: Omit<MoreViewProps, "ctx" | "rows" | "editable"> & { row: DatabaseRow; className: string }) {
+}: Omit<MoreViewProps, "ctx" | "rows" | "editable"> & { row: DatabaseRow; line?: boolean; className: string }) {
   const { format } = useRowFormat(row.id);
   return (
     <>
@@ -62,7 +64,7 @@ function RowValues({
           className={`flex items-start text-xs [&_[role=gridcell]]:min-h-0 [&_[role=gridcell]]:py-0.5 [&_[role=gridcell]]:hover:bg-transparent ${className}`}
           title={c.prop.name}
         >
-          {labelledOnCard(c.prop) && <span className={cardLabelClass(c.prop)} aria-hidden={c.prop.type === "checkbox" || undefined}>{c.prop.name}</span>}
+          {labelledOnCard(c.prop) && <span dir={dirFor(c.prop.name)} className={cardLabelClass(c.prop, line)} aria-hidden={c.prop.type === "checkbox" || undefined}>{c.prop.name}</span>}
           <div className="min-w-0 flex-1">
             <Cell
               prop={c.prop}
@@ -92,10 +94,10 @@ export function RowTitle({ row, badgesFirst }: { row: DatabaseRow; badgesFirst?:
   const { titleBadges } = useRowFormat(row.id);
   return (
     <>
-      {badgesFirst && titleBadges.map((b, i) => <FormatBadge key={i} badge={b} className="mr-1" />)}
-      {row.icon && <span className="mr-1">{pageIcon(row.icon)}</span>}
-      {row.title ? row.title : <span className="text-neutral-400">{pageTitle("")}</span>}
-      {!badgesFirst && titleBadges.map((b, i) => <FormatBadge key={i} badge={b} className="ml-1.5" />)}
+      {badgesFirst && titleBadges.map((b, i) => <FormatBadge key={i} badge={b} className="me-1" />)}
+      {row.icon && <span className="me-1">{pageIcon(row.icon)}</span>}
+      {row.title ? <bdi>{row.title}</bdi> : <span className="text-neutral-400">{pageTitle("")}</span>}
+      {!badgesFirst && titleBadges.map((b, i) => <FormatBadge key={i} badge={b} className="ms-1.5" />)}
     </>
   );
 }
@@ -140,11 +142,11 @@ function LineView(props: MoreViewProps) {
             aria-label={row.title || t("common.untitled")}
             className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-0.5 rounded px-2 py-1.5 hover:bg-neutral-50 dark:hover:bg-neutral-800/60"
           >
-            <span className="min-w-0 flex-1 truncate font-medium">
+            <span className="flex min-w-0 flex-1 font-medium [&>bdi]:truncate">
               <RowTitle row={row} />
             </span>
             <span className="flex max-w-full flex-wrap items-center justify-end gap-x-3 text-neutral-500">
-              <RowValues {...props} row={row} className="max-w-56 truncate" />
+              <RowValues {...props} row={row} line className="max-w-56 truncate" />
             </span>
             {excerpt && <RowBody rowId={row.id} body={body(row.id)} excerpt className="row-body-clamp basis-full text-neutral-600 dark:text-neutral-400" />}
           </li>
@@ -194,7 +196,7 @@ function ReadingView(props: MoreViewProps) {
               <RowTitle row={row} />
             </Link>
             <span className="flex max-w-full flex-wrap items-center gap-x-3 text-neutral-500">
-              <RowValues {...props} row={row} className="max-w-full" />
+              <RowValues {...props} row={row} line className="max-w-full" />
             </span>
           </header>
           <RowBody rowId={row.id} body={body(row.id)} />
@@ -324,9 +326,9 @@ export function GalleryView(props: MoreViewProps) {
             </div>
           )}
           <div className={size === "small" ? "px-2.5 pt-2 pb-2.5" : "px-3 pt-2.5 pb-3"}>
-            <div className="line-clamp-2 font-medium leading-snug break-words">
+            <span dir={dirFor(row.title)} className="line-clamp-2 font-medium leading-snug break-words">
               <RowTitle row={row} />
-            </div>
+            </span>
             <div className="mt-1.5 flex flex-col gap-1 empty:hidden">
               <RowValues {...props} row={row} className="-mx-2" />
             </div>

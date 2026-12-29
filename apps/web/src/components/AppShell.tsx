@@ -37,6 +37,7 @@ import {
 import { useAppNotices } from "../lib/appNotices";
 import { useCommentNotifications } from "../comments/queries";
 import { t, type PageSummary, type WorkspaceSummary } from "@whispmind/shared";
+import { controlKey } from "../lib/keys";
 import { workspaceName } from "../lib/labels";
 import { api, isOfflineError } from "../lib/api";
 import {
@@ -82,6 +83,7 @@ import { PageGlyph } from "../lib/icons";
 import { syncErrorText, useDesktopSync } from "../pages/SyncPage";
 import { showAlert } from "../lib/confirm";
 import { endVoice } from "../ai/voice/leaving";
+import { dirFor } from "../lib/direction";
 
 export function AppShell() {
   const { user, signOut } = useSession();
@@ -150,7 +152,7 @@ export function AppShell() {
     }
   }
 
-  // In the Android app only.
+  // In the apps for phones only.
   const toServers = switchServer();
   const syncLinks = useDesktopSync().data;
   const syncError = syncLinks?.find((l) => l.lastError)?.lastError;
@@ -166,7 +168,7 @@ export function AppShell() {
         <Link to="/" className="mx-2 mt-3 flex items-center gap-2 rounded-md px-2 py-1" data-sidebar-brand>
           <BrandLogo className="h-7 w-7 shrink-0 rounded" />
           <span className="min-w-0 leading-tight">
-            <span className="block truncate text-[15px] font-bold tracking-tight">{branding.name}</span>
+            <span dir={dirFor(branding.name)} className="block truncate text-[15px] font-bold tracking-tight">{branding.name}</span>
             {/* Whispmind stays credited under the instance's own name. */}
             <span className="block truncate text-[11px] text-neutral-400" data-powered-by>
               {t("branding.poweredBy")}
@@ -180,7 +182,7 @@ export function AppShell() {
         className="m-2 flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
       >
         <Avatar name={user?.name ?? ""} url={user?.avatarUrl} size={26} />
-        <span className="truncate text-sm font-semibold">{user?.name}</span>
+        <span dir={dirFor(user?.name)} className="truncate text-sm font-semibold">{user?.name}</span>
       </Link>
       <SyncStatus className="mx-3 mb-2 w-fit" />
       <button
@@ -189,8 +191,8 @@ export function AppShell() {
       >
         <Search size={16} /> {t("search.button")}
         {!touch && (
-          <kbd className="ml-auto rounded border border-neutral-300 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">
-            {/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}
+          <kbd className="ms-auto rounded border border-neutral-300 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">
+            {/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : `${controlKey()} K`}
           </kbd>
         )}
       </button>
@@ -200,7 +202,7 @@ export function AppShell() {
         onCapture={() => setCapturing(true)}
         captureHint={
           !touch && (
-            <kbd className="ml-auto rounded border border-neutral-300 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">
+            <kbd className="ms-auto rounded border border-neutral-300 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">
               {captureShortcutLabel()}
             </kbd>
           )
@@ -210,7 +212,7 @@ export function AppShell() {
             ? {
                 run: () => void openDailyNote(),
                 hint: !touch && (
-                  <kbd className="ml-auto rounded border border-neutral-300 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">
+                  <kbd className="ms-auto rounded border border-neutral-300 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">
                     {journalShortcutLabel()}
                   </kbd>
                 ),
@@ -243,7 +245,7 @@ export function AppShell() {
           <NavLink to="/sync" className={linkClass}>
             <RefreshCw size={16} /> {t("sync.title")}
             {syncError && (
-              <span className="ml-auto text-amber-500" title={syncErrorText(syncError)} data-sync-warning>
+              <span className="ms-auto text-amber-500" title={syncErrorText(syncError)} data-sync-warning>
                 <AlertTriangle size={14} aria-label={syncErrorText(syncError)} />
               </span>
             )}
@@ -257,7 +259,7 @@ export function AppShell() {
             <Settings size={16} /> {t("admin.title")}
             {updateWarning && (
               <span
-                className="ml-auto text-amber-500"
+                className="ms-auto text-amber-500"
                 title={t("update.available", {
                   version: update!.latest!.version,
                 })}
@@ -299,7 +301,7 @@ export function AppShell() {
       <SidebarLayout sidebar={sidebar} top={<TabBar />}>
         {!onPage && (
           <MobileBar>
-            <SyncStatus className="mr-1" />
+            <SyncStatus className="me-1" />
             <button
               onClick={() => setSearching(true)}
               aria-label={t("search.button")}
@@ -338,7 +340,7 @@ function SectionHeader({
     <div className="group flex items-center justify-between px-2 pb-1">
       <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-neutral-500">
         {icon}
-        <span className="truncate">{label}</span>
+        <span dir={dirFor(label)} className="truncate">{label}</span>
       </span>
       <span className="flex items-center gap-0.5">{children}</span>
     </div>
@@ -543,20 +545,20 @@ function FavoritesSection() {
             }}
             onDragLeave={() => setDrop(null)}
             onDrop={(e) => onDrop(e, page.id)}
-            className={`group flex items-center rounded-md pr-1 ${line}`}
+            className={`group flex items-center rounded-md pe-1 ${line}`}
             data-favorite={page.id}
           >
             <NavLink
               to={`/page/${page.id}`}
               draggable={touch ? false : undefined}
               className={({ isActive }) =>
-                `flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 pl-2 pr-1 text-sm touch:py-2 ${isActive ? "bg-neutral-200/80 font-medium dark:bg-neutral-800" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"}`
+                `flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 ps-2 pe-1 text-sm touch:py-2 ${isActive ? "bg-neutral-200/80 font-medium dark:bg-neutral-800" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"}`
               }
             >
               <span className="w-4 shrink-0 text-center">
                 <PageGlyph icon={page.icon} kind={page.kind} />
               </span>
-              <span className="truncate">{pageTitle(page.title)}</span>
+              <span dir={dirFor(pageTitle(page.title))} className="truncate">{pageTitle(page.title)}</span>
             </NavLink>
             {touch && pages.length > 1 && (
               <>

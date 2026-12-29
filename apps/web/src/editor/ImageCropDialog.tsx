@@ -91,7 +91,7 @@ export function ImageCropDialog({
       <div className="nt-dialog flex max-h-full w-full max-w-4xl flex-col items-center gap-3">
         <h2 className="self-start text-base font-semibold text-white">{t("image.cropTitle")}</h2>
         <div className="flex min-h-0 w-full flex-1 items-center justify-center">
-          <div ref={box} className="relative w-fit max-w-full touch-none select-none">
+          <div ref={box} dir="ltr" className="relative w-fit max-w-full touch-none select-none">
             <img
               src={src}
               alt={alt}

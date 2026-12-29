@@ -30,7 +30,7 @@ Where Whispmind is going, in order. Each step lands as reviewed commits with pas
       ([DESKTOP.md](../DESKTOP.md#notifications-of-the-android-app)).
 - [x] Widgets of the Android app for the home screen, one of them with a view of a database
       ([DESKTOP.md](../DESKTOP.md#widgets-on-the-home-screen)).
-- [ ] iOS app built from the Tauri shell ([PLATFORMS.md](PLATFORMS.md)).
+- [x] App for iPhone and iPad built from the Tauri shell, unsigned ([DESKTOP.md](../DESKTOP.md#iphone-and-ipad)).
 - [ ] Opt-in desktop updater (off by default).
 
 ## 4. Community

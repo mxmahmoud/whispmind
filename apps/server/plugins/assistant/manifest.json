@@ -5,15 +5,19 @@
     "fr": "Assistant IA",
     "de": "KI-Assistent",
     "es": "Asistente de IA",
-    "it": "Assistente IA"
+    "it": "Assistente IA",
+    "tr": "Yapay zekâ asistanı",
+    "ar": "مساعد الذكاء الاصطناعي"
   },
-  "version": "1.17.0",
+  "version": "1.18.0",
   "description": {
     "en": "Summarise, translate, improve or continue a passage, or ask a question about it, from the menu of a selection. With your own key (Anthropic, OpenAI, Mistral) or a model on your network (Ollama). A ✨ button at the bottom right of pages opens the chat: one chat for every question, about the page or about everything you can read. The assistant sees for itself what a question needs: it answers at once, or first looks into your pages, your databases and the help, and names what it read. When an administrator allows it, it also makes the changes you ask for, which you can undo or have to confirm, and looks things up on the web, after asking you. Nothing is sent without a click, except by routines that someone set up with the AI, and the menu says where the text goes.",
-    "fr": "Résumer, traduire, améliorer ou continuer un passage, ou poser une question à son sujet, depuis le menu d'une sélection. Avec votre propre clé (Anthropic, OpenAI, Mistral) ou un modèle de votre réseau (Ollama). Un bouton ✨ en bas à droite des pages ouvre le chat : un seul chat pour toutes les questions, sur la page ou sur tout ce que vous pouvez lire. L'assistant voit lui-même ce qu'une question demande : il répond tout de suite, ou consulte d'abord vos pages, vos bases de données et l'aide, et cite ce qu'il a lu. Si un administrateur l'autorise, il fait aussi les modifications que vous demandez, que vous pouvez annuler ou devez confirmer, et cherche sur le web, après vous avoir posé la question. Rien n'est envoyé sans un clic, sauf par les routines que quelqu'un a mises en place avec l'IA, et le menu dit où part le texte.",
-    "de": "Einen Abschnitt zusammenfassen, übersetzen, verbessern oder fortsetzen oder eine Frage dazu stellen, über das Menü einer Auswahl. Mit deinem eigenen Schlüssel (Anthropic, OpenAI, Mistral) oder einem Modell in deinem Netzwerk (Ollama). Eine ✨-Schaltfläche unten rechts auf den Seiten öffnet den Chat: ein Chat für jede Frage, zur Seite oder zu allem, was du lesen darfst. Der Assistent sieht selbst, was eine Frage braucht: Er antwortet sofort oder sieht erst in deinen Seiten, deinen Datenbanken und der Hilfe nach und nennt, was er gelesen hat. Wenn ein Administrator es erlaubt, nimmt er auch die Änderungen vor, um die du bittest und die du rückgängig machen kannst oder bestätigen musst, und sieht im Web nach, nachdem er dich gefragt hat. Nichts wird ohne Klick gesendet, außer durch Routinen, die jemand mit der KI eingerichtet hat, und das Menü zeigt, wohin der Text geht.",
+    "fr": "Résumer, traduire, améliorer ou continuer un passage, ou poser une question à son sujet, depuis le menu d'une sélection. Avec votre propre clé (Anthropic, OpenAI, Mistral) ou un modèle de votre réseau (Ollama). Un bouton ✨ en bas à droite des pages ouvre le chat : un seul chat pour toutes les questions, sur la page ou sur tout ce que vous pouvez lire. L'assistant voit lui-même ce qu'une question demande : il répond tout de suite, ou consulte d'abord vos pages, vos bases de données et l'aide, et cite ce qu'il a lu. Si un administrateur l'autorise, il fait aussi les modifications que vous demandez, que vous pouvez annuler ou devez confirmer, et cherche sur le web, après vous avoir posé la question. Rien n'est envoyé sans un clic, sauf par les routines que quelqu'un a mises en place avec l'IA, et le menu dit où part le texte.",
+    "de": "Einen Abschnitt zusammenfassen, übersetzen, verbessern oder fortsetzen oder eine Frage dazu stellen, über das Menü einer Auswahl. Mit deinem eigenen Schlüssel (Anthropic, OpenAI, Mistral) oder einem Modell in deinem Netzwerk (Ollama). Ein ✨-Button unten rechts auf den Seiten öffnet den Chat: ein Chat für jede Frage, zur Seite oder zu allem, was du lesen darfst. Der Assistent sieht selbst, was eine Frage braucht: Er antwortet sofort oder sieht erst auf deinen Seiten, in deinen Datenbanken und in der Hilfe nach und nennt, was er gelesen hat. Wenn ein Administrator es erlaubt, nimmt er auch die Änderungen vor, um die du bittest und die du rückgängig machen kannst oder bestätigen musst, und sieht im Web nach, nachdem er dich gefragt hat. Nichts wird ohne Klick gesendet, außer durch Routinen, die jemand mit der KI eingerichtet hat, und das Menü zeigt, wohin der Text geht.",
     "es": "Resumir, traducir, mejorar o continuar un pasaje, o hacer una pregunta sobre él, desde el menú de una selección. Con tu propia clave (Anthropic, OpenAI, Mistral) o un modelo de tu red (Ollama). Un botón ✨ abajo a la derecha de las páginas abre el chat: un solo chat para cualquier pregunta, sobre la página o sobre todo lo que puedes leer. El asistente ve por sí mismo lo que necesita una pregunta: responde enseguida, o consulta antes tus páginas, tus bases de datos y la ayuda, y cita lo que ha leído. Si un administrador lo permite, también hace los cambios que le pides, que puedes deshacer o tienes que confirmar, y busca en la web, después de preguntarte. No se envía nada sin un clic, salvo por las rutinas que alguien haya creado con la IA, y el menú indica adónde va el texto.",
-    "it": "Riassumere, tradurre, migliorare o continuare un passaggio, o fare una domanda su di esso, dal menu di una selezione. Con la tua chiave (Anthropic, OpenAI, Mistral) o un modello della tua rete (Ollama). Un pulsante ✨ in basso a destra delle pagine apre la chat: un'unica chat per ogni domanda, sulla pagina o su tutto ciò che puoi leggere. L'assistente vede da sé che cosa serve a una domanda: risponde subito, oppure consulta prima le tue pagine, i tuoi database e la guida, e cita ciò che ha letto. Se un amministratore lo consente, fa anche le modifiche che chiedi, che puoi annullare o devi confermare, e cerca sul web, dopo avertelo chiesto. Nulla viene inviato senza un clic, tranne che dalle routine che qualcuno ha configurato con l'IA, e il menu indica dove va il testo."
+    "it": "Riassumere, tradurre, migliorare o continuare un passaggio, o fare una domanda su di esso, dal menu di una selezione. Con la tua chiave (Anthropic, OpenAI, Mistral) o un modello della tua rete (Ollama). Un pulsante ✨ in basso a destra delle pagine apre la chat: un'unica chat per ogni domanda, sulla pagina o su tutto ciò che puoi leggere. L'assistente vede da sé che cosa serve a una domanda: risponde subito, oppure consulta prima le tue pagine, i tuoi database e la guida, e cita ciò che ha letto. Se un amministratore lo consente, fa anche le modifiche che chiedi, che puoi annullare o devi confermare, e cerca sul web, dopo avertelo chiesto. Nulla viene inviato senza un clic, tranne che dalle routine che qualcuno ha configurato con l'IA, e il menu indica dove va il testo.",
+    "tr": "Bir seçimin menüsünden bir bölümü özetleyin, çevirin, iyileştirin, devamını yazdırın veya hakkında soru sorun. Kendi anahtarınızla (Anthropic, OpenAI, Mistral) ya da ağınızdaki bir modelle (Ollama). Sayfaların sağ altındaki ✨ düğmesi sohbeti açar: Sayfayla veya okuyabildiğiniz her şeyle ilgili tüm sorular için tek bir sohbet. Asistan bir sorunun neye ihtiyaç duyduğunu kendisi görür: Hemen yanıtlar ya da önce sayfalarınıza, veritabanlarınıza ve yardıma bakar ve okuduklarını belirtir. Bir yönetici izin verdiğinde istediğiniz değişiklikleri de yapar; bunları geri alabilir veya onaylamanız gerekir. Size sorduktan sonra webde de bakar. Birinin yapay zekâyla kurduğu rutinler dışında tıklamadan hiçbir şey gönderilmez ve menü metnin nereye gittiğini söyler.",
+    "ar": "تلخيص مقطع أو ترجمته أو تحسينه أو متابعته أو طرح سؤال عنه، من قائمة النص المحدد. بمفتاحك الخاص (Anthropic أو OpenAI أو Mistral) أو بنموذج على شبكتك (Ollama). يفتح زر ✨ في أسفل الصفحات المحادثة: محادثة واحدة لكل الأسئلة، عن الصفحة أو عن كل ما يمكنك قراءته. يحدد المساعد بنفسه ما يحتاجه السؤال: يجيب فورًا، أو يبحث أولًا في صفحاتك وقواعد بياناتك والدليل، ويذكر ما قرأه. عندما يسمح مسؤول بذلك، يُجري أيضًا التغييرات التي تطلبها، ويمكنك التراجع عنها أو يلزم تأكيدك لها، ويبحث في الويب بعد سؤالك. لا يُرسل شيء دون نقرة، باستثناء الروتينات التي أعدّها أحدهم مع الذكاء الاصطناعي، وتوضّح القائمة إلى أين يذهب النص."
   },
   "author": "Whispmind",
   "server": "server.js",
@@ -27,7 +31,9 @@
         "fr": "Service",
         "de": "Dienst",
         "es": "Servicio",
-        "it": "Servizio"
+        "it": "Servizio",
+        "tr": "Hizmet",
+        "ar": "الخدمة"
       },
       "type": "select",
       "default": "anthropic",
@@ -43,7 +49,9 @@
             "fr": "OpenAI, ou un serveur compatible",
             "de": "OpenAI oder ein kompatibler Server",
             "es": "OpenAI, o un servidor compatible",
-            "it": "OpenAI, o un server compatibile"
+            "it": "OpenAI, o un server compatibile",
+            "tr": "OpenAI veya uyumlu bir sunucu",
+            "ar": "OpenAI، أو خادم متوافق"
           }
         },
         {
@@ -57,7 +65,9 @@
             "fr": "Ollama (modèle local)",
             "de": "Ollama (lokales Modell)",
             "es": "Ollama (modelo local)",
-            "it": "Ollama (modello locale)"
+            "it": "Ollama (modello locale)",
+            "tr": "Ollama (yerel model)",
+            "ar": "Ollama (نموذج محلي)"
           }
         }
       ]
@@ -69,7 +79,9 @@
         "fr": "Clé d'API",
         "de": "API-Schlüssel",
         "es": "Clave de API",
-        "it": "Chiave API"
+        "it": "Chiave API",
+        "tr": "API anahtarı",
+        "ar": "مفتاح API"
       },
       "type": "password",
       "tiedTo": ["provider", "address"],
@@ -78,7 +90,9 @@
         "fr": "Gardée chiffrée sur le serveur et jamais réaffichée. Changer de service ou d'adresse du modèle l'efface. Inutile pour Ollama.",
         "de": "Verschlüsselt auf dem Server gespeichert und nie wieder angezeigt. Wird gelöscht, wenn du den Dienst oder die Adresse des Modells änderst. Für Ollama nicht nötig.",
         "es": "Se guarda cifrada en el servidor y no se vuelve a mostrar. Cambiar el servicio o la dirección del modelo la borra. No hace falta para Ollama.",
-        "it": "Conservata cifrata sul server e mai più mostrata. Cambiare il servizio o l'indirizzo del modello la cancella. Non serve per Ollama."
+        "it": "Conservata cifrata sul server e mai più mostrata. Cambiare il servizio o l'indirizzo del modello la cancella. Non serve per Ollama.",
+        "tr": "Sunucuda şifrelenmiş olarak saklanır ve bir daha gösterilmez. Hizmet veya modelin adresi değiştirilince silinir. Ollama için gerekmez.",
+        "ar": "يُحفظ مشفّرًا على الخادم ولا يُعرض مرة أخرى. يُحذف عند تغيير الخدمة أو عنوان النموذج. لا يلزم مع Ollama."
       }
     },
     {
@@ -88,15 +102,19 @@
         "fr": "Modèle",
         "de": "Modell",
         "es": "Modelo",
-        "it": "Modello"
+        "it": "Modello",
+        "tr": "Model",
+        "ar": "النموذج"
       },
       "type": "text",
       "help": {
         "en": "Leave empty for the default: claude-opus-5-5 (Anthropic), gpt-5-mini (OpenAI), mistral-small-latest (Mistral), llama3.2 (Ollama).",
-        "fr": "Laisser vide pour le modèle par défaut : claude-opus-5-5 (Anthropic), gpt-5-mini (OpenAI), mistral-small-latest (Mistral), llama3.2 (Ollama).",
+        "fr": "Laisser vide pour le modèle par défaut : claude-opus-5-5 (Anthropic), gpt-5-mini (OpenAI), mistral-small-latest (Mistral), llama3.2 (Ollama).",
         "de": "Leer lassen für das Standardmodell: claude-opus-5-5 (Anthropic), gpt-5-mini (OpenAI), mistral-small-latest (Mistral), llama3.2 (Ollama).",
         "es": "Déjalo vacío para el modelo predeterminado: claude-opus-5-5 (Anthropic), gpt-5-mini (OpenAI), mistral-small-latest (Mistral), llama3.2 (Ollama).",
-        "it": "Lasciare vuoto per il modello predefinito: claude-opus-5-5 (Anthropic), gpt-5-mini (OpenAI), mistral-small-latest (Mistral), llama3.2 (Ollama)."
+        "it": "Lasciare vuoto per il modello predefinito: claude-opus-5-5 (Anthropic), gpt-5-mini (OpenAI), mistral-small-latest (Mistral), llama3.2 (Ollama).",
+        "tr": "Varsayılan için boş bırakın: claude-opus-5-5 (Anthropic), gpt-5-mini (OpenAI), mistral-small-latest (Mistral), llama3.2 (Ollama).",
+        "ar": "اتركه فارغًا لاستخدام الافتراضي: claude-opus-5-5 (Anthropic) أو gpt-5-mini (OpenAI) أو mistral-small-latest (Mistral) أو llama3.2 (Ollama)."
       }
     },
     {
@@ -106,15 +124,19 @@
         "fr": "Adresse du modèle",
         "de": "Adresse des Modells",
         "es": "Dirección del modelo",
-        "it": "Indirizzo del modello"
+        "it": "Indirizzo del modello",
+        "tr": "Modelin adresi",
+        "ar": "عنوان النموذج"
       },
       "type": "text",
       "help": {
         "en": "Ollama: its address (http://localhost:11434 when empty, or http://nas.local:11434…). OpenAI: the address of a compatible server (LM Studio, vLLM… e.g. http://192.168.1.20:1234/v1), or empty for OpenAI itself. Only this address may be on your local network.",
-        "fr": "Ollama : son adresse (http://localhost:11434 si vide, ou http://nas.local:11434…). OpenAI : l'adresse d'un serveur compatible (LM Studio, vLLM… par ex. http://192.168.1.20:1234/v1), ou vide pour OpenAI lui-même. Seule cette adresse peut être sur votre réseau local.",
+        "fr": "Ollama : son adresse (http://localhost:11434 si vide, ou http://nas.local:11434…). OpenAI : l'adresse d'un serveur compatible (LM Studio, vLLM… par ex. http://192.168.1.20:1234/v1), ou vide pour OpenAI lui-même. Seule cette adresse peut être sur votre réseau local.",
         "de": "Ollama: seine Adresse (http://localhost:11434 wenn leer, oder http://nas.local:11434…). OpenAI: die Adresse eines kompatiblen Servers (LM Studio, vLLM… z. B. http://192.168.1.20:1234/v1), oder leer für OpenAI selbst. Nur diese Adresse darf in deinem lokalen Netzwerk liegen.",
         "es": "Ollama: su dirección (http://localhost:11434 si está vacío, o http://nas.local:11434…). OpenAI: la dirección de un servidor compatible (LM Studio, vLLM… p. ej. http://192.168.1.20:1234/v1), o vacío para el propio OpenAI. Solo esta dirección puede estar en tu red local.",
-        "it": "Ollama: il suo indirizzo (http://localhost:11434 se vuoto, o http://nas.local:11434…). OpenAI: l'indirizzo di un server compatibile (LM Studio, vLLM… es. http://192.168.1.20:1234/v1), o vuoto per OpenAI stesso. Solo questo indirizzo può trovarsi nella rete locale."
+        "it": "Ollama: il suo indirizzo (http://localhost:11434 se vuoto, o http://nas.local:11434…). OpenAI: l'indirizzo di un server compatibile (LM Studio, vLLM… es. http://192.168.1.20:1234/v1), o vuoto per OpenAI stesso. Solo questo indirizzo può trovarsi nella rete locale.",
+        "tr": "Ollama: kendi adresi (boşsa http://localhost:11434 veya http://nas.local:11434…). OpenAI: uyumlu bir sunucunun adresi (LM Studio, vLLM… örneğin http://192.168.1.20:1234/v1), OpenAI'ın kendisi için boş. Yalnızca bu adres yerel ağınızda olabilir.",
+        "ar": "Ollama: عنوانه (http://localhost:11434 إن تُرك فارغًا، أو http://nas.local:11434…). OpenAI: عنوان خادم متوافق (LM Studio أو vLLM… مثل http://192.168.1.20:1234/v1)، أو فارغ لخدمة OpenAI نفسها. هذا العنوان وحده يمكن أن يكون على شبكتك المحلية."
       }
     },
     {
@@ -124,17 +146,21 @@
         "fr": "Réponse la plus longue (jetons)",
         "de": "Längste Antwort (Tokens)",
         "es": "Respuesta más larga (tokens)",
-        "it": "Risposta più lunga (token)"
+        "it": "Risposta più lunga (token)",
+        "tr": "En uzun yanıt (token)",
+        "ar": "أقصى طول للإجابة (بالتوكنات)"
       },
       "type": "number",
       "default": 0,
       "min": 0,
       "help": {
         "en": "What the model may write for one answer, its reasoning included. 0: the default, 64,000 with Anthropic, 16,000 with Ollama; OpenAI, Mistral and a compatible server keep their model's own limit. A service refuses a number higher than its model can write.",
-        "fr": "Ce que le modèle peut écrire pour une réponse, son raisonnement compris. 0 : la valeur par défaut, 64 000 avec Anthropic, 16 000 avec Ollama ; OpenAI, Mistral et un serveur compatible gardent la limite de leur modèle. Un service refuse un nombre plus grand que ce que son modèle peut écrire.",
-        "de": "Was das Modell für eine Antwort schreiben darf, sein Nachdenken eingeschlossen. 0: der Standardwert, 64.000 mit Anthropic, 16.000 mit Ollama; OpenAI, Mistral und ein kompatibler Server behalten die Grenze ihres Modells. Ein Dienst lehnt eine höhere Zahl ab, als sein Modell schreiben kann.",
+        "fr": "Ce que le modèle peut écrire pour une réponse, son raisonnement compris. 0 : la valeur par défaut, 64 000 avec Anthropic, 16 000 avec Ollama ; OpenAI, Mistral et un serveur compatible gardent la limite de leur modèle. Un service refuse un nombre plus grand que ce que son modèle peut écrire.",
+        "de": "Was das Modell für eine Antwort schreiben darf, sein Nachdenken eingeschlossen. 0: der Standardwert, 64.000 mit Anthropic, 16.000 mit Ollama; OpenAI, Mistral und ein kompatibler Server behalten das Limit ihres Modells. Ein Dienst lehnt eine höhere Zahl ab, als sein Modell schreiben kann.",
         "es": "Lo que el modelo puede escribir en una respuesta, su razonamiento incluido. 0: el valor predeterminado, 64 000 con Anthropic, 16 000 con Ollama; OpenAI, Mistral y un servidor compatible mantienen el límite de su modelo. Un servicio rechaza un número mayor de lo que su modelo puede escribir.",
-        "it": "Ciò che il modello può scrivere per una risposta, ragionamento compreso. 0: il valore predefinito, 64.000 con Anthropic, 16.000 con Ollama; OpenAI, Mistral e un server compatibile mantengono il limite del loro modello. Un servizio rifiuta un numero più alto di quanto il suo modello possa scrivere."
+        "it": "Ciò che il modello può scrivere per una risposta, ragionamento compreso. 0: il valore predefinito, 64.000 con Anthropic, 16.000 con Ollama; OpenAI, Mistral e un server compatibile mantengono il limite del loro modello. Un servizio rifiuta un numero più alto di quanto il suo modello possa scrivere.",
+        "tr": "Modelin bir yanıt için yazabileceği miktar, düşünmesi dahil. 0: varsayılan değer; Anthropic'te 64.000, Ollama'da 16.000; OpenAI, Mistral ve uyumlu sunucular modelin kendi sınırını kullanır. Hizmet, modelin yazabileceğinden büyük bir sayıyı reddeder.",
+        "ar": "ما يمكن للنموذج كتابته في إجابة واحدة، بما في ذلك تفكيره. 0: القيمة الافتراضية، أي 64,000 مع Anthropic و16,000 مع Ollama؛ أما OpenAI وMistral والخادم المتوافق فيبقى لها حد النموذج نفسه. ترفض الخدمة عددًا أكبر مما يستطيع نموذجها كتابته."
       }
     },
     {
@@ -144,17 +170,21 @@
         "fr": "Fenêtre de contexte (jetons)",
         "de": "Kontextfenster (Tokens)",
         "es": "Ventana de contexto (tokens)",
-        "it": "Finestra di contesto (token)"
+        "it": "Finestra di contesto (token)",
+        "tr": "Bağlam penceresi (token)",
+        "ar": "نافذة السياق (بالتوكنات)"
       },
       "type": "number",
       "default": 0,
       "min": 0,
       "help": {
         "en": "How much a model on your own server reads and writes at once. 0: nothing is said of it, and Ollama takes its own default, often a few thousand tokens, and leaves out the start of a longer message unsaid. With a number, Ollama is told to use it, and what the chat and the AI runs send stays within it. 16,000 or more is a good choice; more takes more memory. Not used for Anthropic, Mistral and OpenAI itself.",
-        "fr": "Ce qu'un modèle de votre propre serveur lit et écrit à la fois. 0 : rien n'est précisé, et Ollama prend sa valeur par défaut, souvent quelques milliers de jetons, et omet le début d'un message plus long sans le dire. Avec un nombre, Ollama l'utilise, et ce que le chat et les exécutions d'IA envoient y tient. 16 000 ou plus est un bon choix ; plus demande plus de mémoire. Sans effet pour Anthropic, Mistral et OpenAI lui-même.",
+        "fr": "Ce qu'un modèle de votre propre serveur lit et écrit à la fois. 0 : rien n'est précisé, et Ollama prend sa valeur par défaut, souvent quelques milliers de jetons, et omet le début d'un message plus long sans le dire. Avec un nombre, Ollama l'utilise, et ce que le chat et les exécutions d'IA envoient y tient. 16 000 ou plus est un bon choix ; plus demande plus de mémoire. Sans effet pour Anthropic, Mistral et OpenAI lui-même.",
         "de": "Wie viel ein Modell auf deinem eigenen Server auf einmal liest und schreibt. 0: Es wird nichts vorgegeben; Ollama nimmt seinen Standardwert, oft wenige tausend Tokens, und lässt den Anfang einer längeren Nachricht unbemerkt weg. Mit einer Zahl verwendet Ollama diese, und was Chat und KI-Ausführungen senden, bleibt darunter. 16.000 oder mehr ist eine gute Wahl; mehr braucht mehr Speicher. Gilt nicht für Anthropic, Mistral und OpenAI selbst.",
         "es": "Cuánto lee y escribe a la vez un modelo de tu propio servidor. 0: no se indica nada, y Ollama toma su valor predeterminado, a menudo unos miles de tokens, y omite el principio de un mensaje más largo sin avisar. Con un número, Ollama lo usa, y lo que envían el chat y las ejecuciones de IA cabe en él. 16 000 o más es una buena elección; más requiere más memoria. No se usa con Anthropic, Mistral ni el propio OpenAI.",
-        "it": "Quanto un modello sul tuo server legge e scrive in una volta. 0: non viene indicato nulla, e Ollama usa il suo valore predefinito, spesso poche migliaia di token, e tralascia l'inizio di un messaggio più lungo senza dirlo. Con un numero, Ollama lo usa, e ciò che chat ed esecuzioni di IA inviano vi rientra. 16.000 o più è una buona scelta; di più richiede più memoria. Non vale per Anthropic, Mistral e OpenAI stesso."
+        "it": "Quanto un modello sul tuo server legge e scrive in una volta. 0: non viene indicato nulla, e Ollama usa il suo valore predefinito, spesso poche migliaia di token, e tralascia l'inizio di un messaggio più lungo senza dirlo. Con un numero, Ollama lo usa, e ciò che chat ed esecuzioni di IA inviano vi rientra. 16.000 o più è una buona scelta; di più richiede più memoria. Non vale per Anthropic, Mistral e OpenAI stesso.",
+        "tr": "Kendi sunucunuzdaki bir modelin bir defada ne kadar okuyup yazdığı. 0: Hiçbir şey belirtilmez; Ollama kendi varsayılanını, çoğu zaman birkaç bin tokenı kullanır ve daha uzun bir iletinin başını haber vermeden dışarıda bırakır. Bir sayı girilirse Ollama'ya bunu kullanması söylenir; sohbetin ve yapay zekâ çalıştırmalarının gönderdikleri de bu sınırın içinde kalır. 16.000 veya üzeri iyi bir seçimdir; daha fazlası daha çok bellek ister. Anthropic, Mistral ve OpenAI'ın kendisi için kullanılmaz.",
+        "ar": "مقدار ما يقرؤه نموذج على خادمك الخاص ويكتبه دفعة واحدة. 0: لا يُحدَّد شيء، فيأخذ Ollama قيمته الافتراضية، وهي غالبًا بضعة آلاف من التوكنات، ويحذف بداية الرسالة الأطول دون إخبار. عند إدخال عدد يُطلب من Ollama استخدامه، ويبقى ما ترسله المحادثة وعمليات تشغيل الذكاء الاصطناعي ضمنه. 16,000 أو أكثر خيار جيد؛ والعدد الأكبر يستهلك ذاكرة أكثر. لا يُستخدم مع Anthropic وMistral وOpenAI نفسها."
       }
     },
     {
@@ -164,7 +194,9 @@
         "fr": "Durée maximale d'une réponse (secondes)",
         "de": "Längste Dauer einer Antwort (Sekunden)",
         "es": "Duración máxima de una respuesta (segundos)",
-        "it": "Durata massima di una risposta (secondi)"
+        "it": "Durata massima di una risposta (secondi)",
+        "tr": "Bir yanıt için en uzun süre (saniye)",
+        "ar": "أقصى مدة للإجابة (بالثواني)"
       },
       "type": "number",
       "default": 300,
@@ -172,20 +204,24 @@
       "max": 3600,
       "help": {
         "en": "From the request to the last word: past it, the answer stops where it is, and says so. Between 10 and 3,600; raise it for a slow model on your network. A higher effort gets more: 1.5 times at Medium, twice at High, 4 times at Maximum, an hour at most.",
-        "fr": "De la demande au dernier mot : au-delà, la réponse s'arrête où elle en est, et le dit. Entre 10 et 3 600 ; augmentez-la pour un modèle lent de votre réseau. Un effort plus élevé a plus de temps : 1,5 fois en Moyen, deux fois en Élevé, 4 fois en Maximum, une heure au plus.",
+        "fr": "De la demande au dernier mot : au-delà, la réponse s'arrête où elle en est, et le dit. Entre 10 et 3 600 ; augmentez-la pour un modèle lent de votre réseau. Un effort plus élevé a plus de temps : 1,5 fois en Moyen, deux fois en Élevé, 4 fois en Maximum, une heure au plus.",
         "de": "Von der Anfrage bis zum letzten Wort: Danach endet die Antwort dort, wo sie ist, mit einem Hinweis. Zwischen 10 und 3.600; erhöhe sie für ein langsames Modell in deinem Netzwerk. Ein höherer Aufwand bekommt mehr: das 1,5-Fache bei Mittel, das Doppelte bei Hoch, das 4-Fache bei Maximal, höchstens eine Stunde.",
         "es": "De la solicitud a la última palabra: pasado ese tiempo, la respuesta se detiene donde está, y lo indica. Entre 10 y 3600; auméntala para un modelo lento de tu red. Un esfuerzo más alto tiene más: 1,5 veces en Medio, el doble en Alto, 4 veces en Máximo, una hora como máximo.",
-        "it": "Dalla richiesta all'ultima parola: oltre, la risposta si ferma dove si trova, e lo indica. Tra 10 e 3.600; aumentarla per un modello lento della propria rete. Un impegno più alto ha di più: 1,5 volte con Medio, il doppio con Alto, 4 volte con Massimo, al massimo un'ora."
+        "it": "Dalla richiesta all'ultima parola: oltre, la risposta si ferma dove si trova, e lo indica. Tra 10 e 3.600; aumentarla per un modello lento della propria rete. Un impegno più alto ha di più: 1,5 volte con Medio, il doppio con Alto, 4 volte con Massimo, al massimo un'ora.",
+        "tr": "İstekten son sözcüğe kadar: Süre dolunca yanıt olduğu yerde durur ve bunu belirtir. 10 ile 3.600 arasında; ağınızdaki yavaş bir model için artırın. Daha yüksek bir düşünme düzeyi daha çok süre alır: Orta'da 1,5 katı, Yüksek'te 2 katı, En yüksek'te 4 katı, en fazla bir saat.",
+        "ar": "من الطلب إلى آخر كلمة: بعدها تتوقف الإجابة حيث هي، مع ذكر ذلك. بين 10 و3,600؛ زِدها لنموذج بطيء على شبكتك. الجهد الأعلى يحصل على مدة أطول: 1.5 ضعف عند «متوسط»، وضعفان عند «عالٍ»، و4 أضعاف عند «أقصى»، على ألا تتجاوز ساعة."
       }
     },
     {
       "key": "effortQuick",
       "label": {
         "en": "Thinking effort: selection menu",
-        "fr": "Effort de réflexion : menu de la sélection",
+        "fr": "Effort de réflexion : menu de la sélection",
         "de": "Denkaufwand: Menü der Auswahl",
         "es": "Esfuerzo de razonamiento: menú de la selección",
-        "it": "Impegno di ragionamento: menu della selezione"
+        "it": "Impegno di ragionamento: menu della selezione",
+        "tr": "Düşünme düzeyi: seçim menüsü",
+        "ar": "جهد التفكير: قائمة النص المحدد"
       },
       "type": "select",
       "default": "default",
@@ -197,7 +233,9 @@
             "fr": "Par défaut du service",
             "de": "Standard des Dienstes",
             "es": "Predeterminado del servicio",
-            "it": "Predefinito del servizio"
+            "it": "Predefinito del servizio",
+            "tr": "Hizmetin varsayılanı",
+            "ar": "الافتراضي لدى الخدمة"
           }
         },
         {
@@ -207,7 +245,9 @@
             "fr": "Désactivé",
             "de": "Aus",
             "es": "Desactivado",
-            "it": "Disattivato"
+            "it": "Disattivato",
+            "tr": "Kapalı",
+            "ar": "غير مفعّل"
           }
         },
         {
@@ -217,7 +257,9 @@
             "fr": "Faible",
             "de": "Niedrig",
             "es": "Bajo",
-            "it": "Basso"
+            "it": "Basso",
+            "tr": "Düşük",
+            "ar": "منخفض"
           }
         },
         {
@@ -227,7 +269,9 @@
             "fr": "Moyen",
             "de": "Mittel",
             "es": "Medio",
-            "it": "Medio"
+            "it": "Medio",
+            "tr": "Orta",
+            "ar": "متوسط"
           }
         },
         {
@@ -237,7 +281,9 @@
             "fr": "Élevé",
             "de": "Hoch",
             "es": "Alto",
-            "it": "Alto"
+            "it": "Alto",
+            "tr": "Yüksek",
+            "ar": "عالٍ"
           }
         },
         {
@@ -247,26 +293,32 @@
             "fr": "Maximum",
             "de": "Maximal",
             "es": "Máximo",
-            "it": "Massimo"
+            "it": "Massimo",
+            "tr": "En yüksek",
+            "ar": "أقصى"
           }
         }
       ],
       "help": {
         "en": "How much the model thinks before it answers an entry of the menu of a selection (summarise, translate…). Service default: nothing is sent, the service decides. Off: no thinking where the service has such a value, else the least (with Claude, Low: some models refuse thinking turned off). A level the service lacks becomes the nearest one below. With Claude, choose Low to keep the speed of earlier versions.",
-        "fr": "Combien le modèle réfléchit avant de répondre à une entrée du menu d'une sélection (résumer, traduire…). Par défaut du service : rien n'est envoyé, le service décide. Désactivé : aucune réflexion là où le service a cette valeur, sinon le moins possible (avec Claude, Faible : certains modèles refusent la réflexion désactivée). Un niveau que le service n'a pas devient le plus proche en dessous. Avec Claude, choisissez Faible pour garder la vitesse des versions précédentes.",
-        "de": "Wie viel das Modell nachdenkt, bevor es auf einen Eintrag im Menü einer Auswahl antwortet (zusammenfassen, übersetzen…). Standard des Dienstes: Es wird nichts gesendet, der Dienst entscheidet. Aus: kein Nachdenken, wo der Dienst diesen Wert kennt, sonst so wenig wie möglich (mit Claude Niedrig: Manche Modelle lehnen abgeschaltetes Nachdenken ab). Eine Stufe, die der Dienst nicht hat, wird zur nächstniedrigeren. Wähle mit Claude Niedrig, um die Geschwindigkeit früherer Versionen zu behalten.",
+        "fr": "Combien le modèle réfléchit avant de répondre à une entrée du menu d'une sélection (résumer, traduire…). Par défaut du service : rien n'est envoyé, le service décide. Désactivé : aucune réflexion là où le service a cette valeur, sinon le moins possible (avec Claude, Faible : certains modèles refusent la réflexion désactivée). Un niveau que le service n'a pas devient le plus proche en dessous. Avec Claude, choisissez Faible pour garder la vitesse des versions précédentes.",
+        "de": "Wie viel das Modell nachdenkt, bevor es auf einen Eintrag im Menü einer Auswahl antwortet (zusammenfassen, übersetzen…). Standard des Dienstes: Es wird nichts gesendet, der Dienst entscheidet. Aus: kein Nachdenken, wo der Dienst diesen Wert kennt, sonst so wenig wie möglich (mit Claude Niedrig: Manche Modelle lehnen ausgeschaltetes Nachdenken ab). Eine Stufe, die der Dienst nicht hat, wird zur nächstniedrigeren. Wähle mit Claude Niedrig, um die Geschwindigkeit früherer Versionen zu behalten.",
         "es": "Cuánto piensa el modelo antes de responder a una entrada del menú de una selección (resumir, traducir…). Predeterminado del servicio: no se envía nada, el servicio decide. Desactivado: sin razonamiento donde el servicio tiene ese valor, si no el mínimo (con Claude, Bajo: algunos modelos rechazan el razonamiento desactivado). Un nivel que el servicio no tiene pasa al más cercano por debajo. Con Claude, elige Bajo para mantener la velocidad de las versiones anteriores.",
-        "it": "Quanto il modello ragiona prima di rispondere a una voce del menu di una selezione (riassumere, tradurre…). Predefinito del servizio: non viene inviato nulla, decide il servizio. Disattivato: nessun ragionamento dove il servizio ha questo valore, altrimenti il minimo (con Claude, Basso: alcuni modelli rifiutano il ragionamento disattivato). Un livello che il servizio non ha diventa il più vicino inferiore. Con Claude, scegliere Basso per mantenere la velocità delle versioni precedenti."
+        "it": "Quanto il modello ragiona prima di rispondere a una voce del menu di una selezione (riassumere, tradurre…). Predefinito del servizio: non viene inviato nulla, decide il servizio. Disattivato: nessun ragionamento dove il servizio ha questo valore, altrimenti il minimo (con Claude, Basso: alcuni modelli rifiutano il ragionamento disattivato). Un livello che il servizio non ha diventa il più vicino inferiore. Con Claude, scegliere Basso per mantenere la velocità delle versioni precedenti.",
+        "tr": "Modelin, bir seçimin menüsündeki bir öğeyi (özetle, çevir…) yanıtlamadan önce ne kadar düşündüğü. Hizmetin varsayılanı: Hiçbir şey gönderilmez, hizmet karar verir. Kapalı: Hizmette böyle bir değer varsa düşünme olmaz, yoksa en azı kullanılır (Claude'da Düşük: Bazı modeller düşünmenin kapatılmasını reddeder). Hizmette bulunmayan bir düzey, altındaki en yakın düzey olur. Claude ile önceki sürümlerin hızını korumak için Düşük'ü seçin.",
+        "ar": "مقدار تفكير النموذج قبل أن يجيب عن بند من قائمة النص المحدد (تلخيص، ترجمة…). الافتراضي لدى الخدمة: لا يُرسل شيء، والخدمة هي التي تقرر. غير مفعّل: لا تفكير إن كان لدى الخدمة قيمة كهذه، وإلا فالأقل (مع Claude: منخفض، لأن بعض النماذج ترفض إيقاف التفكير). المستوى غير الموجود لدى الخدمة يصبح أقرب مستوى دونه. مع Claude اختر «منخفض» للحفاظ على سرعة الإصدارات السابقة."
       }
     },
     {
       "key": "effortChat",
       "label": {
         "en": "Thinking effort: chat",
-        "fr": "Effort de réflexion : chat",
+        "fr": "Effort de réflexion : chat",
         "de": "Denkaufwand: Chat",
         "es": "Esfuerzo de razonamiento: chat",
-        "it": "Impegno di ragionamento: chat"
+        "it": "Impegno di ragionamento: chat",
+        "tr": "Düşünme düzeyi: sohbet",
+        "ar": "جهد التفكير: المحادثة"
       },
       "type": "select",
       "default": "default",
@@ -278,7 +330,9 @@
             "fr": "Par défaut du service",
             "de": "Standard des Dienstes",
             "es": "Predeterminado del servicio",
-            "it": "Predefinito del servizio"
+            "it": "Predefinito del servizio",
+            "tr": "Hizmetin varsayılanı",
+            "ar": "الافتراضي لدى الخدمة"
           }
         },
         {
@@ -288,7 +342,9 @@
             "fr": "Désactivé",
             "de": "Aus",
             "es": "Desactivado",
-            "it": "Disattivato"
+            "it": "Disattivato",
+            "tr": "Kapalı",
+            "ar": "غير مفعّل"
           }
         },
         {
@@ -298,7 +354,9 @@
             "fr": "Faible",
             "de": "Niedrig",
             "es": "Bajo",
-            "it": "Basso"
+            "it": "Basso",
+            "tr": "Düşük",
+            "ar": "منخفض"
           }
         },
         {
@@ -308,7 +366,9 @@
             "fr": "Moyen",
             "de": "Mittel",
             "es": "Medio",
-            "it": "Medio"
+            "it": "Medio",
+            "tr": "Orta",
+            "ar": "متوسط"
           }
         },
         {
@@ -318,7 +378,9 @@
             "fr": "Élevé",
             "de": "Hoch",
             "es": "Alto",
-            "it": "Alto"
+            "it": "Alto",
+            "tr": "Yüksek",
+            "ar": "عالٍ"
           }
         },
         {
@@ -328,26 +390,32 @@
             "fr": "Maximum",
             "de": "Maximal",
             "es": "Máximo",
-            "it": "Massimo"
+            "it": "Massimo",
+            "tr": "En yüksek",
+            "ar": "أقصى"
           }
         }
       ],
       "help": {
         "en": "The same, for the chat. In a conversation, a person may choose Fast (Low), Thorough (High) or Maximum, up to the highest effort allowed below; guests always get this one. A higher effort answers hard questions better, but slower and at a higher cost, and lets an answer look things up in more rounds. Each call of the model for an answer counts as one request of the day, and so does each web search.",
-        "fr": "De même, pour le chat. Dans une conversation, chacun peut choisir Rapide (Faible), Approfondi (Élevé) ou Maximum, jusqu'à l'effort le plus élevé permis ci-dessous ; les invités ont toujours celui-ci. Un effort plus élevé répond mieux aux questions difficiles, mais plus lentement et plus cher, et laisse une réponse chercher en plus de tours. Chaque appel au modèle pour une réponse compte pour une demande du jour, comme chaque recherche sur le web.",
-        "de": "Dasselbe für den Chat. In einer Unterhaltung kann jede Person Schnell (Niedrig), Gründlich (Hoch) oder Maximal wählen, bis zum höchsten unten erlaubten Aufwand; Gäste bekommen immer diesen. Ein höherer Aufwand beantwortet schwere Fragen besser, aber langsamer und teurer, und lässt eine Antwort in mehr Runden nachsehen. Jeder Aufruf des Modells für eine Antwort zählt als eine Anfrage des Tages, ebenso jede Websuche.",
+        "fr": "De même, pour le chat. Dans une conversation, chacun peut choisir Rapide (Faible), Approfondi (Élevé) ou Maximum, jusqu'à l'effort le plus élevé permis ci-dessous ; les invités ont toujours celui-ci. Un effort plus élevé répond mieux aux questions difficiles, mais plus lentement et plus cher, et laisse une réponse chercher en plus de tours. Chaque appel au modèle pour une réponse compte pour une demande du jour, comme chaque recherche sur le web.",
+        "de": "Dasselbe für den Chat. In einem Chat kann jede Person Schnell (Niedrig), Gründlich (Hoch) oder Maximal wählen, bis zum höchsten unten erlaubten Aufwand; Gäste bekommen immer diesen. Ein höherer Aufwand beantwortet schwere Fragen besser, aber langsamer und teurer, und lässt eine Antwort in mehr Runden nachsehen. Jeder Aufruf des Modells für eine Antwort zählt als eine Anfrage des Tages, ebenso jede Websuche.",
         "es": "Lo mismo, para el chat. En una conversación, cada persona puede elegir Rápido (Bajo), A fondo (Alto) o Máximo, hasta el esfuerzo más alto permitido abajo; los invitados siempre tienen este. Un esfuerzo más alto responde mejor a preguntas difíciles, pero más despacio y con mayor coste, y deja que una respuesta consulte en más rondas. Cada llamada al modelo para una respuesta cuenta como una solicitud del día, igual que cada búsqueda en la web.",
-        "it": "Lo stesso, per la chat. In una conversazione ognuno può scegliere Veloce (Basso), Approfondito (Alto) o Massimo, fino all'impegno più alto consentito sotto; gli ospiti hanno sempre questo. Un impegno più alto risponde meglio alle domande difficili, ma più lentamente e a un costo maggiore, e lascia che una risposta consulti in più giri. Ogni chiamata al modello per una risposta conta come una richiesta del giorno, come ogni ricerca sul web."
+        "it": "Lo stesso, per la chat. In una conversazione ognuno può scegliere Veloce (Basso), A fondo (Alto) o Massimo, fino all'impegno più alto consentito sotto; gli ospiti hanno sempre questo. Un impegno più alto risponde meglio alle domande difficili, ma più lentamente e a un costo maggiore, e lascia che una risposta consulti in più giri. Ogni chiamata al modello per una risposta conta come una richiesta del giorno, come ogni ricerca sul web.",
+        "tr": "Aynısı, sohbet için. Bir sohbette kişi, aşağıda izin verilen en yüksek düzeye kadar Hızlı (Düşük), Ayrıntılı (Yüksek) veya En yüksek seçebilir; misafirler her zaman bu ayarı kullanır. Daha yüksek bir düzey zor soruları daha iyi yanıtlar, ama daha yavaş ve daha pahalıdır; bir yanıtın daha çok turda araştırma yapmasını sağlar. Bir yanıt için modele yapılan her çağrı ve her web araması günlük bir istek sayılır.",
+        "ar": "الأمر نفسه للمحادثة. يمكن للشخص في المحادثة أن يختار «سريع» (منخفض) أو «متعمّق» (عالٍ) أو «أقصى»، حتى أعلى جهد مسموح به أدناه؛ أما الضيوف فلهم هذا المستوى دائمًا. الجهد الأعلى يجيب عن الأسئلة الصعبة بشكل أفضل، لكنه أبطأ وأعلى تكلفة، ويتيح للإجابة البحث في جولات أكثر. كل استدعاء للنموذج من أجل إجابة يُحتسب طلبًا واحدًا من طلبات اليوم، وكذلك كل بحث في الويب."
       }
     },
     {
       "key": "effortRuns",
       "label": {
         "en": "Thinking effort: AI runs",
-        "fr": "Effort de réflexion : exécutions d'IA",
+        "fr": "Effort de réflexion : exécutions d'IA",
         "de": "Denkaufwand: KI-Ausführungen",
         "es": "Esfuerzo de razonamiento: ejecuciones de IA",
-        "it": "Impegno di ragionamento: esecuzioni di IA"
+        "it": "Impegno di ragionamento: esecuzioni di IA",
+        "tr": "Düşünme düzeyi: yapay zekâ çalıştırmaları",
+        "ar": "جهد التفكير: عمليات تشغيل الذكاء الاصطناعي"
       },
       "type": "select",
       "default": "default",
@@ -359,7 +427,9 @@
             "fr": "Par défaut du service",
             "de": "Standard des Dienstes",
             "es": "Predeterminado del servicio",
-            "it": "Predefinito del servizio"
+            "it": "Predefinito del servizio",
+            "tr": "Hizmetin varsayılanı",
+            "ar": "الافتراضي لدى الخدمة"
           }
         },
         {
@@ -369,7 +439,9 @@
             "fr": "Désactivé",
             "de": "Aus",
             "es": "Desactivado",
-            "it": "Disattivato"
+            "it": "Disattivato",
+            "tr": "Kapalı",
+            "ar": "غير مفعّل"
           }
         },
         {
@@ -379,7 +451,9 @@
             "fr": "Faible",
             "de": "Niedrig",
             "es": "Bajo",
-            "it": "Basso"
+            "it": "Basso",
+            "tr": "Düşük",
+            "ar": "منخفض"
           }
         },
         {
@@ -389,7 +463,9 @@
             "fr": "Moyen",
             "de": "Mittel",
             "es": "Medio",
-            "it": "Medio"
+            "it": "Medio",
+            "tr": "Orta",
+            "ar": "متوسط"
           }
         },
         {
@@ -399,7 +475,9 @@
             "fr": "Élevé",
             "de": "Hoch",
             "es": "Alto",
-            "it": "Alto"
+            "it": "Alto",
+            "tr": "Yüksek",
+            "ar": "عالٍ"
           }
         },
         {
@@ -409,16 +487,20 @@
             "fr": "Maximum",
             "de": "Maximal",
             "es": "Máximo",
-            "it": "Massimo"
+            "it": "Massimo",
+            "tr": "En yüksek",
+            "ar": "أقصى"
           }
         }
       ],
       "help": {
         "en": "The same, for AI runs: tasks the assistant works through in several steps, in the background. Routines give it such tasks, once administrators allow them; the chat starts none any more, as it looks things up by itself. An effort chosen for one run goes up to the highest effort allowed below, or up to this one when it is higher. A higher effort also gives a run more time. Each call of the model during a run counts as one request of the day.",
-        "fr": "De même, pour les exécutions d'IA : les tâches que l'assistant traite en plusieurs étapes, en arrière-plan. Les routines lui en confient, une fois permises par les administrateurs ; le chat n'en lance plus, il cherche lui-même. L'effort choisi pour une exécution va jusqu'au plus élevé permis ci-dessous, ou jusqu'à celui-ci s'il est plus élevé. Un effort plus élevé donne aussi plus de temps. Chaque appel au modèle pendant une exécution compte pour une demande du jour.",
+        "fr": "De même, pour les exécutions d'IA : les tâches que l'assistant traite en plusieurs étapes, en arrière-plan. Les routines lui en confient, une fois permises par les administrateurs ; le chat n'en lance plus, il cherche lui-même. L'effort choisi pour une exécution va jusqu'au plus élevé permis ci-dessous, ou jusqu'à celui-ci s'il est plus élevé. Un effort plus élevé donne aussi plus de temps. Chaque appel au modèle pendant une exécution compte pour une demande du jour.",
         "de": "Dasselbe für KI-Ausführungen: Aufgaben, die der Assistent im Hintergrund in mehreren Schritten bearbeitet. Routinen geben ihm solche Aufgaben, sobald Administratoren sie erlauben; der Chat startet keine mehr, er sieht selbst nach. Der für eine Ausführung gewählte Aufwand reicht bis zum höchsten unten erlaubten oder bis zu diesem, wenn er höher ist. Ein höherer Aufwand gibt auch mehr Zeit. Jeder Aufruf des Modells während einer Ausführung zählt als eine Anfrage des Tages.",
         "es": "Lo mismo, para las ejecuciones de IA: tareas que el asistente trabaja en varios pasos, en segundo plano. Se las dan las rutinas, cuando los administradores las permiten; el chat ya no inicia ninguna, consulta por sí mismo. El esfuerzo elegido para una ejecución llega hasta el más alto permitido abajo, o hasta este si es más alto. Un esfuerzo más alto también da más tiempo. Cada llamada al modelo durante una ejecución cuenta como una solicitud del día.",
-        "it": "Lo stesso, per le esecuzioni di IA: compiti che l'assistente elabora in più passaggi, in background. Glieli affidano le routine, una volta consentite dagli amministratori; la chat non ne avvia più, consulta da sé. L'impegno scelto per un'esecuzione arriva fino al più alto consentito sotto, o fino a questo se è più alto. Un impegno più alto dà anche più tempo. Ogni chiamata al modello durante un'esecuzione conta come una richiesta del giorno."
+        "it": "Lo stesso, per le esecuzioni di IA: compiti che l'assistente elabora in più passaggi, in background. Glieli affidano le routine, una volta consentite dagli amministratori; la chat non ne avvia più, consulta da sé. L'impegno scelto per un'esecuzione arriva fino al più alto consentito sotto, o fino a questo se è più alto. Un impegno più alto dà anche più tempo. Ogni chiamata al modello durante un'esecuzione conta come una richiesta del giorno.",
+        "tr": "Aynısı, yapay zekâ çalıştırmaları için: Asistanın arka planda birkaç adımda ele aldığı işler. Yöneticiler izin verdiğinde bu işleri rutinler verir; sohbet kendisi araştırma yaptığı için artık çalıştırma başlatmaz. Tek bir çalıştırma için seçilen düzey, aşağıda izin verilen en yüksek düzeye ya da daha yüksekse bu düzeye kadar çıkar. Daha yüksek bir düzey çalıştırmaya daha çok süre de verir. Çalıştırma sırasında modele yapılan her çağrı günlük bir istek sayılır.",
+        "ar": "الأمر نفسه لعمليات تشغيل الذكاء الاصطناعي: مهام ينجزها المساعد على خطوات في الخلفية. تعطيه الروتينات هذه المهام حين يسمح المسؤولون بذلك؛ ولم تعد المحادثة تبدأ أيًا منها لأنها تبحث بنفسها. يصل الجهد المختار لتشغيل واحد حتى أعلى جهد مسموح به أدناه، أو حتى هذا المستوى إن كان أعلى. الجهد الأعلى يمنح التشغيل وقتًا أطول أيضًا. كل استدعاء للنموذج أثناء التشغيل يُحتسب طلبًا واحدًا من طلبات اليوم."
       }
     },
     {
@@ -428,7 +510,9 @@
         "fr": "Effort le plus élevé qu'une personne peut choisir",
         "de": "Höchster Aufwand, den eine Person wählen darf",
         "es": "Esfuerzo más alto que una persona puede elegir",
-        "it": "Impegno più alto che una persona può scegliere"
+        "it": "Impegno più alto che una persona può scegliere",
+        "tr": "Bir kişinin seçebileceği en yüksek düşünme düzeyi",
+        "ar": "أعلى جهد يمكن لشخص اختياره"
       },
       "type": "select",
       "default": "high",
@@ -440,7 +524,9 @@
             "fr": "Faible",
             "de": "Niedrig",
             "es": "Bajo",
-            "it": "Basso"
+            "it": "Basso",
+            "tr": "Düşük",
+            "ar": "منخفض"
           }
         },
         {
@@ -450,7 +536,9 @@
             "fr": "Moyen",
             "de": "Mittel",
             "es": "Medio",
-            "it": "Medio"
+            "it": "Medio",
+            "tr": "Orta",
+            "ar": "متوسط"
           }
         },
         {
@@ -460,7 +548,9 @@
             "fr": "Élevé",
             "de": "Hoch",
             "es": "Alto",
-            "it": "Alto"
+            "it": "Alto",
+            "tr": "Yüksek",
+            "ar": "عالٍ"
           }
         },
         {
@@ -470,7 +560,9 @@
             "fr": "Maximum",
             "de": "Maximal",
             "es": "Máximo",
-            "it": "Massimo"
+            "it": "Massimo",
+            "tr": "En yüksek",
+            "ar": "أقصى"
           }
         }
       ],
@@ -479,7 +571,9 @@
         "fr": "Un choix au-dessus est ramené à celui-ci. Rapide correspond à Faible, Approfondi à Élevé, Maximum au niveau le plus haut du service.",
         "de": "Eine höhere Wahl wird auf diesen gesenkt. Schnell entspricht Niedrig, Gründlich Hoch, Maximal der höchsten Stufe des Dienstes.",
         "es": "Una elección por encima se reduce a este. Rápido corresponde a Bajo, A fondo a Alto, Máximo al nivel más alto del servicio.",
-        "it": "Una scelta superiore viene ridotta a questo. Veloce corrisponde a Basso, Approfondito ad Alto, Massimo al livello più alto del servizio."
+        "it": "Una scelta superiore viene ridotta a questo. Veloce corrisponde a Basso, A fondo ad Alto, Massimo al livello più alto del servizio.",
+        "tr": "Bunun üzerindeki bir seçim buna indirilir. Hızlı, Düşük'e; Ayrıntılı, Yüksek'e; En yüksek ise hizmetin en yüksek düzeyine karşılık gelir.",
+        "ar": "أي اختيار أعلى منه يُخفض إليه. «سريع» يعني «منخفض»، و«متعمّق» يعني «عالٍ»، و«أقصى» أعلى مستوى لدى الخدمة."
       }
     },
     {
@@ -489,7 +583,9 @@
         "fr": "Comment un serveur compatible reçoit l'effort",
         "de": "Wie ein kompatibler Server den Aufwand erfährt",
         "es": "Cómo recibe el esfuerzo un servidor compatible",
-        "it": "Come un server compatibile riceve l'impegno"
+        "it": "Come un server compatibile riceve l'impegno",
+        "tr": "Uyumlu bir sunucuya düşünme düzeyi nasıl bildirilir",
+        "ar": "كيف يُبلَّغ الخادم المتوافق بمستوى الجهد"
       },
       "type": "select",
       "default": "auto",
@@ -501,7 +597,9 @@
             "fr": "Automatique",
             "de": "Automatisch",
             "es": "Automático",
-            "it": "Automatico"
+            "it": "Automatico",
+            "tr": "Otomatik",
+            "ar": "تلقائي"
           }
         },
         {
@@ -519,16 +617,20 @@
             "fr": "Rien",
             "de": "Nichts",
             "es": "Nada",
-            "it": "Niente"
+            "it": "Niente",
+            "tr": "Hiçbir şey",
+            "ar": "لا شيء"
           }
         }
       ],
       "help": {
         "en": "For the service \"OpenAI, or a compatible server\". Automatic: OpenAI's own reasoning models and api.deepseek.com get their own words, other servers nothing. A server that refuses these fields is asked again without them.",
-        "fr": "Pour le service « OpenAI, ou un serveur compatible ». Automatique : les modèles de raisonnement d'OpenAI et api.deepseek.com reçoivent leurs propres termes, les autres serveurs rien. Un serveur qui refuse ces champs est interrogé de nouveau sans eux.",
+        "fr": "Pour le service « OpenAI, ou un serveur compatible ». Automatique : les modèles de raisonnement d'OpenAI et api.deepseek.com reçoivent leurs propres termes, les autres serveurs rien. Un serveur qui refuse ces champs est interrogé de nouveau sans eux.",
         "de": "Für den Dienst „OpenAI oder ein kompatibler Server“. Automatisch: Die Reasoning-Modelle von OpenAI und api.deepseek.com bekommen ihre eigenen Angaben, andere Server nichts. Ein Server, der diese Felder ablehnt, wird ohne sie erneut gefragt.",
         "es": "Para el servicio «OpenAI, o un servidor compatible». Automático: los modelos de razonamiento de OpenAI y api.deepseek.com reciben sus propios términos, los demás servidores nada. A un servidor que rechaza estos campos se le pregunta de nuevo sin ellos.",
-        "it": "Per il servizio «OpenAI, o un server compatibile». Automatico: i modelli di ragionamento di OpenAI e api.deepseek.com ricevono i propri termini, gli altri server niente. Un server che rifiuta questi campi viene interrogato di nuovo senza di essi."
+        "it": "Per il servizio «OpenAI, o un server compatibile». Automatico: i modelli di ragionamento di OpenAI e api.deepseek.com ricevono i propri termini, gli altri server niente. Un server che rifiuta questi campi viene interrogato di nuovo senza di essi.",
+        "tr": "“OpenAI veya uyumlu bir sunucu” hizmeti için. Otomatik: OpenAI'ın kendi düşünen modelleri ve api.deepseek.com kendi sözcüklerini alır, diğer sunuculara hiçbir şey gönderilmez. Bu alanları reddeden bir sunucuya onlarsız yeniden sorulur.",
+        "ar": "لخدمة «OpenAI، أو خادم متوافق». تلقائي: تتلقى نماذج التفكير لدى OpenAI وapi.deepseek.com الكلمات الخاصة بها، ولا تتلقى الخوادم الأخرى شيئًا. الخادم الذي يرفض هذه الحقول يُسأل مجددًا من دونها."
       }
     },
     {
@@ -538,17 +640,21 @@
         "fr": "Demandes par personne et par jour",
         "de": "Anfragen pro Person und Tag",
         "es": "Solicitudes por persona y día",
-        "it": "Richieste per persona al giorno"
+        "it": "Richieste per persona al giorno",
+        "tr": "Kişi başına günlük istek sayısı",
+        "ar": "الطلبات لكل شخص في اليوم"
       },
       "type": "number",
       "default": 0,
       "min": 0,
       "help": {
         "en": "0: no limit. The count starts again at midnight (time of the server).",
-        "fr": "0 : pas de limite. Le compte repart à zéro à minuit (heure du serveur).",
-        "de": "0: keine Grenze. Die Zählung beginnt um Mitternacht neu (Zeit des Servers).",
+        "fr": "0 : pas de limite. Le compte repart à zéro à minuit (heure du serveur).",
+        "de": "0: kein Limit. Die Zählung beginnt um Mitternacht neu (Zeit des Servers).",
         "es": "0: sin límite. La cuenta vuelve a cero a medianoche (hora del servidor).",
-        "it": "0: nessun limite. Il conteggio riparte a mezzanotte (ora del server)."
+        "it": "0: nessun limite. Il conteggio riparte a mezzanotte (ora del server).",
+        "tr": "0: sınır yok. Sayım gece yarısı yeniden başlar (sunucunun saatine göre).",
+        "ar": "0: بلا حد. يبدأ العدّ من جديد عند منتصف الليل (بتوقيت الخادم)."
       }
     },
     {
@@ -558,17 +664,21 @@
         "fr": "Demandes par jour pour tout le serveur",
         "de": "Anfragen pro Tag für den ganzen Server",
         "es": "Solicitudes por día para todo el servidor",
-        "it": "Richieste al giorno per tutto il server"
+        "it": "Richieste al giorno per tutto il server",
+        "tr": "Tüm sunucu için günlük istek sayısı",
+        "ar": "الطلبات في اليوم للخادم كله"
       },
       "type": "number",
       "default": 0,
       "min": 0,
       "help": {
         "en": "Everyone and every use together. 0: no limit. The count starts again at midnight (time of the server).",
-        "fr": "Tout le monde et tous les usages ensemble. 0 : pas de limite. Le compte repart à zéro à minuit (heure du serveur).",
-        "de": "Alle Personen und alle Nutzungen zusammen. 0: keine Grenze. Die Zählung beginnt um Mitternacht neu (Zeit des Servers).",
+        "fr": "Tout le monde et tous les usages ensemble. 0 : pas de limite. Le compte repart à zéro à minuit (heure du serveur).",
+        "de": "Alle Personen und alle Nutzungen zusammen. 0: kein Limit. Die Zählung beginnt um Mitternacht neu (Zeit des Servers).",
         "es": "Todas las personas y todos los usos juntos. 0: sin límite. La cuenta vuelve a cero a medianoche (hora del servidor).",
-        "it": "Tutte le persone e tutti gli usi insieme. 0: nessun limite. Il conteggio riparte a mezzanotte (ora del server)."
+        "it": "Tutte le persone e tutti gli usi insieme. 0: nessun limite. Il conteggio riparte a mezzanotte (ora del server).",
+        "tr": "Herkes ve tüm kullanımlar birlikte. 0: sınır yok. Sayım gece yarısı yeniden başlar (sunucunun saatine göre).",
+        "ar": "الجميع وكل الاستخدامات معًا. 0: بلا حد. يبدأ العدّ من جديد عند منتصف الليل (بتوقيت الخادم)."
       }
     },
     {
@@ -578,17 +688,21 @@
         "fr": "Prix d'un million de jetons lus",
         "de": "Preis für eine Million gelesene Tokens",
         "es": "Precio de un millón de tokens leídos",
-        "it": "Prezzo di un milione di token letti"
+        "it": "Prezzo di un milione di token letti",
+        "tr": "Okunan bir milyon tokenın fiyatı",
+        "ar": "سعر مليون توكن مقروء"
       },
       "type": "number",
       "default": 0,
       "min": 0,
       "help": {
         "en": "As your service bills what is sent to it. Administration › AI then shows about what a month cost, to administrators only. 0: no sum is shown for it.",
-        "fr": "Tel que votre service facture ce qui lui est envoyé. Administration › IA indique alors à peu près ce qu'un mois a coûté, aux administrateurs seulement. 0 : aucune somme n'est affichée pour cela.",
+        "fr": "Tel que votre service facture ce qui lui est envoyé. Administration › IA indique alors à peu près ce qu'un mois a coûté, aux administrateurs seulement. 0 : aucune somme n'est affichée pour cela.",
         "de": "So, wie dein Dienst abrechnet, was ihm gesendet wird. Administration › KI zeigt dann ungefähr, was ein Monat gekostet hat, nur für Administratoren. 0: Dafür wird keine Summe angezeigt.",
         "es": "Tal como tu servicio factura lo que se le envía. Administración › IA muestra entonces cuánto ha costado aproximadamente un mes, solo a los administradores. 0: no se muestra ninguna suma por ello.",
-        "it": "Come il tuo servizio fattura ciò che gli viene inviato. Amministrazione › IA mostra allora quanto è costato all'incirca un mese, solo agli amministratori. 0: non viene mostrata alcuna somma."
+        "it": "Come il tuo servizio fattura ciò che gli viene inviato. Amministrazione › IA mostra allora quanto è costato all'incirca un mese, solo agli amministratori. 0: non viene mostrata alcuna somma.",
+        "tr": "Hizmetinizin kendisine gönderilenler için faturaladığı tutar. Yönetim › Yapay zekâ bölümü o zaman bir ayın yaklaşık maliyetini yalnızca yöneticilere gösterir. 0: Bunun için tutar gösterilmez.",
+        "ar": "كما تحاسبك خدمتك على ما يُرسل إليها. تعرض الإدارة › الذكاء الاصطناعي عندئذ التكلفة التقريبية للشهر، للمسؤولين فقط. 0: لا يُعرض مبلغ لذلك."
       }
     },
     {
@@ -598,7 +712,9 @@
         "fr": "Prix d'un million de jetons écrits",
         "de": "Preis für eine Million geschriebene Tokens",
         "es": "Precio de un millón de tokens escritos",
-        "it": "Prezzo di un milione di token scritti"
+        "it": "Prezzo di un milione di token scritti",
+        "tr": "Yazılan bir milyon tokenın fiyatı",
+        "ar": "سعر مليون توكن مكتوب"
       },
       "type": "number",
       "default": 0,
@@ -608,7 +724,9 @@
         "fr": "Tel que votre service facture ce que le modèle écrit, son raisonnement compris.",
         "de": "So, wie dein Dienst abrechnet, was das Modell schreibt, sein Nachdenken eingeschlossen.",
         "es": "Tal como tu servicio factura lo que escribe el modelo, su razonamiento incluido.",
-        "it": "Come il tuo servizio fattura ciò che il modello scrive, ragionamento compreso."
+        "it": "Come il tuo servizio fattura ciò che il modello scrive, ragionamento compreso.",
+        "tr": "Hizmetinizin modelin yazdıkları için faturaladığı tutar, düşünmesi dahil.",
+        "ar": "كما تحاسبك خدمتك على ما يكتبه النموذج، بما في ذلك تفكيره."
       }
     },
     {
@@ -618,16 +736,20 @@
         "fr": "Monnaie de ces prix",
         "de": "Währung dieser Preise",
         "es": "Moneda de estos precios",
-        "it": "Valuta di questi prezzi"
+        "it": "Valuta di questi prezzi",
+        "tr": "Bu fiyatların para birimi",
+        "ar": "عملة هذه الأسعار"
       },
       "type": "text",
       "default": "$",
       "help": {
         "en": "A sign or a short name, 4 characters at most: $, €, CHF. Nothing is converted.",
-        "fr": "Un symbole ou un nom court, 4 caractères au plus : $, €, CHF. Rien n'est converti.",
+        "fr": "Un symbole ou un nom court, 4 caractères au plus : $, €, CHF. Rien n'est converti.",
         "de": "Ein Zeichen oder ein kurzer Name, höchstens 4 Zeichen: $, €, CHF. Nichts wird umgerechnet.",
         "es": "Un símbolo o un nombre corto, 4 caracteres como máximo: $, €, CHF. No se convierte nada.",
-        "it": "Un simbolo o un nome breve, 4 caratteri al massimo: $, €, CHF. Nulla viene convertito."
+        "it": "Un simbolo o un nome breve, 4 caratteri al massimo: $, €, CHF. Nulla viene convertito.",
+        "tr": "Bir simge veya kısa bir ad, en fazla 4 karakter: $, €, CHF. Hiçbir şey dönüştürülmez.",
+        "ar": "رمز أو اسم قصير من 4 أحرف كحد أقصى: $ أو € أو CHF. لا يُحوَّل شيء."
       }
     },
     {
@@ -637,16 +759,20 @@
         "fr": "Les invités peuvent aussi l'utiliser",
         "de": "Auch Gäste dürfen ihn nutzen",
         "es": "Los invitados también pueden usarlo",
-        "it": "Anche gli ospiti possono usarlo"
+        "it": "Anche gli ospiti possono usarlo",
+        "tr": "Misafirler de kullanabilsin",
+        "ar": "السماح للضيوف باستخدامه أيضًا"
       },
       "type": "boolean",
       "default": false,
       "help": {
         "en": "Off: only members of this Whispmind, not people invited from outside on a page.",
-        "fr": "Désactivé : seulement les membres de ce Whispmind, pas les personnes invitées de l'extérieur sur une page.",
+        "fr": "Désactivé : seulement les membres de ce Whispmind, pas les personnes invitées de l'extérieur sur une page.",
         "de": "Aus: nur Mitglieder dieses Whispmind, nicht von außen auf eine Seite eingeladene Personen.",
         "es": "Desactivado: solo los miembros de este Whispmind, no las personas invitadas desde fuera a una página.",
-        "it": "Disattivato: solo i membri di questo Whispmind, non le persone invitate dall'esterno su una pagina."
+        "it": "Disattivato: solo i membri di questo Whispmind, non le persone invitate dall'esterno su una pagina.",
+        "tr": "Kapalıyken: yalnızca bu Whispmind'ın üyeleri kullanabilir, dışarıdan bir sayfaya davet edilenler değil.",
+        "ar": "عند التعطيل: لأعضاء Whispmind هذا فقط، لا لمن دُعوا من الخارج إلى صفحة."
       }
     },
     {
@@ -656,16 +782,20 @@
         "fr": "Questions sur tout ce qu'on peut lire",
         "de": "Fragen zu allem, was man lesen darf",
         "es": "Preguntas sobre todo lo que se puede leer",
-        "it": "Domande su tutto ciò che si può leggere"
+        "it": "Domande su tutto ciò che si può leggere",
+        "tr": "Okunabilen her şeyle ilgili sorular",
+        "ar": "أسئلة عن كل ما يمكن قراءته"
       },
       "type": "boolean",
       "default": true,
       "help": {
         "en": "Adds \"Everything\" to the chat, and lets the assistant look into all the pages and databases the person may read. What it finds there for an answer is sent to the model, and the answer cites the pages. Off: the chat is about the open page only, and so is what the assistant looks up.",
-        "fr": "Ajoute « Tout l'espace » au chat, et laisse l'assistant chercher dans toutes les pages et bases de données que la personne peut lire. Ce qu'il y trouve pour une réponse est envoyé au modèle, et la réponse cite les pages. Désactivé : le chat ne porte que sur la page ouverte, de même que ce que l'assistant cherche.",
-        "de": "Fügt dem Chat „Alles“ hinzu und lässt den Assistenten in allen Seiten und Datenbanken nachsehen, die die Person lesen darf. Was er dort für eine Antwort findet, geht an das Modell, und die Antwort nennt die Seiten. Aus: Der Chat handelt nur von der offenen Seite, und nur dort sieht der Assistent nach.",
+        "fr": "Ajoute « Tout l'espace » au chat, et laisse l'assistant chercher dans toutes les pages et bases de données que la personne peut lire. Ce qu'il y trouve pour une réponse est envoyé au modèle, et la réponse cite les pages. Désactivé : le chat ne porte que sur la page ouverte, de même que ce que l'assistant cherche.",
+        "de": "Fügt dem Chat „Alles“ hinzu und lässt den Assistenten auf allen Seiten und in allen Datenbanken nachsehen, die die Person lesen darf. Was er dort für eine Antwort findet, geht an das Modell, und die Antwort nennt die Seiten. Aus: Der Chat handelt nur von der offenen Seite, und nur dort sieht der Assistent nach.",
         "es": "Añade «Todo» al chat y deja que el asistente busque en todas las páginas y bases de datos que la persona puede leer. Lo que encuentra allí para una respuesta se envía al modelo, y la respuesta cita las páginas. Desactivado: el chat trata solo de la página abierta, y solo ahí busca el asistente.",
-        "it": "Aggiunge «Tutto» alla chat e lascia che l'assistente cerchi in tutte le pagine e i database che la persona può leggere. Ciò che vi trova per una risposta viene inviato al modello, e la risposta cita le pagine. Disattivato: la chat riguarda solo la pagina aperta, e solo lì l'assistente cerca."
+        "it": "Aggiunge «Tutto» alla chat e lascia che l'assistente cerchi in tutte le pagine e i database che la persona può leggere. Ciò che vi trova per una risposta viene inviato al modello, e la risposta cita le pagine. Disattivato: la chat riguarda solo la pagina aperta, e solo lì l'assistente cerca.",
+        "tr": "Sohbete “Her şey” seçeneğini ekler ve asistanın, kişinin okuyabildiği tüm sayfalara ve veritabanlarına bakmasını sağlar. Bir yanıt için orada buldukları modele gönderilir ve yanıt sayfaları kaynak gösterir. Kapalıyken: Sohbet yalnızca açık sayfayla ilgilidir, asistan da yalnızca ona bakar.",
+        "ar": "يضيف «كل شيء» إلى المحادثة، ويتيح للمساعد البحث في كل الصفحات وقواعد البيانات التي يمكن للشخص قراءتها. يُرسل ما يجده هناك من أجل الإجابة إلى النموذج، وتذكر الإجابة الصفحات مصدرًا. عند التعطيل: تقتصر المحادثة على الصفحة المفتوحة، وكذلك ما يبحث فيه المساعد."
       }
     },
     {
@@ -675,7 +805,9 @@
         "fr": "Recherche par le sens",
         "de": "Suche nach Bedeutung",
         "es": "Búsqueda por significado",
-        "it": "Ricerca per significato"
+        "it": "Ricerca per significato",
+        "tr": "Anlama göre arama",
+        "ar": "البحث بالمعنى"
       },
       "type": "select",
       "default": "off",
@@ -684,10 +816,12 @@
           "value": "off",
           "label": {
             "en": "Off: by words only",
-            "fr": "Désactivée : par les mots seulement",
+            "fr": "Désactivée : par les mots seulement",
             "de": "Aus: nur nach Wörtern",
             "es": "Desactivada: solo por palabras",
-            "it": "Disattivata: solo per parole"
+            "it": "Disattivata: solo per parole",
+            "tr": "Kapalı: yalnızca sözcüklere göre",
+            "ar": "غير مفعّل: بالكلمات فقط"
           }
         },
         {
@@ -697,7 +831,9 @@
             "fr": "Ollama (modèle local)",
             "de": "Ollama (lokales Modell)",
             "es": "Ollama (modelo local)",
-            "it": "Ollama (modello locale)"
+            "it": "Ollama (modello locale)",
+            "tr": "Ollama (yerel model)",
+            "ar": "Ollama (نموذج محلي)"
           }
         },
         {
@@ -707,7 +843,9 @@
             "fr": "OpenAI, ou un serveur compatible",
             "de": "OpenAI oder ein kompatibler Server",
             "es": "OpenAI, o un servidor compatible",
-            "it": "OpenAI, o un server compatibile"
+            "it": "OpenAI, o un server compatibile",
+            "tr": "OpenAI veya uyumlu bir sunucu",
+            "ar": "OpenAI، أو خادم متوافق"
           }
         },
         {
@@ -721,10 +859,12 @@
       ],
       "help": {
         "en": "Finds passages that say the same thing in other words. The text of every page is sent to this service to be indexed (all of it, in the background): with a service outside your network, only choose it if that is acceptable. Ollama keeps everything at home.",
-        "fr": "Trouve les passages qui disent la même chose avec d'autres mots. Le texte de toutes les pages est envoyé à ce service pour être indexé (en entier, en arrière-plan) : avec un service hors de votre réseau, ne le choisissez que si c'est acceptable. Ollama garde tout chez vous.",
+        "fr": "Trouve les passages qui disent la même chose avec d'autres mots. Le texte de toutes les pages est envoyé à ce service pour être indexé (en entier, en arrière-plan) : avec un service hors de votre réseau, ne le choisissez que si c'est acceptable. Ollama garde tout chez vous.",
         "de": "Findet Abschnitte, die dasselbe mit anderen Worten sagen. Der Text aller Seiten wird zur Indexierung an diesen Dienst gesendet (vollständig, im Hintergrund): Wähle einen Dienst außerhalb deines Netzwerks nur, wenn das vertretbar ist. Ollama behält alles bei dir.",
         "es": "Encuentra pasajes que dicen lo mismo con otras palabras. El texto de todas las páginas se envía a este servicio para indexarlo (entero, en segundo plano): con un servicio fuera de tu red, elígelo solo si es aceptable. Ollama lo guarda todo en casa.",
-        "it": "Trova i passaggi che dicono la stessa cosa con altre parole. Il testo di tutte le pagine viene inviato a questo servizio per l'indicizzazione (per intero, in background): con un servizio fuori dalla propria rete, sceglierlo solo se è accettabile. Ollama tiene tutto in casa."
+        "it": "Trova i passaggi che dicono la stessa cosa con altre parole. Il testo di tutte le pagine viene inviato a questo servizio per l'indicizzazione (per intero, in background): con un servizio fuori dalla propria rete, sceglierlo solo se è accettabile. Ollama tiene tutto in casa.",
+        "tr": "Aynı şeyi başka sözcüklerle söyleyen bölümleri bulur. Her sayfanın metni dizine eklenmek üzere bu hizmete gönderilir (hepsi, arka planda): Ağınızın dışındaki bir hizmeti yalnızca bu sizin için uygunsa seçin. Ollama her şeyi evde tutar.",
+        "ar": "يعثر على مقاطع تقول الشيء نفسه بكلمات أخرى. يُرسل نص كل صفحة إلى هذه الخدمة لفهرسته (كله، في الخلفية): فلا تختر خدمة خارج شبكتك إلا إن كان ذلك مقبولًا. مع Ollama يبقى كل شيء لديك."
       }
     },
     {
@@ -734,15 +874,19 @@
         "fr": "Modèle de la recherche par le sens",
         "de": "Modell der Suche nach Bedeutung",
         "es": "Modelo de la búsqueda por significado",
-        "it": "Modello della ricerca per significato"
+        "it": "Modello della ricerca per significato",
+        "tr": "Anlama göre arama modeli",
+        "ar": "نموذج البحث بالمعنى"
       },
       "type": "text",
       "help": {
         "en": "Leave empty for the default: nomic-embed-text (Ollama), text-embedding-3-small (OpenAI), mistral-embed (Mistral), voyage-4 (Voyage). Changing it indexes everything again.",
-        "fr": "Laisser vide pour le modèle par défaut : nomic-embed-text (Ollama), text-embedding-3-small (OpenAI), mistral-embed (Mistral), voyage-4 (Voyage). Le changer réindexe tout.",
+        "fr": "Laisser vide pour le modèle par défaut : nomic-embed-text (Ollama), text-embedding-3-small (OpenAI), mistral-embed (Mistral), voyage-4 (Voyage). Le changer réindexe tout.",
         "de": "Leer lassen für das Standardmodell: nomic-embed-text (Ollama), text-embedding-3-small (OpenAI), mistral-embed (Mistral), voyage-4 (Voyage). Eine Änderung indexiert alles neu.",
         "es": "Déjalo vacío para el modelo predeterminado: nomic-embed-text (Ollama), text-embedding-3-small (OpenAI), mistral-embed (Mistral), voyage-4 (Voyage). Cambiarlo vuelve a indexarlo todo.",
-        "it": "Lasciare vuoto per il modello predefinito: nomic-embed-text (Ollama), text-embedding-3-small (OpenAI), mistral-embed (Mistral), voyage-4 (Voyage). Cambiarlo reindicizza tutto."
+        "it": "Lasciare vuoto per il modello predefinito: nomic-embed-text (Ollama), text-embedding-3-small (OpenAI), mistral-embed (Mistral), voyage-4 (Voyage). Cambiarlo reindicizza tutto.",
+        "tr": "Varsayılan için boş bırakın: nomic-embed-text (Ollama), text-embedding-3-small (OpenAI), mistral-embed (Mistral), voyage-4 (Voyage). Değiştirilirse her şey yeniden dizine eklenir.",
+        "ar": "اتركه فارغًا لاستخدام الافتراضي: nomic-embed-text (Ollama) أو text-embedding-3-small (OpenAI) أو mistral-embed (Mistral) أو voyage-4 (Voyage). تغييره يعيد فهرسة كل شيء."
       }
     },
     {
@@ -752,15 +896,19 @@
         "fr": "Adresse de la recherche par le sens",
         "de": "Adresse der Suche nach Bedeutung",
         "es": "Dirección de la búsqueda por significado",
-        "it": "Indirizzo della ricerca per significato"
+        "it": "Indirizzo della ricerca per significato",
+        "tr": "Anlama göre arama adresi",
+        "ar": "عنوان البحث بالمعنى"
       },
       "type": "text",
       "help": {
         "en": "Empty: the address of the model above when it is the same service, else the service's own (http://localhost:11434 for Ollama). Like the model's, this address may be on your local network.",
-        "fr": "Vide : l'adresse du modèle ci-dessus quand c'est le même service, sinon celle du service (http://localhost:11434 pour Ollama). Comme celle du modèle, cette adresse peut être sur votre réseau local.",
+        "fr": "Vide : l'adresse du modèle ci-dessus quand c'est le même service, sinon celle du service (http://localhost:11434 pour Ollama). Comme celle du modèle, cette adresse peut être sur votre réseau local.",
         "de": "Leer: die Adresse des Modells oben, wenn es derselbe Dienst ist, sonst die des Dienstes (http://localhost:11434 für Ollama). Wie die des Modells darf diese Adresse in deinem lokalen Netzwerk liegen.",
         "es": "Vacío: la dirección del modelo de arriba si es el mismo servicio, si no la del servicio (http://localhost:11434 para Ollama). Como la del modelo, esta dirección puede estar en tu red local.",
-        "it": "Vuoto: l'indirizzo del modello sopra se è lo stesso servizio, altrimenti quello del servizio (http://localhost:11434 per Ollama). Come quello del modello, questo indirizzo può trovarsi nella rete locale."
+        "it": "Vuoto: l'indirizzo del modello sopra se è lo stesso servizio, altrimenti quello del servizio (http://localhost:11434 per Ollama). Come quello del modello, questo indirizzo può trovarsi nella rete locale.",
+        "tr": "Boş: Aynı hizmetse yukarıdaki modelin adresi, değilse hizmetin kendi adresi (Ollama için http://localhost:11434). Modelin adresi gibi bu adres de yerel ağınızda olabilir.",
+        "ar": "فارغ: عنوان النموذج أعلاه إن كانت الخدمة نفسها، وإلا فعنوان الخدمة الخاص بها (http://localhost:11434 مع Ollama). يمكن أن يكون هذا العنوان على شبكتك المحلية، كعنوان النموذج."
       }
     },
     {
@@ -770,16 +918,20 @@
         "fr": "Clé d'API de la recherche par le sens",
         "de": "API-Schlüssel der Suche nach Bedeutung",
         "es": "Clave de API de la búsqueda por significado",
-        "it": "Chiave API della ricerca per significato"
+        "it": "Chiave API della ricerca per significato",
+        "tr": "Anlama göre arama için API anahtarı",
+        "ar": "مفتاح API للبحث بالمعنى"
       },
       "type": "password",
       "tiedTo": ["embeddings", "embeddingAddress", "provider", "address"],
       "help": {
         "en": "Empty: the key above, when it is the same service at the same address. Changing the service or the address of the search by meaning, or those of the model (with the same service and no address of its own, this key goes to the model's address), deletes it. Not needed for Ollama.",
-        "fr": "Vide : la clé ci-dessus, quand c'est le même service à la même adresse. Changer de service ou d'adresse de la recherche par le sens, ou ceux du modèle (avec le même service et sans adresse à elle, cette clé va à l'adresse du modèle), l'efface. Inutile pour Ollama.",
+        "fr": "Vide : la clé ci-dessus, quand c'est le même service à la même adresse. Changer de service ou d'adresse de la recherche par le sens, ou ceux du modèle (avec le même service et sans adresse à elle, cette clé va à l'adresse du modèle), l'efface. Inutile pour Ollama.",
         "de": "Leer: der Schlüssel oben, wenn es derselbe Dienst unter derselben Adresse ist. Wird gelöscht, wenn du den Dienst oder die Adresse der Suche nach Bedeutung oder die des Modells änderst (beim selben Dienst ohne eigene Adresse geht dieser Schlüssel an die Adresse des Modells). Für Ollama nicht nötig.",
         "es": "Vacío: la clave de arriba, si es el mismo servicio en la misma dirección. Cambiar el servicio o la dirección de la búsqueda por significado, o los del modelo (con el mismo servicio y sin dirección propia, esta clave va a la dirección del modelo), la borra. No hace falta para Ollama.",
-        "it": "Vuoto: la chiave sopra, se è lo stesso servizio allo stesso indirizzo. Cambiare il servizio o l'indirizzo della ricerca per significato, o quelli del modello (con lo stesso servizio e senza un indirizzo proprio, questa chiave va all'indirizzo del modello), la cancella. Non serve per Ollama."
+        "it": "Vuoto: la chiave sopra, se è lo stesso servizio allo stesso indirizzo. Cambiare il servizio o l'indirizzo della ricerca per significato, o quelli del modello (con lo stesso servizio e senza un indirizzo proprio, questa chiave va all'indirizzo del modello), la cancella. Non serve per Ollama.",
+        "tr": "Boş: Aynı adresteki aynı hizmetse yukarıdaki anahtar. Anlama göre aramanın hizmeti veya adresi ya da modelinkiler değiştirilince silinir (aynı hizmette ve kendi adresi yokken bu anahtar modelin adresine gider). Ollama için gerekmez.",
+        "ar": "فارغ: المفتاح أعلاه إن كانت الخدمة نفسها على العنوان نفسه. يُحذف عند تغيير خدمة البحث بالمعنى أو عنوانه، أو خدمة النموذج أو عنوانه (مع الخدمة نفسها ودون عنوان خاص يذهب هذا المفتاح إلى عنوان النموذج). لا يلزم مع Ollama."
       }
     },
     {
@@ -789,16 +941,20 @@
         "fr": "Aide sur Whispmind",
         "de": "Hilfe zu Whispmind",
         "es": "Ayuda sobre Whispmind",
-        "it": "Guida a Whispmind"
+        "it": "Guida a Whispmind",
+        "tr": "Whispmind ile ilgili yardım",
+        "ar": "مساعدة حول Whispmind"
       },
       "type": "boolean",
       "default": true,
       "help": {
         "en": "On: the chat also answers questions about Whispmind itself (\"How do I add a reminder?\"). A short list of the app's features goes with each question, with the parts of the built-in help that match it. They describe the app, not anyone's pages.",
-        "fr": "Activé : le chat répond aussi aux questions sur Whispmind lui-même (« Comment ajouter un rappel ? »). Une courte liste des fonctions de l'application part avec chaque question, avec les parties de l'aide intégrée qui y répondent. Elles décrivent l'application, pas les pages de quiconque.",
-        "de": "Ein: Der Chat beantwortet auch Fragen zu Whispmind selbst („Wie lege ich eine Erinnerung an?“). Eine kurze Liste der Funktionen der App geht mit jeder Frage mit, dazu die passenden Teile der eingebauten Hilfe. Sie beschreiben die App, nicht die Seiten von irgendjemandem.",
+        "fr": "Activé : le chat répond aussi aux questions sur Whispmind lui-même (« Comment ajouter un rappel ? »). Une courte liste des fonctions de l'application part avec chaque question, avec les parties de l'aide intégrée qui y répondent. Elles décrivent l'application, pas les pages de quiconque.",
+        "de": "Ein: Der Chat beantwortet auch Fragen zu Whispmind selbst („Wie erstelle ich eine Erinnerung?“). Eine kurze Liste der Funktionen der App geht mit jeder Frage mit, dazu die passenden Teile der mitgelieferten Hilfe. Sie beschreiben die App, nicht die Seiten von irgendjemandem.",
         "es": "Activado: el chat también responde a preguntas sobre el propio Whispmind («¿Cómo añado un recordatorio?»). Con cada pregunta se envía una breve lista de las funciones de la aplicación, con las partes de la ayuda integrada que le corresponden. Describen la aplicación, no las páginas de nadie.",
-        "it": "Attivato: la chat risponde anche alle domande su Whispmind stesso («Come aggiungo un promemoria?»). Con ogni domanda viene inviato un breve elenco delle funzioni dell'app, con le parti della guida integrata che le corrispondono. Descrivono l'app, non le pagine di qualcuno."
+        "it": "Attivato: la chat risponde anche alle domande su Whispmind stesso («Come aggiungo un promemoria?»). Con ogni domanda viene inviato un breve elenco delle funzioni dell'app, con le parti della guida integrata che le corrispondono. Descrivono l'app, non le pagine di qualcuno.",
+        "tr": "Açıkken: Sohbet, Whispmind'ın kendisiyle ilgili soruları da yanıtlar (“Nasıl hatırlatıcı eklerim?”). Her soruyla birlikte uygulamanın özelliklerinin kısa bir listesi ve yerleşik yardımın soruya uyan bölümleri gönderilir. Bunlar uygulamayı anlatır, kimsenin sayfalarını değil.",
+        "ar": "عند التفعيل: تجيب المحادثة أيضًا عن الأسئلة حول Whispmind نفسه («كيف أضيف تذكيرًا؟»). تُرسل مع كل سؤال قائمة قصيرة بميزات التطبيق، مع أجزاء الدليل المدمج التي تناسبه. وهي تصف التطبيق، لا صفحات أحد."
       }
     },
     {
@@ -808,16 +964,20 @@
         "fr": "Recherche sur le web",
         "de": "Websuche",
         "es": "Búsqueda en la web",
-        "it": "Ricerca sul web"
+        "it": "Ricerca sul web",
+        "tr": "Web araması",
+        "ar": "البحث في الويب"
       },
       "type": "select",
       "default": "none",
       "help": {
         "en": "The service the chat and routines search the web with, once administrators allow the web. The chat asks the person first, unless their question names the web or they chose “Always allow”; a routine searches when its author turned that on. It is sent a few search words, which the assistant words itself, never the text of a page; the server reads the pages found. Each search of the chat counts as one request of the day. Never for guests. Check its terms: titles and addresses found are kept.",
-        "fr": "Le service de recherche du chat et des routines, si les administrateurs permettent le web. Le chat demande d'abord, sauf si la question nomme le web ou si la personne a choisi « Toujours autoriser » ; une routine, si son auteur l'a activé. Il reçoit quelques mots formulés par l'assistant, jamais le texte d'une page ; le serveur lit les pages trouvées. Chaque recherche du chat compte pour une demande du jour. Jamais pour les invités. Vérifiez ses conditions : titres et adresses sont gardés.",
-        "de": "Der Dienst, mit dem der Chat und Routinen im Web suchen, wenn Administratoren das Web erlauben. Der Chat fragt vorher, außer die Frage nennt das Web oder die Person hat „Immer erlauben“ gewählt; eine Routine, wenn es in ihr eingeschaltet ist. Er bekommt ein paar vom Assistenten formulierte Suchwörter, nie den Text einer Seite; die Seiten liest der Server. Jede Suche des Chats zählt als eine Anfrage des Tages. Nie für Gäste. Prüfe seine Bedingungen: Titel und Adressen bleiben gespeichert.",
+        "fr": "Le service de recherche du chat et des routines, si les administrateurs permettent le web. Le chat demande d'abord, sauf si la question nomme le web ou si la personne a choisi « Toujours autoriser » ; une routine, si son auteur l'a activé. Il reçoit quelques mots formulés par l'assistant, jamais le texte d'une page ; le serveur lit les pages trouvées. Chaque recherche du chat compte pour une demande du jour. Jamais pour les invités. Vérifiez ses conditions : titres et adresses sont gardés.",
+        "de": "Der Dienst, mit dem der Chat und Routinen im Web suchen, wenn Administratoren das Web erlauben. Der Chat fragt vorher, außer die Frage nennt das Web oder die Person hat „Immer erlauben“ gewählt; eine Routine, wenn es in ihr eingeschaltet ist. Er bekommt ein paar vom Assistenten formulierte Suchbegriffe, nie den Text einer Seite; die Seiten liest der Server. Jede Suche des Chats zählt als eine Anfrage des Tages. Nie für Gäste. Prüfe seine Bedingungen: Titel und Adressen bleiben gespeichert.",
         "es": "El servicio de búsqueda del chat y de las rutinas, si los administradores permiten la web. El chat pregunta antes, salvo que la pregunta nombre la web o que la persona haya elegido «Permitir siempre»; una rutina, si su autor lo ha activado. Recibe unas pocas palabras, que redacta el asistente, nunca el texto de una página; el servidor lee las páginas. Cada búsqueda del chat cuenta como una solicitud del día. Nunca para invitados. Comprueba sus condiciones: títulos y direcciones se conservan.",
-        "it": "Il servizio di ricerca della chat e delle routine, se gli amministratori consentono il web. La chat chiede prima, a meno che la domanda nomini il web o che la persona abbia scelto «Consenti sempre»; una routine, se il suo autore lo ha attivato. Riceve poche parole formulate dall'assistente, mai il testo di una pagina; il server legge le pagine. Ogni ricerca della chat conta come una richiesta del giorno. Mai per gli ospiti. Verifica le sue condizioni: titoli e indirizzi vengono conservati."
+        "it": "Il servizio di ricerca della chat e delle routine, se gli amministratori consentono il web. La chat chiede prima, a meno che la domanda nomini il web o che la persona abbia scelto «Consenti sempre»; una routine, se il suo autore lo ha attivato. Riceve poche parole formulate dall'assistente, mai il testo di una pagina; il server legge le pagine. Ogni ricerca della chat conta come una richiesta del giorno. Mai per gli ospiti. Verifica le sue condizioni: titoli e indirizzi vengono conservati.",
+        "tr": "Yöneticiler webe izin verdiğinde sohbetin ve rutinlerin arama yaptığı hizmet. Sohbet önce kişiye sorar; soru webi anıyorsa veya “Her zaman izin ver” seçildiyse sormaz. Rutin, yazarı bunu açtıysa arar. Hizmete yalnızca asistanın seçtiği birkaç arama sözcüğü gider, hiçbir zaman bir sayfanın metni gitmez; bulunan sayfaları sunucu okur. Sohbetteki her arama günlük bir istek sayılır. Misafirler için kullanılmaz. Hizmetin koşullarını kontrol edin: Bulunan başlıklar ve adresler saklanır.",
+        "ar": "الخدمة التي تبحث بها المحادثة والروتينات في الويب، حين يسمح المسؤولون بالويب. تسأل المحادثة الشخص أولًا، إلا إن ذكر سؤاله الويب أو اختار «السماح دائمًا»؛ ويبحث الروتين إن فعّل منشئه ذلك. تُرسل إليها بضع كلمات بحث يصوغها المساعد بنفسه، ولا يُرسل نص صفحة أبدًا؛ والخادم هو الذي يقرأ الصفحات التي يُعثر عليها. كل بحث في المحادثة يُحتسب طلبًا واحدًا من طلبات اليوم. لا يُتاح للضيوف أبدًا. راجع شروطها: تُحفظ العناوين والروابط التي يُعثر عليها."
       },
       "options": [
         {
@@ -827,7 +987,9 @@
             "fr": "Aucun",
             "de": "Keiner",
             "es": "Ninguno",
-            "it": "Nessuno"
+            "it": "Nessuno",
+            "tr": "Yok",
+            "ar": "بلا"
           }
         },
         {
@@ -837,7 +999,9 @@
             "fr": "SearXNG, ou un serveur compatible",
             "de": "SearXNG oder ein kompatibler Server",
             "es": "SearXNG, o un servidor compatible",
-            "it": "SearXNG, o un server compatibile"
+            "it": "SearXNG, o un server compatibile",
+            "tr": "SearXNG veya uyumlu bir sunucu",
+            "ar": "SearXNG، أو خادم متوافق"
           }
         },
         {
@@ -857,15 +1021,19 @@
         "fr": "Adresse de la recherche sur le web",
         "de": "Adresse der Websuche",
         "es": "Dirección de la búsqueda en la web",
-        "it": "Indirizzo della ricerca sul web"
+        "it": "Indirizzo della ricerca sul web",
+        "tr": "Web aramasının adresi",
+        "ar": "عنوان البحث في الويب"
       },
       "type": "text",
       "help": {
         "en": "SearXNG: its address (https://search.example.org). It must be allowed to answer in JSON: “json” in the list search.formats of its settings.yml. Not used for the other services.",
-        "fr": "SearXNG : son adresse (https://search.example.org). Il doit pouvoir répondre en JSON : « json » dans la liste search.formats de son settings.yml. Inutile pour les autres services.",
+        "fr": "SearXNG : son adresse (https://search.example.org). Il doit pouvoir répondre en JSON : « json » dans la liste search.formats de son settings.yml. Inutile pour les autres services.",
         "de": "SearXNG: seine Adresse (https://search.example.org). Er muss in JSON antworten dürfen: „json“ in der Liste search.formats seiner settings.yml. Für die anderen Dienste nicht nötig.",
         "es": "SearXNG: su dirección (https://search.example.org). Debe poder responder en JSON: «json» en la lista search.formats de su settings.yml. No hace falta para los demás servicios.",
-        "it": "SearXNG: il suo indirizzo (https://search.example.org). Deve poter rispondere in JSON: «json» nell'elenco search.formats del suo settings.yml. Non serve per gli altri servizi."
+        "it": "SearXNG: il suo indirizzo (https://search.example.org). Deve poter rispondere in JSON: «json» nell'elenco search.formats del suo settings.yml. Non serve per gli altri servizi.",
+        "tr": "SearXNG: kendi adresi (https://search.example.org). JSON olarak yanıt vermesine izin verilmiş olmalı: settings.yml dosyasındaki search.formats listesinde “json”. Diğer hizmetler için kullanılmaz.",
+        "ar": "SearXNG: عنوانه (https://search.example.org). يجب أن يُسمح له بالرد بصيغة JSON: القيمة «json» في قائمة search.formats في ملف settings.yml. لا يُستخدم مع الخدمات الأخرى."
       }
     },
     {
@@ -875,16 +1043,20 @@
         "fr": "La recherche sur le web peut être sur le réseau local",
         "de": "Die Websuche darf im lokalen Netzwerk liegen",
         "es": "La búsqueda en la web puede estar en la red local",
-        "it": "La ricerca sul web può trovarsi nella rete locale"
+        "it": "La ricerca sul web può trovarsi nella rete locale",
+        "tr": "Web araması yerel ağda olabilsin",
+        "ar": "السماح بأن يكون البحث في الويب على الشبكة المحلية"
       },
       "type": "boolean",
       "default": false,
       "help": {
         "en": "On: the address above may be this server or its local network (http://192.168.1.20:8080). It holds for this address only: pages on the local network are never read, even when a search finds them.",
-        "fr": "Activé : l'adresse ci-dessus peut être ce serveur ou son réseau local (http://192.168.1.20:8080). Cela ne vaut que pour cette adresse : les pages du réseau local ne sont jamais lues, même si une recherche les trouve.",
+        "fr": "Activé : l'adresse ci-dessus peut être ce serveur ou son réseau local (http://192.168.1.20:8080). Cela ne vaut que pour cette adresse : les pages du réseau local ne sont jamais lues, même si une recherche les trouve.",
         "de": "Ein: Die Adresse oben darf dieser Server oder sein lokales Netzwerk sein (http://192.168.1.20:8080). Das gilt nur für diese Adresse: Seiten im lokalen Netzwerk werden nie gelesen, auch wenn eine Suche sie findet.",
         "es": "Activado: la dirección de arriba puede ser este servidor o tu red local (http://192.168.1.20:8080). Solo vale para esta dirección: las páginas de la red local nunca se leen, aunque una búsqueda las encuentre.",
-        "it": "Attivato: l'indirizzo sopra può essere questo server o la sua rete locale (http://192.168.1.20:8080). Vale solo per questo indirizzo: le pagine della rete locale non vengono mai lette, anche se una ricerca le trova."
+        "it": "Attivato: l'indirizzo sopra può essere questo server o la sua rete locale (http://192.168.1.20:8080). Vale solo per questo indirizzo: le pagine della rete locale non vengono mai lette, anche se una ricerca le trova.",
+        "tr": "Açıkken: Yukarıdaki adres bu sunucu veya onun yerel ağı olabilir (http://192.168.1.20:8080). Yalnızca bu adres için geçerlidir: Yerel ağdaki sayfalar, bir arama onları bulsa bile hiçbir zaman okunmaz.",
+        "ar": "عند التفعيل: يمكن أن يكون العنوان أعلاه هذا الخادم أو شبكته المحلية (http://192.168.1.20:8080). يسري ذلك على هذا العنوان وحده: لا تُقرأ صفحات الشبكة المحلية أبدًا، حتى لو عثر عليها بحث."
       }
     },
     {
@@ -894,16 +1066,20 @@
         "fr": "Clé d'API de la recherche sur le web",
         "de": "API-Schlüssel der Websuche",
         "es": "Clave de API de la búsqueda en la web",
-        "it": "Chiave API della ricerca sul web"
+        "it": "Chiave API della ricerca sul web",
+        "tr": "Web araması için API anahtarı",
+        "ar": "مفتاح API للبحث في الويب"
       },
       "type": "password",
       "tiedTo": ["webService", "webAddress"],
       "help": {
         "en": "Brave Search: the key of your account there. DeepSeek Search: empty if the assistant's model is at api.deepseek.com, whose key is then used; else the key of your account there. SearXNG: empty, unless its address asks for a key (sent as a bearer token). Kept encrypted on the server and never shown again. Changing the service or the address of the web search deletes it.",
-        "fr": "Brave Search : la clé de votre compte. DeepSeek Search : vide si le modèle de l'assistant est sur api.deepseek.com, dont la clé sert alors ; sinon, la clé de votre compte. SearXNG : vide, sauf si son adresse demande une clé (envoyée comme jeton « Bearer »). Gardée chiffrée sur le serveur et jamais réaffichée. Changer de service ou d'adresse de la recherche sur le web l'efface.",
+        "fr": "Brave Search : la clé de votre compte. DeepSeek Search : vide si le modèle de l'assistant est sur api.deepseek.com, dont la clé sert alors ; sinon, la clé de votre compte. SearXNG : vide, sauf si son adresse demande une clé (envoyée comme jeton « Bearer »). Gardée chiffrée sur le serveur et jamais réaffichée. Changer de service ou d'adresse de la recherche sur le web l'efface.",
         "de": "Brave Search: der Schlüssel deines Kontos dort. DeepSeek Search: leer, wenn das Modell des Assistenten bei api.deepseek.com liegt, dann wird dessen Schlüssel verwendet; sonst der Schlüssel deines Kontos dort. SearXNG: leer, außer seine Adresse verlangt einen Schlüssel (als Bearer-Token gesendet). Verschlüsselt auf dem Server gespeichert und nie wieder angezeigt. Wird gelöscht, wenn du den Dienst oder die Adresse der Websuche änderst.",
         "es": "Brave Search: la clave de tu cuenta. DeepSeek Search: vacío si el modelo del asistente está en api.deepseek.com, cuya clave se usa entonces; si no, la clave de tu cuenta. SearXNG: vacío, salvo que su dirección pida una clave (se envía como token «Bearer»). Se guarda cifrada en el servidor y no se vuelve a mostrar. Cambiar el servicio o la dirección de la búsqueda en la web la borra.",
-        "it": "Brave Search: la chiave del proprio account. DeepSeek Search: vuoto se il modello dell'assistente è su api.deepseek.com, la cui chiave viene allora usata; altrimenti, la chiave del proprio account. SearXNG: vuoto, a meno che il suo indirizzo non chieda una chiave (inviata come token «Bearer»). Conservata cifrata sul server e mai più mostrata. Cambiare il servizio o l'indirizzo della ricerca sul web la cancella."
+        "it": "Brave Search: la chiave del proprio account. DeepSeek Search: vuoto se il modello dell'assistente è su api.deepseek.com, la cui chiave viene allora usata; altrimenti, la chiave del proprio account. SearXNG: vuoto, a meno che il suo indirizzo non chieda una chiave (inviata come token «Bearer»). Conservata cifrata sul server e mai più mostrata. Cambiare il servizio o l'indirizzo della ricerca sul web la cancella.",
+        "tr": "Brave Search: oradaki hesabınızın anahtarı. DeepSeek Search: Asistanın modeli api.deepseek.com adresindeyse boş bırakın, onun anahtarı kullanılır; değilse oradaki hesabınızın anahtarı. SearXNG: Adresi bir anahtar istemiyorsa boş (bearer token olarak gönderilir). Sunucuda şifrelenmiş olarak saklanır ve bir daha gösterilmez. Web aramasının hizmeti veya adresi değiştirilince silinir.",
+        "ar": "Brave Search: مفتاح حسابك هناك. DeepSeek Search: فارغ إن كان نموذج المساعد على api.deepseek.com، فيُستخدم مفتاحه؛ وإلا فمفتاح حسابك هناك. SearXNG: فارغ، إلا إن طلب عنوانه مفتاحًا (يُرسل بصفة bearer token). يُحفظ مشفّرًا على الخادم ولا يُعرض مرة أخرى. يُحذف عند تغيير خدمة البحث في الويب أو عنوانه."
       }
     },
     {
@@ -913,7 +1089,9 @@
         "fr": "Service vocal : adresse",
         "de": "Sprachdienst: Adresse",
         "es": "Servicio de voz: dirección",
-        "it": "Servizio vocale: indirizzo"
+        "it": "Servizio vocale: indirizzo",
+        "tr": "Konuşma hizmeti: adres",
+        "ar": "خدمة الكلام: العنوان"
       },
       "type": "text",
       "help": {
@@ -921,7 +1099,9 @@
         "fr": "Ajoute « Chat vocal » et « Commande vocale » au chat. Tout service doté de l'API audio d'OpenAI : https://api.openai.com/v1, ou votre propre serveur, par ex. http://192.168.1.20:8000/v1 (cette adresse peut être sur votre réseau local). Ce que dit une personne passe par ce serveur vers ce service pour devenir du texte, une minute au plus à la fois, et n'est pas conservé ici. Chaque enregistrement compte pour une demande. Vide : aucun service ne comprend la parole.",
         "de": "Fügt dem Chat „Sprachchat“ und „Sprachbefehl“ hinzu. Jeder Dienst mit der Audio-API von OpenAI: https://api.openai.com/v1 oder ein eigener Server wie http://192.168.1.20:8000/v1 (diese Adresse darf in deinem lokalen Netzwerk liegen). Was eine Person sagt, geht über diesen Server an den Dienst und wird dort zu Text, höchstens eine Minute am Stück; hier wird es nicht gespeichert. Jede Aufnahme zählt als eine Anfrage. Leer: Kein Dienst versteht Gesprochenes.",
         "es": "Añade «Chat de voz» y «Comando de voz» al chat. Cualquier servicio con la API de audio de OpenAI: https://api.openai.com/v1, o un servidor propio como http://192.168.1.20:8000/v1 (esta dirección puede estar en tu red local). Lo que dice una persona pasa por este servidor a ese servicio para convertirse en texto, un minuto como máximo cada vez, y no se guarda aquí. Cada grabación cuenta como una solicitud. Vacío: ningún servicio entiende el habla.",
-        "it": "Aggiunge «Chat vocale» e «Comando vocale» alla chat. Qualsiasi servizio con l'API audio di OpenAI: https://api.openai.com/v1, o un server proprio come http://192.168.1.20:8000/v1 (questo indirizzo può trovarsi nella tua rete locale). Ciò che una persona dice passa da questo server a quel servizio per diventare testo, al massimo un minuto alla volta, e non viene conservato qui. Ogni registrazione conta come una richiesta. Vuoto: nessun servizio capisce il parlato."
+        "it": "Aggiunge «Chat vocale» e «Comando vocale» alla chat. Qualsiasi servizio con l'API audio di OpenAI: https://api.openai.com/v1, o un server proprio come http://192.168.1.20:8000/v1 (questo indirizzo può trovarsi nella tua rete locale). Ciò che una persona dice passa da questo server a quel servizio per diventare testo, al massimo un minuto alla volta, e non viene conservato qui. Ogni registrazione conta come una richiesta. Vuoto: nessun servizio capisce il parlato.",
+        "tr": "Sohbete “Sesli sohbet” ve “Sesli komut” ekler. OpenAI'ın ses API'sini sunan herhangi bir hizmet: https://api.openai.com/v1 veya http://192.168.1.20:8000/v1 gibi kendi sunucunuz (bu adres yerel ağınızda olabilir). Bir kişinin söyledikleri metne dönüşmek üzere bu sunucudan geçip o hizmete gider, bir defada en fazla bir dakika, ve burada saklanmaz. Her kayıt bir istek sayılır. Boş: Hiçbir hizmet konuşmayı anlamaz.",
+        "ar": "تضيف «محادثة صوتية» و«أمر صوتي» إلى المحادثة. أي خدمة لديها واجهة الصوت الخاصة بـ OpenAI: https://api.openai.com/v1، أو خادم خاص بك مثل http://192.168.1.20:8000/v1 (يمكن أن يكون هذا العنوان على شبكتك المحلية). يمر ما يقوله الشخص عبر هذا الخادم إلى تلك الخدمة ليتحول إلى نص، دقيقة كحد أقصى في كل مرة، ولا يُحفظ هنا. كل تسجيل يُحتسب طلبًا واحدًا. فارغ: لا خدمة تفهم الكلام."
       }
     },
     {
@@ -931,7 +1111,9 @@
         "fr": "Service vocal : clé d'API",
         "de": "Sprachdienst: API-Schlüssel",
         "es": "Servicio de voz: clave de API",
-        "it": "Servizio vocale: chiave API"
+        "it": "Servizio vocale: chiave API",
+        "tr": "Konuşma hizmeti: API anahtarı",
+        "ar": "خدمة الكلام: مفتاح API"
       },
       "type": "password",
       "tiedTo": ["voiceAddress"],
@@ -940,7 +1122,9 @@
         "fr": "Gardée chiffrée sur le serveur et jamais réaffichée. Vide : la clé de l'assistant quand le service vocal est à la même adresse que le modèle, sinon aucune. Changer l'adresse du service vocal l'efface.",
         "de": "Verschlüsselt auf dem Server gespeichert und nie wieder angezeigt. Leer: der Schlüssel des Assistenten, wenn der Sprachdienst dieselbe Adresse hat wie das Modell, sonst keiner. Wird gelöscht, wenn du die Adresse des Sprachdienstes änderst.",
         "es": "Se guarda cifrada en el servidor y no se vuelve a mostrar. Vacío: la clave del asistente si el servicio de voz está en la misma dirección que el modelo; si no, ninguna. Cambiar la dirección del servicio de voz la borra.",
-        "it": "Conservata cifrata sul server e mai più mostrata. Vuoto: la chiave dell'assistente se il servizio vocale è allo stesso indirizzo del modello, altrimenti nessuna. Cambiare l'indirizzo del servizio vocale la cancella."
+        "it": "Conservata cifrata sul server e mai più mostrata. Vuoto: la chiave dell'assistente se il servizio vocale è allo stesso indirizzo del modello, altrimenti nessuna. Cambiare l'indirizzo del servizio vocale la cancella.",
+        "tr": "Sunucuda şifrelenmiş olarak saklanır ve bir daha gösterilmez. Boş: Konuşma hizmeti modelle aynı adresteyse asistanın kendi anahtarı, değilse hiçbiri. Konuşma hizmetinin adresi değiştirilince silinir.",
+        "ar": "يُحفظ مشفّرًا على الخادم ولا يُعرض مرة أخرى. فارغ: مفتاح المساعد نفسه إن كانت خدمة الكلام على عنوان النموذج نفسه، وإلا فلا مفتاح. يُحذف عند تغيير عنوان خدمة الكلام."
       }
     },
     {
@@ -950,7 +1134,9 @@
         "fr": "Service vocal : modèle qui comprend la parole",
         "de": "Sprachdienst: Modell zum Verstehen",
         "es": "Servicio de voz: modelo que entiende el habla",
-        "it": "Servizio vocale: modello che capisce il parlato"
+        "it": "Servizio vocale: modello che capisce il parlato",
+        "tr": "Konuşma hizmeti: konuşmayı anlayan model",
+        "ar": "خدمة الكلام: النموذج الذي يفهم الكلام"
       },
       "type": "text",
       "help": {
@@ -958,7 +1144,9 @@
         "fr": "Vide : whisper-1.",
         "de": "Leer: whisper-1.",
         "es": "Vacío: whisper-1.",
-        "it": "Vuoto: whisper-1."
+        "it": "Vuoto: whisper-1.",
+        "tr": "Boş: whisper-1.",
+        "ar": "فارغ: whisper-1."
       }
     },
     {
@@ -968,7 +1156,9 @@
         "fr": "Service vocal pour lire à voix haute : adresse",
         "de": "Sprachdienst zum Vorlesen: Adresse",
         "es": "Servicio de voz para leer en voz alta: dirección",
-        "it": "Servizio vocale per leggere ad alta voce: indirizzo"
+        "it": "Servizio vocale per leggere ad alta voce: indirizzo",
+        "tr": "Sesli okuma için konuşma hizmeti: adres",
+        "ar": "خدمة الكلام للقراءة بصوت عالٍ: العنوان"
       },
       "type": "text",
       "help": {
@@ -976,7 +1166,9 @@
         "fr": "Seulement si un autre service que celui ci-dessus doit lire à voix haute, avec une adresse du même genre. Il reçoit le texte des réponses, jamais ce que dit une personne. Il fonctionne aussi sans service ci-dessus ; il faut alors autoriser, plus bas, le navigateur ou l'appareil à écouter. Vide : le service ci-dessus.",
         "de": "Nur nötig, wenn ein anderer Dienst als der obige vorlesen soll, mit einer Adresse derselben Art. Er bekommt den Text der Antworten, nie das, was eine Person sagt. Er funktioniert auch ohne den Dienst oben; zuhören muss dann der Browser oder das Gerät, was unten zu erlauben ist. Leer: der Dienst oben.",
         "es": "Solo si debe leer en voz alta un servicio distinto del de arriba, con una dirección del mismo tipo. Recibe el texto de las respuestas, nunca lo que dice una persona. También funciona sin servicio arriba; entonces hay que permitir más abajo que escuche el navegador o el dispositivo. Vacío: el servicio de arriba.",
-        "it": "Solo se a leggere ad alta voce deve essere un servizio diverso da quello sopra, con un indirizzo dello stesso tipo. Riceve il testo delle risposte, mai ciò che dice una persona. Funziona anche senza un servizio sopra; allora bisogna consentire, più sotto, l'ascolto al browser o al dispositivo. Vuoto: il servizio sopra."
+        "it": "Solo se a leggere ad alta voce deve essere un servizio diverso da quello sopra, con un indirizzo dello stesso tipo. Riceve il testo delle risposte, mai ciò che dice una persona. Funziona anche senza un servizio sopra; allora bisogna consentire, più sotto, l'ascolto al browser o al dispositivo. Vuoto: il servizio sopra.",
+        "tr": "Yalnızca yukarıdakinden başka bir hizmet sesli okuyacaksa, aynı türden bir adresle. Bu hizmet yanıtların metnini alır, bir kişinin söylediklerini hiçbir zaman almaz. Yukarıda bir hizmet olmadan da çalışır; o zaman aşağıda tarayıcının veya cihazın dinlemesine izin verilmesi gerekir. Boş: yukarıdaki hizmet.",
+        "ar": "فقط إن كانت خدمة غير الخدمة أعلاه هي التي ستقرأ بصوت عالٍ، بعنوان من النوع نفسه. تتلقى نص الإجابات، ولا تتلقى أبدًا ما يقوله الشخص. تعمل أيضًا دون خدمة أعلاه، وعندئذ يجب السماح للمتصفح أو الجهاز بالاستماع، أدناه. فارغ: الخدمة أعلاه."
       }
     },
     {
@@ -986,7 +1178,9 @@
         "fr": "Service vocal pour lire à voix haute : clé d'API",
         "de": "Sprachdienst zum Vorlesen: API-Schlüssel",
         "es": "Servicio de voz para leer en voz alta: clave de API",
-        "it": "Servizio vocale per leggere ad alta voce: chiave API"
+        "it": "Servizio vocale per leggere ad alta voce: chiave API",
+        "tr": "Sesli okuma için konuşma hizmeti: API anahtarı",
+        "ar": "خدمة الكلام للقراءة بصوت عالٍ: مفتاح API"
       },
       "type": "password",
       "tiedTo": [
@@ -997,7 +1191,9 @@
         "fr": "La clé de l'adresse juste au-dessus ; sans cette adresse, elle ne sert pas. Gardée chiffrée et jamais réaffichée. Vide : la clé du service vocal ou celle de l'assistant, si l'un d'eux est à la même adresse, sinon aucune. Changer l'adresse pour lire à voix haute l'efface.",
         "de": "Der Schlüssel zur Adresse direkt darüber; ohne diese Adresse wird er nicht verwendet. Verschlüsselt gespeichert und nie wieder angezeigt. Leer: der Schlüssel des Sprachdienstes oder der des Assistenten, wenn einer davon dieselbe Adresse hat, sonst keiner. Wird gelöscht, wenn du die Adresse zum Vorlesen änderst.",
         "es": "La clave de la dirección de justo encima; sin esa dirección no se usa. Se guarda cifrada y no se vuelve a mostrar. Vacío: la clave del servicio de voz o la del asistente, si uno de ellos está en la misma dirección; si no, ninguna. Cambiar la dirección para leer en voz alta la borra.",
-        "it": "La chiave dell'indirizzo appena sopra; senza quell'indirizzo non viene usata. Conservata cifrata e mai più mostrata. Vuoto: la chiave del servizio vocale o quella dell'assistente, se uno dei due è allo stesso indirizzo, altrimenti nessuna. Cambiare l'indirizzo per leggere ad alta voce la cancella."
+        "it": "La chiave dell'indirizzo appena sopra; senza quell'indirizzo non viene usata. Conservata cifrata e mai più mostrata. Vuoto: la chiave del servizio vocale o quella dell'assistente, se uno dei due è allo stesso indirizzo, altrimenti nessuna. Cambiare l'indirizzo per leggere ad alta voce la cancella.",
+        "tr": "Hemen yukarıdaki adresin anahtarı; o adres yoksa kullanılmaz. Şifrelenmiş olarak saklanır ve bir daha gösterilmez. Boş: Aynı adresteyse konuşma hizmetinin veya asistanın kendi anahtarı, değilse hiçbiri. Sesli okuma adresi değiştirilince silinir.",
+        "ar": "مفتاح العنوان أعلاه مباشرة؛ ولا يُستخدم دون ذلك العنوان. يُحفظ مشفّرًا ولا يُعرض مرة أخرى. فارغ: مفتاح خدمة الكلام أو مفتاح المساعد نفسه إن كان على العنوان نفسه، وإلا فلا مفتاح. يُحذف عند تغيير عنوان القراءة بصوت عالٍ."
       }
     },
     {
@@ -1007,7 +1203,9 @@
         "fr": "Lecture à voix haute : modèle",
         "de": "Vorlesen: Modell",
         "es": "Lectura en voz alta: modelo",
-        "it": "Lettura ad alta voce: modello"
+        "it": "Lettura ad alta voce: modello",
+        "tr": "Sesli okuma: model",
+        "ar": "القراءة بصوت عالٍ: النموذج"
       },
       "type": "text",
       "help": {
@@ -1015,7 +1213,9 @@
         "fr": "Par exemple tts-1. Le texte des réponses est alors envoyé au service vocal pour lire à voix haute ou, si celui-ci n'a pas d'adresse, au service vocal plus haut ; 4 000 caractères comptent pour une demande. Vide : une voix de l'appareil de la personne les lit.",
         "de": "Zum Beispiel tts-1. Der Text der Antworten geht dann an den Sprachdienst zum Vorlesen oder, wenn für diesen keine Adresse eingetragen ist, an den Sprachdienst weiter oben; je 4.000 Zeichen zählen als eine Anfrage. Leer: Eine Stimme auf dem Gerät der Person liest sie vor.",
         "es": "Por ejemplo tts-1. El texto de las respuestas se envía entonces al servicio de voz para leer en voz alta o, si este no tiene dirección, al servicio de voz de más arriba; cada 4000 caracteres cuentan como una solicitud. Vacío: las lee una voz del dispositivo de la persona.",
-        "it": "Per esempio tts-1. Il testo delle risposte viene allora inviato al servizio vocale per leggere ad alta voce o, se questo non ha un indirizzo, al servizio vocale più sopra; ogni 4.000 caratteri contano come una richiesta. Vuoto: le legge una voce del dispositivo della persona."
+        "it": "Per esempio tts-1. Il testo delle risposte viene allora inviato al servizio vocale per leggere ad alta voce o, se questo non ha un indirizzo, al servizio vocale più sopra; ogni 4.000 caratteri contano come una richiesta. Vuoto: le legge una voce del dispositivo della persona.",
+        "tr": "Örneğin tts-1. Yanıtların metni o zaman sesli okuma hizmetine, onun adresi yoksa yukarıdaki konuşma hizmetine gider; her 4.000 karakter bir istek sayılır. Boş: Yanıtları kişinin kendi cihazındaki bir ses okur.",
+        "ar": "مثل tts-1. يذهب نص الإجابات عندئذ إلى خدمة الكلام للقراءة بصوت عالٍ، أو إلى خدمة الكلام في الأعلى إن لم يكن لتلك عنوان؛ وكل 4,000 حرف تُحتسب طلبًا واحدًا. فارغ: يقرؤها صوت من جهاز الشخص نفسه."
       }
     },
     {
@@ -1025,7 +1225,9 @@
         "fr": "Lecture à voix haute : voix",
         "de": "Vorlesen: Stimme",
         "es": "Lectura en voz alta: voz",
-        "it": "Lettura ad alta voce: voce"
+        "it": "Lettura ad alta voce: voce",
+        "tr": "Sesli okuma: ses",
+        "ar": "القراءة بصوت عالٍ: الصوت"
       },
       "type": "text",
       "help": {
@@ -1033,7 +1235,9 @@
         "fr": "Le nom d'une voix du modèle qui lit à voix haute. Vide : alloy.",
         "de": "Der Name einer Stimme des Modells zum Vorlesen. Leer: alloy.",
         "es": "El nombre de una voz del modelo que lee en voz alta. Vacío: alloy.",
-        "it": "Il nome di una voce del modello che legge ad alta voce. Vuoto: alloy."
+        "it": "Il nome di una voce del modello che legge ad alta voce. Vuoto: alloy.",
+        "tr": "Sesli okuyan modelin bir sesinin adı. Boş: alloy.",
+        "ar": "اسم أحد أصوات النموذج الذي يقرأ بصوت عالٍ. فارغ: alloy."
       }
     },
     {
@@ -1043,7 +1247,9 @@
         "fr": "Utiliser la reconnaissance vocale du navigateur ou de l'appareil",
         "de": "Spracherkennung des Browsers oder des Geräts verwenden",
         "es": "Usar el reconocimiento de voz del navegador o del dispositivo",
-        "it": "Usare il riconoscimento vocale del browser o del dispositivo"
+        "it": "Usare il riconoscimento vocale del browser o del dispositivo",
+        "tr": "Tarayıcının veya cihazın konuşma tanımasını kullan",
+        "ar": "استخدام ميزة التعرّف على الكلام في المتصفح أو الجهاز"
       },
       "type": "boolean",
       "default": false,
@@ -1052,7 +1258,9 @@
         "fr": "Pour le chat vocal et la commande vocale sans service ci-dessus qui comprenne la parole. Le navigateur transforme en texte ce qui est dit, et son éditeur peut le traiter sur ses serveurs, comme Chrome avec Google. Firefox ne le peut pas. Dans l'application Android, l'appareil s'en charge, gratuitement, même sans HTTPS (alors aussi à la place d'un service vocal) : seul s'il le peut, sinon son fabricant ou Google peut traiter ce qui est dit. Chacun en est informé une fois, avant le premier usage.",
         "de": "Für den Sprachchat und den Sprachbefehl, wenn oben kein Dienst Gesprochenes versteht. Der Browser macht aus dem Gesagten Text, und sein Hersteller kann es auf seinen eigenen Servern verarbeiten, wie Chrome bei Google. Firefox kann es nicht. In der Android-App macht es das Gerät, kostenlos und auch ohne HTTPS (dann auch anstelle eines Sprachdienstes): selbst, wenn es das kann, sonst können sein Hersteller oder Google das Gesagte verarbeiten. Jede Person erfährt das einmal vor der ersten Nutzung.",
         "es": "Para el chat de voz y el comando de voz cuando ningún servicio de arriba entiende el habla. El navegador convierte en texto lo que se dice, y su fabricante puede procesarlo en sus servidores, como Chrome con Google. Firefox no puede. En la aplicación de Android lo hace el dispositivo, gratis y también sin HTTPS (y entonces en lugar de un servicio de voz): por sí mismo si puede; si no, su fabricante o Google pueden procesar lo que se dice. Cada persona recibe este aviso una vez, antes de usarlo.",
-        "it": "Per la chat vocale e il comando vocale quando nessun servizio sopra capisce il parlato. Il browser trasforma in testo ciò che viene detto, e il suo produttore può elaborarlo sui suoi server, come Chrome con Google. Firefox non può farlo. Nell'app per Android lo fa il dispositivo, gratis e anche senza HTTPS (e allora al posto di un servizio vocale): da solo se può, altrimenti il suo produttore o Google possono elaborare ciò che viene detto. Ognuno ne viene informato una volta, prima dell'uso."
+        "it": "Per la chat vocale e il comando vocale quando nessun servizio sopra capisce il parlato. Il browser trasforma in testo ciò che viene detto, e il suo produttore può elaborarlo sui suoi server, come Chrome con Google. Firefox non può farlo. Nell'app per Android lo fa il dispositivo, gratis e anche senza HTTPS (e allora al posto di un servizio vocale): da solo se può, altrimenti il suo produttore o Google possono elaborare ciò che viene detto. Ognuno ne viene informato una volta, prima dell'uso.",
+        "tr": "Yukarıdaki hiçbir hizmet konuşmayı anlamıyorsa sesli sohbet ve sesli komut için. Söylenenleri tarayıcı metne dönüştürür; Chrome'un Google ile yaptığı gibi, tarayıcının üreticisi bunları kendi sunucularında işleyebilir. Firefox bunu yapamaz. Android uygulamasında bunu cihaz yapar, ücretsiz ve HTTPS olmadan da (o zaman konuşma hizmetinin yerine de geçer): yapabiliyorsa kendisi, yoksa söylenenleri üreticisi veya Google işleyebilir. Bu, her kişiye ilk kullanımdan önce bir kez bildirilir.",
+        "ar": "للمحادثة الصوتية والأمر الصوتي حين لا تفهم الكلام أي خدمة أعلاه. يحوّل المتصفح ما يُقال إلى نص، وقد تعالجه الشركة المنتجة له على خوادمها، كما يفعل Chrome مع Google. لا يستطيع Firefox ذلك. في تطبيق Android يقوم الجهاز بذلك، مجانًا ودون HTTPS أيضًا (وعندئذ بدلًا من خدمة الكلام أيضًا): بنفسه إن استطاع، وإلا فقد تعالج ما يُقال الشركة المنتجة له أو Google. يُبلَّغ كل شخص بذلك مرة واحدة قبل أول استخدام."
       }
     },
     {
@@ -1060,18 +1268,22 @@
       "label": {
         "en": "Keep conversations",
         "fr": "Conserver les conversations",
-        "de": "Unterhaltungen speichern",
+        "de": "Chats speichern",
         "es": "Guardar las conversaciones",
-        "it": "Conservare le conversazioni"
+        "it": "Conservare le conversazioni",
+        "tr": "Sohbetleri sakla",
+        "ar": "حفظ المحادثات"
       },
       "type": "boolean",
       "default": true,
       "help": {
         "en": "On: each person's conversations with the chat are kept on the server, in Whispmind's database, until they delete them, and only they can read them. A conversation about a page is hidden while they can't read the page. Off: no new conversation is kept; those already kept stay readable to their authors, who can delete them.",
-        "fr": "Activé : les conversations de chacun avec le chat sont conservées sur le serveur, dans la base de données de Whispmind, jusqu'à ce que la personne les supprime, et elle seule peut les lire. Une conversation sur une page est masquée tant que la personne ne peut pas lire la page. Désactivé : aucune nouvelle conversation n'est conservée ; celles déjà conservées restent lisibles par leur auteur, qui peut les supprimer.",
-        "de": "Ein: Die Unterhaltungen jeder Person mit dem Chat werden auf dem Server in der Datenbank von Whispmind gespeichert, bis sie sie löscht, und nur sie kann sie lesen. Eine Unterhaltung zu einer Seite ist ausgeblendet, solange die Person die Seite nicht lesen darf. Aus: Neue Unterhaltungen werden nicht gespeichert; bereits gespeicherte kann die Person, die sie geführt hat, weiter lesen und löschen.",
+        "fr": "Activé : les conversations de chacun avec le chat sont conservées sur le serveur, dans la base de données de Whispmind, jusqu'à ce que la personne les supprime, et elle seule peut les lire. Une conversation sur une page est masquée tant que la personne ne peut pas lire la page. Désactivé : aucune nouvelle conversation n'est conservée ; celles déjà conservées restent lisibles par leur auteur, qui peut les supprimer.",
+        "de": "Ein: Die Chats jeder Person mit dem Assistenten werden auf dem Server in der Datenbank von Whispmind gespeichert, bis sie sie löscht, und nur sie kann sie lesen. Ein Chat zu einer Seite ist ausgeblendet, solange die Person die Seite nicht lesen darf. Aus: Neue Chats werden nicht gespeichert; bereits gespeicherte kann die Person, die sie geführt hat, weiter lesen und löschen.",
         "es": "Activado: las conversaciones de cada persona con el chat se guardan en el servidor, en la base de datos de Whispmind, hasta que las elimine, y solo ella puede leerlas. Una conversación sobre una página se oculta mientras la persona no pueda leer la página. Desactivado: no se guarda ninguna conversación nueva; las ya guardadas siguen siendo legibles para su autor, que puede eliminarlas.",
-        "it": "Attivato: le conversazioni di ciascuno con la chat vengono conservate sul server, nel database di Whispmind, finché la persona non le elimina, e solo lei può leggerle. Una conversazione su una pagina è nascosta finché la persona non può leggere la pagina. Disattivato: nessuna nuova conversazione viene conservata; quelle già conservate restano leggibili dal loro autore, che può eliminarle."
+        "it": "Attivato: le conversazioni di ciascuno con la chat vengono conservate sul server, nel database di Whispmind, finché la persona non le elimina, e solo lei può leggerle. Una conversazione su una pagina è nascosta finché la persona non può leggere la pagina. Disattivato: nessuna nuova conversazione viene conservata; quelle già conservate restano leggibili dal loro autore, che può eliminarle.",
+        "tr": "Açıkken: Her kişinin asistanla sohbetleri, kendisi silene kadar sunucuda, Whispmind'ın veritabanında saklanır ve onları yalnızca kendisi okuyabilir. Bir sayfayla ilgili sohbet, kişi sayfayı okuyamadığı sürece gizlenir. Kapalıyken: Yeni sohbet saklanmaz; saklanmış olanlar sahiplerince okunabilir ve silinebilir.",
+        "ar": "عند التفعيل: تُحفظ محادثات كل شخص مع المساعد على الخادم، في قاعدة بيانات Whispmind، حتى يحذفها، ولا يمكن لأحد غيره قراءتها. تُخفى المحادثة عن صفحة ما دام لا يمكنه قراءة الصفحة. عند التعطيل: لا تُحفظ محادثات جديدة؛ وتبقى المحفوظة متاحة لأصحابها للقراءة والحذف."
       }
     },
     {
@@ -1079,9 +1291,11 @@
       "label": {
         "en": "Delete conversations after (days)",
         "fr": "Supprimer les conversations après (jours)",
-        "de": "Unterhaltungen löschen nach (Tagen)",
+        "de": "Chats löschen nach (Tagen)",
         "es": "Eliminar las conversaciones después de (días)",
-        "it": "Eliminare le conversazioni dopo (giorni)"
+        "it": "Eliminare le conversazioni dopo (giorni)",
+        "tr": "Sohbetleri şu süre sonra sil (gün)",
+        "ar": "حذف المحادثات بعد (بالأيام)"
       },
       "type": "number",
       "default": 0,
@@ -1089,10 +1303,12 @@
       "max": 3650,
       "help": {
         "en": "0: a conversation is kept until its author deletes it. Otherwise, a conversation nothing was written in for this many days is deleted.",
-        "fr": "0 : une conversation est conservée jusqu'à ce que son auteur la supprime. Sinon, une conversation où rien n'a été écrit depuis ce nombre de jours est supprimée.",
-        "de": "0: Eine Unterhaltung bleibt, bis die Person, die sie geführt hat, sie löscht. Sonst wird eine Unterhaltung gelöscht, in der so viele Tage lang nichts geschrieben wurde.",
+        "fr": "0 : une conversation est conservée jusqu'à ce que son auteur la supprime. Sinon, une conversation où rien n'a été écrit depuis ce nombre de jours est supprimée.",
+        "de": "0: Ein Chat bleibt, bis die Person, die ihn geführt hat, ihn löscht. Sonst wird ein Chat gelöscht, in dem so viele Tage lang nichts geschrieben wurde.",
         "es": "0: una conversación se guarda hasta que su autor la elimine. Si no, se elimina una conversación en la que no se ha escrito nada durante este número de días.",
-        "it": "0: una conversazione viene conservata finché il suo autore non la elimina. Altrimenti, viene eliminata una conversazione in cui non si è scritto nulla per questo numero di giorni."
+        "it": "0: una conversazione viene conservata finché il suo autore non la elimina. Altrimenti, viene eliminata una conversazione in cui non si è scritto nulla per questo numero di giorni.",
+        "tr": "0: Sohbet, sahibi silene kadar saklanır. Aksi hâlde bu kadar gün boyunca hiçbir şey yazılmayan bir sohbet silinir.",
+        "ar": "0: تبقى المحادثة حتى يحذفها صاحبها. وإلا تُحذف المحادثة التي لم يُكتب فيها شيء طوال هذا العدد من الأيام."
       }
     }
   ]

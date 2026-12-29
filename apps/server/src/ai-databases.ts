@@ -6,6 +6,7 @@ import {
   columnDefaultCell,
   dayIn,
   daysBetween,
+  foldText,
   hasOptions,
   onDevice,
   shiftDate,
@@ -248,13 +249,9 @@ export function readableDatabases(db: Db, userId: string, opts: { within?: strin
 
 const NUMBERS = ["number", "currency", "percent"];
 /** What the name of a date column that says when something is due holds, in the app's languages, without accents. */
-const DUE = /due|deadline|until|fallig|frist|termin|echeance|venc|scaden/;
+const DUE = /due|deadline|until|fallig|frist|termin|echeance|venc|scaden|son tarih|bitis|teslim|استحقاق|الموعد النهايي|تسليم/;
 
-const plain = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+const plain = foldText;
 
 /** The columns that order, count and add up the rows of a database. */
 interface Keys {

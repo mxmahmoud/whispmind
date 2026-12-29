@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
-import { formatTime, intlLocale, t } from "@whispmind/shared";
+import { formatMoment, formatTime, intlLocale, t } from "@whispmind/shared";
 import { useLastSaved } from "../lib/saved";
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
@@ -47,7 +47,7 @@ export function EditedAt({ pageId, updatedAt }: { pageId: string; updatedAt: str
     return () => window.clearInterval(timer);
   }, []);
   if (!at.getTime()) return null;
-  const full = new Intl.DateTimeFormat(intlLocale(), { dateStyle: "full", timeStyle: "short" }).format(at);
+  const full = formatMoment(at, "full");
   return (
     <span
       // Only where the header has room for it, whose container this goes by: beside the sidebar it can be narrow in a wide

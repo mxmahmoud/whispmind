@@ -4,6 +4,7 @@ import { Bell, X } from "lucide-react";
 import { DAY_REMINDERS, TIME_REMINDERS, reminderTime, t } from "@whispmind/shared";
 import { Popover } from "../database/Popover";
 import { useSession } from "../lib/session";
+import { uiDir } from "../lib/direction";
 import { formatMentionDate, reminderLabel } from "../lib/reminders";
 
 type Attrs = { id: string | null; date: string | null; reminder: number | null; remindAt: string | null; remindUser: string | null };
@@ -23,6 +24,8 @@ export function DateMentionView({ node, editor, updateAttributes }: NodeViewProp
     <NodeViewWrapper as="span" contentEditable={false} data-date-mention={attrs.date}>
       <span
         ref={ref}
+        // In the language of the interface: in a text that runs the other way its parts would be torn apart.
+        dir={uiDir()}
         role="button"
         tabIndex={-1}
         onClick={() => editor.isEditable && setOpen(true)}
@@ -31,7 +34,7 @@ export function DateMentionView({ node, editor, updateAttributes }: NodeViewProp
         }
         className={`date-mention ${reminded && mine ? (past ? "date-mention-past" : "date-mention-remind") : ""}`}
       >
-        {reminded && <Bell size={12} className="mr-0.5 inline align-[-1px]" aria-hidden />}
+        {reminded && <Bell size={12} className="me-0.5 inline align-[-1px]" aria-hidden />}
         {formatMentionDate(attrs.date)}
       </span>
       {open && <DateEditor anchor={ref.current} attrs={attrs} userId={user?.id ?? null} onChange={updateAttributes} onClose={() => setOpen(false)} />}

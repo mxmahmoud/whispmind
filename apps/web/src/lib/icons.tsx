@@ -48,9 +48,9 @@ export function PageGlyph({
   if (kind === "database") {
     if (!own) return <Database size={size} className="inline shrink-0 text-neutral-400" aria-label={t("database.pageBadge")} data-database-mark />;
     return (
-      <span className="relative mr-0.5 inline-block" title={t("database.pageBadge")} data-database-mark>
+      <span className="relative me-0.5 inline-block" title={t("database.pageBadge")} data-database-mark>
         {own}
-        <span className="absolute -right-1 -bottom-0.5 flex items-center justify-center rounded-[3px] bg-white p-px text-neutral-500 shadow-[0_0_0_1px_rgba(0,0,0,0.08)] dark:bg-neutral-900 dark:text-neutral-400 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.12)]">
+        <span className="absolute -end-1 -bottom-0.5 flex items-center justify-center rounded-[3px] bg-white p-px text-neutral-500 shadow-[0_0_0_1px_rgba(0,0,0,0.08)] dark:bg-neutral-900 dark:text-neutral-400 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.12)]">
           <Database size={Math.max(8, Math.round(size * 0.6))} strokeWidth={2.5} aria-label={t("database.pageBadge")} />
         </span>
       </span>

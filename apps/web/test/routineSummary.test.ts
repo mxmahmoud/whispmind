@@ -162,7 +162,7 @@ describe("the sentence", () => {
     // Nothing is left out of a sentence that says no more than its rows need it to.
     for (const [, form] of EXAMPLES.slice(1, 3)) expect(sentence(form(false), refs(false), { now: NOW, short: true })).toBe(sentence(form(false), refs(false), { now: NOW }));
     setLocaleResolver(() => "fr");
-    expect(short(long([runner, who]))).toBe("Quand une ligne est ajoutée à «\u00a0Appointments\u00a0» : ajoute jusqu'à 5 lignes à «\u00a0Ideas\u00a0». Vous demande d'abord. Prévient chaque personne dans «\u00a0Who\u00a0».");
+    expect(short(long([runner, who]))).toBe("Quand une ligne est ajoutée à «\u00a0Appointments\u00a0»\u00a0: ajoute jusqu'à 5 lignes à «\u00a0Ideas\u00a0». Vous demande d'abord votre accord. Prévient chaque personne dans «\u00a0Who\u00a0».");
     expect(short(long([runner, who], false))).toContain("Envoie une notification à vous et chaque personne dans «\u00a0Who\u00a0».");
   });
 
@@ -206,7 +206,7 @@ describe("the sentence", () => {
     expect(say(finds(false))).toContain("adds up to 5 rows to Ideas, and rates the entries");
     setLocaleResolver(() => "de");
     expect(say(finds(), true)).toBe(
-      "Jeden Donnerstag um 08:00: sucht im Web, fügt für jede Auswahlmöglichkeit in „Status“ bis zu 5 Zeilen zu „Ideen“ hinzu und bewertet die Einträge. Benachrichtigt dich.",
+      "Jeden Donnerstag um 08:00: sucht im Web, fügt für jede Option in „Status“ bis zu 5 Zeilen zu „Ideen“ hinzu und bewertet die Einträge. Benachrichtigt dich.",
     );
     for (const locale of LOCALES) {
       setLocaleResolver(() => locale);
@@ -243,9 +243,11 @@ describe("the sentence", () => {
     const said = LOCALES.map((locale) => (setLocaleResolver(() => locale), [locale, sentence(form, refs(false), { target: target(), now: NOW }).replaceAll("\u00a0", " ")]));
     expect(Object.fromEntries(said)).toEqual({
       en: "Every day at 08:00, 12:00 and 15:00: searches the web, adds up to 5 rows for each choice in Status to Ideas, and rates the entries. Tells you.",
-      de: "Jeden Tag um 08:00, 12:00 und 15:00: sucht im Web, fügt für jede Auswahlmöglichkeit in „Status“ bis zu 5 Zeilen zu „Ideas“ hinzu und bewertet die Einträge. Benachrichtigt dich.",
-      fr: "Tous les jours à 08:00, 12:00 et 15:00 : cherche sur le web, ajoute jusqu'à 5 lignes par choix de « Status » à « Ideas » et note les entrées. Vous prévient.",
+      de: "Jeden Tag um 08:00, 12:00 und 15:00: sucht im Web, fügt für jede Option in „Status“ bis zu 5 Zeilen zu „Ideas“ hinzu und bewertet die Einträge. Benachrichtigt dich.",
+      fr: "Tous les jours à 08:00, 12:00 et 15:00 : cherche sur le web, ajoute jusqu'à 5 lignes par choix de « Status » à « Ideas » et note les lignes. Vous prévient.",
       es: "Cada día a las 08:00, 12:00 y 15:00: busca en la web, añade hasta 5 filas por cada opción de «Status» a «Ideas» y valora las entradas. Te avisa.",
+      tr: "Her gün, saat 08:00, 12:00 ve 15:00: webde arama yapar, “Status” içindeki her seçenek için “Ideas” içine en fazla 5 satır ekler ve kayıtları puanlar. Size haber verir.",
+      ar: "كل يوم الساعة 08:00 و12:00 و15:00: يبحث في الويب ويضيف حتى 5 صفوف لكل خيار في «Status» إلى «Ideas» ويقيّم العناصر. يُبلغك.",
       it: "Ogni giorno alle 08:00, 12:00 e 15:00: cerca sul web, aggiunge fino a 5 righe per ogni opzione di «Status» a «Ideas» e valuta le voci. Ti avvisa.",
     });
   });
@@ -309,7 +311,7 @@ describe("the sentence", () => {
     expect(say(quiet)).toBe("Every Thursday at 08:00: quietly sends you and 1 person a message.");
     setLocaleResolver(() => "de");
     expect(say(task({ told: { type: "notify", to: [runner], title: "", quiet: true } }, { when: schedule({}) }), true)).toBe(
-      "Jeden Donnerstag um 08:00: schreibt eine Nachricht. Benachrichtigt dich leise.",
+      "Jeden Donnerstag um 08:00: schreibt eine Nachricht. Benachrichtigt dich nur in der App.",
     );
   });
 
@@ -380,7 +382,7 @@ describe("the closed rows", () => {
     expect(line("what", form)).toBe("Write what it should do");
     expect(line("result", form)).toBe("Choose a database");
     setLocaleResolver(() => "de");
-    expect(line("what", form, true)).toBe("Aufgabe schreiben");
+    expect(line("what", form, true)).toBe("Aufgabe beschreiben");
     expect(line("result", form, true)).toBe("Datenbank wählen");
   });
 
@@ -437,8 +439,8 @@ describe("the closed rows", () => {
     expect(line("told", { ...daily, databaseId: "tasks" })).toBe("Only you, collected over the day");
     expect(line("told", daily)).toBe("Only you");
     setLocaleResolver(() => "de");
-    expect(told([runner], true)).toBe("Nur du, leise");
-    expect(told([runner, people("u2", "u3")], true)).toBe("Du und 2 Personen, leise");
+    expect(told([runner], true)).toBe("Nur du, in der App");
+    expect(told([runner, people("u2", "u3")], true)).toBe("Du und 2 Personen, in der App");
   });
 
   it("list what differs under More options", () => {
@@ -474,6 +476,8 @@ describe("a schedule every N", () => {
     fr: "Toutes les 2 semaines, le jeudi à 08:00",
     es: "Cada 2 semanas, el jueves a las 08:00",
     it: "Ogni 2 settimane di giovedì alle 08:00",
+    tr: "2 haftada bir, perşembe, saat 08:00",
+    ar: "كل أسبوعين، أيام الخميس، الساعة 08:00",
   };
   /** Days whose names change with the article or in the plural, in one language or another. */
   const OTHERS = {
@@ -482,6 +486,8 @@ describe("a schedule every N", () => {
     fr: ["Toutes les 3 semaines, le lundi et dimanche à 08:00", "Tous les 2 jours à 08:00", "Tous les 2 mois, le 15 à 08:00"],
     es: ["Cada 3 semanas, el lunes y domingo a las 08:00", "Cada 2 días a las 08:00", "Cada 2 meses el día 15 a las 08:00"],
     it: ["Ogni 3 settimane di lunedì e domenica alle 08:00", "Ogni 2 giorni alle 08:00", "Ogni 2 mesi il giorno 15 alle 08:00"],
+    tr: ["3 haftada bir, pazartesi ve pazar, saat 08:00", "2 günde bir, saat 08:00", "2 ayda bir, ayın 15. günü, saat 08:00"],
+    ar: ["كل 3 أسابيع، أيام الاثنين والأحد، الساعة 08:00", "كل يومين الساعة 08:00", "كل شهرين في اليوم 15 من الشهر الساعة 08:00"],
   };
 
   it("reads the same in the sentence, the closed row and the list, in every language", () => {
@@ -521,7 +527,7 @@ describe("someone else's routine that this person may change", () => {
 
   it("says you to nobody else in any language, and you again once it is taken over", () => {
     const word = (words: string) => new RegExp(`(?<!\\p{L})(${words})(?!\\p{L})`, "iu");
-    const you = { en: word("you"), de: word("du|dir|dich"), fr: word("vous"), es: word("tú|te|ti|puedes"), it: word("tu|te|ti|puoi") };
+    const you = { en: word("you"), de: word("du|dir|dich"), fr: word("vous"), es: word("tú|te|ti|puedes"), it: word("tu|te|ti|puoi"), tr: word("siz|size|sizi|sizin|\\p{L}*(?:abildiğiniz|ebildiğiniz)"), ar: word("أنت|إليك|لك|عليك|يمكنك|يمكنكم|\\p{L}*(?:تك|لك|رك)") };
     for (const locale of LOCALES) {
       setLocaleResolver(() => locale);
       const form = theirs({ sources: everything, result: rows, told }, true);

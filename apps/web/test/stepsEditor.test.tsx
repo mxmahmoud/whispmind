@@ -532,10 +532,11 @@ describe("an open folded step", () => {
   });
 
   it("says of the people told that one's own change is no news, and of the AI's text only that it still reaches the owner, in every language", () => {
+    const NAMES_AI = /\b(AI|KI|IA)\b|yapay zekâ|الذكاء الاصطناعي/i;
     for (const locale of LOCALES) {
       setLocaleResolver(() => locale);
-      expect([locale, t("routine.step.toldHint")]).toEqual([locale, expect.not.stringMatching(/\b(AI|KI|IA)\b/)]);
-      expect([locale, t("routine.step.toldHintAi")]).toEqual([locale, expect.stringMatching(/\b(AI|KI|IA)\b/)]);
+      expect([locale, t("routine.step.toldHint")]).toEqual([locale, expect.not.stringMatching(NAMES_AI)]);
+      expect([locale, t("routine.step.toldHintAi")]).toEqual([locale, expect.stringMatching(NAMES_AI)]);
     }
     setLocaleResolver(() => "en");
   });

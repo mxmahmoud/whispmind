@@ -1,4 +1,5 @@
 import { isLocale, matchLocale, setLocaleResolver, type Locale } from "@whispmind/shared";
+import { applyDirection } from "./direction";
 
 // The interface language: the signed-in user's choice, otherwise the browser's.
 // The last one used is remembered so the loading screen already speaks it.
@@ -17,11 +18,13 @@ function initialLocale(): Locale {
 let locale: Locale = initialLocale();
 setLocaleResolver(() => locale);
 document.documentElement.lang = locale;
+applyDirection(locale);
 
 /** Switches the language of everything rendered from now on (components must re-render to show it). */
 export function setLocale(next: Locale) {
   locale = next;
   document.documentElement.lang = next;
+  applyDirection(next);
   try {
     localStorage.setItem(STORAGE_KEY, next);
   } catch {

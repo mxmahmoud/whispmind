@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
-import { OPTION_COLORS, type CellValue, type DatabaseProperty, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
-import { parseDate, parseNumber, TRUE_WORDS } from "./databases.js";
+import { isTick, OPTION_COLORS, yesOrNo, type CellValue, type DatabaseProperty, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
+import { parseDate, parseNumber } from "./databases.js";
 import type { DbLike } from "./db/index.js";
 import { pages, users } from "./db/schema.js";
 import { rowOf } from "./pages.js";
@@ -10,11 +10,8 @@ export const IMPORT_MAX_ROWS = 5000;
 /** Columns that one import makes, at most: a line can name hundreds of thousands. */
 const IMPORT_MAX_COLUMNS = 5000;
 
-// prettier-ignore
-const BOOLEAN_WORDS = new Set([
-  "oui", "non", "yes", "no", "true", "false", "vrai", "faux", "ja", "nein", "wahr", "falsch",
-  "sí", "si", "verdadero", "falso", "vero", "✓", "✔",
-]);
+/** What a column of checkboxes is known by. A column of 1 or "x" may as well be one of numbers, or of texts. */
+const isYesOrNo = (text: string) => yesOrNo(text) !== null || text === "✓" || text === "✔";
 
 /** Stands for a row that is only counted. */
 const COUNTED: string[] = [];
@@ -225,7 +222,7 @@ export function planImport(
             }
           : { type: "number" },
       );
-    } else if (every((v) => BOOLEAN_WORDS.has(v.toLowerCase()))) c.type = "checkbox";
+    } else if (every(isYesOrNo)) c.type = "checkbox";
     else if (every((v) => !!parseDate(v.split(/\s*(?:→|->)\s*/)[0]!))) c.type = "date";
     if (c.type === "text") continue;
     const prop = { id: key, name: c.name, type: c.type, config: c.config, position: 0 } as DatabaseProperty;
@@ -250,7 +247,7 @@ export function planImport(
       case "percent":
         return parseNumber(raw);
       case "checkbox":
-        return TRUE_WORDS.has(raw.toLowerCase());
+        return isTick(raw);
       case "date": {
         const [start, end] = raw.split(/\s*(?:→|->)\s*/).map(parseDate);
         return start ? { start, end: end ?? null } : null;

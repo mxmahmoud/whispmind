@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { AI_STEP_DATABASES_MAX, AI_STEP_PAGES_MAX, resultStaysWithOwner, t, type AiStepSources, type DatabaseData, type RoutineRefs } from "@whispmind/shared";
+import { inTabOfItsOwn } from "../../ai/links";
 import { hasRow } from "../../database/automationForm";
 import { dbKey } from "../../database/hooks";
 import { api } from "../../lib/api";
@@ -12,6 +13,7 @@ import { SourceChooser, type ChosenPlace } from "../SourceChooser";
 import { ownerOf } from "../summary";
 import { AskFirst, SwitchRow } from "./AskFirst";
 import type { SectionProps } from "./types";
+import { dirFor } from "../../lib/direction";
 
 /**
  * Keeps the name of what was just picked where the whole overlay looks it up. The server gives names for what a stored
@@ -32,7 +34,7 @@ const card = "rounded-lg border border-neutral-200 bg-white dark:border-neutral-
 const removeButton =
   "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-neutral-400 outline-none hover:text-neutral-800 focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:hover:text-neutral-200";
 const linkButton =
-  "inline-flex min-h-11 items-center rounded-md text-left text-sm font-medium text-blue-700 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:text-blue-400";
+  "inline-flex min-h-11 items-center rounded-md text-start text-sm font-medium text-blue-700 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:text-blue-400";
 
 function Remove({ name, onClick }: { name: string; onClick: () => void }) {
   const label = t("routine.read.remove", { name });
@@ -46,11 +48,11 @@ function Remove({ name, onClick }: { name: string; onClick: () => void }) {
 /** The chip of a page or database, or of something older that can only be taken away. */
 function Head({ icon, name, children }: { icon: ReactNode; name: string; children?: ReactNode }) {
   return (
-    <div className="flex items-center gap-2 pl-3">
+    <div className="flex items-center gap-2 ps-3">
       <span aria-hidden className="shrink-0 text-neutral-500 dark:text-neutral-400">
         {icon}
       </span>
-      <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
+      <span dir={dirFor(name)} className="min-w-0 flex-1 truncate text-sm">{name}</span>
       {children}
     </div>
   );
@@ -227,7 +229,7 @@ export function Read({ form, set, ctx }: SectionProps) {
               type="button"
               aria-expanded={adding}
               onClick={() => setAdding(!adding)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-md border border-dashed border-neutral-300 px-3 text-left text-sm font-medium outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:border-neutral-700 dark:hover:bg-neutral-800"
+              className="inline-flex min-h-11 items-center gap-2 rounded-md border border-dashed border-neutral-300 px-3 text-start text-sm font-medium outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:border-neutral-700 dark:hover:bg-neutral-800"
               data-read-add
             >
               <Plus size={16} aria-hidden className="shrink-0" />
@@ -278,7 +280,7 @@ export function Read({ form, set, ctx }: SectionProps) {
       ) : (
         ctx.offers.ai && (
           // In a tab of its own: what is being set up here stays.
-          <a href="/account#about-me" target="_blank" rel="noopener" className={linkButton} data-read-about>
+          <a {...inTabOfItsOwn("/account#about-me")} className={`${linkButton} me-4`} data-read-about>
             {t("ai.about.write")}
           </a>
         )

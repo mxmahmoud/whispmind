@@ -14,7 +14,7 @@ const amounts = (use: TokenUse) => (use.calls ? `${numberFormat().format(use.in)
 const cell = "px-3 py-1.5 max-sm:px-2";
 /** The names stay in sight while the rest is scrolled sideways, on the table's own ground. */
 const ground = "bg-white dark:bg-neutral-900";
-const names = `sticky left-0 text-left ${ground}`;
+const names = `sticky start-0 text-start ${ground}`;
 
 /** Nothing while the assistant is turned off. */
 export function AiUsage() {
@@ -42,7 +42,7 @@ export function AiUsage() {
   const cells = (days: UsageDay[], uses?: readonly ("chat" | "runs")[]) =>
     WINDOWS.map((count) => (
       <td key={count} className={`${cell} text-right tabular-nums`}>
-        {amounts(sumOf(days, data.today, count, uses))}
+        <span dir="ltr">{amounts(sumOf(days, data.today, count, uses))}</span>
       </td>
     ));
   const rows = (id: string, name: string, days: UsageDay[]) => (
@@ -56,7 +56,7 @@ export function AiUsage() {
       {apart &&
         (["chat", "runs"] as const).map((use) => (
           <tr key={use} className="text-neutral-600 dark:text-neutral-400" data-ai-usage-use={use}>
-            <th scope="row" className={`${names} py-1.5 pr-3 pl-6 font-normal max-sm:pr-2 max-sm:pl-4`}>
+            <th scope="row" className={`${names} py-1.5 pe-3 ps-6 font-normal max-sm:pe-2 max-sm:ps-4`}>
               {t(use === "chat" ? "ai.admin.usageChat" : "ai.admin.usageRuns")}
             </th>
             {cells(days, [use])}

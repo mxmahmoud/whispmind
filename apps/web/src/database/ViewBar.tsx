@@ -70,6 +70,7 @@ import type { useDatabaseActions } from "./hooks";
 import { askConfirm, forInputMethod } from "../lib/confirm";
 import { menuField, useIsMobile } from "../lib/mobile";
 import { useSession } from "../lib/session";
+import { dirFor } from "../lib/direction";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
 
@@ -88,7 +89,7 @@ export function ViewIcon({ type, size = 14 }: { type: ViewType; size?: number })
 
 const control =
   "rounded border border-neutral-200 bg-transparent px-1.5 py-1 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";
-const menuItem = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800";
+const menuItem = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800";
 const inUse = "text-blue-600 dark:text-blue-400";
 
 type PopoverKind = "view" | "add" | "filter" | "sort" | "group" | "date" | "props" | "more" | "templates" | "format";
@@ -259,7 +260,7 @@ export function ViewBar({
             onClick={(e) => (v.id === view.id ? editable && setMenu({ kind: "view", anchor: e.currentTarget }) : onSelect(v.id))}
             className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 ${v.id === view.id ? "bg-neutral-100 font-medium text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"}`}
           >
-            <ViewIcon type={v.type} /> <span className="max-w-40 truncate">{v.name}</span>
+            <ViewIcon type={v.type} /> <span dir={dirFor(v.name)} className="max-w-40 truncate">{v.name}</span>
           </button>
         ))}
         {editable && (
@@ -277,7 +278,7 @@ export function ViewBar({
         <span
           title={t("lock.databaseHint")}
           data-database-locked
-          className="ml-1 flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+          className="ms-1 flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
         >
           <Lock size={12} /> {t("lock.badge")}
         </span>
@@ -286,7 +287,7 @@ export function ViewBar({
         // Scrolls on its own when narrower than its tools, so a small screen never pans the whole page. A phone never
         // scrolls it: what is out of sight there is not found, so the strip wraps if it ever has to.
         <div
-          className={`ml-auto flex max-w-full min-w-0 items-center gap-0.5 ${phone ? "flex-wrap justify-end" : "overflow-x-auto [scrollbar-width:none]"}`}
+          className={`ms-auto flex max-w-full min-w-0 items-center gap-0.5 ${phone ? "flex-wrap justify-end" : "overflow-x-auto [scrollbar-width:none]"}`}
           data-print-hide
           data-view-tools
         >
@@ -448,15 +449,15 @@ export function ViewBar({
           <div className="max-h-72 overflow-y-auto">
             {view.type === "table" && (
               <button className={menuItem} onClick={() => (save({ groupBy: null, collapsedGroups: [] }), close())}>
-                <span className="w-3.5" /> {t("calc.none")} {!groupProp && <span className="ml-auto text-blue-600">✓</span>}
+                <span className="w-3.5" /> {t("calc.none")} {!groupProp && <span className="ms-auto text-blue-600">✓</span>}
               </button>
             )}
             {data.properties
               .filter((p) => canGroupBy(p.type))
               .map((p) => (
                 <button key={p.id} className={menuItem} onClick={() => (save({ groupBy: p.id, collapsedGroups: [] }), close())}>
-                  <PropertyIcon type={p.type} /> <span className="truncate">{p.name}</span>
-                  {groupProp?.id === p.id && <span className="ml-auto text-blue-600">✓</span>}
+                  <PropertyIcon type={p.type} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
+                  {groupProp?.id === p.id && <span className="ms-auto text-blue-600">✓</span>}
                 </button>
               ))}
           </div>
@@ -469,8 +470,8 @@ export function ViewBar({
             .filter((p) => DATE_TYPES.includes(p.type))
             .map((p) => (
               <button key={p.id} className={menuItem} onClick={() => (save({ dateProperty: p.id }), close())}>
-                <PropertyIcon type={p.type} /> <span className="truncate">{p.name}</span>
-                {dateProp?.id === p.id && <span className="ml-auto text-blue-600">✓</span>}
+                <PropertyIcon type={p.type} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
+                {dateProp?.id === p.id && <span className="ms-auto text-blue-600">✓</span>}
               </button>
             ))}
         </Popover>
@@ -639,7 +640,7 @@ function SearchBox({
       data-view-search
       data-print-hide
       className={`flex items-center gap-1 rounded text-neutral-500 ring-1 ring-neutral-200 ring-inset focus-within:ring-neutral-400 dark:text-neutral-400 dark:ring-neutral-700 dark:focus-within:ring-neutral-500 ${
-        phone ? "w-full pl-2" : "shrink-0 px-1.5 py-1"
+        phone ? "w-full ps-2" : "shrink-0 px-1.5 py-1"
       }`}
     >
       <Search size={16} className={`shrink-0 ${query ? inUse : ""}`} />
@@ -783,7 +784,7 @@ function PropertiesMenu({
         {title && actions && (
           <div className="flex items-center">
             <button className={menuItem} onClick={() => setPanel({ propId: title.id })}>
-              <PropertyIcon type={title.type} /> <span className="truncate">{title.name}</span>
+              <PropertyIcon type={title.type} /> <span dir={dirFor(title.name)} className="truncate">{title.name}</span>
             </button>
             {settings(title)}
           </div>
@@ -793,8 +794,8 @@ function PropertiesMenu({
           .map((c) => (
             <div key={c.prop.id} className="flex items-center">
               <button className={menuItem} onClick={() => setHidden(c.prop.id, !c.col.hidden)}>
-                <PropertyIcon type={c.prop.type} /> <span className="truncate">{c.prop.name}</span>
-                <span className="ml-auto text-neutral-400" aria-label={c.col.hidden ? t("view.hidden") : t("view.shown")}>
+                <PropertyIcon type={c.prop.type} /> <span dir={dirFor(c.prop.name)} className="truncate">{c.prop.name}</span>
+                <span className="ms-auto text-neutral-400" aria-label={c.col.hidden ? t("view.hidden") : t("view.shown")}>
                   {c.col.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
                 </span>
               </button>
@@ -849,7 +850,7 @@ function ViewMenu({
       {VIEW_TYPES.map((type) => (
         <button key={type} className={menuItem} onClick={() => actions.updateView.mutate({ viewId: view.id, type })}>
           <ViewIcon type={type} /> {viewTypeLabel(type)}
-          {view.type === type && <span className="ml-auto text-blue-600">✓</span>}
+          {view.type === type && <span className="ms-auto text-blue-600">✓</span>}
         </button>
       ))}
       <div className="my-1 border-t border-neutral-200 dark:border-neutral-700" />
@@ -908,7 +909,7 @@ function SortEditor({ properties, sorts, onChange }: { properties: DatabasePrope
     <div className="space-y-1.5 p-1">
       {!sorts.length && <p className="px-1 text-neutral-500">{t("sort.none")}</p>}
       {sorts.map((s, i) => (
-        <div key={i} role="group" aria-label={`Tri ${i + 1}`} className="flex items-center gap-1.5">
+        <div key={i} role="group" aria-label={properties.find((p) => p.id === s.propertyId)?.name} className="flex items-center gap-1.5">
           <PropertySelect
             properties={properties}
             filter={sortable}
@@ -969,7 +970,7 @@ function StructureOptions({ data, actions }: { data: DatabaseData; actions: Acti
       {row(!!sub, <GitFork size={14} />, t("subItems.title"), t("subItems.help"), (on) => toggle("subItems", on, sub && [sub.parent, sub.children]), "data-sub-items-option")}
       {row(!!deps, <Link2 size={14} />, t("dependencies.title"), t("dependencies.help"), (on) => toggle("dependencies", on, deps && [deps.blockedBy, deps.blocks]), "data-dependencies-option")}
       {deps && (
-        <label className="flex cursor-pointer items-start gap-2 rounded py-1 pl-8 pr-2 text-xs text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800">
+        <label className="flex cursor-pointer items-start gap-2 rounded py-1 ps-8 pe-2 text-xs text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800">
           <input
             type="checkbox"
             checked={!!deps.blocks.config.shiftDependents}

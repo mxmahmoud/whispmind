@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMatch, useNavigate, useSearchParams } from "react-router-dom";
-import { t, usesAi, type Automation, type AutomationSaveInput, type DatabaseData, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
+import { listText, t, usesAi, type Automation, type AutomationSaveInput, type DatabaseData, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
 import { addressesProblem, domainsProblem, unknownAiVariable } from "../buttons/aiStepForm";
 import { written as asWritten } from "../buttons/ButtonEditor";
 import { Button } from "../components/ui";
@@ -595,7 +595,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     <>
       {/* The field of a saved routine has no frame until it is used: moved by its padding and border, its text stands on
           the edge of the sentence under it. After a back arrow there is no such edge. */}
-      <div className={`min-w-0 flex-1 ${routineId && !reduced && !onBack ? "-ml-[13px]" : ""}`}>
+      <div className={`min-w-0 flex-1 ${routineId && !reduced && !onBack ? "-ms-[13px]" : ""}`}>
         {reduced ? (
           <h2 className="truncate text-sm font-semibold" data-routine-name>
             {shownName || t("routine.list.untitled")}
@@ -707,7 +707,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
         footer={
           <>
             {!reduced && refusal && !refusal.section && (
-              <p role="alert" className="mr-auto line-clamp-2 min-w-0 text-sm text-red-600 dark:text-red-400">
+              <p role="alert" className="me-auto line-clamp-2 min-w-0 text-sm text-red-600 dark:text-red-400">
                 {refusal.text}
               </p>
             )}
@@ -727,7 +727,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
       >
         {spaces && (
           <p className="px-3 pt-1 pb-3 text-sm text-neutral-500 dark:text-neutral-400" data-routine-limited>
-            {spaces.length ? t("routine.editor.limited", { spaces: spaces.join(", ") }) : t("routine.editor.limitedUnnamed")}
+            {spaces.length ? t("routine.editor.limited", { spaces: listText(spaces) }) : t("routine.editor.limitedUnnamed")}
           </p>
         )}
         {history ? (

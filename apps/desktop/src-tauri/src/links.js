@@ -1,5 +1,6 @@
 // Links to other websites open in the phone's browser. Given to every page of the window in the Android app (lib.rs):
 // its web view has no tabs, so that what would open one takes the place of the page, in a window without an address bar.
+// In the app for iPhone and iPad, whose web view does nothing at all then, the pages of a server get it with links-ios.js.
 //
 // Nothing changes on a page until the app (android/Links.kt) has said that it is one of a server in the person's list. So
 // the pages of a sign-in service that a server leads to (SSO, Google) stay as they are. And only what would open a tab is
@@ -22,6 +23,17 @@
   const isWebsite = (url) => /^https?:$/.test(url.protocol);
   // The app opens nothing else, so the rest isn't sent there.
   const hand = (url) => void ((isWebsite(url) || url.protocol === "mailto:") && app.postMessage(url.href));
+  /** Goes on in the window with a page or a file of the server, where nothing would open for a tab. */
+  const stay = (address) => {
+    try {
+      const url = new URL(address, document.baseURI);
+      if (app.tabs !== false || url.origin !== location.origin) return false;
+      location.assign(url.href);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   const isNewTab = (name) => String(name || "").toLowerCase() === "_blank";
   const linkOf = (event) => event.composedPath().find((node) => node.localName === "a" && node.href && typeof node.href === "string");
 
@@ -29,6 +41,8 @@
     // The page did something else with it, or it is text that is being edited, where a link isn't followed.
     if (event.defaultPrevented || link.isContentEditable) return;
     const url = outside(link.href);
+    // A link to a file that is to be kept is the web view's.
+    if (!url && isNewTab(link.target) && !link.hasAttribute?.("download") && stay(link.href)) event.preventDefault();
     // For anything but a website, the web view has only an error page, which would take the place of this one.
     if (!url || (isWebsite(url) && !isNewTab(link.target))) return;
     event.preventDefault();
@@ -42,7 +56,7 @@
       const url = outside(address);
       if (url) hand(url);
       // An empty tab, to be led somewhere later: there is none, as in a browser that blocks it.
-      else if (address && String(address) !== "about:blank") return open.call(window, address, name, ...rest);
+      else if (address && String(address) !== "about:blank" && !stay(address)) return open.call(window, address, name, ...rest);
       return null;
     };
 

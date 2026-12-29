@@ -99,7 +99,7 @@ describe("demo page", () => {
     const roots = (await anna.get(`/api/workspaces/${ws}/pages`)).json().pages.filter((p: { parentId: string | null }) => !p.parentId);
     expect(roots.map((p: { title: string }) => p.title)).toEqual(["Whispmind entdecken"]);
     const content = JSON.stringify((await anna.get(`/api/pages/${roots[0].id}/content`)).json().content);
-    expect(content).toContain("Lebendige Blöcke für ein Dashboard");
+    expect(content).toContain(DEMO_TEXTS.de!["Live blocks, for a dashboard or a home page."]!);
     // Found again as the demo page (the guided tour opens it).
     expect((await anna.get("/api/onboarding")).json().demoPageId).toBe(roots[0].id);
   });

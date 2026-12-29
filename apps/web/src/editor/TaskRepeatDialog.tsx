@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import { Repeat } from "lucide-react";
 import { parseTaskRepeat, t, taskRepeatString, type TaskRepeat, type TaskRepeatUnit } from "@whispmind/shared";
 import { Button, CancelButton, Modal, Select } from "../components/ui";
-import { taskRepeatLabel, weekdayName } from "./taskRepeat";
+import { weekdayName } from "../lib/weekdays";
+import { taskRepeatLabel } from "./taskRepeat";
 
 const UNITS: TaskRepeatUnit[] = ["d", "w", "m", "y"];
 
@@ -66,6 +67,7 @@ export function TaskRepeatDialog({ initial, onSave, onClose }: { initial: string
                     type="button"
                     aria-pressed={on}
                     title={weekdayName(d)}
+                    aria-label={weekdayName(d)}
                     onClick={() => set({ weekdays: on ? rule.weekdays.filter((x) => x !== d) : [...rule.weekdays, d] })}
                     className={`min-w-11 rounded-md border px-2 py-1.5 text-sm capitalize transition ${
                       on

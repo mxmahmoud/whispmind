@@ -1,28 +1,39 @@
+import { ar } from "./ar.js";
 import { de } from "./de.js";
 import { en } from "./en.js";
 import { es } from "./es.js";
 import { fr } from "./fr.js";
 import { it } from "./it.js";
+import { tr } from "./tr.js";
+import { byItself, directionOf, keptTogether } from "./direction.js";
 import type { Catalogue, Message, MessageKey } from "./types.js";
 
+export { arrowOnward, directionOf, textDirection } from "./direction.js";
 export type { Catalogue, Message, MessageKey, Messages, PluralForms } from "./types.js";
 
 /**
  * The languages shipped. Adding one: copy en.ts to <code>.ts, translate it (a partial file works: missing texts are
  * shown in English), add it here and below, then run `pnpm i18n:check`. See docs/TRANSLATING.md.
  */
-export const LOCALES = ["en", "fr", "de", "es", "it"] as const;
+export const LOCALES = ["en", "fr", "de", "es", "it", "tr", "ar"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "en";
 
 /** Each language's name, written in that language. */
-export const LOCALE_NAMES: Record<Locale, string> = { en: "English", fr: "Français", de: "Deutsch", es: "Español", it: "Italiano" };
+export const LOCALE_NAMES: Record<Locale, string> = { en: "English", fr: "Français", de: "Deutsch", es: "Español", it: "Italiano", tr: "Türkçe", ar: "العربية" };
 
 /** English is the reference: every other catalogue may lack texts, which are then shown in English. */
-export const CATALOGUES: Record<Locale, Catalogue> = { en, fr, de, es, it };
+export const CATALOGUES: Record<Locale, Catalogue> = { en, fr, de, es, it, tr, ar };
 
-/** Locale used by Intl to format dates and numbers. */
-const INTL: Record<Locale, string> = { en: "en-US", fr: "fr-FR", de: "de-DE", es: "es-ES", it: "it-IT" };
+/**
+ * Locale used by Intl to format dates and numbers.
+ *
+ * Arabic names no country, as its readers live in many: "ar-SY" or "ar-LB" would call January "كانون الثاني", which few in the Gulf or
+ * Egypt read, while "يناير" is understood in the Levant too; "ar-SA" could bring the Hijri calendar. What differs between browsers and
+ * versions of plain "ar" is said outright: digits 0 to 9 ("latn", as in the rest of the app and in what people type) and the Gregorian
+ * calendar. The week then begins on Saturday and the clock has 12 hours ("8:05 م"), as in most Arab countries.
+ */
+const INTL: Record<Locale, string> = { en: "en-US", fr: "fr-FR", de: "de-DE", es: "es-ES", it: "it-IT", tr: "tr-TR", ar: "ar-u-ca-gregory-nu-latn" };
 
 const completions = new Map<Locale, number>();
 
@@ -131,6 +142,9 @@ export function appName(): string {
 /** Texts about the software itself (its version, its updates, servers of the desktop app), which keep its real name. */
 const SOFTWARE_TEXT = /^(update\.|whatsNew\.|sync\.|branding\.|admin\.version$)/;
 
+/** Texts that become part of what somebody writes or names: without marks nobody sees. */
+const KEPT_TEXT = /^(view\.copyName|property\.copyName|remind\.notice|pdf\.quoteSource)$/;
+
 /** `textLocale` is the language the message is written in (English for a missing translation), for its plural forms. */
 function format(message: Message, locale: Locale, textLocale: Locale, params?: Record<string, string | number>, key?: string): string {
   let text: string;
@@ -145,10 +159,13 @@ function format(message: Message, locale: Locale, textLocale: Locale, params?: R
   // In the text itself, before the values are put in: a page called "Whispmind" keeps its title.
   if (brand !== DEFAULT_APP_NAME && !(key && SOFTWARE_TEXT.test(key))) text = text.replace(DEFAULT_APP_NAME_WORD, () => brand);
   if (!params) return text;
+  const backwards = directionOf(textLocale) === "rtl" && !(key && KEPT_TEXT.test(key));
+  // From one value to another: the arrow points on only where the first one stands on the right.
+  const kept = text.includes("←") ? byItself : keptTogether;
   return text.replace(/\{(\w+)\}/g, (all, name: string) => {
     const value = params[name];
     if (value === undefined) return all;
-    return typeof value === "number" ? value.toLocaleString(INTL[locale]) : value;
+    return typeof value === "number" ? value.toLocaleString(INTL[locale]) : backwards ? kept(value) : value;
   });
 }
 
@@ -165,6 +182,15 @@ export function tIn(locale: Locale, key: MessageKey, params?: Record<string, str
   const message = Object.hasOwn(catalogue, key) ? catalogue[key] : undefined;
   if (message !== undefined) return format(message, locale, locale, params, key);
   return Object.hasOwn(en, key) ? format(en[key], locale, DEFAULT_LOCALE, params, key) : key;
+}
+
+/**
+ * Names one after the other, with the comma of the language: "Lobby, Garden", in Arabic "الردهة، الحديقة". From right to left each
+ * Latin name stands by itself, or several of them would be read as one that runs the other way, the last one first.
+ */
+export function listText(names: readonly string[], locale: Locale = currentLocale()): string {
+  if (directionOf(locale) === "ltr") return names.join(", ");
+  return names.map(names.length > 1 ? byItself : keptTogether).join("، ");
 }
 
 /** Whether a string is a message key (for messages that travel as keys, like validation errors). */

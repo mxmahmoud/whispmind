@@ -2,12 +2,22 @@
   "id": "qa",
   "name": {
     "en": "Test management (QA)",
-    "fr": "Gestion des tests (QA)"
+    "fr": "Gestion des tests (QA)",
+    "de": "Testverwaltung (QA)",
+    "es": "Gestión de pruebas (QA)",
+    "it": "Gestione dei test (QA)",
+    "tr": "Test yönetimi (QA)",
+    "ar": "إدارة الاختبارات (QA)"
   },
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": {
     "en": "Test cases, test runs and results, kept in ordinary Whispmind databases. A run can cover several products at once (PC, Xbox, PlayStation…). Command \"/test run\".",
-    "fr": "Cas de test, campagnes (test runs) et résultats, rangés dans des bases Whispmind ordinaires. Un run peut couvrir plusieurs produits à la fois (PC, Xbox, PlayStation…). Commande « /test run »."
+    "fr": "Cas de test, campagnes (test runs) et résultats, rangés dans des bases Whispmind ordinaires. Un run peut couvrir plusieurs produits à la fois (PC, Xbox, PlayStation…). Commande « /test run ».",
+    "de": "Testfälle, Testläufe und Ergebnisse in gewöhnlichen Whispmind-Datenbanken. Ein Testlauf kann mehrere Produkte zugleich umfassen (PC, Xbox, PlayStation…). Befehl „/testlauf“.",
+    "es": "Casos de prueba, rondas y resultados, guardados en bases de datos normales de Whispmind. Una ronda puede abarcar varios productos a la vez (PC, Xbox, PlayStation…). Comando «/ronda de pruebas».",
+    "it": "Casi di test, sessioni e risultati, conservati in normali database di Whispmind. Una sessione può riguardare più prodotti insieme (PC, Xbox, PlayStation…). Comando «/sessione di test».",
+    "tr": "Test durumları, test turları ve sonuçlar sıradan Whispmind veritabanlarında tutulur. Bir tur aynı anda birden çok ürünü kapsayabilir (PC, Xbox, PlayStation…). Komut: “/test turu”.",
+    "ar": "حالات الاختبار وجولاته ونتائجها، محفوظة في قواعد بيانات Whispmind عادية. يمكن أن تشمل الجولة عدة منتجات معًا (PC وXbox وPlayStation…). الأمر «/جولة اختبار»."
   },
   "author": "Whispmind",
   "server": "server.js",
@@ -18,16 +28,31 @@
       "id": "run",
       "title": {
         "en": "Test run",
-        "fr": "Test run"
+        "fr": "Test run",
+        "de": "Testlauf",
+        "es": "Ronda de pruebas",
+        "it": "Sessione di test",
+        "tr": "Test turu",
+        "ar": "جولة اختبار"
       },
       "description": {
         "en": "Run test cases and record the results, per product",
-        "fr": "Dérouler des cas de test et noter les résultats, par produit"
+        "fr": "Dérouler des tests, noter les résultats",
+        "de": "Testfälle ausführen, Ergebnisse festhalten",
+        "es": "Ejecutar casos y anotar resultados",
+        "it": "Eseguire i casi e annotare i risultati",
+        "tr": "Test durumlarını çalıştır, sonuçları yaz",
+        "ar": "تنفيذ حالات اختبار وتسجيل نتائجها لكل منتج"
       },
       "icon": "🧪",
       "keywords": {
         "en": "qa test run case campaign",
-        "fr": "qa test run cas recette campagne"
+        "fr": "qa test run cas recette campagne",
+        "de": "qa test run testfall testfälle ergebnisse",
+        "es": "qa test run caso casos pruebas resultados",
+        "it": "qa test run caso casi risultati",
+        "tr": "qa test run durum sonuç tur",
+        "ar": "qa test run اختبار اختبارات جولة حالات نتائج"
       }
     }
   ],
@@ -36,37 +61,67 @@
       "key": "adoUrl",
       "label": {
         "en": "Azure DevOps organization",
-        "fr": "Organisation Azure DevOps"
+        "fr": "Organisation Azure DevOps",
+        "de": "Organisation in Azure DevOps",
+        "es": "Organización de Azure DevOps",
+        "it": "Organizzazione di Azure DevOps",
+        "tr": "Azure DevOps kuruluşu",
+        "ar": "مؤسسة Azure DevOps"
       },
       "type": "text",
       "help": {
         "en": "Its address, e.g. https://dev.azure.com/my-org. Results can then point to an Azure DevOps work item by its number.",
-        "fr": "Son adresse, par ex. https://dev.azure.com/mon-org. Les résultats peuvent alors renvoyer à un ticket Azure DevOps par son numéro."
+        "fr": "Son adresse, par ex. https://dev.azure.com/mon-org. Les résultats peuvent alors renvoyer à un ticket Azure DevOps par son numéro.",
+        "de": "Ihre Adresse, zum Beispiel https://dev.azure.com/my-org. Ergebnisse können dann über die Nummer auf ein Ticket in Azure DevOps verweisen.",
+        "es": "Su dirección, por ejemplo https://dev.azure.com/my-org. Los resultados pueden remitir entonces a un ticket de Azure DevOps por su número.",
+        "it": "Il suo indirizzo, ad esempio https://dev.azure.com/my-org. I risultati possono così rimandare a un ticket di Azure DevOps tramite il numero.",
+        "tr": "Kuruluşun adresi, örneğin https://dev.azure.com/my-org. Sonuçlar böylece numarasıyla bir Azure DevOps kaydına bağlanabilir.",
+        "ar": "عنوانها، مثل https://dev.azure.com/my-org. يمكن للنتائج عندئذ أن تشير إلى عنصر عمل في Azure DevOps برقمه."
       }
     },
     {
       "key": "adoProject",
       "label": {
         "en": "Azure DevOps project",
-        "fr": "Projet Azure DevOps"
+        "fr": "Projet Azure DevOps",
+        "de": "Projekt in Azure DevOps",
+        "es": "Proyecto de Azure DevOps",
+        "it": "Progetto di Azure DevOps",
+        "tr": "Azure DevOps projesi",
+        "ar": "مشروع Azure DevOps"
       },
       "type": "text",
       "help": {
         "en": "Optional: the project of the work items, for the links.",
-        "fr": "Facultatif : le projet des tickets, pour les liens."
+        "fr": "Facultatif : le projet des tickets, pour les liens.",
+        "de": "Optional: das Projekt der Tickets, für die Links.",
+        "es": "Opcional: el proyecto de los tickets, para los enlaces.",
+        "it": "Facoltativo: il progetto dei ticket, per i link.",
+        "tr": "İsteğe bağlı: bağlantılar için kayıtların projesi.",
+        "ar": "اختياري: مشروع عناصر العمل، من أجل الروابط."
       }
     },
     {
       "key": "adoToken",
       "label": {
         "en": "Azure DevOps personal access token",
-        "fr": "Jeton d'accès personnel Azure DevOps"
+        "fr": "Jeton d'accès personnel Azure DevOps",
+        "de": "Persönliches Zugriffstoken für Azure DevOps",
+        "es": "Token de acceso personal de Azure DevOps",
+        "it": "Token di accesso personale di Azure DevOps",
+        "tr": "Azure DevOps kişisel erişim jetonu",
+        "ar": "رمز الوصول الشخصي إلى Azure DevOps"
       },
       "type": "password",
       "tiedTo": ["adoUrl"],
       "help": {
         "en": "Optional, with the \"Work Items (Read)\" scope: shows each ticket's title and state. Anyone who records results can then see the title and state of the work items they type. Changing the organization deletes it.",
-        "fr": "Facultatif, avec la portée « Work Items (Read) » : affiche le titre et l'état de chaque ticket. Toute personne qui note des résultats voit alors le titre et l'état des tickets qu'elle saisit. Changer d'organisation l'efface."
+        "fr": "Facultatif, avec la portée « Work Items (Read) » : affiche le titre et l'état de chaque ticket. Toute personne qui note des résultats voit alors le titre et l'état des tickets qu'elle saisit. Changer d'organisation l'efface.",
+        "de": "Optional, mit der Berechtigung „Work Items (Read)“: zeigt Titel und Status jedes Tickets. Wer Ergebnisse einträgt, sieht dann Titel und Status der eingegebenen Tickets. Wird die Organisation geändert, wird das Token gelöscht.",
+        "es": "Opcional, con el permiso «Work Items (Read)»: muestra el título y el estado de cada ticket. Quien anota resultados ve entonces el título y el estado de los tickets que escribe. Al cambiar de organización, el token se borra.",
+        "it": "Facoltativo, con il permesso «Work Items (Read)»: mostra il titolo e lo stato di ogni ticket. Chi registra risultati vede così il titolo e lo stato dei ticket che inserisce. Se cambi organizzazione, il token viene eliminato.",
+        "tr": "İsteğe bağlı, “Work Items (Read)” izniyle: her kaydın başlığını ve durumunu gösterir. Sonuç yazan herkes, girdiği kayıtların başlığını ve durumunu görebilir. Kuruluş değiştirilirse jeton silinir.",
+        "ar": "اختياري، بالصلاحية «Work Items (Read)»: يعرض عنوان كل تذكرة وحالتها. يرى عندئذ كل من يسجّل النتائج عنوان عناصر العمل التي يكتبها وحالتها. يُحذف الرمز عند تغيير المؤسسة."
       }
     }
   ]

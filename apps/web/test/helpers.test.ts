@@ -48,7 +48,7 @@ describe("numbers typed in a cell", () => {
 
   afterEach(() => setLocaleResolver(() => "en"));
 
-  /** What is typed, and what it is in German, Spanish and Italian, in French and in English. */
+  /** What is typed, and what it is in German, Spanish, Italian and Turkish, in French, and in English and Arabic. */
   const TYPED: [text: string, de: number, fr: number, en: number][] = [
     ["1.234", 1234, 1.234, 1.234],
     ["1,234", 1.234, 1.234, 1234],
@@ -74,7 +74,14 @@ describe("numbers typed in a cell", () => {
   ];
   it.each(LOCALES)("are read as the person's language writes them (%s)", (locale) => {
     setLocaleResolver(() => locale);
-    for (const [text, de, fr, en] of TYPED) expect(parseNumberInput(text), text).toBe({ de, es: de, it: de, fr, en }[locale]);
+    for (const [text, de, fr, en] of TYPED) expect(parseNumberInput(text), text).toBe({ de, es: de, it: de, tr: de, fr, en, ar: en }[locale]);
+  });
+
+  it("are read in the digits and marks of an Arabic keyboard, and with the signs that keep them on their side", () => {
+    setLocaleResolver(() => "ar");
+    for (const text of ["١٢٣٤٫٥", "١٬٢٣٤٫٥", "۱۲۳۴٫۵", "1,234.5"]) expect(parseNumberInput(text), text).toBe(1234.5);
+    expect(parseNumberInput("٢٠٪")).toBe(20);
+    expect(parseNumberInput(new Intl.NumberFormat("ar-u-ca-gregory-nu-latn").format(-1234.5))).toBe(-1234.5);
   });
 
   it("say when their only mark was read as grouping", () => {
@@ -82,14 +89,14 @@ describe("numbers typed in a cell", () => {
       setLocaleResolver(() => locale);
       return ["1.234", "1,234", "-12.345", "1.234,5", "1.234.567", "1.2345", "12.34", "0.125", "1234", "", "abc", "1.2.3"].filter(readsAsGrouped);
     };
-    for (const locale of ["de", "es", "it"] as const) expect(grouped(locale), locale).toEqual(["1.234", "-12.345"]);
-    expect(grouped("en")).toEqual(["1,234"]);
+    for (const locale of ["de", "es", "it", "tr"] as const) expect(grouped(locale), locale).toEqual(["1.234", "-12.345"]);
+    for (const locale of ["en", "ar"] as const) expect(grouped(locale), locale).toEqual(["1,234"]);
     expect(grouped("fr")).toEqual([]);
   });
 
   it.each(LOCALES)("are the same number when the text a field opens with is read again (%s)", (locale) => {
     setLocaleResolver(() => locale);
-    expect(numberInputText(1234.5)).toBe(locale === "en" ? "1234.5" : "1234,5");
+    expect(numberInputText(1234.5)).toBe(locale === "en" || locale === "ar" ? "1234.5" : "1234,5");
     expect(numberInputText(1234567)).toBe("1234567");
     const values = [0, 0.1, 0.125, 1.234, 12.345, 123.456, 1234.567, 1e-7, 1.234e-7, 5e-324, 1e21, 1.234e21, 1.7976931348623157e308, Number.MAX_SAFE_INTEGER];
     // Every number of thousandths there is up to 5, and some of each size.

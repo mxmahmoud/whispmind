@@ -12,6 +12,8 @@ import { goToPage } from "./links";
 import { asksToLookAgain, cellText, changeName, LeftOut, ProposalPreviewBody, unlessDecided } from "./ProposalList";
 import { Sheet } from "./Sheet";
 import { changesKey, Checking, SMALL, UndoAll, UndoChange, useErrorOf, useLostAnswer, useNewState } from "./UndoChange";
+import { onward } from "../lib/direction";
+import { withColon } from "../lib/labels";
 
 const FAINT = "text-neutral-500 dark:text-neutral-400";
 const RED = "text-red-700 dark:text-red-400";
@@ -90,16 +92,17 @@ function Cells({ cells, isNew }: { cells: readonly AiProposalCell[]; isNew: bool
     <dl className="space-y-0.5">
       {shown.map((cell) => (
         <div key={cell.property.id} data-effect={cell.effect} className="flex flex-wrap gap-x-1.5 break-words">
-          <dt className={FAINT}>{cell.property.name}:</dt>
+          <dt className={FAINT}>{withColon(cell.property.name)}</dt>
           <dd className="min-w-0 break-words">
             {!isNew && (
               <>
-                {cell.effect === "fill" ? <span className={FAINT}>{cellText(cell, cell.current)}</span> : <del className={FAINT}>{cellText(cell, cell.current)}</del>}
-                <span aria-hidden="true"> → </span>
+                {/* Each value reads by itself, or two Latin ones would turn round in Arabic, and the arrow point at the old one. */}
+                {cell.effect === "fill" ? <span className={FAINT}>{cellText(cell, cell.current)}</span> : <del className={FAINT}><bdi>{cellText(cell, cell.current)}</bdi></del>}
+                <span aria-hidden="true"> {onward()} </span>
                 <span className="sr-only"> {t("ai.changes.becomes")} </span>
               </>
             )}
-            <span className="font-medium">{cellText(cell, cell.proposed)}</span>
+            <bdi className="font-medium">{cellText(cell, cell.proposed)}</bdi>
           </dd>
         </div>
       ))}
