@@ -11,6 +11,9 @@ export const AWAY_PER_PERSON = 2;
 export const AWAY_ALL = 8;
 /** Whoever looked for the answer this long before its end is waiting for it: no notice is sent (ms). */
 export const LOOKED_WITHIN = 12_000;
+/** How long a Stop holds that came before its question (ms), and how many such are remembered. */
+const AHEAD_FOR = 60_000;
+const MOST_AHEAD = 1000;
 
 /**
  * The answers being written, everybody's, also those that the plugin began before its settings were saved.
@@ -20,6 +23,8 @@ export const LOOKED_WITHIN = 12_000;
  */
 export function createAnswers(whispmind) {
   const all = lastingMap(whispmind, "answers");
+  /** Questions that were stopped before anything was written for them: a question may be overtaken by its Stop. By their key, when that was. */
+  const ahead = new Map();
   const theirs = (userId, { askId = null, chatId = null }) =>
     [...all.values()].filter((one) => one.userId === userId && ((askId !== null && one.askId === askId) || (chatId !== null && one.chatId === chatId)));
 
@@ -61,6 +66,10 @@ export function createAnswers(whispmind) {
       },
     };
     all.set(key, one);
+    if (ahead.has(key)) {
+      if (Date.now() - ahead.get(key) < AHEAD_FOR) one.stop();
+      ahead.delete(key);
+    }
     return one;
   }
 
@@ -68,6 +77,13 @@ export function createAnswers(whispmind) {
     begin,
     /** Stops the answers of a person to this question, or in this conversation; how many were being written. */
     stop: (userId, which) => theirs(userId, which).filter((one) => one.stop()).length,
+    /** Keeps in mind that a question is stopped of which nothing is written yet: it is then as soon as it comes. */
+    stopAhead(userId, askId) {
+      const now = Date.now();
+      for (const [key, at] of ahead) if (now - at >= AHEAD_FOR || ahead.size >= MOST_AHEAD) ahead.delete(key);
+      const key = `${userId} ${askId}`;
+      if (!all.has(key)) ahead.set(key, now);
+    },
     /** Stops those of a person that would go on without them, as nothing would be kept of them: in a conversation that is deleted, or in all (null). */
     drop(userId, chatId = null) {
       for (const one of all.values()) if (one.stays && one.userId === userId && one.chatId && (chatId === null || one.chatId === chatId)) one.stop();

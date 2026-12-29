@@ -1990,7 +1990,10 @@ export function activate(whispmind) {
     const id = (value) => (typeof value === "string" && value && value.length <= 64 ? value : null);
     const which = { askId: id(body?.askId), chatId: id(body?.chatId) };
     if (!which.askId && !which.chatId) throw new whispmind.HttpError(400, "bad_request", "What to stop is the askId of a question, or the chatId of a conversation.");
-    return { stopped: answers.stop(user.id, which) };
+    const stopped = answers.stop(user.id, which);
+    // Nothing is known of the question yet, or it is only being made ready: it is still to come here, whoever asked it has left.
+    if (which.askId && !stopped && !asks.isOver(user.id, which.askId)) answers.stopAhead(user.id, which.askId);
+    return { stopped };
   });
 
   // An answer was put into a page: what it had read from outside may stand there now, and the core notes that. The browser says which

@@ -3238,6 +3238,23 @@ describe("AI assistant: an answer that goes on without its reader", () => {
     expect(await used()).toBe(2);
   });
 
+  it("takes a Stop that comes before its question, and asks the service nothing then", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    const askId = newId();
+    expect(await stop({ askId })).toBe(0);
+    const got = await leaving({ chatId, askId, question: "What is planned?" });
+    await waitFor(() => got.over);
+    expect([got.status, received.length, await used()]).toEqual([409, 0, 0]);
+    expect(await became(askId)).toMatchObject({ state: "nothing", message: { stopped: true } });
+    // It holds for that question once, and for nobody else's.
+    reply = saying("Nothing is planned.");
+    expect((await followed({ chatId, askId, question: "What is planned?" })).text).toBe("Nothing is planned.");
+    // A Stop that comes after the end does nothing to the next time.
+    expect(await stop({ askId })).toBe(0);
+    expect((await followed({ chatId, askId, question: "What is planned?" })).head).toMatchObject({ again: true });
+  });
+
   it("goes on for two answers of a person at most: a third ends with its reader", async () => {
     await enable();
     const at = slowly();
