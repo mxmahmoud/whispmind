@@ -3211,6 +3211,7 @@ export const it: Catalogue = {
   "routine.find.reason": "Motivo in",
   "routine.find.reasonNone": "Nessun motivo",
   "routine.find.view": "Prima le migliori",
+  "routine.history.againDone": "{done} prima dell'errore. Ripetere tutti i passaggi?",
   "routine.history.holdAppend": "Testo per la fine di {page}",
   "routine.history.holdFields": "Nuovi valori: {names}",
   "routine.history.holdMessage": "Un messaggio per te",

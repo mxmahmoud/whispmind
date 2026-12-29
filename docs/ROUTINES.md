@@ -494,8 +494,9 @@ and a date or a set time gets no further try after that. See
 [Settings and limits of AI runs](AI_ASSISTANT.md#settings-and-limits-of-ai-runs).
 
 **For the owner only.** You also see why a run failed, and, after an AI step, what the AI did: press the run's line to
-see its steps, searches and sources. **Run again** repeats a failed or skipped run on the same row. Everyone else who
-may see the routine sees how it went, without the reason of a failure.
+see its steps, searches and sources. **Run again** repeats a failed or skipped run on the same row, with all its steps:
+when the failed run had already added rows or told people, it says so and asks first. Everyone else who may see the
+routine sees how it went, without the reason of a failure.
 
 ### Order, restarts and missed times
 

@@ -194,6 +194,27 @@ describe("the runs", () => {
     expect(line("run1").getAttribute("class")).toContain("bg-blue-50");
   });
 
+  it("ask before a failed run that did part of its work is done again, with what it did", async () => {
+    const failed = (outcome: AutomationRun["outcome"]) => history([run("bad", { status: "error", outcome })]);
+    const again = () => click(one("[data-routine-run-again]", line("bad")));
+    const counts = { rows: 1, told: 2 };
+    await failed({ ...counts, unread: 1 });
+    standIn.answers = [false];
+    await again();
+    expect(standIn.questions).toEqual(["1 row added, 2 people told before it failed. Do all steps again?"]);
+    expect(standIn.sent("POST")).toEqual([]);
+    await again();
+    expect(standIn.sent("POST")).toHaveLength(1);
+    // Nothing done yet, or a trial, which changes nothing by itself.
+    for (const outcome of [{ unread: 1 }, { ...counts, trial: true as const }]) {
+      await teardown();
+      setup();
+      await failed(outcome);
+      await again();
+      expect([standIn.questions.length, standIn.sent("POST").length]).toEqual([0, 1]);
+    }
+  });
+
   it("give an administrator looking at another person's routine no Run again, no error text and no results", async () => {
     standIn.user = { ...standIn.user, id: "u9", name: "Sam", role: "admin" };
     more.holds = [hold()];

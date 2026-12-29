@@ -3191,6 +3191,7 @@ export const en = {
   "routine.find.reason": "Reason in",
   "routine.find.reasonNone": "No reason",
   "routine.find.view": "Best first",
+  "routine.history.againDone": "{done} before it failed. Do all steps again?",
   "routine.history.holdAppend": "Text for the end of {page}",
   "routine.history.holdFields": "New values: {names}",
   "routine.history.holdMessage": "A message for you",

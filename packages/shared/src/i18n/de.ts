@@ -3217,6 +3217,7 @@ export const de: Catalogue = {
   "routine.find.reason": "Begründung in",
   "routine.find.reasonNone": "Keine Begründung",
   "routine.find.view": "Das Beste zuerst",
+  "routine.history.againDone": "{done}, dann fehlgeschlagen. Alle Schritte noch einmal ausführen?",
   "routine.history.holdAppend": "Text für das Ende von {page}",
   "routine.history.holdFields": "Neue Werte: {names}",
   "routine.history.holdMessage": "Eine Nachricht an dich",

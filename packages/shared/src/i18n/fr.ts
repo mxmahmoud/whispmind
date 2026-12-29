@@ -3215,6 +3215,7 @@ export const fr: Messages = {
   "routine.find.reason": "Raison dans",
   "routine.find.reasonNone": "Aucune raison",
   "routine.find.view": "Les meilleures d'abord",
+  "routine.history.againDone": "{done} avant l'échec. Refaire toutes les étapes ?",
   "routine.history.holdAppend": "Texte pour la fin de {page}",
   "routine.history.holdFields": "Nouvelles valeurs : {names}",
   "routine.history.holdMessage": "Un message pour vous",

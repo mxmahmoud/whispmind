@@ -3210,6 +3210,7 @@ export const es: Catalogue = {
   "routine.find.reason": "Motivo en",
   "routine.find.reasonNone": "Sin motivo",
   "routine.find.view": "Lo mejor primero",
+  "routine.history.againDone": "{done} antes del error. ¿Repetir todos los pasos?",
   "routine.history.holdAppend": "Texto para el final de {page}",
   "routine.history.holdFields": "Valores nuevos: {names}",
   "routine.history.holdMessage": "Un mensaje para ti",
