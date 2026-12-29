@@ -263,7 +263,7 @@ export function rewriteBlocks(ctx: KeepContext, current: readonly ProseMirrorNod
 
   const lost = shown.filter((i, k) => places[k] === null && loses(holds([current[i]!], ctx.appUrl), holds(makes[k]!, ctx.appUrl)));
   if (lost.length && !confirmLoss) {
-    const blocks = lost.map((i) => ({ type: current[i]!.type, preview: [...markdown[i]!.replace(/\s+/g, " ")].slice(0, PREVIEW).join("") }));
+    const blocks = lost.map((i) => ({ type: current[i]!.type, preview: [...markdown[i]!.slice(0, 10 * PREVIEW).replace(/\s+/g, " ")].slice(0, PREVIEW).join("") }));
     const names = blocks.slice(0, NAMED).map(({ type, preview }) => (preview ? `${type} ("${preview}")` : type));
     const more = blocks.length > NAMED ? `, and ${blocks.length - NAMED} more` : "";
     throw new HttpError(409, "content_loss", `Markdown can't write these blocks, and they would be lost or changed: ${names.join(", ")}${more}. Nothing was written. Keep their Markdown exactly as it was read, or send confirmLoss: true.`, {
@@ -277,7 +277,8 @@ export function rewriteBlocks(ctx: KeepContext, current: readonly ProseMirrorNod
   const before = placeOthers(current, shown, makes.map((nodes) => nodes.length), places, next.length);
   const out: (ProseMirrorNode | number)[] = [];
   for (let i = 0; i <= next.length; ) {
-    out.push(...(before.get(i) ?? []));
+    // One at a time: a call takes only so many arguments, and a page may hold more empty lines.
+    for (const one of before.get(i) ?? []) out.push(one);
     const block = at.get(i);
     if (block) out.push(block.stored);
     else if (i < next.length) out.push(next[i]!);
@@ -307,7 +308,11 @@ export function rewriteBlocks(ctx: KeepContext, current: readonly ProseMirrorNod
  */
 function placeOthers(current: readonly ProseMirrorNode[], shown: readonly number[], lengths: readonly number[], places: readonly (number | null)[], end: number): Map<number, number[]> {
   const before = new Map<number, number[]>();
-  const put = (place: number, which: number[]) => which.length && before.set(place, [...(before.get(place) ?? []), ...which]);
+  const put = (place: number, which: readonly number[]) => {
+    const there = before.get(place) ?? [];
+    for (const one of which) there.push(one);
+    before.set(place, there);
+  };
   /** For each place within a block that makes several of the new text's: where that one ends. Nothing goes in between. */
   const past = new Map<number, number>();
   places.forEach((place, k) => {
