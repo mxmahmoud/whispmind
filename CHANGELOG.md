@@ -65,29 +65,35 @@ pages named for a routine aren't read by 6.3.5, and are lost when the routine is
   or what you typed, is read (docs/AI_ASSISTANT.md).
 - Assistant: before the first search, a card asks **Look this up on the web?**, with the words it would search for and
   the search service they go to, and **Yes**, **Always** and **No**. Yes counts for the conversation, Always for all. A
-  typed or spoken "yes" or "no" answers the card too, and no card comes when your question itself names the web ("search
-  the web for…", "google…") or holds the address to read. Under **Settings** in the chat, **Looking things up on the
-  web** takes an Always back, and **Take back** the yes of a conversation. A yes holds for the search service it was
-  given for (docs/AI_ASSISTANT.md).
+  typed or spoken "yes" or "no" answers the card too, and what you say beyond the yes goes along: "Yes, and then add it
+  to my shopping list". No card comes when your question itself names the web ("search the web for…", "google…") or
+  holds the address to read. Under **Settings** in the chat, **Looking things up on the web** takes an Always back, and
+  **Take back** the yes of a conversation, also for the answer that is being written. A yes holds for the search service
+  it was given for, and a card can be answered for 12 hours (docs/AI_ASSISTANT.md).
+- Assistant: a question that says not to use the web is answered without it, whatever you allowed before: "Don't search
+  the web: what do my notes say about the pool?" (docs/AI_ASSISTANT.md).
 - Assistant: an answer shows what it is doing: a line for each lookup while it runs, such as "Searching the web: «pool
   opening hours»", a clock from the first second, and the text as it is written. Once the answer is there, the lines
   fold into one, such as "Looked up on the web: example.org · 8 s", which opens to the pages that were read and says why
   one wasn't (docs/AI_ASSISTANT.md).
 - Voice chat: it listens in the language you speak, which need not be the language of the interface: the one chosen on
-  the device, else the device's own. Where the two differ, the window asks once **Which language do you speak?**; it
-  shows the language and lets you change it. The voice that reads and the voice's own sentences follow it
-  (docs/AI_ASSISTANT.md).
+  the device, else the device's own. Where the device and the interface differ, the window asks once **Which language do
+  you speak?** and listens once you have chosen; it shows the language and lets you change it. The voice that reads and
+  the voice's own sentences follow it (docs/AI_ASSISTANT.md).
 - Voice chat: it says "I'm looking it up on the web." when it does, and "One more moment." when that takes long. Before
   the first search it asks aloud, with the words when they are short, "Shall I search the web for «pool opening hours»?
-  Say yes or no.", and hears your answer. The screen stays on while the voice chat is open, where the browser can keep
-  it on (docs/AI_ASSISTANT.md).
-- Routines: a routine that searches the web can be given up to five web pages that it reads at every run, before the
-  search, under **More options**: **Always read these pages**. Copies and templates come without them. The box of
+  Say yes or no. Yes counts for this conversation.", and hears your answer. The screen stays on only while the voice
+  chat is active, where the browser can keep it on: while the microphone is off, it goes off as usual
+  (docs/AI_ASSISTANT.md).
+- Routines: a routine that searches the web can be given up to five web pages that it reads at every run, whatever the
+  search finds, under **More options**: **Always read these pages**. Copies and templates come without them. The box of
   websites stays what it was: an address typed there limits the search to its site, and is not read because of that
   (docs/ROUTINES.md).
 - Plugins: the argument of a route's handler has `session`, true when the person themselves sent the request from the
-  app. `whispmind.ai.lookLimits` gives the bounds of what an answer looks up. In the browser,
-  `ui.ai.consentWords(message)` reads a short yes or no, and `ChangeCards` takes `asking` (docs/PLUGINS.md).
+  app. `whispmind.ai.lookLimits` gives the bounds of what an answer looks up. `whispmind.ai.namesTheWeb`,
+  `refusesTheWeb` and `plainConsent` read what a person says of the web. In the browser, `ui.ai.consentWords(message)`
+  reads a short yes or no, `ui.ai.plainConsent(message)` says whether it was nothing more, and `ChangeCards` takes
+  `asking` (docs/PLUGINS.md).
 
 ### Changed
 
@@ -113,20 +119,23 @@ pages named for a routine aren't read by 6.3.5, and are lost when the routine is
   or a draft. It gives the number of its source after a fact, like [1], also for the page that is open.
 - Assistant: an answer that is stopped, or whose connection breaks, keeps what it changed before. The chat shows the
   changes with **Undo** and says "Stopped. What was changed before stays, and can be undone." (docs/AI_ASSISTANT.md).
+- Assistant: **Try again** never makes a change twice. When an answer put milk on the shopping list and the AI service
+  then failed, trying again goes on with that answer: the milk stays on the list once, and the rest of the answer is
+  worked out anew (docs/AI_ASSISTANT.md).
 - Administration: **Administration › AI** says what its switches open for the chat. **Let runs search and read the web**
   is now **Let the chat and routines search and read the web**, **Let guests start runs** is **Let the chat make changes
   for guests too**, and the help under **Allow AI runs** and **Runs per person a day** says what they mean for the chat,
   which starts no run any more (docs/AI_ASSISTANT.md).
-- Voice chat: the large button stops every answer, also one that is looking something up. What was changed is said as
-  soon as it is changed, "Done. Say “undo” to take it back.", and not at the end of the answer. Asking by voice for work
-  in steps is gone with the steps (docs/AI_ASSISTANT.md).
+- Voice chat: the large button stops every answer, also one that is looking something up. "Done." is said as soon as
+  something is changed, and no longer at the end of the answer. There the voice says how to take it back: "Say “undo” to
+  take it back." Asking by voice for work in steps is gone with the steps (docs/AI_ASSISTANT.md).
 - Web: the server reads four web pages at a time, where it read two. The chat takes at most three of them, so that a
   routine always has a turn (docs/AI_ASSISTANT.md).
 - Plugins: `whispmind.ai.quick` works in rounds. Its `look()` is gone: after each reply, `next()` does what the reply
-  asks for and says whether the model is to be called again. The question takes `v`, `turns`, `lookMs`, `web` and
-  `answerOf`, and `help` says with `on` whether the help can be looked into. The pieces of the browser for the three
-  kinds (`RunMode`, `StepsButton`, `RunOffer`, `looksComplex`, `needsConsent`, `consentMemory`) stay exported and
-  unchanged, though the assistant's chat no longer uses them (docs/PLUGINS.md).
+  asks for and says whether the model is to be called again. The question takes `v`, `turns`, `lookMs`, `web`,
+  `answerOf` and `said`, and `help` says with `on` whether the help can be looked into. The pieces of the browser for
+  the three kinds (`RunMode`, `StepsButton`, `RunOffer`, `looksComplex`, `needsConsent`, `consentMemory`) stay exported
+  and unchanged, though the assistant's chat no longer uses them (docs/PLUGINS.md).
 
 ### Fixed
 
@@ -135,8 +144,9 @@ pages named for a routine aren't read by 6.3.5, and are lost when the routine is
   allowed it, or guests may not.
 - Assistant: a number in brackets that no source has, such as [2] under an answer with one source, is taken out before
   the answer is kept. So are links to addresses that the answer didn't read, images, and the short names the model uses
-  for rows and pages. The same holds for an answer that was stopped, and for what **Insert in the page** writes
-  (docs/AI_ASSISTANT.md).
+  for rows and pages. Code stays as it is written, and so do the addresses in your question and numbers that are no
+  references, such as `row[0]`. The same holds for an answer that was stopped, and for what **Insert in the page**
+  writes (docs/AI_ASSISTANT.md).
 - Voice chat: a change is named in the language you speak. With an English interface and German speech, the voice said
   "Added to Shopping: Milk." and then "Erledigt."; it now says both in German.
 - Voice chat: an answer that fails no longer cuts off the sentence that is being said. It is said to its end, then the
@@ -145,6 +155,8 @@ pages named for a routine aren't read by 6.3.5, and are lost when the routine is
   refused before.
 - Assistant: in Spanish, the chat's own texts address you as "tú" throughout, as the rest of the app does. Thirteen of
   them said "usted".
+- Security: an address of the local network is refused in its translated IPv6 form too, such as
+  `http://[::ffff:0:10.0.0.8]/`, wherever the server opens an address that somebody typed.
 
 ## [6.3.5] - 2026-12-28
 

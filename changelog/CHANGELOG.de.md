@@ -62,29 +62,35 @@ liest 6.3.5 nicht, und sie gehen verloren, wenn die Routine dort gespeichert wir
   wird nur, was eine Suche dieser Antwort gefunden hat oder was du getippt hast (docs/AI_ASSISTANT.md).
 - Assistent: Vor der ersten Suche fragt eine Karte **Im Web nachsehen?**, mit den Wörtern, nach denen gesucht würde, und
   dem Suchdienst, an den sie gehen, und mit **Ja**, **Immer** und **Nein**. Ja gilt für die Unterhaltung, Immer für
-  alle. Auch ein getipptes oder gesprochenes „Ja“ oder „Nein“ beantwortet die Karte, und es kommt keine Karte, wenn
-  deine Frage selbst das Web nennt („such im Web nach …“, „google …“) oder die Adresse enthält, die gelesen werden soll.
-  Unter **Einstellungen** im Chat nimmt **Im Web nachsehen** ein Immer zurück und **Zurücknehmen** das Ja einer
-  Unterhaltung. Ein Ja gilt für den Suchdienst, für den es gegeben wurde (docs/AI_ASSISTANT.md).
+  alle. Auch ein getipptes oder gesprochenes „Ja“ oder „Nein“ beantwortet die Karte, und was du über das Ja hinaus
+  sagst, geht mit: „Ja, und setz es dann auf meine Einkaufsliste“. Es kommt keine Karte, wenn deine Frage selbst das Web
+  nennt („such im Web nach …“, „google …“) oder die Adresse enthält, die gelesen werden soll. Unter **Einstellungen** im
+  Chat nimmt **Im Web nachsehen** ein Immer zurück und **Zurücknehmen** das Ja einer Unterhaltung, auch für die Antwort,
+  die gerade geschrieben wird. Ein Ja gilt für den Suchdienst, für den es gegeben wurde, und eine Karte lässt sich 12
+  Stunden lang beantworten (docs/AI_ASSISTANT.md).
+- Assistent: Eine Frage, die sagt, dass das Web nicht genutzt werden soll, wird ohne es beantwortet, was auch immer du
+  vorher erlaubt hast: „Such nicht im Web: Was steht in meinen Notizen über das Schwimmbad?“ (docs/AI_ASSISTANT.md).
 - Assistent: Eine Antwort zeigt, was sie gerade tut: eine Zeile für jedes Nachsehen, solange es läuft, etwa „Sucht im
   Web: «Öffnungszeiten Schwimmbad»“, eine Uhr ab der ersten Sekunde und den Text, während er geschrieben wird. Ist die
   Antwort da, falten sich die Zeilen zu einer zusammen, etwa „Im Web nachgesehen: example.org · 8 s“; aufgeklappt zeigt
   sie die gelesenen Seiten und sagt, warum eine nicht gelesen wurde (docs/AI_ASSISTANT.md).
 - Sprachchat: Er hört in der Sprache zu, die du sprichst, und das muss nicht die Sprache der Oberfläche sein: die auf
-  dem Gerät gewählte, sonst die des Geräts. Wo beide verschieden sind, fragt das Fenster einmal **Welche Sprache
-  sprichst du?**; es zeigt die Sprache und lässt sie dich ändern. Die Stimme, die vorliest, und die eigenen Sätze der
-  Stimme richten sich danach (docs/AI_ASSISTANT.md).
+  dem Gerät gewählte, sonst die des Geräts. Wo Gerät und Oberfläche verschiedene Sprachen haben, fragt das Fenster
+  einmal **Welche Sprache sprichst du?** und hört zu, sobald du gewählt hast; es zeigt die Sprache und lässt sie dich
+  ändern. Die Stimme, die vorliest, und die eigenen Sätze der Stimme richten sich danach (docs/AI_ASSISTANT.md).
 - Sprachchat: Er sagt „Ich sehe im Web nach.“, wenn er das tut, und „Einen Moment noch.“, wenn es dauert. Vor der ersten
   Suche fragt er laut, mit den Wörtern, wenn sie kurz sind: „Soll ich im Web nach «Öffnungszeiten Schwimmbad» suchen?
-  Sag Ja oder Nein.“, und hört deine Antwort. Der Bildschirm bleibt an, solange der Sprachchat offen ist, wo der Browser
-  das kann (docs/AI_ASSISTANT.md).
-- Routinen: Einer Routine, die im Web sucht, lassen sich bis zu fünf Webseiten nennen, die sie bei jedem Lauf liest, vor
-  der Suche, unter **Weitere Optionen**: **Diese Seiten immer lesen**. Kopien und Vorlagen kommen ohne sie. Das Feld der
-  Websites bleibt, was es war: Eine dort getippte Adresse begrenzt die Suche auf ihre Website und wird deshalb nicht
-  gelesen (docs/ROUTINES.md).
+  Sag Ja oder Nein. Ja gilt für diese Unterhaltung.“, und hört deine Antwort. Der Bildschirm bleibt nur an, solange der
+  Sprachchat aktiv ist, wo der Browser das kann: Ist das Mikrofon aus, geht er aus wie sonst (docs/AI_ASSISTANT.md).
+- Routinen: Einer Routine, die im Web sucht, lassen sich bis zu fünf Webseiten nennen, die sie bei jedem Lauf liest, was
+  auch immer die Suche findet, unter **Weitere Optionen**: **Diese Seiten immer lesen**. Kopien und Vorlagen kommen ohne
+  sie. Das Feld der Websites bleibt, was es war: Eine dort getippte Adresse begrenzt die Suche auf ihre Website und wird
+  deshalb nicht gelesen (docs/ROUTINES.md).
 - Plugins: Das Argument des Handlers einer Route hat `session`, wahr, wenn die Person selbst die Anfrage aus der App
-  geschickt hat. `whispmind.ai.lookLimits` gibt die Grenzen dessen, was eine Antwort nachsieht. Im Browser liest
-  `ui.ai.consentWords(message)` ein kurzes Ja oder Nein, und `ChangeCards` nimmt `asking` (docs/PLUGINS.md).
+  geschickt hat. `whispmind.ai.lookLimits` gibt die Grenzen dessen, was eine Antwort nachsieht.
+  `whispmind.ai.namesTheWeb`, `refusesTheWeb` und `plainConsent` lesen, was jemand über das Web sagt. Im Browser liest
+  `ui.ai.consentWords(message)` ein kurzes Ja oder Nein, `ui.ai.plainConsent(message)` sagt, ob es nicht mehr war als
+  das, und `ChangeCards` nimmt `asking` (docs/PLUGINS.md).
 
 ### Changed
 
@@ -115,20 +121,24 @@ liest 6.3.5 nicht, und sie gehen verloren, wenn die Routine dort gespeichert wir
 - Assistent: Eine Antwort, die gestoppt wird oder deren Verbindung abbricht, behält, was sie davor geändert hat. Der
   Chat zeigt die Änderungen mit **Rückgängig machen** und sagt „Gestoppt. Was davor geändert wurde, bleibt und lässt
   sich rückgängig machen.“ (docs/AI_ASSISTANT.md).
+- Assistent: **Erneut versuchen** nimmt keine Änderung zweimal vor. Hat eine Antwort Milch auf die Einkaufsliste gesetzt
+  und fiel dann der KI-Dienst aus, macht der neue Versuch mit dieser Antwort weiter: Die Milch steht nur einmal auf der
+  Liste, und der Rest der Antwort wird neu erarbeitet (docs/AI_ASSISTANT.md).
 - Administration: **Administration › KI** sagt, was ihre Schalter für den Chat öffnen. **Ausführungen dürfen das Web
   durchsuchen und lesen** heißt jetzt **Chat und Routinen dürfen das Web durchsuchen und lesen**, **Gäste dürfen
   Ausführungen starten** heißt **Der Chat darf auch für Gäste etwas ändern**, und die Hilfe unter **KI-Ausführungen
   erlauben** und **Ausführungen pro Person und Tag** sagt, was sie für den Chat bedeuten, der keine Ausführung mehr
   startet (docs/AI_ASSISTANT.md).
-- Sprachchat: Die große Schaltfläche stoppt jede Antwort, auch eine, die gerade etwas nachsieht. Was geändert wurde,
-  wird gesagt, sobald es geändert ist, „Erledigt. Sag ‚rückgängig‘, um es zurückzunehmen.“, und nicht erst am Ende der
-  Antwort. Per Stimme um das Arbeiten in Schritten zu bitten, entfällt mit den Schritten (docs/AI_ASSISTANT.md).
+- Sprachchat: Die große Schaltfläche stoppt jede Antwort, auch eine, die gerade etwas nachsieht. „Erledigt.“ wird
+  gesagt, sobald etwas geändert ist, und nicht erst am Ende der Antwort. Dort sagt die Stimme, wie du es zurücknimmst:
+  „Sag ‚rückgängig‘, um es zurückzunehmen.“ Per Stimme um das Arbeiten in Schritten zu bitten, entfällt mit den
+  Schritten (docs/AI_ASSISTANT.md).
 - Web: Der Server liest vier Webseiten gleichzeitig, bisher waren es zwei. Der Chat nimmt höchstens drei davon, damit
   eine Routine immer an die Reihe kommt (docs/AI_ASSISTANT.md).
 - Plugins: `whispmind.ai.quick` arbeitet in Runden. Sein `look()` gibt es nicht mehr: Nach jeder Antwort des Modells
   erledigt `next()`, was sie verlangt, und sagt, ob das Modell noch einmal aufgerufen wird. Die Frage nimmt `v`,
-  `turns`, `lookMs`, `web` und `answerOf`, und `help` sagt mit `on`, ob in der Hilfe nachgesehen werden kann. Die
-  Bausteine des Browsers für die drei Arten (`RunMode`, `StepsButton`, `RunOffer`, `looksComplex`, `needsConsent`,
+  `turns`, `lookMs`, `web`, `answerOf` und `said`, und `help` sagt mit `on`, ob in der Hilfe nachgesehen werden kann.
+  Die Bausteine des Browsers für die drei Arten (`RunMode`, `StepsButton`, `RunOffer`, `looksComplex`, `needsConsent`,
   `consentMemory`) bleiben unverändert exportiert, auch wenn der Chat des Assistenten sie nicht mehr nutzt
   (docs/PLUGINS.md).
 
@@ -139,8 +149,9 @@ liest 6.3.5 nicht, und sie gehen verloren, wenn die Routine dort gespeichert wir
   Administratoren haben es nicht erlaubt, oder Gäste dürfen es nicht.
 - Assistent: Eine Nummer in Klammern, die keine Quelle hat, etwa [2] unter einer Antwort mit einer Quelle, wird
   entfernt, bevor die Antwort aufbewahrt wird. Ebenso Links zu Adressen, die die Antwort nicht gelesen hat, Bilder und
-  die Kurznamen, die das Modell für Zeilen und Seiten verwendet. Dasselbe gilt für eine Antwort, die gestoppt wurde, und
-  für das, was **In die Seite einfügen** schreibt (docs/AI_ASSISTANT.md).
+  die Kurznamen, die das Modell für Zeilen und Seiten verwendet. Code bleibt, wie er geschrieben ist, ebenso die
+  Adressen in deiner Frage und Zahlen, die keine Verweise sind, etwa `row[0]`. Dasselbe gilt für eine Antwort, die
+  gestoppt wurde, und für das, was **In die Seite einfügen** schreibt (docs/AI_ASSISTANT.md).
 - Sprachchat: Eine Änderung wird in der Sprache genannt, die du sprichst. Bei englischer Oberfläche und deutscher
   Sprache sagte die Stimme „Added to Shopping: Milk.“ und dann „Erledigt.“; jetzt sagt sie beides auf Deutsch.
 - Sprachchat: Eine Antwort, die fehlschlägt, schneidet den Satz nicht mehr ab, der gerade gesagt wird. Er wird zu Ende
@@ -149,6 +160,8 @@ liest 6.3.5 nicht, und sie gehen verloren, wenn die Routine dort gespeichert wir
   abgelehnt wurde.
 - Assistent: Auf Spanisch sprechen dich die eigenen Texte des Chats durchgehend mit „tú“ an, wie der Rest der App.
   Dreizehn davon sagten „usted“.
+- Sicherheit: Eine Adresse des lokalen Netzwerks wird auch in ihrer übersetzten IPv6-Form abgelehnt, etwa
+  `http://[::ffff:0:10.0.0.8]/`, überall, wo der Server eine Adresse öffnet, die jemand getippt hat.
 
 ## [6.3.5] - 2026-12-28
 
