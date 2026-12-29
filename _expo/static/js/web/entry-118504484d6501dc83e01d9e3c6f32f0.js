@@ -1,5 +1,5 @@
 __d(function(g,r,i,a,m,e,d){"use strict";r(d[0])},0,[1]);
-__d(function(g,r,i,a,m,e,d){"use strict";r(d[0]);var t=r(d[1]);r(d[2]);var s=r(d[3]),n=r(d[4]);const o={en:()=>r(d[6])(d[5],d.paths),de:()=>r(d[6])(d[7],d.paths),smoke:()=>r(d[6])(d[8],d.paths)},p=document.getElementById('page'),h=o[p?.dataset.page??''];p&&h&&h().then(({default:o})=>{(0,t.hydrateRoot)(p,(0,n.jsx)(o,{})),(0,s.pressAgain)()})},1,{"0":2,"1":5,"2":13,"3":14,"4":15,"5":19,"6":17,"7":20,"8":21,"paths":{"19":"/whispmind/_expo/static/js/web/index-eabe37ed5dd313b862c2bba6c54f9191.js","20":"/whispmind/_expo/static/js/web/de-6ef3468483e20508b732bf789f892a3e.js","21":"/whispmind/_expo/static/js/web/smoke-243ded933f0f954d206a00eb7a4c7ce5.js"}});
+__d(function(g,r,i,a,m,e,d){"use strict";r(d[0]);var t=r(d[1]);r(d[2]);var s=r(d[3]),n=r(d[4]);const o={en:()=>r(d[6])(d[5],d.paths),de:()=>r(d[6])(d[7],d.paths),smoke:()=>r(d[6])(d[8],d.paths)},p=document.getElementById('page'),h=o[p?.dataset.page??''];p&&h&&h().then(({default:o})=>{(0,t.hydrateRoot)(p,(0,n.jsx)(o,{})),(0,s.pressAgain)()})},1,{"0":2,"1":5,"2":13,"3":14,"4":15,"5":19,"6":17,"7":20,"8":21,"paths":{"19":"/whispmind/_expo/static/js/web/index-b6a77d3aa633fec7deeef2da3cb0a2cc.js","20":"/whispmind/_expo/static/js/web/de-06b07e3de89caaa2934f0b2ef6b1adb0.js","21":"/whispmind/_expo/static/js/web/smoke-b50abc593541085d3e598c3f9e158b39.js"}});
 __d(function(g,r,i,a,m,e,d){"use strict";r(d[0]),r(d[1])},2,[3,4]);
 __d(function(g,r,i,a,m,e,d){},3,[]);
 __d(function(g,r,i,a,m,e,d){const _='undefined'==typeof window;globalThis.__webpack_chunk_load__=_=>g[`${__METRO_GLOBAL_PREFIX__}__loadBundleAsync`](_),globalThis.__webpack_require__=o=>{const t=ErrorUtils.reportFatalError;_&&(ErrorUtils.reportFatalError=_=>{throw _});try{const _=g[`${__METRO_GLOBAL_PREFIX__}__r`](o),t=g[`${__METRO_GLOBAL_PREFIX__}__resolveModuleExports`];return t?t(o,_):_}finally{_&&(ErrorUtils.reportFatalError=t)}}},4,[]);
@@ -54,46 +54,46 @@ __d(function(g,r,_i,_a,m,e,d){
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
     "logo": "HJX_Uq_logo",
-    "page": "HJX_Uq_page",
-    "says": "HJX_Uq_says",
-    "words": "HJX_Uq_words",
-    "column": "HJX_Uq_column",
-    "title": "HJX_Uq_title",
     "brand": "HJX_Uq_brand",
-    "mia": "HJX_Uq_mia"
+    "title": "HJX_Uq_title",
+    "says": "HJX_Uq_says",
+    "column": "HJX_Uq_column",
+    "page": "HJX_Uq_page",
+    "mia": "HJX_Uq_mia",
+    "words": "HJX_Uq_words"
   }, {
     unstable_styles: {
       "logo": {
         "$$css": true,
         "_": "HJX_Uq_logo"
       },
-      "page": {
+      "brand": {
         "$$css": true,
-        "_": "HJX_Uq_page"
-      },
-      "says": {
-        "$$css": true,
-        "_": "HJX_Uq_says"
-      },
-      "words": {
-        "$$css": true,
-        "_": "HJX_Uq_words"
-      },
-      "column": {
-        "$$css": true,
-        "_": "HJX_Uq_column"
+        "_": "HJX_Uq_brand"
       },
       "title": {
         "$$css": true,
         "_": "HJX_Uq_title"
       },
-      "brand": {
+      "says": {
         "$$css": true,
-        "_": "HJX_Uq_brand"
+        "_": "HJX_Uq_says"
+      },
+      "column": {
+        "$$css": true,
+        "_": "HJX_Uq_column"
+      },
+      "page": {
+        "$$css": true,
+        "_": "HJX_Uq_page"
       },
       "mia": {
         "$$css": true,
         "_": "HJX_Uq_mia"
+      },
+      "words": {
+        "$$css": true,
+        "_": "HJX_Uq_words"
       }
     }
   }, {});
