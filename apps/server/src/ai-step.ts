@@ -57,7 +57,7 @@ import type { Db } from "./db/index.js";
 import { databaseViews, pages } from "./db/schema.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { HttpError, notFound } from "./http.js";
-import { toMarkdown } from "./markdown.js";
+import { toModelMarkdown } from "./markdown.js";
 import { parseMarkdown } from "./markdown-in.js";
 import { isPrivateAddress } from "./net.js";
 import { changeOrigin } from "./origin.js";
@@ -379,10 +379,7 @@ function rowData(
     return false;
   };
   const content = page?.content ? inlineSyncedBlocks(db, page.content as ProseMirrorNode, given) : null;
-  // Without the addresses of images and files: they lead nowhere outside this server.
-  const text = toMarkdown(content, { file: () => "", page: () => null })
-    .replace(/!\[([^\]\n]{0,300})\]\([^)\n]{0,2048}\)/g, "$1")
-    .trim();
+  const text = toModelMarkdown(content);
   return {
     ...rowStart([cellLines(cells.rows[0]!, properties, cells.names).join("\n"), text].filter(Boolean).join("\n\n")),
     columns: columnsLost(properties, all, cells),

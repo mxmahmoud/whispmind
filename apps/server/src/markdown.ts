@@ -1,5 +1,5 @@
 import type { ProseMirrorNode } from "./collab.js";
-import { calendarSources, calloutEmoji, drawingStrokes, drawingToSvg, t as translate } from "@whispmind/shared";
+import { calendarSources, calloutEmoji, drawingStrokes, drawingText, drawingToSvg, t as translate } from "@whispmind/shared";
 
 /** How links of an exported page point to the other files of the export. */
 export interface MarkdownLinks {
@@ -237,6 +237,28 @@ export function toMarkdown(doc: ProseMirrorNode | null | undefined, links: Markd
   return block(doc, links)
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+/** A content with the words that were typed into its drawings in place of these: as Markdown, a drawing is a picture, all in signs that say nothing. */
+function withoutDrawings(node: ProseMirrorNode): ProseMirrorNode {
+  if (node.type === "drawing") {
+    const text = drawingText(node.attrs?.strokes).trim();
+    return { type: "paragraph", ...(text ? { content: [{ type: "text", text }] } : {}) };
+  }
+  return node.content ? { ...node, content: node.content.map(withoutDrawings) } : node;
+}
+
+/**
+ * A page body as Markdown for a model to read: without the addresses of pages and files, which lead nowhere outside this server.
+ * Of a picture stands its description, of a drawing the words in it.
+ */
+export function toModelMarkdown(doc: ProseMirrorNode | null | undefined): string {
+  return (
+    toMarkdown(doc && withoutDrawings(doc), { file: () => "", page: () => null })
+      // A picture that stands in the page itself has an address as long as the picture is large.
+      .replace(/!\[([^\]\n]{0,300})\]\((?:data:[^)\n]*|[^)\n]{0,2048})\)/g, "$1")
+      .trim()
+  );
 }
 
 /** YAML front matter: values are written as JSON, which YAML reads as-is. */

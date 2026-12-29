@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, drawingText, isCalendarDay, shiftDate, type AiLookFailure, type AiLookShown, type AiRunSource, type AiWebConsent, type Locale } from "@whispmind/shared";
+import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, isCalendarDay, shiftDate, type AiLookFailure, type AiLookShown, type AiRunSource, type AiWebConsent, type Locale } from "@whispmind/shared";
 import { changeTargets, describeTargets, fold, type ChangeTarget, type ChangeTool } from "./ai-changes.js";
 import { above, databasesOn, isSample, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, type DatabaseNames, type NearLeft, type NearRow } from "./ai-databases.js";
 import { aiFence } from "./ai-fence.js";
@@ -11,11 +11,11 @@ import { databaseOfRow } from "./ai-undo.js";
 import { pageFetcher, searchQuery, webAddress, WebFetchError, webFile, webHostAllowed, webLine, type WebHostRules, type WebPage } from "./ai-web.js";
 import { askingWords, giveText, giveWords, nothingGiven, spacesNamed, withoutNames, type GivenWords, type Places } from "./ai-words.js";
 import { peopleNames } from "./buttons.js";
-import { prosemirrorToText, readContent, type ProseMirrorNode } from "./collab.js";
+import { prosemirrorToText, readContent } from "./collab.js";
 import { listProperties } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { pages, users } from "./db/schema.js";
-import { toMarkdown } from "./markdown.js";
+import { toModelMarkdown } from "./markdown.js";
 import { getChain, isTrashed, pageReader, roleFromChain } from "./permissions.js";
 import { refreshCellsText, rowCellsText } from "./search-index.js";
 import { getInstanceSettings } from "./settings.js";
@@ -733,15 +733,6 @@ export async function find(ctx: LookContext, words: string): Promise<LookResult>
   return text ? gave(text, shown) : failed("limit", SAID.noRoom);
 }
 
-/** A content with the words that were typed into its drawings in place of these: as Markdown, a drawing is a picture, all in signs that say nothing. */
-function withoutDrawings(node: ProseMirrorNode): ProseMirrorNode {
-  if (node.type === "drawing") {
-    const text = drawingText(node.attrs?.strokes).trim();
-    return { type: "paragraph", ...(text ? { content: [{ type: "text", text }] } : {}) };
-  }
-  return node.content ? { ...node, content: node.content.map(withoutDrawings) } : node;
-}
-
 /**
  * Reads one page or row in full, as it is at this moment: by the ref it has in this answer, or by the number of the source it was
  * given as. A database is read as its table. A page of the web is never read here: its number names an address, and the reader of
@@ -776,10 +767,7 @@ export function read(ctx: LookContext, asked: { ref: string } | { n: number }): 
   const content = inlineSyncedBlocks(db, readContent(app.collab, db, id), (block) => readable(block) && noted(block));
   giveText(ctx.places, state.given, id, content);
   for (const one of peopleIn(db, id)) giveWords(state.given, ctx.places.mentioned(one, id));
-  const body = toMarkdown(withoutDrawings(content), { file: () => "", page: () => null })
-    // Of a picture, its description. One that stands in the page itself has an address as long as the picture is large.
-    .replace(/!\[([^\]\n]{0,300})\]\((?:data:[^)\n]*|[^)\n]{0,2048})\)/g, "$1")
-    .trim();
+  const body = toModelMarkdown(content);
   // The values of a row as they are now: `cells` holds words for the search, without dates, checkboxes and relations.
   const cells = readRowCells(db, userId, id, noted) ?? page.cells;
   const whole = [page.description, cells, body].filter(Boolean).join("\n\n");

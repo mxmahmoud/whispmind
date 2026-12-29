@@ -2790,6 +2790,24 @@ describe("an automation's instructions", () => {
     expect(JSON.stringify(app.db.select({ input: aiRuns.input }).from(aiRuns).all())).not.toMatch(/Lantern|Rose show/);
   });
 
+  it("are given the words of a drawing in a page, not the picture, and all of the text after it", async () => {
+    const strokes = [
+      ...Array.from({ length: 60 }, (_, i) => ({ tool: "pen", color: "default", size: 2, points: Array.from({ length: 80 }, (_, k) => i * 3 + k * 1.7) })),
+      { tool: "text", color: "default", size: 2, points: [10, 10], text: "South bed" },
+    ];
+    const plan = await boris.createPage(space, "Garden plan");
+    app.db
+      .update(pages)
+      .set({ contentJson: { type: "doc", content: [{ type: "drawing", attrs: { strokes, height: 400 } }, { type: "paragraph", content: [{ type: "text", text: "The beds are dug in March." }] }] } })
+      .where(eq(pages.id, plan))
+      .run();
+    fake.replies.draft = ["Dug in March."];
+    await taskResult({ scope: { pages: [{ id: plan }], databases: [], skipped: 0 } });
+    const { text } = fake.of("draft")[0]!;
+    expect(text).toContain("South bed\n\nThe beds are dug in March.");
+    expect(text).not.toMatch(/base64|svg/);
+  });
+
   it("have a step for chosen sources only when some were chosen, and none asked for before one could", () => {
     const { task: recipe } = createAiRecipes();
     const plannedFor = (request: Record<string, unknown>) =>

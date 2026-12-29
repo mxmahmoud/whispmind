@@ -577,6 +577,22 @@ describe("what an AI step is given", () => {
     expect((await values(res.json().row.id))[cols.Summary!]).toBe("Summed up.");
   });
 
+  it("gives the words of a drawing in the row's page, not the picture", async () => {
+    await made({ trigger: { type: "property_changed", propertyId: cols.Status, to: null } });
+    const id = await addRow("Garden plan");
+    const strokes = [
+      ...Array.from({ length: 60 }, (_, i) => ({ tool: "pen", color: "default", size: 2, points: Array.from({ length: 80 }, (_, k) => i * 3 + k * 1.7) })),
+      { tool: "text", color: "default", size: 2, points: [10, 10], text: "South bed" },
+    ];
+    const content = { type: "doc", content: [{ type: "drawing", attrs: { strokes, height: 400 } }, { type: "paragraph", content: [{ type: "text", text: "The beds are dug in March." }] }] };
+    app.db.update(pages).set({ contentJson: content }).where(eq(pages.id, id)).run();
+    const res = await boris.patch(`/api/databases/${db}/rows/${id}`, { values: { [cols.Status!]: "kept" } });
+    expect(res.statusCode, res.body).toBe(200);
+    await settle();
+    expect(fake.calls[0]!.text).toContain("South bed\n\nThe beds are dug in March.");
+    expect(fake.calls[0]!.text).not.toMatch(/base64|svg/);
+  });
+
   it("gives the beginning of a row that is too long, and says so to the AI and in the run's note", async () => {
     const id = await made();
     const given = () => /<(material-[0-9a-f]{12}) kind="data" title="The row that set the routine off">\n([\s\S]*?)\n<\/\1>/.exec(fake.calls.at(-1)!.text)![2]!;

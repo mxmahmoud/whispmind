@@ -93,7 +93,7 @@ import { searchQuery, WEB_GATHER, webAddress, webDomain, WebFetchError, webFile,
 import type { ProseMirrorNode } from "./collab.js";
 import { pages } from "./db/schema.js";
 import { HttpError } from "./http.js";
-import { toMarkdown } from "./markdown.js";
+import { toModelMarkdown } from "./markdown.js";
 import { getPageRole } from "./permissions.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 
@@ -840,7 +840,7 @@ function stopIfAborted(ctx: AiStepContext) {
 }
 
 /**
- * The page being read, as Markdown without its images and addresses, with the rights of the run's owner now; null when
+ * The page being read, as Markdown without its images, drawings and addresses, with the rights of the run's owner now; null when
  * they can't read it. With `only`, a synced block that lives outside of it isn't written out, and what a row's cells
  * lead to outside of it isn't named.
  */
@@ -861,9 +861,7 @@ function readPage(ctx: AiStepContext, id: string, only?: OnlyPages): { title: st
   if (!page) return null;
   const readable = canReadSynced(ctx.db, ctx.run.userId);
   const content = page.content ? inlineSyncedBlocks(ctx.db, page.content as ProseMirrorNode, (block) => (!only || only(block)) && readable(block)) : null;
-  const text = toMarkdown(content, { file: () => "", page: () => null })
-    .replace(/!\[([^\]\n]{0,300})\]\([^)\n]{0,2048}\)/g, "$1")
-    .trim();
+  const text = toModelMarkdown(content);
   // The values of a row as they are now: `cells` holds words for the search, without dates, checkboxes and relations.
   const cells = readRowCells(ctx.db, ctx.run.userId, id, only) ?? page.cells;
   return { title: page.title, text: [page.description, cells, text].filter(Boolean).join("\n\n"), updated: dayIn(page.updatedAt, serverZone()) };
