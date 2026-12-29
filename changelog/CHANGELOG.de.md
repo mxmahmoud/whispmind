@@ -8,7 +8,7 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 Whispmind 6.4.1 spricht Türkisch und Arabisch: in der ganzen Oberfläche, in seinen E-Mails und in den Apps für Computer
 und Handys. Ein Datum kannst du als „yarın 9'da“ oder „غدًا الساعة 9“ eintippen, die Suche findet Wörter so, wie man sie
 tippt, und der Assistent versteht kurze Befehle in beiden Sprachen. Auf Arabisch läuft alles von rechts nach links. In
-jeder Sprache beginnt jeder Block einer Seite jetzt auf der Seite seines ersten Buchstabens. Rund 2.450 Texte auf
+jeder Sprache beginnt jeder Block einer Seite jetzt auf der Seite seines ersten Buchstabens. Rund 2.600 Texte auf
 Deutsch, Französisch, Spanisch und Italienisch wurden noch einmal gelesen und verständlicher gemacht. Und es gibt eine
 App für iPhone und iPad, die du mit deinem eigenen Apple-Account signierst; für die meisten ist Whispmind auf dem
 Home-Bildschirm dort der bessere Weg. Diese Version enthält nur eigene Änderungen von Whispmind: Die Nummer 6.4.1 ist
@@ -22,10 +22,9 @@ vielleicht ohne eigene Wahl zu sehen, wenn der Browser danach fragt. Lade nach d
 älterer Tab kennt die neuen Sprachen nicht und kann mit einem Fehler stehen bleiben, wenn du in einem anderen Fenster
 eine davon wählst. Auf Deutsch, Französisch, Spanisch und Italienisch heißen manche Buttons und Einstellungen anders als
 vorher. Ein arabischer oder hebräischer Absatz auf einer deutschen Seite steht jetzt rechts; das betrifft nur die
-Anzeige, an der Seite selbst ändert sich nichts. Die mitgelieferten Plugins werden mit dem Server aktualisiert.
-Die Android-App und die Desktop-App von 6.4.0 arbeiten mit dem neuen Server
-weiter; aktualisiere sie, wenn auch ihre eigenen Texte, etwa die Liste der Server, die Menüs und die Widgets, auf
-Türkisch oder Arabisch sein sollen.
+Anzeige, an der Seite selbst ändert sich nichts. Die mitgelieferten Plugins werden mit dem Server aktualisiert. Die
+Android-App und die Desktop-App von 6.4.0 arbeiten mit dem neuen Server weiter; aktualisiere sie, wenn auch ihre eigenen
+Texte, etwa die Liste der Server, die Menüs und die Widgets, auf Türkisch oder Arabisch sein sollen.
 
 Zu 6.4.0 zurückzukehren geht, und du brauchst diese Sicherung dafür nicht. Wer Türkisch oder Arabisch benutzt, sollte
 vorher eine andere Sprache wählen: 6.4.0 kennt diese beiden nicht. Bis eine andere gewählt ist, zeigt es diesen Personen
@@ -43,17 +42,20 @@ Rückkehr alle offenen Tabs neu.
   Tastatur gelesen (docs/TRANSLATING.md, docs/DATABASES.md).
 - Datum in Worten: „yarın 9'da“, „3 gün sonra“, „غدًا الساعة 9“ und „بعد يومين“ werden überall verstanden, wo sich ein
   Datum in Worten eintippen lässt, egal in welcher Sprache du die App benutzt (docs/TRANSLATING.md).
+- Kontrollkästchen: „evet“ und „نعم“ setzen ein Häkchen, wo eine CSV-Datei importiert wird, eine Spalte zu
+  Kontrollkästchen wird oder ein Button oder eine Routine sie schreibt, genau wie „ja“.
 - Assistent: Die Worte, die er erkennt, ohne den KI-Dienst zu fragen, etwa Ja und Nein, „mach das rückgängig“ („geri
   al“, „تراجع“) und „erinnere mich“ („hatırlat“, „ذكرني“), wirken auch auf Türkisch und Arabisch, getippt oder
-  gesprochen. Der Sprachchat kann in beiden Sprachen zuhören. Wie gut er sie versteht, hängt vom Sprachdienst, vom
-  Browser oder vom Handy ab (docs/AI_ASSISTANT.md).
+  gesprochen. In diesen beiden Sprachen ist ein Ja auf seine Frage „Im Web nachsehen?“ eine Nachricht, die nichts weiter
+  sagt; eine längere zählt als neue Frage. Der Sprachchat kann in beiden Sprachen zuhören. Wie gut er sie versteht,
+  hängt vom Sprachdienst, vom Browser oder vom Handy ab (docs/AI_ASSISTANT.md).
 - App für iPhone und iPad: Zur Version gehört eine unsignierte Datei, `Whispmind_6.4.1_ios-unsigned.ipa`. Ein Programm
   auf deinem Computer signiert sie mit deinem eigenen Apple-Account; mit einem kostenlosen Account läuft die App 7 Tage
   und muss dann neu signiert werden. Sie hat eine Liste der Server wie die Android-App, aber keine Benachrichtigungen,
   und ohne Verbindung öffnet sie keine Seiten. Für die meisten ist der Home-Bildschirm der bessere Weg: in Safari
   **Teilen**, dann **Zum Home-Bildschirm**. Das kostet nichts, bleibt und ist der einzige Weg mit Benachrichtigungen.
-  Die App wird auf GitHub gebaut und geprüft, wurde aber noch auf keinem Gerät ausprobiert: Bitte melde, was nicht geht
-  (docs/DESKTOP.md).
+  Die App wird auf GitHub gebaut und geprüft und wurde in den Simulatoren eines iPhones und eines iPads gestartet, aber
+  noch auf keinem Gerät ausprobiert: Bitte melde, was nicht geht (docs/DESKTOP.md).
 - README: zwei neue Clips. Im einen nennt der Assistent jede Zeile, die er löschen würde, und wartet auf **Übernehmen**;
   im anderen spricht jemand im Sprachchat mit ihm.
 
@@ -62,14 +64,39 @@ Rückkehr alle offenen Tabs neu.
 - Seiten: Jeder Block beginnt auf der Seite seines ersten Buchstabens, in jeder Sprache: ein arabischer Absatz auf einer
   deutschen Seite rechts, ein deutscher auf einer arabischen Seite links. Die Punkte, Kästchen und Pfeile von Listen
   gehen mit. Titel, Kommentare, Zellen und die Antworten des Assistenten folgen derselben Regel, und ein Textfeld auch,
-  während du tippst.
-- Formulierungen: Rund 2.450 Texte auf Deutsch, Französisch, Spanisch und Italienisch sind verständlicher oder nennen
+  während du tippst. Eine öffentliche Seite und ein öffentliches Formular haben für alle, die sie ansehen, die Richtung
+  der Sprache, in der sie geschrieben sind; nur die Datenbanken auf einer solchen Seite richten sich nach der Sprache
+  der Person, die sie ansieht.
+- Formulierungen: Rund 2.600 Texte auf Deutsch, Französisch, Spanisch und Italienisch sind verständlicher oder nennen
   eine Sache überall gleich. Manche Buttons und Einstellungen haben neue Namen: Auf Deutsch heißt zum Beispiel der
-  Abschnitt „Branding“ unter **Administration** jetzt **Name und Logo**, auf Französisch und Italienisch entsprechend.
+  Abschnitt „Branding“ unter **Administration** jetzt **Name und Logo**, auf Französisch, Spanisch und Italienisch
+  entsprechend.
 - Suche: Buchstaben, die beim Tippen oft füreinander stehen, zählen als gleich. „ışık“ findet auch „isik“, und wo die
   App auf Türkisch ist, findet „isik“ auch „ışık“. „احمد“ findet „أحمد“, und „مدرسة“ findet „المدرسة“. In einer
   Datenbank nehmen auch das Suchfeld und die Filter solche Buchstaben als gleich, aber nicht ein Wort mit und ohne den
   arabischen Artikel. Ein Textfilter kann deshalb ein paar Zeilen mehr zeigen als vorher (docs/DATABASES.md).
+
+### Fixed
+
+- Routinen: In der Android-App öffneten zwei Links im Editor einer Routine, zu **Über mich** und zu den
+  Benachrichtigungseinstellungen, ihre Seite anstelle des Editors, und was nicht gespeichert war, war ohne Nachfrage
+  weg. Jetzt fragt die App vorher.
+- Assistent: „ja, hör auf“ oder „ja, das reicht“ zählt nicht mehr als Ja, wenn er fragt, ob er etwas im Web nachsehen
+  soll. Und „non annullare“ und „no deshacer“, italienisch und spanisch für „nicht rückgängig machen“, machen die letzte
+  Änderung nicht mehr rückgängig.
+- Kontrollkästchen: Das italienische „sì“ setzt ein Häkchen, wo eine CSV-Datei importiert wird, eine Spalte zu
+  Kontrollkästchen wird oder ein Button oder eine Routine es schreibt. Bisher blieb das Kästchen leer, und eine
+  CSV-Spalte mit „sì“ und „no“ wurde zu einer Textspalte.
+- Handys: Ein langer Name eines Bereichs schiebt Auswahllisten nicht mehr aus dem Bildschirm, etwa die unter **Alle
+  Seiten**. Die Tabelle der Benutzer unter **Administration** lässt sich bis zu ihrer letzten Spalte seitlich
+  verschieben, und unter **Verbundene Dienste** ist der Hinweis, wie man einen Dienst verbindet, ganz zu lesen.
+- Ansichten und Listen: In einer Listenansicht werden die Namen der Spalten nicht mehr nach ein, zwei Buchstaben
+  abgeschnitten. Ein langer Seitentitel verdrängt nicht mehr die Uhrzeit einer Benachrichtigung oder einer Unterhaltung
+  mit dem Assistenten.
+- Sprachen: Auf Deutsch heißen die Tasten neben den Menüs so wie auf der Tastatur, „Strg“ und „Umschalt“. Auf Spanisch
+  steht bei Erinnerungen, Versionen und Sicherungen „09:00“ wie überall sonst, nicht mehr „9:00“. Auf Französisch
+  beginnt keine Zeile der Oberfläche mehr mit einem Doppelpunkt, einem Fragezeichen oder einem schließenden
+  Anführungszeichen.
 
 ## [6.4.0] - 2026-12-29
 

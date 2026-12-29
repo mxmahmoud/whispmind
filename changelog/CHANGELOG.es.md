@@ -9,7 +9,7 @@ Whispmind 6.4.1 habla turco y árabe: en toda la interfaz, en sus correos y en l
 teléfonos. Una fecha se puede escribir como «yarın 9'da» o «غدًا الساعة 9», la búsqueda encuentra las palabras tal como
 se teclean, y el asistente entiende órdenes cortas en los dos idiomas. En árabe, todo va de derecha a izquierda. En
 todos los idiomas, cada bloque de una página empieza ahora en el lado de su primera letra. Se han vuelto a leer unos
-2450 textos en alemán, francés, español e italiano, y ahora son más claros. Y hay una aplicación para iPhone y iPad, que
+2600 textos en alemán, francés, español e italiano, y ahora son más claros. Y hay una aplicación para iPhone y iPad, que
 firmas con tu propia cuenta de Apple; para la mayoría, Whispmind en la pantalla de inicio es allí la mejor opción. Esta
 versión solo contiene cambios propios de Whispmind: el número 6.4.1 es suyo, y la última versión de Nootion que incluye
 sigue siendo la 6.4.0.
@@ -22,9 +22,9 @@ verlos sin haberlos elegido, si su navegador los pide. Después de actualizar, r
 pestaña más antigua no conoce los idiomas nuevos, y puede pararse con un error si eliges uno de ellos en otra ventana.
 En alemán, francés, español e italiano, algunos botones y ajustes tienen otro nombre que antes. Un párrafo en árabe o
 hebreo en una página en español está ahora a la derecha; solo cambia cómo se muestra, y en la página no se modifica
-nada. Los plugins incluidos se actualizan con el servidor. La
-aplicación de Android y la de escritorio de la 6.4.0 siguen funcionando con el nuevo servidor; actualízalas para que
-también sus propios textos, como la lista de servidores, los menús y los widgets, estén en turco o en árabe.
+nada. Los plugins incluidos se actualizan con el servidor. La aplicación de Android y la de escritorio de la 6.4.0
+siguen funcionando con el nuevo servidor; actualízalas para que también sus propios textos, como la lista de servidores,
+los menús y los widgets, estén en turco o en árabe.
 
 Volver a la 6.4.0 funciona, y no necesitas esa copia para ello. Antes, quien use el turco o el árabe debería elegir otro
 idioma: la 6.4.0 no conoce estos dos. Hasta que elija otro, le muestra la aplicación en inglés, no le envía correos y no
@@ -32,26 +32,31 @@ le avisa cuando alguien le menciona. Recarga entonces todas las pestañas abiert
 
 ### Added
 
-- Idiomas: turco y árabe, para la interfaz, el asistente, los plugins incluidos, los correos, las
-  plantillas listas para usar, la página de ejemplo y las aplicaciones para ordenadores, Android, iPhone y iPad. En
-  estos dos idiomas, los nombres de los emojis siguen en inglés. Las notas de versión están traducidas a partir de esta versión (docs/TRANSLATING.md).
+- Idiomas: turco y árabe, para la interfaz, el asistente, los plugins incluidos, los correos, las plantillas listas para
+  usar, la página de ejemplo y las aplicaciones para ordenadores, Android, iPhone y iPad. En estos dos idiomas, los
+  nombres de los emojis siguen en inglés. Las notas de versión están traducidas a partir de esta versión
+  (docs/TRANSLATING.md).
 - Árabe: toda la interfaz va de derecha a izquierda, con la barra lateral a la derecha, igual que las tablas, los
   calendarios, las cronologías y los correos. El código, las fórmulas y las direcciones web siguen yendo de izquierda a
   derecha. Las fechas y los números usan las cifras del 0 al 9 y el calendario gregoriano; en las celdas de número
   también se leen las cifras de un teclado árabe (docs/TRANSLATING.md, docs/DATABASES.md).
 - Fechas con palabras: «yarın 9'da», «3 gün sonra», «غدًا الساعة 9» y «بعد يومين» se entienden en cualquier sitio donde
   una fecha se pueda escribir con palabras, sea cual sea el idioma en que uses la aplicación (docs/TRANSLATING.md).
+- Casillas: «evet» y «نعم» marcan una casilla cuando se importa un archivo CSV, cuando una columna pasa a ser de
+  casillas o cuando un botón o una rutina los escribe, igual que «sí».
 - Asistente: las palabras que reconoce sin preguntar al servicio de IA, como sí y no, «deshazlo» («geri al», «تراجع») y
-  «recuérdame» («hatırlat», «ذكرني»), funcionan también en turco y en árabe, escritas o habladas. El chat de voz puede
-  escuchar en los dos idiomas. Lo bien que los entienda depende del servicio de voz, del navegador o del teléfono
-  (docs/AI_ASSISTANT.md).
+  «recuérdame» («hatırlat», «ذكرني»), funcionan también en turco y en árabe, escritas o habladas. En estos dos idiomas,
+  un sí a su pregunta «¿Buscar esto en la web?» es un mensaje que no dice nada más; uno más largo cuenta como una
+  pregunta nueva. El chat de voz puede escuchar en los dos idiomas. Lo bien que los entienda depende del servicio de
+  voz, del navegador o del teléfono (docs/AI_ASSISTANT.md).
 - Aplicación para iPhone y iPad: la versión incluye un archivo sin firmar, `Whispmind_6.4.1_ios-unsigned.ipa`. Un
   programa en tu ordenador lo firma con tu propia cuenta de Apple; con una cuenta gratuita, la aplicación funciona 7
   días y después hay que firmarla de nuevo. Tiene una lista de servidores, como la aplicación de Android, pero no tiene
   notificaciones, y sin conexión no abre ninguna página. Para la mayoría, la pantalla de inicio es la mejor opción: en
   Safari, **Compartir** y luego **Añadir a pantalla de inicio**. No cuesta nada, se queda ahí, y es la única opción con
-  notificaciones. La aplicación se crea y se comprueba en GitHub, pero todavía no se ha probado en ningún dispositivo:
-  informa, por favor, de lo que no funcione (docs/DESKTOP.md).
+  notificaciones. La aplicación se crea y se comprueba en GitHub, y se ha abierto en los simuladores de un iPhone y de
+  un iPad, pero todavía no se ha probado en ningún dispositivo: informa, por favor, de lo que no funcione
+  (docs/DESKTOP.md).
 - README: dos clips nuevos. En uno, el asistente nombra cada fila que eliminaría y espera a **Aplicar**; en el otro,
   alguien habla con él en el chat de voz.
 
@@ -60,8 +65,10 @@ le avisa cuando alguien le menciona. Recarga entonces todas las pestañas abiert
 - Páginas: cada bloque empieza en el lado de su primera letra, en todos los idiomas: un párrafo en árabe en una página
   en español, a la derecha; uno en español en una página en árabe, a la izquierda. Los puntos, las casillas y las
   flechas de las listas van con él. Los títulos, los comentarios, las celdas y las respuestas del asistente siguen la
-  misma regla, y también un campo de texto mientras escribes.
-- Redacción: unos 2450 textos en alemán, francés, español e italiano son más claros o llaman a cada cosa igual en todas
+  misma regla, y también un campo de texto mientras escribes. Una página pública y un formulario público siguen el
+  sentido del idioma en que están escritos, para todos los visitantes; solo las bases de datos de una página así siguen
+  el idioma del visitante.
+- Redacción: unos 2600 textos en alemán, francés, español e italiano son más claros o llaman a cada cosa igual en todas
   partes. Algunos botones y ajustes tienen un nombre nuevo: en español, por ejemplo, la sección «Marca» de
   **Administración** se llama ahora **Nombre y logotipo**, igual que en alemán, francés e italiano.
 - Búsqueda: las letras que la gente teclea unas por otras cuentan como iguales. «ışık» encuentra también «isik», y donde
@@ -69,6 +76,26 @@ le avisa cuando alguien le menciona. Recarga entonces todas las pestañas abiert
   En una base de datos, el cuadro de búsqueda y los filtros también toman esas letras por iguales, pero no una palabra
   con el artículo árabe y sin él. Por eso, un filtro de texto puede mostrar algunas filas más que antes
   (docs/DATABASES.md).
+
+### Fixed
+
+- Rutinas: en la aplicación de Android, dos enlaces del editor de una rutina, a **Sobre mí** y a los ajustes de
+  notificaciones, abrían su página en el lugar del editor, y lo que no estaba guardado se perdía sin preguntar. Ahora la
+  aplicación pregunta antes.
+- Asistente: «sí, basta» o «sí, evita internet» ya no cuenta como un sí cuando pregunta si debe buscar algo en la web. Y
+  «no deshacer», igual que «non annullare» en italiano, ya no deshace el último cambio.
+- Casillas: el «sì» italiano marca una casilla cuando se importa un archivo CSV, cuando una columna pasa a ser de
+  casillas o cuando un botón o una rutina lo escribe. Antes la casilla se quedaba vacía, y una columna CSV con «sì» y
+  «no» pasaba a ser de texto.
+- Teléfonos: el nombre largo de un espacio ya no empuja fuera de la pantalla las listas desplegables, como las de
+  **Todas las páginas**. La tabla de usuarios de **Administración** se puede desplazar hasta su última columna, y en
+  **Servicios conectados** se lee entera la indicación de cómo conectar uno.
+- Vistas y listas: en una vista de lista, los nombres de las columnas ya no se cortan tras una o dos letras. El título
+  largo de una página ya no tapa la hora de una notificación ni la de una conversación con el asistente.
+- Idiomas: en español, la hora de los recordatorios, las versiones y las copias de seguridad se escribe «09:00» como en
+  todas partes, y ya no «9:00». En alemán, las teclas junto a los menús se llaman como en el teclado, «Strg» y
+  «Umschalt». En francés, ninguna línea de la interfaz empieza ya con dos puntos, un signo de interrogación o unas
+  comillas de cierre.
 
 ## [6.4.0] - 2026-12-29
 

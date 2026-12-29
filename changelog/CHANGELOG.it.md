@@ -8,7 +8,7 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 Whispmind 6.4.1 parla turco e arabo: in tutta l'interfaccia, nelle sue e-mail e nelle app per computer e telefoni. Una
 data si può scrivere come «yarın 9'da» o «غدًا الساعة 9», la ricerca trova le parole così come le si digita, e
 l'assistente capisce brevi comandi in entrambe le lingue. In arabo tutto va da destra a sinistra. In ogni lingua, ogni
-blocco di una pagina ora inizia dal lato della sua prima lettera. Circa 2.450 testi in tedesco, francese, spagnolo e
+blocco di una pagina ora inizia dal lato della sua prima lettera. Circa 2.600 testi in tedesco, francese, spagnolo e
 italiano sono stati riletti e resi più chiari. E c'è un'app per iPhone e iPad, che firmi con il tuo account Apple; per
 la maggior parte delle persone, lì la soluzione migliore è Whispmind nella schermata Home. Questa versione contiene solo
 modifiche proprie di Whispmind: il numero 6.4.1 è suo, e l'ultima versione di Nootion che contiene resta la 6.4.0.
@@ -21,9 +21,9 @@ vederli senza averli scelti, se il suo browser li richiede. Dopo l'aggiornamento
 browser: una scheda più vecchia non conosce le nuove lingue, e può fermarsi con un errore se ne scegli una in un'altra
 finestra. In tedesco, francese, spagnolo e italiano alcuni pulsanti e impostazioni hanno un nome diverso da prima. Un
 paragrafo in arabo o in ebraico in una pagina in italiano ora sta a destra; cambia solo come viene mostrato, nella
-pagina non viene modificato nulla. I plugin inclusi si aggiornano con il server.
-L'app Android e l'app desktop della 6.4.0 continuano a funzionare con il nuovo server; aggiornale
-perché anche i loro testi, come l'elenco dei server, i menu e i widget, siano in turco o in arabo.
+pagina non viene modificato nulla. I plugin inclusi si aggiornano con il server. L'app Android e l'app desktop della
+6.4.0 continuano a funzionare con il nuovo server; aggiornale perché anche i loro testi, come l'elenco dei server, i
+menu e i widget, siano in turco o in arabo.
 
 Tornare alla 6.4.0 funziona, e per farlo quel backup non serve. Prima, chi usa il turco o l'arabo dovrebbe scegliere
 un'altra lingua: la 6.4.0 non conosce queste due. Finché non ne viene scelta un'altra, a queste persone mostra l'app in
@@ -31,27 +31,29 @@ inglese, non invia e-mail e non dice quando qualcuno le menziona. Ricarica allor
 
 ### Added
 
-- Lingue: turco e arabo, per l'interfaccia, l'assistente, i plugin inclusi, le e-mail, i
-  modelli pronti, la pagina demo e le app per computer, Android, iPhone e iPad. In queste due lingue, i nomi delle emoji
-  restano in inglese. Le note di versione sono
-  tradotte a partire da questa versione (docs/TRANSLATING.md).
+- Lingue: turco e arabo, per l'interfaccia, l'assistente, i plugin inclusi, le e-mail, i modelli pronti, la pagina demo
+  e le app per computer, Android, iPhone e iPad. In queste due lingue, i nomi delle emoji restano in inglese. Le note di
+  versione sono tradotte a partire da questa versione (docs/TRANSLATING.md).
 - Arabo: tutta l'interfaccia va da destra a sinistra, con la barra laterale a destra, e così anche le tabelle, i
   calendari, le timeline e le e-mail. Il codice, le formule e gli indirizzi web vanno ancora da sinistra a destra. Date
   e numeri usano le cifre da 0 a 9 e il calendario gregoriano; nelle celle numeriche vengono lette anche le cifre di una
   tastiera araba (docs/TRANSLATING.md, docs/DATABASES.md).
 - Date a parole: «yarın 9'da», «3 gün sonra», «غدًا الساعة 9» e «بعد يومين» vengono capite ovunque si possa scrivere una
   data a parole, in qualunque lingua tu usi l'app (docs/TRANSLATING.md).
+- Caselle di controllo: «evet» e «نعم» spuntano una casella quando si importa un file CSV, quando una colonna diventa di
+  caselle di controllo o quando un pulsante o una routine li scrive, come «sì».
 - Assistente: le parole che riconosce senza chiedere al servizio di IA, come sì e no, «annulla» («geri al», «تراجع») e
-  «ricordami» («hatırlat», «ذكرني»), funzionano anche in turco e in arabo, scritte o dette a voce. La chat vocale può
-  ascoltare in entrambe le lingue. Quanto bene le capisce dipende dal servizio vocale, dal browser o dal telefono
-  (docs/AI_ASSISTANT.md).
+  «ricordami» («hatırlat», «ذكرني»), funzionano anche in turco e in arabo, scritte o dette a voce. In queste due lingue,
+  un sì alla sua domanda «Cercare sul web?» è un messaggio che non dice altro; uno più lungo conta come una nuova
+  domanda. La chat vocale può ascoltare in entrambe le lingue. Quanto bene le capisce dipende dal servizio vocale, dal
+  browser o dal telefono (docs/AI_ASSISTANT.md).
 - App per iPhone e iPad: la versione contiene un file non firmato, `Whispmind_6.4.1_ios-unsigned.ipa`. Uno strumento sul
   tuo computer lo firma con il tuo account Apple; con un account gratuito l'app funziona per 7 giorni, poi va firmata di
   nuovo. Ha un elenco di server, come l'app Android, ma nessuna notifica, e senza connessione non apre alcuna pagina.
   Per la maggior parte delle persone la schermata Home è la soluzione migliore: in Safari, **Condividi**, poi **Aggiungi
   alla schermata Home**. Non costa nulla, resta lì, ed è l'unica soluzione con le notifiche. L'app viene creata e
-  controllata su GitHub, ma non è ancora stata provata su nessun dispositivo: segnala, per favore, ciò che non funziona
-  (docs/DESKTOP.md).
+  controllata su GitHub, ed è stata avviata nei simulatori di un iPhone e di un iPad, ma non è ancora stata provata su
+  nessun dispositivo: segnala, per favore, ciò che non funziona (docs/DESKTOP.md).
 - README: due nuovi clip. In uno l'assistente nomina ogni riga che eliminerebbe e attende **Applica**; nell'altro
   qualcuno gli parla nella chat vocale.
 
@@ -60,14 +62,34 @@ inglese, non invia e-mail e non dice quando qualcuno le menziona. Ricarica allor
 - Pagine: ogni blocco inizia dal lato della sua prima lettera, in ogni lingua: un paragrafo in arabo in una pagina in
   italiano sta a destra, uno in italiano in una pagina in arabo a sinistra. I punti, le caselle e le frecce degli
   elenchi lo seguono. Titoli, commenti, celle e risposte dell'assistente seguono la stessa regola, e così un campo di
-  testo mentre scrivi.
-- Testi: circa 2.450 testi in tedesco, francese, spagnolo e italiano sono più chiari, o chiamano una cosa allo stesso
+  testo mentre scrivi. Una pagina pubblica e un modulo pubblico seguono il verso della lingua in cui sono scritti, per
+  ogni visitatore; solo i database di una pagina così seguono la lingua del visitatore.
+- Testi: circa 2.600 testi in tedesco, francese, spagnolo e italiano sono più chiari, o chiamano una cosa allo stesso
   modo ovunque. Alcuni pulsanti e impostazioni hanno un nome nuovo: in italiano, per esempio, la sezione «Marchio» in
-  **Amministrazione** ora si chiama **Nome e logo**, e lo stesso vale in tedesco e in francese.
+  **Amministrazione** ora si chiama **Nome e logo**, e lo stesso vale in tedesco, francese e spagnolo.
 - Ricerca: le lettere che si digitano l'una per l'altra contano come uguali. «ışık» trova anche «isik», e dove l'app è
   in turco «isik» trova anche «ışık». «احمد» trova «أحمد», e «مدرسة» trova «المدرسة». In un database, anche il campo di
   ricerca e i filtri considerano uguali queste lettere, ma non una parola con e senza l'articolo arabo. Un filtro di
   testo può quindi mostrare qualche riga in più di prima (docs/DATABASES.md).
+
+### Fixed
+
+- Routine: nell'app Android, due link nell'editor di una routine, a **Su di me** e alle impostazioni di notifica,
+  aprivano la loro pagina al posto dell'editor, e ciò che non era salvato andava perso senza alcuna domanda. Ora l'app
+  prima chiede.
+- Assistente: «sì, basta così» o «sì, evita internet» non conta più come un sì quando chiede se deve cercare qualcosa
+  sul web. E «non annullare», come «no deshacer» in spagnolo, non annulla più l'ultima modifica.
+- Caselle di controllo: l'italiano «sì» spunta una casella quando si importa un file CSV, quando una colonna diventa di
+  caselle di controllo o quando un pulsante o una routine lo scrive. Prima la casella restava vuota, e una colonna CSV
+  con «sì» e «no» diventava di testo.
+- Telefoni: il nome lungo di uno spazio non spinge più fuori dallo schermo gli elenchi a discesa, come quelli di **Tutte
+  le pagine**. La tabella degli utenti in **Amministrazione** si può scorrere fino all'ultima colonna, e in **Servizi
+  collegati** l'indicazione su come collegarne uno si legge per intero.
+- Viste ed elenchi: in una vista a elenco, i nomi delle colonne non vengono più tagliati dopo una o due lettere. Il
+  titolo lungo di una pagina non nasconde più l'ora di una notifica o di una conversazione con l'assistente.
+- Lingue: in tedesco i tasti accanto ai menu hanno il nome che hanno sulla tastiera, «Strg» e «Umschalt». In spagnolo
+  l'ora di promemoria, versioni e backup è scritta «09:00» come altrove, non più «9:00». In francese nessuna riga
+  dell'interfaccia inizia più con i due punti, un punto interrogativo o le virgolette di chiusura.
 
 ## [6.4.0] - 2026-12-29
 
