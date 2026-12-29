@@ -1500,6 +1500,10 @@ export const en = {
     one: "{count} routine stayed behind: only someone who may change it can copy it.",
     other: "{count} routines stayed behind: only someone who may change them can copy them.",
   },
+  "gallery.routinesNotInFile": {
+    one: "{count} routine isn't in the file, because it needs something outside this page or because you may not change it.",
+    other: "{count} routines aren't in the file, because they need something outside this page or because you may not change them.",
+  },
   "gallery.rows": { one: "{count} row", other: "{count} rows" },
   "gallery.search": "Search templates",
   "gallery.serverHelp":

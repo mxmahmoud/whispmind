@@ -1507,6 +1507,10 @@ export const it: Catalogue = {
     one: "{count} routine non è stata copiata: può copiarla solo chi può modificarla.",
     other: "{count} routine non sono state copiate: può copiarle solo chi può modificarle.",
   },
+  "gallery.routinesNotInFile": {
+    one: "{count} routine non è nel file, perché ha bisogno di qualcosa fuori da questa pagina o perché non puoi modificarla.",
+    other: "{count} routine non sono nel file, perché hanno bisogno di qualcosa fuori da questa pagina o perché non puoi modificarle.",
+  },
   "gallery.rows": { one: "{count} riga", other: "{count} righe" },
   "gallery.search": "Cerca un modello",
   "gallery.serverHelp":

@@ -8,6 +8,7 @@ import {
   isTimeZone,
   parseTemplateFile,
   publishTemplateInput,
+  ROUTINES_LEFT_HEADER,
   SERVER_TEMPLATES_MAX,
   t,
   TEMPLATE_FILE_MAX_BYTES,
@@ -302,7 +303,9 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
     if (!file) {
       const { page } = requirePageRole(db, user.id, req.params.id, "viewer");
       if (page.kind !== "page") throw new HttpError(400, "not_a_page", t("error.notAPage"));
-      file = await templateToFile(db, dataDir, user.id, page.id, { name: page.title });
+      const made = await templateToFile(db, dataDir, user.id, page.id, { name: page.title });
+      file = made.file;
+      void reply.header(ROUTINES_LEFT_HEADER, made.left);
       audit(db, req, { action: "export.page", target: { type: "page", id: page.id, label: page.title }, details: { format: "template" } });
     }
     return reply.header("Content-Type", "application/json; charset=utf-8").header("Cache-Control", "no-store").send(JSON.stringify(file));
@@ -359,7 +362,7 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
     if (!existing && countServer() >= SERVER_TEMPLATES_MAX) throw new HttpError(400, "too_many_templates", t("gallery.tooMany", { max: SERVER_TEMPLATES_MAX }));
     const name = page.title.trim() || t("template.untitled");
     const description = input.description ?? existing?.description ?? "";
-    const file = await templateToFile(db, dataDir, user.id, page.id, { name, description }, { shared: true });
+    const { file } = await templateToFile(db, dataDir, user.id, page.id, { name, description }, { shared: true });
     const values = { name: file.name, description, icon: page.icon, data: file, contents: templateContents(file), updatedAt: new Date() };
     let id: string;
     if (existing) {

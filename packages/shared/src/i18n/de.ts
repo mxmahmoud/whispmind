@@ -1510,6 +1510,10 @@ export const de: Catalogue = {
     one: "{count} Routine blieb zurück: Nur wer sie ändern darf, kann sie kopieren.",
     other: "{count} Routinen blieben zurück: Nur wer sie ändern darf, kann sie kopieren.",
   },
+  "gallery.routinesNotInFile": {
+    one: "{count} Routine ist nicht in der Datei, weil sie etwas außerhalb dieser Seite braucht oder weil du sie nicht ändern darfst.",
+    other: "{count} Routinen sind nicht in der Datei, weil sie etwas außerhalb dieser Seite brauchen oder weil du sie nicht ändern darfst.",
+  },
   "gallery.rows": { one: "{count} Zeile", other: "{count} Zeilen" },
   "gallery.search": "Vorlagen suchen",
   "gallery.serverHelp":

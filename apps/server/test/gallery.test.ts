@@ -11,6 +11,7 @@ import {
   parseTemplateFile,
   type PropertyConfig,
   ROUTINE_LIMITS,
+  ROUTINES_LEFT_HEADER,
   templateFileName,
   templateFileSchema,
   type AutomationTrigger,
@@ -564,8 +565,12 @@ async function automatedTemplate(c: Client) {
 describe("automations in templates", () => {
   it("travel in template files, without what belongs to the server or to people", async () => {
     const t = await automatedTemplate(boris);
-    const file = (await boris.get(`/api/gallery/${t.root}/file`)).json() as TemplateFile;
+    const answer = await boris.get(`/api/gallery/${t.root}/file`);
+    const file = answer.json() as TemplateFile;
     expect(parseTemplateFile(JSON.stringify(file))).not.toBeNull();
+    // Three stay behind: the answer says so, the file doesn't.
+    expect(answer.headers[ROUTINES_LEFT_HEADER]).toBe("3");
+    expect((await boris.get("/api/gallery/builtin:hub/file")).headers).not.toHaveProperty(ROUTINES_LEFT_HEADER);
     const carried = file.automations!;
     expect(carried.map((a) => a.name)).toEqual(["Prévenir", "La veille", "Chaque lundi", "Lien et statut"]);
     const byName = (name: string) => carried.find((a) => a.name === name)!;
@@ -782,6 +787,8 @@ describe("automations in templates", () => {
     const file = await alice.get(`/api/gallery/${t.root}/file`);
     expect((file.json() as TemplateFile).pages.length).toBeGreaterThan(3);
     expect(file.json()).not.toHaveProperty("automations");
+    // As many as the app shows her there, and as a copy counts.
+    expect(file.headers[ROUTINES_LEFT_HEADER]).toBe("7");
     for (const gone of hidden) expect(file.body).not.toContain(gone);
     // Boris may change them: his file tells.
     expect(JSON.stringify((await boris.get(`/api/gallery/${t.root}/file`)).json())).toContain("Merci de vérifier");
