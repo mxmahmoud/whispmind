@@ -16,8 +16,9 @@ import { listProperties } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { pages, users } from "./db/schema.js";
 import { toModelMarkdown } from "./markdown.js";
-import { getChain, isTrashed, pageReader, roleFromChain } from "./permissions.js";
+import { getChain, isTrashed, pageReader, roleFromChain, spacesReadBy } from "./permissions.js";
 import { refreshCellsText, rowCellsText } from "./search-index.js";
+import { matchesMoreThan, openMatches, pageMatches, readBy } from "./search-matches.js";
 import { getInstanceSettings } from "./settings.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 
@@ -366,20 +367,15 @@ export function pagesFor(db: Db, userId: string, words: readonly string[], opts:
   const where = (expression: string) => (opts.body ? expression : `title : (${expression})`);
   // Also in a longer word that starts with it, unless it is so short that it starts too many.
   const asked = words.map((w) => `"${w}"${w.length > 3 ? "*" : ""}`);
-  const matches = db.$client.prepare(`SELECT count(*) FROM (SELECT 1 FROM pages_fts WHERE pages_fts MATCH ? LIMIT ${TOO_COMMON + 1})`).pluck();
-  const telling = asked.filter((w) => (matches.get(where(w)) as number) <= TOO_COMMON);
-  const found = db.$client
-    .prepare(
-      `SELECT p.id, p.kind
-         FROM (SELECT page_id, bm25(pages_fts, 0, 8, 1, 2) AS score FROM pages_fts WHERE pages_fts MATCH ? LIMIT ${TOO_COMMON * 4}) f
-         JOIN pages p ON p.id = f.page_id
-        WHERE p.deleted_at IS NULL AND p.template = 0 AND p.kind IN ('page', 'row')
-        ORDER BY f.score
-        LIMIT 60`,
-    )
-    .all(where(telling.length ? telling.join(" OR ") : asked.join(" AND "))) as { id: string; kind: "page" | "row" }[];
-  const reader = pageReader(db, userId);
-  return found.filter((p) => !!reader.role(p.id)).slice(0, opts.most);
+  const spaces = spacesReadBy(db, userId);
+  // A word that is in most pages of a space they aren't in may well tell their own apart.
+  const telling = asked.filter((w) => !(matchesMoreThan(db, where(w), TOO_COMMON) && matchesMoreThan(db, where(w), TOO_COMMON, spaces)));
+  const matches = pageMatches(db, where(telling.length ? telling.join(" OR ") : asked.join(" AND ")), spaces);
+  const found: { id: string; kind: "page" | "row" }[] = [];
+  for (const { id, kind, template } of openMatches(db, matches, readBy(db, userId, pageReader(db, userId)))) {
+    if (!template && (kind === "page" || kind === "row") && found.push({ id, kind }) >= opts.most) break;
+  }
+  return found;
 }
 
 /** A text cut at a length, saying so. */

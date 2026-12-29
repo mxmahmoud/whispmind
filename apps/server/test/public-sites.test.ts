@@ -96,6 +96,20 @@ describe("mini-sites", () => {
     expect((await anon.get(`/api/public/${link.token}`)).json().site.title).toBe("Documentation");
   });
 
+  it("find their pages by a word that hundreds of private pages have in their title", async () => {
+    const { ws, home, install, link } = await publishedDocs();
+    expect((await boris.put(`/api/pages/${home}/public-link/site`, { enabled: true })).statusCode).toBe(200);
+    const search = async () => (await anon.get(`/api/public/${link.token}/search?q=docker`)).json().results;
+    const before = await search();
+    expect(before.map((r: { id: string }) => r.id)).toEqual([install]);
+    const other = await boris.createPage(ws, "Other");
+    const insert = app.db.$client.prepare("INSERT INTO pages (id, workspace_id, parent_id, kind, title) VALUES (?, ?, ?, 'page', 'Docker')");
+    app.db.$client.transaction(() => {
+      for (let i = 0; i < 400; i++) insert.run(`private-${i}`, ws, i % 2 ? other : null);
+    })();
+    expect(await search()).toEqual(before);
+  });
+
   it("never find or show the title of a private page in the search, as the page itself doesn't", async () => {
     const { ws, home, install, backup, link } = await publishedDocs();
     await boris.put(`/api/pages/${home}/public-link/site`, { enabled: true });

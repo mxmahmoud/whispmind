@@ -8,6 +8,7 @@ import {
   savedSearchInput,
   searchFiltersSchema,
   t,
+  type PageKind,
   type SavedSearch,
   type SearchDatabase,
   type SearchFilters,
@@ -15,11 +16,12 @@ import {
   updateSavedSearchInput,
 } from "@whispmind/shared";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
-import { isTrashed, pageReader } from "../permissions.js";
+import { isTrashed, pageReader, spacesReadBy } from "../permissions.js";
 import { leftElsewhere } from "../pages.js";
-import { pages, savedSearches } from "../db/schema.js";
+import { savedSearches } from "../db/schema.js";
 import type { Db } from "../db/index.js";
 import { refreshCellsText } from "../search-index.js";
+import { bestOfBoth, fileMatches, openMatches, pageMatches, readBy, type Match, type OpenMatch } from "../search-matches.js";
 
 /** FTS5 query from what the user typed: every word must appear, the last one may be unfinished. */
 export function ftsQuery(input: string): string | null {
@@ -32,7 +34,6 @@ export function ftsQuery(input: string): string | null {
   return words.map((w, i) => `"${w}"${i === words.length - 1 ? "*" : ""}`).join(" ");
 }
 
-const CANDIDATES = 300;
 const MAX_SAVED = 100;
 const MARK = /\u0001/;
 
@@ -76,95 +77,62 @@ function conditions(filters: SearchFilters, forFiles: boolean): { where: string;
   return { where: where.join(" AND "), params };
 }
 
-type Row = {
-  id: string;
-  title: string;
-  icon: string | null;
-  kind: "page" | "database" | "row" | "block";
-  parentId?: string | null;
-  body?: string;
-  cells?: string;
-  titleSnippet?: string;
-  snippet?: string;
-  score: number;
-  updatedAt: number;
-  fileId?: string;
-  fileName?: string;
-};
+/** The pages and files that match the words and the filters, best first, in the spaces given: not all of them may be shown. */
+function findMatches(db: Db, query: string | null, filters: SearchFilters, spaces: string[]): Generator<Match, void> {
+  const list = (forFiles: boolean) => {
+    if (!query) return lastChanged(db, filters, spaces, forFiles);
+    const filter = hasSearchFilters(filters) ? conditions(filters, forFiles) : undefined;
+    return forFiles ? fileMatches(db, query, spaces, { filter }) : pageMatches(db, query, spaces, { filter });
+  };
+  if (filters.kind === "file") return list(true);
+  // Matches in attached files (their name, or the text read from them) lead to the page holding the file.
+  return filters.kind ? list(false) : bestOfBoth(list(false), list(true));
+}
 
-/** Pages and files matching the words and the filters, best first, before the permission check. */
-function findCandidates(db: Db, query: string | null, filters: SearchFilters): Row[] {
-  const client = db.$client;
-  const wantPages = filters.kind !== "file";
-  const wantFiles = !filters.kind || filters.kind === "file";
-  let rows: Row[] = [];
-  let files: Row[] = [];
-  if (query) {
-    if (wantPages) {
-      const c = conditions(filters, false);
-      rows = client
-        .prepare(
-          `SELECT f.page_id AS id, p.title, p.icon, p.kind, p.parent_id AS parentId, p.updated_at AS updatedAt,
-                  snippet(pages_fts, 1, char(1), char(2), '…', 14) AS titleSnippet,
-                  snippet(pages_fts, 2, char(1), char(2), '…', 14) AS body,
-                  snippet(pages_fts, 3, char(1), char(2), '…', 14) AS cells,
-                  bm25(pages_fts, 0, 8, 1, 2) AS score
-             FROM pages_fts f JOIN pages p ON p.id = f.page_id
-            WHERE pages_fts MATCH ? AND ${c.where}
-            ORDER BY score
-            LIMIT ${CANDIDATES}`,
-        )
-        .all(query, ...c.params) as Row[];
-    }
-    // Matches in attached files (their name, or the text read from them) lead to the page holding the file.
-    if (wantFiles) {
-      const c = conditions(filters, true);
-      files = client
-        .prepare(
-          `SELECT p.id, p.title, p.icon, p.kind, p.parent_id AS parentId, p.updated_at AS updatedAt, f.attachment_id AS fileId, a.filename AS fileName,
-                  snippet(attachments_fts, 3, char(1), char(2), '…', 14) AS snippet, bm25(attachments_fts, 0, 0, 4, 1) AS score
-             FROM attachments_fts f JOIN attachments a ON a.id = f.attachment_id JOIN pages p ON p.id = a.page_id
-            WHERE attachments_fts MATCH ? AND ${c.where}
-            ORDER BY score
-            LIMIT ${CANDIDATES}`,
-        )
-        .all(query, ...c.params) as Row[];
-    }
-    return [...rows, ...files].sort((a, b) => a.score - b.score);
-  }
+/** No words, only filters: the pages, or the files, changed last come first. */
+function* lastChanged(db: Db, filters: SearchFilters, spaces: string[], forFiles: boolean): Generator<Match, void> {
+  const { where, params } = conditions(filters, forFiles);
+  // The plus: pages changed at the same moment stay in the order they were made in, not by their space.
+  const inSpaces = `+p.workspace_id IN (${spaces.map(() => "?").join(", ")})`;
+  yield* db.$client
+    .prepare(
+      forFiles
+        ? `SELECT p.rowid AS page, a.rowid AS at, -a.created_at AS score, 1 AS file
+             FROM attachments a JOIN pages p ON p.id = a.page_id
+            WHERE ${where} AND ${inSpaces}
+            ORDER BY a.created_at DESC`
+        : `SELECT p.rowid AS page, p.rowid AS at, -p.updated_at AS score, 0 AS file
+             FROM pages p
+            WHERE ${where} AND p.template = 0 AND p.kind <> 'block' AND ${inSpaces}
+            ORDER BY p.updated_at DESC`,
+    )
+    .iterate(...params, ...spaces) as Iterable<Match>;
+}
 
-  // No words, only filters: the most recently changed first.
-  if (wantPages) {
-    const c = conditions(filters, false);
-    rows = client
-      .prepare(
-        `SELECT p.id, p.title, p.icon, p.kind, p.updated_at AS updatedAt, -p.updated_at AS score,
-                substr(coalesce(p.content_text, ''), 1, 160) AS body, substr(coalesce(p.cells_text, ''), 1, 160) AS cells
-           FROM pages p
-          WHERE ${c.where} AND p.template = 0 AND p.kind <> 'block'
-          ORDER BY p.updated_at DESC
-          LIMIT ${CANDIDATES}`,
-      )
-      .all(...c.params) as Row[];
-  }
-  if (wantFiles) {
-    const c = conditions(filters, true);
-    files = client
-      .prepare(
-        `SELECT p.id, p.title, p.icon, p.kind, p.parent_id AS parentId, p.updated_at AS updatedAt, a.id AS fileId, a.filename AS fileName,
-                -a.created_at AS score, '' AS snippet
-           FROM attachments a JOIN pages p ON p.id = a.page_id
-          WHERE ${c.where}
-          ORDER BY a.created_at DESC
-          LIMIT ${CANDIDATES}`,
-      )
-      .all(...c.params) as Row[];
-  }
-  return [...rows, ...files].sort((a, b) => a.score - b.score);
+/** What is shown of a text that was found. */
+type Extract = { titleSnippet?: string; body?: string; cells?: string; snippet?: string; fileId?: string; fileName?: string };
+
+/** What is shown of the results found in pages, or of those found in files, by where their text stands: read once it is known which ones are shown. */
+function extracts(db: Db, query: string | null, results: readonly Match[], file: 0 | 1): Map<number, Extract> {
+  const at = results.flatMap((r) => (r.file === file ? [r.at] : []));
+  if (!at.length) return new Map();
+  // The plus: the index is gone through once for all of them, not once for each.
+  const pageTexts = query
+    ? `SELECT f.rowid AS at, snippet(pages_fts, 1, char(1), char(2), '…', 14) AS titleSnippet, snippet(pages_fts, 2, char(1), char(2), '…', 14) AS body,
+              snippet(pages_fts, 3, char(1), char(2), '…', 14) AS cells
+         FROM pages_fts f WHERE pages_fts MATCH ? AND +f.rowid IN (SELECT value FROM json_each(?))`
+    : `SELECT rowid AS at, substr(coalesce(content_text, ''), 1, 160) AS body, substr(coalesce(cells_text, ''), 1, 160) AS cells
+         FROM pages WHERE rowid IN (SELECT value FROM json_each(?))`;
+  const fileTexts = query
+    ? `SELECT f.rowid AS at, a.id AS fileId, a.filename AS fileName, snippet(attachments_fts, 3, char(1), char(2), '…', 14) AS snippet
+         FROM attachments_fts f CROSS JOIN attachments a ON a.id = f.attachment_id WHERE attachments_fts MATCH ? AND +f.rowid IN (SELECT value FROM json_each(?))`
+    : `SELECT rowid AS at, id AS fileId, filename AS fileName, '' AS snippet FROM attachments WHERE rowid IN (SELECT value FROM json_each(?))`;
+  const found = db.$client.prepare(file ? fileTexts : pageTexts).all(...(query ? [query] : []), JSON.stringify(at)) as ({ at: number } & Extract)[];
+  return new Map(found.map((r) => [r.at, r]));
 }
 
 /** The extract shown under a result, and where the words were found. */
-function describe(r: Row): Pick<SearchResult, "snippet" | "match"> {
+function describe(r: Extract & { kind: PageKind }): Pick<SearchResult, "snippet" | "match"> {
   if (r.fileId) return { snippet: r.snippet ?? "" };
   const body = r.body ?? "";
   const cells = r.cells ?? "";
@@ -188,49 +156,56 @@ export const searchRoutes: FastifyPluginAsync = async (app) => {
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
     // Rows changed a moment ago are found at once, without waiting for the background indexer.
     refreshCellsText(db, 2000);
-    const merged = findCandidates(db, query, filters);
-
-    const results: SearchResult[] = [];
-    const seen = new Set<string>();
     const reader = pageReader(db, user.id);
-    for (const found of merged) {
-      // Of a database, its own rows only, as it shows them.
-      if (filters.databaseId && leftElsewhere(db, found.id)) continue;
+    const spaces = spacesReadBy(db, user.id).filter((id) => !filters.workspaceId || id === filters.workspaceId);
+    const matches = openMatches(db, findMatches(db, query, filters, spaces), readBy(db, user.id, reader));
+
+    const found: { match: OpenMatch; page: Pick<SearchResult, "id" | "title" | "icon" | "kind" | "path"> }[] = [];
+    const seen = new Set<string>();
+    for (const match of matches) {
       // Words found in a synced block lead to the page where it lives.
-      const host = found.kind === "block" && found.parentId ? db.select().from(pages).where(eq(pages.id, found.parentId)).get() : null;
-      if (found.kind === "block" && (!host || host.kind === "block")) continue;
-      // Whoever reads that page reads the block, unless it is of another space.
-      if (host && !atLeast(reader.role(found.id), "viewer")) continue;
-      const r: Row = host ? { ...found, id: host.id, title: host.title, icon: host.icon, kind: host.kind, titleSnippet: undefined } : found;
-      const key = r.fileId ?? r.id;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const chain = reader.chain(r.id);
+      const leadsTo = match.kind === "block" ? match.parentId : match.id;
+      if (!leadsTo || (!match.file && seen.has(leadsTo))) continue;
+      // Of a database, its own rows only, as it shows them.
+      if (filters.databaseId && leftElsewhere(db, match.id)) continue;
+      const chain = reader.chain(leadsTo);
       const roles = isTrashed(chain) ? [] : reader.roles(chain);
-      if (!atLeast(roles[0], "viewer")) continue;
+      // Whoever reads that page reads the block, unless it is of another space.
+      if (!atLeast(roles[0], "viewer") || chain[0]!.kind === "block") continue;
+      if (!match.file) seen.add(leadsTo);
       // Where the page sits, as far as the user can see.
       const parents = chain.filter((_, i) => i > 0 && atLeast(roles[i], "viewer"));
-      results.push({
-        id: r.id,
-        title: r.title,
-        icon: r.icon,
-        kind: r.kind as SearchResult["kind"],
-        path: parents.map((c) => c.title || t("common.untitled")).reverse(),
-        ...describe(r),
-        updatedAt: new Date(r.updatedAt).toISOString(),
-        ...(r.fileId ? { file: { id: r.fileId, name: r.fileName! } } : {}),
-      });
-      if (results.length >= limit) break;
+      const { id, title, icon, kind } = chain[0]!;
+      const path = parents.map((c) => c.title || t("common.untitled")).reverse();
+      found.push({ match, page: { id, title, icon, kind: kind as SearchResult["kind"], path } });
+      if (found.length >= limit) break;
     }
+    const chosen = found.map((f) => f.match);
+    const texts = [extracts(db, query, chosen, 0), extracts(db, query, chosen, 1)] as const;
+    const results = found.map(({ match, page }): SearchResult => {
+      const text = texts[match.file].get(match.at) ?? {};
+      return {
+        ...page,
+        // Of a block, its text is shown, not its title.
+        ...describe({ ...text, ...(match.kind === "block" ? { titleSnippet: undefined } : {}), kind: page.kind }),
+        updatedAt: new Date(match.updatedAt).toISOString(),
+        ...(text.fileId ? { file: { id: text.fileId, name: text.fileName! } } : {}),
+      };
+    });
     return { results };
   });
 
   // The databases the user can read, for the database filter.
   app.get("/databases", async (req) => {
     const user = requireUser(req);
+    const spaces = spacesReadBy(db, user.id);
     const rows = db.$client
-      .prepare(`SELECT id, title, icon, workspace_id AS workspaceId FROM pages WHERE kind = 'database' AND deleted_at IS NULL AND template = 0 ORDER BY title COLLATE NOCASE LIMIT 2000`)
-      .all() as SearchDatabase[];
+      .prepare(
+        `SELECT id, title, icon, workspace_id AS workspaceId FROM pages
+          WHERE kind = 'database' AND deleted_at IS NULL AND template = 0 AND workspace_id IN (${spaces.map(() => "?").join(", ")})
+          ORDER BY title COLLATE NOCASE, rowid`,
+      )
+      .all(...spaces) as SearchDatabase[];
     const reader = pageReader(db, user.id);
     const databases = rows.filter((d) => atLeast(reader.role(d.id), "viewer"));
     return { databases: databases.slice(0, 500) };
