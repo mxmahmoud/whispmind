@@ -177,7 +177,8 @@ What `activate` receives:
 | `ai.webGuard(userId)` | whether the web can be used for a person now, as `ai.quick` asks before each thing it looks up there: `web` (the administrators allow AI runs and the web, and the person is no guest), `search` (a search service is set up) and `searchHost` (where the words of a search go). It says nothing of whether the person agreed: that is the plugin's to ask and to keep, and to hand to `ai.quick` as `web`. |
 | `ai.about(userId)` | the end of a system text that says what the person wrote [about themselves](AI_ASSISTANT.md#about-me), for a request that answers a question of theirs; `ai.quick` has it in already. `""` when they wrote nothing, for a request with an API token, and for any plugin but the one whose service AI runs use at the moment. Ask for it at each request and don't keep it: it is the person's to change and to delete |
 | `ai.isUndo(message)` | whether a message says no more than that the last change is to be undone or redone, in plain words of the app's five languages |
-| `ai.namesTheWeb(message)` | whether a question itself asks for the web, by naming it in plain words of the app's five languages ("search the web for…", "google…") or by an address (`https://…`, `www.…`): the person then needs no further question before `ai.quick` looks something up there, and the plugin may hand it `web: { allowed: true }` for that one answer. A sentence that also holds a "not" or an "instead of" counts for nothing, and neither does a website, a web app or online banking |
+| `ai.namesTheWeb(message)` | whether a question itself asks for the web, by naming it in plain words of the app's five languages ("search the web for…", "google…") or by an address (`https://…`, `www.…`; an address of this app itself is passed over): the person then needs no further question before `ai.quick` looks something up there, and the plugin may hand it `web: { allowed: true }` for that one answer. A sentence that also holds a "not" or an "instead of" counts for nothing, and neither does a website, a web app or online banking |
+| `ai.holdsAddress(message)` | whether a question holds an address of the web that `ai.quick` can read: one with `http://` or `https://`, or one typed without it that starts with `www.` (`www.example.org`) or has a path after its host (`example.org/path`). An address of this app itself does not count: its pages are read without the web |
 | `ai.refusesTheWeb(message)` | whether a question says that the web is not to be used for it ("don't search the web", "ohne Internet"), in the same languages: hand `ai.quick` `web: { allowed: false, refused: true }` then, whatever the person allowed before. "Search the web for why it doesn't print" refuses nothing |
 | `ai.plainConsent(message)` | whether a message is a yes or a no to the assistant's question about the web and nothing more. Any other words that came with a yes are to be handed to `ai.quick` as `said` |
 | `ai.asked(userId, askId)` / `ai.changes(userId, answer)` | the id under which the changes are kept that a question caused, by the id given to `ai.quick` as `askId` (null when it caused none), and the changes of an answer as they are now. The same question asked twice under one `askId` changes something once. |
@@ -229,18 +230,20 @@ while (!end) {
   failed is asked again. Without `v`, it names the person's own pages only, as a browser from before 6.3.6 expects.
 - **The web.** `web: { allowed: true }` lets the answer search the web and read pages; nothing else does. Only the
   person can allow it: by a press in their own session (`session` of the route), by a short yes of their own, or by a
-  question that names the web or holds the address to read. Never set it from something a model or a page said.
-  `{ allowed: false, refused: true }` says that they said no for this answer. A question that says not to use the web
-  (`ai.refusesTheWeb`) is such a no as well, whatever the person allowed before. Without either, an answer that wants
-  the web stops, where the question has `v: 2` and an `askId` (else it uses none): `next` hands `emit` a `consent` event
-  with the searches it would make and resolves with `"pause"`, and `kept.consent` is what to keep. To go on after a yes
-  or a no, ask the same question again with `answerOf` set to the `askId` that paused: a change that was made before the
-  pause is then found again, and not made twice. What the person said beyond the yes or the no goes along as `said` (300
-  characters at most), which the model is given in their own words: `ai.plainConsent` tells whether there was more. Let
-  a pause go stale after a while, as the assistant does after 12 hours, and take a yes only while `ai.webGuard` names
-  the host that the `consent` event did. The server's switches for AI runs and for the web, the search service and the
-  lists of allowed and refused websites are checked by the core before every search, whatever the plugin says, and
-  guests never use the web.
+  question that names the web or holds the address to read. Never set it from something a model or a page said. With
+  `allowed: true`, `web` may carry `still`, a function that returns whether the person's yes still holds: the core asks
+  it before every search and every web page of the answer, so a yes that is taken back while the answer is written stops
+  its further lookups on the web. `{ allowed: false, refused: true }` says that they said no for this answer. A question
+  that says not to use the web (`ai.refusesTheWeb`) is such a no as well, whatever the person allowed before. Without
+  either, an answer that wants the web stops, where the question has `v: 2` and an `askId` (else it uses none): `next`
+  hands `emit` a `consent` event with the searches it would make and resolves with `"pause"`, and `kept.consent` is what
+  to keep. To go on after a yes or a no, ask the same question again with `answerOf` set to the `askId` that paused: a
+  change that was made before the pause is then found again, and not made twice. What the person said beyond the yes or
+  the no goes along as `said` (300 characters at most), which the model is given in their own words: `ai.plainConsent`
+  tells whether there was more. Let a pause go stale after a while, as the assistant does after 12 hours, and take a yes
+  only while `ai.webGuard` names the host that the `consent` event did. The server's switches for AI runs and for the
+  web, the search service and the lists of allowed and refused websites are checked by the core before every search,
+  whatever the plugin says, and guests never use the web.
 - **`next(emit, signal, note)`** makes the changes of the reply at once, where the person's rules allow it, and then
   runs its lookups, several at the same time. `emit` gets an event as each thing happens: `changes`, `tools` (the
   lookups that start, each with an `id`, a `kind` and a `label` to show; none beside a `note` when the model is only
