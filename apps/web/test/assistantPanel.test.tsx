@@ -931,6 +931,60 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("offers to look again under the newest answer where a page of the web failed only for the moment", async () => {
+    const page = (error: string, status?: number) => ({ pages: [{ title: "Pool", url: "https://pool.example.org/", error, ...(status ? { status } : {}) }] });
+    const row = (over: object) => ({ id: "l1", kind: "page", label: "pool.example.org", ok: false, code: "failed", ...over });
+    const answer = (activity: object[], over: object = {}) => ({ id: "m2", role: "assistant", content: "I couldn't read it.", way: "quick", v: 2, ms: 900, activity, ...over });
+    const asked = { id: "m1", role: "user", content: "When does the pool open?" };
+    const offered = async (messages: object[], chat = {}) => {
+      const p = await drawnPanel({ loop: { v: 2, stays: true, web: true, search: true, searchHost: "search.example.org" } });
+      p.keeps(messages, chat);
+      await p.opens();
+      const button = p.button("Look again");
+      return { p, button };
+    };
+    try {
+      for (const shown of [page("timeout"), page("busy"), page("unreachable"), page("http_status", 503), undefined]) {
+        const { p, button } = await offered([asked, answer([row({ shown })], { answerOf: "question-0001" })]);
+        expect(button, JSON.stringify(shown)).toBeTruthy();
+        // The same question anew, as one that goes on with what that answer changed.
+        p.loops("It opens at nine.", '\u0005{"type":"timing","ms":900,"turns":2}\n');
+        await act(async () => pressNode(button!));
+        await vi.waitFor(() => expect(p.sent).toHaveLength(1));
+        expect(p.sent[0]!.body).toMatchObject({ question: asked.content, answerOf: "question-0001", askId: expect.not.stringMatching("question-0001") });
+        await p.leave();
+      }
+      const fine = { id: "l2", kind: "web", label: "pool", ok: true, shown: { results: [{ url: "https://pool.example.org/", title: "Pool" }] } };
+      const none = [
+        // Refused by the site, not there, or no page that could be read: a second look finds the same.
+        [asked, answer([row({ shown: page("http_status", 403) })])],
+        [asked, answer([row({ shown: page("http_status", 429) })])],
+        [asked, answer([row({ shown: page("http_status", 404) })])],
+        [asked, answer([row({ shown: page("gone") })])],
+        [asked, answer([row({ shown: { pages: [...page("timeout").pages, ...page("unreadable").pages] } })])],
+        // The person's no, nothing found, the bound of one answer.
+        ...["refused", "nothing", "limit"].map((code) => [asked, answer([row({ kind: "web", code })])]),
+        // Of the person's own pages, or one that worked.
+        [asked, answer([row({ kind: "find" })])],
+        [asked, answer([fine])],
+        // Not the newest one; and one that failed has its own way to be tried again.
+        [asked, answer([row({ shown: page("timeout") })]), { id: "m3", role: "user", content: "And on Sundays?" }, answer([fine], { id: "m4" })],
+        [asked, answer([row({ shown: page("timeout") })], { error: "The service is overloaded." })],
+      ];
+      for (const messages of none) {
+        const { p, button } = await offered(messages);
+        expect(p.box.textContent).toContain("I couldn't read it.");
+        expect(button, JSON.stringify(messages)).toBeUndefined();
+        await p.leave();
+      }
+      const busy = await offered([asked, answer([row({ shown: page("timeout") })])], { busy: true });
+      expect(busy.button).toBeUndefined();
+      await busy.p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("goes back to the conversation that was being answered when the app was closed, and shows a dot for its answer", async () => {
     const noted = { askId: "question-0001", chatId: "c1", key: "page:p1", scope: "page", pageId: "p1", at: Date.now() - 1000 };
     const store = new Map([["whispmind-assistant-asking", JSON.stringify(noted)]]);

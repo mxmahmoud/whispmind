@@ -144,6 +144,7 @@ export const TEXTS = {
     stillWriting: "Still working on the answer…",
     restarted: "The server was restarted before the answer was finished. Nothing was changed.",
     restartedChanged: "The server was restarted before the answer was finished. What was changed before that stays.",
+    lookAgain: "Look again",
     writingAnswer: "Writing the answer…",
     stoppedChanged: "Stopped. What was changed before stays, and can be undone.",
     lookFind: "Searching your pages: «{words}»",
@@ -356,6 +357,7 @@ export const TEXTS = {
     stillWriting: "La réponse est encore en préparation…",
     restarted: "Le serveur a redémarré avant que la réponse soit terminée. Rien n'a été modifié.",
     restartedChanged: "Le serveur a redémarré avant que la réponse soit terminée. Ce qui a été modifié avant reste.",
+    lookAgain: "Chercher à nouveau",
     writingAnswer: "Rédaction de la réponse…",
     stoppedChanged: "Arrêté. Ce qui a été modifié avant reste, et peut être annulé.",
     lookFind: "Recherche dans vos pages : « {words} »",
@@ -568,6 +570,7 @@ export const TEXTS = {
     stillWriting: "Die Antwort ist noch in Arbeit…",
     restarted: "Der Server wurde neu gestartet, bevor die Antwort fertig war. Es wurde nichts geändert.",
     restartedChanged: "Der Server wurde neu gestartet, bevor die Antwort fertig war. Was davor geändert wurde, bleibt.",
+    lookAgain: "Noch einmal nachsehen",
     writingAnswer: "Schreibt die Antwort…",
     stoppedChanged: "Gestoppt. Was davor geändert wurde, bleibt und lässt sich rückgängig machen.",
     lookFind: "Durchsucht deine Seiten: «{words}»",
@@ -780,6 +783,7 @@ export const TEXTS = {
     stillWriting: "Todavía se está preparando la respuesta…",
     restarted: "El servidor se reinició antes de terminar la respuesta. No se ha cambiado nada.",
     restartedChanged: "El servidor se reinició antes de terminar la respuesta. Lo que se cambió antes se queda.",
+    lookAgain: "Volver a mirar",
     writingAnswer: "Escribiendo la respuesta…",
     stoppedChanged: "Detenido. Lo que se cambió antes se queda, y se puede deshacer.",
     lookFind: "Buscando en tus páginas: «{words}»",
@@ -992,6 +996,7 @@ export const TEXTS = {
     stillWriting: "La risposta è ancora in preparazione…",
     restarted: "Il server è stato riavviato prima che la risposta fosse finita. Non è stato modificato nulla.",
     restartedChanged: "Il server è stato riavviato prima che la risposta fosse finita. Ciò che è stato modificato prima resta.",
+    lookAgain: "Cerca di nuovo",
     writingAnswer: "Scrittura della risposta…",
     stoppedChanged: "Interrotto. Ciò che è stato modificato prima resta, e si può annullare.",
     lookFind: "Ricerca nelle tue pagine: «{words}»",
@@ -3119,6 +3124,12 @@ export async function activate(whispmind) {
   };
   /** A failed lookup that is said also while the rows are folded. That the person's own pages hold nothing is no failure. */
   const warns = (row) => row.state === "failed" && (WEB_LOOKS.includes(row.kind) || row.code !== "nothing");
+  /**
+   * Whether a lookup on the web failed for a reason that is mostly over a minute later: the site was slow, busy or away, or the
+   * search service was. Not where a page refused it, isn't there or can't be read, nor where nothing was found or no more may be looked up.
+   */
+  const passes = ({ error, status }) => !error || ["timeout", "busy", "unreachable"].includes(error) || (error === "http_status" && status >= 500);
+  const mayWorkAgain = (row) => row.state === "failed" && row.code === "failed" && WEB_LOOKS.includes(row.kind) && (row.shown?.pages ?? []).every(passes);
   /** What an answer looked into, in one line: the person's pages, the help, the sites of the web, and how long it took. */
   const lookedText = (rows, ms) => {
     const done = rows.filter((row) => row.state === "done");
@@ -3357,8 +3368,9 @@ export async function activate(whispmind) {
   /**
    * One message of the conversation. `listen` draws the button that reads a text aloud, where something can.
    * `canAnswer`: whether the conversation takes an answer to the assistant's question now. `moved`: see `shownLater`.
+   * `onLookAgain` asks the same question anew, where the conversation takes one now.
    */
-  function Message({ m, index, last, moved, ctx, onRetry, copied, tools, listen, canAnswer }) {
+  function Message({ m, index, last, moved, ctx, onRetry, onLookAgain, copied, tools, listen, canAnswer }) {
     if (m.role === "user") return h("div", { className: "ai-msg-user", "aria-label": T.you }, m.content);
     // Worked out in steps by an earlier version: the app's card shows the run, and says itself what changes (the list
     // around it must not). No run is started from the chat any more, so the card has no way to try again.
@@ -3476,6 +3488,7 @@ export async function activate(whispmind) {
           m.content.trim() && h("button", { type: "button", className: "ai-btn", onClick: () => tools.copy(m, index) }, copied === index ? T.copied : T.copy),
           m.content.trim() && listen(m.content),
           last && m.error && !m.consent && (!m.answer || !!changedUnder(m)) && h("button", { type: "button", className: "ai-btn", onClick: onRetry }, T.retry),
+          last && onLookAgain && !m.error && !m.consent && m.v === 2 && m.activity?.some(mayWorkAgain) && h("button", { type: "button", className: "ai-btn", "data-assistant-look-again": "", onClick: onLookAgain }, T.lookAgain),
         ),
     );
   }
@@ -3734,6 +3747,11 @@ export async function activate(whispmind) {
       // The same question: should the server have done it after all, it isn't done twice.
       else void ask(q, false, failed.askId, failed.answerOf);
     };
+    /** Asks the question of an answer anew, one of whose lookups failed for the moment. What that one changed is found under its id, and not made twice. */
+    const lookAgain = () => {
+      const q = [...S.messages].reverse().find((m) => m.role === "user")?.content;
+      if (q) void ask(q, false, undefined, changedUnder(S.messages[S.messages.length - 1]) ?? undefined);
+    };
     const tools = {
       insert: async (m) => {
         let content = withLinks(m.content, m.sources).trim();
@@ -3944,7 +3962,7 @@ export async function activate(whispmind) {
               ),
             ),
           S.loading && h("div", { className: "ai-hello", role: "status" }, T.loading),
-          S.messages.map((m, i) => h(Message, { key: m.id ?? i, m, index: i, last: i === S.messages.length - 1, moved: shownLater(S.messages, i), ctx, onRetry: retry, copied, tools, listen, canAnswer })),
+          S.messages.map((m, i) => h(Message, { key: m.id ?? i, m, index: i, last: i === S.messages.length - 1, moved: shownLater(S.messages, i), ctx, onRetry: retry, onLookAgain: blocked ? null : lookAgain, copied, tools, listen, canAnswer })),
           S.busy && !newest?.lost && !newest?.stopping && h("div", { className: "ai-state", role: "status" }, T.busyNote),
           // Nobody reads that answer here, so the button of the field doesn't stop it.
           S.busy &&

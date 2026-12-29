@@ -251,6 +251,10 @@ the line is folded, with its reason: "The web search didn't work: too many looku
 web for «…»", "example.org: refused by the site". That your own pages hold nothing on some words is no failure, and is
 said in the opened list only. A line whose result never came, as the answer was stopped, says **stopped**.
 
+**Look again** stands under the newest answer when a lookup on the web failed only for the moment: the site was too slow
+or couldn't be reached, or the search didn't work. It asks the same question anew; what the first answer changed isn't
+changed twice. It isn't offered where a second look would find the same, as when the site refused it or the page is gone.
+
 The answer cites what it used with numbers, **[1]**, **[2]**, listed under it as **Sources**. A page, row or database
 of yours opens in the app, with the chat still open beside it; a row is listed with its database, a sub-page with the
 page it is under. A web page is listed with its title and its site, and opens in a new tab once the app has shown you
