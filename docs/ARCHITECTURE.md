@@ -363,10 +363,11 @@ conversations, which are still shown with their steps, and for a tab that was op
     shown text, the mark, the object as read), never with the model's thoughts.
   - *Lookups.* `ai-look.ts` holds them: `find` (passages and rows by words), `read` (a page or row in full), `table`
     (counts and rows of a database), `days` (the rows of some days), `help` (the app's help), `web` (a search, with the
-    best pages read) and `page` (one more web page). Up to four of one reply run at the same time. Which page, row or
-    database is meant is never taken from the model as an id: it names a ref or a number that the server gave, or a
-    title. Rights, the trash and templates are checked at the moment of each lookup. What comes back stands between
-    the tags of the fence, and the lines that the app writes around it hold no title and no text of anybody.
+    best pages read and what it said of the others) and `page` (one more web page). Up to four of one reply run at the
+    same time. Which page, row or database is meant is never taken from the model as an id: it names a ref or a number
+    that the server gave, or a title. Rights, the trash and templates are checked at the moment of each lookup. What
+    comes back stands between the tags of the fence, and the lines that the app writes around it hold no title and no
+    text of anybody.
   - *One answer, one list.* Sources are numbered once for the whole answer, and so are the refs of what can be changed
     (`answerState` in `ai-look.ts`): a number or a ref never changes its meaning between two calls.
   - *Changes.* The changes of an answer are taken once, in the reply that writes them, and before the lookups of that
@@ -382,16 +383,19 @@ conversations, which are still shown with their steps, and for a tab that was op
     answers of the conversation that are given it treat their changes so.
   - *Asking first.* Only the person allows the web: `ai-quick.ts` is told so by the plugin (`web.allowed`), which takes
     it from a press, from their own short yes (`consentWords`), from a question that names the web or holds the address
-    (`namesTheWeb`; both in `packages/shared/src/web-consent.ts`), or from their kept choice. Without it, an answer
-    that wants the web stops and asks. Nothing of the model's work is kept for the wait: going on is answering the same
-    question again with the web allowed, under the id of the question that waited (`answerOf`), so that a change made
-    before the wait is found again and made once, and rights, time and rows are read afresh. A route of a plugin
-    learns by `session` (`plugins.ts`) whether the person themselves sent a request, which keeping their "always"
-    asks for.
-  - *The end.* The text is checked as a whole before it is kept, also for an answer that was stopped: links only to
-    the pages and addresses the answer gathered, no image, no number without a source, no ref or handle. One question
-    is bounded in calls, lookups, searches, pages, characters and time (`AI_LOOK_LIMITS` in
-    `packages/shared/src/ai.ts`), and a person in searches an hour and in requests of the day.
+    (`namesTheWeb`), or from their kept choice, which holds for the search service it was given for. A question that
+    says not to use the web (`refusesTheWeb`; all three in `packages/shared/src/web-consent.ts`) is a no, whatever was
+    allowed, and a yes that is taken back ends the lookups on the web of an answer under way. Without a yes or a no, an
+    answer that wants the web stops and asks; the question can be answered for 12 hours, and what the person says beyond
+    a yes goes along (`said`). Nothing of the model's work is kept for the wait: going on is answering the same question
+    again with the web allowed, under the id of the question that waited (`answerOf`), so that a change made before the
+    wait is found again and made once, and rights, time and rows are read afresh. A route of a plugin learns by
+    `session` (`plugins.ts`) whether the person themselves sent a request, which keeping their "always" asks for.
+  - *The end.* The text is checked as a whole before it is kept, also for an answer that was stopped: links only to the
+    pages and addresses that the answer gathered or that are the person's own, no image, no reference to a source there
+    isn't, no ref or handle. Code, and numbers in brackets that are no references, stay. One question is bounded in
+    calls, lookups, searches, pages, characters and time (`AI_LOOK_LIMITS` in `packages/shared/src/ai.ts`), and a person
+    in searches an hour and in requests of the day.
 - **About me.** `about-me.ts` keeps what a person wrote about themselves (table `about_me`, one row a person, gone with
   the account) and words how a model is told of it. It is read when a request is made up, never copied into `ai_runs`,
   and given to the plugin whose service answers alone (`ai.about`). Migration 0087 brought both tables; neither goes to

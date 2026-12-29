@@ -214,7 +214,7 @@ export interface QuickQuestion {
    */
   answerOf?: string | null;
   /**
-   * What they typed or said when they were asked, where that holds more than a plain yes ("yes, but only the opening hours"): the model
+   * What they typed or said when they were asked, where that holds more than a plain yes ("yes, and add it to my list"): the model
    * is told, in their own words. 300 characters at most.
    */
   said?: string;
