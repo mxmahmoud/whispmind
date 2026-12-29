@@ -54,7 +54,7 @@ export const TEXTS = {
     otherDb: "Show another database",
     shows: "Shows",
     allPlaces: "All places",
-    viewGone: "The view this map showed isn't there any more. It shows all places now.",
+    viewGone: "The view this map showed isn't there any more. The map now shows all places.",
     addedLeftOut: "Added. The view shown here leaves it out.",
     unplaced: "{n} rows without coordinates aren't on the map.",
     insecure: "Your position needs a secure (https) connection to Whispmind.",
@@ -122,7 +122,7 @@ export const TEXTS = {
     otherDb: "Afficher une autre base",
     shows: "Affiche",
     allPlaces: "Tous les lieux",
-    viewGone: "La vue que cette carte affichait n'existe plus. Elle affiche maintenant tous les lieux.",
+    viewGone: "La vue que cette carte affichait n'existe plus. La carte affiche maintenant tous les lieux.",
     addedLeftOut: "Ajouté. La vue affichée ici ne le retient pas.",
     unplaced: "{n} lignes sans coordonnées ne sont pas sur la carte.",
     insecure: "Votre position demande une connexion sécurisée (https) à Whispmind.",
@@ -190,7 +190,7 @@ export const TEXTS = {
     otherDb: "Andere Datenbank anzeigen",
     shows: "Zeigt",
     allPlaces: "Alle Orte",
-    viewGone: "Die Ansicht, die diese Karte gezeigt hat, gibt es nicht mehr. Sie zeigt jetzt alle Orte.",
+    viewGone: "Die Ansicht, die diese Karte gezeigt hat, gibt es nicht mehr. Die Karte zeigt jetzt alle Orte.",
     addedLeftOut: "Hinzugefügt. Die Ansicht, die hier gezeigt wird, lässt den Ort aus.",
     unplaced: "{n} Zeilen ohne Koordinaten sind nicht auf der Karte.",
     insecure: "Für deinen Standort braucht es eine sichere Verbindung (https) zu Whispmind.",
@@ -258,7 +258,7 @@ export const TEXTS = {
     otherDb: "Mostrar otra base de datos",
     shows: "Muestra",
     allPlaces: "Todos los lugares",
-    viewGone: "La vista que mostraba este mapa ya no existe. Ahora muestra todos los lugares.",
+    viewGone: "La vista que mostraba este mapa ya no existe. El mapa muestra ahora todos los lugares.",
     addedLeftOut: "Añadido. La vista que se muestra aquí lo deja fuera.",
     unplaced: "{n} filas sin coordenadas no están en el mapa.",
     insecure: "Tu ubicación necesita una conexión segura (https) con Whispmind.",
@@ -326,7 +326,7 @@ export const TEXTS = {
     otherDb: "Mostra un altro database",
     shows: "Mostra",
     allPlaces: "Tutti i luoghi",
-    viewGone: "La vista che questa mappa mostrava non c'è più. Ora mostra tutti i luoghi.",
+    viewGone: "La vista che questa mappa mostrava non c'è più. La mappa mostra ora tutti i luoghi.",
     addedLeftOut: "Aggiunto. La vista mostrata qui lo lascia fuori.",
     unplaced: "{n} righe senza coordinate non sono sulla mappa.",
     insecure: "La tua posizione richiede una connessione sicura (https) a Whispmind.",
@@ -951,7 +951,7 @@ export function activate(whispmind) {
     const [draft, setDraft] = useState(null);
     const [full, setFull] = useState(false);
     const [moving, setMoving] = useState(null);
-    const [added, setAdded] = useState(null); // the place added last
+    const [added, setAdded] = useState(null); // the place added last, if the view left it out
     useIsolated(mapEl);
     // A press anywhere in the block (but on its handle) mustn't select the whole block in the editor. Presses only:
     // React's click handlers below still get their clicks.
@@ -973,7 +973,7 @@ export function activate(whispmind) {
     const canAdd = editable && !!info?.database.canEdit && !!(info.columns.place || info.columns.lat);
     modeRef.current = { adding, canAdd, busy: adding || !!draft || !!moving };
 
-    /** Reads the places. `unasked`: nobody waits for it, so it leaves alone who is moving a pin or adding a place. True if it could. */
+    /** Reads the places, and gives the answer. `unasked`: nobody waits for it, so it leaves alone who is moving a pin or adding a place. */
     const load = useCallback(
       async (unasked) => {
         const inTheWay = () => unasked && modeRef.current.busy;
@@ -988,7 +988,7 @@ export function activate(whispmind) {
             setInfo((before) => (JSON.stringify(before) === JSON.stringify(r) ? before : r));
             setError(null);
           }
-          return true;
+          return r;
         } catch (e) {
           if (!counts()) return;
           if (e?.status === 401) setSignIn(true);
@@ -997,6 +997,9 @@ export function activate(whispmind) {
       },
       [data.databaseId, data.viewId],
     );
+    // For what was saved: the map may show another view by then.
+    const loadRef = useRef(load);
+    loadRef.current = load;
 
     useEffect(() => {
       load();
@@ -1065,6 +1068,8 @@ export function activate(whispmind) {
       const lib = L.current;
       layer.current.clearLayers();
       markers.current.clear();
+      // The pin that was to be moved went with the others.
+      setMoving(null);
       for (const p of visible) {
         const marker = lib.marker([p.lat, p.lng], { icon: pinIcon(lib, statusOf(p.status)?.color, p.icon), title: p.title, riseOnHover: true });
         marker.bindPopup(() => popupFor(p, marker), { maxWidth: 260 });
@@ -1133,7 +1138,7 @@ export function activate(whispmind) {
             const { lat, lng } = marker.getLatLng();
             try {
               await whispmind.api(`/places/${p.id}`, { method: "PATCH", body: { db: data.databaseId, lat, lng } });
-              await load();
+              await loadRef.current();
             } catch (e) {
               marker.setLatLng([p.lat, p.lng]);
               setError(message(e));
@@ -1196,7 +1201,9 @@ export function activate(whispmind) {
           body: { db: data.databaseId, title: draft.title.trim(), lat: draft.lat, lng: draft.lng, address: draft.address || null, country: draft.country, status: draft.status },
         });
         setDraft(null);
-        if (await load()) setAdded(place.id);
+        // Said only of a place that is left out from the beginning: one that leaves the view later is no news of the adding.
+        const now = await loadRef.current();
+        if (now?.viewId && !now.places.some((p) => p.id === place.id)) setAdded(place.id);
       } catch (e) {
         setDraft((d) => ({ ...d, busy: false, error: message(e) }));
       }

@@ -679,7 +679,7 @@ describe("which rows the map shows", () => {
   it("are all of them when the view is gone, which the map says until somebody chooses", async () => {
     await blockWith({ databaseId: "db1", viewId: "old", radius: 0 });
     expect(listed()).toHaveLength(3);
-    expect(notice()).toBe("The view this map showed isn't there any more. It shows all places now.");
+    expect(notice()).toBe("The view this map showed isn't there any more. The map now shows all places.");
     // The choice stands on all places, though the page still names the old view.
     const standing = select()!.options.find((n) => propsOf(n).value === choices())!;
     expect(standing.textContent).toBe("All places");
@@ -755,6 +755,41 @@ describe("which rows the map shows", () => {
     expect(shownPins()).toHaveLength(3);
   });
 
+  it("are read again after a pin that was to be moved is gone with its view", async () => {
+    await blockWith({ databaseId: "db1" });
+    const told = () => all().some((n) => n.getAttribute("class") === "mp-hint" && n.textContent.startsWith("Drag the pin"));
+    await move(pins.get("Paris")!);
+    expect(told()).toBe(true);
+    await choose("v1");
+    expect(told()).toBe(false);
+    const before = read().length;
+    await again();
+    expect(read()).toHaveLength(before + 1);
+  });
+
+  it("are those of the view chosen while a pin or a place was being saved", async () => {
+    const rome = place("rome", "Rome", 41.9, 12.5);
+    let saved!: () => void;
+    answers = (path) => (path.startsWith("/reverse") ? { result: null } : new Promise((given) => (saved = () => given({ place: rome }))));
+    await blockWith({ databaseId: "db1", radius: 0 });
+    await move(pins.get("Lyon")!);
+    await act(async () => void pins.get("Lyon")!.drag(45.7, 4.8357));
+    await choose("v1");
+    await act(async () => saved());
+    await settled();
+    expect(read().at(-1)).toBe("/places?db=db1&view=v1");
+    expect(listed().sort()).toEqual(["Nice", "Paris"]);
+    await click(button("Add a place"));
+    await act(async () => map.click(41.9, 12.5));
+    await settled();
+    await click(button("Add to the list"));
+    await choose("");
+    await act(async () => saved());
+    await settled();
+    expect(read().at(-1)).toBe("/places?db=db1");
+    expect(listed()).toHaveLength(3);
+  });
+
   it("have a pin go back whose move was refused", async () => {
     await blockWith({ databaseId: "db1" });
     const pin = pins.get("Lyon")!;
@@ -797,8 +832,13 @@ describe("which rows the map shows", () => {
     places = (view) => ({ ...byView(view), places: [PARIS, rome] });
     await again();
     expect(notice()).toBe("");
-    // Nor where every place is shown, or when it can't be told.
+    // Nor of one that the view kept, and that leaves it later or is deleted.
+    await add();
+    expect(notice()).toBe("");
     places = byView;
+    await again();
+    expect(notice()).toBe("");
+    // Nor where every place is shown, or when it can't be told.
     await choose("");
     await add();
     expect(notice()).toBe("");
