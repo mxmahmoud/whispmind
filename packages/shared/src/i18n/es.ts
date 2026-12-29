@@ -921,7 +921,7 @@ export const es: Catalogue = {
   "automation.noColumn": "Ninguna columna adecuada",
   "automation.noSteps": "Añade al menos un paso.",
   "automation.notice.failed": "La rutina «{name}» falló",
-  "automation.notice.failedBody": "{error}\nSigue ejecutándose. Tras {count} ejecuciones fallidas seguidas, se pone en pausa.",
+  "automation.notice.failedBody": "{error}\nSigue ejecutándose. Tras {count} ejecuciones fallidas seguidas durante al menos media hora, se pone en pausa.",
   "automation.notice.failedUnnamed": "Una rutina falló",
   "automation.notice.paused": "La rutina «{name}» se puso en pausa",
   "automation.notice.pausedBody":

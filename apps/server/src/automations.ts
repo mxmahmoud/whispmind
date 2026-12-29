@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, like, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import {
   AI_RUN_OPEN_STATUSES,
   aiRunErrorKey,
@@ -127,8 +127,14 @@ const KEPT_DAYS = 400;
 export const SLOW_WAITING_MAX = 20;
 /** At most this many runs of one automation on one row in an hour: more are skipped, which stops loops with a sync. */
 export const LOOP_RUNS = 6;
-/** After this many failed runs in a row, an automation is paused (turned off) and its author told. */
+/**
+ * After this many failed runs in a row, an automation is paused (turned off) and its author told: once they reach over
+ * PAUSE_TIME, as a service that is away for a few minutes fails a busy one many times, and nobody would turn it on again.
+ * PAUSE_AT_ONCE of them are too many however close together.
+ */
 export const PAUSE_AFTER = 5;
+export const PAUSE_TIME = 30 * 60_000;
+export const PAUSE_AT_ONCE = 20;
 /**
  * What the owner is told when its latest runs were skipped for one of these reasons: somebody has to act for it to run again.
  * Not for an address in the row that may not be opened (link_not_read): that is a rule, and nothing is to be set right.
@@ -294,7 +300,7 @@ function latestRuns(db: Db, automationId: string, limit: number): Pick<RunLine, 
       .select(RUN_SHOWN)
       .from(automationRuns)
       .where(and(eq(automationRuns.automationId, automationId), when))
-      .orderBy(desc(automationRuns.createdAt))
+      .orderBy(desc(automationRuns.createdAt), desc(sql`rowid`))
       .limit(most)
       .all();
   const runs = read(lte(automationRuns.createdAt, until), limit);
@@ -1452,58 +1458,58 @@ export function createAutomations(app: FastifyInstance) {
     prune(a.id);
   }
 
-  // Failed runs in a row of each automation since it was last saved, counted as runs end; read from the log after a start.
-  const failures = new Map<string, { since: number; n: number }>();
+  // Failed runs in a row of each automation since it was last saved, and when the first of them was: counted as runs end, read
+  // from the log after a start.
+  const failures = new Map<string, { since: number; n: number; first: number }>();
 
   /**
-   * The failed runs in a row at the end of the log, since the automation was last saved. Only runs that ended count:
-   * those a stop cut off have no duration. Trials are left out, as when they end.
+   * The failed runs in a row at the end of the log, since the automation was last saved or paused. Only runs that ended count:
+   * those a stop cut off have no duration. Trials are left out, as when they end. Of the latest runs alone: between older
+   * failures, the runs that went well are gone (prune).
    */
-  function failuresLogged(a: AutomationRow): number {
-    const ended = db
-      .select({ status: automationRuns.status })
-      .from(automationRuns)
-      .where(
-        and(
-          eq(automationRuns.automationId, a.id),
-          inArray(automationRuns.status, ["ok", "error"]),
-          isNotNull(automationRuns.durationMs),
-          notATrial,
-          ...(a.updatedAt ? [gte(automationRuns.createdAt, a.updatedAt)] : []),
-        ),
-      )
-      .orderBy(desc(automationRuns.createdAt), desc(sql`rowid`))
-      .limit(KEPT_RUNS)
-      .all();
-    const n = ended.findIndex((r) => r.status !== "error");
-    return n === -1 ? ended.length : n;
+  function failuresLogged(a: AutomationRow): { n: number; first: number } | null {
+    const paused = db
+      .select({ at: automationNotices.createdAt })
+      .from(automationNotices)
+      .where(and(eq(automationNotices.automationId, a.id), eq(automationNotices.key, `paused:${a.id}`), eq(automationNotices.userId, a.createdBy)))
+      .get();
+    const ended = latestRuns(db, a.id, KEPT_RUNS).filter(
+      (r) =>
+        (r.status === "ok" || r.status === "error") &&
+        r.durationMs !== null &&
+        !r.outcome?.trial &&
+        (!a.updatedAt || r.createdAt >= a.updatedAt) &&
+        (!paused || r.createdAt > paused.at),
+    );
+    const well = ended.findIndex((r) => r.status === "ok");
+    const failed = well === -1 ? ended : ended.slice(0, well);
+    return failed.length ? { n: failed.length, first: failed.at(-1)!.createdAt.getTime() } : null;
   }
 
   /**
    * Counts a run that went well or failed (a skip counts for nothing: no work to do, no forecast, too busy, the loop
-   * guard; nor does a trial, see end). The first failure after a good run tells the author; the PAUSE_AFTER-th in a row
-   * pauses the automation, tells them and goes into the activity log. Counting starts again after each pause, and after each
+   * guard; nor does a trial, see end). The first failure after a good run tells the author; too many in a row (PAUSE_AFTER)
+   * pause the automation, tell them and go into the activity log. Counting starts again after each pause, and after each
    * change to it. `lineId`: the run's line.
    */
   function afterRun(a: AutomationRow, lineId: string, error: string | null) {
     const since = a.updatedAt?.getTime() ?? 0;
+    const now = Date.now();
+    const none = { n: 0, first: now };
+    if (!error) return void failures.set(a.id, { since, ...none });
     const known = failures.get(a.id);
-    // In a row so far, this run included. After a start, the log tells, but for failures before a pause they caused (the
-    // log holds this run too, unless the automation was changed after it was set off).
-    let n = 0;
-    if (known && known.since === since) n = error ? known.n + 1 : 0;
-    else if (error) {
-      const logged = failuresLogged(a);
-      n = logged % PAUSE_AFTER || (logged ? PAUSE_AFTER : 1);
-    }
-    failures.set(a.id, { since, n: n % PAUSE_AFTER });
-    if (!error) return;
+    // In a row so far, this run included. After a start, the log tells (which holds this run too, unless the automation was
+    // changed after it was set off).
+    const { n, first } =
+      known?.since === since ? { n: known.n + 1, first: known.n ? known.first : now } : (failuresLogged(a) ?? { n: 1, first: now });
+    const enough = n >= PAUSE_AT_ONCE || (n >= PAUSE_AFTER && now - first >= PAUSE_TIME);
+    failures.set(a.id, { since, ...(enough ? none : { n, first }) });
     if (n === 1) tellAuthor(a, `failed:${lineId}`, (l) => failedTitle(a, l), (l) => tIn(l, "automation.notice.failedBody", { error, count: PAUSE_AFTER }));
-    if (n >= PAUSE_AFTER) pause(a, error);
+    if (enough) pause(a, error, n);
   }
 
-  /** Turns off an automation that failed PAUSE_AFTER times in a row (unless someone did already), and says so. */
-  function pause(a: AutomationRow, error: string) {
+  /** Turns off an automation that failed `count` times in a row (unless someone did already), and says so. */
+  function pause(a: AutomationRow, error: string, count: number) {
     const paused = db
       .update(automations)
       .set({ enabled: false, pausedReason: "errors" })
@@ -1517,7 +1523,7 @@ export function createAutomations(app: FastifyInstance) {
       paused,
       `paused:${paused.id}`,
       (l) => pausedTitle(paused, l),
-      (l) => tIn(l, paused.databaseId ? "automation.notice.pausedBody" : "routine.notice.pausedBody", { error, count: PAUSE_AFTER }),
+      (l) => tIn(l, paused.databaseId ? "automation.notice.pausedBody" : "routine.notice.pausedBody", { error, count }),
     );
     // Its owner can't set it right any more: someone else has to know that it stopped.
     if (paused.databaseId && !canRun(paused))

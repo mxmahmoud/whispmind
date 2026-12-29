@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance, InjectOptions } from "fastify";
-import { asc, eq, like } from "drizzle-orm";
+import { and, asc, eq, like } from "drizzle-orm";
 import { dateRunKey, type WeatherForecast } from "@whispmind/shared";
-import { createAutomations, LOOP_RUNS, PAUSE_AFTER, SCAN_MAX, SLOW_WAITING_MAX } from "../src/automations.js";
+import { createAutomations, LOOP_RUNS, PAUSE_AFTER, PAUSE_TIME, SCAN_MAX, SLOW_WAITING_MAX } from "../src/automations.js";
 import { listRowPages } from "../src/databases.js";
 import { aiRuns, auditEvents, automationRuns, automations } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -296,7 +296,7 @@ describe("automation queue", () => {
     expect(await values(row)).toMatchObject({ [note]: "reprise" });
   });
 
-  it("pauses an automation after five failures in a row, counts no skips, and tells its author", async () => {
+  it("pauses an automation after five failures in a row over half an hour, counts no skips, and tells its author", async () => {
     expect((await boris.put("/api/admin/settings", { weather: true })).statusCode).toBe(200);
     const forecast = vi.spyOn(app.weather, "forecast").mockResolvedValue(rainy);
     const failing = await made({
@@ -327,11 +327,14 @@ describe("automation queue", () => {
     await fail("Trois");
     await fail("Quatre");
     await skip("Toujours sans");
+    // Five within a moment are no reason yet: a service may be away for a few minutes.
+    await fail("Cinq");
     expect(await listed(failing)).toMatchObject({ enabled: true, pausedReason: null });
     expect(await told()).toHaveLength(1);
     expect((await listed(failing)).runs.filter((r) => r.status === "skipped")).toHaveLength(2);
 
-    // A run a restart cut off doesn't count, and a restart doesn't forget the failures before it: the fifth pauses it.
+    // A run a restart cut off doesn't count, and a restart doesn't forget the failures before it, nor when the first was.
+    app.db.update(automationRuns).set({ createdAt: new Date(Date.now() - PAUSE_TIME) }).where(and(eq(automationRuns.automationId, failing), eq(automationRuns.rowId, first))).run();
     app.db.insert(automationRuns).values({ id: "cut-short", automationId: failing, rowId: null, status: "error", error: "cut" }).run();
     const engine = createAutomations(app);
     try {
@@ -339,7 +342,7 @@ describe("automation queue", () => {
       await engine.idle();
       expect(await listed(failing)).toMatchObject({ enabled: false, pausedReason: "errors" });
       expect((await told()).map((n) => n.title)).toEqual(["La routine «\u00a0Relances\u00a0» a été mise en pause", "La routine «\u00a0Relances\u00a0» a échoué"]);
-      expect((await told())[0]!.excerpt).toContain(`Elle a échoué ${PAUSE_AFTER} fois d'affilée`);
+      expect((await told())[0]!.excerpt).toContain("Elle a échoué 6 fois d'affilée");
       const logged = () =>
         app.db
           .select({

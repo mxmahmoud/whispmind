@@ -919,7 +919,7 @@ export const it: Catalogue = {
   "automation.noColumn": "Nessuna colonna adatta",
   "automation.noSteps": "Aggiungi almeno un passaggio.",
   "automation.notice.failed": "La routine «{name}» non è riuscita",
-  "automation.notice.failedBody": "{error}\nContinua a essere eseguita. Dopo {count} esecuzioni non riuscite di fila, viene messa in pausa.",
+  "automation.notice.failedBody": "{error}\nContinua a essere eseguita. Dopo {count} esecuzioni non riuscite di fila nell'arco di almeno mezz'ora, viene messa in pausa.",
   "automation.notice.failedUnnamed": "Una routine non è riuscita",
   "automation.notice.paused": "La routine «{name}» è stata messa in pausa",
   "automation.notice.pausedBody":

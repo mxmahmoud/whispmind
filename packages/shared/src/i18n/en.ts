@@ -916,7 +916,7 @@ export const en = {
   "automation.noColumn": "No suitable column",
   "automation.noSteps": "Add at least one step.",
   "automation.notice.failed": "Routine “{name}” failed",
-  "automation.notice.failedBody": "{error}\nIt keeps running. After {count} failed runs in a row, it is paused.",
+  "automation.notice.failedBody": "{error}\nIt keeps running. After {count} failed runs in a row over at least half an hour, it is paused.",
   "automation.notice.failedUnnamed": "A routine failed",
   "automation.notice.paused": "Routine “{name}” was paused",
   "automation.notice.pausedBody":

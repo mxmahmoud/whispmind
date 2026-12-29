@@ -919,7 +919,7 @@ export const fr: Messages = {
   "automation.noColumn": "Aucune colonne possible",
   "automation.noSteps": "Ajoutez au moins une étape.",
   "automation.notice.failed": "La routine « {name} » a échoué",
-  "automation.notice.failedBody": "{error}\nElle continue de s'exécuter. Après {count} échecs d'affilée, elle est mise en pause.",
+  "automation.notice.failedBody": "{error}\nElle continue de s'exécuter. Après {count} échecs d'affilée sur au moins une demi-heure, elle est mise en pause.",
   "automation.notice.failedUnnamed": "Une routine a échoué",
   "automation.notice.paused": "La routine « {name} » a été mise en pause",
   "automation.notice.pausedBody":

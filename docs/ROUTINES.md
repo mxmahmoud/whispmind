@@ -542,8 +542,11 @@ day ahead, they stay as they are, below the runs since, and the server's log say
 ### Failures and pauses
 
 The first time a routine fails after a good run, its owner is told, with the reason. After five failed runs in a row it
-is paused, and the owner is told again. Skipped runs and trials don't count, nor do runs that a restart cut off. Fix the
-problem and turn the routine on again; counting starts from zero, as it does after each change.
+is paused, and the owner is told again, once half an hour lies between the first and the last of them: a service that is
+away for a few minutes doesn't stop a routine that runs often. After twenty in a row it is paused however soon. Skipped
+runs and trials don't count, nor do runs that a restart cut off. Fix the problem and turn the routine on again; counting
+starts from zero, as it does after each change. A webhook that can't be reached is called once more before its run fails
+(see [Webhooks](BUTTONS.md#webhooks-and-the-local-network)).
 
 A routine is also paused when a column that sets it off was deleted or became another type: the date it waits for, the
 column that is to become a value, or one of the columns whose changes it follows. This is noticed at the next check of
@@ -572,9 +575,9 @@ changing the rows it changes. It runs on the other rows as usual.
   the reasons of earlier failures are removed. The switch **Use what I wrote about me** is off then, also
   when an older app saves it: turn it on if the routine is to go by your own text. Pausing never changes whose it is.
 - **When the owner can't run it any more**, because their account was disabled or they can no longer edit the database,
-  each run fails, and after five the routine is paused. The people with full access to the database are then told once,
-  so that someone takes it over, or deletes it and sets it up again. An owner who became a guest keeps only what guests
-  may have. When an account is deleted, its routines go with it.
+  each run fails, and the routine is [paused](#failures-and-pauses). The people with full access to the database are then
+  told once, so that someone takes it over, or deletes it and sets it up again. An owner who became a guest keeps only
+  what guests may have. When an account is deleted, its routines go with it.
 - **Guests** can set up routines in a database they can edit, with fixed steps only: without AI and without steps that
   tell people.
 - **Scripts and AI agents** with a token list a database's routines, and create, change, turn on, pause and delete those

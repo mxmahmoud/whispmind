@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { asc, eq, like } from "drizzle-orm";
 import { dateRunKey, dateTriggerTimes, dateTriggerWindow, dayIn, NOTIFY_TITLE_MAX, zonedInstant, type ChangeOrigin, type WeatherForecast } from "@whispmind/shared";
-import { removedRow } from "../src/automations.js";
+import { PAUSE_TIME, removedRow } from "../src/automations.js";
 import { aiRuns, auditEvents, automationNotices, automationRuns, automations, pages, users } from "../src/db/schema.js";
 import { HttpError } from "../src/http.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -790,7 +790,10 @@ describe("routines without a database", () => {
     ideas = made.id;
     title = (made.properties as { id: string; type: string }[]).find((p) => p.type === "title")!.id;
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   const daily = { type: "schedule", frequency: "daily", interval: 1, weekdays: [], monthDay: 1, time: "08:00", timeZone: "UTC", startDate: "2027-01-04", endDate: null };
   /** The day after its first one, at this time: what the minute check is told. */
@@ -857,8 +860,10 @@ describe("routines without a database", () => {
       { kind: "system", pageId: null, link: `/routines/${id}?tab=history&run=${failed}`, pageTitle: "Morning", title: "Routine “Morning” failed", excerpt: expect.stringContaining("Guests can't have routines") },
     ]);
 
-    // After five in a row it is paused, says so without naming a database, and the log says it is somebody's own.
-    for (let i = 0; i < 4; i++) await app.automations.runNow(stored(id));
+    // After five in a row over half an hour it is paused, says so without naming a database, and the log says it is somebody's own.
+    for (let i = 0; i < 3; i++) await app.automations.runNow(stored(id));
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + PAUSE_TIME });
+    await app.automations.runNow(stored(id));
     await settle();
     expect(stored(id)).toMatchObject({ enabled: false, pausedReason: "errors" });
     const paused = (await feed(alex)).find((n) => n.title.includes("paused"))!;

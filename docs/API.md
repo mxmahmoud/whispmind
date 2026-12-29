@@ -545,10 +545,10 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   rate anew, the last moment to apply it, why it waits (`ask`, `trial`, `instructions` or `unchecked`) and `open`,
   `applied`, `dismissed` or `expired`. The reduced view leaves `kinds` out. A count that is left out was not recorded.
 
-`pausedReason` is `errors` after five failed runs in a row, `column` when a column its trigger names was deleted or became
-another type, else `null`. A result that waits counts neither as a failure nor as a run that went well, and neither does a
-trial, however it ends. Nor does a run whose row went to the trash before its turn came or while its AI step worked: it
-writes nothing and ends as `error`, and its owner gets no notice.
+`pausedReason` is `errors` after five failed runs in a row over half an hour or more, or twenty however soon, `column`
+when a column its trigger names was deleted or became another type, else `null`. A result that waits counts neither as a
+failure nor as a run that went well, and neither does a trial, however it ends. Nor does a run whose row went to the trash
+before its turn came or while its AI step worked: it writes nothing and ends as `error`, and its owner gets no notice.
 
 ### Results that wait, and trials
 

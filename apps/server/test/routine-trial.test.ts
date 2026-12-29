@@ -5,7 +5,7 @@ import { asc, eq } from "drizzle-orm";
 import { AI_RUN_LIMITS, ROUTINE_LIMITS, type AutomationHold, type DatabaseProperty } from "@whispmind/shared";
 import { createAiRuns } from "../src/ai-runs.js";
 import { AiProviderError, type AiProvider } from "../src/ai-types.js";
-import { canTry, createAutomations, LOOP_RUNS, PAUSE_AFTER } from "../src/automations.js";
+import { canTry, createAutomations, LOOP_RUNS, PAUSE_AFTER, PAUSE_TIME } from "../src/automations.js";
 import { automationRuns, automations, pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -529,8 +529,11 @@ describe("a trial among other runs", () => {
     expect(await tried(id)).toMatchObject({ status: "ok", outcome: { trial: true } });
     steps(fails);
     expect(row(id)).toMatchObject({ enabled: true, pausedReason: null });
-    // The fifth in a row of its own.
-    if (restart) await restarted();
+    // The fifth in a row of its own, half an hour after the first.
+    if (restart) {
+      await restarted();
+      app.db.update(automationRuns).set({ createdAt: new Date(Date.now() - PAUSE_TIME) }).where(eq(automationRuns.automationId, id)).run();
+    } else vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + PAUSE_TIME });
     expect(await ran()).toMatchObject({ status: "error" });
     expect(row(id)).toMatchObject({ enabled: false, pausedReason: "errors" });
     if (restart) {

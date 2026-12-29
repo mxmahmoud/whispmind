@@ -920,7 +920,7 @@ export const de: Catalogue = {
   "automation.noColumn": "Keine passende Spalte",
   "automation.noSteps": "Füge mindestens einen Schritt hinzu.",
   "automation.notice.failed": "Routine „{name}“ ist fehlgeschlagen",
-  "automation.notice.failedBody": "{error}\nSie läuft weiter. Nach {count} fehlgeschlagenen Ausführungen in Folge wird sie pausiert.",
+  "automation.notice.failedBody": "{error}\nSie läuft weiter. Nach {count} fehlgeschlagenen Ausführungen in Folge über mindestens eine halbe Stunde wird sie pausiert.",
   "automation.notice.failedUnnamed": "Eine Routine ist fehlgeschlagen",
   "automation.notice.paused": "Routine „{name}“ wurde pausiert",
   "automation.notice.pausedBody":
