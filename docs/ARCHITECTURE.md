@@ -477,7 +477,8 @@ that runs in the server, so it is installed on trust. See [PLUGINS.md](PLUGINS.m
 - Data comes through TanStack Query (`lib/queries.ts`, `lib/api.ts`); the server pushes "this changed" events
   (`lib/live.ts`) that refresh what is on screen.
 - Offline (`lib/offline.ts` and the service worker): pages already opened are kept in the browser, page content
-  merges when the connection returns (Yjs), database changes wait in a queue and are replayed in order.
+  merges when the connection returns (Yjs), database changes wait in a queue and are replayed in order. A sign-out
+  deletes all of that, so it sends first what still waits (`lib/unsentText.ts` the text of pages) and asks about the rest.
 - Every text shown is a key of `packages/shared/src/i18n/en.ts`, translated in `fr.ts`.
 
 ## Tests

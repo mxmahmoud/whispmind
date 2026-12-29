@@ -2756,6 +2756,10 @@ export const de: Catalogue = {
     one: "{count} Änderung ist noch nicht beim Server angekommen. Wenn du jetzt weitermachst, geht sie verloren.",
     other: "{count} Änderungen sind noch nicht beim Server angekommen. Wenn du jetzt weitermachst, gehen sie verloren.",
   },
+  "offline.unsentText": {
+    one: "Ein Teil von dem, was du auf {count} Seite geschrieben hast, ist nicht auf dem Server. Wenn du jetzt weitermachst, geht er verloren.",
+    other: "Ein Teil von dem, was du auf {count} Seiten geschrieben hast, ist nicht auf dem Server. Wenn du jetzt weitermachst, geht er verloren.",
+  },
   "option.add": "Auswahlmöglichkeit hinzufügen…",
   "option.added": "„{name}“ hinzugefügt.",
   "option.colorOf": "Farbe von {name}",

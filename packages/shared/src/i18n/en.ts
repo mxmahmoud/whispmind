@@ -2732,6 +2732,10 @@ export const en = {
     one: "{count} change hasn't reached the server yet. If you go on now, it is lost.",
     other: "{count} changes haven't reached the server yet. If you go on now, they are lost.",
   },
+  "offline.unsentText": {
+    one: "Some of what you wrote on {count} page isn't on the server. If you go on now, it is lost.",
+    other: "Some of what you wrote on {count} pages isn't on the server. If you go on now, it is lost.",
+  },
   "option.add": "Add a choice…",
   "option.added": "“{name}” added.",
   "option.colorOf": "Color of {name}",

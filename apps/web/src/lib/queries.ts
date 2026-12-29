@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { GroupSummary, PageDetail, PageSummary, SearchResult, UserDirectoryEntry, WorkspaceSummary } from "@whispmind/shared";
+import { t, type GroupSummary, type PageDetail, type PageSummary, type SearchResult, type UserDirectoryEntry, type WorkspaceSummary } from "@whispmind/shared";
 import { api, isOfflineError } from "./api";
 import { useOfflineQueue, withQueuedPage, withQueuedPages } from "./offline";
 
@@ -109,6 +109,28 @@ export function useLinkedPage(id: string) {
     enabled: !!id,
   });
   return { data: own.dataUpdatedAt > linked.dataUpdatedAt ? own.data : linked.data, error: linked.error };
+}
+
+/**
+ * What pages are called, to name them to a person: by what the app holds, else by what the server says within two seconds. A
+ * synced block goes by the page it lives in. Those that nobody can name are left out.
+ */
+export async function pageNames(qc: QueryClient, ids: string[]): Promise<string[]> {
+  const listed = qc.getQueriesData<PageSummary[]>({ queryKey: ["pages"] }).flatMap(([, pages]) => pages ?? []);
+  const late = new AbortController();
+  const timer = window.setTimeout(() => late.abort(), 2000);
+  const ask = (id: string) => api<{ page: PageDetail }>(`/pages/${id}?visit=false`, { signal: late.signal }).then(({ page }) => page);
+  const names = await Promise.all(
+    ids.map(async (id) => {
+      const held = qc.getQueryData<PageDetail>(keys.page(id)) ?? listed.find((page) => page.id === id) ?? (await ask(id).catch(() => null));
+      if (!held) return [];
+      const [page] = withQueuedPages([held]);
+      const title = page!.kind === "block" ? (page as PageDetail).breadcrumb.at(-1)?.title : page!.title;
+      return [title || t("common.untitled")];
+    }),
+  );
+  window.clearTimeout(timer);
+  return names.flat();
 }
 
 /** The current user's starred pages, in their chosen order. */

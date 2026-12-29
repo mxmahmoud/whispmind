@@ -2750,6 +2750,10 @@ export const it: Catalogue = {
     one: "{count} modifica non è ancora arrivata al server. Se continui ora, andrà persa.",
     other: "{count} modifiche non sono ancora arrivate al server. Se continui ora, andranno perse.",
   },
+  "offline.unsentText": {
+    one: "Una parte di ciò che hai scritto in {count} pagina non è sul server. Se continui ora, andrà persa.",
+    other: "Una parte di ciò che hai scritto in {count} pagine non è sul server. Se continui ora, andrà persa.",
+  },
   "option.add": "Aggiungi un'opzione…",
   "option.added": "«{name}» aggiunta.",
   "option.colorOf": "Colore di {name}",

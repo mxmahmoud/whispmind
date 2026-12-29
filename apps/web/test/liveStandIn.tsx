@@ -64,6 +64,10 @@ export const server = {
   opensReadOnly: false,
   /** The page holds a kind of block that this app is too old for. */
   outdated: false,
+  /** The documents it lets nobody into. */
+  refuses: new Set<string>(),
+  /** What comes over live connections gets lost on its way, and nobody has noticed. */
+  deaf: false,
   /** Answers of requests wait for this. */
   held: null as Promise<void> | null,
   /** The next requests to these addresses are answered with 503, so many times each. */
@@ -83,6 +87,8 @@ export const server = {
   changes: [] as { person: string; at: number }[],
   /** The words the editors came with. */
   tokens: [] as string[],
+  /** The documents that were opened, in order. */
+  opened: [] as string[],
 
   /** Ends the connections, as the server does when access, the sign-in or the lock may have changed. */
   end(code = 4000) {
@@ -174,7 +180,7 @@ class FakeSocket extends EventTarget {
   }
   send(data: Uint8Array) {
     const open = this.open;
-    if (this.readyState !== 1 || !open) return;
+    if (this.readyState !== 1 || !open || server.deaf) return;
     const read = new Reader(data);
     const name = read.text();
     const type = read.uint();
@@ -184,9 +190,10 @@ class FakeSocket extends EventTarget {
       const token = read.text();
       server.tokens.push(token);
       const readOnly = server.opensReadOnly || server.locked || !atLeast(server.role, "editor");
-      if (!server.role || server.turnsAway === "document" || (token !== open.person && token !== "session")) return reply(AUTH, 1, ...text("permission-denied"));
+      if (!server.role || server.refuses.has(name) || server.turnsAway === "document" || (token !== open.person && token !== "session")) return reply(AUTH, 1, ...text("permission-denied"));
       if (server.outdated) return reply(AUTH, 1, ...text(APP_OUTDATED));
       open.documents.set(name, { readOnly });
+      server.opened.push(name);
       return reply(AUTH, 2, ...text(readOnly ? "readonly" : "read-write"));
     }
     const document = open.documents.get(name);
@@ -296,10 +303,13 @@ export class LocalCopy {
   }
   async clearData() {
     await this.destroy();
-    // Whoever else has it open loses it: the browser closes it there first.
-    LocalCopy.close([...LocalCopy.opened].filter((copy) => copy.name === this.name));
-    LocalCopy.stores.delete(this.name);
-    for (const mark of LocalCopy.marks.keys()) if (mark.startsWith(`${this.name} `)) LocalCopy.marks.delete(mark);
+    LocalCopy.drop(this.name);
+  }
+  static drop(name: string) {
+    // Whoever has it open loses it: the browser closes it there first.
+    LocalCopy.close([...LocalCopy.opened].filter((copy) => copy.name === name));
+    LocalCopy.stores.delete(name);
+    for (const mark of LocalCopy.marks.keys()) if (mark.startsWith(`${name} `)) LocalCopy.marks.delete(mark);
   }
   private static close(copies: LocalCopy[]) {
     for (const copy of copies) {
@@ -317,6 +327,20 @@ export class LocalCopy {
   static full() {
     for (const copy of [...LocalCopy.opened]) act(() => void copy.db!.dispatchEvent(new Event("abort")));
   }
+}
+
+/** The same copies for whoever asks the browser itself, in the place of indexedDB: which there are, and what is kept beside one. */
+export function browserStorage() {
+  const answered = <T extends object>(request: T & { onsuccess?: () => void }, then = () => {}) => {
+    setTimeout(() => (then(), request.onsuccess?.()));
+    return request;
+  };
+  const beside = (name: string) => ({ get: (key: string) => answered({ result: LocalCopy.marks.get(`${name} ${key}`) }) });
+  return {
+    databases: async () => [...LocalCopy.stores.keys()].map((name) => ({ name })),
+    open: (name: string) => answered({ result: { objectStoreNames: { contains: () => true }, transaction: () => ({ objectStore: () => beside(name) }), close: () => {} } }),
+    deleteDatabase: (name: string) => answered({}, () => LocalCopy.drop(name)),
+  };
 }
 
 /* ---------- The editor ---------- */
@@ -402,9 +426,10 @@ export const reload = vi.fn();
 export function setup() {
   vi.useFakeTimers();
   doc = new FakeDocument();
-  Object.assign(server, { signedIn: "alex", reachable: true, role: "editor", locked: false, turnsAway: null, opensReadOnly: false, outdated: false, held: null, fails: {}, copies: false, proxyPage: false, newsRefused: null, doc: new Y.Doc() });
+  Object.assign(server, { signedIn: "alex", reachable: true, role: "editor", locked: false, turnsAway: null, opensReadOnly: false, outdated: false, deaf: false, held: null, fails: {}, copies: false, proxyPage: false, newsRefused: null, doc: new Y.Doc() });
+  server.refuses.clear();
   server.open.clear();
-  for (const list of [server.requests, server.times, server.changes, server.tokens]) list.length = 0;
+  for (const list of [server.requests, server.times, server.changes, server.tokens, server.opened]) list.length = 0;
   NewsLine.made.length = 0;
   LocalCopy.stores.clear();
   LocalCopy.marks.clear();

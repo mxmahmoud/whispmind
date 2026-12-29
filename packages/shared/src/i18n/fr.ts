@@ -2753,6 +2753,10 @@ export const fr: Messages = {
     one: "{count} modification n'est pas encore arrivée sur le serveur. Si vous continuez maintenant, elle sera perdue.",
     other: "{count} modifications ne sont pas encore arrivées sur le serveur. Si vous continuez maintenant, elles seront perdues.",
   },
+  "offline.unsentText": {
+    one: "Une partie de ce que vous avez écrit sur {count} page n'est pas sur le serveur. Si vous continuez maintenant, elle sera perdue.",
+    other: "Une partie de ce que vous avez écrit sur {count} pages n'est pas sur le serveur. Si vous continuez maintenant, elle sera perdue.",
+  },
   "option.add": "Ajouter un choix…",
   "option.added": "« {name} » ajouté.",
   "option.colorOf": "Couleur de {name}",

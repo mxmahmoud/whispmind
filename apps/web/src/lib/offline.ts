@@ -332,6 +332,45 @@ export const pageCopy = (id: string) => `${PAGE_DB_PREFIX}v${CONTENT_VERSION}-${
 /** The names it had before, the oldest first. What such a copy holds is taken over as the page is opened (liveDocument.ts). */
 export const olderPageCopies = (id: string) => [`${PAGE_DB_PREFIX}${id}`, ...Array.from({ length: CONTENT_VERSION - 2 }, (_, i) => `${PAGE_DB_PREFIX}v${i + 2}-${id}`)];
 
+/** The document that a copy is of, by the copy's name, also one from before an update. The ids of pages never begin with a "v". */
+const COPY_OF = new RegExp(`^${PAGE_DB_PREFIX}(?:v\\d+-)?(.+)$`);
+
+/** Whether `mark` stands beside a copy, in the store that y-indexeddb has for such things. Nothing of the page itself is read. */
+const hasMark = (name: string, mark: string) =>
+  new Promise<boolean>((resolve) => {
+    const req = indexedDB.open(name);
+    // Deleted meanwhile: it isn't made anew by looking into it.
+    req.onupgradeneeded = () => req.transaction!.abort();
+    req.onerror = () => resolve(false);
+    req.onsuccess = () => {
+      const db = req.result;
+      const is = (marked: boolean) => {
+        db.close();
+        resolve(marked);
+      };
+      if (!db.objectStoreNames.contains("custom")) return is(false);
+      const found = db.transaction("custom").objectStore("custom").get(mark);
+      found.onsuccess = () => is(found.result !== undefined);
+      found.onerror = () => is(false);
+    };
+  });
+
+/**
+ * The ids of the documents that have `mark` beside a copy on this device, whichever tab has put it there. None in a browser
+ * that can't say which copies there are: it keeps them at a sign-out too.
+ */
+export async function markedCopies(mark: string): Promise<string[]> {
+  const ids = new Set<string>();
+  const look = async () => {
+    const dbs = (await indexedDB.databases?.()) ?? [];
+    const copies = dbs.flatMap(({ name }) => (name && COPY_OF.test(name) ? [name] : []));
+    await Promise.all(copies.map(async (name) => (await hasMark(name, mark)) && ids.add(COPY_OF.exec(name)![1]!)));
+  };
+  // A browser whose storage doesn't answer must not hold up whoever asks for ever.
+  await Promise.race([look().catch(() => {}), new Promise((resolve) => window.setTimeout(resolve, 3000))]);
+  return [...ids];
+}
+
 const deleteDb = (name: string) =>
   new Promise<void>((resolve) => {
     const req = indexedDB.deleteDatabase(name);
