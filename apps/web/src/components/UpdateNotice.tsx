@@ -169,7 +169,8 @@ export function VersionLine() {
           )}
         </>
       )}
-      {s && !s.checking && <span>{t("update.off")}</span>}
+      {/* It names a long address, which breaks nowhere by itself. */}
+      {s && !s.checking && <span className="min-w-0 [overflow-wrap:anywhere]">{t("update.off")}</span>}
     </div>
   );
 }
