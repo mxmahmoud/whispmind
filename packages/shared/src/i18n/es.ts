@@ -961,7 +961,7 @@ export const es: Catalogue = {
     "Omitida: la dirección web de la fila no se lee cuando un formulario o un servicio conectado ha podido escribirla, ni en una prueba, así que no se añadió nada.",
   "automation.skip.loop_guard": "Omitida: ya se ejecutó demasiadas veces para esta fila.",
   "automation.skip.missed": "Perdida: la hora prevista había pasado hacía más de un día.",
-  "automation.skip.no_web": "Omitida: no se pudo leer ninguna página web, así que no se añadió nada.",
+  "automation.skip.no_web": "Omitida: no se pudo leer ninguna página web.",
   "automation.skip.nothing_to_say": "Omitida: no había nada que contar.",
   "automation.skip.provider_unavailable": "Omitida: el servicio de IA no estaba disponible.",
   "automation.skip.sources_missing": "Omitida: no había nada que contar en lo que se pudo leer, pero no se pudo leer todo.",

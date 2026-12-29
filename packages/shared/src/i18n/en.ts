@@ -956,7 +956,7 @@ export const en = {
     "Skipped: the web address in the row is not opened when a form or a connected service may have written it, nor in a trial, so nothing was added.",
   "automation.skip.loop_guard": "Skipped: it already ran too often for this row.",
   "automation.skip.missed": "Missed: its time had passed by more than a day.",
-  "automation.skip.no_web": "Skipped: no web page could be read, so nothing was added.",
+  "automation.skip.no_web": "Skipped: no web page could be read.",
   "automation.skip.nothing_to_say": "Skipped: there was nothing to report.",
   "automation.skip.provider_unavailable": "Skipped: the AI service was not available.",
   "automation.skip.sources_missing": "Skipped: there was nothing to report in what could be read, but not everything could be read.",

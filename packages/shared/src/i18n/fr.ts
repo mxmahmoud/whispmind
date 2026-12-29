@@ -959,7 +959,7 @@ export const fr: Messages = {
     "Ignorée : l'adresse web de la ligne n'est pas lue lorsqu'un formulaire ou un service connecté a pu l'écrire, ni lors d'un essai ; rien n'a donc été ajouté.",
   "automation.skip.loop_guard": "Ignorée : elle s'est déjà exécutée trop souvent pour cette ligne.",
   "automation.skip.missed": "Manquée : l'heure prévue était passée depuis plus d'un jour.",
-  "automation.skip.no_web": "Ignorée : aucune page web n'a pu être lue, rien n'a donc été ajouté.",
+  "automation.skip.no_web": "Ignorée : aucune page web n'a pu être lue.",
   "automation.skip.nothing_to_say": "Ignorée : il n'y avait rien à signaler.",
   "automation.skip.provider_unavailable": "Ignorée : le service d'IA n'était pas disponible.",
   "automation.skip.sources_missing": "Ignorée : il n'y avait rien à signaler dans ce qui a pu être lu, mais tout n'a pas pu être lu.",
