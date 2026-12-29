@@ -3333,7 +3333,8 @@ describe("AI assistant: an answer that goes on without its reader", () => {
       ok(await boris.delete(all ? `${A}/chats` : `${A}/chats/${chatId}`));
       await waitFor(() => at.closed === 1);
       await waitFor(async () => (await boris.get(`${A}/asks/${askId}`)).statusCode === 404);
-      expect(app.db.$client.prepare("SELECT count(*) AS n FROM plugin_records WHERE plugin_id = 'assistant' AND kind <> 'pref'").get()).toEqual({ n: 0 });
+      // What stays are the person's settings and the day's count of requests and tokens, which are numbers only.
+      expect(app.db.$client.prepare("SELECT count(*) AS n FROM plugin_records WHERE plugin_id = 'assistant' AND kind NOT IN ('pref', 'use')").get()).toEqual({ n: 0 });
     }
     expect(await titles(list.id)).toEqual([]);
   });
