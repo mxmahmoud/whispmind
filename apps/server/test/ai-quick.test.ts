@@ -3529,6 +3529,20 @@ describe("what is there already", () => {
     expect(await titles(list)).toEqual(["Coffee", "Coffee", "Coffee"]);
   });
 
+  it("isn't what the same answer would only add once it is pressed: both rows wait in one change, in sight", async () => {
+    const two = adds([row("Coffee"), row("Coffee")]);
+    const read: QuickQuestion["history"] = [{ role: "user", content: "Look it up" }, { role: "assistant", content: "It opens at nine.", outside: true, web: true }];
+    const outside = await answer("Add two coffees to the shopping list", two, { history: read });
+    expect([states(outside), rowNames(outside), outside.kept.note]).toEqual([[["open", ["outside"]]], [["Coffee", "Coffee"]], undefined]);
+    await atOnce(false);
+    const off = await answer("Add two coffees to the shopping list", two);
+    expect([states(off), rowNames(off), off.kept.note]).toEqual([[["open", ["off"]]], [["Coffee", "Coffee"]], undefined]);
+    // One that is on the list is there for both of them.
+    await newRow(list, { title: "Coffee" });
+    const both = await answer("Add two coffees to the shopping list", two);
+    expect([states(both), both.kept.note]).toEqual([[["open", ["there", "off"]]], there(2, "Coffee, Coffee")]);
+  });
+
   it("is known to the next answer, for who says that they want it twice", async () => {
     await newRow(list, { title: "Milk" });
     const first = await answer("Add milk and bread to the shopping list", adds([row("Milk"), row("Bread")]));

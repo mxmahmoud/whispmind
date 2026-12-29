@@ -1154,9 +1154,11 @@ interface Apart {
  * done, or of one that this answer adds before them, and both are on the same day, or one of them has none. Two on different days are two:
  * a log holds many of the same name. These rows stand in a change of their own behind the one they were written in, for the person to be
  * asked about, unless the model says that they asked for one more (`again`).
+ * The rows of this answer count among each other only when they are made without a press (`atOnce`): of two that wait, neither is there,
+ * and the person sees both before they press.
  * Only rows that the person can read are compared: no other holds one back, nor is one hinted at by that.
  */
-function withoutThere(db: Db, userId: string, zone: string, drafts: readonly ChangeDraft[]): Apart {
+function withoutThere(db: Db, userId: string, zone: string, drafts: readonly ChangeDraft[], atOnce: boolean): Apart {
   const add = (days: Map<string, (string | null)[]>, title: string, day: string | null) => {
     const there = days.get(title);
     if (there) there.push(day);
@@ -1191,7 +1193,7 @@ function withoutThere(db: Db, userId: string, zone: string, drafts: readonly Cha
         titles.push(cut(title, NAMED_THERE.characters));
         return true;
       }
-      add(held.days, fold(title), day);
+      if (atOnce) add(held.days, fold(title), day);
       return false;
     });
     const made = rows.filter((_, i) => !isThere[i]);
@@ -1227,7 +1229,9 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
   // What it wrote and isn't among them: a place that isn't listed, values that fit no column, or more changes than an answer may have.
   // Of a change written twice, the second one isn't missing.
   const leftOut = read.became.filter((one) => one === "unusable" || one === "many").length;
-  const { drafts, at: place, there, titles } = withoutThere(db, userId, zone, read.drafts);
+  const settings = rules();
+  const pressed = !settings.applies || given.outside || untrusted(given.others, settings.trusted).length > 0;
+  const { drafts, at: place, there, titles } = withoutThere(db, userId, zone, read.drafts, !pressed);
   const became = read.became.map((one) => (typeof one === "number" ? place[one]! : one));
 
   const looks: CurrentChange[] = drafts.map((draft) => currentChange(app, userId, run, draft));
