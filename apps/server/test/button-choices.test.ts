@@ -139,6 +139,19 @@ describe("the choices of a question that come from a column", () => {
     expect(await rows()).toHaveLength(1);
   });
 
+  it("says which of the rows chosen are still there, under their names of now, and of no others", async () => {
+    await place(button([question("Shop", { source: from(errands, "Shop"), multiple: true })], { [errands.col.Shop!]: "{{form.Shop}}" }));
+    const [bakery, harbour, market] = [await newRow(shops, "Bakery"), await newRow(shops, "Harbour"), await newRow(shops, "Market")];
+    const elsewhere = await newRow(errands, "Bread");
+    ok(await alex.delete(`/api/pages/${bakery}`));
+    ok(await alex.patch(`/api/pages/${market}`, { title: "Fair" }));
+    const left = await offered("shop", { ids: [bakery, market, elsewhere, "nothing"] });
+    expect(left).toEqual({ kind: "rows", choices: [{ id: market, name: "Fair", icon: null }], more: false });
+    expect((await offered("shop", { ids: [] })).choices).toEqual([]);
+    expect((await offered("shop")).choices.map((c) => c.id)).toEqual([harbour, market]);
+    expect((await choices("shop", { ids: Array.from({ length: 101 }, String) })).statusCode).toBe(400);
+  });
+
   it("are read with the rights of whoever fills the form in", async () => {
     await newRow(shops, "Bakery");
     const share = async (id: string) => ok(await alex.put(`/api/pages/${id}/shares`, { userId: kimId, role: "editor" }));

@@ -525,7 +525,7 @@ export const de: Catalogue = {
   "ai.runError.key": "Der KI-Dienst hat den Schlüssel abgelehnt. Ein Administrator muss ihn unter Administration › Plugins prüfen.",
   "ai.runError.model": "Der KI-Dienst kennt das Modell nicht. Ein Administrator muss es unter Administration › Plugins prüfen.",
   "ai.runError.no_room":
-    "Das KI-Modell hat die Länge seiner Antwort aufgebraucht, bevor es ein Wort geschrieben hat: Sein Nachdenken zählt mit. Ein Administrator kann unter Administration › Plugins „Längste Antwort“ erhöhen oder den Denkaufwand der KI-Ausführungen senken.",
+    "Das KI-Modell hat die Länge seiner Antwort aufgebraucht, bevor es ein Wort geschrieben hat: Sein Nachdenken zählt mit. Ein Administrator kann unter Administration › Plugins „Längste Antwort“ und, falls gesetzt, „Kontextfenster“ erhöhen oder den Denkaufwand der KI-Ausführungen senken.",
   "ai.runError.provider_unavailable": "Der KI-Dienst war zu lange nicht verfügbar.",
   "ai.runError.quota_exhausted": "Das Konto des KI-Dienstes hat kein Guthaben und kein Kontingent mehr. Ein Administrator muss es beim Dienst prüfen.",
   "ai.runError.rate_limited": "Der KI-Dienst nimmt gerade keine Anfragen mehr an. Versuche es gleich noch einmal.",
@@ -943,7 +943,7 @@ export const de: Catalogue = {
   "automation.enabled": "Ein",
   "automation.skipped": "Nichts auszuführen.",
   "automation.skip.ai_off": "Übersprungen: KI-Schritte waren aus.",
-  "automation.skip.budget": "Übersprungen: Das KI-Budget ist aufgebraucht.",
+  "automation.skip.budget": "Übersprungen: Das KI-Budget ist aufgebraucht oder reicht für diese Routine nicht mehr.",
   "automation.skip.busy": "Übersprungen: Zu viele Ausführungen warteten.",
   "automation.skip.changed": "Übersprungen: Die Routine wurde geändert oder ausgeschaltet, während ihre Ausführung wartete oder die KI arbeitete.",
   "automation.skip.conditions": "Übersprungen: Die Bedingungen trafen nicht zu.",
@@ -2797,6 +2797,10 @@ export const de: Catalogue = {
     one: "{count} Änderung ist noch nicht beim Server angekommen. Wenn du jetzt weitermachst, geht sie verloren.",
     other: "{count} Änderungen sind noch nicht beim Server angekommen. Wenn du jetzt weitermachst, gehen sie verloren.",
   },
+  "offline.unsentText": {
+    one: "Ein Teil von dem, was du auf {count} Seite geschrieben hast, ist nicht auf dem Server. Wenn du jetzt weitermachst, geht er verloren.",
+    other: "Ein Teil von dem, was du auf {count} Seiten geschrieben hast, ist nicht auf dem Server. Wenn du jetzt weitermachst, geht er verloren.",
+  },
   "option.add": "Auswahlmöglichkeit hinzufügen…",
   "option.added": "„{name}“ hinzugefügt.",
   "option.colorOf": "Farbe von {name}",
@@ -3467,7 +3471,7 @@ export const de: Catalogue = {
   "routine.look.ai_off":
     "Die letzten Ausführungen wurden übersprungen, weil KI-Schritte ausgeschaltet sind: Bitte einen Administrator, sie wieder einzuschalten, oder schalte diese Routine aus.",
   "routine.look.budget":
-    "Die letzten Ausführungen wurden übersprungen, weil das KI-Budget aufgebraucht ist: Lass sie seltener laufen oder bitte einen Administrator, das Limit zu erhöhen.",
+    "Die letzten Ausführungen wurden übersprungen, weil das KI-Budget aufgebraucht ist oder für diese Routine nicht mehr reicht: Lass sie seltener laufen oder bitte einen Administrator, das Limit zu erhöhen.",
   "routine.look.holds_full": "Die letzten Ausführungen wurden übersprungen, weil zu viele Ergebnisse auf dein OK warten: Übernimm oder verwirf sie im Verlauf.",
   "routine.look.no_web":
     "Die letzten Ausführungen wurden übersprungen, weil keine Webseite gelesen werden konnte: Prüfe die Aufgabe und die Websites, die sie durchsuchen darf, oder frag einen Administrator, ob die Websuche eingerichtet ist.",

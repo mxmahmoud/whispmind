@@ -524,7 +524,7 @@ export const fr: Messages = {
   "ai.runError.key": "Le service d'IA a refusé la clé. Un administrateur doit la vérifier dans Administration › Plugins.",
   "ai.runError.model": "Le service d'IA ne connaît pas le modèle. Un administrateur doit le vérifier dans Administration › Plugins.",
   "ai.runError.no_room":
-    "Le modèle d'IA a épuisé la longueur de sa réponse avant d'écrire un mot : sa réflexion y compte. Un administrateur peut augmenter « Réponse la plus longue » ou réduire l'effort de réflexion des exécutions d'IA dans Administration › Plugins.",
+    "Le modèle d'IA a épuisé la longueur de sa réponse avant d'écrire un mot : sa réflexion y compte. Un administrateur peut augmenter « Réponse la plus longue » et, si elle est définie, « Fenêtre de contexte », ou réduire l'effort de réflexion des exécutions d'IA dans Administration › Plugins.",
   "ai.runError.provider_unavailable": "Le service d'IA est resté indisponible trop longtemps.",
   "ai.runError.quota_exhausted": "Le compte du service d'IA n'a plus de crédit ni de quota. Un administrateur doit le vérifier auprès du service.",
   "ai.runError.rate_limited": "Le service d'IA n'accepte plus de demandes pour le moment. Réessayez dans un instant.",
@@ -942,7 +942,7 @@ export const fr: Messages = {
   "automation.enabled": "Activée",
   "automation.skipped": "Rien à exécuter.",
   "automation.skip.ai_off": "Ignorée : étapes d'IA désactivées.",
-  "automation.skip.budget": "Ignorée : le budget d'IA est épuisé.",
+  "automation.skip.budget": "Ignorée : le budget d'IA est épuisé, ou il en reste trop peu pour cette routine.",
   "automation.skip.busy": "Ignorée : trop d'exécutions étaient en attente.",
   "automation.skip.changed": "Ignorée : la routine a été modifiée ou désactivée pendant que son exécution attendait ou que l'IA travaillait.",
   "automation.skip.conditions": "Ignorée : les conditions n'étaient pas remplies.",
@@ -2794,6 +2794,10 @@ export const fr: Messages = {
     one: "{count} modification n'est pas encore arrivée sur le serveur. Si vous continuez maintenant, elle sera perdue.",
     other: "{count} modifications ne sont pas encore arrivées sur le serveur. Si vous continuez maintenant, elles seront perdues.",
   },
+  "offline.unsentText": {
+    one: "Une partie de ce que vous avez écrit sur {count} page n'est pas sur le serveur. Si vous continuez maintenant, elle sera perdue.",
+    other: "Une partie de ce que vous avez écrit sur {count} pages n'est pas sur le serveur. Si vous continuez maintenant, elle sera perdue.",
+  },
   "option.add": "Ajouter un choix…",
   "option.added": "« {name} » ajouté.",
   "option.colorOf": "Couleur de {name}",
@@ -3464,7 +3468,7 @@ export const fr: Messages = {
   "routine.look.ai_off":
     "Ses dernières exécutions ont été ignorées car les étapes d'IA sont désactivées : demandez à un administrateur de les réactiver, ou désactivez cette routine.",
   "routine.look.budget":
-    "Ses dernières exécutions ont été ignorées car le budget d'IA est épuisé : espacez-les, ou demandez à un administrateur d'augmenter la limite.",
+    "Ses dernières exécutions ont été ignorées car le budget d'IA est épuisé, ou il en reste trop peu pour cette routine : espacez-les, ou demandez à un administrateur d'augmenter la limite.",
   "routine.look.holds_full":
     "Ses dernières exécutions ont été ignorées car trop de résultats attendent votre accord : appliquez-les ou ignorez-les dans l'historique.",
   "routine.look.no_web":

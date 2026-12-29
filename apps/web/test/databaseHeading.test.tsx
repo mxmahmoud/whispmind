@@ -22,7 +22,7 @@ vi.mock("../src/database/DatabaseTable", () => ({ DatabaseTable: () => null, Dat
 
 import { DatabaseBlockView } from "../src/database/DatabaseBlockView";
 import { dbKey } from "../src/database/hooks";
-import { flush } from "../src/lib/offline";
+import { flush, setFlushedHandler } from "../src/lib/offline";
 
 /** The name the server has, the names it was sent, how many of them outlive the page, and what it says to one it does not take. */
 const server = { title: "Ideas", sent: [] as string[], outliving: 0, refuses: null as string | null, reachable: true };
@@ -63,9 +63,19 @@ beforeEach(async () => {
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: page, matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }) }));
   vi.stubGlobal("HTMLElement", class {});
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const props = { node: { attrs: { pageId: "db1" } }, extension: { options: { pageId: "page1", publicToken: null } }, editor: { isEditable: true }, updateAttributes: () => {} };
   const { createRoot } = await import("react-dom/client");
   root = createRoot(page.body.appendChild(page.createElement("div")) as unknown as Element);
+  await draw();
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  client.clear();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const draw = async () => {
+  const props = { node: { attrs: { pageId: "db1" } }, extension: { options: { pageId: "page1", publicToken: null } }, editor: { isEditable: true }, updateAttributes: () => {} };
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
@@ -76,14 +86,7 @@ beforeEach(async () => {
     ),
   );
   await pass(20);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  client.clear();
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
-});
-
+};
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const heading = () => page.body.querySelector("input")!;
 const shown = () => propsOf(heading()).value as string;
@@ -208,6 +211,25 @@ describe("the heading of a database inside a page", () => {
     await pass(20);
     expect(server.sent).toEqual(["Ideas and plans"]);
     expect(alerts).toEqual([]);
+  });
+
+  it("shows the name that waits when the page is opened again, and when others rename the database meanwhile", async () => {
+    server.reachable = false;
+    type(" and plans");
+    await leave();
+    await act(async () => root.render(null));
+    await draw();
+    expect(shown()).toBe("Ideas and plans");
+    // Read again before the name is sent, which will take the place of the other one.
+    server.reachable = true;
+    await renamedElsewhere("Drafts");
+    expect(shown()).toBe("Ideas and plans");
+    // As the app does once the changes are sent.
+    setFlushedHandler(() => void client.invalidateQueries());
+    await act(async () => void flush());
+    await pass(20);
+    expect(server.title).toBe("Ideas and plans");
+    expect(shown()).toBe("Ideas and plans");
   });
 
   it("is left with Enter, but not with the one that ends a word typed with an input method", () => {

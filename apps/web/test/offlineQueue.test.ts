@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DatabaseData } from "@whispmind/shared";
 import { FakeDocument } from "./fakeDom";
 import { turns } from "./settled";
 
@@ -320,6 +321,30 @@ describe("a change that waits for the server", () => {
       { path: ROW, body: { values: { p_note: "alpha" } } },
     ]);
     expect(keptQueue()).toEqual([]);
+  });
+});
+
+describe("a name that waits for the server", () => {
+  it("shows in the table too: that of the database, and those of its rows, whether typed on their page or in their cell", async () => {
+    const row = (id: string) => ({ id, title: "Before", icon: null, values: { note: "Kept" } });
+    const table = { id: "d1", title: "Ideas", icon: null, properties: [{ id: "name", type: "title" }], rows: [row("r1"), row("r2"), row("r3")] } as unknown as DatabaseData;
+    const { withQueuedChanges } = await tabWith(
+      ["/pages/d1", { title: "Shopping", description: "For the week" }],
+      ["/pages/r1", { title: "Bread", icon: "B" }],
+      // What was typed last counts.
+      ["/databases/d1/rows/r2", { values: { name: "Milk" } }],
+      ["/pages/r2", { title: "Oat milk" }],
+      ["/databases/d1/rows/r2", { values: { note: "Two" } }],
+      ["/pages/d1", { icon: "S" }],
+    );
+    const shown = withQueuedChanges(table);
+    expect(shown).toMatchObject({ title: "Shopping", icon: "S" });
+    expect(shown).not.toHaveProperty("description");
+    expect(shown.rows.map(({ title, icon, values }) => [title, icon, values.note])).toEqual([
+      ["Bread", "B", "Kept"],
+      ["Oat milk", null, "Two"],
+      ["Before", null, "Kept"],
+    ]);
   });
 });
 

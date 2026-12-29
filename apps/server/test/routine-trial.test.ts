@@ -244,7 +244,7 @@ describe("trying a task", () => {
     const id = await made([ask()]);
     const line = await tried(id);
     expect(line, JSON.stringify(line)).toMatchObject({ status: "skipped", error: "budget", outcome: { trial: true } });
-    expect(await feed(alex)).toMatchObject([{ title: "The trial of “Digest” is done", excerpt: "Skipped: the AI budget is used up." }]);
+    expect(await feed(alex)).toMatchObject([{ title: "The trial of “Digest” is done", excerpt: "Skipped: the AI budget is used up, or too little of it is left for this routine." }]);
   });
 
   it("tells them why it failed too, whatever failed before it", async () => {

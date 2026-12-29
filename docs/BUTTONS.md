@@ -476,7 +476,8 @@ database, so that nobody keeps the same list in two places:
 They are read with the rights of the person who fills in the form: someone who can't open the database, or the one that a
 relation leads to, is told so in place of the choices, and so is everybody once the column is gone. The answer is
 checked again when it is sent. If the option was deleted or the row put in the trash meanwhile, nothing is written, and
-the form offers what there is now.
+the form offers what there is now, with that choice taken out of the answer. So does a form on a public link, also for an
+option that was renamed, as visitors answer by the names.
 
 The names of the options are also stored with the button, at most 100 of them, for an app from before Whispmind 6.4.0,
 which offers these. Since 6.3.4 such an app asks before it saves over settings that it doesn't know. So whoever can read

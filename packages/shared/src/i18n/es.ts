@@ -525,7 +525,7 @@ export const es: Catalogue = {
   "ai.runError.key": "El servicio de IA rechazó la clave. Un administrador debe comprobarla en Administración › Plugins.",
   "ai.runError.model": "El servicio de IA no conoce el modelo. Un administrador debe comprobarlo en Administración › Plugins.",
   "ai.runError.no_room":
-    "El modelo de IA agotó la longitud de su respuesta antes de escribir una palabra: su razonamiento también cuenta. Un administrador puede aumentar «Respuesta más larga» o bajar el esfuerzo de razonamiento de las ejecuciones de IA en Administración › Plugins.",
+    "El modelo de IA agotó la longitud de su respuesta antes de escribir una palabra: su razonamiento también cuenta. Un administrador puede aumentar «Respuesta más larga» y, si está definida, «Ventana de contexto», o bajar el esfuerzo de razonamiento de las ejecuciones de IA en Administración › Plugins.",
   "ai.runError.provider_unavailable": "El servicio de IA no estuvo disponible durante demasiado tiempo.",
   "ai.runError.quota_exhausted": "La cuenta del servicio de IA no tiene crédito ni cuota. Un administrador debe comprobarla con el servicio.",
   "ai.runError.rate_limited": "El servicio de IA no acepta más solicitudes por el momento. Vuelve a intentarlo dentro de un rato.",
@@ -944,7 +944,7 @@ export const es: Catalogue = {
   "automation.enabled": "Activada",
   "automation.skipped": "Nada que ejecutar.",
   "automation.skip.ai_off": "Omitida: pasos de IA desactivados.",
-  "automation.skip.budget": "Omitida: el presupuesto de IA está agotado.",
+  "automation.skip.budget": "Omitida: el presupuesto de IA está agotado o queda demasiado poco para esta rutina.",
   "automation.skip.busy": "Omitida: había demasiadas ejecuciones en espera.",
   "automation.skip.changed": "Omitida: la rutina se cambió o se desactivó mientras su ejecución esperaba o la IA trabajaba.",
   "automation.skip.conditions": "Omitida: no se cumplieron las condiciones.",
@@ -2791,6 +2791,10 @@ export const es: Catalogue = {
     one: "{count} cambio aún no ha llegado al servidor. Si continúas ahora, se perderá.",
     other: "{count} cambios aún no han llegado al servidor. Si continúas ahora, se perderán.",
   },
+  "offline.unsentText": {
+    one: "Parte de lo que has escrito en {count} página no está en el servidor. Si continúas ahora, se perderá.",
+    other: "Parte de lo que has escrito en {count} páginas no está en el servidor. Si continúas ahora, se perderá.",
+  },
   "option.add": "Añadir una opción…",
   "option.added": "«{name}» añadida.",
   "option.colorOf": "Color de {name}",
@@ -3459,7 +3463,7 @@ export const es: Catalogue = {
   "routine.look.ai_off":
     "Sus últimas ejecuciones se omitieron porque los pasos de IA están desactivados: pide a un administrador que los vuelva a activar o desactiva esta rutina.",
   "routine.look.budget":
-    "Sus últimas ejecuciones se omitieron porque el presupuesto de IA está agotado: haz que se ejecute menos a menudo o pide a un administrador que suba el límite.",
+    "Sus últimas ejecuciones se omitieron porque el presupuesto de IA está agotado o queda demasiado poco para esta rutina: haz que se ejecute menos a menudo o pide a un administrador que suba el límite.",
   "routine.look.holds_full":
     "Sus últimas ejecuciones se omitieron porque hay demasiados resultados esperando tu visto bueno: aplícalos o descártalos en el historial.",
   "routine.look.no_web":

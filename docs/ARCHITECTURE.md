@@ -146,7 +146,7 @@ once, or a second later when the connection was ended a moment before: many page
 cost one round a second, not one each. Without an answer it asks again after 1, 2 and 5 seconds, then every 10, and a
 page opened for reading only says meanwhile that it is connecting. A page that the server opens for writing while the app
 shows it locked or only readable is read again too. The asking (`GET /api/pages/:id?visit=false`) doesn't count as a
-visit. A connection lost in any other way is opened again by itself, and the page says that changes are kept on this
+visit, nor does reading a page again because somebody else has renamed or locked it. A connection lost in any other way is opened again by itself, and the page says that changes are kept on this
 device only while they are really written there.
 
 The same asking serves when the app reads an open page again by itself and the server can't tell anything about it, with
@@ -477,7 +477,8 @@ that runs in the server, so it is installed on trust. See [PLUGINS.md](PLUGINS.m
 - Data comes through TanStack Query (`lib/queries.ts`, `lib/api.ts`); the server pushes "this changed" events
   (`lib/live.ts`) that refresh what is on screen.
 - Offline (`lib/offline.ts` and the service worker): pages already opened are kept in the browser, page content
-  merges when the connection returns (Yjs), database changes wait in a queue and are replayed in order.
+  merges when the connection returns (Yjs), database changes wait in a queue and are replayed in order. A sign-out
+  deletes all of that, so it sends first what still waits (`lib/unsentText.ts` the text of pages) and asks about the rest.
 - Every text shown is a key of `packages/shared/src/i18n/en.ts`, translated in `fr.ts`.
 
 ## Tests

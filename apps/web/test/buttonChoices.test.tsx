@@ -148,6 +148,53 @@ describe("a form whose choices come from the server", () => {
   });
 });
 
+describe("a form whose rows have changed when an answer is refused", () => {
+  const row = (n: number, name = `Shop ${n}`) => ({ id: `r${n}`, name, icon: null });
+  /** The rows there are, in parts of two, as the server gives them. */
+  let there: ReturnType<typeof row>[];
+  let asked: string[][];
+  const load: LoadChoices = async (_id, { q, offset, ids }) => {
+    if (ids) asked.push(ids);
+    const found = there.filter(({ id, name }) => (ids ? ids.includes(id) : name.includes(q)));
+    return { kind: "rows", choices: ids ? found : found.slice(offset, offset + 2), more: !ids && found.length > offset + 2 };
+  };
+  const chosen = () => all("li", one("[data-form-chosen]")).map((l) => l.textContent);
+  const refused = new Error("“Shop” is not valid.");
+  beforeEach(() => {
+    there = [row(1), row(2), row(3), row(4)];
+    asked = [];
+  });
+
+  it("offers those there are now, and lets go of one that is gone", async () => {
+    const { send, refuse } = await form([field({ source })], load);
+    await tick(1);
+    expect(await send()).toEqual({ a: "r2" });
+    there = [row(1), row(9)];
+    await refuse(refused);
+    expect(names()).toEqual(["Shop 1", "Shop 9"]);
+    expect(one("[data-form-chosen]")).toBeFalsy();
+    expect(await send()).toEqual({ a: undefined });
+    expect(asked).toEqual([["r2"]]);
+  });
+
+  it("keeps the others, also those further down in the list and those with another name by now", async () => {
+    const { send, refuse } = await form([field({ source, multiple: true })], load);
+    await tick(0);
+    await tick(1);
+    await click(one("[data-form-more]"));
+    await tick(3);
+    expect(chosen()).toEqual(["Shop 1", "Shop 2", "Shop 4"]);
+    there = [row(5), row(6), row(1), row(4, "Harbour")];
+    await refuse(refused);
+    expect(names()).toEqual(["Shop 5", "Shop 6"]);
+    expect(chosen()).toEqual(["Shop 1", "Harbour"]);
+    expect(await send()).toEqual({ a: ["r1", "r4"] });
+    // Refused for another reason the next time.
+    await refuse(new Error("“Note” is not valid."));
+    expect(await send()).toEqual({ a: ["r1", "r4"] });
+  });
+});
+
 describe("a form on its own, such as a public one", () => {
   it("offers the choices it came with, several where the question takes them", async () => {
     const { send } = await form([field({ options: ["Red", "Blue, dark"], multiple: true, default: "all" }), field({ id: "b", options: ["Red"] })]);

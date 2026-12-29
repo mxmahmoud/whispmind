@@ -510,7 +510,8 @@ for a skipped run:
 
 - its conditions didn't hold, or there was no forecast;
 - a [limit](#limits) was reached, or too many runs were waiting;
-- AI in routines is off, the AI service didn't answer, or your AI requests of the day are used up;
+- AI in routines is off, the AI service didn't answer, or your AI requests of the day are used up, or fewer are left than
+  the run needs;
 - there was nothing to report, and the routine [says nothing then](#where-the-result-goes);
 - it was to add rows from the web, and no web page could be read;
 - it was to add rows from the web address in its row, which is [not opened](BUTTONS.md#ai-step) when a form or a
@@ -520,8 +521,8 @@ for a skipped run:
   times](#order-restarts-and-missed-times)).
 
 A skipped run is not a failure. When three runs in a row are skipped for the same one of these reasons, you are told
-once: the AI requests are used up, AI is off, the AI service or the forecast can't be had, too many results wait for
-your OK, or no web page could be read for the rows to add.
+once: the AI requests are used up or too few, AI is off, the AI service or the forecast can't be had, too many results
+wait for your OK, or no web page could be read for the rows to add.
 
 A date or a set time doesn't come again, so its run is not skipped at once when the request for the forecast fails or no
 AI service is set up as it starts (the assistant is off or restarting). It waits and is tried again after 5 minutes,

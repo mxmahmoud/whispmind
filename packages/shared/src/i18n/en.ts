@@ -523,7 +523,7 @@ export const en = {
   "ai.runError.key": "The AI service refused the key. An administrator has to check it in Administration › Plugins.",
   "ai.runError.model": "The AI service doesn't know the model. An administrator has to check it in Administration › Plugins.",
   "ai.runError.no_room":
-    "The AI model used up the length of its answer before it wrote a word: its thinking counts in it. An administrator can raise “Longest answer” or lower the thinking effort of AI runs in Administration › Plugins.",
+    "The AI model used up the length of its answer before it wrote a word: its thinking counts in it. An administrator can raise “Longest answer” and, if one is set, “Context window”, or lower the thinking effort of AI runs in Administration › Plugins.",
   "ai.runError.provider_unavailable": "The AI service was unavailable for too long.",
   "ai.runError.quota_exhausted": "The AI service's account has no credit or quota left. An administrator has to check it with the service.",
   "ai.runError.rate_limited": "The AI service takes no more requests for the moment. Try again in a little while.",
@@ -939,7 +939,7 @@ export const en = {
   "automation.enabled": "On",
   "automation.skipped": "Nothing to run.",
   "automation.skip.ai_off": "Skipped: AI steps were off.",
-  "automation.skip.budget": "Skipped: the AI budget is used up.",
+  "automation.skip.budget": "Skipped: the AI budget is used up, or too little of it is left for this routine.",
   "automation.skip.busy": "Skipped: too many runs were waiting.",
   "automation.skip.changed": "Skipped: the routine was changed or turned off while its run was waiting or the AI was working.",
   "automation.skip.conditions": "Skipped: the conditions did not hold.",
@@ -2773,6 +2773,10 @@ export const en = {
     one: "{count} change hasn't reached the server yet. If you go on now, it is lost.",
     other: "{count} changes haven't reached the server yet. If you go on now, they are lost.",
   },
+  "offline.unsentText": {
+    one: "Some of what you wrote on {count} page isn't on the server. If you go on now, it is lost.",
+    other: "Some of what you wrote on {count} pages isn't on the server. If you go on now, it is lost.",
+  },
   "option.add": "Add a choice…",
   "option.added": "“{name}” added.",
   "option.colorOf": "Color of {name}",
@@ -3438,7 +3442,8 @@ export const en = {
   "routine.list.when.row_removed": "When a row is removed",
   "routine.list.when.schedule": "At set times",
   "routine.look.ai_off": "Its last runs were skipped because AI steps are turned off: ask an administrator to turn them on again, or turn this routine off.",
-  "routine.look.budget": "Its last runs were skipped because the AI budget is used up: let it run less often, or ask an administrator to raise the limit.",
+  "routine.look.budget":
+    "Its last runs were skipped because the AI budget is used up, or too little of it is left for this routine: let it run less often, or ask an administrator to raise the limit.",
   "routine.look.holds_full": "Its last runs were skipped because too many results wait for your OK: apply or dismiss them under History.",
   "routine.look.no_web":
     "Its last runs were skipped because no web page could be read: check the task and the websites it may search, or ask an administrator whether web search is set up.",

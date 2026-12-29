@@ -48,11 +48,18 @@ const gone = () => new HttpError(404, "choices_gone", t("button.choicesGone"));
 const rowsIn = (databaseId: string) => and(rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt));
 const rowChoice = { id: pages.id, name: pages.title, icon: pages.icon };
 
-/** The choices that a question of a form offers this person: all options of a column, or a part of the rows (`q`: with these letters). */
-export function choicesFor(db: Db, userId: string, field: FormField, { q, offset }: { q: string; offset: number }): ButtonChoices {
+/** The rows among these ids that can still be chosen. */
+const rowsAmong = (db: Db, databaseId: string, ids: string[]) => db.select(rowChoice).from(pages).where(and(rowsIn(databaseId), inArray(pages.id, ids))).all();
+
+/**
+ * The choices that a question of a form offers this person: all options of a column, or a part of the rows (`q`: with these letters;
+ * `ids`: those of these that are still there).
+ */
+export function choicesFor(db: Db, userId: string, field: FormField, { q, offset, ids }: { q: string; offset: number; ids?: string[] }): ButtonChoices {
   const offered = field.source && offeredBy(db, userId, field.source);
   if (!offered) throw gone();
   if (offered.kind === "options") return { kind: "options", choices: offered.choices, more: false };
+  if (ids) return { kind: "rows", choices: rowsAmong(db, offered.databaseId, ids), more: false };
   // In the order of the database, as the cell of a relation lists them.
   const rows = db.select(rowChoice).from(pages).where(rowsIn(offered.databaseId)).orderBy(asc(pages.position), asc(pages.createdAt)).all();
   const wanted = optionNameKey(q);
@@ -91,7 +98,7 @@ export function pickedIn(db: Db, userId: string, field: FormField, value: unknow
   const all =
     offered.kind === "options"
       ? offered.choices
-      : db.select(rowChoice).from(pages).where(and(rowsIn(offered.databaseId), inArray(pages.id, sent))).all();
+      : rowsAmong(db, offered.databaseId, sent);
   const chosen = sent.map((one) => all.find((c) => c.id === one) ?? (offered.kind === "options" ? all.find((c) => c.name.trim() === one.trim()) : undefined));
   if (!chosen.every((one) => one !== undefined)) throw invalid();
   return { choices: [...new Set(chosen)], rows: offered.kind === "rows" ? offered.databaseId : null, from };

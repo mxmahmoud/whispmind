@@ -597,7 +597,8 @@ Pages and databases already opened on a device stay available without network, i
 (the service worker needs HTTPS here too, except on `localhost`):
 
 - **Page content** is kept on the device and can be edited offline. When the connection comes back it is merged with
-  the changes others made meanwhile, with no conflict (the editor is built on Yjs).
+  the changes others made meanwhile, with no conflict (the editor is built on Yjs). What you wrote on a page that you
+  left before that is sent when you open the page again, or sign out.
 - **Database cells, page titles and icons** changed offline wait in a queue and are sent in order when the connection
   comes back. If someone changed the same cell meanwhile, the last change sent wins. They also wait when the sign-in has
   ended meanwhile, until the same person signs in again, and while a proxy in front of the server asks for a sign-in of
@@ -605,9 +606,12 @@ Pages and databases already opened on a device stay available without network, i
 - Creating or deleting pages and rows, and changing columns, views or sharing need the connection.
 - A badge shows when the app is offline, how many changes are waiting, and the changes the server refused
   (for example a row deleted meanwhile).
-- Signing out removes everything kept on the device for that account. Changes that still wait are sent first. Without a
-  connection you stay signed in, and they go on waiting. When they can't be sent for another reason, Whispmind asks before
-  it goes on.
+- Signing out removes everything kept on the device for that account. Changes that still wait are sent first, and so is
+  what you wrote on pages, also on those you have left since or have open in another tab. Without a connection you stay
+  signed in, and all of it goes on waiting. When something can't be sent for another reason, such as text on a page that
+  is read-only by now, Whispmind asks before it goes on, and names the pages.
+- When a sign-in has ended by itself and somebody else signs in in the same browser, what was kept there for the person
+  before is removed too, whether it was sent or not.
 
 ### Notifications
 

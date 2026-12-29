@@ -81,6 +81,13 @@ export interface PageDetail extends PageSummary {
   journal: boolean;
 }
 
+/**
+ * Sent with `GET /api/pages/:id` when an open page is read again because of what somebody else did: the person doesn't visit
+ * it by that. `?visit=false` says the same at an address of its own, of which the browser keeps no copy for when the server is
+ * away. This way the copy of the page itself is brought up to date, or goes with the access to it.
+ */
+export const READ_AGAIN_HEADER = "x-whispmind-read-again";
+
 /** A page the user opened lately, for "Recently visited". */
 export interface RecentPage extends PageSummary {
   cover: string | null;

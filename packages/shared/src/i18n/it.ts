@@ -524,7 +524,7 @@ export const it: Catalogue = {
   "ai.runError.key": "Il servizio di IA ha rifiutato la chiave. Un amministratore deve controllarla in Amministrazione › Plugin.",
   "ai.runError.model": "Il servizio di IA non conosce il modello. Un amministratore deve controllarlo in Amministrazione › Plugin.",
   "ai.runError.no_room":
-    "Il modello di IA ha esaurito la lunghezza della sua risposta prima di scrivere una parola: conta anche il suo ragionamento. Un amministratore può aumentare «Risposta più lunga» o ridurre l'impegno di ragionamento delle esecuzioni di IA in Amministrazione › Plugin.",
+    "Il modello di IA ha esaurito la lunghezza della sua risposta prima di scrivere una parola: conta anche il suo ragionamento. Un amministratore può aumentare «Risposta più lunga» e, se impostata, «Finestra di contesto», o ridurre l'impegno di ragionamento delle esecuzioni di IA in Amministrazione › Plugin.",
   "ai.runError.provider_unavailable": "Il servizio di IA è rimasto non disponibile troppo a lungo.",
   "ai.runError.quota_exhausted": "L'account del servizio di IA non ha più credito né quota. Un amministratore deve controllarlo presso il servizio.",
   "ai.runError.rate_limited": "Il servizio di IA non accetta altre richieste per il momento. Riprova tra poco.",
@@ -942,7 +942,7 @@ export const it: Catalogue = {
   "automation.enabled": "Attiva",
   "automation.skipped": "Niente da eseguire.",
   "automation.skip.ai_off": "Saltata: passaggi IA disattivati.",
-  "automation.skip.budget": "Saltata: il budget dell'IA è esaurito.",
+  "automation.skip.budget": "Saltata: il budget dell'IA è esaurito o ne resta troppo poco per questa routine.",
   "automation.skip.busy": "Saltata: c'erano troppe esecuzioni in attesa.",
   "automation.skip.changed": "Saltata: la routine è stata modificata o disattivata mentre la sua esecuzione era in attesa o l'IA lavorava.",
   "automation.skip.conditions": "Saltata: le condizioni non erano soddisfatte.",
@@ -2791,6 +2791,10 @@ export const it: Catalogue = {
     one: "{count} modifica non è ancora arrivata al server. Se continui ora, andrà persa.",
     other: "{count} modifiche non sono ancora arrivate al server. Se continui ora, andranno perse.",
   },
+  "offline.unsentText": {
+    one: "Una parte di ciò che hai scritto in {count} pagina non è sul server. Se continui ora, andrà persa.",
+    other: "Una parte di ciò che hai scritto in {count} pagine non è sul server. Se continui ora, andrà persa.",
+  },
   "option.add": "Aggiungi un'opzione…",
   "option.added": "«{name}» aggiunta.",
   "option.colorOf": "Colore di {name}",
@@ -3460,7 +3464,7 @@ export const it: Catalogue = {
   "routine.look.ai_off":
     "Le ultime esecuzioni sono state saltate perché i passaggi IA sono disattivati: chiedi a un amministratore di riattivarli o disattiva questa routine.",
   "routine.look.budget":
-    "Le ultime esecuzioni sono state saltate perché il budget dell'IA è esaurito: falla eseguire meno spesso o chiedi a un amministratore di alzare il limite.",
+    "Le ultime esecuzioni sono state saltate perché il budget dell'IA è esaurito o ne resta troppo poco per questa routine: falla eseguire meno spesso o chiedi a un amministratore di alzare il limite.",
   "routine.look.holds_full": "Le ultime esecuzioni sono state saltate perché troppi risultati attendono il tuo OK: applicali o ignorali nella cronologia.",
   "routine.look.no_web":
     "Le ultime esecuzioni sono state saltate perché non è stato possibile leggere nessuna pagina web: controlla l'attività e i siti in cui può cercare, o chiedi a un amministratore se la ricerca sul web è configurata.",

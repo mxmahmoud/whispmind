@@ -11,8 +11,8 @@ import { pageIcon } from "../lib/icons";
  * public forms, the names).
  */
 
-/** Asks the server for the choices of a question that come from a column. */
-export type LoadChoices = (fieldId: string, part: { q: string; offset: number }) => Promise<ButtonChoices>;
+/** Asks the server for the choices of a question that come from a column. `ids`: only which of these rows are still there. */
+export type LoadChoices = (fieldId: string, part: { q: string; offset: number; ids?: string[] }) => Promise<ButtonChoices>;
 type Read = UseQueryResult<ButtonChoices>;
 
 /** What the questions offer that take their choices from a column, by the id of the field. */
@@ -33,6 +33,8 @@ export function useChoices(fields: readonly FormField[], load: LoadChoices | und
 }
 
 const typed = (field: FormField): ButtonChoice[] => (field.options ?? []).map((name) => ({ id: name, name }));
+/** What a question with choices offers: undefined until the server has said so of those that come from a column. */
+const offeredIn = (field: FormField, read: ButtonChoices | undefined): ButtonChoices | undefined => (field.source ? read : { kind: "options", choices: typed(field), more: false });
 const listOf = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : value ? [String(value)] : []);
 
 /** What a question starts with. All choices ticked only where one answer can hold them all. */
@@ -43,10 +45,14 @@ export function startsWith(field: FormField, read: ButtonChoices | undefined, to
   return all.length <= FORM_CHOICES_MAX ? all.map(({ id }) => id) : undefined;
 }
 
-/** An answer without the options that the column doesn't have any more, as its choices are read again after a refusal. */
-export function stillThere(value: unknown, read: ButtonChoices | undefined): unknown {
-  if (read?.kind !== "options") return value;
-  const left = listOf(value).filter((id) => read.choices.some((c) => c.id === id));
+/**
+ * An answer without the options that the question doesn't offer any more, as its choices are read again after a refusal, or the whole
+ * form is on a public link. Of rows only a part is offered at a time: see RowChoices.
+ */
+export function stillThere(field: FormField, value: unknown, read: ButtonChoices | undefined): unknown {
+  const offered = field.type === "select" ? offeredIn(field, read) : undefined;
+  if (offered?.kind !== "options") return value;
+  const left = listOf(value).filter((id) => offered.choices.some((c) => c.id === id));
   return Array.isArray(value) ? left : left[0];
 }
 
@@ -70,7 +76,7 @@ export function ChoiceInput({
   read?: Read;
   load?: LoadChoices;
 }) {
-  const offered: ButtonChoices | undefined = field.source ? read?.data : { kind: "options", choices: typed(field), more: false };
+  const offered = offeredIn(field, read?.data);
   if (!offered)
     return (
       <div data-form-choices="none">
@@ -78,7 +84,7 @@ export function ChoiceInput({
         {read?.isError ? <ErrorText error={read.error} /> : <p className="text-sm text-neutral-500">{t("common.loading")}</p>}
       </div>
     );
-  if (offered.kind === "rows") return <RowChoices field={field} label={label} chosen={listOf(value)} onChange={onChange} first={offered} load={load!} />;
+  if (offered.kind === "rows") return <RowChoices field={field} label={label} chosen={listOf(value)} onChange={onChange} first={offered} readAt={read!.dataUpdatedAt} load={load!} />;
   if (field.multiple) {
     const chosen = listOf(value);
     return (
@@ -116,8 +122,27 @@ const ticked = (chosen: readonly string[], id: string, on: boolean) => (on ? [..
 /** How long the typing stops before the rows are looked for. */
 const PAUSE = 250;
 
-/** The rows of a database to choose from: the first ones, those with the letters typed, and the next ones on request. */
-function RowChoices({ field, label, chosen, onChange, first, load }: { field: FormField; label: ReactNode; chosen: string[]; onChange: (value: unknown) => void; first: ButtonChoices; load: LoadChoices }) {
+/**
+ * The rows of a database to choose from: the first ones, those with the letters typed, and the next ones on request. `readAt`: when
+ * the first ones were read. That is as the form opens, and again after a refusal.
+ */
+function RowChoices({
+  field,
+  label,
+  chosen,
+  onChange,
+  first,
+  readAt,
+  load,
+}: {
+  field: FormField;
+  label: ReactNode;
+  chosen: string[];
+  onChange: (value: unknown) => void;
+  first: ButtonChoices;
+  readAt: number;
+  load: LoadChoices;
+}) {
   const form = useId();
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
@@ -126,11 +151,12 @@ function RowChoices({ field, label, chosen, onChange, first, load }: { field: Fo
     return () => clearTimeout(timer);
   }, [text]);
   const found = useInfiniteQuery({
-    queryKey: ["button-choices", form, field.id, q],
+    // Read again, the list is made anew: rows may have come and gone.
+    queryKey: ["button-choices", form, field.id, readAt, q],
     queryFn: ({ pageParam }) => load(field.id, { q, offset: pageParam }),
     initialPageParam: 0,
     getNextPageParam: (last, all) => (last.more ? all.reduce((sum, part) => sum + part.choices.length, 0) : undefined),
-    // Those that came as the form opened.
+    // Those that are there already.
     ...(q ? {} : { initialData: { pages: [first], pageParams: [0] } }),
     placeholderData: keepPreviousData,
     gcTime: 0,
@@ -142,6 +168,28 @@ function RowChoices({ field, label, chosen, onChange, first, load }: { field: Fo
   const seen = useRef(new Map<string, ButtonChoice>());
   for (const row of rows) seen.current.set(row.id, row);
   const pick = (id: string, on: boolean) => onChange(field.multiple ? ticked(chosen, id, on) : id);
+  // The row that was refused may be one that is gone. The list shows only a part of all, so the server is asked for those chosen.
+  const now = useRef({ chosen, onChange });
+  now.current = { chosen, onChange };
+  const openedAt = useRef(readAt);
+  useEffect(() => {
+    const asked = now.current.chosen;
+    if (readAt === openedAt.current || !asked.length) return;
+    let over = false;
+    const leaveOut = ({ choices }: ButtonChoices) => {
+      if (over) return;
+      for (const row of choices) seen.current.set(row.id, row);
+      const { chosen, onChange } = now.current;
+      const left = chosen.filter((id) => !asked.includes(id) || choices.some((row) => row.id === id));
+      // Also when none is gone: one may have another name.
+      onChange(field.multiple ? left : left[0]);
+    };
+    // Without an answer they stay: the next refusal asks again.
+    load(field.id, { q: "", offset: 0, ids: asked }).then(leaveOut, () => {});
+    return () => void (over = true);
+    // Only when they were read again; `load` is another one each time the button is drawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readAt]);
   return (
     <fieldset className="min-w-0" data-form-choices="rows">
       <legend className="w-full">{label}</legend>
