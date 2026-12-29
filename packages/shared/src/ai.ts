@@ -801,6 +801,9 @@ export interface AiAdminRun {
   cancelRequested: boolean;
   calls: number;
   maxCalls: number;
+  /** The tokens the AI service said it read and wrote for the run so far; null: it gave no count. */
+  tokensIn: number | null;
+  tokensOut: number | null;
   /** The time it worked so far, in ms, without its waits. */
   durationMs: number;
   createdAt: string;

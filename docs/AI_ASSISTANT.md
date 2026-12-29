@@ -1838,7 +1838,7 @@ the chat are kept like those of a run, under the `answer` of its message: its id
 | `PUT /api/ai/spaces/:id` | the person, in the app | Trusts a space, or no longer: `{ trusted }`. Answers with the list. |
 | `GET /api/pages/:id/outside` | whoever has full access to the page, in the app | How many pages, rows and databases from this one down are noted as from outside in a way that can be taken off: `{ marks }`. |
 | `DELETE /api/pages/:id/outside` | the same | Takes these notes off: `{ marks, still }`. `still`: the page counts as from outside all the same, by a page above it, a calendar, a form or a guest. |
-| `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or routine, status, model calls and time worked. No text of the run (`open`, `limit`). |
+| `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or routine, status, model calls, the tokens the service counted for them (`tokensIn`, `tokensOut`, null without a count) and time worked. No text of the run (`open`, `limit`). |
 | `POST /api/admin/ai/runs/:id/cancel` | administrators | Stops anyone's run. The activity log names the administrator. |
 
 Applying answers 409 `proposal_decided` when the suggestion was applied, dismissed or refused before, `proposal_changed`

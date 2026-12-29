@@ -205,6 +205,9 @@ export const aiRunsOff = () => new HttpError(404, "ai_runs_off", t("ai.runError.
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
+/** A count of tokens as the provider gave it, null when it is none: a provider is plain JavaScript and may give anything. */
+const tokensOf = (n: unknown): number | null => (typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null);
+
 /** Quick answers are kept beside the runs, for their changes, but neither count nor are listed as runs (ai-quick.ts). */
 const isRun = ne(aiRuns.recipe, AI_QUICK);
 
@@ -760,8 +763,16 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
         }
         if (signal.aborted) throw signal.reason;
         const text = typeof answer?.text === "string" ? answer.text : "";
+        const read = tokensOf(answer?.usage?.inputTokens);
+        const written = tokensOf(answer?.usage?.outputTokens);
         db.update(aiRuns)
-          .set({ charsIn: sql`${aiRuns.charsIn} + ${size}`, charsOut: sql`${aiRuns.charsOut} + ${text.length}` })
+          .set({
+            charsIn: sql`${aiRuns.charsIn} + ${size}`,
+            charsOut: sql`${aiRuns.charsOut} + ${text.length}`,
+            // Only what the service counted: a run without a count keeps none, instead of a zero.
+            ...(read === null ? {} : { tokensIn: sql`COALESCE(${aiRuns.tokensIn}, 0) + ${read}` }),
+            ...(written === null ? {} : { tokensOut: sql`COALESCE(${aiRuns.tokensOut}, 0) + ${written}` }),
+          })
           .where(eq(aiRuns.id, run.id))
           .run();
         return { ...answer, text };

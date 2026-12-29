@@ -55,6 +55,8 @@ const adminRun = (over: Partial<AiAdminRun>): AiAdminRun => ({
   cancelRequested: false,
   calls: 2,
   maxCalls: 12,
+  tokensIn: null,
+  tokensOut: null,
   durationMs: 75_000,
   createdAt: "2030-01-01T10:00:00.000Z",
   startedAt: "2030-01-01T10:00:00.000Z",

@@ -321,6 +321,8 @@ export const aiAdminRoutes: FastifyPluginAsync = async (app) => {
         cancelRequested: aiRuns.cancelRequested,
         calls: aiRuns.calls,
         maxCalls: sql<number | null>`json_extract(${aiRuns.input}, '$.limits.calls')`,
+        tokensIn: aiRuns.tokensIn,
+        tokensOut: aiRuns.tokensOut,
         createdAt: aiRuns.createdAt,
         startedAt: aiRuns.startedAt,
         finishedAt: aiRuns.finishedAt,
