@@ -217,7 +217,7 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 - Page graph: the pages of your spaces and the links between them, as a map to explore, with the rows of your
   databases too if you wish (tied to their database, and to each other by their relations). Filter it by space or by
   a database tag, or open the local graph of a page: only the pages around it, 1 to 3 links away.
-- "Full width" option per page.
+- "Full width" and "Compact" options per page. See [docs/EDITOR.md](docs/EDITOR.md#compact-pages).
 - Tabs of open pages, as in a web browser (optional, in My account › Appearance): Ctrl+click or middle-click a link to
   open it in a new tab, pin tabs, drag them to reorder, close the others or those on the right. Remembered on the
   device for each account.
