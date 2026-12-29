@@ -1084,6 +1084,8 @@ export const automations = sqliteTable(
     createdBy: text("created_by")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    // The spaces its runs keep to, those of the API token it was saved with; null when a person saved it, for all of theirs.
+    spaces: text("spaces", { mode: "json" }).$type<string[]>(),
     createdAt: createdAt(),
     // When it was last changed, or a schedule turned on; null for one never changed after it was made.
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
@@ -1394,6 +1396,8 @@ export const recurrences = sqliteTable("recurrences", {
   createdBy: text("created_by")
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
+  // The spaces it keeps to, as for a routine (automations.spaces).
+  spaces: text("spaces", { mode: "json" }).$type<string[]>(),
   createdAt: createdAt(),
 });
 

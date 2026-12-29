@@ -35,6 +35,7 @@ import {
   type TemplateFileAutomation,
   type ViewFilter,
 } from "@whispmind/shared";
+import { spacesForLater } from "./api-tokens.js";
 import type { Db } from "./db/index.js";
 import { attachments, automations, databaseProperties, databaseViews, pages } from "./db/schema.js";
 import { fileStore, holdFiles } from "./files.js";
@@ -488,6 +489,7 @@ export async function useTemplateFile(
             access,
             timeZone: target.timeZone ?? a.timeZone ?? null,
             createdBy: target.userId,
+            spaces: spacesForLater(),
           })
           .run();
         added.added++;

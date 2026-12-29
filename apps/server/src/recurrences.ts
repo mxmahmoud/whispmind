@@ -3,6 +3,7 @@ import { and, eq, isNotNull, lte } from "drizzle-orm";
 import { atLeast, dayIn, intlLocale, nextOccurrence, recurrenceInput, t, tIn, type Locale, type Recurrence, type RecurrenceRule } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { recurrences, users } from "./db/schema.js";
+import { withinSpaces } from "./api-tokens.js";
 import { getPageMeta } from "./pages.js";
 import { addNotification } from "./notifications.js";
 import { getPageRole } from "./permissions.js";
@@ -74,6 +75,11 @@ export function createRecurrences(app: FastifyInstance) {
     const author = db.select().from(users).where(eq(users.id, row.createdBy)).get();
     if (!author || author.disabled) throw new Error(GONE.owner);
     const template = getPageMeta(db, row.templateId);
+    /** A page that was moved out of the spaces of the token with which this was set up. */
+    const beyond = (page: { workspaceId: string }) => {
+      if (row.spaces && !row.spaces.includes(page.workspaceId)) throw new Error(tIn(author.locale as Locale, "routine.notice.beyondToken"));
+    };
+    if (template) beyond(template);
     if (!template?.template || !atLeast(getPageRole(db, author.id, template.id), "viewer")) throw new Error(GONE.template);
     const locale = author.locale as Locale;
     const date = dayIn(at, rule.timeZone);
@@ -101,6 +107,7 @@ export function createRecurrences(app: FastifyInstance) {
     }
     const parent = rule.parentId ? getPageMeta(db, rule.parentId) : null;
     if (!parent) throw new Error(GONE.parent);
+    beyond(parent);
     mayCopyTo(parent.id);
     const made = await call<{ page: { id: string } }>(author.id, locale, "POST", "/pages", { workspaceId: parent.workspaceId, parentId: parent.id, title });
     await call(author.id, locale, "POST", `/pages/${made.page.id}/apply-template`, { templateId: template.id });
@@ -138,7 +145,7 @@ export function createRecurrences(app: FastifyInstance) {
           .run();
         let error: string | null = null;
         try {
-          await make(row, row.nextRunAt!);
+          await withinSpaces(row.spaces, () => make(row, row.nextRunAt!));
         } catch (err) {
           error = err instanceof Error ? err.message : String(err);
           app.log.warn({ err, template: row.templateId }, "A recurring template failed");

@@ -32,6 +32,7 @@ import {
   type RoutineRights,
 } from "@whispmind/shared";
 import { z } from "zod";
+import { spacesForLater } from "../api-tokens.js";
 import { automationRuns, automations } from "../db/schema.js";
 import { forbidden, HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { requirePageRole } from "../permissions.js";
@@ -271,7 +272,8 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     }
     checkNotifyColumns(columnsOf(databaseId), steps);
     checkAiStep(req, user, databaseId, steps);
-    // It runs later as whoever saves it: with an API token, only within the token's spaces.
+    // It runs later as whoever saves it: with an API token, only within the token's spaces (automations.spaces), where steps that name
+    // anything else could only fail.
     if (req.tokenScope && !stepsInReach(db, user.id, steps, { databaseId })) throw notFound();
     checkPeople(user, steps);
     checkAsk(checked, ask);
@@ -416,6 +418,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
         timeZone: input.timeZone ?? null,
         access: input.access ?? NEW_ACCESS,
         createdBy: user.id,
+        spaces: spacesForLater(),
       })
       .returning()
       .get();
@@ -474,6 +477,9 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
         // Saved turned on, it is no longer paused by Whispmind either.
         pausedReason: enabled ? null : current.pausedReason,
         createdBy: user.id,
+        // Saved with a token, it keeps to the token's spaces from now on; saved in the app, no longer to any. What the server saves for
+        // someone (a plugin's change, say) is no reason to let go of them.
+        spaces: spacesForLater(req.tokenScope || inApp(req) ? null : current.spaces),
         updatedAt: new Date(),
       })
       .where(eq(automations.id, current.id))

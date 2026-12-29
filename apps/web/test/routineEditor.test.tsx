@@ -574,6 +574,31 @@ describe("the sentence on a phone", () => {
   });
 });
 
+describe("a routine set up with an API token", () => {
+  const limited = () => all("[data-routine-limited]").map((n) => n.textContent);
+
+  it("says which spaces it reaches, until it is saved here", async () => {
+    standIn.detail.set("r1", { limitedTo: ["Personal space", "Team"] });
+    await open(automation());
+    expect(limited()).toEqual([t("routine.editor.limited", { spaces: "Personal space, Team" })]);
+    // The server answers so once it is saved in the app.
+    standIn.detail.set("r1", { limitedTo: null });
+    await save();
+    expect(standIn.sent("PUT")).toHaveLength(1);
+    await teardown();
+    setup();
+    standIn.detail.set("r1", { limitedTo: null });
+    await open(automation());
+    expect(limited()).toEqual([]);
+  });
+
+  it("says so also to who is in none of them", async () => {
+    standIn.detail.set("r1", { limitedTo: [] });
+    await open(automation());
+    expect(limited()).toEqual([t("routine.editor.limitedUnnamed")]);
+  });
+});
+
 describe("someone else's routine", () => {
   const question = () => t("routine.editor.takeover", { name: "Sam" });
   const openTheirs = (patch: Partial<Automation> = {}) => {

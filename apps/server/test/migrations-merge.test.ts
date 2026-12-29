@@ -61,6 +61,10 @@ const UPSTREAM_UNUSED = {
 // The original's release 6.3.0 writes the search text of pages again. This fork ships the same file as 0085_search_nested_blocks.
 const UPSTREAM_SEARCH = { tag: "0064_search_nested_blocks", when: 1798112767607, hash: "cc679b3d666e64c2e5bb439c33c766e56bf2434cfbfbe5c4805e87e5659f4de7" };
 
+// The other fork of the original (borotj/Nootion) stores the spaces of what a token set up. This fork ships the same file with the same
+// date as 0091_token_spaces.
+const OTHER_SPACES = { tag: "0076_token_spaces", when: 1798414223052, hash: "f914c3af4b68732f8752cc56f4e2b26d3edb7297224ba58071ae701b3e263c63" };
+
 const dirs: string[] = [];
 const dbs: Database.Database[] = [];
 afterEach(() => {
@@ -436,6 +440,34 @@ it("doesn't run the original's 6.3.0 migration of the search text a second time,
   expect(recorded(db.$client).map((r) => r.hash).sort()).toEqual([...hashes, UPSTREAM_EQUIVALENTS[UPSTREAM_COVER.fork][0]].sort());
   expect(structure(db.$client)).toEqual(structure(fresh()));
   expect(db.$client.prepare("SELECT count(*) AS n FROM content_text_stale").get()).toEqual({ n: 0 });
+  expect(db.$client.pragma("foreign_key_check")).toEqual([]);
+});
+
+it("keeps the spaces of what a token set up in a data folder of the other fork, whose migration of them is this one", () => {
+  const tag = forkTag("token_spaces");
+  expect(hashOf(tag)).toBe(OTHER_SPACES.hash);
+  expect(entries[position(tag)].when).toBe(OTHER_SPACES.when);
+  const dir = upstreamDevelopFolder(true);
+  const journalFile = path.join(dir, "meta/_journal.json");
+  const other = JSON.parse(fs.readFileSync(journalFile, "utf8"));
+  other.entries.push({ idx: other.entries.length, version: "6", when: OTHER_SPACES.when, tag: OTHER_SPACES.tag, breakpoints: true });
+  fs.writeFileSync(journalFile, JSON.stringify(other));
+  fs.copyFileSync(path.join(migrations, `${tag}.sql`), path.join(dir, `${OTHER_SPACES.tag}.sql`));
+  const db = open();
+  migrate(db, { migrationsFolder: dir });
+  db.$client.exec(`
+    INSERT INTO users (id, email, name, password_hash) VALUES ('u', 'user@example.org', 'Synthetic', 'x');
+    INSERT INTO workspaces (id, name, kind) VALUES ('w', 'Synthetic', 'shared');
+    INSERT INTO pages (id, workspace_id, kind) VALUES ('d', 'w', 'database');
+    INSERT INTO automations (id, database_id, trigger, steps, created_by, spaces) VALUES ('a', 'd', '{}', '[]', 'u', '["w"]');
+    INSERT INTO recurrences (template_id, rule, created_by, spaces) VALUES ('d', '{}', 'u', '["w"]');
+  `);
+
+  applyMigrations(db, migrations);
+
+  expect(recorded(db.$client).map((r) => r.hash).sort()).toEqual([...hashes, UPSTREAM_EQUIVALENTS[UPSTREAM_COVER.fork][0]].sort());
+  expect(structure(db.$client)).toEqual(structure(fresh()));
+  for (const table of ["automations", "recurrences"]) expect(db.$client.prepare(`SELECT spaces FROM ${table}`).all(), table).toEqual([{ spaces: '["w"]' }]);
   expect(db.$client.pragma("foreign_key_check")).toEqual([]);
 });
 

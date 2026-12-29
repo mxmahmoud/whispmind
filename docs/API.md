@@ -404,8 +404,9 @@ for renaming a file (`PATCH /api/attachments/:id` with `{ "filename" }`, for the
 *personal* one, whose `databaseId` is `null`). It runs as its owner, the person who last saved it, and what it changes
 doesn't set off other automations.
 
-An automation saved with a token still runs as you, with all your rights. Its steps may therefore only name
-databases, pages and templates in the token's spaces, and only calculate (`{{calc.<view>…}}`) over views of databases in
+An automation saved with a token runs as you, but only within the token's spaces, whoever sets it off: what it reads,
+calculates and writes in another space fails, and the step with it, as if you couldn't open that yourself. Its steps may
+therefore only name databases, pages and templates in the token's spaces, and only calculate (`{{calc.<view>…}}`) over views of databases in
 them. Nor may a `{{= formula}}` or a calculation take a value over a relation from a database outside them: through a
 relation or rollup column, a formula that reads one, or the conditions of the view. And a step that adds or changes a
 row may only fill in a relation whose database is in them, which takes the right to edit there when the relation is
@@ -420,17 +421,24 @@ column of the same name in another database that you can open and the token does
 although it has no part in the value. One in a database you can't open has no effect. A token for both spaces, or the
 app, saves the automation.
 
-This is checked against the columns and views as they are at that moment, and it does not stretch to what happens later.
-A routine or button runs with all of its owner's or presser's rights, not within the token's spaces. A token that may
-edit a database can afterwards change a formula column or a view's conditions that an automation already reads, or rename
-columns so that a formula in a step reads another one, and thereby have it follow a relation into another space. The next
-run then writes a value from there, and where it writes it into the token's spaces, the token reads it, although it can't
-open the other database. A routine that runs when a row changes, the token sets off itself by changing one. The same goes
-for a button that reads such a column, once a person presses it in the app (a token can't press one). This takes a
-relation that leads there, which a sync push can add by your own role, and an owner or presser who can open the other
-database. The rule for [values from other databases](BUTTONS.md#values-from-other-databases) still holds, but it looks at
-people, not at tokens.
-So a token that may write is not held inside its spaces: give write access only to a script or an agent that you would
+The automation keeps to these spaces until it is saved again: in the app, which gives it all of your rights and says so
+before, or with another token, whose spaces take their place. Pausing it and turning it on change nothing about it. When
+its database, or a page it writes to, is moved to another space, its runs fail and say why. One that a token's template or
+copy brings keeps to the token's spaces as well, and so does a copy of one that was set up with a token; made in the app,
+the copy also reaches the space it is put in. `GET /api/automations/:id` names the spaces in `limitedTo` (those you are
+in; `null` for all that its owner reaches).
+
+What this doesn't hold: an automation that a person saved in the app, one that was saved with a token before Whispmind
+6.4.0, and a button, which runs with all of its presser's rights. The check of their steps looks at the columns and views
+as they are at that moment. A token that may edit a database can afterwards change a formula column or a view's conditions
+that such an automation already reads, or rename columns so that a formula in a step reads another one, and thereby have it
+follow a relation into another space. The next run then writes a value from there, and where it writes it into the token's
+spaces, the token reads it, although it can't open the other database. A routine that runs when a row changes, the token
+sets off itself by changing one. The same goes for a button that reads such a column, once a person presses it in the app
+(a token can't press one). This takes a relation that leads there, which a sync push can add by your own role, and an
+owner or presser who can open the other database. The rule for
+[values from other databases](BUTTONS.md#values-from-other-databases) still holds, but it looks at people, not at tokens.
+So a token that may write is not wholly held inside its spaces: give write access only to a script or an agent that you would
 trust with what you can open yourself, or make the token read-only.
 
 ### Buttons written with a token
@@ -758,7 +766,8 @@ The app's Quarterly and Yearly choices are monthly schedules with an `interval` 
 A page template needs `parentId`, the page the new pages go in; a row template can give `dateProperty`, a date
 column that gets the day of each run. While `enabled`, it answers 400 `template_editors` when somebody may edit the
 template, a page above it or one below, who can't edit the place its copies go to. A schedule for which this becomes so
-later makes nothing, and says why in `lastError`. Only the person who last saved the schedule reads there why a run
+later makes nothing, and says why in `lastError`. One saved with a token makes its pages only within the token's spaces, and
+the automations they bring keep to them too, until it is saved again in the app. Only the person who last saved the schedule reads there why a run
 failed. To anybody else it says that this person can see why, or that their account, the template or the page to put
 them in is gone.
 

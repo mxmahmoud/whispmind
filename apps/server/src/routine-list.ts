@@ -23,10 +23,10 @@ import { accessOf, pausedReasonOf, runStatus, skipReason, toAutomation, triggerO
 import { peopleNames } from "./buttons.js";
 import { listProperties } from "./databases.js";
 import type { Db, DbLike } from "./db/index.js";
-import { automationRuns, automations, databaseViews } from "./db/schema.js";
+import { automationRuns, automations, databaseViews, workspaces } from "./db/schema.js";
 import { isGuest } from "./guests.js";
 import { HttpError } from "./http.js";
-import { getChain, getPageRole, isTrashed, roleFromChain } from "./permissions.js";
+import { getChain, getPageRole, isTrashed, memberWorkspaceIds, roleFromChain } from "./permissions.js";
 import { knownUserIds, type UserRow } from "./users.js";
 
 /**
@@ -248,6 +248,14 @@ export function shownTo(db: Db, user: UserRow, a: AutomationRow, reduced: boolea
   return reduced ? reducedView(whole, knownNames(db, user, [a.createdBy]).get(a.createdBy) ?? null) : whole;
 }
 
+/** The names of the spaces that a routine set up with an API token keeps to, of those this person is in; null when it keeps to none. */
+function limitedTo(db: Db, user: Pick<UserRow, "id">, { spaces }: Pick<AutomationRow, "spaces">): string[] | null {
+  if (!spaces) return null;
+  const mine = memberWorkspaceIds(db, user.id).filter((id) => spaces.includes(id));
+  const found = mine.length ? db.select({ name: workspaces.name, kind: workspaces.kind }).from(workspaces).where(inArray(workspaces.id, mine)).all() : [];
+  return found.map(({ name, kind }) => (kind === "personal" ? t("workspace.personal") : name)).sort(collator({ sensitivity: "base", numeric: true }).compare);
+}
+
 /** One routine, with its latest runs, for someone who may see it (rightsOf). */
 export function routineDetail(db: Db, user: UserRow, a: AutomationRow, { rights, reduced }: Standing, runs: number): RoutineDetail {
   const automation = shownTo(db, user, a, reduced, runs);
@@ -258,6 +266,7 @@ export function routineDetail(db: Db, user: UserRow, a: AutomationRow, { rights,
     nextRunAt: nextRunAt(automation.enabled, triggerOf(a), new Date()),
     // The names of what is shown: the reduced view holds the ids of its database and its owner, and no other.
     refs: refsFor(db, user, reduced ? { pages: a.databaseId ? [a.databaseId] : [], people: [automation.createdBy] } : idsIn(automation)),
+    limitedTo: reduced ? null : limitedTo(db, user, a),
   };
 }
 
