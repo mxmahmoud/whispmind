@@ -2882,6 +2882,13 @@ describe("an automation's instructions", () => {
     await settings({ aiWeb: true });
     expect(calls({ web: true })).toEqual([2, 3]);
     expect(calls({ web: true, depth: "checked", output: { kind: "fields", fields: [{ name: "a", type: "text" }] } })).toEqual([3, 5]);
+    // Of several parts, the first is enough for a result: the others are left out when a call fails.
+    const each = { propertyId: "k", kinds: ["Music", "Markets"].map((name) => ({ id: name.toLowerCase(), name })) };
+    const rows = { kind: "rows", max: 3, columns: [{ id: "n", name: "Name", type: "title" }, { id: "k", name: "Kind", type: "select", options: ["Music", "Markets"].map((name) => ({ id: name.toLowerCase(), name })) }], each };
+    expect(calls({ web: true, output: rows })).toEqual([2, 4]);
+    // Without a search service, there are no words to choose for one: the pages that the author named are read without.
+    delete fake.provider.search;
+    expect(calls({ web: true, addresses: ["https://example.org/hours"] })).toEqual([1, 1]);
   });
 });
 

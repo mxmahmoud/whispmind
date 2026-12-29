@@ -1312,7 +1312,8 @@ Other limits are fixed:
   20 finished runs are kept.
 - Deleting runs doesn't give any of these back.
 - A run isn't started once the person's requests of the day, or those of the whole server, are used up; the message says
-  which. Each model call is one request, whatever its effort, and is given back when the service refuses it. A call
+  which. The run of a routine isn't started either when fewer are left than it needs for a result: one to choose what to
+  search the web for, one to write, and one more when the result is checked. Each model call is one request, whatever its effort, and is given back when the service refuses it. A call
   stopped on the way counts.
 - One person's runs make at most 30 model calls a minute, counted apart from the menu and the chat.
 - The service has a minute to begin its answer to a call. With Ollama, or an address of your own, it has two minutes, 5

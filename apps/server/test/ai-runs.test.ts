@@ -368,6 +368,22 @@ describe("AI runs", () => {
     }
   });
 
+  it("doesn't start for a routine with fewer requests of the day left than it needs", async () => {
+    // The recipe says that it makes two calls at least.
+    const routine = async () => engine.start(borisId, { ...ask(), origin: "automation", originId: await newAutomation(), recipe: "task" });
+    fake.state.budget = { limit: 5, used: 4 };
+    await expect(routine()).rejects.toMatchObject({ statusCode: 429, code: "ai_daily_limit", details: { limit: 5, scope: "person" } });
+    expect(app.db.select().from(aiRuns).all()).toEqual([]);
+    fake.state.budget = { limit: 5, used: 3 };
+    expect((await routine()).created).toBe(true);
+    // Somebody who asks in the chat is told what became of it: there the last one may be used. And without a limit, nothing is counted.
+    fake.state.budget = { limit: 5, used: 4 };
+    expect((await engine.start(borisId, ask())).created).toBe(true);
+    fake.state.budget = { limit: 0, used: 100 };
+    expect((await routine()).created).toBe(true);
+    await engine.idle();
+  });
+
   it("is refused with runs off, without a service, past the day's requests, and to guests unless allowed", async () => {
     // The person's requests of the day, as the service counts them.
     fake.state.budget = { limit: 5, used: 5 };

@@ -2145,15 +2145,19 @@ function partsOf(input: AiRunInput): number {
   return Math.max(1, Math.min(kinds, Math.floor((input.limits.calls - queries - rate - 1) / (req.depth === "checked" ? 3 : 1))));
 }
 
-function estimateTask(input: AiRunInput): { minCalls: number; maxCalls: number } {
+function estimateTask(input: AiRunInput, search = true): { minCalls: number; maxCalls: number } {
   const req = taskOf(input);
-  const { queries, rate } = onceOf(input);
+  const once = onceOf(input);
+  const { rate } = once;
+  // What to search for is asked only where something can be searched: the pages that the author named are read without.
+  const queries = search ? once.queries : 0;
   const parts = partsOf(input);
   const checked = req.depth === "checked";
   // Whatever is asked for as JSON may have to be asked for again, once in a run.
   const again = queries || checked || req.output.kind !== "text" ? 1 : 0;
   const most = (calls: number) => (parts > 1 || rate ? Math.min(calls, input.limits.calls) : calls);
-  return { minCalls: most(queries + parts * (checked ? 2 : 1)), maxCalls: most(queries + parts * (checked ? 3 : 1) + rate + again) };
+  // Once the first part is written, the run goes on without another one that fails (`without`).
+  return { minCalls: queries + (checked ? 2 : 1), maxCalls: most(queries + parts * (checked ? 3 : 1) + rate + again) };
 }
 
 const kindsMaterial = (kinds: readonly Kind[]): Material => ({

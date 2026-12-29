@@ -333,8 +333,11 @@ export interface AiRecipe {
   /** Checks and shapes the request when a run starts: throws (an HttpError 400) when it can't be used. */
   request(input: unknown): Record<string, unknown>;
   steps(input: AiRunInput): AiStepPlan[];
-  /** The fewest and most model calls a run may make, for the estimate shown before it starts. */
-  estimate(input: AiRunInput): { minCalls: number; maxCalls: number };
+  /**
+   * The fewest calls with which a run comes to a result, and the most it may make: for the estimate shown before it starts, and for a
+   * routine, which isn't started with fewer requests of the day left. `search`: whether there is a service that searches the web.
+   */
+  estimate(input: AiRunInput, search?: boolean): { minCalls: number; maxCalls: number };
   run(ctx: AiStepContext): Promise<AiStepResult>;
   /** The run's result from its steps, once they are all done. */
   result(steps: AiStepRecord[]): unknown;

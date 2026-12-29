@@ -1214,7 +1214,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
    * HttpError: 400 for a bad request, 404 ai_runs_off with runs off, 404 not_found with AI automations off (for an
    * automation) or for an unknown or disabled person, 403 guest_forbidden, 409 ai_unavailable (no AI service), 429
    * ai_run_limit (details.limit: per_day, per_hour, open, automation_day, cool_down) or ai_daily_limit (the requests of
-   * the day are used up: details.scope person or server, for everyone's), 409 ai_run_busy (the conversation has a run
+   * the day are used up, or too few are left for an automation: details.scope person or server, for everyone's), 409 ai_run_busy (the conversation has a run
    * at work).
    */
   async function start(userId: string, raw: AiRunStart): Promise<{ id: string; created: boolean }> {
@@ -1237,11 +1237,13 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       if (found.userId !== userId) throw notFound();
       return { id: found.id, created: false };
     }
-    const { service, input, steps } = prepare(user, s, settings);
+    const { service, recipe, input, steps } = prepare(user, s, settings);
     const now = Date.now();
     checkLimits(userId, s.origin, s.originId, settings, now);
     const budget = service.budget(userId);
-    if (budget.limit > 0 && budget.used >= budget.limit) {
+    // A routine with fewer requests left than its run needs would spend them and fail: it is skipped, as with none left.
+    const needed = s.origin === "automation" ? Math.min(recipe.estimate(input, !!service.search).minCalls, input.limits.calls) : 1;
+    if (budget.limit > 0 && budget.limit - budget.used < needed) {
       const everyone = budget.scope === "server";
       const message = t(everyone ? "error.aiDailyLimitAll" : "error.aiDailyLimit");
       throw new HttpError(429, "ai_daily_limit", message, { limit: budget.limit, scope: everyone ? "server" : "person" });
@@ -1282,7 +1284,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     const s = parseBody(startSchema, raw);
     const settings = getInstanceSettings(db);
     const { input, steps, recipe, service } = prepare(asker(userId, s.origin, settings), s, settings);
-    const estimate = recipe.estimate(input);
+    const estimate = recipe.estimate(input, !!service.search);
     return {
       recipe: s.recipe,
       steps: steps.map((step) => ({ kind: step.kind, label: step.label ?? "" })),
