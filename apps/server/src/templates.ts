@@ -30,7 +30,7 @@ import { namedIn } from "./property-conversion.js";
 import { syncedBlocksForCopy } from "./synced-blocks.js";
 import { knownNames } from "./routine-list.js";
 import { HttpError } from "./http.js";
-import { currentTokenScope } from "./api-tokens.js";
+import { currentTokenScope, spacesForLater } from "./api-tokens.js";
 import { isGuest } from "./guests.js";
 import { audit, automationTarget } from "./audit.js";
 import { writtenBy } from "./writers.js";
@@ -192,7 +192,8 @@ export function auditBroughtAutomations(db: Db, userId: string, made: readonly {
  *
  * Of the automations of the copied databases, those the person copying may change come along (mayTakeAlong), as they are but
  * for the pages and databases chosen for their AI steps to read. They are added paused, and run as that person once turned
- * on; who may change them is said by broughtAccess. All others stay behind, and so does one whose steps write to a page
+ * on; who may change them is said by broughtAccess. Made with a token, or from one that was set up with a token, a copy keeps to
+ * the token's spaces; made in the app, also to the space it is put in. All others stay behind, and so does one whose steps write to a page
  * outside the copy that the person can't read (or a token can't reach). Each that comes is written in the activity log.
  * Button columns lose their notify steps when copied by a guest or with a token (keepsNotifySteps). Synced blocks from outside
  * the copy that somebody may have put there who can't read them are left out of it (syncedBlocksForCopy).
@@ -417,6 +418,7 @@ export async function copyTreeCounted(
             access,
             timeZone: a.timeZone,
             createdBy: target.userId,
+            spaces: spacesForLater(a.spaces && [...a.spaces, target.workspaceId]),
           })
           .run();
       }

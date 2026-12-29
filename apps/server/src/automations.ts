@@ -85,7 +85,7 @@ import { AI_STEP_PROBLEMS, aiFailure, aiOutcome, aiStepRequest, aiStepsAllowed, 
 import { guestForbidden, isGuest } from "./guests.js";
 import { HttpError } from "./http.js";
 import { withLocale } from "./i18n.js";
-import { withoutTokenScope } from "./api-tokens.js";
+import { withinSpaces, withoutTokenScope } from "./api-tokens.js";
 import { INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { changedByPerson, type Origin } from "./origin.js";
 import { getInstanceSettings } from "./settings.js";
@@ -733,9 +733,13 @@ export function createAutomations(app: FastifyInstance) {
       while (!stopped && (job = lane.urgent.shift() ?? lane.later.shift())) {
         const current = job;
         try {
-          // With its author's rights, not with those of a token whose request set it off.
+          // With its author's rights, not with those of a token whose request set it off; and within the spaces of the one it was saved
+          // with, whoever set it off. Read as its turn comes: it may have been saved anew while it waited.
+          const spaces = db.select({ keepsTo: automations.spaces }).from(automations).where(eq(automations.id, current.automationId)).get()?.keepsTo ?? null;
           await current.enter(() =>
-            withoutTokenScope(() => (current.apply ? current.apply() : current.resume ? resume(current, current.resume) : execute(current))),
+            withoutTokenScope(() =>
+              withinSpaces(spaces, () => (current.apply ? current.apply() : current.resume ? resume(current, current.resume) : execute(current))),
+            ),
           );
         } catch (err) {
           app.log.warn({ err, automation: current.automationId }, "An automation failed");
@@ -775,7 +779,12 @@ export function createAutomations(app: FastifyInstance) {
       if (isGuest(author)) throw new Error(tIn(localeOf(author), "routine.notice.guestOwner"));
       return author;
     }
-    if (!atLeast(getPageRole(db, author.id, a.databaseId), "editor")) throw new Error(tIn(localeOf(author), "routine.notice.noEdit", { name: author.name }));
+    const edits = () => atLeast(getPageRole(db, author.id, a.databaseId!), "editor");
+    if (!edits()) {
+      // They may, but it was moved out of the spaces of the token that the automation was saved with.
+      const beyond = a.spaces && withinSpaces(null, edits);
+      throw new Error(tIn(localeOf(author), beyond ? "routine.notice.beyondToken" : "routine.notice.noEdit", { name: author.name }));
+    }
     if (isGuest(author)) {
       const steps = Array.isArray(a.steps) ? (a.steps as ({ type: string } | null)[]).filter((step) => step !== null) : [];
       if (notifiesPeople(steps)) throw new Error(tIn(localeOf(author), "button.notifyGuest"));
@@ -1529,13 +1538,16 @@ export function createAutomations(app: FastifyInstance) {
       (l) => pausedTitle(paused, l),
       (l) => tIn(l, paused.databaseId ? "automation.notice.pausedBody" : "routine.notice.pausedBody", { error, count }),
     );
-    // Its owner can't set it right any more: someone else has to know that it stopped.
-    if (paused.databaseId && !canRun(paused))
-      track(
-        withoutTokenScope(() => tellHolders(paused, paused.databaseId!)).catch((err) =>
-          app.log.warn({ err, automation: a.id }, "Couldn't tell those who can take over a paused automation"),
-        ),
-      );
+    // Its owner can't set it right any more: someone else has to know that it stopped. That it keeps to some spaces has no part in
+    // this: they save it anew.
+    withinSpaces(null, () => {
+      if (paused.databaseId && !canRun(paused))
+        track(
+          withoutTokenScope(() => tellHolders(paused, paused.databaseId!)).catch((err) =>
+            app.log.warn({ err, automation: a.id }, "Couldn't tell those who can take over a paused automation"),
+          ),
+        );
+    });
   }
 
   /**

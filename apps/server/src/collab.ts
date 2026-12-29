@@ -782,21 +782,27 @@ export async function updatePageBlockAttributes(collab: Collab, db: Db, pageId: 
  * a Yjs transaction does not roll back on error. Never reconstruct children.
  */
 export async function resizePageColumns(collab: Collab, db: Db, pageId: string,
-  resolve: (doc: ProseMirrorNode) => { path: number[]; blockId: string; columnIds: string[]; widths: (number | null)[] }) {
+  resolve: (doc: ProseMirrorNode) => { path: number[]; blockId: string; columnIds: string[]; widths: (number | null)[] | null; keepRow?: boolean }) {
   let changed = false;
   await editContent(collab, db, pageId, d => d.transact(() => {
     const target = resolve(yDocToProsemirrorJSON(d));
     const group = physicalElement(d.getXmlFragment(CONTENT_FIELD), target.path);
     const children = group?.toArray() ?? [];
     if (!group || group.nodeName !== "columns" || group.getAttribute("blockId") !== target.blockId ||
-        children.length !== target.columnIds.length || children.length !== target.widths.length ||
+        children.length !== target.columnIds.length || (target.widths && children.length !== target.widths.length) ||
         children.some((child, i) => !(child instanceof Y.XmlElement) || child.nodeName !== "column" ||
           child.getAttribute("blockId") !== target.columnIds[i])) {
       throw new HttpError(409, "conflict", "Column group changed; list again.");
     }
-    for (const [i, column] of (children as Y.XmlElement[]).entries()) {
+    if (target.keepRow !== undefined && target.keepRow !== ((group.getAttribute("keepRow") as unknown) === true)) {
+      if (target.keepRow) group.setAttribute("keepRow", true as unknown as string);
+      else group.removeAttribute("keepRow");
+      changed = true;
+    }
+    // Without widths they stay as they are.
+    for (const [i, column] of target.widths ? (children as Y.XmlElement[]).entries() : []) {
       const before: unknown = column.getAttribute("width");
-      const next = target.widths[i]!;
+      const next = target.widths![i]!;
       if (next === null ? before == null : before === next) continue;
       if (next === null) column.removeAttribute("width");
       else column.setAttribute("width", next as unknown as string);

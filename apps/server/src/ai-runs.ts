@@ -32,7 +32,7 @@ import { aiRunProposals, aiRunSteps, aiRuns, automations, users } from "./db/sch
 import { HttpError, notFound, parseBody } from "./http.js";
 import { guestForbidden } from "./guests.js";
 import { getInstanceSettings, watchInstanceSettings } from "./settings.js";
-import { withoutTokenScope } from "./api-tokens.js";
+import { withinSpaces, withoutTokenScope } from "./api-tokens.js";
 import { aiFence } from "./ai-fence.js";
 import { pageFetcher } from "./ai-web.js";
 import { answerChanges, answerIdOf, answerRead, quickTurn, resultWithWords } from "./ai-quick.js";
@@ -652,8 +652,10 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     const a: Active = { userId: claimed.userId, origin: claimed.origin, controller: new AbortController(), provider: service ?? NO_SERVICE, live: null };
     active.set(claimed.id, a);
     ping(claimed.id, claimed.userId);
-    // With its owner's own rights: what woke the worker may be a request made with a token, limited to some spaces.
-    void track(withoutTokenScope(() => execute(claimed, input, recipe, a, now + leftMs, closing)));
+    // With its owner's own rights: what woke the worker may be a request made with a token, limited to some spaces. The AI step of a
+    // routine that was set up with one reads within its spaces, as the steps after it write.
+    const routine = claimed.origin === "automation" ? db.select({ keepsTo: automations.spaces }).from(automations).where(eq(automations.id, claimed.originId)).get() : null;
+    void track(withoutTokenScope(() => withinSpaces(routine?.keepsTo ?? null, () => execute(claimed, input, recipe, a, now + leftMs, closing))));
   }
 
   /** A run without an AI service waits for it, up to AI_RUN_LIMITS.providerWaitMs. */

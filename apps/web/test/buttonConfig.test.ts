@@ -42,7 +42,8 @@ describe("settings that this version would drop", () => {
     ["in a step", { ...known, steps: [open, { ...open, sound: "ping" }] }],
     ["in what a step holds", { ...known, steps: [{ type: "notify", to: [{ kind: "runner", loud: true }] }] }],
     ["in the form", { ...known, form: { ...known.form, intro: "Hello" } }],
-    ["in a question", { ...known, form: { title: "", fields: [{ ...ask, source: "column" }] } }],
+    ["in a question", { ...known, form: { title: "", fields: [{ ...ask, help: "In full" }] } }],
+    ["in where its choices come from", { ...known, form: { title: "", fields: [{ ...ask, type: "select", source: { databaseId: "d", propertyId: "p", viewId: "v" } }] } }],
   ])("are noticed %s, and the button goes on working", (_where, value) => {
     const { config, reading } = readButtonConfig(value);
     expect(reading).toBe("more");

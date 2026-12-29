@@ -455,7 +455,39 @@ and other routines use the server's. A new routine starts in the time zone of th
 ## Forms
 
 Fields are text, long text, number, date, choice, checkbox or person, each possibly required. The form opens when the
-button is clicked; its answers then fill the steps' `{{form.<field>}}`.
+button is clicked; its answers then fill the steps' `{{form.<field>}}`. A date can start with today, the day it is for
+whoever opens the form.
+
+### Choices from a column
+
+The choices of a field of the type **Choice** are typed there, separated by commas, or come **From a column** of a
+database, so that nobody keeps the same list in two places:
+
+- **A select, multi-select or status column** gives its options, as they are when the form opens. A new option is offered
+  the next time.
+- **A relation** gives the rows it leads to. The form shows 50 of them, finds the others by the letters typed, and brings
+  more on request.
+
+They are read with the rights of the person who fills in the form: someone who can't open the database, or the one that a
+relation leads to, is told so in place of the choices, and so is everybody once the column is gone. The answer is
+checked again when it is sent. If the option was deleted or the row put in the trash meanwhile, nothing is written, and
+the form offers what there is now.
+
+The names of the options are also stored with the button, at most 100 of them, for an app from before Whispmind 6.4.0,
+which offers these. Since 6.3.4 such an app asks before it saves over settings that it doesn't know. So whoever can read
+the page can read these names. Of rows nothing is stored, and such an app has none to offer.
+
+### Several choices
+
+With **Several choices**, an answer can hold up to 100 of them, and **All ticked at first** has the form start with every
+choice ticked (not for rows, and not with more than 100). A step uses the answer like any other:
+
+- When the value of a column is just `{{form.<field>}}`, a multi-select column gets each choice, and a relation each
+  row. A comma in a name does no harm. A select or status column holds one choice: the step fails when there are more.
+- In a text, the names stand one after the other, with commas between them.
+- A webhook without a body of its own gets the names as a list.
+
+A single choice fills a relation in the same way, when the choices are rows of the database it leads to.
 
 ### Public link
 
@@ -481,6 +513,12 @@ closed, as somebody could have changed its steps to use its author's rights, and
 guests are closed too, and so are those of accounts that are disabled at that start; their authors get no notice,
 neither then nor when the account is enabled again. A closed form is opened again with **Publish this version with my
 rights**, and keeps its address.
+
+**Choices from a column.** Visitors see the names of the options, and nothing else of the database: neither what it is
+called nor its rows. They are read with the rights of the person who published the form, as they are at that moment, so an
+option added later is offered as well. The rows of a relation are never shown: a form that asks for them can't be
+published. A public form closes once its column is gone, leads to rows, or can't be opened any more by the person who
+published it. Its settings then say that it is closed.
 
 **People.** Visitors aren't asked questions about people, as they may not see who has an account: such a question stays
 out of the public form and counts as not answered, also when it is required. A name or an email that a visitor types can

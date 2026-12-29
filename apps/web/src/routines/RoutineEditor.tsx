@@ -673,6 +673,8 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     : null;
 
   const loading = !history && !shownForm;
+  // Saved with an API token: why it may fail where its owner could go on.
+  const spaces = history || loading ? null : detail?.limitedTo;
 
   return (
     <PickedPlaceContext.Provider value={(place: ChosenPlace) => setPicked((p) => ({ ...p, [place.id]: { title: place.title, icon: place.icon, kind: place.kind } }))}>
@@ -723,6 +725,11 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
           </>
         }
       >
+        {spaces && (
+          <p className="px-3 pt-1 pb-3 text-sm text-neutral-500 dark:text-neutral-400" data-routine-limited>
+            {spaces.length ? t("routine.editor.limited", { spaces: spaces.join(", ") }) : t("routine.editor.limitedUnnamed")}
+          </p>
+        )}
         {history ? (
           <History id={routineId} mine={mine} refs={refs} focus={focus} trial={tried} onRun={showRun} />
         ) : loading ? (

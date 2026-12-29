@@ -7358,14 +7358,6 @@
           "autoincrement": false,
           "default": true
         },
-        "full_width_pages": {
-          "name": "full_width_pages",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
         "apply_ai_changes": {
           "name": "apply_ai_changes",
           "type": "integer",
@@ -7471,6 +7463,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(unixepoch('subsec') * 1000)"
+        },
+        "full_width_pages": {
+          "name": "full_width_pages",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         }
       },
       "indexes": {

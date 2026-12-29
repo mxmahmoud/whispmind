@@ -36,10 +36,31 @@ export function withoutTokenScope<T>(fn: () => T): T {
 
 export const currentTokenScope = (): TokenScope | undefined => storage.getStore();
 
-/** Whether the current request may reach this space: always, unless made with a token limited to other spaces. */
+// The spaces that a run set up with a token keeps to. Apart from the token's scope, by which much else is decided: such a run is its
+// owner's, in their name in the history and the activity log, as any other.
+const limits = new AsyncLocalStorage<readonly string[] | undefined>();
+
+/**
+ * Runs `fn`, something that was set up earlier, within the spaces that the token reached with which it was set up. Null: a person set it
+ * up, and it has all of their rights, also when a run that keeps to some spaces set it off. The requests it makes to the server itself
+ * are within them as well.
+ */
+export function withinSpaces<T>(spaces: readonly string[] | null, fn: () => T): T {
+  return limits.run(spaces ?? undefined, fn);
+}
+
+/** Whether the current request may reach this space: always, unless made with a token, or by a run, limited to other spaces. */
 export function scopeAllows(workspaceId: string): boolean {
-  const scope = storage.getStore();
-  return !scope || scope.workspaceIds.includes(workspaceId);
+  return [storage.getStore()?.workspaceIds, limits.getStore()].every((spaces) => !spaces || spaces.includes(workspaceId));
+}
+
+/**
+ * The spaces that what is set up now, to run later, has to keep to: those of the token, or of the run that sets it up. Null in the app,
+ * for all that the person reaches. `kept`: those that what is copied kept to.
+ */
+export function spacesForLater(kept: readonly string[] | null = null): string[] | null {
+  const lists = [storage.getStore()?.workspaceIds, limits.getStore(), kept].filter((spaces) => !!spaces);
+  return lists.length ? [...new Set(lists[0])].filter((id) => lists.every((spaces) => spaces!.includes(id))) : null;
 }
 
 const toApiToken = (r: typeof apiTokens.$inferSelect): ApiToken => ({

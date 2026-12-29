@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { eq } from "drizzle-orm";
 import { atLeast, currentLocale, recurrenceInput, t } from "@whispmind/shared";
+import { spacesForLater } from "../api-tokens.js";
 import { recurrences } from "../db/schema.js";
 import { HttpError, parseBody, requireUser } from "../http.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
@@ -24,7 +25,7 @@ export const recurrenceRoutes: FastifyPluginAsync = async (app) => {
     return { recurrence: getRecurrence(db, req.params.id, user.id) };
   });
 
-  // Whoever saves the schedule becomes the one the pages are made as.
+  // Whoever saves the schedule becomes the one the pages are made as; with an API token, only within the token's spaces.
   app.put<{ Params: { id: string } }>("/:id/recurrence", async (req) => {
     const user = requireUser(req);
     const template = requireTemplate(user.id, req.params.id);
@@ -48,7 +49,7 @@ export const recurrenceRoutes: FastifyPluginAsync = async (app) => {
     // One that is paused may be saved: it copies nothing.
     const why = rule.enabled ? whyNotCopied(db, user, currentLocale(), template.id, rule.parentId ?? template.parentId!) : null;
     if (why) throw new HttpError(400, "template_editors", why);
-    const values = { rule, nextRunAt: nextRun(rule), createdBy: user.id, lastError: null };
+    const values = { rule, nextRunAt: nextRun(rule), createdBy: user.id, spaces: spacesForLater(), lastError: null };
     db.insert(recurrences)
       .values({ templateId: template.id, ...values })
       .onConflictDoUpdate({ target: recurrences.templateId, set: values })

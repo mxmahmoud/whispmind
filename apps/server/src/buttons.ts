@@ -14,6 +14,7 @@ import {
   intlLocale,
   isCalendarDay,
   isLocale,
+  isSingleOption,
   isRelationIdentityOperator,
   FORMULA_TEMPLATE,
   namesAiResult,
@@ -64,6 +65,7 @@ import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { originHeader } from "./origin.js";
 import { AddressNotAllowedError, outboundRequest, PrivateAddressError, type OutboundResponse } from "./net.js";
 import { webhookAddress } from "./webhook-address.js";
+import { pickedIn, type Picked } from "./button-choices.js";
 import { getInstanceSettings } from "./settings.js";
 import { currentNames } from "./property-conversion.js";
 import { addNotification, countTold, toldLately } from "./notifications.js";
@@ -285,7 +287,7 @@ export function resolveButton(app: FastifyInstance, user: UserRow, source: RunBu
 /** Whether a public form asks this: people are chosen from a directory that nobody without an account may see. */
 export const askedInPublic = (field: FormField) => field.type !== "person";
 
-/** A form answer as text, checked against its field. */
+/** A form answer as text, checked against its field; that of a question with choices is worked out in runButton (pickedIn). */
 function answerText(field: FormField, value: unknown): string {
   if (value === null || value === undefined || value === "" || (Array.isArray(value) && !value.length)) {
     if (field.required) throw new HttpError(400, "form_required", t("button.fieldRequired", { name: field.label }));
@@ -299,9 +301,6 @@ function answerText(field: FormField, value: unknown): string {
       if (!Number.isFinite(n)) throw new HttpError(400, "form_invalid", t("button.fieldInvalid", { name: field.label }));
       return String(n);
     }
-    case "select":
-      if (!field.options?.includes(String(value))) throw new HttpError(400, "form_invalid", t("button.fieldInvalid", { name: field.label }));
-      return String(value);
     case "date":
       if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(String(value))) throw new HttpError(400, "form_invalid", t("button.fieldInvalid", { name: field.label }));
       return String(value);
@@ -473,11 +472,35 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
   const page = ctx.pageId === null ? undefined : getPageMeta(db, ctx.pageId);
   if (page) Object.assign(vars, { "page.id": page.id, "page.title": page.title, "page.url": `${base}/page/${page.id}` });
   const form: Record<string, string> = {};
+  /** The answers of questions with choices, by their variables. */
+  const picked = new Map<string, Picked>();
+  /** The same answers for a program, which can't tell a comma in the name of a choice from one between two of them. */
+  const lists: Record<string, string[]> = {};
   for (const field of config.form?.fields ?? []) {
+    const { label } = field;
+    const answer = input.form[field.id];
+    const variable = `form.${label}`;
+    picked.delete(variable);
+    delete lists[label];
+    if (field.type === "select") {
+      const one = pickedIn(db, user.id, field, answer);
+      if (anonymous && one.rows) throw new HttpError(400, "public_rows", t("button.publicNoRows"));
+      const names = one.choices.map(({ name }) => name || t("common.untitled"));
+      form[label] = names.join(", ");
+      picked.set(variable, one);
+      if (field.multiple) lists[label] = names;
+    }
     // Nobody without an account is asked about people (askedInPublic): such a question counts as not answered.
-    form[field.label] = anonymous && !askedInPublic(field) ? "" : answerText(field, input.form[field.id]);
-    vars[`form.${field.label}`] = form[field.label]!;
+    else form[label] = anonymous && !askedInPublic(field) ? "" : answerText(field, answer);
+    vars[variable] = form[label]!;
   }
+  /** The answer with choices that a variable holds, whose name is read as fillTemplate reads it. */
+  const pickedAs = (name: string) => picked.get(Object.keys(vars).find((key) => key.toLowerCase() === name.toLowerCase()) ?? "");
+  /** The answer with choices that a text is, with nothing beside it. */
+  const pickedAlone = (text: string) => {
+    const [, name] = /^\{\{([^{}]+)\}\}$/.exec(text.trim()) ?? [];
+    return name === undefined ? undefined : pickedAs(name.trim());
+  };
   // The variables that hold the title of a page or a row: a notice says "Untitled" for one that is empty.
   const titleVars = new Set(["page.title", "row.title", CREATED_TITLE]);
   let rowValues: Record<string, string> = {};
@@ -771,6 +794,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
     // As they are written, in upper and lower case.
     const expressions = texts.flatMap((text) => [...text.matchAll(FORMULA_TEMPLATE)].map((m) => m[1]!));
     giveCells(places, given, (p) => [p.name, p.id].some((name) => taken.includes(`row.${name}`.toLowerCase())), expressions);
+    // The names of what somebody chose in the form are those of a column's options, or of rows.
+    for (const { choices, rows, from: column } of taken.flatMap((name) => (name.startsWith("form.") ? (pickedAs(name) ?? []) : []))) {
+      if (column) giveWords(given, places.names(column.databaseId));
+      if (rows) giveRows(db, places, given, sql`p.id IN (SELECT value FROM json_each(${JSON.stringify(choices.map(({ id }) => id))}))`);
+    }
     if (taken.includes(CREATED_TITLE)) giveAll(given, titleWords);
     if (texts.some(holdsModelText)) giveAll(given, modelWords);
     return given;
@@ -856,6 +884,20 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
     });
   };
 
+  /**
+   * What a column holds of an answer with choices, given as it is and not as a text, which a comma in the name of a choice would take
+   * apart. Undefined: nothing was chosen. Null: the column holds no choices, or other rows, and is filled in by the text.
+   */
+  const pickedCell = (prop: DatabaseProperty, { choices, rows, from }: Picked): unknown => {
+    const single = isSingleOption(prop.type);
+    if (!single && prop.type !== "multi_select" && !(prop.type === "relation" && rows)) return null;
+    if (!choices.length) return undefined;
+    // An option of this very column by its id: another one may be called the same but for upper and lower case.
+    const values = choices.map(({ id, name }) => (prop.type === "relation" || from?.propertyId === prop.id ? id : name));
+    if (single && values.length > 1) throw new HttpError(400, "invalid_value", t("error.invalidValue", { name: prop.name }));
+    return single ? values[0] : values;
+  };
+
   /** Cell values from a step's texts, by column id; people may be named by name or email. */
   const cells = (databaseId: string, values: Record<string, string>) => {
     const properties = listProperties(db, databaseId);
@@ -870,6 +912,12 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
         continue;
       }
       let value: unknown;
+      const answer = pickedAlone(text);
+      const cell = answer && pickedCell(prop, answer);
+      if (answer && cell !== null) {
+        if (cell !== undefined) out[key] = cell;
+        continue;
+      }
       try {
         const filled = fillTemplate(formulas(text), prop.type === "person" ? { ...vars, ...rowPeople } : vars);
         value = cellFromText(prop.type, filled, { now, userId: anonymous ? "" : user.id, order: user.locale === "en" ? "mdy" : "dmy" });
@@ -1180,7 +1228,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
               user: anonymous ? null : { id: user.id, name: user.name, email: user.email },
               page: page ? { id: page.id, title: page.title, url: vars["page.url"] } : null,
               row: ctx.row ? { id: ctx.row.id, values: rowValues } : null,
-              form,
+              form: { ...form, ...lists },
               created: result.created,
             });
         // Somebody without an account who set it off, or wrote a part of the address, isn't to lead it on to another server either.

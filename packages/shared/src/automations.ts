@@ -575,6 +575,11 @@ export interface RoutineDetail {
   reduced: boolean;
   nextRunAt: string | null;
   refs: RoutineRefs;
+  /**
+   * Saved with an API token, it reaches only the spaces that the token had: their names, of those the caller is in. Null, or left out by
+   * an older server: it reaches all that its owner does, or the caller may not see it whole.
+   */
+  limitedTo?: string[] | null;
 }
 
 /**

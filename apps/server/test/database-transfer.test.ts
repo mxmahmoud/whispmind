@@ -379,6 +379,7 @@ describe("the settings of the columns of an import", () => {
     const inside = (await boris.post("/api/databases", { workspaceId: team, parentId: null, title: "Inside" })).json().database.id as string;
     // A database there that itself leads outside, for a formula to follow.
     const outward = await property(inside, { name: "Outward", type: "relation", config: { databaseId: tasks } });
+    const level = await property(projects, { name: "Level", type: "select", config: { options: [{ id: "h", name: "High", color: "gray" }] } });
     const view = (await boris.get(`/api/databases/${tasks}`)).json().database.views[0].id as string;
     const update = (text: string) => ({ type: "update_row", values: { code: text } });
     const kept = [
@@ -400,7 +401,11 @@ describe("the settings of the columns of an import", () => {
         props.push({ id: "inside", name: "Inside", type: "relation", config: { databaseId: inside } });
         // Rows for the database of the file itself go into the new one.
         const own = { type: "add_row", databaseId: meta.database.id, values: { code: "x" }, open: false };
-        props.push({ id: "button-1", name: "Finish", type: "button", config: { button: { label: "Finish", steps: [left[0], own, ...kept, ...left.slice(1)] } } });
+        props.push({ id: "pick", name: "Pick", type: "select", config: { options: [{ id: "o1", name: "One", color: "gray" }] } });
+        const asks = (label: string, databaseId: string, propertyId: string, more: object = {}) => ({ id: label, label, type: "select", required: true, source: { databaseId, propertyId }, ...more });
+        // The choices of its questions come from the file itself, from elsewhere, and by a relation that leads elsewhere.
+        const fields = [asks("own", meta.database.id, "pick"), asks("stored", projects, level.id, { options: ["High"] }), asks("rows", inside, outward.id)];
+        props.push({ id: "button-1", name: "Finish", type: "button", config: { button: { label: "Finish", form: { fields }, steps: [left[0], own, ...kept, ...left.slice(1)] } } });
         props.push({ id: "button-2", name: "Fine", type: "button", config: { button: { label: "Fine", steps: kept } } });
       });
     const bearer = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [team], readOnly: false, expiresInDays: null })).json().token as string;
@@ -414,12 +419,14 @@ describe("the settings of the columns of an import", () => {
       const body = { attachmentId, workspaceId: team, parentId: null };
       const res = auth ? await new Client(app).request("POST", url, body, { authorization: `Bearer ${auth}` }) : await boris.post(url, body);
       expect(res.statusCode, res.body).toBe(200);
-      return res.json().report as { databaseId: string; dropped: { steps: number; stepColumns: string[] } };
+      return res.json().report as { databaseId: string; dropped: { steps: number; choices: number; stepColumns: string[] } };
     };
+    const sourcesOf = async (databaseId: string) =>
+      (byName(await read(databaseId), "Finish").config.button.form.fields as { source?: { databaseId: string }; options?: string[]; required: boolean }[]).map((f) => [f.source?.databaseId ?? f.options ?? null, f.required]);
     const stepsOf = async (databaseId: string, name = "Finish") => byName(await read(databaseId), name).config.button.steps as { type: string; databaseId?: string }[];
 
     const before = countPages();
-    expect((await load(bearer, true)).dropped).toMatchObject({ steps: left.length, stepColumns: ["Finish"] });
+    expect((await load(bearer, true)).dropped).toMatchObject({ steps: left.length, choices: 2, stepColumns: ["Finish"] });
     expect(countPages()).toBe(before);
     const scripted = await load(bearer);
     expect(scripted.dropped).toMatchObject({ steps: left.length, stepColumns: ["Finish"] });
@@ -427,12 +434,14 @@ describe("the settings of the columns of an import", () => {
     expect(steps.map((s) => s.type)).toEqual(["add_row", "add_row", "update_row", "update_row", "webhook"]);
     expect(steps.slice(0, 2).map((s) => s.databaseId)).toEqual([scripted.databaseId, inside]);
     expect(await stepsOf(scripted.databaseId, "Fine")).toHaveLength(kept.length);
+    expect(await sourcesOf(scripted.databaseId)).toEqual([[scripted.databaseId, true], [["High"], true], [null, false]]);
     // A step that names what is nowhere has no place in the spaces of any token.
-    expect((await load(both)).dropped).toMatchObject({ steps: 1, stepColumns: ["Finish"] });
+    expect((await load(both)).dropped).toMatchObject({ steps: 1, choices: 0, stepColumns: ["Finish"] });
 
     const inApp = await load(null);
-    expect(inApp.dropped).toMatchObject({ steps: 0, stepColumns: [] });
+    expect(inApp.dropped).toMatchObject({ steps: 0, choices: 0, stepColumns: [] });
     expect(await stepsOf(inApp.databaseId)).toHaveLength(1 + kept.length + left.length);
+    expect(await sourcesOf(inApp.databaseId)).toEqual([[inApp.databaseId, true], [projects, true], [inside, true]]);
   });
 });
 

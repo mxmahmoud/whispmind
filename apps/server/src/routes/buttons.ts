@@ -5,6 +5,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import {
   atLeast,
+  buttonChoicesInput,
   buttonConfigSchema,
   publicLinkProtectionInput,
   publicLinkUnlockInput,
@@ -12,8 +13,10 @@ import {
   t,
   tIn,
   type ButtonConfig,
+  type FormField,
 } from "@whispmind/shared";
 import type { Db } from "../db/index.js";
+import { choicesFor, publicFields } from "../button-choices.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { actingAs, approvedButton, askedInPublic, findButtonBlock, requestRunner, resolveButton, runButton } from "../buttons.js";
 import { publicForms, users } from "../db/schema.js";
@@ -44,6 +47,16 @@ type FormLink = typeof publicForms.$inferSelect;
 /** Whether a public form may run with this person's rights: a member with an open account who may edit the button's page. */
 const mayRunForm = (db: Db, author: UserRow | undefined, pageId: string, opts?: { includeTrashed: boolean }): author is UserRow =>
   !!author && !author.disabled && !isGuest(author) && atLeast(getPageRole(db, author.id, pageId, opts), "editor");
+
+/** The questions that visitors of a public form are asked; null when a column their choices come from can't be shown to them any more. */
+function visitorFields(db: Db, link: FormLink, form: NonNullable<ButtonConfig["form"]>): FormField[] | null {
+  try {
+    return publicFields(db, link.userId, form, askedInPublic);
+  } catch (err) {
+    if (err instanceof HttpError) return null;
+    throw err;
+  }
+}
 
 /** Whether two buttons are the same, as they are stored: a setting that is there without a value is none. */
 const sameButton = (a: ButtonConfig | null, b: ButtonConfig | null) => {
@@ -99,6 +112,18 @@ export const buttonRoutes: FastifyPluginAsync = async (app) => {
     return runButton(app, requestRunner(req), resolveButton(app, user, input.source), input);
   });
 
+  // What a question of the button's form offers whoever looks at the button. A search of rows asks at every pause in typing.
+  app.post("/choices", { config: { rateLimit: { max: 240, timeWindow: "1 minute" } } }, async (req) => {
+    const user = requireUser(req);
+    const { source, fieldId, ...part } = parseBody(buttonChoicesInput, req.body);
+    const field = resolveButton(app, user, source).config.form?.fields.find((f) => f.id === fieldId);
+    if (!field?.source) throw notFound();
+    return choicesFor(db, user.id, field, part);
+  });
+
+  /** The button of a form that visitors can be asked: not once a column its choices come from is gone, or leads to rows (publicFields). */
+  const askable = (link: FormLink, button: ButtonConfig | null): ButtonConfig | null => (button?.form && visitorFields(db, link, button.form) ? button : null);
+
   const findLink = (pageId: string, blockId: string) =>
     db
       .select()
@@ -113,7 +138,7 @@ export const buttonRoutes: FastifyPluginAsync = async (app) => {
   const linkInfo = (user: UserRow, link: FormLink | undefined, seen: ButtonConfig | null) => {
     if (!link) return { link: null };
     const author = db.select().from(users).where(eq(users.id, link.userId)).get();
-    const approved = mayRunForm(db, author, link.pageId) ? approvedButton(link) : null;
+    const approved = mayRunForm(db, author, link.pageId) ? askable(link, approvedButton(link)) : null;
     return {
       link: { token: link.token, url: `${app.config.appUrl}/f/${link.token}`, ...protectionInfo(link) },
       mine: link.userId === user.id,
@@ -145,6 +170,8 @@ export const buttonRoutes: FastifyPluginAsync = async (app) => {
     if (!button) throw notFound();
     const seen = config ?? button;
     if (!seen.form) throw new HttpError(400, "no_form", t("button.publicNeedsForm"));
+    /** Says what a visitor couldn't be asked, before the button is published. */
+    const checkFields = () => publicFields(db, user.id, seen.form!, askedInPublic);
     const protection = await protectionUpdate(input);
     const existing = findLink(pageId, blockId);
     const target = { type: "form" as const, id: pageId, label: page.title };
@@ -152,6 +179,8 @@ export const buttonRoutes: FastifyPluginAsync = async (app) => {
     if (existing) {
       const mine = existing.userId === user.id;
       const publishes = !!config && !(mine && sameButton(approvedButton(existing), config));
+      // Also for one that is published as it is: a column its choices come from may have changed since, which closed the form.
+      if (config && (mine || !after)) checkFields();
       if (!publishes && !Object.keys(protection).length) return linkInfo(user, existing, seen);
       if (!mine && (!config || after)) throw new HttpError(403, "not_form_author", t("button.publicAuthorOnly"));
       if (after && !sameButton(approvedButton(existing), after)) throw new HttpError(409, "form_changed", t("button.publicChanged"));
@@ -166,6 +195,7 @@ export const buttonRoutes: FastifyPluginAsync = async (app) => {
     }
     // Whoever took the link away closed the form: saving the button doesn't open it again.
     if (after) return linkInfo(user, undefined, seen);
+    checkFields();
     const link = db
       .insert(publicForms)
       .values({ token: randomBytes(18).toString("base64url"), pageId, blockId, userId: user.id, approved: seen, ...protection })
@@ -219,17 +249,18 @@ export const publicFormRoutes: FastifyPluginAsync = async (app) => {
     // page may hold what somebody else wrote since.
     const config = findButtonBlock(app.collab, db, link.pageId, link.blockId)?.form ? approvedButton(link) : null;
     const author = db.select().from(users).where(eq(users.id, link.userId)).get();
-    if (!config?.form || !mayRunForm(db, author, link.pageId)) throw notFound();
-    return { link, config, form: config.form, author };
+    const fields = config?.form && mayRunForm(db, author, link.pageId) ? visitorFields(db, link, config.form) : null;
+    if (!config?.form || !author || !fields) throw notFound();
+    return { link, config, form: config.form, author, fields };
   };
 
   app.get<{ Params: { token: string } }>("/:token", async (req, reply) => {
-    const { link, config, form } = resolve(req, reply);
+    const { link, config, form, fields } = resolve(req, reply);
     return {
       title: form.title || config.label || getPageMeta(db, link.pageId)?.title || "",
       submitLabel: config.label,
       color: config.color,
-      fields: form.fields.filter(askedInPublic),
+      fields,
     };
   });
 

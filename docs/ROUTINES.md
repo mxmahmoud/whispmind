@@ -589,7 +589,8 @@ changing the rows it changes. It runs on the other rows as usual.
 - **Guests** can set up routines in a database they can edit, with fixed steps only: without AI and without steps that
   tell people.
 - **Scripts and AI agents** with a token list a database's routines, and create, change, turn on, pause and delete those
-  their user may, within the token's spaces. They can't set up steps that tell people or ask the AI, run a routine, or
+  their user may, within the token's spaces. A routine saved that way keeps to these spaces when it runs, whoever sets it
+  off; its settings name them, and saving it in the app lifts that. They can't set up steps that tell people or ask the AI, run a routine, or
   apply a result (see [API.md](API.md#automations) and [MCP.md](MCP.md)). What they make can be changed by the token's
   user alone, until that person opens it to the database's editors.
 
@@ -607,6 +608,8 @@ What comes along
   can take it over;
 - is turned off. Only a ready-made template used in the app by a member keeps its routines on, other than those that ask
   the AI. When it takes you over 100 routines, all it brings is turned off;
+- keeps to the spaces of an API token when the routine it was made from was set up with one, and to the space the copy is
+  in, until you save it;
 - has lost the pages and databases chosen for the AI to read and the web pages named for it to read at every run,
   doesn't use what its owner wrote about themselves, and doesn't ask first. Set these again before you turn it on. The
   websites its search keeps to come along.

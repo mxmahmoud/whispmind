@@ -250,15 +250,58 @@ export function aiStepProblem(steps: readonly ButtonStep[]): "place" | "variable
 export const FORM_FIELD_TYPES = ["text", "long_text", "number", "date", "select", "checkbox", "person"] as const;
 export type FormFieldType = (typeof FORM_FIELD_TYPES)[number];
 
-export const formFieldSchema = z.object({
-  id: z.string().min(1).max(64),
-  label: z.string().trim().min(1).max(100),
-  type: z.enum(FORM_FIELD_TYPES),
-  required: z.boolean().default(false),
-  /** select: the choices. */
-  options: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
-});
+/** The characters of a choice typed in a question, and how many of them there are; and the choices that one answer holds, at most. */
+const FORM_OPTION_MAX = 100;
+const FORM_OPTIONS_MAX = 100;
+export const FORM_CHOICES_MAX = 100;
+
+/** A column whose choices a question offers (choiceKindOf): its options, or the rows that a relation leads to. */
+export const choiceSourceSchema = z.object({ databaseId: id, propertyId: id });
+export type ChoiceSource = z.infer<typeof choiceSourceSchema>;
+
+export const formFieldSchema = z
+  .object({
+    id: z.string().min(1).max(64),
+    label: z.string().trim().min(1).max(100),
+    type: z.enum(FORM_FIELD_TYPES),
+    required: z.boolean().default(false),
+    /**
+     * select: the choices. With a `source` that has options, their names as the button was saved: what an app offers that doesn't know
+     * the setting. The server goes by the source.
+     */
+    options: z.array(z.string().trim().min(1).max(FORM_OPTION_MAX)).max(FORM_OPTIONS_MAX).optional(),
+    // The three below are left out when they aren't used, never filled in with a default: questions of before stay as they are stored.
+    /** select: the choices are those of a column, read as the form opens and again as the answer comes. */
+    source: choiceSourceSchema.optional(),
+    /** select: an answer may hold several choices. */
+    multiple: z.boolean().optional(),
+    /** What the question starts with: every choice ticked (a select with `multiple`), or the day it is for whoever fills it in (a date). */
+    default: z.enum(["all", "today"]).optional(),
+  })
+  .refine((field) => field.type === "select" || (!field.source && !field.multiple), { error: "Only a question with choices takes them from a column, or several of them" })
+  .refine((field) => !field.default || (field.default === "today" ? field.type === "date" : !!field.multiple), {
+    error: "Only a date starts with today, and only several choices all ticked",
+  });
 export type FormField = z.infer<typeof formFieldSchema>;
+
+/** The names of a column's options as a question can store them for apps that don't know its `source`: those that fit, the first ones. */
+export const storedChoices = (options: readonly { name: string }[]): string[] =>
+  [...new Set(options.map(({ name }) => name.trim()))].filter((name) => name && name.length <= FORM_OPTION_MAX).slice(0, FORM_OPTIONS_MAX);
+
+/** A choice that a question offers: an option of a column, or a row (`icon`). */
+export interface ButtonChoice {
+  id: string;
+  name: string;
+  icon?: string | null;
+}
+
+/** POST /api/buttons/choices. */
+export interface ButtonChoices {
+  kind: "options" | "rows";
+  choices: ButtonChoice[];
+  /** There are more rows than these. */
+  more: boolean;
+}
 
 export const BUTTON_COLORS = ["default", "blue", "green", "orange", "red", "purple"] as const;
 export type ButtonColor = (typeof BUTTON_COLORS)[number];
@@ -300,12 +343,23 @@ export const emptyButtonConfig = (): ButtonConfig => ({ label: "", color: "defau
 /** Local date and time of the person clicking, so that {{today}} is their day. */
 const localNow = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
 
+/** Where a button is. */
+const buttonPlace = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("block"), pageId: z.string().min(1), blockId: z.string().min(1) }),
+  z.object({ kind: z.literal("column"), databaseId: z.string().min(1), propertyId: z.string().min(1), rowId: z.string().min(1) }),
+]);
+
+/** The choices of a question of a button's form: of rows those whose names hold `q`, from the `offset`th on. */
+export const buttonChoicesInput = z.object({
+  source: buttonPlace,
+  fieldId: z.string().min(1).max(64),
+  q: z.string().max(200).default(""),
+  offset: z.number().int().min(0).max(1_000_000).default(0),
+});
+
 export const runButtonInput = z.object({
-  source: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("block"), pageId: z.string().min(1), blockId: z.string().min(1) }),
-    z.object({ kind: z.literal("column"), databaseId: z.string().min(1), propertyId: z.string().min(1), rowId: z.string().min(1) }),
-  ]),
-  /** Answers to the form, by field id. */
+  source: buttonPlace,
+  /** Answers to the form, by field id; a choice of a column by its id, or an option's name. */
   form: z.record(z.string(), z.unknown()).default({}),
   now: localNow,
 });

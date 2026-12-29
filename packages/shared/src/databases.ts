@@ -84,6 +84,8 @@ export const SINGLE_OPTION_TYPES: readonly PropertyType[] = ["select", "status"]
 export const OPTION_TYPES: readonly PropertyType[] = ["select", "multi_select", "status"];
 export const hasOptions = (type: PropertyType) => OPTION_TYPES.includes(type);
 export const isSingleOption = (type: PropertyType) => SINGLE_OPTION_TYPES.includes(type);
+/** What a question of a button's form offers of a column of this type: its options, or the rows it leads to. Null: it has no choices. */
+export const choiceKindOf = (type: PropertyType): "options" | "rows" | null => (hasOptions(type) ? "options" : type === "relation" ? "rows" : null);
 
 /** Category of a status option (options without one count as "to do"). */
 export const statusGroupOf = (o: Pick<SelectOption, "group"> | undefined): StatusGroup => o?.group ?? "todo";

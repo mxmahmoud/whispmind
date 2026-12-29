@@ -34,7 +34,9 @@ built web app, the API under `/api`, the collaborative editing websocket and the
    either a session cookie (`auth/sessions.ts`), a personal API token or an agent's OAuth token (`api-tokens.ts`).
 2. With a token, the request first passes a whitelist of routes (`ALLOWED` in `api-tokens.ts`): a route that isn't
    listed is refused, so a new route is closed to tokens until someone opens it. The token's spaces are then kept
-   for the whole request, and the permission checks below take them into account by themselves.
+   for the whole request, and the permission checks below take them into account by themselves. What a token sets up to
+   run later (a routine, a recurring template) is stored with these spaces and runs within them (`withinSpaces`), as its
+   owner and without the rest of the token's scope; `token-spaces.test.ts` covers it.
 3. The route (`routes/*.ts`) reads its input with a zod schema from `packages/shared` (`parseBody`), asks for the
    role it needs (`requirePageRole`, `requireWorkspaceRole`) and calls the module that does the work
    (`pages.ts`, `databases.ts`, `buttons.ts`…).
