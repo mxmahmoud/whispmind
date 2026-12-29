@@ -1392,6 +1392,12 @@ const LOOKS_STOPPED = [200, 300, 500, ...LOOKS];
 /** One of the efforts the person may choose now (what the server offers), else the standard one. */
 export const effortValue = (offered, wanted) => (Array.isArray(offered) && KNOWN_EFFORTS.includes(wanted) && offered.includes(wanted) ? wanted : "default");
 
+/**
+ * Whether a key is the input method's: the Enter that ends a word typed in Japanese or Chinese. Safari and the macOS app say so
+ * only with the keyCode (lib/focus.ts in the app).
+ */
+const forInputMethod = (e) => (e.nativeEvent ?? e).isComposing || e.keyCode === 229;
+
 /** What went wrong, from an error of the server, in the words the chat acts on. */
 export const failureKind = (error) => {
   switch (error?.code) {
@@ -4112,7 +4118,7 @@ export async function activate(whispmind) {
               if (!e.target.value.trim()) setToCheck(false);
             },
             onKeyDown: (e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (e.key === "Enter" && !e.shiftKey && !forInputMethod(e)) {
                 e.preventDefault();
                 void submit(draft);
               }

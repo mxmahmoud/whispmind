@@ -935,6 +935,25 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("sends with Enter, but not with the one that ends a word of an input method", async () => {
+    try {
+      const p = await drawnPanel();
+      await p.type("プールは何時に開きますか");
+      const press = (native: { isComposing: boolean; keyCode: number }, over: object = {}) =>
+        act(async () => propsOf(p.field()).onKeyDown({ key: "Enter", shiftKey: false, keyCode: native.keyCode, nativeEvent: native, preventDefault: () => {}, ...over }));
+      await press({ isComposing: true, keyCode: 229 });
+      // Safari has ended the word by then, and tells it by the code of the key alone.
+      await press({ isComposing: false, keyCode: 229 });
+      await press({ isComposing: false, keyCode: 13 }, { shiftKey: true });
+      expect(p.sent).toEqual([]);
+      await press({ isComposing: false, keyCode: 13 });
+      expect(p.sent.map((one) => one.body.question ?? one.body.messages.at(-1).content)).toEqual(["プールは何時に開きますか"]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("offers to look again under the newest answer where a page of the web failed only for the moment", async () => {
     const page = (error: string, status?: number) => ({ pages: [{ title: "Pool", url: "https://pool.example.org/", error, ...(status ? { status } : {}) }] });
     const row = (over: object) => ({ id: "l1", kind: "page", label: "pool.example.org", ok: false, code: "failed", ...over });
