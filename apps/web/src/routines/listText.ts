@@ -5,7 +5,7 @@ import type { ChipTone } from "./StateChip";
 import { capital, listLine } from "./summary";
 
 /** What a row of the list says it is. */
-export type RowState = "on" | "off" | "failed" | "paused" | "held" | "manual" | "aiOff" | "weatherOff";
+export type RowState = "on" | "off" | "failed" | "missed" | "paused" | "held" | "manual" | "aiOff" | "weatherOff";
 
 /**
  * What needs a person comes first: a routine only by hand is one of those too, when something went wrong with it. `noAi`:
@@ -15,6 +15,7 @@ export function rowState(r: RoutineSummary, noAi = false, noWeather = false): Ro
   if (r.pausedReason) return "paused";
   if (r.holds > 0) return "held";
   if (r.lastRun?.status === "error") return "failed";
+  if (r.lastRun?.reason === "missed") return "missed";
   if ((noAi || noWeather) && (r.enabled || r.trigger.type === "manual")) return noAi ? "aiOff" : "weatherOff";
   if (r.trigger.type === "manual") return "manual";
   return r.enabled ? "on" : "off";
@@ -35,6 +36,7 @@ export const CHIPS: Record<RowState, Chip | null> = {
   aiOff: { tone: "neutral", key: "routine.state.aiOff", short: "routine.state.aiOff" },
   weatherOff: { tone: "neutral", key: "routine.state.weatherOff", short: "routine.state.weatherOff" },
   failed: { tone: "red", key: "routine.state.failed", short: "routine.list.failed" },
+  missed: { tone: "amber", key: "routine.state.missed", short: "routine.list.missed" },
   paused: { tone: "red", key: "routine.state.paused", short: "recurrence.paused" },
   held: { tone: "blue", key: "routine.state.held", short: "routine.state.yourOk" },
 };
@@ -54,7 +56,7 @@ export const chipText = (chip: Chip, phone: boolean) => (phone ? capital(t(chip.
 /** Turned off by a person: greyed. One paused by the server stands out instead, and one only by hand has no off. */
 export const isOff = (r: RoutineSummary) => !r.enabled && !r.pausedReason && r.trigger.type !== "manual";
 
-const needsLook = (r: RoutineSummary) => ["paused", "held", "failed"].includes(rowState(r));
+const needsLook = (r: RoutineSummary) => ["paused", "held", "failed", "missed"].includes(rowState(r));
 
 /** "Needs a look" first, then the others; both by name. */
 export function groupRoutines(list: readonly RoutineSummary[]) {
@@ -85,7 +87,7 @@ export function relativeDay(at: string, now = new Date()): string {
 function resultWords(r: RoutineSummary): string {
   const run = r.lastRun!;
   if (run.status === "error") return t("routine.list.failed");
-  if (run.status === "skipped") return t("routine.list.skipped");
+  if (run.status === "skipped") return t(run.reason === "missed" ? "routine.list.missed" : "routine.list.skipped");
   if (run.status === "held") return t("routine.list.waitingOk");
   const o = run.outcome;
   if (o?.rows) return t("routine.list.rows", { count: o.rows });
@@ -113,7 +115,7 @@ function whenWords(r: RoutineSummary, refs: RoutineRefs, now: Date): string {
 /**
  * The second line of a row: the database (on the home page), when it runs, whom it runs as (someone else's), and how
  * the last run went, or that one is at work (`starting`: asked for just now, the server hasn't said yet). That the last
- * run failed, or waits for an OK, is not said again under a chip that says it. On a phone it is when it runs, alone: there
+ * run failed, was missed, or waits for an OK, is not said again under a chip that says it. On a phone it is when it runs, alone: there
  * is no room for more in any language.
  */
 export function secondLine(
@@ -126,7 +128,8 @@ export function secondLine(
   const database = ref && pageTitle(ref.title);
   const run = r.lastRun;
   const chip = rowState(r);
-  const said = (run?.status === "error" && (chip === "failed" || chip === "paused")) || (run?.status === "held" && chip === "held");
+  const said =
+    (run?.status === "error" && (chip === "failed" || chip === "paused")) || (run?.status === "held" && chip === "held") || (run?.reason === "missed" && chip === "missed");
   const state = starting
     ? t("automation.state.running")
     : run && isLive(r)

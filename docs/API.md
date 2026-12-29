@@ -486,7 +486,7 @@ write in a space can push to it.
 | --- | --- |
 | `GET /api/databases/:id/automations` | The database's automations, `{ "automations" }`, each with its latest `runs` (5 by default, `?runs=20` for all kept: up to 20 older ones that failed in the last 7 days come after them): whole, or the reduced view. Needs read access. |
 | `POST /api/databases/:id/automations` | Creates one: `{ "name"?, "enabled"?, "trigger", "steps", "conditions"?, "timeZone"?, "access"? }`. Needs the "editor" role. Answers `{ "automation" }`. Without `enabled`, it starts off when it asks an AI, tells anyone but its owner or calls a webhook, and on otherwise. With an optional `id` of your choice (a random UUID, version 4, in lower case; 400 otherwise), here and for a personal one, the request is safe to send again: a repeat answers your automation as it is stored and changes nothing, and an id that any other automation has is refused (409 `id_taken`). |
-| `GET /api/automations` (native session) | Your own automations, personal ones and those of databases you can still read, 50 at a time: `{ "routines", "refs", "nextCursor" }`. `?cursor=` with `nextCursor` gives the next ones; it is `null` after the last. Those that need a look come first (paused by Whispmind, a last run that failed, a result that waits for you), then by name. With `?database=<id>`, all those of a database you can read; guests may ask for this one only (403 `guest_forbidden` without `database`). 404 for a database you can't read, 400 `invalid_input` for a cursor that isn't one. |
+| `GET /api/automations` (native session) | Your own automations, personal ones and those of databases you can still read, 50 at a time: `{ "routines", "refs", "nextCursor" }`. `?cursor=` with `nextCursor` gives the next ones; it is `null` after the last. Those that need a look come first (paused by Whispmind, a last run that failed or was missed, a result that waits for you), then by name. With `?database=<id>`, all those of a database you can read; guests may ask for this one only (403 `guest_forbidden` without `database`). 404 for a database you can't read, 400 `invalid_input` for a cursor that isn't one. |
 | `POST /api/automations` (native session) | Creates a personal one, with the same body. Its trigger is `schedule` or `manual`; nothing of it may need a row, a current page or a column (400 `needs_database`). Not for guests, nor for plugins (403). |
 | `GET /api/automations/:id` (native session) | One automation: `{ "automation", "can", "reduced", "nextRunAt", "refs" }`, with `?runs=` as above. For its owner, and for whoever can read its database. |
 | `PUT /api/automations/:id` | Replaces it (same body). `enabled`, `access`, `conditions`, `timeZone` and the `alsoAt` of a schedule stay as they are when left out. Saving it with `"enabled": true` clears `pausedReason`. 404 for people who may not change it. |
@@ -532,6 +532,7 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   | `daily_limit`, `hourly_limit` | It reached its own limit of runs: 200 in 24 hours and, for a trigger about rows, 60 in an hour. |
   | `holds_full` | 20 of its results were waiting for an OK already. No AI run was started. |
   | `dismissed`, `expired` | Its result waited for an OK, and was dismissed or not applied within 14 days. |
+  | `missed` | Its set time had passed by more than a day when the server was on again. `at` is that time. |
 
 - `error` (null when it went well) and `note` (null except for a run that went well but differently, for example people not
   notified because of the hourly limit). Both may name what only the owner can read, so they are for the owner alone: `null`
@@ -625,7 +626,8 @@ the link in the row (`rowUrl`), as where that came from isn't known; for `date_r
   them, but `interval` only for the first one and those on its days. Every day at 8, and on Saturdays also at 12:
   `{ "type": "schedule", "frequency": "daily", "time": "08:00", "timeZone": "Europe/Paris", "startDate": "2027-01-04",
   "alsoAt": [{ "time": "12:00", "frequency": "weekly", "weekdays": [6] }] }`. Times that meet at the same minute run once,
-  and of those missed while the server was off only the last one of the past 24 hours runs.
+  and of those missed while the server was off only the last one of the past 24 hours runs. Without one in these 24 hours,
+  the last one of the past 7 days is logged as skipped (`missed`).
 - `{ "type": "manual" }`: never by itself, only when its owner runs it.
 
 Other fields of an automation (see [ROUTINES.md](ROUTINES.md) and [BUTTONS.md](BUTTONS.md#routines) for what they do):

@@ -992,7 +992,7 @@ describe("dates and set times that something stands in the way of", () => {
   const timed = (id: string) => lines(id).filter((l) => l.key?.startsWith("schedule:"));
   const noteOf = async (row: string) => (await alex.get(`/api/databases/${tasks}/rows/${row}`)).json().row.values[col.Note!] as unknown;
 
-  it("are known to have run for a day, however many runs came after them", async () => {
+  it("are known to have run for a week, however many runs came after them", async () => {
     const id = personal({ trigger: daily, steps: [addsIdea("At eight")] });
     await app.automations.tick(at(4, "08:00"));
     await settle();
@@ -1006,10 +1006,15 @@ describe("dates and set times that something stands in the way of", () => {
     expect(timed(id).map((l) => l.id)).toEqual([first!.id]);
     expect(await titlesOf(ideas)).toHaveLength(22);
 
-    // A day later no check looks back that far, and the line goes like any other.
-    app.db.update(automationRuns).set({ createdAt: new Date(Date.now() - 25 * HOUR) }).where(eq(automationRuns.id, first!.id)).run();
-    await run(id);
-    expect(timed(id)).toEqual([]);
+    // For some days it is still looked for, to say when a time was missed.
+    const aged = async (ms: number) => {
+      app.db.update(automationRuns).set({ createdAt: new Date(Date.now() - ms) }).where(eq(automationRuns.id, first!.id)).run();
+      await run(id);
+      return timed(id).length;
+    };
+    expect(await aged(6 * DAY)).toBe(1);
+    // Later no check looks back that far, and the line goes like any other.
+    expect(await aged(7 * DAY + HOUR)).toBe(0);
   });
 
   it("come again at the next check when too many runs waited for their AI turn", async () => {

@@ -906,6 +906,7 @@ export const en = {
   "automation.skip.link_not_read":
     "Skipped: the web address in the row is not opened when a form or a connected service may have written it, nor in a trial, so nothing was added.",
   "automation.skip.loop_guard": "Skipped: it already ran too often for this row.",
+  "automation.skip.missed": "Missed: its time had passed by more than a day.",
   "automation.skip.no_web": "Skipped: no web page could be read, so nothing was added.",
   "automation.skip.provider_unavailable": "Skipped: the AI service was not available.",
   "automation.skip.weather_unavailable": "Skipped: no forecast was available.",
@@ -3320,6 +3321,7 @@ export const en = {
   "routine.list.done": "done",
   "routine.list.failed": "failed",
   "routine.list.last": "last: {result}, {day}",
+  "routine.list.missed": "missed",
   "routine.list.onDay": "on {day}",
   "routine.list.pages": { one: "{count} page created", other: "{count} pages created" },
   "routine.list.rows": { one: "{count} row added", other: "{count} rows added" },
@@ -3489,6 +3491,7 @@ export const en = {
   "routine.state.aiOff": "AI is off",
   "routine.state.failed": "Last run failed",
   "routine.state.held": "Waiting for your OK",
+  "routine.state.missed": "Missed a run",
   "routine.state.off": "Off",
   "routine.state.paused": "Paused after errors",
   "routine.state.pausedColumn": "Paused: a column changed",

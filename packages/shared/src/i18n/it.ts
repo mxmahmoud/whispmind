@@ -909,6 +909,7 @@ export const it: Catalogue = {
   "automation.skip.link_not_read":
     "Saltata: l'indirizzo web della riga non viene letto quando può averlo scritto un modulo o un servizio collegato, né in una prova, quindi non è stato aggiunto nulla.",
   "automation.skip.loop_guard": "Saltata: è già stata eseguita troppe volte per questa riga.",
+  "automation.skip.missed": "Mancata: l'orario previsto era passato da più di un giorno.",
   "automation.skip.no_web": "Saltata: non è stato possibile leggere nessuna pagina web, quindi non è stato aggiunto nulla.",
   "automation.skip.provider_unavailable": "Saltata: il servizio di IA non era disponibile.",
   "automation.skip.weather_unavailable": "Saltata: non era disponibile nessuna previsione.",
@@ -3340,6 +3341,7 @@ export const it: Catalogue = {
   "routine.list.done": "completata",
   "routine.list.failed": "fallita",
   "routine.list.last": "ultima: {result}, {day}",
+  "routine.list.missed": "mancata",
   "routine.list.onDay": "{day}",
   "routine.list.pages": { one: "{count} pagina creata", other: "{count} pagine create" },
   "routine.list.rows": { one: "{count} riga aggiunta", other: "{count} righe aggiunte" },
@@ -3514,6 +3516,7 @@ export const it: Catalogue = {
   "routine.state.aiOff": "IA disattivata",
   "routine.state.failed": "Ultima esecuzione fallita",
   "routine.state.held": "In attesa del tuo OK",
+  "routine.state.missed": "Esecuzione mancata",
   "routine.state.off": "Disattivata",
   "routine.state.paused": "In pausa dopo errori",
   "routine.state.pausedColumn": "In pausa: colonna modificata",

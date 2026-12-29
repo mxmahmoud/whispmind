@@ -911,6 +911,7 @@ export const es: Catalogue = {
   "automation.skip.link_not_read":
     "Omitida: la dirección web de la fila no se lee cuando un formulario o un servicio conectado ha podido escribirla, ni en una prueba, así que no se añadió nada.",
   "automation.skip.loop_guard": "Omitida: ya se ejecutó demasiadas veces para esta fila.",
+  "automation.skip.missed": "Perdida: la hora prevista había pasado hacía más de un día.",
   "automation.skip.no_web": "Omitida: no se pudo leer ninguna página web, así que no se añadió nada.",
   "automation.skip.provider_unavailable": "Omitida: el servicio de IA no estaba disponible.",
   "automation.skip.weather_unavailable": "Omitida: no había ninguna previsión disponible.",
@@ -3339,6 +3340,7 @@ export const es: Catalogue = {
   "routine.list.done": "completada",
   "routine.list.failed": "con error",
   "routine.list.last": "última: {result}, {day}",
+  "routine.list.missed": "perdida",
   "routine.list.onDay": "el {day}",
   "routine.list.pages": { one: "{count} página creada", other: "{count} páginas creadas" },
   "routine.list.rows": { one: "{count} fila añadida", other: "{count} filas añadidas" },
@@ -3514,6 +3516,7 @@ export const es: Catalogue = {
   "routine.state.aiOff": "IA desactivada",
   "routine.state.failed": "La última ejecución falló",
   "routine.state.held": "Esperando tu visto bueno",
+  "routine.state.missed": "Ejecución perdida",
   "routine.state.off": "Desactivada",
   "routine.state.paused": "En pausa tras errores",
   "routine.state.pausedColumn": "En pausa: columna cambiada",

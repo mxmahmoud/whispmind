@@ -420,8 +420,8 @@ export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUSES)[number];
  * many runs for one row, the automation was changed or turned off while its AI step was at work or its run waited for
  * another try, no web page could be read for the rows it was to add, the rows were to come from an address in its row
  * that may not be opened (a form or a sync may have written it, or it was a trial), its own limit of runs in a day or in
- * an hour (ROUTINE_LIMITS), too many results waiting for an OK, or a result that waited was dismissed or not applied in
- * time.
+ * an hour (ROUTINE_LIMITS), too many results waiting for an OK, a result that waited was dismissed or not applied in
+ * time, or its set time had passed by more than a day when the server came to look (missed).
  */
 export const AUTOMATION_SKIP_REASONS = [
   "nothing",
@@ -440,6 +440,7 @@ export const AUTOMATION_SKIP_REASONS = [
   "holds_full",
   "dismissed",
   "expired",
+  "missed",
 ] as const;
 export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number];
 

@@ -50,8 +50,8 @@ The steps, their values and formulas, the conditions and the AI step are describ
 - **Remind before…** in the menu of a date column sets up a reminder in a short form (see [Remind before a
   date](#remind-before-a-date)).
 
-What needs a look stands first in the list: a routine that Whispmind paused, one whose last run failed, and one whose
-result waits for your OK.
+What needs a look stands first in the list: a routine that Whispmind paused, one whose last run failed or was
+[missed](#order-restarts-and-missed-times), and one whose result waits for your OK.
 
 A routine without a database is yours alone: nobody else sees it, administrators included. Guests have no Routines page
 and no routines without a database; they reach those of a database they can edit from the bar above it.
@@ -476,7 +476,9 @@ for a skipped run:
 - it was to add rows from the web, and no web page could be read;
 - it was to add rows from the web address in its row, which is [not opened](BUTTONS.md#ai-step) when a form or a
   connected service may have written it, nor in a trial;
-- it was changed or turned off while the AI worked, or while it waited for another try (see below).
+- it was changed or turned off while the AI worked, or while it waited for another try (see below);
+- it was missed: its time had passed by more than a day when the server was on again (see [Order, restarts and missed
+  times](#order-restarts-and-missed-times)).
 
 A skipped run is not a failure. When three runs in a row are skipped for the same one of these reasons, you are told
 once: the AI requests are used up, AI is off, the AI service or the forecast can't be had, too many results wait for
@@ -527,6 +529,11 @@ the last one runs: a server that was off from 07:00 to 16:00 makes up for 08:00,
 that had already passed when you set it, or changed the routine, isn't made up for: a time of 12:00 added in the evening
 runs the next day (only the ten minutes before the change still count). The same goes for a time that came while the
 routine was turned off: turned on again, it waits for its next one.
+
+A set time that is more than a day late isn't made up for: nothing runs that nobody expects any more. A routine that
+runs every week or every month would lose its turn that way without a trace, so its history says "Missed" at that time,
+and the routine stands under "Needs a look" until its next run. **Run again** on that line does it now. Only the last time
+is named, up to 7 days back, and none when a later one is made up for.
 
 While a database is in the trash, its routines don't run, and nothing counts as a failure. Once it is restored, a date
 or a set time that came meanwhile is made up for like one that came while the server was off.

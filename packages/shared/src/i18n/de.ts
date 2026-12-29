@@ -910,6 +910,7 @@ export const de: Catalogue = {
   "automation.skip.link_not_read":
     "Übersprungen: Die Webadresse in der Zeile wird nicht gelesen, wenn ein Formular oder ein verbundener Dienst sie geschrieben haben könnte, und auch nicht in einem Probelauf; daher wurde nichts hinzugefügt.",
   "automation.skip.loop_guard": "Übersprungen: Sie lief für diese Zeile schon zu oft.",
+  "automation.skip.missed": "Verpasst: Der Zeitpunkt lag mehr als einen Tag zurück.",
   "automation.skip.no_web": "Übersprungen: Keine Webseite konnte gelesen werden, daher wurde nichts hinzugefügt.",
   "automation.skip.provider_unavailable": "Übersprungen: Der KI-Dienst war nicht erreichbar.",
   "automation.skip.weather_unavailable": "Übersprungen: Es lag keine Vorhersage vor.",
@@ -3347,6 +3348,7 @@ export const de: Catalogue = {
   "routine.list.done": "erledigt",
   "routine.list.failed": "fehlgeschlagen",
   "routine.list.last": "zuletzt: {result}, {day}",
+  "routine.list.missed": "verpasst",
   "routine.list.onDay": "am {day}",
   "routine.list.pages": { one: "{count} Seite angelegt", other: "{count} Seiten angelegt" },
   "routine.list.rows": { one: "{count} Zeile hinzugefügt", other: "{count} Zeilen hinzugefügt" },
@@ -3522,6 +3524,7 @@ export const de: Catalogue = {
   "routine.state.aiOff": "KI ist aus",
   "routine.state.failed": "Letzte Ausführung fehlgeschlagen",
   "routine.state.held": "Wartet auf dein OK",
+  "routine.state.missed": "Ausführung verpasst",
   "routine.state.off": "Aus",
   "routine.state.paused": "Nach Fehlern pausiert",
   "routine.state.pausedColumn": "Pausiert: Spalte geändert",

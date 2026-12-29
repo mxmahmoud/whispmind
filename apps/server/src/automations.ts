@@ -111,6 +111,10 @@ const DAY = 24 * HOUR;
 const KEPT_FAILURES = 7 * DAY;
 /** A date that arrived longer ago than this (the server was off) doesn't set anything off any more. */
 const TOO_LATE = DAY;
+/** How far back a set time that is too late by then is looked for, to say that it was missed (noteMissed). */
+const MISSED_BACK = 7 * DAY;
+/** Checks further apart than this may have missed a time between them: the server was off, or the computer slept. */
+const CHECK_GAP = 5 * 60_000;
 /**
  * How long a date's or a set time's run waits before each further try, when the forecast or the AI service didn't answer:
  * three tries within about an hour, for a network or a service that is away for a moment.
@@ -1698,10 +1702,10 @@ export function createAutomations(app: FastifyInstance) {
 
   /**
    * Keeps an automation's latest runs, those that failed for some days more (KEPT_FAILURES), its dates' runs (so a date
-   * doesn't go off again) for KEPT_DAYS, and for an hour the runs the loop guard counts: when many rows loop at once (a sync that rewrites them all), the latest runs alone
-   * would hold too few of each row's for it to stop them. Runs still to come or under way stay, and results that wait for an
-   * OK. A schedule's run stays for TOO_LATE, as long as the minute check looks back to its time: without its line, the
-   * time would run again.
+   * doesn't go off again) for KEPT_DAYS, and for an hour the runs the loop guard counts: when many rows loop at once (a sync
+   * that rewrites them all), the latest runs alone would hold too few of each row's for it to stop them. Runs still to come or
+   * under way stay, and results that wait for an OK. A schedule's run stays for MISSED_BACK, as long as the check looks back
+   * to its time: without its line, the time would run again, or pass for one that was missed.
    */
   function prune(automationId: string) {
     const now = Date.now();
@@ -1719,7 +1723,7 @@ export function createAutomations(app: FastifyInstance) {
               // any more and the lines that say that a limit was reached.
               or(
                 isNull(automationRuns.key),
-                and(like(automationRuns.key, "schedule:%"), lt(automationRuns.createdAt, new Date(now - TOO_LATE))),
+                and(like(automationRuns.key, "schedule:%"), lt(automationRuns.createdAt, new Date(now - MISSED_BACK))),
                 like(automationRuns.key, "limit:%"),
               ),
               shown.length ? notInArray(automationRuns.id, shown) : undefined,
@@ -2115,6 +2119,8 @@ export function createAutomations(app: FastifyInstance) {
   let newest: number | null | undefined;
   // When the clock was first found behind, on the steady clock; null while it is trusted.
   let doubtSince: number | null = null;
+  // The time of the last check, by a clock that was trusted; null before the first one.
+  let checked: number | null = null;
   const written = () => {
     if (newest !== undefined) newest = Math.max(newest ?? 0, Date.now());
   };
@@ -2143,6 +2149,8 @@ export function createAutomations(app: FastifyInstance) {
       );
     }
     if (steady - doubtSince < CLOCK_DOUBT_MAX) return true;
+    // What came and went meanwhile can't be told by a clock like this (noteMissed).
+    checked = now.getTime();
     if (newest - now.getTime() > DAY) {
       // A board without a clock and without a network, most likely. Set back, the lines would all be swept away as too old once
       // the clock is right, and with them the keys that keep the dates of the last day from going off again.
@@ -2175,6 +2183,17 @@ export function createAutomations(app: FastifyInstance) {
     return offset?.n ? now <= times.at : now.getTime() - times.fireAt.getTime() <= TOO_LATE;
   }
 
+  /**
+   * Logs that a set time of an automation was missed for good, once: too late to make up for (TOO_LATE), a weekly or monthly
+   * one would otherwise lose its turn without a trace. The line stands at that time, and nothing runs.
+   */
+  function noteMissed(a: AutomationRow, at: Date) {
+    db.insert(automationRuns)
+      .values({ id: randomUUID(), automationId: a.id, key: `schedule:${at.toISOString()}`, status: "skipped", error: "missed", createdAt: at })
+      .onConflictDoNothing()
+      .run();
+  }
+
   // What the minute check last read of each date automation: valid until `until`, unless its rows or it changed (`sig`).
   const scans = new Map<string, { sig: string; at: number; until: number }>();
 
@@ -2200,6 +2219,8 @@ export function createAutomations(app: FastifyInstance) {
     if (clock && clockBehind(now)) return runs;
     sweep();
     const t = now.getTime();
+    const resumed = checked === null || t - checked > CHECK_GAP;
+    checked = t;
     const list = db.select().from(automations).where(eq(automations.enabled, true)).all();
     // Whether a database is in the trash, itself or with a page above it: asked once for each in a check.
     const trash = new Map<string, boolean>();
@@ -2219,9 +2240,13 @@ export function createAutomations(app: FastifyInstance) {
         // The last time it was due, unless long gone (the server was off) or from before the automation was made or, allowing
         // for the minute check, last changed or turned on: a time added in the evening doesn't make up for the morning. Of
         // several times missed only the last one runs.
-        const since = new Date(Math.max(t - TOO_LATE, a.createdAt.getTime(), a.updatedAt ? a.updatedAt.getTime() - EDIT_GRACE : 0));
-        const at = lastScheduledRun(tr, since, now);
-        if (!at) return;
+        const since = (back: number) => new Date(Math.max(t - back, a.createdAt.getTime(), a.updatedAt ? a.updatedAt.getTime() - EDIT_GRACE : 0));
+        const at = lastScheduledRun(tr, since(TOO_LATE), now);
+        if (!at) {
+          const gone = resumed ? lastScheduledRun(tr, since(MISSED_BACK), new Date(t - TOO_LATE)) : null;
+          if (gone) noteMissed(a, gone);
+          return;
+        }
         const claimed = claim(a, null, `schedule:${at.toISOString()}`, now, new Date(at.getTime() + TOO_LATE));
         if (claimed instanceof Promise) runs.push(claimed);
         return;

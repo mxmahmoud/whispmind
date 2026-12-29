@@ -909,6 +909,7 @@ export const fr: Messages = {
   "automation.skip.link_not_read":
     "Ignorée : l'adresse web de la ligne n'est pas lue lorsqu'un formulaire ou un service connecté a pu l'écrire, ni lors d'un essai ; rien n'a donc été ajouté.",
   "automation.skip.loop_guard": "Ignorée : elle s'est déjà exécutée trop souvent pour cette ligne.",
+  "automation.skip.missed": "Manquée : l'heure prévue était passée depuis plus d'un jour.",
   "automation.skip.no_web": "Ignorée : aucune page web n'a pu être lue, rien n'a donc été ajouté.",
   "automation.skip.provider_unavailable": "Ignorée : le service d'IA n'était pas disponible.",
   "automation.skip.weather_unavailable": "Ignorée : aucune prévision n'était disponible.",
@@ -3344,6 +3345,7 @@ export const fr: Messages = {
   "routine.list.done": "terminée",
   "routine.list.failed": "échec",
   "routine.list.last": "dernière : {result}, {day}",
+  "routine.list.missed": "manquée",
   "routine.list.onDay": "le {day}",
   "routine.list.pages": { one: "{count} page créée", other: "{count} pages créées" },
   "routine.list.rows": { one: "{count} ligne ajoutée", other: "{count} lignes ajoutées" },
@@ -3519,6 +3521,7 @@ export const fr: Messages = {
   "routine.state.aiOff": "IA désactivée",
   "routine.state.failed": "Dernière exécution en échec",
   "routine.state.held": "En attente de votre accord",
+  "routine.state.missed": "Exécution manquée",
   "routine.state.off": "Désactivée",
   "routine.state.paused": "En pause après des erreurs",
   "routine.state.pausedColumn": "En pause : colonne modifiée",

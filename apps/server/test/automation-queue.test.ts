@@ -549,8 +549,14 @@ describe("automation queue", () => {
       trigger: { type: "schedule", frequency: "daily", time: new Date(now - 3600_000).toISOString().slice(11, 16), timeZone: "UTC", startDate: "2026-01-01" },
       steps: [{ type: "add_row", databaseId: db, values: {} }],
     });
+    // Its time was three days ago: by a clock like this, nobody can tell whether it was missed.
+    const gone = new Date(now - 3 * 86_400_000);
+    const weekly = await made({
+      trigger: { type: "schedule", frequency: "weekly", weekdays: [gone.getUTCDay()], time: gone.toISOString().slice(11, 16), timeZone: "UTC", startDate: "2026-01-01" },
+      steps: [{ type: "add_row", databaseId: db, values: {} }],
+    });
     madeLongAgo(daily);
-    app.db.update(automations).set({ updatedAt: null }).where(eq(automations.id, daily)).run();
+    madeLongAgo(weekly);
     app.db
       .insert(automationRuns)
       .values(Array.from({ length: 20 }, (_, i) => ({ id: `ahead-${i}`, automationId: watcher, rowId: row, status: "ok", createdAt: ahead(365 + i / 100) })))
@@ -565,6 +571,7 @@ describe("automation queue", () => {
     await app.automations.tick();
     await settle();
     expect(lines(daily)).toMatchObject([{ status: "ok" }]);
+    expect(lines(weekly)).toEqual([]);
     expect(times()).toEqual(before);
     expect(failed).toHaveBeenCalledTimes(1);
     // Once is enough: nothing waits any more.
