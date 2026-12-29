@@ -473,7 +473,7 @@ const norm = (s) =>
  * Whether a key is the input method's: the Enter that ends a word typed in Japanese or Chinese, the Escape that drops it.
  * Safari and the macOS app say so only with the keyCode (lib/focus.ts in the app).
  */
-const forInputMethod = (e) => e.nativeEvent?.isComposing || e.keyCode === 229;
+const forInputMethod = (e) => (e.nativeEvent ?? e).isComposing || e.keyCode === 229;
 
 export function activate(whispmind) {
   const { React } = whispmind;
@@ -1061,7 +1061,7 @@ export function activate(whispmind) {
     useEffect(() => {
       setTimeout(() => map.current?.invalidateSize(), 60);
       if (!full) return;
-      const esc = (e) => e.key === "Escape" && !e.defaultPrevented && setFull(false);
+      const esc = (e) => e.key === "Escape" && !e.defaultPrevented && !forInputMethod(e) && setFull(false);
       document.addEventListener("keydown", esc);
       document.body.style.overflow = "hidden";
       return () => {

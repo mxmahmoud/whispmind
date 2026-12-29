@@ -32,7 +32,7 @@ export function useEscape(close: () => void) {
   latest.current = close;
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.key !== "Escape" || e.defaultPrevented || forInputMethod(e)) return;
       e.preventDefault();
       latest.current();
     };

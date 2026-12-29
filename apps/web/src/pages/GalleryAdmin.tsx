@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Database, Download, FileText, FileUp, Trash2 } from "lucide-react";
 import { t, TEMPLATE_DESCRIPTION_MAX, TEMPLATE_NAME_MAX, templateFileName, type GalleryTemplate, type InstanceSettings } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { forInputMethod } from "../lib/focus";
 import { pageIcon } from "../lib/icons";
 import { pageTitle } from "../lib/tree";
 import { pickFiles } from "../editor/upload";
@@ -179,7 +180,7 @@ function ServerTemplateRow({
           aria-label={t("gallery.name")}
           onChange={(e) => setName(e.target.value)}
           onBlur={commitName}
-          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          onKeyDown={(e) => e.key === "Enter" && !forInputMethod(e.nativeEvent) && e.currentTarget.blur()}
         />
         <input
           className={`${input} -ml-2 text-neutral-500`}
@@ -189,7 +190,7 @@ function ServerTemplateRow({
           aria-label={t("gallery.description")}
           onChange={(e) => setDescription(e.target.value)}
           onBlur={commitDescription}
-          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          onKeyDown={(e) => e.key === "Enter" && !forInputMethod(e.nativeEvent) && e.currentTarget.blur()}
         />
         <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500">
           {tpl.contents.slice(0, 4).map((c, i) => (

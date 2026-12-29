@@ -1226,8 +1226,8 @@ describe("what ends the voice", () => {
     const document = Object.assign(new EventTarget(), { visibilityState: "visible", body: {} });
     vi.stubGlobal("window", window);
     vi.stubGlobal("document", document);
-    const press = (key: string, target: unknown) => {
-      const e = Object.assign(new Event("keydown", { cancelable: true }), { key });
+    const press = (key: string, target: unknown, more: object = {}) => {
+      const e = Object.assign(new Event("keydown", { cancelable: true }), { key, ...more });
       Object.defineProperty(e, "target", { value: target });
       const stopped = vi.spyOn(e, "stopPropagation");
       window.dispatchEvent(e);
@@ -1247,6 +1247,8 @@ describe("what ends the voice", () => {
     let busy = false;
     const off = watchLeaving(stop, { busy: () => busy, within: () => ({ contains: (n: unknown) => n === inside }) as unknown as Element });
     press("a", inside);
+    // Dropping a word of an input method, in the field of the chat.
+    for (const how of [{ isComposing: true }, { keyCode: 229 }]) expect(press("Escape", inside, how)).toEqual({ stopped: false, prevented: false });
     expect(stop).toHaveBeenCalledTimes(0);
     // The panel around it stays open; a dialog in front of it closes as well.
     expect(press("Escape", inside)).toEqual({ stopped: true, prevented: true });
