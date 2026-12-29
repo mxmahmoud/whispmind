@@ -1,12 +1,16 @@
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import type { Readable } from "node:stream";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import yauzl from "yauzl";
 import { eq } from "drizzle-orm";
 import { attachments, pages } from "../src/db/schema.js";
-import { safeName } from "../src/export.js";
+import { exportPagesZip, safeName } from "../src/export.js";
+import { withLocale } from "../src/i18n.js";
 import { parseCsv } from "../src/import.js";
+import { getPageMeta } from "../src/pages.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -311,6 +315,72 @@ describe("export", () => {
     const files = Object.keys(await unzip((await boris.get(`/api/pages/${root}/export`)).rawPayload));
     const names = ["X", "X (2)", "X (3)", "x (4)", "X (2) (2)", "X (5)", "X (5) (2)"];
     expect(files.sort()).toEqual(["Ideas.md", ...names.flatMap((name) => [`Ideas/${name}.md`, `Ideas/${name}/Sub.md`])].sort());
+  });
+});
+
+describe("a zip that is written while it is downloaded", () => {
+  const says = (text: string) => [{ type: "paragraph", content: [{ type: "text", text }] }];
+  let ws: string;
+  let root: string;
+  /** Pages below the first one, whose text alone is more than a download takes at once. */
+  let later: string;
+  let nameless: string;
+  beforeEach(async () => {
+    ws = await boris.personalWorkspace();
+    root = await boris.createPage(ws, "Ideas");
+    later = await boris.createPage(ws, "Later", root);
+    nameless = await boris.createPage(ws, "", root);
+    // The first page got links to the others, which would be stored over its text.
+    await app.collab.flushPendingStores();
+    setContent(root, says(randomBytes(300_000).toString("hex")));
+    setContent(later, says("before"));
+  });
+  /** The export has begun, and `then` happens before more of it is taken. */
+  const exported = async (c: Client, then: () => unknown) => {
+    const userId = await c.id();
+    const zip = withLocale("fr", () => exportPagesZip(app.db, app.config.dataDir, userId, [getPageMeta(app.db, root)!]));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await then();
+    const chunks: Buffer[] = [];
+    for await (const chunk of zip.outputStream) chunks.push(chunk as Buffer);
+    return unzip(Buffer.concat(chunks));
+  };
+
+  it("reads each page only when its turn comes, in the language of who asked", async () => {
+    const files = await exported(boris, () => setContent(later, says("after")));
+    expect(Object.keys(files)).toEqual(["Ideas.md", "Ideas/Later.md", "Ideas/Sans titre.md"]);
+    expect(files["Ideas/Later.md"]).toContain("after");
+    expect(files["Ideas/Sans titre.md"]).toContain('title: "Sans titre"');
+  });
+
+  it("holds a page that went to the trash meanwhile", async () => {
+    const files = await exported(boris, () => boris.delete(`/api/pages/${later}`));
+    expect(files["Ideas/Later.md"]).toContain("before");
+  });
+
+  it("breaks off when a page was deleted for good, or may not be read any more", async () => {
+    const gone = exported(boris, async () => {
+      await boris.delete(`/api/pages/${nameless}`);
+      expect((await boris.delete(`/api/pages/${nameless}/permanent`)).statusCode).toBe(200);
+    });
+    await expect(gone).rejects.toThrow("can't be read any more");
+
+    const aliceId = await alice.id();
+    expect((await boris.put(`/api/pages/${root}/shares`, { userId: aliceId, role: "viewer" })).statusCode).toBe(200);
+    expect(Object.keys(await exported(alice, () => undefined))).toEqual(["Ideas.md", "Ideas/Later.md"]);
+    const unshared = exported(alice, async () => expect((await boris.delete(`/api/pages/${root}/shares/${aliceId}`)).statusCode).toBe(200));
+    await expect(unshared).rejects.toThrow("can't be read any more");
+  });
+
+  it("begins with more pages than a statement takes values", async () => {
+    app.db.$client
+      .prepare(
+        `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 33000)
+         INSERT INTO pages (id, workspace_id, parent_id, title) SELECT 'many-' || i, ?, ?, 'Entry ' || i FROM n`,
+      )
+      .run(ws, root);
+    const zip = exportPagesZip(app.db, app.config.dataDir, await boris.id(), [getPageMeta(app.db, root)!]);
+    (zip.outputStream as Readable).destroy();
   });
 });
 
