@@ -34,6 +34,8 @@ In **Administration › Plugins › AI assistant**:
 | How a compatible server is told the effort | For "OpenAI, or a compatible server". **Automatic** (the default): OpenAI's own reasoning models and `api.deepseek.com` get their own words, other servers nothing. **OpenAI** sends `reasoning_effort` (low, medium, high), **DeepSeek** sends `thinking` and `reasoning_effort`, **Nothing** sends nothing, even to OpenAI. |
 | Requests per person per day | 0 for no limit. The count starts again at midnight, server time, and survives a restart. A request is counted when it is sent, and given back when the service didn't take it. An answer of the chat that looks things up counts one for each time the model is asked, and one for each web search (see [Limits of one answer, and of a person](#limits-of-one-answer-and-of-a-person)). Whatever this limit, one person can send at most 20 questions a minute, the entries of the selection menu included. |
 | Requests per day for the whole server | 0 for no limit. Everyone and every use together; the count starts again at midnight, server time. When both limits are set, the one per person is checked first. |
+| Price of a million tokens read, and of a million tokens written | 0 by default: no sum of money is shown. The two prices as your service bills them (`0.25`, `15`); Administration › AI then shows administrators about what the last 30 days cost. See [What it costs](#what-it-costs). |
+| Currency of these prices | `$` by default. The sign or short name shown with the sum, 4 characters at most. Nothing is converted. |
 | Guests may use it too | Off by default: only members, not people invited from outside on a page. |
 | Questions on everything one can read | On by default: adds **Everything** to the chat, and lets the assistant look into all the pages and databases a person may read (see below). Off, the chat is about the open page only, and so is what the assistant looks up. |
 | Help about Whispmind | On by default: the chat also answers questions about Whispmind itself, from a short built-in help (sections in their own tag, which the assistant can also look into) and a list of the app's features of at most 1,500 characters sent with each question. Nothing of anyone's pages goes into the help. |
@@ -609,6 +611,25 @@ For one person:
   when a question is sent; an answer that has begun isn't cut off by it.
 - 20 questions a minute.
 
+### What it costs
+
+The assistant adds up the tokens (pieces of words, by which services bill) that the service says it read and wrote:
+
+- **What is counted**: every request to the model, those of the menu and the chat apart from those of routines. Only what
+  the service reports: nothing is estimated. The reasoning of a model is part of what it writes. What a service had kept
+  ready from an earlier request (its cache) is part of what it reads, although most services bill it at less. The search
+  service, the speech service and the search by meaning aren't counted.
+- **Without a count**: some servers report nothing, and an answer that was stopped or cut before its end may have no count,
+  or only that of what was read. Such requests are counted as requests, and the number of them is given.
+- **For whom**: the person who asked; for a routine, the one it runs as. A day begins at midnight, server time. An answer
+  counts for the day on which it ended.
+- **For how long**: 35 days. The counts are numbers only, never a text or a page, and are deleted with the account. Turning
+  the plugin off keeps them.
+
+Anthropic, OpenAI, Mistral AI, DeepSeek and Ollama report their count. OpenAI does so only when asked, so the assistant
+asks when it uses OpenAI's own address. A server whose address you typed isn't asked, since some refuse what they don't
+know: it is counted when it reports by itself.
+
 ### Tabs opened before the update, and answers worked out in steps
 
 Earlier versions had a switch above the question field, with **Quick**, **Direct answer** and **Work in steps**, a
@@ -1149,6 +1170,13 @@ are not reachable with API tokens):
   `webOk: { "host": "search.example.org" }` with the questions of that conversation: the host of the search service that
   the yes was given for, null without one. It counts only while searches go to that host; anything else in its place is
   ignored, and the card comes.
+- `GET /usage` → `{ days, kept, today }`: the tokens the person's own requests took (see [What it costs](#what-it-costs)).
+  `days` are those with a count, newest first: `{ day, chat, runs }`, `chat` and `runs` each `{ calls, in, out, cached,
+  unknown }` (the requests, the tokens read and written, those of the read ones that the service had kept ready, and the
+  requests that came without a whole count). `kept` is the number of days that are kept, `today` the server's day, by which
+  they are counted.
+- `GET /usage/all`, for administrators only, → `{ people: [{ userId, days }], kept, today, price }`: everyone's. `price` is
+  `{ in, out, sign }` as administrators typed it, null when they gave none.
 - `GET /prefs` → `{ web: "ask" | "always" }`, and `PUT /prefs { web }` → `{ web }`: whether this person is asked before
   the web is used. Not for guests.
 - A yes to the web comes from the person's own session only. The handler of a plugin's route is told so by `session`
@@ -1838,7 +1866,8 @@ chat use `retrieve` and `search` for what they look up, while the plugin asks th
 - `budget(userId)` gives the person's requests of the day (`scope`: `person`), or everyone's once those of the whole
   server are used up (`scope`: `server`).
 - `complete(request)` asks the model and resolves with its whole answer and how it ended: `ok`, `cut` (at a limit of
-  length or time) or `declined`. It ends when the run is stopped, when the plugin stops, or when its time is up. Errors
+  length or time) or `declined`, and, where the service counted them, the tokens it read and wrote (`usage`:
+  `inputTokens`, `outputTokens`). It ends when the run is stopped, when the plugin stops, or when its time is up. Errors
   carry a kind (`key`, `model`, `refused`, `rate_limited`, `quota_exhausted`, `down`, `timeout`, `daily_limit`,
   `too_fast`), never the service's own words.
 - `retrieve(request)` finds passages in the pages the person may read, or in one page and what is under it at that

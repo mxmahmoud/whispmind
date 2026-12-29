@@ -8,6 +8,7 @@ import { createKnowledge, EMBEDDERS, MAX_DATABASES, MAX_SOURCES_CHUNKS } from ".
 import { createAsks } from "./asks.js";
 import { chatWeb, consentOver, createChats, MAX_CHAT_MESSAGES, MAX_CHATS, retentionDays } from "./chats.js";
 import { loadHelp } from "./help.js";
+import { createMeter, KEPT_DAYS, priceOf, today } from "./usage.js";
 import { createSearch } from "./web.js";
 import {
   heardText,
@@ -530,12 +531,6 @@ export const VOICE_PER_MINUTE = 40;
 export const SPEECH_PER_REQUEST = 4000;
 const PACE = { chat: PER_MINUTE, run: RUN_PER_MINUTE, voice: VOICE_PER_MINUTE };
 
-/** Today, in the server's time: the counts of the day start again at its midnight. */
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-
 /**
  * The requests of the day, per person and for the whole server, kept in `file` so that a restart doesn't give
  * everyone a fresh count, and those of the last minute (in memory only). `limit` is the most per person and day,
@@ -776,6 +771,7 @@ export function activate(whispmind) {
     try {
       chats.sweep();
       asks.sweep();
+      meter.sweep();
     } catch (e) {
       whispmind.log.warn(`conversations: ${e instanceof Error ? e.message : e}`);
     }
@@ -800,6 +796,9 @@ export function activate(whispmind) {
   // Requests of the day, per person and for everyone (kept in a file), and of the last minute.
   const budget = createBudget({ file: path.join(whispmind.dataDir, "usage.json"), limit, limitAll, warn: (m) => whispmind.log.warn(m) });
   whispmind.every(600_000, () => budget.sweep());
+  // The tokens that the service counted, per person and day, and what they cost if the administrator said so.
+  const meter = createMeter(whispmind);
+  const price = priceOf(s);
   /** Counts a request before it is sent; throws when the day's requests are used up or they come too fast. */
   const reserve = (userId, use) => granted(budget.reserve(userId, use));
   const granted = (r) => {
@@ -946,6 +945,14 @@ export function activate(whispmind) {
     if (web !== "ask" && web !== "always") throw new whispmind.HttpError(400, "bad_web", 'The choice for the web is "ask" or "always".');
     keepChoice(user, web);
     return { web: webChoice(user) };
+  });
+
+  // What the AI was asked, in the tokens the service counted: everyone their own, and administrators everyone's, with the price they
+  // typed. `today`: the day of the server, which the counts go by. Numbers only: nothing of what was asked, or on which page.
+  whispmind.route("GET", "/usage", ({ user }) => ({ days: meter.of(user.id), kept: KEPT_DAYS, today: today() }));
+  whispmind.route("GET", "/usage/all", ({ user }) => {
+    if (user.role !== "admin") throw fail(403, "forbidden", "admins");
+    return { people: meter.all(), kept: KEPT_DAYS, today: today(), price };
   });
 
   whispmind.route("POST", "/run", async ({ user, body }) => {
@@ -2106,9 +2113,9 @@ export function activate(whispmind) {
 
   /**
    * Asks the model for a step of a run and gives its whole answer: { text, ended }, `ended` telling whether it finished
-   * ("ok"), stopped at a limit ("cut": its length, the time) or declined. Counted as a request of the person's day,
-   * unless the service didn't take it; one stopped on the way counts, since the service was asked. A refusal is thrown
-   * with its `kind`, in words that say nothing only administrators should read.
+   * ("ok"), stopped at a limit ("cut": its length, the time) or declined, with the tokens the service counted (`usage`), if
+   * it did. Counted as a request of the person's day, unless the service didn't take it; one stopped on the way counts, since
+   * the service was asked. A refusal is thrown with its `kind`, in words that say nothing only administrators should read.
    */
   async function complete({ userId, system, messages, effort, signal: asked, deadlineMs, maxChars, onProgress = () => {} }) {
     if (!configured) throw typed(409, "not_configured", text("notConfigured"), "key");
@@ -2134,6 +2141,10 @@ export function activate(whispmind) {
     let answered = "";
     /** Whether the service sent anything at all: an answer without a word of any kind isn't one. */
     let heard = false;
+    /** What the service counted so far, and whether it took the request at all. */
+    let usage = null;
+    let taken = true;
+    const ends = (said, ended) => ({ text: said, ended, ...(usage ? { usage: { inputTokens: usage.in, outputTokens: usage.out } } : {}) });
     let stream = null;
     try {
       let format;
@@ -2142,30 +2153,35 @@ export function activate(whispmind) {
         // long requests of a run, that may take minutes. The call ends at its own time all the same.
         ({ stream, format } = await open(system, messages, { role: "member" }, { level, firstMs: ownServer ? idleMs : FIRST_MS, idleMs, signal }));
       } catch (e) {
-        if (!signal.aborted) giveBack();
+        if (!signal.aborted) {
+          giveBack();
+          taken = false;
+        }
         throw e;
       }
       // Thoughts that a service writes into the answer are only told of, as in the chat: the progress of a run is shown.
-      for await (const event of withoutThoughts(events(stream, format))) {
-        heard = true;
+      for await (const { usage: counted, ...event } of withoutThoughts(events(stream, format))) {
+        if (counted) usage = { ...usage, ...counted };
+        // A count alone is nothing of an answer.
+        if (Object.keys(event).length) heard = true;
         if (event.thinking && !answered) onProgress({ thinking: true });
         if (event.text) {
           const piece = event.text.slice(0, maxChars - answered.length);
           answered += piece;
           if (piece) onProgress({ text: piece });
-          if (piece.length < event.text.length) return { text: answered, ended: "cut" };
+          if (piece.length < event.text.length) return ends(answered, "cut");
         }
         if (event.error) throw typed(502, "provider_down", text("down"), "down");
         const end = event.stop && Object.hasOwn(ENDINGS, event.stop) ? ENDINGS[event.stop] : null;
         // What came of an answer the model then declined is dropped, as in the chat.
-        if (end) return end === "declined" ? { text: "", ended: "declined" } : { text: answered, ended: "cut" };
+        if (end) return end === "declined" ? ends("", "declined") : ends(answered, "cut");
       }
       if (signal.aborted) throw signal.reason;
       if (!heard) throw typed(502, "provider_down", text("down"), "down");
-      return { text: answered, ended: "ok" };
+      return ends(answered, "ok");
     } catch (e) {
       if (overtime) {
-        if (answered) return { text: answered, ended: "cut" };
+        if (answered) return ends(answered, "cut");
         throw tooSlow();
       }
       if (signal.aborted) throw signal.reason;
@@ -2178,6 +2194,7 @@ export function activate(whispmind) {
       asked.removeEventListener("abort", stopped);
       calls.delete(call);
       stream?.destroy();
+      if (taken) meter.add(userId, "runs", usage);
     }
   }
 
@@ -2255,8 +2272,25 @@ export function activate(whispmind) {
     const deadline = over ?? Date.now() + ms;
     const left = deadline - Date.now();
     if (!(left > 0)) throw typed(504, "provider_slow", text("slow"), "timeout");
-    const { stream, format } = await open(system, messages, user, { level, firstMs: Math.min(FIRST_MS, left), idleMs, signal, again: true });
-    return closing(answer(stream, format, late, head, deadline), stream);
+    /** Adds the call to the person's tokens, once. */
+    let counted = false;
+    const count = (usage) => {
+      if (!counted) meter.add(user.id, "chat", usage);
+      counted = true;
+    };
+    let reply;
+    try {
+      reply = await open(system, messages, user, { level, firstMs: Math.min(FIRST_MS, left), idleMs, signal, again: true });
+    } catch (e) {
+      // Stopped on its way: the service was asked all the same, as for the requests of the day.
+      if (signal?.aborted) count(null);
+      throw e;
+    }
+    const { stream, format } = reply;
+    const said = closing(answer(stream, format, late, head, deadline, count), stream);
+    /** Left before anything of it was read, the answer never ran, and told nothing. */
+    const leaving = (end) => end.finally(() => count(null));
+    return { ...said, return: (value) => leaving(said.return(value)), throw: (error) => leaving(said.throw(error)) };
   }
 
   /**
@@ -2342,10 +2376,12 @@ const BEAT = Symbol("beat");
  * The text of the answer, read from the service's stream; an error after it began is sent after ERROR_MARK, in the
  * words `late` gives (declined, cut, noRoom, slow, unfinished, broken(detail), failed(detail)). The answer is cut past
  * MAX_ANSWER characters and at the deadline (a time in ms), whatever the service does. Until its first character,
- * THINK_MARK is sent at the first sign that the model thinks, and every THINK_EVERY.
+ * THINK_MARK is sent at the first sign that the model thinks, and every THINK_EVERY. `onUsage` is told once, when the answer
+ * ends in whatever way, what tokens the service counted ({ in, out, cached }, as far as it said), or null.
  */
-export async function* answer(stream, format, late, head, deadline) {
+export async function* answer(stream, format, late, head, deadline, onUsage = () => {}) {
   let length = 0;
+  let usage = null;
   let overtime = false;
   // A service that writes on and on, or slowly, is stopped where it is: the stream ends, and its reading with it.
   const timer = setTimeout(
@@ -2387,6 +2423,7 @@ export async function* answer(stream, format, late, head, deadline) {
       next = null;
       if (got.done) break;
       const event = got.value;
+      if (event.usage) usage = { ...usage, ...event.usage };
       if (event.thinking && length === 0 && !marked) {
         marked = Date.now();
         yield THINK_MARK;
@@ -2422,6 +2459,7 @@ export async function* answer(stream, format, late, head, deadline) {
     clearTimeout(beat);
     // A read still waited for ends with the stream.
     stream.destroy();
+    onUsage(usage);
   }
 }
 
