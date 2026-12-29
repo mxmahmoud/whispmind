@@ -229,7 +229,9 @@ while (!end) {
   all that it looked up, and of what came with the question (the open page, a table) only what its text refers to, with
   `cited` on every source the text refers to, and how long the lookups took. `answerOf` names an earlier
   `askId` whose changes are this answer's too: after a pause, or when a question whose answer changed something and then
-  failed is asked again. Without `v`, it names the person's own pages only, as a browser from before 6.3.6 expects.
+  failed is asked again. `askedAt` (a time in milliseconds) says when the question was asked, for one that is asked again
+  later: "today" and "tomorrow" in it are then those of that day, in the person's time zone. It came with version 6.4.0.
+  Without `v`, it names the person's own pages only, as a browser from before 6.3.6 expects.
 - **The web.** `web: { allowed: true }` lets the answer search the web and read pages; nothing else does. Only the
   person can allow it: by a press in their own session (`session` of the route), by a short yes of their own, or by a
   question that names the web or holds the address to read. Never set it from something a model or a page said. With
@@ -239,8 +241,9 @@ while (!end) {
   that says not to use the web (`ai.refusesTheWeb`) is such a no as well, whatever the person allowed before. Without
   either, an answer that wants the web stops, where the question has `v: 2` and an `askId` (else it uses none): `next`
   hands `emit` a `consent` event with the searches it would make and resolves with `"pause"`, and `kept.consent` is what
-  to keep. To go on after a yes or a no, ask the same question again with `answerOf` set to the `askId` that paused: a
-  change that was made before the pause is then found again, and not made twice. What the person said beyond the yes or
+  to keep. To go on after a yes or a no, ask the same question again with `answerOf` set to the `askId` that paused, and
+  with `askedAt`, as the yes may come on another day: a change that was made before the pause is then found again, and not
+  made twice. What the person said beyond the yes or
   the no goes along as `said` (300 characters at most), which the model is given in their own words: `ai.plainConsent`
   tells whether there was more. Let a pause go stale after a while, as the assistant does after 12 hours, and take a yes
   only while `ai.webGuard` names the host that the `consent` event did. The server's switches for AI runs and for the
