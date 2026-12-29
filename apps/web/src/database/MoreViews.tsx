@@ -333,11 +333,8 @@ export function GalleryView(props: MoreViewProps) {
           </div>
         </article>
       ))}
-      {(rows.length > limit || (paging && rows.length > paging.step)) && (
-        <div className="col-span-full">
-          <ShowMoreRows shown={Math.min(limit, rows.length)} total={rows.length} onMore={more} paging={paging} />
-        </div>
-      )}
+      {/* Draws nothing when all rows are shown. Only it can tell: `rows` may be just the first ones the server sent. */}
+      <ShowMoreRows shown={Math.min(limit, rows.length)} total={rows.length} onMore={more} className="col-span-full justify-self-start" paging={paging} />
       {editable && (
         <button
           onClick={() => add()}
