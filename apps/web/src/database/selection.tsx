@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, Undo2, X } from "lucide-react";
 import {
   editedCell,
@@ -19,11 +19,13 @@ import { NumberHint, typeDecimalMark } from "../components/numberField";
 import { Button } from "../components/ui";
 import { ApiError, useOnline } from "../lib/api";
 import { askConfirm, showAlert } from "../lib/confirm";
+import { focusIsLost } from "../lib/dialogFocus";
 import { forInputMethod } from "../lib/focus";
-import { menuField } from "../lib/mobile";
+import { menuField, pressedKey } from "../lib/mobile";
 import { pluginCell } from "../plugins/PluginCell";
 import { DateEditor, MenuList, PersonPicker, RelationPicker } from "./Cell";
 import { parseNumberInput } from "./format";
+import { focusCell } from "./gridNav";
 import type { useDatabaseActions } from "./hooks";
 import { PropertyIcon } from "./icons";
 import { OptionPicker } from "./OptionPicker";
@@ -71,6 +73,18 @@ export function useRowsEdit({
   const [line, setLine] = useState<Line | null>(null);
   /** How many rows are being changed. */
   const [working, setWorking] = useState(0);
+  const lineBox = useRef<HTMLDivElement>(null);
+  /** What the panel was opened from last, and the same while it is on the page. */
+  const opener = useRef<HTMLElement | null>(null);
+  const openedAt = () => (opener.current?.isConnected ? opener.current : null);
+  useEffect(() => {
+    // The line has just come, or says something else: with the keyboard one goes on from Undo, and once that is pressed and
+    // gone, from where the panel was opened. Not from where the person has gone meanwhile, and not after the mouse or a
+    // finger, as in Popover.
+    if (!line || !pressedKey() || !(focusIsLost() || document.activeElement === opener.current)) return;
+    const to = lineBox.current?.querySelector<HTMLElement>("[data-rows-undo]") ?? openedAt() ?? lineBox.current?.querySelector("button");
+    if (to) focusCell(to);
+  }, [line]);
   if (!actions) return { edit: undefined, panel: null, line: null };
 
   async function run(count: number, prop: DatabaseProperty, work: () => Promise<Line>) {
@@ -105,12 +119,19 @@ export function useRowsEdit({
         : [t("selection.undone", { count: line.undone }), line.stayed ? t("selection.stayed", { count: line.stayed }) : ""].join(" ").trim();
   return {
     // While rows are being changed, the button stays as it is, with the focus, and does nothing.
-    edit: { open: (at) => !working && setAnchor(at), disabled: !online },
+    edit: {
+      open: (at) => {
+        if (working) return;
+        opener.current = at;
+        setAnchor(at);
+      },
+      disabled: !online,
+    },
     panel: anchor && rows.length > 0 && (
       <EditPanel anchor={anchor} rows={rows} columns={columns} onCreateOption={onCreateOption} onApply={change} onClose={() => setAnchor(null)} />
     ),
     line: says && (
-      <div data-rows-edited data-print-hide className="flex w-fit max-w-full items-center gap-1 rounded-lg border border-neutral-200 bg-white py-0.5 pr-0.5 pl-3 text-sm shadow-sm dark:border-neutral-700 dark:bg-neutral-900">
+      <div ref={lineBox} data-rows-edited data-print-hide className="flex w-fit max-w-full items-center gap-1 rounded-lg border border-neutral-200 bg-white py-0.5 pr-0.5 pl-3 text-sm shadow-sm dark:border-neutral-700 dark:bg-neutral-900">
         <span role="status" className="min-w-0 py-1 [overflow-wrap:anywhere]">
           {says}
         </span>
@@ -118,6 +139,8 @@ export function useRowsEdit({
           <button
             type="button"
             onClick={() => undo(line.prop, line.done)}
+            // Still held down since it answered the question: only a press of its own takes the change back.
+            onKeyDown={(e) => e.key === "Enter" && e.repeat && e.preventDefault()}
             disabled={!online}
             title={online ? undefined : t("offline.unavailable")}
             data-rows-undo
@@ -129,7 +152,11 @@ export function useRowsEdit({
         {!working && (
           <button
             type="button"
-            onClick={() => setLine(null)}
+            onClick={() => {
+              const back = pressedKey() && openedAt();
+              if (back) focusCell(back);
+              setLine(null);
+            }}
             aria-label={t("common.close")}
             title={t("common.close")}
             className="flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 max-md:min-h-10 max-md:min-w-10 dark:hover:bg-neutral-800"

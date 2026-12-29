@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { openedFrom } from "../lib/dialogFocus";
+import { focusIsLost, openedFrom } from "../lib/dialogFocus";
 import { forInputMethod } from "../lib/focus";
+import { pressedKey } from "../lib/mobile";
+import { focusCell } from "./gridNav";
 
 /** The top of a panel: under its anchor, or above it when there is no room below. */
 export function panelTop(anchor: Pick<DOMRect, "top" | "bottom">, height: number, windowHeight: number): number {
@@ -48,7 +50,10 @@ export const usePopoverSide = () => useContext(SideContext);
 /** A phone or a tablet, where a tap in a field brings up a keyboard over the lower part of the window. */
 const touchScreen = () => !!window.matchMedia?.("(hover: none) and (pointer: coarse)").matches;
 
-/** Floating panel anchored under an element. Closes on outside click and Escape. */
+/**
+ * Floating panel anchored under an element. Closes on outside click and Escape. Closed with a key, it gives the focus back
+ * to its anchor.
+ */
 export function Popover({
   anchor,
   onClose,
@@ -117,7 +122,15 @@ export function Popover({
   }, [anchor, width, align, hugging]);
 
   useEffect(() => {
-    if (ref.current && anchor instanceof HTMLElement) openedFrom(ref.current, anchor);
+    const panel = ref.current;
+    if (!panel || !(anchor instanceof HTMLElement)) return;
+    openedFrom(panel, anchor);
+    return () => {
+      // Only when the focus went with the panel: what opened after it, or the cell it was for, may have it by now. Not after
+      // the mouse or a finger: tools that show while they have the focus (over an image) would stay, and Space, to scroll
+      // on, would press the anchor.
+      if (!panel.isConnected && pressedKey() && focusIsLost()) focusCell(anchor);
+    };
   }, [anchor]);
 
   useEffect(() => {

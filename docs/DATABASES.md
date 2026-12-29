@@ -77,8 +77,8 @@ routine](ROUTINES.md#limits), and change such rows in parts, with a pause betwee
 
 Then a line above the table says how many rows were changed, and **Undo** gives each of them back what it held. A row that
 somebody has changed since, that is locked by now or gone, stays as it is, and the line says how many did. An automation
-that ran is not undone, and may run again, as this changes the rows once more. The line stays until you close it, change
-several rows again or leave the table.
+that ran is not undone, and may run again, as this changes the rows once more. With the keyboard you are on **Undo** as
+soon as the line is there. The line stays until you close it, change several rows again or leave the table.
 
 This takes a connection to the server, and up to 1,000 rows at a time.
 
