@@ -4,7 +4,7 @@
 // record of its author's for two days (whispmind.records, kind "ask"), without the question and without the answer, which only a
 // conversation that is kept holds. The text of an answer in one that isn't stays in memory for an hour.
 
-import { activityKept, answerData, lastingSet } from "./chats.js";
+import { activityKept, answerData, lastingSet, someMade } from "./chats.js";
 
 const ID = /^[A-Za-z0-9-]{8,64}$/;
 const DAY = 86_400_000;
@@ -224,8 +224,9 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
   }
 
   /**
-   * What became of a question, for its author: { state, chatId, message, changed, interrupted?, left? }: whether the server was stopped
-   * before its answer was over, and whether the answer ended because its reader left.
+   * What became of a question, for its author: { state, chatId, message, changed, interrupted?, left? }: whether something that it, or the
+   * answer it went on with, changed is there now (see someMade), whether the server was stopped before its answer was over, and whether the
+   * answer ended because its reader left.
    */
   function find(userId, id) {
     const data = known(userId, id);
@@ -233,7 +234,8 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     // Nothing came of an answer to the card, and the card still waits: that is what there is to show.
     const waiting = data.state === "nothing" && !data.messageId && data.of && data.chatId ? chats.waiting(userId, data.chatId, data.of) : null;
     const message = data.state === "writing" ? null : (waiting ?? messageOf(userId, id, data));
-    return { state: data.state, chatId: data.chatId ?? null, message, changed: !!(data.answer ?? message?.answer), ...(data.cut && data.state !== "writing" ? { interrupted: true } : {}), ...(data.left ? { left: true } : {}) };
+    const answer = data.answer ?? message?.answer;
+    return { state: data.state, chatId: data.chatId ?? null, message, changed: !!answer && someMade(ai.changes(userId, answer)), ...(data.cut && data.state !== "writing" ? { interrupted: true } : {}), ...(data.left ? { left: true } : {}) };
   }
 
   /** Whether what came of a question is known: it was worked, or came to nothing. */

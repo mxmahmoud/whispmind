@@ -1504,12 +1504,15 @@ describe("the assistant's chat panel", () => {
       const p = await drawnPanel(LOOP);
       p.keeps([
         { id: "m1", role: "user", content: "Add milk, and when does the pool open?" },
-        { id: "m2", role: "assistant", content: "Milk is on the list.", way: "quick", v: 2, answer: "a1", stopped: true, activity: [{ id: "t1", kind: "web", label: "swimming pool opening hours" }] },
+        { id: "m2", role: "assistant", content: "Milk is on the list.", way: "quick", v: 2, answer: "a1", made: true, stopped: true, activity: [{ id: "t1", kind: "web", label: "swimming pool opening hours" }] },
         { id: "m3", role: "user", content: "When does the pool open?" },
         { id: "m4", role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true },
+        // Its change only waits on its card.
+        { id: "m5", role: "user", content: "Add bread, and when does the pool open?" },
+        { id: "m6", role: "assistant", content: "Bread goes on the list.", way: "quick", v: 2, answer: "a2", made: false, stopped: true },
       ]);
       await p.opens();
-      expect(p.texts(".ai-state")).toEqual(["Stopped. What was changed before stays, and can be undone.", "Stopped."]);
+      expect(p.texts(".ai-state")).toEqual(["Stopped. What was changed before stays, and can be undone.", "Stopped.", "Stopped."]);
       // The lookup that never ended says so, once the rows are opened.
       await act(async () => pressNode(p.box.querySelector(".ai-look-fold")!));
       expect(p.texts("[data-look-state='stopped']")).toEqual(["■Searching the web: «swimming pool opening hours» · stopped"]);
@@ -1692,10 +1695,13 @@ describe("the assistant's chat panel", () => {
     try {
       const p = await drawnPanel(LOOP);
       const messages = (more: object) => [{ id: "m1", role: "user", content: "Add milk, and what is on the list?" }, { id: "m2", role: "assistant", content: "Milk goes on the list.", way: "quick", v: 2, error: "The service stopped.", ...more }];
-      p.keeps(messages({ answer: "a1" }));
+      p.keeps(messages({ answer: "a1", made: true }));
       await p.opens();
       expect(p.button("Try again")).toBeUndefined();
       expect(p.texts("[data-assistant-changed-stays]")).toEqual(["What was changed stays. Ask again only for what is missing."]);
+      p.keeps(messages({ answer: "a1", made: false }));
+      await p.opens();
+      expect(p.texts("[data-assistant-changed-stays]")).toEqual([]);
       // Nothing was changed: it can be asked again.
       p.keeps(messages({}));
       await p.opens();

@@ -1461,6 +1461,11 @@ export function waitText(seconds, locale) {
   return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }).format(n);
 }
 
+/** Whether something that an answer changed is there now, by its changes: as the server says it (someMade in chats.js). */
+export const someMade = (changes) => changes.some(({ proposal }) => proposal.undo === "ready" || proposal.undo === "redone");
+/** The same of a message: by its changes where they came with it, else as the server said when the message was read (`made`). */
+const hasMade = (m) => (m.changes ? someMade(m.changes) : m.made === true);
+
 /** The messages of a conversation as the chat shows them. */
 export const mapMessages = (list) =>
   (Array.isArray(list) ? list : [])
@@ -1478,6 +1483,8 @@ export const mapMessages = (list) =>
       // A quick one: the changes themselves are asked for by its id.
       ...(m.way === "quick" ? { way: "quick" } : {}),
       ...(typeof m.answer === "string" && m.answer ? { answer: m.answer } : {}),
+      // Whether something of them is there, where the answer broke off or waits.
+      ...(typeof m.made === "boolean" ? { made: m.made } : {}),
       // The question under which that is kept: asked again, it goes on with it.
       ...(typeof m.answerOf === "string" && m.answerOf ? { answerOf: m.answerOf } : {}),
       ...(typeof m.note === "string" && m.note ? { note: m.note } : {}),
@@ -1910,8 +1917,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       put({ pending: false, thinking: 0, lost: false, stopping: false, error: null, stopped: true, ...text });
     };
     /** What the message shows of changes that were made before: those stay. */
-    const { answer: had, changes, note } = S.messages[S.messages.length - 1];
-    const shown = had ? { answer: had, ...(changes ? { changes } : {}), ...(note ? { note } : {}) } : {};
+    const { answer: had, changes, note, made } = S.messages[S.messages.length - 1];
+    const shown = had ? { answer: had, ...(changes ? { changes } : {}), ...(made === undefined ? {} : { made }), ...(note ? { note } : {}) } : {};
+    /** Whether something of them is there: a change that only waits on its card is none. Not denied where nobody has said it. */
+    const hadMade = !!had && (hasMade({ changes, made }) || (!changes && made === undefined));
     S.running = false;
     S.controller = null;
     S.busy = true;
@@ -1934,10 +1943,11 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         const is = await api(`/asks/${encodeURIComponent(askId)}`);
         if (is.state !== "writing") {
           const [answer] = mapMessages([is.message]);
-          const { stopped: cut, error, ...told } = answer ?? {};
+          const { stopped: cut, error, ...rest } = answer ?? {};
+          const told = rest.answer ? { ...rest, made: !!is.changed } : rest;
           // A question the answer stopped with is an answer: it waits for the person.
           const nothing = is.state !== "done" || !(told.content?.trim() || told.answer || told.steps || told.runId || told.consent || error);
-          const changed = is.changed || !!told.answer || !!had;
+          const changed = is.changed || hadMade;
           const broke = is.interrupted ? (changed ? texts.restartedChanged : texts.restarted) : changed ? texts.changesStay : texts.nothingDone;
           // Not ended by the broken connection: somebody stopped it, here or in another window.
           const halted = !!cut && stays() && !is.left;
@@ -1967,9 +1977,9 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
             S.notice = stop ? null : { kind: "error", text: texts.nothingDone };
             return { ok: false, restore: true };
           }
-          if (instead) put({ ...instead, ...shown, pending: false, lost: false, stopping: false, ...(stop ? {} : { error: had ? texts.changesStay : texts.nothingDone }) }, { anew: true });
+          if (instead) put({ ...instead, ...shown, pending: false, lost: false, stopping: false, ...(stop ? {} : { error: hadMade ? texts.changesStay : texts.nothingDone }) }, { anew: true });
           else if (stop) stopped();
-          else put({ ...shown, pending: false, lost: false, ...(had ? {} : { unsent: true }), error: had ? texts.changesStay : texts.nothingDone }, { anew: true });
+          else put({ ...shown, pending: false, lost: false, ...(had ? {} : { unsent: true }), error: hadMade ? texts.changesStay : texts.nothingDone }, { anew: true });
           break;
         }
         // While it is only asked once more, a stop goes on being one.
@@ -3527,10 +3537,10 @@ export async function activate(whispmind) {
           ),
         ),
       !m.pending && m.help?.length > 0 && h("div", { className: "ai-help-from" }, fill(T.helpFrom, { titles: m.help.map((x) => x.title).join(", ") })),
-      // What it changed before the stop stays; one that was over by then is not stopped at all.
-      m.stopped && h("div", { className: "ai-state" }, m.answer ? (m.late ? T.stoppedLate : T.stoppedChanged) : T.stopped),
+      // What it changed before the stop stays, where it did change something; one that was over by then is not stopped at all.
+      m.stopped && h("div", { className: "ai-state" }, m.answer && m.late ? T.stoppedLate : m.answer && hasMade(m) ? T.stoppedChanged : T.stopped),
       m.error && h("div", { className: "ai-error", role: "alert" }, m.error),
-      m.error && last && m.answer && !changedUnder(m) && h("div", { className: "ai-state", "data-assistant-changed-stays": "" }, T.changedStays),
+      m.error && last && m.answer && hasMade(m) && !changedUnder(m) && h("div", { className: "ai-state", "data-assistant-changed-stays": "" }, T.changedStays),
       !m.pending && m.byWords && last && !m.error && h(AlwaysOffer),
       !m.pending &&
         h(

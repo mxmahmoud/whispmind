@@ -4,7 +4,7 @@
 // Stop is a request of its own (POST /stop), by the id of the question or for a whole conversation.
 import { AsyncResource } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import { lastingMap } from "./chats.js";
+import { lastingMap, someMade } from "./chats.js";
 
 /** Answers that go on without a reader: of one person, and of everybody (each is a request to the service, and its texts in memory). */
 export const AWAY_PER_PERSON = 2;
@@ -100,18 +100,17 @@ export function createAnswers(whispmind) {
  * `whispmind.ai.tellAnswer`. `consent`: it stopped with a question to them; `error`: it failed; `changes`: its changes as they are now
  * (whispmind.ai.changes), of which `count` wait.
  *
- * What was made is told by what can be taken back, not by "applied": a change that was so already is applied, too, and wrote nothing,
- * and one that was refused after some of its rows has written those.
+ * What was made is told by what can be taken back (`someMade`), not by "applied": a change that was so already is applied, too, and
+ * wrote nothing, and one that was refused after some of its rows has written those.
  */
 export function newsOf({ consent = null, error = null, changes = [] }) {
   const some = (test) => changes.some(({ proposal }) => test(proposal));
   const count = changes.filter(({ proposal }) => proposal.status === "open").length;
   if (consent) return { kind: "asks", count };
   if (error) return { kind: "failed", count };
-  // One made again after an undo is there as well, but can't be undone once more.
-  const made = some(({ undo }) => undo === "ready" || undo === "redone");
-  if (made && (count > 0 || some(({ status }) => status === "failed"))) return { kind: "part", count };
+  if (someMade(changes) && (count > 0 || some(({ status }) => status === "failed"))) return { kind: "part", count };
   if (count > 0) return { kind: "suggestions", count };
+  // One made again after an undo is there as well, but can't be undone once more.
   return { kind: some(({ undo }) => undo === "ready") ? "changed" : "done", count };
 }
 

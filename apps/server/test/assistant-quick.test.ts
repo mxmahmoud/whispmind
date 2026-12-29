@@ -14,9 +14,9 @@ import { aiRuns, carriedWords, users } from "../src/db/schema.js";
 // @ts-expect-error plain JavaScript plugin
 import { createAnswers, LOOKED_WITHIN, newsOf } from "../plugins/assistant/answers.js";
 // @ts-expect-error plain JavaScript plugin
-import { ACTIVITY_MAX, activityKept, answerData, turnsRead } from "../plugins/assistant/chats.js";
+import { ACTIVITY_MAX, activityKept, answerData, someMade, turnsRead } from "../plugins/assistant/chats.js";
 // @ts-expect-error plain JavaScript plugin
-import { chatAnswer } from "../plugins/assistant/client.js";
+import { chatAnswer, someMade as someMadeInBrowser } from "../plugins/assistant/client.js";
 // @ts-expect-error plain JavaScript plugin
 import { DROP_MARK, ERROR_MARK, errorDetail, EVENT_MARK, isSmallModel, SOURCES_MARK, storedAnswer, THINK_EVERY, THINK_MARK } from "../plugins/assistant/server.js";
 
@@ -1048,6 +1048,26 @@ describe("AI assistant: a chat that follows what an answer looks up", () => {
     expect(kept.activity).toEqual([{ id: "l1", kind: "find", label: "oat milk" }, { id: "l2", kind: "table", label: "Shopping", ok: true, shown: (before.parts[4] as { shown: object }).shown }]);
     expect((await boris.get(`${A}/asks/${askId}`)).json()).toMatchObject({ state: "done", changed: true, message: { content: kept.content, stopped: true, answer: kept.answer } });
     expect(await titles(list.id)).toEqual(["Milk"]);
+  });
+
+  it("says of an answer that was stopped whether anything of its changes was made: one that waits for a press is none", async () => {
+    await enable({ embeddings: "openai" });
+    const list = await shopping();
+    for (const made of [false, true]) {
+      if (made) await atOnce();
+      const chatId = await newChat({ scope: "all" });
+      const hold = held("oat milk");
+      reply = (res, seen) => write(res, `Bread goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, made ? "Bread" : "Milk")(seen), tools: [{ find: "oat milk" }] })}`);
+      const askId = `question-followed-made-${made}`;
+      const got = await asking({ chatId, askId, question: `Add ${made ? "bread" : "milk"} to the shopping list, and tell me whether oat milk is on it` });
+      await waitFor(() => hold.asked > 0);
+      got.leave();
+      await waitFor(async () => (await messagesOf(chatId)).length === 2);
+      const answer = expect.any(String);
+      expect((await messagesOf(chatId))[1]).toMatchObject({ stopped: true, answer, made });
+      expect((await boris.get(`${A}/asks/${askId}`)).json()).toMatchObject({ state: "done", changed: made, message: { stopped: true, answer, made } });
+      expect(await titles(list.id)).toEqual(made ? ["Bread"] : []);
+    }
   });
 
   it("is refused without an id for the question, before anything is asked or kept", async () => {
@@ -3585,6 +3605,14 @@ describe("AI assistant: what a notice says of an answer", () => {
     expect([kindOf("made"), kindOf("made", "soAlready"), kindOf("made", "undone")]).toEqual(["changed", "changed", "changed"]);
     expect([kindOf("waits"), kindOf("waits", "soAlready"), kindOf("waits", "refused"), kindOf("waits", "undone")]).toEqual(Array(4).fill("suggestions"));
     expect([kindOf("made", "waits"), kindOf("madeAgain", "waits"), kindOf("made", "refused"), kindOf("partly"), kindOf("partly", "waits")]).toEqual(Array(5).fill("part"));
+  });
+
+  it("takes nothing for made that only waits, was so already or was taken back, in the browser as on the server", () => {
+    const made = ["made", "madeAgain", "partly"];
+    for (const some of [someMade, someMadeInBrowser]) {
+      expect((Object.keys(STATES) as State[]).filter((state) => some([STATES[state]]))).toEqual(made);
+      expect([some([]), some([STATES.waits, STATES.made])]).toEqual([false, true]);
+    }
   });
 
   it("holds for every mix of changes, for an answer that failed and for one that asks", () => {

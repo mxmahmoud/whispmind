@@ -125,6 +125,12 @@ function lastingOne(whispmind, name, make) {
 }
 
 /**
+ * Whether something that an answer changed is there now, by its changes (whispmind.ai.changes): what can be taken back. One that waits
+ * for a press has changed nothing, nor has one that was so already, which is applied all the same. The browser goes by the same (client.js).
+ */
+export const someMade = (changes) => changes.some(({ proposal }) => proposal.undo === "ready" || proposal.undo === "redone");
+
+/**
  * What a model is given of an answer: its text; nothing of one that failed or is empty, unless it had changed something by
  * then (BROKE_OFF), or stopped to ask, whether it still waits for the person (`consent`) or another question came first
  * (`asked`).
@@ -440,6 +446,13 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     });
   }
 
+  /**
+   * The messages as the browser is given them (see withReadableSources). One that broke off, or waits for a yes, says whether something
+   * it changed is there now (`made`): what the chat says of it goes by that.
+   */
+  const given = (userId, list) =>
+    withReadableSources(userId, list).map((m) => (m.answer && (m.stopped || m.error || m.consent) ? { ...m, made: someMade(whispmind.ai.changes(userId, m.answer)) } : m));
+
   /** The messages with the text of the answers worked out in steps (the last turns: what a model is given). */
   const withRunAnswers = (userId, list) =>
     list.map((m, i) => (i >= list.length - 40 && m.role === "assistant" && typeof m.runId === "string" ? { ...m, content: answerOf(userId, m.runId) } : m));
@@ -695,13 +708,13 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
   function message(userId, chatId, messageId) {
     const r = records.get(userId, "msg", messageId);
     if (r?.parent !== find(userId, chatId).id) return null;
-    return withReadableSources(userId, [{ id: r.id, ...(r.data && typeof r.data === "object" ? r.data : {}) }])[0];
+    return given(userId, [{ id: r.id, ...(r.data && typeof r.data === "object" ? r.data : {}) }])[0];
   }
 
   /** The message of a conversation that waits for the person's yes or no to this question (`of`); null when none does. */
   function waiting(userId, chatId, of) {
     const last = messages(userId, find(userId, chatId).id).at(-1);
-    return last?.consent?.of === of ? withReadableSources(userId, [last])[0] : null;
+    return last?.consent?.of === of ? given(userId, [last])[0] : null;
   }
 
   /** A conversation up to one of its answers, as `turnsRead` gives it, also when that one was cut; empty when it says nothing or is gone. */
@@ -798,7 +811,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     guard(user);
     const r = find(user.id, params.chatId);
     answers.look(user.id, { chatId: r.id });
-    return { chat: view(user.id, r), messages: withReadableSources(user.id, messages(user.id, r.id)) };
+    return { chat: view(user.id, r), messages: given(user.id, messages(user.id, r.id)) };
   });
 
   // A new title, or another effort for the conversation's next questions. `web: false` takes the person's yes to the web

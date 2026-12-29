@@ -709,7 +709,7 @@ describe("a question whose answer looks things up by itself", () => {
   const timing = event({ type: "timing", ms: 1800, turns: 2 });
   const consent = { kind: "web", host: "search.example.org", queries: ["swimming pool opening hours"], pages: [], of: "q1" };
   const asks = event({ type: "consent", consent });
-  const changes = [{ proposal: { id: "p1", status: "applied" } }];
+  const changes = [{ proposal: { id: "p1", status: "applied", undo: "ready" } }];
   const made = { chat: { id: "c1", title: "" } };
   const gone = refused(404, "not_found", "Not found.");
   /** An answer whose parts come when the test says so, until it ends it one way or another. */
@@ -1631,6 +1631,34 @@ describe("an answer that goes on when it is left", () => {
       expect(S.messages.at(-1)).toMatchObject(lost);
       expect(S.messages.at(-1)).not.toHaveProperty("unsent");
       expect(S.notice).toBeNull();
+    }
+  });
+
+  it("doesn't say that something was changed when its change only waits for a press, or was so already", async () => {
+    const [waits, so] = [{ status: "open", undo: null }, { status: "applied", undo: null }];
+    const gone = refused(404, "not_found", "This question didn't reach the server.");
+    const told = (more: object) => ({ state: "done", chatId: "c1", changed: false, message: { id: "m2", role: "assistant", content: "", way: "quick", answer: "a1", ...more }, ...more });
+    for (const proposal of [waits, so]) {
+      for (const [state, error] of [
+        [told({ interrupted: true }), "Restarted. Nothing was changed."],
+        [gone, "Broken off. Nothing was changed."],
+      ] as const) {
+        const changes = [{ proposal: { id: "p1", ...proposal } }];
+        let breaks = () => {};
+        const body = new ReadableStream({
+          start(c) {
+            c.enqueue(enc.encode(`${begun}${event({ type: "changes", answer: "a1", changes })}`));
+            breaks = () => c.error(new TypeError("network error"));
+          },
+        });
+        const made = going([state], { stream: () => ({ body }) });
+        const S: any = made.engine.session("all", "all", null);
+        const sent = made.engine.send(S, "Add milk, and look up when the pool opens", quick);
+        await vi.waitFor(() => expect(S.messages.at(-1).answer).toBe("a1"));
+        breaks();
+        await sent;
+        expect(S.messages.at(-1)).toMatchObject({ answer: "a1", error, pending: false });
+      }
     }
   });
 
