@@ -1405,6 +1405,10 @@ const nextPiece = (reader) =>
   reader.read().catch((e) => {
     throw Object.assign(new Error("broken off", { cause: e }), { status: 0, code: "offline", brokeOff: true });
   });
+/** A page in place of an answer: something in between wrote it, such as the sign-in of a proxy. */
+const refusePage = (res) => {
+  if (res.headers?.get("content-type")?.includes("text/html")) throw Object.assign(new Error("a page instead"), { status: 0, code: "offline", brokeOff: true });
+};
 /** An id for a question, by which the server works it once, however often it is sent. (Only pages over HTTPS have randomUUID.) */
 const newAskId = () =>
   typeof crypto.randomUUID === "function" ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -1948,8 +1952,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           throw e;
         }
       }
-      // A page in place of an answer: something in between wrote it, such as the sign-in of a proxy.
-      if (res.headers?.get("content-type")?.includes("text/html")) throw Object.assign(new Error("a page instead"), { status: 0, code: "offline" });
+      refusePage(res);
       begun?.();
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -2527,6 +2530,7 @@ export async function activate(whispmind) {
    */
   async function stream(body, signal, onText, onThinking) {
     const res = await whispmind.fetch("/run", { method: "POST", body, signal });
+    refusePage(res);
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let all = "";

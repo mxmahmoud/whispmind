@@ -889,6 +889,29 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("takes the page of a proxy for no text of the assistant in the menu of a selection", async () => {
+    const { menu } = await load({}, undefined, {
+      fetch: async () => new Response("<!doctype html><title>Sign in</title>", { headers: { "content-type": "text/html; charset=utf-8" } }),
+    });
+    const doc = new FakeDocument();
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, location: { origin: "https://notes.example.org" } }));
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    try {
+      const { createRoot } = await import("react-dom/client");
+      const box = doc.body.appendChild(doc.createElement("div"));
+      const root = createRoot(box as unknown as Element);
+      let drawn: any = null;
+      menu.actions[0].run({ text: "Some text", pageId: "p1", showPanel: (render: (panel: unknown) => unknown) => (drawn = render({ close: () => {}, replace: () => {}, insertBelow: () => {} })) });
+      await act(async () => root.render(drawn));
+      await vi.waitFor(() => expect(box.textContent).toContain("The connection broke."));
+      expect(box.textContent).not.toContain("Sign in");
+      await act(async () => root.unmount());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("tells the server which answer was put into the page", async () => {
     try {
       const insert = vi.fn();
