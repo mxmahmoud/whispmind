@@ -23,8 +23,15 @@ export function inlineSign(el?: Element | null): 1 | -1 {
   return (own || uiDir()) === "rtl" ? -1 : 1;
 }
 
-/** The `dir` of an element that shows a text somebody wrote. */
-export const dirFor = (text: string | null | undefined): Dir | undefined => (text ? (textDirection(text) ?? undefined) : undefined);
+/** Digits and signs without a letter: "+49 30 123456", "-5", "12 / 3 = 4". Not a lone number ("42", "3.5", "17:30"), which reads the same in every line. */
+export const isFigures = (text: string) => /\d/.test(text) && !/^\s*\d+(?:[.,:]\d+)*\s*$/.test(text) && textDirection(text) === null;
+
+/**
+ * The `dir` of an element that shows a text somebody wrote. Figures read from left to right in every language, but stand where the
+ * interface has them: "auto" does the one, a rule of index.css the other.
+ */
+export const dirFor = (text: string | null | undefined): Dir | "auto" | undefined =>
+  text ? (textDirection(text) ?? (isRtl() && isFigures(text) ? "auto" : undefined)) : undefined;
 
 /** An arrow key as it is meant along the line: where that runs to the left, the arrow to the left goes on. */
 export function inlineKey(key: string, sign: 1 | -1): string {
@@ -58,8 +65,8 @@ export function watchFields() {
     const el = e.target;
     if (!(el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && TYPED.has(el.type)))) return;
     if (el.matches("[data-dir-fixed], .font-mono")) return;
-    const dir = textDirection(el.value);
-    if (dir === null) el.removeAttribute("dir");
+    const dir = dirFor(el.value);
+    if (dir === undefined) el.removeAttribute("dir");
     else if (el.dir !== dir) el.dir = dir;
   };
   document.addEventListener("focusin", follow);

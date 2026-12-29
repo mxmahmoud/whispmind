@@ -1,14 +1,22 @@
-import { Extension } from "@tiptap/core";
+import { Extension, type JSONContent } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { textDirection, uiDir, type Dir } from "../lib/direction";
+import { isFigures, textDirection, uiDir, type Dir } from "../lib/direction";
 
 // A block that runs against what is around it (an Arabic paragraph in an English page) is drawn from its own side. Only drawn: the
 // direction is that of its first letter, nothing of it is stored, and a page in one direction gets no attribute at all.
 
 /** Blocks that go by their first line: its bullet, box, bar, emoji or arrow stands at the side the line starts at. */
 const LED = new Set(["listItem", "taskItem", "blockquote", "callout", "details", "nestedBlock"]);
+const ITEMS = new Set(["listItem", "taskItem"]);
+/** What only holds blocks, without a box of its own around them. */
+const BARE = new Set(["bulletList", "orderedList", "taskList", "nestedBlock"]);
+/** Blocks without text that are the author's own, where the others (databases, calendars, widgets) speak the reader's language. */
+const PLACED = new Set(["image", "fileAttachment", "drawing", "video", "audio", "buttonBlock", "mathBlock"]);
+
+/** How many steps the lines of each side are indented by, outside of any list. */
+const FLUSH: Record<Dir, number> = { "ltr": 0, "rtl": 0 };
 
 /** Nodes stay the same objects until they change: each is read once. */
 const read = new WeakMap<Node, Dir | null>();
@@ -25,43 +33,85 @@ function directionIn(node: Node): Dir | null {
   return dir;
 }
 
-/** The blocks to draw against what is around them, in an interface that runs `ui`. */
-export function directionBlocks(doc: Node, ui: Dir): { pos: number; size: number; dir: Dir }[] {
-  const found: { pos: number; size: number; dir: Dir }[] = [];
-  const look = (parent: Node, start: number, around: Dir) =>
-    parent.forEach((node, offset) => {
+/** The same of a page that is no document yet. */
+export function contentDirection(content: JSONContent): Dir | null {
+  if (content.type === "text") return textDirection(content.text ?? "");
+  if (content.type === "codeBlock") return null;
+  for (const child of content.content ?? []) {
+    const dir = contentDirection(child);
+    if (dir) return dir;
+  }
+  return null;
+}
+
+/** A line of figures without a letter ("+49 30 123456"). One with a link to a page, a name or a date in it goes by what is around. */
+function figuresIn(node: Node): boolean {
+  if (!node.isTextblock || node.type.spec.code || directionIn(node) !== null || !isFigures(node.textContent)) return false;
+  for (let i = 0; i < node.childCount; i++) if (!node.child(i).isText && node.child(i).type.name !== "hardBreak") return false;
+  return true;
+}
+
+export interface DrawnBlock {
+  pos: number;
+  size: number;
+  dir: Dir | "auto";
+  /** Of an item of a list, and of a block indented under another one: how many steps its own side is still to be indented (--nt-in). */
+  inset?: number;
+}
+
+/**
+ * The blocks to draw against what is around them, in an interface that runs `ui`. `page`: the direction of the page itself, where it does
+ * not go by the interface: that of a published one is the same for every visitor.
+ */
+export function directionBlocks(doc: Node, ui: Dir, page: Dir = ui): DrawnBlock[] {
+  const found: DrawnBlock[] = [];
+  // `steps`: how many steps of lists the lines of each side are indented by there.
+  const look = (parent: Node, start: number, around: Dir, steps: Record<Dir, number>) =>
+    parent.forEach((node, offset, index) => {
       const pos = start + offset;
+      const size = node.nodeSize;
       const { name, spec } = node.type;
-      // What holds controls, or columns, stands as the interface does: databases, widgets, images, code with its bar, tables.
-      const own = (node.isAtom && !node.isText) || !!spec.code || name === "table";
-      const dir = own ? ui : node.isTextblock || LED.has(name) ? (directionIn(node) ?? around) : around;
-      if (dir !== around) found.push({ pos, size: node.nodeSize, dir });
-      if (!node.isTextblock && !node.isAtom) look(node, pos + 1, dir);
+      const item = ITEMS.has(name);
+      const under = parent.type.name === "nestedBlock" && index > 0;
+      const step = steps[around] + (under ? 1 : 0);
+      // What holds controls, or columns, stands as the interface or the page does: databases, widgets, images, code with its bar, tables.
+      const own = node.isAtom && !node.isText ? (PLACED.has(name) ? page : ui) : spec.code || name === "table" ? page : null;
+      const dir = own ?? (node.isTextblock || LED.has(name) ? (directionIn(node) ?? around) : around);
+      if (dir !== around) found.push({ pos, size, dir, ...(item || under ? { inset: step - steps[dir] } : {}) });
+      else if (around === "rtl" && figuresIn(node)) found.push({ pos, size, dir: "auto", ...(under ? { inset: 0 } : {}) });
+      if (node.isTextblock || node.isAtom) return;
+      const inside = item ? { ...steps, [around]: step, [dir]: step + 1 } : BARE.has(name) ? { ...steps, [around]: step, [dir]: step } : FLUSH;
+      look(node, pos + 1, dir, inside);
     });
-  look(doc, 0, ui);
+  look(doc, 0, page, FLUSH);
   return found;
 }
 
-const draw = (doc: Node) => {
-  const blocks = directionBlocks(doc, uiDir());
-  return blocks.length
-    ? DecorationSet.create(
-        doc,
-        blocks.map(({ pos, size, dir }) => Decoration.node(pos, pos + size, { dir })),
-      )
-    : DecorationSet.empty;
-};
+const decorationOf = ({ pos, size, dir, inset }: DrawnBlock) =>
+  Decoration.node(pos, pos + size, { dir, ...(inset === undefined ? {} : { style: `--nt-in: ${inset}` }) }, { key: `${dir} ${inset}` });
 
-export const BlockDirection = Extension.create({
+const drawAll = (doc: Node, blocks: DrawnBlock[]) => (blocks.length ? DecorationSet.create(doc, blocks.map(decorationOf)) : DecorationSet.empty);
+
+/** What is drawn after a change: only the blocks it touched are drawn anew. In a long page that runs against the interface each has one. */
+function drawChanged(tr: Transaction, drawn: DecorationSet, blocks: DrawnBlock[]): DecorationSet {
+  const wanted = new Map(blocks.map((block) => [`${block.pos} ${block.size} ${block.dir} ${block.inset}`, block]));
+  const kept = drawn.map(tr.mapping, tr.doc);
+  const gone = kept.find().filter(({ from, to, spec }) => !wanted.delete(`${from} ${to - from} ${(spec as { key: string }).key}`));
+  return kept.remove(gone).add(tr.doc, [...wanted.values()].map(decorationOf));
+}
+
+export const BlockDirection = Extension.create<{ page: Dir | null }>({
   name: "blockDirection",
+  addOptions: () => ({ page: null }),
   addProseMirrorPlugins() {
     const key = new PluginKey<DecorationSet>("blockDirection");
+    const blocksOf = (doc: Node) => directionBlocks(doc, uiDir(), this.options.page ?? uiDir());
     return [
       new Plugin<DecorationSet>({
         key,
         state: {
-          init: (_, { doc }) => draw(doc),
-          apply: (tr, drawn) => (tr.docChanged ? draw(tr.doc) : drawn),
+          init: (_, { doc }) => drawAll(doc, blocksOf(doc)),
+          apply: (tr, drawn) => (tr.docChanged ? drawChanged(tr, drawn, blocksOf(tr.doc)) : drawn),
         },
         props: { decorations: (state) => key.getState(state) },
       }),

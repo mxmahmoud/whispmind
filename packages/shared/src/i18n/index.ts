@@ -5,7 +5,7 @@ import { es } from "./es.js";
 import { fr } from "./fr.js";
 import { it } from "./it.js";
 import { tr } from "./tr.js";
-import { directionOf, keptTogether, textDirection } from "./direction.js";
+import { byItself, directionOf, keptTogether } from "./direction.js";
 import type { Catalogue, Message, MessageKey } from "./types.js";
 
 export { arrowOnward, directionOf, textDirection } from "./direction.js";
@@ -160,10 +160,12 @@ function format(message: Message, locale: Locale, textLocale: Locale, params?: R
   if (brand !== DEFAULT_APP_NAME && !(key && SOFTWARE_TEXT.test(key))) text = text.replace(DEFAULT_APP_NAME_WORD, () => brand);
   if (!params) return text;
   const backwards = directionOf(textLocale) === "rtl" && !(key && KEPT_TEXT.test(key));
+  // From one value to another: the arrow points on only where the first one stands on the right.
+  const kept = text.includes("←") ? byItself : keptTogether;
   return text.replace(/\{(\w+)\}/g, (all, name: string) => {
     const value = params[name];
     if (value === undefined) return all;
-    return typeof value === "number" ? value.toLocaleString(INTL[locale]) : backwards ? keptTogether(value) : value;
+    return typeof value === "number" ? value.toLocaleString(INTL[locale]) : backwards ? kept(value) : value;
   });
 }
 
@@ -188,7 +190,7 @@ export function tIn(locale: Locale, key: MessageKey, params?: Record<string, str
  */
 export function listText(names: readonly string[], locale: Locale = currentLocale()): string {
   if (directionOf(locale) === "ltr") return names.join(", ");
-  return names.map((name) => (names.length > 1 && textDirection(name) === "ltr" ? `\u2068${name}\u2069` : keptTogether(name))).join("، ");
+  return names.map(names.length > 1 ? byItself : keptTogether).join("، ");
 }
 
 /** Whether a string is a message key (for messages that travel as keys, like validation errors). */

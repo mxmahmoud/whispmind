@@ -91,7 +91,7 @@ export function PublicPage() {
             </div>
             {page.data.row && <PublicRowProperties key={page.data.id} row={page.data.row} token={token} rowId={page.data.id} display={page.data.propertiesDisplay ?? "shown"} />}
             {page.data.kind === "database" && page.data.description && (
-              <p className="mt-2 whitespace-pre-wrap text-sm text-neutral-600 dark:text-neutral-300">{page.data.description}</p>
+              <p dir={dirFor(page.data.description)} className="mt-2 whitespace-pre-wrap text-sm text-neutral-600 dark:text-neutral-300">{page.data.description}</p>
             )}
             {page.data.kind === "database" && (
               <div className="mt-6 compact:mt-1">
@@ -100,7 +100,7 @@ export function PublicPage() {
             )}
             {page.data.content && (
               <div className="mt-6 compact:mt-1">
-                <PublicContent content={page.data.content} token={token} />
+                <PublicContent content={page.data.content} token={token} title={page.data.title} />
               </div>
             )}
           </>

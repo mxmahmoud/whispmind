@@ -35,5 +35,9 @@ export function keptTogether(value: string): string {
   return PLAIN.test(value) && !STRONG_RTL.test(value) ? value : `\u2068${value}\u2069`;
 }
 
+/** One of several values beside each other ("a ← b", "a، b"): Latin ones would else be read as one text that runs the other way, the last one first. */
+export const byItself = (value: string): string =>
+  textDirection(value) === "ltr" && !value.includes("\u2068") ? `\u2068${value}\u2069` : keptTogether(value);
+
 /** The arrow between a start and an end, or a before and an after, as text: characters are not mirrored. */
 export const arrowOnward = (dir: "ltr" | "rtl") => (dir === "rtl" ? "←" : "→");

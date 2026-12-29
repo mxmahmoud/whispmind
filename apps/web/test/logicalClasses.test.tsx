@@ -68,6 +68,14 @@ describe("the style sheet", () => {
     expect(css).not.toMatch(/(?:margin|padding)-(?:left|right):/);
   });
 
+  it("keeps what is typed at the side of what is around its field", () => {
+    // Inherited from the nearest direction that is not the field's own, also in a part of a page that runs against the interface.
+    expect(css).toMatch(/:root,\n\[dir="ltr"\]:not\(input\) \{\n {2}--nt-dir: 1;\n {2}--nt-start: left;/);
+    expect(css).toMatch(/\n\[dir="rtl"\]:not\(input\) \{\n {2}--nt-dir: -1;\n {2}--nt-start: right;/);
+    expect(css).toMatch(/:is\(\[dir="rtl"\] input, input\[dir="rtl"\]\) \{\n {4}text-align: var\(--nt-start\);/);
+    expect(css).not.toMatch(/text-align: (?:left|right);/);
+  });
+
   it("mirrors the icons that point along the line, by the names they have", () => {
     const rule = css.slice(css.indexOf("Icons that point along the line"), css.indexOf("scale: var(--nt-dir) 1;"));
     const icons = [ArrowLeft, ArrowLeftToLine, ArrowRight, ArrowRightToLine, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CornerDownRight, CornerUpRight, IndentDecrease, IndentIncrease, LayoutPanelLeft, List, ListCollapse, ListTree, LogIn, LogOut, PanelRight, Redo2, Send, Text, Undo2];

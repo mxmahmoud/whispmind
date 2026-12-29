@@ -39,7 +39,7 @@ import { menuField, pressedKey } from "../lib/mobile";
 import { keptFor } from "../lib/offline";
 import { onPageLeft } from "../lib/pageLeft";
 import { caretToEnd, focusCell, GridNavContext, isGridKey, typedOnCell } from "./gridNav";
-import { dirFor } from "../lib/direction";
+import { dirFor, textDirection } from "../lib/direction";
 
 export interface CellProps {
   prop: DatabaseProperty;
@@ -459,7 +459,7 @@ function Display(props: CellProps) {
         case "date":
           return <span>{formatDateString(f.value)}</span>;
         case "list":
-          return <span dir={dirFor(f.value.join(", "))} className={line}>{listText(f.value)}</span>;
+          return <span dir={textDirection(f.value.join(", ")) ?? undefined} className={line}>{listText(f.value)}</span>;
         case "error":
           return (
             <span title={f.value} className={`${line} text-red-600 dark:text-red-400`}>

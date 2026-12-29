@@ -42,7 +42,7 @@ import { SyncedBlock } from "./syncedBlock";
 import { WhispmindTableCell, WhispmindTableHeader } from "./tableCells";
 import { foreignIn, standIns } from "./foreignBlocks";
 import { t } from "@whispmind/shared";
-import { isRtl } from "../lib/direction";
+import { isRtl, type Dir } from "../lib/direction";
 
 /** Whether PDFs show their pages in an editor: where its caller asks for it, never in public views. */
 export function pdfPreview(opts: { pdfPreview?: boolean; publicToken?: string }): boolean {
@@ -81,6 +81,8 @@ export function baseExtensions(opts: {
    * bodies, the history or public views.
    */
   pdfPreview?: boolean;
+  /** The direction of a published page; without it a page stands as the interface does. */
+  pageDir?: Dir;
 }): AnyExtension[] {
   return [
     StarterKit.configure({
@@ -141,7 +143,7 @@ export function baseExtensions(opts: {
     BlockAttributes,
     HandleTargets,
     ColumnResize,
-    BlockDirection,
+    BlockDirection.configure({ page: opts.pageDir ?? null }),
     // The read-only views keep the links' own behaviour (openOnClick above).
     ...(opts.collaborative ? [LinkClicks.configure({ navigate: opts.navigate ?? null })] : []),
     Placeholder.configure({

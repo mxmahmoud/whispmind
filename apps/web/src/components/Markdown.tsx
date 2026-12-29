@@ -5,7 +5,7 @@ import { goToPage } from "../ai/links";
 import { copyText } from "../lib/browser";
 import { askConfirm } from "../lib/confirm";
 import { inlineText, parseMarkdown, type Block, type Inline, type LinkTarget } from "../lib/markdownLite";
-import { dirFor } from "../lib/direction";
+import { dirFor, textDirection } from "../lib/direction";
 
 /** What a reader of the text may do with it, beyond reading. */
 export interface MarkdownProps {
@@ -91,7 +91,7 @@ function block(b: Block, key: number, env: Env, tight: boolean): ReactNode {
             <thead>
               <tr>
                 {b.header.map((cell, c) => (
-                  <th key={c} dir={dirFor(inlineText(cell))} style={{ textAlign: b.align[c] ?? undefined }} className="min-w-20 border border-neutral-200 bg-neutral-50 px-2 py-1 text-start font-semibold dark:border-neutral-700 dark:bg-neutral-800">
+                  <th key={c} dir={textDirection(inlineText(cell)) ?? undefined} style={{ textAlign: b.align[c] ?? undefined }} className="min-w-20 border border-neutral-200 bg-neutral-50 px-2 py-1 text-start font-semibold dark:border-neutral-700 dark:bg-neutral-800">
                     {inlines(cell, env, `${key}h${c}`)}
                   </th>
                 ))}

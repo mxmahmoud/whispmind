@@ -2,12 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { getSchema, Node as TiptapNode } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import type { Node } from "@tiptap/pm/model";
+import { EditorState, type Plugin, type Transaction } from "@tiptap/pm/state";
+import type { DecorationSet } from "@tiptap/pm/view";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { directionOf, formatDate, listText, setLocaleResolver, t, tIn } from "@whispmind/shared";
 import { Avatar } from "../src/components/Avatar";
-import { dirFor, inlineKey, inlineScroll, inlineSign, onward, setInlineScroll, textDirection, uiDir } from "../src/lib/direction";
-import { directionBlocks } from "../src/editor/blockDirection";
+import { dirFor, inlineKey, inlineScroll, inlineSign, onward, setInlineScroll, textDirection, uiDir, watchFields } from "../src/lib/direction";
+import { BlockDirection, contentDirection, directionBlocks, type DrawnBlock } from "../src/editor/blockDirection";
 
 afterEach(() => vi.unstubAllGlobals());
 const page = (dir: string) => vi.stubGlobal("document", { documentElement: { dir } });
@@ -36,6 +38,37 @@ describe("the direction of a text", () => {
     expect(dirFor("42")).toBeUndefined();
     expect(dirFor(null)).toBeUndefined();
     expect(dirFor("مرحبا")).toBe("rtl");
+  });
+
+  it("is found by the browser for figures without a letter, which would be turned round in an interface from right to left", () => {
+    const figures = ["+49 30 123456", "-5", "12 / 3 = 4", "(1) 20 %"];
+    for (const text of figures) expect(dirFor(text), text).toBeUndefined();
+    page("rtl");
+    for (const text of figures) expect(dirFor(text), text).toBe("auto");
+    for (const text of ["42", "3.5", "17:30", "1,250.00", "…", "😀", ""]) expect(dirFor(text), text).toBeUndefined();
+    expect(dirFor("+49 غرفة")).toBe("rtl");
+  });
+
+  it("is that of what is typed in a field, also while it has no letter", () => {
+    class Field {
+      dir = "";
+      type = "text";
+      value = "";
+      matches = () => false;
+      removeAttribute = () => void (this.dir = "");
+    }
+    const heard: Record<string, (e: unknown) => void> = {};
+    vi.stubGlobal("HTMLInputElement", Field);
+    vi.stubGlobal("HTMLTextAreaElement", class {});
+    vi.stubGlobal("document", { documentElement: { dir: "rtl" }, addEventListener: (type: string, on: (e: unknown) => void) => void (heard[type] = on) });
+    watchFields();
+    const field = new Field();
+    const typed = (value: string) => {
+      field.value = value;
+      heard.input!({ target: field });
+      return field.dir;
+    };
+    expect(["+49 30", "Room", "غرفة", "7", ""].map(typed)).toEqual(["auto", "ltr", "rtl", "", ""]);
   });
 
   it("goes by a mark that stands before it", () => {
@@ -77,6 +110,13 @@ describe("names in a sentence from right to left", () => {
 
   it("have no marks where they read right anyway, nor an address, which a mail makes a link of", () => {
     for (const value of ["Whispmind", "Lakeside Hotel 2", "الغرفة 7 (كبيرة)", "«Lobby»", "17:30", "12", "", "https://example.com/reset?token=a-b_"]) expect(kept(value), value).toBe(value);
+  });
+
+  it("stand by themselves beside an arrow, which would else point at the first one", () => {
+    const change = { from: "old@example.com", to: "new@example.com" };
+    expect(tIn("ar", "audit.detail.emailChange", change)).toBe("\u2068old@example.com\u2069 ← \u2068new@example.com\u2069");
+    expect(tIn("ar", "audit.detail.roleChange", { from: "قارئ", to: "Host" })).toBe("الدور: قارئ ← \u2068Host\u2069");
+    expect(tIn("en", "audit.detail.emailChange", change)).toBe("old@example.com → new@example.com");
   });
 
   it("stay as they are in the languages from left to right, and in what becomes the name of something", () => {
@@ -134,18 +174,22 @@ describe("what is computed along the line", () => {
 
 describe("blocks drawn against what is around them", () => {
   const box = (name: string, content: string) => TiptapNode.create({ name, content, group: "block" });
-  const schema = getSchema([StarterKit, box("callout", "block+"), box("table", "paragraph+"), TiptapNode.create({ name: "databaseBlock", group: "block", atom: true })]);
+  const atom = (name: string, inline = false) => TiptapNode.create({ name, group: inline ? "inline" : "block", inline, atom: true });
+  const schema = getSchema([StarterKit, box("callout", "block+"), box("nestedBlock", "block+"), box("table", "paragraph+"), atom("databaseBlock"), atom("image"), atom("pageLink", true)]);
   const p = (text = "") => schema.node("paragraph", null, text ? [schema.text(text)] : []);
   const item = (...blocks: Node[]) => schema.node("listItem", null, blocks);
   const list = (...items: Node[]) => schema.node("bulletList", null, items);
-  /** The blocks found, each as its kind, its text and its direction. */
-  const drawn = (ui: "ltr" | "rtl", ...blocks: Node[]) => {
-    const doc = schema.node("doc", null, blocks);
-    return directionBlocks(doc, ui).map(({ pos, size, dir }) => {
+  const under = (...blocks: Node[]) => schema.node("nestedBlock", null, blocks);
+  /** The blocks found, each as its kind, its text, its direction and how far in it is, if that is said. */
+  const named = (doc: Node, blocks: DrawnBlock[]) =>
+    blocks.map(({ pos, size, dir, inset }) => {
       const node = doc.nodeAt(pos)!;
       expect(node.nodeSize).toBe(size);
-      return `${node.type.name}(${node.textContent}) ${dir}`;
+      return `${node.type.name}(${node.textContent}) ${dir}${inset ? ` +${inset}` : ""}`;
     });
+  const drawn = (ui: "ltr" | "rtl", ...blocks: Node[]) => {
+    const doc = schema.node("doc", null, blocks);
+    return named(doc, directionBlocks(doc, ui));
   };
 
   it("are none on a page in the direction of the interface", () => {
@@ -159,7 +203,7 @@ describe("blocks drawn against what is around them", () => {
   });
 
   it("are whole items, by their first line, and what runs against it in them", () => {
-    expect(drawn("ltr", list(item(p("واحد"), list(item(p("اثنان")), item(p("three"))))))).toEqual(["listItem(واحداثنانthree) rtl", "listItem(three) ltr"]);
+    expect(drawn("ltr", list(item(p("واحد"), list(item(p("اثنان")), item(p("three"))))))).toEqual(["listItem(واحداثنانthree) rtl", "listItem(three) ltr +1"]);
     expect(drawn("rtl", schema.node("callout", null, [p("Note"), p("ملاحظة")]))).toEqual(["callout(Noteملاحظة) ltr", "paragraph(ملاحظة) rtl"]);
   });
 
@@ -170,5 +214,92 @@ describe("blocks drawn against what is around them", () => {
       "table(Roomغرفة) ltr",
       "paragraph(غرفة) rtl",
     ]);
+  });
+
+  it("are lines of figures in a page from right to left, which stay at its side, but no lone number", () => {
+    expect(drawn("rtl", p("+49 30 123456"), p("-5"), p("42"), list(item(p("12 / 3 = 4"))))).toEqual(["paragraph(+49 30 123456) auto", "paragraph(-5) auto", "paragraph(12 / 3 = 4) auto"]);
+    expect(drawn("ltr", p("+49 30 123456"), p("-5"))).toEqual([]);
+    // Around an Arabic page's title there is a direction to go by.
+    expect(drawn("rtl", schema.node("paragraph", null, [schema.text("1) "), schema.node("pageLink")]))).toEqual([]);
+  });
+
+  it("stand on their own side as far in as they are nested", () => {
+    // Under an Arabic item one step, and as deep as its third level; an item that turns back counts the steps its side has already.
+    expect(drawn("ltr", list(item(p("Room")), item(p("واحد"), list(item(p("اثنان"), list(item(p("three"))))))))).toEqual(["listItem(واحداثنانthree) rtl", "listItem(three) ltr +2"]);
+    expect(drawn("ltr", list(item(p("One"), list(item(p("اثنان"), list(item(p("three"))))))))).toEqual(["listItem(اثنانthree) rtl +1", "listItem(three) ltr +1"]);
+    expect(drawn("rtl", list(item(p("One"))))).toEqual(["listItem(One) ltr"]);
+    // Blocks indented under another one; the first stands beside nothing.
+    expect(drawn("ltr", under(p("واحد"), p("two"), p("ثلاثة")))).toEqual(["nestedBlock(واحدtwoثلاثة) rtl", "paragraph(two) ltr +1"]);
+    expect(drawn("ltr", under(p("One"), under(p("اثنان"), p("three"))))).toEqual(["nestedBlock(اثنانthree) rtl +1", "paragraph(three) ltr +1"]);
+    // A box begins anew.
+    expect(drawn("ltr", list(item(p("One"), schema.node("callout", null, [p("Two"), list(item(p("ثلاثة")))]))))).toEqual(["listItem(ثلاثة) rtl"]);
+  });
+
+  it("go by the page where it has a direction of its own, but for what speaks the reader's language", () => {
+    const table = schema.node("table", null, [p("Day"), p("Guests")]);
+    const doc = schema.node("doc", null, [p("Rooms"), table, schema.node("image"), schema.node("databaseBlock"), p("الغرف"), p("+49 30")]);
+    expect(named(doc, directionBlocks(doc, "rtl", "ltr"))).toEqual(["databaseBlock() rtl", "paragraph(الغرف) rtl"]);
+    expect(named(doc, directionBlocks(doc, "ltr", "rtl"))).toEqual(["paragraph(Rooms) ltr", "paragraph(Day) ltr", "paragraph(Guests) ltr", "databaseBlock() ltr", "paragraph(+49 30) auto"]);
+  });
+
+  it("have the direction of a page from its first text with a letter, not from its code", () => {
+    const code = schema.node("codeBlock", null, [schema.text("a()")]);
+    const of = (...blocks: Node[]) => contentDirection(schema.node("doc", null, blocks).toJSON() as Parameters<typeof contentDirection>[0]);
+    expect(of(p(), p("12 €"), code, list(item(p("الغرف"))), p("Rooms"))).toBe("rtl");
+    expect(of(p("Rooms"), p("الغرف"))).toBe("ltr");
+    expect(of(p("12 €"), code)).toBeNull();
+  });
+
+  describe("while the page changes", () => {
+    const start = (ui: "ltr" | "rtl", ...blocks: Node[]) => {
+      page(ui);
+      const [plugin] = (BlockDirection.config.addProseMirrorPlugins as (this: unknown) => Plugin<DecorationSet>[]).call({ options: { page: null } });
+      let state = EditorState.create({ doc: schema.node("doc", null, blocks), plugins: [plugin!] });
+      const set = () => plugin!.getState(state)!;
+      return {
+        change: (make: (tr: Transaction) => Transaction) => void (state = state.apply(make(state.tr))),
+        set,
+        /** What is drawn, and what a page that is opened like that would have. */
+        both: () => {
+          const said = (d: { from: number; to: number; type?: unknown }) => `${d.from}-${d.to} ${JSON.stringify((d.type as { attrs: unknown }).attrs)}`;
+          const fresh = plugin!.spec.state!.init({}, state) as DecorationSet;
+          return [set(), fresh].map((s) => (s.find() as Parameters<typeof said>[0][]).map(said).sort());
+        },
+      };
+    };
+
+    it("are those of a page opened anew", () => {
+      const editor = start("rtl", p("Rooms"), p("الغرف"), list(item(p("One"), list(item(p("اثنان"))))), p("-5"), p("Towels"));
+      const changes: ((tr: Transaction) => Transaction)[] = [
+        (tr) => tr.insertText("New ", 1),
+        (tr) => tr.insertText("غرفة ", 1),
+        (tr) => tr.split(4),
+        (tr) => tr.insert(0, p("Garden")),
+        (tr) => tr.delete(0, 9),
+        (tr) => tr.join(tr.doc.child(0).nodeSize),
+        (tr) => tr.insertText("Bar ", tr.doc.content.size - 10),
+        (tr) => tr.replaceWith(0, tr.doc.content.size, [p("One"), under(p("اثنان"), p("three"))]),
+        (tr) => tr.replaceWith(0, tr.doc.content.size, [p("الغرف")]),
+        (tr) => tr.insertText("Rooms ", 1),
+      ];
+      for (const [i, make] of changes.entries()) {
+        editor.change(make);
+        const [now, fresh] = editor.both();
+        expect(now, `change ${i}`).toEqual(fresh);
+      }
+      expect(editor.both()[0]).toHaveLength(1);
+    });
+
+    it("are drawn anew only where it did: the others stay the same ones", () => {
+      const editor = start("rtl", ...Array.from({ length: 50 }, (_, i) => p(`Room ${i}`)));
+      const before = new Set(editor.set().find());
+      expect(before.size).toBe(50);
+      // Typed in the last one: what stands before it isn't touched.
+      editor.change((tr) => tr.insertText("a", tr.doc.content.size - 1));
+      const after = editor.set().find();
+      expect(after).toHaveLength(50);
+      const types = new Set([...before].map((d) => (d as unknown as { type: object }).type));
+      expect(after.filter((d) => types.has((d as unknown as { type: object }).type))).toHaveLength(50);
+    });
   });
 });

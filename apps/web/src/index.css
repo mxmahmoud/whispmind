@@ -16,14 +16,15 @@
    <html dir> is that of the interface's language (lib/direction.ts), and a block of a page or a text that runs against it has a
    dir of its own. Classes and rules name the start and the end of a line (ms-, ps-, start-, text-end …), never its left and
    right. What has no such form (a movement, a turn, the origin of a transform) multiplies by --nt-dir or names --nt-start; inherited
-   from the nearest dir, they hold in a left-to-right part of a right-to-left page too, which a variant such as rtl: does not. */
+   from the nearest dir, they hold in a left-to-right part of a right-to-left page too, which a variant such as rtl: does not. A field
+   keeps those of what is around it, whatever is typed in it. */
 :root,
-[dir="ltr"] {
+[dir="ltr"]:not(input) {
   --nt-dir: 1;
   --nt-start: left;
   --nt-end: right;
 }
-[dir="rtl"] {
+[dir="rtl"]:not(input) {
   --nt-dir: -1;
   --nt-start: right;
   --nt-end: left;
@@ -55,11 +56,8 @@
   }
   /* What is typed on one line reads its own way, but stands where the interface has it: it doesn't jump to the other side with its
      first letter. A longer text (a textarea) stands at its own side, as the blocks of a page do. */
-  [dir="rtl"] input {
-    text-align: right;
-  }
-  [dir="ltr"] input[dir="rtl"] {
-    text-align: left;
+  :is([dir="rtl"] input, input[dir="rtl"]) {
+    text-align: var(--nt-start);
   }
   /* An example in an empty field reads its own way too ("https://…", "/backups"), where the field begins. */
   [dir="rtl"] ::placeholder {
@@ -81,6 +79,14 @@
   :is(span, a, .truncate)[dir] {
     text-align: -webkit-match-parent;
     text-align: match-parent;
+  }
+  /* So does a text of figures without a letter (dirFor in lib/direction.ts), also as a title or a block of its own. */
+  [dir="auto"]:not(ul, ol, input, textarea) {
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+  }
+  textarea[dir="auto"] {
+    text-align: var(--nt-start);
   }
 }
 /* The letters of Arabic are joined: space between them would tear the words apart. They rise higher and hang lower than Latin ones: in
@@ -420,9 +426,13 @@ body {
 .whispmind-content ol {
   @apply list-decimal ps-6;
 }
-/* An item that runs against its list: its bullet stands at its own start, inside the column. */
+/* An item that runs against its list: its bullet stands at its own start, inside the column, and as far in as it is nested
+   (--nt-in, from blockDirection.ts). */
 .whispmind-content :is(ul, ol):not([data-type="taskList"]) > li[dir] {
-  margin-inline: 1.5rem -1.5rem;
+  margin-inline: calc(1.5rem * (1 + var(--nt-in, 0))) -1.5rem;
+}
+.whispmind-content ul[data-type="taskList"] > li[dir] {
+  margin-inline-start: calc(1.5rem * var(--nt-in, 0));
 }
 .whispmind-content li > p {
   @apply my-0.5;
@@ -1144,9 +1154,9 @@ body.nt-dragging-column * {
 .whispmind-content .nested-block > :not(:first-child) {
   @apply ms-6;
 }
-/* One that runs against the block above it: its own start is on the other side, the indent stays where it is. */
+/* One that runs against the block above it: its own start is on the other side, where it stands as far in; the indent stays where it is. */
 .whispmind-content .nested-block > [dir]:not(:first-child) {
-  margin-inline: 0 1.5rem;
+  margin-inline: calc(1.5rem * var(--nt-in, 1)) 1.5rem;
 }
 .whispmind-content .nested-block:has(> h1:first-child) {
   @apply mt-8;
