@@ -18,6 +18,16 @@ export interface ImportedFile {
   mimeType: string;
 }
 
+/** A file kept on this server as the block that shows it, as the app's own upload makes it (apps/web/src/editor/upload.ts). */
+export function fileBlock(file: ImportedFile, alt = ""): ProseMirrorNode {
+  const type = file.mimeType.toLowerCase().split(";")[0]!.trim();
+  // An SVG is only ever sent as a download, and not every browser shows a HEIC: they are files.
+  if (/^image\/(png|jpeg|gif|webp|avif)$/.test(type)) return { type: "image", attrs: { src: file.url, alt: alt || null } };
+  if (/^video\/(mp4|webm)$/.test(type)) return { type: "video", attrs: { src: file.url } };
+  if (isPlayableAudio(type, file.name)) return { type: "audio", attrs: { src: file.url, name: file.name } };
+  return { type: "fileAttachment", attrs: { url: file.url, name: file.name, size: file.size, mimeType: file.mimeType } };
+}
+
 /**
  * Links between the files of an import: relative paths ("Other page.md", "images/a.png") and wiki links ("[[Other page]]").
  * Each returns null for a target outside the import (the importer notes it).
@@ -74,7 +84,6 @@ const spent = (o: Opts) => o.nodes < 0;
 const INLINE_MATH = /^\$((?:[^\s$\\]|\\.)(?:(?:[^$\\\n]|\\.)*?(?:[^\s$\\]|\\.))?)\$(?![\d$])/;
 
 const linkMark = (href: string): Mark => ({ type: "link", attrs: { href, target: "_blank", rel: "noopener noreferrer nofollow", class: null } });
-const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/;
 
 /** A link's target as written: "<a b.md>" or "a%20b.md", with its title ("a.md \"Title\"") left out. */
 const linkTarget = (raw: string): string => {
@@ -479,11 +488,7 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
     const raw = wiki ? target : linkTarget(target);
     if (!o.links || SAFE_URL.test(raw)) return null;
     const file = o.links.file(raw, wiki);
-    if (file) {
-      if (IMAGE_TYPES.test(file.mimeType)) return { type: "image", attrs: { src: file.url, alt: (image ? label : "") || null } };
-      if (isPlayableAudio(file.mimeType, file.name)) return { type: "audio", attrs: { src: file.url, name: file.name } };
-      return { type: "fileAttachment", attrs: { url: file.url, name: file.name, size: file.size, mimeType: file.mimeType } };
-    }
+    if (file) return fileBlock(file, image ? label : "");
     if (!image && !wiki) return null; // a link to a page alone on its line stays a paragraph with that link
     const page = o.links.page(raw, wiki);
     return page ? { type: "paragraph", content: [{ type: "pageLink", attrs: { pageId: page.id, title: page.title } }] } : null;

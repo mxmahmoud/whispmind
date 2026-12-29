@@ -11,9 +11,9 @@ import { attachments, pages } from "./db/schema.js";
 import { appendContent, readContent, type AppendOptions, type Collab, type ProseMirrorNode } from "./collab.js";
 import { attachmentUses } from "./attachment-uses.js";
 import { recordAgentVersion } from "./history.js";
-import { parseMarkdown } from "./markdown-in.js";
+import { fileBlock } from "./markdown-in.js";
 import { assertUnlocked, assertUnlockedId } from "./locks.js";
-import { attachmentIdFromUrl, cutFileName, isPlayableAudio, plainFileName, t } from "@whispmind/shared";
+import { attachmentIdFromUrl, cutFileName, plainFileName, t } from "@whispmind/shared";
 import { fileStore, isFileBusy, removeStoredFile, streamToTemp } from "./files.js";
 import { countNotRemoved, isAheadFile, notAllRemoved, type NotRemoved } from "./files-ahead.js";
 
@@ -327,11 +327,11 @@ export async function storeAttachment(
     // Stored and shown, or neither: a failed insertion (or a lock set meanwhile) leaves no orphan to retry around.
     try {
       assertUnlockedId(app.db, pageId);
-      if (isPlayableAudio(row.mimeType, row.filename)) await appendDocToPage(app, pageId, userId, [attachmentAudio(row)]);
-      else await appendToPage(app, pageId, userId, attachmentMarkdown(row));
+      await appendDocToPage(app, pageId, userId, [attachmentBlock(row)]);
     } catch (error) {
       app.db.delete(attachments).where(eq(attachments.id, id)).run();
-      await store.remove(id).catch(() => undefined);
+      // Not before a backup that has just listed the files is done with them.
+      await removeDeletedFile(app.db, app.config.dataDir, id).catch(() => undefined);
       throw error;
     }
   }
@@ -341,21 +341,10 @@ export async function storeAttachment(
   };
 }
 
-/** The Markdown that shows an attachment: an image block for an image, a link for any other file (a sound: attachmentAudio). */
-export function attachmentMarkdown(file: { id: string; filename: string; mimeType: string }) {
-  // Plain text only: control and bidirectional characters go, Markdown syntax is escaped, and an empty name falls back.
-  const name = plainFileName(file.filename).replace(/[\\[\]()*_`<>!~|]/g, "\\$&");
-  return `${file.mimeType.startsWith("image/") ? "!" : ""}[${name}](/api/attachments/${file.id})`;
-}
-
-/** The audio block that plays an attached sound, which Markdown has no way to write. Its name is plain text, as above. */
-export function attachmentAudio(file: { id: string; filename: string }): ProseMirrorNode {
-  return { type: "audio", attrs: { src: `/api/attachments/${file.id}`, name: plainFileName(file.filename) } };
-}
-
-/** Adds Markdown to the end of a page's content, as a change made by `userId`. */
-export async function appendToPage(app: FastifyInstance, pageId: string, userId: string, markdown: string) {
-  await appendDocToPage(app, pageId, userId, parseMarkdown(markdown).content ?? []);
+/** The block that shows an attached file. Its name is plain text: control characters and marks that reorder text go, and an empty one is "file". */
+export function attachmentBlock({ id, filename, size, mimeType }: Pick<AttachmentRow, "id" | "filename" | "size" | "mimeType">): ProseMirrorNode {
+  const name = plainFileName(filename);
+  return fileBlock({ url: `/api/attachments/${id}`, name, size, mimeType }, name);
 }
 
 /**

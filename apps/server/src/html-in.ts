@@ -1,6 +1,6 @@
 import { parse, HTMLElement, TextNode, type Node } from "node-html-parser";
 import type { ProseMirrorNode } from "./collab.js";
-import type { ImportedFile, MarkdownLinks } from "./markdown-in.js";
+import { fileBlock, type ImportedFile, type MarkdownLinks } from "./markdown-in.js";
 import { CALLOUT_EMOJI, isPlayableAudio, leadingEmoji } from "@whispmind/shared";
 import { unclosedAsText } from "./ai-web.js";
 import { MEMORY_ROOM } from "./input-size.js";
@@ -8,8 +8,6 @@ import { MEMORY_ROOM } from "./input-size.js";
 type Mark = { type: string; attrs?: Record<string, unknown> };
 
 const SAFE_URL = /^(https?:\/\/|mailto:|\/api\/attachments\/)/i;
-const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/;
-const VIDEO_TYPES = /^video\/(mp4|webm)$/;
 const INLINE_TYPES = new Set(["text", "hardBreak", "pageLink", "mathInline"]);
 
 export interface HtmlInOptions {
@@ -515,7 +513,7 @@ function anchor(el: HTMLElement, marks: Mark[], o: Opts): ProseMirrorNode[] {
   // A link to another file of the import.
   const page = o.links?.page(href, false);
   if (page) {
-    const images = convert(el.childNodes, [], o).filter((n) => n.type === "image");
+    const images = convert(el.childNodes, [], o).filter((n) => n.type === "image" || n.type === "fileAttachment");
     return [{ type: "pageLink", attrs: { pageId: page.id, title: page.title } }, ...images];
   }
   const file = o.links?.file(href, false);
@@ -524,14 +522,6 @@ function anchor(el: HTMLElement, marks: Mark[], o: Opts): ProseMirrorNode[] {
     return inner.length ? inner : [{ type: "text", text: file.name, marks: [linkMark(file.url)] }];
   }
   return convert(el.childNodes, marks, o);
-}
-
-/** A file of the import as a block: an image, a video, a sound, or the file. */
-function fileBlock(file: ImportedFile, alt = ""): ProseMirrorNode {
-  if (IMAGE_TYPES.test(file.mimeType)) return { type: "image", attrs: { src: file.url, alt: alt || null } };
-  if (VIDEO_TYPES.test(file.mimeType)) return { type: "video", attrs: { src: file.url } };
-  if (isPlayableAudio(file.mimeType, file.name)) return { type: "audio", attrs: { src: file.url, name: file.name } };
-  return { type: "fileAttachment", attrs: { url: file.url, name: file.name, size: file.size, mimeType: file.mimeType } };
 }
 
 function image(src: string, alt: string, o: Opts): ProseMirrorNode[] {
