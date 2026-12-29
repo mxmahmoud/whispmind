@@ -196,6 +196,20 @@ describe("undoing an applied change", () => {
     expect(await contentOf(page)).toBe("Above\n\nFirst\n\nMilk\n\n- one more\n- two\n\nBelow\n\nMilk\n\nLast");
   });
 
+  it("takes out callouts and toggles it added, and none of the blocks above them", async () => {
+    const page = await boris.createPage(team, "Ideas");
+    ok(await boris.post(`/api/pages/${page}/content`, { markdown: "One\n\nTwo\n\nThree" }));
+    const before = await contentOf(page);
+    const s = await one("append_to_page", { pageId: page, markdown: "<details>\n<summary>More</summary>\n\nFirst\n\nSecond\n\n</details>\n\n> 💡 Tip\n\nLast" });
+    const types = () => readContent(app.collab, app.db, page).content!.map((n) => n.type);
+    expect(types()).toEqual(["paragraph", "paragraph", "paragraph", "details", "callout", "paragraph"]);
+    const with_ = await contentOf(page);
+    expect(await undo(s)).toMatchObject({ undo: "undone", left: [] });
+    expect(await contentOf(page)).toBe(before);
+    expect(await redo(s)).toMatchObject({ undo: "redone", left: [] });
+    expect(await contentOf(page)).toBe(with_);
+  });
+
   it("leaves an empty line in a page that held nothing else, and does it for people who have it open", async () => {
     const page = await boris.createPage(team, "Ideas");
     const s = await one("append_to_page", { pageId: page, markdown: "Only this" });

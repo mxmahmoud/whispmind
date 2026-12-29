@@ -212,7 +212,7 @@ function automationAnswer(a: Automation) {
 const id = (what: string) => z.string().min(1).describe(`The ${what}'s id.`);
 /** A calendar day as the person sees it; the request behind the tool refuses a day that does not exist. */
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const markdown = z.string().max(2_000_000).describe("Content in Markdown: headings, lists, to-dos (- [ ]), quotes, code, tables, links, images.");
+const markdown = z.string().max(2_000_000).describe("Content in Markdown: headings, lists, to-dos (- [ ]), quotes, code, tables, links, images, callouts (> 💡 text, or > [!note]), toggles (<details><summary>Title</summary>, the content, then </details> on a line of its own), <u>underline</u> and ==highlight== around whole words (\\= writes the sign itself).");
 const cellValues = z
   .record(z.string(), z.unknown())
   .describe(

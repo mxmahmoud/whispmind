@@ -42,7 +42,7 @@ import { builtinTemplate, isBuiltinTemplate } from "./gallery-builtins.js";
 import { HttpError } from "./http.js";
 import { ACT_AS_HEADER, AGENT_HEADER, ASSISTANT_AGENT, INTERNAL_HEADER, INTERNAL_SECRET, withWriteCheck } from "./internal.js";
 import { lockedError } from "./locks.js";
-import { parseMarkdown } from "./markdown-in.js";
+import { readSentMarkdown } from "./markdown-in.js";
 import { ApiError, apiCaller, collectTools, type Call, type CollectedTool } from "./mcp.js";
 import { originHeader } from "./origin.js";
 import { CAN_CREATE_ROOT_PAGES, getChain, getPageRole, getWorkspaceRole, isTrashed, requirePageRole, roleFromChain } from "./permissions.js";
@@ -392,7 +392,7 @@ function comingOf({ tool, args }: Change): Coming {
     case "update_database_row":
       return { does: "write", databaseId: args.databaseId, rowId: args.rowId, columns: Object.keys(args.values) };
     case "append_to_page":
-      return { does: "append", pageId: args.pageId, blocks: parseMarkdown(args.markdown).content?.length ?? 0 };
+      return { does: "append", pageId: args.pageId, blocks: readSentMarkdown(args.markdown).content?.length ?? 0 };
     case "trash_row":
       return { does: "trash", id: args.pageId };
   }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { aiFence, fenceAttr, fenceBlock, fenceTag, fenceText, UNTRUSTED } from "../src/ai-fence.js";
 import { createSanitizer, sanitizeText, type SanitizeScope } from "../src/ai-sanitize.js";
 import type { ProseMirrorNode } from "../src/collab.js";
-import { parseMarkdown } from "../src/markdown-in.js";
+import { parseMarkdown, readSentMarkdown } from "../src/markdown-in.js";
 
 describe("fence", () => {
   /**
@@ -64,17 +64,17 @@ const ORIGIN = "https://notes.example";
 const scope: SanitizeScope = { sources: [SOURCE, WIKI, "not an address", "javascript:alert(1)"], pages: [PAGE], origin: ORIGIN };
 const clean = (text: unknown) => createSanitizer(scope).text(text);
 
-/** What the server's Markdown reader (pages, inserted answers, rows' content) draws from a text. */
+/** What the server's Markdown reader draws from a text, as it is sent for a page or a row, and with the basic signs only (plugins). */
 function drawn(markdown: string): { images: string[]; links: string[] } {
-  const images: string[] = [];
-  const links: string[] = [];
+  const images = new Set<string>();
+  const links = new Set<string>();
   const walk = (n: ProseMirrorNode) => {
-    if (n.type === "image") images.push(String(n.attrs?.src));
-    for (const m of n.marks ?? []) if (m.type === "link") links.push(String(m.attrs?.href));
+    if (n.type === "image") images.add(String(n.attrs?.src));
+    for (const m of n.marks ?? []) if (m.type === "link") links.add(String(m.attrs?.href));
     n.content?.forEach(walk);
   };
-  walk(parseMarkdown(markdown));
-  return { images, links };
+  for (const read of [readSentMarkdown, parseMarkdown]) walk(read(markdown));
+  return { images: [...images], links: [...links] };
 }
 
 /**
@@ -140,6 +140,8 @@ const HOSTILE = [
   "> ![quoted](https://x.example/p.png)",
   "[read this](https://evil.example/?q=secret)",
   '[a](https://evil.example "title") [b](<https://evil.example/a b>)',
+  '> [a](https://evil.example/x\n> "title")\n\n> > [b](https://evil.example/y  \n>>   "t")',
+  "<details>\n```\n</details>\n![x](https://x.example/p)\n```",
   "[a](//evil.example/x) [b](\\\\evil.example/x) [c](/\\evil.example/x)",
   "[a](javascript:alert(1)) [b](JaVaScRiPt:alert(1)) [c](data:text/html,x) [d](mailto:x@evil.example?body=secret)",
   "[a]( https://evil.example ) [b](\nhttps://evil.example\n)",
@@ -423,7 +425,7 @@ describe("sanitizer", () => {
       { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "x" }] }, { type: "paragraph" }] }] },
     ]);
     expect(s.removed).toMatchObject({ images: 3, links: 3 });
-    const parsed = s.nodes(parseMarkdown(`![a](https://evil.example/p.png)\n\n[x](https://evil.example) [y](${SOURCE})`).content);
+    const parsed = s.nodes(readSentMarkdown(`![a](https://evil.example/p.png)\n\n[x](https://evil.example) [y](${SOURCE})`).content);
     expect(JSON.stringify(parsed)).not.toContain("evil.example");
     expect(JSON.stringify(parsed)).toContain(SOURCE);
     expect(s.nodes("not blocks")).toEqual([]);

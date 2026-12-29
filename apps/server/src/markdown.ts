@@ -11,9 +11,11 @@ export interface MarkdownLinks {
 
 const ATTACHMENT = /^\/api\/attachments\/([0-9a-f-]{36})/;
 
-/** `cell`: the "|" too, which ends a cell of a table. `dollars`: the "$" too. */
+/** `cell`: the "|" too, which ends a cell of a table. `dollars`: the "$" too. Two or more "=" or "~" would mark the text after them. */
 function escapeText(s: string, cell = false, dollars = false): string {
-  return s.replace(/[\\`*_[\]<>|$]/g, (sign) => ((sign === "|" && !cell) || (sign === "$" && !dollars) ? sign : `\\${sign}`));
+  return s
+    .replace(/[\\`*_[\]<>|$]/g, (sign) => ((sign === "|" && !cell) || (sign === "$" && !dollars) ? sign : `\\${sign}`))
+    .replace(/={2,}|~{2,}/g, (signs) => signs.replace(/./g, "\\$&"));
 }
 
 /** Link destinations with spaces or parentheses are wrapped in <…> (CommonMark). */

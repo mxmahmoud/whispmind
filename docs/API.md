@@ -127,7 +127,7 @@ Ids are UUIDs except opaque server-issued bulk operation identities. Dates are I
 | `POST /api/pages/:id/history/:versionId/restore-block` (native session) | Puts one block of that version back, leaving the rest of the page as it is: `{ "path": [index] }` for a block at the top of the page, `[list, item]` for an item of a list. With `"replaces": { "versionId", "path" }` (the block it became in a later version), it takes that block's place when it is still in the page; otherwise it goes back next to the nearest block around it that is still there. Answers `{ "result": "inserted" \| "replaced" \| "already" }`. The page as it was before is kept in its history. |
 | `GET /api/home` (native session) | `{ pageId, personalPageId, custom }`: `pageId` is the page that opens at start, the page or database you chose while you can still open it, otherwise your personal home page (`personalPageId`, made on the first visit). `custom` is true when the chosen page is in effect. `PUT /api/home` with `{ "pageId": "<id>" }` chooses the page or database that opens at start, `{ "pageId": null }` goes back to the personal home. The page must be one you can read, out of the trash, a page or a database and not a template (404 if you can't read it, 400 `not_a_start_page` otherwise). Guests can't use these routes. |
 | `GET /api/inbox` | Your inbox (`pageId`, made on first use in your personal space) and the notes still in it (`items`, newest first). With a token, an account that has no inbox yet answers `404 no_inbox` instead of making it (`POST /api/inbox` makes it). |
-| `POST /api/inbox` | Needs a token that reaches your personal space, and the space your inbox is in if you moved it, like the request above. Drops a note in it: `{ "text", "title"?, "url"? }`. Without a title, the first line of the text is the title. Notes are subpages of the inbox: file one by moving it. |
+| `POST /api/inbox` | Needs a token that reaches your personal space, and the space your inbox is in if you moved it, like the request above. Drops a note in it: `{ "text", "title"?, "url"? }`. Without a title, the first line of the text is the title; of a text that begins with a quote, a toggle, code or a table, its first words, and the text stays whole. Notes are subpages of the inbox: file one by moving it. |
 | `GET /api/journal?from=YYYY-MM-DD&to=YYYY-MM-DD` | Needs a token that reaches your personal space, and the space your journal is in if you moved it. Your daily notes between two days (`days`: `date`, `pageId`, `title`), the nearest ones before and after (`before`, `after`), the journal page (`pageId`, made on first use in your personal space) and the template new notes start from (`templateId`). With a token, an account that has no journal yet answers `404 no_journal` instead of making it (`POST /api/journal/day` makes it). |
 | `POST /api/journal/day` | Needs a token that reaches your personal space, and the space your journal is in if you moved it. `{ "date": "YYYY-MM-DD" }`: the note of that day (`page`), made if it doesn't exist yet (`created: true`), from your daily-note template when the token can read it. The date is the caller's: the server doesn't guess a time zone. `PUT /api/journal/settings` (native session) with `{ "templateId" }` (a page template, or `null`) chooses what new notes start from. |
 | `GET /api/pages/templates` | Page templates; `POST /api/pages/:id/apply-template` with `{ "templateId" }` fills an empty page from one. A page that shows anything (text, an image, a divider, a database…) answers `409 page_not_empty`: a template never replaces content. |
@@ -163,10 +163,15 @@ Changes show at once to people who have the page open.
 
 Markdown understood: headings (`#` to `###`), paragraphs, **bold**, *italic*, ~~strike~~, `code`, links, bulleted,
 numbered and to-do lists (`- [ ]`, `- [x]`, nested by indentation), quotes, code blocks with their language, tables,
-images (`![alt](https://…)`), dividers (`---`). Links and images must point to `http(s)://`, `mailto:` or the
+images (`![alt](https://…)`), dividers (`---`), highlighted blocks (`> 💡 text`, or `> [!note]` as GitHub and Obsidian
+write them), toggles (`<details><summary>Title</summary>`, the content, `</details>`), `<u>underlined</u>` and
+`==highlighted==` text, and `<br>` for a line break. `==` marks whole words only, so that `a==b` stays as it is; `\=` writes
+the sign itself, and Markdown has no colour, so a highlight written this way is yellow. `[[Page]]` and `%%…%%` stay as they
+are written. Links and images must point to `http(s)://`, `mailto:` or the
 server's files (`/api/attachments/…`). Quotes, lists and toggles are read up to 20 levels within each other, and bold,
-italic and other marks up to 10; what is nested deeper is kept as plain text. Imported Markdown files are
-read the same way.
+italic and other marks up to 10; what is nested deeper is kept as plain text. Pages, rows, sections and notes for the
+inbox are all read this way, and so is the text that buttons and routines write. Imported Markdown files are read the same
+way, and there `[[Page]]` is a link to an imported page and `%%…%%` a comment that is left out.
 
 The Markdown of one request may make at most 30,000 blocks and pieces of text: a paragraph of plain text counts as two, a
 list item or a table cell with its text as three, and each change of bold, italic or link adds one. Above that the request

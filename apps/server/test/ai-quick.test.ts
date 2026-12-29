@@ -17,7 +17,7 @@ import type { ProseMirrorNode } from "../src/collab.js";
 import { aiRuns, automations, outsidePages, pages } from "../src/db/schema.js";
 import { withLocale } from "../src/i18n.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
-import { parseMarkdown } from "../src/markdown-in.js";
+import { readSentMarkdown } from "../src/markdown-in.js";
 import { originHeader } from "../src/origin.js";
 
 let app: FastifyInstance;
@@ -2625,6 +2625,10 @@ describe("the text of an answer, once it is written", () => {
       `~~~ a b\n${picture}\n~~~`,
       `\`\`\`js x\n\`\`\`\n${picture}\n\`\`\``,
       `[l]: https://evil.example/ "\`"\n\`[l]\``,
+      // The end of a toggle in what looks like code, and links with an address in <…> or a title.
+      `<details>\n\`\`\`\n</details>\n${picture}\n\`\`\``,
+      `\`x\` [a](<https://evil.example>) [b](https://evil.example "t")`,
+      `> \`x\` [a](https://evil.example/\n> "t")`,
     ];
     /** Every picture and link that a page would hold with this text in it. */
     const led = (text: string) => {
@@ -2634,7 +2638,7 @@ describe("the text of an answer, once it is written", () => {
         for (const mark of node.marks ?? []) if (mark.type === "link") found.push(String(mark.attrs?.href));
         node.content?.forEach(walk);
       };
-      walk(parseMarkdown(text));
+      walk(readSentMarkdown(text));
       return found;
     };
     for (const text of texts) {

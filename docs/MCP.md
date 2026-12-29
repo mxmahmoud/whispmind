@@ -84,7 +84,7 @@ Agents that only know OAuth connect as Claude does above.
 | `append_database_chart` | Appends a native dynamic chart to an authorized page. |
 | `query_database` | Rows filtered and sorted, optionally only those that hold the words of `search`, with their values by column name (and `icon` for rows that have one). |
 | `aggregate_database` | Counts matching rows per value of one property, with optional measures (sum, average, min, max, count of empty cells…) per group and in total; `search` narrows what is counted. |
-| `create_page` | A new page, with its content in Markdown. |
+| `create_page` | A new page, with its content in Markdown (callouts, toggles, highlighted and underlined text included; see [API.md](API.md#page-content)). |
 | `capture_to_inbox` | Drops a quick note in your inbox, to file later. |
 | `append_to_page`, `replace_page_content` | Adds to a page, or rewrites it (the previous content stays in its history). |
 | `replace_page_section` | Rewrites the blocks under one top-level heading, keeping every other block. |
