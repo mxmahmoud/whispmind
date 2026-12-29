@@ -4,12 +4,13 @@
  * and to the voice command: an Ear.
  */
 import { t } from "@whispmind/shared";
+import { inDesktopApp } from "../../lib/whispmindApp";
 import { voiceLanguage } from "./language";
 import { createPause, PAUSE_MS } from "./pause";
 import { wakeSound } from "./sound";
 
 /** Why nothing is heard any more, for the words that tell what to do about it. `idle`: nobody has spoken (IDLE_MS). */
-export type EarTrouble = "insecure" | "denied" | "none" | "busy" | "browser" | "idle" | "phone" | "phoneChanged" | "phoneDenied" | "phoneOffline";
+export type EarTrouble = "insecure" | "denied" | "desktopLinux" | "none" | "busy" | "browser" | "idle" | "phone" | "phoneChanged" | "phoneDenied" | "phoneOffline";
 
 /** A turn nobody speaks in ends after this long: somebody may have walked away from an open microphone (ms). */
 export const IDLE_MS = 120_000;
@@ -80,7 +81,8 @@ const SOFT = 0.006;
 
 const troubleOf = (e: unknown): EarTrouble => {
   const name = e instanceof Error || e instanceof DOMException ? e.name : "";
-  if (name === "NotAllowedError" || name === "SecurityError") return "denied";
+  // The web view of the app for Linux refuses without a question: there is no setting to look for.
+  if (name === "NotAllowedError" || name === "SecurityError") return inDesktopApp() && /Linux/.test(navigator.userAgent) ? "desktopLinux" : "denied";
   if (name === "NotFoundError" || name === "OverconstrainedError") return "none";
   return "busy";
 };

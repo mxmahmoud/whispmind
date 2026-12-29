@@ -57,7 +57,7 @@ installer weighs a few megabytes. The same app is built for Android, where it co
     must allow it for desktop apps. WebView2 has no free speech recognition: without a speech service, open the server
     in the browser instead (Edge and Chrome have one).
   - Linux: WebKitGTK refuses the microphone without a question when an app doesn't answer the page's request, and this
-    app doesn't. Use the browser there.
+    app doesn't. The voice chat says so: use the browser there.
 
   On Windows and macOS, a speech service that the server's administrator sets for the assistant is the sure way to be
   heard. Without one, and when the administrator allows it, the macOS app uses its web view's own recognition and the
