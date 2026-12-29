@@ -1534,6 +1534,10 @@ export const fr: Messages = {
     one: "{count} routine n'est pas dans le fichier : elle a besoin de quelque chose hors de cette page, ou vous ne pouvez pas la modifier.",
     other: "{count} routines ne sont pas dans le fichier : elles ont besoin de quelque chose hors de cette page, ou vous ne pouvez pas les modifier.",
   },
+  "gallery.routinesNotShared": {
+    one: "{count} routine n'est pas dans la copie partagée : elle a besoin de quelque chose hors de cette page, ou vous ne pouvez pas la modifier.",
+    other: "{count} routines ne sont pas dans la copie partagée : elles ont besoin de quelque chose hors de cette page, ou vous ne pouvez pas les modifier.",
+  },
   "gallery.rows": { one: "{count} ligne", other: "{count} lignes" },
   "gallery.search": "Rechercher un modèle",
   "gallery.serverHelp":

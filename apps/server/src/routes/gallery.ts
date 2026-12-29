@@ -352,7 +352,7 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
     };
   });
 
-  // Shares a template page with every space: a copy, updated when shared again.
+  // Shares a template page with every space: a copy, updated when shared again. `left`: how many of its automations aren't in it.
   app.post("/admin/gallery/publish", async (req) => {
     const user = requireAdmin(req);
     const input = parseBody(publishTemplateInput, req.body);
@@ -362,7 +362,7 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
     if (!existing && countServer() >= SERVER_TEMPLATES_MAX) throw new HttpError(400, "too_many_templates", t("gallery.tooMany", { max: SERVER_TEMPLATES_MAX }));
     const name = page.title.trim() || t("template.untitled");
     const description = input.description ?? existing?.description ?? "";
-    const { file } = await templateToFile(db, dataDir, user.id, page.id, { name, description }, { shared: true });
+    const { file, left } = await templateToFile(db, dataDir, user.id, page.id, { name, description }, { shared: true });
     const values = { name: file.name, description, icon: page.icon, data: file, contents: templateContents(file), updatedAt: new Date() };
     let id: string;
     if (existing) {
@@ -375,7 +375,7 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
         .run();
     }
     logChange(req, { [existing ? "updated" : "added"]: name });
-    return { template: cardOf(id, user.id) };
+    return { template: cardOf(id, user.id), left };
   });
 
   // Whether a template page is shared with the whole server, for its banner.

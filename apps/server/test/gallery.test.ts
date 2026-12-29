@@ -365,6 +365,7 @@ describe("templates of the whole server", () => {
     const res = await boris.post("/api/admin/gallery/publish", { pageId: t.root, description: "Pour démarrer un projet" });
     expect(res.statusCode, res.body).toBe(200);
     const shared = res.json().template as GalleryTemplate;
+    expect(res.json().left).toBe(0);
     expect(shared).toMatchObject({ source: "server", name: "Projet type", description: "Pour démarrer un projet", sourcePageId: t.root });
     expect(shared.contents.map((c) => c.title)).toEqual(["Notes", "Tâches"]);
 
@@ -431,7 +432,8 @@ describe("templates of the whole server", () => {
     const shared = (await boris.post("/api/admin/gallery/publish", { pageId: root })).json().template as GalleryTemplate;
     expect([plain.automations, shared.automations]).toEqual([0, 4]);
     app.db.delete(automations).where(eq(automations.name, "La veille")).run();
-    expect((await boris.post("/api/admin/gallery/publish", { pageId: root })).json().template.automations).toBe(3);
+    // As in a file, some stay behind: the answer says how many.
+    expect((await boris.post("/api/admin/gallery/publish", { pageId: root })).json()).toMatchObject({ template: { automations: 3 }, left: 3 });
 
     const parsed = vi.spyOn(JSON, "parse");
     const lists = [await list(alice), (await boris.get("/api/admin/gallery")).json() as { templates: GalleryTemplate[] }];
