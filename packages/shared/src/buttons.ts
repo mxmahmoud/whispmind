@@ -349,12 +349,16 @@ const buttonPlace = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("column"), databaseId: z.string().min(1), propertyId: z.string().min(1), rowId: z.string().min(1) }),
 ]);
 
-/** The choices of a question of a button's form: of rows those whose names hold `q`, from the `offset`th on. */
+/**
+ * The choices of a question of a button's form: of rows those whose names hold `q`, from the `offset`th on, or, with `ids`, which of
+ * these are still there.
+ */
 export const buttonChoicesInput = z.object({
   source: buttonPlace,
   fieldId: z.string().min(1).max(64),
   q: z.string().max(200).default(""),
   offset: z.number().int().min(0).max(1_000_000).default(0),
+  ids: z.array(z.string().max(64)).max(FORM_CHOICES_MAX).optional(),
 });
 
 export const runButtonInput = z.object({

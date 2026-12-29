@@ -191,7 +191,7 @@ export function ButtonForm({
   /** What stands in a field: what was answered, or what the question starts with until then. */
   const valueOf = (f: FormField) => {
     const read = choices.get(f.id)?.data;
-    return Object.hasOwn(answers, f.id) ? stillThere(answers[f.id], read) : startsWith(f, read, today);
+    return Object.hasOwn(answers, f.id) ? stillThere(f, answers[f.id], read) : startsWith(f, read, today);
   };
   // Refused, maybe for a choice that is gone since the form was opened: what there is now is offered.
   const again = useRef(() => {});
