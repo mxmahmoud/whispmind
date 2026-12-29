@@ -500,7 +500,7 @@ A single choice fills a relation in the same way, when the choices are rows of t
 
 A field of the type **Photo or file** takes photos and files, for a receipt or the photo of a repair. On a phone or a
 tablet, **Take a photo** opens the camera; **Choose files** offers what the device has. The [Android
-app](DESKTOP.md#android) opens the camera from the version after 6.4.1 on; an older one offers the list of files instead.
+app](DESKTOP.md#android) opens the camera from version 6.4.2 on; an older one offers the list of files instead.
 
 - **Where they go.** Into a **Files** column of the row that a step **Add a row to a database** adds. The step shows
   these columns as soon as the form has such a field: choose the field there. A button whose files no step takes can't be
