@@ -31,3 +31,7 @@ CREATE TRIGGER `pages_fts_delete` AFTER DELETE ON `pages` BEGIN
   DELETE FROM `pages_fts_rows` WHERE page_id = old.id;
   DELETE FROM `search_stale` WHERE page_id = old.id;
 END;
+--> statement-breakpoint
+-- The search texts of rows still held the names of people whose account was deleted. Rows that may name somebody are written again, in
+-- the background (search-index.ts); an account that is deleted from now on marks its rows itself (routes/auth.ts).
+INSERT OR IGNORE INTO `search_stale` (page_id) SELECT id FROM `pages` WHERE kind = 'row' AND parent_id IN (SELECT database_id FROM `database_properties` WHERE type = 'person');

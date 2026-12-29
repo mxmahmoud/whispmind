@@ -3,7 +3,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { APP_OPENED_HEADER, AVATAR_MAX_BYTES, deleteMeInput, loginInput, t, updateMeInput } from "@whispmind/shared";
-import { and, count, countDistinct, eq, inArray, ne } from "drizzle-orm";
+import { and, count, countDistinct, eq, inArray, ne, sql } from "drizzle-orm";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "../auth/password.js";
 import { deleteSession, deleteUserSessions, LEGACY_SESSION_COOKIE, ownLengthLeft, replaceSession, SESSION_COOKIE } from "../auth/sessions.js";
 import { hashToken } from "../auth/tokens.js";
@@ -227,6 +227,8 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
         letGoOfOtherSpaces(tx, { id: own.map((p) => p.id), workspaceId }, { forGood: true });
       }
       if (toDelete.length) tx.delete(workspaces).where(inArray(workspaces.id, toDelete)).run();
+      // Rows that name them are written anew for the search, without the name (search-index.ts).
+      tx.run(sql`INSERT OR IGNORE INTO search_stale (page_id) SELECT id FROM pages WHERE kind = 'row' AND instr(props, ${user.id}) > 0`);
       // Sessions, memberships and shares go with the account; what it wrote in shared spaces stays.
       tx.delete(users).where(eq(users.id, user.id)).run();
     });

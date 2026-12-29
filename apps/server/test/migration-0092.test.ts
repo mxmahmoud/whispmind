@@ -79,3 +79,15 @@ it("follows pages that are added, written again and deleted, those from before t
   expect(sqlite.prepare("SELECT count(*) FROM pages_fts_rows").pluck().get()).toBe(0);
   expectInOrder(sqlite);
 });
+
+it("has the rows of databases with a column for people written again for the search, and no others", () => {
+  const sqlite = databaseBefore();
+  sqlite.exec(`
+    INSERT INTO pages (id, workspace_id, kind, title) VALUES ('shifts', 'w', 'database', 'Shifts'), ('tickets', 'w', 'database', 'Tickets');
+    INSERT INTO database_properties (id, database_id, name, type) VALUES ('guard', 'shifts', 'Guard', 'person'), ('price', 'tickets', 'Price', 'number');
+    INSERT INTO pages (id, workspace_id, parent_id, kind, title, cells_text) VALUES ('shift', 'w', 'shifts', 'row', 'Monday', 'Guard: Alex'), ('ticket', 'w', 'tickets', 'row', 'Child', 'Price: 2');
+    DELETE FROM search_stale;
+  `);
+  applyMigrations(drizzle(sqlite), migrations);
+  expect(sqlite.prepare("SELECT page_id FROM search_stale").pluck().all()).toEqual(["shift"]);
+});

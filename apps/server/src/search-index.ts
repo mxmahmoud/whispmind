@@ -29,14 +29,15 @@ const SEARCHED_TYPES: readonly PropertyType[] = [
 /** Separates the cells in cells_text, and in the snippets shown by the search. */
 export const CELL_SEPARATOR = " · ";
 
-/** A row's cells as plain text: "Customer: Dupont · Status: Paid". */
+/** A row's cells as plain text: "Customer: Dupont · Status: Paid". People whose account is gone (not in `names`) are left out. */
 export function rowCellsText(properties: DatabaseProperty[], props: Record<string, unknown> | null, names: Map<string, string>): string {
   const parts: string[] = [];
   for (const p of properties) {
     if (!SEARCHED_TYPES.includes(p.type)) continue;
     let text: string;
     try {
-      text = cellText(p, props?.[p.id] ?? null, names).replace(/\s+/g, " ").trim();
+      const value = props?.[p.id] ?? null;
+      text = cellText(p, p.type === "person" && value ? (value as string[]).filter((id) => names.has(id)) : value, names).replace(/\s+/g, " ").trim();
     } catch {
       continue; // A value that doesn't have the shape of its column (changed type): left out.
     }
