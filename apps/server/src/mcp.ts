@@ -1067,7 +1067,7 @@ function buildServer(
     "update_map_block",
     {
       title: "Change a map on a page",
-      description: "Changes the database that a map shows, or how far its list of the nearest places reaches; what you leave out stays. A map that a person added has no blockId (null in read_page): give its path, and a new UUID as blockId.",
+      description: "Changes the database that a map shows, the view whose rows it shows, or how far its list of the nearest places reaches; what you leave out stays. A map that a person added has no blockId (null in read_page): give its path, and a new UUID as blockId.",
       inputSchema: { pageId: id("host page"), ...mapBlockUpdate.shape },
       annotations: { ...write, idempotentHint: true },
     },
