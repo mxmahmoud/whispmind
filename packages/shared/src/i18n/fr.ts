@@ -559,6 +559,7 @@ export const fr: Messages = {
   "ai.voice.error.browser": "La reconnaissance vocale du navigateur ne fonctionne pas ici. Tapez votre question, ou essayez un autre navigateur.",
   "ai.voice.error.busy": "Le microphone est inutilisable pour l'instant : une autre application l'utilise peut-être. Réessayez dans un instant.",
   "ai.voice.error.denied": "Le microphone n'est pas autorisé ici. Autorisez-le pour cette adresse dans les réglages du navigateur ou de l'appareil, puis réessayez.",
+  "ai.voice.error.desktopLinux": "L'application Whispmind pour Linux n'a pas accès au microphone. Ouvrez ce serveur dans un navigateur, ou tapez votre question.",
   "ai.voice.error.idle": "Rien n'a été dit depuis un moment : le microphone a été coupé.",
   "ai.voice.error.insecure": "Le navigateur ne donne accès au microphone qu'aux pages ouvertes en HTTPS. Ouvrez Whispmind à son adresse https://.",
   "ai.voice.error.none": "Aucun microphone n'a été trouvé. Branchez-en un, puis réessayez.",

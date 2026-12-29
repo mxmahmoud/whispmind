@@ -558,6 +558,7 @@ export const en = {
   "ai.voice.error.browser": "The browser's speech recognition doesn't work here. Type your question, or try another browser.",
   "ai.voice.error.busy": "The microphone can't be used just now: another app may be using it. Try again in a moment.",
   "ai.voice.error.denied": "The microphone isn't allowed here. Allow it for this address in the settings of the browser or of the device, then try again.",
+  "ai.voice.error.desktopLinux": "Whispmind's app for Linux gets no microphone. Open this server in a browser, or type your question.",
   "ai.voice.error.idle": "Nothing was said for a while, so the microphone was turned off.",
   "ai.voice.error.insecure": "The browser gives the microphone only to pages opened over HTTPS. Open Whispmind at its https:// address.",
   "ai.voice.error.none": "No microphone was found. Connect one, then try again.",

@@ -6,7 +6,7 @@
 //! "On this computer" runs that same server in the background, with its data in the app's folder (`local.rs`).
 //! The Android build has no menu bar and no local server: it only connects to Whispmind servers, and gives their
 //! pages a link back to the list of servers (`server_page_script`), the phone's own speech and its notifications
-//! (`may_speak`).
+//! (`may_speak`), and the phone's browser for links to other websites (`may_lead_out`).
 
 mod i18n;
 mod local;
@@ -234,19 +234,31 @@ fn may_speak(origin: &str, shown: &str, profiles: &Profiles, local_port: Option<
     same_place(&origin, &shown) && may_listen(&shown, profiles, local_port) && !open_to_all
 }
 
+/// Whether what a page would open in a new tab goes to the phone's browser (links.js, android/Links.kt): on every page of a
+/// server the person added, also on one that anybody can open. `origin` and `shown` as for `may_speak`.
+#[cfg(any(target_os = "android", test))]
+fn may_lead_out(origin: &str, shown: &str, profiles: &Profiles, local_port: Option<u16>) -> bool {
+    let (Ok(origin), Ok(shown)) = (Url::parse(origin), Url::parse(shown)) else { return false };
+    same_place(&origin, &shown) && may_listen(&shown, profiles, local_port)
+}
+
 /// The app, for what the activity asks of it by itself.
 #[cfg(target_os = "android")]
 static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 
+/// What decides about a page: `may_speak` or `may_lead_out`.
+#[cfg(target_os = "android")]
+type Rule = fn(&str, &str, &Profiles, Option<u16>) -> bool;
+
 /// The question that the activity's side asks at every message of a page.
 #[cfg(target_os = "android")]
-fn may_ask<'a>(env: &mut JNIEnv<'a>, origin: &JString<'a>, shown: &JString<'a>) -> bool {
+fn may_ask<'a>(env: &mut JNIEnv<'a>, origin: &JString<'a>, shown: &JString<'a>, rule: Rule) -> bool {
     let (Some(app), Ok(origin)) = (APP.get(), env.get_string(origin).map(String::from)) else { return false };
     let Ok(shown) = env.get_string(shown).map(String::from) else { return false };
     let local_port = app.state::<local::Local>().port();
     let state = app.state::<AppState>();
     let profiles = state.profiles.lock().unwrap();
-    may_speak(&origin, &shown, &profiles, local_port)
+    rule(&origin, &shown, &profiles, local_port)
 }
 
 /// `Speech.maySpeak` of android/Speech.kt.
@@ -258,7 +270,7 @@ extern "system" fn Java_app_whispmind_android_Speech_maySpeak<'a>(
     origin: JString<'a>,
     shown: JString<'a>,
 ) -> jboolean {
-    may_ask(&mut env, &origin, &shown).into()
+    may_ask(&mut env, &origin, &shown, may_speak).into()
 }
 
 /// `Notices.mayAsk` of android/Notices.kt.
@@ -270,7 +282,19 @@ extern "system" fn Java_app_whispmind_android_Notices_mayAsk<'a>(
     origin: JString<'a>,
     shown: JString<'a>,
 ) -> jboolean {
-    may_ask(&mut env, &origin, &shown).into()
+    may_ask(&mut env, &origin, &shown, may_speak).into()
+}
+
+/// `Links.mayOpen` of android/Links.kt.
+#[cfg(target_os = "android")]
+#[no_mangle]
+extern "system" fn Java_app_whispmind_android_Links_mayOpen<'a>(
+    mut env: JNIEnv<'a>,
+    _links: JObject<'a>,
+    origin: JString<'a>,
+    shown: JString<'a>,
+) -> jboolean {
+    may_ask(&mut env, &origin, &shown, may_lead_out).into()
 }
 
 /// `MainActivity.knowsServer`: whether an origin is that of a server in the list, by the rule for its pages.
@@ -281,7 +305,7 @@ extern "system" fn Java_app_whispmind_android_MainActivity_knowsServer<'a>(
     _activity: JObject<'a>,
     origin: JString<'a>,
 ) -> jboolean {
-    may_ask(&mut env, &origin, &origin).into()
+    may_ask(&mut env, &origin, &origin, may_speak).into()
 }
 
 /// `MainActivity.openPage`: a notification was pressed. Its page opens in the window, or, when the app is only starting,
@@ -410,6 +434,8 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     // Without a menu bar, the web app itself offers to switch servers.
     #[cfg(mobile)]
     let builder = builder.initialization_script(server_page_script(&launcher_url(app)));
+    #[cfg(target_os = "android")]
+    let builder = builder.initialization_script(include_str!("links.js"));
     #[cfg(any(target_os = "android", target_os = "macos"))]
     let builder = builder.on_permission_request(answer_request);
     builder
@@ -417,7 +443,8 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         // so the page's HTML5 drag and drop never starts: blocks, sidebar pages, board cards... could not be moved.
         // Without it, dropped files reach the page as in a browser. Nothing here listens to Tauri's drop events.
         .disable_drag_drop_handler()
-        // Links that open a new tab (external links, files, "open in a new tab") go to the default browser.
+        // Links that open a new tab (external links, files, "open in a new tab") go to the default browser. Android's web view
+        // knows no new window: see links.js.
         .on_new_window(move |url, _features| {
             if matches!(url.scheme(), "http" | "https" | "mailto") {
                 opener::open_url(&opens, url.as_str());
@@ -471,8 +498,12 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)));
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
     let builder = builder.plugin(tauri_plugin_opener::init());
+    // Without the plugin's own script, which would hold up a link that opens a new tab before links.js sees it, and then ask
+    // for a command that no page may call.
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build());
     builder
         .invoke_handler(tauri::generate_handler![launcher_state, check_server, add_server, remove_server, open_server, open_local])
         .setup(|app| {
@@ -646,6 +677,34 @@ mod tests {
             assert!(!may(origin, shown), "{origin} {shown}");
         }
         assert!(!may_speak("https://notes.example.org", "https://notes.example.org/", &Profiles::default(), None));
+    }
+
+    #[test]
+    fn links_lead_to_the_browser_from_the_pages_of_a_server_and_from_no_other() {
+        let mut profiles = Profiles::default();
+        profiles.upsert("Home", "https://notes.example.org", None, false);
+        profiles.upsert("Old", "http://192.168.1.20:3000", None, false);
+        let may = |origin: &str, shown: &str| may_lead_out(origin, shown, &profiles, None);
+        for (origin, shown) in [
+            ("https://notes.example.org", "https://notes.example.org/page/1?x=2#y"),
+            ("http://192.168.1.20:3000", "http://192.168.1.20:3000/"),
+            // Also what anybody can open.
+            ("https://notes.example.org", "https://notes.example.org/p/abc"),
+            ("https://notes.example.org", "https://notes.example.org/form/abc"),
+        ] {
+            assert!(may(origin, shown), "{origin} {shown}");
+        }
+        for (origin, shown) in [
+            // The sign-in of another service in the window, and the app's own list of servers.
+            ("https://login.example.com", "https://login.example.com/authorize?x=1"),
+            ("http://tauri.localhost", "http://tauri.localhost/index.html?choose=1"),
+            ("https://login.example.com", "https://notes.example.org/"),
+            ("https://notes.example.org", "https://login.example.com/"),
+            ("null", "https://notes.example.org/"),
+            ("https://notes.example.org", ""),
+        ] {
+            assert!(!may(origin, shown), "{origin} {shown}");
+        }
     }
 
     /// The app's real capabilities (build.rs, capabilities/default.json): only the launcher calls the commands.

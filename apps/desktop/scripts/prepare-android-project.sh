@@ -4,8 +4,8 @@
 #   - our activity (android/MainActivity.kt) takes the place of the generated one: it keeps the page clear of the
 #     system bars and asks for the local network; beside it goes what lets the pages of a server hear and read aloud with
 #     what the phone itself has (android/Speech.kt), what shows notifications (android/Notices.kt and NoticeKeeper.kt, with
-#     their sign, android/ic_notice.xml), the widgets for the home screen (android/Widget….kt, and all of android/res), and
-#     what both share (android/Servers.kt);
+#     their sign, android/ic_notice.xml), the widgets for the home screen (android/Widget….kt, and all of android/res),
+#     what both share (android/Servers.kt), and what opens links to other websites in the browser (android/Links.kt);
 #   - our network settings (android/network_security_config.xml) take the place of the manifest's switch for plain HTTP;
 #   - the manifest names the permissions for the local network, for the microphone and for notifications, says that the app
 #     also runs without a microphone, and that it looks for the phone's speech recognition and its voices, and names what
@@ -97,7 +97,7 @@ done
 activity_line='        </activity>'
 shortcuts_line='            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />'
 # What goes beside the activity, and into the folder of resources.
-beside=(Speech.kt Notices.kt NoticeKeeper.kt Servers.kt WidgetRows.kt WidgetKept.kt WidgetKeeper.kt Widgets.kt WidgetChoices.kt WidgetSetup.kt)
+beside=(Speech.kt Links.kt Notices.kt NoticeKeeper.kt Servers.kt WidgetRows.kt WidgetKept.kt WidgetKeeper.kt Widgets.kt WidgetChoices.kt WidgetSetup.kt)
 resources() { (cd "$ours/res" && find . -type f | sort | cut -c3-); }
 # As it stands in the manifest: Gradle fills the braces in, not this script.
 cleartext='android:usesCleartextTraffic="${usesCleartextTraffic}"'
@@ -257,4 +257,4 @@ cp "$ours/network_security_config.xml" "$settings"
 cp "$work/AndroidManifest.xml" "$manifest"
 
 verify
-echo "The Android project has Whispmind's activity, speech, notifications, widgets, network settings and permissions."
+echo "The Android project has Whispmind's activity, speech, links, notifications, widgets, network settings and permissions."

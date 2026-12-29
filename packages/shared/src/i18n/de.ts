@@ -560,6 +560,7 @@ export const de: Catalogue = {
   "ai.voice.error.browser": "Die Spracherkennung des Browsers funktioniert hier nicht. Tippe deine Frage oder versuche es mit einem anderen Browser.",
   "ai.voice.error.busy": "Das Mikrofon lässt sich gerade nicht verwenden: Vielleicht nutzt es eine andere App. Versuche es gleich noch einmal.",
   "ai.voice.error.denied": "Das Mikrofon ist hier nicht erlaubt. Erlaube es für diese Adresse in den Einstellungen des Browsers oder des Geräts und versuche es dann erneut.",
+  "ai.voice.error.desktopLinux": "Die Whispmind-App für Linux bekommt kein Mikrofon. Öffne diesen Server in einem Browser oder tippe deine Frage.",
   "ai.voice.error.idle": "Eine Weile wurde nichts gesagt, deshalb ist das Mikrofon jetzt aus.",
   "ai.voice.error.insecure": "Der Browser gibt das Mikrofon nur für Seiten frei, die über HTTPS geöffnet sind. Öffne Whispmind unter seiner Adresse mit https://.",
   "ai.voice.error.none": "Es wurde kein Mikrofon gefunden. Schließe eines an und versuche es dann erneut.",

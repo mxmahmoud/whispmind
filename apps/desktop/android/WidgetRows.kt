@@ -182,7 +182,9 @@ internal object WidgetRows {
     // didn't work: gone from the list, it would seem to be open again.
     for (mark in marks.filter { kind in it.kinds }.sortedBy { it.place }) {
       val stays = mark.how == How.SENDING || (mark.how == How.DONE || mark.on) && (mark.at >= answer.asked || now - mark.at < UNDO_MS)
-      if (stays && entries.none { it.item.key == mark.item.key }) entries.add(mark.place.coerceIn(0, entries.size), Line.Entry(mark.item, mark.on, noteOf(mark)))
+      // A row that has no box any more goes by another key, and is there all the same.
+      val isThere = entries.any { it.item.key == mark.item.key || it.item.what == "row" && !it.item.hasBox && it.item.url == mark.item.url }
+      if (stays && !isThere) entries.add(mark.place.coerceIn(0, entries.size), Line.Entry(mark.item, mark.on, noteOf(mark)))
     }
     return entries
   }
