@@ -168,7 +168,8 @@ Pages and database rows have content. It is read and written as **Markdown**, or
 Changes show at once to people who have the page open.
 
 Markdown understood: headings (`#` to `###`), paragraphs, **bold**, *italic*, ~~strike~~, `code`, links, bulleted,
-numbered and to-do lists (`- [ ]`, `- [x]`, nested by indentation), quotes, code blocks with their language, tables,
+numbered and to-do lists (`- [ ]`, `- [x]`, nested by indentation), quotes, code blocks with their language (also in a
+list, indented under the item), tables,
 images (`![alt](https://…)`), dividers (`---`), highlighted blocks (`> 💡 text`, or `> [!note]` as GitHub and Obsidian
 write them), toggles (`<details><summary>Title</summary>`, the content, `</details>`), `<u>underlined</u>` and
 `==highlighted==` text, and `<br>` for a line break. `==` marks whole words only, so that `a==b` stays as it is; `\=` writes

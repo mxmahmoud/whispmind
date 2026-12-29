@@ -49,6 +49,33 @@ describe("Markdown sent for a page", () => {
     expect(read("<detailsx>")).toEqual([p("<detailsx>")]);
   });
 
+  it("reads code in a list, up to its end or the item's", () => {
+    const code = (text: string, language: string | null = null) => ({ type: "codeBlock", attrs: { language }, content: [{ type: "text", text }] });
+    const p = (text: string) => ({ type: "paragraph", ...(text ? { content: [{ type: "text", text }] } : {}) });
+    const cases: [string, unknown[][], unknown[]][] = [
+      ["- a\n  ```js\n  x\n\n    y\n  ```\n  b\n- c", [[p("a"), code("x\n\n  y", "js"), p("b")], [p("c")]], []],
+      ["- ```\n  x\n  ```\n  b", [[p(""), code("x"), p("b")]], []],
+      ["- a\n\t~~~~ my own words\n\t```\n\t~~~~", [[p("a"), code("```", "my own words")]], []],
+      // Nothing closes it: the item does, where a line stands that isn't under it.
+      ["- a\n  ```\n  x\n\n  y\n\nb\n\n```\nz\n```", [[p("a"), code("x\n\ny")]], [p("b"), code("z")]],
+      ["- a\n  ```\n  x\n- b", [[p("a"), code("x")], [p("b")]], []],
+      // A sign in the words after it: code in a line.
+      ["- a\n  ```x``` y", [[p("a"), { type: "paragraph" }]], []],
+    ];
+    for (const [text, items, after] of cases) expect(readSentMarkdown(text), text).toMatchObject({ content: [{ type: "bulletList", content: items.map((content) => ({ content })) }, ...after] });
+    expect(parseMarkdown("``` visual basic\nx\n```\n\n~~~a~~~").content).toMatchObject([code("x", "visual basic"), { type: "paragraph" }]);
+  });
+
+  it("takes an empty callout or list as one when the space at its end is gone, and nothing else for it", () => {
+    for (const [text, type] of [["> 💡", "callout"], ["-", "bulletList"], ["1.", "orderedList"], ["> -", "blockquote"]] as const) {
+      expect(read(`${text} `), text).toEqual(read(text));
+      expect(read(text), text).toMatchObject([{ type }]);
+    }
+    expect(read("2027.\n\n*\n\n💡\n\nIt opens in\n1.\nor later")).toEqual([p("2027."), p("*"), p("💡"), p("It opens in 1. or later")]);
+    // An import reads them as it did.
+    expect(parseMarkdown("> 💡\n\n-", {}).content).toEqual([{ type: "blockquote", content: [p("💡")] }, p("-")]);
+  });
+
   it("leaves nothing of a text out", () => {
     for (const line of ["See [[Page]] and [[Page|that one]]", "50 %% of 80 %% is 40", "![[plan.png]]", "%%not a comment%%"]) expect(read(line), line).toEqual([p(line)]);
     // For an import they are links and comments.

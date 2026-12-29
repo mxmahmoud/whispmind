@@ -168,7 +168,8 @@ function block(n: ProseMirrorNode, links: MarkdownLinks): string {
     }
     case "codeBlock": {
       const code = (n.content ?? []).map((t) => t.text ?? "").join("");
-      const fence = code.includes("```") ? "~~~~" : "```";
+      let fence = code.includes("```") ? "~~~~" : "```";
+      while (code.includes(fence)) fence += "~";
       return `${fence}${n.attrs?.language ?? ""}\n${code}\n${fence}`;
     }
     case "mathBlock":

@@ -359,9 +359,42 @@ export const headingText = (text: string): string => withoutLast(text.trimEnd(),
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+([\s\S]*)$/;
 /** An item within a list, also one with nothing in it whose line lost the space at its end. */
 const itemOf = (line: string): RegExpMatchArray | null => line.match(LIST_ITEM) ?? line.match(/^(\s*)([-*+]|\d+[.)])()$/);
+/**
+ * In a sent text, a list that begins with an empty item, as the export writes one, without the space at its end that a text loses. Any
+ * other sign or number alone in its line is text ("2027.").
+ */
+const EMPTY_LIST = /^(\s*)(?:-|1\.)$/;
 
-/** The line that opens a block of code: its sign, as long as it is, and the language. A line that begins with that sign closes it. */
-const FENCE = /^(`{3,}|~{3,})\s*([\w+#-]*)$/;
+/**
+ * The line that opens a block of code: its sign, as long as it is, and the language, in any words ("visual basic"). A line that begins
+ * with that sign closes it.
+ */
+const FENCE = /^(`{3,}|~{3,})([^`~]*)$/;
+
+/** How far in the text of a line stands. */
+const indentOf = (line: string): number => line.length - line.trimStart().length;
+
+/**
+ * The block of code that `fence` opens at line `start`, what it counts as, and the line after it. In a list, `item` says how far in the
+ * item stands and its text begins: the code ends with the item at the latest, where a line follows that isn't under it.
+ */
+function codeFrom(lines: string[], start: number, fence: RegExpMatchArray, item?: { indent: number; width: number }): { node: ProseMirrorNode; made: number; next: number } {
+  let end = start + 1;
+  const under = (line: string) => !item || !line.trim() || indentOf(line) > item.indent;
+  while (end < lines.length && under(lines[end]!) && !lines[end]!.trim().startsWith(fence[1]!)) end++;
+  let next = end + 1;
+  if (item && !(end < lines.length && under(lines[end]!))) {
+    // Nothing closed it: the empty lines before what follows aren't part of it.
+    while (!lines[end - 1]!.trim()) end--;
+    next = end;
+  }
+  const body = lines.slice(start + 1, end);
+  const code = (item ? body.map((line) => line.slice(Math.min(item.width, /^[ \t]*/.exec(line)![0].length))) : body).join("\n");
+  const language = fence[2]!.trim();
+  // ```math, as GitHub writes equations: an equation block.
+  if (language.toLowerCase() === "math") return { node: { type: "mathBlock", attrs: { latex: code.trim() } }, made: 1, next };
+  return { node: { type: "codeBlock", attrs: { language: language || null }, ...(code ? { content: [{ type: "text", text: code }] } : {}) }, made: code ? 2 : 1, next };
+}
 
 /** The line that opens a toggle, and the end of the one that closes it. */
 const TOGGLE = /^\s*<details(?:\s+open(?:="[^"]*")?)?>/i;
@@ -429,10 +462,10 @@ const CALLOUTS: Record<string, string> = {
   success: "✅", check: "✅", done: "✅", question: "❓", help: "❓", faq: "❓", warning: "⚠️", caution: "⚠️", attention: "⚠️",
   failure: "❌", fail: "❌", missing: "❌", danger: "🚫", error: "🚫", bug: "🐛", example: "📋", quote: "💬", cite: "💬",
 };
-/** The emoji a line begins with, before a space. */
-const emojiBefore = (line: string): string | null => {
+/** The emoji a line begins with, before a space. In a sent text the line may have lost that space with all that came after it. */
+const emojiBefore = (line: string, sent = false): string | null => {
   const emoji = leadingEmoji(line);
-  return emoji && /\s/.test(line.charAt(emoji.length)) ? emoji : null;
+  return emoji && (/\s/.test(line.charAt(emoji.length)) || (sent && line === emoji)) ? emoji : null;
 };
 
 function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
@@ -468,18 +501,9 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
     if (!line.trim()) {
       i++;
     } else if ((m = line.trim().match(FENCE))) {
-      const fence = m[1]!;
-      const body: string[] = [];
-      i++;
-      while (i < lines.length && !lines[i]!.trim().startsWith(fence)) body.push(lines[i++]!);
-      i++;
-      const code = body.join("\n");
-      // ```math, as GitHub writes equations: an equation block.
-      if (m[2]!.toLowerCase() === "math") {
-        put({ type: "mathBlock", attrs: { latex: code.trim() } });
-        continue;
-      }
-      put({ type: "codeBlock", attrs: { language: m[2] || null }, ...(code ? { content: [{ type: "text", text: code }] } : {}) }, code ? 2 : 1);
+      const { node, made, next } = codeFrom(lines, i, m);
+      put(node, made);
+      i = next;
     } else if (/^\s*\$\$/.test(line) && mathBlockEnd(lines, i) >= 0) {
       // $$ … $$, on one line or several: an equation block.
       const end = mathBlockEnd(lines, i);
@@ -535,7 +559,7 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
         continue;
       }
       const callout = o.extended ? body[0]!.match(/^\s*\[!(\w+)\][+-]?\s*([\s\S]*)$/) : null;
-      const emoji = o.extended && !callout ? emojiBefore(body[0]!) : null;
+      const emoji = o.extended && !callout ? emojiBefore(body[0]!, o.sent) : null;
       if (callout) {
         // > [!warning] Title, then its text.
         const title = callout[2]!.trim();
@@ -584,7 +608,7 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
       i += 2;
       while (i < lines.length && !spent(o) && /^\s*\|.*\|\s*$/.test(lines[i]!)) addRow(cells(lines[i++]!), "tableCell");
       if (rows.length) put({ type: "table", content: rows });
-    } else if (nests && (m = line.match(LIST_ITEM))) {
+    } else if (nests && (m = line.match(LIST_ITEM) ?? (o.sent ? line.match(EMPTY_LIST) : null))) {
       const { node, next } = parseList(lines, i, m[1]!.length, o, depth + 1);
       put(node);
       i = next;
@@ -654,7 +678,8 @@ function parseList(lines: string[], start: number, indent: number, o: Opts, dept
   const items: ProseMirrorNode[] = [];
   let i = start;
   while (i < lines.length && !spent(o)) {
-    const m = itemOf(lines[i]!);
+    const line = lines[i]!;
+    const m = itemOf(line);
     if (!m || m[1]!.length !== indent || /\d/.test(m[2]!) !== ordered) break;
     let body = m[3]!;
     const checked = task ? /^\[[xX]\]/.test(body) : false;
@@ -664,22 +689,34 @@ function parseList(lines: string[], start: number, indent: number, o: Opts, dept
     }
     // The item and its paragraph.
     count(o, 2);
-    const content: ProseMirrorNode[] = [paragraph(body, o)];
-    i++;
-    // Lines indented under the item: more text, or a nested list.
+    const fence = body.trim().match(FENCE);
+    // An item begins with a paragraph, also one that holds nothing but code.
+    const content: ProseMirrorNode[] = [paragraph(fence ? "" : body, o)];
+    const putCode = (opened: RegExpMatchArray, width: number) => {
+      const { node, made, next } = codeFrom(lines, i, opened, { indent, width });
+      count(o, made);
+      content.push(node);
+      i = next;
+    };
+    if (fence) putCode(fence, line.length - body.length);
+    else i++;
+    // Lines indented under the item: more text, code, or a nested list.
     while (i < lines.length && !spent(o)) {
       const l = lines[i]!;
       const nested = itemOf(l);
+      let code: RegExpMatchArray | null;
       if (nested && nested[1]!.length > indent && depth < MAX_NESTING) {
         const sub = parseList(lines, i, nested[1]!.length, o, depth + 1);
         count(o);
         content.push(sub.node);
         i = sub.next;
-      } else if (l.trim() && (!nested || depth >= MAX_NESTING) && /^\s+/.test(l) && l.match(/^\s*/)![0].length > indent) {
+      } else if (!l.trim() || (nested && depth < MAX_NESTING) || indentOf(l) <= indent) break;
+      else if ((code = l.trim().match(FENCE))) putCode(code, indentOf(l));
+      else {
         count(o);
         content.push(paragraph(l, o));
         i++;
-      } else break;
+      }
     }
     items.push({ type: task ? "taskItem" : "listItem", ...(task ? { attrs: { checked } } : {}), content });
   }
