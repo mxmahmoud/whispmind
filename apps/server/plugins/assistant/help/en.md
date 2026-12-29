@@ -226,7 +226,8 @@ Keywords: routine, automation, automatic, automatically, trigger, workflow, rule
 - "Who is told": you, chosen people, or those of a person column. "Quietly" means in the notification list only.
 - A new routine is off until you turn its switch on, except a message to yourself. "Try it once" shows what a message or
   a task would do; for a routine at set times or only by hand, "Run now" does it. "History" lists the last 20 runs and
-  why one was skipped or failed. After five failures in a row a routine is paused and its owner told.
+  why one was skipped or failed. After five failures in a row over half an hour or more, or twenty however soon, a
+  routine is paused and its owner told.
 - It runs with its owner's rights, and only the owner turns it on and runs it. Whoever may change it and saves it takes
   it over. Nobody else sees a routine without a database, administrators included.
 - Limits: 100 routines a person; 200 runs a day each, 60 an hour when changes set it off; 30 notices a person and hour.
