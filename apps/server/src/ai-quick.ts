@@ -797,7 +797,7 @@ function systemText(opts: {
             `never that it is done, and no question whether you should.${
               looks.length
                 ? " When they ask for a change and also for something to be looked up, give both in one object, unless the change needs what is looked up: then look up first. " +
-                  "Once results tell you what became of the changes, you may say so."
+                  "Once results tell you what became of the changes, say it as it is: one that waits for their confirmation is not made yet, so say that it waits, never that it is done."
                 : ""
             }\n` +
             `What a change can be ("tool"), and its arguments:\n${describeTools(tools)}\n` +
@@ -1167,7 +1167,7 @@ function changeState(change: AiProposalPreview | undefined): string {
   if (status === "applied") return "made";
   if (status === "failed") return "could not be made (the app refused it as things are)";
   if (status === "dismissed") return "left out (the person dismissed it)";
-  return `shown to be confirmed (${waits.length ? WAITS_SAID[waits[0]!] : "the person decides"})`;
+  return `not made yet, it waits for the person's confirmation (${waits.length ? WAITS_SAID[waits[0]!] : "the person decides"})`;
 }
 
 /** What a change is about, by the titles that stand in it: text of anybody, for a model only between the tags of its answer. */

@@ -325,7 +325,7 @@ describe("what a quick question sends", () => {
     expect(system).toContain("- changes: what their question asks to be changed, nothing else, at most 10, all of them in one reply: they are taken once in an answer.");
     expect(system).toContain("When they ask for a change and also for something to be looked up, give both in one object, unless the change needs what is looked up: then look up first.");
     expect(system).toContain("in the reply that writes them, your text says in one short sentence what is to change, never that it is done");
-    expect(system).toContain("Once results tell you what became of the changes, you may say so.");
+    expect(system).toContain("Once results tell you what became of the changes, say it as it is: one that waits for their confirmation is not made yet, so say that it waits, never that it is done.");
     // Nothing is said of work in steps, nor of the form that earlier versions looked things up with.
     expect(system).not.toMatch(/steps|"look"|"outside"/);
     // Read aloud, an answer is short and names no numbers.
@@ -2767,7 +2767,7 @@ describe("changes of an answer that looks things up", () => {
     expect(said(turn).slice(0, 7)).toEqual([
       "Results of what you asked for:",
       "Change 1: made.",
-      "Change 2: shown to be confirmed (it moves something to the trash).",
+      "Change 2: not made yet, it waits for the person's confirmation (it moves something to the trash).",
       "Change 3: left out (the same as one before it).",
       "Change 4: left out (it names nothing that can be changed, or nothing in it fits).",
       "Change 5: could not be made (the app refused it as things are).",

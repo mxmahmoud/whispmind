@@ -1408,8 +1408,8 @@ What it can look up, each with the person's rights at the moment of the lookup:
 - **Changes are taken once, where they are written.** The object may hold `changes` beside `tools`. The changes are
   kept, and made where no press is needed, before the lookups of that reply run, by what the answer had been given
   until then; the event `changes` is sent at once, and the model is told with the results what became of each ("made",
-  "shown to be confirmed", "left out", "could not be made", in the server's words and with numbers only). Changes that
-  the model writes in a later reply of the same answer aren't made, and are counted among those left out. While a
+  "not made yet, it waits for the person's confirmation", "left out", "could not be made", in the server's words and with
+  numbers only). Changes that the model writes in a later reply of the same answer aren't made, and are counted among those left out. While a
   first try kept nothing, because none of its changes could be used, the model may write them again once it has looked
   up the right short name. "Undo that" is read of the first reply of an answer only.
 - **What it couldn't use is counted.** An answer keeps at most 10 changes, the first ones that can be used. When the
