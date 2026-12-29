@@ -16,7 +16,7 @@ import {
   type PageRole,
 } from "@whispmind/shared";
 import { currentTokenScope, withoutTokenScope } from "./api-tokens.js";
-import { offeredBy } from "./button-choices.js";
+import { offeredBy, withoutSources } from "./button-choices.js";
 import { conditionColumns } from "./buttons.js";
 import { canonical } from "./canonical.js";
 import type { ProseMirrorNode } from "./collab.js";
@@ -174,14 +174,17 @@ export function checkButtons(db: Db, userId: string, written: readonly unknown[]
 }
 
 /**
- * A button as a copy made with an API token may have it: without the steps that the token couldn't have written itself, for the
- * reason checkButtons gives. `left`: how many stay out. Asked of the original, whose ids are still those of the pages there are.
+ * A button as a copy made with an API token may have it: without the steps, and the choices taken from a column, that the token
+ * couldn't have written itself, for the reason checkButtons gives. `left` and `choices`: how many of each stay out. Asked of the
+ * original, whose ids are still those of the pages there are.
  */
-export function buttonForCopy(db: Db, userId: string, button: unknown, home: Pick<StepsHome, "databaseId">): { button: unknown; left: number } {
+export function buttonForCopy(db: Db, userId: string, button: unknown, home: Pick<StepsHome, "databaseId">): { button: unknown; left: number; choices: number } {
   const steps = stepsIn(button);
   const kept = steps.filter((step) => {
     const read = readStep(step);
     return read && stepsInReach(db, userId, [read], { ...home, viewsMustExist: true });
   });
-  return kept.length === steps.length ? { button, left: 0 } : { button: { ...(button as object), steps: kept }, left: steps.length - kept.length };
+  const asked = withoutSources(button, (source) => sourceInReach(db, userId, source));
+  const left = steps.length - kept.length;
+  return { button: left ? { ...(asked.button as object), steps: kept } : asked.button, left, choices: asked.left };
 }

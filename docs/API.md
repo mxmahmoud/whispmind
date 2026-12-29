@@ -494,10 +494,10 @@ also goes for steps that notify people, which a token can't write otherwise (403
 column the same steps are checked like new ones.
 
 `POST /api/databases/import` leaves such steps out instead, and says so in its report. A question with choices from
-elsewhere goes on with the names stored with the button. The copies that a token makes leave such steps out as well:
+elsewhere goes on with the names stored with the button. The copies that a token makes leave both out in the same way:
 `POST /api/pages/:id/duplicate`, `POST /api/databases/:id/rows/:rowId/duplicate`, and `POST /api/gallery/use` with a template
-page of a space. Their answer then holds `"leftOut": { "steps", "columns" }`: how many steps, and the names of the button
-columns that had some of them. `POST /api/pages/:id/apply-template` leaves them out, too. What a person set up for every
+page of a space. Their answer then holds `"leftOut": { "steps", "choices"?, "columns" }`: how many steps and how many
+questions with such choices, and the names of the button columns that had some of them. `POST /api/pages/:id/apply-template` leaves them out, too. What a person set up for every
 new row, or for every daily note, stays whole: the template of the database that the row is added to, and the one chosen for
 the journal. A token may write steps that call a webhook or open an address, as in an automation.
 

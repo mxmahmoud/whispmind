@@ -85,9 +85,13 @@ export interface CopyTarget {
   keepsButtons?: boolean;
 }
 
-/** What a copy made with an API token goes without: steps of buttons, and the names of the button columns that had some of them. */
+/**
+ * What a copy made with an API token goes without: steps of buttons, choices that their questions take from a column (only there when
+ * some are), and the names of the button columns that had some of them.
+ */
 export interface LeftOutOfCopy {
   steps: number;
+  choices?: number;
   columns: string[];
 }
 
@@ -282,6 +286,7 @@ export async function copyTreeCounted(
   const inReach = (button: unknown, databaseId: string | null) => {
     const copied = buttonForCopy(db, target.userId, button, { databaseId });
     leftOut.steps += copied.left;
+    if (copied.choices) leftOut.choices = (leftOut.choices ?? 0) + copied.choices;
     return copied.button;
   };
   const withButtonsInReach = (node: ProseMirrorNode, databaseId: string | null): ProseMirrorNode => ({
@@ -292,10 +297,10 @@ export async function copyTreeCounted(
   if (limited) {
     for (const p of sources) if (p.contentJson) p.contentJson = withButtonsInReach(p.contentJson as ProseMirrorNode, p.kind === "row" ? p.parentId : null);
     for (const prop of props) {
-      const before = leftOut.steps;
+      const before = leftOut.steps + (leftOut.choices ?? 0);
       const config = prop.config as { button?: unknown };
       if (config.button) prop.config = { ...config, button: inReach(config.button, prop.databaseId) };
-      if (leftOut.steps > before) leftOut.columns.push(prop.name);
+      if (leftOut.steps + (leftOut.choices ?? 0) > before) leftOut.columns.push(prop.name);
     }
   }
   const checkOriginalIdentity = () => {
@@ -505,5 +510,5 @@ export async function copyTreeCounted(
   if (used && !target.tellsLater) tellMentioned(db, collab, sources.map((p) => ids.get(p.id)!).filter((id) => id !== into?.pageId), target.userId);
   // From a template (a template page, or one filling a page), or a copy of an ordinary page.
   auditBroughtAutomations(db, target.userId, made, root.template || into ? "template" : "copy");
-  return { pageId: ids.get(sourceId)!, automations: { added: carried.length, paused: carried.length, left: original.length - carried.length }, ...(leftOut.steps ? { leftOut } : {}) };
+  return { pageId: ids.get(sourceId)!, automations: { added: carried.length, paused: carried.length, left: original.length - carried.length }, ...(leftOut.steps || leftOut.choices ? { leftOut } : {}) };
 }

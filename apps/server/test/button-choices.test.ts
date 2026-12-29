@@ -194,7 +194,7 @@ describe("the choices of a question that come from a column", () => {
     const copy = ok(await alex.post(`/api/pages/${office}/duplicate`)).json().page.id;
     const databaseBelow = (parentId: string) => app.db.select().from(pages).where(eq(pages.parentId, parentId)).all().find((p) => p.kind === "database")!.id;
     expect((await fieldsOf(copy)).map((f) => f.source?.databaseId)).toEqual([databaseBelow(copy), errands.id, errands.id]);
-    const file = await templateToFile(app.db, app.config.dataDir, await alex.id(), office, { name: "Office" });
+    const { file } = await templateToFile(app.db, app.config.dataDir, await alex.id(), office, { name: "Office" });
     const used = await useTemplateFile(app.db, app.collab, app.config.dataDir, file, { workspaceId: space, parentId: null, position: 0, userId: await alex.id() });
     // What comes from elsewhere goes on as the names stored with the button; rows, of which none are, can be left out.
     expect(await fieldsOf(used.pageId)).toMatchObject([{ source: { databaseId: databaseBelow(used.pageId) } }, { options: ["Red"], required: true }, { required: false }]);
@@ -334,6 +334,19 @@ describe("with an API token", () => {
     // Not under the name that the steps write into the token's space, nor with other steps.
     expect((await put([{ ...theirs[0]!, label: "Kind" }], steps[0]!.values)).json().error).toBe(REFUSED);
     expect((await put(theirs, { [lists.col.title!]: "{{form.Colour}}" })).json().error).toBe(REFUSED);
+
+    // A copy that the script makes keeps the choices of its spaces, and goes on with the names stored for the others.
+    const copied = ok(await script("POST", `/api/pages/${board}/duplicate`, {})).json();
+    expect(copied.leftOut).toEqual({ steps: 0, choices: 1, columns: [] });
+    const fieldsOf = async (pageId: string) => ok(await alex.get(`/api/pages/${pageId}/content`)).json().content.content.find((n: { type: string }) => n.type === "buttonBlock").attrs.config.form.fields;
+    const [colour, kind] = await fieldsOf(copied.page.id);
+    expect(colour).toMatchObject({ label: "Colour", options: COLOURS });
+    expect(colour).not.toHaveProperty("source");
+    expect(kind.source).toEqual(from(lists, "Kind"));
+    // The copy that Alex makes keeps both.
+    const whole = ok(await alex.post(`/api/pages/${board}/duplicate`)).json();
+    expect(whole).not.toHaveProperty("leftOut");
+    expect((await fieldsOf(whole.page.id)).map((f: { source?: unknown }) => f.source)).toEqual([from(errands, "Colour"), from(lists, "Kind")]);
   });
 });
 

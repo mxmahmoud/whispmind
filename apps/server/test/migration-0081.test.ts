@@ -107,6 +107,8 @@ beforeEach(() => {
 });
 
 it("keeps every routine, run and notice as it was, in the same order", () => {
+  // A later migration adds the spaces of what a token set up: none for what was there.
+  before.automations = before.automations!.map((routine) => ({ ...(routine as object), spaces: null }));
   for (const table of TABLES) expect(all(sqlite, table), table).toEqual(before[table]);
   expect(before.automations).toHaveLength(2);
   expect(before.automation_runs).toHaveLength(5);
