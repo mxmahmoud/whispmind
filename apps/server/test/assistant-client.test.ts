@@ -919,6 +919,25 @@ describe("a question whose answer looks things up by itself", () => {
   }
   const UNKEPT = { ...LOOP_INFO, chats: { ...LOOP_INFO.chats, keep: false } };
 
+  it("goes on showing what was changed before the card when the connection breaks after a yes, and never denies it", async () => {
+    const stays = { answer: "a1", changes, error: "Broken off. What was changed stays.", pending: false };
+    expect((await brokeAfterYes({ state: "nothing", changed: true, message: { id: "m2", role: "assistant", content: "", way: "quick", v: 2, answer: "a1", stopped: true } })).messages[1]).toMatchObject(stays);
+    // A server that knows nothing of it any more, and one that never got the yes.
+    expect((await brokeAfterYes({ state: "nothing", changed: false, message: null }, { info: UNKEPT })).messages[1]).toMatchObject({ ...stays, answerOf: "q1" });
+    expect((await brokeAfterYes(gone)).messages[1]).toMatchObject({ ...stays, consent });
+  });
+
+  it("shows the card again when it still waits after the connection broke", async () => {
+    const S = await brokeAfterYes({ state: "nothing", changed: true, message: { id: "m2", role: "assistant", content: "", way: "quick", v: 2, answer: "a1", consent } });
+    expect(S.messages[1]).toMatchObject({ id: "m2", consent, answer: "a1", changes, pending: false, error: "Broken off. What was changed stays." });
+    expect(S).toMatchObject({ busy: false, running: false });
+  });
+
+  it("knows of a yes that the server took though its answer never came", async () => {
+    const S = await brokeAfterYes({ state: "nothing", changed: false, message: null }, { web: { host: "search.example.org" } });
+    expect(S.web).toEqual({ host: "search.example.org" });
+  });
+
   it("goes on showing that a yes was taken back while an answer is being written", async () => {
     const steps = stepwise();
     const web = { host: "search.example.org" };
@@ -947,6 +966,11 @@ describe("a question whose answer looks things up by itself", () => {
       { role: "assistant", content: `Milk goes on the list.\n\n${BROKE_OFF}` },
       { role: "user", content: "Please go on" },
     ]);
+  });
+
+  it("knows after a reload under which question the changes of an answer are kept", () => {
+    expect(mapMessages([{ id: "m2", role: "assistant", content: "", way: "quick", v: 2, answer: "a1", answerOf: "q1", error: "Down." }])[0]).toMatchObject({ answer: "a1", answerOf: "q1" });
+    expect(mapMessages([{ id: "m2", role: "assistant", content: "", answerOf: 3 }])[0]).not.toHaveProperty("answerOf");
   });
 
   it("marks what was being looked up as stopped, and says what became of a change made before the stop", async () => {

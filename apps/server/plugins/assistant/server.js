@@ -955,9 +955,10 @@ export function activate(whispmind) {
    * returns { stream, kept } (what to keep with the answer: sources, help) and, for a quick answer, `settle(said)`, which says
    * what is kept of what was streamed (see streamQuick). The answer is kept when its stream ends,
    * also when the person left before (stopped); an error before it began is kept as the answer, then thrown. `ask`: the question by its
-   * id, if it has one (asks.js), which is told what came of it.
+   * id, if it has one (asks.js), which is told what came of it; `answerOf`: the one under which what a quick answer changes is kept, which an error kept as the
+   * answer names, too.
    */
-  async function inChat(user, chat, question, use, { pageTitle, free = false, ask = null } = {}, answer) {
+  async function inChat(user, chat, question, use, { pageTitle, free = false, ask = null, answerOf = null } = {}, answer) {
     chats.check(user.id, chat);
     const giveBack = free ? () => {} : reserve(user.id, use);
     let turn;
@@ -967,6 +968,7 @@ export function activate(whispmind) {
       giveBack();
       throw e;
     }
+    ask?.keeps(turn.questionId);
     try {
       const { stream, kept, settle = (said) => said } = await answer(turn, giveBack);
       return whispmind.stream(
@@ -979,7 +981,7 @@ export function activate(whispmind) {
       );
     } catch (e) {
       giveBack();
-      const messageId = turn.end({ content: "", error: e instanceof Error ? e.message : String(e) });
+      const messageId = turn.end({ content: "", error: e instanceof Error ? e.message : String(e), ...(answerOf ? { answerOf } : {}) });
       ask?.end({ messageId });
       throw e;
     }
@@ -1632,7 +1634,15 @@ export function activate(whispmind) {
     };
     const named = { ...(ask ? { askId: ask.id } : {}), ...(going ? { resumed: { of: going.of } } : {}) };
     /** What the answer says of itself, for the conversation: how it was asked for and, by and by, what came of it. */
-    const marked = (ready) => ({ way: "quick", ...(v2 ? { v: 2 } : {}), ...(spoken ? { spoken: true } : {}), help: ready.help });
+    const keptUnder = answerOf ?? ask?.id ?? null;
+    const marked = (ready, openPageId = more.openPageId) => ({
+      way: "quick",
+      ...(v2 ? { v: 2 } : {}),
+      ...(spoken ? { spoken: true } : {}),
+      ...(keptUnder ? { answerOf: keptUnder } : {}),
+      ...(openPageId ? { openPageId } : {}),
+      help: ready.help,
+    });
     if (chat && going) {
       return inPaused(user, chat, going, ask, async (turn, giveBack) => {
         const ready = await prepareQuick(user, turn.question, turn.asked, { ...more, web: webAfter(going.grant), chatId: chat.id });
@@ -1646,7 +1656,7 @@ export function activate(whispmind) {
       // "Undo that" needs neither a model nor a request of the day.
       const free = whispmind.ai.isUndo(question);
       const web = webFor(user, b, question, { chat, session });
-      return inChat(user, chat, question, "chat", { pageTitle: page?.title, free, ask }, async (turn, giveBack) => {
+      return inChat(user, chat, question, "chat", { pageTitle: page?.title, free, ask, answerOf: keptUnder }, async (turn, giveBack) => {
         const ready = await prepareQuick(user, question, turn.asked, { ...more, web, chatId: chat.id });
         if (ready.turn.said) giveBack();
         // The model is asked after all, where nothing may be changed: this request is given back here, as `inChat` knows of none.
