@@ -1724,6 +1724,10 @@ body.nt-dragging-over-link .nt-dropcursor {
     height: auto !important;
     overflow: visible !important;
   }
+  html {
+    /* The margins of the sheet are the root's, and the dark theme says there that it is dark (lib/theme.ts). */
+    color-scheme: light !important;
+  }
   body {
     background: white !important;
     color: black !important;
@@ -1780,7 +1784,42 @@ body.nt-dragging-over-link .nt-dropcursor {
     max-width: 100% !important;
   }
 
-  /* Wide things (tables, boards, timelines) are not scrolled on paper: shown as far as the sheet goes. */
+  /* A table of a database is as wide as the sheet, upright or across, whatever its columns have on the screen. Its letters get smaller
+     until the columns fit, but not below 7.5 pt, which can still be read. Past that a row goes on in a second line, and so does the row of
+     the names above, in the same places: nothing is cut off, and nobody has to turn the sheet. (`--nt-paper`: see paperWidth.) A block,
+     not an inline one, which would begin on a new sheet if it is higher than what is left of this one. */
+  .nt-table {
+    display: table;
+    table-layout: fixed;
+    width: 100%;
+    font-size: clamp(7.5pt, 99cqw / var(--nt-paper-all), 0.875rem);
+  }
+  .nt-table .nt-table-column {
+    flex: var(--nt-paper) 0 calc(var(--nt-paper) * 1em);
+    width: auto !important;
+    min-width: 0;
+    font-size: inherit;
+  }
+  .nt-table .text-xs {
+    font-size: 0.9em;
+  }
+  .nt-table [role="gridcell"] {
+    min-height: 0;
+    padding: 0.4em;
+  }
+
+  /* No value ends in "…" there: it can't be opened to read the rest. */
+  [data-database-view] :is(.truncate, .line-clamp-2) {
+    overflow: visible;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    -webkit-line-clamp: none;
+  }
+  [data-database-view] [role="gridcell"] > .flex {
+    flex-wrap: wrap;
+  }
+
+  /* Other wide things (boards, timelines) are not scrolled on paper: shown as far as the sheet goes. */
   main .overflow-x-auto,
   main .overflow-auto,
   main .overflow-y-auto {
@@ -1799,7 +1838,7 @@ body.nt-dragging-over-link .nt-dropcursor {
   }
 
   /* Where links lead, after them (not for links inside the workspace, nor mentions). */
-  html[data-print-links] .whispmind-content a[href^="http"]::after {
+  html[data-print-links] .whispmind-content a[href^="http"]:not([data-database-view] a)::after {
     content: " (" attr(href) ")";
     font-size: 0.8em;
     color: #525252;

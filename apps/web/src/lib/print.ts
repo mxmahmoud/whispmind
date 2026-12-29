@@ -74,14 +74,15 @@ function setPrinting(on: boolean) {
   flushSync(() => listeners.forEach((l) => l()));
 }
 
-function subscribe(listener: () => void) {
+/** Calls back as printing begins and once it is over. */
+export function onPrinting(listener: () => void): () => void {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => void listeners.delete(listener);
 }
 
 /** True while the page is being printed: views show everything instead of a batch at a time. */
 export function usePrinting(): boolean {
-  return useSyncExternalStore(subscribe, () => printing);
+  return useSyncExternalStore(onPrinting, () => printing);
 }
 
 export const isPrinting = () => printing;
@@ -98,8 +99,9 @@ if (typeof window !== "undefined") {
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /**
- * Prints the open page with these options (remembered for the next time). Every row is put on the page first, and
- * the images still loading are awaited a moment, so the sheets aren't printed half filled.
+ * Prints the open page with these options (remembered for the next time). Every row is put on the page first, and what is
+ * still loading of them (their text, where a view shows it, and the images) is awaited a moment, so the sheets aren't
+ * printed half filled.
  */
 export async function printPage(options: PrintOptions) {
   saveOptions(options);
@@ -107,7 +109,9 @@ export async function printPage(options: PrintOptions) {
   setPrinting(true);
   await nextFrame();
   await nextFrame();
-  await imagesLoaded(document.querySelector("main") ?? document.body, 3000);
+  const main = document.querySelector("main") ?? document.body;
+  for (let i = 0; i < 100 && main.querySelector("[data-row-body-loading]"); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+  await imagesLoaded(main, 3000);
   try {
     window.print();
   } finally {

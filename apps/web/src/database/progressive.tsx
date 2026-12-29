@@ -109,7 +109,8 @@ export function ShowMoreRows({ shown, total, onMore, className = "", paging = nu
       requestAnimationFrame(() => box.current?.scrollIntoView({ block: "nearest" }));
     };
     return (
-      <div ref={box} data-print-hide data-row-paging className={`flex flex-wrap items-center gap-x-1 ${className}`}>
+      // On paper the counter says that there are more rows than these; the buttons are left out.
+      <div ref={box} data-row-paging className={`flex flex-wrap items-center gap-x-1 ${className}`}>
         <span className="px-2 py-1.5 text-xs text-neutral-400" aria-live="polite">{t("view.rowsShown", { count: visible, total })}</span>
         {left > 0 && (
           <button type="button" onClick={onMore} data-show-more className={button}>
@@ -117,12 +118,12 @@ export function ShowMoreRows({ shown, total, onMore, className = "", paging = nu
           </button>
         )}
         {left > paging.step && (
-          <button type="button" onClick={paging.all} className={button}>
+          <button type="button" onClick={paging.all} data-print-hide className={button}>
             {t("view.showAll")}
           </button>
         )}
         {visible > paging.step && (
-          <button type="button" onClick={collapse} className={button}>
+          <button type="button" onClick={collapse} data-print-hide className={button}>
             {t("view.showLess")}
           </button>
         )}
