@@ -112,7 +112,7 @@ function leaflet() {
 const mine = () => markers.filter((m) => m.html).map((m) => m.at);
 
 /** What the plugin registers with an app that offers it `ui`. */
-async function plugin(ui: Record<string, unknown> = {}) {
+async function plugin(ui: Record<string, unknown> = {}, locale = "en") {
   const { activate } = (await import(/* @vite-ignore */ CLIENT)) as { activate: (w: unknown) => void };
   let Block: any;
   let Cell: any;
@@ -120,7 +120,7 @@ async function plugin(ui: Record<string, unknown> = {}) {
   activate({
     id: "map",
     React,
-    locale: "en",
+    locale,
     api: async (path: string, init?: { method: string }) => {
       asked.push(init ? `${init.method} ${path}` : path);
       if (path === "/config") return { tileUrl: "", attribution: "" };
@@ -602,8 +602,8 @@ describe("which rows the map shows", () => {
   /** What the page holds of the block, each time it was changed. */
   let kept: object[];
   /** The block on a page, which keeps what the block gives it. */
-  async function blockWith(data: object, editable = true) {
-    const { Block } = await plugin({ focusOnOpen, keepEditorUnfocused });
+  async function blockWith(data: object, editable = true, locale?: string) {
+    const { Block } = await plugin({ focusOnOpen, keepEditorUnfocused }, locale);
     kept = [];
     function Page() {
       const [now, setNow] = React.useState(data);
@@ -671,6 +671,10 @@ describe("which rows the map shows", () => {
     await blockWith({ databaseId: "db1", viewId: "v1" }, false);
     expect(select()).toBeUndefined();
     expect(foot().textContent).toContain("Shows: Italy 2027");
+    await unmount();
+    // French leaves a space before the colon, as in the rest of the app.
+    await blockWith({ databaseId: "db1", viewId: "v1" }, false, "fr");
+    expect(foot().textContent).toContain("Affiche\u00a0: Italy 2027");
     await unmount();
     await blockWith({ databaseId: "db1" }, false);
     expect(foot().textContent).not.toContain("Shows");

@@ -1440,7 +1440,7 @@ export function activate(whispmind) {
                   info.views.map((v) => h("option", { key: v.id, value: v.id }, v.name || "—")),
                 ),
               )
-            : view && h("span", { className: "mp-sub" }, `${T.shows}: ${view.name || "—"}`),
+            : view && h("span", { className: "mp-sub" }, `${T.shows}${whispmind.locale === "fr" ? "\u00a0" : ""}: ${view.name || "—"}`),
           info && h("a", { className: "mp-link", href: pageUrl(info.database.id) }, `${isEmoji(info.database.icon) ? info.database.icon : "🗂️"} ${T.openDb}`),
           editable && h("button", { type: "button", className: "mp-link", onClick: () => setData({}) }, T.otherDb),
           info?.unplaced > 0 && h("span", { className: "mp-sub" }, fmt(T.unplaced, { n: info.unplaced })),
