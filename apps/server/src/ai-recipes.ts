@@ -13,12 +13,14 @@ import {
   AI_STEP_RATED_MAX,
   AI_STEP_REASON_MAX,
   AI_STEP_ROWS_MAX,
+  AI_STEP_WITHIN_MAX,
   AI_TASK_DEPTHS,
   aiStepRateSchema,
   atLeast,
   dayIn,
   lowerEffort,
   PROPERTY_TYPES,
+  shiftDate,
   t,
   tIn,
   type AiAnswerResult,
@@ -35,6 +37,7 @@ import { aboutMe, aboutPrompt, repeats } from "./about-me.js";
 import { amountsIn } from "./ai-amounts.js";
 import {
   canFill,
+  cellOf,
   cellsOf,
   changeOf,
   changeTargets,
@@ -43,6 +46,7 @@ import {
   describeColumns,
   describeTargets,
   describeTools,
+  fold,
   isChangeTool,
   MAX_CHANGES,
   MOST,
@@ -68,7 +72,7 @@ import {
 } from "./ai-databases.js";
 import { settle, type Found } from "./ai-doubles.js";
 import { UNTRUSTED } from "./ai-fence.js";
-import { comparedBy, comparedEntries, comparedTrash, entriesOf, routineZone, thereLines, thingOf, unseenAhead, waitingOf, type Entries } from "./ai-finds.js";
+import { comparedBy, comparedEntries, comparedTrash, entriesOf, routineZone, thereLines, thingOf, unseenAhead, waitingOf, type ComparedBy, type Entries } from "./ai-finds.js";
 import { cutList, readObject, withoutThinking } from "./ai-json.js";
 import { linkKey } from "./ai-links.js";
 import { marksOf, OVER_MAX, rateColumns, ratedAnew, writtenCells } from "./ai-rate.js";
@@ -254,7 +258,7 @@ const taskRequest = z.object({
   about: z.enum(["own", "choose"]).optional(),
   output: z
     .discriminatedUnion("kind", [
-      z.object({ kind: z.literal("text") }),
+      z.object({ kind: z.literal("text"), mayBeEmpty: z.literal(true).optional() }),
       z.object({
         kind: z.literal("fields"),
         fields: z
@@ -272,6 +276,10 @@ const taskRequest = z.object({
         each: kindsRequest.optional(),
         /** The date column after which a row is over. */
         over: z.string().min(1).max(64).optional(),
+        /** Only what begins within so many days from the day of the run. */
+        within: z.number().int().min(1).max(AI_STEP_WITHIN_MAX).optional(),
+        /** What two websites carry is one thing, though each has a page of it. */
+        oneStory: z.literal(true).optional(),
         /** Rates the rows found, and those named here anew (ai-rate.ts); `over`: those that are over, which sink to 0. */
         rate: z
           .object({
@@ -815,11 +823,18 @@ const ANSWER_RULES = (language: string, changes: readonly ChangeTool[]) =>
     : "Nothing was changed in the workspace: never say that you did. ") +
   "Don't speak of the material, the notes or these rules.";
 
-const TEXT_RULES = (language: string) =>
+/** `mayBeEmpty`: the author wants to hear nothing when there is nothing to report. */
+const TEXT_RULES = (language: string, mayBeEmpty = false) =>
   `Write in the language of the instructions (${language} when it isn't clear). Reply with the result only, ready to be used as it ` +
-  "is: no introduction, no comment, no reference numbers. When the material doesn't hold what is asked, say so in a sentence " +
-  "instead of guessing. Write dates the way that language does (1 January 2027, 1. Januar 2027), unless the instructions ask " +
-  "for another form.";
+  "is: no introduction, no comment, no reference numbers. " +
+  (mayBeEmpty
+    ? "When there is nothing to report, or the material doesn't hold what is asked, reply with the single word NOTHING and nothing else: " +
+      "no sentence that says so, and no guess. "
+    : "When the material doesn't hold what is asked, say so in a sentence instead of guessing. ") +
+  "Write dates the way that language does (1 January 2027, 1. Januar 2027), unless the instructions ask for another form.";
+
+/** That word alone, with whatever marks stand around it, also as a small model translates it into the app's languages. */
+const NOTHING = /^[\s\p{P}\p{S}]*(?:nothing|nichts|rien|nada|nulla|niente)[\s\p{P}\p{S}]*$/iu;
 
 // --- Gathering ---------------------------------------------------------------------------------------------------------
 
@@ -2297,6 +2312,9 @@ const dayOfTask = (req: TaskRequest) => req.today ?? dayIn(new Date(), serverZon
 
 type RowsAsked = Extract<TaskRequest["output"], { kind: "rows" }>;
 
+/** The last day on which a row may begin, where its routine looks only so many days ahead and there is a date to go by; else null. */
+const lastBegin = (req: TaskRequest, output: RowsAsked, by: ComparedBy) => (output.within && by.date ? shiftDate(dayOfTask(req), output.within) : null);
+
 /** The entries of the database the rows go to, with the owner's rights now; null for a run that wasn't told of it. */
 function entriesThere(ctx: AiStepContext, output: RowsAsked): Entries | null {
   const { databaseId } = output;
@@ -2340,7 +2358,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
     fine: about ? [OWN_WORDS] : [],
     role: `You carry out the instructions of a routine in ${APP}.`,
   };
-  if (output.kind === "text") return { ...base, rules: TEXT_RULES(languageOf(ctx)) };
+  if (output.kind === "text") return { ...base, rules: TEXT_RULES(languageOf(ctx), output.mayBeEmpty) };
   const unknown = "Use null for what the material doesn't tell: never guess a value.";
   if (output.kind === "fields") {
     const names = output.fields.map((f) => f.name);
@@ -2370,6 +2388,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
   const currency = output.columns.find((c) => c.currency)?.currency;
   const entries = entriesThere(ctx, output);
   const by = comparedBy(output.columns, output.over, entries?.properties.find((p) => p.id === output.each?.propertyId));
+  const until = lastBegin(req, output, by);
   const ofKinds = output.each ? { propertyId: output.each.propertyId, ids: kinds.map((kind) => kind.id) } : null;
   // What is in the trash, or waits for the owner's OK, is found again and left out, and the draft isn't told of it: it is asked for as
   // many rows more, so that something new is reached. That number is all it learns of them.
@@ -2425,6 +2444,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
         : "") +
       (there ? "Look for other entries than those listed as already there, also when a page names them differently. " : "") +
       (by.dated ? "Leave out what is over by today's date. " : "") +
+      (until ? `Leave out what begins after ${until}. ` : "") +
       "Say plainly what a thing is; leave out the praise of the page. " +
       '{"rows":[]} when there is nothing to add. ' +
       `Texts are written in the language of the instructions (${languageOf(ctx)} when it isn't clear), without reference numbers.`,
@@ -2432,6 +2452,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
       ...base.fine,
       `the draft may hold up to ${asked} rows${output.each ? " of each kind" : ""}, some of them the same thing on several days: the app puts these together and adds ${output.max} at most.`,
       "entries that the database has already were to be left out: that the draft doesn't name one of the material isn't to be corrected.",
+      ...(until ? [`what begins after ${until} was to be left out too.`] : []),
       ...(output.columns.some((c) => c.type === "url") ? [LINK_NUMBERS] : []),
     ],
     read: objectSchema((o) => (Array.isArray(o.rows) ? { text: JSON.stringify(o.rows.slice(0, asked * Math.max(1, kinds.length))) } : "rows")).transform(
@@ -2495,8 +2516,27 @@ function nothingRead(ctx: AiStepContext): boolean {
 const undrafted = (ctx: AiStepContext) =>
   [...ctx.steps].reverse().find((s) => s.kind === "draft" && s.seq < ctx.step.seq)?.status === "skipped";
 
+/** Whether the text is the word for "nothing to report", where the routine wants to hear nothing then: there is nothing to review. */
+const nothingToSay = (ctx: AiStepContext) => {
+  const { output } = taskOf(ctx.run.input);
+  return output.kind === "text" && !!output.mayBeEmpty && NOTHING.test(finalText(ctx.steps));
+};
+
 /** The columns whose texts a model words: what it may not repeat of the person's own there. */
 const WORDED: readonly string[] = ["title", "text"];
+
+/** Words for the title of an entry, in the app's languages, folded: small models write one of them whatever the column is called. */
+const TITLE_WORDS: readonly string[] = ["title", "name", "titel", "titre", "nom", "titulo", "nombre", "titolo", "nome"];
+
+/** What a row gives for its title under such a word, where no column is called so; undefined unless there is exactly one. */
+function titleElsewhere(columns: readonly FillColumn[], values: unknown): unknown {
+  if (!values || typeof values !== "object") return undefined;
+  const given = Object.entries(values).filter(
+    ([key, value]) =>
+      typeof value === "string" && !!value.trim() && TITLE_WORDS.includes(fold(key)) && !columns.some((c) => c.id === key || fold(c.name) === fold(key)),
+  );
+  return given.length === 1 ? given[0]![1] : undefined;
+}
 
 /** What a run found for a database, put together: cleaned, each thing once, and without what is there already. */
 interface Finds {
@@ -2535,6 +2575,7 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
   const about = req.about === "choose" ? aboutMe(ctx.db, ctx.run.userId) : "";
   const amounts = columns.filter((c) => c.currency).map((c) => c.id);
   const worded = columns.filter((c) => WORDED.includes(c.type)).map((c) => c.id);
+  const title = columns.find((c) => c.id === by.title);
   const passages = passagesOf(ctx.steps).filter((p) => p.type !== "web" || webRead.has(p.n));
   const unread = unreadKinds(ctx);
   let repeated = false;
@@ -2565,7 +2606,12 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
         if (!kind) continue;
         values = rest;
       }
-      const cells = cellsOf(columns, withoutReferences(one.values && typeof one.values === "object" ? one.values : values), { sanitizer, address });
+      const written = withoutReferences(one.values && typeof one.values === "object" ? one.values : values);
+      const cells = cellsOf(columns, written, { sanitizer, address });
+      if (title && !(title.id in cells)) {
+        const elsewhere = cellOf(title, titleElsewhere(columns, written), { sanitizer });
+        if (elsewhere !== null) cells[title.id] = elsewhere;
+      }
       for (const id of amounts) if (named && typeof cells[id] === "number" && !named(cells[id])) delete cells[id];
       // What stands in a source comes from there, whatever else it resembles.
       const quoting = about ? worded.filter((id) => typeof cells[id] === "string" && repeats(cells[id], about, given)) : [];
@@ -2587,20 +2633,22 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
     today: dayOfTask(req),
     dated: !!by.dated,
     byPage: !output.each && !output.rate && !output.unrated,
+    acrossSites: output.oneStory,
     pages: new Map(passages.flatMap((p) => (p.type === "web" && linkKey(p.url) ? [[linkKey(p.url)!, p.text] as const] : []))),
   });
   const type = each?.type;
   const counted = new Map<string, number>();
   const rows: Finds["rows"] = [];
-  const doubles: AiDouble[] = [...settled.doubles];
   const titleOf = (cells: Record<string, unknown>) => (by.title && typeof cells[by.title] === "string" ? (cells[by.title] as string) : "");
   type Kept = (typeof settled.kept)[number];
   // Only by the date that the routine names: where its author writes that one, the date compared is another, such as the day an
   // article came out.
   const isOver = ({ span }: Kept) => !!by.dated && !!span && (span.end ?? span.start).slice(0, 10) < dayOfTask(req);
+  const until = lastBegin(req, output, by);
+  const isLater = ({ span }: Kept) => !!until && !!span && span.start.slice(0, 10) > until;
   // Each kind takes what was found for it in the order its part gave. A thing that several parts found is one row, of the first of its
   // kinds that has room when its turn there comes: a kind that is full doesn't cost another what was found for that one too.
-  const groupOf = new Map(settled.kept.flatMap((group) => (isOver(group) ? [] : group.items.map((item) => [item, group] as const))));
+  const groupOf = new Map(settled.kept.flatMap((group) => (isOver(group) || isLater(group) ? [] : group.items.map((item) => [item, group] as const))));
   const kindOf = new Map<Kept, Kind | undefined>();
   for (const { item } of found) {
     const group = groupOf.get(item);
@@ -2609,12 +2657,20 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
     counted.set(item.kind?.id ?? "", many + 1);
     kindOf.set(group, item.kind);
   }
+  const nameOf = ({ items }: Kept) => items.map((one) => titleOf(one.cells)).find(Boolean) ?? "";
+  const later = new Set(settled.kept.filter(isLater).map(nameOf));
+  // Of what begins too late no other day is told: none was entered.
+  const doubles: AiDouble[] = settled.doubles.filter((one) => !(until && one.days?.every((day) => day > until) && later.has(one.title)));
   for (const group of settled.kept) {
     const { items, span } = group;
     // Over already, where the routine says which date tells: it is left out here, before it takes the place of another. Not when the
     // finds are settled: what a result showed its owner is added when they apply it, also a day later.
     if (isOver(group)) {
-      doubles.push({ title: items.map((one) => titleOf(one.cells)).find(Boolean) ?? "", over: true });
+      doubles.push({ title: nameOf(group), over: true });
+      continue;
+    }
+    if (isLater(group)) {
+      doubles.push({ title: nameOf(group), later: true });
       continue;
     }
     if (!kindOf.has(group)) continue;
@@ -2796,10 +2852,12 @@ function checkTask(ctx: AiStepContext): AiStepResult {
   const own = withoutAbout(ctx);
   let repeated = false;
   let output: AiTaskResult["output"];
+  let nothing = false;
   if (req.output.kind === "text") {
     const text = own.text(settleText(raw, sanitizer, numbers, false).text);
     if (!text.trim()) throw new AiAnswerError();
-    output = { kind: "text", text: text.trim() };
+    nothing = !!req.output.mayBeEmpty && NOTHING.test(text);
+    output = { kind: "text", text: nothing ? "" : text.trim() };
   } else if (req.output.kind === "fields") {
     const given = JSON.parse(raw) as Record<string, unknown>;
     const valueOf = (type: (typeof FIELD_TYPES)[number], value: unknown): string | number | boolean | null => {
@@ -2844,9 +2902,10 @@ function checkTask(ctx: AiStepContext): AiStepResult {
       ? ctx.run.input.web && (req.web || req.rowUrl)
         ? ([webFoundNothing(ctx.steps) ? "web_nothing" : "web_failed"] as const)
         : []
-      : (req.workspace || req.web || (hasScope(req) && !req.data.length)) && !sources.length
+      : !nothing && (req.workspace || req.web || (hasScope(req) && !req.data.length)) && !sources.length
         ? (["nothing_found"] as const)
         : []),
+    ...(nothing ? (["nothing_to_say"] as const) : []),
     ...((req.web || req.rowUrl) && !ctx.run.input.web ? (["web_off"] as const) : []),
     ...(req.rowUrlLeft ? (["link_not_read"] as const) : []),
     ...(repeated || own.repeated() ? (["about_left_out"] as const) : []),
@@ -2904,9 +2963,9 @@ const taskRecipe: AiRecipe = {
         if (earlierDraft(ctx.step.seq, ctx.steps) && ctx.callsLeft() < 1) return MISSED;
         return draft(ctx, taskJob(ctx));
       case "review":
-        return undrafted(ctx) ? { skipped: true } : review(ctx, taskJob(ctx));
+        return undrafted(ctx) || nothingToSay(ctx) ? { skipped: true } : review(ctx, taskJob(ctx));
       case "revise":
-        return undrafted(ctx) ? { skipped: true } : revise(ctx, taskJob(ctx));
+        return undrafted(ctx) || nothingToSay(ctx) ? { skipped: true } : revise(ctx, taskJob(ctx));
       case "rate":
         return rateFinds(ctx);
       case "check":

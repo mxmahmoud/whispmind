@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
+  AI_STEP_WITHIN_MAX,
   AUTOMATION_CONDITIONS_MAX,
   isRowTrigger,
   t,
@@ -12,19 +13,20 @@ import {
   type WeatherCondition,
 } from "@whispmind/shared";
 import { AddressesBox } from "../../buttons/AddressesBox";
-import { domainsFromText } from "../../buttons/aiStepForm";
+import { domainsProblem, websitesFromText } from "../../buttons/aiStepForm";
 import { VariableFields, variableNames } from "../../buttons/InsertVariable";
 import { GROUND, HINT, LABEL } from "../../buttons/StepParts";
 import { ColumnValues } from "../../buttons/StepsEditor";
 import { CountInput } from "../../components/CountInput";
-import { fixedInterval, frequencyChoice, shownChoice } from "../../components/recurrenceChoice";
+import { clampCount, fixedInterval, frequencyChoice, shownChoice } from "../../components/recurrenceChoice";
 import { Select } from "../../components/ui";
 import { ConditionsEditor } from "../../database/AutomationConditions";
 import { ORIGIN_LABELS, browserTimeZone, conditionsFor, hasRow, originChoices, originsOf, toggleOrigin, zoneChoices } from "../../database/automationForm";
 import { api } from "../../lib/api";
-import { sourcesOf, withSources } from "../form";
-import { ownColumns } from "../rowsFound";
+import { rowsOf, sourcesOf, withRows, withSources } from "../form";
+import { dateLookedAt, goesByPages, ownColumns, withChoice, type RowsSettings } from "../rowsFound";
 import { whenChoiceOf, withSchedule, withStartDate, withTimeZone } from "../when";
+import { SwitchRow } from "./AskFirst";
 import type { SectionProps } from "./types";
 
 const input =
@@ -36,14 +38,17 @@ export function More(props: SectionProps) {
   const { when } = form;
   const sources = sourcesOf(form);
   const result = form.kind === "task" ? form.task.result : null;
+  const rows = rowsOf(form);
   return (
     <div className={`space-y-2 ${GROUND}`}>
       <Conditions {...props} />
       {when.type === "schedule" && <Schedule {...props} />}
       {isRowTrigger(when) && <Origins {...props} trigger={when} />}
       <Zone {...props} />
+      {rows?.databaseId && <Kept {...props} rows={rows} />}
       {result?.to === "rows" && result.databaseId && <FixedValues {...props} databaseId={result.databaseId} database={ctx.database} />}
-      {sources?.web && <Websites {...props} />}
+      {/* Too many of them are refused with the web turned off too, and have to be in view to be taken out. */}
+      {(sources?.web || domainsProblem(sources)) && <Websites {...props} />}
       {sources && (
         <AddressesBox
           sources={sources}
@@ -159,15 +164,73 @@ function Zone({ form, set }: SectionProps) {
   );
 }
 
-/** What is written into every row the task adds, whatever the AI works out. */
-function FixedValues({ form, set, ctx, databaseId }: SectionProps & { databaseId: string; database: DatabaseData | null }) {
-  const own = ctx.database?.id === databaseId ? ctx.database : null;
+/** The database that rows go to, once it is loaded. */
+function useTarget(databaseId: string, database: DatabaseData | null): DatabaseData | undefined {
+  const own = database?.id === databaseId ? database : null;
   const loaded = useQuery({
     queryKey: ["database", databaseId, "routine"],
     queryFn: async () => (await api<{ database: DatabaseData }>(`/databases/${databaseId}`)).database,
     enabled: !own,
   });
-  const target = own ?? loaded.data;
+  return own ?? loaded.data;
+}
+
+/** Which of the rows that are found are kept: those that begin soon, and a story once. Each is offered where the database has what it goes by. */
+function Kept({ form, set, ctx, rows }: SectionProps & { rows: RowsSettings }) {
+  const columns = useTarget(rows.databaseId, ctx.database)?.properties;
+  const [typed, setTyped] = useState<string | null>(null);
+  const id = useId();
+  if (!columns) return null;
+  const date = dateLookedAt(columns, rows);
+  const choose = (days: number | undefined) => set(withRows(form, (now) => withChoice(now, "within", days)));
+  return (
+    <>
+      {(date || rows.within) && (
+        <div data-routine-kept="within">
+          <label>
+            <span className={LABEL}>{t("routine.more.within")}</span>
+            <span className="flex items-center gap-2 text-sm">
+              <input
+                type="number"
+                name="within"
+                min={1}
+                max={AI_STEP_WITHIN_MAX}
+                className={`${input} w-20`}
+                value={typed ?? rows.within ?? ""}
+                aria-describedby={id}
+                onChange={(e) => {
+                  setTyped(e.target.value);
+                  const days = clampCount(e.target.value, AI_STEP_WITHIN_MAX);
+                  // An empty field sets no limit; what is no number leaves the last one.
+                  if (days !== null) choose(days);
+                  else if (!e.target.value.trim()) choose(undefined);
+                }}
+                onBlur={() => setTyped(null)}
+              />
+              {t("routine.more.withinDays", { count: rows.within ?? 2 })}
+            </span>
+          </label>
+          <p id={id} className={HINT}>
+            {date ? t("routine.more.withinHint", { column: date.name }) : t("routine.more.withinNone")}
+          </p>
+        </div>
+      )}
+      {goesByPages(columns, rows) && (sourcesOf(form)?.web || rows.oneStory) && (
+        <SwitchRow
+          name="oneStory"
+          label={t("routine.more.oneStory")}
+          hint={t("routine.more.oneStoryHint")}
+          checked={!!rows.oneStory}
+          onChange={(on) => set(withRows(form, (now) => withChoice(now, "oneStory", on ? true : undefined)))}
+        />
+      )}
+    </>
+  );
+}
+
+/** What is written into every row the task adds, whatever the AI works out. */
+function FixedValues({ form, set, ctx, databaseId }: SectionProps & { databaseId: string; database: DatabaseData | null }) {
+  const target = useTarget(databaseId, ctx.database);
   const { task } = form;
   if (!target || task.result.to !== "rows") return null;
   const result = task.result;
@@ -201,20 +264,33 @@ function Websites({ form, set }: SectionProps) {
   const sources = sourcesOf(form)!;
   // The text as typed: a list read back from it would take away the line break just entered.
   const [text, setText] = useState(() => (sources.domains ?? []).join("\n"));
+  const id = useId();
+  const problem = domainsProblem(sources);
   return (
-    <label className="block">
-      <span className={LABEL}>{t("automation.aiDomains")}</span>
-      <textarea
-        rows={3}
-        className={`${input} w-full`}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          set(withSources(form, { ...sources, domains: domainsFromText(e.target.value) }));
-        }}
-        data-routine-domains
-      />
-      <span className={`block ${HINT}`}>{t("automation.aiDomainsHint")}</span>
-    </label>
+    <div>
+      <label className="block">
+        <span className={LABEL}>{t("automation.aiDomains")}</span>
+        <textarea
+          rows={3}
+          className={`${input} w-full`}
+          value={text}
+          aria-invalid={!!problem}
+          aria-describedby={`${id}-hint${problem ? ` ${id}-problem` : ""}`}
+          onChange={(e) => {
+            setText(e.target.value);
+            set(withSources(form, { ...sources, domains: websitesFromText(e.target.value) }));
+          }}
+          data-routine-domains
+        />
+      </label>
+      {problem && (
+        <p id={`${id}-problem`} className="text-xs text-red-600 dark:text-red-400" data-routine-domains-problem>
+          {problem}
+        </p>
+      )}
+      <p id={`${id}-hint`} className={HINT}>
+        {t("automation.aiDomainsHint")}
+      </p>
+    </div>
   );
 }

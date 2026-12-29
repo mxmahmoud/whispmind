@@ -8,9 +8,10 @@ import {
   aiStepWarning,
   aiVariableNames,
   canMoveStep,
-  domainsFromText,
+  domainsProblem,
   newAiStep,
   unknownAiVariable,
+  websitesFromText,
   withAddresses,
 } from "../src/buttons/aiStepForm";
 import { automationBody, canRunAgain, triggerStepsProblem } from "../src/database/automationForm";
@@ -62,12 +63,15 @@ describe("the AI step of an automation", () => {
     expect(aiVariableNames([update])).toEqual([]);
   });
 
-  it("reads websites typed one per line or with commas, once each, at most 20", () => {
-    expect(domainsFromText(" example.org,\nexample.com \n\nexample.org; ")).toEqual(["example.org", "example.com"]);
-    expect(domainsFromText(Array.from({ length: 30 }, (_, i) => `a${i}.example`).join("\n"))).toHaveLength(20);
-    expect(domainsFromText("  ")).toEqual([]);
+  it("reads websites typed one per line or with commas, once each, and leaves none out", () => {
+    expect(websitesFromText(" example.org,\nexample.com \n\nexample.org; ")).toEqual(["example.org", "example.com"]);
+    expect(websitesFromText("  ")).toEqual([]);
     // Words that are no website stay as they were typed, for the server to refuse.
-    expect(domainsFromText("not a domain!!\r\nexample.org")).toEqual(["not a domain!!", "example.org"]);
+    expect(websitesFromText("not a domain!!\r\nexample.org")).toEqual(["not a domain!!", "example.org"]);
+    const sites = (count: number) => ({ domains: websitesFromText(Array.from({ length: count }, (_, i) => `a${i}.example`).join("\n")) });
+    expect(sites(21).domains).toHaveLength(21);
+    expect(domainsProblem(sites(21))).toBe(t("automation.aiDomainsTooMany", { count: 21, max: 20 }));
+    expect([domainsProblem(sites(20)), domainsProblem(sites(0)), domainsProblem(null)]).toEqual([null, null, null]);
   });
 
   it("reads the pages to read always one address per line, once each, and leaves none out", () => {

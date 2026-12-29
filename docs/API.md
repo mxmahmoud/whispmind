@@ -578,7 +578,8 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   | `ai_off` | Administrators turned AI runs or AI in routines off. |
   | `provider_unavailable` | The AI service can't be used. |
   | `budget` | The AI requests or runs of the day are used up. |
-  | `no_web` | Its AI step was to add rows from the web but could read no web page. |
+  | `no_web` | Its AI step was to add rows from the web but could read no web page, or had nothing to report while the web couldn't be read. |
+  | `nothing_to_say` | Its AI step had nothing to report, and says nothing then (`mayBeEmpty`). |
   | `link_not_read` | Its AI step was to add rows from the web address in its row, which is not opened: a form or a connected service may have written it, or the run was a trial (see **Addresses in a row** under [AI step](BUTTONS.md#ai-step)). |
   | `changed` | The automation was changed or turned off while its AI step worked or while its run waited for another try after an outage, or changed while a trial waited its turn. |
   | `loop_guard` | It already ran six times on the row in the past hour, not counting trials. |
@@ -713,16 +714,18 @@ Three steps of buttons and automations deserve a word:
 
 - `{ "type": "notify", "to": [...], "title", "body"? }` takes 1 to 3 targets, each one of `{ "kind": "runner" }`,
   `{ "kind": "people", "propertyId", "fallback": "runner" | "none" }` or `{ "kind": "users", "userIds": [...] }` (1 to
-  20 people). `title` has at most 200 characters and `body` at most 1000. Two more are optional: `"when": "changed"` tells
-  them only when the run wrote something, and `"quiet": true` only in their notification feed. `{{result}}` in either text
-  says what the run did ("3 new rows in Ideas").
+  20 people). `title` has at most 200 characters and `body` at most 1000. Three more are optional: `"when": "changed"`
+  tells them only when the run wrote something, `"quiet": true` only in their notification feed, and `"daily": true` has
+  an automation's notice keep what the one before it said, while that is unread and of the same day. `{{result}}` in
+  either text says what the run did ("3 new rows in Ideas").
 - `{ "type": "append_page", "pageId": null or a page id, "content" }` appends Markdown (at most 5000 characters);
   `null` means the current page or row.
-- `{ "type": "ai", "instructions", "sources", "depth": "quick" | "checked", "output"
-  }`, only as the first step of an automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web",
-  "domains", "pages"?, "databases"?, "about"?, "addresses"? }`, and `output` is `{ "kind": "text" }`, `{ "kind":
-  "fields", "fields": [{ "name", "type", "hint" }] }` or `{ "kind": "rows", "databaseId", "max", "values", "each"?,
-  "rate"? }` (see [AI step](BUTTONS.md#ai-step)). `pages` are up to 5 chosen pages, `{ "id", "subpages"
+- `{ "type": "ai", "instructions", "sources", "depth": "quick" | "checked", "output" }`, only as the first step of an
+  automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web", "domains", "pages"?, "databases"?,
+  "about"?, "addresses"? }`, and `output` is `{ "kind": "text", "mayBeEmpty"? }`, `{ "kind": "fields", "fields": [{
+  "name", "type", "hint" }] }` or `{ "kind": "rows", "databaseId", "max", "values", "each"?, "rate"?, "within"?,
+  "oneStory"? }` (see [AI step](BUTTONS.md#ai-step)). With `"mayBeEmpty": true`, a run that has nothing to report is
+  skipped as `nothing_to_say`, and the steps after it don't run. `pages` are up to 5 chosen pages, `{ "id", "subpages"
   }`, and `databases` up to 3 chosen databases, `{ "id", "viewId": null or one of its views }`. `"about": true` has it
   go by what its owner wrote [about themselves](AI_ASSISTANT.md#about-me). `addresses` are up to 5 addresses of web
   pages (`http` or `https`, 2,048 characters each at most) that are read at every run, whatever the search finds, while
@@ -731,12 +734,16 @@ Three steps of buttons and automations deserve a word:
   outside a `domains` that isn't empty; `details.address` then gives the entry. Leave the key out for none. `each` looks
   for rows by kind, `max` for each: `{ "propertyId", "optionIds"? }`, a `select` or `multi_select` column of that
   database and up to 10 of its options, or without `optionIds` all it has when the automation runs; at most 30 rows in
-  all. `rate` rates them and those there already: `{ "propertyId", "reasonId"?, "viewId"?, "overId"?, "marks"?
-  }`, a `number` column, a `text` column for the reason, the view whose rows are rated anew, the `date` column after
-  which a row is over, and `{ "propertyId", "liked", "disliked" }` with options of a `select` or `status` column. Leave
-  `about`, `each` and `rate` out when they aren't used. Options that were deleted are taken out as the automation is
-  saved, as long as `each` has one left. When somebody saves another person's automation, `about` is dropped, unless
-  `"ownAbout": true` stands beside `steps`: it then goes by what they wrote about themselves.
+  all. `rate` rates them and those there already: `{ "propertyId", "reasonId"?, "viewId"?, "overId"?, "marks"?,
+  "onlyNew"? }`, a `number` column, a `text` column for the reason, the view whose rows are rated anew, the `date`
+  column after which a row is over, and `{ "propertyId", "liked", "disliked" }` with options of a `select` or `status`
+  column; with `"onlyNew": true`, only rows without a number are rated of those there already. `within` (1 to 366)
+  leaves out rows whose date begins more than so many days after the day of the run. `"oneStory": true` takes pages of
+  two websites with one title for one row, where neither `each` nor `rate` is set. Leave `about`, `each`, `rate`,
+  `within` and the three that are only ever `true` (`mayBeEmpty`, `onlyNew`, `oneStory`) out when they aren't used.
+  Options that were deleted are taken out as the automation is saved, as long as `each` has one left. When somebody
+  saves another person's automation, `about` is dropped, unless `"ownAbout": true` stands beside `steps`: it then goes
+  by what they wrote about themselves.
 
 ### Saving rules
 

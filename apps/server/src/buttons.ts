@@ -25,6 +25,7 @@ import {
   PEOPLE_TYPES,
   PERSON_CELL_MAX,
   RESULT_VARIABLE,
+  shiftDate,
   staysWithRunner,
   type AiRated,
   type AiStepRate,
@@ -72,7 +73,7 @@ import { addNotification, countTold, toldLately } from "./notifications.js";
 import { addRoutineNotice } from "./routine-notices.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { noteWritten } from "./ai-rate.js";
-import { waitsBeside } from "./ai-finds.js";
+import { routineDayBegan, waitsBeside } from "./ai-finds.js";
 import { addAiRows } from "./ai-rows.js";
 import { aiMarkdown, aiUrlCell, aiVariables, conditionsOf, fixedValues, foundColumns, holdsAi, kindsOf, noticeVariables, type AiOutcome } from "./ai-step.js";
 import { sanitizeText } from "./ai-sanitize.js";
@@ -1130,18 +1131,22 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
           const out = found.filter((one) => !one.waiting);
           const waiting = found.length - out.length;
           const waits = waiting && ctx.routine ? Math.min(waiting, waitsBeside(db, ctx.routine.automationId, ctx.routine.runId)) : waiting;
-          const [gone, over] = [out.filter((one) => one.trashed), out.filter((one) => one.over)];
-          const left = out.filter((one) => !one.days && !one.trashed && !one.over);
+          const [gone, over, later] = [out.filter((one) => one.trashed), out.filter((one) => one.over), out.filter((one) => one.later)];
+          const left = out.filter((one) => !one.days && !one.trashed && !one.over && !one.later);
           // The names stand inside the sentence.
-          const leftOut = (key: "automation.aiKnown" | "automation.aiOver" | "automation.aiTrashed", list: readonly { title: string }[]) => {
+          const leftOut = (key: "automation.aiKnown" | "automation.aiOver" | "automation.aiTrashed" | "automation.aiLater", list: readonly { title: string }[], date = "") => {
             const names = namesOf(list.map((one) => one.title));
-            const text = t(key, { count: list.length });
+            const text = t(key, { count: list.length, ...(date ? { date } : {}) });
             return names ? t("automation.aiKnownNames", { text: text.replace(/\.$/, ""), names }) : text;
           };
           if (left.length) note(leftOut("automation.aiKnown", left));
           else if (!added.length && !out.length && !waits) note(t("automation.aiNothing"));
           if (gone.length) note(leftOut("automation.aiTrashed", gone));
           if (over.length) note(leftOut("automation.aiOver", over));
+          if (later.length && step.output.within) {
+            const until = new Date(`${shiftDate(input.now.slice(0, 10), step.output.within)}T00:00:00Z`);
+            note(leftOut("automation.aiLater", later, dateTimeFormat({ dateStyle: "long", timeZone: "UTC" }).format(until)));
+          }
           if (waits) note(t("automation.aiWaiting", { count: waits }));
           for (const { title, days } of out.filter((one) => one.title && one.days && !one.trashed).slice(0, NAMES_MAX))
             note(t("automation.aiOtherDays", { title: t("automation.aiNamed", { name: title }), days: daysText(days!) }));
@@ -1342,7 +1347,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
           if (about !== null) {
             // Each is told only if they may read the page (checked there), in the feed and, unless the step is quiet, on
             // their devices and by e-mail.
-            sent = await addNotification(app, { ...notice, pageId: about, key: ctx.source ?? noticeKey("button", about), actorId: ctx.actor ?? user.id });
+            const addsUp = step.daily && ctx.routine ? { since: routineDayBegan(db, ctx.routine.automationId), counted: outcome } : {};
+            sent = await addNotification(app, { ...notice, ...addsUp, pageId: about, key: ctx.source ?? noticeKey("button", about), actorId: ctx.actor ?? user.id });
             if (sent) countTold(app, userId, Date.now());
           } else if (ctx.routine) {
             // The notice of a routine that has no page, counted there. A run tells once for each of its notify steps.

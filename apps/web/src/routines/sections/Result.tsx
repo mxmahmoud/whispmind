@@ -17,7 +17,7 @@ import { usePage, useWorkspaces } from "../../lib/queries";
 import { withResult, withTold } from "../form";
 import { PlaceField } from "../PlaceField";
 import type { ChosenPlace } from "../SourceChooser";
-import { AskFirst } from "./AskFirst";
+import { AskFirst, SwitchRow } from "./AskFirst";
 import { rememberPlace } from "./Read";
 import type { SectionProps } from "./types";
 
@@ -38,12 +38,21 @@ const blank: Record<Where, TaskResult> = {
   message: { to: "message" },
 };
 
-/** The notice kept from before, with "Quietly" as it was last switched: that can be done in between too. */
+/** Whether nothing is said when there is nothing, for a result that is a text wherever it goes; undefined for rows. */
+const quietOf = (result: TaskResult): boolean | undefined => (result.to === "rows" ? undefined : !!result.mayBeEmpty);
+
+/** A text with that switched on, or without it: left out rather than false, so that a step left alone stays as it was stored. */
+function withQuiet(result: TaskResult, on: boolean): TaskResult {
+  if (result.to === "rows") return result;
+  const { mayBeEmpty: _was, ...rest } = result;
+  return on ? { ...rest, mayBeEmpty: true } : rest;
+}
+
+/** The notice kept from before, with how it is told as that was last switched: that can be done in between too. */
 function restored(kept: NotifyStep | null, now: NotifyStep | null): NotifyStep | null {
   if (!kept || !now) return kept;
-  const next = { ...kept };
-  delete next.quiet;
-  return now.quiet ? { ...next, quiet: true } : next;
+  const { quiet: _quiet, daily: _daily, ...next } = kept;
+  return { ...next, ...(now.quiet ? { quiet: true } : {}), ...(now.daily ? { daily: true } : {}) };
 }
 
 /**
@@ -111,7 +120,10 @@ export function Result({ form, set, ctx }: SectionProps) {
     held.current[result.to] = result;
     // "Only into the message" tells the owner alone: the notice set up for a result with a place waits here.
     if (result.to !== "message") heldTold.current = form.task.told;
-    const after = withResult(form, held.current[to] ?? blank[to]);
+    // Of the texts, each says nothing when there is nothing as the last one did.
+    const quiet = quietOf(result);
+    const next = held.current[to] ?? blank[to];
+    const after = withResult(form, quiet === undefined ? next : withQuiet(next, quiet));
     const kept = result.to === "message" ? heldTold.current : undefined;
     set(kept === undefined ? after : withTold(after, restored(kept, after.task.told)));
   };
@@ -176,6 +188,16 @@ export function Result({ form, set, ctx }: SectionProps) {
           </div>
         ))}
       </div>
+      {result.to !== "rows" && (
+        <SwitchRow
+          name="mayBeEmpty"
+          label={t("routine.where.mayBeEmpty")}
+          hint={t("routine.where.mayBeEmptyHint")}
+          checked={!!result.mayBeEmpty}
+          // The place stays, and so does what the notice says.
+          onChange={(on) => set({ task: { ...form.task, result: withQuiet(result, on) } })}
+        />
+      )}
       <AskFirst form={form} set={set} />
     </div>
   );

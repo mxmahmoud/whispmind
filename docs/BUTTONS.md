@@ -113,8 +113,9 @@ account. With **Quietly**, it appears under **Notifications** only: nothing on d
   its owner after their own change too (see [Who is told](ROUTINES.md#who-is-told)). A row added by a public form, by a
   script or an agent with an API token, or by a connected service is no one's own change, so the routine's owner is
   told.
-- Each button or routine keeps one entry per page and person. The next notice replaces it and comes back unread. Notices
-  about removed rows lead to the database and keep one entry per row.
+- Each button or routine keeps one entry per page and person. The next notice replaces it and comes back unread. In a
+  routine, **Collect the day's news in one notice** has it keep what an unread one of the same day said (see [Who is
+  told](ROUTINES.md#who-is-told)). Notices about removed rows lead to the database and keep one entry per row.
 - A person gets at most 30 such notices an hour, and one step tells at most 20 people. Those held back are noted in the
   routine's run, which still counts as a success.
 - Public forms never run this step. Guests can't set it up, and a guest's click on such a button tells nobody.
@@ -349,9 +350,10 @@ routine with this step, set up in a shorter form.
 - **What it reads** is set in the row "What it may read": chosen pages and databases, the web, the row that set the
   routine off, or everything you can read. [What it may read](ROUTINES.md#what-it-may-read) says how much of each is
   read, and what is left out. The websites a search may read, up to 20, are listed under **More options**: one per line,
-  each a full domain or an address. An entry that isn't one is refused when you save. An entry without `www.` stands for
-  its subdomains too; one typed with `www.` stands for that address and for the same site without `www.`, not for its
-  other subdomains. An address in this list only limits the search: its page is not read because of it. The pages to
+  each a full domain or an address. An entry that isn't one is refused when you save. A list of more than 20 stays as
+  you typed it: a line under the box says so, and nothing is saved until some are taken out. An entry without `www.`
+  stands for its subdomains too; one typed with `www.` stands for that address and for the same site without `www.`, not
+  for its other subdomains. An address in this list only limits the search: its page is not read because of it. The pages to
   read at every run are named in the box below, **Always read these pages**, shown while the step searches the web and
   as long as it holds an address: up to 5 addresses, one per line, each a full `http://` or `https://` address of a
   public page. They are read together with what the search finds, also when the search service doesn't answer, and
@@ -362,7 +364,8 @@ routine with this step, set up in a shorter form.
   checked](ROUTINES.md#how-a-result-is-checked)).
 - **Result**: a text, up to 10 named values (text, number, date, URL, yes/no), or rows added to a database you can edit:
   up to 10, or up to 10 for each choice of a column, 30 in all. The rows, and those there already, can be
-  [rated](ROUTINES.md#ratings).
+  [rated](ROUTINES.md#ratings). With a text, **Say nothing when there is nothing to report** ends the run without a word
+  then, and the steps after it don't run (see [Where the result goes](ROUTINES.md#where-the-result-goes)).
 
 It goes first and stays there, and is offered only where AI in routines is allowed. The steps after it offer its
 values, first in the list. A step with a value the AI step doesn't give (it was renamed, or the result is of another
@@ -397,7 +400,7 @@ form is gone or no longer asks for the column, or once someone copied it to anot
 can set columns yourself, which the AI then doesn't fill in. The columns for the kind, the rating and its reason are
 filled in by Whispmind: a value of your own for them is ignored. An item is left out when it is in the database already,
 also under a slightly different name or from another page, when it is in the trash, over already or waiting for your OK
-in an earlier result, or when a unique column refuses it. The run's note names what was left out, and of what waits only
+in an earlier result, when it begins later than the days you gave, or when a unique column refuses it. The run's note names what was left out, and of what waits only
 how many there are. How that is told, and what becomes of dates and prices, is said under [Entries of each kind, and no
 doubles](ROUTINES.md#entries-of-each-kind-and-no-doubles). `{{ai.count}}` and `{{ai.text}}` are those of the new rows,
 not of the entries rated anew.

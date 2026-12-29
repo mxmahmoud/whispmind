@@ -217,9 +217,17 @@ export interface Comparing {
    * of a series have one title. So it is for routines that neither look for kinds nor rate, which went by the link alone before.
    */
   byPage?: boolean;
+  /**
+   * With `byPage`: only two pages of one website are two things for that. On two websites, the words, the days and the place decide, as they
+   * do for every other routine: several of them carry one report.
+   */
+  acrossSites?: boolean;
 }
 
-export function verdict(a: Compared, b: Compared, { lists, byPage }: Comparing = {}): Verdict {
+/** The website of a link as linkKey writes it. */
+const siteOf = (link: string) => link.split(/[/?]/, 1)[0]!;
+
+export function verdict(a: Compared, b: Compared, { lists, byPage, acrossSites }: Comparing = {}): Verdict {
   const day = days(a, b);
   // With no day to go by, the years tell the editions of a thing apart, on one page too: "Tax guide 2026" and "Tax guide 2027".
   if (day === "unknown" && a.years.length && b.years.length && !a.years.some((year) => b.years.includes(year))) return "no";
@@ -236,7 +244,7 @@ export function verdict(a: Compared, b: Compared, { lists, byPage }: Comparing =
   const kinds = !!a.kindPlace && !!b.kindPlace;
   const agree = place === "agree" && !kinds;
   if (day !== "same" && own(a).length && own(b).length) {
-    if (byPage) return "no";
+    if (byPage && !(acrossSites && !own(a).some((link) => own(b).some((other) => siteOf(other) === siteOf(link))))) return "no";
     if (day === "unknown" && place !== "agree" && !(title.level === 3 && title.shared >= 3)) return "no";
   }
   // One page names the hall, the other the town: only a title of three words or more says that it is the same all the same. Two kinds
@@ -337,6 +345,7 @@ export interface Settling {
   /** The days are known to be those on which things take place. */
   dated?: boolean;
   byPage?: boolean;
+  acrossSites?: boolean;
   /** The texts of the pages that were read, by their links (linkKey). */
   pages?: ReadonlyMap<string, string>;
   /** Those known that the finds were settled with before: each find is a thing of its own then, and only the others can be the same. */
@@ -363,15 +372,17 @@ function namingBoth<T>(found: readonly Found<T>[], known: readonly Compared[], p
  * year's festival. Unless the days are known to be those on which things take place (`dated`), a date of today may only be the day of the
  * search, and doesn't bring back something that is over, but for what has a page of its own: the next issue of a series. What is known
  * may also be in the trash or wait for an OK (`where`): it keeps out what is found as an entry does, and the double says so. One that
- * was deleted before it took place (`unwanted`) is over only 90 days after its last day: the next showing isn't wanted either.
+ * was deleted before it took place (`unwanted`) is over only 90 days after its last day: the next showing isn't wanted either. Of a story
+ * that another website carries too (`acrossSites`), a page of its own says nothing, nor does the day on which it came out there.
  */
-export function settle<T>(found: readonly Found<T>[], known: readonly Compared[], { today, dated = false, byPage, pages, before }: Settling): Settled<T> {
+export function settle<T>(found: readonly Found<T>[], known: readonly Compared[], { today, dated = false, byPage, acrossSites, pages, before }: Settling): Settled<T> {
   const lists = listPages(
     found.map((one) => one.thing),
     known,
   );
   for (const link of pages ? namingBoth(found, known, pages) : []) lists.add(link);
-  const how: Comparing = { lists, byPage };
+  const how: Comparing = { lists, byPage, acrossSites };
+  const stories = !!byPage && !!acrossSites;
   const groups: Found<T>[][] = [];
   for (const one of found) {
     const group = before ? undefined : groups.find((members) => members.some((member) => verdict(member.thing, one.thing, how) !== "no"));
@@ -405,11 +416,11 @@ export function settle<T>(found: readonly Found<T>[], known: readonly Compared[]
     const there = known.filter((one) => !before?.has(one) && group.some((member) => verdict(member.thing, one, how) !== "no"));
     const isOver = (one: Compared) => overOn(one, today);
     const links = group.flatMap(({ thing }) => thing.links ?? []);
-    const elsewhere = links.length > 0 && !there.some((one) => one.links?.some((link) => links.includes(link)));
+    const elsewhere = links.length > 0 && !there.some((one) => one.links?.some((link) => stories || links.includes(link)));
     const back = ahead.filter((span) => dated || elsewhere || span.start.slice(0, 10) > today);
     if (there.length && !(there.every(isOver) && back.length)) {
       // The days on which it isn't there.
-      const others = ahead.filter((span) => !there.some((one) => one.from && one.from <= last(span) && span.start.slice(0, 10) <= one.to!));
+      const others = (stories ? back : ahead).filter((span) => !there.some((one) => one.from && one.from <= last(span) && span.start.slice(0, 10) <= one.to!));
       const said = others.length && there.some((one) => one.from) ? others.map((span) => span.start.slice(0, 10)) : [];
       // The mark goes by what keeps it out: by what isn't over, where there is such. None of that is among the entries: then it waits
       // when some of it does, which no note may name, and else it is in the trash.

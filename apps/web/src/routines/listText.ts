@@ -87,7 +87,8 @@ export function relativeDay(at: string, now = new Date()): string {
 function resultWords(r: RoutineSummary): string {
   const run = r.lastRun!;
   if (run.status === "error") return t("routine.list.failed");
-  if (run.status === "skipped") return t(run.reason === "missed" ? "routine.list.missed" : "routine.list.skipped");
+  // That there was nothing to report is no run left out: it is what the run came to.
+  if (run.status === "skipped") return t(run.reason === "missed" ? "routine.list.missed" : run.reason === "nothing_to_say" ? "routine.line.nothingToSay" : "routine.list.skipped");
   if (run.status === "held") return t("routine.list.waitingOk");
   const o = run.outcome;
   if (o?.rows) return t("routine.list.rows", { count: o.rows });

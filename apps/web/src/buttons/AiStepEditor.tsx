@@ -21,8 +21,9 @@ import { aiInfoQuery } from "../ai/hooks";
 import { Button, Select } from "../components/ui";
 import { fieldToFill, FOCUS_RING, useNextFocus } from "../lib/nextFocus";
 import { ownColumns } from "../routines/rowsFound";
+import { SwitchRow } from "../routines/sections/AskFirst";
 import { AddressesBox } from "./AddressesBox";
-import { aiStepWarning, domainsFromText } from "./aiStepForm";
+import { aiStepWarning, domainsProblem, websitesFromText } from "./aiStepForm";
 import { RowsFound } from "./RowsFound";
 import { BehindInfo } from "./StepParts";
 
@@ -78,6 +79,7 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
   // Without the web on this server it can't be chosen, but what was saved can still be taken off.
   const web = !!info?.web;
   const problem = aiStepWarning(info);
+  const tooMany = domainsProblem(sources);
   const values = useRef<HTMLDivElement>(null);
   const focusNext = useNextFocus();
   const addField = (fields: Fields) => {
@@ -208,9 +210,16 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
                     value={domains}
                     onChange={(e) => {
                       setDomains(e.target.value);
-                      setSources({ domains: domainsFromText(e.target.value) });
+                      setSources({ domains: websitesFromText(e.target.value) });
                     }}
+                    aria-invalid={!!tooMany}
+                    data-ai-domains
                   />,
+                )}
+                {tooMany && (
+                  <p role="status" className="text-xs text-red-600 dark:text-red-400" data-ai-domains-problem>
+                    {tooMany}
+                  </p>
                 )}
                 {hint(t("automation.aiDomainsHint"))}
               </div>
@@ -264,6 +273,17 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
       )}
 
       {!compact && output.kind === "text" && hint(t("automation.aiTextHint"))}
+      {output.kind === "text" &&
+        plain(
+          <SwitchRow
+            name="mayBeEmpty"
+            label={t("routine.where.mayBeEmpty")}
+            hint={t("routine.where.mayBeEmptyHint")}
+            checked={!!output.mayBeEmpty}
+            // Left out rather than false, so that a step left alone stays as it was stored.
+            onChange={(on) => setOutput({ kind: "text", ...(on ? { mayBeEmpty: true } : {}) })}
+          />,
+        )}
 
       {output.kind === "fields" &&
         plain(

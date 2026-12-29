@@ -249,6 +249,66 @@ describe("notices in the notification feed", () => {
     expect(mails.map((m) => m.subject)).toEqual(["Loud"]);
   });
 
+  describe("that adds up", () => {
+    const today = () => new Date(Date.now() - 60_000);
+    const add = (body: string, more: Record<string, unknown> = {}) =>
+      addNotification(app, { userId: aliceId, pageId: page, key: "automation:a1", kind: "automation", title: "News", body, ...more });
+    const said = async () => (await feed(alice)).map((n) => [n.title, n.excerpt]);
+
+    it("keeps what an unread one of the same day said below its own text, on devices too", async () => {
+      const first = await add("Milk is due.\n\nThe bin goes out.");
+      expect(await add("Bread is due.\nMilk is due.", { since: today() })).toBe(first);
+      expect(await said()).toEqual([["News", "Bread is due.\nMilk is due.\nThe bin goes out."]]);
+      expect(pushes.at(-1)!.payload).toMatchObject({ title: "News", body: "Bread is due.\nMilk is due.\nThe bin goes out.\nBudget" });
+      // Another heading is a line of what was said.
+      await add("", { title: "Two visitors", since: today() });
+      expect(await said()).toEqual([["Two visitors", "News\nBread is due.\nMilk is due.\nThe bin goes out."]]);
+    });
+
+    it("says a count twice when it was done twice", async () => {
+      const counted = "3 new rows in Ideas";
+      await add(`${counted}.\nHave a look.`);
+      await add(`${counted}.\nHave a look.`, { since: today(), counted });
+      expect(await said()).toEqual([["News", `${counted}.\nHave a look.\n${counted}.`]]);
+    });
+
+    it("starts anew once it was read, on another day, and for a notice that doesn't add up", async () => {
+      await add("Milk is due.");
+      await alice.post("/api/comments/notifications/read", {});
+      await add("Bread is due.", { since: today() });
+      expect(await said()).toEqual([["News", "Bread is due."]]);
+      app.db.update(pageMentions).set({ createdAt: new Date(Date.now() - 120_000) }).run();
+      await add("Eggs are due.", { since: today() });
+      expect(await said()).toEqual([["News", "Eggs are due."]]);
+      await add("Salt is due.");
+      expect(await said()).toEqual([["News", "Salt is due."]]);
+      // Nor does it take over what another person, or another page, was told.
+      await addNotification(app, { userId: borisId, pageId: page, key: "automation:a1", kind: "automation", title: "News", body: "Mine.", since: today() });
+      expect((await feed(boris)).map((n) => n.excerpt)).toEqual(["Mine."]);
+    });
+
+    it("is cut at the end of a line, with a sign that there was more", async () => {
+      const line = (n: number) => `${n} ${"x".repeat(97)}`;
+      await add(Array.from({ length: 10 }, (_, i) => line(i)).join("\n"));
+      await add("New.", { since: today() });
+      const [[, text]] = (await said()) as [string, string][];
+      expect(text!.length).toBeLessThanOrEqual(1000);
+      expect(text!.split("\n")).toEqual(["New.", ...Array.from({ length: 9 }, (_, i) => line(i)), "…"]);
+    });
+
+    it("is a routine's alone: a button's next notice takes the place of the one before", async () => {
+      const press = async (body: string) => {
+        const steps = [{ type: "notify", to: [{ kind: "users", userIds: [aliceId] }], title: "From a button", body, daily: true }];
+        const content = { type: "doc", content: [{ type: "buttonBlock", attrs: { id: "b1", config: { label: "Tell", color: "default", steps } } }] };
+        expect((await boris.put(`/api/pages/${page}/content`, { content })).statusCode).toBe(200);
+        expect((await boris.post("/api/buttons/run", { source: { kind: "block", pageId: page, blockId: "b1" }, form: {}, now: "2027-01-04T09:00" })).statusCode).toBe(200);
+      };
+      await press("One");
+      await press("Two");
+      expect(await said()).toEqual([["From a button", "Two"]]);
+    });
+  });
+
   it("is quiet for the notify steps that ask for it, and counts those for the hour all the same", async () => {
     const button = async (quiet: boolean | undefined) => {
       const steps = [{ type: "notify", to: [{ kind: "users", userIds: [aliceId] }], title: "From a button", ...(quiet === undefined ? {} : { quiet }) }];

@@ -203,6 +203,36 @@ describe("the issues of a series, for a routine that goes by pages", () => {
   });
 });
 
+describe("one story on two websites, for a routine that goes by pages and wants it once", () => {
+  const today = "2027-03-08";
+  const story = (day: string | null, site: string, title = "Harbour crane saved from the scrapyard") => e(title, day, null, `${site}/crane`);
+  const once = { byPage: true, acrossSites: true };
+
+  it("is one, while two pages of one website stay two", () => {
+    const [here, there] = [story(null, "example.org"), story(null, "news.example.net")];
+    expect([verdict(here, there, { byPage: true }), verdict(here, there, once)]).toEqual(["no", "same"]);
+    // Two issues of a series have one website, whatever its pages are called.
+    for (const [a, b] of [["2027-03-01", "2027-03-08"], [null, null]] as const)
+      expect(verdict(e("Weekly roundup of the region", a, null, "example.org/roundup-1"), e("Weekly roundup of the region", b, null, "example.org?issue=2"), once)).toBe("no");
+    // The other rules hold: other words are another story, and a name of two words says little without a day.
+    expect(verdict(here, story(null, "news.example.net", "Harbour festival opens its gates"), once)).toBe("no");
+    expect(verdict(story(null, "example.org", "Weekly roundup"), story(null, "news.example.net", "Weekly roundup"), once)).toBe("no");
+  });
+
+  it("is left out also on the day after, and one that takes place later is added once the other is over", () => {
+    const found = (day: string) => [{ item: 0, thing: story(day, "news.example.net") }];
+    const known = [story("2027-03-07", "example.org")];
+    expect(settle(found(today), known, { today, byPage: true }).kept).toHaveLength(1);
+    expect(settle(found(today), known, { today, ...once })).toEqual({ kept: [], doubles: [{ title: known[0]!.title }] });
+    expect(settle(found("2027-05-01"), known, { today, ...once }).kept).toHaveLength(1);
+    // An entry of no page says nothing of websites: the next issue is added as before.
+    const typed = [e(known[0]!.title, "2027-03-07")];
+    expect(settle(found(today), typed, { today, ...once })).toEqual(settle(found(today), typed, { today, byPage: true }));
+    // A routine that doesn't go by pages compares as it did.
+    expect(settle(found(today), known, { today, acrossSites: true })).toEqual(settle(found(today), known, { today }));
+  });
+});
+
 describe("what becomes of doubles", () => {
   const today = "2027-03-01";
   const found = (...things: Compared[]): Found<string>[] => things.map((thing) => ({ item: thing.title, thing }));

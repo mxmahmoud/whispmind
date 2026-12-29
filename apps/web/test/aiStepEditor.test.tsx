@@ -63,6 +63,15 @@ describe("the editor of an AI step", () => {
     expect(scheduled).toContain(shown("automation.aiViewRows"));
   });
 
+  it("says when more websites are listed than a step holds, and shows all of them", () => {
+    const { sources, ...rest } = newAiStep(false);
+    const listed = (count: number) => render({ ...rest, sources: { ...sources, domains: Array.from({ length: count }, (_, i) => `site${i + 1}.example`) } }, { hasRow: false });
+    expect(listed(20)).not.toContain("data-ai-domains-problem");
+    const html = listed(21);
+    expect(html).toContain(renderToStaticMarkup(<>{t("automation.aiDomainsTooMany", { count: 21, max: 20 })}</>));
+    expect(html).toContain("site21.example");
+  });
+
   it("asks for the pages to read always while the step uses the web, and shows the list as long as there is one", () => {
     const step = newAiStep(false);
     const named = { ...step.sources, addresses: ["https://example.org/pool/hours"] };
@@ -91,6 +100,13 @@ describe("the editor of an AI step", () => {
     expect(render(newAiStep(true), { info: info({ available: false }) })).toContain(shown("automation.aiNoService"));
     expect(render(newAiStep(true), { info: info({ web: false }) })).toContain(shown("automation.aiWebOff"));
     expect(render(newAiStep(true))).not.toContain(shown("automation.aiOff"));
+  });
+
+  it("offers to say nothing when there is nothing, for a text alone", () => {
+    const offered = (html: string) => /data-routine-option="mayBeEmpty".*?aria-checked="(\w+)"/s.exec(html)?.[1];
+    expect(offered(render(newAiStep(true)))).toBe("false");
+    expect(offered(render({ ...newAiStep(true), output: { kind: "text", mayBeEmpty: true } }))).toBe("true");
+    expect(offered(render({ ...newAiStep(true), output: { kind: "rows", databaseId: "db1", max: 3, values: {} } }))).toBeUndefined();
   });
 
   it("shows the parts of each kind of result", () => {

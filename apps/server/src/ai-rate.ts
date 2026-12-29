@@ -74,9 +74,10 @@ const reasonOf = (entry: Entry, { reason }: RateColumns) => {
 
 /**
  * Which entries a run rates anew, of those that its routine looks at (`rows`): the ones without a rating first, then the next ones, then
- * the last added; and which of them are over, and sink to 0. One whose number a person typed is among neither.
+ * the last added; and which of them are over, and sink to 0. One whose number a person typed is among neither. `onlyNew`: none but those
+ * without a rating, which are new or were emptied.
  */
-export function toRate(entries: Entries, rows: readonly Entry[], columns: RateColumns, written: Written, today: string): { rows: string[]; over: string[] } {
+export function toRate(entries: Entries, rows: readonly Entry[], columns: RateColumns, written: Written, today: string, onlyNew = false): { rows: string[]; over: string[] } {
   const open: Entry[] = [];
   const over: string[] = [];
   for (const row of byNearness(rows, columns.over?.id, today)) {
@@ -86,7 +87,8 @@ export function toRate(entries: Entries, rows: readonly Entry[], columns: RateCo
     else if (ratingOf(row, columns) !== 0 && over.length < OVER_MAX) over.push(row.id);
   }
   const unrated = open.filter((row) => ratingOf(row, columns) === null);
-  return { rows: [...unrated, ...open.filter((row) => !unrated.includes(row))].slice(0, AI_STEP_RATED_MAX).map((row) => row.id), over };
+  const rated = onlyNew ? [] : open.filter((row) => !unrated.includes(row));
+  return { rows: [...unrated, ...rated].slice(0, AI_STEP_RATED_MAX).map((row) => row.id), over };
 }
 
 /**

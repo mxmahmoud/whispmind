@@ -2364,6 +2364,78 @@ describe("an automation's instructions", () => {
     });
   });
 
+  it("give no text when there is nothing to report, for a routine that wants to hear nothing then", async () => {
+    const output = { kind: "text", mayBeEmpty: true };
+    // That word alone, whatever stands around it, also where a small model translates it. There is nothing to review then.
+    for (const word of ["NOTHING", "**Nothing.**", "\n> nothing\n", "Nichts."]) {
+      fake.calls.length = 0;
+      fake.replies.draft = [word];
+      const { view, result } = await taskResult({ output, depth: "checked" });
+      expect(result, word).toEqual({ output: { kind: "text", text: "" }, sources: [], notices: ["nothing_to_say"], web: false, webRead: false });
+      expect(view.stepList.map((s) => [s.kind, s.status, s.calls]), word).toEqual([
+        ["draft", "done", 1],
+        ["review", "skipped", 0],
+        ["revise", "skipped", 0],
+        ["check", "done", 0],
+      ]);
+    }
+    expect(fake.of("draft")[0]!.system).toContain("reply with the single word NOTHING and nothing else");
+    expect(fake.of("draft")[0]!.system).not.toContain("say so in a sentence");
+    // Nor is anything said of sources that a text would have rested on.
+    fake.state.workspace = [];
+    expect((await taskResult({ output, workspace: true })).result.notices).toEqual(["nothing_to_say"]);
+    // The corrected draft may come to it too.
+    fake.replies.draft = ["Two shows this month."];
+    fake.replies.review = ['{"verdict":"revise","issues":["There are none."]}'];
+    fake.replies.revise = ["NOTHING"];
+    expect((await taskResult({ output, depth: "checked" })).result).toMatchObject({ output: { text: "" }, notices: ["nothing_to_say"] });
+    // In a sentence it is a word like any other.
+    fake.replies.draft = ["Nothing new in the garden, but two shows."];
+    expect((await taskResult({ output })).result).toMatchObject({ output: { text: "Nothing new in the garden, but two shows." }, notices: [] });
+  });
+
+  it("give the text whatever it says for any other routine, and are told to say so when there is nothing", async () => {
+    fake.replies.draft = ["NOTHING"];
+    const { view, result } = await taskResult({ depth: "checked" });
+    expect(result).toMatchObject({ output: { kind: "text", text: "NOTHING" }, notices: [], reviewed: true });
+    expect(view.stepList.find((s) => s.kind === "review")).toMatchObject({ status: "done", calls: 1 });
+    expect(fake.of("draft")[0]!.system).toContain("When the material doesn't hold what is asked, say so in a sentence instead of guessing.");
+    expect(fake.of("draft")[0]!.system).not.toContain("NOTHING");
+  });
+
+  it("take the title that a row gives under another word for it, when there is just one", async () => {
+    const columns = [
+      { id: "t", name: "Event", type: "title" },
+      { id: "n", name: "Note", type: "text" },
+    ];
+    const rows = async (given: Record<string, unknown>[], cols = columns) => {
+      fake.replies.draft = [JSON.stringify({ rows: given })];
+      return ((await taskResult({ output: { kind: "rows", max: 10, columns: cols } })).result.output as { rows: unknown[] }).rows;
+    };
+    expect(
+      await rows([
+        { title: "Garden show", Note: "In May" },
+        { Titel: "Rose day [1]", Note: "In June" },
+        { "Título": "Tulip walk", Event: "", Note: "In July" },
+        // The column's own name goes first, two such words say nothing, and a row without a name stays one.
+        { name: "Not this one", Event: "Seed swap" },
+        { title: "One", name: "Another", Note: "Two titles" },
+        { title: 7, Note: "A number" },
+        { heading: "Unknown", Note: "Another word" },
+      ]),
+    ).toEqual([
+      { t: "Garden show", n: "In May" },
+      { t: "Rose day", n: "In June" },
+      { t: "Tulip walk", n: "In July" },
+      { t: "Seed swap" },
+      { n: "Two titles" },
+      { n: "A number" },
+      { n: "Another word" },
+    ]);
+    // A column that is called so gets its value, and the title none.
+    expect(await rows([{ name: "Springfield", Note: "x" }], [...columns, { id: "w", name: "Name", type: "text" }])).toEqual([{ w: "Springfield", n: "x" }]);
+  });
+
   it("are told the day of their routine as today in every call, whatever the day of the server", async () => {
     const shows = await site((_req, res) => res.writeHead(200, { "content-type": "text/plain" }).end("Open in May."));
     await withWeb(shows.origin);

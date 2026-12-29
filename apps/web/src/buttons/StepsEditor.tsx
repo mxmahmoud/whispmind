@@ -594,6 +594,27 @@ function StepEditor({
             />
             {t("routine.step.quiet")}
           </label>
+          {/* Only a routine tells the same people about the same page again and again; one without a page keeps every notice. */}
+          {inAutomation && (hasRow || !!databaseId || !!result || step.daily) && (
+            <div>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="accent-blue-600"
+                  checked={!!step.daily}
+                  onChange={(e) => {
+                    const next: NotifyStep = { ...step };
+                    if (e.target.checked) next.daily = true;
+                    else delete next.daily;
+                    onChange(next);
+                  }}
+                  data-notify-daily
+                />
+                {t("routine.told.daily")}
+              </label>
+              <p className="pl-6 text-xs text-neutral-500 dark:text-neutral-400">{t("routine.told.dailyHint")}</p>
+            </div>
+          )}
           {!compact && <p className="text-xs text-neutral-500">{t("button.notifyHint")}</p>}
         </div>
       );

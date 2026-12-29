@@ -14,7 +14,7 @@ import {
   type RoutineSummary,
 } from "@whispmind/shared";
 import { browserTimeZone } from "../src/database/automationForm";
-import { bodyOf, newForm, withKind, type RoutineForm } from "../src/routines/form";
+import { bodyOf, newForm, stepsOf, withKind, type RoutineForm } from "../src/routines/form";
 import type { Offers } from "../src/routines/offers";
 import { closedLine, listLine, outcomeText, reducedSentence, sentence, sentenceParts, stepLine } from "../src/routines/summary";
 
@@ -173,6 +173,23 @@ describe("the sentence", () => {
     }
   });
 
+  it("says that nothing comes when there is nothing to report, wherever the text goes", () => {
+    const results: [RoutineForm["task"]["result"], string][] = [
+      [{ to: "message", mayBeEmpty: true }, "writes a message if there is something to report"],
+      [{ to: "append", pageId: "summary", mayBeEmpty: true }, "writes at the end of Weekly summary if there is something to report"],
+      [{ to: "page", parentId: "summary", title: "", mayBeEmpty: true }, "adds a new page under Weekly summary if there is something to report"],
+    ];
+    const form = (result: RoutineForm["task"]["result"]) => task({ result }, { when: schedule({}) });
+    for (const [result, text] of results) expect(say(form(result))).toBe(`Every Thursday at 08:00: ${text}. Tells you.`);
+    const row = (result: RoutineForm["task"]["result"], short: boolean) => closedLine("result", form(result), refs(false), { now: NOW, short });
+    expect(row(results[0]![0], false)).toBe("Only a message if there is something to report. Changes nothing.");
+    expect(row(results[1]![0], false)).toBe("At the end of Weekly summary if there is something to report. Changes nothing else.");
+    for (const locale of LOCALES) {
+      setLocaleResolver(() => locale);
+      for (const [result] of results) expect([locale, row(result, true).length <= 80, /[{}]|undefined/.test(say(form(result)))]).toEqual([locale, true, false]);
+    }
+  });
+
   const finds = (each = true) =>
     task(
       {
@@ -199,6 +216,25 @@ describe("the sentence", () => {
       expect(sentence(finds(), refs(false), { now: NOW })).not.toMatch(/[{}]|undefined|p_/);
       for (const short of [true, false]) expect(closedLine("result", finds(), refs(false), { now: NOW, target: target(), short })).not.toMatch(/[{}]|undefined|p_/);
       expect(closedLine("result", finds(), refs(false), { now: NOW, target: target(), short: true }).length).toBeLessThanOrEqual(80);
+    }
+  });
+
+  it("says that each entry is rated once, and which rows are kept", () => {
+    const said = (result: Partial<Extract<RoutineForm["task"]["result"], { to: "rows" }>>) => {
+      const form = finds(false);
+      return { ...form, task: { ...form.task, result: { to: "rows" as const, databaseId: "ideas", max: 5, values: {}, ...result } } };
+    };
+    const once = said({ rate: { propertyId: "p_rating", onlyNew: true } });
+    expect(sentence(once, refs(false), { target: target(), now: NOW })).toContain("adds up to 5 rows to Ideas, and rates each entry once");
+    const more = (form: RoutineForm) => closedLine("more", form, refs(false), { now: NOW });
+    expect(more(said({ within: 28, oneStory: true }))).toBe("Only the next 28 days · the same story only once");
+    expect(more(said({ within: 1 }))).toBe("Only the next day");
+    // The same of an AI step among fixed steps; and nothing of a story where it has no effect.
+    expect(more({ ...said({}), kind: "steps", steps: stepsOf(said({ within: 7 })) })).toBe("Only the next 7 days");
+    expect(more(said({ oneStory: true, rate: { propertyId: "p_rating" } }))).toBe("Standard settings");
+    for (const locale of LOCALES) {
+      setLocaleResolver(() => locale);
+      for (const within of [1, 28]) expect(more(said({ within, oneStory: true }))).not.toMatch(/[{}]|undefined/);
     }
   });
 
@@ -396,6 +432,10 @@ describe("the closed rows", () => {
     expect(told(null)).toBe("Only when it fails");
     expect(told([runner], true)).toBe("Only you, quietly");
     expect(told([runner, people("u2", "u3")], true)).toBe("You and 2 people, quietly");
+    // That the day's news come in one notice is said where a notice would take the place of another.
+    const daily = task({ told: { type: "notify", to: [runner], title: "", daily: true } });
+    expect(line("told", { ...daily, databaseId: "tasks" })).toBe("Only you, collected over the day");
+    expect(line("told", daily)).toBe("Only you");
     setLocaleResolver(() => "de");
     expect(told([runner], true)).toBe("Nur du, leise");
     expect(told([runner, people("u2", "u3")], true)).toBe("Du und 2 Personen, leise");
@@ -546,7 +586,7 @@ describe("the list's second line", () => {
   it("says every skip and hold", () => {
     for (const reason of AUTOMATION_SKIP_REASONS) {
       const text = line({ lastRun: run("skipped", { reason }) }).split("last: ")[1]!;
-      const word = reason === "nothing" ? "nothing to do" : reason === "dismissed" ? "result dismissed" : reason === "expired" ? "result expired" : "skipped";
+      const word = reason === "nothing" ? "nothing to do" : reason === "dismissed" ? "result dismissed" : reason === "expired" ? "result expired" : reason === "nothing_to_say" ? "nothing to report" : "skipped";
       expect([reason, text]).toEqual([reason, `${word}, yesterday`]);
     }
     const hold: AutomationRunOutcome = { hold: { proposed: 1, until: "2027-01-05T00:00:00Z", why: "ask", state: "open" } };
@@ -588,6 +628,7 @@ describe("a run of History", () => {
       expect([reason, text.length > 0, text.endsWith(".")]).toEqual([reason, true, false]);
     }
     expect(run("skipped", null, "daily_limit")).toBe("Skipped: daily limit reached");
+    expect(run("skipped", null, "nothing_to_say")).toBe("Skipped: there was nothing to report");
   });
 
   it("says a failure and a result that waits", () => {

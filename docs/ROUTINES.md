@@ -251,6 +251,14 @@ For a task, choose one of four:
 
 Everyone who can open the page or database sees the result there.
 
+**Say nothing when there is nothing to report** is offered for the last three, whose result is a text. "Tell me in the
+morning what is due" then comes only on the days on which something is due. Without it, the AI says in a sentence that
+there is nothing, every time. With it, such a run ends as skipped with "there was nothing to report": no message comes,
+nothing is written, and none of the steps after it runs. That counts as a run that went well, and nobody is told to have
+a look. Whether there is something is what the AI makes of your task: say in it when you want to hear of it. When the
+web couldn't be searched or read and the AI has nothing to report, the history says that instead, and after three such
+runs in a row you are told, so that a search that stays away isn't taken for quiet days.
+
 **Ask me first** keeps the result until you have looked at it: nothing is written, and nobody else is told, before you
 apply it (see [Results that wait for your OK](#results-that-wait-for-your-ok)). It is always on when the routine may
 read everything you can read and the result doesn't go to you alone. In fixed steps that begin with an AI step, the
@@ -312,12 +320,24 @@ day is known, two titles that name different years are two things: "Tax guide 20
 - The issues of a series, such as a weekly roundup, have one title and a page each. A routine that neither looks for each
   kind nor rates adds every issue, unless one of the same day is there. Any other adds an issue with a later date once
   the one before is over; without dates, issues whose title has three words or more count as one.
+- For the same reason, such a routine adds one report as often as websites carry it, unless they give it the same day.
+  **Leave out the same story from another website**, under **More options**, adds it once: two pages of two websites are
+  compared by their titles, days and places as in any other routine, while two pages of one website stay two entries. It
+  is offered when the routine searches the web, the database has a URL column, and it neither looks for each kind nor
+  rates. Without days, only titles of three words or more that say the same count as one story.
 
 The rule has limits. The same thing under two quite different names, or in two languages, can still be added twice. Two
 different things count as one when they have the same name, on the same day and without a place, or when the longer name
 only adds a word: "Summer concert" and "Summer concert brass", on the same day, when neither lasts longer than a week.
 A German compound such as "Flohmarkt" counts as two words here. Of one name at two places from one page, the second is
 left out when it is found in a later run than the first.
+
+**Only what begins soon.** Under **More options**, say within how many days an entry has to begin, 1 to 366: with 28, a
+concert in four weeks is added, and one a day later is left out. It takes the place of no other entry, and the run's
+note says how many were left out, from which day on, and names them. What goes on already counts as begun, and what has
+no date is added. The date that counts is the one after which an entry is [over](#ratings), or else the first date
+column that the AI fills in; the line under the field names it. A result that waits for your OK is added as it was
+shown, also when you apply it later.
 
 **Dates and prices.** A date gets its end when the page gives one. A price goes into a column of the type **Amount
 (currency)**, in that column's currency, the lowest one when there are several, and 0 when the page says that it is
@@ -348,6 +368,11 @@ reason goes with it.
   next ones; of a chosen view only, if you like. A number changes only when the new one is at least 5 away. When that
   view was deleted, or its filters go by values from another database, only the new rows are rated, and the run's note
   says that not all entries were. Choose another view then: the routine asks for it when the view is gone.
+- **Rated once.** Rating the same entries at every run costs requests to the AI for numbers that mostly stay. Set
+  **Entries already there** to "rate only those without a rating", and a run rates only what is new, and what you took
+  the rating out of. The other numbers stay, also when you change your task or what you wrote about yourself, and what
+  is over still goes to 0. A new entry is then rated without the older ones beside it, so its number compares less well
+  with theirs.
 - **Your own number stays.** Whispmind remembers what it wrote. As soon as a cell holds something else, it was typed by
   a person, and no routine changes it any more. Empty the cell to have the entry rated again. In a copy of a database
   nothing is remembered: its numbers count as typed.
@@ -374,8 +399,18 @@ in a Person column of the row. In fixed steps, the step **Notify people** says i
   else its database. The others are left out, and the history says how many. A routine without a database that wrote
   nowhere sends your text to the people you chose, without a link.
 - **Only when something was added** tells nobody when the run wrote nothing. It is offered when the result has a place.
-  A result that is only a message is sent every time: to hear only of news, collect it as rows in a database.
+  A result that is only a message is sent every time, unless you turn on **Say nothing when there is nothing to report**
+  under [Where the result goes](#where-the-result-goes).
 - **Quietly** puts the message in the notification list and nowhere else: no push, no e-mail.
+- **Collect the day's news in one notice.** A new notice about the same page, row or database takes the place of the one
+  before, so that somebody who looks in the evening reads only what the last run said. With this switch, a notice that is
+  still unread keeps what it said: the text of the next one of the same day is put above it, and lines that say the same
+  are not repeated, but for what was done ("3 new rows in Ideas"), which counts each time. The day is that of the
+  routine's time zone. Once the notice was read, or the next morning, it starts anew. It holds 1,000 characters; what no
+  longer fits is left out at the end, with "…". Each person has their own: whether you read it changes nothing for the
+  others. The push and the e-mail come with every run as before, with the text as it is by then. Where every
+  notice stays by itself anyway, the switch isn't there: in a routine without a database whose result goes nowhere, and
+  in one that makes a new page each time.
 - You are told when a routine begins to fail, when it is paused, and when one of its runs is found unfinished after a
   restart (see [Order, restarts and missed times](#order-restarts-and-missed-times)). After 30
   notices in an hour none of these comes either; the list of routines still puts it first, under **Needs a look**.
@@ -402,7 +437,9 @@ Only what applies to the routine is shown:
 - **Changes made by**: count only the changes of people, forms, connected services, apps and agents, or recurring
   templates (see [Who made the change](BUTTONS.md#who-made-the-change));
 - the [time zone](BUTTONS.md#time-zone);
-- for a task: your own values for the rows it adds, the websites it may search, and the web pages it always reads.
+- for a task: your own values for the rows it adds, the websites it may search, and the web pages it always reads;
+- for new rows, also in fixed steps: [only what begins soon, and the same story from several websites
+  once](#entries-of-each-kind-and-no-doubles), where the database has what these go by.
 
 ## Saving, trying and turning on
 
@@ -474,6 +511,7 @@ for a skipped run:
 - its conditions didn't hold, or there was no forecast;
 - a [limit](#limits) was reached, or too many runs were waiting;
 - AI in routines is off, the AI service didn't answer, or your AI requests of the day are used up;
+- there was nothing to report, and the routine [says nothing then](#where-the-result-goes);
 - it was to add rows from the web, and no web page could be read;
 - it was to add rows from the web address in its row, which is [not opened](BUTTONS.md#ai-step) when a form or a
   connected service may have written it, nor in a trial;
@@ -552,8 +590,8 @@ day ahead, they stay as they are, below the runs since, and the server's log say
 The first time a routine fails after a good run, its owner is told, with the reason. After five failed runs in a row it
 is paused, and the owner is told again, once half an hour lies between the first and the last of them: a service that is
 away for a few minutes doesn't stop a routine that runs often. After twenty in a row it is paused however soon. Skipped
-runs and trials don't count, nor do runs that a restart cut off. Fix the problem and turn the routine on again; counting
-starts from zero, as it does after each change. A webhook that can't be reached is called once more before its run fails
+runs and trials don't count, nor do runs that a restart cut off. A run skipped because there was nothing to report counts
+as a good one. Fix the problem and turn the routine on again; counting starts from zero, as it does after each change. A webhook that can't be reached is called once more before its run fails
 (see [Webhooks](BUTTONS.md#webhooks-and-the-local-network)).
 
 A routine is also paused when a column that sets it off was deleted or became another type: the date it waits for, the
@@ -696,10 +734,13 @@ what happens to it afterwards:
 - Replace the text of a page. Text is added at its end, or goes on a new page.
 - Run more than 10 times a day at set times, or every few minutes.
 - Convert prices from one currency into another.
+- Send a digest of several runs at a set time. The time of a digest is the routine's own: let it run once a day, or have
+  its notices [collected over the day](#who-is-told) while they are unread.
+- Look for another number of each kind, or only for certain days of the week. "At most" counts for each kind alike; that
+  you want things on weekends can only stand in the task, and is up to the AI then.
 - Search the web for something it has read. "Search for what is on this page" doesn't work: searches are made from the
   text of the task alone.
 - Send what the AI wrote to other people. They are told where the result is.
-- Tell you only of news when its result is just a message.
 - Operate other programs, beyond a webhook.
 
 A page that should be made again and again from a template doesn't need a routine: use **Repeat** on the template.

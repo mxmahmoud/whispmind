@@ -15,7 +15,7 @@ import {
 import { isOutside, noteOutside } from "../src/ai-outside.js";
 import { createAiRuns } from "../src/ai-runs.js";
 import { linkKey } from "../src/ai-links.js";
-import { aiAddress, aiMarkdown, aiUrlCell, lacksWeb, onlyLinkLeft, plainText } from "../src/ai-step.js";
+import { aiAddress, aiMarkdown, aiUrlCell, lacksWeb, onlyLinkLeft, plainText, saysNothing } from "../src/ai-step.js";
 import { AiProviderError, type AiProvider } from "../src/ai-types.js";
 import { createAutomations, PAUSE_TIME } from "../src/automations.js";
 import { aiRuns, automationRuns, automations, carriedWords, pages, pastPageWriters } from "../src/db/schema.js";
@@ -1368,6 +1368,17 @@ describe("rows an AI step adds", () => {
     expect([left, failed].map((r) => onlyLinkLeft(webStep, r))).toEqual([false, false]);
     // A text is told what is missing, and may say so.
     expect([none, failed, extracts, left].map((r) => lacksWeb(textStep, r))).toEqual([false, false, false, false]);
+  });
+
+  it("knows a text that says nothing, and whether the web it was to look at was there", () => {
+    const quiet = buttonStepSchema.parse(step({ sources: { web: true }, output: { kind: "text", mayBeEmpty: true } }));
+    const said = (text: string, notices: string[] = [], webRead = false) => ({ web: webRead, webRead, notices, output: { kind: "text", text } });
+    expect([said(""), said(" \n"), said("Two shows."), null].map((r) => saysNothing(quiet, r))).toEqual([true, true, false, false]);
+    expect(saysNothing(buttonStepSchema.parse(step({ ...rows() })), { output: { kind: "rows", rows: [] } })).toBe(false);
+    expect(saysNothing({ type: "update_row", values: {} }, said(""))).toBe(false);
+    // Nobody knows whether there was something when the web failed or was off. A search that found nothing is an answer.
+    const silent = [said("", ["web_failed"]), said("", ["web_off"]), said("", ["web_nothing"]), said("", ["web_failed"], true), said("Two shows.", ["web_failed"])];
+    expect(silent.map((r) => lacksWeb(quiet, r))).toEqual([true, true, false, false, false]);
   });
 
   it("leaves out a row that a unique column refuses, and adds none without the right to", async () => {
