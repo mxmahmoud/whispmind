@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { t, type CalendarFeed, type Locale } from "@whispmind/shared";
 import { newToken } from "../auth/tokens.js";
 import { calendarFeeds, users } from "../db/schema.js";
+import { mayStillEnter } from "../guests.js";
 import { notFound, requireUser } from "../http.js";
 import { withLocale } from "../i18n.js";
 import { requirePageRole } from "../permissions.js";
@@ -59,7 +60,7 @@ export const icalRoutes: FastifyPluginAsync = async (app) => {
     const token = req.params.file.replace(/\.ics$/, "");
     const feed = db.select().from(calendarFeeds).where(eq(calendarFeeds.token, token)).get();
     const user = feed && db.select().from(users).where(eq(users.id, feed.userId)).get();
-    if (!feed || !user || user.disabled) throw notFound();
+    if (!feed || !mayStillEnter(db, user)) throw notFound();
     const calendar = calendarEvents(db, user.id, feed.pageId, feed.blockId, config.appUrl);
     if (!calendar) throw notFound();
     const body = withLocale(user.locale as Locale, () => toICal(calendar.title, calendar.events, t("common.untitled")));

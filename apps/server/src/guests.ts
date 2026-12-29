@@ -20,6 +20,12 @@ export const isGuest = (user: Pick<UserRow, "role"> | null | undefined) => user?
 export const guestsAllowed = (db: Db) => getInstanceSettings(db).allowGuests;
 
 /**
+ * Whether somebody is let in at all now: neither disabled nor a guest while guests are off. For an address whose secret is the only
+ * credential, such as an upload address or a calendar feed: no session is there for the hook of app.ts to look at.
+ */
+export const mayStillEnter = (db: Db, user: UserRow | null | undefined): user is UserRow => !!user && !user.disabled && (!isGuest(user) || guestsAllowed(db));
+
+/**
  * What a guest may not do, by method and path: create a space, have a home page or an inbox (they live in a space of
  * one's own), make API tokens or connect apps, look people up or list groups, share a page or publish it (nor the form of
  * a button or a database, whose answers would be taken with their rights), invite other guests, import files, have the
