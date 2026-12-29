@@ -14,12 +14,12 @@ const YES: Record<string, string[]> = {
   French: ["Oui", "oui, merci", "mais oui", "D'accord", "d’accord", "bien", "bien sûr", "s'il vous plaît, oui", "vas-y", "Allez-y", "fais-le"],
   Spanish: ["Sí", "si", "si, por favor", "Vale", "claro", "de acuerdo", "hazlo", "Adelante, gracias", "búscalo"],
   Italian: ["Sì", "va bene", "certo", "D'accordo", "per favore sì", "fallo", "vai pure", "Sì grazie"],
-  Turkish: ["Evet", "EVET!", "evet lütfen", "Tamam", "tabii", "Tabii ki", "olur", "Evet, ara", "araştır", "elbette, teşekkürler"],
-  Arabic: ["نعم", "نعم من فضلك", "نعم، ابحث", "أكيد", "طيب", "موافق", "حسنًا", "لا بأس", "ايوا"],
+  Turkish: ["Evet", "EVET!", "evet lütfen", "Tamam", "tabii", "Tabii ki", "olur", "Evet, ara", "araştır", "elbette, teşekkürler", "Evet, bunu benim için araştır", "ara lütfen", "Tamam, şimdi bak"],
+  Arabic: ["نعم", "نعم من فضلك", "نعم، ابحث", "أكيد", "طيب", "موافق", "حسنًا", "ايوا", "نعم الآن", "طيّب"],
   "the button for good": ["Immer", "Always", "Toujours", "Siempre", "Sempre", "Her zaman", "دائمًا"],
 };
 
-/** Sentences that begin with a yes and say more. */
+/** Sentences that begin with a yes and say more. None in Turkish or Arabic: see "not" in web-consent-tr-ar.ts. */
 const YES_AND_MORE = [
   "ja das würde ich eben gerne haben wollen dass du das nachschlägst bitte",
   "Ja, schlag das bitte für mich nach",
@@ -36,9 +36,6 @@ const YES_AND_MORE = [
   "Oui, et ajoute-le à ma liste",
   "Ouais, et mets-le dans ma liste de courses",
   "Sí, y luego añádelo a mi lista",
-  "Evet, bunu benim için araştır",
-  "evet ve listeme ekle",
-  "نعم، وأضفها إلى قائمتي",
 ];
 
 /** Messages that are a no and nothing more. */
@@ -48,8 +45,8 @@ const NO: Record<string, string[]> = {
   French: ["Non", "non merci", "plutôt pas", "pas maintenant", "jamais", "laisse tomber"],
   Spanish: ["no, gracias", "mejor no", "ahora no", "nunca", "Déjalo"],
   Italian: ["No, grazie", "meglio di no", "mai", "Lascia stare"],
-  Turkish: ["Hayır", "hayır teşekkürler", "HAYIR", "olmaz", "gerek yok", "Hayır, gerek yok", "boş ver", "şimdi değil"],
-  Arabic: ["لا", "لا شكرا", "لا، شكرًا", "كلا", "لا داعي", "ليس الآن", "لا أريد"],
+  Turkish: ["Hayır", "hayır teşekkürler", "HAYIR", "olmaz", "gerek yok", "Hayır, gerek yok", "boş ver", "şimdi değil", "Sakın"],
+  Arabic: ["لا", "بلاش", "لا شكرا", "لا، شكرًا", "كلا", "لا داعي", "ليس الآن", "لا أريد"],
 };
 
 /** Neither: a yes taken back, limited or put off, a question, a no that goes on, and what only sounds like one of them. */
@@ -59,6 +56,10 @@ const NEITHER: Record<string, string[]> = {
   "a yes that is put off": ["ja Moment", "ja warte mal", "Ja, später", "gern später", "Okay, later", "do it later", "Okay wait", "Si tu veux, mais plus tard"],
   "a question": ["Ja? Was meinst du?", "Ja?", "Okay?", "sicher?", "yes or no?", "Okay, aber warum?", "ok, what would you search for?", "Okay, what is on my list today?", "gut und wie spät ist es", "ja und wie spät ist es", "yes and what time is it", "oui et quelle heure est-il", "sí y qué hora es", "si, y que hora es", "sì e che ore sono", "Gut, und was steht morgen an?", "Sure? Is that safe?", "Sicher, dass das stimmt?", "Passt das Schwimmbad in meinen Plan?", "Si llueve mañana, ¿qué hago?", "Ok, andere Frage: wann ist mein Zahnarzttermin?"],
   "a yes with a but, or for later, in words that another language has too": ["Sí, pero luego", "sí, luego", "Sí, luego lo buscas", "sì, ma no", "Sì, ma cerca nei miei appunti", "si, ma dopo", "oui, mais pas ma liste", "ouais, bof"],
+  "a Turkish yes with a not in one of its words": ["Tabii ki istemem", "Elbette izin vermem", "Evet, internete bakmayacaksın", "Evet, internete bakmamalısın", "Evet, bakmamanı istiyorum", "evet, bakmazsan iyi olur", "tamam yapma", "evet hayır", "Ja, internete bakma", "Yes, internette arama yapma"],
+  "an Arabic yes with a not written onto a word, or an uncommon one": ["نعم، في صفحاتي وليس في الإنترنت", "نعم وبدون إنترنت", "أكيد لست موافقا", "أيوه بلاش", "نعم مابدي", "طبعا ماله داعي", "نعم لا"],
+  "a Turkish or Arabic yes that says more": ["evet ve listeme ekle", "نعم، وأضفها إلى قائمتي", "olur mu", "Evet?", "Evet 👎"],
+  "what may agree or not": ["لا بأس", "لا مانع", "أجّل", "Ara", "yap", "Ok Hadi"],
   "a Turkish or Arabic yes taken back": ["evet ama internette arama", "evet, bakma", "Evet, sonra", "evet ama sadece sayfalarımda", "evet, neden", "نعم لكن ليس الآن", "نعم ولكن لا تبحث في الإنترنت", "نعم؟", "نعم، لاحقا", "نعم فقط في صفحاتي"],
   "an if": ["Si puedes, mira en mis páginas", "si tu veux", "si vuoi"],
   "a sentence that begins with a word that can agree": ["genau das wollte ich vermeiden", "gut zu wissen", "mach es aus", "passt schon, danke", "Alright, thanks anyway", "ok, delete the row Milk afterwards", "Fine, I'll look myself", "Fine, I'll do it myself", "Gut, dann zeig mir meine Aufgaben", "OK Google", "Immer wenn ich frage", "always ask me first", "mach eine Liste", "na ja"],
@@ -106,8 +107,8 @@ const WEB: Record<string, string[]> = {
   French: ["cherche sur internet les horaires de la piscine", "Cherche sur le web une recette", "regarde en ligne", "fais une recherche internet", "cherche sur Google"],
   Spanish: ["busca en internet el horario de la piscina", "Busca en la web una receta", "míralo en línea", "googlea el horario", "Búscalo en Google"],
   Italian: ["cerca su internet gli orari della piscina", "Cerca sul web una ricetta", "guarda in rete", "Cercalo online", "cerca su Google"],
-  Turkish: ["internette ara", "İnternette hava durumunu araştırır mısın?", "Bunu Google'da ara", "internetten bak lütfen", "webde bir tarif bul"],
-  Arabic: ["ابحث في الإنترنت عن الطقس", "ابحث على جوجل", "دور على النت", "ابحث في الويب عن وصفة"],
+  Turkish: ["internette ara", "İnternette hava durumunu araştırır mısın?", "Bunu Google'da ara", "internetten bak lütfen", "webde bir tarif bul", "nette bir tarif bul", "Hemen internette yemek tarifi ara", "internette ara ve listeme ekle", "Yazıcım neden bozuk? İnternette ara.", "bunu googlela"],
+  Arabic: ["ابحث في الإنترنت عن الطقس", "ابحث على جوجل", "دور على النت", "ابحث في الويب عن وصفة", "هل يمكنك أن تبحث في الإنترنت عن الطقس؟", "لو سمحت ابحث في النت الآن", "اسأل جوجل عن الطقس", "ابحث في Google عن فندق", "ابحث في الإنترنت وأضفها إلى قائمتي"],
   "an address": ["What does www.example.org say?", "What does www.example.org/no-smoking say?", "Read https://example.org/hours", "(http://example.org)", "WWW.example.org"],
   "a sentence of its own": ["I can't find it in my notes. Search the web.", "Das steht nicht in meinen Seiten.\nSuch im Internet"],
 };
@@ -121,6 +122,11 @@ const NO_WEB: Record<string, string[]> = {
   "something of Google": ["Trag den Termin aus meinem Google Kalender ein", "How much is the Google Ads budget in my notes?", "Summarise my page about Google Ads", "Find the file on Google Drive", "Google-Kalender"],
   "part of an address": ["mein Konto bei web.de", "schreib an max@googlemail.com", "mail to office@www.example.org"],
   "a not": ["Don't search the web for this", "Don't do this: search the web", "Such bitte nicht im Internet", "ohne Internet, nur in meinen Seiten", "answer without the internet", "Answer without going online", "ne cherche pas sur internet", "sans internet", "no busques en internet", "sin buscar en internet", "non cercare su internet", "senza cercare su internet", "Don't open www.example.org", "internette arama yapma", "internete bakmadan söyle", "لا تبحث في الإنترنت", "ابحث في صفحاتي بدون إنترنت"],
+  "a not in a Turkish word": ["İnternete bakmanı istemem, sayfalarımda ara", "İnternete girmeyeceksin, notlarımda ara", "internete bakmamalısın", "https://example.org adresini açma"],
+  "a not written onto an Arabic word": ["ابحث في صفحاتي وليس في الإنترنت", "ابحث في صفحاتي وبدون إنترنت", "فلا تبحث في الإنترنت", "ماتبحثش في النت", "لا تفتح https://example.org"],
+  "a doubt, a condition or another place, in Turkish or Arabic": ["istersen internette ara", "sayfalarımda bulamazsan internette ara", "İnternette ara. Ama önce bana sor.", "Google'da ara! Hayır, vazgeçtim.", "İnternette ve notlarımda ara", "internetten çıkıp notlarıma bak", "إذا لم تجد ابحث في الإنترنت", "ابحث في الإنترنت إن احتجت", "اسألني قبل أن تبحث في الإنترنت", "كنت ابحث في الإنترنت", "أبحث في الإنترنت عن عمل"],
+  "a bill, a password or a calendar in Turkish or Arabic": ["internet faturasını bul", "internette ödediğim faturayı bul", "ابحث عن فاتورة الإنترنت", "ابحث في ملاحظاتي عن كلمة مرور الشبكة", "ابحث في تقويم جوجل عن الاجتماع", "ابحث في جوجل درايف عن الملف", "ابحث في الإنترنت المنزلي عن العطل", "دور المعلم على الإنترنت"],
+  "a word that is a Turkish one of the web, in another language": ["Such mir nette Restaurants in Köln", "Finde die nette Absage in meinen Notizen", "Finde nette Kollegen in der Kontaktliste", "Cherche une photo nette dans mes pages", "Google-la"],
   "an instead of": ["Suche nur in meinen Seiten statt im Internet", "Look in my pages instead of the web", "Search my pages rather than on the web", "Rather than googling, check my notes", "Keep it off the internet", "lieber in meinen Notizen als im Internet", "nur lokal, Internet ist tabu", "Finger weg vom Internet", "cherche dans mes pages au lieu de chercher sur internet", "busca en mis páginas en vez de en internet", "cerca nelle mie pagine invece che su internet"],
 };
 
@@ -130,7 +136,7 @@ describe("a question that asks for the web", () => {
 
   it("reads a crafted text in no time", () => {
     const started = performance.now();
-    for (const piece of ["!", "www", "web-", "http://", "a.", " ", "online ", "ja ", "'", "é"]) {
+    for (const piece of ["!", "www", "web-", "http://", "a.", " ", "online ", "ja ", "'", "é", "internete ", "bakma", "digim", "ابحث في ", "لا "]) {
       const text = piece.repeat(100_000);
       namesTheWeb(`${text}x`);
       consentWords(`${text}x`);
@@ -147,8 +153,8 @@ const REFUSED: Record<string, string[]> = {
   French: ["ne cherche pas sur internet", "pas sur internet", "sans internet", "N'utilise pas internet", "réponds sans chercher en ligne", "n'ouvre pas https://example.org", "pas d'internet"],
   Spanish: ["no busques en internet", "sin internet", "sin buscar en internet", "No uses la web", "no lo busques en línea"],
   Italian: ["non cercare su internet", "senza internet", "senza cercare su internet", "non usare il web"],
-  Turkish: ["internette arama yapma", "internete bakma", "İnternete bakmadan söyle", "interneti kullanma", "İnternet olmadan yanıtla", "internetsiz"],
-  Arabic: ["لا تبحث في الإنترنت", "بدون إنترنت", "أجب دون الإنترنت", "لا تستخدم الإنترنت"],
+  Turkish: ["internette arama yapma", "internete bakma", "İnternete bakmadan söyle", "interneti kullanma", "İnternet olmadan yanıtla", "internetsiz", "İnternete bakmanı istemem, sayfalarımda ara", "İnternete girmeyeceksin, notlarımda ara", "internete bakmamalısın", "İnternette aramamanı istiyorum", "Google'a sorma", "bakma internete", "internette değil, notlarımda ara", "https://example.org adresini açma"],
+  Arabic: ["لا تبحث في الإنترنت", "بدون إنترنت", "أجب دون الإنترنت", "لا تستخدم الإنترنت", "ابحث في صفحاتي وليس في الإنترنت", "ابحث في صفحاتي وبدون إنترنت", "فلا تبحث في الإنترنت", "لا أريد أن تبحث في الإنترنت", "يرجى عدم البحث في الإنترنت", "ماتبحثش في النت", "بلاش نت", "لا تفتح https://example.org"],
 };
 /** Questions that don't say so, though they hold a "not" beside the web or an address. */
 const NOT_REFUSED: Record<string, string[]> = {
@@ -157,6 +163,8 @@ const NOT_REFUSED: Record<string, string[]> = {
   "how something is": ["Why is our site not on the internet?", "Das steht nicht im Internet", "I don't find it on the web", "Ich finde es nicht im Internet", "Il n'y a rien sur internet", "لا يعمل الإنترنت عندي", "Which of our apps work without internet?", "If you don't know search the web"],
   "a not that asks for it": ["Don't forget to search the web", "Vergiss nicht im Internet zu suchen", "n'oublie pas de chercher sur internet", "internette arama yap", "internette arama sonuçlarını göster", "Such nicht nur im Internet", "Schau nicht in meinen Notizen sondern im Internet", "Why don't you search the web?", "Warum suchst du nicht im Internet?"],
   "a page, an app or a bill": ["Don't put it on the web page", "Keine Internetrechnung ist offen", "Don't forget the internet bill", "no web design today", "Don't pay the internet bill"],
+  "a word that is a Turkish one of the web, in another language": ["Schreib mir keine nette Absage", "Finde das Rezept ohne nette Worte", "Pas de photo nette"],
+  "a not beside the web in Turkish or Arabic that is about something else": ["internette bulamadım", "internette ara notlarıma bakma", "bu bilgi internette değil", "internetsiz çalışan uygulamalar hangileri", "internet faturamı ödeme", "Google takvimime bakma", "لماذا لا تبحث في الإنترنت؟", "لا تنس أن تبحث في الإنترنت", "لا تبحث إلا في الإنترنت", "لم أجد شيئا في الإنترنت", "لا تدفع فاتورة الإنترنت", "الموقع ليس على الإنترنت", "تطبيقات تعمل بدون إنترنت"],
 };
 
 describe("a question that refuses the web", () => {
@@ -173,7 +181,7 @@ describe("a question that refuses the web", () => {
 
   it("reads a crafted text in no time", () => {
     const started = performance.now();
-    for (const piece of ["not ", "web ", "not web ", "web-", "http:// ", "a. ", " - ", " ", "\n", "without x ", "'", "a.", "not a.b/ "]) refusesTheWeb(`${piece.repeat(100_000)}x`);
+    for (const piece of ["not ", "web ", "not web ", "web-", "http:// ", "a. ", " - ", " ", "\n", "without x ", "'", "a.", "not a.b/ ", "internete a ", "bakma ", "بدون ", "لا تبحث "]) refusesTheWeb(`${piece.repeat(100_000)}x`);
     expect(performance.now() - started).toBeLessThan(5_000);
   });
 });
