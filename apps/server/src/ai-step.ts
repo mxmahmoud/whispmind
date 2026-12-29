@@ -567,7 +567,7 @@ async function ratingAsked(db: Db, input: AiStepInput, output: RowsOutput, today
     const ids = new Set(shown && !("unchecked" in shown) ? shown.matching.map((row) => row.id) : []);
     rows = rows.filter((row) => ids.has(row.id));
   }
-  const written = writtenCells(db, [columns.rating.id]);
+  const written = writtenCells(db, [columns.rating.id, columns.reason?.id]);
   return {
     rate: {
       propertyId: columns.rating.id,

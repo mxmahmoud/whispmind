@@ -218,6 +218,33 @@ describe("what is rated", () => {
     expect((await cells())["Harbour tour"]).toEqual([99, "About Harbour tour"]);
   });
 
+  it("rate anew what was over and got a later date, also a routine that rates only what has no rating", async () => {
+    const tour = await add("Harbour tour", { Date: on(-1) });
+    const night = await add("Jazz night", { Date: on(-1) });
+    await add("Chess club", { Date: on(3) });
+    const id = await routine({ onlyNew: true });
+    // The model gives a 0 of its own as well.
+    ratings = { "Chess club": 0 };
+    await run(id);
+    expect(await cells()).toMatchObject({ "Harbour tour": [0, "Over"], "Jazz night": [0, "Over"], "Chess club": [0, "About Chess club"] });
+    // One is put off, with a rating close to the 0 that it has, and the other with the same one.
+    await change(tour, { Date: on(20) });
+    await change(night, { Date: on(21) });
+    ratings = { "Harbour tour": 3, "Jazz night": 0, "Chess club": 50 };
+    asked = [];
+    await run(id);
+    expect(listed(rates()[0]!.text).map((one) => one.title)).toEqual(["Harbour tour", "Jazz night"]);
+    expect(await cells()).toMatchObject({ "Harbour tour": [3, "About Harbour tour"], "Jazz night": [0, "About Jazz night"], "Chess club": [0, "About Chess club"] });
+    // Once: they have ratings of their own now.
+    asked = [];
+    await run(id);
+    expect(rates()).toEqual([]);
+    // A reason that a person typed is theirs, whatever it says.
+    await change(night, { Why: "Over" });
+    await run(id);
+    expect(rates()).toEqual([]);
+  });
+
   it("are none where the view goes by what another database holds", async () => {
     const other = (await boris.post("/api/databases", { workspaceId: space, parentId: null, title: "Secret" })).json().database as { id: string; properties: DatabaseProperty[] };
     const secret = (await boris.post(`/api/databases/${other.id}/rows`, { title: "Hidden" })).json().row.id as string;

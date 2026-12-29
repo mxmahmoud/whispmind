@@ -740,8 +740,8 @@ Three steps of buttons and automations deserve a word:
   all. `rate` rates them and those there already: `{ "propertyId", "reasonId"?, "viewId"?, "overId"?, "marks"?,
   "onlyNew"? }`, a `number` column, a `text` column for the reason, the view whose rows are rated anew, the `date`
   column after which a row is over, and `{ "propertyId", "liked", "disliked" }` with options of a `select` or `status`
-  column; with `"onlyNew": true`, only rows without a number are rated of those there already. `within` (1 to 366)
-  leaves out rows whose date begins more than so many days after the day of the run. `"oneStory": true` takes pages of
+  column; with `"onlyNew": true`, only rows without a number are rated of those there already, and those that were over
+  and got a later date. `within` (1 to 366) leaves out rows whose date begins more than so many days after the day of the run. `"oneStory": true` takes pages of
   two websites with one title for one row, where neither `each` nor `rate` is set. Leave `about`, `each`, `rate`,
   `within` and the three that are only ever `true` (`mayBeEmpty`, `onlyNew`, `oneStory`) out when they aren't used.
   Options that were deleted are taken out as the automation is saved, as long as `each` has one left. When somebody

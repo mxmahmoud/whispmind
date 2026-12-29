@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { AI_STEP_RATED_MAX, type AiRated, type AiStepRate, type DatabaseProperty } from "@whispmind/shared";
+import { AI_STEP_RATED_MAX, LOCALES, tIn, type AiRated, type AiStepRate, type DatabaseProperty } from "@whispmind/shared";
 import { byNearness, lastDay, type Entries, type Entry } from "./ai-finds.js";
 import type { Db } from "./db/index.js";
 import { databaseProperties, ratedCells } from "./db/schema.js";
@@ -72,10 +72,19 @@ const reasonOf = (entry: Entry, { reason }: RateColumns) => {
   return typeof value === "string" && value ? value : null;
 };
 
+/** What a routine gives as the reason of an entry that is over, in each language: its owner may have used another one then. */
+const OVER_TEXTS: readonly string[] = LOCALES.map((locale) => tIn(locale, "routine.find.isOver"));
+/**
+ * Whether an entry stands at 0 because it was over, by the reason that a routine wrote beside it. That is the app's own mark and no
+ * rating, and untrue once the entry has a later date. Without a column for the reason, nothing tells it from a rating of 0.
+ */
+const markedOver = (entry: Entry, columns: RateColumns, written: Written) =>
+  ratingOf(entry, columns) === 0 && OVER_TEXTS.includes(reasonOf(entry, columns) ?? "") && mayWrite(entry, columns.reason!.id, written);
+
 /**
  * Which entries a run rates anew, of those that its routine looks at (`rows`): the ones without a rating first, then the next ones, then
  * the last added; and which of them are over, and sink to 0. One whose number a person typed is among neither. `onlyNew`: none but those
- * without a rating, which are new or were emptied.
+ * without a rating, which are new, were emptied, or were over and got a later date.
  */
 export function toRate(entries: Entries, rows: readonly Entry[], columns: RateColumns, written: Written, today: string, onlyNew = false): { rows: string[]; over: string[] } {
   const open: Entry[] = [];
@@ -86,7 +95,7 @@ export function toRate(entries: Entries, rows: readonly Entry[], columns: RateCo
     if (!day || day >= today) open.push(row);
     else if (ratingOf(row, columns) !== 0 && over.length < OVER_MAX) over.push(row.id);
   }
-  const unrated = open.filter((row) => ratingOf(row, columns) === null);
+  const unrated = open.filter((row) => ratingOf(row, columns) === null || markedOver(row, columns, written));
   const rated = onlyNew ? [] : open.filter((row) => !unrated.includes(row));
   return { rows: [...unrated, ...rated].slice(0, AI_STEP_RATED_MAX).map((row) => row.id), over };
 }
@@ -98,11 +107,12 @@ export function toRate(entries: Entries, rows: readonly Entry[], columns: RateCo
 export function ratedAnew(entry: Entry, columns: RateColumns, written: Written, given: { rating: number; reason?: string }): AiRated | null {
   if (!mayWrite(entry, columns.rating.id, written)) return null;
   const [was, wasReason] = [ratingOf(entry, columns), reasonOf(entry, columns)];
-  const stays = was !== null && was !== given.rating && Math.abs(was - given.rating) < LEAST_CHANGE && given.rating !== 0;
+  const over = markedOver(entry, columns, written);
+  const stays = !over && was !== null && was !== given.rating && Math.abs(was - given.rating) < LEAST_CHANGE && given.rating !== 0;
   const rating = stays || was === given.rating ? undefined : given.rating;
   const mayReason = !!columns.reason && !!given.reason && given.reason !== wasReason && mayWrite(entry, columns.reason.id, written);
-  // A number that stays keeps the reason it has.
-  const reason = mayReason && (rating !== undefined || wasReason === null) ? given.reason : undefined;
+  // A number that stays keeps the reason it has, but for the one that it was over.
+  const reason = mayReason && (rating !== undefined || wasReason === null || over) ? given.reason : undefined;
   if (rating === undefined && reason === undefined) return null;
   return { rowId: entry.id, ...(rating !== undefined ? { rating } : {}), ...(reason !== undefined ? { reason } : {}), was, ...(columns.reason ? { wasReason } : {}) };
 }
