@@ -250,10 +250,11 @@ export function CalendarGrid({
                         : "border border-neutral-200 bg-white hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700"
                     }`}
                   >
-                    {/* On phones a one-day entry wraps to three lines, but never inside its time; the clamp stays off the flex item itself. */}
+                    {/* On phones a one-day entry wraps to three lines, but never inside its time, which is a box of its own: Chromium would
+                        leave the first letter of the name beside it. The clamp stays off the flex item itself. */}
                     <span className={goesOn ? undefined : "max-sm:line-clamp-3 max-sm:break-words"}>
                       {isFirst && entry.startTime && (
-                        <span className="mr-1 break-normal tabular-nums opacity-70">
+                        <span className={`mr-1 break-normal tabular-nums opacity-70 ${goesOn ? "" : "max-sm:inline-block"}`}>
                           {!goesOn && entry.endTime ? `${entry.startTime}–${entry.endTime}` : entry.startTime}
                         </span>
                       )}
