@@ -190,7 +190,8 @@ failure twice, without the page. `saved-text.test.ts` covers this.
 
 Anything on the server that writes into a page (the API's Markdown, the MCP server, buttons, the import through an API)
 goes through `writeContent` in `collab.ts`, so that people with the page open see the change arrive like anyone
-else's. `markdown.ts` and `markdown-in.ts` turn content into Markdown and back; `history.ts` keeps versions.
+else's. `markdown.ts` and `markdown-in.ts` turn content into Markdown and back, `markdown-keep.ts` keeps what Markdown
+can't say in a page that is rewritten from it, and `history.ts` keeps versions.
 
 A mention names its author in the content, and a date whom it reminds, but the browser or the desktop app wrote that.
 `writers.ts` therefore notes who changed the document, by the connection the change came on, when a mention or a date

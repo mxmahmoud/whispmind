@@ -145,7 +145,8 @@ Pages and database rows have content. It is read and written as **Markdown**, or
 | Request | What it does |
 | --- | --- |
 | `GET /api/pages/:id/content` | `{ "id", "title", "markdown", "content" }`. Includes what people are typing right now. |
-| `PUT /api/pages/:id/content` | Replaces the content: `{ "markdown": "…" }` or `{ "content": { "type": "doc", … } }`. The previous content stays in the page's history. For the buttons in it, see [Buttons written with a token](#buttons-written-with-a-token). |
+| `PUT /api/pages/:id/content` | Replaces the content: `{ "markdown": "…" }` or `{ "content": { "type": "doc", … } }`. The previous content stays in the page's history. For the buttons in it, see [Buttons written with a token](#buttons-written-with-a-token). With `"keep": true`, see [Rewriting without losing blocks](#rewriting-without-losing-blocks). |
+| `PUT /api/pages/:id/section` | Replaces the blocks under one top-level heading, up to the next of the same or a higher level: `{ "heading", "markdown", "expectedRevision"?, "keep"?, "confirmLoss"? }`. Every other block stays. |
 | `POST /api/pages/:id/content` | Adds at the end of the page, same body. With `"beforeBlankLine": true`, before the empty line kept at the end of the page (and in place of the only line of an empty page). |
 | `GET /api/pages/:id/linked-database-views` | Read authorized linked blocks, local views and content revision without initializing views. |
 | `POST /api/pages/:id/linked-database-views` | Insert a linked database block and initial tab: databaseId, linkId, optional name/type/config/placement. |
@@ -176,6 +177,27 @@ way, and there `[[Page]]` is a link to an imported page and `%%…%%` a comment 
 The Markdown of one request may make at most 30,000 blocks and pieces of text: a paragraph of plain text counts as two, a
 list item or a table cell with its text as three, and each change of bold, italic or link adds one. Above that the request
 answers `413` with `too_many_blocks`, and nothing is written: send the text in parts, or spread it over several pages.
+
+### Rewriting without losing blocks
+
+Markdown can't say everything a page holds: colours, columns, charts, buttons, files, mentions. A script that reads the
+Markdown, changes a sentence and sends it all back would lose them. With `"keep": true` beside `markdown`, both requests that
+replace content (`PUT …/content` and `PUT …/section`) look for each block of the page in the new text, by the Markdown it was
+read as:
+
+- A block whose Markdown comes back unchanged stays as it is stored, or moves as it is.
+- A block that Markdown can say in full can be changed or left out freely. A link to a page stays one, within a sentence that
+  changes too, as long as it keeps its address and title.
+- A block that holds more answers `409 content_loss` when it is changed or left out, and nothing is written. The message names
+  the blocks, and so does `details.blocks` (`type` and `preview`, at most 20). Send `"confirmLoss": true` to accept it.
+- A block without any Markdown (a chart, a button, a table of contents) stays between its neighbours, with `confirmLoss` too. The
+  answer lists those as `hiddenBlocks` (`type` and `path`); `POST …/blocks/delete` removes one.
+
+Only what differs is written, so people who have the page open keep their cursor. Some words of the Markdown ("Database",
+"Drawing") are in the language of the request: read the page and send it back in the same language. Without `keep`, the content
+becomes what the Markdown says and nothing else. For the content as JSON, `keep` changes nothing.
+
+### The editor's JSON
 
 The JSON form takes the editor's blocks only (toggles, callouts, columns, dates, links to pages…); read a page's
 `content` to see how they are written. Blocks indented under another one are a `nestedBlock` whose first block is that one;

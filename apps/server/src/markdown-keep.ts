@@ -1,0 +1,343 @@
+import { t } from "@whispmind/shared";
+import { canonical } from "./canonical.js";
+import type { ProseMirrorNode } from "./collab.js";
+import type { Db } from "./db/index.js";
+import { HttpError } from "./http.js";
+import { readSentMarkdown } from "./markdown-in.js";
+import { toMarkdown, type MarkdownLinks } from "./markdown.js";
+import { canReadSynced, inlineSyncedBlocks, SYNCED_NODE } from "./synced-blocks.js";
+
+/**
+ * Rewriting a page from Markdown without losing what Markdown can't say (`keep` of the routes that replace a page or a section).
+ *
+ * Whoever rewrites a page has read its Markdown, changed some of it and sends it all. So each block of the page is looked for in the
+ * new text, by the Markdown that was read of it:
+ * - found, it goes there as it is stored, with its colors, files, columns, mentions and the addresses of its pages;
+ * - not found, it was changed or left out. That is fine for a block that Markdown can say in full. One that holds more would lose it:
+ *   the rewrite is refused and names it, unless the loss is confirmed;
+ * - a block without any Markdown (a chart, a button) can't be in the text. It stays between its neighbours, and the answer names it.
+ *
+ * Only what differs is written. A block that stays where it is keeps its place in the document, so that people who type in it keep
+ * their cursor, and devices that were offline their changes.
+ */
+export interface KeepContext {
+  db: Db;
+  userId: string;
+  appUrl: string;
+}
+
+/** A block without Markdown, and where it stands in the page. */
+export interface HiddenBlock {
+  type: string;
+  path: number[];
+}
+
+/** Root blocks to take out and what to put in their place. */
+export interface Splice {
+  from: number;
+  to: number;
+  nodes: ProseMirrorNode[];
+}
+
+export interface Rewrite {
+  /** In order, and none within another; empty when nothing changes. */
+  splices: Splice[];
+  /** How many blocks there are now in the place of those given. */
+  length: number;
+  /** The blocks without Markdown that stayed. */
+  hidden: HiddenBlock[];
+}
+
+const addresses = (appUrl: string): MarkdownLinks => ({ file: (id) => `${appUrl}/api/attachments/${id}`, page: (id) => `${appUrl}/page/${id}` });
+
+/**
+ * The Markdown of a page's content as this person reads it, with the synced blocks written out. Some words in it ("Database",
+ * "Drawing") are in the language of the request: a rewrite has to be asked for in the language the page was read in.
+ */
+export const contentMarkdown = ({ db, userId, appUrl }: KeepContext, content: ProseMirrorNode): string =>
+  toMarkdown(inlineSyncedBlocks(db, content, canReadSynced(db, userId)), addresses(appUrl));
+
+/** The same for each of these blocks by itself. */
+function blocksMarkdown({ db, userId, appUrl }: KeepContext, blocks: readonly ProseMirrorNode[]): string[] {
+  // Written out together: what of the synced blocks is shown depends on all that the page holds of them.
+  const apart = { type: "doc", content: blocks.map((block) => ({ type: "doc", content: [block] })) };
+  return (inlineSyncedBlocks(db, apart, canReadSynced(db, userId)).content ?? []).map((one) => toMarkdown(one, addresses(appUrl)));
+}
+
+/** A line with nothing in it, as people leave them between blocks and at the end of a page. */
+const isBlank = (node: ProseMirrorNode): boolean =>
+  node.type === "paragraph" && (node.content ?? []).every((child) => child.type === "hardBreak" || (child.type === "text" && !child.text?.trim()));
+
+/** Blocks whose own blocks are looked at one by one. */
+const HOLDERS = new Set(["columns", "column", "nestedBlock", "blockquote", "callout", "details", "detailsContent"]);
+
+/** The blocks of a page that its Markdown says nothing of, also those within others. */
+export function hiddenBlocks(content: ProseMirrorNode): HiddenBlock[] {
+  const found: HiddenBlock[] = [];
+  const somewhere: MarkdownLinks = { file: () => "/", page: () => "/" };
+  const visit = (nodes: readonly ProseMirrorNode[], path: number[]) => {
+    for (const [index, node] of nodes.entries()) {
+      const at = [...path, index];
+      if (HOLDERS.has(node.type)) visit(node.content ?? [], at);
+      // What a synced block holds is in the Markdown, or that it can't be read.
+      else if (node.type !== SYNCED_NODE && node.type !== "detailsSummary" && !isBlank(node) && !toMarkdown(node, somewhere)) found.push({ type: node.type, path: at });
+    }
+  };
+  visit(content.content ?? [], []);
+  return found;
+}
+
+/**
+ * What was read from Markdown, as the page would have it: this server's files by their path, and a link to a page that the page
+ * links to already, with that page's title, as that link again.
+ */
+function asStored(nodes: readonly ProseMirrorNode[], appUrl: string, pageLinks: ReadonlyMap<string, ProseMirrorNode>): ProseMirrorNode[] {
+  const [files, pages] = [`${appUrl}/api/attachments/`, `${appUrl}/page/`];
+  const own = (address: unknown) => (typeof address === "string" && address.startsWith(files) ? address.slice(appUrl.length) : address);
+  const adapt = (node: ProseMirrorNode): ProseMirrorNode => {
+    if (node.type === "text") {
+      const link = node.marks?.find((mark) => mark.type === "link");
+      if (!link) return node;
+      const href = String(link.attrs?.href);
+      const page = href.startsWith(pages) ? pageLinks.get(linkKey(href.slice(pages.length), node.text)) : undefined;
+      if (page) return page;
+      return { ...node, marks: node.marks!.map((mark) => (mark === link ? { ...link, attrs: { ...link.attrs, href: own(href) } } : mark)) };
+    }
+    return {
+      ...node,
+      ...(node.type === "image" ? { attrs: { ...node.attrs, src: own(node.attrs?.src) } } : {}),
+      ...(node.content ? { content: node.content.map(adapt) } : {}),
+    };
+  };
+  return nodes.map(adapt);
+}
+
+const linkKey = (pageId: string, title: unknown) => `${pageId} ${String(title || t("common.untitled"))}`;
+/** The links to pages among these blocks, by the page and the title they show. */
+function pageLinksIn(nodes: readonly ProseMirrorNode[], found = new Map<string, ProseMirrorNode>()) {
+  for (const node of nodes) {
+    if (node.type === "pageLink" && typeof node.attrs?.pageId === "string") found.set(linkKey(node.attrs.pageId, node.attrs.title), node);
+    pageLinksIn(node.content ?? [], found);
+  }
+  return found;
+}
+
+/** Who changed a block, and the name a link to it goes by: they say nothing of what it holds. */
+const ABOUT = new Set(["blockId", "editedBy", "editedByName", "editedAt"]);
+/** Attributes with the value they have when they are left out. */
+const isDefault = (key: string, value: unknown) =>
+  value === null || value === undefined || value === false || value === "" || (value === 1 && ["start", "colspan", "rowspan"].includes(key));
+
+/**
+ * What blocks hold besides plain text, one entry for each: a block with its settings, and what each mark is on, all in one. The text
+ * itself isn't among it: whoever sends another text means to change it.
+ */
+function holds(nodes: readonly ProseMirrorNode[], appUrl: string): string[] {
+  const entries: string[] = [];
+  const marked = new Map<string, string>();
+  const own = (value: unknown) => (typeof value === "string" && value.startsWith(`${appUrl}/api/attachments/`) ? value.slice(appUrl.length) : value);
+  const visit = (node: ProseMirrorNode) => {
+    if (node.type === "text") {
+      for (const mark of node.marks ?? []) {
+        const kind = canonical([mark.type, mark.type === "link" ? own(mark.attrs?.href) : (mark.attrs?.color ?? null)]);
+        // Spaces at the edge of a mark stand outside it in Markdown.
+        marked.set(kind, (marked.get(kind) ?? "") + (node.text ?? "").replace(/\s+/g, ""));
+      }
+      return;
+    }
+    const attrs = Object.entries(node.attrs ?? {}).flatMap(([key, value]) => (ABOUT.has(key) || isDefault(key, value) ? [] : [[key, own(value)]]));
+    if (attrs.length || !["paragraph", "hardBreak"].includes(node.type)) entries.push(canonical([node.type, Object.fromEntries(attrs) as unknown]));
+    node.content?.forEach(visit);
+  };
+  nodes.forEach(visit);
+  return [...entries, ...[...marked].filter(([, text]) => text).map(([kind, text]) => `${kind} ${text}`)];
+}
+
+/** Whether something of `before` isn't in `after`. */
+function loses(before: readonly string[], after: readonly string[]): boolean {
+  const left = new Map<string, number>();
+  for (const one of after) left.set(one, (left.get(one) ?? 0) + 1);
+  return before.some((one) => {
+    const count = left.get(one) ?? 0;
+    left.set(one, count - 1);
+    return !count;
+  });
+}
+
+/** How many comparisons looking for the blocks may take. A page that people write takes a few for each block. */
+const MAX_COMPARED = 5_000_000;
+
+/**
+ * Where each of the old blocks is in a new text: the place of the first of the blocks its Markdown makes (`old`: those of each, as
+ * numbers that are the same for the same block), or null. Those at the beginning and at the end that are the same come first, so
+ * that one change in a page of equal lines moves nothing. The others are looked for further on from the one before, then from the top.
+ */
+function findPlaces(old: readonly (readonly number[])[], text: readonly number[]): (number | null)[] {
+  const places: (number | null)[] = old.map(() => null);
+  const taken = new Uint8Array(text.length);
+  let left = MAX_COMPARED;
+  const fits = (blocks: readonly number[], at: number) => at >= 0 && at + blocks.length <= text.length && blocks.every((block, i) => left-- > 0 && !taken[at + i] && text[at + i] === block);
+  const take = (which: number, at: number) => {
+    places[which] = at;
+    taken.fill(1, at, at + old[which]!.length);
+  };
+  let [first, from] = [0, 0];
+  for (; first < old.length && old[first]!.length && fits(old[first]!, from); from += old[first++]!.length) take(first, from);
+  let [last, to] = [old.length - 1, text.length];
+  for (; last > first && old[last]!.length && fits(old[last]!, to - old[last]!.length); last--) take(last, (to -= old[last]!.length));
+
+  const byBlock = new Map<number, { at: number[]; low: number }>();
+  text.forEach((block, at) => {
+    if (taken[at]) return;
+    const known = byBlock.get(block);
+    if (known) known.at.push(at);
+    else byBlock.set(block, { at: [at], low: 0 });
+  });
+  for (let which = first; which <= last; which++) {
+    const blocks = old[which]!;
+    const known = blocks.length ? byBlock.get(blocks[0]!) : undefined;
+    if (!known) continue;
+    while (known.low < known.at.length && taken[known.at[known.low]!]) known.low++;
+    // The first place that isn't before `from`.
+    let [low, high] = [known.low, known.at.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (known.at[middle]! < from) low = middle + 1;
+      else high = middle;
+    }
+    let found: number | undefined;
+    for (let i = low; found === undefined && i < known.at.length && left > 0; i++) if (fits(blocks, known.at[i]!)) found = known.at[i];
+    for (let i = known.low; found === undefined && i < low && left > 0; i++) if (fits(blocks, known.at[i]!)) found = known.at[i];
+    if (found === undefined) continue;
+    take(which, found);
+    from = found + blocks.length;
+  }
+  return places;
+}
+
+/** The longest row of numbers that only grow, among those that aren't null: which of them it is made of, by their place. */
+function growing(numbers: readonly (number | null)[]): Set<number> {
+  /** For each length, the place of the lowest number that ends such a row. */
+  const ends: number[] = [];
+  const before: number[] = [];
+  numbers.forEach((number, i) => {
+    if (number === null) return;
+    let [low, high] = [0, ends.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (numbers[ends[middle]!]! < number) low = middle + 1;
+      else high = middle;
+    }
+    before[i] = low ? ends[low - 1]! : -1;
+    ends[low] = i;
+  });
+  const row = new Set<number>();
+  for (let i = ends.at(-1) ?? -1; i >= 0; i = before[i]!) row.add(i);
+  return row;
+}
+
+/** How many of the blocks that would lose something the refusal names, and how much it says of each. */
+const NAMED = 20;
+const PREVIEW = 60;
+
+/**
+ * What to write so that `current`, some blocks at the root of a page, become what a new Markdown text says (`text`: as it was read by
+ * parseSentMarkdown). Throws `content_loss` when a block would lose what Markdown can't say, unless `confirmLoss`.
+ */
+export function rewriteBlocks(ctx: KeepContext, current: readonly ProseMirrorNode[], text: ProseMirrorNode, confirmLoss = false): Rewrite {
+  const pageLinks = pageLinksIn(current);
+  const next = asStored(text.content ?? [], ctx.appUrl, pageLinks);
+  const numbers = new Map<string, number>();
+  const numberOf = (node: ProseMirrorNode): number => {
+    const key = canonical(node);
+    const number = numbers.get(key) ?? numbers.size;
+    numbers.set(key, number);
+    return number;
+  };
+
+  const markdown = blocksMarkdown(ctx, current);
+  /** The places of the blocks that the Markdown shows, and what it makes of each. */
+  const shown = current.flatMap((node, i) => (markdown[i] && !isBlank(node) ? [i] : []));
+  const makes = shown.map((i) => asStored(readSentMarkdown(markdown[i]!).content ?? [], ctx.appUrl, pageLinks));
+  const places = findPlaces(makes.map((nodes) => nodes.map(numberOf)), next.map(numberOf));
+
+  const lost = shown.filter((i, k) => places[k] === null && loses(holds([current[i]!], ctx.appUrl), holds(makes[k]!, ctx.appUrl)));
+  if (lost.length && !confirmLoss) {
+    const blocks = lost.map((i) => ({ type: current[i]!.type, preview: [...markdown[i]!.replace(/\s+/g, " ")].slice(0, PREVIEW).join("") }));
+    const names = blocks.slice(0, NAMED).map(({ type, preview }) => (preview ? `${type} ("${preview}")` : type));
+    const more = blocks.length > NAMED ? `, and ${blocks.length - NAMED} more` : "";
+    throw new HttpError(409, "content_loss", `Markdown can't write these blocks, and they would be lost or changed: ${names.join(", ")}${more}. Nothing was written. Keep their Markdown exactly as it was read, or send confirmLoss: true.`, {
+      blocks: blocks.slice(0, NAMED),
+    });
+  }
+
+  /** What stands at each place of the new text, or right before it: a stored block by its place in `current`. */
+  const at = new Map<number, { stored: number; length: number }>();
+  shown.forEach((stored, k) => places[k] !== null && at.set(places[k]!, { stored, length: makes[k]!.length }));
+  const before = placeOthers(current, shown, makes.map((nodes) => nodes.length), places, next.length);
+  const out: (ProseMirrorNode | number)[] = [];
+  for (let i = 0; i <= next.length; ) {
+    out.push(...(before.get(i) ?? []));
+    const block = at.get(i);
+    if (block) out.push(block.stored);
+    else if (i < next.length) out.push(next[i]!);
+    i += block?.length ?? 1;
+  }
+
+  const stay = growing(out.map((one) => (typeof one === "number" ? one : null)));
+  const splices: Splice[] = [];
+  let [from, nodes]: [number, ProseMirrorNode[]] = [0, []];
+  const close = (to: number) => {
+    if (to > from || nodes.length) splices.push({ from, to, nodes });
+    [from, nodes] = [to + 1, []];
+  };
+  out.forEach((one, i) => {
+    if (stay.has(i)) close(one as number);
+    else nodes.push(typeof one === "number" ? current[one]! : one);
+  });
+  close(current.length);
+  const hidden = out.flatMap((one, i) => (typeof one === "number" && !markdown[one] && !isBlank(current[one]!) ? [{ type: current[one]!.type, path: [i] }] : []));
+  return { splices, length: out.length, hidden };
+}
+
+/**
+ * Where the blocks go that the new text says nothing of: empty lines, and blocks without Markdown. Those between two others stay
+ * beside the one after them, or the one before; where both are gone, as many blocks further on as before. Gives which of them come
+ * right before each place of the new text.
+ */
+function placeOthers(current: readonly ProseMirrorNode[], shown: readonly number[], lengths: readonly number[], places: readonly (number | null)[], end: number): Map<number, number[]> {
+  const before = new Map<number, number[]>();
+  const put = (place: number, which: number[]) => which.length && before.set(place, [...(before.get(place) ?? []), ...which]);
+  /** For each place within a block that makes several of the new text's: where that one ends. Nothing goes in between. */
+  const past = new Map<number, number>();
+  places.forEach((place, k) => {
+    for (let i = 1; place !== null && i < lengths[k]!; i++) past.set(place + i, place + lengths[k]!);
+  });
+  const inOrder = growing(places);
+  /** For each of the shown blocks and the end, the nearest place in order from there on. */
+  const nextInOrder: number[] = Array(shown.length + 1).fill(end) as number[];
+  for (let k = shown.length - 1; k >= 0; k--) nextInOrder[k] = inOrder.has(k) ? places[k]! : nextInOrder[k + 1]!;
+  /** Where the last one in order ends, and how many blocks came after it. */
+  let [passed, since] = [0, 0];
+  const further = (k: number) => {
+    const place = Math.min(passed + since, nextInOrder[k]!);
+    return past.get(place) ?? place;
+  };
+  for (let k = 0; k <= shown.length; k++) {
+    const between = Array.from({ length: (shown[k] ?? current.length) - (shown[k - 1] ?? -1) - 1 }, (_, i) => (shown[k - 1] ?? -1) + 1 + i);
+    const place = (which: number, after: boolean) => (places[which] === null || places[which] === undefined ? null : places[which]! + (after ? lengths[which]! : 0));
+    if (between.length) {
+      const isHidden = (i: number) => !isBlank(current[i]!);
+      const lines = between.length - (between.map(isHidden).lastIndexOf(true) + 1);
+      const beside = (inOrder.has(k) ? place(k, false) : null) ?? (inOrder.has(k - 1) ? place(k - 1, true) : null) ?? place(k, false) ?? place(k - 1, true);
+      if (k === shown.length) {
+        // The empty lines at the end stay the last ones: people go on typing there.
+        put(beside ?? further(k), between.slice(0, between.length - lines));
+        put(end, between.slice(between.length - lines));
+      } else put(beside ?? further(k), beside === null ? between.filter(isHidden) : between);
+    }
+    if (inOrder.has(k)) [passed, since] = [places[k]! + lengths[k]!, 0];
+    else since++;
+  }
+  return before;
+}

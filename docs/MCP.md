@@ -59,7 +59,7 @@ Agents that only know OAuth connect as Claude does above.
 | --- | --- |
 | `search` | Searches titles, content, values of database rows and attached files (PDFs, scans); filters: space, kind, database, author, edited since. |
 | `list_spaces`, `list_pages` | The spaces it can reach, and the tree of pages and databases of one. |
-| `read_page` | A page as Markdown (or as the editor's JSON, with `format: "json"`), with its place in the tree and its `font` (when it chose one); for a database row, its cell values and its `icon` (when it has one) too. |
+| `read_page` | A page as Markdown (or as the editor's JSON, with `format: "json"`), with its place in the tree, its `font` (when it chose one) and the blocks its Markdown says nothing of (`hiddenBlocks`); for a database row, its cell values and its `icon` (when it has one) too. |
 | `list_databases`, `get_database` | Databases and a database's columns, select options and views. Use list_databases for fresh bulk contract discovery. |
 | `issue_bulk_operation_ids` | Issue bounded, nonrenewable V2 operation identities for newly intended bulk writes. |
 | `get_bulk_receipts` | Read-only status of your own bulk operations by identity, without reserving them. |
@@ -87,7 +87,7 @@ Agents that only know OAuth connect as Claude does above.
 | `create_page` | A new page, with its content in Markdown or as the editor's JSON (Markdown with callouts, toggles, highlighted and underlined text included; see [API.md](API.md#page-content)). |
 | `capture_to_inbox` | Drops a quick note in your inbox, to file later. |
 | `append_to_page`, `replace_page_content` | Adds to a page, or rewrites it, with Markdown or with the editor's JSON (the previous content stays in its history). |
-| `replace_page_section` | Rewrites the blocks under one top-level heading, keeping every other block. |
+| `replace_page_section` | Rewrites the blocks under one top-level heading, keeping every other block. Like `replace_page_content`, it refuses to take blocks apart that Markdown can't say in full, unless told so. |
 | `list_daily_notes`, `open_daily_note` | Lists the daily notes between two days (available to read-only tokens), or opens the note of a day, made if it does not exist yet. |
 | `list_templates`, `use_template` | Lists the templates a page can start from (available to read-only tokens), or starts a page from one. |
 | `list_page_versions`, `read_page_version`, `restore_page_version` | Lists, reads and restores versions from a page's history. |
@@ -119,7 +119,7 @@ The runtime tool catalogue (`tools/list`) and its input schemas are the authorit
 
 With `format: "json"`, `read_page` gives the content as the editor's JSON: the object about the page comes first, then an empty line, then the JSON. `create_page`, `append_to_page`, `replace_page_content` and `add_database_row` take it back as `content`, in the place of `markdown` (both, or neither where one is needed, is an error). That is the way to change a page with columns, colours, charts, buttons or linked databases without taking them apart. A synced block is only its reference in it. As over REST, the mentions in it become the token's user's, a reminder stays only when it is theirs, and a button may only use what the token reaches. `replace_page_section` and `add_database_rows` take Markdown only.
 
-`replace_page_content` rewrites the whole page from Markdown; prefer the section tool on pages with blocks Markdown does not express. `restore_page_version` puts a listed version back; the current content is kept as a version first, so a restore can be undone. Read-only tokens can list and read versions.
+`replace_page_content` rewrites the whole page. Neither it nor `replace_page_section` takes blocks apart that Markdown can't say in full: a block whose Markdown comes back as it was read stays as it is stored, a change to one that holds more (colours, columns, files, mentions…) is refused with `content_loss` and names the blocks unless `confirmLoss: true`, and a block without any Markdown (a chart, a widget, a button) stays between its neighbours. `read_page` lists those blocks as `hiddenBlocks` with their path in the page, both writing tools list the ones that stayed at the root, and `delete_page_block` removes one. The rules are those of `keep` in the [API](API.md#rewriting-without-losing-blocks). `restore_page_version` puts a listed version back; the current content is kept as a version first, so a restore can be undone. Read-only tokens can list and read versions.
 
 ### Daily notes, templates and fonts
 

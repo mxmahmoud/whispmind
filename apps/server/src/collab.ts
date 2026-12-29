@@ -902,18 +902,22 @@ export function readContent(collab: Collab, db: Db, pageId: string): ProseMirror
   return (row?.json as ProseMirrorNode | null) ?? { type: "doc", content: [] };
 }
 
-/** Replace a range of root blocks resolved inside the same transaction; other blocks keep their Yjs identity.
- * resolve returns null for a no-op and must throw before any write when the range is invalid. */
+/** Replace ranges of root blocks, in order, resolved inside the same transaction; other blocks keep their Yjs identity.
+ * resolve returns none for a no-op and must throw before any write when a range is invalid. `writer`: see editContent. */
 export async function replaceRootBlocks(collab: Collab, db: Db, pageId: string,
-  resolve: (doc: ProseMirrorNode) => { from: number; to: number; nodes: ProseMirrorNode[] } | null) {
+  resolve: (doc: ProseMirrorNode) => { from: number; to: number; nodes: ProseMirrorNode[] }[], writer: string | null) {
   await editContent(collab, db, pageId, d => d.transact(() => {
     const fragment = d.getXmlFragment(CONTENT_FIELD);
-    const target = resolve(yDocToProsemirrorJSON(d));
-    if (!target) return;
-    if (fragment.toArray().some(item => !(item instanceof Y.XmlElement)) || target.from < 0 || target.to < target.from || target.to > fragment.length) {
+    const targets = resolve(yDocToProsemirrorJSON(d));
+    if (!targets.length) return;
+    if (fragment.toArray().some(item => !(item instanceof Y.XmlElement)) ||
+        targets.some(({ from, to }, i) => from < (targets[i - 1]?.to ?? 0) || to < from || to > fragment.length)) {
       throw new Error("Invalid root block range.");
     }
-    if (target.to > target.from) fragment.delete(target.from, target.to - target.from);
-    if (target.nodes.length) fillY(fragment, target.nodes, target.from);
-  }), null);
+    // From the end, so that the places of those before stay what they are.
+    for (const { from, to, nodes } of [...targets].reverse()) {
+      if (to > from) fragment.delete(from, to - from);
+      if (nodes.length) fillY(fragment, nodes, from);
+    }
+  }), writer);
 }

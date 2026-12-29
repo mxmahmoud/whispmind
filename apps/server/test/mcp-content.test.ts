@@ -53,6 +53,38 @@ const parts = (answer: string) => {
 };
 const toggle = doc({ type: "details", content: [{ type: "detailsSummary", content: [text("More")] }, { type: "detailsContent", content: [p("Hidden")] }] });
 
+describe("rewriting from Markdown", () => {
+  it("keeps what the Markdown says nothing of, and refuses to take other blocks apart", async () => {
+    const page = await boris.createPage(space, "Board");
+    const chart = { type: "chart", attrs: { databaseId: "d", blockId: "c" } };
+    const columns = { type: "columns", content: [{ type: "column", content: [p("Left")] }, { type: "column", content: [p("Right"), chart] }] };
+    await set(page, p("Red", { color: "red" }), chart, { type: "heading", attrs: { level: 1 }, content: [text("Lanes")] }, columns, p("Plain"));
+    const tool = await agent(await token());
+    const { head, content } = parts(await tool("read_page", { pageId: page }));
+    expect(head.hiddenBlocks).toEqual([{ type: "chart", path: [1] }, { type: "chart", path: [3, 1, 1] }]);
+    expect(parts(await tool("read_page", { pageId: page, format: "json" })).head).not.toHaveProperty("hiddenBlocks");
+
+    expect(JSON.parse(await tool("replace_page_content", { pageId: page, markdown: content.replace("Plain", "Plainer") }))).toEqual({ ok: true, hiddenBlocks: [{ type: "chart", path: [1] }] });
+    expect(blocks(page)).toEqual([p("Red", { color: "red" }), chart, expect.objectContaining({ type: "heading" }), columns, p("Plainer")]);
+    const before = blocks(page);
+    await expect(tool("replace_page_content", { pageId: page, markdown: "# Lanes" })).rejects.toThrow(/paragraph \("Red"\), columns \("Left Right"\)\. Nothing was written\. .*confirmLoss: true\. replace_page_section/);
+    await expect(tool("replace_page_section", { pageId: page, heading: "Lanes", markdown: "Six" })).rejects.toThrow('columns ("Left Right")');
+    expect(blocks(page)).toEqual(before);
+    await tool("replace_page_section", { pageId: page, heading: "Lanes", markdown: "Six", confirmLoss: true });
+    expect(blocks(page).slice(3)).toEqual([p("Six")]);
+  });
+
+  it("puts a button back that a person set up, whatever the token reaches", async () => {
+    const far = ok(await boris.post("/api/databases", { workspaceId: other, parentId: null, title: "Lanes" })).json().database.id as string;
+    const page = await boris.createPage(space, "Board");
+    const button = { type: "buttonBlock", attrs: { config: { label: "Add", steps: [{ type: "add_row", databaseId: far, values: {} }] } } };
+    await set(page, p("One"), button, p("Two"));
+    const tool = await agent(await token());
+    await tool("replace_page_content", { pageId: page, markdown: "Two\n\nThree" });
+    expect(blocks(page)).toEqual([button, p("Two"), p("Three")]);
+  });
+});
+
 describe("the editor's JSON", () => {
   it("is read and written by the tools beside Markdown", async () => {
     const tool = await agent(await token());

@@ -9,11 +9,15 @@ import { HttpError, parseBody, requireUser } from "../http.js";
 import { recordAgentVersion, recordSnapshot } from "../history.js";
 import { contentRevision, conflict, invalid } from "../dashboard-blocks.js";
 import { parseSentMarkdown } from "../markdown-in.js";
+import { rewriteBlocks, type Rewrite } from "../markdown-keep.js";
 
 const sectionInput = z.object({
   heading: z.string().trim().min(1).max(500),
   markdown: z.string().max(2_000_000),
   expectedRevision: z.string().min(1).max(64).optional(),
+  // As for a whole page (routes/pages.ts).
+  keep: z.boolean().optional(),
+  confirmLoss: z.boolean().optional(),
 }).strict();
 
 const plainText = (node: ProseMirrorNode): string => node.type === "text" ? node.text ?? "" : (node.content ?? []).map(plainText).join("");
@@ -40,18 +44,26 @@ export const pageSectionRoutes: FastifyPluginAsync = async (app) => {
     const { page } = requirePageRole(db, user.id, req.params.id, "editor");
     if (page.kind === "database") throw new HttpError(400, "not_a_page", "A database has no section content.");
     assertUnlocked(page);
-    const nodes = parseSentMarkdown(input.markdown).content ?? [];
+    const text = parseSentMarkdown(input.markdown);
     let replaced = 0;
+    let done: Rewrite = { splices: [], length: 0, hidden: [] };
     await replaceRootBlocks(app.collab, db, page.id, (doc) => {
       if (input.expectedRevision && input.expectedRevision !== contentRevision(doc)) throw conflict("Page content changed; read it again.");
       const range = sectionRange(doc, input.heading);
       replaced = range.to - range.from;
-      recordSnapshot(db, page.id, { content: doc, force: true });
-      return { ...range, nodes };
-    });
+      const nodes = text.content ?? [];
+      done = input.keep
+        ? rewriteBlocks({ db, userId: user.id, appUrl: app.config.appUrl }, (doc.content ?? []).slice(range.from, range.to), text, input.confirmLoss)
+        : { splices: [{ from: 0, to: replaced, nodes }], length: nodes.length, hidden: [] };
+      if (done.splices.length) recordSnapshot(db, page.id, { content: doc, force: true });
+      done.hidden = done.hidden.map(({ type, path }) => ({ type, path: [range.from + path[0]!] }));
+      return done.splices.map(({ from, to, nodes }) => ({ from: range.from + from, to: range.from + to, nodes }));
+    }, user.id);
     const after = readContent(app.collab, db, page.id);
-    recordAgentVersion(db, page.id, after, user.id);
-    db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
-    return { ok: true, replacedBlocks: replaced, insertedBlocks: nodes.length, revision: contentRevision(after) };
+    if (done.splices.length) {
+      recordAgentVersion(db, page.id, after, user.id);
+      db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
+    }
+    return { ok: true, replacedBlocks: replaced, insertedBlocks: done.length, revision: contentRevision(after), ...(done.hidden.length ? { hiddenBlocks: done.hidden } : {}) };
   });
 };

@@ -22,6 +22,7 @@ import { bulkId, bulkIcon, bulkValues, operationId as bulkOperationId, bulkCreat
 import type { ProseMirrorNode } from "./collab.js";
 import { contentRevision } from "./dashboard-blocks.js";
 import { toMarkdown } from "./markdown.js";
+import { hiddenBlocks } from "./markdown-keep.js";
 
 const VERSION = "1.3.0";
 
@@ -58,10 +59,11 @@ export class ApiError extends Error {
 
 /**
  * A refusal as an agent reads it: its words and, for a value that must be unique, the ids people aren't shown (constraint and
- * row), or for a text that is too much at once, the tool that adds a part.
+ * row), or the tool that does it otherwise: for a text that is too much at once, or one that would take blocks apart.
  */
 const refusalText = ({ message, code, details }: ApiError) => {
   if (code === "too_many_blocks") return `${message} Nothing was written. append_to_page adds a part.`;
+  if (code === "content_loss") return `${message} replace_page_section changes another part of the page; read_page and \`content\` with format json change any block without loss.`;
   return code === "unique_violation" && details && typeof details === "object" && "constraintId" in details ? `${message} ${JSON.stringify(details)}` : message;
 };
 
@@ -227,6 +229,10 @@ function sentContent({ markdown: md, content }: { markdown?: string; content?: R
   // Nothing to put into something new is no content; over something that is there, it empties it.
   return { ...(md || (required && md !== undefined) ? { markdown: md } : {}), ...(content !== undefined ? { content } : {}) };
 }
+/** What a rewrite from Markdown does with what Markdown can't say (markdown-keep.ts), for the tools that do one. */
+const KEEPS =
+  "a block whose Markdown comes back as it was read stays as it is stored (colors, columns, files, mentions…). Changing or leaving out one that holds what Markdown can't say is refused and named, unless confirmLoss. Blocks without any Markdown (hiddenBlocks: charts, widgets, buttons…) stay between their neighbours, and the answer names them; delete_page_block removes one.";
+const confirmLoss = z.boolean().optional().describe("Accept that the blocks a refusal named lose what Markdown can't say. Default false.");
 const cellValues = z
   .record(z.string(), z.unknown())
   .describe(
@@ -508,7 +514,7 @@ function buildServer(
     {
       title: "Read a page",
       description:
-        "A page's title, place and content as Markdown: a JSON object about the page, an empty line, then the content. For a database row, also its cell values and how its properties are listed (propertiesDisplay). For a database, use get_database and query_database.",
+        "A page's title, place and content as Markdown: a JSON object about the page, an empty line, then the content. hiddenBlocks names the blocks the Markdown says nothing of (charts, widgets, buttons…), with their path in the page. For a database row, also its cell values and how its properties are listed (propertiesDisplay). For a database, use get_database and query_database.",
       inputSchema: {
         pageId: id("page"),
         format: z.enum(["markdown", "json"]).optional().describe("The content as Markdown (default), or as the editor's JSON, with everything Markdown can't say; a synced block is only its reference there. The tools that write content take it back as `content`."),
@@ -525,6 +531,7 @@ function buildServer(
       if (page.kind === "database") return text(`"${page.title}" is a database: use get_database and query_database with id ${page.id}.`);
       const content = await call<{ markdown: string; content: ProseMirrorNode }>("GET", `/pages/${pid}/content`);
       const { attachments: pageFiles } = await call<{ attachments: unknown[] }>("GET", `/pages/${pid}/attachments`);
+      const hidden = format === "json" ? [] : hiddenBlocks(content.content);
       const head: Record<string, unknown> = {
         id: page.id,
         title: page.title,
@@ -538,6 +545,7 @@ function buildServer(
         ...(page.cover ? { cover: page.cover, coverPosition: page.coverPosition } : {}),
         ...(page.font ? { font: page.font } : {}),
         ...(pageFiles.length ? { attachments: pageFiles } : {}),
+        ...(hidden.length ? { hiddenBlocks: hidden } : {}),
       };
       if (page.kind === "row" && page.parentId) {
         head.databaseId = page.parentId;
@@ -1295,26 +1303,27 @@ function buildServer(
     "replace_page_content",
     {
       title: "Rewrite a page",
-      description: "Replaces all of a page's content, with `markdown` or with `content` as the editor's JSON. The previous content stays in the page's history. Read the page first.",
-      inputSchema: { pageId: id("page"), markdown: markdown.optional(), content: editorContent.optional() },
+      description:
+        "Replaces all of a page's content, with `markdown` or with `content` as the editor's JSON. The previous content stays in the page's history. Read the page first, and send its Markdown back with your changes: " +
+        KEEPS +
+        " With `content`, the page becomes exactly that.",
+      inputSchema: { pageId: id("page"), markdown: markdown.optional(), content: editorContent.optional(), confirmLoss },
       annotations: { ...write, destructiveHint: true, idempotentHint: true },
     },
-    async ({ pageId, ...content }) => {
-      await call("PUT", `/pages/${encodeURIComponent(pageId)}/content`, sentContent(content, true));
-      return json({ ok: true });
-    },
+    async ({ pageId, confirmLoss: confirmed, ...content }) =>
+      json(await call("PUT", `/pages/${encodeURIComponent(pageId)}/content`, { ...sentContent(content, true), ...(content.markdown !== undefined ? { keep: true, ...(confirmed ? { confirmLoss: true } : {}) } : {}) })),
   );
 
   tool(
     "replace_page_section",
     {
       title: "Rewrite a page section",
-      description: "Replaces the blocks under one unique top-level heading (up to the next heading of the same or a higher level) with this Markdown. The heading and every other block, including charts, widgets and linked views, are kept. The previous content stays in the page's history. Pass contentRevision from read_page as expectedRevision to refuse if the page changed.",
-      inputSchema: { pageId: id("page"), heading: z.string().trim().min(1).max(500).describe("Exact text of the top-level heading."), markdown: markdown.describe("New section body; empty clears it."), expectedRevision: z.string().min(1).max(64).optional() },
+      description: "Replaces the blocks under one unique top-level heading (up to the next heading of the same or a higher level) with this Markdown. The heading and every other block, including charts, widgets and linked views, are kept. Within the section: " + KEEPS + " The previous content stays in the page's history. Pass contentRevision from read_page as expectedRevision to refuse if the page changed.",
+      inputSchema: { pageId: id("page"), heading: z.string().trim().min(1).max(500).describe("Exact text of the top-level heading."), markdown: markdown.describe("New section body; empty clears it."), expectedRevision: z.string().min(1).max(64).optional(), confirmLoss },
       annotations: { ...write, destructiveHint: true },
     },
-    async ({ pageId, heading, markdown: md, expectedRevision }) =>
-      json(await call("PUT", `/pages/${encodeURIComponent(pageId)}/section`, { heading, markdown: md, ...(expectedRevision ? { expectedRevision } : {}) })),
+    async ({ pageId, heading, markdown: md, expectedRevision, confirmLoss: confirmed }) =>
+      json(await call("PUT", `/pages/${encodeURIComponent(pageId)}/section`, { heading, markdown: md, keep: true, ...(confirmed ? { confirmLoss: true } : {}), ...(expectedRevision ? { expectedRevision } : {}) })),
   );
 
   tool(

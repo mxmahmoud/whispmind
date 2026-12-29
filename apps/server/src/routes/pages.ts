@@ -61,15 +61,15 @@ import { getSnapshot, listVersions, recordAgentVersion, recordSnapshot } from ".
 import { applyBlockPlan, planBlockRestore, type BlockPlan } from "../block-restore.js";
 import { currentTokenScope } from "../api-tokens.js";
 import { assertUnique } from "../unique-constraints.js";
-import { editContent, hasLinkLine, yDocToProsemirrorJSON, linkChildPage, unlinkChildPage, readContent, writeContent, type ProseMirrorNode } from "../collab.js";
-import { toMarkdown } from "../markdown.js";
+import { editContent, hasLinkLine, yDocToProsemirrorJSON, linkChildPage, unlinkChildPage, readContent, replaceRootBlocks, writeContent, type ProseMirrorNode } from "../collab.js";
 import { fromAutomation, removedRows, rowSnapshot } from "../automations.js";
 import { changeOrigin } from "../origin.js";
 import { parseSentMarkdown, readSentContent } from "../markdown-in.js";
+import { contentMarkdown, rewriteBlocks, type Rewrite } from "../markdown-keep.js";
 import { buttonsIn, checkButtons } from "../step-targets.js";
 import { assertUnlocked, lockedError } from "../locks.js";
 import { appendDocToPage } from "../attachments.js";
-import { canReadSynced, inlineSyncedBlocks, leftOutOfLink, readsAllShown } from "../synced-blocks.js";
+import { leftOutOfLink, readsAllShown } from "../synced-blocks.js";
 import { audit, personTarget } from "../audit.js";
 import { isInternal, writeCheck } from "../internal.js";
 import { writtenBy } from "../writers.js";
@@ -80,6 +80,9 @@ const contentBody = z
     content: z.unknown().optional(),
     // Adding (POST): before the empty line at the end of the page, as blocks moved there from the editor.
     beforeBlankLine: z.boolean().optional(),
+    // Replacing (PUT) with Markdown: what it can't say stays or is refused, unless its loss is confirmed (markdown-keep.ts).
+    keep: z.boolean().optional(),
+    confirmLoss: z.boolean().optional(),
   })
   .passthrough();
 
@@ -147,12 +150,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const { page } = requirePageRole(db, user.id, req.params.id, "viewer");
     if (page.kind === "database") throw new HttpError(400, "not_a_page", t("error.notAPage"));
     const content = readContent(app.collab, db, page.id);
-    const base = app.config.appUrl;
     // Synced blocks are written out in the Markdown; the JSON keeps them as they are.
-    const markdown = toMarkdown(inlineSyncedBlocks(db, content, canReadSynced(db, user.id)), {
-      file: (id) => `${base}/api/attachments/${id}`,
-      page: (id) => `${base}/page/${id}`,
-    });
+    const markdown = contentMarkdown({ db, userId: user.id, appUrl: app.config.appUrl }, content);
     return { id: page.id, title: page.title, markdown, content };
   });
 
@@ -163,6 +162,21 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (page.kind === "database") throw new HttpError(400, "not_a_page", t("error.notAPage"));
     assertUnlocked(page);
     const doc = contentInput(req.body, user.id)!;
+    const { markdown, keep, confirmLoss } = parseBody(contentBody, req.body ?? {});
+    if (keep && markdown !== undefined) {
+      let done: Rewrite = { splices: [], length: 0, hidden: [] };
+      // Decided on the page as it is while it is written, what somebody types meanwhile included. Its buttons are those it had.
+      await replaceRootBlocks(app.collab, db, page.id, (current) => {
+        done = rewriteBlocks({ db, userId: user.id, appUrl: app.config.appUrl }, current.content ?? [], doc, confirmLoss);
+        if (done.splices.length) recordSnapshot(db, page.id, { content: current, force: true });
+        return done.splices;
+      }, user.id);
+      if (done.splices.length) {
+        recordAgentVersion(db, page.id, readContent(app.collab, db, page.id), user.id);
+        db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
+      }
+      return { ok: true, ...(done.hidden.length ? { hiddenBlocks: done.hidden } : {}) };
+    }
     checkPageButtons(user.id, page, doc);
     recordSnapshot(db, page.id, { content: readContent(app.collab, db, page.id), force: true });
     await writeContent(app.collab, db, page.id, doc, user.id);
