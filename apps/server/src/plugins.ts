@@ -139,6 +139,11 @@ export interface PluginRequest {
    * pressed anything for it. An API token reaches no route of a plugin.
    */
   session: boolean;
+  /**
+   * Aborted when the connection closes before the reply is over: the person left, or their network did. For work that nobody
+   * waits for then. A stream the route returns is ended by itself (see `stream`), also one that it returns only after that.
+   */
+  signal: AbortSignal;
 }
 
 /** Sends the browser to another address (e.g. a sign-in page of another service). */
@@ -1438,6 +1443,10 @@ export class PluginManager {
     // The plugin as it is now, the request's body read: guestRefusal() saw it before, perhaps off or restarting.
     if (isGuest(req.user) && this.refusesGuests(p, route)) throw guestPluginForbidden(localized(p.manifest.name));
     const u = req.user;
+    const gone = new AbortController();
+    reply.raw.on("close", () => {
+      if (!reply.raw.writableFinished) gone.abort();
+    });
     const result = await route.handler({
       user: u ? { id: u.id, name: u.name, email: u.email, role: u.role } : null,
       params,
@@ -1445,6 +1454,7 @@ export class PluginManager {
       body: req.body,
       headers: req.headers,
       session: !!req.sessionToken && !req.tokenScope && !isInternal(req.headers),
+      signal: gone.signal,
     });
     if (result instanceof PluginRedirect) return reply.redirect(result.url);
     if (result instanceof PluginStream) {
@@ -1454,6 +1464,8 @@ export class PluginManager {
         if (!stream.destroyed) stream.destroy();
       });
       stream.on("error", (e) => this.opts.log.warn(`Plugin ${id}: stream: ${e instanceof Error ? e.message : e}`));
+      // They left before there was anything to send: nobody will read it, and nothing else would end it.
+      if (gone.signal.aborted) stream.destroy();
       return reply
         .header("content-type", result.contentType)
         .header("cache-control", "no-store")

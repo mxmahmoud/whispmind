@@ -252,6 +252,41 @@ describe("AI assistant: conversations kept on the server", () => {
     ]);
   }, 20_000);
 
+  it("ends the request to the service when the person leaves before its first byte, and keeps that it was stopped", async () => {
+    await enable({ provider: "openai", address: `${base}/v1` });
+    const page = await boris.createPage(await boris.personalWorkspace(), "Notes");
+    const chat = await newChat(boris, { scope: "page", pageId: page });
+    const address = await app.listen({ port: 0, host: "127.0.0.1" });
+    let closed = 0;
+    // The service has the question and says nothing yet.
+    reply = (res) => void res.on("close", () => closed++);
+    const asked = [
+      ["/run", { action: "summarize", pageId: page, text: "Du texte." }],
+      ["/chat", { pageId: page, title: "Notes", text: "Texte.", messages: [{ role: "user", content: "Quoi ?" }] }],
+      ["/chat", { chatId: chat.id, question: "Quoi ?", text: "Texte." }],
+      ["/chat", { chatId: chat.id, question: "Quoi donc ?", text: "Texte.", way: "quick" }],
+    ] as const;
+    for (const [i, [path, body]] of asked.entries()) {
+      const req = http.request(`${address}${A}${path}`, { method: "POST", headers: { "content-type": "application/json", cookie: boris.cookie } });
+      req.on("error", () => {});
+      req.end(JSON.stringify(body));
+      await waitFor(() => modelCalls().length === i + 1);
+      expect(closed).toBe(i);
+      req.destroy();
+      await waitFor(() => closed === i + 1);
+    }
+    await waitFor(async () => (await chatOf(boris, chat.id)).messages.length === 4);
+    const { chat: head, messages } = await chatOf(boris, chat.id);
+    expect(head.busy).toBe(false);
+    // Stopped, and no error of the service's.
+    for (const i of [1, 3]) {
+      expect(messages[i]).toMatchObject({ role: "assistant", content: "", stopped: true });
+      expect(messages[i]).not.toHaveProperty("error");
+    }
+    // The service was asked: each counts once.
+    expect((await boris.get(`${A}/info`)).json().used).toBe(4);
+  });
+
   it("takes one question at a time in a conversation", async () => {
     await enable({ provider: "openai", address: `${base}/v1` });
     const ws = await boris.personalWorkspace();
