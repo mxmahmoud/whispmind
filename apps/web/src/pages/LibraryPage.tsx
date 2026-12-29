@@ -100,7 +100,7 @@ export function LibraryPage() {
                     <span dir={dirFor(pageTitle(p.title))} className="truncate font-medium">{pageTitle(p.title)}</span>
                   </Link>
                 </td>
-                <td className="hidden max-w-0 truncate px-3 py-1.5 text-neutral-500 md:table-cell">
+                <td dir={dirFor(p.workspaceName ?? t("workspace.personal"))} className="hidden max-w-0 truncate px-3 py-1.5 text-neutral-500 md:table-cell">
                   {[p.workspaceName ?? t("workspace.personal"), ...p.path.map(pageTitle)].join(" / ")}
                 </td>
                 <td className="hidden truncate px-3 py-1.5 text-neutral-500 sm:table-cell">{p.createdByName ?? "—"}</td>

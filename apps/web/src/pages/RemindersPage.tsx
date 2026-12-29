@@ -69,17 +69,20 @@ export function FeedEntry({
       )}
       <span className="min-w-0 flex-1">
         {/* A notice's title ends with what happened ("… failed"): it gets a second line before it is cut. */}
-        <span className={notice ? "line-clamp-2 font-medium [overflow-wrap:anywhere]" : "block"}>
+        <span dir={notice ? dirFor(n.title) : undefined} className={notice ? "line-clamp-2 font-medium [overflow-wrap:anywhere]" : "block"}>
           {notice
             ? n.title
             : t(n.kind === "page_mention" ? "mentions.mentionedYou" : n.kind === "mention" ? "comments.mentionedYou" : "comments.repliedToYou", {
                 name: n.actorName,
               })}
         </span>
-        <span className={`block text-neutral-600 dark:text-neutral-300 ${notice ? "line-clamp-3 whitespace-pre-line" : "truncate"}`}>{n.excerpt}</span>
-        <span className={`block truncate text-xs ${GREY}`}>
-          {about && `${about} · `}
-          {formatMoment(n.createdAt)}
+        <span dir={dirFor(n.excerpt)} className={`block text-neutral-600 dark:text-neutral-300 ${notice ? "line-clamp-3 whitespace-pre-line" : "truncate"}`}>{n.excerpt}</span>
+        <span className={`flex text-xs ${GREY}`}>
+          {about && <span dir={dirFor(about)} className="truncate">{about}</span>}
+          <span className="shrink-0 whitespace-pre">
+            {about && " · "}
+            {formatMoment(n.createdAt)}
+          </span>
         </span>
       </span>
     </>
@@ -211,6 +214,8 @@ export function ReminderItem({
   onDelete: () => void;
 }) {
   const custom = r.source === "custom";
+  /** Its page is said too: what it is named by isn't that already. */
+  const named = !custom || (!!r.text && r.text !== pageTitle(r.pageTitle));
   return (
     <li className="flex flex-wrap items-start gap-x-3 px-3 py-2 text-sm sm:flex-nowrap" data-reminder={r.id} data-reminder-source={r.source}>
       <Bell size={16} className={`mt-0.5 shrink-0 ${r.due ? "text-red-600 dark:text-red-400" : "text-neutral-400"}`} />
@@ -218,10 +223,17 @@ export function ReminderItem({
         {/* A reminder of one's own is named by what it is about; one on a date, by the date. */}
         <span dir={dirFor(custom ? r.text || pageTitle(r.pageTitle) : formatMentionDate(r.date))} className="block font-medium [overflow-wrap:anywhere]">{custom ? r.text || pageTitle(r.pageTitle) : formatMentionDate(r.date)}</span>
         {!custom && r.text && <span dir={dirFor(r.text)} className="block truncate text-neutral-600 dark:text-neutral-300">{r.text}</span>}
-        {/* The time first: a long page title is what is cut off. */}
-        <span className={`block truncate text-xs ${GREY}`} data-reminder-when>
-          {r.snoozedUntil ? t("reminders.snoozedTo", { when: formatMoment(goesOffAt(r)) }) : t("reminders.at", { when: formatMoment(r.remindAt) })}
-          {(!custom || (r.text && r.text !== pageTitle(r.pageTitle))) && ` · ${r.pageIcon ?? "📄"} ${pageTitle(r.pageTitle)}`}
+        {/* The time first: a long page title is what is cut off, at its own end. */}
+        <span className={`flex text-xs ${GREY}`} data-reminder-when>
+          <span className={named ? "shrink-0 whitespace-pre" : "truncate"}>
+            {r.snoozedUntil ? t("reminders.snoozedTo", { when: formatMoment(goesOffAt(r)) }) : t("reminders.at", { when: formatMoment(r.remindAt) })}
+            {named && " · "}
+          </span>
+          {named && (
+            <span dir={dirFor(pageTitle(r.pageTitle))} className="truncate">
+              {r.pageIcon ?? "📄"} {pageTitle(r.pageTitle)}
+            </span>
+          )}
         </span>
       </Link>
       {/* On a phone the buttons are taller than their line was: they take that from the space under it, or, beside the

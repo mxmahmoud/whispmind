@@ -378,7 +378,7 @@ function Card({ tpl, onOpen }: { tpl: GalleryTemplate; onOpen: () => void }) {
         <Badge tpl={tpl} />
       </span>
       <span dir={dirFor(pageTitle(tpl.name))} className="font-medium">{pageTitle(tpl.name)}</span>
-      {tpl.description && <span className="line-clamp-2 text-sm text-neutral-500">{tpl.description}</span>}
+      {tpl.description && <span dir={dirFor(tpl.description)} className="line-clamp-2 text-sm text-neutral-500">{tpl.description}</span>}
       {tpl.contents.length > 0 && (
         <span className="mt-auto flex flex-wrap gap-1 pt-1">
           {tpl.contents.slice(0, 3).map((c, i) => (

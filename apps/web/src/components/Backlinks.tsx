@@ -38,7 +38,7 @@ export function Backlinks({ pageId }: { pageId: string }) {
                   </span>
                   <span dir={dirFor(pageTitle(p.title))} className="truncate">{pageTitle(p.title)}</span>
                 </span>
-                {p.excerpt && <span className="ms-7 block truncate text-xs text-neutral-500">{p.excerpt}</span>}
+                {p.excerpt && <span className="ms-7 flex text-xs text-neutral-500"><span dir={dirFor(p.excerpt)} className="truncate">{p.excerpt}</span></span>}
               </Link>
             </li>
           ))}

@@ -91,7 +91,7 @@ describe("a reminder in the list", () => {
         <ReminderItem r={r} laterOpen={laterOpen} onLater={none} onDone={none} onEdit={none} onDelete={none} />
       </MemoryRouter>,
     );
-  const line = (html: string) => /data-reminder-when="true">([^<]*)</.exec(html)![1]!;
+  const line = (html: string) => /data-reminder-when="true">(.*?)<\/a>/.exec(html)![1]!.replace(/<[^>]*>/g, "");
 
   it("says the time before the page, whose title is what a narrow screen cuts off", () => {
     const at = t("reminders.at", { when: "" }).trim();
@@ -101,6 +101,10 @@ describe("a reminder in the list", () => {
     expect(postponed.endsWith("Weekly plan")).toBe(true);
     // Named by the page already: only the time.
     expect(line(item(reminder({ text: "" })))).not.toContain("Weekly plan");
+  });
+
+  it("cuts the name of the page at its own end, whichever way it runs", () => {
+    expect(item(reminder({ pageTitle: "خطة الأسبوع" }))).toContain('<span dir="rtl" class="truncate">📄 خطة الأسبوع</span>');
   });
 
   it("gives each of its buttons a finger's room on a phone, under the text and beside it", () => {
@@ -230,11 +234,12 @@ describe("a time that does not exist on this device", () => {
 describe("a routine's notice in the feed", () => {
   const notice = (over: Partial<CommentNotification> = {}) =>
     entry({ kind: "system", pageId: null, pageTitle: "Watering", title: "Watering failed", link: "/routines/a1?tab=history", ...over });
+  const words = (html: string) => html.replace(/<[^>]*>/g, "");
 
   it("leads its owner to the routine's history, naming the routine", () => {
     const out = render(notice());
     expect(out).toContain('href="/routines/a1?tab=history"');
-    expect(out).toContain("⚡ Watering · ");
+    expect(words(out)).toContain("⚡ Watering · ");
     expect(out).not.toContain("📄");
     // A reminder is about a page, and this has none.
     expect(out).not.toContain("data-remind-later");
@@ -244,7 +249,7 @@ describe("a routine's notice in the feed", () => {
     const out = render(notice({ kind: "automation", pageTitle: "", link: null, actorName: "Sam", title: "Put the bins out" }));
     expect(out).not.toContain("<a ");
     expect(out).toContain("Put the bins out");
-    expect(out).toContain("Sam · ");
+    expect(words(out)).toContain("Sam · ");
     expect(out).not.toContain("Untitled");
     expect(out).not.toContain("data-remind-later");
   });
@@ -253,7 +258,7 @@ describe("a routine's notice in the feed", () => {
     const out = render(notice(), true);
     expect(out).not.toContain("<a ");
     expect(out).toContain("Watering failed");
-    expect(out).toContain("⚡ Watering · ");
+    expect(words(out)).toContain("⚡ Watering · ");
     // Their notices about pages lead there as before.
     expect(render(entry({ link: null }), true)).toContain('href="/page/p1"');
   });
@@ -261,7 +266,7 @@ describe("a routine's notice in the feed", () => {
   it("leaves a notice about a page as it was", () => {
     const out = render(entry({ link: null }));
     expect(out).toContain('href="/page/p1"');
-    expect(out).toContain("📄 Weekly plan · ");
+    expect(words(out)).toContain("📄 Weekly plan · ");
     expect(out).toContain('data-remind-later="n1"');
   });
 });
@@ -301,7 +306,7 @@ describe("Notifications on a phone and in the dark", () => {
     const greys = [
       ...classesOf(full, /<h2[^>]*>/g),
       ...classesOf(full, /<span[^>]*data-reminder-when[^>]*>/g),
-      ...classesOf(full, /<span class="block truncate text-xs[^>]*>/g),
+      ...classesOf(full, /<span class="flex text-xs[^>]*>/g),
       ...classesOf(empty, /<p class="text-neutral-500[^>]*>/g),
     ];
     // Both headings, the line of the notice and the one of the reminder, and the empty text.
@@ -316,7 +321,7 @@ describe("Notifications on a phone and in the dark", () => {
   });
 
   it("lets the title of a notice take two lines, so that its verb is not cut off", () => {
-    const title = classesOf(render(entry({ title: "Routine “Send the list to another service” failed" })), /<span class="[^"]*font-medium[^"]*">/g)[0]!;
+    const title = classesOf(render(entry({ title: "Routine “Send the list to another service” failed" })), /<span [^>]*class="[^"]*font-medium[^"]*">/g)[0]!;
     expect(title).toContain("line-clamp-2");
     expect(title).not.toContain("truncate");
     // "block" would override the display that cuts after two lines.

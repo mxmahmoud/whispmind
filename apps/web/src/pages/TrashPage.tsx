@@ -4,6 +4,7 @@ import { workspaceName } from "../lib/labels";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { useRefreshPages, useWorkspaces } from "../lib/queries";
+import { dirFor } from "../lib/direction";
 import { pageTitle } from "../lib/tree";
 import { Button } from "../components/ui";
 import { pageIcon } from "../lib/icons";
@@ -43,7 +44,7 @@ export function TrashPage() {
             {pages.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                 <span className="min-w-0 sm:truncate">
-                  <span className="max-sm:block max-sm:truncate">
+                  <span dir={dirFor(pageTitle(p.title))} className="max-sm:block max-sm:truncate">
                     {pageIcon(p.icon)} {pageTitle(p.title)}
                   </span>{" "}
                   <span className="text-neutral-400 max-sm:block max-sm:text-xs">

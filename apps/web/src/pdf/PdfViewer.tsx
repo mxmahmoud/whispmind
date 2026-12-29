@@ -761,7 +761,7 @@ function QuoteDialog({
   const [done, setDone] = useState<string | null>(null);
   return (
     <Modal title={t("pdf.quoteTitle")} onClose={onClose}>
-      <blockquote className="mb-3 line-clamp-4 border-s-2 border-neutral-300 ps-3 text-sm text-neutral-600 dark:border-neutral-600 dark:text-neutral-300">
+      <blockquote dir={dirFor(highlight.text)} className="mb-3 line-clamp-4 border-s-2 border-neutral-300 ps-3 text-sm text-neutral-600 dark:border-neutral-600 dark:text-neutral-300">
         {highlight.text}
       </blockquote>
       <p className="mb-3 text-xs text-neutral-500">— {t("pdf.quoteSource", { name: plainFileName(filename), page: highlight.page })}</p>

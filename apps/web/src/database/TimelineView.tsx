@@ -249,10 +249,10 @@ export function TimelineView(props: MoreViewProps) {
                   {visible && !wide && (
                     // Short bars: the title follows the bar.
                     <span
-                      className="pointer-events-none absolute top-1/2 -translate-y-1/2 truncate ps-1.5 text-xs text-neutral-600 dark:text-neutral-300"
+                      className="pointer-events-none absolute top-1/2 flex -translate-y-1/2 ps-1.5 text-xs text-neutral-600 dark:text-neutral-300"
                       style={{ insetInlineStart: x(start) + barWidth, maxWidth: 220 }}
                     >
-                      <bdi>{row.title || t("common.untitled")}</bdi>
+                      <span dir={dirFor(row.title)} className="truncate">{row.title || t("common.untitled")}</span>
                     </span>
                   )}
                   {visible && (

@@ -260,7 +260,7 @@ function SiteSearch({ token }: { token: string }) {
                   <span dir={dirFor(pageTitle(r.title))} className="truncate">{pageTitle(r.title)}</span>
                 </span>
                 {r.snippet && (
-                  <span className="mt-0.5 line-clamp-2 block text-xs text-neutral-500">
+                  <span dir={dirFor(r.snippet)} className="mt-0.5 line-clamp-2 block text-xs text-neutral-500">
                     <Snippet text={r.snippet} />
                   </span>
                 )}

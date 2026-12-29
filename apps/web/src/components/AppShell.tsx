@@ -340,7 +340,7 @@ function SectionHeader({
     <div className="group flex items-center justify-between px-2 pb-1">
       <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-neutral-500">
         {icon}
-        <span className="truncate">{label}</span>
+        <span dir={dirFor(label)} className="truncate">{label}</span>
       </span>
       <span className="flex items-center gap-0.5">{children}</span>
     </div>

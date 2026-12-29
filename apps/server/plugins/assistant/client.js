@@ -3031,7 +3031,9 @@ export const CSS = `
 .ai-hmain:hover:not(:disabled) { background: rgba(128,128,128,.12); }
 .ai-hmain:disabled { opacity: .6; cursor: default; }
 .ai-htitle { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.ai-hsub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ai-grey); }
+.ai-hsub { display: flex; max-width: 100%; font-size: 12px; color: var(--ai-grey); }
+.ai-hwhere { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-hwhen { flex-shrink: 0; white-space: pre; }
 .ai-help-from { margin-top: 4px; font-size: 12px; color: var(--ai-grey); }
 .ai-cite.ai-gone, .ai-source-gone { opacity: .6; cursor: default; }
 /* A source on the web is a button, which asks before it opens: it looks as the links to pages do. */
@@ -4092,13 +4094,19 @@ export async function activate(whispmind) {
         h(
           "button",
           { type: "button", className: "ai-hmain", disabled: !openable, onClick: () => onOpen(c) },
-          h("span", { className: "ai-htitle" }, c.title || T.untitled),
+          h("span", { className: "ai-htitle", dir: "auto" }, c.title || T.untitled),
           h(
             "span",
             { className: "ai-hsub" },
-            [where, whenText(c.updatedAt, Date.now(), whispmind.locale), c.run === "working" ? T.runWorking : c.run === "unseen" || answered.has(c.id) ? T.runNew : c.busy ? T.writing : ""]
-              .filter(Boolean)
-              .join(" · "),
+            // Of the line, the name of the page gives way, at its own end.
+            h("span", { className: "ai-hwhere", dir: "auto" }, where),
+            h(
+              "span",
+              { className: "ai-hwhen" },
+              ["", whenText(c.updatedAt, Date.now(), whispmind.locale), c.run === "working" ? T.runWorking : c.run === "unseen" || answered.has(c.id) ? T.runNew : c.busy ? T.writing : null]
+                .filter((x) => x !== null)
+                .join(" · "),
+            ),
           ),
         ),
         h("button", { type: "button", className: "ai-btn ai-small", "aria-label": `${T.rename}: ${c.title || T.untitled}`, onClick: () => rename(c) }, T.rename),
@@ -4400,7 +4408,7 @@ export async function activate(whispmind) {
       h(
         "div",
         { className: `ai-bar${efforts.length > 1 ? " ai-bar-menu" : ""}` },
-        h("span", { className: "ai-bar-title", title: S.title }, S.title || ""),
+        h("span", { className: "ai-bar-title", dir: "auto", title: S.title }, S.title || ""),
         efforts.length > 1 &&
           h(
             "label",

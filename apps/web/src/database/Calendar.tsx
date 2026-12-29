@@ -255,8 +255,9 @@ export function CalendarGrid({
                     }`}
                   >
                     {/* On phones a one-day entry wraps to three lines, but never inside its time, which is a box of its own: Chromium would
-                        leave the first letter of the name beside it. The clamp stays off the flex item itself. */}
-                    <span className={goesOn ? (apart ? "flex" : "block truncate") : `max-sm:line-clamp-3 max-sm:break-words ${apart ? "sm:flex" : "sm:block sm:truncate"}`}>
+                        leave the first letter of the name beside it. The clamp stays off the flex item itself, and is that of a name that runs
+                        against the interface: the dots would else stand on its beginning. */}
+                    <span className={goesOn ? (apart ? "flex" : "block truncate") : apart ? "sm:flex" : "max-sm:line-clamp-3 max-sm:break-words sm:block sm:truncate"}>
                       {isFirst && entry.startTime && (
                         <span className={`me-1 break-normal tabular-nums opacity-70 ${goesOn ? "" : "max-sm:inline-block"}`}>
                           {!goesOn && entry.endTime ? `${entry.startTime}–${entry.endTime}` : entry.startTime}
@@ -264,7 +265,7 @@ export function CalendarGrid({
                       )}
                       {!isFirst && <span className="me-0.5 inline-block opacity-50 [scale:var(--nt-dir)_1]">↳</span>}
                       {apart ? (
-                        <span dir={apart} className={goesOn ? "min-w-0 truncate" : "sm:min-w-0 sm:truncate"}>
+                        <span dir={apart} className={goesOn ? "min-w-0 truncate" : `${entry.startTime ? "max-sm:line-clamp-2" : "max-sm:line-clamp-3"} max-sm:break-words sm:min-w-0 sm:truncate`}>
                           <RowTitle row={entry.row} badgesFirst />
                         </span>
                       ) : (

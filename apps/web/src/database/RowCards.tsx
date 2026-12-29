@@ -103,7 +103,7 @@ export function RowCards({
           .filter((c) => shownOnCard(c.prop, row.values[c.prop.id]))
           .map((c) => (
             <div key={c.prop.id} {...formatAttrs(formats.get(row.id)?.cells[c.prop.id])} className="-mx-2 flex items-start gap-2 text-xs [&_[role=gridcell]]:min-h-0 [&_[role=gridcell]]:py-0.5 [&_[role=gridcell]]:hover:bg-transparent">
-              <span className="w-24 shrink-0 truncate px-2 py-0.5 text-neutral-400" title={c.prop.name}>
+              <span dir={dirFor(c.prop.name)} className="w-24 shrink-0 truncate px-2 py-0.5 text-neutral-400" title={c.prop.name}>
                 {c.prop.name}
               </span>
               <div className="min-w-0 flex-1">

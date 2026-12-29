@@ -249,7 +249,7 @@ export function BoardView({
                       className="-mx-2 flex items-start text-xs [&_[role=gridcell]]:min-h-0 [&_[role=gridcell]]:py-0.5 [&_[role=gridcell]]:hover:bg-transparent"
                       title={c.prop.name}
                     >
-                      {labelledOnCard(c.prop) && <span className={cardLabelClass(c.prop)} aria-hidden={c.prop.type === "checkbox" || undefined}>{c.prop.name}</span>}
+                      {labelledOnCard(c.prop) && <span dir={dirFor(c.prop.name)} className={cardLabelClass(c.prop)} aria-hidden={c.prop.type === "checkbox" || undefined}>{c.prop.name}</span>}
                       <div className="min-w-0 flex-1">
                         <Cell
                           prop={c.prop}

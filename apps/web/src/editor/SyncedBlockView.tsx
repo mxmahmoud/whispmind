@@ -376,7 +376,7 @@ function SyncedSetup({ pageId, onPick }: { pageId: string; onPick: (id: string) 
             onClick={() => onPick(b.id)}
             className="flex w-full flex-col rounded px-2 py-1.5 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800"
           >
-            <span className="line-clamp-2">{b.preview || t("common.untitled")}</span>
+            <span dir={dirFor(b.preview)} className="line-clamp-2">{b.preview || t("common.untitled")}</span>
             <span className="flex items-center gap-1 text-xs text-neutral-500">
               <span>{pageIcon(b.host.icon) ?? "📄"}</span>
               <span dir={dirFor(pageTitle(b.host.title))} className="truncate">{pageTitle(b.host.title)}</span>
