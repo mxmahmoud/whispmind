@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { renamedFilename, t, type PdfDocumentInfo } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { forInputMethod } from "../lib/focus";
 import { pdfKey } from "./queries";
 
 /** Renames an attached file on the server; the viewer's copy of the file follows. Returns the name it took. */
@@ -90,6 +91,7 @@ export function FileNameInput({
         onKeyDown={(e) => {
           // The keys stay in the field: Escape gives the old name back without closing the viewer around it.
           e.stopPropagation();
+          if (forInputMethod(e.nativeEvent)) return;
           if (e.key === "Enter") {
             e.preventDefault();
             void save();

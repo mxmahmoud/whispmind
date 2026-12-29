@@ -73,7 +73,7 @@ async function draw(node: ReactNode) {
   const input = () => box.all().find((n) => n.nodeName === "INPUT")!;
   const type = (value: string) => does(() => propsOf(input()).onChange({ target: { value } }));
   const key = async (name: string, target: FakeNode = input()) => {
-    const e = { key: name, target, defaultPrevented: false, preventDefault: () => (e.defaultPrevented = true), stopPropagation: () => {} };
+    const e = { key: name, target, nativeEvent: { isComposing: false, keyCode: 0 }, defaultPrevented: false, preventDefault: () => (e.defaultPrevented = true), stopPropagation: () => {} };
     await does(() => propsOf(all("[data-source-chooser]")[0]).onKeyDown(e));
     return e;
   };
@@ -173,7 +173,7 @@ describe("the chooser of a page or database", () => {
     let answer = () => {};
     server.held = new Promise<void>((done) => (answer = done));
     const enter = () =>
-      act(async () => propsOf(chooser.all("[data-source-chooser]")[0]).onKeyDown({ key: "Enter", target: chooser.input(), preventDefault: () => {} }));
+      act(async () => propsOf(chooser.all("[data-source-chooser]")[0]).onKeyDown({ key: "Enter", target: chooser.input(), nativeEvent: { isComposing: false, keyCode: 13 }, preventDefault: () => {} }));
     // Before the pause in typing has passed.
     await act(async () => propsOf(chooser.input()).onChange({ target: { value: "Ideas" } }));
     await enter();

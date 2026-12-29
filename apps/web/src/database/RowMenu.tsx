@@ -11,7 +11,7 @@ import { toElement, type MenuAnchor } from "../components/PageMenu";
 import { IconPanel, remember } from "../components/IconPicker";
 import type { useDatabaseActions } from "./hooks";
 import { useOpenRow } from "../components/RowPeek";
-import { askConfirm, showAlert } from "../lib/confirm";
+import { askConfirm, forInputMethod, showAlert } from "../lib/confirm";
 import { menuField } from "../lib/mobile";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
@@ -169,6 +169,7 @@ export function RowMenu({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
+            if (forInputMethod(e.nativeEvent)) return;
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
               const n = shown.length || 1;

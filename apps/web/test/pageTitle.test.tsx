@@ -314,6 +314,18 @@ describe.each([
     expect(titleSchema.safeParse("x".repeat(TITLE_MAX + 1)).success).toBe(false);
   });
 
+  it("is left with Enter, but not with the one that ends a word typed with an input method", async () => {
+    await start();
+    const left = (native: object) => {
+      const preventDefault = vi.fn();
+      act(() => propsOf(title()).onKeyDown({ key: "Enter", nativeEvent: { isComposing: false, keyCode: 13, ...native }, preventDefault }));
+      return preventDefault.mock.calls.length > 0;
+    };
+    expect(left({ isComposing: true })).toBe(false);
+    expect(left({ keyCode: 229 })).toBe(false);
+    expect(left({})).toBe(true);
+  });
+
   it("is waited for when the person signs out", async () => {
     await start();
     const answer = hold("answer");

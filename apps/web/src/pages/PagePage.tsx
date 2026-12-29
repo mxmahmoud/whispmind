@@ -46,7 +46,7 @@ import {
   type PropertiesDisplay,
 } from "@whispmind/shared";
 import { api } from "../lib/api";
-import { showAlert } from "../lib/confirm";
+import { forInputMethod, showAlert } from "../lib/confirm";
 import { failureText, saysGone, useAskAgain } from "../lib/liveDocument";
 import { sendOrQueue } from "../lib/offline";
 import { pageSaved, textsSaved, usePageText } from "../lib/pageText";
@@ -378,7 +378,7 @@ function PageView({ page }: { page: PageDetail }) {
               onChange={(e) => typeTitle(e.target.value)}
               onBlur={saveTitle}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (e.key === "Enter" && !forInputMethod(e.nativeEvent)) {
                   e.preventDefault();
                   // A database has no text: Enter goes to its description.
                   document.querySelector<HTMLElement>(page.kind === "database" ? "[data-database-description]" : ".whispmind-content")?.focus();

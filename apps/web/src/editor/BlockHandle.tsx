@@ -50,7 +50,7 @@ import { setTaskRepeat, taskRepeatLabel } from "./taskRepeat";
 import { TaskRepeatDialog } from "./TaskRepeatDialog";
 import { canTurnIntoSynced, copySyncedBlock, turnIntoSynced, unsyncBlock } from "./syncedBlock";
 import { blockRange, blocksIn, deleteRange, duplicateRange, extendTo, moveRange, selectBlocks, type BlockRange } from "./blockSelection";
-import { showAlert } from "../lib/confirm";
+import { forInputMethod, showAlert } from "../lib/confirm";
 import { normalize } from "../lib/actions";
 import { NESTED_HANDLES } from "./handleTargets";
 
@@ -592,6 +592,7 @@ function BlockMenu({
         role="menu"
         data-block-menu
         onKeyDown={(e) => {
+          if (forInputMethod(e.nativeEvent)) return;
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             setActive((index + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % Math.max(1, shown.length));
