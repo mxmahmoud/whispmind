@@ -3325,6 +3325,9 @@ describe("reminders", () => {
     const got = await answer("Remind me at eight", remind(`${shiftDate(today(), -1)}T08:00`));
     expect(states(got)).toEqual([["open", ["problem"]]]);
     expect(got.changes[0]!.problem).toBe(tIn("en", "reminders.pastTime"));
+    // The model isn't told that a press is all they need.
+    const more = await talk("Remind me at eight, and what is on the list?", [{ ...remind(`${shiftDate(today(), -1)}T08:00`), tools: [{ find: "list" }] }, "That time is over."]);
+    expect(unfenced(more.turn.messages.at(-1)!.content)[1]).toBe("Change 1: not made, and it can't be made as things are.");
     const [{ proposal, revision }] = got.changes as [AiProposalPreview];
     expect(ok(await boris.post(`/api/ai/runs/${got.answer}/proposals/${proposal.id}/apply`, { revision })).json().proposal).toMatchObject({ status: "failed" });
     expect(await reminders()).toEqual([]);

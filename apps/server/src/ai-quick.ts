@@ -1410,6 +1410,8 @@ function changeState(change: AiProposalPreview | undefined): string {
   if (status === "applied") return isSoAlready(change.changes) ? "nothing to do, it is so already" : "made";
   if (status === "failed") return "could not be made (the app refused it as things are)";
   if (status === "dismissed") return "left out (the person dismissed it)";
+  // A press doesn't make it either.
+  if (change.problem) return "not made, and it can't be made as things are";
   if (waits.includes("there")) return "not made yet: it is there already and not done, the person is asked whether to add it once more";
   return `not made yet, it waits for the person's confirmation (${waits.length ? WAITS_SAID[waits[0]!] : "the person decides"})`;
 }
