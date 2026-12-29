@@ -208,7 +208,7 @@ describe("row changes reported to automations", () => {
       ["integration", borisId, "probe"],
     ]);
 
-    // A recurring row template: the row is added, then named, on a schedule.
+    // A recurring row template: the row is added on a schedule, with its title.
     const template = (await boris.post(`/api/databases/${db}/templates`)).json().template.id as string;
     const rule = {
       frequency: "daily",
@@ -225,9 +225,6 @@ describe("row changes reported to automations", () => {
     expect(scheduled.statusCode, scheduled.body).toBe(200);
     seen.splice(0);
     await app.recurrences.tick(new Date(new Date(scheduled.json().recurrence.nextRunAt).getTime() + 60_000));
-    expect(reported()).toEqual([
-      ["schedule", borisId, null],
-      ["schedule", borisId, null],
-    ]);
+    expect(reported()).toEqual([["schedule", borisId, null]]);
   });
 });

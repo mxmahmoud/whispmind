@@ -374,6 +374,27 @@ describe("a saved routine", () => {
     expect(status()).toBe(t("routine.editor.off"));
   });
 
+  it("gets no line when it is turned off here: the trial stays in the menu, and nothing under the switch moves", async () => {
+    await open(automation({ enabled: true }));
+    const inMenu = async () => {
+      await click(one("[data-routine-menu]"));
+      const found = all("[data-routine-try]").length;
+      await click(one("[data-routine-menu]"));
+      return found;
+    };
+    for (const on of ["false", "true", "false"]) {
+      await click(theSwitch());
+      expect(theSwitch().getAttribute("aria-checked")).toBe(on);
+      expect(all("[data-routine-status]")).toHaveLength(0);
+      expect(await inMenu()).toBe(1);
+    }
+    // Off when it is opened, it says so.
+    await teardown();
+    setup();
+    await open(automation());
+    expect(status()).toBe(t("routine.editor.off"));
+  });
+
   it("opens the first row that lacks something rather than turning on", async () => {
     await open(automation({ steps: [{ type: "notify", to: [{ kind: "users", userIds: [] }], title: "Water" }] }));
     await click(theSwitch());

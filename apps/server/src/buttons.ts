@@ -77,6 +77,14 @@ import { sanitizeText } from "./ai-sanitize.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WEBHOOK_TIMEOUT_MS = 10_000;
+/** How long a routine waits before it calls a webhook once more that surely did nothing with the first call. Tests shorten it. */
+export const webhookAgain = { afterMs: 2_000 };
+/** Answers of a server that was too busy to do anything. */
+const TOO_BUSY = [429, 503];
+
+/** Whether a request failed before any connection was made: no address was found for the name, or nobody answered there. */
+const neverConnected = (err: unknown): boolean =>
+  err instanceof AggregateError ? err.errors.every(neverConnected) : ["connect", "getaddrinfo"].includes((err as NodeJS.ErrnoException).syscall ?? "");
 
 /** A button block's settings, found in its page's content by id. */
 export function findButtonBlock(collab: Collab, db: Db, pageId: string, blockId: string): ButtonConfig | null {
@@ -1179,16 +1187,33 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
         const keepsServer = anonymous || ctx.fromForm || [...outside.values()].includes("stranger");
         // The address may hold what a stranger typed in a public form: it only leads to the internet, unless administrators allow the local network.
         let res: OutboundResponse;
-        try {
-          res = await outboundRequest(url, {
+        // The servers asked: more than one after a redirection.
+        let asked = 0;
+        const send = () => {
+          asked = 0;
+          return outboundRequest(url, {
             method: "POST",
             headers: { "content-type": "application/json", "user-agent": "Whispmind" },
             body,
             timeoutMs: WEBHOOK_TIMEOUT_MS,
             maxRedirects: 3,
             allowPrivate: getInstanceSettings(db).webhookPrivateNetworks,
-            ...(keepsServer ? { acceptUrl: (to: URL) => to.host === hostOf(url) } : {}),
+            acceptUrl: (to: URL) => ++asked === 1 || !keepsServer || to.host === hostOf(url),
           });
+        };
+        try {
+          // Nobody sits before a routine to press again: a service away for a moment is asked once more. Never one that may have
+          // done something with the first call, as after a time without an answer.
+          const mayRepeat = () => !!ctx.routine && asked === 1;
+          const first = await send().catch((err: unknown) => {
+            if (mayRepeat() && neverConnected(err)) return null;
+            throw err;
+          });
+          if (first && !(mayRepeat() && TOO_BUSY.includes(first.status))) res = first;
+          else {
+            await new Promise((resolve) => setTimeout(resolve, webhookAgain.afterMs));
+            res = await send();
+          }
         } catch (err) {
           if (err instanceof PrivateAddressError) throw new HttpError(400, "webhook_private", t("button.webhookPrivate"));
           // People without an account aren't told why: the reason would describe the server's network.

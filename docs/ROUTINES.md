@@ -50,8 +50,8 @@ The steps, their values and formulas, the conditions and the AI step are describ
 - **Remind before…** in the menu of a date column sets up a reminder in a short form (see [Remind before a
   date](#remind-before-a-date)).
 
-What needs a look stands first in the list: a routine that Whispmind paused, one whose last run failed, and one whose
-result waits for your OK.
+What needs a look stands first in the list: a routine that Whispmind paused, one whose last run failed or was
+[missed](#order-restarts-and-missed-times), and one whose result waits for your OK.
 
 A routine without a database is yours alone: nobody else sees it, administrators included. Guests have no Routines page
 and no routines without a database; they reach those of a database they can edit from the bar above it.
@@ -132,7 +132,8 @@ way.
 The routine runs at any change of the column, or only when it takes a value you choose. A choice and a person are kept
 by their id, so renaming them changes nothing. A routine saved by version 6.1.0 or earlier holds the choice's name until
 it is saved again. For a person column, choose the person: the routine runs when they come into the cell, also next to
-people who are already there, and when they become the only one in it.
+people who are already there, and when they become the only one in it. A number is written as your language writes it, and
+kept as the number.
 
 #### When a row is removed
 
@@ -461,8 +462,10 @@ that alone doesn't make the result wait.
 ## History
 
 The tab **History** of a routine lists its last 20 runs: when, how it went, what it did in numbers ("3 rows added", "2
-people told"), and how long it took. Results that wait stand above them. For a routine that looks for several kinds, the
-number of each is given to those who may change the routine and can open the database.
+people told"), and how long it took. Results that wait stand above them. Runs that failed stay for 7 days, up to 20 of
+them below the others: on a routine that runs often they would be gone within the hour, and the notice about a failure
+leads to its run. For a routine that looks for several kinds, the number of each is given to those who may change the
+routine and can open the database.
 
 A run is shown at once as waiting for its turn, then as running, and ends as done, failed or skipped. The usual reasons
 for a skipped run:
@@ -473,7 +476,9 @@ for a skipped run:
 - it was to add rows from the web, and no web page could be read;
 - it was to add rows from the web address in its row, which is [not opened](BUTTONS.md#ai-step) when a form or a
   connected service may have written it, nor in a trial;
-- it was changed or turned off while the AI worked, or while it waited for another try (see below).
+- it was changed or turned off while the AI worked, or while it waited for another try (see below);
+- it was missed: its time had passed by more than a day when the server was on again (see [Order, restarts and missed
+  times](#order-restarts-and-missed-times)).
 
 A skipped run is not a failure. When three runs in a row are skipped for the same one of these reasons, you are told
 once: the AI requests are used up, AI is off, the AI service or the forecast can't be had, too many results wait for
@@ -493,8 +498,9 @@ and a date or a set time gets no further try after that. See
 [Settings and limits of AI runs](AI_ASSISTANT.md#settings-and-limits-of-ai-runs).
 
 **For the owner only.** You also see why a run failed, and, after an AI step, what the AI did: press the run's line to
-see its steps, searches and sources. **Run again** repeats a failed or skipped run on the same row. Everyone else who
-may see the routine sees how it went, without the reason of a failure.
+see its steps, searches and sources. **Run again** repeats a failed or skipped run on the same row, with all its steps:
+when the failed run had already added rows or told people, it says so and asks first. Everyone else who may see the
+routine sees how it went, without the reason of a failure.
 
 ### Order, restarts and missed times
 
@@ -524,6 +530,11 @@ that had already passed when you set it, or changed the routine, isn't made up f
 runs the next day (only the ten minutes before the change still count). The same goes for a time that came while the
 routine was turned off: turned on again, it waits for its next one.
 
+A set time that is more than a day late isn't made up for: nothing runs that nobody expects any more. A routine that
+runs every week or every month would lose its turn that way without a trace, so its history says "Missed" at that time,
+and the routine stands under "Needs a look" until its next run. **Run again** on that line does it now. Only the last time
+is named, up to 7 days back, and none when a later one is made up for.
+
 While a database is in the trash, its routines don't run, and nothing counts as a failure. Once it is restored, a date
 or a set time that came meanwhile is made up for like one that came while the server was off.
 
@@ -532,13 +543,17 @@ an hour earlier or later that day, and once if it then meets another one. When t
 comes twice runs once.
 
 When the server's clock is behind the runs already logged, dates and schedules wait until it is right, for 30 minutes at
-most.
+most. Then they go by the clock as it is, and later times in the history are set back to it. Where these are more than a
+day ahead, they stay as they are, below the runs since, and the server's log says that the date needs a look.
 
 ### Failures and pauses
 
 The first time a routine fails after a good run, its owner is told, with the reason. After five failed runs in a row it
-is paused, and the owner is told again. Skipped runs and trials don't count, nor do runs that a restart cut off. Fix the
-problem and turn the routine on again; counting starts from zero, as it does after each change.
+is paused, and the owner is told again, once half an hour lies between the first and the last of them: a service that is
+away for a few minutes doesn't stop a routine that runs often. After twenty in a row it is paused however soon. Skipped
+runs and trials don't count, nor do runs that a restart cut off. Fix the problem and turn the routine on again; counting
+starts from zero, as it does after each change. A webhook that can't be reached is called once more before its run fails
+(see [Webhooks](BUTTONS.md#webhooks-and-the-local-network)).
 
 A routine is also paused when a column that sets it off was deleted or became another type: the date it waits for, the
 column that is to become a value, or one of the columns whose changes it follows. This is noticed at the next check of
@@ -567,9 +582,9 @@ changing the rows it changes. It runs on the other rows as usual.
   the reasons of earlier failures are removed. The switch **Use what I wrote about me** is off then, also
   when an older app saves it: turn it on if the routine is to go by your own text. Pausing never changes whose it is.
 - **When the owner can't run it any more**, because their account was disabled or they can no longer edit the database,
-  each run fails, and after five the routine is paused. The people with full access to the database are then told once,
-  so that someone takes it over, or deletes it and sets it up again. An owner who became a guest keeps only what guests
-  may have. When an account is deleted, its routines go with it.
+  each run fails, and the routine is [paused](#failures-and-pauses). The people with full access to the database are then
+  told once, so that someone takes it over, or deletes it and sets it up again. An owner who became a guest keeps only
+  what guests may have. When an account is deleted, its routines go with it.
 - **Guests** can set up routines in a database they can edit, with fixed steps only: without AI and without steps that
   tell people.
 - **Scripts and AI agents** with a token list a database's routines, and create, change, turn on, pause and delete those
@@ -631,7 +646,7 @@ history says so. A row that a person adds in the app gets the template as before
 | Notices a person gets from routines and buttons | 30 an hour, those about failures included |
 | People one step tells | 20 |
 | Results that wait | 20 per routine, for 14 days |
-| Runs kept in the history | 20 |
+| Runs kept in the history | 20, and for 7 days up to 20 older ones that failed |
 
 - The runs of a routine are counted from its first one: the 24 hours, or the hour, begin with it, and the next run after
   they are over begins new ones. So up to twice as many can run within a short time, at the end of one window and the

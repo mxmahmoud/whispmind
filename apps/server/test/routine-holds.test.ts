@@ -6,7 +6,7 @@ import { AI_RUN_LIMITS, ROUTINE_LIMITS, type Automation, type AutomationHold, ty
 import { createAiRuns } from "../src/ai-runs.js";
 import { aiOutcome } from "../src/ai-step.js";
 import type { AiProvider } from "../src/ai-types.js";
-import { createAutomations, PAUSE_AFTER } from "../src/automations.js";
+import { createAutomations, PAUSE_AFTER, PAUSE_TIME } from "../src/automations.js";
 import { aiRuns, aiRunSteps, auditEvents, automationRuns, automations, pages, users } from "../src/db/schema.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { whyHeld } from "../src/routine-holds.js";
@@ -1184,7 +1184,7 @@ describe("a result that waits", () => {
       status: "error",
       error: "x",
       durationMs: 1,
-      createdAt: new Date(Date.now() - 1000 + i),
+      createdAt: new Date(Date.now() - PAUSE_TIME + i),
     }));
     app.db.insert(automationRuns).values(fails).run();
     for (let i = 0; i < PAUSE_AFTER + 1; i++) expect(await run(id)).toMatchObject({ status: "held" });

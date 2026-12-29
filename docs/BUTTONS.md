@@ -60,7 +60,9 @@ who can edit a page can make the server send requests to devices of the local ne
 a team you trust; leave it off if people you don't fully trust have an account.
 
 Redirections are followed (three at most) and checked the same way. The call must be answered within 10 seconds
-with a 2xx status, or the step fails.
+with a 2xx status, or the step fails. A routine calls once more after two seconds where the first call can't have done
+anything: no connection was made, or the server answered that it is too busy (429 or 503). A button and a form say at
+once that it failed.
 
 <a id="values-in-an-address"></a>
 

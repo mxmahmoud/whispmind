@@ -17,6 +17,7 @@ import {
   type ScheduleTrigger,
   type TemplateFile,
 } from "@whispmind/shared";
+import { createAutomations } from "../src/automations.js";
 import { auditEvents, automationRuns, automations } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -124,6 +125,16 @@ const ran = (id: string) =>
 const at = (day: number, time: string) => new Date(`2027-01-0${day}T${time}:00Z`);
 const tick = (day: number, ...times: string[]) => times.reduce((before, time) => before.then(() => app.automations.tick(at(day, time))), Promise.resolve());
 
+/** What an engine of its own does, as after a restart. */
+async function restarted(does: (engine: ReturnType<typeof createAutomations>) => Promise<void>) {
+  const engine = createAutomations(app);
+  try {
+    await does(engine);
+  } finally {
+    await engine.stop();
+  }
+}
+
 describe("the minute check", () => {
   it("runs at each time once, also where two of them meet", async () => {
     const id = stored({ ...thrice, alsoAt: [...thrice.alsoAt!, { time: "12:00", frequency: "weekly", weekdays: [1] }] });
@@ -143,6 +154,55 @@ describe("the minute check", () => {
     // Off for days: once too.
     await tick(9, "09:00", "09:01");
     expect(ran(id).slice(4)).toEqual([["2027-01-09T08:00", "ok"]]);
+  });
+
+  it("says that a time was missed which is too late to make up for, once, and runs nothing", async () => {
+    // 2027-01-04 is a Monday.
+    const monday: ScheduleTrigger = { ...daily, frequency: "weekly", weekdays: [1] };
+    const [weekly, ranThen, off, later, moved, every] = [
+      stored(monday),
+      stored(monday),
+      stored(monday, { enabled: false }),
+      stored(monday, { createdAt: at(4, "09:00") }),
+      stored(monday, { updatedAt: at(4, "08:30") }),
+      stored(daily),
+    ];
+    const missed = [["2027-01-04T08:00", "skipped"]];
+    app.db.insert(automationRuns).values({ id: "then", automationId: ranThen, key: "schedule:2027-01-04T08:00:00.000Z", status: "ok", createdAt: at(4, "08:00") }).run();
+    // Off since before Monday, on again on Wednesday.
+    await tick(6, "10:00", "10:01");
+    expect(ran(weekly)).toEqual(missed);
+    const line = app.db.select().from(automationRuns).where(eq(automationRuns.automationId, weekly)).get()!;
+    expect(line).toMatchObject({ rowId: null, error: "missed", durationMs: null, outcome: null, createdAt: at(4, "08:00") });
+    expect(ran(ranThen)).toEqual([["2027-01-04T08:00", "ok"]]);
+    for (const id of [off, later, moved]) expect(ran(id)).toEqual([]);
+    // Of several times only the last one counts, which is made up for here.
+    expect(ran(every)).toEqual([["2027-01-06T08:00", "ok"]]);
+    // Another start says nothing more, and the next Monday runs.
+    await restarted((engine) => engine.tick(at(7, "10:00")));
+    expect(ran(weekly)).toEqual(missed);
+    await app.automations.tick(new Date("2027-01-11T08:00:00Z"));
+    expect(ran(weekly)).toEqual([...missed, ["2027-01-11T08:00", "ok"]]);
+    // Whoever wants the one that was missed does it by hand.
+    const again = await alex.post(`/api/automations/${weekly}/run`, { runId: line.id });
+    expect(again.statusCode, again.body).toBe(200);
+    expect(app.db.select().from(automationRuns).where(eq(automationRuns.id, again.json().run.id)).get()).toMatchObject({ key: null, status: "ok" });
+  });
+
+  it("looks for one after a start or a while without a check only, a week back at most", async () => {
+    const monday: ScheduleTrigger = { ...daily, frequency: "weekly", weekdays: [1] };
+    await tick(6, "10:00");
+    // Written while the server was up: its database was in the trash, say, and is back.
+    const id = stored(monday);
+    await tick(6, "10:01", "10:05");
+    expect(ran(id)).toEqual([]);
+    // The computer slept.
+    await tick(6, "10:11");
+    expect(ran(id)).toHaveLength(1);
+    // Longer ago, it is past caring.
+    const old = stored({ ...monday, endDate: "2027-01-04" });
+    await restarted((engine) => engine.tick(new Date("2027-01-12T10:00:00Z")));
+    expect(ran(old)).toEqual([]);
   });
 
   it("doesn't make up for a time that was added, or moved, after it had passed", async () => {

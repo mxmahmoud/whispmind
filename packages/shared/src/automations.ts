@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { buttonStepSchema } from "./buttons.js";
 import { dayIn, nextOccurrence, recurrenceInput, zonedInstant, type RecurrenceRule } from "./recurrence.js";
+import type { PropertyType } from "./databases.js";
+import { readTypedNumber } from "./typedNumber.js";
 import { filterGroupLeaves, filterGroupSchema, isRelationIdentityOperator } from "./views.js";
 
 /**
@@ -110,6 +112,17 @@ export type DateTrigger = Extract<AutomationTrigger, { type: "date_reached" }>;
 export type RowTrigger = Extract<AutomationTrigger, { type: "row_added" | "property_changed" | "row_removed" | "row_changed" }>;
 export const isRowTrigger = (trigger: AutomationTrigger): trigger is RowTrigger =>
   trigger.type === "row_added" || trigger.type === "property_changed" || trigger.type === "row_removed" || trigger.type === "row_changed";
+
+/** Column types that hold a number. */
+const NUMBER_TYPES: readonly PropertyType[] = ["number", "currency", "percent"];
+
+/**
+ * The number a trigger waits for in a column of numbers (its `to`), however the decimal mark was typed: "1234,5" is 1234.5.
+ * Without the language it was typed in, a single mark never groups: "1.234" is 1.234, as the cell's own text. NaN for a text
+ * that is no number; null for another column, or no text.
+ */
+export const targetNumber = (type: PropertyType | undefined, to: string): number | null =>
+  type && NUMBER_TYPES.includes(type) ? readTypedNumber(to, null) : null;
 
 /** The rules of a schedule, one for each of its times, the first one first. The zone and the first day are shared. */
 export function scheduleRules({ frequency, interval, weekdays, monthDay, time, timeZone, startDate, alsoAt = [] }: ScheduleTrigger): RecurrenceRule[] {
@@ -407,8 +420,8 @@ export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUSES)[number];
  * many runs for one row, the automation was changed or turned off while its AI step was at work or its run waited for
  * another try, no web page could be read for the rows it was to add, the rows were to come from an address in its row
  * that may not be opened (a form or a sync may have written it, or it was a trial), its own limit of runs in a day or in
- * an hour (ROUTINE_LIMITS), too many results waiting for an OK, or a result that waited was dismissed or not applied in
- * time.
+ * an hour (ROUTINE_LIMITS), too many results waiting for an OK, a result that waited was dismissed or not applied in
+ * time, or its set time had passed by more than a day when the server came to look (missed).
  */
 export const AUTOMATION_SKIP_REASONS = [
   "nothing",
@@ -427,6 +440,7 @@ export const AUTOMATION_SKIP_REASONS = [
   "holds_full",
   "dismissed",
   "expired",
+  "missed",
 ] as const;
 export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number];
 

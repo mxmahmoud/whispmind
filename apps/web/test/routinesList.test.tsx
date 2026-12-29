@@ -279,6 +279,8 @@ describe("what a row says", () => {
     expect(rowState(routine("a", { pausedReason: "errors", enabled: false, holds: 1, lastRun: failed }))).toBe("paused");
     expect(rowState(routine("a", { holds: 1, lastRun: failed }))).toBe("held");
     expect(rowState(routine("a", { lastRun: failed, enabled: false }))).toBe("failed");
+    expect(rowState(routine("a", { lastRun: ran({ status: "skipped", reason: "missed" }) }))).toBe("missed");
+    expect(rowState(routine("a", { lastRun: ran({ status: "skipped", reason: "conditions" }) }))).toBe("on");
     expect(rowState(routine("a", { trigger: { type: "manual" }, enabled: false }))).toBe("manual");
     expect(rowState(routine("a", { enabled: false }))).toBe("off");
     expect(rowState(routine("a"))).toBe("on");
@@ -308,8 +310,9 @@ describe("what a row says", () => {
       routine("Archive", { enabled: false }),
       routine("Report", { lastRun: ran({ status: "error" }) }),
       routine("Alarm", { pausedReason: "errors", enabled: false }),
+      routine("Rent", { lastRun: ran({ status: "skipped", reason: "missed" }) }),
     ]);
-    expect(attention.map((r) => r.id)).toEqual(["Alarm", "backup", "Report"]);
+    expect(attention.map((r) => r.id)).toEqual(["Alarm", "backup", "Rent", "Report"]);
     expect(others.map((r) => r.id)).toEqual(["Archive", "Water plants"]);
   });
 
@@ -353,6 +356,10 @@ describe("what a row says", () => {
     expect(line({ lastRun: ran({ outcome: { told: 2 } }) })).toContain(last(t("routine.list.told", { count: 2 })));
     expect(line({ lastRun: ran() })).toContain(last(t("routine.list.done")));
     expect(line({ lastRun: ran({ status: "skipped" }) })).toContain(last(t("routine.list.skipped")));
+    // Said by the chip beside the name already, but where another one stands there.
+    const missed = ran({ status: "skipped", reason: "missed" });
+    expect(line({ lastRun: missed })).toBe(t("routine.list.when.schedule"));
+    expect(line({ lastRun: missed, holds: 1 })).toContain(last(t("routine.list.missed")));
     expect(line({ lastRun: ran({ status: "held" }) })).toContain(last(t("routine.list.waitingOk")));
     expect(line({ lastRun: ran({ status: "running" }) })).toContain(t("automation.state.running"));
     expect(line({ lastRun: ran({ status: "queued" }) })).not.toContain("last:");

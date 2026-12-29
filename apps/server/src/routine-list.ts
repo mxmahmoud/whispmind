@@ -366,8 +366,8 @@ export function listRoutines(
       if (!standing.see) return [];
       const run = lastRuns.get(a.id);
       const holds = waiting.get(a.id) ?? 0;
-      // As the app groups them: paused by the server, a result waiting for the person, or a last run that failed.
-      const look = !!pausedReasonOf(a) || holds > 0 || (!!run && runStatus(run) === "error");
+      // As the app groups them: paused by the server, a result waiting for the person, or a last run that failed or was missed.
+      const look = !!pausedReasonOf(a) || holds > 0 || (!!run && (runStatus(run) === "error" || skipReason(run) === "missed"));
       const place: Place = [look ? 0 : 1, a.name, a.id];
       return !after || compare(place, after) > 0 ? [{ a, standing, run, holds, place }] : [];
     })

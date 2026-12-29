@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { asc, eq, like } from "drizzle-orm";
 import { dateRunKey, dateTriggerTimes, dateTriggerWindow, dayIn, NOTIFY_TITLE_MAX, zonedInstant, type ChangeOrigin, type WeatherForecast } from "@whispmind/shared";
-import { removedRow } from "../src/automations.js";
+import { PAUSE_TIME, removedRow } from "../src/automations.js";
 import { aiRuns, auditEvents, automationNotices, automationRuns, automations, pages, users } from "../src/db/schema.js";
 import { HttpError } from "../src/http.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -135,6 +135,29 @@ describe("automations", () => {
     await automation({ name: "Nouvelle", trigger: { type: "row_added" }, steps: [{ type: "update_row", values: { [note]: "vue" } }] });
     expect((await boris.post(`/api/databases/${db}/rows`, { title: "Gaz" })).json()).toMatchObject({ row: { values: { [note]: "vue" } }, automationsRan: true });
     expect((await boris.post(`/api/databases/${db}/rows/${once}/duplicate`, {})).json()).toMatchObject({ automationsRan: true });
+  });
+
+  it("waits for a number whatever its decimal mark", async () => {
+    const number = async (name: string, type: string) => (await boris.post(`/api/databases/${db}/properties`, { name, type, config: {} })).json().property.id;
+    const [amount, share, sum] = [await number("Amount", "number"), await number("Share", "percent"), await number("Sum", "currency")];
+    const waits = (propertyId: string, to: string) =>
+      automation({ trigger: { type: "property_changed", propertyId, to }, steps: [{ type: "update_row", values: { [note]: "{{row.Note}}|" + to } }] });
+    for (const to of ["1234,5", "1.234,5", "1.234", "a few"]) expect((await waits(amount, to)).statusCode).toBe(200);
+    await waits(share, "12,5 %");
+    await waits(sum, "3.50");
+    const row = await addRow("Pool");
+    const set = async (cells: Record<string, unknown>) => {
+      expect((await boris.patch(`/api/databases/${db}/rows/${row}`, { values: { [note]: "", ...cells } })).statusCode).toBe(200);
+      await settle();
+      return (((await values(row))[note] ?? "") as string).split("|").filter(Boolean).sort();
+    };
+    expect(await set({ [amount]: 1234.5 })).toEqual(["1.234,5", "1234,5"]);
+    // One mark alone never groups: it was the cell's own text before.
+    expect(await set({ [amount]: 1.234 })).toEqual(["1.234"]);
+    expect(await set({ [amount]: 1234 })).toEqual([]);
+    expect(await set({ [amount]: null })).toEqual([]);
+    expect(await set({ [share]: 12.5 })).toEqual(["12,5 %"]);
+    expect(await set({ [sum]: 3.5 })).toEqual(["3.50"]);
   });
 
   it("computes formulas in step values: a task that repeats once done", async () => {
@@ -767,7 +790,10 @@ describe("routines without a database", () => {
     ideas = made.id;
     title = (made.properties as { id: string; type: string }[]).find((p) => p.type === "title")!.id;
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   const daily = { type: "schedule", frequency: "daily", interval: 1, weekdays: [], monthDay: 1, time: "08:00", timeZone: "UTC", startDate: "2027-01-04", endDate: null };
   /** The day after its first one, at this time: what the minute check is told. */
@@ -831,11 +857,13 @@ describe("routines without a database", () => {
     expect(lines(id).find((l) => l.id === failed)).toMatchObject({ status: "error", error: "Guests can't have routines of their own." });
     expect(inFeed(id)).toMatchObject([{ userId: alexId, key: `failed:${failed}`, kind: "system" }]);
     expect(await feed(alex)).toMatchObject([
-      { kind: "system", pageId: null, link: `/routines/${id}?tab=history`, pageTitle: "Morning", title: "Routine “Morning” failed", excerpt: expect.stringContaining("Guests can't have routines") },
+      { kind: "system", pageId: null, link: `/routines/${id}?tab=history&run=${failed}`, pageTitle: "Morning", title: "Routine “Morning” failed", excerpt: expect.stringContaining("Guests can't have routines") },
     ]);
 
-    // After five in a row it is paused, says so without naming a database, and the log says it is somebody's own.
-    for (let i = 0; i < 4; i++) await app.automations.runNow(stored(id));
+    // After five in a row over half an hour it is paused, says so without naming a database, and the log says it is somebody's own.
+    for (let i = 0; i < 3; i++) await app.automations.runNow(stored(id));
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + PAUSE_TIME });
+    await app.automations.runNow(stored(id));
     await settle();
     expect(stored(id)).toMatchObject({ enabled: false, pausedReason: "errors" });
     const paused = (await feed(alex)).find((n) => n.title.includes("paused"))!;
@@ -865,7 +893,7 @@ describe("routines without a database", () => {
     app.db.update(automations).set({ steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] }).where(eq(automations.id, id)).run();
     await addRow("Eau");
     await settle();
-    expect((await feed(boris))[0]).toMatchObject({ kind: "system", pageId: null, link: `/routines/${id}?tab=history`, pageTitle: "Relance", title: "La routine «\u00a0Relance\u00a0» a échoué" });
+    expect((await feed(boris))[0]).toMatchObject({ kind: "system", pageId: null, link: expect.stringContaining(`/routines/${id}?tab=history&run=`), pageTitle: "Relance", title: "La routine «\u00a0Relance\u00a0» a échoué" });
     expect(await feed(alex)).toHaveLength(1);
   });
 

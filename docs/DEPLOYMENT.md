@@ -354,7 +354,7 @@ it. People who can only read it get, through the API or MCP, their names, whethe
 not what they do. A routine without a database is its owner's alone: administrators can't see it, change it, turn it off
 or run it in the app. The activity log says that one was made, changed or paused, without its name, and the list of AI
 runs shows whose runs there were, without their text. Disabling an account stops that person's routines: their runs
-fail, and each is paused after five.
+fail, and each is [paused](ROUTINES.md#failures-and-pauses) after a few.
 
 What one person's routines can use up is limited: 100 routines a person; 200 runs of a routine in 24 hours, and 60 in an
 hour when changes in a database set it off; 30 notices a person gets in an hour. Runs are counted in windows that begin
@@ -385,7 +385,7 @@ slow services that one person's routines call can delay other people's. The othe
 - **Settings**: changes in Security, E-mail, SSO, automatic backups and plugins (the names of the settings changed,
   never the passwords or keys), SCIM tokens made or removed.
 - **Routines**: routines created, changed (the names of the settings changed, never their content), taken over, turned
-  on, turned off or deleted, and those Whispmind paused, with the reason: after five failures in a row, or because a
+  on, turned off or deleted, and those Whispmind paused, with the reason: after failures in a row, or because a
   column that sets the routine off was deleted or became another type. A change of what the AI may read
   is named as such, and so is a routine that comes to read everything its owner can. The line's target is the routine
   (its name), and the database it belongs to is in the line's details. A routine without a database is its owner's

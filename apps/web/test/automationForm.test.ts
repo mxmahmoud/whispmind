@@ -278,6 +278,8 @@ describe("the names of values", () => {
     expect(optionName(status, "o_gone")).toBe(t("automation.optionGone"));
     // A column without options holds free text: shown as written.
     expect(optionName(prop("p_note", "Note", "text"), "Paid")).toBe("Paid");
+    expect(optionName(prop("p_note", "Note", "text"), "1234,5")).toBe("1234,5");
+    expect(["1234.5", "1234,5", "a few"].map((to) => optionName(prop("p_cost", "Cost", "number"), to))).toEqual(["1234.5", "1234.5", "a few"]);
     expect(optionName(undefined, "o_done")).toBe("o_done");
   });
 

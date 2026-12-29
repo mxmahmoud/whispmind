@@ -124,7 +124,7 @@ describe("what is new for a device", () => {
     expect(news.map((n) => n.at)).toEqual([...news.map((n) => n.at)].sort((a, b) => b - a));
     // Who owns the routine is led to its history.
     await addRoutineNotice(app, { automationId: id, userId: borisId, key: "failed:r1", kind: "system", title: "It failed" });
-    expect((await ask(boris)).news.find((n) => n.title === "It failed")).toMatchObject({ body: "Water the plants", url: `/routines/${id}?tab=history` });
+    expect((await ask(boris)).news.find((n) => n.title === "It failed")).toMatchObject({ body: "Water the plants", url: `/routines/${id}?tab=history&run=r1` });
 
     // Read somewhere else, nothing of it is new any more.
     await alice.post("/api/comments/notifications/read", {});

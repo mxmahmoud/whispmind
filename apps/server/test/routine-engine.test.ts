@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, gt } from "drizzle-orm";
 import { AI_RUN_LIMITS, NOTIFY_PER_HOUR, NOTIFY_RECIPIENTS_MAX, ROUTINE_LIMITS, tIn, type AutomationRunOutcome, type ChangeOrigin, type DatabaseProperty } from "@whispmind/shared";
 import type { AiProvider } from "../src/ai-types.js";
-import { AUTOMATION_HEADER, createAutomations, LOOP_RUNS, PAUSE_AFTER, rowSnapshot, SLOW_WAITING_MAX } from "../src/automations.js";
+import { AUTOMATION_HEADER, createAutomations, LOOP_RUNS, PAUSE_AFTER, PAUSE_AT_ONCE, PAUSE_TIME, rowSnapshot, SLOW_WAITING_MAX } from "../src/automations.js";
 import { aiRuns, auditEvents, automationNotices, automationRuns, automations, pageMentions, users, workspaceMembers } from "../src/db/schema.js";
 import { HttpError } from "../src/http.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
@@ -146,6 +146,20 @@ async function run(id: string) {
   return lines(id).find((l) => l.id === line)!;
 }
 const outcome = async (id: string) => (await run(id)).outcome;
+/** Runs a routine by hand as if the time given had passed. */
+async function runAfter(ms: number, id: string) {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + ms });
+  try {
+    return await run(id);
+  } finally {
+    vi.useRealTimers();
+  }
+}
+/** Has one that fails do so in a row, and again half an hour later: it is paused then. */
+async function failsOn(id: string, before = PAUSE_AFTER - 1) {
+  for (let i = 0; i < before; i++) await run(id);
+  await runAfter(PAUSE_TIME, id);
+}
 const addRow = async (title: string, values: Record<string, unknown> = {}, by = alex) => {
   const res = await by.post(`/api/databases/${tasks}/rows`, { title, values });
   expect(res.statusCode, res.body).toBe(200);
@@ -978,7 +992,7 @@ describe("dates and set times that something stands in the way of", () => {
   const timed = (id: string) => lines(id).filter((l) => l.key?.startsWith("schedule:"));
   const noteOf = async (row: string) => (await alex.get(`/api/databases/${tasks}/rows/${row}`)).json().row.values[col.Note!] as unknown;
 
-  it("are known to have run for a day, however many runs came after them", async () => {
+  it("are known to have run for a week, however many runs came after them", async () => {
     const id = personal({ trigger: daily, steps: [addsIdea("At eight")] });
     await app.automations.tick(at(4, "08:00"));
     await settle();
@@ -992,10 +1006,15 @@ describe("dates and set times that something stands in the way of", () => {
     expect(timed(id).map((l) => l.id)).toEqual([first!.id]);
     expect(await titlesOf(ideas)).toHaveLength(22);
 
-    // A day later no check looks back that far, and the line goes like any other.
-    app.db.update(automationRuns).set({ createdAt: new Date(Date.now() - 25 * HOUR) }).where(eq(automationRuns.id, first!.id)).run();
-    await run(id);
-    expect(timed(id)).toEqual([]);
+    // For some days it is still looked for, to say when a time was missed.
+    const aged = async (ms: number) => {
+      app.db.update(automationRuns).set({ createdAt: new Date(Date.now() - ms) }).where(eq(automationRuns.id, first!.id)).run();
+      await run(id);
+      return timed(id).length;
+    };
+    expect(await aged(6 * DAY)).toBe(1);
+    // Later no check looks back that far, and the line goes like any other.
+    expect(await aged(7 * DAY + HOUR)).toBe(0);
   });
 
   it("come again at the next check when too many runs waited for their AI turn", async () => {
@@ -1403,12 +1422,45 @@ describe("what the owner hears of runs that don't work", () => {
     await share(tasks, samId, "editor");
     const id = routine({ name: "Copy", steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] });
     await addRow("Bins");
-    expect(await feed(alex)).toMatchObject([{ kind: "system", title: "Routine “Copy” failed", excerpt: expect.stringContaining("Step 1"), link: `/routines/${id}?tab=history` }]);
+    expect(await feed(alex)).toMatchObject([{ kind: "system", title: "Routine “Copy” failed", excerpt: expect.stringContaining("Step 1"), link: `/routines/${id}?tab=history&run=${lines(id)[0]!.id}` }]);
     expect(await feed(sam)).toEqual([]);
     // A message to its owner alone that can't be made fails the same way.
     const message = personal({ name: "Morning", steps: [tell({ title: "{{= nonsense(}}" })] });
     expect(await run(message)).toMatchObject({ status: "error" });
     expect((await feed(alex)).map((n) => n.title)).toContain("Routine “Morning” failed");
+  });
+
+  it("leads to the run that failed, which stays for a week however busy the routine is", async () => {
+    const id = routine({ name: "Copy", steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] });
+    await addRow("Bins");
+    const failed = lines(id)[0]!.id;
+    expect(await feed(alex)).toMatchObject([{ title: "Routine “Copy” failed", link: `/routines/${id}?tab=history&run=${failed}` }]);
+    expect(pushes.filter((p) => p.payload.title === "Routine “Copy” failed").map((p) => p.payload.url)).toEqual([`/routines/${id}?tab=history&run=${failed}`]);
+    const add = (name: string, status: string, count: number, from: number) =>
+      app.db
+        .insert(automationRuns)
+        .values(Array.from({ length: count }, (_, i) => ({ id: `${name}-${i}`, automationId: id, status, createdAt: new Date(from + i * 1000) })))
+        .run();
+    const now = Date.now();
+    app.db.update(automationRuns).set({ createdAt: new Date(now - 2 * DAY) }).where(eq(automationRuns.id, failed)).run();
+    add("gone", "error", 2, now - 7 * DAY - HOUR);
+    add("well", "ok", 30, now - 3 * HOUR);
+    change(id, { steps: [addsIdea()] });
+    await addRow("Glass");
+    const shown = async (runs: number) => ((await alex.get(`/api/automations/${id}?runs=${runs}`)).json().automation.runs as { id: string }[]).map((r) => r.id);
+    expect(lines(id)).toHaveLength(21);
+    const all = await shown(20);
+    expect(all).toHaveLength(21);
+    expect(all.at(-1)).toBe(failed);
+    expect(await shown(5)).toHaveLength(5);
+
+    // Twenty of them at most, the latest ones.
+    add("often", "error", 25, now - DAY);
+    await addRow("Paper");
+    const many = await shown(20);
+    expect(many).toHaveLength(40);
+    expect(many.slice(20)).toEqual(Array.from({ length: 20 }, (_, i) => `often-${24 - i}`));
+    expect(lines(id)).toHaveLength(40);
   });
 
   it("is that a stop cut a run off, which is no failure of the routine", async () => {
@@ -1419,15 +1471,76 @@ describe("what the owner hears of runs that don't work", () => {
     await settle();
     expect(states(id)).toEqual([expect.stringMatching(/^error: The server stopped while this run was under way/)]);
     expect(await feed(alex)).toMatchObject([
-      { kind: "system", title: "Routine “Morning” failed", excerpt: expect.stringContaining("Check whether its steps were done"), link: `/routines/${id}?tab=history`, read: false },
+      { kind: "system", title: "Routine “Morning” failed", excerpt: expect.stringContaining("Check whether its steps were done"), link: `/routines/${id}?tab=history&run=cut`, read: false },
     ]);
     expect(app.db.select().from(automationNotices).where(eq(automationNotices.automationId, id)).all()).toMatchObject([{ userId: alexId, key: "failed:cut" }]);
     // It counts for nothing: the routine is paused after five failures of its own, as ever.
     change(id, { steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] });
-    for (let i = 0; i < PAUSE_AFTER - 1; i++) await run(id);
+    for (let i = 0; i < PAUSE_AFTER - 2; i++) await run(id);
+    await runAfter(PAUSE_TIME, id);
     expect(stored(id)).toMatchObject({ enabled: true, pausedReason: null });
-    await run(id);
+    await runAfter(PAUSE_TIME, id);
     expect(stored(id)).toMatchObject({ enabled: false, pausedReason: "errors" });
+  });
+
+  it("is that it was paused: after five failures in a row over half an hour, or twenty at once", async () => {
+    const broken = [{ type: "add_row", databaseId: "nowhere", values: {} }];
+    const said = async () => (await feed(alex)).filter((n) => n.title.includes("paused")).map((n) => n.excerpt.split(".")[0]);
+    const slow = personal({ steps: broken });
+    for (let i = 0; i < PAUSE_AFTER + 1; i++) await run(slow);
+    expect(stored(slow)).toMatchObject({ enabled: true, pausedReason: null });
+    await runAfter(PAUSE_TIME, slow);
+    expect(stored(slow)).toMatchObject({ enabled: false, pausedReason: "errors" });
+    expect(await said()).toEqual(["It failed 7 times in a row"]);
+
+    const busy = personal({ steps: broken });
+    for (let i = 0; i < PAUSE_AT_ONCE - 1; i++) await run(busy);
+    expect(stored(busy)).toMatchObject({ enabled: true });
+    await run(busy);
+    expect(stored(busy)).toMatchObject({ enabled: false, pausedReason: "errors" });
+    expect((await said()).sort()).toEqual(["It failed 20 times in a row", "It failed 7 times in a row"]);
+  });
+
+  it("is that it failed, not that it was paused again, once it is turned on after a restart", async () => {
+    const id = personal({ steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] });
+    await failsOn(id);
+    expect(stored(id)).toMatchObject({ enabled: false });
+    const age = (ms: number) => {
+      for (const { id: line, createdAt } of lines(id)) app.db.update(automationRuns).set({ createdAt: new Date(createdAt.getTime() - ms) }).where(eq(automationRuns.id, line)).run();
+    };
+    age(3 * HOUR);
+    app.db.update(automationNotices).set({ createdAt: new Date(Date.now() - 2 * HOUR) }).where(eq(automationNotices.automationId, id)).run();
+    change(id, { enabled: true, pausedReason: null });
+    const restarted = createAutomations(app);
+    try {
+      await restarted.runNow(stored(id));
+      await restarted.idle();
+      expect(stored(id)).toMatchObject({ enabled: true });
+      // Those since then count, over the restart after it too.
+      for (let i = 0; i < PAUSE_AFTER - 2; i++) await restarted.runNow(stored(id));
+      await restarted.idle();
+    } finally {
+      await restarted.stop();
+    }
+    app.db.update(automationRuns).set({ createdAt: new Date(Date.now() - PAUSE_TIME) }).where(and(eq(automationRuns.automationId, id), gt(automationRuns.createdAt, new Date(Date.now() - HOUR)))).run();
+    const again = createAutomations(app);
+    try {
+      await again.runNow(stored(id));
+      await again.idle();
+      expect(stored(id)).toMatchObject({ enabled: false, pausedReason: "errors" });
+    } finally {
+      await again.stop();
+    }
+  });
+
+  it("is not that older failures were in a row, between which the good runs are gone from the log", async () => {
+    const id = personal({ steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] });
+    const values = (name: string, status: string, count: number, from: number) =>
+      Array.from({ length: count }, (_, i) => ({ id: `${name}-${i}`, automationId: id, status, durationMs: 1, error: status === "error" ? "x" : "busy", createdAt: new Date(from + i) }));
+    app.db.insert(automationRuns).values([...values("old", "error", 20, Date.now() - DAY), ...values("skip", "skipped", 19, Date.now() - HOUR)]).run();
+    await run(id);
+    expect(stored(id)).toMatchObject({ enabled: true, pausedReason: null });
+    expect((await feed(alex)).map((n) => n.title)).toEqual(["Routine “Tidy up” failed"]);
   });
 
   it("is told in the owner's language when they are the reason", async () => {
@@ -1453,7 +1566,8 @@ describe("what the owner hears of runs that don't work", () => {
     app.db.update(users).set({ disabled: true }).where(eq(users.id, max.id)).run();
     const id = routine({ name: "Copy", createdBy: sam.id, trigger: { type: "manual" }, steps: [addsIdea()] });
     app.db.update(users).set({ disabled: true }).where(eq(users.id, sam.id)).run();
-    for (let i = 0; i < 6; i++) await run(id);
+    await failsOn(id);
+    await run(id);
     expect(stored(id)).toMatchObject({ enabled: false, pausedReason: "errors" });
     for (const client of [alex, eve.client]) {
       const notices = await feed(client);
@@ -1466,7 +1580,7 @@ describe("what the owner hears of runs that don't work", () => {
 
     // One that fails for another reason is its owner's to know alone.
     const failing = routine({ name: "Broken", trigger: { type: "manual" }, steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] });
-    for (let i = 0; i < 5; i++) await run(failing);
+    await failsOn(failing);
     expect(stored(failing)).toMatchObject({ enabled: false });
     expect(await feed(eve.client)).toHaveLength(1);
   });
@@ -1477,7 +1591,7 @@ describe("what the owner hears of runs that don't work", () => {
     await share(tasks, eve.id, "full");
     const advice = async (access: { edit: "owner" | "editors"; ask: boolean }) => {
       const id = routine({ createdBy: sam.id, trigger: { type: "manual" }, steps: [addsIdea()], access });
-      for (let i = 0; i < 5; i++) await run(id);
+      await failsOn(id);
       expect(stored(id)).toMatchObject({ enabled: false });
       return (await feed(eve.client))[0]!.excerpt;
     };
@@ -1493,7 +1607,7 @@ describe("what the owner hears of runs that don't work", () => {
     // Sam can only read the database now.
     const pausing = () => routine({ createdBy: sam.id, trigger: { type: "manual" }, steps: [addsIdea()] });
     for (let i = 0; i < NOTIFY_PER_HOUR - 1; i++) countTold(app, alexId, Date.now());
-    for (const id of [pausing(), pausing()]) for (let i = 0; i < 5; i++) await run(id);
+    for (const id of [pausing(), pausing()]) await failsOn(id);
     expect(await feed(alex)).toHaveLength(1);
   });
 
@@ -1521,7 +1635,7 @@ describe("what the owner hears of runs that don't work", () => {
     expect(pushes.at(-1)!.payload.url).toBe("/reminders");
 
     // Paused after five, someone who can take it over hears of it.
-    for (let i = 0; i < 4; i++) await run(tells);
+    await failsOn(tells, 3);
     expect(await feed(alex)).toMatchObject([{ pageId: tasks, title: "Routine “Tidy up” was paused" }]);
   });
 });

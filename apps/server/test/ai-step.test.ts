@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { and, eq } from "drizzle-orm";
 import {
@@ -17,7 +17,7 @@ import { createAiRuns } from "../src/ai-runs.js";
 import { linkKey } from "../src/ai-links.js";
 import { aiAddress, aiMarkdown, aiUrlCell, lacksWeb, onlyLinkLeft, plainText } from "../src/ai-step.js";
 import { AiProviderError, type AiProvider } from "../src/ai-types.js";
-import { createAutomations } from "../src/automations.js";
+import { createAutomations, PAUSE_TIME } from "../src/automations.js";
 import { aiRuns, automationRuns, automations, carriedWords, pages, pastPageWriters } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -190,6 +190,7 @@ beforeEach(async () => {
   await start();
 });
 afterEach(async () => {
+  vi.useRealTimers();
   limits.automationCoolDownMs = coolDown;
   await app.close();
   for (const server of servers.splice(0)) {
@@ -1451,7 +1452,9 @@ describe("budget and service", () => {
     expect(status).toBe("error");
     expect(error).toContain("clé");
     expect(await listed(id)).toMatchObject({ enabled: true, pausedReason: null });
-    for (let i = 0; i < 4; i++) await last(`Bad key ${i}`);
+    for (let i = 0; i < 3; i++) await last(`Bad key ${i}`);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + PAUSE_TIME });
+    await last("Bad key, still");
     expect(await listed(id)).toMatchObject({ enabled: false, pausedReason: "errors" });
   });
 

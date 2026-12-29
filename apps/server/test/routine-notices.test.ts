@@ -56,7 +56,7 @@ const feed = async (c: Client) => (await c.get("/api/comments/notifications")).j
 const notices = (userId: string) => app.db.select().from(automationNotices).where(eq(automationNotices.userId, userId)).all();
 
 describe("notices of routines in the feed", () => {
-  it("adds one for the owner that opens the routine's history, and a newer one with the same key replaces it", async () => {
+  it("adds one for the owner that opens the routine's history at the run that failed, and a newer one with the same key replaces it", async () => {
     const id = routine();
     const first = await addRoutineNotice(app, { automationId: id, userId: alexId, key: "failed:r1", kind: "system", title: (l) => `It failed (${l})`, body: "Step 1" });
     expect(first).toBeTruthy();
@@ -65,7 +65,7 @@ describe("notices of routines in the feed", () => {
         id: first,
         kind: "system",
         pageId: null,
-        link: `/routines/${id}?tab=history`,
+        link: `/routines/${id}?tab=history&run=r1`,
         pageTitle: "Water the plants",
         pageIcon: null,
         threadId: null,
@@ -77,7 +77,7 @@ describe("notices of routines in the feed", () => {
       },
     ]);
     expect(pushes).toEqual([
-      { endpoint: "https://push.example.com/alex", payload: { title: "It failed (en)", body: "Step 1\nWater the plants", url: `/routines/${id}?tab=history`, tag: first } },
+      { endpoint: "https://push.example.com/alex", payload: { title: "It failed (en)", body: "Step 1\nWater the plants", url: `/routines/${id}?tab=history&run=r1`, tag: first } },
     ]);
 
     await alex.post("/api/comments/notifications/read", { ids: [first] });

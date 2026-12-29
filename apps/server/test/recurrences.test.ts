@@ -41,9 +41,11 @@ describe("next occurrence", () => {
 let app: FastifyInstance;
 let boris: Client;
 let ws: string;
+let pushes: { title: string }[];
 
 beforeEach(async () => {
-  app = await makeApp();
+  pushes = [];
+  app = await makeApp(undefined, {}, { pushSender: async (_sub, payload) => void pushes.push(JSON.parse(payload)) });
   boris = await setupAdmin(app);
   ws = await boris.personalWorkspace();
 });
@@ -71,6 +73,29 @@ describe("recurring templates", () => {
     const after = (await boris.get(`/api/pages/${tpl}/recurrence`)).json().recurrence;
     expect(new Date(after.nextRunAt).getTime() - due.getTime()).toBe(7 * 86_400_000);
     expect(after).toMatchObject({ lastError: null });
+  });
+
+  it("names the row, not the template, to the people it mentions, and gives a routine the row with its title", async () => {
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password", locale: "en" });
+    const aliceId = await alice.id();
+    await alice.post("/api/reminders/push-subscriptions", { endpoint: "https://push.example.com/alice", keys: { p256dh: "k", auth: "a" } });
+    const db = (await boris.post("/api/databases", { workspaceId: ws, parentId: null, title: "Shopping" })).json().database;
+    await boris.put(`/api/pages/${db.id}/shares`, { userId: aliceId, role: "viewer" });
+    const note = (await boris.post(`/api/databases/${db.id}/properties`, { name: "Note", type: "text", config: {} })).json().property.id;
+    const tpl = (await boris.post(`/api/databases/${db.id}/templates`)).json().template.id;
+    await boris.patch(`/api/pages/${tpl}`, { title: "List" });
+    const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "userMention", attrs: { id: "m1", userId: aliceId, name: "Alice" } }] }] };
+    expect((await boris.put(`/api/pages/${tpl}/content`, { content })).statusCode).toBe(200);
+    const added = { name: "Copy", enabled: true, trigger: { type: "row_added" }, steps: [{ type: "update_row", values: { [note]: "{{row.title}}" } }] };
+    expect((await boris.post(`/api/databases/${db.id}/automations`, added)).statusCode).toBe(200);
+
+    const due = new Date((await schedule(tpl, {})).json().recurrence.nextRunAt);
+    await app.recurrences.tick(new Date(due.getTime() + 1000));
+    await app.automations.idle();
+    const [row] = (await boris.post(`/api/databases/${db.id}/query`, {})).json().rows;
+    expect(row.title).toMatch(/^List — .+/);
+    expect(row.values[note]).toBe(row.title);
+    await expect.poll(() => pushes.map((p) => p.title)).toEqual([`Boris mentioned you in ${row.title}`]);
   });
 
   it("makes pages from a page template in the chosen page, and says when it can't", async () => {

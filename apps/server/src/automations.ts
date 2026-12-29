@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, like, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import {
   AI_RUN_OPEN_STATUSES,
   aiRunErrorKey,
@@ -36,6 +36,7 @@ import {
   ROUTINE_LIMITS,
   routineFormOf,
   t,
+  targetNumber,
   tIn,
   usesAi,
   weatherHolds,
@@ -106,8 +107,14 @@ export function fromAutomation(req: FastifyRequest): boolean {
 const KEPT_RUNS = 20;
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
+/** Runs that failed are kept this long past the latest ones, KEPT_RUNS of them at most: on a busy routine they would be gone within the hour. */
+const KEPT_FAILURES = 7 * DAY;
 /** A date that arrived longer ago than this (the server was off) doesn't set anything off any more. */
 const TOO_LATE = DAY;
+/** How far back a set time that is too late by then is looked for, to say that it was missed (noteMissed). */
+const MISSED_BACK = 7 * DAY;
+/** Checks further apart than this may have missed a time between them: the server was off, or the computer slept. */
+const CHECK_GAP = 5 * 60_000;
 /**
  * How long a date's or a set time's run waits before each further try, when the forecast or the AI service didn't answer:
  * three tries within about an hour, for a network or a service that is away for a moment.
@@ -124,8 +131,14 @@ const KEPT_DAYS = 400;
 export const SLOW_WAITING_MAX = 20;
 /** At most this many runs of one automation on one row in an hour: more are skipped, which stops loops with a sync. */
 export const LOOP_RUNS = 6;
-/** After this many failed runs in a row, an automation is paused (turned off) and its author told. */
+/**
+ * After this many failed runs in a row, an automation is paused (turned off) and its author told: once they reach over
+ * PAUSE_TIME, as a service that is away for a few minutes fails a busy one many times, and nobody would turn it on again.
+ * PAUSE_AT_ONCE of them are too many however close together.
+ */
 export const PAUSE_AFTER = 5;
+export const PAUSE_TIME = 30 * 60_000;
+export const PAUSE_AT_ONCE = 20;
 /**
  * What the owner is told when its latest runs were skipped for one of these reasons: somebody has to act for it to run again.
  * Not for an address in the row that may not be opened (link_not_read): that is a rule, and nothing is to be set right.
@@ -163,7 +176,8 @@ export const SCAN_MAX = 15 * 60_000;
 const CLOCK_SLACK = 10 * 60_000;
 /**
  * The minute check waits for the clock this long at most (on the process's own steady clock): past that, the times
- * logged were the wrong ones (written while the clock was ahead), and they are set back to the clock's time.
+ * logged were the wrong ones (written while the clock was ahead), and they are set back to the clock's time. Not where they
+ * are more than a day ahead (clockBehind).
  */
 const CLOCK_DOUBT_MAX = 30 * 60_000;
 /** A run in these states is still to come, under way or waiting for its owner's OK: never pruned, never counted as done. */
@@ -280,6 +294,42 @@ const RUN_SHOWN = {
 };
 
 /**
+ * The latest lines of an automation's log, the last one first. Those from later than now come after all others, whichever clock
+ * was wrong: they were written before it went back (clockBehind), or the runs of today would stand under them, and be pruned.
+ */
+function latestRuns(db: Db, automationId: string, limit: number): Pick<RunLine, keyof typeof RUN_SHOWN>[] {
+  const until = new Date(Date.now() + CLOCK_SLACK);
+  const read = (when: SQL, most: number) =>
+    db
+      .select(RUN_SHOWN)
+      .from(automationRuns)
+      .where(and(eq(automationRuns.automationId, automationId), when))
+      .orderBy(desc(automationRuns.createdAt), desc(sql`rowid`))
+      .limit(most)
+      .all();
+  const runs = read(lte(automationRuns.createdAt, until), limit);
+  return runs.length < limit ? [...runs, ...read(gt(automationRuns.createdAt, until), limit - runs.length)] : runs;
+}
+
+/** The runs of an automation that failed lately, past its latest ones (KEPT_FAILURES). `latest`: the ids of all of those kept. */
+function olderFailures(db: Db, automationId: string, latest: readonly string[]): Pick<RunLine, keyof typeof RUN_SHOWN>[] {
+  return db
+    .select(RUN_SHOWN)
+    .from(automationRuns)
+    .where(
+      and(
+        eq(automationRuns.automationId, automationId),
+        eq(automationRuns.status, "error"),
+        gte(automationRuns.createdAt, new Date(Date.now() - KEPT_FAILURES)),
+        notInArray(automationRuns.id, [...latest]),
+      ),
+    )
+    .orderBy(desc(automationRuns.createdAt))
+    .limit(KEPT_RUNS)
+    .all();
+}
+
+/**
  * Runs of an automation as `viewerId` sees them. Its owner alone is told why one failed, or what is noted of one that went
  * well: the text comes from steps that ran with the owner's rights, and may name what nobody else can read. The others get
  * how it went, in codes and counts. The AI runs of its AI step, too, are named to their owner only.
@@ -352,19 +402,14 @@ export function forgetRunTexts(db: Db, automationId: string) {
 }
 
 /**
- * An automation with its latest runs, as `viewerId` sees it. One whose trigger can't be read is off, whatever is saved, as it
- * never runs.
+ * An automation with its latest runs, as `viewerId` sees it. Asked for all that are kept, it has the older ones that failed below
+ * them. One whose trigger can't be read is off, whatever is saved, as it never runs.
  */
 export function toAutomation(db: Db, a: AutomationRow, viewerId: string, runLimit = SHOWN_RUNS): Automation {
   const trigger = automationTriggerSchema.safeParse(a.trigger);
   const steps = Array.isArray(a.steps) ? (a.steps as unknown[]) : [];
-  const runs = db
-    .select(RUN_SHOWN)
-    .from(automationRuns)
-    .where(eq(automationRuns.automationId, a.id))
-    .orderBy(desc(automationRuns.createdAt))
-    .limit(Math.min(Math.max(runLimit, 1), KEPT_RUNS))
-    .all();
+  const runs = latestRuns(db, a.id, Math.min(Math.max(runLimit, 1), KEPT_RUNS));
+  if (runs.length === KEPT_RUNS) runs.push(...olderFailures(db, a.id, runs.map((r) => r.id)));
   const author = db.select({ name: users.name }).from(users).where(eq(users.id, a.createdBy)).get();
   return {
     id: a.id,
@@ -1369,6 +1414,8 @@ export function createAutomations(app: FastifyInstance) {
           eq(automationRuns.automationId, automationId),
           eq(automationRuns.rowId, rowId),
           gte(automationRuns.createdAt, new Date(Date.now() - HOUR)),
+          // Not those from before the clock went back: they would count until that time comes.
+          lte(automationRuns.createdAt, new Date(Date.now() + CLOCK_SLACK)),
           inArray(automationRuns.status, [...LOOP_COUNTED]),
           notATrial,
         ),
@@ -1415,58 +1462,58 @@ export function createAutomations(app: FastifyInstance) {
     prune(a.id);
   }
 
-  // Failed runs in a row of each automation since it was last saved, counted as runs end; read from the log after a start.
-  const failures = new Map<string, { since: number; n: number }>();
+  // Failed runs in a row of each automation since it was last saved, and when the first of them was: counted as runs end, read
+  // from the log after a start.
+  const failures = new Map<string, { since: number; n: number; first: number }>();
 
   /**
-   * The failed runs in a row at the end of the log, since the automation was last saved. Only runs that ended count:
-   * those a stop cut off have no duration. Trials are left out, as when they end.
+   * The failed runs in a row at the end of the log, since the automation was last saved or paused. Only runs that ended count:
+   * those a stop cut off have no duration. Trials are left out, as when they end. Of the latest runs alone: between older
+   * failures, the runs that went well are gone (prune).
    */
-  function failuresLogged(a: AutomationRow): number {
-    const ended = db
-      .select({ status: automationRuns.status })
-      .from(automationRuns)
-      .where(
-        and(
-          eq(automationRuns.automationId, a.id),
-          inArray(automationRuns.status, ["ok", "error"]),
-          isNotNull(automationRuns.durationMs),
-          notATrial,
-          ...(a.updatedAt ? [gte(automationRuns.createdAt, a.updatedAt)] : []),
-        ),
-      )
-      .orderBy(desc(automationRuns.createdAt), desc(sql`rowid`))
-      .limit(KEPT_RUNS)
-      .all();
-    const n = ended.findIndex((r) => r.status !== "error");
-    return n === -1 ? ended.length : n;
+  function failuresLogged(a: AutomationRow): { n: number; first: number } | null {
+    const paused = db
+      .select({ at: automationNotices.createdAt })
+      .from(automationNotices)
+      .where(and(eq(automationNotices.automationId, a.id), eq(automationNotices.key, `paused:${a.id}`), eq(automationNotices.userId, a.createdBy)))
+      .get();
+    const ended = latestRuns(db, a.id, KEPT_RUNS).filter(
+      (r) =>
+        (r.status === "ok" || r.status === "error") &&
+        r.durationMs !== null &&
+        !r.outcome?.trial &&
+        (!a.updatedAt || r.createdAt >= a.updatedAt) &&
+        (!paused || r.createdAt > paused.at),
+    );
+    const well = ended.findIndex((r) => r.status === "ok");
+    const failed = well === -1 ? ended : ended.slice(0, well);
+    return failed.length ? { n: failed.length, first: failed.at(-1)!.createdAt.getTime() } : null;
   }
 
   /**
    * Counts a run that went well or failed (a skip counts for nothing: no work to do, no forecast, too busy, the loop
-   * guard; nor does a trial, see end). The first failure after a good run tells the author; the PAUSE_AFTER-th in a row
-   * pauses the automation, tells them and goes into the activity log. Counting starts again after each pause, and after each
+   * guard; nor does a trial, see end). The first failure after a good run tells the author; too many in a row (PAUSE_AFTER)
+   * pause the automation, tell them and go into the activity log. Counting starts again after each pause, and after each
    * change to it. `lineId`: the run's line.
    */
   function afterRun(a: AutomationRow, lineId: string, error: string | null) {
     const since = a.updatedAt?.getTime() ?? 0;
+    const now = Date.now();
+    const none = { n: 0, first: now };
+    if (!error) return void failures.set(a.id, { since, ...none });
     const known = failures.get(a.id);
-    // In a row so far, this run included. After a start, the log tells, but for failures before a pause they caused (the
-    // log holds this run too, unless the automation was changed after it was set off).
-    let n = 0;
-    if (known && known.since === since) n = error ? known.n + 1 : 0;
-    else if (error) {
-      const logged = failuresLogged(a);
-      n = logged % PAUSE_AFTER || (logged ? PAUSE_AFTER : 1);
-    }
-    failures.set(a.id, { since, n: n % PAUSE_AFTER });
-    if (!error) return;
+    // In a row so far, this run included. After a start, the log tells (which holds this run too, unless the automation was
+    // changed after it was set off).
+    const { n, first } =
+      known?.since === since ? { n: known.n + 1, first: known.n ? known.first : now } : (failuresLogged(a) ?? { n: 1, first: now });
+    const enough = n >= PAUSE_AT_ONCE || (n >= PAUSE_AFTER && now - first >= PAUSE_TIME);
+    failures.set(a.id, { since, ...(enough ? none : { n, first }) });
     if (n === 1) tellAuthor(a, `failed:${lineId}`, (l) => failedTitle(a, l), (l) => tIn(l, "automation.notice.failedBody", { error, count: PAUSE_AFTER }));
-    if (n >= PAUSE_AFTER) pause(a, error);
+    if (enough) pause(a, error, n);
   }
 
-  /** Turns off an automation that failed PAUSE_AFTER times in a row (unless someone did already), and says so. */
-  function pause(a: AutomationRow, error: string) {
+  /** Turns off an automation that failed `count` times in a row (unless someone did already), and says so. */
+  function pause(a: AutomationRow, error: string, count: number) {
     const paused = db
       .update(automations)
       .set({ enabled: false, pausedReason: "errors" })
@@ -1480,7 +1527,7 @@ export function createAutomations(app: FastifyInstance) {
       paused,
       `paused:${paused.id}`,
       (l) => pausedTitle(paused, l),
-      (l) => tIn(l, paused.databaseId ? "automation.notice.pausedBody" : "routine.notice.pausedBody", { error, count: PAUSE_AFTER }),
+      (l) => tIn(l, paused.databaseId ? "automation.notice.pausedBody" : "routine.notice.pausedBody", { error, count }),
     );
     // Its owner can't set it right any more: someone else has to know that it stopped.
     if (paused.databaseId && !canRun(paused))
@@ -1654,22 +1701,16 @@ export function createAutomations(app: FastifyInstance) {
   }
 
   /**
-   * Keeps an automation's latest runs, its dates' runs (so a date doesn't go off again) for KEPT_DAYS, and for an hour
-   * the runs the loop guard counts: when many rows loop at once (a sync that rewrites them all), the latest runs alone
-   * would hold too few of each row's for it to stop them. Runs still to come or under way stay, and results that wait for an
-   * OK. A schedule's run stays for TOO_LATE, as long as the minute check looks back to its time: without its line, the
-   * time would run again.
+   * Keeps an automation's latest runs, those that failed for some days more (KEPT_FAILURES), its dates' runs (so a date
+   * doesn't go off again) for KEPT_DAYS, and for an hour the runs the loop guard counts: when many rows loop at once (a sync
+   * that rewrites them all), the latest runs alone would hold too few of each row's for it to stop them. Runs still to come or
+   * under way stay, and results that wait for an OK. A schedule's run stays for MISSED_BACK, as long as the check looks back
+   * to its time: without its line, the time would run again, or pass for one that was missed.
    */
   function prune(automationId: string) {
     const now = Date.now();
-    const latest = db
-      .select({ id: automationRuns.id })
-      .from(automationRuns)
-      .where(eq(automationRuns.automationId, automationId))
-      .orderBy(desc(automationRuns.createdAt))
-      .limit(KEPT_RUNS)
-      .all()
-      .map((r) => r.id);
+    const latest = latestRuns(db, automationId, KEPT_RUNS).map((r) => r.id);
+    const shown = [...latest, ...olderFailures(db, automationId, latest).map((r) => r.id)];
     db.delete(automationRuns)
       .where(
         and(
@@ -1678,14 +1719,14 @@ export function createAutomations(app: FastifyInstance) {
           or(
             lt(automationRuns.createdAt, new Date(now - KEPT_DAYS * DAY)),
             and(
-              // Past the latest: runs without a key (a change, "Run now"), a schedule's times that no check looks back to
+              // Past those shown: runs without a key (a change, "Run now"), a schedule's times that no check looks back to
               // any more and the lines that say that a limit was reached.
               or(
                 isNull(automationRuns.key),
-                and(like(automationRuns.key, "schedule:%"), lt(automationRuns.createdAt, new Date(now - TOO_LATE))),
+                and(like(automationRuns.key, "schedule:%"), lt(automationRuns.createdAt, new Date(now - MISSED_BACK))),
                 like(automationRuns.key, "limit:%"),
               ),
-              latest.length ? notInArray(automationRuns.id, latest) : undefined,
+              shown.length ? notInArray(automationRuns.id, shown) : undefined,
               // But for those the loop guard counts (loops).
               or(
                 isNull(automationRuns.rowId),
@@ -1849,6 +1890,9 @@ export function createAutomations(app: FastifyInstance) {
         if (prop.type === "select" || prop.type === "status") return after === tr.to;
       }
       if (PEOPLE_TYPES.includes(prop.type)) return takesPerson(prop, before, after, tr.to);
+      // By the number, as "1234,5" is typed for what the cell holds as 1234.5.
+      const number = targetNumber(prop.type, tr.to);
+      if (number !== null) return after === number;
       return cellText(prop, after, new Map()).trim().toLowerCase() === tr.to.trim().toLowerCase();
     });
   }
@@ -2075,11 +2119,16 @@ export function createAutomations(app: FastifyInstance) {
   let newest: number | null | undefined;
   // When the clock was first found behind, on the steady clock; null while it is trusted.
   let doubtSince: number | null = null;
+  // The time of the last check, by a clock that was trusted; null before the first one.
+  let checked: number | null = null;
   const written = () => {
     if (newest !== undefined) newest = Math.max(newest ?? 0, Date.now());
   };
 
-  /** Whether the process's clock is too far behind the newest run logged to be trusted (logged once each time). */
+  /**
+   * Whether the process's clock is too far behind the newest run logged to be trusted (logged once each time). It isn't waited
+   * for without end; whether it was the clock or the times logged that were wrong can't be told then.
+   */
   function clockBehind(now: Date): boolean {
     if (newest === undefined)
       newest =
@@ -2100,6 +2149,19 @@ export function createAutomations(app: FastifyInstance) {
       );
     }
     if (steady - doubtSince < CLOCK_DOUBT_MAX) return true;
+    // What came and went meanwhile can't be told by a clock like this (noteMissed).
+    checked = now.getTime();
+    if (newest - now.getTime() > DAY) {
+      // A board without a clock and without a network, most likely. Set back, the lines would all be swept away as too old once
+      // the clock is right, and with them the keys that keep the dates of the last day from going off again.
+      app.log.error(
+        { now: now.toISOString(), newest: new Date(newest).toISOString() },
+        "The clock is more than a day behind the last automation run: check the server's date. Automations go on by it, and the times logged stay",
+      );
+      newest = now.getTime();
+      doubtSince = null;
+      return false;
+    }
     // The times logged are the wrong ones: without this, every start would wait half an hour again.
     db.update(automationRuns).set({ createdAt: now }).where(gt(automationRuns.createdAt, now)).run();
     app.log.warn(
@@ -2119,6 +2181,17 @@ export function createAutomations(app: FastifyInstance) {
   function due(times: { at: Date; fireAt: Date }, offset: DateOffset | undefined, now: Date, since: Date): boolean {
     if (times.fireAt > now || times.fireAt < since) return false;
     return offset?.n ? now <= times.at : now.getTime() - times.fireAt.getTime() <= TOO_LATE;
+  }
+
+  /**
+   * Logs that a set time of an automation was missed for good, once: too late to make up for (TOO_LATE), a weekly or monthly
+   * one would otherwise lose its turn without a trace. The line stands at that time, and nothing runs.
+   */
+  function noteMissed(a: AutomationRow, at: Date) {
+    db.insert(automationRuns)
+      .values({ id: randomUUID(), automationId: a.id, key: `schedule:${at.toISOString()}`, status: "skipped", error: "missed", createdAt: at })
+      .onConflictDoNothing()
+      .run();
   }
 
   // What the minute check last read of each date automation: valid until `until`, unless its rows or it changed (`sig`).
@@ -2146,6 +2219,8 @@ export function createAutomations(app: FastifyInstance) {
     if (clock && clockBehind(now)) return runs;
     sweep();
     const t = now.getTime();
+    const resumed = checked === null || t - checked > CHECK_GAP;
+    checked = t;
     const list = db.select().from(automations).where(eq(automations.enabled, true)).all();
     // Whether a database is in the trash, itself or with a page above it: asked once for each in a check.
     const trash = new Map<string, boolean>();
@@ -2165,9 +2240,13 @@ export function createAutomations(app: FastifyInstance) {
         // The last time it was due, unless long gone (the server was off) or from before the automation was made or, allowing
         // for the minute check, last changed or turned on: a time added in the evening doesn't make up for the morning. Of
         // several times missed only the last one runs.
-        const since = new Date(Math.max(t - TOO_LATE, a.createdAt.getTime(), a.updatedAt ? a.updatedAt.getTime() - EDIT_GRACE : 0));
-        const at = lastScheduledRun(tr, since, now);
-        if (!at) return;
+        const since = (back: number) => new Date(Math.max(t - back, a.createdAt.getTime(), a.updatedAt ? a.updatedAt.getTime() - EDIT_GRACE : 0));
+        const at = lastScheduledRun(tr, since(TOO_LATE), now);
+        if (!at) {
+          const gone = resumed ? lastScheduledRun(tr, since(MISSED_BACK), new Date(t - TOO_LATE)) : null;
+          if (gone) noteMissed(a, gone);
+          return;
+        }
         const claimed = claim(a, null, `schedule:${at.toISOString()}`, now, new Date(at.getTime() + TOO_LATE));
         if (claimed instanceof Promise) runs.push(claimed);
         return;

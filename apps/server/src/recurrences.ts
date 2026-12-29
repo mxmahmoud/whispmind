@@ -49,9 +49,9 @@ class TemplateStopped extends Error {}
 export function createRecurrences(app: FastifyInstance) {
   const { db } = app;
 
-  async function call<T>(userId: string, locale: string, method: "POST" | "PATCH", url: string, body: unknown): Promise<T> {
+  async function call<T>(userId: string, locale: string, url: string, body: unknown): Promise<T> {
     const res = await app.inject({
-      method,
+      method: "POST",
       url: `/api${url}`,
       // What it makes counts as a schedule's change (automations may tell it apart from a person's).
       headers: {
@@ -94,16 +94,16 @@ export function createRecurrences(app: FastifyInstance) {
     if (template.kind === "row" && template.parentId) {
       mayCopyTo(template.parentId);
       const values = rule.dateProperty ? { [rule.dateProperty]: { start: date, end: null } } : {};
-      // The day it is made for, in the rule's time zone: the columns' default dates count from it.
-      const made = await call<{ row: { id: string } }>(author.id, locale, "POST", `/databases/${template.parentId}/rows`, { templateId: template.id, values, today: date });
-      await call(author.id, locale, "PATCH", `/pages/${made.row.id}`, { title });
+      // With its title from the start: the people it mentions are told as it is made, and routines read it then. `today`: the day it
+      // is made for, in the rule's time zone, which the columns' default dates count from.
+      await call(author.id, locale, `/databases/${template.parentId}/rows`, { templateId: template.id, title, values, today: date });
       return;
     }
     const parent = rule.parentId ? getPageMeta(db, rule.parentId) : null;
     if (!parent) throw new Error(GONE.parent);
     mayCopyTo(parent.id);
-    const made = await call<{ page: { id: string } }>(author.id, locale, "POST", "/pages", { workspaceId: parent.workspaceId, parentId: parent.id, title });
-    await call(author.id, locale, "POST", `/pages/${made.page.id}/apply-template`, { templateId: template.id });
+    const made = await call<{ page: { id: string } }>(author.id, locale, "/pages", { workspaceId: parent.workspaceId, parentId: parent.id, title });
+    await call(author.id, locale, `/pages/${made.page.id}/apply-template`, { templateId: template.id });
   }
 
   /** Tells whoever set up a schedule that it stopped, which they would otherwise only find in the template. */
