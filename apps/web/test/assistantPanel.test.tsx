@@ -1304,7 +1304,7 @@ describe("the assistant's chat panel", () => {
       // Its own page opens inside the app; a page on the web names its site, and why one could not be read.
       const list = p.box.querySelector(".ai-look-list")!;
       expect(list.all().flatMap((n) => (n.nodeName === "A" ? [[n.textContent, propsOf(n).href]] : []))).toEqual([["Swimming", "/page/p1"]]);
-      expect(list.querySelectorAll(".ai-look-pages").map((n) => n.textContent)).toEqual(["Swimming", "Opening hours (example.org)Other (example.net) refused by the siteAlso found: example.com", "example.edu (example.edu) took too long"]);
+      expect(list.querySelectorAll(".ai-look-pages").map((n) => n.textContent)).toEqual(["Swimming", "Opening hours (example.org)Other (example.net) refused by the siteAlso found: example.com", "example.edu took too long"]);
       // Opened after the app's question, which names the address in full.
       const link = list.all().find((n) => n.nodeName === "BUTTON" && n.textContent === "Opening hours")!;
       await act(async () => pressNode(link));
@@ -1885,7 +1885,7 @@ describe("the assistant's chat panel", () => {
       p.loops(event({ type: "tools", calls: [{ id: "t1", kind: "web", label: "swimming pool" }] }), event({ type: "tool", id: "t1", ok: false, code: "failed" }), "I couldn't find it.", timing);
       await p.type("When does the pool open?");
       await p.send();
-      expect(p.texts("[data-look-warning]")).toEqual(["!The web search didn't work: it didn't work"]);
+      expect(p.texts("[data-look-warning]")).toEqual(["!The web search didn't work"]);
       const looks = p.box.querySelector("[data-assistant-looks='done']")!;
       expect(looks.getAttribute("aria-live")).toBe("off");
       expect(looks.textContent).not.toContain("didn't work");

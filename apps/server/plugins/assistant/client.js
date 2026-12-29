@@ -165,6 +165,7 @@ export const TEXTS = {
     lookedTried: "Tried to look it up",
     seconds: "{n} s",
     lookFailedWeb: "The web search didn't work: {reason}",
+    lookFailedWebOnly: "The web search didn't work",
     lookNothingWeb: "Nothing found on the web for «{words}»",
     lookNothingFind: "Nothing found in your pages for «{words}»",
     lookPageFailed: "{host}: {reason}",
@@ -378,6 +379,7 @@ export const TEXTS = {
     lookedTried: "Recherche tentée",
     seconds: "{n} s",
     lookFailedWeb: "La recherche sur le web n'a pas fonctionné : {reason}",
+    lookFailedWebOnly: "La recherche sur le web n'a pas fonctionné",
     lookNothingWeb: "Rien trouvé sur le web pour « {words} »",
     lookNothingFind: "Rien trouvé dans vos pages pour « {words} »",
     lookPageFailed: "{host} : {reason}",
@@ -591,6 +593,7 @@ export const TEXTS = {
     lookedTried: "Nachsehen versucht",
     seconds: "{n} s",
     lookFailedWeb: "Die Websuche hat nicht funktioniert: {reason}",
+    lookFailedWebOnly: "Die Websuche hat nicht funktioniert",
     lookNothingWeb: "Im Web nichts gefunden zu «{words}»",
     lookNothingFind: "In deinen Seiten nichts gefunden zu «{words}»",
     lookPageFailed: "{host}: {reason}",
@@ -804,6 +807,7 @@ export const TEXTS = {
     lookedTried: "Se intentó consultar",
     seconds: "{n} s",
     lookFailedWeb: "La búsqueda en la web no funcionó: {reason}",
+    lookFailedWebOnly: "La búsqueda en la web no funcionó",
     lookNothingWeb: "No se encontró nada en la web sobre «{words}»",
     lookNothingFind: "No se encontró nada en tus páginas sobre «{words}»",
     lookPageFailed: "{host}: {reason}",
@@ -1017,6 +1021,7 @@ export const TEXTS = {
     lookedTried: "Ricerca tentata",
     seconds: "{n} s",
     lookFailedWeb: "La ricerca sul web non ha funzionato: {reason}",
+    lookFailedWebOnly: "La ricerca sul web non ha funzionato",
     lookNothingWeb: "Nessun risultato sul web per «{words}»",
     lookNothingFind: "Nessun risultato nelle tue pagine per «{words}»",
     lookPageFailed: "{host}: {reason}",
@@ -3180,8 +3185,9 @@ export async function activate(whispmind) {
   const failText = (row) => {
     // On the web it is the person's own no; anywhere else, what the server lets nobody read here.
     if (row.code === "refused" && WEB_LOOKS.includes(row.kind)) return T.lookRefused;
-    const why = T.lookWhy[Object.hasOwn(T.lookWhy, row.code ?? "") ? row.code : "failed"];
-    if (row.kind === "web") return row.code === "nothing" ? fill(T.lookNothingWeb, { words: row.label }) : fill(T.lookFailedWeb, { reason: why });
+    const code = Object.hasOwn(T.lookWhy, row.code ?? "") ? row.code : "failed";
+    const why = T.lookWhy[code];
+    if (row.kind === "web") return code === "nothing" ? fill(T.lookNothingWeb, { words: row.label }) : code === "failed" ? T.lookFailedWebOnly : fill(T.lookFailedWeb, { reason: why });
     if (row.kind === "page") return fill(T.lookPageFailed, { host: row.label, reason: pageWhy(row.shown?.pages?.[0]) ?? why });
     if (row.kind === "find" && row.code === "nothing") return fill(T.lookNothingFind, { words: row.label });
     return fill(T.lookFailed, { what: lookText(row), reason: why });
@@ -3268,7 +3274,7 @@ export async function activate(whispmind) {
             "li",
             { key: i },
             webAddress(p.url)
-              ? webLink(p.url, p.title || hostOf(p.url), true)
+              ? webLink(p.url, p.title || hostOf(p.url), !!p.title && p.title !== hostOf(p.url))
               : isPage(p) && !p.gone
                 ? h("a", { className: "ai-link", href: `/page/${p.id}`, onClick: (e) => openPage(e, p.id) }, p.title || "…")
                 : h("span", { className: p.gone ? "ai-source-gone" : undefined, title: p.gone ? T.gone : undefined }, p.title || "…"),
