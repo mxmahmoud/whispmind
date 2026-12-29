@@ -53,13 +53,13 @@ const YES = new Set([
     "search, just search, search it, search for it, search for that, search the web, search the internet, look it up, just look it up, look that up, look this up, have a look, take a look, check, check it, check that, check the web, check the internet, find it, find out, google it, google that, yes google, use the web, use the internet, try the web",
     // French
     "oui, ouais, ouaip, mais oui, si, daccord, d accord, je suis daccord, cest daccord, bien, tres bien, bien sur, mais bien sur, bien sur que oui, evidemment, naturellement, certainement, absolument, tout a fait, carrement, volontiers, avec plaisir, avec grand plaisir, je veux bien, bonne idee, cest une bonne idee, entendu, parfait, ca marche, ca me va, toujours",
-    "vas y, allez y, fais le, faites le, fais ca, faites ca, cherche, cherche le, cherche la, cherche ca, cherchez, cherchez le, cherchez ca, recherche, regarde, regarde ca, regardez, verifie, verifiez, trouve le, va voir, renseigne toi, fais une recherche, faites une recherche, lance la recherche, lance une recherche, va sur internet, utilise internet",
+    "vas y, allez y, fais le, faites le, fais ca, faites ca, cherche, cherche le, cherche la, cherche ca, cherchez, cherchez le, cherchez ca, recherche, regarde, regarde ca, regardez, recherche le, verifie, verifiez, trouve le, va voir, renseigne toi, fais une recherche, faites une recherche, lance la recherche, lance une recherche, va sur internet, utilise internet",
     // Spanish
     "vale, claro, claro que si, pero claro, de acuerdo, estoy de acuerdo, por supuesto, desde luego, sin duda, seguro, bueno, esta bien, muy bien, me parece bien, buena idea, es buena idea, me parece buena idea, perfecto, exacto, correcto, asi es, con gusto, con mucho gusto, como no, siempre",
     "adelante, hazlo, hazlo ya, hagalo, haz eso, venga, dale, busca, busca eso, buscalo, buscala, busque, busquelo, miralo, consultalo, investiga, investigalo, averigualo, compruebalo, googlealo, haz la busqueda, haz una busqueda, usa internet",
     // Italian
     "va bene, va benissimo, mi va bene, per me va bene, certo, certo che si, certo che puoi, ma certo, ma si, certamente, sicuro, sicuramente, ovvio, ovviamente, naturalmente, daccordo, d accordo, sono daccordo, volentieri, molto volentieri, con piacere, bene, molto bene, benissimo, buona idea, ottima idea, e una buona idea, perfetto, esatto, assolutamente si, sempre",
-    "fallo, fallo pure, vai, vai pure, fai pure, faccia pure, vai avanti, avanti, procedi, cerca, cerca pure, cercalo, cercalo pure, cercala, cerchi, cerchi pure, controlla, controllalo, verifica, trovalo, googlalo, fai una ricerca, faccia una ricerca, usa internet, usa il web",
+    "fallo, fallo pure, vai, vai pure, fai pure, faccia pure, vai avanti, avanti, procedi, procedi pure, cerca, cerca pure, cercalo, cercalo pure, cercala, cerchi, cerchi pure, controlla, controllalo, verifica, trovalo, googlalo, fai una ricerca, faccia una ricerca, usa internet, usa il web",
   ),
   ...each("das ware", "toll, super, nett, gut, schon, prima, klasse, lieb, hilfreich, perfekt"),
   ...each("that would be, thatd be", "great, nice, good, lovely, wonderful, helpful, perfect"),
@@ -89,7 +89,7 @@ const WITH_YES = [
   list(
     "now, right now, right away, immediately, quickly, for me, with me, look, online, on the web, on the internet, on google, see what you can find, give it a try",
     "you can, you may, youre allowed, can you, could you, would you, why not, lets, correct, exactly, that works, im fine with that, im ok with that, im okay with that",
-    "great, good, very good, nice, cool, super, excellent, wonderful, id like that, i would like that, id love that, i want that, i want you to, id like you to, i would like you to, ok then, okay then, alright then",
+    "great, good, very good, nice, cool, super, excellent, wonderful, id like that, i would like that, id love that, i want that, i want you to, id like you to, i would like you to, ok then, okay then, alright then, i do",
   ),
   list(
     "maintenant, tout de suite, vite, pour moi, sur internet, sur le web, sur le net, sur google, en ligne, allez, donc, fais, faites, lance, jette un oeil, peux tu chercher",
@@ -108,10 +108,13 @@ const WITH_YES = [
   ).concat(each("puoi, puo", "farlo, cercare, cercarlo, guardare, controllare")),
 ].map((words) => new Set([...FILLER, ...words]));
 
-/** What says no more than that all is well: with a "thanks" it may just as well turn an offer down ("fine, thanks", "passt, danke"). */
+/** What says no more than that all is well: with a "thanks" it may just as well turn an offer down ("fine, thanks", "super, passt, danke"). */
 const ALL_WELL = new Set([
   ...FILLER,
-  ...list("gut, na gut, passt, perfekt, alles klar, fine, alright, all right, perfect, bien, tres bien, parfait, entendu, ca marche, bueno, esta bien, muy bien, perfecto, bene, molto bene, benissimo, perfetto"),
+  ...list(
+    "gut, na gut, passt, perfekt, alles klar, fine, alright, all right, perfect, bien, tres bien, parfait, entendu, ca marche, bueno, esta bien, muy bien, perfecto, bene, molto bene, benissimo, perfetto",
+    "super, prima, klasse, sehr gut, great, good, very good, nice, cool, excellent, wonderful, genial, estupendo, excelente, todo bien, ottimo, fantastico",
+  ),
 ]);
 const THANKS = new Set([...FILLER].filter((words) => /dank|thank|thx|merci|gracias|grazie/.test(words)));
 
@@ -276,24 +279,43 @@ const COSTS = new Set(list("free, cost, costs, nothing, kostenlos, gratis, umson
 const LIMITS = new Set([...IFS, ...list("but, only, once, first, before, aber, nur, bloss, einmal, erst, zuerst, vorher, mais, seulement, dabord, avant, pero, solo, primero, antes, soltanto")]);
 const BEGINS_WITH_YES = new Set(list("ja, jo, jep, klar, gern, gerne, gut, ok, okay, yes, yeah, yep, sure, fine, oui, ouais, daccord, bien, si, vale, claro, certo, bene"));
 
+const PLAIN_YES = new Set(list("ja, jo, jep, yes, yeah, yep, sure, oui, ouais, si"));
+/** What may stand between a yes and an order to look: "yes, can you please search the web for hotels". */
+const LEADS_TO_ORDER = new Set([
+  ...BEGINS_WITH_YES,
+  ...list(
+    "bitte, mal, doch, dann, jetzt, einfach, kannst, konntest, konnen, konnten, du, sie",
+    "please, just, then, now, can, could, would, you, go, ahead",
+    "sil, te, vous, plait, stp, svp, alors, maintenant, peux, pourrais, pouvez, pourriez, tu",
+    "por, favor, entonces, ahora, puedes, podrias, puede, podria",
+    "per, favore, allora, adesso, ora, puoi, potresti, puo, potrebbe",
+  ),
+]);
+const STARTS_SEARCH = new Set(list("google, do, run, make, start, mach, mache, starte, fais, faites, lance, haz, haga, fai, faccia"));
+
 /**
  * What is written down, remembered, told by somebody or explained: an order to look behind one of these is none to the assistant now
  * ("add a task to search the web", "Aufgabe: such im Internet"), unless an "and" leads on to it ("read my note and search the web").
  */
 const SPOKEN_OF = new Set(
   list(
-    "task, todo, reminder, note, jot, remember, said, says, translate, you say",
+    "task, todo, reminder, note, jot, remember, said, says, translate, you say, my list to",
     "aufgabe, notiz, erinnerung, notier, notiere, merk, merke, vermerk, vermerke, aufschreiben, sagte, gesagt, meinte, ubersetz, ubersetze, bedeutet, heisst",
-    "tache, notez, rappel, a dit, traduis, traduisez, signifie, veut dire",
-    "tarea, nota, recordatorio, anota, apunta, dijo, traduce, significa, quiere decir",
-    "compito, promemoria, unattivita, annota, segna, appunta, ha detto, traduci, vuol dire",
+    "tache, notez, rappel, a dit, traduis, traduisez, signifie, veut dire, comment dit on, ma liste de",
+    "tarea, nota, recordatorio, anota, apunta, dijo, traduce, significa, quiere decir, como se dice, mi lista buscar",
+    "compito, promemoria, unattivita, annota, segna, appunta, ha detto, traduci, vuol dire, come si dice, mia lista di",
   ),
 );
 /** To be reminded is for later, with all that follows. */
 const REMINDS_ME = new Set(list("remind, erinner, erinnere, rappelle, rappelez, recuerda, recuerdame, recuerdeme, ricorda, ricordami"));
 const LEADS_ON = new Set(list("and, then, und, dann, danach, et, puis, ensuite, y, luego, despues, e, ed, poi"));
-/** Behind these, an order is a thing to put somewhere: "add search the web for hotels to my list". */
-const PUTS = new Set(list("add, put, write, setz, setze, schreib, schreibe, ajoute, ajoutez, mets, ecris, anade, agrega, pon, escribe, aggiungi, metti, scrivi"));
+/** Right behind these, an order is a thing to put somewhere, or a name: "add search the web for hotels to my list". */
+const PUTS = new Set(
+  list(
+    "add, put, write, setz, setze, schreib, schreibe, ajoute, ajoutez, mets, ecris, anade, agrega, pon, escribe, aggiungi, metti, scrivi",
+    "titled, called, named, titel, namens, intitule, intitulee, appele, appelee, titulado, titulada, llamado, llamada, intitolato, intitolata, chiamato, chiamata",
+  ),
+);
 const LATER = new Set(list("later, someday, some day, spater, irgendwann, plus tard, mas tarde, piu tardi"));
 const TOMORROW = new Set(list("tomorrow, morgen, ubermorgen, demain, manana, domani"));
 /** Before a "tomorrow" that is only what the search is about ("the weather for tomorrow"), and before the "morgen" and "mañana" that are a morning. */
@@ -313,6 +335,24 @@ const NOT_THERE = list(
   "au lieu, plutot que, sauf, que sur",
   "en lugar, en vez, excepto, salvo, que en",
   "invece di, invece che, invece del, anziche, piuttosto che, tranne, eccetto, che su",
+).concat(
+  // To be turned off
+  each("schalt die, schalte die, deaktivier die, deaktiviere die, hor mit der, hore mit der", "websuche, internetsuche, webrecherche, internetrecherche"),
+  each("disable, disable the, pause, pause the, hold, hold the, block, block the", "web, internet"),
+  each("desactive, desactivez, desactiver, coupe, coupez, couper", "la recherche, internet, le web"),
+  each("desactiva, desactivar, apaga, apagar, corta", "la busqueda, internet, el internet, la web"),
+  each("disattiva, disattivare, spegni, spegnere, blocca", "la ricerca, internet, il web"),
+  // Done by the person: "I'll search the web myself", "ich habe schon im Internet gesucht"
+  each("lass mich, selbst, selber, schon, bereits", "im internet, im web, im netz, googeln"),
+  each("let me, ill, i will, i already, ive already, i have already", "search, look, check, google, searched, looked, checked, googled"),
+  each("laisse moi, je vais", "chercher, regarder"),
+  each("moi meme", "sur, en ligne"),
+  each("dejame, voy a", "buscar, mirar"),
+  list("jai deja cherche, jai deja regarde, je chercherai, je regarderai, ya busque, ya he buscado, ya mire, ya he mirado, lo busco yo, busco yo, lo buscare, buscare yo, yo mismo en, yo misma en"),
+  each("fammi, lasciami", "cercare, guardare"),
+  list("ho gia cercato, ho gia guardato, cerco io, guardo io, cerchero, guardero"),
+  // To be put on a list
+  each("googeln, suchen", "auf die liste, auf meine liste, zu meiner liste, auf die einkaufsliste"),
 );
 
 const ADDRESS = /(?:^|[^a-z0-9@./-])(?:https?:\/\/|www\.)[a-z0-9[]/i;
@@ -406,6 +446,26 @@ const inDoubt = (words: string[]): boolean =>
   (BEGINS_WITH_YES.has(words[0] ?? "") && words.some((word, at) => at > 0 && LIMITS.has(word)));
 
 /**
+ * Whether a sentence begins with a yes and holds no order to look behind it. It may be the answer to the assistant's question, and
+ * names the web for something else: "ja, das steht im Internet", "yes, switch the web search off", "oui, laisse-moi chercher sur internet".
+ */
+function yesWithoutOrder(sentence: string): boolean {
+  if (!PLAIN_YES.has(spelled(sentence.slice(0, LONGEST)).map(plain)[0] ?? "")) return false;
+  return !sentence.split(/[,:–—]/).some((part) => {
+    const words = spelled(part).map(plain);
+    let begins = true;
+    return words.some((word, at) => {
+      // Alone it is a sound ("sí, mira, está en internet"), and with an "ich" behind it no order ("ja, such ich selbst").
+      if (begins && (LOOKING.has(word) || SEARCHES.has(word) || WEB_SEARCH.has(word) || STARTS_SEARCH.has(word))) return at + 1 < words.length && words[at + 1] !== "ich";
+      // German has the verb at the end: "kannst du im Internet nach Hotels suchen".
+      if (begins && word === "du" && LOOKING.has(words.at(-1)!)) return true;
+      begins = LEADS_ON.has(word) || (begins && LEADS_TO_ORDER.has(word));
+      return false;
+    });
+  });
+}
+
+/**
  * Whether a question itself asks for the web, by naming it as the place to look ("search the web for…", "google…", "im
  * Netz", "cherche en ligne") or by an address: the person then needs no further question before a lookup. A website, a
  * web app or online banking is something else. Read sentence by sentence; one that also holds a "not", an "instead of" or a
@@ -428,7 +488,7 @@ export function namesTheWeb(message: string): boolean {
       continue;
     }
     const words = written.map(plain);
-    if (!ADDRESS.test(sentence) && !(more ? !inList && moreAsks(more, unquoted(sentence).split(/[,،]/).map(wordsBesideAddresses)) : !(inList && headed) && !inDoubt(words) && asksForTheWeb(wordsBesideAddresses(unquoted(sentence)).map(plain)))) continue;
+    if (!ADDRESS.test(sentence) && !(more ? !inList && moreAsks(more, unquoted(sentence).split(/[,،]/).map(wordsBesideAddresses)) : !(inList && headed) && !inDoubt(words) && !yesWithoutOrder(sentence) && asksForTheWeb(wordsBesideAddresses(unquoted(sentence)).map(plain)))) continue;
     const text = ` ${words.join(" ")} `;
     if (words.some((word) => NOT_WORDS.has(word)) || NOT_THERE.some((phrase) => text.includes(` ${phrase} `))) continue;
     if (!more) return true;
