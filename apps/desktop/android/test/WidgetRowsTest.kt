@@ -90,6 +90,17 @@ class WidgetRowsTest {
   }
 
   @Test
+  fun `a row that lost its box right after a press stands there once, without it`() {
+    val wish = ListWish("alex", "d", "v")
+    val pressed = Mark(row("a"), 0, true, How.DONE, now + 1000, setOf(wish))
+    val shown = { answer: Answer -> WidgetRows.linesOf(wish, answer, listOf(pressed), now + 3000, today).map { it as Line.Entry }.map { it.item.title to it.ticked } }
+    assertEquals(listOf("a" to null, "b" to false), shown(answer(row("a", null), row("b"), asked = now + 2000)))
+    // Gone from the view, it stays for a moment as before; and another box of the same row is something else.
+    assertEquals(listOf("a" to true, "b" to false), shown(answer(row("b"), asked = now + 2000)))
+    assertEquals(listOf("a" to true, "a" to false), shown(answer(row("a", of = "packed"), asked = now + 2000)))
+  }
+
+  @Test
   fun `today has its groups, in order, and none that is empty`() {
     val given = answer(
       todo("late", "2026-12-20"), event("done", "2026-12-24"), event("open", "2026-12-24", open = true), event("trip", "2026-12-23", "2026-12-28", "18:00"),
