@@ -102,6 +102,14 @@ function forward(src: string, pattern: RegExp): (from: number) => number {
   };
 }
 
+/**
+ * What ends a link's address that no "<" began, and what may stand between it and the title in a text as it is written: white space, the
+ * "\" that ends a line and the ">" of a quote before the next one, which are gone once the lines of a paragraph are joined (parseBlocks).
+ * The cleaner of what a model wrote (ai-sanitize.ts) looks for links with the same two: a link it doesn't see would stay in a page.
+ */
+export const ADDRESS_END = /[)\s]/;
+export const BEFORE_TITLE = /[\s>\\]/;
+
 /** Text between two of the same signs, which start and end next to it. */
 const MARKED = {
   "**": /^\*\*(?=\S)([\s\S]*?\S)\*\*/,
@@ -133,7 +141,7 @@ function markReader(): (rest: string, sign: keyof typeof MARKED) => RegExpMatchA
  */
 function linkReader(src: string, extended: boolean): (at: number) => { label: string; target: string; end: number } | null {
   const closing = forward(src, /\]/g);
-  const stop = forward(src, /[)\s]/g);
+  const stop = forward(src, new RegExp(ADDRESS_END, "g"));
   const angle = forward(src, />/g);
   const word = forward(src, /\S/g);
   const quote = forward(src, /"/g);
