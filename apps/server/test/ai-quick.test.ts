@@ -3473,6 +3473,8 @@ describe("what is there already", () => {
     expect(got.events).toEqual([{ type: "changes", answer: got.answer, changes: got.changes, note: there(1, "MILK") }]);
     expect(await titles(list)).toEqual(["Milk", "Bread"]);
     expect(withLocale("de", () => answerNote(app.db, borisId, got.answer))).toBe(tIn("de", "ai.quick.there", { count: 1, items: "MILK" }));
+    // It stays under the cards whatever becomes of them: it names no button, which goes once it is pressed.
+    for (const locale of LOCALES) for (const count of [1, 2]) expect(tIn(locale, "ai.quick.there", { count, items: "MILK" }), locale).not.toContain(tIn(locale, "ai.changes.addAgain"));
     // By a press it is there twice.
     const { proposal, revision } = got.changes[1]!;
     expect(ok(await boris.post(`/api/ai/runs/${got.answer}/proposals/${proposal.id}/apply`, { revision })).json().proposal).toMatchObject({ status: "applied", waits: [], undo: "ready" });
