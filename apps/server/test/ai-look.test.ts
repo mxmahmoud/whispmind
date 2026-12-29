@@ -7,7 +7,7 @@ import { AI_LOOK_LIMITS, shiftDate, zonedMinute, type DatabaseProperty } from "@
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import type { ChangeTarget, ChangeTool } from "../src/ai-changes.js";
 import { aiFence } from "../src/ai-fence.js";
-import { addressesAsked, addressesIn, answerSources, answerState, answerTargets, days, find, help, lookLabel, lookUp, page, pagesLinked, read, table, web, webAsked, webGuard, type LookContext } from "../src/ai-look.js";
+import { addressesAsked, addressesIn, answerSources, answerState, answerTargets, days, find, help, holdsAddress, lookLabel, lookUp, page, pagesLinked, read, table, web, webAsked, webGuard, type LookContext } from "../src/ai-look.js";
 import { AiProviderError, type AiPassage, type AiProvider, type AiRetrieveRequest, type AiSearchRequest } from "../src/ai-types.js";
 import { placesOf } from "../src/ai-words.js";
 import { pages } from "../src/db/schema.js";
@@ -1269,9 +1269,13 @@ describe("the web, looked into for an answer", () => {
       expect(addressesIn("What does www.example.org/hours say, or example.org/prices? And WWW.example.org.")).toEqual(["https://www.example.org/hours", "https://example.org/prices", "https://www.example.org/"]);
       expect(addressesIn("Siehe bäder.example/öffnungszeiten")).toEqual(["https://xn--bder-loa.example/%C3%B6ffnungszeiten"]);
       for (const none of ["example.org", "notes.txt and plan.pdf", "pool@example.org/box", "1.5/2 or 3.4./5.4.", "either/or, z.B./usw.", "It ends here.Next/then", "/home/example.org/file", "C:\\example.org/file", "a=b.example/c", "node.js"]) expect(addressesIn(none), none).toEqual([]);
+      // Two files with a slash between them are none either, unless it is written like an address from its beginning.
+      for (const none of ["What changed in README.md/CHANGELOG.md?", "Compare notes.txt/plan.txt", "node.js/npm", "index.ts/server.py", "Prices.xlsx/2027"]) expect(addressesIn(none), none).toEqual([]);
+      expect(addressesIn("https://notes.md/plan, www.notes.md/hours and example.org/README.md")).toEqual(["https://notes.md/plan", "https://www.notes.md/hours", "https://example.org/README.md"]);
+      expect(holdsAddress("What changed in README.md/CHANGELOG.md?", "http://localhost:3000")).toBe(false);
       // A text made to hold it up takes no longer than its length.
       const at = Date.now();
-      for (const long of ["a.".repeat(30_000), "a".repeat(60_000), "a-".repeat(30_000), "www.".repeat(15_000)]) addressesIn(long);
+      for (const long of ["a.".repeat(30_000), "a.md/".repeat(12_000), "a.md/ ".repeat(10_000), "a".repeat(60_000), "a-".repeat(30_000), "www.".repeat(15_000)]) addressesIn(long);
       expect(Date.now() - at).toBeLessThan(1_500);
     });
 

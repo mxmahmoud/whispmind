@@ -1246,8 +1246,10 @@ In all cases:
   lines stand in for it, and a routine reads the next result.
 - **Which addresses are read.** Only those that a search service returned, those that a routine's owner named or chose
   the column of, and in the chat those in the person's own question, 5 at most, with or without `https://`
-  (`www.example.org`, `example.org/hours`). Never an address that a model wrote: in the chat the model names a result or
-  a typed address by a handle that the server made for this answer (`w1`, `u1`), and anything else is refused.
+  (`www.example.org`, `example.org/hours`). `README.md/CHANGELOG.md` is two files and no address: one whose first part
+  ends like a file is read only with `https://` or `www.` before it. Never an address that a model wrote: in the chat
+  the model names a result or a typed address by a handle that the server made for this answer (`w1`, `u1`), and
+  anything else is refused.
 - Redirections of the service aren't followed: give its final address.
 - A search that doesn't work doesn't stop the run or the answer: it is written without it, and says so. Only a routine
   that adds rows from the web adds none then (see [BUTTONS.md](BUTTONS.md#ai-step)). The reason is also in the server's

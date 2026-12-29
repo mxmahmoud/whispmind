@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, isCalendarDay, shiftDate, type AiLookFailure, type AiLookShown, type AiRunSource, type AiWebConsent, type Locale } from "@whispmind/shared";
+import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, isCalendarDay, namesFile, shiftDate, type AiLookFailure, type AiLookShown, type AiRunSource, type AiWebConsent, type Locale } from "@whispmind/shared";
 import { changeTargets, describeTargets, fold, type ChangeTarget, type ChangeTool } from "./ai-changes.js";
 import { above, databasesOn, isSample, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, type DatabaseNames, type NearLeft, type NearRow } from "./ai-databases.js";
 import { aiFence } from "./ai-fence.js";
@@ -275,7 +275,8 @@ const CLOSES: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
 /**
  * The addresses of the web that a text holds, each once, in its order: http and https only, and nothing that the reader of pages
- * wouldn't take as an address. One that is written without either ("www.example.org", "example.org/hours") is taken for https.
+ * wouldn't take as an address. One that is written without either ("www.example.org", "example.org/hours") is taken for https,
+ * unless it begins like the name of a file ("README.md/CHANGELOG.md").
  */
 export function addressesIn(text: string): string[] {
   return [...new Set(addressesWritten(text).flatMap((address) => webAddress(address)?.href ?? []))];
@@ -293,7 +294,10 @@ export function addressesWritten(text: string): string[] {
       if (opens && address.split(opens).length >= address.split(last).length) break;
       address = address.slice(0, -1);
     }
-    if (!/^https?:/i.test(address)) address = `https://${address}`;
+    if (!/^https?:/i.test(address)) {
+      if (!/^www\./i.test(address) && namesFile(address.split("/", 1)[0]!)) continue;
+      address = `https://${address}`;
+    }
     if (webAddress(address)) found.push(address);
   }
   return found;
