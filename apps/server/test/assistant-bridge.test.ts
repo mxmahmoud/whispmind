@@ -139,6 +139,12 @@ describe("AI assistant: the service it gives to AI runs", () => {
     expect(levels.info().lowestEffort).toBe("low");
     expect(JSON.stringify([compatible.info(), deepseek.info()])).not.toContain(KEY);
 
+    // The context of a model at home bounds what a call may hold; a known service has its own.
+    expect((await enable({ contextTokens: 24_000 })).info().callChars).toBe(40_000);
+    expect((await enable({ provider: "ollama", address: null, contextTokens: 24_000 })).info().callChars).toBe(40_000);
+    expect((await enable({ provider: "mistral", contextTokens: 24_000 })).info()).not.toHaveProperty("callChars");
+    expect((await enable({ provider: "ollama", contextTokens: 0 })).info()).not.toHaveProperty("callChars");
+
     // Without a key, it is there but can't be used; turned off, there is none.
     const unset = await enable({ provider: "anthropic", address: null, apiKey: null });
     expect(unset.info()).toMatchObject({ available: false, provider: "anthropic" });

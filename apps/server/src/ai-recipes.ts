@@ -471,7 +471,10 @@ function lighter(ctx: AiStepContext): AiEffortLevel {
 /** Room left in a call for the request to be asked again with the answer that couldn't be read. */
 const REPAIR_ROOM = 5_000;
 const REPAIR_SAID = 4_000;
-/** Material given in a call to Ollama: its models are often run with a small context, past which text is dropped unsaid. */
+/**
+ * Material given in a call to Ollama whose context nobody named: its models are often run with a small one, past which text is
+ * dropped unsaid.
+ */
 const OLLAMA_MATERIAL = 16_000;
 /** Longest texts asked for. */
 const MAX_DRAFT = 24_000;
@@ -485,11 +488,14 @@ const MAX_ROWS_JSON = 30_000;
 
 /** The characters of material a call has room for, beside its system text and the rest of its message (`others`, or their length). */
 function roomFor(ctx: AiStepContext, ...others: (string | number)[]): number {
-  const room = ctx.run.input.limits.charsPerCall - REPAIR_ROOM - others.reduce<number>((n, s) => n + (typeof s === "number" ? s : s.length), 0);
+  let most: number = ctx.run.input.limits.charsPerCall;
   let small = false;
   try {
-    small = ctx.provider.info().provider === "ollama";
+    const { provider, callChars } = ctx.provider.info();
+    if (callChars) most = Math.min(most, callChars);
+    else small = provider === "ollama";
   } catch {}
+  const room = most - REPAIR_ROOM - others.reduce<number>((n, s) => n + (typeof s === "number" ? s : s.length), 0);
   return Math.max(0, small ? Math.min(room, OLLAMA_MATERIAL) : room);
 }
 

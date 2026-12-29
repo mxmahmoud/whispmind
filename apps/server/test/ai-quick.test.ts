@@ -1199,6 +1199,31 @@ describe("what an answer looks up", () => {
     expect(said(again.turn, 6).slice(1, 3)).toEqual(["Lookup 1 (find): You asked for this before, and there was nothing to have.", "Lookup 2 (table): You have this already."]);
   });
 
+  it("stays within the context that administrators gave a model of their own, with all that is looked up", async () => {
+    const base = await planner();
+    for (let i = 0; i < 40; i++) await newRow(base, { title: `Task ${i} with a title that goes on for quite a while`, When: { start: today() }, State: "todo" });
+    const page = await note("Minutes", "The committee met. ".repeat(1_200));
+    const history = Array.from({ length: 8 }, (_, i) => ({ role: i % 2 ? ("assistant" as const) : ("user" as const), content: "We spoke of this. ".repeat(60), ...(i % 2 ? { outside: false } : {}) }));
+    const help = { on: true, system: "What the app can do. ".repeat(70), text: "A section of the help. ".repeat(60) };
+    const sent = (turn: QuickTurn) => turn.system.length + turn.messages.reduce((n, m) => n + m.content.length, 0);
+    for (const small of [true, false]) {
+      for (const callChars of [22_000, 30_000]) {
+        const turn = await quick("What is on, and what did the committee say?", { openPageId: page, history, help, about: "I like short answers.", small, callChars, turns: 8 });
+        expect(sent(turn), `${small} ${callChars}`).toBeLessThanOrEqual(callChars);
+        await replying(turn, Array.from({ length: 7 }, (_, i) => (_seen: Seen, act: string) => `${"Let me see. ".repeat(40)}\n<${act}>{"tools":[{"days":{"from":"${shiftDate(today(), -i)}","to":"${shiftDate(today(), i)}"}}]}`));
+        // What the app itself says between the lookups comes on top: a sentence or two.
+        expect(sent(turn), `${small} ${callChars}`).toBeLessThanOrEqual(callChars + 1_500);
+      }
+      // A context with room for all of it changes nothing.
+      const [usual, wide] = [await quick("What is on?", { openPageId: page, small }), await quick("What is on?", { openPageId: page, small, callChars: 200_000 })];
+      expect(wide.messages.at(-1)!.content.length).toBe(usual.messages.at(-1)!.content.length);
+    }
+    // One that has hardly any still gets the question, and a little of what goes with it.
+    const tiny = await quick("What is on?", { openPageId: page, small: true, callChars: 5_000 });
+    expect(tiny.messages.at(-1)!.content.endsWith("What is on?")).toBe(true);
+    expect(tiny.messages.at(-1)!.content.length).toBeLessThan(4_000);
+  });
+
   it("speaks of looking things up nowhere when the first message fills the room", async () => {
     const base = await planner();
     for (let i = 0; i < 40; i++) await newRow(base, { title: `Task ${i} with a title that goes on for quite a while`, When: { start: today() }, State: "todo" });

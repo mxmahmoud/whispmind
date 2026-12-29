@@ -30,6 +30,11 @@ export interface AiProviderInfo {
   guests: boolean;
   /** The efforts people may choose, "default" first, as the plugin names them (fast, thorough, max: see its effort.js). */
   efforts: string[];
+  /**
+   * The characters that one call may hold, system text and messages together, with room left for its answer: set where the
+   * administrator said how much context the model has. Absent: the run's own bound, and little for Ollama.
+   */
+  callChars?: number;
   /** The effort runs use when the person chose none (the plugin's `effortRuns`). */
   runEffort?: AiEffortLevel;
   /** The lowest effort administrators chose for any use (none chosen: absent): a lighter step doesn't go below it. */

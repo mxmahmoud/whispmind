@@ -25,6 +25,7 @@ In **Administration › Plugins › AI assistant**:
 | Model | Empty for the default: `claude-opus-5-5` (Anthropic), `gpt-5-mini` (OpenAI), `mistral-small-latest` (Mistral), `llama3.2` (Ollama). Any model of the service can be typed. |
 | Address of the model | Ollama: its address, `http://localhost:11434` when empty (in Docker, the address of the machine running Ollama, e.g. `http://192.168.1.20:11434` or `http://host.docker.internal:11434`). OpenAI: the address of a compatible server (`http://192.168.1.20:1234/v1`), empty for OpenAI itself. |
 | Longest answer (tokens) | What the model may write for one answer, its reasoning included. 0 for the default: 64,000 with Anthropic (128,000 at the effort Maximum, for the Claude models that can write it), 16,000 with Ollama (which sets no limit of its own); OpenAI, Mistral and a server compatible with OpenAI's API keep their model's own limit unless a number is given. A service refuses a number higher than its model can write (4,096 for OpenAI's `gpt-4-turbo`), and a reasoning model counts its thinking in it: when that takes all of it, the answer or the run ends before its first word, and says that this number or the thinking effort is why. Sent as `max_tokens` (Anthropic, Mistral, a compatible server), `max_completion_tokens` (OpenAI) or `num_predict` (Ollama). |
+| Context window (tokens) | For a model on a server of your own (Ollama, or an address of the model): how much it reads and writes at once. 0 (the default): nothing is said of it. See [How much context a model of your own has](#how-much-context-a-model-of-your-own-has). |
 | Longest time for an answer (seconds) | 300 by default, between 10 and 3,600, from the request to the last word: past it, the answer stops where it is, and says so. Raise it for a slow model on your network. A higher effort gets more: 1.5 times at Medium, twice at High, 4 times at Maximum, an hour at most. |
 | Thinking effort: selection menu | How much the model thinks before it answers an entry of the menu of a selection. **Service default** (the default) sends nothing: the service decides. **Off** turns thinking off where the service has such a value, else asks for the least (with Claude, the effort Low: thinking is never turned off in so many words, as some models refuse it). Then **Low**, **Medium**, **High**, **Maximum**. With Claude, choose **Low** to keep the speed of earlier versions. See [Thinking effort](#thinking-effort). |
 | Thinking effort: chat | The same, for the answers of the chat, about a page or about everything. In a conversation, people may choose another level (see below); guests always get this one. A spoken question is answered at Fast unless a level was chosen. A person's choice also sets how many rounds of looking up an answer may take. |
@@ -69,6 +70,27 @@ Services whose API follows OpenAI's work with **OpenAI, or a compatible server**
 | LM Studio (on your network) | `http://192.168.1.20:1234/v1` | the model loaded |
 
 Changing a setting takes effect at once; pages already open pick up the menu's new note when reloaded.
+
+### How much context a model of your own has
+
+A model reads and writes within its context window: the rules of an answer, the question with what goes with it, what is
+looked up, and the answer itself. The services on the internet have room for all of it. A model at home has as much as
+its server gives it, and Ollama gives it a few thousand tokens unless told otherwise. What is longer loses its start
+without a word, and the rules stand at the start: the answer then ignores what was asked, or mixes things up.
+
+Set **Context window (tokens)** when that happens, or before you give routines to such a model:
+
+- **16,000** holds an answer of the chat with what usually goes with it. **32,000** leaves room for routines that read
+  long pages or tables. Under 8,000 little more than the rules fits; a number under 4,000 counts as 4,000.
+- Not more than the model was made for (`ollama show` names its "context length"), and not more than fits into memory:
+  twice the context takes about twice the memory beside the model itself. When an answer becomes much slower after the
+  change, the model no longer fits into the memory of the graphics card: take less.
+- For Ollama, the number is sent with every request (`num_ctx`). Another server (LM Studio, vLLM, llama.cpp) has a
+  setting of its own for it: type the same number here.
+
+A third of the window, or **Longest answer (tokens)** if that is less, is kept for the answer. The chat and the runs of
+routines keep what they send within the rest, counted as 2.5 characters for a token. A passage from the menu of a
+selection is sent whole: when it is too long, Ollama refuses it, and the assistant says that it is too much text.
 
 ### Thinking effort
 
@@ -558,7 +580,7 @@ One answer is bounded, so that neither a question nor a text that the assistant 
 | Requests to the AI service for one answer | 5; 3 when you chose the effort **Fast**, or asked by voice and chose none; 8 with **Thorough** or **Maximum** |
 | Lookups asked for at once | 4; what is asked for beyond that isn't run, and the assistant is told so |
 | Time for all the lookups of an answer | 20 seconds; 45 with **Thorough** or **Maximum** |
-| What all the lookups of an answer may bring | 40,000 characters; with Ollama or a model on your own network 16,000, what goes with the question included |
+| What all the lookups of an answer may bring | 40,000 characters; with Ollama or a model on your own network 16,000, what goes with the question included; less when the [context window](#how-much-context-a-model-of-your-own-has) that is set holds less |
 | What one lookup may bring | 14,000 characters for a search of your pages, 20,000 for a page or row, 10,000 for a database or for days, 8,000 for the help, 6,000 for each web page that a search reads, 8,000 for a web page read by itself. Of a page, row or web page read by itself, about 400 of these are the lines around its text |
 | Web searches | 4 |
 | Web pages read | 8, those that a search reads by itself included; a page counts once its site was asked for it |
@@ -1362,7 +1384,8 @@ with rows was cut off, the rows that are whole are kept without another call, an
 calls run short, the rating goes first, then the corrections, then the review, and the result says so. Which routines
 are checked is said under [Routines](#routines).
 
-A model call is given at most 16,000 characters of material with Ollama, whose models often run with a small context.
+A model call is given at most 16,000 characters of material with Ollama, whose models often run with a small context,
+or what fits into the [context window](#how-much-context-a-model-of-your-own-has) when administrators set one.
 With the other services it gets what is left of 60,000 characters for the whole call. A page being read that is longer
 than that is given in part, with the passages found in it, and the result says so.
 

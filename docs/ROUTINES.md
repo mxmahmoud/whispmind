@@ -192,7 +192,8 @@ How much is read has limits:
   nearest date first; of a view, its first 200 rows, as far as they fit;
 - what fits into one request to the AI: roughly 50,000 characters for everything together, and 40,000 where the result
   is [checked](#how-a-result-is-checked). With a model on Ollama it is much less (see
-  [AI_ASSISTANT.md](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)).
+  [AI_ASSISTANT.md](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)), unless an administrator gave it a larger [context
+  window](AI_ASSISTANT.md#how-much-context-a-model-of-your-own-has).
 
 Longer sources are read in part, and the history says how many.
 

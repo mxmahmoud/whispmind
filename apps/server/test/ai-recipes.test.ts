@@ -1887,6 +1887,25 @@ describe("suggested changes", () => {
     ]);
   });
 
+  it("keep their calls within the context that administrators gave a model of their own, whichever server it is on", async () => {
+    const service = fake.state.info;
+    fake.state.workspace = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, title: `Page ${i}`, text: `Start ${i}. ${"x".repeat(6_000)}` }));
+    const longest = async (info: object) => {
+      fake.calls.length = 0;
+      fake.state.info = { ...service, ...info };
+      await answer({ question: "What do the pages say?" });
+      return Math.max(...fake.calls.map((call) => call.system.length + call.text.length));
+    };
+    for (const provider of ["ollama", "openai"]) {
+      expect(await longest({ provider, callChars: 20_000 }), provider).toBeLessThanOrEqual(20_000);
+      // With room for more, more is given: 16,000 characters are only for a context that nobody named.
+      expect(await longest({ provider, callChars: 45_000 }), provider).toBeGreaterThan(30_000);
+    }
+    expect(await longest({ provider: "ollama" })).toBeLessThan(22_000);
+    // Never more than a run may send, however large it is.
+    expect(await longest({ provider: "ollama", callChars: 900_000 })).toBeLessThanOrEqual(AI_RUN_LIMITS.charsPerCall);
+  });
+
   it("are written from the whole answer before anything else has room, and say so when a call can't hold it", async () => {
     const service = fake.state.info;
     fake.state.info = { ...service, provider: "ollama" };

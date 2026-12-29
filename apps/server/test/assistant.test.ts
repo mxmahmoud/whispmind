@@ -11,6 +11,7 @@ import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import {
   answer,
   buildRequest,
+  contextOf,
   closing,
   createBudget,
   DROP_MARK,
@@ -622,6 +623,20 @@ describe("AI assistant plugin", () => {
     expect(ollama.payload.options).toEqual({ num_predict: 16_000 });
     expect(other("ollama", "http://nas.local:11434", 700).payload.options).toEqual({ num_predict: 700 });
 
+    // The context of a model at home, when the administrator gave it: Ollama is told, and leaves nothing out by itself.
+    const sized = buildRequest({ provider: "ollama", base: "http://nas.local:11434", custom: "http://nas.local:11434", apiKey: "", model: "m", tokens: 0, context: 16_000 }, "System", question);
+    expect(sized.payload).toMatchObject({ options: { num_predict: 16_000, num_ctx: 16_000 }, truncate: false, shift: false });
+    for (const key of ["truncate", "shift"]) expect(ollama.payload).not.toHaveProperty(key);
+    expect(JSON.stringify(buildRequest({ provider: "openai", base: lan, custom: lan, apiKey: "k", model: "m", tokens: 0, context: 16_000 }, "System", question).payload)).toBe(JSON.stringify(other("openai", lan).payload));
+    // A third of it is kept for the answer, or less when that may only be shorter; the rest holds what is sent.
+    expect(contextOf({})).toEqual({ tokens: 0, chars: 0 });
+    expect(contextOf({ contextTokens: 0 }, 2_000)).toEqual({ tokens: 0, chars: 0 });
+    expect(contextOf({ contextTokens: 24_000 })).toEqual({ tokens: 24_000, chars: 40_000 });
+    expect(contextOf({ contextTokens: 24_000.9 }, 2_000)).toEqual({ tokens: 24_000, chars: 55_000 });
+    expect(contextOf({ contextTokens: 200_000 })).toEqual({ tokens: 200_000, chars: 460_000 });
+    expect(contextOf({ contextTokens: 100 }).tokens).toBe(4_000);
+    for (const none of [-5, "x", null]) expect(contextOf({ contextTokens: none })).toEqual({ tokens: 0, chars: 0 });
+
     // The settings: 0 for the default number of tokens; the time between 10 s and an hour, 5 minutes by default.
     expect(limits({})).toEqual({ tokens: 0, ms: 300_000 });
     expect(limits({ maxTokens: 2500.7, maxSeconds: 90 })).toEqual({ tokens: 2500, ms: 90_000 });
@@ -640,6 +655,16 @@ describe("AI assistant plugin", () => {
     };
     expect((await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page })).body).toBe("Fin");
     expect(received[1]!.body.options).toEqual({ num_predict: 16_000 });
+    await enable({ provider: "ollama", address: base, contextTokens: 8192 });
+    expect((await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page })).body).toBe("Fin");
+    expect(received[2]!.body).toMatchObject({ options: { num_predict: 16_000, num_ctx: 8192 }, truncate: false, shift: false });
+    // Longer than that, the passage is refused, and the person is told what the matter is.
+    reply = (_req, res) => {
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "the input length exceeds the context length" }));
+    };
+    const long = await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page });
+    expect([long.statusCode, long.json().error]).toEqual([502, "provider_too_large"]);
   });
 
   it("stops an answer that goes on too long, or for too long, whatever the service does", async () => {

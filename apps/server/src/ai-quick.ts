@@ -140,6 +140,18 @@ const LANGUAGES: Record<Locale, string> = { en: "English", fr: "French", de: "Ge
 const ROOM = { page: 14_000, places: 9_000, rows: 15_000, found: 12_000 };
 /** The same for Ollama, or for a model on this machine or the local network: a long message takes it long to read. */
 const SMALL_ROOM = { page: 4_000, places: 3_000, rows: 4_000, found: 5_000 };
+/**
+ * Where the administrator said how much context the model has: what the rules of an answer take of a call at most, and the least that
+ * is left for what goes with a question, however small the context is.
+ */
+const RULES_ROOM = 8_000;
+const LEAST_MATERIAL = 2_000;
+/** These sizes, each made smaller by the same part where all of them together are more than there is room for. */
+function sized(sizes: typeof ROOM, room: number): typeof ROOM {
+  const part = Math.min(1, Math.max(LEAST_MATERIAL, room) / (sizes.page + sizes.places + sizes.rows + sizes.found));
+  const of = (size: number) => Math.floor(size * part);
+  return { page: of(sizes.page), places: of(sizes.places), rows: of(sizes.rows), found: of(sizes.found) };
+}
 /** Turns of the conversation given again, and characters of each. */
 const TURNS = { most: 8, characters: 1_500 };
 const SMALL_TURNS = { most: 4, characters: 700 };
@@ -190,6 +202,8 @@ export interface QuickQuestion {
   askId?: string | null;
   /** Ollama, or a model on this machine or the local network (the plugin tells): it is sent less. */
   small?: boolean;
+  /** The characters that one call may hold in all, where the administrator said how much context the model has: nothing goes over it. */
+  callChars?: number;
   /** What the person wrote about themselves (about-me.ts): put in by the core for the plugin that brings the service, whatever a plugin says. */
   about?: string;
   /**
@@ -1454,7 +1468,6 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   }
 
   const everything = input.everything !== false;
-  const sizes = input.small ? SMALL_ROOM : ROOM;
   const zone = input.tz && isTimeZone(input.tz) ? input.tz : serverTimeZone();
   const now = new Date();
   const today = zonedMinute(now, zone).slice(0, 10);
@@ -1485,6 +1498,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     words: wordsAt(first + i),
     web: turn.role === "assistant" && turn.web === true,
   }));
+  /** The characters that a call has for the question and all that goes with it or is looked up, beside the rules and the conversation. */
+  const others = [input.help?.system, input.about, ...history.map((turn) => turn.content)].reduce((n, text) => n + (text?.length ?? 0), RULES_ROOM);
+  const fits = input.callChars ? input.callChars - others : Infinity;
+  const sizes = sized(input.small ? SMALL_ROOM : ROOM, fits - question.length - (input.help?.text?.length ?? 0));
   // A short message goes on from the turn before ("the later one", "make it 3 pm"): the words of their question before it, which are
   // their own, and the rows that the last answer changed or made, tell what it is about.
   const askedBefore = question.length < FOLLOW_UP.characters ? [...earlier].reverse().find((turn) => turn.role === "user")?.content : undefined;
@@ -1786,7 +1803,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const mayLook = callsMost > 1 && lookMost > 0;
     let message = written(mayLook);
     // A small model reads slowly: what it is given at first and what is looked up for it share one room.
-    const roomAfter = (text: string) => (input.small ? Math.max(0, AI_LOOK_LIMITS.roomSmall - text.length) : AI_LOOK_LIMITS.room);
+    const roomAfter = (text: string) => Math.max(0, Math.min(input.small ? AI_LOOK_LIMITS.roomSmall - text.length : AI_LOOK_LIMITS.room, fits - text.length));
     room = roomAfter(message);
     lastCall = !mayLook || room < LEAST_ROOM;
     // It fills the room by itself: then nothing in it may speak of looking something up.
@@ -2171,10 +2188,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
   /**
    * Whether the next call of the model is the last one, or nothing more can be looked up for another reason. `reply`: what the model
-   * is given again of its own. For a small one, it takes its part of the room that all it is sent shares.
+   * is given again of its own. For a small one, or one whose context is known, it takes its part of the room that all it is sent shares.
    */
   const boundsNow = (reply: string) => {
-    if (input.small) room -= reply.length;
+    if (input.small || input.callChars) room -= reply.length;
     lastCall ||= replies + 1 >= callsMost || ms >= lookMost || room < LEAST_ROOM;
   };
 

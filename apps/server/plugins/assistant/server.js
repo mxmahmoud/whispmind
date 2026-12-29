@@ -66,6 +66,14 @@ export const MAX_ANSWER = 200_000;
  */
 export const OLLAMA_TOKENS = 16_000;
 export const CLAUDE_TOKENS = 64_000;
+/**
+ * The context of a model on a server of one's own, when the administrator gave it: the least that is used, since the rules of an
+ * answer alone fill a smaller one; the part of it that is kept for the answer, if that may be so long; and how many characters a
+ * token stands for, counted low: dates, numbers and most languages take more tokens than English prose.
+ */
+const MIN_CONTEXT = 4_000;
+const ANSWER_PART = 1 / 3;
+const TOKEN_CHARS = 2.5;
 const CLAUDE_MAX_TOKENS = 128_000;
 /** Longest time for an answer (seconds), from the request to its last word: by default, and the bounds allowed. */
 export const DEFAULT_SECONDS = 300;
@@ -424,15 +432,16 @@ export function instructions(action, { language, question } = {}) {
 
 /**
  * The request asking the model: its address, headers and body. `service` is { provider, base, custom, apiKey, model,
- * tokens, style }: `custom` the address the administrator gave (a compatible server, a local Ollama), `tokens` the
- * most the model may write (0: the default), `style` how a compatible server is told the effort (see effort.js).
+ * tokens, context, style }: `custom` the address the administrator gave (a compatible server, a local Ollama), `tokens` the
+ * most the model may write (0: the default), `context` how much Ollama's model reads and writes at once (0: its own
+ * default), `style` how a compatible server is told the effort (see effort.js).
  * `level` is the effort asked for ("default": nothing is sent, the service decides); `plain` leaves the effort out
  * (the service refused it), `capped` keeps Claude's usual limit at the highest effort (the service refused the larger
  * one). Also returns the fields of the effort that were sent (`effort`, null for none), and whether the limit was
  * raised for the highest effort (`raised`).
  */
 export function buildRequest(service, system, messages, { level = "default", plain = false, capped = false } = {}) {
-  const { provider, base, custom, apiKey, model, tokens, style } = service;
+  const { provider, base, custom, apiKey, model, tokens, context = 0, style } = service;
   const dialect = dialectOf({ provider, custom, model, style });
   const fields = plain ? {} : effortFields(dialect, model, level);
   const effort = Object.keys(fields).length ? fields : null;
@@ -461,7 +470,15 @@ export function buildRequest(service, system, messages, { level = "default", pla
   const all = [{ role: "system", content: system }, ...messages];
   if (provider === "ollama") {
     // Ollama sets no limit of its own.
-    const payload = { model, stream: true, messages: all, options: { num_predict: tokens || OLLAMA_TOKENS }, ...fields };
+    const options = { num_predict: tokens || OLLAMA_TOKENS };
+    const payload = { model, stream: true, messages: all, options, ...fields };
+    if (context) {
+      options.num_ctx = context;
+      // A message that is longer all the same is refused, and an answer that fills it ends there: without this, the start of what
+      // was sent, the rules first, would be left out without a word.
+      payload.truncate = false;
+      payload.shift = false;
+    }
     return { url: `${base}/api/chat`, headers, payload, effort, raised: false };
   }
   if (apiKey) headers.authorization = `Bearer ${apiKey}`;
@@ -478,6 +495,17 @@ export function limits(settings) {
   const tokens = Math.max(0, Math.floor(Number(settings?.maxTokens) || 0));
   const seconds = Math.floor(Number(settings?.maxSeconds) || 0);
   return { tokens, ms: (seconds > 0 ? Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, seconds)) : DEFAULT_SECONDS) * 1000 };
+}
+
+/**
+ * The context of the model as the administrator gave it (`tokens`, 0 when they didn't), and the characters that one call may then
+ * hold (`chars`), beside the room for its answer: at most what the model may write (`answer` tokens).
+ */
+export function contextOf(settings, answer = 0) {
+  const asked = Math.max(0, Math.floor(Number(settings?.contextTokens) || 0));
+  if (!asked) return { tokens: 0, chars: 0 };
+  const tokens = Math.max(MIN_CONTEXT, asked);
+  return { tokens, chars: Math.floor((tokens - Math.min(answer || OLLAMA_TOKENS, Math.floor(tokens * ANSWER_PART))) * TOKEN_CHARS) };
 }
 
 /** The time the service has to begin its answer (ms); in a run, a model on a server of one's own has longer. */
@@ -647,9 +675,11 @@ export function activate(whispmind) {
   const limit = Math.max(0, Math.floor(Number(s.dailyLimit) || 0));
   const limitAll = Math.max(0, Math.floor(Number(s.dailyLimitAll) || 0));
   const { tokens, ms: longest } = limits(s);
+  // A known service has the context of its models, which is large: only a server of one's own is told of one, or kept to it.
+  const context = ownServer ? contextOf(s, tokens) : { tokens: 0, chars: 0 };
   // How much the model thinks, per use, and how it is told so.
   const efforts = effortSettings(s);
-  const endpoint = { provider: providerId, base, custom, apiKey, model, tokens, style: efforts.style };
+  const endpoint = { provider: providerId, base, custom, apiKey, model, tokens, context: context.tokens, style: efforts.style };
   const dialect = dialectOf(endpoint);
   const allowGuests = s.allowGuests === true;
   const configured = provider.key ? !!apiKey || !!custom : true;
@@ -1186,6 +1216,7 @@ export function activate(whispmind) {
       history: history.map(({ steps, ...m }) => (m.role === "assistant" ? { ...m, content: steps ? NO_LOOKUP : withoutCitations(m.content) } : m)),
       everything: !!knowledge,
       small,
+      ...(context.chars ? { callChars: context.chars } : {}),
       // Where the help is on, the model can look into it; the sections that are clearly about the question go with it at once.
       help: help ? { on: true, system: HELP_SYSTEM(tag, help.features, true), ...(found.length ? { text: helpPassages(found, tag) } : {}) } : null,
       // Whether the web may be used is for whoever asks to say (see `webAllowed`): without their word, nothing is looked up there.
@@ -2049,6 +2080,7 @@ export function activate(whispmind) {
     model,
     service: dialect === "deepseek" ? "deepseek" : providerId,
     guests: allowGuests,
+    ...(context.chars ? { callChars: context.chars } : {}),
     efforts: choices(dialect, model, efforts.most, refused),
     runEffort: usedLevel(efforts.run),
     ...(lowestEffort ? { lowestEffort } : {}),
