@@ -2,4 +2,5 @@
 "NSMicrophoneUsageDescription" = "Whispmind usa il microfono mentre parli con l'assistente o detti un testo.";
 "NSSpeechRecognitionUsageDescription" = "Whispmind trasforma in testo ciò che dici all'assistente o detti. Per farlo, ciò che dici può essere inviato ad Apple.";
 "NSCameraUsageDescription" = "Whispmind usa la fotocamera quando scatti una foto o giri un video per una pagina.";
+"NSPhotoLibraryAddUsageDescription" = "Whispmind salva un'immagine nelle tue foto quando lo chiedi.";
 "NSLocalNetworkUsageDescription" = "Whispmind ne ha bisogno per raggiungere un server nella tua rete di casa.";

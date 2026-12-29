@@ -9,7 +9,8 @@
   The app warns before it saves such a server.
 
   iOS shows a sentence when it asks for the microphone, for speech recognition, for the camera (offered where a page takes a
-  file) or for the local network, and ends an app that has none for the first three.
+  file), for adding to Photos (WebKit offers that by itself for a picture that is held down) or for the local network, and
+  ends an app that has none for the first four.
 
   The last two show the app's folder in the Files app: that is where files from a server go.
 -->
@@ -30,6 +31,8 @@
   <string>Whispmind turns what you say to the assistant or dictate into text. What you say may be sent to Apple for this.</string>
   <key>NSCameraUsageDescription</key>
   <string>Whispmind uses the camera when you take a photo or a video for a page.</string>
+  <key>NSPhotoLibraryAddUsageDescription</key>
+  <string>Whispmind saves a picture to your photos when you choose that.</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>Whispmind needs this to reach a server in your home network.</string>
   <key>UIFileSharingEnabled</key>

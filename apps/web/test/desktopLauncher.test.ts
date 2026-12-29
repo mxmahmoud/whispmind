@@ -343,6 +343,14 @@ describe("the launcher on an iPhone or iPad", () => {
     for (const text of Object.values(texts!.fr!)) expect(text).not.toMatch(/ [:;?!»]|« /);
   });
 
+  // docs/TRANSLATING.md. The rest of the list of servers says so too, and "cihaz" for the device.
+  it("says siz in Turkish", () => {
+    for (const text of Object.values(started(IPHONE).texts!.tr!)) {
+      expect(text).not.toMatch(/(?<!\p{L})(dene|yükle|etkinleştir|seç|yaptıysan)(?!\p{L})/u);
+      expect(text).not.toContain("aygıt");
+    }
+  });
+
   it("is told from a Mac, which has the texts of launcher.js, and from Android", () => {
     expect(started({ userAgent: MAC, maxTouchPoints: 5 }).texts).toBeDefined();
     for (const other of [{ userAgent: MAC, maxTouchPoints: 0 }, { userAgent: "Mozilla/5.0 (Linux; Android 16; wv)", maxTouchPoints: 5 }]) expect(started(other).texts).toBeUndefined();

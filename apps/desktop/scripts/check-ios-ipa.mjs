@@ -13,7 +13,13 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 /** What iOS shows when it asks for a permission: an app that asks without its sentence is ended. */
-export const QUESTIONS = ["NSCameraUsageDescription", "NSLocalNetworkUsageDescription", "NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription"];
+export const QUESTIONS = [
+  "NSCameraUsageDescription",
+  "NSLocalNetworkUsageDescription",
+  "NSMicrophoneUsageDescription",
+  "NSPhotoLibraryAddUsageDescription",
+  "NSSpeechRecognitionUsageDescription",
+];
 
 /** The languages of those sentences. */
 export const languages = () =>

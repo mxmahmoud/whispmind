@@ -48,11 +48,11 @@
     },
     tr: {
       localNetworkHint:
-        "Sunucu ev ağındaysa: iOS, Whispmind'ın ona ulaşmasına izin vermelidir (Ayarlar, Gizlilik ve Güvenlik, Yerel Ağ). Ardından yeniden dene.",
+        "Sunucu ev ağınızdaysa: iOS, Whispmind'ın ona ulaşmasına izin vermelidir (Ayarlar, Gizlilik ve Güvenlik, Yerel Ağ). Ardından yeniden deneyin.",
       unverified:
-        "Whispmind bu sunucunun HTTPS sertifikasını doğrulayamadı. Sertifika kendi sertifika yetkilinden geliyorsa önce o yetkilinin sertifikasını bu aygıta yükle ve Ayarlar, Genel, Hakkında, Sertifika Güven Ayarları bölümünden etkinleştir: iOS, sunucu her açıldığında sertifikayı denetler ve güvenmediği hiçbir şeyi açmaz.",
+        "Whispmind bu sunucunun HTTPS sertifikasını doğrulayamadı. Sertifika kendi sertifika yetkilinizden geliyorsa önce o yetkilinin sertifikasını bu cihaza yükleyin ve Ayarlar, Genel, Hakkında, Sertifika Güven Ayarları bölümünden etkinleştirin: iOS, sunucu her açıldığında sertifikayı kontrol eder ve güvenmediği hiçbir şeyi açmaz.",
       stuckAuthorityHint:
-        "Hiçbir şey açılmıyorsa: Whispmind sertifikayı veren yetkiliyi tanımadığı için bu aygıt sunucunun HTTPS sertifikasına güvenmiyor olabilir. O yetkilinin sertifikasını bu aygıta yükle ve Ayarlar, Genel, Hakkında, Sertifika Güven Ayarları bölümünden etkinleştir, sonra geri dönüp sunucuyu yeniden seç. Bunu zaten yaptıysan sunucu kapalı veya erişilemez olabilir.",
+        "Hiçbir şey açılmıyorsa: Whispmind sertifikayı veren yetkiliyi tanımadığı için bu cihaz sunucunun HTTPS sertifikasına güvenmiyor olabilir. O yetkilinin sertifikasını bu cihaza yükleyin ve Ayarlar, Genel, Hakkında, Sertifika Güven Ayarları bölümünden etkinleştirin, sonra geri dönüp sunucuyu yeniden seçin. Bunu zaten yaptıysanız sunucu kapalı veya erişilemez olabilir.",
     },
     ar: {
       localNetworkHint:

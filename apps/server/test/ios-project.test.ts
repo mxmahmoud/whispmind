@@ -32,6 +32,22 @@ describe("the texts iOS shows when it asks", () => {
     for (const [key, text] of Object.entries(sentences("en.lproj"))) expect(inPlist(key)?.[1]).toBe(text);
   });
 
+  // WebKit offers it by itself for a picture that is held down, and iOS ends an app that has no sentence for it.
+  it("are there for saving a picture to Photos", () => {
+    expect(inPlist("NSPhotoLibraryAddUsageDescription")?.[1]).toBeTruthy();
+    expect(QUESTIONS).toContain("NSPhotoLibraryAddUsageDescription");
+  });
+
+  // docs/TRANSLATING.md
+  it("say siz in Turkish", () => {
+    for (const text of Object.values(sentences("tr.lproj"))) expect(text).not.toMatch(/([dt]iklerini?|[dt]iğinde|ağında(ki)?)(?!\p{L})/u);
+  });
+
+  it("are named in the guide for translators, as a language without them fails here", () => {
+    expect(read("docs/TRANSLATING.md")).toContain("`ios/<code>.lproj/InfoPlist.strings`");
+    expect(read("docs/TRANSLATING.md")).toContain("`launcher/ios.js`");
+  });
+
   it("are there for every language of the web app", () => {
     const spoken = fs.readdirSync(file("packages/shared/src/i18n")).flatMap((name) => /^([a-z]{2})\.ts$/.exec(name)?.[1] ?? []);
     expect(spoken).toContain("en");

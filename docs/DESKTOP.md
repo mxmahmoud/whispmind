@@ -902,9 +902,9 @@ A new version is installed in the same way, over the old one: servers and sign-i
 - **The room around the page**: Whispmind's pages ask for the whole screen. The app takes that request out
   ([safe-area.js](../apps/desktop/src-tauri/src/safe-area.js)), so that WebKit keeps them clear of the clock, the
   camera and the bar at the bottom.
-- **What iOS asks** (microphone, speech recognition, camera, local network) comes in the language of the device: the
-  sentences are in [apps/desktop/ios](../apps/desktop/ios), a folder for each language. A new language of Whispmind
-  needs one there, and its texts in [launcher/ios.js](../apps/desktop/launcher/ios.js).
+- **What iOS asks** (microphone, speech recognition, camera, adding a picture to Photos, local network) comes in the
+  language of the device: the sentences are in [apps/desktop/ios](../apps/desktop/ios), a folder for each language. A new
+  language of Whispmind needs one there, and its texts in [launcher/ios.js](../apps/desktop/launcher/ios.js).
 - What differs in the configuration is in [tauri.ios.conf.json](../apps/desktop/src-tauri/tauri.ios.conf.json)
   (identifier `app.whispmind.ios`). The tools above change that identifier to one of the account they sign with.
 

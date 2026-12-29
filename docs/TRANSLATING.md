@@ -58,7 +58,10 @@ You need Node.js 26 and pnpm (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
      the titles and search words of the assistant's help (`assistant/help/en.md`);
    - the demo page (`apps/server/src/demo-texts.ts`);
    - the desktop app: `apps/desktop/launcher/launcher.js`, `old-browser.js` (twice: also in `apps/web/src`) and
-     `src-tauri/src/i18n.rs`; the Android app: `android/res/values-<code>/widgets.xml` and `NoticeKeeper.kt`;
+     `src-tauri/src/i18n.rs`; the Android app: `android/res/values-<code>/widgets.xml` and `NoticeKeeper.kt`; the app for
+     iPhone and iPad: `launcher/ios.js`, and `ios/<code>.lproj/InfoPlist.strings`, what iOS shows when it asks for the
+     microphone and the like. That one file every language needs, or the tests fail: copy the one of `en.lproj`, whose
+     sentences may stay in English at first;
    - what the assistant understands without a model, such as "yes", "undo that" or "remind me":
      `packages/shared/src/web-consent.ts`, `apps/server/src/ai-undo-words.ts` and `ai-quick.ts`.
 
