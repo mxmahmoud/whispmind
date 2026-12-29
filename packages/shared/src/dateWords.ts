@@ -46,7 +46,7 @@ const TR_NEXT = "gelecek|onumuzdeki";
 export function turkishDate(text: string): string {
   if (!TURKISH.test(text)) return text;
   let remind = false;
-  let t = text.replace(/^(?:(?:bana|bize) )?hatirlat(?:ici|ma|in|iniz)?(?:[: ]+|$)|[: ]+(?:(?:bana|bize) )?hatirlat(?:in|iniz)?$/, () => ((remind = true), " "));
+  let t = text.replace(/^(?:(?:bana|bize) )?hatirlat(?:ici|ma|in|iniz)?(?:[: ]+|$)|(?: ?: ?| )(?:(?:bana|bize) )?hatirlat(?:in|iniz)?$/, () => ((remind = true), " "));
   t = t
     // The 15th of the month: "ayın 15'inde", "15'inde".
     .replace(/\bayin (\d{1,2})(?:'?s?[iu](?:nde|ne)?)?\b/, "the $1")
