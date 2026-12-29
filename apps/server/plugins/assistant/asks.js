@@ -58,7 +58,7 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
   /**
    * What is known of a question: { state, chatId, messageId?, questionId?, runId?, answer?, turned?, of?, had?, failed?, paused? };
    * null for nothing. `had`: something was changed under `of` before this one went on with it; `failed`: it was, and the answer
-   * then failed. `answer` with the state "nothing" is of before, too.
+   * then failed; `cut`: the server was stopped in the middle of it. `answer` with the state "nothing" is of before, too.
    */
   function known(userId, id) {
     if (typeof id !== "string" || !ID.test(id)) return null;
@@ -71,7 +71,7 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
       const answer = ai.asked(userId, data.of ?? id);
       const lost = answer && !data.had;
       const messageId = lost && data.chatId ? chats.keepLost(userId, data.chatId, { answer, note: ai.noteOf(userId, answer), answerOf: data.of ?? id }, data) : null;
-      const now = { ...data, state: lost ? "done" : "nothing", ...(answer ? { answer } : {}), ...(messageId ? { messageId } : {}) };
+      const now = { ...data, state: lost ? "done" : "nothing", cut: true, ...(answer ? { answer } : {}), ...(messageId ? { messageId } : {}) };
       put(userId, id, now);
       return now;
     }
@@ -177,6 +177,8 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
       if (over) return;
       over = true;
       try {
+        // The conversation was deleted meanwhile: of the question and its answer nothing is kept either.
+        if (asked.chatId && !messageId && !records.get(user.id, "chat", asked.chatId)) return void records.delete(user.id, "ask", id);
         const { turned } = kept;
         // What was changed before it began stands, whatever became of it, and is told of; by itself it is nothing that it did.
         const had = asked.had ? ai.asked(user.id, asked.of) : null;
@@ -220,14 +222,14 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     }
   }
 
-  /** What became of a question, for its author: { state, chatId, message, changed }. */
+  /** What became of a question, for its author: { state, chatId, message, changed, interrupted? } (the server was stopped before its answer was over). */
   function find(userId, id) {
     const data = known(userId, id);
     if (!data) throw fail(404, "not_found", "unknown");
     // Nothing came of an answer to the card, and the card still waits: that is what there is to show.
     const waiting = data.state === "nothing" && !data.messageId && data.of && data.chatId ? chats.waiting(userId, data.chatId, data.of) : null;
     const message = data.state === "writing" ? null : (waiting ?? messageOf(userId, id, data));
-    return { state: data.state, chatId: data.chatId ?? null, message, changed: !!(data.answer ?? message?.answer) };
+    return { state: data.state, chatId: data.chatId ?? null, message, changed: !!(data.answer ?? message?.answer), ...(data.cut && data.state !== "writing" ? { interrupted: true } : {}) };
   }
 
   /**

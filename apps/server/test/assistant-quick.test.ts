@@ -11,6 +11,8 @@ import { pageFetcher, type WebPage } from "../src/ai-web.js";
 import { isPrivateAddress } from "../src/net.js";
 import { aiRuns, carriedWords, users } from "../src/db/schema.js";
 // @ts-expect-error plain JavaScript plugin
+import { createAnswers, LOOKED_WITHIN } from "../plugins/assistant/answers.js";
+// @ts-expect-error plain JavaScript plugin
 import { ACTIVITY_MAX, activityKept, answerData, turnsRead } from "../plugins/assistant/chats.js";
 // @ts-expect-error plain JavaScript plugin
 import { chatAnswer } from "../plugins/assistant/client.js";
@@ -2193,7 +2195,7 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     expect((await chatOf(chatId)).web).toEqual({ host });
     ok(await boris.put("/api/admin/settings", { aiWeb: false }));
     expect((await chatOf(chatId)).web).toBeNull();
-    expect((await boris.get(`${A}/info`)).json().loop).toEqual({ v: 2, web: false, search: true, searchHost: host });
+    expect((await boris.get(`${A}/info`)).json().loop).toEqual({ v: 2, stays: true, web: false, search: true, searchHost: host });
     ok(await boris.put("/api/admin/settings", { aiWeb: true }));
     expect((await chatOf(chatId)).web).toEqual({ host });
   });
@@ -2809,6 +2811,48 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     expect(kept[1]).not.toHaveProperty("consent");
   });
 
+  it("asks the person also when they left before the card, and goes on after their yes when they leave again", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    const [first, next] = ["question-gone-01", "question-gone-02"];
+    let letGo = () => {};
+    const slowly = (res: http.ServerResponse, seen: Seen) => void (letGo = () => searching()(res, seen));
+    reply = slowly;
+    const leave = await sending("/ask", { chatId, askId: first, stays: true, question: "When does the pool open?" });
+    await waitFor(() => received.length === 1);
+    leave();
+    await settle();
+    letGo();
+    await waitFor(async () => (await became(first)).state === "done");
+    expect(searched).toEqual([]);
+    expect((await messagesOf(chatId))[1]).toMatchObject({ content: "", consent: { kind: "web", of: first } });
+    expect((await messagesOf(chatId))[1]).not.toHaveProperty("stopped");
+
+    // Stopped before anything came of the yes: the card waits as before, and nothing was agreed to.
+    received = [];
+    const stopped = await sending("/consent", { chatId, askId: "question-gone-03", of: first, grant: "chat", stays: true });
+    await waitFor(() => received.length === 1);
+    expect(ok(await boris.post(`${A}/stop`, { chatId })).json()).toEqual({ stopped: 1 });
+    await waitFor(async () => (await boris.get(`${A}/asks/question-gone-03`)).statusCode === 404);
+    stopped();
+    const waits = (await boris.get(`${A}/chats/${chatId}`)).json();
+    expect(waits).toMatchObject({ chat: { busy: false, web: null }, messages: [{ role: "user" }, { consent: { of: first } }] });
+
+    received = [];
+    const again = await sending("/consent", { chatId, askId: next, of: first, grant: "chat", stays: true });
+    await waitFor(() => received.length === 1);
+    again();
+    await settle();
+    reply = searching();
+    letGo();
+    await waitFor(async () => (await became(next)).state === "done");
+    expect(searched).toEqual(["pool opening hours"]);
+    const kept = await messagesOf(chatId);
+    expect(kept).toHaveLength(2);
+    expect(kept[1]).toMatchObject({ id: waits.messages[1].id, content: "It opens at nine [1].", web: true });
+    expect(kept[1]).not.toHaveProperty("consent");
+  });
+
   it("puts a lost answer after no other question, and takes the card off none", async () => {
     await withWeb();
     await atOnce();
@@ -3007,5 +3051,342 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     expect([host === new URL(origin).host, of]).toEqual([false, "question-newhost-1"]);
     await followed({ messages, askId: "question-newhost-3", consentOf: of, grant: "chat" });
     expect(searched).toEqual(["pool opening hours"]);
+  });
+});
+
+describe("AI assistant: an answer that goes on without its reader", () => {
+  let n = 0;
+  const newId = () => `question-away-${++n}-000`;
+  const became = async (askId: string, client = boris) => (await client.get(`${A}/asks/${askId}`)).json() as { state: string; changed: boolean; interrupted?: boolean; message: Record<string, any> | null };
+  const chatOf = async (id: string) => (await boris.get(`${A}/chats/${id}`)).json() as { chat: { busy: boolean }; messages: Record<string, any>[] };
+  const stop = async (body: object, client = boris) => ok(await client.post(`${A}/stop`, body)).json().stopped as number;
+  const used = async () => (await boris.get(`${A}/info`)).json().used as number;
+  /** Asks over the network, as a chat that says it finds its answer later: `leave()` closes the connection. */
+  const leaving = async (body: object, path = "/ask") => {
+    if (!app.server.listening) await app.listen({ port: 0, host: "127.0.0.1" });
+    const got = { raw: "", status: 0, over: false };
+    const req = http.request(`http://127.0.0.1:${(app.server.address() as AddressInfo).port}${A}${path}`, { method: "POST", headers: { cookie: boris.cookie, "content-type": "application/json" } }, (res) => {
+      got.status = res.statusCode ?? 0;
+      res.setEncoding("utf8");
+      res.on("data", (piece: string) => (got.raw += piece));
+      res.on("end", () => (got.over = true));
+      res.on("error", () => {});
+    });
+    req.on("error", () => {});
+    req.end(JSON.stringify({ way: "quick", v: 2, stays: true, tz: "Europe/Paris", ...body }));
+    return Object.assign(got, { leave: () => void req.destroy() });
+  };
+  /** A service that has begun its reply to each question, and writes the rest once it is let: `closed` counts the requests that were ended. */
+  const slowly = (first: string | null = "The first line is written.\nAnd ") => {
+    const at = { asked: 0, closed: 0, finish: [] as ((rest?: string) => void)[] };
+    reply = (res) => {
+      at.asked++;
+      res.on("close", () => !res.writableFinished && at.closed++);
+      if (first !== null) res.writeHead(200, { "content-type": "text/event-stream" }).write(chunk(first));
+      at.finish.push((rest = "the second.") => {
+        if (first === null) res.writeHead(200, { "content-type": "text/event-stream" });
+        res.end(`${chunk(rest)}${chunk("", "stop")}data: [DONE]\n\n`);
+      });
+    };
+    return at;
+  };
+  /** What the plugin counts as being written now, by the kind of its list: whatever became of an answer, nothing of it may stay there. */
+  const counted = () => [...((globalThis as Record<symbol, unknown>)[Symbol.for("whispmind.assistant.sets")] as Map<string, { size: number }>)].filter(([key]) => key.startsWith(app.config.dataDir)).map(([, list]) => list.size);
+  afterEach(async () => {
+    await waitFor(() => counted().every((size) => size === 0));
+  });
+
+  it("asks the model on after the person left, and keeps the answer whole", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    let release = () => {};
+    let first: Seen | null = null;
+    reply = (res, seen) => {
+      if (received.length === 1) {
+        first = seen;
+        return write(res, `Milk goes on the list.\nLet me look at it first.\n<${seen.act}>${JSON.stringify({ tools: [{ table: "Shopping" }] })}`);
+      }
+      release = () => write(res, `It wasn't there yet.\n<${seen.act}>${JSON.stringify(adding(list, "Milk")(first!))}`);
+    };
+    const askId = newId();
+    const got = await leaving({ chatId, askId, question: "Add milk to the shopping list" });
+    await waitFor(() => received.length === 2 && got.raw.includes('"tool"'));
+    got.leave();
+    await settle();
+    // Still being written: the conversation takes no other question, from no window.
+    expect(await became(askId)).toMatchObject({ state: "writing" });
+    expect((await chatOf(chatId)).chat.busy).toBe(true);
+    const second = await boris.post(`${A}/ask`, { way: "quick", v: 2, chatId, askId: newId(), question: "Hello" });
+    expect([second.statusCode, second.json().error]).toEqual([409, "chat_busy"]);
+    release();
+    await waitFor(async () => (await became(askId)).state === "done");
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    const { chat, messages } = await chatOf(chatId);
+    expect([chat.busy, messages.length]).toEqual([false, 2]);
+    expect(messages[1]).toMatchObject({ role: "assistant", content: "Milk goes on the list.\nLet me look at it first.\n\nIt wasn't there yet.", way: "quick", v: 2, answer: expect.any(String), ms: expect.any(Number) });
+    for (const field of ["stopped", "error"]) expect(messages[1]).not.toHaveProperty(field);
+    // Each call counts once, and none of them again.
+    expect([received.length, await used()]).toEqual([2, 2]);
+    // The same question once more is the same answer.
+    const again = await followed({ chatId, askId, question: "Add milk to the shopping list" });
+    expect([again.head.again, again.text, received.length, await titles(list.id)]).toEqual([true, messages[1]!.content, 2, ["Milk"]]);
+  });
+
+  it("answers and keeps a question whose reader left before the first byte, also where conversations aren't kept", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    for (const body of [{ chatId, question: "What is planned?" }, { messages: [{ role: "user", content: "What is planned?" }] }]) {
+      const at = slowly(null);
+      const askId = newId();
+      const got = await leaving({ ...body, askId });
+      await waitFor(() => at.asked === 1);
+      got.leave();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(at.closed).toBe(0);
+      at.finish[0]!("Nothing is planned.");
+      await waitFor(async () => (await became(askId)).state === "done");
+      expect((await became(askId)).message).toMatchObject({ content: "Nothing is planned.", way: "quick" });
+      expect((await became(askId)).message).not.toHaveProperty("stopped");
+    }
+    expect(await used()).toBe(2);
+  });
+
+  it("is ended by Stop, by its question or in its conversation, with its reader or without, and only by its author", async () => {
+    await enable();
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    for (const [by, away] of [["askId", true], ["chatId", true], ["askId", false], ["chatId", false]] as const) {
+      const chatId = await newChat({ scope: "all" });
+      const at = slowly();
+      const askId = newId();
+      const got = await leaving({ chatId, askId, question: "What is planned?" });
+      await waitFor(() => got.raw.includes("first line"));
+      if (away) got.leave();
+      await settle();
+      const which = by === "askId" ? { askId } : { chatId };
+      expect(await stop(which, alice)).toBe(0);
+      expect((await became(askId)).state).toBe("writing");
+      expect(await stop(which)).toBe(1);
+      expect(await stop(which)).toBe(0);
+      await waitFor(() => at.closed === 1);
+      await waitFor(async () => (await became(askId)).state === "nothing");
+      if (!away) await waitFor(() => got.over);
+      const { chat, messages } = await chatOf(chatId);
+      expect(chat.busy).toBe(false);
+      expect(messages[1]).toMatchObject({ role: "assistant", content: "The first line is written.\nAnd", stopped: true });
+      expect(messages[1]).not.toHaveProperty("error");
+      expect(at.asked).toBe(1);
+      // The next question is taken at once.
+      reply = saying("Nothing.");
+      expect((await followed({ chatId, askId: newId(), question: "And now?" })).text).toBe("Nothing.");
+    }
+    expect((await boris.post(`${A}/stop`, {})).statusCode).toBe(400);
+    expect(await stop({ askId: "never-asked-0001" })).toBe(0);
+  });
+
+  it("ends the request to the service when it is stopped before the first byte, and keeps no error", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    const at = slowly(null);
+    const askId = newId();
+    const got = await leaving({ chatId, askId, question: "What is planned?" });
+    await waitFor(() => at.asked === 1);
+    expect(await stop({ askId })).toBe(1);
+    await waitFor(() => at.closed === 1 && got.over);
+    expect([got.status, JSON.parse(got.raw).error]).toEqual([409, "answer_stopped"]);
+    expect(await became(askId)).toMatchObject({ state: "nothing", changed: false, message: { content: "", stopped: true } });
+    expect((await chatOf(chatId)).messages[1]).not.toHaveProperty("error");
+    // The service was asked: it counts, once.
+    expect(await used()).toBe(1);
+    // Where conversations aren't kept, it is as if it had never come.
+    const loose = newId();
+    const second = await leaving({ messages: [{ role: "user", content: "What is planned?" }], askId: loose });
+    await waitFor(() => at.asked === 2);
+    expect(await stop({ askId: loose })).toBe(1);
+    await waitFor(() => at.closed === 2 && second.over);
+    expect((await boris.get(`${A}/asks/${loose}`)).statusCode).toBe(404);
+    expect(await used()).toBe(2);
+  });
+
+  it("goes on for two answers of a person at most: a third ends with its reader", async () => {
+    await enable();
+    const at = slowly();
+    const asked: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const askId = newId();
+      asked.push(askId);
+      const got = await leaving({ chatId: await newChat({ scope: "all" }), askId, question: "What is planned?" });
+      await waitFor(() => got.raw.includes("first line"));
+      got.leave();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+    await waitFor(() => at.closed === 1);
+    expect((await Promise.all(asked.map((id) => became(id)))).map((is) => is.state)).toEqual(["writing", "writing", "nothing"]);
+    for (const finish of at.finish.slice(0, 2)) finish();
+    await waitFor(async () => (await became(asked[0]!)).state === "done" && (await became(asked[1]!)).state === "done");
+    // There is room again.
+    const askId = newId();
+    const got = await leaving({ chatId: await newChat({ scope: "all" }), askId, question: "What is planned?" });
+    await waitFor(() => got.raw.includes("first line"));
+    got.leave();
+    await settle();
+    at.finish[3]!();
+    await waitFor(async () => (await became(askId)).state === "done");
+  });
+
+  it("still ends with its reader where the question doesn't say that it stays, or has no way back to its answer", async () => {
+    await enable();
+    const at = slowly();
+    for (const [i, more] of [{ stays: undefined }, { stays: "yes" }, { v: undefined }].entries()) {
+      const chatId = await newChat({ scope: "all" });
+      const got = await leaving({ chatId, askId: newId(), question: "What is planned?", ...more });
+      await waitFor(() => got.raw.includes("first line"));
+      got.leave();
+      await waitFor(() => at.closed === i + 1);
+      await waitFor(async () => (await chatOf(chatId)).messages.length === 2);
+      expect((await chatOf(chatId)).messages[1]).toMatchObject({ stopped: true });
+    }
+  });
+
+  it("goes on, and can be stopped, once the plugin's settings were saved in the middle", async () => {
+    await enable();
+    const at = slowly();
+    const [one, two] = [newId(), newId()];
+    const chats = [await newChat({ scope: "all" }), await newChat({ scope: "all" })];
+    for (const [i, askId] of [one, two].entries()) {
+      const got = await leaving({ chatId: chats[i], askId, question: "What is planned?" });
+      await waitFor(() => got.raw.includes("first line"));
+      got.leave();
+    }
+    await settle();
+    await enable({ dailyLimit: 50 });
+    expect(await stop({ chatId: chats[1] })).toBe(1);
+    await waitFor(async () => (await became(two)).state === "nothing");
+    at.finish[0]!();
+    await waitFor(async () => (await became(one)).state === "done");
+    expect((await chatOf(chats[0]!)).messages[1]).toMatchObject({ content: "The first line is written.\nAnd the second." });
+  });
+
+  it("ends when its conversation is deleted, and leaves nothing of itself", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    for (const all of [false, true]) {
+      const chatId = await newChat({ scope: "all" });
+      const at = slowly();
+      const askId = newId();
+      const got = await leaving({ chatId, askId, question: "Add milk to the shopping list" });
+      await waitFor(() => got.raw.includes("first line"));
+      got.leave();
+      await settle();
+      ok(await boris.delete(all ? `${A}/chats` : `${A}/chats/${chatId}`));
+      await waitFor(() => at.closed === 1);
+      await waitFor(async () => (await boris.get(`${A}/asks/${askId}`)).statusCode === 404);
+      expect(app.db.$client.prepare("SELECT count(*) AS n FROM plugin_records WHERE plugin_id = 'assistant' AND kind <> 'pref'").get()).toEqual({ n: 0 });
+    }
+    expect(await titles(list.id)).toEqual([]);
+  });
+
+  it("leaves nothing behind when its author's account is deleted meanwhile", async () => {
+    await enable();
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    const chatId = await newChat({ scope: "all" }, alice);
+    const at = slowly();
+    const askId = newId();
+    const first = boris;
+    boris = alice;
+    const got = await leaving({ chatId, askId, question: "What is planned?" });
+    boris = first;
+    await waitFor(() => got.raw.includes("first line"));
+    got.leave();
+    await settle();
+    const id = await alice.id();
+    app.db.delete(users).where(eq(users.id, id)).run();
+    at.finish[0]!();
+    await waitFor(() => counted().every((size) => size === 0));
+    expect(app.db.$client.prepare("SELECT count(*) AS n FROM plugin_records WHERE user_id = ?").get(id)).toEqual({ n: 0 });
+  });
+
+  it("says in the person's language why it broke off after they left: the service refused, or its time was over", async () => {
+    await enable({ maxSeconds: 10 });
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) => (received.length === 1 ? write(res, `<${seen.act}>{"tools":[{"table":"Shopping"},{"find":"milk"}]}`) : at.push(res) && undefined);
+    const at: http.ServerResponse[] = [];
+    let askId = newId();
+    let got = await leaving({ chatId, askId, question: "What is planned?" });
+    await waitFor(() => at.length === 1);
+    got.leave();
+    await settle();
+    at[0]!.writeHead(401, { "content-type": "application/json" }).end('{"error":{"message":"bad key"}}');
+    await waitFor(async () => (await became(askId)).state === "nothing");
+    expect((await became(askId)).message).toMatchObject({ content: "", error: expect.stringContaining("Le service a refusé la clé") });
+
+    const slow = slowly();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      askId = newId();
+      got = await leaving({ chatId, askId, question: "What is planned?" });
+      for (let i = 0; i < 400 && !got.raw.includes("first line"); i++) await settle();
+      got.leave();
+      for (let i = 0; i < 20; i++) await settle();
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect((await became(askId)).state).toBe("writing");
+      await vi.advanceTimersByTimeAsync(1_000);
+      for (let i = 0; i < 400 && !slow.closed; i++) await settle();
+      expect((await became(askId)).message).toMatchObject({ content: "The first line is written.\nAnd", error: SLOW });
+      expect((await chatOf(chatId)).chat.busy).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says of an answer that the server was stopped in the middle of that it was", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    reply = saying("Nothing is planned.");
+    const askId = newId();
+    await followed({ chatId, askId, question: "What is planned?" });
+    expect(await became(askId)).not.toHaveProperty("interrupted");
+    app.db.$client.prepare("UPDATE plugin_records SET data = json_remove(json_set(data, '$.state', 'writing'), '$.messageId') WHERE kind = 'ask' AND id = ?").run(askId);
+    app.db.$client.prepare("DELETE FROM plugin_records WHERE kind = 'msg' AND json_extract(data, '$.role') = 'assistant'").run();
+    for (let i = 0; i < 2; i++) expect(await became(askId)).toEqual({ state: "nothing", chatId, message: null, changed: false, interrupted: true });
+    // Asked again under the same id, it is answered, and whole.
+    await followed({ chatId, askId, question: "What is planned?" });
+    expect(await became(askId)).toMatchObject({ state: "done", message: { content: "Nothing is planned." } });
+    expect(await became(askId)).not.toHaveProperty("interrupted");
+  });
+});
+
+describe("AI assistant: how many answers go on without their reader", () => {
+  it("is two of a person and eight of everybody, and an answer that is looked for needs no notice", () => {
+    const answers = createAnswers({ dataDir: `/nowhere/${Math.random()}` });
+    const of = (userId: string, more = {}) => answers.begin({ userId, askId: `question-${Math.random()}`, stays: true, ...more });
+    const left = Array.from({ length: 4 }, (_, i) => [of(`p${i}`), of(`p${i}`), of(`p${i}`)]);
+    expect(left.map((three) => three.map((one) => one.goesOn()))).toEqual(Array(4).fill([true, true, false]));
+    // Said once, it holds; and one that ended makes room.
+    expect(left[0]![0]!.goesOn()).toBe(true);
+    const ninth = of("p9");
+    expect(ninth.goesOn()).toBe(false);
+    left[0]![0]!.end();
+    expect(ninth.goesOn()).toBe(true);
+    expect(of("p8", { stays: false }).goesOn()).toBe(false);
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const one = left[1]![0]!;
+      expect(one.unseen()).toBe(true);
+      answers.look("p1", { askId: one.askId });
+      answers.look("p2", { askId: left[2]![0]!.askId });
+      expect(one.unseen()).toBe(false);
+      vi.setSystemTime(Date.now() + LOOKED_WITHIN + 1);
+      expect(one.unseen()).toBe(true);
+      one.stop();
+      expect([one.unseen(), one.goesOn()]).toEqual([false, false]);
+      // One whose reader never left is seen as it comes.
+      expect(left[1]![2]!.unseen()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

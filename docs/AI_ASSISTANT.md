@@ -1000,7 +1000,7 @@ only a tab opened before the update still reads), `efforts` (what a person may c
 menu), `thinking` (whether the service is told the effort), `quick` (`changes`: whether this person's answers may change
 something), and for the one chat:
 
-- `loop: { v: 2, web, search, searchHost }`: the answers of the chat look things up by themselves, and the server
+- `loop: { v: 2, stays, web, search, searchHost }`: the answers of the chat look things up by themselves, and the server
   speaks version 2 of the answer's stream. `web`: whether this person's answers may use the web at all (AI runs and the
   web are allowed, and they are no guest), whatever the search service; `search`: whether a search service is set up
   and can be used; `searchHost`: its host, or null.
@@ -1072,7 +1072,7 @@ are not reachable with API tokens):
   `web: false` takes the conversation's yes to the web back, also for an answer that is being written: it looks nothing
   more up on the web. `web` takes nothing else.
 - `DELETE /chats/:id` → `{ ok: true }`; `DELETE /chats` → `{ deleted }` (hidden conversations too). Their runs go with
-  them.
+  them, and an answer that goes on by itself in one of them (`stays`) is stopped.
 - `POST /chat { chatId, question, title, text, effort? }` and `POST /ask { chatId, question, effort? }` ask in a kept
   conversation. The answer starts with `\u0002` + JSON `{ chat, sources, help }` + a new line. Errors: 409
   `chat_busy`, `chat_full`, `chat_storage_full`; 404 `not_enabled` when conversations aren't kept.
@@ -1082,7 +1082,10 @@ are not reachable with API tokens):
   `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that") and, with `v: 2`,
   `answerOf`: the id of an earlier question of the person's whose answer stopped to ask, or changed something, and which
   is now asked again under a new `askId`. The new answer goes on with that one's changes, and makes none of them twice.
-  An id under which nothing was asked or changed is ignored.
+  An id under which nothing was asked or changed is ignored. With `v: 2`, `stays: true` says that the browser finds its
+  answer later: when the connection closes, the server goes on with the answer to its end and keeps it as it would have
+  been. Two answers of a person go on so at once, and eight on the whole server; one more ends with its connection, as
+  every answer without `stays` does. `/consent` takes it as well. `loop.stays` of `/info` says that the server knows it.
 - **The stream of version 2.** The head is `\u0002` + JSON with `way: "quick"` and `v: 2` + a new line. After it come,
   in any order, text of the answer, `\u0004` (the model thinks, or the server is at work) and events, each `\u0005` +
   JSON on one line + a new line. An error ends it: `\u0000` + its text, with `\u0003` between them when what was
@@ -1165,12 +1168,17 @@ are not reachable with API tokens):
   anew. So it is after one that had changed something and then failed: the new answer goes on with those changes. That
   holds after a restart, for two days. An answer that the server was stopped in the middle of comes back without its
   text: with what it changed and, when some of its changes were left out, the note on that.
-- `GET /asks/:askId` → `{ state, chatId, message, changed }`, for a browser whose connection broke, or that stopped an
+- `POST /stop { askId?, chatId? }` → `{ stopped }` ends the person's answer to this question, or every answer being
+  written in this conversation, whichever window or device asked, and says how many there were (0: none, or it was
+  stopped already). Closing the connection doesn't end an answer with `stays`: this does. The request to the AI service
+  ends at once, also while its first byte is waited for (the question is then answered with 409 `answer_stopped`), and
+  the answer is kept as stopped. 400 without either id.
+- `GET /asks/:askId` → `{ state, chatId, message, changed, interrupted? }`, for a browser whose connection broke, or that stopped an
   answer: `writing`, `done` (also for an answer that waits for a yes, and for one that was stopped or failed after it
   had changed something) or `nothing` (it was stopped, it failed or the server was restarted, and nothing was changed).
   For an answer that went on after a yes or a no, `nothing` speaks of what came after it: `changed` is then true when
   something was changed before the card, and `message` is the one that waits for the card again when the server was
-  stopped in between. `message` is the answer as `GET /chats/:id` gives it. 404 when the question never came. The text
+  stopped in between. `interrupted: true` says that the server was stopped before the answer was over. `message` is the answer as `GET /chats/:id` gives it. 404 when the question never came. The text
   of an answer in a conversation that isn't kept is there for an hour, in memory.
 - `POST /placed { pageId, chatId?, messageId?, runId?, askId? }` says that an answer was inserted in a page. When it had read something
   from outside, or texts of others in a space, the page is noted, so that its text causes no change at once later, or only once
