@@ -2521,6 +2521,17 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     expect(searched).toEqual([]);
   });
 
+  it("tells the chat what the model wrote beside a lookup that broke off, and keeps it as a passing note", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) => write(res, received.length === 1 ? `I'll look that up.\n<${seen.act}>{"tools":[{"find":"pool"` : "I don't know.");
+    const got = await followed({ chatId, question: "When does the pool open?" });
+    const note = { kind: "note", label: "I'll look that up." };
+    expect(got.parts[0]).toEqual({ type: "tools", calls: [], note: note.label });
+    expect([got.text, got.shown.activity]).toEqual(["I don't know.", [note]]);
+    expect((await messagesOf(chatId))[1]).toMatchObject({ content: "I don't know.", activity: [note] });
+  });
+
   /** A model that puts milk on the list and wants the web for the rest; it writes the same each time it is asked. */
   const milkAndPool =
     (list: { name: string }) =>

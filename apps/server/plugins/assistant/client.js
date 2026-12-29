@@ -2954,10 +2954,10 @@ export async function activate(whispmind) {
     if (done.some((row) => row.kind === "help")) parts.push(T.lookedHelp);
     const web = done.filter((row) => WEB_LOOKS.includes(row.kind));
     if (web.length) {
-      // The sites that were read; when none was, those that were found.
-      const read = web.flatMap((row) => (row.shown?.pages ?? []).filter((p) => p.url && !p.error).map((p) => hostOf(p.url)));
-      const found = web.flatMap((row) => (row.shown?.results ?? []).map((r) => hostOf(r.url)));
-      const hosts = [...new Set(read.length ? read : found)];
+      // The sites that were read; when none was, those that were found. A page that was read may come without its address.
+      const read = web.flatMap((row) => (row.shown?.pages ?? []).filter((p) => !p.error));
+      const named = read.length ? read.filter((p) => p.url) : web.flatMap((row) => row.shown?.results ?? []);
+      const hosts = [...new Set(named.map((p) => hostOf(p.url)))];
       parts.push(hosts.length ? fill(T.lookedWeb, { hosts: hosts.slice(0, 2).join(", ") + (hosts.length > 2 ? ` +${hosts.length - 2}` : "") }) : T.lookedWebNone);
     }
     const line = parts.length ? parts.join(" · ") : T.lookedTried;

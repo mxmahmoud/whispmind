@@ -1124,6 +1124,30 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("draws a sentence without a lookup as a plain row, and a page without an address by its name alone", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const answer = p.writes();
+      await p.type("When does the pool open?");
+      await p.send();
+      await answer.say(p.loopHead(), event({ type: "tools", calls: [], note: "I'll look that up." }));
+      expect(p.texts("[data-look]")).toEqual(["I'll look that up."]);
+      const shown = { pages: [{ title: "Router", error: "private_address" }, { n: 1, title: "Opening hours" }], results: [{ url: "https://example.com/more", title: "More" }] };
+      await answer.say(event({ type: "tools", calls: [{ id: "t1", kind: "web", label: "pool" }] }), event({ type: "tool", id: "t1", ok: true, shown }), "At nine.", timing);
+      await answer.end();
+      const fold = p.box.querySelector(".ai-look-fold")!;
+      // The site of the page that was read isn't known: no other one is named in its place.
+      expect(fold.textContent).toBe("▸Looked up on the web · 8 s");
+      await act(async () => pressNode(fold));
+      const list = p.box.querySelector(".ai-look-pages")!;
+      expect(list.querySelectorAll("li").map((n) => n.textContent)).toEqual(["Router couldn't be read", "Opening hours", "Also found: example.com"]);
+      expect(list.all().flatMap((n) => (["A", "BUTTON"].includes(n.nodeName) ? [n.textContent] : []))).toEqual(["example.com"]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("links a source on the web so that it asks before it leaves: in the list, behind its number and in what goes into the page", async () => {
     try {
       const insert = vi.fn();
