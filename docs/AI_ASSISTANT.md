@@ -306,9 +306,9 @@ a "maybe" or a price as a condition ("search the web for why my printer doesn't 
 isn't taken as a yes, so the assistant asks. Nor is an order that is only to be written down, stands in quotes or is for
 later: "Add a task: search the web for hotels", "remind me to search the web", 'What does "search the web" mean?'. Nor
 is it when you want to be asked first ("ask me before you search the web"), what you do yourself ("I'll search the web
-myself"), or a word that turns the search off. And a website, a web app or online banking is no such name. Turkish and Arabic write a "not" into other words, so there only a plain
-order to look on the web counts ("internette otel ara", "ابحث في الإنترنت عن فندق"): with a doubt, a condition or your
-own pages in the sentence, the assistant asks.
+myself"), or a word that turns the search off. And a website, a web app or online banking is no such name. Turkish and
+Arabic write a "not" into other words, so there only a plain order to look on the web counts ("internette otel ara",
+"ابحث في الإنترنت عن فندق"): with a doubt, a condition or your own pages in the sentence, the assistant asks.
 
 **When you say not to.** A question that says that the web is not to be used is answered without it, and no card comes:
 "Don't search the web: what do my notes say about the pool?", "ohne Internet", "pas sur internet", "sin internet",
