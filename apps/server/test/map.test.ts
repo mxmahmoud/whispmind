@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { isOutside, isSynced } from "../src/ai-outside.js";
+import { pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -175,6 +176,66 @@ describe("map plugin", () => {
     const noted = await row(own, { Coordinates: "48.1234, 2.1234, sonner deux fois" });
     await move(own, noted);
     expect(await cells(own, noted)).toMatchObject({ Lieu: "52.53, 13.41", Coordinates: "48.1234, 2.1234, sonner deux fois" });
+  });
+
+  it("shows the rows that one view keeps, as the person looking sees them, and all of them when the view is gone", async () => {
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    await boris.put(`/api/workspaces/${team}/members`, { userId: await alice.id(), role: "editor" });
+    const db = (await boris.post("/api/databases", { workspaceId: team, parentId: page, title: "Visits" })).json().database.id as string;
+    const column = async (name: string, type: string) => (await boris.post(`/api/databases/${db}/properties`, { name, type, config: {} })).json().property.id as string;
+    const [, country, who] = [await column("GPS", "text"), await column("Country", "text"), await column("Who", "person")];
+    const row = async (title: string, GPS: string, Country: string, ...people: string[]) =>
+      expect((await boris.post(`/api/databases/${db}/rows`, { title, values: { GPS, Country, Who: people }, templateId: null })).statusCode).toBe(200);
+    await row("Roma", "41.9, 12.5", "Italy", await boris.id());
+    await row("Milano", "45.46, 9.19", "Italy", await alice.id());
+    await row("Somewhere", "", "Italy", await boris.id());
+    await row("Lyon", "45.76, 4.83", "France", await boris.id());
+    await row("Elsewhere", "", "France", await alice.id());
+    const view = async (name: string, filters: object[]) => {
+      const { id } = (await boris.post(`/api/databases/${db}/views`, { name, type: "table" })).json().view as { id: string };
+      expect((await boris.patch(`/api/databases/${db}/views/${id}`, { config: { filters } })).statusCode).toBe(200);
+      return id;
+    };
+    const italy = await view("Italy", [{ propertyId: country, operator: "is", value: "Italy" }]);
+    const mine = await view("Mine", [{ propertyId: who, operator: "contains", value: "me" }]);
+
+    const me = await boris.id();
+    const inject = vi.spyOn(app, "inject");
+    /** What a person sees of a view, and what the plugin asked for on the way. */
+    const seen = async (client: Client, viewId?: string) => {
+      inject.mockClear();
+      const res = await client.get(`${M}/places?db=${db}${viewId ? `&view=${viewId}` : ""}`);
+      expect(res.statusCode).toBe(200);
+      const { places, ...rest } = res.json() as { places: Place[]; unplaced: number; viewId: string | null; viewGone?: boolean; views: { id: string; name: string }[] };
+      const queries = (inject.mock.calls as unknown as [{ url: string }][]).map(([{ url }]) => url).filter((url) => url.startsWith(`/api/databases/${db}`));
+      return { ...rest, titles: places.map((p) => p.title).sort(), queries };
+    };
+    const all = await seen(boris);
+    expect(all).toMatchObject({ titles: ["Lyon", "Milano", "Roma"], unplaced: 2, viewId: null });
+    expect(all.viewGone).toBeUndefined();
+    expect(all.views.map((v) => v.name).slice(1)).toEqual(["Italy", "Mine"]);
+    // One reading gives everything: the rows are not asked for a second time.
+    expect(all.queries).toEqual([`/api/databases/${db}`]);
+
+    const filtered = await seen(boris, italy);
+    expect(filtered).toMatchObject({ titles: ["Milano", "Roma"], unplaced: 1, viewId: italy });
+    expect(filtered.queries).toEqual([`/api/databases/${db}`, `/api/databases/${db}/query`]);
+    // Whole rows, though the view was asked for their ids alone.
+    expect((await boris.get(`${M}/places?db=${db}&view=${italy}`)).json().places[0]).toMatchObject({ title: "Roma", country: "Italy", lat: 41.9, lng: 12.5 });
+
+    expect(await seen(boris, mine)).toMatchObject({ titles: ["Lyon", "Roma"], unplaced: 1 });
+    expect(await seen(alice, mine)).toMatchObject({ titles: ["Milano"], unplaced: 1 });
+
+    // Deleted, or of another database.
+    await boris.delete(`/api/databases/${db}/views/${italy}`);
+    const other = (await boris.post("/api/databases", { workspaceId: team, parentId: page, title: "Books" })).json().database as { views: { id: string }[] };
+    for (const gone of [italy, other.views[0]!.id]) expect(await seen(boris, gone)).toMatchObject({ titles: ["Lyon", "Milano", "Roma"], unplaced: 2, viewId: null, viewGone: true, queries: [`/api/databases/${db}`] });
+
+    // More rows than one answer holds.
+    app.db.insert(pages).values(Array.from({ length: 1000 }, (_, i) => ({ id: `row-${i}`, workspaceId: team, parentId: db, kind: "row" as const, title: `Stop ${i}`, position: 10 + i, props: { [who]: [me] } }))).run();
+    const many = await seen(boris, mine);
+    expect(many).toMatchObject({ titles: ["Lyon", "Roma"], unplaced: 1001 });
+    expect(many.queries).toEqual([`/api/databases/${db}`, `/api/databases/${db}/query`, `/api/databases/${db}/query`]);
   });
 
   it("only shows places to people who can open the database", async () => {

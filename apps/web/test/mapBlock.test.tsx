@@ -7,8 +7,8 @@ import { focusOnOpen, keepEditorUnfocused, notePress } from "../src/lib/mobile";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
 import { settled } from "./settled";
 
-// The browser side of the Map plugin: what leaves the page while somebody types, "Near me", and what a tap does with the
-// focus. Leaflet, which draws the map, and the server are stand-ins.
+// The browser side of the Map plugin: what leaves the page while somebody types, "Near me", what a tap does with the focus,
+// and which rows are shown and when they are read again. Leaflet, which draws the map, and the server are stand-ins.
 
 const CLIENT = pathToFileURL(fileURLToPath(new URL("../../server/plugins/map/client.js", import.meta.url))).href;
 
@@ -23,6 +23,12 @@ class Heard extends FakeNode {
   removeEventListener = (type?: string, listener?: Listener["listener"], capture = false) =>
     void (this.heard = this.heard.filter((one) => one.type !== type || one.listener !== listener || one.capture !== capture));
   scrollIntoView() {}
+  append(...nodes: FakeNode[]) {
+    for (const node of nodes) this.appendChild(node);
+  }
+  remove() {
+    this.parentNode?.removeChild(this);
+  }
   matches(selector: string): boolean {
     // What takes typing, as the guard of the app asks for it.
     if (selector.startsWith("textarea, select, [contenteditable='true'], input:not(")) return ["TEXTAREA", "SELECT", "INPUT"].includes(this.nodeName) || this.getAttribute("contenteditable") === "true";
@@ -48,7 +54,11 @@ const found = (name: string) => ({ name, label: `${name}, France`, lat: 45.9, ln
 let doc: FakeDocument;
 let asked: string[];
 let answers: (path: string) => unknown;
-let map: { center: { lat: number; lng: number }; moves: number; moveTo: (lat: number, lng: number) => void; click: (lat: number, lng: number) => void; drag: (lat: number, lng: number) => void };
+/** What the server says of the database for a view, "" for none, beside the places. */
+let places: (view: string) => Record<string, unknown> | Promise<Record<string, unknown>>;
+/** Every pin that was made, by its title: what its card holds, and how it is dragged somewhere. */
+let pins: Map<string, { card: () => FakeNode; drag: (lat: number, lng: number) => void; at: [number, number]; movable: boolean }>;
+let map: { center: { lat: number; lng: number }; moves: number; framed: number; moveTo: (lat: number, lng: number) => void; click: (lat: number, lng: number) => void; drag: (lat: number, lng: number) => void };
 let markers: { at: [number, number]; html: string }[];
 let where: (at: { latitude: number; longitude: number } | null) => void;
 let unmount = async () => {};
@@ -65,25 +75,32 @@ function leaflet() {
       on.moveend?.forEach((listener) => listener());
       return drawn;
     },
-    fitBounds: () => {},
+    fitBounds: () => void map.framed++,
     getCenter: () => map.center,
     getZoom: () => 5,
     invalidateSize: () => {},
     on: (type: string, listener: () => void) => void (on[type] ??= []).push(listener),
     remove: () => {},
   };
-  map = { center: { lat: 46.6, lng: 2.4 }, moves: 0, moveTo: (lat, lng) => void drawn.setView([lat, lng]), click: (lat, lng) => on.click?.forEach((listener) => listener({ latlng: { lat, lng } })), drag: (lat, lng) => dragged({ lat, lng }) };
+  map = { center: { lat: 46.6, lng: 2.4 }, moves: 0, framed: 0, moveTo: (lat, lng) => void drawn.setView([lat, lng]), click: (lat, lng) => on.click?.forEach((listener) => listener({ latlng: { lat, lng } })), drag: (lat, lng) => dragged({ lat, lng }) };
   return {
     map: () => drawn,
     tileLayer: () => layer,
     layerGroup: () => layer,
     divIcon: (icon: object) => icon,
-    marker: (at: [number, number], { icon }: { icon: { html: string } }) => {
+    marker: (at: [number, number], { icon, title }: { icon: { html: string }; title?: string }) => {
       const one = { at, html: icon.html.includes("mp-me") ? icon.html : "" };
-      const marker: Record<string, (...given: any[]) => unknown> = {
+      const pin = { card: () => null as unknown as FakeNode, drag: (_lat: number, _lng: number) => {}, at, movable: false };
+      if (title) pins.set(title, pin);
+      const marker: Record<string, any> = {
         addTo: () => (markers.push(one), marker),
         remove: () => (markers = markers.filter((m) => m !== one)),
-        ...Object.fromEntries(["bindPopup", "openPopup", "once", "setLatLng"].map((name) => [name, () => marker])),
+        openPopup: () => marker,
+        closePopup: () => marker,
+        bindPopup: (card: () => FakeNode) => ((pin.card = card), marker),
+        dragging: { enable: () => (pin.movable = true), disable: () => (pin.movable = false) },
+        setLatLng: (to: [number, number]) => ((pin.at = to), marker),
+        once: (_: string, listener: () => void) => ((pin.drag = (lat, lng) => ((marker.getLatLng = () => ({ lat, lng })), (pin.at = [lat, lng]), listener())), marker),
         // Only the pin of a new place can be dragged.
         on: (_: string, listener: () => void) => ((dragged = (to) => ((marker.getLatLng = () => to), listener())), marker),
       };
@@ -104,10 +121,13 @@ async function plugin(ui: Record<string, unknown> = {}) {
     id: "map",
     React,
     locale: "en",
-    api: async (path: string) => {
-      asked.push(path);
+    api: async (path: string, init?: { method: string }) => {
+      asked.push(init ? `${init.method} ${path}` : path);
       if (path === "/config") return { tileUrl: "", attribution: "" };
-      if (path.startsWith("/places")) return { database: { id: "db1", title: "Places", icon: null, canEdit: true }, columns: { place: "c1" }, statuses: [], places: PLACES, unplaced: 0 };
+      if (path.startsWith("/places?")) {
+        const view = new URLSearchParams(path.split("?")[1]).get("view") ?? "";
+        return { database: { id: "db1", title: "Places", icon: null, canEdit: true }, columns: { place: "c1" }, statuses: [], places: PLACES, unplaced: 0, ...(await places(view)) };
+      }
       return answers(path);
     },
     registerBlock: (_: string, component: unknown) => (Block = component),
@@ -170,6 +190,8 @@ const heardByPage: Listener[] = [];
 beforeEach(() => {
   asked = [];
   markers = [];
+  pins = new Map();
+  places = () => ({});
   heardByPage.length = 0;
   answers = (path) => (path.startsWith("/search") ? { results: [found("Annecy"), found("Annecy-le-Vieux")] } : { result: null });
   doc = new FakeDocument();
@@ -566,5 +588,232 @@ describe("a place added with a click", () => {
     expect(says()).toContain("Rue Royale, Annecy");
     expect(says()).not.toContain("Many are searching");
     expect(button("Try again")).toBeUndefined();
+  });
+});
+
+describe("which rows the map shows", () => {
+  const VIEWS = [{ id: "v0", name: "Table" }, { id: "v1", name: "Italy 2027" }];
+  const [LYON, PARIS, NICE] = PLACES as [(typeof PLACES)[0], (typeof PLACES)[0], (typeof PLACES)[0]];
+  /** Everything, or what the view "Italy 2027" keeps; a view that nobody knows is gone. */
+  const byView = (view: string) =>
+    view === "v1" ? { views: VIEWS, viewId: "v1", places: [PARIS, NICE] } : { views: VIEWS, viewId: view === "v0" ? "v0" : null, ...(view && view !== "v0" ? { viewGone: true } : {}) };
+  beforeEach(() => void (places = byView));
+
+  /** What the page holds of the block, each time it was changed. */
+  let kept: object[];
+  /** The block on a page, which keeps what the block gives it. */
+  async function blockWith(data: object, editable = true) {
+    const { Block } = await plugin({ focusOnOpen, keepEditorUnfocused });
+    kept = [];
+    function Page() {
+      const [now, setNow] = React.useState(data);
+      return React.createElement(Block, { data: now, setData: (next: object) => (kept.push(next), setNow(next)), editable, pageId: "p1" });
+    }
+    await draw(React.createElement(Page));
+  }
+  const read = () => asked.filter((path) => path.startsWith("/places?"));
+  const foot = () => all().find((n) => n.getAttribute("class") === "mp-foot")!;
+  const select = () => foot().all().find((n) => n.nodeName === "SELECT");
+  const choices = () => propsOf(select()).value;
+  const options = () => select()!.options.filter((n) => n.getAttribute("hidden") === null).map((n) => n.textContent);
+  const choose = async (value: string) => {
+    await act(async () => propsOf(select()).onChange({ target: { value } }));
+    await settled();
+  };
+  const notice = () => all().filter((n) => n.getAttribute("role") === "status").at(-1)!.textContent;
+  const shownPins = () => markers.filter((m) => !m.html);
+  /** Somebody comes back to the window, or a minute has passed. */
+  const again = async () => {
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    await settled();
+  };
+
+  /** "Move the pin" in the card of a pin. */
+  const move = async (pin: { card: () => FakeNode }) => {
+    const found = pin.card().all().find((n) => n.nodeName === "BUTTON" && n.textContent.includes("Move the pin"));
+    await act(async () => (found as unknown as { onclick: () => void }).onclick());
+  };
+
+  it("are those of the view chosen under it, or all of them", async () => {
+    await blockWith({ databaseId: "db1", viewId: "v1", radius: 0, zoom: 4 });
+    expect(read()).toEqual(["/places?db=db1&view=v1"]);
+    expect(listed().sort()).toEqual(["Nice", "Paris"]);
+    expect(foot().textContent).toContain("Shows");
+    expect([choices(), options()]).toEqual(["v1", ["All places", "Table", "Italy 2027"]]);
+    // What else the page keeps of the map stays.
+    await choose("");
+    expect(kept).toEqual([{ databaseId: "db1", radius: 0, zoom: 4 }]);
+    expect(read().at(-1)).toBe("/places?db=db1");
+    expect(listed().sort()).toEqual(["Lyon", "Nice", "Paris"]);
+    await choose("v1");
+    expect(kept.at(-1)).toEqual({ databaseId: "db1", radius: 0, zoom: 4, viewId: "v1" });
+    expect(listed().sort()).toEqual(["Nice", "Paris"]);
+    // Another distance keeps the view.
+    await act(async () => propsOf(all().find((n) => n.nodeName === "SELECT")).onChange({ target: { value: "300" } }));
+    expect(kept.at(-1)).toEqual({ databaseId: "db1", radius: 300, zoom: 4, viewId: "v1" });
+    expect(notice()).toBe("");
+  });
+
+  it("are all of them for a map from before, which knows no view", async () => {
+    await blockWith({ databaseId: "db1", radius: 0 });
+    expect(read()).toEqual(["/places?db=db1"]);
+    expect(listed()).toHaveLength(3);
+    expect(choices()).toBe("");
+    // And for an answer from before, kept for offline use, which tells of none.
+    await unmount();
+    places = () => ({});
+    await blockWith({ databaseId: "db1", radius: 0 });
+    expect(listed()).toHaveLength(3);
+    expect(select()).toBeUndefined();
+  });
+
+  it("are told by the view's name to whoever can't edit the page", async () => {
+    await blockWith({ databaseId: "db1", viewId: "v1" }, false);
+    expect(select()).toBeUndefined();
+    expect(foot().textContent).toContain("Shows: Italy 2027");
+    await unmount();
+    await blockWith({ databaseId: "db1" }, false);
+    expect(foot().textContent).not.toContain("Shows");
+  });
+
+  it("are all of them when the view is gone, which the map says until somebody chooses", async () => {
+    await blockWith({ databaseId: "db1", viewId: "old", radius: 0 });
+    expect(listed()).toHaveLength(3);
+    expect(notice()).toBe("The view this map showed isn't there any more. It shows all places now.");
+    // The choice stands on all places, though the page still names the old view.
+    const standing = select()!.options.find((n) => propsOf(n).value === choices())!;
+    expect(standing.textContent).toBe("All places");
+    expect(kept).toEqual([]);
+    await choose("");
+    expect(kept).toEqual([{ databaseId: "db1", radius: 0 }]);
+    expect(notice()).toBe("");
+    expect(options()).toEqual(["All places", "Table", "Italy 2027"]);
+  });
+
+  it("are not taken off and put back when the same is read again, so that an open card stays open", async () => {
+    await blockWith({ databaseId: "db1" });
+    const before = shownPins();
+    expect(before).toHaveLength(3);
+    await again();
+    expect(read()).toHaveLength(2);
+    expect(shownPins().every((pin, i) => pin === before[i])).toBe(true);
+    // Something has changed: they are made anew, and the map stays where it is.
+    places = (view) => ({ ...byView(view), places: [LYON, PARIS] });
+    await again();
+    expect(shownPins()).toHaveLength(2);
+    expect(shownPins()[0]).not.toBe(before[0]);
+    expect(map.framed).toBe(1);
+    // Another view is shown whole.
+    places = byView;
+    await choose("v1");
+    expect(map.framed).toBe(2);
+    await again();
+    expect(map.framed).toBe(2);
+  });
+
+  it("are not read again while somebody adds a place or moves a pin", async () => {
+    await blockWith({ databaseId: "db1" });
+    await click(button("Add a place"));
+    await again();
+    await act(async () => map.click(45.9, 6.1));
+    await settled();
+    await again();
+    expect(read()).toHaveLength(1);
+    await click(button("Cancel"));
+    await again();
+    expect(read()).toHaveLength(2);
+
+    const pin = pins.get("Lyon")!;
+    await move(pin);
+    expect(pin.movable).toBe(true);
+    await again();
+    expect(read()).toHaveLength(2);
+    expect(pins.get("Lyon")).toBe(pin);
+    // An answer that was on its way as it began leaves the pin alone as well.
+    answers = () => ({ place: LYON });
+    places = (view) => ({ ...byView(view), places: [{ ...LYON, lat: 45.7 }, PARIS] });
+    await act(async () => pin.drag(45.7, 4.8357));
+    await settled();
+    expect(asked).toContain("PATCH /places/lyon");
+    expect(pins.get("Lyon")).not.toBe(pin);
+    expect(pins.get("Lyon")!.at).toEqual([45.7, 4.8357]);
+    const readBefore = read().length;
+    await again();
+    expect(read()).toHaveLength(readBefore + 1);
+  });
+
+  it("leave a pin alone whose move began while they were being read", async () => {
+    await blockWith({ databaseId: "db1" });
+    let answer!: (given: Record<string, unknown>) => void;
+    places = () => new Promise((given) => (answer = given));
+    await again();
+    const pin = pins.get("Lyon")!;
+    await move(pin);
+    await act(async () => answer({ ...byView(""), places: [LYON] }));
+    await settled();
+    expect(pins.get("Lyon")).toBe(pin);
+    expect(shownPins()).toHaveLength(3);
+  });
+
+  it("have a pin go back whose move was refused", async () => {
+    await blockWith({ databaseId: "db1" });
+    const pin = pins.get("Lyon")!;
+    await move(pin);
+    answers = () => Promise.reject(new Error("This page is locked."));
+    await act(async () => pin.drag(10, 10));
+    await settled();
+    expect(pin.at).toEqual([45.764, 4.8357]);
+    expect(pin.movable).toBe(false);
+    expect(all().find((n) => n.getAttribute("role") === "alert")!.textContent).toBe("This page is locked.");
+  });
+
+  it("are those of the view chosen last, whichever answer comes first", async () => {
+    const late: Record<string, (given: Record<string, unknown>) => void> = {};
+    await blockWith({ databaseId: "db1", radius: 0 });
+    places = (view) => new Promise((given) => (late[view] = given));
+    await choose("v1");
+    await choose("");
+    await act(async () => late[""]!(byView("")));
+    await act(async () => late.v1!(byView("v1")));
+    await settled();
+    expect(listed()).toHaveLength(3);
+    expect(choices()).toBe("");
+  });
+
+  it("may leave out a place that was just added, which the map says", async () => {
+    const rome = place("rome", "Rome", 41.9, 12.5);
+    answers = (path) => (path === "/places" ? { place: rome } : { result: null });
+    const add = async () => {
+      await click(button("Add a place"));
+      await act(async () => map.click(41.9, 12.5));
+      await settled();
+      await click(button("Add to the list"));
+    };
+    await blockWith({ databaseId: "db1", viewId: "v1", radius: 0 });
+    await add();
+    expect(asked).toContain("POST /places");
+    expect(notice()).toBe("Added. The view shown here leaves it out.");
+    // Not once the view keeps it.
+    places = (view) => ({ ...byView(view), places: [PARIS, rome] });
+    await again();
+    expect(notice()).toBe("");
+    // Nor where every place is shown, or when it can't be told.
+    places = byView;
+    await choose("");
+    await add();
+    expect(notice()).toBe("");
+    await choose("v1");
+    places = () => Promise.reject(new Error("There is no connection."));
+    await add();
+    expect(notice()).toBe("");
+  });
+
+  it("are found by their names as one types them on another keyboard", async () => {
+    places = () => ({ views: VIEWS, viewId: null, places: [place("bazaar", "Kapalı Çarşı", 41.01, 28.97), place("house", "بيت أحمد", 33.3, 44.4), LYON] });
+    await blockWith({ databaseId: "db1" });
+    for (const [typed, name] of [["kapali", "Kapalı Çarşı"], ["KAPALI", "Kapalı Çarşı"], ["kapalı carsi", "Kapalı Çarşı"], ["احمد", "بيت أحمد"], ["أَحْمَد", "بيت أحمد"]] as const) {
+      await type(typed);
+      expect(words(), typed).toEqual([`📍 ${name}`, "🔎 Search the address"]);
+    }
   });
 });
