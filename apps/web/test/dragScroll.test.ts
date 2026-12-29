@@ -122,6 +122,13 @@ describe("how fast the page scrolls", () => {
     for (const speed of [80, 333, -80, -1400]) for (const hz of [30, 60, 120, 144]) expect(Math.abs(way(hz, speed) - speed)).toBeLessThanOrEqual(1);
   });
 
+  it("goes sideways where it is asked to", () => {
+    const asked: ScrollToOptions[] = [];
+    const scroll = steadyScroll("left");
+    for (const now of [0, 20, 40]) scroll({ scrollBy: (way: ScrollToOptions) => void asked.push(way) } as unknown as Element, -500, now);
+    expect(asked).toEqual([{ left: -10, behavior: "instant" }, { left: -10, behavior: "instant" }]);
+  });
+
   it("doesn't make up for a picture that came late", () => {
     const part = new Box(null);
     const scroll = steadyScroll();

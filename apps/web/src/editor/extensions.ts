@@ -39,6 +39,7 @@ import { WhispmindCodeBlock } from "./codeBlock";
 import { MathBlock, MathInline } from "./mathNodes";
 import { RepeatingTaskItem, TaskRepeatExtension } from "./taskRepeat";
 import { SyncedBlock } from "./syncedBlock";
+import { SelectionScroll } from "./selectionScroll";
 import { WhispmindTableCell, WhispmindTableHeader } from "./tableCells";
 import { foreignIn, standIns } from "./foreignBlocks";
 import { t } from "@whispmind/shared";
@@ -143,6 +144,7 @@ export function baseExtensions(opts: {
     BlockAttributes,
     HandleTargets,
     ColumnResize,
+    SelectionScroll,
     BlockDirection.configure({ page: opts.pageDir ?? null }),
     // The read-only views keep the links' own behaviour (openOnClick above).
     ...(opts.collaborative ? [LinkClicks.configure({ navigate: opts.navigate ?? null })] : []),

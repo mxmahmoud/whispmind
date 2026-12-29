@@ -25,23 +25,37 @@ export function edgeSpeed(y: number, top: number, bottom: number, edge = EDGE): 
   return Math.sign(depth) * (depth && SLOWEST + (FASTEST - SLOWEST) * Math.min(1, Math.abs(depth) / zone) ** 2);
 }
 
-/** Scrolls picture by picture at a speed of its own, which is the same way in a second however many pictures there are. */
-export function steadyScroll() {
+/** Holds a speed back for a moment, each time that it begins or turns round: what only passes by an edge scrolls nothing. */
+export function patience() {
+  /** Which way it is to scroll (-1, 0, 1), and since when. */
+  let towards = 0;
+  let since = 0;
+  return (speed: number, now: number) => {
+    if (Math.sign(speed) !== towards) {
+      towards = Math.sign(speed);
+      since = now;
+    }
+    return now - since < WAIT_MS ? 0 : speed;
+  };
+}
+
+/** Scrolls picture by picture at a speed of its own, which is the same way in a second however many pictures there are: down, or to the right. */
+export function steadyScroll(side: "top" | "left" = "top") {
   let last: number | undefined;
   /** What was too little to scroll by. */
   let rest = 0;
   return (part: Element, speed: number, now: number) => {
     const way = rest + (speed * Math.min(now - (last ?? now), LONGEST_FRAME_MS)) / 1000;
-    const top = Math.trunc(way);
+    const whole = Math.trunc(way);
     last = now;
-    rest = way - top;
+    rest = way - whole;
     // At once: pages scroll softly (index.css), and every picture would begin another glide.
-    if (top) part.scrollBy({ top, behavior: "instant" });
+    if (whole) part.scrollBy({ [side]: whole, behavior: "instant" });
   };
 }
 
 /** What scrolls around the start of a drag, if that is a page or a row beside it, and nothing lies over it there (a dialog, a panel). */
-function scrolledAround(target: EventTarget | null): Element | null {
+export function scrolledAround(target: EventTarget | null): Element | null {
   const node = target as Node | null;
   // Selected text is dragged by its text.
   const start = node?.nodeType === 3 ? node.parentElement : (node as Element | null);
@@ -58,9 +72,7 @@ export function installDragScroll(target: Window = window) {
   let part: Element | null = null;
   let pointer = { x: 0, y: 0, heard: 0 };
   let frame = 0;
-  /** Which way it is to scroll (-1, 0, 1), and since when. */
-  let towards = 0;
-  let since = 0;
+  let held = patience();
   const scroll = steadyScroll();
 
   const tick = (now: number) => {
@@ -69,11 +81,7 @@ export function installDragScroll(target: Window = window) {
     const { left, right, top, bottom } = part.getBoundingClientRect();
     const beside = pointer.x < left || pointer.x > right;
     const speed = beside ? 0 : edgeSpeed(pointer.y, top + headerOver(part), bottom);
-    if (Math.sign(speed) !== towards) {
-      towards = Math.sign(speed);
-      since = now;
-    }
-    scroll(part, now - since < WAIT_MS ? 0 : speed, now);
+    scroll(part, held(speed, now), now);
     frame = requestAnimationFrame(tick);
   };
   const end = () => {
@@ -97,7 +105,7 @@ export function installDragScroll(target: Window = window) {
       if (!part) return;
       pointer = { x: e.clientX, y: e.clientY, heard: performance.now() };
       if (frame) return;
-      towards = 0;
+      held = patience();
       frame = requestAnimationFrame(tick);
     },
     true,
