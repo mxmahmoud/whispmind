@@ -605,7 +605,12 @@ describe("AI assistant plugin", () => {
       buildRequest({ provider, base: custom || "https://api.example/v1", custom, apiKey: "k", model: "m", tokens }, "System", question);
     // OpenAI, Mistral and a compatible server keep their model's own limit (a number higher than it can write is
     // refused), unless the administrator gave a number.
-    expect(other("openai", "").payload).toEqual({ model: "m", stream: true, messages: [{ role: "system", content: "System" }, ...question] });
+    expect(other("openai", "").payload).toEqual({
+      model: "m",
+      stream: true,
+      messages: [{ role: "system", content: "System" }, ...question],
+      stream_options: { include_usage: true },
+    });
     expect(other("openai", "", 2000).payload).toMatchObject({ max_completion_tokens: 2000 });
     expect(other("openai", "", 2000).payload).not.toHaveProperty("max_tokens");
     expect(other("openai", "").headers.authorization).toBe("Bearer k");
@@ -800,6 +805,66 @@ describe("AI assistant plugin", () => {
     );
     expect(marks).toEqual([THINK_MARK, "Oui"]);
     expect(THINK_MARK).toBe(CLIENT_THINK_MARK);
+  });
+
+  it("asks OpenAI itself for its count of the tokens, and nobody else", () => {
+    const sent = (provider: string, custom: string) =>
+      buildRequest({ provider, base: custom || "https://api.example/v1", custom, apiKey: "k", model: "m", tokens: 0 }, "System", question).payload;
+    expect(sent("openai", "").stream_options).toEqual({ include_usage: true });
+    // Mistral counts unasked; a server somebody typed the address of may refuse a field it doesn't know.
+    for (const [provider, custom] of [["mistral", ""], ["openai", "http://192.168.1.20:1234/v1"], ["openai", "https://api.deepseek.com"], ["ollama", "http://nas.local:11434"], ["anthropic", ""]] as const)
+      expect(sent(provider, custom), `${provider} ${custom}`).not.toHaveProperty("stream_options");
+  });
+
+  it("reads the tokens that each service counted, and guesses none", async () => {
+    const read = async (list: unknown[], format = "openai") => {
+      const out = [];
+      const line = (one: unknown) => (format === "ollama" ? `${JSON.stringify(one)}\n` : `data: ${typeof one === "string" ? one : JSON.stringify(one)}\n\n`);
+      for await (const e of events(lines(list.map(line)), format)) out.push(e);
+      return out;
+    };
+    const said = { choices: [{ delta: { content: "Oui" }, finish_reason: null }], usage: null };
+    const over = { choices: [{ delta: {}, finish_reason: "stop" }] };
+    // OpenAI: a last event without a choice.
+    const counted = { prompt_tokens: 1200, completion_tokens: 34, total_tokens: 1234, prompt_tokens_details: { cached_tokens: 1024 } };
+    expect(await read([said, over, { choices: [], usage: counted }, "[DONE]"])).toEqual([{ text: "Oui" }, { stop: "stop" }, { usage: { in: 1200, out: 34, cached: 1024 } }]);
+    // DeepSeek, and Mistral: beside the reason of the end.
+    expect(await read([said, { ...over, usage: { prompt_tokens: 17, completion_tokens: 9, prompt_cache_hit_tokens: 0 } }, "[DONE]"])).toEqual([
+      { text: "Oui" },
+      { stop: "stop", usage: { in: 17, out: 9, cached: 0 } },
+    ]);
+    // Anthropic: what was read at the start, with what it had kept ready; what was written at the end. The first number of
+    // what is written is no count of the answer.
+    const start = { type: "message_start", message: { usage: { input_tokens: 20, cache_creation_input_tokens: 5, cache_read_input_tokens: 100, output_tokens: 1 } } };
+    const text = { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Oui" } };
+    const end = (usage: object) => ({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage });
+    expect(await read([start, text, end({ output_tokens: 15 }), { type: "message_stop" }], "anthropic")).toEqual([
+      { usage: { in: 125, cached: 100 } },
+      { text: "Oui" },
+      { stop: "end_turn", usage: { out: 15 } },
+    ]);
+    expect(await read([end({ input_tokens: 40, cache_read_input_tokens: 100, output_tokens: 15 })], "anthropic")).toEqual([{ stop: "end_turn", usage: { in: 140, out: 15, cached: 100 } }]);
+    // Ollama: the line that ends the answer, after which nothing is read.
+    expect(await read([{ message: { content: "Oui" } }, { done: true, done_reason: "stop", prompt_eval_count: 26, eval_count: 7 }, { message: { content: "ignored" } }], "ollama")).toEqual([
+      { text: "Oui" },
+      { usage: { in: 26, out: 7 } },
+    ]);
+    // Only whole numbers that can be true count.
+    const odd = [-1, 1.5, "12", null, 100_000_001, {}];
+    for (const n of odd) {
+      expect(await read([{ choices: [], usage: { prompt_tokens: n, completion_tokens: n } }]), String(n)).toEqual([]);
+      expect(await read([{ choices: [], usage: { prompt_tokens: 3, completion_tokens: n } }]), String(n)).toEqual([{ usage: { in: 3 } }]);
+      expect(await read([{ done: true, prompt_eval_count: n, eval_count: n }], "ollama"), String(n)).toEqual([]);
+      expect(await read([{ type: "message_start", message: { usage: { input_tokens: n, output_tokens: n } } }], "anthropic"), String(n)).toEqual([]);
+    }
+  });
+
+  it("starts no answer with a count of tokens, and ends no wait for its first words", async () => {
+    const started = `data: ${JSON.stringify({ type: "message_start", message: { usage: { input_tokens: 25, output_tokens: 1 } } })}\n\n`;
+    expect(await readAnswer(lines([started, `data: ${JSON.stringify({ type: "content_block_delta", delta: { type: "text_delta", text: "Oui" } })}\n\n`]), "anthropic")).toEqual(["Oui"]);
+    // Nothing but a count: the length went into thoughts nobody was told of.
+    const cut = `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "length" }], usage: { prompt_tokens: 3, completion_tokens: 900 } })}\n\n`;
+    expect(await readAnswer(lines([cut]))).toEqual([`${ERROR_MARK}no room`]);
   });
 
   it("holds back what a model thought when its service writes that into the answer itself", async () => {

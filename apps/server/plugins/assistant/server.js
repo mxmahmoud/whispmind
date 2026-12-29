@@ -487,6 +487,9 @@ export function buildRequest(service, system, messages, { level = "default", pla
   // Mistral and compatible servers max_tokens. DeepSeek, too, keeps its own limit.
   if (tokens && provider === "openai" && !custom) payload.max_completion_tokens = tokens;
   else if (tokens) payload.max_tokens = tokens;
+  // OpenAI counts the tokens of an answer that is streamed only when it is asked to. Mistral and DeepSeek do so by themselves,
+  // and an address somebody typed is sent nothing new: an older server may refuse the field.
+  if (provider === "openai" && !custom) payload.stream_options = { include_usage: true };
   return { url: `${base}/chat/completions`, headers, payload, effort, raised: false };
 }
 
@@ -2737,9 +2740,9 @@ const THINKING_BLOCKS = new Set(["thinking", "redacted_thinking"]);
 const THINKING_DELTAS = new Set(["thinking_delta", "signature_delta"]);
 
 /**
- * The events of a service's stream, as { text } (a piece of the answer), { stop } (why it ended), { error }, or
- * { thinking: true } (the model thinks: only that, never what it thinks): server-sent events for Anthropic and
- * OpenAI-like services, one JSON object per line for Ollama.
+ * The events of a service's stream, as { text } (a piece of the answer), { stop } (why it ended), { error },
+ * { thinking: true } (the model thinks: only that, never what it thinks), or { usage } (the tokens the service counted, alone or
+ * beside the others, see `usageOf`): server-sent events for Anthropic and OpenAI-like services, one JSON object per line for Ollama.
  */
 export async function* events(stream, format) {
   const decoder = new TextDecoder();
@@ -2753,10 +2756,34 @@ export async function* events(stream, format) {
       const event = parseLine(line, format);
       if (event === "done") return;
       if (event) yield event;
+      // Ollama counts in the line that ends the answer: nothing is waited for after it.
+      if (event?.usage && format === "ollama") return;
     }
   }
   const last = parseLine(buffer.trim(), format);
   if (last && last !== "done") yield last;
+}
+
+/** The most tokens of one call that are believed. */
+const MOST_TOKENS = 100_000_000;
+const whole = (n) => (Number.isInteger(n) && n >= 0 && n <= MOST_TOKENS ? n : undefined);
+
+/**
+ * What a service counted for a call, as { usage: { in, out, cached } }: the tokens it read, those it wrote (the model's
+ * thinking included), and how many of those read it had kept ready from before. Only the numbers it gave, and nothing at all
+ * when there is none: nothing is estimated. A service may count more than once while it answers: the last number is the one that holds.
+ */
+function usageOf(counts) {
+  const usage = Object.fromEntries(Object.entries(counts).filter(([, n]) => n !== undefined));
+  return Object.keys(usage).length ? { usage } : {};
+}
+
+/** Anthropic's count: what it had kept ready, and what it keeps from now on, are read too, and counted beside the rest. */
+function anthropicUsage(usage) {
+  const read = whole(usage?.input_tokens);
+  const cached = whole(usage?.cache_read_input_tokens);
+  const all = read === undefined ? undefined : whole(read + (cached ?? 0) + (whole(usage.cache_creation_input_tokens) ?? 0));
+  return { in: all, out: whole(usage?.output_tokens), cached };
 }
 
 function parseLine(line, format) {
@@ -2775,6 +2802,11 @@ function parseLine(line, format) {
   }
   if (format === "anthropic") {
     switch (json.type) {
+      // What was read is known from the start. The tokens written so far are no count of the answer: that comes at its end.
+      case "message_start": {
+        const start = usageOf({ ...anthropicUsage(json.message?.usage), out: undefined });
+        return start.usage ? start : null;
+      }
       // A thinking block (its text may be empty: the models that hide their thinking send only its signature), or a
       // part of the thinking kept from view.
       case "content_block_start":
@@ -2782,8 +2814,10 @@ function parseLine(line, format) {
       case "content_block_delta":
         if (THINKING_DELTAS.has(json.delta?.type)) return { thinking: true };
         return json.delta?.type === "text_delta" ? { text: json.delta.text } : null;
-      case "message_delta":
-        return json.delta?.stop_reason ? { stop: json.delta.stop_reason } : null;
+      case "message_delta": {
+        const event = { ...(json.delta?.stop_reason ? { stop: json.delta.stop_reason } : {}), ...usageOf(anthropicUsage(json.usage)) };
+        return event.stop || event.usage ? event : null;
+      }
       case "message_stop":
         return "done";
       case "error":
@@ -2798,12 +2832,19 @@ function parseLine(line, format) {
     if (json.message?.content) event.text = json.message.content;
     else if (json.message?.thinking) event.thinking = true;
     if (json.done && json.done_reason === "length") event.stop = "length";
-    return event.text || event.stop || event.thinking ? event : json.done ? "done" : null;
+    if (json.done) Object.assign(event, usageOf({ in: whole(json.prompt_eval_count), out: whole(json.eval_count) }));
+    return event.text || event.stop || event.thinking || event.usage ? event : json.done ? "done" : null;
   }
   if (json.error) return { error: String(json.error.message ?? json.error) };
+  // OpenAI's count comes in a last event of its own, without a choice; that of others beside the reason of the end.
+  const { usage } = json;
+  const event = usageOf({
+    in: whole(usage?.prompt_tokens),
+    out: whole(usage?.completion_tokens),
+    cached: whole(usage?.prompt_tokens_details?.cached_tokens ?? usage?.prompt_cache_hit_tokens),
+  });
   const choice = json.choices?.[0];
-  if (!choice) return null;
-  const event = {};
+  if (!choice) return event.usage ? event : null;
   const content = choice.delta?.content;
   if (typeof content === "string" && content) event.text = content;
   // Mistral's reasoning models send pieces: the thinking ({ type: "thinking" }), then the answer ({ type: "text" }).
@@ -2817,5 +2858,5 @@ function parseLine(line, format) {
   // Mistral ends an answer that failed on its side with the reason "error".
   if (choice.finish_reason === "error") event.error = "finish_reason: error";
   else if (choice.finish_reason) event.stop = choice.finish_reason;
-  return event.text || event.stop || event.error || event.thinking ? event : null;
+  return event.text || event.stop || event.error || event.thinking || event.usage ? event : null;
 }
