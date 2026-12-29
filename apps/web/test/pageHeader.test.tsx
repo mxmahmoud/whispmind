@@ -147,4 +147,17 @@ describe("the caret of an editor", () => {
     expect(clearOfHeader(() => one("aside")).scrollMargin.top).toBe(5);
     expect(clearOfHeader(() => null).scrollMargin.top).toBe(5);
   });
+
+  it("stops above the formatting bar of a touch screen, as long as that is there", () => {
+    const { scrollThreshold, scrollMargin } = clearOfHeader(() => null);
+    const toolbar = doc.createElement("div");
+    toolbar.setAttribute("class", "mobile-toolbar");
+    vi.stubGlobal("document", Object.assign(doc, { querySelector: (selector: string) => doc.body.querySelector(selector) }));
+    expect([scrollThreshold.bottom, scrollMargin.bottom]).toEqual([0, 5]);
+    doc.body.appendChild(toolbar);
+    bar.height = 49;
+    expect([scrollThreshold.bottom, scrollMargin.bottom]).toEqual([49, 54]);
+    doc.body.removeChild(toolbar);
+    expect([scrollThreshold.bottom, scrollMargin.bottom]).toEqual([0, 5]);
+  });
 });

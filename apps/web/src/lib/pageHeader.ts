@@ -48,9 +48,13 @@ export function seenFrom(el: Element): number {
   return height ? (el.closest("main")?.getBoundingClientRect().top ?? 0) + height : 0;
 }
 
+/** How high the formatting bar of a touch screen is, which lies over the lower end of the page while something is written (0: none). */
+const toolbarHeight = () => document.querySelector<HTMLElement>(".mobile-toolbar")?.offsetHeight ?? 0;
+
 /**
- * For an editor (`dom`: what it is drawn in), which scrolls to the caret by itself and knows nothing of the bar: the caret
- * stops below it. Measured at each time, as the bar's height can change.
+ * For an editor (`dom`: what it is drawn in), which scrolls to the caret by itself and knows nothing of the bars: the caret
+ * stops below the page's, and above the formatting bar. Measured at each time, as they come, go and change their height. The
+ * keyboard under the formatting bar is not counted: the editor goes by the part of the window that it leaves free.
  */
 export function clearOfHeader(dom: () => Element | null | undefined) {
   const sides = (gap: number) => ({
@@ -58,7 +62,9 @@ export function clearOfHeader(dom: () => Element | null | undefined) {
       return gap + headerOver(dom());
     },
     right: gap,
-    bottom: gap,
+    get bottom() {
+      return gap + toolbarHeight();
+    },
     left: gap,
   });
   return { scrollThreshold: sides(0), scrollMargin: sides(5) };

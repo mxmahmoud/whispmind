@@ -280,8 +280,10 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
         : t("widget.metricRows");
   const label = a.label || defaultLabel;
   const href = a.mode === "row" && a.rowId ? `/page/${a.rowId}` : a.databaseId ? `/page/${a.databaseId}` : null;
-  // On a compact page the button stands beside the figure and leaves the first line to the name, unless there is a curve.
-  const beside = compact && points.length < 2;
+  // On a compact page the button stands beside the figure and leaves the first line to the name, unless there is a curve, or
+  // a message in the figure's place: that can be as wide as the tile, and is pressed itself.
+  const message = !a.databaseId || db.isError || guard === "invalid" || (!!data && a.mode === "row" && (!row || !prop));
+  const beside = compact && points.length < 2 && !message;
   const good = trend === null ? null : a.invertTrend ? trend.value <= 0 : trend.value >= 0;
   const fmtPoint = (p: MetricPoint) =>
     t("common.labelled", { label: periodLabel(p.key, a.period), value: shown?.format ? shown.format(p.value) : numberFormat().format(p.value) });

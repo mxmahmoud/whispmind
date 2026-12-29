@@ -37,6 +37,12 @@ it.each<[Locale, string]>([
   expect((await draw(new Date(2027, 3, 4, 8, 58))).textContent.replace(/\u202f/g, " ")).toBe(text);
 });
 
+it("shows by the room of the header, not of the window, which is wider by the sidebar", async () => {
+  const classes = (await draw(NOW)).getAttribute("class")!.split(" ");
+  expect(classes).toEqual(expect.arrayContaining(["hidden", "@[45rem]:flex"]));
+  expect(classes).not.toContain("md:flex");
+});
+
 it("makes way for the page's comments, which open over the end of the header", async () => {
   expect((await draw(NOW)).getAttribute("class")!.split(" ")).toContain("[body:has([data-comments-panel])_&]:hidden");
 });

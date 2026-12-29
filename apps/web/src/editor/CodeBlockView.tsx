@@ -4,6 +4,7 @@ import { Check, ChevronDown, Copy, Pencil, WrapText } from "lucide-react";
 import { t } from "@whispmind/shared";
 import { Popover } from "../database/Popover";
 import { copyText } from "../lib/browser";
+import { forInputMethod } from "../lib/focus";
 import { menuField } from "../lib/mobile";
 import { CODE_LANGUAGES, MERMAID, PLAIN_TEXT, isMermaid, languageLabel, resolveLanguage } from "./codeLanguages";
 import { MermaidPreview } from "./MermaidPreview";
@@ -187,6 +188,7 @@ function LanguageMenu({
       <div
         data-code-language-menu
         onKeyDown={(e) => {
+          if (forInputMethod(e.nativeEvent)) return;
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             setActive((index + (e.key === "ArrowDown" ? 1 : choices.length - 1)) % Math.max(1, choices.length));

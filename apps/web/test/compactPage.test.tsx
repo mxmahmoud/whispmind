@@ -109,6 +109,13 @@ const title = () => find("[aria-label='Page title']")!;
 const openMenu = () => click("[aria-label='Page options']");
 
 describe("the head of a page", () => {
+  it("has its words where the header itself has the room, whatever the width of the window", async () => {
+    await open();
+    expect(classes(find("[data-page-header]"))).toContain("@container");
+    const words = find("[aria-label='Share']")!.childNodes.at(-1)!;
+    expect([words.textContent, ...classes(words)]).toEqual(["Share", "hidden", "@xl:inline"]);
+  });
+
   it("has the icon and the title in one line on a compact page, and no line to add something", async () => {
     page.icon = "🌱";
     await open();

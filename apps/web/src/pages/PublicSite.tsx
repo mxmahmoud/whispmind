@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { t, type PageSummary, type PublicSiteSearchResult, type PublicSiteView } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { forInputMethod } from "../lib/focus";
 import { pageTitle, type TreeNode } from "../lib/tree";
 import { PageGlyph, pageIcon } from "../lib/icons";
 import { publicPath } from "../lib/site";
@@ -215,6 +216,7 @@ function SiteSearch({ token }: { token: string }) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
+            if (forInputMethod(e.nativeEvent)) return;
             if (e.key === "Escape") setQuery("");
             else if (e.key === "ArrowDown") {
               e.preventDefault();

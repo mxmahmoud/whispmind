@@ -5,13 +5,14 @@ import { dismissFailures, useOfflineQueue } from "../lib/offline";
 
 /**
  * Connection state of the app: offline, changes waiting to be sent, or changes the server refused.
- * Shows nothing while everything is saved. `short`: on a phone its icon alone is seen, where there is no room for the words.
+ * Shows nothing while everything is saved. `short`: in a page's header, where its icon alone is seen when there is no room for
+ * the words.
  */
 export function SyncStatus({ className = "", short = false }: { className?: string; short?: boolean }) {
   const online = useOnline();
   const { pending, failures } = useOfflineQueue();
   const pill = `flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs ${className}`;
-  const words = (text: string) => <span className={short ? "max-sm:sr-only" : undefined}>{text}</span>;
+  const words = (text: string) => <span className={short ? "@max-[45rem]:sr-only" : undefined}>{text}</span>;
   if (failures.length) {
     return (
       <span role="status" className={`${pill} bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300`} title={failures.join("\n")}>

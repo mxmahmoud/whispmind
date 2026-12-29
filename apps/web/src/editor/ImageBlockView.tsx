@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { t } from "@whispmind/shared";
 import { Popover } from "../database/Popover";
+import { forInputMethod } from "../lib/focus";
 import { useIsTouch } from "../lib/mobile";
 import { openImageViewer } from "./imageViewer";
 import { ImageCropDialog } from "./ImageCropDialog";
@@ -274,6 +275,7 @@ export function ImageBlockView({ node, editor, updateAttributes, deleteNode, get
               aria-label={t("image.caption")}
               onChange={(e) => updateAttributes({ caption: e.target.value.replace(/\n/g, " ") })}
               onKeyDown={(e) => {
+                if (forInputMethod(e.nativeEvent)) return e.stopPropagation();
                 if (e.key === "Enter" || e.key === "Escape") {
                   e.preventDefault();
                   e.currentTarget.blur();

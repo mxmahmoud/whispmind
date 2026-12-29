@@ -50,6 +50,8 @@ export interface CalendarEntry {
   last?: string;
   startTime?: string | null;
   endTime?: string | null;
+  /** The moment it starts, for the order within a day; null without a time. */
+  startsAt?: number | null;
 }
 
 const timeOf = (iso: string | null | undefined) => {
@@ -58,12 +60,23 @@ const timeOf = (iso: string | null | undefined) => {
   return Number.isNaN(d.getTime()) ? null : formatTime(d);
 };
 
+/**
+ * The entries of a day in the order a calendar lists them: first those over several days, the earliest on top, so that their bars
+ * go on beside each other, then those without a time, then the others by the clock. Else they stay as the rows are.
+ */
+function inOrder(entries: CalendarEntry[]): CalendarEntry[] {
+  const kind = (e: CalendarEntry) => (e.first !== e.last ? 0 : e.startsAt == null ? 1 : 2);
+  return [...entries].sort((a, b) => kind(a) - kind(b) || (a.first ?? "").localeCompare(b.first ?? "") || (a.startsAt ?? 0) - (b.startsAt ?? 0));
+}
+
 /** Places a row on the days of its date (or date range), with its times. */
 export function placeRow(map: Map<string, CalendarEntry[]>, entry: CalendarEntry, prop: DatabaseProperty) {
   const days = rowDays(prop, entry.row);
   if (!days.length) return;
   const value = prop.type === "date" ? (entry.row.values[prop.id] as DateValue | null | undefined) : null;
-  const placed = { ...entry, first: days[0], last: days[days.length - 1], startTime: timeOf(value?.start), endTime: timeOf(value?.end) };
+  const startTime = timeOf(value?.start);
+  const startsAt = startTime ? new Date(value!.start).getTime() : null;
+  const placed = { ...entry, first: days[0], last: days[days.length - 1], startTime, endTime: timeOf(value?.end), startsAt };
   for (const day of days) map.set(day, [...(map.get(day) ?? []), placed]);
 }
 
@@ -208,7 +221,7 @@ export function CalendarGrid({
                   </button>
                 )}
               </div>
-              {(entries.get(day) ?? []).map((entry) => {
+              {inOrder(entries.get(day) ?? []).map((entry) => {
                 // Over several days it shows as one bar across them: square where it goes on.
                 const goesOn = entry.first !== entry.last;
                 const isFirst = !goesOn || day === entry.first;

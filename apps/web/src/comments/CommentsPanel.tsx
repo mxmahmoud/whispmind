@@ -9,7 +9,7 @@ import { Avatar } from "../components/Avatar";
 import { Popover } from "../database/Popover";
 import { Button, useClosing } from "../components/ui";
 import { useComments, useThreadUpdate } from "./queries";
-import { askConfirm, showAlert } from "../lib/confirm";
+import { askConfirm, forInputMethod, showAlert } from "../lib/confirm";
 
 /** A passage picked in the page, waiting for its first comment. */
 export interface DraftAnchor {
@@ -387,6 +387,8 @@ export function Composer({
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    // Kept from the side panel too, which an Escape closes.
+    if (forInputMethod(e.nativeEvent)) return e.stopPropagation();
     if (query && matches.length) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();

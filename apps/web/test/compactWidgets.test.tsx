@@ -88,6 +88,32 @@ describe("a figure", () => {
   });
 });
 
+describe("the settings button of a figure on a compact page", () => {
+  const attrs = { mode: "aggregate", databaseId: "db", viewId: null, rowId: null, property: null, fn: "count_all", label: "Open tasks", icon: null, size: "m", color: "blue", rules: [], dateProp: null, period: "month", cumulative: false, invertTrend: false };
+  const button = (change: object) => {
+    const html = draw(<MetricView {...node("metric", { ...attrs, ...change })} />, true);
+    return classesAt(html.slice(html.indexOf("absolute right-2") - 200), "absolute right-2");
+  };
+  beforeEach(() => void (shown.data = database([property("cost", "number")], [row("a", { cost: 3 })])));
+
+  it.each([
+    ["the number of rows", {}],
+    ["the value of a row", { mode: "row", rowId: "a", property: "cost" }],
+  ])("stands beside the figure (%s)", (_, change) => {
+    expect(button(change)).toContain("bottom-1");
+  });
+
+  it.each([
+    ["no database is chosen", { databaseId: null }],
+    ["no row is chosen", { mode: "row" }],
+    ["the row is gone", { mode: "row", rowId: "gone", property: "cost" }],
+    ["the row's column is gone", { mode: "row", rowId: "a", property: "gone" }],
+  ])("leaves the message in the place of the figure free, which can be pressed itself (%s)", (_, change) => {
+    expect(button(change)).toContain("top-2");
+    expect(button(change)).not.toContain("bottom-1");
+  });
+});
+
 describe("the upcoming events", () => {
   const source: CalendarSource = { databaseId: "db", propertyId: "due", color: "green" };
   const attrs = { sources: [source], days: 14 };
@@ -117,7 +143,7 @@ describe("the upcoming events", () => {
     beforeEach(() => setup());
     afterEach(() => teardown());
 
-    it("are the first five, and the rest at a press", async () => {
+    it("are the first five, and the rest at a press, which folds them up again", async () => {
       events(8);
       expect(draw(<UpcomingEventsView {...node("upcomingEvents", attrs)} />, true)).not.toContain(new Date(`${shiftDate(today, 3)}T00:00:00`).toLocaleDateString("en", { weekday: "long" }) + "</div>");
       await drawApp(
@@ -128,11 +154,23 @@ describe("the upcoming events", () => {
       expect(says()).toContain("event 4");
       expect(says()).not.toContain("event 5");
       const more = find("[data-upcoming-more]")!;
-      expect(more.textContent).toBe("3 more");
-      await act(async () => void propsOf(more).onClick({ currentTarget: more }));
-      await pass(20);
+      const press = async () => {
+        await act(async () => void propsOf(more).onClick({ currentTarget: more }));
+        await pass(20);
+        // The same button all the while: the keyboard's focus stays on it.
+        expect(find("[data-upcoming-more]")).toBe(more);
+        return [more.textContent, more.getAttribute("aria-expanded")];
+      };
+      expect([more.textContent, more.getAttribute("aria-expanded")]).toEqual(["3 more", "false"]);
+      expect(await press()).toEqual(["Collapse", "true"]);
       expect(says()).toContain("event 7");
-      expect(find("[data-upcoming-more]")).toBeNull();
+      expect(await press()).toEqual(["3 more", "false"]);
+      expect(says()).not.toContain("event 5");
+    });
+
+    it("have no such button when all of them are there", () => {
+      events(5);
+      expect(draw(<UpcomingEventsView {...node("upcomingEvents", attrs)} />, true)).not.toContain("data-upcoming-more");
     });
 
     it("say the database of each for who can't tell the colors apart", () => {

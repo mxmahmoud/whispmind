@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import type { Middleware } from "@floating-ui/dom";
-import { TextSelection, type Transaction } from "@tiptap/pm/state";
+import type { Transaction } from "@tiptap/pm/state";
 import {
   ArrowDown,
   ArrowUp,
@@ -43,14 +43,14 @@ import { isMac } from "../components/QuickCapture";
 import { editedLabel } from "../components/EditedAt";
 import { copyText } from "../lib/browser";
 import { deleteFile } from "../lib/deleteFile";
-import { canTurnInto, columnsAround, currentKind, deleteBlock, duplicateBlock, moveBlock, setKeepRow, stillThere, turnInto, type Block, type TurnInto } from "./blockActions";
+import { canTurnInto, columnsAround, currentKind, deleteBlock, duplicateBlock, moveBlock, selectText, setKeepRow, stillThere, turnInto, type Block, type TurnInto } from "./blockActions";
 import { canColor, ensureBlockId, lastEdit, setBlockColor, type BlockColor } from "./blockAttrs";
 import { calloutAround, calloutIconBox, pickCalloutIcon } from "./calloutIcon";
 import { setTaskRepeat, taskRepeatLabel } from "./taskRepeat";
 import { TaskRepeatDialog } from "./TaskRepeatDialog";
 import { canTurnIntoSynced, copySyncedBlock, turnIntoSynced, unsyncBlock } from "./syncedBlock";
 import { blockRange, blocksIn, deleteRange, duplicateRange, extendTo, moveRange, selectBlocks, type BlockRange } from "./blockSelection";
-import { showAlert } from "../lib/confirm";
+import { forInputMethod, showAlert } from "../lib/confirm";
 import { normalize } from "../lib/actions";
 import { NESTED_HANDLES } from "./handleTargets";
 
@@ -528,16 +528,7 @@ function BlockMenu({
                 label: t("block.comment"),
                 icon: <MessageSquare size={16} />,
                 run: act(() => {
-                  // The block's text, as if selected by hand.
-                  const { pos, node } = block;
-                  editor
-                    .chain()
-                    .focus()
-                    .command(({ tr }) => {
-                      tr.setSelection(TextSelection.between(tr.doc.resolve(pos + 1), tr.doc.resolve(pos + node.nodeSize - 1)));
-                      return true;
-                    })
-                    .run();
+                  selectText(editor, block);
                   onComment();
                 }),
               },
@@ -592,6 +583,7 @@ function BlockMenu({
         role="menu"
         data-block-menu
         onKeyDown={(e) => {
+          if (forInputMethod(e.nativeEvent)) return;
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             setActive((index + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % Math.max(1, shown.length));

@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronsRight, ExternalLink, Maximize2 } from "lucide-react";
 import { atLeast, t, TITLE_MAX, type PageDetail } from "@whispmind/shared";
+import { forInputMethod } from "../lib/focus";
 import { failureText, saysGone, useAskAgain } from "../lib/liveDocument";
 import { sendOrQueue } from "../lib/offline";
 import { pageSaved, usePageText } from "../lib/pageText";
@@ -222,7 +223,7 @@ function PeekContent({ page }: { page: PageDetail }) {
         onChange={(e) => typeTitle(e.target.value)}
         onBlur={saveTitle}
         onKeyDown={(e) => {
-          if (e.key === "Enter") {
+          if (e.key === "Enter" && !forInputMethod(e.nativeEvent)) {
             e.preventDefault();
             bodyRef.current?.querySelector<HTMLElement>(".whispmind-content")?.focus();
           }

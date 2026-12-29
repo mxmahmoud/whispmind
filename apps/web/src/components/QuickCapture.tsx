@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Bell, Check } from "lucide-react";
 import { t, type CaptureInput, type PageSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { forInputMethod } from "../lib/focus";
 import { useBackCloses } from "../lib/leaving";
 import { useRefreshPages } from "../lib/queries";
 import { fromInputValue, reminderBody, remindersKey, whenError } from "../lib/reminders";
@@ -42,7 +43,7 @@ function useCapture() {
  * filled in by half. Shift+Enter, and the Enter that ends a word typed with an input method, stay in the text.
  */
 export function submitOnEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
-  if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+  if (e.key !== "Enter" || e.shiftKey || forInputMethod(e.nativeEvent)) return;
   e.preventDefault();
   e.currentTarget.form?.requestSubmit();
 }

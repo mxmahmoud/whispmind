@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { t, type PageSummary, type SearchResult } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { forInputMethod } from "../lib/focus";
 import { PageGlyph } from "../lib/icons";
 import { ErrorText } from "../components/ui";
 
@@ -101,6 +102,7 @@ export function SourceChooser({
     onPick(place);
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    if (forInputMethod(e.nativeEvent)) return;
     if (e.key === "Escape") {
       // With nothing to close and nothing typed, the key is the dialog's.
       if (!onCancel && !input) return;
