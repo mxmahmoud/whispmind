@@ -485,6 +485,7 @@ export const it: Catalogue = {
   "ai.notice.partBody": "Una parte di ciò che hai chiesto è fatta. Guarda il resto nella conversazione.",
   "ai.notice.plan_simplified": "Non è stato possibile preparare un piano: la richiesta è stata trattata come un'unica domanda.",
   "ai.notice.references_removed": "Sono stati rimossi riferimenti a fonti che non esistono.",
+  "ai.notice.sources_missing": "Non è stato possibile leggere tutto ciò che c'era da leggere: forse c'è comunque qualcosa da segnalare.",
   "ai.notice.suggestions": { one: "L'assistente IA suggerisce {count} modifica", other: "L'assistente IA suggerisce {count} modifiche" },
   "ai.notice.suggestionsBody": "La tua risposta è pronta. Nulla cambia finché non lo applichi.",
   "ai.notice.suggestions_failed": "Non è stato possibile suggerire modifiche utilizzabili.",
@@ -952,6 +953,7 @@ export const it: Catalogue = {
   "automation.skip.expired": "Risultato scaduto: non è stato applicato in tempo.",
   "automation.skip.holds_full": "Saltata: c'erano troppi risultati in attesa di un OK.",
   "automation.skip.hourly_limit": "Saltata: limite orario raggiunto.",
+  "automation.skip.instructions": "Saltata: una fonte conteneva un testo rivolto a un'IA e, dopo il controllo, non è rimasto nulla da segnalare.",
   "automation.skip.link_not_read":
     "Saltata: l'indirizzo web della riga non viene letto quando può averlo scritto un modulo o un servizio collegato, né in una prova, quindi non è stato aggiunto nulla.",
   "automation.skip.loop_guard": "Saltata: è già stata eseguita troppe volte per questa riga.",
@@ -959,6 +961,7 @@ export const it: Catalogue = {
   "automation.skip.no_web": "Saltata: non è stato possibile leggere nessuna pagina web, quindi non è stato aggiunto nulla.",
   "automation.skip.nothing_to_say": "Saltata: non c'era nulla da segnalare.",
   "automation.skip.provider_unavailable": "Saltata: il servizio di IA non era disponibile.",
+  "automation.skip.sources_missing": "Saltata: non c'era nulla da segnalare in ciò che è stato letto, ma non è stato possibile leggere tutto.",
   "automation.skip.weather_unavailable": "Saltata: non era disponibile nessuna previsione.",
   "automation.state.held": "In attesa di un OK.",
   "automation.state.queued": "In attesa del suo turno.",
@@ -3384,7 +3387,7 @@ export const it: Catalogue = {
   "routine.line.choice.times": "A orari fissi",
   "routine.line.choice.weather": "Quando è previsto un certo tempo",
   "routine.line.createUnder": "Crea una pagina sotto {page}",
-  "routine.line.daily": "{line}, in un solo avviso al giorno",
+  "routine.line.daily": "{line}, raccolto nel corso della giornata",
   "routine.line.dismissed": "risultato ignorato",
   "routine.line.done": "completata",
   "routine.line.editorsChange": "La modifica chiunque possa modificare questo database",
@@ -3467,6 +3470,8 @@ export const it: Catalogue = {
   "routine.look.budget":
     "Le ultime esecuzioni sono state saltate perché il budget dell'IA è esaurito o ne resta troppo poco per questa routine: falla eseguire meno spesso o chiedi a un amministratore di alzare il limite.",
   "routine.look.holds_full": "Le ultime esecuzioni sono state saltate perché troppi risultati attendono il tuo OK: applicali o ignorali nella cronologia.",
+  "routine.look.instructions":
+    "Una fonte conteneva un testo rivolto a un'IA e, dopo il controllo, non è rimasto nulla da segnalare. Apri l'esecuzione nella cronologia per vedere che cosa ha letto e controlla quelle fonti.",
   "routine.look.no_web":
     "Le ultime esecuzioni sono state saltate perché non è stato possibile leggere nessuna pagina web: controlla l'attività e i siti in cui può cercare, o chiedi a un amministratore se la ricerca sul web è configurata.",
   "routine.look.owner": "La persona a nome della quale viene eseguita non può più eseguirla: salvala tu per prenderla in carico o eliminala.",
@@ -3474,6 +3479,8 @@ export const it: Catalogue = {
     "La persona a nome della quale viene eseguita non può più eseguirla e nessun altro può modificarla: eliminala e ricreala se ti serve ancora.",
   "routine.look.provider_unavailable":
     "Le ultime esecuzioni sono state saltate perché il servizio di IA non ha risposto o era troppo occupato: chiedi a un amministratore di controllarne le impostazioni.",
+  "routine.look.sources_missing":
+    "Le ultime esecuzioni non avevano nulla da segnalare, ma non hanno potuto leggere tutto ciò che dovevano leggere. Controlla le pagine, i database e i siti scelti per questa routine; nella cronologia, un'esecuzione mostra che cosa ha letto.",
   "routine.look.title": "«{name}» richiede la tua attenzione",
   "routine.look.weather_unavailable":
     "Le ultime esecuzioni sono state saltate perché mancavano le previsioni del tempo: chiedi a un amministratore se il meteo è ancora attivo.",

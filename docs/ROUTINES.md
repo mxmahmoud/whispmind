@@ -255,9 +255,16 @@ Everyone who can open the page or database sees the result there.
 morning what is due" then comes only on the days on which something is due. Without it, the AI says in a sentence that
 there is nothing, every time. With it, such a run ends as skipped with "there was nothing to report": no message comes,
 nothing is written, and none of the steps after it runs. That counts as a run that went well, and nobody is told to have
-a look. Whether there is something is what the AI makes of your task: say in it when you want to hear of it. When the
-web couldn't be searched or read and the AI has nothing to report, the history says that instead, and after three such
-runs in a row you are told, so that a search that stays away isn't taken for quiet days.
+a look. Whether there is something is what the AI makes of your task: say in it when you want to hear of it.
+
+"There was nothing to report" is said only when everything that the run was to read was there. If the AI has nothing to
+report and something couldn't be read, the history says so instead, with the number of chosen pages and databases that
+were skipped: one of them is in the trash or closed to you by now, a view gives no rows, one of its searches failed or
+found only pages that can't be read, or a page that is always read couldn't be. When no web page at all could be read,
+it says that. Neither counts as a run that went well, and after three such runs in a row you are told, so that a page or
+a search that stays away isn't taken for quiet days. A single page of a search that can't be read doesn't matter as long
+as another one was, and a search that finds nothing is an answer. What was read [in part](#what-it-may-read) counts as
+read.
 
 **Ask me first** keeps the result until you have looked at it: nothing is written, and nobody else is told, before you
 apply it (see [Results that wait for your OK](#results-that-wait-for-your-ok)). It is always on when the routine may
@@ -324,7 +331,9 @@ day is known, two titles that name different years are two things: "Tax guide 20
   **Leave out the same story from another website**, under **More options**, adds it once: two pages of two websites are
   compared by their titles, days and places as in any other routine, while two pages of one website stay two entries. It
   is offered when the routine searches the web, the database has a URL column, and it neither looks for each kind nor
-  rates. Without days, only titles of three words or more that say the same count as one story.
+  rates. Days that lie more than three apart make two stories, so that the same headline is added again when it is news
+  again. Without days, only titles of three words or more that say the same count as one story, however long ago the first
+  one was added.
 
 The rule has limits. The same thing under two quite different names, or in two languages, can still be added twice. Two
 different things count as one when they have the same name, on the same day and without a place, or when the longer name
@@ -378,7 +387,9 @@ reason goes with it.
   nothing is remembered: its numbers count as typed.
 - **Over.** An entry whose date, in the column you choose, has passed gets 0, and "Over" as its reason. What the AI
   finds with a date that has passed already is not added, and the note names it. That goes by this column alone: when
-  you give it a value of your own, such as today's date, no other date of an entry makes it count as over.
+  you give it a value of your own, such as today's date, no other date of an entry makes it count as over. An entry that
+  gets a later date, because it was put off, is rated again, also by a routine that rates each entry once; the routine
+  knows it by the reason "Over", so without a column for the reason, take the 0 out yourself.
 
 A rating is a model's judgement, not a fact, and the next run may see it otherwise. The numbers and reasons are in the
 database, for everyone who can open it. A rating that couldn't be made, or not for all entries, is said in the run's
@@ -410,7 +421,7 @@ in a Person column of the row. In fixed steps, the step **Notify people** says i
   longer fits is left out at the end, with "…". Each person has their own: whether you read it changes nothing for the
   others. The push and the e-mail come with every run as before, with the text as it is by then. Where every
   notice stays by itself anyway, the switch isn't there: in a routine without a database whose result goes nowhere, and
-  in one that makes a new page each time.
+  in one that tells about a page or a row it makes anew each time, or about a row that was removed.
 - You are told when a routine begins to fail, when it is paused, and when one of its runs is found unfinished after a
   restart (see [Order, restarts and missed times](#order-restarts-and-missed-times)). After 30
   notices in an hour none of these comes either; the list of routines still puts it first, under **Needs a look**.
@@ -469,7 +480,8 @@ The result of a task or an AI step waits when
   made, or not against everything the result was written from, or asked for corrections that could not be made. Only a
   routine that reads chosen pages or databases, a
   view or everything, and whose result goes anywhere but to you, is checked, also when it doesn't ask first. One that
-  reads only its own row or the web is not.
+  reads only its own row or the web is not. When such a text leaves nothing to report, and the routine [says nothing
+  then](#where-the-result-goes), there is no result to wait: the run is skipped, and the notice says why.
 
 You get a notice that leads to the history. It doesn't say what the result is. (After 30 notices in an hour you get
 none, but the list still says "Waiting for your OK".) The history shows all that would be written: the whole text, every
@@ -490,7 +502,8 @@ When a routine reads chosen pages or databases, a view or everything, and its re
 server always has the AI review the draft against what was read, and correct it if need be. Such a run takes longer and
 makes two to four model calls instead of one; with a web search, three to five instead of two or three. Several
 [kinds](#entries-of-each-kind-and-no-doubles) and a [rating](#ratings) take more (see [the
-table](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)).
+table](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)). Only a draft that has nothing to report, of a routine that [says
+nothing then](#where-the-result-goes), isn't reviewed: nothing is written, and nobody else is told.
 
 A routine that reads only its own row or the web, or that tells only you, isn't checked this way. Web pages, and rows
 that others fill in, can hold text meant to steer the AI: turn on **Ask me first** to look at the result before anything
@@ -512,7 +525,8 @@ for a skipped run:
 - a [limit](#limits) was reached, or too many runs were waiting;
 - AI in routines is off, the AI service didn't answer, or your AI requests of the day are used up, or fewer are left than
   the run needs;
-- there was nothing to report, and the routine [says nothing then](#where-the-result-goes);
+- there was nothing to report, and the routine [says nothing then](#where-the-result-goes), or there was nothing in what
+  could be read, as something was missing;
 - it was to add rows from the web, and no web page could be read;
 - it was to add rows from the web address in its row, which is [not opened](BUTTONS.md#ai-step) when a form or a
   connected service may have written it, nor in a trial;
@@ -522,7 +536,8 @@ for a skipped run:
 
 A skipped run is not a failure. When three runs in a row are skipped for the same one of these reasons, you are told
 once: the AI requests are used up or too few, AI is off, the AI service or the forecast can't be had, too many results
-wait for your OK, or no web page could be read for the rows to add.
+wait for your OK, or it couldn't read what it was to read: no web page, or not everything while it had nothing to
+report.
 
 A date or a set time doesn't come again, so its run is not skipped at once when the request for the forecast fails or no
 AI service is set up as it starts (the assistant is off or restarting). It waits and is tried again after 5 minutes,

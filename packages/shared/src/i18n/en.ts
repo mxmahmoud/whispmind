@@ -484,6 +484,7 @@ export const en = {
   "ai.notice.partBody": "Part of what you asked for is done. Look at the rest in the conversation.",
   "ai.notice.plan_simplified": "No plan could be made: the request was handled as a single question.",
   "ai.notice.references_removed": "References to sources that don't exist were removed.",
+  "ai.notice.sources_missing": "Not everything it was to read could be read, so there may be something to report after all.",
   "ai.notice.suggestions": { one: "The assistant suggests {count} change", other: "The assistant suggests {count} changes" },
   "ai.notice.suggestionsBody": "Your answer is ready. Nothing changes until you apply it.",
   "ai.notice.suggestions_failed": "No usable change could be suggested.",
@@ -949,6 +950,7 @@ export const en = {
   "automation.skip.expired": "Result expired: it was not applied in time.",
   "automation.skip.holds_full": "Skipped: too many results were waiting for an OK.",
   "automation.skip.hourly_limit": "Skipped: hourly limit reached.",
+  "automation.skip.instructions": "Skipped: a source held text addressed to an AI, and after the check nothing was left to report.",
   "automation.skip.link_not_read":
     "Skipped: the web address in the row is not opened when a form or a connected service may have written it, nor in a trial, so nothing was added.",
   "automation.skip.loop_guard": "Skipped: it already ran too often for this row.",
@@ -956,6 +958,7 @@ export const en = {
   "automation.skip.no_web": "Skipped: no web page could be read, so nothing was added.",
   "automation.skip.nothing_to_say": "Skipped: there was nothing to report.",
   "automation.skip.provider_unavailable": "Skipped: the AI service was not available.",
+  "automation.skip.sources_missing": "Skipped: there was nothing to report in what could be read, but not everything could be read.",
   "automation.skip.weather_unavailable": "Skipped: no forecast was available.",
   "automation.state.held": "Waiting for an OK.",
   "automation.state.queued": "Waiting for its turn.",
@@ -3446,11 +3449,15 @@ export const en = {
   "routine.look.budget":
     "Its last runs were skipped because the AI budget is used up, or too little of it is left for this routine: let it run less often, or ask an administrator to raise the limit.",
   "routine.look.holds_full": "Its last runs were skipped because too many results wait for your OK: apply or dismiss them under History.",
+  "routine.look.instructions":
+    "A source held text addressed to an AI, and after the check nothing was left to report. Open the run under History to see what it read, and look at these sources.",
   "routine.look.no_web":
     "Its last runs were skipped because no web page could be read: check the task and the websites it may search, or ask an administrator whether web search is set up.",
   "routine.look.owner": "The person it runs as can no longer run it: save it yourself to take it over, or delete it.",
   "routine.look.ownerOnly": "The person it runs as can no longer run it, and nobody else can change it: delete it, and set it up again if you still need it.",
   "routine.look.provider_unavailable": "Its last runs were skipped because the AI service did not answer or was too busy: ask an administrator to check its settings.",
+  "routine.look.sources_missing":
+    "Its last runs had nothing to report, but could not read everything they were to read. Check the pages, databases and websites chosen for it; under History, a run shows what it read.",
   "routine.look.title": "“{name}” needs a look",
   "routine.look.weather_unavailable": "Its last runs were skipped because there was no weather forecast: ask an administrator whether the weather is still turned on.",
   "routine.more.oneStory": "Leave out the same story from another website",

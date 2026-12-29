@@ -80,7 +80,7 @@ export interface CopyTarget {
   tellsLater?: boolean;
   /**
    * The template was chosen by a person for what is made here, as a row of its database or a daily note: its buttons come along whole,
-   * also when a token sets it off.
+   * also when a token sets it off, but for the steps of button columns that notify people (keepsNotifySteps).
    */
   keepsButtons?: boolean;
 }
@@ -147,10 +147,12 @@ export function assertBlankPage(collab: Collab, db: Db, pageId: string): void {
 /**
  * Whether what a copy or a template brings may keep the steps of its button columns that notify people. Such steps are
  * set up by members in the app (checkNotifySteps refuses them to a guest and to an API token), and a copy is no way
- * around that: made by a guest, or with a token (an agent, a script), button columns come without them.
+ * around that: made by a guest, with a token (an agent, a script), or later by a run that was set up with one, button columns
+ * come without them.
  */
 export function keepsNotifySteps(db: Db, userId: string): boolean {
-  if (currentTokenScope()) return false;
+  // Set for a token's own requests as well as for such a run.
+  if (spacesForLater() !== null) return false;
   const user = db.select({ role: users.role }).from(users).where(eq(users.id, userId)).get();
   return !!user && !isGuest(user);
 }
@@ -210,8 +212,8 @@ export function auditBroughtAutomations(db: Db, userId: string, made: readonly {
  * on; who may change them is said by broughtAccess. Made with a token, or from one that was set up with a token, a copy keeps to
  * the token's spaces; made in the app, also to the space it is put in. All others stay behind, and so does one whose steps write to a page
  * outside the copy that the person can't read (or a token can't reach). Each that comes is written in the activity log.
- * Button columns lose their notify steps when copied by a guest or with a token (keepsNotifySteps). Made with a token, or
- * later by a schedule or a routine that was set up with one, a copy also goes without the steps of buttons that lead beyond the token's
+ * Button columns lose their notify steps when copied by a guest, with a token, or later by a schedule or a routine that was set up
+ * with one (keepsNotifySteps). In the last two cases, a copy also goes without the steps of buttons that lead beyond the token's
  * spaces, and says so (`leftOut`). Synced blocks from outside the copy that somebody may have put there who can't read them are left
  * out of it (syncedBlocksForCopy).
  *

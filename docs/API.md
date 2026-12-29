@@ -57,8 +57,9 @@ Requests made with an API token can't set up anything that notifies people:
   turning such an automation on (`POST /api/automations/:id/enabled` with `enabled: true`). Pausing is allowed, and so is
   changing a button column that keeps all its steps as they are.
 - `POST /api/gallery/use`, `POST /api/pages/:id/apply-template`, row duplication, rows from a template and
-  `POST /api/databases/import` create button columns without their `notify` steps. The automations they bring are
-  paused. Guests get the same treatment.
+  `POST /api/databases/import` create button columns without their `notify` steps, and so does what a recurring template
+  or an automation makes later when it was set up with a token. The automations they bring are paused. Guests get the
+  same treatment.
 - A sync push (`POST /api/sync/:space/push`) never adds or changes a button column's `notify` steps on the server: a
   pushed notify step that differs from the server's is replaced by the server's own, in its place, or left out. Notify
   steps the push no longer has are removed. A push never moves a column or a view to another database, nor a page out of
@@ -503,9 +504,9 @@ elsewhere goes on with the names stored with the button. The copies that a token
 page of a space. Their answer then holds `"leftOut": { "steps", "choices"?, "columns" }`: how many steps and how many
 questions with such choices, and the names of the button columns that had some of them. `POST /api/pages/:id/apply-template`
 leaves them out, too, and so does a copy that a recurring template or an automation makes later, when it was set up with a
-token. What a person set up for every new row, or for every daily note, stays whole: the template of the database that the
-row is added to, and the one chosen for the journal. A token may write steps that call a webhook or open an address, as in
-an automation.
+token. What a person set up for every new row, or for every daily note, keeps such steps and choices: the template of the
+database that the row is added to, and the one chosen for the journal. A token may write steps that call a webhook or
+open an address, as in an automation.
 
 Not checked are buttons that were written before Whispmind 6.3.4, those that come from a ready-made template or one shared
 with the whole server, with the copy of a column or with an older version of a page put back, and those of a sync push
@@ -583,7 +584,9 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   | `provider_unavailable` | The AI service can't be used. |
   | `budget` | The AI requests or runs of the day are used up, or fewer requests are left than the run needs. |
   | `no_web` | Its AI step was to add rows from the web but could read no web page, or had nothing to report while the web couldn't be read. |
-  | `nothing_to_say` | Its AI step had nothing to report, and says nothing then (`mayBeEmpty`). |
+  | `nothing_to_say` | Its AI step had nothing to report, and says nothing then (`mayBeEmpty`). All that it was to read was there. |
+  | `sources_missing` | The same, but something that it was to read couldn't be read: `outcome.unread` counts the chosen pages, databases and views. |
+  | `instructions` | The same, after the check of its result found text addressed to an AI in a source. |
   | `link_not_read` | Its AI step was to add rows from the web address in its row, which is not opened: a form or a connected service may have written it, or the run was a trial (see **Addresses in a row** under [AI step](BUTTONS.md#ai-step)). |
   | `changed` | The automation was changed or turned off while its AI step worked or while its run waited for another try after an outage, or changed while a trial waited its turn. |
   | `loop_guard` | It already ran six times on the row in the past hour, not counting trials. |
@@ -729,7 +732,8 @@ Three steps of buttons and automations deserve a word:
   "about"?, "addresses"? }`, and `output` is `{ "kind": "text", "mayBeEmpty"? }`, `{ "kind": "fields", "fields": [{
   "name", "type", "hint" }] }` or `{ "kind": "rows", "databaseId", "max", "values", "each"?, "rate"?, "within"?,
   "oneStory"? }` (see [AI step](BUTTONS.md#ai-step)). With `"mayBeEmpty": true`, a run that has nothing to report is
-  skipped as `nothing_to_say`, and the steps after it don't run. `pages` are up to 5 chosen pages, `{ "id", "subpages"
+  skipped as `nothing_to_say` (or as `sources_missing`, `no_web`, `link_not_read` or `instructions`, see
+  [Runs](#runs)), and the steps after it don't run. `pages` are up to 5 chosen pages, `{ "id", "subpages"
   }`, and `databases` up to 3 chosen databases, `{ "id", "viewId": null or one of its views }`. `"about": true` has it
   go by what its owner wrote [about themselves](AI_ASSISTANT.md#about-me). `addresses` are up to 5 addresses of web
   pages (`http` or `https`, 2,048 characters each at most) that are read at every run, whatever the search finds, while
@@ -741,10 +745,11 @@ Three steps of buttons and automations deserve a word:
   all. `rate` rates them and those there already: `{ "propertyId", "reasonId"?, "viewId"?, "overId"?, "marks"?,
   "onlyNew"? }`, a `number` column, a `text` column for the reason, the view whose rows are rated anew, the `date`
   column after which a row is over, and `{ "propertyId", "liked", "disliked" }` with options of a `select` or `status`
-  column; with `"onlyNew": true`, only rows without a number are rated of those there already. `within` (1 to 366)
-  leaves out rows whose date begins more than so many days after the day of the run. `"oneStory": true` takes pages of
-  two websites with one title for one row, where neither `each` nor `rate` is set. Leave `about`, `each`, `rate`,
-  `within` and the three that are only ever `true` (`mayBeEmpty`, `onlyNew`, `oneStory`) out when they aren't used.
+  column; with `"onlyNew": true`, only rows without a number are rated of those there already, and those that were over
+  and got a later date. `within` (1 to 366) leaves out rows whose date begins more than so many days after the day of the
+  run. `"oneStory": true` takes pages of two websites with one title, and with days at most three apart, for one row, where
+  neither `each` nor `rate` is set. Leave `about`, `each`, `rate`, `within` and the three that are only ever `true`
+  (`mayBeEmpty`, `onlyNew`, `oneStory`) out when they aren't used.
   Options that were deleted are taken out as the automation is saved, as long as `each` has one left. When somebody
   saves another person's automation, `about` is dropped, unless `"ownAbout": true` stands beside `steps`: it then goes
   by what they wrote about themselves.

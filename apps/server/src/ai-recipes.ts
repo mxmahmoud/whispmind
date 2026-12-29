@@ -235,6 +235,8 @@ const taskRequest = z.object({
       columns: z.number().int().min(0).optional(),
       /** How many texts of `data` hold what was chosen, the row and the views: read already, as the timeline says. */
       given: z.number().int().min(0).optional(),
+      /** How many of the views give none of their rows, only why. */
+      withheld: z.number().int().min(0).optional(),
     })
     .default({ pages: [], databases: [], skipped: 0 }),
   /** Whether to look in the pages the author may read. */
@@ -1254,8 +1256,11 @@ const CHOSEN = "chosen";
 /** Lets the server do something else between two pages. */
 const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-/** What `read_sources` keeps for the timeline beside its new sources: all it read, and counts of what it didn't. */
-type ReadSources = SearchOutput & AiStepShown["read_sources"] & { read: AiStepShown["read_sources"]["sources"] };
+/**
+ * What `read_sources` keeps for the timeline beside its new sources: all it read, and counts of what it didn't. `noRoom`: how many
+ * of those left out were chosen, and had no room in the call at all.
+ */
+type ReadSources = SearchOutput & AiStepShown["read_sources"] & { read: AiStepShown["read_sources"]["sources"]; noRoom?: number };
 
 /**
  * Reads the pages and databases an automation's author chose, by their ids and with their rights now. Nothing is searched
@@ -1335,6 +1340,7 @@ async function readSources(ctx: AiStepContext): Promise<AiStepResult> {
     inPart,
     ...(scope.given ? { given: scope.given } : {}),
     ...(scope.columns ? { columns: scope.columns } : {}),
+    ...(unread ? { noRoom: unread } : {}),
     ...(inPart || unread ? { notices: ["page_in_part"] } : {}),
   };
   // The row or a view alone was read all the same, though there is no text of it to keep here.
@@ -2504,6 +2510,29 @@ function withoutWeb(ctx: AiStepContext): boolean {
   return req.web || !!req.rowUrlLeft || (!!req.rowUrl && (!ctx.run.input.web || !!read?.notices?.includes("web_failed")));
 }
 
+/**
+ * What a run that found nothing to report went without, though it was to read it: then nobody knows whether there was something.
+ * "web_failed": there was a search or a page to read, and no page of the web could be read. "sources_missing": something else of it,
+ * be it a chosen page, a search that failed or gave no page that can be read, or an address that its author named. Null when all of it
+ * was read. Another result takes the place of a page that can't be read, and a search that finds nothing is an answer. What was read in
+ * part counts as read: that is told by itself, and is the same at every run.
+ */
+function wentWithout(ctx: AiStepContext): "web_failed" | "sources_missing" | null {
+  const req = taskOf(ctx.run.input);
+  const { steps } = ctx;
+  const searches = outputOf<{ searches: WebSearch[] }>(steps, "search_web")?.searches ?? [];
+  const tried = outputOf<ReadOutput>(steps, "read_web")?.pages ?? [];
+  const read = new Set(tried.flatMap((p) => (p.error ? [] : (linkKey(p.url) ?? []))));
+  const wasRead = (address: string) => read.has(linkKey(address) ?? "");
+  const web =
+    (req.web && (!searches.length || searches.some((s) => s.failed || (s.results.length > 0 && !s.results.some((r) => wasRead(r.url)))))) ||
+    [...(req.rowUrl ? [req.rowUrl] : []), ...namedPages(req)].some((address) => !wasRead(address));
+  if (web && !read.size && (searches.length || tried.length)) return "web_failed";
+  const chosen = outputOf<ReadSources>(steps, "read_sources");
+  const pages = !!chosen?.skipped || !!chosen?.noRoom || !!req.scope.withheld || noticesOf(steps, []).includes("workspace_unavailable");
+  return web || pages ? "sources_missing" : null;
+}
+
 /** Whether there is nothing to write the rows of this part from. */
 function nothingRead(ctx: AiStepContext): boolean {
   if (withoutWeb(ctx)) return true;
@@ -2892,6 +2921,7 @@ function checkTask(ctx: AiStepContext): AiStepResult {
       ...(finds.entries && rows.length ? { comparedAt: finds.at } : {}),
     };
   }
+  const without = nothing ? wentWithout(ctx) : null;
   // The sources that a link leads to are used, though no text refers to them.
   const linked = new Set(linksOf(req, output));
   const cited = new Set(sources.filter((s) => s.url && linked.has(s.url)).map((s) => s.n));
@@ -2906,6 +2936,7 @@ function checkTask(ctx: AiStepContext): AiStepResult {
         ? (["nothing_found"] as const)
         : []),
     ...(nothing ? (["nothing_to_say"] as const) : []),
+    ...(without ? [without] : []),
     ...((req.web || req.rowUrl) && !ctx.run.input.web ? (["web_off"] as const) : []),
     ...(req.rowUrlLeft ? (["link_not_read"] as const) : []),
     ...(repeated || own.repeated() ? (["about_left_out"] as const) : []),

@@ -404,6 +404,7 @@ export function aiStepKey(kind: string | null | undefined): MessageKey {
  * - not_reviewed, not_revised: the review, or the corrections it asked for, couldn't be made;
  * - nothing_found: nothing the run searched held anything: the text rests on what the model knows;
  * - nothing_to_say: a routine whose text may be empty (AiStepOutput `mayBeEmpty`) had nothing to report: there is no text;
+ *   sources_missing: beside that, something that it was to read couldn't be read, so there may be something all the same;
  * - page_in_part: there is more to read than a model call takes, or than a run reads: it got parts of a page, or of the pages,
  *   databases and views that a routine's author chose;
  * - workspace_unavailable: the pages couldn't be searched; web_off: the web was asked for but isn't allowed (any more);
@@ -426,6 +427,7 @@ export const AI_RUN_NOTICES = [
   "not_revised",
   "nothing_found",
   "nothing_to_say",
+  "sources_missing",
   "page_in_part",
   "workspace_unavailable",
   "web_off",

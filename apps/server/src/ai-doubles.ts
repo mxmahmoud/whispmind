@@ -202,6 +202,8 @@ const days = (a: Compared, b: Compared): "same" | "other" | "unknown" =>
 
 /** How many days one day is after another; no number when one of them is no day. */
 const daysAfter = (day: string, after: string) => (Date.parse(`${day}T00:00:00Z`) - Date.parse(`${after}T00:00:00Z`)) / 86_400_000;
+/** How many days lie between two entries with days that have none in common. */
+const daysApart = (a: Compared, b: Compared) => (a.from! > b.to! ? daysAfter(a.from!, b.to!) : daysAfter(b.from!, a.to!));
 /** Whether an entry with days lasts a week at most. */
 const withinWeek = (one: Compared) => daysAfter(one.to!, one.from!) < 7;
 
@@ -219,10 +221,16 @@ export interface Comparing {
   byPage?: boolean;
   /**
    * With `byPage`: only two pages of one website are two things for that. On two websites, the words, the days and the place decide, as they
-   * do for every other routine: several of them carry one report.
+   * do for every other routine: several of them carry one report. That is so within STORY_DAYS alone, where the days are known.
    */
   acrossSites?: boolean;
 }
+
+/**
+ * For how many days a story goes round the websites. Later, the same headline is news again: the next decision, the next issue of a
+ * series. Less than a week, so that a weekly one isn't taken for the last.
+ */
+export const STORY_DAYS = 3;
 
 /** The website of a link as linkKey writes it. */
 const siteOf = (link: string) => link.split(/[/?]/, 1)[0]!;
@@ -244,7 +252,8 @@ export function verdict(a: Compared, b: Compared, { lists, byPage, acrossSites }
   const kinds = !!a.kindPlace && !!b.kindPlace;
   const agree = place === "agree" && !kinds;
   if (day !== "same" && own(a).length && own(b).length) {
-    if (byPage && !(acrossSites && !own(a).some((link) => own(b).some((other) => siteOf(other) === siteOf(link))))) return "no";
+    const oneSite = own(a).some((link) => own(b).some((other) => siteOf(other) === siteOf(link)));
+    if (byPage && !(acrossSites && !oneSite && (day === "unknown" || daysApart(a, b) <= STORY_DAYS))) return "no";
     if (day === "unknown" && place !== "agree" && !(title.level === 3 && title.shared >= 3)) return "no";
   }
   // One page names the hall, the other the town: only a title of three words or more says that it is the same all the same. Two kinds
