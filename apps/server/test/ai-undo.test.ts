@@ -617,6 +617,29 @@ describe("giving cells back", () => {
     expect(await values()).toMatchObject({ [base.ids.Note!]: "x" });
   });
 
+  it("takes what a cell is expected to hold by names too, and says so when that can't be said of a column", async () => {
+    const url = `/api/databases/${base.id}/rows/${row}`;
+    ok(await boris.post(`/api/databases/${base.id}/properties`, { name: "Twice", type: "formula", config: { expression: "1 + 1" } }));
+    const state = ok(await boris.post(`/api/databases/${base.id}/properties`, { name: "State", type: "select", config: { options: [{ id: "o1", name: "Open", color: "blue" }] } })).json().property.id as string;
+    const sent = async (expected: object, values: object = { Note: "x" }) => {
+      const res = await boris.patch(url, { values, expected });
+      return [res.statusCode, res.json().error];
+    };
+    const text = (value: string) => ({ type: "text", value });
+    for (const [expected, error] of [
+      [{ Twice: { type: "formula", value: 2 } }, "computed_property"],
+      [{ Nowhere: text("old") }, "unknown_property"],
+      [{ Note: text("old"), [base.ids.Note!]: text("other") }, "ambiguous_property"],
+    ] as const)
+      expect(await sent(expected)).toEqual([400, error]);
+    expect(await sent({ note: text("other") })).toEqual([409, "cells_changed"]);
+    expect(await values()).toMatchObject({ [base.ids.Note!]: "old" });
+    expect(await sent({ note: text("old"), State: { type: "select", value: null } }, { Note: "x", State: "Open" })).toEqual([200, undefined]);
+    // An option by its name, as in the values.
+    expect(await sent({ State: { type: "select", value: "open" } }, { Note: "y" })).toEqual([200, undefined]);
+    expect(await values()).toMatchObject({ [base.ids.Note!]: "y", [state]: "o1" });
+  });
+
   it("names a column as the person knew it, once they can't see the row any more", async () => {
     const s = await one("update_database_row", { databaseId: base.id, rowId: row, values: { [base.ids.Note!]: "new" } }, { userId: aliceId }, alice);
     ok(await boris.delete(`/api/workspaces/${team}/members/${aliceId}`));

@@ -225,6 +225,19 @@ function checkRollupConfig(db: Db, properties: DatabaseProperty[], config: Prope
   }
 }
 
+/** What cells are expected to hold (expectedCells), with columns and options by id. Only of columns that hold a value of their own. */
+function expectedByIds(properties: DatabaseProperty[], expected: NonNullable<z.infer<typeof expectedCells>>): typeof expected {
+  return Object.fromEntries(
+    Object.entries(expected).map(([key, was]) => {
+      const [[id, value]] = Object.entries(valuesByIds(properties, { [key]: was.value })) as [[string, unknown]];
+      const prop = properties.find((p) => p.id === id);
+      if (!prop) throw new HttpError(400, "unknown_property", t("error.unknownProperty"));
+      if (COMPUTED_TYPES.includes(prop.type)) throw new HttpError(400, "computed_property", t("error.computedProperty", { name: prop.name }));
+      return [id, { ...was, value }];
+    }),
+  );
+}
+
 /** Cell values keyed by column names and with option names, as scripts write them, turned into ids. */
 function valuesByIds(properties: DatabaseProperty[], values: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
@@ -1411,6 +1424,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     assertUnlocked(row);
     const { values, title } = validateValues(db, properties, req.params.rowId, input.values);
     checkRoleLinks(db, req.params.id, properties, req.params.rowId, values);
+    // What the cells must still hold: how the server gives them back what they held before (ai-undo.ts), and how a widget of the
+    // Android app changes a status that it showed a while ago (device-lists.ts).
+    const { expected: said } = parseBody(z.object({ expected: expectedCells }), req.body);
+    if (said) assertUnambiguousValues(properties, said);
+    const expected = said && expectedByIds(properties, said);
     {
       // Values declared unique: checked with the row as it will be, before a receipt is reserved. Nothing awaits between
       // this check and the write, so no other writer can get in between.
@@ -1426,9 +1444,6 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const reservation = reserveReceipt(db, { ...key, kind: "update", rowId: req.params.rowId, digest: fingerprint! }, lifecycle());
       if (!reservation.fresh) return bulkResponse(priorResult(reservation.receipt, fingerprint!, receiptVisibility(user.id, req.params.id, reservation.receipt.rowId)));
     }
-    // What the cells must still hold: how the server gives them back what they held before (ai-undo.ts), and how a widget of the
-    // Android app changes a status that it showed a while ago (device-lists.ts).
-    const { expected } = parseBody(z.object({ expected: expectedCells }), req.body);
     try {
       const applied = db.transaction((tx) => {
         // Read as they are written, so that an edit of this very moment is never written over.
