@@ -4,6 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { eq, inArray } from "drizzle-orm";
 import type { DatabaseProperty } from "@whispmind/shared";
 import { isOutside, noteOutside, type OutsideWay } from "../src/ai-outside.js";
+import type { AiProvider } from "../src/ai-types.js";
 import { outsidePages, pages, pastPageWriters } from "../src/db/schema.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { originHeader } from "../src/origin.js";
@@ -27,9 +28,17 @@ const ok = <T extends { statusCode: number; body: string }>(res: T): T => {
 };
 const refused = (res: { statusCode: number; json(): { error: string } }) => [res.statusCode, res.json().error];
 
+const service: AiProvider = {
+  info: () => ({ available: true, provider: "anthropic", model: "test-model", service: "anthropic", guests: true, efforts: ["default"], runEffort: "medium", search: false, searchHost: null }),
+  budget: () => ({ limit: 0, used: 0 }),
+  complete: async () => ({ text: "", ended: "ok" }),
+};
+
 beforeEach(async () => {
   app = await makeApp();
   alex = await setupAdmin(app);
+  ok(await alex.put("/api/admin/settings", { aiRuns: true }));
+  app.aiRuns.provide(service);
   sam = await inviteUser(app, alex, { name: "Sam", email: "sam@example.com", password: "sam-password-1", locale: "en" });
   samId = await sam.id();
   own = await alex.personalWorkspace();
@@ -115,6 +124,22 @@ describe("the mark of a page, taken off", () => {
     expect([outside([page]), await marks(page)]).toEqual([[true], { marks: 1 }]);
   });
 
+  it("is counted for whoever can take it off, and for nobody else who can read the page: a menu asks, and is never refused", async () => {
+    const page = await alex.createPage(own, "Notes");
+    noteOutside(app.db, [page], "import");
+    expect((await sam.get(`/api/pages/${page}/outside`)).statusCode).toBe(404);
+    for (const role of ["viewer", "commenter", "editor", "full"]) {
+      ok(await alex.put(`/api/pages/${page}/shares`, { userId: samId, role }));
+      expect(await marks(page, sam), role).toEqual({ marks: role === "full" ? 1 : 0 });
+    }
+    // Without an assistant the mark means nothing.
+    app.aiRuns.withdraw(service);
+    expect(await marks(page)).toEqual({ marks: 0 });
+    app.aiRuns.provide(service);
+    ok(await alex.put("/api/admin/settings", { aiRuns: false }));
+    expect(await marks(page)).toEqual({ marks: 0 });
+  });
+
   it("is a person's to take off, in the app and with full access: no script, no plugin, nobody who may only edit or read", async () => {
     const page = await alex.createPage(own, "Notes");
     noteOutside(app.db, [page], "import");
@@ -122,12 +147,12 @@ describe("the mark of a page, taken off", () => {
       for (const method of ["GET", "DELETE"] as const) expect((await app.inject({ method, url: `/api/pages/${page}/outside`, headers })).statusCode, method).toBe(403);
     for (const role of [null, "viewer", "editor"]) {
       if (role) ok(await alex.put(`/api/pages/${page}/shares`, { userId: samId, role }));
-      expect([(await sam.get(`/api/pages/${page}/outside`)).statusCode, (await take(page, sam)).statusCode], String(role)).toEqual([404, 404]);
+      expect((await take(page, sam)).statusCode, String(role)).toBe(404);
     }
     const { url } = ok(await alex.post(`/api/pages/${page}/guests`, { email: "kim@example.com", role: "editor" })).json() as { url: string };
     const kim = new Client(app);
     ok(await kim.post(`/api/invitations/${url.split("/").pop()}/accept`, { name: "Kim", email: "kim@example.com", password: "guest-password", locale: "en" }));
-    expect(refused(await take(page, kim))).toEqual([403, "guest_forbidden"]);
+    expect([refused(await take(page, kim)), await marks(page, kim)]).toEqual([[403, "guest_forbidden"], { marks: 0 }]);
     expect((await take(page, new Client(app))).statusCode).toBe(401);
     expect([outside([page]), await log()]).toEqual([[true], []]);
     // Who may do all with it can.

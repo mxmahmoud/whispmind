@@ -16,7 +16,7 @@ const { doc, server } = vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
   return {
     doc: { page: null as unknown as FakeDocument },
-    server: { ai: true, marks: 3, still: false, refuses: false, role: "member", sent: [] as { method: string; path: string; body?: unknown }[], asked: [] as string[], answer: true, alerts: [] as string[] },
+    server: { marks: 3, still: false, refuses: false, role: "member", sent: [] as { method: string; path: string; body?: unknown }[], asked: [] as string[], answer: true, alerts: [] as string[] },
   };
 });
 vi.mock("../src/lib/api", async (original) => ({
@@ -27,7 +27,6 @@ vi.mock("../src/lib/api", async (original) => ({
       server.sent.push({ method, path, ...(init!.body ? { body: init!.body } : {}) });
       if (server.refuses) throw new Error("refused");
     }
-    if (path === "/ai/info") return { available: server.ai, budget: null, usage: { open: 0, openMax: 2, usedDay: 0, perDay: 20, usedHour: 0, perHour: 10 } };
     if (path.endsWith("/outside")) return method === "GET" ? { marks: server.marks } : { marks: server.marks, still: server.still };
     if (path.endsWith("/import")) return { imported: 2, createdColumns: ["Shop"], ignoredColumns: [] };
     if (path.startsWith("/import/notion")) return { connected: true, lastImportAt: null, job: null, releasable: 0 };
@@ -45,7 +44,7 @@ import { CsvImportDialog } from "../src/database/CsvImport";
 let root: { render: (node: ReactNode) => void; unmount: () => void } | null = null;
 beforeEach(() => {
   doc.page = new FakeDocument();
-  Object.assign(server, { ai: true, marks: 3, still: false, refuses: false, role: "member", sent: [], asked: [], answer: true, alerts: [] });
+  Object.assign(server, { marks: 3, still: false, refuses: false, role: "member", sent: [], asked: [], answer: true, alerts: [] });
   vi.stubGlobal("document", doc.page);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc.page, matchMedia: () => ({ matches: true }) }));
   vi.stubGlobal("requestAnimationFrame", (fn: () => void) => setTimeout(fn, 0));
@@ -81,7 +80,7 @@ async function draw(node: ReactNode) {
 
 describe("the entry of a page's menu", () => {
   const closed = vi.fn();
-  const open = () => draw(<OwnWordsItem page={{ id: "p1", title: "Moved in" }} onClose={closed} />);
+  const open = () => draw(<OwnWordsItem page={{ id: "p1", title: "Moved in" }} marks={server.marks} onClose={closed} />);
   const label = t("ownWords.menu");
 
   it("takes the mark off after a question that says what it means", async () => {
@@ -105,11 +104,8 @@ describe("the entry of a page's menu", () => {
     expect(server.alerts).toEqual([t("ownWords.still", { title: "Moved in" }), "refused"]);
   });
 
-  it.each([
-    ["nothing is marked", { marks: 0 }],
-    ["there is no assistant", { ai: false }],
-  ])("isn't there where %s", async (_, state) => {
-    Object.assign(server, state);
+  it("isn't there where nothing is marked", async () => {
+    server.marks = 0;
     expect((await open()).button(label)).toBeUndefined();
   });
 });

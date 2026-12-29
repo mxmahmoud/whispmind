@@ -11,6 +11,7 @@ import { Button, CancelButton, ErrorText, Modal, Select } from "../components/ui
 import { NumberHint, numberAnswer, typeDecimalMark } from "../components/numberField";
 import { Popover } from "../database/Popover";
 import { ChoiceInput, startsWith, stillThere, useChoices, type LoadChoices } from "./ChoiceFields";
+import { useTileName } from "./tileName";
 
 export const BUTTON_STYLES: Record<ButtonColor, string> = {
   default:
@@ -45,6 +46,10 @@ export function ButtonAction({
   unreadable?: boolean;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
+  const name = config.label || label;
+  const tile = !compact && config.layout === "tile";
+  const written = useRef<HTMLSpanElement>(null);
+  useTileName(written, name, tile);
   const hint = useId();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -90,6 +95,8 @@ export function ButtonAction({
         type="button"
         disabled={!runnable || busy}
         title={runnable ? undefined : t(unreadable ? "button.unreadable" : "button.nothingToDo")}
+        // All of it, also where the tile has no room for that.
+        aria-label={tile ? name : undefined}
         aria-describedby={unreadable ? hint : undefined}
         onClick={(e) => {
           e.stopPropagation();
@@ -105,7 +112,9 @@ export function ButtonAction({
       >
         {busy && <Loader2 size={compact ? 12 : 14} className="animate-spin" />}
         {done && <Check size={compact ? 12 : 14} className="nt-pop" />}
-        <span className="truncate">{config.label || label}</span>
+        <span ref={written} className="truncate">
+          {name}
+        </span>
       </button>
       {unreadable && (
         <span

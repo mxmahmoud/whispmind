@@ -12,6 +12,7 @@ import { isInternal } from "../internal.js";
 import { getPageMeta } from "../pages.js";
 import { requirePageRole } from "../permissions.js";
 import type { UserRow } from "../users.js";
+import { hasAssistant } from "./ai.js";
 
 /**
  * Texts from outside make the assistant's changes wait (ai-outside.ts). That one isn't from outside, only a person can say, in the app: no
@@ -39,13 +40,18 @@ export function importTarget(db: Db, workspaceId: string, parentId: string | nul
 /** The line itself, once the import begins. */
 export const noteOwnImport = (req: FastifyRequest, target: AuditEntry["target"]) => note(req, target, { via: "import" });
 
-/** The mark of a page and all below it, for the entry of the page's menu that takes it off. */
+/**
+ * The mark of a page and all below it, for the entry of the page's menu that takes it off. A menu asks for any page there is, so whoever
+ * can read it gets an answer: that there is none, where they may not take it off or have no assistant that goes by it.
+ */
 export const ownWordsRoutes: FastifyPluginAsync = async (app) => {
   const { db } = app;
 
   app.get<{ Params: { id: string } }>("/:id/outside", async (req): Promise<OutsideMarks> => {
-    const { page } = requirePageRole(db, requireThemselves(req).id, req.params.id, "full");
-    return { marks: marksBelow(db, page.id) };
+    if (req.tokenScope || isInternal(req.headers)) throw forbidden();
+    const user = requireUser(req);
+    const { page, role } = requirePageRole(db, user.id, req.params.id, "viewer");
+    return { marks: role === "full" && !isGuest(user) && hasAssistant(app, user) ? marksBelow(db, page.id) : 0 };
   });
 
   app.delete<{ Params: { id: string } }>("/:id/outside", async (req): Promise<OutsideMarksTaken> => {

@@ -113,7 +113,7 @@ describe("the head of a page", () => {
     await open();
     expect(classes(find("[data-page-header]"))).toContain("@container");
     const words = find("[aria-label='Share']")!.childNodes.at(-1)!;
-    expect([words.textContent, ...classes(words)]).toEqual(["Share", "hidden", "@xl:inline"]);
+    expect([words.textContent, ...classes(words)]).toEqual(["Share", "hidden", "@[45rem]:inline"]);
   });
 
   it("has the icon and the title in one line on a compact page, and no line to add something", async () => {

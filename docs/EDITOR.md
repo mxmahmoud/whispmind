@@ -389,7 +389,7 @@ at the bottom ("Photo: Jane Doe · CC BY 2.0 · Openverse"), as each library req
 
 ## Fonts of pages
 
-The **⋯** menu of a page starts with its font: tiles showing "Ag" in each one. **Default** follows the server's font;
+The **⋯** menu of a page has its font at the top: tiles showing "Ag" in each one. **Default** follows the server's font;
 **Sans**, **Serif** and **Mono** are built in, and the fonts added by administrators come after them. The choice is the
 page's own: everyone sees it, on public links too, and the desktop app keeps it. Code blocks keep their monospaced
 font. A database page keeps the interface's font.
@@ -455,7 +455,7 @@ once and without a new password. They also get no more notifications. See
 
 ## Restoring one block from the history
 
-The history (the clock at the top of a page) shows what changed in each version: added blocks in green, removed or
+The history (the clock at the top of a page, on a phone in its **⋯** menu) shows what changed in each version: added blocks in green, removed or
 changed ones struck through in red. Pointing at a red block shows a button that puts that block alone back into the
 page, without going back on the rest of it:
 
@@ -558,6 +558,13 @@ Whispmind is installed or has left data behind: the files are then only noted. T
 keep offline: a block put back after more than 7 days offline shows its file missing, unless an older version of the
 page still kept the file. An administrator can turn this off in **Administration › Security**: files then stay until
 someone deletes them.
+
+## The bar at the top of a page on a narrow screen
+
+On a phone, and on a tablet beside the sidebar, the bar at the top of a page keeps the way back to the page above, the name of
+the page, a sign while you are offline or changes wait to be sent, the comments and the **⋯** menu. What it has no room for is
+in that menu, with its words: sharing, the star of the favorites and the history at its top, *Move to trash* at its end, and
+below that whether the page is locked, what you may do with it and when it was last edited.
 
 ## Locking a page or a database
 

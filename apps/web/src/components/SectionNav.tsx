@@ -27,7 +27,7 @@ export function SectionCard({ id, prefix = "", hidden, children }: { id: string;
   );
 }
 
-/** Follows which section is on screen while the page scrolls. */
+/** Follows which section is on screen while the page scrolls, and while its cards change their height, as they do when their data loads. */
 export function useCurrentSection(content: RefObject<HTMLDivElement | null>, first: string) {
   const [current, setCurrent] = useState(first);
   useEffect(() => {
@@ -47,9 +47,12 @@ export function useCurrentSection(content: RefObject<HTMLDivElement | null>, fir
     update();
     target.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    if (content.current) sizes?.observe(content.current);
     return () => {
       target.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
+      sizes?.disconnect();
     };
   }, [content]);
   return [current, setCurrent] as const;

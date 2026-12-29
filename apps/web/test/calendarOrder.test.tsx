@@ -18,19 +18,22 @@ import { CalendarGrid, placeRow, type CalendarEntry } from "../src/database/Cale
 const today = localDay(new Date());
 const due = { id: "due", databaseId: "db", name: "Due", type: "date", config: {}, position: 0 } as DatabaseProperty;
 
-/** What the calendar of this week lists on a day, for rows with these dates in this order. */
-function listed(day: string, dates: Record<string, { start: string; end?: string }>) {
+/** The calendar of this week, for rows with these dates in this order. */
+function drawn(dates: Record<string, { start: string; end?: string }>) {
   const entries = new Map<string, CalendarEntry[]>();
   for (const [id, value] of Object.entries(dates)) {
     const row = { id, title: id, icon: null, values: { due: value } } as unknown as DatabaseRow;
     placeRow(entries, { key: id, row, href: `/page/${id}`, movable: false }, due);
   }
-  const html = renderToStaticMarkup(
+  return renderToStaticMarkup(
     <MemoryRouter>
       <CalendarGrid mode="week" onMode={() => {}} entries={entries} />
     </MemoryRouter>,
   );
-  const cell = html.split('role="gridcell"').find((part) => part.includes(`data-day="${day}"`))!;
+}
+/** What it lists on a day. */
+function listed(day: string, dates: Record<string, { start: string; end?: string }>) {
+  const cell = drawn(dates).split('role="gridcell"').find((part) => part.includes(`data-day="${day}"`))!;
   return [...cell.matchAll(/data-row="([^"]*)"/g)].map((m) => m[1]);
 }
 
@@ -49,4 +52,20 @@ it("begin with those over several days, the earliest first, and those without a 
       fair: { start: `${shiftDate(today, -1)}T12:00`, end: shiftDate(today, 1) },
     }),
   ).toEqual(["fair", "trip", "all day", "also all day", "early"]);
+});
+
+it("have one that begins at a time and goes on past midnight by the clock on its first day, and on top on the next", () => {
+  const night = { start: `${today}T22:00`, end: `${shiftDate(today, 1)}T01:00` };
+  expect(listed(today, { night, early: { start: `${today}T06:30` }, late: { start: `${today}T23:00` }, "all day": { start: today } })).toEqual(["all day", "early", "night", "late"]);
+  // Another such night, on its second day.
+  const last = { start: `${shiftDate(today, -1)}T22:00`, end: `${today}T01:00` };
+  expect(listed(today, { early: { start: `${today}T00:30` }, "all day": { start: today }, last })).toEqual(["last", "all day", "early"]);
+});
+
+it("have their time whole on a narrow phone, and the arrows of the calendar stay beside \"Today\"", () => {
+  const html = drawn({ early: { start: `${today}T06:30` } });
+  expect(/<span class="([^"]*)">6:30/.exec(html)![1]!.split(" ")).toContain("break-normal");
+  const group = html.slice(html.indexOf("data-calendar-steps"), html.indexOf('role="grid"'));
+  expect(group.match(/<button/g)).toHaveLength(3);
+  expect(/^[^>]*class="([^"]*)"/.exec(group)![1]!.split(" ")).toEqual(["flex", "items-center", "gap-1"]);
 });

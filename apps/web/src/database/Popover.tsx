@@ -61,6 +61,7 @@ export function Popover({
   width: wanted = 260,
   align = "start",
   hug = false,
+  waiting = false,
 }: {
   anchor: HTMLElement | null;
   onClose: () => void;
@@ -74,6 +75,8 @@ export function Popover({
    * would cover a field at the bottom first.
    */
   hug?: boolean;
+  /** Its content isn't settled yet (see useSettledMenu): it closes like any other, but isn't seen, and nothing in it can be pressed. */
+  waiting?: boolean;
 }) {
   // Never wider than a phone screen.
   const width = Math.min(wanted, window.innerWidth - 16);
@@ -119,7 +122,8 @@ export function Popover({
       observer?.disconnect();
       growth?.disconnect();
     };
-  }, [anchor, width, align, hugging]);
+    // Placed anew once it is seen: it may have grown meanwhile.
+  }, [anchor, width, align, hugging, waiting]);
 
   useEffect(() => {
     const panel = ref.current;
@@ -172,6 +176,7 @@ export function Popover({
       style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width }}
       // Can hold the focus when the field of a menu does not take it (see menuField).
       tabIndex={-1}
+      data-waiting={waiting || undefined}
       className="nt-pop fixed z-50 max-h-[calc(100dvh-16px)] overflow-y-auto rounded-lg border border-neutral-200 bg-white p-1 text-sm shadow-xl outline-none dark:border-neutral-700 dark:bg-neutral-900"
     >
       <SideContext.Provider value={hugging ? (pos?.side ?? "below") : "below"}>{children}</SideContext.Provider>
