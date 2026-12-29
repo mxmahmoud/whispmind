@@ -170,6 +170,8 @@ export const createPageInput = z.object({
   parentId: z.string().min(1).nullable().default(null),
   title: titleSchema.default(""),
   icon: iconSchema.optional(),
+  /** Full width or not from the start; left out, as the person chose for the pages they create (My account › Appearance). */
+  fullWidth: z.boolean().optional(),
   /** Adds a link to the new page at the end of its parent (the default). False when the caller places the link itself. */
   linkInParent: z.boolean().default(true),
 });

@@ -574,6 +574,7 @@ describe("additive bulk receipt migration", () => {
       "pages ADD properties_display text",
       "users ADD page_properties text DEFAULT 'shown' NOT NULL",
       "users ADD name_new_pages integer DEFAULT true NOT NULL",
+      "users ADD full_width_pages integer DEFAULT false NOT NULL",
       "attachments ADD sync_clock integer DEFAULT 0 NOT NULL",
       "users ADD start_page_id text",
       "pages ADD compact integer DEFAULT false NOT NULL",

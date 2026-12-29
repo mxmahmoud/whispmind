@@ -66,6 +66,8 @@ export const it: Catalogue = {
   "account.nav.twoFactor": "Due fattori",
   "account.nameNewPages": "Dare un nome a una pagina appena creata",
   "account.nameNewPagesHelp": "Una nuova pagina si apre subito con il cursore nel titolo e il testo selezionato: basta digitarne il nome. Il comando /page apre anche la sottopagina che crea.",
+  "account.fullWidthPages": "Creare le nuove pagine a larghezza intera",
+  "account.fullWidthPagesHelp": "Le pagine, i database e le righe che crei occupano tutta la larghezza della finestra. Quelle create da un modello ne mantengono la larghezza. Ogni pagina può cambiarla con Larghezza intera nel suo menu.",
   "account.newPassword": "Nuova password",
   "account.otherDevices": "Gli altri dispositivi collegati a questo account verranno disconnessi.",
   "account.pageProperties": "Proprietà delle pagine di database",
