@@ -398,6 +398,8 @@ export const TEXTS = {
 
 /** The arrow shown between the database and the calendar, for each direction. */
 export const ARROWS = { both: "⇄", import: "←", export: "→" };
+/** The same where the database stands on the right of the calendar. */
+const ARROWS_RTL = { ...ARROWS, import: "→", export: "←" };
 
 const CSS = `
 .gc-box { border: 1px solid rgba(128,128,128,.3); border-radius: 8px; padding: 12px 14px; font-size: 14px; }
@@ -715,12 +717,12 @@ export function activate(whispmind) {
       sync.lastSync && result && (result.received || result.sent) ? fmt(T.result, { received: result.received, sent: result.sent }) : null,
       // While it fails, the last try is later than the last sync that worked.
       sync.error && sync.lastTry && sync.lastTry !== sync.lastSync ? fmt(T.lastTry, { when: ago(sync.lastTry) }) : null,
-      sync.error && sync.retryAt ? fmt(T.nextTry, { time: new Date(sync.retryAt).toLocaleTimeString(whispmind.locale, { hour: whispmind.locale === "en" ? "numeric" : "2-digit", minute: "2-digit" }) }) : null,
+      sync.error && sync.retryAt ? fmt(T.nextTry, { time: new Date(sync.retryAt).toLocaleTimeString(whispmind.locale, { hour: ["en", "ar"].includes(whispmind.locale) ? "numeric" : "2-digit", minute: "2-digit" }) }) : null,
     ];
     return h(
       "div",
       { className: "gc-box", "data-gcal-sync": "" },
-      h(Head, null, fmt(T.synced, { database: sync.databaseTitle || "—", arrow: ARROWS[sync.direction] ?? ARROWS.both, calendar: sync.calendarName })),
+      h(Head, null, fmt(T.synced, { database: sync.databaseTitle || "—", arrow: (whispmind.locale === "ar" ? ARROWS_RTL : ARROWS)[sync.direction] ?? ARROWS.both, calendar: sync.calendarName })),
       h("div", { className: "gc-sub", style: { marginTop: 4 } }, details.filter(Boolean).join(" · ")),
       h("div", { className: "gc-sub", "data-gcal-last": "" }, last.filter(Boolean).join(" · ")),
       !sync.error && result?.failed > 0 && h("div", { className: "gc-error", "data-gcal-failed": "" }, fmt(T.failed, { n: result.failed, problem: result.problem ?? "" })),

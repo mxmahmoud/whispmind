@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMatch, useNavigate, useSearchParams } from "react-router-dom";
-import { t, usesAi, type Automation, type AutomationSaveInput, type DatabaseData, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
+import { listText, t, usesAi, type Automation, type AutomationSaveInput, type DatabaseData, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
 import { addressesProblem, domainsProblem, unknownAiVariable } from "../buttons/aiStepForm";
 import { written as asWritten } from "../buttons/ButtonEditor";
 import { Button } from "../components/ui";
@@ -727,7 +727,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
       >
         {spaces && (
           <p className="px-3 pt-1 pb-3 text-sm text-neutral-500 dark:text-neutral-400" data-routine-limited>
-            {spaces.length ? t("routine.editor.limited", { spaces: spaces.join(", ") }) : t("routine.editor.limitedUnnamed")}
+            {spaces.length ? t("routine.editor.limited", { spaces: listText(spaces) }) : t("routine.editor.limitedUnnamed")}
           </p>
         )}
         {history ? (

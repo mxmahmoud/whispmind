@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { intlLocale, t, type AgentActivity, type ApiToken } from "@whispmind/shared";
+import { intlLocale, listText, t, type AgentActivity, type ApiToken } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
@@ -57,7 +57,7 @@ export function ApiTokens() {
                     )}
                   </div>
                   <div className="text-xs text-neutral-500">
-                    {tk.readOnly ? t("tokens.readOnly") : t("tokens.readWrite")} · {tk.workspaceIds.map((id) => names.get(id) ?? "?").join(", ")}
+                    {tk.readOnly ? t("tokens.readOnly") : t("tokens.readWrite")} · {listText(tk.workspaceIds.map((id) => names.get(id) ?? "?"))}
                   </div>
                   <div className={`text-xs ${expired ? "text-red-600 dark:text-red-400" : "text-neutral-500"}`}>
                     {tk.lastUsedAt ? t("tokens.lastUsed", { date: day(tk.lastUsedAt) }) : t("tokens.neverUsed")}

@@ -904,7 +904,7 @@ function DiagnosticsSection() {
                 <div className="flex flex-wrap gap-x-2">
                   <span className="font-medium">{startupType(entry.type)}</span>
                   <span className="text-neutral-500">{new Date(entry.at).toLocaleString(intlLocale())}</span>
-                  <span className="min-w-0 truncate text-neutral-500">{entry.path}</span>
+                  <span dir="ltr" className="min-w-0 truncate text-neutral-500">{entry.path}</span>
                 </div>
                 {details && <p className="mt-0.5 text-xs break-words text-neutral-500">{details}</p>}
               </li>

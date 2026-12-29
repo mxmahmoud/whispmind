@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileUp, Undo2, X } from "lucide-react";
-import { FILE_IMPORT_ACCEPT, t, type FileImportJob, type FileImportStatus, type MessageKey } from "@whispmind/shared";
+import { FILE_IMPORT_ACCEPT, listText, t, type FileImportJob, type FileImportStatus, type MessageKey } from "@whispmind/shared";
 import { api, ApiError, isServerAway } from "../lib/api";
 import { useRefreshPages, useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
@@ -203,7 +203,7 @@ function JobView({ job, onUndo, undoing }: { job: FileImportJob; onUndo: () => v
   const notes = Object.entries(r.notes);
   return (
     <section className="space-y-3 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800" aria-live="polite" data-file-import-job>
-      <p className="truncate text-xs text-neutral-500">{job.sources.join(", ")}</p>
+      <p className="truncate text-xs text-neutral-500">{listText(job.sources)}</p>
       {job.status === "running" ? (
         <div className="space-y-2">
           <p className="text-sm font-medium">{t(`fileImport.phase.${job.phase}` as MessageKey)}</p>

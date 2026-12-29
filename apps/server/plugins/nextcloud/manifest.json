@@ -1,10 +1,15 @@
 {
   "id": "nextcloud",
   "name": "Nextcloud",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": {
     "en": "Pick files in your Nextcloud: insert a copy in a page or in a \"File\" column, or a link that opens the file in Nextcloud. Each person connects their own Nextcloud account. Commands \"/nextcloud\" and \"/nextcloud link\".",
-    "fr": "Choisissez des fichiers dans votre Nextcloud : insérez-en une copie dans une page ou une colonne « Fichier », ou un lien qui ouvre le fichier dans Nextcloud. Chacun connecte son propre compte Nextcloud. Commandes « /nextcloud » et « /nextcloud lien »."
+    "fr": "Choisissez des fichiers dans votre Nextcloud : insérez-en une copie dans une page ou une colonne « Fichier », ou un lien qui ouvre le fichier dans Nextcloud. Chacun connecte son propre compte Nextcloud. Commandes « /nextcloud » et « /nextcloud lien ».",
+    "de": "Wähle Dateien in deiner Nextcloud: Füge eine Kopie in eine Seite oder in eine Spalte vom Typ „Datei“ ein oder einen Link, der die Datei in Nextcloud öffnet. Jede Person verbindet ihr eigenes Nextcloud-Konto. Befehle „/nextcloud“ und „/nextcloud link“.",
+    "es": "Elige archivos en tu Nextcloud: inserta una copia en una página o en una columna «Archivo», o un enlace que abre el archivo en Nextcloud. Cada persona conecta su propia cuenta de Nextcloud. Comandos «/nextcloud» y «/nextcloud link».",
+    "it": "Scegli i file nel tuo Nextcloud: inserisci una copia in una pagina o in una colonna «File», oppure un link che apre il file in Nextcloud. Ognuno collega il proprio account Nextcloud. Comandi «/nextcloud» e «/nextcloud link».",
+    "tr": "Nextcloud'unuzdan dosya seçin: bir sayfaya veya “Dosya” sütununa kopyasını ya da dosyayı Nextcloud'da açan bir bağlantı ekleyin. Herkes kendi Nextcloud hesabını bağlar. Komutlar: “/nextcloud” ve “/nextcloud link”.",
+    "ar": "اختر ملفات من Nextcloud لديك: أدرج نسخة منها في صفحة أو في عمود «ملف»، أو رابطًا يفتح الملف في Nextcloud. يربط كل شخص حسابه الخاص في Nextcloud. الأمران «\u200e/nextcloud» و«رابط Nextcloud»."
   },
   "author": "Whispmind",
   "server": "server.js",
@@ -12,29 +17,39 @@
   "blocks": [
     {
       "id": "link",
-      "title": { "en": "Nextcloud link", "fr": "Nextcloud lien" },
-      "description": { "en": "A file or folder that opens in Nextcloud", "fr": "Un fichier ou dossier qui s'ouvre dans Nextcloud" },
+      "title": { "en": "Nextcloud link", "fr": "Nextcloud lien", "de": "Nextcloud-Link", "es": "Enlace de Nextcloud", "it": "Link di Nextcloud", "tr": "Nextcloud bağlantısı", "ar": "رابط Nextcloud" },
+      "description": { "en": "A file or folder that opens in Nextcloud", "fr": "Un fichier ou dossier qui s'ouvre dans Nextcloud", "de": "Datei oder Ordner, in Nextcloud geöffnet", "es": "Archivo o carpeta que se abre en Nextcloud", "it": "File o cartella che si apre in Nextcloud", "tr": "Nextcloud'da açılan dosya veya klasör", "ar": "ملف أو مجلد يُفتح في Nextcloud" },
       "icon": "☁️",
-      "keywords": { "en": "nextcloud link cloud file folder drive", "fr": "nextcloud lien cloud fichier dossier" }
+      "keywords": { "en": "nextcloud link cloud file folder drive", "fr": "nextcloud lien cloud fichier dossier", "de": "nextcloud link cloud datei ordner", "es": "nextcloud enlace nube archivo carpeta", "it": "nextcloud link cloud file cartella", "tr": "nextcloud bağlantı bulut dosya klasör", "ar": "nextcloud link رابط سحابة ملف مجلد" }
     }
   ],
   "settings": [
     {
       "key": "url",
-      "label": { "en": "Nextcloud address", "fr": "Adresse de Nextcloud" },
+      "label": { "en": "Nextcloud address", "fr": "Adresse de Nextcloud", "de": "Adresse von Nextcloud", "es": "Dirección de Nextcloud", "it": "Indirizzo di Nextcloud", "tr": "Nextcloud adresi", "ar": "عنوان Nextcloud" },
       "type": "text",
       "help": {
         "en": "The address Whispmind's server uses to reach Nextcloud, e.g. https://cloud.example.org or http://192.168.1.20:8080.",
-        "fr": "L'adresse à laquelle le serveur de Whispmind joint Nextcloud, par exemple https://cloud.exemple.fr ou http://192.168.1.20:8080."
+        "fr": "L'adresse à laquelle le serveur de Whispmind joint Nextcloud, par exemple https://cloud.exemple.fr ou http://192.168.1.20:8080.",
+        "de": "Die Adresse, unter der der Server von Whispmind Nextcloud erreicht, zum Beispiel https://cloud.example.org oder http://192.168.1.20:8080.",
+        "es": "La dirección con la que el servidor de Whispmind accede a Nextcloud, por ejemplo https://cloud.example.org o http://192.168.1.20:8080.",
+        "it": "L'indirizzo con cui il server di Whispmind raggiunge Nextcloud, ad esempio https://cloud.example.org o http://192.168.1.20:8080.",
+        "tr": "Whispmind sunucusunun Nextcloud'a ulaştığı adres, örneğin https://cloud.example.org veya http://192.168.1.20:8080.",
+        "ar": "العنوان الذي يصل به خادم Whispmind إلى Nextcloud، مثل https://cloud.example.org أو http://192.168.1.20:8080."
       }
     },
     {
       "key": "browserUrl",
-      "label": { "en": "Address in the browser (optional)", "fr": "Adresse dans le navigateur (facultatif)" },
+      "label": { "en": "Address in the browser (optional)", "fr": "Adresse dans le navigateur (facultatif)", "de": "Adresse im Browser (optional)", "es": "Dirección en el navegador (opcional)", "it": "Indirizzo nel browser (facoltativo)", "tr": "Tarayıcıdaki adres (isteğe bağlı)", "ar": "العنوان في المتصفح (اختياري)" },
       "type": "text",
       "help": {
         "en": "Only if people open Nextcloud at another address than the one above (e.g. the server uses an internal Docker address). Used for links and for connecting accounts.",
-        "fr": "Seulement si les gens ouvrent Nextcloud à une autre adresse que celle du dessus (par exemple une adresse Docker interne côté serveur). Sert aux liens et à la connexion des comptes."
+        "fr": "Seulement si les gens ouvrent Nextcloud à une autre adresse que celle du dessus (par exemple une adresse Docker interne côté serveur). Sert aux liens et à la connexion des comptes.",
+        "de": "Nur nötig, wenn Nextcloud im Browser unter einer anderen Adresse geöffnet wird als oben (zum Beispiel, weil der Server eine interne Docker-Adresse nutzt). Gilt für Links und für das Verbinden der Konten.",
+        "es": "Solo si Nextcloud se abre en otra dirección que la de arriba (por ejemplo, si el servidor usa una dirección interna de Docker). Se usa para los enlaces y para conectar las cuentas.",
+        "it": "Solo se Nextcloud si apre a un indirizzo diverso da quello sopra (ad esempio se il server usa un indirizzo interno di Docker). Serve per i link e per collegare gli account.",
+        "tr": "Yalnızca kişiler Nextcloud'u yukarıdakinden farklı bir adreste açıyorsa gerekir (örneğin sunucu dâhilî bir Docker adresi kullanıyorsa). Bağlantılar ve hesapların bağlanması için kullanılır.",
+        "ar": "فقط إذا كان الأشخاص يفتحون Nextcloud بعنوان غير العنوان أعلاه (كأن يستخدم الخادم عنوانًا داخليًا في Docker). يُستخدم للروابط ولربط الحسابات."
       }
     }
   ]

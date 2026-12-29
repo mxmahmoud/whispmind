@@ -800,8 +800,9 @@ function groupKeysOf(prop: DatabaseProperty, row: DatabaseRow, ctx: ViewContext)
  */
 export function groupRows(prop: DatabaseProperty, rows: DatabaseRow[], ctx: ViewContext): RowGroup[] {
   const groups = new Map<string, RowGroup>();
-  // Inside a phrase the name takes a small letter ("No status"), but for German nouns, which keep their capital.
-  const name = currentLocale() === "de" ? prop.name : prop.name.toLowerCase();
+  // Inside a phrase the name takes a small letter ("No status"), but for German nouns, which keep their capital, and in Turkish, where
+  // it comes first ("Durum boş").
+  const name = ["de", "tr"].includes(currentLocale()) ? prop.name : prop.name.toLocaleLowerCase(intlLocale());
   const empty: RowGroup = { key: "", label: t("group.none", { name }), rows: [] };
   if (hasOptions(prop.type)) {
     for (const o of orderedOptions(prop)) groups.set(o.id, { key: o.id, label: o.name, option: o, rows: [] });

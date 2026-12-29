@@ -145,7 +145,7 @@ describe("the line of a change", () => {
   it("keeps the words of each language around the link", () => {
     const lines = LOCALES.map((l) => ((locale = l), changeText(change("p1"))));
     expect(new Set(lines).size).toBe(LOCALES.length);
-    for (const line of lines) expect(line).toMatch(/Shopping.*Milk, Bread/);
+    for (const line of lines) expect(line).toMatch(/Shopping.*Milk, Bread|Shopping.*Milk\u2069، \u2068Bread/);
     for (const line of lines) expect(line).not.toMatch(/[{}\u0001]/);
   });
 });

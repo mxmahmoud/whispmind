@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { t } from "@whispmind/shared";
+import { listText, t } from "@whispmind/shared";
 import { OwnWordsTick } from "../components/OwnWords";
 import { Button, ErrorText, Modal } from "../components/ui";
 import { api } from "../lib/api";
@@ -30,8 +30,8 @@ export function CsvImportDialog({ databaseId, file, onImported, onClose }: { dat
         body: { csv: await file.text(), ...(own ? { own } : {}) },
       });
       const lines = [t("import.done", { count: res.imported })];
-      if (res.createdColumns.length) lines.push(t("import.created", { names: res.createdColumns.join(", ") }));
-      if (res.ignoredColumns.length) lines.push(t("import.ignored", { names: res.ignoredColumns.join(", ") }));
+      if (res.createdColumns.length) lines.push(t("import.created", { names: listText(res.createdColumns) }));
+      if (res.ignoredColumns.length) lines.push(t("import.ignored", { names: listText(res.ignoredColumns) }));
       onClose();
       onImported();
       void showAlert(lines.join("\n"));

@@ -3,7 +3,7 @@
  * here comes from a model or from the web: it is drawn as plain text.
  */
 import type { ReactNode } from "react";
-import { t, type AiRunStepView, type AiStepShown, type MessageKey } from "@whispmind/shared";
+import { listText, t, type AiRunStepView, type AiStepShown, type MessageKey } from "@whispmind/shared";
 import { goToPage, hostOf, openExternal } from "./links";
 import { dirFor } from "../lib/direction";
 
@@ -212,7 +212,7 @@ export function stepDetails(step: Pick<AiRunStepView, "kind" | "shown">): ReactN
         ["ai.card.removedReferences", removed?.references ?? 0],
       ] as const;
       const parts = kinds.filter(([, count]) => count > 0).map(([key, count]) => t(key, { count }));
-      return parts.length ? <p>{t("ai.card.removed", { items: parts.join(", ") })}</p> : null;
+      return parts.length ? <p>{t("ai.card.removed", { items: listText(parts) })}</p> : null;
     }
     default:
       return null;

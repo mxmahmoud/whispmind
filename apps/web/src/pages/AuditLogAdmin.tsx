@@ -9,6 +9,7 @@ import {
   auditActionLabel,
   auditCategoryOf,
   dateTimeFormat,
+  listText,
   t,
   type AuditCategory,
   type AuditEvent,
@@ -117,7 +118,7 @@ export function auditDetails(e: AuditEvent, databases?: ReadonlyMap<string, stri
   if (Array.isArray(d.keys) && d.keys.length) {
     // The changed parts of a routine are said in words. Settings and the like keep the names of their fields.
     const keys = e.action === "automation.changed" ? d.keys.map((key) => said("part", key)) : d.keys;
-    out.push(t("audit.detail.keys", { value: keys.join(", ") }));
+    out.push(t("audit.detail.keys", { value: listText(keys.map(String)) }));
   }
   if (d.removed) out.push(t("audit.detail.removed"));
   // Of a public link: whose rights it goes by, and what a button's form runs.

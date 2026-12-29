@@ -11,6 +11,7 @@ import {
   createPropertyInput,
   duplicatePropertyInput,
   COMPUTED_TYPES,
+  listText,
   rowInput,
   rowsEditModes,
   moveRowInput,
@@ -197,7 +198,7 @@ function checkRollupConfig(db: Db, properties: DatabaseProperty[], config: Prope
       let current = target;
       let props = related;
       for (let hops = 0; current.type === "rollup"; hops++) {
-        if (self && current.id === self.id) throw bad(t("error.rollupCycle", { names: names.slice(0, -1).map((n) => `“${n}”`).join(", ") }));
+        if (self && current.id === self.id) throw bad(t("error.rollupCycle", { names: listText(names.slice(0, -1).map((n) => `“${n}”`)) }));
         if (hops > 8) throw bad(t("error.rollupTooDeep"));
         const rel = props.find((p) => p.id === current.config.relationPropertyId && p.type === "relation");
         if (!rel?.config.databaseId) break;

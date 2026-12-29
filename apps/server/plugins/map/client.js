@@ -524,6 +524,7 @@ const CSS = `
 .mp-me { width: 14px; height: 14px; border-radius: 50%; background: #2563eb; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(37,99,235,.35), 0 1px 4px rgba(0,0,0,.4); box-sizing: border-box; }
 .mp-popup { font-size: 13px; min-width: 160px; }
 [dir="rtl"] .mp-popup { direction: rtl; }
+[dir="rtl"] .mp-results .mp-group { letter-spacing: 0; }
 .mp-popup b { font-size: 14px; display: block; margin-bottom: 2px; }
 .mp-popup .mp-addr { opacity: .75; font-size: 12px; margin-bottom: 4px; }
 .mp-popup .mp-meta { display: flex; gap: 6px; align-items: center; font-size: 12px; margin-bottom: 6px; }

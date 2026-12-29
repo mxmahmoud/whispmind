@@ -1,7 +1,9 @@
 // A "Rating" column type: the cell keeps "1" to "5"; clicking the current rating again clears it.
+const OF_FIVE = { en: "{n} out of 5", fr: "{n} sur 5", de: "{n} von 5", es: "{n} de 5", it: "{n} su 5", tr: "5 üzerinden {n}", ar: "{n} من 5" };
+
 export function activate(whispmind) {
   const h = whispmind.React.createElement;
-  const label = (n) => (whispmind.locale === "fr" ? `${n} sur 5` : `${n} out of 5`);
+  const label = (n) => (OF_FIVE[whispmind.locale] ?? OF_FIVE.en).replace("{n}", n);
 
   function Stars({ value, setValue, editable }) {
     const rating = Math.max(0, Math.min(5, Number(value) || 0));

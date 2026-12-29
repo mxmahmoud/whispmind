@@ -279,7 +279,7 @@ export function Read({ form, set, ctx }: SectionProps) {
       ) : (
         ctx.offers.ai && (
           // In a tab of its own: what is being set up here stays.
-          <a href="/account#about-me" target="_blank" rel="noopener" className={linkButton} data-read-about>
+          <a href="/account#about-me" target="_blank" rel="noopener" className={`${linkButton} me-4`} data-read-about>
             {t("ai.about.write")}
           </a>
         )

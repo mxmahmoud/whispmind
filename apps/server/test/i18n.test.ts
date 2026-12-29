@@ -63,6 +63,7 @@ describe("languages", () => {
       "automation.aiFieldType.",
       "automation.aiResult.",
       "automation.offset.",
+      "automation.offsetCount.",
       "automation.offsetUnit.",
       "automation.skip.",
       "automation.state.",

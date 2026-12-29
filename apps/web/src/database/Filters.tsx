@@ -284,8 +284,10 @@ function SimpleFilterChip({
     <>
       <button ref={setEl} disabled={!editable} aria-expanded={open} onClick={() => (open ? onClose() : onOpen())} className={chipClass(active)}>
         <PropertyIcon type={prop.type} />
-        <span dir={dirFor(prop.name)} className="max-w-40 truncate font-medium">{prop.name}</span>
-        {summary && <span className="max-w-56 truncate">: {summary}</span>}
+        <span className="flex min-w-0">
+          <span dir={dirFor(prop.name)} className="max-w-40 truncate font-medium">{prop.name}</span>
+          {summary && <span className="max-w-56 truncate whitespace-pre">{t("common.labelled", { label: "", value: summary })}</span>}
+        </span>
         {editable && <ChevronDown size={13} className={`shrink-0 opacity-70 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />}
       </button>
       {open && el && (

@@ -247,7 +247,7 @@ describe("the sentence", () => {
       fr: "Tous les jours à 08:00, 12:00 et 15:00 : cherche sur le web, ajoute jusqu'à 5 lignes par choix de « Status » à « Ideas » et note les lignes. Vous prévient.",
       es: "Cada día a las 08:00, 12:00 y 15:00: busca en la web, añade hasta 5 filas por cada opción de «Status» a «Ideas» y valora las entradas. Te avisa.",
       tr: "Her gün, saat 08:00, 12:00 ve 15:00: webde arama yapar, “Status” içindeki her seçenek için “Ideas” içine en fazla 5 satır ekler ve kayıtları puanlar. Size haber verir.",
-      ar: "كل يوم الساعة 08:00 و12:00 و15:00: يبحث في الويب ويضيف حتى 5 صفوف لكل خيار في Status إلى Ideas ويقيّم العناصر. يُبلغك.",
+      ar: "كل يوم الساعة 08:00 و12:00 و15:00: يبحث في الويب ويضيف حتى 5 صفوف لكل خيار في «Status» إلى «Ideas» ويقيّم العناصر. يُبلغك.",
       it: "Ogni giorno alle 08:00, 12:00 e 15:00: cerca sul web, aggiunge fino a 5 righe per ogni opzione di «Status» a «Ideas» e valuta le voci. Ti avvisa.",
     });
   });

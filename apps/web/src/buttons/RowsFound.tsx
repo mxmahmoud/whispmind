@@ -4,6 +4,7 @@ import { ChevronRight, Plus } from "lucide-react";
 import {
   AI_STEP_KINDS_MAX,
   AI_STEP_ROWS_ALL_MAX,
+  listText,
   t,
   type AiStepEach,
   type AiStepRate,
@@ -410,11 +411,11 @@ function AddColumns<T extends RowsSettings>({ value, onChange, database }: { val
           data-rows-found-add-columns
         >
           <Plus size={16} aria-hidden className="shrink-0" />
-          <span className="min-w-0 break-words">{t("routine.find.addColumns", { list: names.join(", ") })}</span>
+          <span className="min-w-0 break-words">{t("routine.find.addColumns", { list: listText(names) })}</span>
         </button>
       )}
       <p ref={status} role="status" tabIndex={-1} className={`${HINT} ${FOCUS_RING} empty:hidden`}>
-        {added.length ? t("routine.find.added", { list: added.join(", ") }) : ""}
+        {added.length ? t("routine.find.added", { list: listText(added) }) : ""}
       </p>
       <ErrorText error={failed} />
     </div>

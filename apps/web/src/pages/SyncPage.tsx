@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { intlLocale, t } from "@whispmind/shared";
+import { intlLocale, listText, t } from "@whispmind/shared";
 import { CheckCircle2, CloudOff, Link2, RefreshCw, Unlink } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useRefreshPages } from "../lib/queries";
@@ -147,7 +147,7 @@ export function SyncPage() {
                 </div>
                 {!!l.held?.length && (
                   <p className="mt-1 text-xs text-amber-700 dark:text-amber-400" data-sync-held>
-                    {t("sync.held", { count: l.held.length, titles: `${l.held.slice(0, HELD_NAMED).map((p) => pageTitle(p.title)).join(", ")}${l.held.length > HELD_NAMED ? ", …" : ""}` })}
+                    {t("sync.held", { count: l.held.length, titles: listText([...l.held.slice(0, HELD_NAMED).map((p) => pageTitle(p.title)), ...(l.held.length > HELD_NAMED ? ["…"] : [])]) })}
                   </p>
                 )}
               </div>

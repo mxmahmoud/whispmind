@@ -11,6 +11,7 @@ import {
   dayIn,
   isTimeZone,
   LOCALES,
+  listText,
   onDevice,
   shiftDate,
   t,
@@ -1127,7 +1128,7 @@ function noteUnder(result: unknown): { note?: string } {
   const { waiting, set, leftOut } = (result ?? {}) as { waiting?: unknown; set?: unknown; leftOut?: unknown };
   const named = (key: "ai.quick.waiting" | "ai.quick.set", names: readonly string[]) => {
     const more = names.length - NAMED_UNDER.most;
-    return names.length ? [t(key, { count: names.length, items: `${names.slice(0, NAMED_UNDER.most).join(", ")}${more > 0 ? ` +${more}` : ""}` })] : [];
+    return names.length ? [t(key, { count: names.length, items: `${listText(names.slice(0, NAMED_UNDER.most))}${more > 0 ? ` +${more}` : ""}` })] : [];
   };
   const said = [
     ...named("ai.quick.waiting", namesOf(waiting)),

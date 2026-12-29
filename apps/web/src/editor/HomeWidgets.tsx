@@ -36,7 +36,7 @@ import { useDatabase, useDatabaseActions, useDatabaseList } from "../database/ho
 import { Popover } from "../database/Popover";
 import { useCompact } from "../lib/compact";
 import { PageGlyph, pageIcon } from "../lib/icons";
-import { dirFor } from "../lib/direction";
+import { dirFor, isRtl } from "../lib/direction";
 
 /**
  * Frame of a widget: a small title with an icon, optional tools on the right. `range` is a tool with a text of its own
@@ -239,6 +239,8 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
   const events = compact && !all ? found.slice(0, COMPACT_EVENTS) : found;
   const range = t("widget.nextDays", { count: days });
   const byDay = [...new Set(events.map((e) => e.day))];
+  /** Arabic has no short names of the days. */
+  const wideDays = isRtl();
   return (
     <Widget
       name="upcoming"
@@ -284,7 +286,7 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
               data-upcoming-day={day}
             >
               <div
-                className={`text-xs first-letter:uppercase @md:w-32 @md:shrink-0 @md:pt-0.5 compact:truncate compact:pt-0 compact:text-[13px] compact:leading-5 compact:@[14rem]:w-18 compact:@[14rem]:shrink-0 compact:@[14rem]:touch:leading-10 ${day === today ? "font-semibold text-red-500" : "text-neutral-500"}`}
+                className={`text-xs first-letter:uppercase @md:w-32 @md:shrink-0 @md:pt-0.5 compact:truncate compact:pt-0 compact:text-[13px] compact:leading-5 ${wideDays ? "compact:@[14rem]:w-22" : "compact:@[14rem]:w-18"} compact:@[14rem]:shrink-0 compact:@[14rem]:touch:leading-10 ${day === today ? "font-semibold text-red-500" : "text-neutral-500"}`}
                 title={compact ? dayLabel(day, today) : undefined}
               >
                 {compact ? shortDayLabel(day, today) : dayLabel(day, today)}

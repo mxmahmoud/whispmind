@@ -1,5 +1,5 @@
 /** What a change of the assistant is, in one line: "Added to Shopping: milk, bread", or what it would do. No React here. */
-import { AI_UNDO_DAYS, DAY_REMINDER_HOUR, intlLocale, t, tIn, type AiProposalPreview, type Locale, type MessageKey } from "@whispmind/shared";
+import { AI_UNDO_DAYS, DAY_REMINDER_HOUR, intlLocale, listText, t, tIn, type AiProposalPreview, type Locale, type MessageKey } from "@whispmind/shared";
 import { formatDateString, formatValue } from "../database/format";
 
 /** The line, with the part of it that opens the place, or what was made. */
@@ -22,13 +22,13 @@ type Say = (key: MessageKey, params?: Record<string, string | number>) => string
 const sayIn = (language?: Locale): Say => (language ? (key, params) => tIn(language, key, params) : t);
 
 /** The names of the rows a change adds. */
-function rowNames(changes: AiProposalPreview["changes"], named: (title: string) => string): string {
+function rowNames(changes: AiProposalPreview["changes"], named: (title: string) => string, language?: Locale): string {
   const names = changes.flatMap((c) => {
     if (c.kind !== "row") return [];
     const cell = c.cells.find((x) => x.property.type === "title") ?? c.cells[0];
     return [named(cell ? formatValue(cell.property, cell.proposed, {}) : "")];
   });
-  return names.slice(0, NAMED).join(", ") + (names.length > NAMED ? ` +${names.length - NAMED}` : "");
+  return listText(names.slice(0, NAMED), language) + (names.length > NAMED ? ` +${names.length - NAMED}` : "");
 }
 
 /**
@@ -48,7 +48,7 @@ export const addsAgain = (proposal: AiProposalPreview["proposal"]): boolean => p
 /** The rows that such changes would add a second time: how many, and their names as a line has them. */
 export function addedAgain(changes: readonly Pick<AiProposalPreview, "proposal" | "changes">[], language?: Locale): { count: number; items: string } {
   const rows = changes.flatMap((c) => (addsAgain(c.proposal) ? c.changes.filter((one) => one.kind === "row") : []));
-  return { count: rows.length, items: rowNames(rows, (title) => title || sayIn(language)("common.untitled")) };
+  return { count: rows.length, items: rowNames(rows, (title) => title || sayIn(language)("common.untitled"), language) };
 }
 
 /** When a reminder comes, on the clock it was asked by: a day alone at the hour of the app's own reminders. */
@@ -78,10 +78,10 @@ export function changeLine({ proposal, place: now, changes }: Pick<AiProposalPre
   }
   if (!tool || (!place && !(tool === "trash_row" && title))) return plain;
   // A row with its day: two rows of the same name read differently.
-  const where = place ? named(place.title) + (place.date ? `, ${formatDateString(place.date, language && intlLocale(language))}` : "") + (place.database === undefined ? "" : ` (${named(place.database)})`) : title;
+  const where = place ? listText([named(place.title), ...(place.date ? [formatDateString(place.date, language && intlLocale(language))] : [])], language) + (place.database === undefined ? "" : ` (${named(place.database)})`) : title;
   const makes = tool === "create_page" || tool === "use_template";
   const href = makes ? (proposal.appliedRef && !back ? page(proposal.appliedRef) : null) : tool === "trash_row" ? (place && (!done || back) ? page(place.id) : null) : place && place.kind !== "space" ? page(place.id) : null;
-  const items = makes ? title : rowNames(changes, named);
+  const items = makes ? title : rowNames(changes, named, language);
   const vars = makes ? { place: where, items: HERE } : { place: HERE, items };
   const line = changesNothing({ proposal, changes }) ? "ai.changes.already" : addsAgain(proposal) ? "ai.changes.there" : done ? (`ai.changes.did.${tool}` as const) : (`ai.changes.would.${tool}` as const);
   const [before = "", after = ""] = say(line, vars).split(HERE);

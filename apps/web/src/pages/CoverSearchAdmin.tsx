@@ -99,7 +99,7 @@ export function CoverSearchAdmin() {
             </form>
             <p className="mt-1 text-xs text-neutral-500">
               {t("coverAdmin.keyHelp", { name })}{" "}
-              <a href={site} target="_blank" rel="noopener noreferrer" className="underline">
+              <a href={site} target="_blank" rel="noopener noreferrer" dir="ltr" className="underline">
                 {site.replace(/^https:\/\//, "")}
               </a>
             </p>

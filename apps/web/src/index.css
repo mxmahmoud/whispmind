@@ -32,7 +32,7 @@
   /* Icons that point along the line. Not those of time and media (play, clock, history), nor charts. */
   :is(
     .lucide-chevron-left, .lucide-chevron-right, .lucide-chevrons-left, .lucide-chevrons-right, .lucide-arrow-left,
-    .lucide-arrow-right, .lucide-undo-2, .lucide-redo-2, .lucide-corner-up-right, .lucide-corner-down-right, .lucide-log-in,
+    .lucide-arrow-right, .lucide-arrow-left-to-line, .lucide-arrow-right-to-line, .lucide-undo-2, .lucide-redo-2, .lucide-corner-up-right, .lucide-corner-down-right, .lucide-log-in,
     .lucide-log-out, .lucide-list-indent-increase, .lucide-list-indent-decrease, .lucide-panel-right, .lucide-layout-panel-left,
     .lucide-send, .lucide-list, .lucide-list-tree, .lucide-list-collapse, .lucide-text
   ) {
@@ -61,6 +61,10 @@
   [dir="ltr"] input[dir="rtl"] {
     text-align: left;
   }
+  /* An example in an empty field reads its own way too ("https://…", "/backups"), where the field begins. */
+  [dir="rtl"] ::placeholder {
+    unicode-bidi: plaintext;
+  }
   /* Emptied by the app (a question that was sent), it goes by what is around it again. */
   :is(input, textarea)[dir]:placeholder-shown:not([data-dir-fixed]) {
     direction: inherit;
@@ -79,9 +83,18 @@
     text-align: match-parent;
   }
 }
-/* The letters of Arabic are joined: space between them would tear the words apart. */
+/* The letters of Arabic are joined: space between them would tear the words apart. They rise higher and hang lower than Latin ones: in
+   lines as close as those of a Latin title their dots and tails are cut. And they have no italics: slanted by the browser, they lean the
+   wrong way. What somebody set in italics on a page stays so. */
 [dir="rtl"] :is(.tracking-wide, .tracking-tight) {
   letter-spacing: normal;
+}
+[dir="rtl"] :is(h1, textarea):is(.text-3xl, .text-4xl),
+[dir="rtl"] :is(.leading-tight, .leading-snug, .whispmind-content .image-caption) {
+  line-height: 1.45;
+}
+[dir="rtl"] :is(.italic, .math-placeholder, .mermaid-empty) {
+  font-style: normal;
 }
 
 html,

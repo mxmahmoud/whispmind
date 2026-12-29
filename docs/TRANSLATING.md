@@ -102,8 +102,16 @@ Arabic begin with 6.4.1. See [changelog/README.md](../changelog/README.md).
 
 ## Languages from right to left
 
-`directionOf` in `packages/shared/src/i18n/direction.ts` says which languages run from right to left. The texts hold no
-invisible direction marks: the layout sees to it. Arabic has the Intl locale `ar-u-ca-gregory-nu-latn`, which names no
+`directionOf` in `packages/shared/src/i18n/direction.ts` says which languages run from right to left. The layout sees to
+the rest, with two exceptions in the texts themselves:
+
+- A Latin word that begins or ends with a sign needs the mark U+200E on that side, written as `\u200e`: `\u200e/page`,
+  `\u200e.zip`, `https://\u200e`. Without it the sign goes to the wrong side ("page/", "zip."). So does a minus: `\u200e-1`.
+- What is put in for `{name}` gets such marks by itself where it needs them (`keptTogether`), and `listText` puts names one
+  after the other with the comma of the language.
+
+Arabic has no capitals: the name of a page, a column or a space in a sentence stands in «…», or it reads like one of its
+words. It has the Intl locale `ar-u-ca-gregory-nu-latn`, which names no
 country: digits from 0 to 9 and the Gregorian calendar, whatever a browser takes by itself, and the month names "يناير,
 فبراير…", which are also read where "كانون الثاني" is said. In dates that are typed, both are understood.
 

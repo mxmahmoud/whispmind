@@ -21,7 +21,7 @@ import { useBackCloses } from "../lib/leaving";
 import { useUserDirectory, useWorkspaces } from "../lib/queries";
 import { useSession } from "../lib/session";
 import { currentActions, matchActions, recentActions, runAction, type Action } from "../lib/actions";
-import { dirFor } from "../lib/direction";
+import { dirFor, isRtl } from "../lib/direction";
 
 /** Opens the command palette (search and actions) with Ctrl+K (Cmd+K on a Mac). */
 export function useSearchShortcut(open: () => void) {
@@ -138,7 +138,8 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
   const [actions] = useState(currentActions);
   const [recent] = useState(recentActions);
 
-  const actionsOnly = input.trimStart().startsWith(">");
+  // From right to left ">" is drawn as "<": who reads the hint may type either.
+  const actionsOnly = /^\s*>/.test(input) || (isRtl() && /^\s*</.test(input));
   const typed = actionsOnly ? input.trimStart().slice(1).trim() : input.trim();
 
   useEffect(() => {

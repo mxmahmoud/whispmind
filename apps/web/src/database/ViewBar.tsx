@@ -909,7 +909,7 @@ function SortEditor({ properties, sorts, onChange }: { properties: DatabasePrope
     <div className="space-y-1.5 p-1">
       {!sorts.length && <p className="px-1 text-neutral-500">{t("sort.none")}</p>}
       {sorts.map((s, i) => (
-        <div key={i} role="group" aria-label={`Tri ${i + 1}`} className="flex items-center gap-1.5">
+        <div key={i} role="group" aria-label={properties.find((p) => p.id === s.propertyId)?.name} className="flex items-center gap-1.5">
           <PropertySelect
             properties={properties}
             filter={sortable}

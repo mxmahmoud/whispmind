@@ -1,6 +1,6 @@
 import type { CalcResult } from "./calculations.js";
 import { uniqueIdText, type CellValue, type DatabaseProperty, type DateValue, type FileValue, type PropertyType, type ViewColumn } from "./databases.js";
-import { arrowOnward, currentLocale, dateTimeFormat, directionOf, numberFormat, t, timeOptions } from "./i18n/index.js";
+import { arrowOnward, currentLocale, dateTimeFormat, directionOf, listText, numberFormat, t, timeOptions } from "./i18n/index.js";
 
 /** How cells are written, in the language of whoever reads them. */
 
@@ -57,20 +57,17 @@ export function formatValue(prop: DatabaseProperty, value: CellValue, people: Re
     case "status":
       return prop.config.options?.find((o) => o.id === value)?.name ?? "";
     case "multi_select":
-      return (value as string[])
-        .map((id) => prop.config.options?.find((o) => o.id === id)?.name)
-        .filter(Boolean)
-        .join(", ");
+      return listText((value as string[]).map((id) => prop.config.options?.find((o) => o.id === id)?.name ?? "").filter(Boolean));
     case "person":
     case "created_by":
     case "last_edited_by":
-      return (value as string[]).map((id) => people[id] ?? "?").join(", ");
+      return listText((value as string[]).map((id) => people[id] ?? "?"));
     case "unique_id":
       return uniqueIdText(prop, value);
     case "checkbox":
       return value ? "✓" : "";
     case "file":
-      return (value as FileValue[]).map((f) => f.name).join(", ");
+      return listText((value as FileValue[]).map((f) => f.name));
     default:
       return String(value);
   }

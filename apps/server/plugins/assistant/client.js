@@ -578,12 +578,12 @@ export const TEXTS = {
     lookAgain: "Noch einmal nachsehen",
     writingAnswer: "Schreibt die Antwort…",
     stoppedChanged: "Gestoppt. Was davor geändert wurde, bleibt und lässt sich rückgängig machen.",
-    lookFind: "Durchsucht deine Seiten: «{words}»",
-    lookRead: "Liest «{title}»",
-    lookTable: "Liest die Datenbank «{title}»",
+    lookFind: "Durchsucht deine Seiten: „{words}“",
+    lookRead: "Liest „{title}“",
+    lookTable: "Liest die Datenbank „{title}“",
     lookDays: "Liest die Zeilen vom {from} bis {to}",
     lookDay: "Liest die Zeilen vom {day}",
-    lookWeb: "Sucht im Web: «{words}»",
+    lookWeb: "Sucht im Web: „{words}“",
     lookPage: "Liest {host}",
     lookHelp: "Sieht in der Hilfe nach",
     lookStopped: "gestoppt",
@@ -597,8 +597,8 @@ export const TEXTS = {
     seconds: "{n} s",
     lookFailedWeb: "Die Websuche hat nicht funktioniert: {reason}",
     lookFailedWebOnly: "Die Websuche hat nicht funktioniert",
-    lookNothingWeb: "Im Web nichts gefunden zu «{words}»",
-    lookNothingFind: "Auf deinen Seiten nichts gefunden zu «{words}»",
+    lookNothingWeb: "Im Web nichts gefunden zu „{words}“",
+    lookNothingFind: "Auf deinen Seiten nichts gefunden zu „{words}“",
     lookPageFailed: "{host}: {reason}",
     lookRefused: "Nicht im Web nachgesehen: Du hast Nein gesagt",
     lookFailed: "{what}: {reason}",
@@ -1164,7 +1164,7 @@ export const TEXTS = {
     deleteAllConfirm: "Asistanla yaptığınız, tüm sayfalarla ilgili bütün sohbetler silinsin mi? Bu işlem geri alınamaz.",
     untitled: "Adsız sohbet",
     untitledPage: "Adsız sayfa",
-    effortLabel: "Düşünme düzeyi",
+    effortLabel: "Düşünme",
     effortDefault: "Standart",
     effortFast: "Hızlı",
     effortThorough: "Ayrıntılı",
@@ -1276,7 +1276,7 @@ export const TEXTS = {
     consentGoes: "Bu sözcükler arama hizmetine gider: {host}.",
     consentGoesAny: "Bu sözcükler arama hizmetine gider.",
     consentWorded: "Asistan, sorduğunuz şeyi okuduktan sonra arama sözcüklerini kendisi seçer.",
-    consentCovers: "Evet, bu sohbet için geçerlidir. Her zaman, tümü için; sohbetin ayarlarından geri alabilirsiniz.",
+    consentCovers: "“Evet” bu sohbet için, “Her zaman” tüm sohbetler için geçerlidir. Sohbetin ayarlarından geri alabilirsiniz.",
     yes: "Evet",
     always: "Her zaman",
     no: "Hayır",
@@ -1387,7 +1387,7 @@ export const TEXTS = {
     effortNote: "مستوى الجهد: {level}",
     webError: "خدمة البحث {host}: {error}",
     searchErrors: {
-      bad_address: "تتعذّر قراءة عنوانها. يبدأ العنوان بـ https:// أو http://.",
+      bad_address: "تتعذّر قراءة عنوانها. يبدأ العنوان بـ https://\u200e أو http://\u200e.",
       bad_answer: "لا يمكن استخدام ردها.",
       engines: "لم يُجب أي من محركات البحث فيها ({detail}).",
       json_off: 'رفضت البحث. يجب أن يدرج ملفها settings.yml الصيغة "json" ضمن search.formats.',
@@ -2017,7 +2017,7 @@ export function whenText(at, now, locale) {
   const date = new Date(at);
   const today = new Date(now);
   try {
-    if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString(locale, { hour: locale === "en" ? "numeric" : "2-digit", minute: "2-digit" });
+    if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString(locale, { hour: ["en", "ar"].includes(locale) ? "numeric" : "2-digit", minute: "2-digit" });
     const sameYear = date.getFullYear() === today.getFullYear();
     return date.toLocaleDateString(locale, sameYear ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
   } catch {
@@ -3126,6 +3126,10 @@ export async function activate(whispmind) {
    */
   const ai = whispmind.ui?.ai ?? null;
   const T = TEXTS[whispmind.locale] ?? TEXTS.en;
+  /** From right to left: a list has the comma of Arabic, and an address in it keeps to itself. */
+  const RTL = whispmind.locale === "ar";
+  const COMMA = RTL ? "، " : ", ";
+  const inRow = (names) => (RTL ? names.map((name) => `\u2068${name}\u2069`) : names).join(COMMA);
   let info = null;
   /**
    * Asks the server what the assistant is here. While it has never answered, as the network was away for a moment when the app
@@ -3660,7 +3664,7 @@ export async function activate(whispmind) {
       const read = web.flatMap((row) => (row.shown?.pages ?? []).filter((p) => !p.error));
       const named = read.length ? read.filter((p) => p.url) : web.flatMap((row) => row.shown?.results ?? []);
       const hosts = [...new Set(named.map((p) => hostOf(p.url)))];
-      parts.push(hosts.length ? fill(T.lookedWeb, { hosts: hosts.slice(0, 2).join(", ") + (hosts.length > 2 ? ` +${hosts.length - 2}` : "") }) : T.lookedWebNone);
+      parts.push(hosts.length ? fill(T.lookedWeb, { hosts: inRow(hosts.slice(0, 2)) + (hosts.length > 2 ? ` +${hosts.length - 2}` : "") }) : T.lookedWebNone);
     }
     const line = parts.length ? parts.join(" · ") : T.lookedTried;
     return ms >= 500 ? `${line} · ${fill(T.seconds, { n: Math.round(ms / 1000) })}` : line;
@@ -3731,7 +3735,7 @@ export async function activate(whispmind) {
             "li",
             { key: "also" },
             `${T.alsoFound} `,
-            also.map((r, i) => h(React.Fragment, { key: r.url }, i ? ", " : "", webLink(r.url, hostOf(r.url), false))),
+            also.map((r, i) => h(React.Fragment, { key: r.url }, i ? COMMA : "", webLink(r.url, hostOf(r.url), false))),
           ),
       );
     };
@@ -3745,7 +3749,7 @@ export async function activate(whispmind) {
         h(
           "button",
           { type: "button", className: "ai-look-fold", "aria-expanded": open, "aria-controls": open ? id : undefined, onClick: () => setOpen((now) => !now) },
-          h("span", { className: "ai-look-mark", "aria-hidden": true }, open ? "▾" : "▸"),
+          h("span", { className: "ai-look-mark", "aria-hidden": true }, open ? "▾" : RTL ? "◂" : "▸"),
           h("span", { className: "ai-look-text" }, lookedText(looks, m.ms)),
         ),
         open &&
@@ -3765,13 +3769,16 @@ export async function activate(whispmind) {
     );
   }
 
+  /** Words to search for, in the quotation marks of the language. */
+  const QUOTED = { fr: "« {words} »", de: "„{words}“", tr: "“{words}”" };
+
   /**
    * The question an answer stopped with: whether the assistant may look this up on the web. It shows the words of the
    * searches, which leave this server, and the sites of addresses to read; the assistant's own sentence is not shown
    * beside it. Yes counts for the conversation, Always for every one, No for this answer.
    */
   function ConsentCard({ consent, disabled, onGrant }) {
-    const quoted = consent.queries.map((words) => `«${words}»`).join(", ");
+    const quoted = inRow(consent.queries.map((words) => fill(QUOTED[whispmind.locale] ?? "«{words}»", { words })));
     const goes = consent.queries.length ? (consent.host ? fill(T.consentGoes, { host: consent.host }) : T.consentGoesAny) : "";
     const button = (grant, label, primary) => h("button", { type: "button", className: `ai-btn${primary ? " ai-primary" : ""}`, disabled, "data-consent": grant, onClick: () => onGrant(grant) }, label);
     return h(
@@ -3779,7 +3786,7 @@ export async function activate(whispmind) {
       { className: "ai-consent", role: "group", "aria-label": T.consentTitle, "data-assistant-consent": "" },
       h("div", { className: "ai-consent-title" }, T.consentTitle),
       quoted && h("div", null, fill(T.consentSearch, { words: quoted })),
-      consent.pages.length > 0 && h("div", null, fill(T.consentPages, { hosts: consent.pages.join(", ") })),
+      consent.pages.length > 0 && h("div", null, fill(T.consentPages, { hosts: inRow(consent.pages) })),
       h("div", { className: "ai-consent-note" }, [goes, T.consentWorded].filter(Boolean).join(" ")),
       h("div", { className: "ai-consent-buttons" }, button("chat", T.yes, true), button("always", T.always), button("no", T.no)),
       h("div", { className: "ai-consent-note" }, T.consentCovers),
@@ -4815,6 +4822,6 @@ export async function activate(whispmind) {
     icon: "✨",
     visible: () => !!info?.available,
     note: destination,
-    actions: [entry("summarize", "📝"), entry("translate", "🌐"), entry("improve", "✍️"), entry("continue", "➡️"), entry("ask", "💬")],
+    actions: [entry("summarize", "📝"), entry("translate", "🌐"), entry("improve", "✍️"), entry("continue", RTL ? "⬅️" : "➡️"), entry("ask", "💬")],
   });
 }

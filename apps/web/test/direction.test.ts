@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { getSchema, Node as TiptapNode } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import type { Node } from "@tiptap/pm/model";
-import { directionOf, formatDate, setLocaleResolver } from "@whispmind/shared";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
+import { directionOf, formatDate, listText, setLocaleResolver, t, tIn } from "@whispmind/shared";
+import { Avatar } from "../src/components/Avatar";
 import { dirFor, inlineKey, inlineScroll, inlineSign, onward, setInlineScroll, textDirection, uiDir } from "../src/lib/direction";
 import { directionBlocks } from "../src/editor/blockDirection";
 
@@ -59,6 +62,46 @@ describe("the arrow from a start to an end", () => {
     expect(formatDate(days)).toMatch(/^14 .+ 2026 ← 16 .+ 2026$/);
     expect(formatDate(times)).toMatch(/ ← /);
     expect(formatDate(days) + formatDate(times)).not.toContain("→");
+  });
+});
+
+describe("names in a sentence from right to left", () => {
+  afterEach(() => setLocaleResolver(() => "en"));
+  const kept = (value: string) => tIn("ar", "diagnostics.from", { path: value }).replace("قبلها: ", "");
+
+  it("are kept together where a sign at their ends would go to the wrong side", () => {
+    for (const value of ["/account", "Room (2)", "6.4.1-dev", ".zip", "Rooms!", "Lobby غرفة"]) expect(kept(value), value).toBe(`\u2068${value}\u2069`);
+    // Without a letter there is no direction to find: from left to right.
+    for (const value of ["-5", "2026-11-15", "+3"]) expect(kept(value), value).toBe(`\u2066${value}\u2069`);
+  });
+
+  it("have no marks where they read right anyway, nor an address, which a mail makes a link of", () => {
+    for (const value of ["Whispmind", "Lakeside Hotel 2", "الغرفة 7 (كبيرة)", "«Lobby»", "17:30", "12", "", "https://example.com/reset?token=a-b_"]) expect(kept(value), value).toBe(value);
+  });
+
+  it("stay as they are in the languages from left to right, and in what becomes the name of something", () => {
+    expect(tIn("de", "diagnostics.from", { path: "/account" })).toContain(": /account");
+    expect(tIn("ar", "view.copyName", { name: "Rooms (2)" })).toBe("Rooms (2) (نسخة)");
+  });
+
+  it("follow each other with the comma of the language", () => {
+    expect(listText(["Lobby", "Garden (2)"])).toBe("Lobby, Garden (2)");
+    expect(listText(["الردهة", "Garden (2)"], "ar")).toBe("الردهة، \u2068Garden (2)\u2069");
+    setLocaleResolver(() => "ar");
+    expect(listText(["الردهة", "الحديقة"])).toBe("الردهة، الحديقة");
+    // Each by itself, so that the first one stands on the right; a sentence adds no marks to them.
+    expect(t("ai.changes.left", { items: listText(["Lobby", "Garden"]) })).toBe("بقي هذا كما كان: \u2068Lobby\u2069، \u2068Garden\u2069.");
+    expect(listText(["Lobby"])).toBe("Lobby");
+  });
+});
+
+describe("the initials of a name", () => {
+  const initials = (name: string) => renderToStaticMarkup(createElement(Avatar, { name, url: null })).replace(/<[^>]*>/g, "");
+
+  it("stand apart in Arabic, where the letters would join to another word", () => {
+    expect(initials("Ada Lindqvist")).toBe("AL");
+    expect(initials("ليلى نجم")).toBe("ل\u200cن");
+    expect(initials("كريم")).toBe("ك");
   });
 });
 

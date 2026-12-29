@@ -7,6 +7,7 @@ import {
   atLeast,
   diffBlocks,
   intlLocale,
+  listText,
   t,
   type BlockChange,
   type ClientPluginInfo,
@@ -181,7 +182,7 @@ export function HistoryDialog({ page, onClose }: { page: PageDetail; onClose: ()
             >
               <span className="block font-medium">{when(v.createdAt)}</span>
               {i === 0 && <span className="me-1 text-xs text-green-700 dark:text-green-400">{t("history.latest")}</span>}
-              {v.authors.length > 0 && <span className="text-xs text-neutral-500">{v.authors.map((a) => a.name).join(", ")}</span>}
+              {v.authors.length > 0 && <span className="text-xs text-neutral-500">{listText(v.authors.map((a) => a.name))}</span>}
               {v.agent && (
                 <span className="block text-xs text-violet-700 dark:text-violet-400" title={t("history.agentHint")} data-version-agent>
                   <Bot size={12} className="me-1 inline" />

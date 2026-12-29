@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import {
+  listText,
   t,
   type AiLeftOut,
   type AiProposalCell,
@@ -238,7 +239,7 @@ export function LeftOut({ left }: { left: AiLeftOut | null }) {
   if (!left) return null;
   return (
     <p className="text-xs break-words text-amber-700 dark:text-amber-400" data-left-out>
-      {left.rows > 0 && t("ai.changes.leftRows", { count: left.rows })} {left.columns.length > 0 && t("ai.changes.leftColumns", { columns: left.columns.join(", ") })}
+      {left.rows > 0 && t("ai.changes.leftRows", { count: left.rows })} {left.columns.length > 0 && t("ai.changes.leftColumns", { columns: listText(left.columns) })}
     </p>
   );
 }

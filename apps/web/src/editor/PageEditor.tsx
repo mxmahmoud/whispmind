@@ -20,7 +20,7 @@ import { mentionItems, slashItems, type CommandContext } from "./commands";
 import { insertFiles } from "./upload";
 import { usePlugins } from "../plugins/registry";
 import type { ClientPluginInfo } from "@whispmind/shared";
-import { t } from "@whispmind/shared";
+import { intlLocale, t } from "@whispmind/shared";
 import { MobileToolbar } from "./MobileToolbar";
 import { SelectionPanels } from "./selectionPanel";
 import { PluginSelectionButtons } from "../plugins/SelectionMenus";
@@ -326,7 +326,7 @@ function CollabEditor({
             style={{ background: p.color }}
             title={t("editor.presence", { name: p.name })}
           >
-            {p.name.slice(0, 1).toUpperCase()}
+            {p.name.slice(0, 1).toLocaleUpperCase(intlLocale())}
           </span>
         ))}
         {status && (

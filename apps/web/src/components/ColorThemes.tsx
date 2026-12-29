@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import {
+  listText,
   parseThemeFile,
   t,
   THEME_FILE_MAX_BYTES,
@@ -108,7 +109,7 @@ export function ColorThemes() {
         // The last theme imported is put in use, to see it at once.
         setColorTheme(added[added.length - 1]!);
       }
-      if (refused.length) setError(new Error(t("themes.notAThemeFile", { files: refused.join(", ") })));
+      if (refused.length) setError(new Error(t("themes.notAThemeFile", { files: listText(refused) })));
       else setNotice(t("themes.imported", { count: added.length }));
     } catch (err) {
       setError(err);

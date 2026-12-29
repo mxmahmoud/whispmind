@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper } from "@tiptap/react";
 import { Clock3, Gauge, Hourglass, Minus, Pause, Play, Plus, RotateCcw, SkipForward, Timer } from "lucide-react";
-import { intlLocale, isProgressCalculation, t, timeOptions, visualNumericProperty, visualProgress, visualRollupKind, type ProgressCalculation } from "@whispmind/shared";
+import { intlLocale, isProgressCalculation, numberFormat, t, timeOptions, visualNumericProperty, visualProgress, visualRollupKind, type ProgressCalculation } from "@whispmind/shared";
 import { hasNotifications } from "../../lib/reminders";
 import { Widget, empty, isPublic } from "../HomeWidgets";
 import { DatabaseFields, Field, field, useNow, useSettings, useViewRows } from "./shared";
@@ -97,7 +97,7 @@ export function ProgressView({ node, updateAttributes, editor, extension }: Node
       ) : (
         <div className={box} data-progress={pct}>
           <div className="mb-2 flex items-baseline justify-between gap-2 text-sm">
-            <span dir="ltr" className="text-2xl font-semibold tabular-nums">{pct.toLocaleString(intlLocale())} %</span>
+            <span dir="ltr" className="text-2xl font-semibold tabular-nums">{numberFormat({ style: "percent", maximumFractionDigits: 1 }).format(pct / 100)}</span>
             <span className="flex items-center gap-1 text-xs text-neutral-500">
               {detail}
               {a.mode === "manual" && editable && (
@@ -169,7 +169,7 @@ export function ProgressView({ node, updateAttributes, editor, extension }: Node
                   {calculation && <Field label={t("widget.progressUnit")}>
                     <select className={field} value={calculation.unit} onChange={e => updateAttributes({ checkbox: null, calculation: { ...calculation, unit: e.target.value } })}>
                       <option value="ratio">0–1</option>
-                      <option value="percent">0–100 %</option>
+                      <option value="percent">0–{numberFormat({ style: "percent" }).format(1)}</option>
                     </select>
                   </Field>}
                 </>

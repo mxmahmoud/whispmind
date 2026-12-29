@@ -1,6 +1,15 @@
 // "embed" plugin, server side: preview of a link (title, description, image) read from the linked page.
 const MAX_BYTES = 512 * 1024;
 const TIMEOUT_MS = 6000;
+const INVALID = {
+  en: "Invalid address (http or https only).",
+  fr: "Adresse invalide (http ou https uniquement).",
+  de: "Ungültige Adresse (nur http oder https).",
+  es: "Dirección no válida (solo http o https).",
+  it: "Indirizzo non valido (solo http o https).",
+  tr: "Geçersiz adres (yalnızca http veya https).",
+  ar: "عنوان غير صالح (http أو https فقط).",
+};
 const cache = new Map();
 
 export function activate(whispmind) {
@@ -12,7 +21,7 @@ export function activate(whispmind) {
       throw new whispmind.HttpError(
         400,
         "bad_url",
-        whispmind.locale() === "fr" ? "Adresse invalide (http ou https uniquement)." : "Invalid address (http or https only).",
+        INVALID[whispmind.locale()] ?? INVALID.en,
       );
     // Guests, people from outside, never make the server read the local network.
     const local = allowPrivate && user?.role !== "guest";

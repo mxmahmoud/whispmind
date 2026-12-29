@@ -101,7 +101,8 @@ export function baseExtensions(opts: {
     MathInline,
     MathBlock,
     TaskList,
-    RepeatingTaskItem.configure({ nested: true }),
+    // What a screen reader says of the checkbox: the task itself, not an English sentence about it.
+    RepeatingTaskItem.configure({ nested: true, a11y: { checkboxLabel: (node) => node.textContent || t("common.untitled") } }),
     TaskRepeatExtension,
     // Its columns are resized by their right edge only, which is the wrong one where they go to the left.
     TableKit.configure({ table: { resizable: !isRtl() }, tableCell: false, tableHeader: false }),

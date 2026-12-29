@@ -173,9 +173,9 @@ export async function createDemo(db: Db, dataDir: string, userId: string): Promi
       const high = opt(L("Haute", "High"), "red");
       const medium = opt(L("Moyenne", "Medium"), "orange");
       const low = opt(L("Basse", "Low"), "gray");
-      const tagDesign = opt("Design", "purple");
+      const tagDesign = opt(L("Design", "Design"), "purple");
       const tagDev = opt(L("Développement", "Development"), "blue");
-      const tagMarketing = opt("Marketing", "pink");
+      const tagMarketing = opt(L("Marketing", "Marketing"), "pink");
       const tagOps = opt(L("Opérations", "Operations"), "brown");
       const title = prop(L("Nom", "Name"), "title");
       const status = prop(L("Statut", "Status"), "status", { options: [todo, doing, done] });
@@ -183,8 +183,8 @@ export async function createDemo(db: Db, dataDir: string, userId: string): Promi
       const when = prop(L("Échéance", "Dates"), "date", { includeTime: false });
       const owner = prop(L("Responsable", "Owner"), "person");
       const hours = prop(L("Heures", "Hours"), "number");
-      const budget = prop("Budget", "currency", { currency: "EUR", decimals: 0 });
-      const tags = prop("Tags", "multi_select", { options: [tagDesign, tagDev, tagMarketing, tagOps] });
+      const budget = prop(L("Budget", "Budget"), "currency", { currency: "EUR", decimals: 0 });
+      const tags = prop(L("Tags", "Tags"), "multi_select", { options: [tagDesign, tagDev, tagMarketing, tagOps] });
       const ok = prop(L("Fait", "Done"), "checkbox");
       const url = prop(L("Lien", "Link"), "url");
       [title, status, priority, when, owner, hours, budget, tags, ok, url].forEach((pr, position) =>
@@ -327,13 +327,13 @@ export async function createDemo(db: Db, dataDir: string, userId: string): Promi
           p(
             L("Du texte en ", "Text in "),
             text(L("gras", "bold"), "bold"),
-            ", ",
+            L(", ", ", "),
             text(L("italique", "italic"), "italic"),
-            ", ",
+            L(", ", ", "),
             text(L("souligné", "underlined"), "underline"),
-            ", ",
+            L(", ", ", "),
             text(L("barré", "struck"), "strike"),
-            ", ",
+            L(", ", ", "),
             text("code", "code"),
             L(" ou avec un ", " or with a "),
             text(L("lien", "link"), link("https://example.com")),
@@ -420,18 +420,18 @@ export async function createDemo(db: Db, dataDir: string, userId: string): Promi
           widget("databaseBlock", { pageId: dbId }),
           h(3, L("Calendrier", "Calendar")),
           widget("calendarBlock", { id: randomUUID(), sources: [{ databaseId: dbId, propertyId: when.id, color: "blue" }] }),
-          h(2, "Widgets"),
+          h(2, L("Widgets", "Widgets")),
           p(L("Des blocs vivants, pour un tableau de bord ou une page d'accueil.", "Live blocks, for a dashboard or a home page.")),
           // Only widgets that need no outside service: opening this page must not make the browser call anyone else.
           columns(
             [widget("clock", { timeZone: "", label: "", seconds: false })],
-            [widget("clock", { timeZone: "Asia/Tokyo", label: "", seconds: false })],
+            [widget("clock", { timeZone: "Asia/Tokyo", label: L("Tokyo", "Tokyo"), seconds: false })],
           ),
           // Value tiles: a figure of the database, with its curve over the weeks and a color set by thresholds.
           columns(
             [
               metric({
-                label: "Budget",
+                label: L("Budget", "Budget"),
                 icon: "💶",
                 color: "blue",
                 property: budget.id,

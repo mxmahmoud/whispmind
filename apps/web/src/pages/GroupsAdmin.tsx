@@ -2,10 +2,10 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ChevronDown, ChevronRight, Trash2, Users, X } from "lucide-react";
-import { t, type GroupDetail, type PublicUser } from "@whispmind/shared";
+import { listText, t, type GroupDetail, type PublicUser } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { keys } from "../lib/queries";
-import { pageRoleLabel, workspaceRoleLabel } from "../lib/labels";
+import { inBrackets, pageRoleLabel, workspaceRoleLabel } from "../lib/labels";
 import { pageTitle } from "../lib/tree";
 import { Avatar } from "../components/Avatar";
 import { Button, ErrorText, Field, Select } from "../components/ui";
@@ -125,7 +125,7 @@ function GroupRow({
           </span>
           <span className="block truncate text-xs text-neutral-500">
             {t("group.memberCount", { count: g.memberCount })}
-            {g.members.length > 0 && <> · {g.members.map((m) => m.name).join(", ")}</>}
+            {g.members.length > 0 && <> · {listText(g.members.map((m) => m.name))}</>}
           </span>
         </span>
         <span className="flex shrink-0 -space-x-1.5">
@@ -203,7 +203,7 @@ function GroupRow({
                 ].map((item, i) => (
                   <span key={item.key}>
                     {i > 0 && ", "}
-                    {item.label} ({item.role.toLowerCase()})
+                    {item.label} ({inBrackets(item.role)})
                   </span>
                 ))
               : t("group.opensNothing")}

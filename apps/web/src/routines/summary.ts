@@ -3,6 +3,7 @@ import {
   dateTimeFormat,
   intlLocale,
   isRowTrigger,
+  listText,
   scheduleRules,
   t,
   type AiStepSources,
@@ -175,7 +176,7 @@ function originText(trigger: AutomationTrigger): string | null {
   const counted = originsOf(trigger);
   if (counted.length === originChoices(trigger).length) return null;
   const who = counted.length ? counted : trigger.from;
-  return who.map((o) => t(ORIGIN_LABELS[o])).join(", ");
+  return listText(who.map((o) => t(ORIGIN_LABELS[o])));
 }
 
 interface WhenNames {
@@ -424,9 +425,9 @@ function readLine(form: RoutineForm, opts: ClosedLineOptions): string {
   if (!sources) return "";
   const web = sources.web ? [t("routine.line.web")] : [];
   const owner = ownerOf(form, opts);
-  if (sources.workspace) return [owner ? t("routine.line.everythingOf", { name: owner }) : t("routine.line.everything"), ...web].join(", ");
+  if (sources.workspace) return listText([owner ? t("routine.line.everythingOf", { name: owner }) : t("routine.line.everything"), ...web]);
   const items = [...readItems(sources, hasRow(form.when)), ...web];
-  return items.length ? t("routine.line.only", { list: items.join(", ") }) : t("routine.line.nothingRead");
+  return items.length ? t("routine.line.only", { list: listText(items) }) : t("routine.line.nothingRead");
 }
 
 /** How many characters a closed row has room for, on two lines of a phone. */
@@ -557,9 +558,7 @@ const countTexts = (run: Run, refs?: RoutineRefs) =>
 
 /** "Music 5, Food 4"; "" where the names aren't known. */
 const kindsText = ({ outcome }: Run, refs: RoutineRefs | undefined) =>
-  Object.entries(outcome?.kinds ?? {})
-    .flatMap(([id, n]) => (refs?.options?.[id] ? [`${refs.options[id].name} ${n}`] : []))
-    .join(", ");
+  listText(Object.entries(outcome?.kinds ?? {}).flatMap(([id, n]) => (refs?.options?.[id] ? [`${refs.options[id].name} ${n}`] : [])));
 
 /** How much of a result waits: the new rows, or the ratings where there are none. */
 const waitingCount = (hold: NonNullable<NonNullable<Run["outcome"]>["hold"]> | undefined) => hold?.proposed || hold?.rated || (hold ? 0 : 1);
@@ -574,7 +573,7 @@ export function outcomeText(run: Run, refs?: RoutineRefs): string {
   if (run.status === "held" && hold) text = t("routine.line.waiting", { count: waitingCount(hold) });
   else if (state) text = unstopped(t(state));
   else if (run.status === "error") text = t("routine.line.failed");
-  else text = countTexts(run, refs).join(", ") || t("routine.line.done");
+  else text = listText(countTexts(run, refs)) || t("routine.line.done");
   text = capital(text);
   // Beside why nothing came of it, how much of what it was to read wasn't there.
   if (run.status === "skipped" && run.outcome?.unread) text += ` · ${t("routine.line.unread", { count: run.outcome.unread })}`;

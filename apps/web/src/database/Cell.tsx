@@ -4,6 +4,7 @@ import { Check, FileText, FileX, Paperclip, Upload, X } from "lucide-react";
 import {
   COMPUTED_TYPES,
   foldText,
+  listText,
   type CellValue,
   type DatabaseProperty,
   type DateValue,
@@ -458,7 +459,7 @@ function Display(props: CellProps) {
         case "date":
           return <span>{formatDateString(f.value)}</span>;
         case "list":
-          return <span dir={dirFor(f.value.join(", "))} className={line}>{f.value.join(", ")}</span>;
+          return <span dir={dirFor(f.value.join(", "))} className={line}>{listText(f.value)}</span>;
         case "error":
           return (
             <span title={f.value} className={`${line} text-red-600 dark:text-red-400`}>

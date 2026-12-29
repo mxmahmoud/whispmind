@@ -2255,7 +2255,7 @@ describe("the chat on a phone", () => {
       expect(namesTheWeb(table.w1!), language).toBe(true);
       // The words of a search stand between marks of their own, and the service they go to is named.
       expect(table.consentGoes, language).toContain("{host}");
-      expect(table.lookWeb, language).toMatch(/[«“]\s?\{words\}\s?[»”]/);
+      expect(table.lookWeb, language).toMatch(/[«“„]\s?\{words\}\s?[»”“]/);
     }
   });
 });

@@ -8,6 +8,7 @@ import {
   cellNumber,
   currentPeriodKey,
   isComputedVisualProperty,
+  listText,
   METRIC_LABEL_MAX,
   METRIC_OPERATORS,
   METRIC_PERIODS,
@@ -102,12 +103,12 @@ function shownCell(prop: DatabaseProperty, row: DatabaseRow, data: DatabaseData)
       return { text: format(r.value), number: r.value, format };
     }
     if (r.kind === "boolean") return { text: r.value ? "✓" : "✗", number: r.value ? 1 : 0, format: null };
-    return { text: Array.isArray(r.value) ? r.value.join(", ") : String(r.value ?? ""), number: null, format: null };
+    return { text: Array.isArray(r.value) ? listText(r.value.map(String)) : String(r.value ?? ""), number: null, format: null };
   }
   if (prop.type === "rollup" && value && typeof value === "object" && "kind" in value) {
     const list = (value as { values: CellValue[] }).values;
     const target = data.rollupTargets[prop.id];
-    return { text: target ? list.map((v) => formatValue(target, v, data.people)).join(", ") : String(list.length), number: null, format: null };
+    return { text: target ? listText(list.map((v) => formatValue(target, v, data.people))) : String(list.length), number: null, format: null };
   }
   const n = cellNumber(prop, value);
   if (NUMERIC.includes(prop.type) && n !== null) {
@@ -172,7 +173,7 @@ export function Sparkline({ points, color, height, label }: { points: MetricPoin
         }}
         onMouseLeave={() => setHover(null)}
         role="img"
-        aria-label={points.map(label).join(", ")}
+        aria-label={listText(points.map(label))}
       >
         <defs>
           <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
@@ -617,7 +618,7 @@ function RulesEditor({ rules, onChange }: { rules: MetricRule[]; onChange: (rule
         {rules.map((r, i) => (
           <div key={i} className="flex items-center gap-1" data-metric-rule={i}>
             <select
-              className={`${field} w-14 shrink-0 px-1`}
+              className={`${field} max-w-14 shrink-0 px-1`}
               value={r.op}
               aria-label={t("widget.metricRuleOperator")}
               onChange={(e) => set(i, { op: e.target.value as MetricRule["op"] })}
@@ -636,7 +637,7 @@ function RulesEditor({ rules, onChange }: { rules: MetricRule[]; onChange: (rule
               onChange={(e) => set(i, { value: e.target.value })}
             />
             <select
-              className={`${field} w-20 shrink-0 px-1`}
+              className={`${field} max-w-20 shrink-0 px-1`}
               value={r.color}
               aria-label={t("widget.color")}
               style={{ color: OPTION_HEX[r.color] }}

@@ -5,9 +5,10 @@ import { es } from "./es.js";
 import { fr } from "./fr.js";
 import { it } from "./it.js";
 import { tr } from "./tr.js";
+import { directionOf, keptTogether, textDirection } from "./direction.js";
 import type { Catalogue, Message, MessageKey } from "./types.js";
 
-export { arrowOnward, directionOf } from "./direction.js";
+export { arrowOnward, directionOf, textDirection } from "./direction.js";
 export type { Catalogue, Message, MessageKey, Messages, PluralForms } from "./types.js";
 
 /**
@@ -141,6 +142,9 @@ export function appName(): string {
 /** Texts about the software itself (its version, its updates, servers of the desktop app), which keep its real name. */
 const SOFTWARE_TEXT = /^(update\.|whatsNew\.|sync\.|branding\.|admin\.version$)/;
 
+/** Texts that become part of what somebody writes or names: without marks nobody sees. */
+const KEPT_TEXT = /^(view\.copyName|property\.copyName|remind\.notice|pdf\.quoteSource)$/;
+
 /** `textLocale` is the language the message is written in (English for a missing translation), for its plural forms. */
 function format(message: Message, locale: Locale, textLocale: Locale, params?: Record<string, string | number>, key?: string): string {
   let text: string;
@@ -155,10 +159,11 @@ function format(message: Message, locale: Locale, textLocale: Locale, params?: R
   // In the text itself, before the values are put in: a page called "Whispmind" keeps its title.
   if (brand !== DEFAULT_APP_NAME && !(key && SOFTWARE_TEXT.test(key))) text = text.replace(DEFAULT_APP_NAME_WORD, () => brand);
   if (!params) return text;
+  const backwards = directionOf(textLocale) === "rtl" && !(key && KEPT_TEXT.test(key));
   return text.replace(/\{(\w+)\}/g, (all, name: string) => {
     const value = params[name];
     if (value === undefined) return all;
-    return typeof value === "number" ? value.toLocaleString(INTL[locale]) : value;
+    return typeof value === "number" ? value.toLocaleString(INTL[locale]) : backwards ? keptTogether(value) : value;
   });
 }
 
@@ -175,6 +180,15 @@ export function tIn(locale: Locale, key: MessageKey, params?: Record<string, str
   const message = Object.hasOwn(catalogue, key) ? catalogue[key] : undefined;
   if (message !== undefined) return format(message, locale, locale, params, key);
   return Object.hasOwn(en, key) ? format(en[key], locale, DEFAULT_LOCALE, params, key) : key;
+}
+
+/**
+ * Names one after the other, with the comma of the language: "Lobby, Garden", in Arabic "الردهة، الحديقة". From right to left each
+ * Latin name stands by itself, or several of them would be read as one that runs the other way, the last one first.
+ */
+export function listText(names: readonly string[], locale: Locale = currentLocale()): string {
+  if (directionOf(locale) === "ltr") return names.join(", ");
+  return names.map((name) => (names.length > 1 && textDirection(name) === "ltr" ? `\u2068${name}\u2069` : keptTogether(name))).join("، ");
 }
 
 /** Whether a string is a message key (for messages that travel as keys, like validation errors). */

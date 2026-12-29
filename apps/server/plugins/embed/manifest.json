@@ -1,10 +1,15 @@
 {
   "id": "embed",
-  "name": { "en": "Embeds", "fr": "Intégrations (embed)" },
-  "version": "1.0.0",
+  "name": { "en": "Embeds", "fr": "Intégrations (embed)", "de": "Einbettungen", "es": "Contenido insertado", "it": "Contenuti incorporati", "tr": "Yerleştirmeler", "ar": "التضمين" },
+  "version": "1.1.0",
   "description": {
     "en": "Embeds a YouTube or Vimeo video, a Spotify track, a Google Maps map, a Figma design… in a page, or shows a preview of any link. Command \"/embed\".",
-    "fr": "Intègre une vidéo YouTube ou Vimeo, un son Spotify, une carte Google Maps, un design Figma… dans une page, ou affiche l'aperçu de n'importe quel lien. Commande « /embed »."
+    "fr": "Intègre une vidéo YouTube ou Vimeo, un son Spotify, une carte Google Maps, un design Figma… dans une page, ou affiche l'aperçu de n'importe quel lien. Commande « /embed ».",
+    "de": "Bettet ein Video von YouTube oder Vimeo, einen Titel von Spotify, eine Karte von Google Maps, ein Design von Figma… in eine Seite ein oder zeigt die Vorschau eines beliebigen Links. Befehl „/embed“.",
+    "es": "Inserta en una página un vídeo de YouTube o Vimeo, una canción de Spotify, un mapa de Google Maps, un diseño de Figma… o muestra la vista previa de cualquier enlace. Comando «/embed».",
+    "it": "Incorpora in una pagina un video di YouTube o Vimeo, un brano di Spotify, una mappa di Google Maps, un design di Figma… oppure mostra l'anteprima di qualsiasi link. Comando «/embed».",
+    "tr": "Bir sayfaya YouTube veya Vimeo videosu, Spotify parçası, Google Maps haritası, Figma tasarımı… yerleştirir ya da herhangi bir bağlantının önizlemesini gösterir. Komut: “/embed”.",
+    "ar": "يضمّن في الصفحة فيديو من YouTube أو Vimeo أو مقطعًا من Spotify أو خريطة من Google Maps أو تصميمًا من Figma…، أو يعرض معاينة لأي رابط. الأمر «/تضمين»."
   },
   "author": "Whispmind",
   "server": "server.js",
@@ -14,21 +19,33 @@
   "blocks": [
     {
       "id": "embed",
-      "title": "Embed",
-      "description": { "en": "Video, map, link preview…", "fr": "Vidéo, carte, aperçu d'un lien…" },
+      "title": { "en": "Embed", "de": "Einbetten", "es": "Insertar", "it": "Incorpora", "tr": "Yerleştir", "ar": "تضمين" },
+      "description": { "en": "Video, map, link preview…", "fr": "Vidéo, carte, aperçu d'un lien…", "de": "Video, Karte, Vorschau eines Links…", "es": "Vídeo, mapa, vista previa de un enlace…", "it": "Video, mappa, anteprima di un link…", "tr": "Video, harita, bağlantı önizlemesi…", "ar": "فيديو أو خريطة أو معاينة رابط…" },
       "icon": "🔗",
-      "keywords": "youtube vimeo video spotify maps figma loom link url bookmark lien integration"
+      "keywords": {
+        "en": "youtube vimeo video spotify maps figma loom link url bookmark lien integration",
+        "de": "embed youtube vimeo video spotify maps figma loom link url lesezeichen einbettung karte",
+        "es": "embed youtube vimeo vídeo spotify maps figma loom enlace url marcador mapa",
+        "it": "embed youtube vimeo video spotify maps figma loom link url segnalibro mappa",
+        "tr": "embed youtube vimeo video spotify maps figma loom bağlantı url yer işareti harita",
+        "ar": "embed youtube vimeo video spotify maps figma loom link url فيديو رابط خرائط معاينة إشارة مرجعية"
+      }
     }
   ],
   "settings": [
     {
       "key": "allowPrivateNetworks",
-      "label": { "en": "Previews of local network links", "fr": "Aperçus des liens du réseau local" },
+      "label": { "en": "Previews of local network links", "fr": "Aperçus des liens du réseau local", "de": "Vorschau für Links im lokalen Netzwerk", "es": "Vistas previas de enlaces de la red local", "it": "Anteprime dei link della rete locale", "tr": "Yerel ağdaki bağlantıların önizlemesi", "ar": "معاينات روابط الشبكة المحلية" },
       "type": "boolean",
       "default": false,
       "help": {
         "en": "Lets the server read pages at local addresses (192.168.x.x, nas.local…) to show their preview. Never for guests. Leave it off if people outside your home or team use your Whispmind.",
-        "fr": "Autorise le serveur à lire les pages d'adresses locales (192.168.x.x, nas.local…) pour en afficher l'aperçu. Jamais pour les invités. Laissez désactivé si des personnes extérieures utilisent votre Whispmind."
+        "fr": "Autorise le serveur à lire les pages d'adresses locales (192.168.x.x, nas.local…) pour en afficher l'aperçu. Jamais pour les invités. Laissez désactivé si des personnes extérieures utilisent votre Whispmind.",
+        "de": "Der Server darf Seiten unter lokalen Adressen (192.168.x.x, nas.local…) lesen, um ihre Vorschau zu zeigen. Nie für Gäste. Lass es ausgeschaltet, wenn Personen von außerhalb deines Zuhauses oder Teams dein Whispmind nutzen.",
+        "es": "Permite que el servidor lea páginas en direcciones locales (192.168.x.x, nas.local…) para mostrar su vista previa. Nunca para los invitados. Déjalo desactivado si usan tu Whispmind personas de fuera de tu casa o de tu equipo.",
+        "it": "Permette al server di leggere pagine a indirizzi locali (192.168.x.x, nas.local…) per mostrarne l'anteprima. Mai per gli ospiti. Lascialo disattivato se il tuo Whispmind è usato da persone esterne alla tua casa o al tuo team.",
+        "tr": "Sunucunun, önizlemelerini göstermek için yerel adreslerdeki (192.168.x.x, nas.local…) sayfaları okumasına izin verir. Misafirler için hiçbir zaman geçerli değildir. Whispmind'ınızı evinizin veya ekibinizin dışından kişiler kullanıyorsa kapalı bırakın.",
+        "ar": "يسمح للخادم بقراءة صفحات في عناوين محلية (\u200e192.168.x.x أو nas.local…) لعرض معاينتها. لا يشمل ذلك الضيوف أبدًا. أبقِه معطّلًا إن كان أشخاص من خارج منزلك أو فريقك يستخدمون Whispmind لديك."
       }
     }
   ]

@@ -389,15 +389,15 @@ export const TEXTS = {
     tip: "نصيحة: تقويم مخصص لهذا الغرض يُبقي أحداثك الأخرى خارج قاعدة البيانات.",
     tabAccount: "حساب CalDAV",
     tabAddress: "عنوان التقويم (للقراءة فقط)",
-    feedIntro: "تابع تقويمًا بعنوانه (رابط .ics، مثل العنوان السري الذي يتيحه التقويم للمشاركة). تظهر أحداثه في قاعدة بيانات، ولا يُكتب شيء في التقويم.",
+    feedIntro: "تابع تقويمًا بعنوانه (رابط \u200e.ics، مثل العنوان السري الذي يتيحه التقويم للمشاركة). تظهر أحداثه في قاعدة بيانات، ولا يُكتب شيء في التقويم.",
     feedAddress: "عنوان التقويم",
     feedAddressHelp: "أبقِه سرًا: كل من يملك هذا العنوان يمكنه قراءة التقويم. يُحفظ مشفّرًا ولا يُعرض مرة أخرى.",
     feedName: "الاسم (اختياري)",
     feedTip: "يُقرأ العنوان من جديد كل 15 دقيقة. إذا أُزيل حدث من التقويم انتقل صفه إلى سلة المهملات.",
     feedStart: "متابعة",
     feedReading: "جارٍ قراءة التقويم…",
-    feedSynced: "{database} ⇠ {calendar}",
-    feedDetails: "العمود «{column}» · الأحداث: {events} · {timeZone} · للقراءة فقط · أعدّها {owner} · {address}",
+    feedSynced: "{database} ⇢ {calendar}",
+    feedDetails: "العمود «{column}» · الأحداث: {events} · {timeZone} · للقراءة فقط · أعدّها {owner} · \u2066{address}\u2069",
     feedResult: "تغييرات من التقويم: {received}",
     feedUnchanged: "لم يتغيّر التقويم",
     feedConfirmStop: "هل تريد إيقاف متابعة هذا التقويم؟ تبقى الصفوف التي أُنشئت في قاعدة البيانات.",
@@ -459,7 +459,7 @@ export function activate(whispmind) {
   /** A time to come: the hour today, with the day when it is another day. */
   function at(iso) {
     const d = new Date(iso);
-    const time = { hour: whispmind.locale === "en" ? "numeric" : "2-digit", minute: "2-digit" };
+    const time = { hour: ["en", "ar"].includes(whispmind.locale) ? "numeric" : "2-digit", minute: "2-digit" };
     if (d.toDateString() === new Date().toDateString()) return d.toLocaleTimeString(whispmind.locale, time);
     return d.toLocaleString(whispmind.locale, { day: "numeric", month: "short", ...time });
   }

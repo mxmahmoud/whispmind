@@ -3,7 +3,7 @@ import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
-  ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CornerDownRight, CornerUpRight, IndentDecrease, IndentIncrease,
+  ArrowLeft, ArrowLeftToLine, ArrowRight, ArrowRightToLine, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CornerDownRight, CornerUpRight, IndentDecrease, IndentIncrease,
   LayoutPanelLeft, List, ListCollapse, ListTree, LogIn, LogOut, PanelRight, Redo2, Send, Text, Undo2,
 } from "lucide-react";
 
@@ -70,7 +70,7 @@ describe("the style sheet", () => {
 
   it("mirrors the icons that point along the line, by the names they have", () => {
     const rule = css.slice(css.indexOf("Icons that point along the line"), css.indexOf("scale: var(--nt-dir) 1;"));
-    const icons = [ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CornerDownRight, CornerUpRight, IndentDecrease, IndentIncrease, LayoutPanelLeft, List, ListCollapse, ListTree, LogIn, LogOut, PanelRight, Redo2, Send, Text, Undo2];
+    const icons = [ArrowLeft, ArrowLeftToLine, ArrowRight, ArrowRightToLine, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CornerDownRight, CornerUpRight, IndentDecrease, IndentIncrease, LayoutPanelLeft, List, ListCollapse, ListTree, LogIn, LogOut, PanelRight, Redo2, Send, Text, Undo2];
     const drawn = icons.map((Icon) => /class="([^"]*)"/.exec(renderToStaticMarkup(<Icon />))![1]!.split(" "));
     const named = [...rule.matchAll(/\.(lucide-[\w-]+)/g)].map((m) => m[1]!);
     for (const classes of drawn) expect(classes.some((c) => named.includes(c)), classes.join(" ")).toBe(true);

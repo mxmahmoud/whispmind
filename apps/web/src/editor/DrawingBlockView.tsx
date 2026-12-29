@@ -33,6 +33,7 @@ import {
   drawingStrokes,
   drawingToSvg,
   drawingViewBox,
+  numberFormat,
   simplifyPoints,
   strokeOpacity,
   textFontSize,
@@ -788,7 +789,7 @@ function Canvas({
           <ToolButton label={t("drawing.zoomOut")} onClick={() => zoomAt(1 / 1.25, screen.w / 2, screen.h / 2)}>
             <ZoomOut size={16} />
           </ToolButton>
-          <span dir="ltr" className="w-12 text-center text-xs text-neutral-500 tabular-nums">{Math.round((view?.zoom ?? 1) * 100)} %</span>
+          <span dir="ltr" className="w-12 text-center text-xs text-neutral-500 tabular-nums">{numberFormat({ style: "percent", maximumFractionDigits: 0 }).format(view?.zoom ?? 1)}</span>
           <ToolButton label={t("drawing.zoomIn")} onClick={() => zoomAt(1.25, screen.w / 2, screen.h / 2)}>
             <ZoomIn size={16} />
           </ToolButton>

@@ -1,4 +1,6 @@
-import { arrowOnward, directionOf } from "@whispmind/shared";
+import { arrowOnward, directionOf, textDirection } from "@whispmind/shared";
+
+export { textDirection };
 
 // Reading direction. The interface has one, that of its language (<html dir>); a text has its own, that of its first letter.
 // Styles follow by logical classes (ms-, start-, text-end …) and three properties of index.css (--nt-dir, --nt-start, --nt-end);
@@ -19,17 +21,6 @@ export const isRtl = () => uiDir() === "rtl";
 export function inlineSign(el?: Element | null): 1 | -1 {
   const own = el && typeof getComputedStyle === "function" ? getComputedStyle(el)?.direction : "";
   return (own || uiDir()) === "rtl" ? -1 : 1;
-}
-
-/** The first letter, or a mark that stands for one. */
-const STRONG = /[\p{L}\u200e\u200f\u061c]/u;
-const STRONG_RTL =
-  /[\u200f\u061c\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}\p{Script=Mandaic}\p{Script=Samaritan}\p{Script=Hanifi_Rohingya}]/u;
-
-/** The direction of a text: that of its first letter. Null without one (empty, digits, emoji): it then goes by what is around it. */
-export function textDirection(text: string): Dir | null {
-  const first = STRONG.exec(text)?.[0];
-  return first === undefined ? null : STRONG_RTL.test(first) ? "rtl" : "ltr";
 }
 
 /** The `dir` of an element that shows a text somebody wrote. */

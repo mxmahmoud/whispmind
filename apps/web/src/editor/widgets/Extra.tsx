@@ -8,6 +8,7 @@ import { pageTitle } from "../../lib/tree";
 import { pickFiles, uploadFile } from "../upload";
 import { Widget, empty, isPublic } from "../HomeWidgets";
 import { DatabaseFields, Field, OPTION_HEX, field, useNow, useSettings, useViewRows } from "./shared";
+import { QUOTES } from "./quotes";
 import { dirFor, inlineKey, inlineSign, isRtl } from "../../lib/direction";
 
 const box = "rounded-xl border border-neutral-200 p-4 dark:border-neutral-800";
@@ -250,68 +251,6 @@ export function WeatherView({ node, updateAttributes, editor, extension }: NodeV
 
 /* ---------- Quote ---------- */
 
-// Old enough to be quoted freely; translated both ways.
-const QUOTES: { fr: string; en: string; by: string }[] = [
-  {
-    fr: "Ce n'est pas parce que les choses sont difficiles que nous n'osons pas, c'est parce que nous n'osons pas qu'elles sont difficiles.",
-    en: "It is not because things are difficult that we do not dare; it is because we do not dare that they are difficult.",
-    by: "Sénèque · Seneca",
-  },
-  {
-    fr: "Il n'est pas de vent favorable pour celui qui ne sait où il va.",
-    en: "If one does not know to which port one is sailing, no wind is favorable.",
-    by: "Sénèque · Seneca",
-  },
-  { fr: "Nous souffrons plus souvent en imagination que dans la réalité.", en: "We suffer more often in imagination than in reality.", by: "Sénèque · Seneca" },
-  {
-    fr: "Le bonheur de ta vie dépend de la qualité de tes pensées.",
-    en: "The happiness of your life depends upon the quality of your thoughts.",
-    by: "Marc Aurèle · Marcus Aurelius",
-  },
-  {
-    fr: "Ce qui trouble les hommes, ce ne sont pas les choses, mais les jugements qu'ils portent sur les choses.",
-    en: "Men are disturbed not by things, but by the views which they take of them.",
-    by: "Épictète · Epictetus",
-  },
-  {
-    fr: "Un voyage de mille lieues commence toujours par un premier pas.",
-    en: "A journey of a thousand miles begins with a single step.",
-    by: "Lao Tseu · Lao Tzu",
-  },
-  { fr: "Il faut cultiver notre jardin.", en: "We must cultivate our garden.", by: "Voltaire" },
-  { fr: "Rien ne sert de courir ; il faut partir à point.", en: "There is no use running; one must set out on time.", by: "Jean de La Fontaine" },
-  {
-    fr: "Je n'ai fait celle-ci plus longue que parce que je n'ai pas eu le loisir de la faire plus courte.",
-    en: "I have made this longer than usual because I have not had time to make it shorter.",
-    by: "Blaise Pascal",
-  },
-  { fr: "Vingt fois sur le métier remettez votre ouvrage.", en: "Twenty times upon the loom, set your work again.", by: "Nicolas Boileau" },
-  { fr: "Qui veut voyager loin ménage sa monture.", en: "Whoever wants to travel far spares their mount.", by: "Jean Racine" },
-  { fr: "Hâte-toi lentement.", en: "Make haste slowly.", by: "Auguste · Augustus" },
-  { fr: "Bien commencer, c'est la moitié du travail.", en: "Well begun is half done.", by: "Aristote · Aristotle" },
-  {
-    fr: "Le temps est ce que nous voulons le plus, mais ce que nous utilisons le plus mal.",
-    en: "Time is what we want most, but what we use worst.",
-    by: "William Penn",
-  },
-  { fr: "Tout est difficile avant d'être facile.", en: "All things are difficult before they are easy.", by: "Thomas Fuller" },
-  {
-    fr: "Le génie, c'est un pour cent d'inspiration et quatre-vingt-dix-neuf pour cent de transpiration.",
-    en: "Genius is one percent inspiration and ninety-nine percent perspiration.",
-    by: "Thomas Edison",
-  },
-  {
-    fr: "La vie, c'est comme une bicyclette : il faut avancer pour ne pas perdre l'équilibre.",
-    en: "Life is like riding a bicycle. To keep your balance, you must keep moving.",
-    by: "Albert Einstein",
-  },
-  {
-    fr: "Le meilleur moment pour planter un arbre, c'était il y a vingt ans. Le deuxième meilleur moment, c'est maintenant.",
-    en: "The best time to plant a tree was twenty years ago. The second best time is now.",
-    by: "Proverbe chinois · Chinese proverb",
-  },
-];
-
 const dayNumber = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60_000) / 86_400_000);
 
 export function QuoteView({ node, updateAttributes, editor, extension }: NodeViewProps) {
@@ -323,7 +262,7 @@ export function QuoteView({ node, updateAttributes, editor, extension }: NodeVie
   const fromDb = !!a.databaseId && !isPublic(extension);
   const { data, rows, invalidView, identityUnavailable } = useViewRows(fromDb ? a.databaseId : null, a.viewId);
   const authorProp = data?.properties.find((p) => p.id === a.authorProp);
-  const fr = currentLocale() === "fr";
+  const locale = currentLocale();
   let text = "";
   let by = "";
   if (fromDb) {
@@ -334,8 +273,8 @@ export function QuoteView({ node, updateAttributes, editor, extension }: NodeVie
     by = typeof v === "string" ? (authorProp?.type === "select" || authorProp?.type === "status" ? (authorProp.config.options?.find((o) => o.id === v)?.name ?? "") : v) : "";
   } else {
     const q = QUOTES[(dayNumber() + shift) % QUOTES.length]!;
-    text = fr ? q.fr : q.en;
-    by = q.by.split(" · ")[fr ? 0 : 1] ?? q.by;
+    text = q.text[locale];
+    by = q.by[locale] ?? q.by.en;
   }
 
   return (
@@ -566,7 +505,7 @@ export function CarouselView({ node, updateAttributes, editor, extension }: Node
               <select className={field} value={a.interval} onChange={(e) => updateAttributes({ interval: Number(e.target.value) })}>
                 {[0, 3, 5, 8, 15].map((s) => (
                   <option key={s} value={s}>
-                    {s ? `${s} s` : t("widget.carouselManual")}
+                    {s ? t("widget.carouselSeconds", { n: s }) : t("widget.carouselManual")}
                   </option>
                 ))}
               </select>
