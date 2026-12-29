@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { LOCALES, OPTION_NAME_MAX, OPTIONS_MAX, setLocaleResolver, type DatabaseProperty, type PropertyType } from "@whispmind/shared";
 import { optionsFrom } from "../src/database/choiceNames";
-import { freeName, helpfulFor, kindColumns, kindsLookedFor, mostOf, nameToAdd, opinionConfig, opinionMarks, ownColumns, pickedRate, ratingColumn, toggledKind, withEach, withRate, type RowsSettings } from "../src/routines/rowsFound";
+import { dateLookedAt, freeName, goesByPages, helpfulFor, kindColumns, kindsLookedFor, mostOf, nameToAdd, opinionConfig, opinionMarks, ownColumns, pickedRate, ratingColumn, toggledKind, withChoice, withEach, withRate, type RowsSettings } from "../src/routines/rowsFound";
 
 // What is told of the rows a routine adds: which columns fit, what is picked by itself, and the bounds.
 
@@ -46,6 +46,33 @@ describe("kinds", () => {
     const nine = toggledKind(many, all, "o0", false);
     expect(nine.optionIds).toHaveLength(9);
     expect(toggledKind(many, nine, "o12", true).optionIds).toEqual(["o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9", "o12"]);
+  });
+});
+
+describe("which rows are kept", () => {
+  const [day, over, link] = [column("Day", "date"), column("Over", "date"), column("Link", "url")];
+
+  it("is chosen or left out, and never written as nothing", () => {
+    const chosen = withChoice(withChoice(settings(), "within", 28), "oneStory", true);
+    expect(chosen).toStrictEqual({ ...settings(), within: 28, oneStory: true });
+    expect(withChoice(withChoice(chosen, "within", undefined), "oneStory", undefined)).toStrictEqual(settings());
+  });
+
+  it("goes by the date after which an entry is over, else the first one the AI fills in", () => {
+    const id = (over_: Partial<RowsSettings>, columns = [column("Name", "title"), day, over, link]) => dateLookedAt(columns, settings(over_))?.id;
+    expect(id({})).toBe(day.id);
+    expect(id({ rate: { propertyId: "r", overId: over.id } })).toBe(over.id);
+    // One with a value of the person's own is none of those.
+    expect(id({ values: { [day.id]: "{{today}}" } })).toBe(over.id);
+    expect(id({ values: { [over.id]: "{{today}}" }, rate: { propertyId: "r", overId: over.id } })).toBe(day.id);
+    expect(id({}, [link])).toBeUndefined();
+  });
+
+  it("asks about one story on several websites only where each page is an entry otherwise", () => {
+    expect(goesByPages([link], settings())).toBe(true);
+    expect(goesByPages([day], settings())).toBe(false);
+    expect(goesByPages([link], settings({ each: { propertyId: "few" } }))).toBe(false);
+    expect(goesByPages([link], settings({ rate: { propertyId: "r" } }))).toBe(false);
   });
 });
 

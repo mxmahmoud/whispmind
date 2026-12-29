@@ -449,6 +449,47 @@ describe("who sent a request, for a plugin", () => {
   });
 });
 
+describe("whoever leaves before a plugin has answered", () => {
+  it("is told to the route by its signal, and a stream it returns after that is ended without being read", async () => {
+    const dir = path.join(dataDir, "plugins", "leaver");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ id: "leaver", name: "leaver", version: "1.0.0", server: "server.js" }));
+    fs.writeFileSync(
+      path.join(dir, "server.js"),
+      `const seen = [];
+      export function activate(w) {
+        w.route("GET", "/seen", () => ({ seen }));
+        w.route("GET", "/quick", ({ signal }) => { signal.addEventListener("abort", () => seen.push("quick")); return { left: signal.aborted }; });
+        w.route("GET", "/slow", async ({ signal }) => {
+          seen.push("asked");
+          await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
+          seen.push("left");
+          return w.stream({
+            [Symbol.asyncIterator]() { return this; },
+            next: async () => (seen.push("read"), { done: false, value: "x" }),
+            return: async () => (seen.push("ended"), { done: true }),
+          });
+        });
+      }`,
+    );
+    await app.plugins.rescan();
+    await boris.patch("/api/admin/plugins/leaver", { enabled: true });
+    const address = await app.listen({ port: 0, host: "127.0.0.1" });
+    const seen = async () => (await alice.get("/api/plugins/leaver/seen")).json().seen as string[];
+    const until = async (what: string) => {
+      for (let i = 0; i < 200 && !(await seen()).includes(what); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    };
+    // One that is answered: nobody left, also once the connection closes.
+    expect((await fetch(`${address}/api/plugins/leaver/quick`, { headers: { cookie: alice.cookie, connection: "close" } }).then((res) => res.json()))).toEqual({ left: false });
+    const req = http.get(`${address}/api/plugins/leaver/slow`, { headers: { cookie: alice.cookie } });
+    req.on("error", () => {});
+    await until("asked");
+    req.destroy();
+    await until("ended");
+    expect(await seen()).toEqual(["asked", "left", "ended"]);
+  });
+});
+
 describe("a plugin's AI service", () => {
   /** What each test plugin does when it starts, and the object it was given (the last one, if it started again). */
   const given: Record<string, ServerPluginApi> = {};

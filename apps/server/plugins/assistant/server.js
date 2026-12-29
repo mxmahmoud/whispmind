@@ -5,9 +5,11 @@ import { AsyncResource } from "node:async_hooks";
 import fs from "node:fs";
 import path from "node:path";
 import { createKnowledge, EMBEDDERS, MAX_DATABASES, MAX_SOURCES_CHUNKS } from "./knowledge.js";
+import { createAnswers, lasting, newsOf } from "./answers.js";
 import { createAsks } from "./asks.js";
 import { chatWeb, consentOver, createChats, MAX_CHAT_MESSAGES, MAX_CHATS, retentionDays } from "./chats.js";
 import { loadHelp } from "./help.js";
+import { createMeter, KEPT_DAYS, priceOf, today } from "./usage.js";
 import { createSearch } from "./web.js";
 import {
   heardText,
@@ -66,6 +68,14 @@ export const MAX_ANSWER = 200_000;
  */
 export const OLLAMA_TOKENS = 16_000;
 export const CLAUDE_TOKENS = 64_000;
+/**
+ * The context of a model on a server of one's own, when the administrator gave it: the least that is used, since the rules of an
+ * answer alone fill a smaller one; the part of it that is kept for the answer, if that may be so long; and how many characters a
+ * token stands for, counted low: dates, numbers and most languages take more tokens than English prose.
+ */
+const MIN_CONTEXT = 4_000;
+const ANSWER_PART = 1 / 3;
+const TOKEN_CHARS = 2.5;
 const CLAUDE_MAX_TOKENS = 128_000;
 /** Longest time for an answer (seconds), from the request to its last word: by default, and the bounds allowed. */
 export const DEFAULT_SECONDS = 300;
@@ -101,6 +111,7 @@ const TEXTS = {
     down: "The service is overloaded or unavailable at the moment. Try again later.",
     declined: "The model declined to answer this request.",
     cut: "The answer was cut: it is too long.",
+    noRoom: "The model used up the length of its answer before it wrote a word: its thinking counts in it. An administrator can raise “Longest answer” and, if one is set, “Context window”, or lower the thinking effort in Administration › Plugins.",
     slow: "The answer was cut: it took too long.",
     unfinished: "The service stopped the answer before its end. Try again.",
     noAsk: "Questions on everything aren't turned on.",
@@ -117,6 +128,7 @@ const TEXTS = {
     admins: "Only an administrator can do this.",
     ownSession: "Only the person themselves can allow the web, from the app they are signed in to.",
     webGuests: "Looking things up on the web isn't open to guests.",
+    halted: "The answer was stopped.",
   },
   fr: {
     notConfigured: "L'assistant IA n'est pas encore configuré : un administrateur doit lui donner une clé dans Administration › Plugins.",
@@ -141,6 +153,7 @@ const TEXTS = {
     down: "Le service est surchargé ou indisponible pour le moment. Réessayez plus tard.",
     declined: "Le modèle a refusé de répondre à cette demande.",
     cut: "La réponse a été coupée : elle est trop longue.",
+    noRoom: "Le modèle a épuisé la longueur de sa réponse avant d'écrire un mot : sa réflexion y compte. Un administrateur peut augmenter « Réponse la plus longue » et, si elle est définie, « Fenêtre de contexte », ou réduire l'effort de réflexion dans Administration › Plugins.",
     slow: "La réponse a été coupée : elle prenait trop de temps.",
     unfinished: "Le service a arrêté la réponse avant sa fin. Réessayez.",
     noAsk: "Les questions sur tout l'espace ne sont pas activées.",
@@ -157,6 +170,7 @@ const TEXTS = {
     admins: "Seul un administrateur peut faire cela.",
     ownSession: "Seule la personne elle-même peut autoriser le web, depuis l'application où elle est connectée.",
     webGuests: "La recherche sur le web n'est pas ouverte aux invités.",
+    halted: "La réponse a été arrêtée.",
   },
   de: {
     notConfigured:
@@ -183,6 +197,7 @@ const TEXTS = {
     down: "Der Dienst ist gerade überlastet oder nicht verfügbar. Versuche es später erneut.",
     declined: "Das Modell hat diese Anfrage abgelehnt.",
     cut: "Die Antwort wurde abgeschnitten: Sie ist zu lang.",
+    noRoom: "Das Modell hat die Länge seiner Antwort aufgebraucht, bevor es ein Wort geschrieben hat: Sein Nachdenken zählt mit. Ein Administrator kann unter Administration › Plugins „Längste Antwort“ und, falls gesetzt, „Kontextfenster“ erhöhen oder den Denkaufwand senken.",
     slow: "Die Antwort wurde abgeschnitten: Sie hat zu lange gedauert.",
     unfinished: "Der Dienst hat die Antwort vor ihrem Ende angehalten. Versuche es erneut.",
     noAsk: "Fragen zu allem sind nicht eingeschaltet.",
@@ -199,35 +214,37 @@ const TEXTS = {
     admins: "Das kann nur ein Administrator.",
     ownSession: "Nur die Person selbst kann das Web erlauben, in der App, in der sie angemeldet ist.",
     webGuests: "Im Web nachsehen steht Gästen nicht offen.",
+    halted: "Die Antwort wurde angehalten.",
   },
   es: {
     notConfigured: "El asistente de IA aún no está configurado: un administrador debe darle una clave en Administración › Plugins.",
     guests: "El asistente de IA es solo para miembros.",
-    noPage: "No puede leer esta página.",
+    noPage: "No puedes leer esta página.",
     pageTooLong: "La página es demasiado larga para enviarla ({max} caracteres como máximo).",
-    noAccess: "No puede editar esta página.",
-    empty: "Seleccione primero un texto.",
+    noAccess: "No puedes editar esta página.",
+    empty: "Selecciona primero un texto.",
     tooLong: "La selección es demasiado larga ({max} caracteres como máximo).",
-    noQuestion: "Escriba una pregunta.",
-    noLanguage: "Elija un idioma.",
-    limit: "Ha usado las {n} solicitudes de hoy. La cuenta vuelve a cero a medianoche.",
+    noQuestion: "Escribe una pregunta.",
+    noLanguage: "Elige un idioma.",
+    limit: "Has usado las {n} solicitudes de hoy. La cuenta vuelve a cero a medianoche.",
     limitAll: "Se han usado las {n} solicitudes de hoy para todos. La cuenta vuelve a cero a medianoche.",
-    slowDown: "Demasiadas solicitudes en un minuto. Espere un momento y vuelva a intentarlo.",
+    slowDown: "Demasiadas solicitudes en un minuto. Espera un momento y vuelve a intentarlo.",
     unreachable: "No se puede acceder al modelo.",
     refused: "El servicio respondió con un error: {detail}",
     keyRefused: "El servicio rechazó la clave. Un administrador debe comprobarla en Administración › Plugins.",
     quota: "La cuenta del servicio no tiene crédito ni cuota. Un administrador debe comprobarla con el servicio.",
-    rateLimited: "El servicio no acepta más solicitudes por el momento (su límite de solicitudes). Vuelva a intentarlo dentro de un rato.",
-    tooLarge: "Es demasiado texto para el modelo. Seleccione menos texto o empiece una conversación nueva.",
+    rateLimited: "El servicio no acepta más solicitudes por el momento (su límite de solicitudes). Vuelve a intentarlo dentro de un rato.",
+    tooLarge: "Es demasiado texto para el modelo. Selecciona menos texto o empieza una conversación nueva.",
     noModel: "El servicio no conoce el modelo «{model}». Un administrador debe comprobar el modelo y su dirección en Administración › Plugins.",
-    down: "El servicio está sobrecargado o no está disponible en este momento. Vuelva a intentarlo más tarde.",
+    down: "El servicio está sobrecargado o no está disponible en este momento. Vuelve a intentarlo más tarde.",
     declined: "El modelo se negó a responder a esta solicitud.",
     cut: "La respuesta se cortó: es demasiado larga.",
+    noRoom: "El modelo agotó la longitud de su respuesta antes de escribir una palabra: su razonamiento también cuenta. Un administrador puede aumentar «Respuesta más larga» y, si está definida, «Ventana de contexto», o bajar el esfuerzo de razonamiento en Administración › Plugins.",
     slow: "La respuesta se cortó: tardaba demasiado.",
-    unfinished: "El servicio detuvo la respuesta antes de terminarla. Vuelva a intentarlo.",
+    unfinished: "El servicio detuvo la respuesta antes de terminarla. Vuelve a intentarlo.",
     noAsk: "Las preguntas sobre todo no están activadas.",
-    noResults: "No he encontrado nada sobre esto en las páginas que puede leer. Pruebe con otras palabras, o con el nombre de una página.",
-    nothing: "El modelo no ha dado ninguna respuesta. Vuelva a intentarlo o dígalo con otras palabras.",
+    noResults: "No he encontrado nada sobre esto en las páginas que puedes leer. Prueba con otras palabras, o con el nombre de una página.",
+    nothing: "El modelo no ha dado ninguna respuesta. Vuelve a intentarlo o dilo con otras palabras.",
     voiceOff: "No hay ningún servicio de voz configurado.",
     voiceKind: "Esta grabación no se puede usar. Tiene que ser WebM, Ogg, MP4 o WAV.",
     voiceLarge: "La grabación es demasiado grande ({max} MB como máximo).",
@@ -239,6 +256,7 @@ const TEXTS = {
     admins: "Solo un administrador puede hacerlo.",
     ownSession: "Solo la propia persona puede permitir la web, desde la aplicación en la que ha iniciado sesión.",
     webGuests: "Buscar en la web no está disponible para los invitados.",
+    halted: "La respuesta se ha detenido.",
   },
   it: {
     notConfigured: "L'assistente IA non è ancora configurato: un amministratore deve fornirgli una chiave in Amministrazione › Plugin.",
@@ -263,6 +281,7 @@ const TEXTS = {
     down: "Il servizio è sovraccarico o non disponibile in questo momento. Riprova più tardi.",
     declined: "Il modello ha rifiutato di rispondere a questa richiesta.",
     cut: "La risposta è stata troncata: è troppo lunga.",
+    noRoom: "Il modello ha esaurito la lunghezza della sua risposta prima di scrivere una parola: conta anche il suo ragionamento. Un amministratore può aumentare «Risposta più lunga» e, se impostata, «Finestra di contesto», o ridurre l'impegno di ragionamento in Amministrazione › Plugin.",
     slow: "La risposta è stata troncata: richiedeva troppo tempo.",
     unfinished: "Il servizio ha interrotto la risposta prima della fine. Riprova.",
     noAsk: "Le domande su tutto non sono attivate.",
@@ -279,6 +298,7 @@ const TEXTS = {
     admins: "Solo un amministratore può farlo.",
     ownSession: "Solo la persona stessa può consentire il web, dall'app in cui ha effettuato l'accesso.",
     webGuests: "La ricerca sul web non è disponibile per gli ospiti.",
+    halted: "La risposta è stata interrotta.",
   },
 };
 
@@ -419,15 +439,16 @@ export function instructions(action, { language, question } = {}) {
 
 /**
  * The request asking the model: its address, headers and body. `service` is { provider, base, custom, apiKey, model,
- * tokens, style }: `custom` the address the administrator gave (a compatible server, a local Ollama), `tokens` the
- * most the model may write (0: the default), `style` how a compatible server is told the effort (see effort.js).
+ * tokens, context, style }: `custom` the address the administrator gave (a compatible server, a local Ollama), `tokens` the
+ * most the model may write (0: the default), `context` how much Ollama's model reads and writes at once (0: its own
+ * default), `style` how a compatible server is told the effort (see effort.js).
  * `level` is the effort asked for ("default": nothing is sent, the service decides); `plain` leaves the effort out
  * (the service refused it), `capped` keeps Claude's usual limit at the highest effort (the service refused the larger
  * one). Also returns the fields of the effort that were sent (`effort`, null for none), and whether the limit was
  * raised for the highest effort (`raised`).
  */
 export function buildRequest(service, system, messages, { level = "default", plain = false, capped = false } = {}) {
-  const { provider, base, custom, apiKey, model, tokens, style } = service;
+  const { provider, base, custom, apiKey, model, tokens, context = 0, style } = service;
   const dialect = dialectOf({ provider, custom, model, style });
   const fields = plain ? {} : effortFields(dialect, model, level);
   const effort = Object.keys(fields).length ? fields : null;
@@ -456,7 +477,15 @@ export function buildRequest(service, system, messages, { level = "default", pla
   const all = [{ role: "system", content: system }, ...messages];
   if (provider === "ollama") {
     // Ollama sets no limit of its own.
-    const payload = { model, stream: true, messages: all, options: { num_predict: tokens || OLLAMA_TOKENS }, ...fields };
+    const options = { num_predict: tokens || OLLAMA_TOKENS };
+    const payload = { model, stream: true, messages: all, options, ...fields };
+    if (context) {
+      options.num_ctx = context;
+      // A message that is longer all the same is refused, and an answer that fills it ends there: without this, the start of what
+      // was sent, the rules first, would be left out without a word.
+      payload.truncate = false;
+      payload.shift = false;
+    }
     return { url: `${base}/api/chat`, headers, payload, effort, raised: false };
   }
   if (apiKey) headers.authorization = `Bearer ${apiKey}`;
@@ -465,6 +494,9 @@ export function buildRequest(service, system, messages, { level = "default", pla
   // Mistral and compatible servers max_tokens. DeepSeek, too, keeps its own limit.
   if (tokens && provider === "openai" && !custom) payload.max_completion_tokens = tokens;
   else if (tokens) payload.max_tokens = tokens;
+  // OpenAI counts the tokens of an answer that is streamed only when it is asked to. Mistral and DeepSeek do so by themselves,
+  // and an address somebody typed is sent nothing new: an older server may refuse the field.
+  if (provider === "openai" && !custom) payload.stream_options = { include_usage: true };
   return { url: `${base}/chat/completions`, headers, payload, effort, raised: false };
 }
 
@@ -473,6 +505,17 @@ export function limits(settings) {
   const tokens = Math.max(0, Math.floor(Number(settings?.maxTokens) || 0));
   const seconds = Math.floor(Number(settings?.maxSeconds) || 0);
   return { tokens, ms: (seconds > 0 ? Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, seconds)) : DEFAULT_SECONDS) * 1000 };
+}
+
+/**
+ * The context of the model as the administrator gave it (`tokens`, 0 when they didn't), and the characters that one call may then
+ * hold (`chars`), beside the room for its answer: at most what the model may write (`answer` tokens).
+ */
+export function contextOf(settings, answer = 0) {
+  const asked = Math.max(0, Math.floor(Number(settings?.contextTokens) || 0));
+  if (!asked) return { tokens: 0, chars: 0 };
+  const tokens = Math.max(MIN_CONTEXT, asked);
+  return { tokens, chars: Math.floor((tokens - Math.min(answer || OLLAMA_TOKENS, Math.floor(tokens * ANSWER_PART))) * TOKEN_CHARS) };
 }
 
 /** The time the service has to begin its answer (ms); in a run, a model on a server of one's own has longer. */
@@ -493,12 +536,6 @@ export const VOICE_PER_MINUTE = 40;
 /** Characters read aloud by the speech service that count as one request of the day. */
 export const SPEECH_PER_REQUEST = 4000;
 const PACE = { chat: PER_MINUTE, run: RUN_PER_MINUTE, voice: VOICE_PER_MINUTE };
-
-/** Today, in the server's time: the counts of the day start again at its midnight. */
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 
 /**
  * The requests of the day, per person and for the whole server, kept in `file` so that a restart doesn't give
@@ -642,9 +679,11 @@ export function activate(whispmind) {
   const limit = Math.max(0, Math.floor(Number(s.dailyLimit) || 0));
   const limitAll = Math.max(0, Math.floor(Number(s.dailyLimitAll) || 0));
   const { tokens, ms: longest } = limits(s);
+  // A known service has the context of its models, which is large: only a server of one's own is told of one, or kept to it.
+  const context = ownServer ? contextOf(s, tokens) : { tokens: 0, chars: 0 };
   // How much the model thinks, per use, and how it is told so.
   const efforts = effortSettings(s);
-  const endpoint = { provider: providerId, base, custom, apiKey, model, tokens, style: efforts.style };
+  const endpoint = { provider: providerId, base, custom, apiKey, model, tokens, context: context.tokens, style: efforts.style };
   const dialect = dialectOf(endpoint);
   const allowGuests = s.allowGuests === true;
   const configured = provider.key ? !!apiKey || !!custom : true;
@@ -716,6 +755,8 @@ export function activate(whispmind) {
   };
   const fail = (status, code, key, vars) => new whispmind.HttpError(status, code, text(key, vars));
 
+  /** The answers being written, to stop one, or to read it to its end once its reader has left. */
+  const answers = createAnswers(whispmind);
   // The conversations people keep, until they delete them (or the age limit does), and those of pages deleted for good.
   const keepFor = retentionDays(s.chatRetentionDays);
   const chats = createChats(whispmind, {
@@ -731,6 +772,8 @@ export function activate(whispmind) {
       const said = run?.status === "done" ? run.result?.text : null;
       return typeof said === "string" ? withoutCitations(said) : "";
     },
+    answers,
+    settle: (userId, chatId) => asks.settle(userId, chatId),
   });
   /** The questions by the ids the browser gave them: each is worked once. */
   const asks = createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_MARK, storedAnswer });
@@ -738,6 +781,7 @@ export function activate(whispmind) {
     try {
       chats.sweep();
       asks.sweep();
+      meter.sweep();
     } catch (e) {
       whispmind.log.warn(`conversations: ${e instanceof Error ? e.message : e}`);
     }
@@ -762,6 +806,9 @@ export function activate(whispmind) {
   // Requests of the day, per person and for everyone (kept in a file), and of the last minute.
   const budget = createBudget({ file: path.join(whispmind.dataDir, "usage.json"), limit, limitAll, warn: (m) => whispmind.log.warn(m) });
   whispmind.every(600_000, () => budget.sweep());
+  // The tokens that the service counted, per person and day, and what they cost if the administrator said so.
+  const meter = createMeter(whispmind);
+  const price = priceOf(s);
   /** Counts a request before it is sent; throws when the day's requests are used up or they come too fast. */
   const reserve = (userId, use) => granted(budget.reserve(userId, use));
   const granted = (r) => {
@@ -771,16 +818,40 @@ export function activate(whispmind) {
     if (r.refused) throw typed(429, "too_fast", text("slowDown"), "too_fast", r.retryAfterMs);
     return r.giveBack;
   };
-  /** Asks the model, the request counted before; a request the service didn't take isn't counted. */
-  const ask = async (user, use, level, system, messages) => {
+  /** Asks the model, the request counted before; a request the service didn't take isn't counted. `signal`: see `whileHere`. */
+  const ask = async (user, use, level, system, messages, signal) => {
     const giveBack = reserve(user.id, use);
     try {
-      return await send(system, messages, user, { level });
+      return await whileHere(signal, (signal) => send(system, messages, user, { level, signal }));
     } catch (e) {
-      giveBack();
+      if (!e?.counts) giveBack();
       throw e;
     }
   };
+  /**
+   * Begins an answer, with `work(signal)`: somebody waits for its first byte, maybe for a minute, and when they leave meanwhile
+   * (`signal`, the connection's) or stop it (`one`, see answers.js), the request ends there, unless it goes on without them. It is
+   * then no refusal of the service's, and says so (`halted`); the request counts all the same (`counts`), unless it was over
+   * before the service was asked. An answer that has begun ends with its stream instead: ended by a signal while nobody reads it,
+   * the service's stream would fail with nobody to hear of it.
+   */
+  async function whileHere(signal, work, one = null) {
+    const stop = one?.halt ?? new AbortController();
+    const left = () => {
+      if (!one?.goesOn()) stop.abort();
+    };
+    const halted = (counts) => Object.assign(fail(409, "answer_stopped", "halted"), { halted: true, counts });
+    if (signal?.aborted) left();
+    if (stop.signal.aborted) throw halted(false);
+    signal?.addEventListener("abort", left, { once: true });
+    try {
+      return await work(stop.signal);
+    } catch (e) {
+      throw stop.signal.aborted ? halted(true) : e;
+    } finally {
+      signal?.removeEventListener("abort", left);
+    }
+  }
 
   const allowed = (user) => user && (user.role !== "guest" || allowGuests);
   /** The effort of a request: the administrator's for the use, or what the person chose (`effort` of the body). */
@@ -841,8 +912,9 @@ export function activate(whispmind) {
     help: !!help,
     // The chat's answers look things up by themselves, and come in the form that says so (`v`). Whether the web can be used
     // for this person now (`web`: the administrators allow it, and they are no guest), whether it can be searched, and where
-    // the words of a search go; and their own choice for it: to be asked first, or never (see /prefs).
-    loop: { v: 2, ...whispmind.ai.webGuard(user.id) },
+    // the words of a search go; and their own choice for it: to be asked first, or never (see /prefs). `stays`: an answer goes
+    // on when its browser leaves, if the question says that it knows this, and is ended by /stop.
+    loop: { v: 2, stays: true, ...whispmind.ai.webGuard(user.id) },
     prefs: { web: webChoice(user) },
     // How speech becomes text ("service": the speech service, "browser": its own recognition; null: no voice chat nor
     // dictation) and who reads aloud ("service", or "device": a voice of the device), with where the sound goes, and in
@@ -910,7 +982,15 @@ export function activate(whispmind) {
     return { web: webChoice(user) };
   });
 
-  whispmind.route("POST", "/run", async ({ user, body }) => {
+  // What the AI was asked, in the tokens the service counted: everyone their own, and administrators everyone's, with the price they
+  // typed. `today`: the day of the server, which the counts go by. Numbers only: nothing of what was asked, or on which page.
+  whispmind.route("GET", "/usage", ({ user }) => ({ days: meter.of(user.id), kept: KEPT_DAYS, today: today() }));
+  whispmind.route("GET", "/usage/all", ({ user }) => {
+    if (user.role !== "admin") throw fail(403, "forbidden", "admins");
+    return { people: meter.all(), kept: KEPT_DAYS, today: today(), price };
+  });
+
+  whispmind.route("POST", "/run", async ({ user, body, signal }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
     const b = body && typeof body === "object" ? body : {};
     const action = ACTIONS.includes(b.action) ? b.action : null;
@@ -929,7 +1009,7 @@ export function activate(whispmind) {
 
     const tag = fence.tag("passage");
     const prompt = `${fence.block(tag, passage)}\n\n${instructions(action, { language, question })}`;
-    return whispmind.stream(await ask(user, "quick", levelOf(user, "quick", b), SYSTEM(tag), [{ role: "user", content: prompt }]));
+    return whispmind.stream(await ask(user, "quick", levelOf(user, "quick", b), SYSTEM(tag), [{ role: "user", content: prompt }], signal));
   });
 
   /** The conversation a request sends (the browser keeps it): its last turns, starting with a question and ending with one. */
@@ -951,14 +1031,15 @@ export function activate(whispmind) {
 
   /**
    * A question in a conversation kept on the server (`chatId`), once the route has checked it: the request is counted,
-   * the question kept, then `answer(turn, giveBack)` asks the model with the conversation so far (`turn.history`) and
+   * the question kept, then `answer(turn, giveBack, one)` asks the model with the conversation so far (`turn.history`) and
    * returns { stream, kept } (what to keep with the answer: sources, help) and, for a quick answer, `settle(said)`, which says
    * what is kept of what was streamed (see streamQuick). The answer is kept when its stream ends,
-   * also when the person left before (stopped); an error before it began is kept as the answer, then thrown. `ask`: the question by its
+   * also when the person left before (stopped); an error before it began is kept as the answer, then thrown, and so is that it was
+   * stopped by then, which is no error (see whileHere). `ask`: the question by its
    * id, if it has one (asks.js), which is told what came of it; `answerOf`: the one under which what a quick answer changes is kept, which an error kept as the
-   * answer names, too.
+   * answer names, too. `stays`: it goes on when the person leaves (`one`, the answer among those being written, see answers.js).
    */
-  async function inChat(user, chat, question, use, { pageTitle, free = false, ask = null, answerOf = null } = {}, answer) {
+  async function inChat(user, chat, question, use, { pageTitle, free = false, ask = null, answerOf = null, stays = false } = {}, answer) {
     chats.check(user.id, chat);
     const giveBack = free ? () => {} : reserve(user.id, use);
     let turn;
@@ -969,33 +1050,75 @@ export function activate(whispmind) {
       throw e;
     }
     ask?.keeps(turn.questionId);
+    const one = answers.begin({ userId: user.id, askId: ask?.id, chatId: chat.id, stays });
     try {
-      const { stream, kept, settle = (said) => said } = await answer(turn, giveBack);
-      return whispmind.stream(
-        recorded(stream, (raw, stopped) => {
-          const said = settle(storedAnswer(raw, stopped));
-          if (kept.way !== "quick") Object.assign(kept, readBy(user, turn.asked, { content: said.content, sources: [...(kept.sources ?? []), { id: turn.chat.pageId }] }));
-          const messageId = turn.end({ ...said, ...kept });
-          ask?.end({ raw, stopped, said, kept, messageId });
-        }),
-      );
+      const { stream, kept, settle = (said) => said } = await answer(turn, giveBack, one);
+      return written(one, stream, (raw, stopped) => {
+        const said = saidOf(settle, raw, stopped);
+        if (kept.way !== "quick") Object.assign(kept, readBy(user, turn.asked, { content: said.content, sources: [...(kept.sources ?? []), { id: turn.chat.pageId }] }));
+        const messageId = turn.end({ ...said, ...kept });
+        ask?.end({ raw, stopped, left: stopped && !one.stopped, said, kept, messageId });
+        if (messageId) tellNews(user, chat, one, said, kept);
+      });
     } catch (e) {
-      giveBack();
-      const messageId = turn.end({ content: "", error: e instanceof Error ? e.message : String(e), ...(answerOf ? { answerOf } : {}) });
-      ask?.end({ messageId });
+      if (!e?.counts) giveBack();
+      const why = e?.halted ? { stopped: true } : { error: e instanceof Error ? e.message : String(e) };
+      const messageId = turn.end({ content: "", ...why, ...(answerOf ? { answerOf } : {}) });
+      ask?.end({ messageId, stopped: !!e?.halted, left: !!e?.halted && !one.stopped });
+      one.end();
+      if (messageId) tellNews(user, chat, one, why);
       throw e;
     }
   }
+  /**
+   * What is kept of what was streamed, as `settle` says it (see `streamQuick`). Should that fail, nothing of the text is kept, as it wasn't
+   * read through, and the answer is over all the same: its conversation would take no other question else.
+   */
+  const saidOf = (settle, raw, stopped) => {
+    try {
+      return settle(storedAnswer(raw, stopped));
+    } catch (e) {
+      whispmind.log.warn(`answer not read through: ${e instanceof Error ? e.message : e}`);
+      return { content: "", ...(stopped ? { stopped: true } : { error: text("down") }) };
+    }
+  };
+  /**
+   * Tells the person on their devices what came of an answer that they left and haven't looked for since: once it is kept, and nothing
+   * of its text. One that was stopped, or that they are waiting for, is told nowhere.
+   */
+  function tellNews(user, chat, one, said, kept = {}) {
+    if (!one.unseen() || said.stopped) return;
+    const changes = kept.answer ? whispmind.ai.changes(user.id, kept.answer) : [];
+    whispmind.ai.tellAnswer(user.id, { chatId: chat.id, ...newsOf({ consent: kept.consent, error: said.error, changes }) });
+  }
+  /**
+   * The stream of an answer among those being written (`one`, see answers.js), which may go on without its reader, or be stopped;
+   * `keep(raw, stopped)` keeps it when it ends (see `recorded`).
+   */
+  const written = (one, stream, keep) => {
+    const source = lasting(
+      recorded(stream, (raw, stopped) => {
+        try {
+          keep(raw, stopped);
+        } finally {
+          one.end();
+        }
+      }),
+      one.goesOn,
+    );
+    one.streams(source);
+    return whispmind.stream(source);
+  };
 
   /**
    * Goes on with an answer of a kept conversation that stopped to ask the person something, once the route has checked the
    * request: `resumed` is their answer to it ({ of, grant }, see `grantOf`). The request is counted as a question is, but
-   * none is kept: `answer(turn, giveBack)` asks the model as for a question (see inChat), with the one that waited
+   * none is kept: `answer(turn, giveBack, one)` asks the model as for a question (see inChat), with the one that waited
    * (`turn.question`) and the page that was open then (`turn.openPageId`), and what comes of it is written over the message that waited. Their yes for this
    * conversation, or for all ("always"), is kept once the answer has begun. When the model can't be asked at all, the message
    * waits as before, and nothing was agreed to: the next answer to it may be a no.
    */
-  async function inPaused(user, chat, { of, grant }, ask, answer) {
+  async function inPaused(user, chat, { of, grant }, { ask, stays = false }, answer) {
     chats.waits(user.id, chat, of, grant);
     const giveBack = reserve(user.id, "chat");
     let turn;
@@ -1005,20 +1128,23 @@ export function activate(whispmind) {
       giveBack();
       throw e;
     }
+    const one = answers.begin({ userId: user.id, askId: ask?.id, chatId: chat.id, stays });
     try {
-      const { stream, kept, settle = (said) => said } = await answer(turn, giveBack);
+      const { stream, kept, settle = (said) => said } = await answer(turn, giveBack, one);
       turn.agree();
       if (grant === "always") keepChoice(user, "always");
-      return whispmind.stream(
-        recorded(stream, (raw, stopped) => {
-          const said = settle(storedAnswer(raw, stopped));
-          const messageId = turn.end({ ...said, ...kept });
-          ask?.end({ raw, stopped, said, kept, messageId });
-        }),
-      );
+      return written(one, stream, (raw, stopped) => {
+        const said = saidOf(settle, raw, stopped);
+        const messageId = turn.end({ ...said, ...kept });
+        ask?.end({ raw, stopped, left: stopped && !one.stopped, said, kept, messageId });
+        if (messageId) tellNews(user, chat, one, said, kept);
+      });
     } catch (e) {
-      giveBack();
+      if (!e?.counts) giveBack();
       turn.leave();
+      one.end();
+      // The card waits as before, and is to be answered once more.
+      if (!e?.halted) tellNews(user, chat, one, { error: true });
       throw e;
     }
   }
@@ -1042,9 +1168,9 @@ export function activate(whispmind) {
 
   /**
    * Asks about the page being read: the page with the first question of the conversation, the help of the app that
-   * matches the last one with it. `head` starts the answer (in a kept conversation).
+   * matches the last one with it. `head` starts the answer (in a kept conversation). `signal`, `one`: see `whileHere`.
    */
-  async function askAboutPage(user, messages, { title, page, level, head = "" }) {
+  async function askAboutPage(user, messages, { title, page, level, head = "", signal, one }) {
     const question = messages[messages.length - 1].content;
     const found = helpFor(question);
     const helpTag = fence.tag("help");
@@ -1053,7 +1179,7 @@ export function activate(whispmind) {
     messages[0] = { role: "user", content: `${fence.block(tag, page || "(empty page)", { title })}\n\n${messages[0].content}` };
     const system = CHAT_SYSTEM(tag) + (help ? HELP_SYSTEM(helpTag, help.features) : "") + whispmind.ai.about(user.id);
     const cited = helpCited(found);
-    const stream = await send(system, messages, user, { head: typeof head === "function" ? head(cited) : head, level });
+    const stream = await whileHere(signal, (signal) => send(system, messages, user, { head: typeof head === "function" ? head(cited) : head, level, signal }), one);
     return { stream, kept: { help: cited } };
   }
 
@@ -1181,6 +1307,7 @@ export function activate(whispmind) {
       history: history.map(({ steps, ...m }) => (m.role === "assistant" ? { ...m, content: steps ? NO_LOOKUP : withoutCitations(m.content) } : m)),
       everything: !!knowledge,
       small,
+      ...(context.chars ? { callChars: context.chars } : {}),
       // Where the help is on, the model can look into it; the sections that are clearly about the question go with it at once.
       help: help ? { on: true, system: HELP_SYSTEM(tag, help.features, true), ...(found.length ? { text: helpPassages(found, tag) } : {}) } : null,
       // Whether the web may be used is for whoever asks to say (see `webAllowed`): without their word, nothing is looked up there.
@@ -1213,7 +1340,9 @@ export function activate(whispmind) {
    * after the first event, so it is sent all of them once the text is over, and only those it knows: also that changes were
    * written, and what became of those that the core made at once, in the middle of the answer.
    *
-   * What is sent as text is a part of the answer, and stays: nothing of it is taken back. A model often writes a few words
+   * What is sent as text is a part of the answer, and stays, but for the words of a reply whose changes all came to nothing, as
+   * they wait already, say: the core takes them back (`unsaid`, with the text that stands without them), and says itself what
+   * is true. Where that may happen, `changing` says so before (`unsure`), for a voice to wait with them. A model often writes a few words
    * before it looks something up ("Let me check the list."), which are no answer. So the text of a reply is held back until
    * it is clear what it is: once it is longer than HELD characters or goes over a line, it is the answer, and is sent as it
    * comes from then on; so is the text before changes, which says what is to change. A reply that ends before that, and asks
@@ -1302,6 +1431,8 @@ export function activate(whispmind) {
     const came = [];
     /** Whether the model began to write changes, for such a chat: once it is told, no text can follow. */
     let changing = false;
+    /** Whether the core has just taken back what the reply wrote: what of it is held back is then sent to nobody. */
+    let unsaid = false;
     /** The events as that chat reads them after the text. Of changes that were said twice, with what was left out since, the last counts. */
     const after = (events) => {
       const known = events.filter((event) => Object.hasOwn(QUICK_EVENTS, event.type));
@@ -1324,6 +1455,12 @@ export function activate(whispmind) {
       else if (event.type === "changes") Object.assign(state.kept, { answer: event.answer }, event.note ? { note: event.note } : {});
       // The question to the person ends the answer for now: it is sent as its end, from what the conversation keeps.
       else if (event.type === "consent") return;
+      if (event.type === "unsaid") {
+        unsaid = true;
+        // The other chat has the text of the end alone, and what is kept.
+        if (!v2) return;
+        wrote = !!event.text;
+      }
       if (!v2) return void came.push(event);
       queue.push(event);
       wake?.();
@@ -1425,7 +1562,7 @@ export function activate(whispmind) {
             changing ||= wrote && reader.changing();
             if (v2 && !announced && reader.changing()) {
               announced = true;
-              yield out(line({ type: "changing" }));
+              yield out(line({ type: "changing", ...(turn.unsure ? { unsure: true } : {}) }));
             }
           }
         }
@@ -1441,6 +1578,8 @@ export function activate(whispmind) {
         pending = turn.next(emit, signal, held || undefined).then(keep);
         const { step } = yield* until(pending, true);
         pending = null;
+        if (unsaid) held = "";
+        unsaid = false;
         // It stops to ask the person: nothing more is waited for, so the time that ran out meanwhile ends nothing.
         const asks = step === "pause";
         if (overtime && !asks) {
@@ -1504,11 +1643,12 @@ export function activate(whispmind) {
    * it. The answer has one time for all of it, counted from now, whatever its effort and however often its model is asked.
    * The first call of the model was counted by whoever calls this; each later one is counted here, and so is every search
    * of the web: as one more request of the person's day each, since each is one to a service that may charge for it.
-   * `v2`: the chat is told of what happens as it does (see `quickAnswer`).
+   * `v2`: the chat is told of what happens as it does (see `quickAnswer`). `one`: the answer among those being written (answers.js);
+   * `signal`: that of the connection, for as long as the answer hasn't begun (see `whileHere`).
    */
-  async function streamQuick(user, { turn, help: cited }, { level, head, kept, v2 = false }) {
+  async function streamQuick(user, { turn, help: cited }, { level, head, kept, one, v2 = false, signal = null }) {
     /** Stops what is done for the answer: the requests to the service, and what is looked up. */
-    const stop = new AbortController();
+    const stop = one.halt;
     const deadline = Date.now() + timeLimits(longest, usedLevel(level)).ms;
     const call = () => send(turn.system, turn.messages, user, { level, signal: stop.signal, deadline });
     /**
@@ -1524,7 +1664,7 @@ export function activate(whispmind) {
         throw e;
       }
     };
-    const state = { stream: turn.said ? null : await call(), kept, told: false, done: false, final: undefined };
+    const state = { stream: turn.said ? null : await whileHere(signal, call, one), kept, told: false, done: false, final: undefined };
     const answer = quickAnswer({
       turn,
       state,
@@ -1596,21 +1736,23 @@ export function activate(whispmind) {
    * aren't kept, the browser sends the question again, with their answer (`consentOf`, `grant`), and the server knows of
    * the question that waited by its id alone.
    */
-  async function askQuickly(user, b, ask, { chat = null, page = null, resumed = null, session = false } = {}) {
+  async function askQuickly(user, b, ask, { chat = null, page = null, resumed = null, session = false, signal = null } = {}) {
     // A chat that follows what an answer looks up as it does, and shows it: it says so with each question.
     const v2 = b.v === 2;
     // Such an answer is found again by the id of its question, whatever becomes of the connection: it has to have one.
     if (v2 && !ask) throw new whispmind.HttpError(400, "no_ask_id", "A question that says v: 2 needs an askId.");
-    const answers = !resumed && (b.consentOf !== undefined || b.grant !== undefined);
+    const answering = !resumed && (b.consentOf !== undefined || b.grant !== undefined);
     // In a kept conversation the answer to the assistant's question has a route of its own, which adds no question.
-    if (chat && answers) throw new whispmind.HttpError(400, "bad_request", "In a kept conversation, the answer to the question of the assistant goes to /consent.");
-    const going = resumed ?? (answers ? grantOf(user, b, b.consentOf) : null);
+    if (chat && answering) throw new whispmind.HttpError(400, "bad_request", "In a kept conversation, the answer to the question of the assistant goes to /consent.");
+    const going = resumed ?? (answering ? grantOf(user, b, b.consentOf) : null);
     // Only a chat that shows the question can have been asked it.
     if (going && !v2) throw new whispmind.HttpError(400, "no_version", "An answer to the question of the assistant says v: 2.");
     // The question whose answer this one goes on with: the one that waited or, for a question asked again once that is no
     // longer asked, the one the request names. Sent once more under the same id, it goes on with the same one.
     const answerOf = going ? going.of : v2 ? (earlierOf(user, b) ?? ask.of) : null;
     if (answerOf) ask.goesOn(answerOf);
+    // Only a chat that asks what became of its question finds an answer that went on without it.
+    const stays = v2 && b.stays === true;
     const spoken = b.spoken === true;
     const effort = b.effort ?? chat?.data.effort;
     // A typed question is answered at the effort of the conversation, as any answer of the chat is: the administrators' for
@@ -1628,6 +1770,7 @@ export function activate(whispmind) {
       tz: short(b.tz),
       openPageId: short(b.openPageId),
       lastAnswer: short(b.lastAnswer),
+      newestAnswer: short(b.newestAnswer),
       askId: ask?.id ?? null,
       turns: turns[preset],
       lookMs: lookMs[preset],
@@ -1647,15 +1790,16 @@ export function activate(whispmind) {
       help: ready.help,
     });
     if (chat && going) {
-      return inPaused(user, chat, going, ask, async (turn, giveBack) => {
-        // It is about what the question was asked about, whichever page is open when the card is answered.
-        const { openPageId } = turn;
+      return inPaused(user, chat, going, { ask, stays }, async (turn, giveBack, one) => {
+        // It is about what the question was asked about, whichever page is open when the card is answered, and "tomorrow" is that
+        // of the day it was asked.
+        const { openPageId, askedAt } = turn;
         // The yes is kept by the time anything is looked up (see `inPaused`).
         const web = webAfter(going.grant, () => webAllowed(user, b, turn.question, { chat, session }));
-        const ready = await prepareQuick(user, turn.question, turn.asked, { ...more, openPageId, web, chatId: chat.id });
+        const ready = await prepareQuick(user, turn.question, turn.asked, { ...more, openPageId, askedAt, web, chatId: chat.id, newestAnswer: turn.newest });
         if (ready.turn.said) giveBack();
         const kept = marked(ready, openPageId);
-        return { ...(await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept, v2 })), kept };
+        return { ...(await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept, one, v2, signal })), kept };
       });
     }
     if (chat) {
@@ -1663,16 +1807,16 @@ export function activate(whispmind) {
       // "Undo that" needs neither a model nor a request of the day.
       const free = whispmind.ai.isUndo(question);
       const web = webFor(user, b, question, { chat, session });
-      return inChat(user, chat, question, "chat", { pageTitle: page?.title, free, ask, answerOf: keptUnder }, async (turn, giveBack) => {
-        const ready = await prepareQuick(user, question, turn.asked, { ...more, web, chatId: chat.id });
+      return inChat(user, chat, question, "chat", { pageTitle: page?.title, free, ask, answerOf: keptUnder, stays }, async (turn, giveBack, one) => {
+        const ready = await prepareQuick(user, question, turn.asked, { ...more, web, chatId: chat.id, newestAnswer: turn.newest });
         if (ready.turn.said) giveBack();
         // The model is asked after all, where nothing may be changed: this request is given back here, as `inChat` knows of none.
         const back = free && !ready.turn.said ? reserve(user.id, "chat") : () => {};
         const kept = marked(ready);
         try {
-          return { ...(await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept, v2 })), kept };
+          return { ...(await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept, one, v2, signal })), kept };
         } catch (e) {
-          back();
+          if (!e?.counts) back();
           throw e;
         }
       });
@@ -1685,60 +1829,63 @@ export function activate(whispmind) {
       const waits = asks.paused(user.id, going.of);
       if (!waits || consentOver(waits.at) || (going.grant !== "no" && waits.host !== (searchHostOf(user) ?? null))) throw chats.gone();
       more.openPageId = waits.openPageId;
+      // "Tomorrow" is that of the question, on whatever day the card is answered.
+      more.askedAt = waits.at;
     }
     const web = going ? webAfter(going.grant, going.grant === "always" ? () => webChoice(user) === "always" : null) : webFor(user, b, question, { session });
     const ready = await prepareQuick(user, question, messages, { ...more, web });
     const giveBack = ready.turn.said ? () => {} : reserve(user.id, "chat");
+    const one = answers.begin({ userId: user.id, askId: ask?.id, stays });
     try {
       const kept = marked(ready);
-      const { stream, settle } = await streamQuick(user, ready, { level, head: named, kept, v2 });
+      const { stream, settle } = await streamQuick(user, ready, { level, head: named, kept, one, v2, signal });
       if (going?.grant === "always") keepChoice(user, "always");
-      return told(ask, stream, kept, null, settle);
+      return written(one, stream, (raw, stopped) => ask?.end({ raw, stopped, left: stopped && !one.stopped, said: saidOf(settle, raw, stopped), kept }));
     } catch (e) {
-      giveBack();
+      if (!e?.counts) giveBack();
+      one.end();
       throw e;
     }
   }
 
   /**
-   * The stream of an answer that no conversation keeps: what came of it is told to `ask`, the question by its id, if it has one. `read(content)`:
-   * of a direct answer, says what it was given (readBy), which the core also remembers for the questions after it. `settle(said)`: of a quick
-   * one, says what is kept of what was streamed (see streamQuick).
+   * The stream of a direct answer that no conversation keeps: what came of it is told to `ask`, the question by its id, if it has one.
+   * `read(content)` says what it was given (readBy), which the core also remembers for the questions after it.
    */
-  const told = (ask, stream, kept = {}, read = null, settle = (said) => said) =>
+  const told = (ask, stream, kept, read) =>
     whispmind.stream(
-      ask || read
-        ? recorded(stream, (raw, stopped) => {
-            const said = settle(storedAnswer(raw, stopped));
-            if (read) Object.assign(kept, read(said.content));
-            ask?.end({ raw, stopped, said, kept });
-          })
-        : stream,
+      recorded(stream, (raw, stopped) => {
+        const said = storedAnswer(raw, stopped);
+        Object.assign(kept, read(said.content));
+        ask?.end({ raw, stopped, said, kept });
+      }),
     );
 
   // The chat of the floating button: questions about the page being read, the page sent with the first one. With a
   // `chatId`, in a conversation about a page kept on the server: only the new `question` is sent, and the answer starts
   // with the conversation's head (SOURCES_MARK, JSON, a new line), as an answer about everything does.
-  whispmind.route("POST", "/chat", async ({ user, body, session }) => {
+  whispmind.route("POST", "/chat", async ({ user, body, session, signal }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
     const b = body && typeof body === "object" ? body : {};
     ownOnly(b, session);
-    return asks.once(user, b, (ask) => answerOnPage(user, b, ask, session));
+    return asks.once(user, b, (ask) => answerOnPage(user, b, ask, session, signal));
   });
-  async function answerOnPage(user, b, ask, session = false) {
+  async function answerOnPage(user, b, ask, session = false, signal = null) {
     if (b.chatId !== undefined) {
       // Only its author may ask in it, while they may read its page (checked by open).
       const chat = chats.open(user.id, b.chatId, "page");
       const question = questionOf(b);
       const { title, page } = pageOf(b);
       if (!configured) throw fail(409, "not_configured", "notConfigured");
-      if (isQuick(b)) return askQuickly(user, b, ask, { chat, session, page: { id: chat.data.pageId, title, text: page } });
+      if (isQuick(b)) return askQuickly(user, b, ask, { chat, session, signal, page: { id: chat.data.pageId, title, text: page } });
       const level = levelOf(user, "chat", { effort: b.effort ?? chat.data.effort });
-      return inChat(user, chat, question, "chat", { pageTitle: title, ask }, (turn) =>
+      return inChat(user, chat, question, "chat", { pageTitle: title, ask }, (turn, giveBack, one) =>
         askAboutPage(user, lastTurns([...turn.history, { role: "user", content: question }]), {
           title,
           page,
           level,
+          signal,
+          one,
           head: (cited) => SOURCES_MARK + JSON.stringify({ chat: turn.chat, sources: [], help: cited }) + "\n",
         }),
       );
@@ -1749,15 +1896,15 @@ export function activate(whispmind) {
     const messages = sentTurns(b);
     const { title, page } = pageOf(b);
     if (!configured) throw fail(409, "not_configured", "notConfigured");
-    if (isQuick(b)) return askQuickly(user, b, ask, { session, page: { id: pageId, title, text: page } });
+    if (isQuick(b)) return askQuickly(user, b, ask, { session, signal, page: { id: pageId, title, text: page } });
     const level = levelOf(user, "chat", b);
     const asked = messages.slice(0, -1);
     const giveBack = reserve(user.id, "chat");
     try {
-      const { stream, kept } = await askAboutPage(user, messages, { title, page, level });
+      const { stream, kept } = await askAboutPage(user, messages, { title, page, level, signal });
       return told(ask, stream, kept, (content) => readBy(user, asked, { content, sources: [{ id: pageId }] }));
     } catch (e) {
-      giveBack();
+      if (!e?.counts) giveBack();
       throw e;
     }
   }
@@ -1766,17 +1913,17 @@ export function activate(whispmind) {
    * Asks about everything the person may read: the passages that answer the last question and the rows of the databases
    * it is about are found on the server, and only they are sent with it, with the help of the app that matches it. The
    * answer starts with the pages and databases, the sections of the help clearly about it, and `more` (SOURCES_MARK,
-   * JSON, a new line). When nothing is found, the model isn't asked (`giveBack`) and the answer says so.
+   * JSON, a new line). When nothing is found, the model isn't asked (`giveBack`) and the answer says so. `signal`, `one`: see `whileHere`.
    */
-  async function askEverything(user, messages, { level, giveBack, more = {} }) {
+  async function askEverything(user, messages, { level, giveBack, signal, one, more = {} }) {
     // A follow-up question ("and the second one?") is looked for with the one before it.
     const asked = messages.filter((m) => m.role === "user").map((m) => m.content);
     const question = asked[asked.length - 1];
     const lookup = asked.length > 1 && question.length < 120 ? `${asked[asked.length - 2]}\n${question}` : question;
     // Pages written a moment ago are found too (their vector comes later: by words until then).
     await knowledge.step({ embed: false });
-    const pagesFound = await knowledge.search(user.id, lookup);
-    noteMeaning(pagesFound.meaningError);
+    const pagesFound = await knowledge.search(user.id, lookup, { signal });
+    if (!signal?.aborted) noteMeaning(pagesFound.meaningError);
     const found = knowledge.withRows(user.id, pagesFound, knowledge.databasesFor(user.id, lookup, pagesFound));
     const helpFound = helpFor(question);
     const kept = { sources: found.sources, help: helpCited(helpFound) };
@@ -1803,40 +1950,40 @@ export function activate(whispmind) {
     for (const m of messages) if (m.role === "assistant") m.content = withoutCitations(m.content);
     messages[messages.length - 1] = { role: "user", content: `${context}\n\nToday's date: ${today()}.\n\n${question}` };
     const system = ASK_SYSTEM(tag) + (help ? HELP_SYSTEM(helpTag, help.features) : "") + whispmind.ai.about(user.id);
-    return { stream: await send(system, messages, user, { head, level }), kept };
+    return { stream: await whileHere(signal, (signal) => send(system, messages, user, { head, level, signal }), one), kept };
   }
 
   // Questions on everything the person may read. With a `chatId`, in a conversation about everything kept on the
   // server: only the new `question` is sent, and the head of the answer also gives the conversation's (`chat`).
-  whispmind.route("POST", "/ask", async ({ user, body, session }) => {
+  whispmind.route("POST", "/ask", async ({ user, body, session, signal }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
     if (!knowledge) throw fail(404, "not_enabled", "noAsk");
     const b = body && typeof body === "object" ? body : {};
     ownOnly(b, session);
-    return asks.once(user, b, (ask) => answerOnEverything(user, b, ask, session));
+    return asks.once(user, b, (ask) => answerOnEverything(user, b, ask, session, signal));
   });
-  async function answerOnEverything(user, b, ask, session = false) {
+  async function answerOnEverything(user, b, ask, session = false, signal = null) {
     if (b.chatId !== undefined) {
       const chat = chats.open(user.id, b.chatId, "all");
       const question = questionOf(b);
       if (!configured) throw fail(409, "not_configured", "notConfigured");
-      if (isQuick(b)) return askQuickly(user, b, ask, { chat, session });
+      if (isQuick(b)) return askQuickly(user, b, ask, { chat, session, signal });
       const level = levelOf(user, "chat", { effort: b.effort ?? chat.data.effort });
-      return inChat(user, chat, question, "chat", { ask }, (turn, giveBack) =>
-        askEverything(user, lastTurns([...turn.history, { role: "user", content: question }]), { level, giveBack, more: { chat: turn.chat } }),
+      return inChat(user, chat, question, "chat", { ask }, (turn, giveBack, one) =>
+        askEverything(user, lastTurns([...turn.history, { role: "user", content: question }]), { level, giveBack, signal, one, more: { chat: turn.chat } }),
       );
     }
     const messages = sentTurns(b);
     if (!configured) throw fail(409, "not_configured", "notConfigured");
-    if (isQuick(b)) return askQuickly(user, b, ask, { session });
+    if (isQuick(b)) return askQuickly(user, b, ask, { session, signal });
     const level = levelOf(user, "chat", b);
     const asked = messages.slice(0, -1);
     const giveBack = reserve(user.id, "chat");
     try {
-      const { stream, kept } = await askEverything(user, messages, { level, giveBack });
+      const { stream, kept } = await askEverything(user, messages, { level, giveBack, signal });
       return told(ask, stream, kept, (content) => readBy(user, asked, { content, sources: kept.sources }));
     } catch (e) {
-      giveBack();
+      if (!e?.counts) giveBack();
       throw e;
     }
   }
@@ -1845,7 +1992,7 @@ export function activate(whispmind) {
   // the web. `of` names the question that waits, `grant` is their answer, and the rest is what a question carries besides its
   // words (how it was asked, the day it is there, the page it is about), and in `words` what they said with it. The answer goes on in the message that waited, as
   // the stream of an answer whose head says so (`resumed`). Only they can send it, from the app they are signed in to.
-  whispmind.route("POST", "/consent", async ({ user, body, session }) => {
+  whispmind.route("POST", "/consent", async ({ user, body, session, signal }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
     if (!session) throw fail(403, "forbidden", "ownSession");
     const b = body && typeof body === "object" ? body : {};
@@ -1857,14 +2004,29 @@ export function activate(whispmind) {
       if (!about && !knowledge) throw fail(404, "not_enabled", "noAsk");
       const { title, page } = about ? pageOf(b) : {};
       if (!configured) throw fail(409, "not_configured", "notConfigured");
-      return askQuickly(user, { ...b, way: "quick" }, ask, { chat, resumed, session, page: about ? { id: chat.data.pageId, title, text: page } : null });
+      return askQuickly(user, { ...b, way: "quick" }, ask, { chat, resumed, session, signal, page: about ? { id: chat.data.pageId, title, text: page } : null });
     });
   });
 
   // What became of a question that the browser got no answer to, or only a part of: by the id it gave it.
   whispmind.route("GET", "/asks/:askId", ({ user, params }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
+    answers.look(user.id, { askId: params.askId });
     return asks.find(user.id, params.askId);
+  });
+
+  // Stop, as a request of its own: leaving an answer doesn't end one that says `stays`. By the id of its question, or every
+  // answer that is being written in a conversation, by whichever window or device. Only the person's own; stopping is always
+  // safe, so nothing more is asked. It is answered at once: what the answer keeps then is asked for as after a connection that broke.
+  whispmind.route("POST", "/stop", ({ user, body }) => {
+    if (!allowed(user)) throw fail(403, "forbidden", "guests");
+    const id = (value) => (typeof value === "string" && value && value.length <= 64 ? value : null);
+    const which = { askId: id(body?.askId), chatId: id(body?.chatId) };
+    if (!which.askId && !which.chatId) throw new whispmind.HttpError(400, "bad_request", "What to stop is the askId of a question, or the chatId of a conversation.");
+    const stopped = answers.stop(user.id, which);
+    // Nothing is known of the question yet, or it is only being made ready: it is still to come here, whoever asked it has left.
+    if (which.askId && !stopped && !asks.isOver(user.id, which.askId)) answers.stopAhead(user.id, which.askId);
+    return { stopped };
   });
 
   // An answer was put into a page: what it had read from outside may stand there now, and the core notes that. The browser says which
@@ -2044,6 +2206,7 @@ export function activate(whispmind) {
     model,
     service: dialect === "deepseek" ? "deepseek" : providerId,
     guests: allowGuests,
+    ...(context.chars ? { callChars: context.chars } : {}),
     efforts: choices(dialect, model, efforts.most, refused),
     runEffort: usedLevel(efforts.run),
     ...(lowestEffort ? { lowestEffort } : {}),
@@ -2066,9 +2229,9 @@ export function activate(whispmind) {
 
   /**
    * Asks the model for a step of a run and gives its whole answer: { text, ended }, `ended` telling whether it finished
-   * ("ok"), stopped at a limit ("cut": its length, the time) or declined. Counted as a request of the person's day,
-   * unless the service didn't take it; one stopped on the way counts, since the service was asked. A refusal is thrown
-   * with its `kind`, in words that say nothing only administrators should read.
+   * ("ok"), stopped at a limit ("cut": its length, the time) or declined, with the tokens the service counted (`usage`), if
+   * it did. Counted as a request of the person's day, unless the service didn't take it; one stopped on the way counts, since
+   * the service was asked. A refusal is thrown with its `kind`, in words that say nothing only administrators should read.
    */
   async function complete({ userId, system, messages, effort, signal: asked, deadlineMs, maxChars, onProgress = () => {} }) {
     if (!configured) throw typed(409, "not_configured", text("notConfigured"), "key");
@@ -2094,6 +2257,10 @@ export function activate(whispmind) {
     let answered = "";
     /** Whether the service sent anything at all: an answer without a word of any kind isn't one. */
     let heard = false;
+    /** What the service counted so far, and whether it took the request at all. */
+    let usage = null;
+    let taken = true;
+    const ends = (said, ended) => ({ text: said, ended, ...(usage ? { usage: { inputTokens: usage.in, outputTokens: usage.out } } : {}) });
     let stream = null;
     try {
       let format;
@@ -2102,29 +2269,35 @@ export function activate(whispmind) {
         // long requests of a run, that may take minutes. The call ends at its own time all the same.
         ({ stream, format } = await open(system, messages, { role: "member" }, { level, firstMs: ownServer ? idleMs : FIRST_MS, idleMs, signal }));
       } catch (e) {
-        if (!signal.aborted) giveBack();
+        if (!signal.aborted) {
+          giveBack();
+          taken = false;
+        }
         throw e;
       }
-      for await (const event of events(stream, format)) {
-        heard = true;
+      // Thoughts that a service writes into the answer are only told of, as in the chat: the progress of a run is shown.
+      for await (const { usage: counted, ...event } of withoutThoughts(events(stream, format))) {
+        if (counted) usage = { ...usage, ...counted };
+        // A count alone is nothing of an answer.
+        if (Object.keys(event).length) heard = true;
         if (event.thinking && !answered) onProgress({ thinking: true });
         if (event.text) {
           const piece = event.text.slice(0, maxChars - answered.length);
           answered += piece;
           if (piece) onProgress({ text: piece });
-          if (piece.length < event.text.length) return { text: answered, ended: "cut" };
+          if (piece.length < event.text.length) return ends(answered, "cut");
         }
         if (event.error) throw typed(502, "provider_down", text("down"), "down");
         const end = event.stop && Object.hasOwn(ENDINGS, event.stop) ? ENDINGS[event.stop] : null;
         // What came of an answer the model then declined is dropped, as in the chat.
-        if (end) return end === "declined" ? { text: "", ended: "declined" } : { text: answered, ended: "cut" };
+        if (end) return end === "declined" ? ends("", "declined") : ends(answered, "cut");
       }
       if (signal.aborted) throw signal.reason;
       if (!heard) throw typed(502, "provider_down", text("down"), "down");
-      return { text: answered, ended: "ok" };
+      return ends(answered, "ok");
     } catch (e) {
       if (overtime) {
-        if (answered) return { text: answered, ended: "cut" };
+        if (answered) return ends(answered, "cut");
         throw tooSlow();
       }
       if (signal.aborted) throw signal.reason;
@@ -2137,6 +2310,7 @@ export function activate(whispmind) {
       asked.removeEventListener("abort", stopped);
       calls.delete(call);
       stream?.destroy();
+      if (taken) meter.add(userId, "runs", usage);
     }
   }
 
@@ -2202,6 +2376,7 @@ export function activate(whispmind) {
     const late = {
       declined: DROP_MARK + text("declined"),
       cut: text("cut"),
+      noRoom: text("noRoom"),
       slow: text("slow"),
       unfinished: text("unfinished"),
       broken: (detail) => detailed(unreachable, detail),
@@ -2213,8 +2388,25 @@ export function activate(whispmind) {
     const deadline = over ?? Date.now() + ms;
     const left = deadline - Date.now();
     if (!(left > 0)) throw typed(504, "provider_slow", text("slow"), "timeout");
-    const { stream, format } = await open(system, messages, user, { level, firstMs: Math.min(FIRST_MS, left), idleMs, signal, again: true });
-    return closing(answer(stream, format, late, head, deadline), stream);
+    /** Adds the call to the person's tokens, once. */
+    let counted = false;
+    const count = (usage) => {
+      if (!counted) meter.add(user.id, "chat", usage);
+      counted = true;
+    };
+    let reply;
+    try {
+      reply = await open(system, messages, user, { level, firstMs: Math.min(FIRST_MS, left), idleMs, signal, again: true });
+    } catch (e) {
+      // Stopped on its way: the service was asked all the same, as for the requests of the day.
+      if (signal?.aborted) count(null);
+      throw e;
+    }
+    const { stream, format } = reply;
+    const said = closing(answer(stream, format, late, head, deadline, count), stream);
+    /** Left before anything of it was read, the answer never ran, and told nothing. */
+    const leaving = (end) => end.finally(() => count(null));
+    return { ...said, return: (value) => leaving(said.return(value)), throw: (error) => leaving(said.throw(error)) };
   }
 
   /**
@@ -2298,12 +2490,14 @@ const BEAT = Symbol("beat");
 
 /**
  * The text of the answer, read from the service's stream; an error after it began is sent after ERROR_MARK, in the
- * words `late` gives (declined, cut, slow, unfinished, broken(detail), failed(detail)). The answer is cut past
+ * words `late` gives (declined, cut, noRoom, slow, unfinished, broken(detail), failed(detail)). The answer is cut past
  * MAX_ANSWER characters and at the deadline (a time in ms), whatever the service does. Until its first character,
- * THINK_MARK is sent at the first sign that the model thinks, and every THINK_EVERY.
+ * THINK_MARK is sent at the first sign that the model thinks, and every THINK_EVERY. `onUsage` is told once, when the answer
+ * ends in whatever way, what tokens the service counted ({ in, out, cached }, as far as it said), or null.
  */
-export async function* answer(stream, format, late, head, deadline) {
+export async function* answer(stream, format, late, head, deadline, onUsage = () => {}) {
   let length = 0;
+  let usage = null;
   let overtime = false;
   // A service that writes on and on, or slowly, is stopped where it is: the stream ends, and its reading with it.
   const timer = setTimeout(
@@ -2345,6 +2539,7 @@ export async function* answer(stream, format, late, head, deadline) {
       next = null;
       if (got.done) break;
       const event = got.value;
+      if (event.usage) usage = { ...usage, ...event.usage };
       if (event.thinking && length === 0 && !marked) {
         marked = Date.now();
         yield THINK_MARK;
@@ -2367,7 +2562,8 @@ export async function* answer(stream, format, late, head, deadline) {
       }
       const end = event.stop && Object.hasOwn(ENDINGS, event.stop) ? ENDINGS[event.stop] : null;
       if (end) {
-        yield ERROR_MARK + late[end];
+        // Cut before its first word: the thoughts took all of its length, and nothing was too long that anybody saw.
+        yield ERROR_MARK + (end === "cut" && length === 0 ? late.noRoom : late[end]);
         return;
       }
     }
@@ -2379,6 +2575,7 @@ export async function* answer(stream, format, late, head, deadline) {
     clearTimeout(beat);
     // A read still waited for ends with the stream.
     stream.destroy();
+    onUsage(usage);
   }
 }
 
@@ -2553,7 +2750,8 @@ export function recorded(source, keep) {
  * What is kept of an answer from what was streamed: its text without the head (SOURCES_MARK…), the marks of a model
  * that thinks and the events of a quick answer, and the error that ended it (none when the person stopped it: the error is then that the stream ended).
  * A quick answer may say at its end what its text is, as it was checked then (the event `final`): that is the text kept, in place of all
- * that was written. An answer the model declined after it began keeps no text.
+ * that was written. So it may on its way, where it takes back words that came to nothing (`unsaid`): what follows goes on from that text.
+ * An answer the model declined after it began keeps no text.
  */
 export function storedAnswer(raw, stopped = false) {
   let body = String(raw ?? "");
@@ -2562,13 +2760,15 @@ export function storedAnswer(raw, stopped = false) {
     body = nl < 0 ? "" : body.slice(nl + 1);
   }
   let final = null;
-  body = body
-    .split(THINK_MARK)
-    .join("")
-    .replace(EVENTS, (line) => {
-      final = finalText(line) ?? final;
-      return "";
-    });
+  let written = "";
+  let at = 0;
+  body = body.split(THINK_MARK).join("");
+  for (const { 0: line, index } of body.matchAll(EVENTS)) {
+    written = textIn(line, "unsaid") ?? written + body.slice(at, index);
+    final = textIn(line, "final") ?? final;
+    at = index + line.length;
+  }
+  body = written + body.slice(at);
   const cut = body.indexOf(ERROR_MARK);
   const error = cut < 0 ? null : body.slice(cut + 1);
   const dropped = error !== null && error.startsWith(DROP_MARK);
@@ -2577,12 +2777,12 @@ export function storedAnswer(raw, stopped = false) {
   return error === null ? { content } : { content, error: dropped ? error.slice(1) : error };
 }
 
-/** The text that the line of an event gives for the whole answer, if it is that event; else null. */
-function finalText(line) {
-  if (!line.includes('"final"')) return null;
+/** The text that the line of an event gives for the whole answer, if it is one of that type; else null. */
+function textIn(line, type) {
+  if (!line.includes(`"${type}"`)) return null;
   try {
     const event = JSON.parse(line.slice(1));
-    return event?.type === "final" && typeof event.text === "string" ? event.text : null;
+    return event?.type === type && typeof event.text === "string" ? event.text : null;
   } catch {
     return null;
   }
@@ -2697,9 +2897,9 @@ const THINKING_BLOCKS = new Set(["thinking", "redacted_thinking"]);
 const THINKING_DELTAS = new Set(["thinking_delta", "signature_delta"]);
 
 /**
- * The events of a service's stream, as { text } (a piece of the answer), { stop } (why it ended), { error }, or
- * { thinking: true } (the model thinks: only that, never what it thinks): server-sent events for Anthropic and
- * OpenAI-like services, one JSON object per line for Ollama.
+ * The events of a service's stream, as { text } (a piece of the answer), { stop } (why it ended), { error },
+ * { thinking: true } (the model thinks: only that, never what it thinks), or { usage } (the tokens the service counted, alone or
+ * beside the others, see `usageOf`): server-sent events for Anthropic and OpenAI-like services, one JSON object per line for Ollama.
  */
 export async function* events(stream, format) {
   const decoder = new TextDecoder();
@@ -2713,10 +2913,34 @@ export async function* events(stream, format) {
       const event = parseLine(line, format);
       if (event === "done") return;
       if (event) yield event;
+      // Ollama counts in the line that ends the answer: nothing is waited for after it.
+      if (event?.usage && format === "ollama") return;
     }
   }
   const last = parseLine(buffer.trim(), format);
   if (last && last !== "done") yield last;
+}
+
+/** The most tokens of one call that are believed. */
+const MOST_TOKENS = 100_000_000;
+const whole = (n) => (Number.isInteger(n) && n >= 0 && n <= MOST_TOKENS ? n : undefined);
+
+/**
+ * What a service counted for a call, as { usage: { in, out, cached } }: the tokens it read, those it wrote (the model's
+ * thinking included), and how many of those read it had kept ready from before. Only the numbers it gave, and nothing at all
+ * when there is none: nothing is estimated. A service may count more than once while it answers: the last number is the one that holds.
+ */
+function usageOf(counts) {
+  const usage = Object.fromEntries(Object.entries(counts).filter(([, n]) => n !== undefined));
+  return Object.keys(usage).length ? { usage } : {};
+}
+
+/** Anthropic's count: what it had kept ready, and what it keeps from now on, are read too, and counted beside the rest. */
+function anthropicUsage(usage) {
+  const read = whole(usage?.input_tokens);
+  const cached = whole(usage?.cache_read_input_tokens);
+  const all = read === undefined ? undefined : whole(read + (cached ?? 0) + (whole(usage.cache_creation_input_tokens) ?? 0));
+  return { in: all, out: whole(usage?.output_tokens), cached };
 }
 
 function parseLine(line, format) {
@@ -2735,6 +2959,11 @@ function parseLine(line, format) {
   }
   if (format === "anthropic") {
     switch (json.type) {
+      // What was read is known from the start. The tokens written so far are no count of the answer: that comes at its end.
+      case "message_start": {
+        const start = usageOf({ ...anthropicUsage(json.message?.usage), out: undefined });
+        return start.usage ? start : null;
+      }
       // A thinking block (its text may be empty: the models that hide their thinking send only its signature), or a
       // part of the thinking kept from view.
       case "content_block_start":
@@ -2742,8 +2971,10 @@ function parseLine(line, format) {
       case "content_block_delta":
         if (THINKING_DELTAS.has(json.delta?.type)) return { thinking: true };
         return json.delta?.type === "text_delta" ? { text: json.delta.text } : null;
-      case "message_delta":
-        return json.delta?.stop_reason ? { stop: json.delta.stop_reason } : null;
+      case "message_delta": {
+        const event = { ...(json.delta?.stop_reason ? { stop: json.delta.stop_reason } : {}), ...usageOf(anthropicUsage(json.usage)) };
+        return event.stop || event.usage ? event : null;
+      }
       case "message_stop":
         return "done";
       case "error":
@@ -2758,12 +2989,19 @@ function parseLine(line, format) {
     if (json.message?.content) event.text = json.message.content;
     else if (json.message?.thinking) event.thinking = true;
     if (json.done && json.done_reason === "length") event.stop = "length";
-    return event.text || event.stop || event.thinking ? event : json.done ? "done" : null;
+    if (json.done) Object.assign(event, usageOf({ in: whole(json.prompt_eval_count), out: whole(json.eval_count) }));
+    return event.text || event.stop || event.thinking || event.usage ? event : json.done ? "done" : null;
   }
   if (json.error) return { error: String(json.error.message ?? json.error) };
+  // OpenAI's count comes in a last event of its own, without a choice; that of others beside the reason of the end.
+  const { usage } = json;
+  const event = usageOf({
+    in: whole(usage?.prompt_tokens),
+    out: whole(usage?.completion_tokens),
+    cached: whole(usage?.prompt_tokens_details?.cached_tokens ?? usage?.prompt_cache_hit_tokens),
+  });
   const choice = json.choices?.[0];
-  if (!choice) return null;
-  const event = {};
+  if (!choice) return event.usage ? event : null;
   const content = choice.delta?.content;
   if (typeof content === "string" && content) event.text = content;
   // Mistral's reasoning models send pieces: the thinking ({ type: "thinking" }), then the answer ({ type: "text" }).
@@ -2777,5 +3015,5 @@ function parseLine(line, format) {
   // Mistral ends an answer that failed on its side with the reason "error".
   if (choice.finish_reason === "error") event.error = "finish_reason: error";
   else if (choice.finish_reason) event.stop = choice.finish_reason;
-  return event.text || event.stop || event.error || event.thinking ? event : null;
+  return event.text || event.stop || event.error || event.thinking || event.usage ? event : null;
 }

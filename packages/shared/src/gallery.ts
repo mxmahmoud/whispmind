@@ -387,6 +387,13 @@ export interface TemplateAutomationsAdded {
   left: number;
 }
 
+/**
+ * On the answer with a page as a template file: how many routines of its databases aren't in it, as the person may not change them, they
+ * name something outside the page or nothing would be left of them; and how many of the person's own fill it without belonging to a
+ * database. The file itself says nothing of them.
+ */
+export const ROUTINES_LEFT_HEADER = "x-whispmind-routines-left";
+
 /** Shares a template page with the whole server (or updates the copy shared before). */
 export const publishTemplateInput = z.object({
   pageId: z.string().min(1),

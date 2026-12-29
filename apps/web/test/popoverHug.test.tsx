@@ -139,6 +139,22 @@ describe("a panel that hugs its anchor", () => {
     expect([top(), side()]).toEqual([146, "above"]);
   });
 
+  it("isn't seen while its content isn't settled, and has its place by what it is in the end", async () => {
+    const menu = (anchor: HTMLElement, waiting: boolean) =>
+      draw(
+        <Popover anchor={anchor} onClose={() => {}} waiting={waiting}>
+          <Side />
+        </Popover>,
+      );
+    height = 100;
+    const anchor = anchorAt(500);
+    await menu(anchor, true);
+    expect([panel().hasAttribute("data-waiting"), top()]).toEqual([true, 538]);
+    height = 300;
+    await menu(anchor, false);
+    expect([panel().hasAttribute("data-waiting"), top()]).toEqual([false, 196]);
+  });
+
   it("chooses its side anew at another anchor", async () => {
     height = 60;
     const low = anchorAt(650);

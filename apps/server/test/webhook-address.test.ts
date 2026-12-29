@@ -258,6 +258,17 @@ describe("a webhook set off from outside", () => {
       expect(seen).toEqual(escaped);
     });
 
+    it("but not where a person adds the rows by hand in a plugin, on the map say", async () => {
+      const db = await makeDb("Places");
+      await routine(db.id, [{ type: "webhook", url: "{{row.title}}" }]);
+      const headers = { [ACT_AS_HEADER]: await boris.id(), [INTERNAL_HEADER]: INTERNAL_SECRET, ...originHeader("integration", "map") };
+      ok(await app.inject({ method: "POST", url: `/api/databases/${db.id}/rows`, headers, payload: { title: "Colosseo", values: {} } }));
+      await app.automations.idle();
+      seen.splice(0);
+      await addRow(db.id, `${base}/api/own/a/b`);
+      expect(seen).toEqual(["/api/own/a/b"]);
+    });
+
     it("also in a formula of a row that is linked to an event", async () => {
       const db = await makeDb("Calendar");
       const notes = await makeDb("Notes");
@@ -268,6 +279,40 @@ describe("a webhook set off from outside", () => {
       await addRow(notes.id, "a/b", { [event]: [made.id] });
       // The title of the note is the team's own.
       expect(seen).toEqual([`/api/webhook/${UP_ESCAPED}/a/b`]);
+    });
+
+    it("also when one of its rows is chosen in a button's form, while one of a database of one's own goes as it is", async () => {
+      const db = await makeDb("Calendar");
+      const own = await makeDb("Rooms");
+      const notes = await makeDb("Notes");
+      const source = async (name: string, databaseId: string) => ({ databaseId: notes.id, propertyId: await column(notes.id, name, "relation", { databaseId }) });
+      const fields = [
+        { id: "f1", label: "Event", type: "select", required: false, source: await source("Event", db.id) },
+        { id: "f2", label: "Room", type: "select", required: false, source: await source("Room", own.id) },
+      ];
+      const page = await boris.createPage(ws, "Own");
+      const press = async (steps: object[], form: object) => {
+        ok(await boris.put(`/api/pages/${page}/content`, { content: { type: "doc", content: [{ type: "buttonBlock", attrs: { id: "btn-1", config: { form: { title: "F", fields }, steps } } }] } }));
+        return boris.post("/api/buttons/run", { source: { kind: "block", pageId: page, blockId: "btn-1" }, form, now: NOW });
+      };
+      const rowOf = async (database: string, title: string) => (ok(await boris.post(`/api/databases/${database}/query`, {})).json().rows as { id: string; title: string }[]).find((r) => r.title === title)!.id;
+      const elsewhere = `${base.replace("127.0.0.1", "localhost")}/elsewhere`;
+      await invited(db.id, UP);
+      await invited(db.id, elsewhere);
+      await addRow(own.id, "a/b");
+      const chosen = { f1: await rowOf(db.id, UP), f2: await rowOf(own.id, "a/b") };
+
+      ok(await press([hook("{{form.Event}}/on"), hook("{{form.room}}/on")], chosen));
+      expect(seen.splice(0)).toEqual([`/api/webhook/${UP_ESCAPED}/on`, "/api/webhook/a/b/on"]);
+      // Also as the title of the row that a step makes of it.
+      ok(await press([{ type: "add_row", databaseId: own.id, values: { [own.title]: "{{form.event}}" } }, hook("{{created.title}}")], chosen));
+      expect(seen.splice(0)).toEqual([`/api/webhook/${UP_ESCAPED}`]);
+      // It neither chooses the server nor leads on to another one.
+      const other = { f1: await rowOf(db.id, elsewhere) };
+      const whole = await press([{ type: "webhook", url: "{{form.Event}}" }], other);
+      expect([whole.statusCode, whole.json().error, seen.length]).toEqual([400, "bad_url", 0]);
+      expect((await press([hook("go?to={{form.Event}}")], other)).statusCode).toBe(502);
+      expect(seen).toEqual([expect.stringMatching(/^\/api\/webhook\/go/)]);
     });
 
     it("also where the routine copies them out of a space of others, and the copy is noted as both", async () => {

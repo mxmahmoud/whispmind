@@ -29,7 +29,7 @@ import { z } from "zod";
 import { hashToken, newToken } from "../auth/tokens.js";
 import { guestsAllowed, guestsOff, invitationUsable, isGuest } from "../guests.js";
 import { INVITATION_TTL_MS } from "./admin.js";
-import { protectionInfo, protectionUpdate } from "../public-access.js";
+import { isExpired, protectionInfo, protectionUpdate } from "../public-access.js";
 import { siteInfo } from "../sites.js";
 import { getInstanceSettings } from "../settings.js";
 import { attachments, effectivePagePermissions, groups, invitations, pageGroupPermissions, pagePermissions, pages, publicLinks, users } from "../db/schema.js";
@@ -51,9 +51,10 @@ import {
   type ChainEntry,
 } from "../permissions.js";
 import { breadcrumbFor, getPageMeta, inTree, letGoOfOtherSpaces, pageMeta, listDescendants, nextPosition, placeAmongSiblings, siblingsAt, sortPages, toDetail, toSummary, type PageMeta } from "../pages.js";
-import { COVER_IMAGE_TYPES, t } from "@whispmind/shared";
+import { COVER_IMAGE_TYPES, READ_AGAIN_HEADER, t } from "@whispmind/shared";
 import { homePageOf, recordVisit } from "../home.js";
-import { assertBlankPage, copyTree } from "../templates.js";
+import { assertBlankPage, copyTree, copyTreeCounted } from "../templates.js";
+import { oneCallAtATime } from "../image-import.js";
 import { isSyncedSpace, moveSubtreeToSpace, subtreeIds } from "../spaces-move.js";
 import { syncReminders } from "../reminders.js";
 import { listBacklinks } from "../backlinks.js";
@@ -61,15 +62,15 @@ import { getSnapshot, listVersions, recordAgentVersion, recordSnapshot } from ".
 import { applyBlockPlan, planBlockRestore, type BlockPlan } from "../block-restore.js";
 import { currentTokenScope } from "../api-tokens.js";
 import { assertUnique } from "../unique-constraints.js";
-import { editContent, hasLinkLine, yDocToProsemirrorJSON, linkChildPage, unlinkChildPage, readContent, writeContent, type ProseMirrorNode } from "../collab.js";
-import { toMarkdown } from "../markdown.js";
+import { editContent, hasLinkLine, yDocToProsemirrorJSON, linkChildPage, unlinkChildPage, readContent, replaceRootBlocks, writeContent, type ProseMirrorNode } from "../collab.js";
 import { fromAutomation, removedRows, rowSnapshot } from "../automations.js";
 import { changeOrigin } from "../origin.js";
-import { checkContent, parseSentMarkdown } from "../markdown-in.js";
+import { parseSentMarkdown, readSentContent } from "../markdown-in.js";
+import { contentMarkdown, rewriteBlocks, type Rewrite } from "../markdown-keep.js";
 import { buttonsIn, checkButtons } from "../step-targets.js";
 import { assertUnlocked, lockedError } from "../locks.js";
 import { appendDocToPage } from "../attachments.js";
-import { canReadSynced, inlineSyncedBlocks, leftOutOfLink, readsAllShown } from "../synced-blocks.js";
+import { leftOutOfLink, readsAllShown } from "../synced-blocks.js";
 import { audit, personTarget } from "../audit.js";
 import { isInternal, writeCheck } from "../internal.js";
 import { writtenBy } from "../writers.js";
@@ -80,6 +81,9 @@ const contentBody = z
     content: z.unknown().optional(),
     // Adding (POST): before the empty line at the end of the page, as blocks moved there from the editor.
     beforeBlankLine: z.boolean().optional(),
+    // Replacing (PUT) with Markdown: what it can't say stays or is refused, unless its loss is confirmed (markdown-keep.ts).
+    keep: z.boolean().optional(),
+    confirmLoss: z.boolean().optional(),
   })
   .passthrough();
 
@@ -112,6 +116,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
           parentId: input.parentId,
           title: input.title,
           icon: input.icon ?? null,
+          fullWidth: input.fullWidth ?? user.fullWidthPages,
           position: nextPosition(db, input.workspaceId, input.parentId),
           createdBy: user.id,
         })
@@ -132,13 +137,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
   const contentInput = (raw: unknown, userId: string, optional = false): ProseMirrorNode | null => {
     const input = parseBody(contentBody, raw ?? {});
     if (input.markdown !== undefined) return parseSentMarkdown(input.markdown);
-    if (input.content !== undefined) {
-      try {
-        return checkContent(input.content, userId);
-      } catch (e) {
-        throw new HttpError(400, "bad_content", t("error.badContent", { reason: (e as Error).message }));
-      }
-    }
+    if (input.content !== undefined) return readSentContent(input.content, userId);
     if (optional) return null;
     throw new HttpError(400, "invalid_input", t("error.contentMissing"));
   };
@@ -153,12 +152,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const { page } = requirePageRole(db, user.id, req.params.id, "viewer");
     if (page.kind === "database") throw new HttpError(400, "not_a_page", t("error.notAPage"));
     const content = readContent(app.collab, db, page.id);
-    const base = app.config.appUrl;
     // Synced blocks are written out in the Markdown; the JSON keeps them as they are.
-    const markdown = toMarkdown(inlineSyncedBlocks(db, content, canReadSynced(db, user.id)), {
-      file: (id) => `${base}/api/attachments/${id}`,
-      page: (id) => `${base}/page/${id}`,
-    });
+    const markdown = contentMarkdown({ db, userId: user.id, appUrl: app.config.appUrl }, content);
     return { id: page.id, title: page.title, markdown, content };
   });
 
@@ -169,6 +164,21 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (page.kind === "database") throw new HttpError(400, "not_a_page", t("error.notAPage"));
     assertUnlocked(page);
     const doc = contentInput(req.body, user.id)!;
+    const { markdown, keep, confirmLoss } = parseBody(contentBody, req.body ?? {});
+    if (keep && markdown !== undefined) {
+      let done: Rewrite = { splices: [], length: 0, hidden: [] };
+      // Decided on the page as it is while it is written, what somebody types meanwhile included. Its buttons are those it had.
+      await replaceRootBlocks(app.collab, db, page.id, (current) => {
+        done = rewriteBlocks({ db, userId: user.id, appUrl: app.config.appUrl }, current.content ?? [], doc, confirmLoss);
+        if (done.splices.length) recordSnapshot(db, page.id, { content: current, force: true });
+        return done.splices;
+      }, user.id);
+      if (done.splices.length) {
+        recordAgentVersion(db, page.id, readContent(app.collab, db, page.id), user.id);
+        db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
+      }
+      return { ok: true, ...(done.hidden.length ? { hiddenBlocks: done.hidden } : {}) };
+    }
     checkPageButtons(user.id, page, doc);
     recordSnapshot(db, page.id, { content: readContent(app.collab, db, page.id), force: true });
     await writeContent(app.collab, db, page.id, doc, user.id);
@@ -260,20 +270,24 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
-  // Copies a page with its subpages, right after it.
+  // Copies a page with its subpages, right after it. Nothing limits how much that is: with a token, one copy at a time for each person.
   app.post<{ Params: { id: string } }>("/:id/duplicate", async (req) => {
     const user = requireUser(req);
     const { page } = requirePageRole(db, user.id, req.params.id, "viewer");
     if (page.kind === "row" || page.id === homePageOf(db, user.id)) throw new HttpError(400, "not_a_page", t("error.notAPage"));
     if (page.parentId) requirePageRole(db, user.id, page.parentId, "editor");
     else requireWorkspaceRole(db, user.id, page.workspaceId, CAN_CREATE_ROOT_PAGES);
-    const id = await copyTree(db, app.collab, app.config.dataDir, page.id, {
-      workspaceId: page.workspaceId,
-      parentId: page.parentId,
-      position: page.position + 1,
-      userId: user.id,
-      template: page.template,
-    });
+    const copyIt = () =>
+      copyTreeCounted(db, app.collab, app.config.dataDir, page.id, {
+        workspaceId: page.workspaceId,
+        parentId: page.parentId,
+        position: page.position + 1,
+        userId: user.id,
+        template: page.template,
+      });
+    const copied = await (req.tokenScope ? oneCallAtATime(app, `copy:${user.id}`, copyIt) : copyIt());
+    if (!copied) throw new HttpError(429, "copy_running", "Another copy is being made for you. Try again once it is done.");
+    const { pageId: id, automations, leftOut } = copied;
     db.transaction((tx) => {
       tx.update(pages)
         .set({ title: page.title ? t("page.copyTitle", { title: page.title }) : "" })
@@ -284,7 +298,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     });
     const copy = getPageMeta(db, id)!;
     if (page.parentId && hasLinkLine(app.collab, db, page.parentId, page.id)) await linkChildPage(app.collab, db, page.parentId, copy);
-    return { page: toSummary(copy) };
+    return { page: toSummary(copy), automations, ...(leftOut ? { leftOut } : {}) };
   });
 
   app.get<{ Params: { id: string } }>("/:id/backlinks", async (req) => {
@@ -388,8 +402,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     }
     const breadcrumb = breadcrumbFor(chain, (c) => chain.indexOf(c) < visibleFrom);
     // Scripts reading pages with a token don't fill "Recently visited", nor does an open page that only looks again at what
-    // it may do.
-    if (!req.tokenScope && req.query.visit !== "false") recordVisit(db, user.id, page.id);
+    // it may do, or is read again after a change by somebody else.
+    if (!req.tokenScope && req.query.visit !== "false" && !req.headers[READ_AGAIN_HEADER]) recordVisit(db, user.id, page.id);
     const journal = db.select({ id: users.journalPageId }).from(users).where(eq(users.id, user.id)).get()?.id === page.id;
     return { page: toDetail(page, role, breadcrumb, homePageOf(db, user.id) === page.id, journal) };
   });
@@ -478,6 +492,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       requireWorkspaceRole(db, user.id, page.workspaceId, CAN_CREATE_ROOT_PAGES);
     }
     const ids = crossing ? subtreeIds(db, page) : [];
+    const home = homePageOf(db, user.id);
     db.transaction((tx) => {
       if (crossing) {
         // Pages of the space it goes to as well, before all of them are in one space; its rows and synced blocks come home.
@@ -486,7 +501,11 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       }
       tx.update(pages).set({ parentId: input.parentId }).where(eq(pages.id, page.id)).run();
       const moved = getPageMeta(tx, page.id)!;
-      placeAmongSiblings(tx, moved, input.index);
+      // The index counts the pages that lists show there (GET /workspaces/:id/pages): not the person's home page, nor the hidden pages
+      // of synced blocks. The page goes right before the one that has this place now, or last.
+      const siblings = siblingsAt(tx, moved).filter((p) => p.id !== page.id);
+      const next = input.index === undefined ? undefined : siblings.filter((p) => inTree(p) && p.id !== home)[input.index];
+      placeAmongSiblings(tx, moved, next && siblings.indexOf(next));
     });
     // Open editors are checked again: members of the old space who lost access are cut off. First of all, since changing
     // the links below can fail, and the page has moved by then.
@@ -503,7 +522,11 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       if (page.parentId) await unlinkChildPage(app.collab, db, page.parentId, page.id);
       if (input.parentId && !hasLinkLine(app.collab, db, input.parentId, page.id)) await linkChildPage(app.collab, db, input.parentId, page);
     }
-    return { page: toSummary(getPageMeta(db, page.id)!), moved: crossing ? ids.length : 0 };
+    // Under a page with a public link it is public itself, which whoever moves it may not know.
+    const above = getChain(db, page.id);
+    const links = db.select().from(publicLinks).where(inArray(publicLinks.pageId, above.map((c) => c.id))).all();
+    const isPublic = links.some((link) => !isExpired(link) && linkReaches(db, link, page.id, above));
+    return { page: toSummary(getPageMeta(db, page.id)!), moved: crossing ? ids.length : 0, ...(isPublic ? { public: true } : {}) };
   });
 
   /** Moves a page (and its subpages) to the trash; the caller has checked that this person may. */

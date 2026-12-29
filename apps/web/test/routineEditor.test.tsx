@@ -16,7 +16,7 @@ import { secondLine } from "../src/routines/listText";
 import { RoutineEditor } from "../src/routines/RoutineEditor";
 import { FakeNode, pressBeside, propsOf } from "./fakeDom";
 import {
-  address, all, automation, button, choose, chosen, click, does, doc, draw, history, key, one, openRows, radio, radios, rows, section, setup, standIn, status, store, summary, teardown, toggleRow, type, value,
+  address, all, automation, button, choose, chosen, click, does, doc, draw, history, key, one, openRows, radio, radios, rows, section, setup, standIn, status, store, summary, teardown, toggleRow, type, value, DATABASE,
 } from "./routineStandIn";
 
 const close = vi.fn();
@@ -374,6 +374,27 @@ describe("a saved routine", () => {
     expect(status()).toBe(t("routine.editor.off"));
   });
 
+  it("gets no line when it is turned off here: the trial stays in the menu, and nothing under the switch moves", async () => {
+    await open(automation({ enabled: true }));
+    const inMenu = async () => {
+      await click(one("[data-routine-menu]"));
+      const found = all("[data-routine-try]").length;
+      await click(one("[data-routine-menu]"));
+      return found;
+    };
+    for (const on of ["false", "true", "false"]) {
+      await click(theSwitch());
+      expect(theSwitch().getAttribute("aria-checked")).toBe(on);
+      expect(all("[data-routine-status]")).toHaveLength(0);
+      expect(await inMenu()).toBe(1);
+    }
+    // Off when it is opened, it says so.
+    await teardown();
+    setup();
+    await open(automation());
+    expect(status()).toBe(t("routine.editor.off"));
+  });
+
   it("opens the first row that lacks something rather than turning on", async () => {
     await open(automation({ steps: [{ type: "notify", to: [{ kind: "users", userIds: [] }], title: "Water" }] }));
     await click(theSwitch());
@@ -571,6 +592,31 @@ describe("the sentence on a phone", () => {
     expect(height()).toBe(44);
     await toggleRow("told");
     expect([!!line().style.height, height()]).toEqual([false, 44]);
+  });
+});
+
+describe("a routine set up with an API token", () => {
+  const limited = () => all("[data-routine-limited]").map((n) => n.textContent);
+
+  it("says which spaces it reaches, until it is saved here", async () => {
+    standIn.detail.set("r1", { limitedTo: ["Personal space", "Team"] });
+    await open(automation());
+    expect(limited()).toEqual([t("routine.editor.limited", { spaces: "Personal space, Team" })]);
+    // The server answers so once it is saved in the app.
+    standIn.detail.set("r1", { limitedTo: null });
+    await save();
+    expect(standIn.sent("PUT")).toHaveLength(1);
+    await teardown();
+    setup();
+    standIn.detail.set("r1", { limitedTo: null });
+    await open(automation());
+    expect(limited()).toEqual([]);
+  });
+
+  it("says so also to who is in none of them", async () => {
+    standIn.detail.set("r1", { limitedTo: [] });
+    await open(automation());
+    expect(limited()).toEqual([t("routine.editor.limitedUnnamed")]);
   });
 });
 
@@ -824,6 +870,72 @@ describe("more options", () => {
     expect(problem()).toBeUndefined();
     await save();
     expect(body().steps[0].sources).toEqual({ ...sources, addresses: ["https://example.org/x", "https://example.com/y"] });
+  });
+
+  it("of a task that adds rows holds them to the next days and takes a story once, where the database has what that goes by", async () => {
+    const sources = { row: false, rowUrl: null, viewId: null, workspace: false, web: true, domains: [] };
+    const output = { kind: "rows" as const, databaseId: "db1", max: 5, values: {} };
+    const steps: Automation["steps"] = [{ type: "ai", instructions: "Find news", sources, depth: "quick", output }];
+    const columns = DATABASE.properties as unknown as object[];
+    columns.push({ id: "link", name: "Link", type: "url", config: {} });
+    try {
+      await open(automation({ databaseId: "db1", steps, access: { edit: "owner", ask: true } }));
+      await toggleRow("more");
+      const days = () => all("input", section("more")).find((i) => propsOf(i).name === "within");
+      const story = () => field("[data-routine-option='oneStory']").querySelector("button")!;
+      expect(section("more").textContent).toContain(t("routine.more.withinHint", { column: "Date" }));
+      expect(propsOf(days()).value).toBe("");
+      await type(days(), "28");
+      await click(story());
+      await save();
+      expect(body().steps[0].output).toEqual({ ...output, within: 28, oneStory: true });
+      await toggleRow("more");
+      expect(value("more")).toBe("Only the next 28 days · the same story only once");
+      // More than a year is a year; emptied, there is no limit and nothing is written.
+      await toggleRow("more");
+      await type(days(), "9999");
+      await save();
+      expect(body().steps[0].output).toEqual({ ...output, within: 366, oneStory: true });
+      await type(days(), "");
+      await click(story());
+      await save();
+      expect(body().steps[0].output).toStrictEqual(output);
+    } finally {
+      columns.pop();
+    }
+  });
+
+  it("of a task asks nothing of websites where entries have no page, and nothing of days where they have no date", async () => {
+    const sources = { row: false, rowUrl: null, viewId: null, workspace: false, web: true, domains: [] };
+    const output = { kind: "rows" as const, databaseId: "db1", max: 5, values: { date: "{{today}}" } };
+    await open(automation({ databaseId: "db1", steps: [{ type: "ai", instructions: "Find news", sources, depth: "quick", output }], access: { edit: "owner", ask: true } }));
+    await toggleRow("more");
+    expect(all("[data-routine-option='oneStory']", section("more"))).toHaveLength(0);
+    expect(all("[data-routine-kept='within']", section("more"))).toHaveLength(0);
+  });
+
+  it("of a task keeps every website that is typed, says when they are too many, and saves nothing until some are gone", async () => {
+    const sources = { row: false, rowUrl: null, viewId: null, workspace: false, web: true, domains: [] };
+    const output = { kind: "rows" as const, databaseId: "db1", max: 5, values: {} };
+    const steps: Automation["steps"] = [{ type: "ai", instructions: "Find news", sources, depth: "quick", output }];
+    await open(automation({ databaseId: "db1", steps, access: { edit: "owner", ask: true } }));
+    const problem = () => all("[data-routine-domains-problem]", section("more"))[0]?.textContent;
+    const sites = Array.from({ length: 21 }, (_, i) => `site${i + 1}.example`);
+    const tooMany = t("automation.aiDomainsTooMany", { count: 21, max: 20 });
+    await toggleRow("more");
+    await type(field("[data-routine-domains]"), sites.slice(0, 20).join("\n"));
+    expect(problem()).toBeUndefined();
+    await type(field("[data-routine-domains]"), sites.join("\n"));
+    expect(problem()).toBe(tooMany);
+    await toggleRow("what");
+    await save();
+    expect(standIn.calls.filter((c) => c.method !== "GET")).toHaveLength(0);
+    expect(openRows()).toEqual(["more"]);
+    expect(alertIn("more")).toBe(tooMany);
+    expect(propsOf(field("[data-routine-domains]")).value).toBe(sites.join("\n"));
+    await type(field("[data-routine-domains]"), sites.slice(1).join("\n"));
+    await save();
+    expect(body().steps[0].sources.domains).toEqual(sites.slice(1));
   });
 
   it("of a task opens where the pages to read are when the server refuses one, also with the web turned off", async () => {

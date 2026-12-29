@@ -71,6 +71,9 @@ function serviceFor(app: FastifyInstance, user: UserRow): { info: AiProviderInfo
   }
 }
 
+/** Whether an assistant can change something for this person: AI runs are on, and there is a service that lets them in. */
+export const hasAssistant = (app: FastifyInstance, user: UserRow): boolean => getInstanceSettings(app.db).aiRuns && !!serviceFor(app, user);
+
 /** "1" or "true", "0" or "false" in an address. */
 const flag = z.enum(["1", "true", "0", "false"]).transform((v) => v === "1" || v === "true");
 
@@ -321,6 +324,8 @@ export const aiAdminRoutes: FastifyPluginAsync = async (app) => {
         cancelRequested: aiRuns.cancelRequested,
         calls: aiRuns.calls,
         maxCalls: sql<number | null>`json_extract(${aiRuns.input}, '$.limits.calls')`,
+        tokensIn: aiRuns.tokensIn,
+        tokensOut: aiRuns.tokensOut,
         createdAt: aiRuns.createdAt,
         startedAt: aiRuns.startedAt,
         finishedAt: aiRuns.finishedAt,

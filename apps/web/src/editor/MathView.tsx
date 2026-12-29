@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import { t } from "@whispmind/shared";
 import { Popover } from "../database/Popover";
+import { forInputMethod } from "../lib/focus";
 import { renderMath, renderedNow, type Rendered } from "./math";
 
 /** Typing pauses this long before the preview is drawn again. */
@@ -137,7 +138,7 @@ function MathEditor({
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
             // Enter closes an equation in a line; a block takes several lines, and closes with Ctrl+Enter.
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey || (!display && !e.shiftKey))) {
+            if (e.key === "Enter" && !forInputMethod(e.nativeEvent) && (e.ctrlKey || e.metaKey || (!display && !e.shiftKey))) {
               e.preventDefault();
               onClose();
             }

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { and, asc, count, eq, gte, inArray, isNotNull, lt, ne, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, ne, type SQL } from "drizzle-orm";
 import { atLeast, iconText, tIn, type Locale, type NoticeKind } from "@whispmind/shared";
 import type { Db, DbLike } from "./db/index.js";
 import { automationNotices, pageMentions, pages, syncState, users } from "./db/schema.js";
@@ -54,6 +54,13 @@ export interface Notice {
   actorId?: string | null;
   /** Only the entry in the feed: nothing is sent to the person's devices or by e-mail. */
   quiet?: boolean;
+  /**
+   * Adds up: while the notice that this one would replace is unread, and from this time or later, what it said stays below the new text.
+   * Left out: the new one takes its place.
+   */
+  since?: Date;
+  /** With `since`: words that count what was done now ("3 new rows in Ideas"). Said before as well, they are said twice: it was done twice. */
+  counted?: string;
 }
 
 /**
@@ -71,6 +78,26 @@ const paragraphs = (s: string) =>
 export function noticeTexts(notice: { title: NoticeText; body?: NoticeText }, locale: Locale): { title: string; body: string } {
   const text = (v: NoticeText | undefined) => (typeof v === "function" ? v(locale) : (v ?? ""));
   return { title: oneLine(text(notice.title)).slice(0, NOTICE_TITLE_MAX), body: paragraphs(text(notice.body)).slice(0, NOTICE_BODY_MAX) };
+}
+
+/**
+ * The text of a notice with that of the one before it below, line by line: what the new one says too is left out there, and so are empty
+ * lines. It is cut at the end of a line where it would get too long, and ends with "…" then. A heading that was another one is a line too.
+ */
+function addedUp(now: { title: string; body: string }, before: { title: string; body: string }, counted = ""): string {
+  const again = (line: string) => !!counted && line.includes(counted);
+  const said = new Set([now.title, ...now.body.split("\n")].map((line) => line.trim()).filter((line) => !again(line)));
+  const lines = [before.title, ...before.body.split("\n")].filter((line) => line.trim() && !said.has(line.trim()));
+  const whole = [...(now.body ? [now.body] : []), ...lines].join("\n");
+  if (whole.length <= NOTICE_BODY_MAX) return whole;
+  let text = now.body;
+  for (const line of lines) {
+    const next = text ? `${text}\n${line}` : line;
+    // With room for the sign that says that there was more.
+    if (next.length > NOTICE_BODY_MAX - 2) break;
+    text = next;
+  }
+  return text.length <= NOTICE_BODY_MAX - 2 ? (text ? `${text}\n…` : "…") : text;
 }
 
 const HOUR = 3600_000;
@@ -146,11 +173,28 @@ export async function addNotification(app: FastifyInstance, notice: Notice): Pro
   const where = `${iconText(page.icon)}${page.title || tIn(locale, "common.untitled")}`;
   const texts = noticeTexts(notice, locale);
   const title = texts.title || where.slice(0, NOTICE_TITLE_MAX);
-  const { body } = texts;
+  let { body } = texts;
   const actorId = notice.actorId && db.select({ id: users.id }).from(users).where(eq(users.id, notice.actorId)).get() ? notice.actorId : null;
   const now = new Date();
-  const fields = { kind: notice.kind, title, excerpt: body, actorId, readAt: null, createdAt: now };
   const id = db.transaction((tx) => {
+    const { since } = notice;
+    const before =
+      since &&
+      tx
+        .select({ title: pageMentions.title, body: pageMentions.excerpt })
+        .from(pageMentions)
+        .where(
+          and(
+            eq(pageMentions.pageId, notice.pageId),
+            eq(pageMentions.mentionId, notice.key),
+            eq(pageMentions.userId, notice.userId),
+            isNull(pageMentions.readAt),
+            gte(pageMentions.createdAt, since),
+          ),
+        )
+        .get();
+    if (before) body = addedUp({ title, body }, { title: before.title ?? "", body: before.body ?? "" }, notice.counted);
+    const fields = { kind: notice.kind, title, excerpt: body, actorId, readAt: null, createdAt: now };
     const row = tx
       .insert(pageMentions)
       .values({ id: randomUUID(), pageId: notice.pageId, mentionId: notice.key, userId: notice.userId, ...fields })

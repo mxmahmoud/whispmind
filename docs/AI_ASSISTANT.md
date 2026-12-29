@@ -24,7 +24,8 @@ In **Administration › Plugins › AI assistant**:
 | API key | The service's key, kept encrypted on the server (with `APP_SECRET`) and never shown again. Changing the service or the address of the model deletes it, unless a new key is typed in the same save. Not needed for Ollama. |
 | Model | Empty for the default: `claude-opus-5-5` (Anthropic), `gpt-5-mini` (OpenAI), `mistral-small-latest` (Mistral), `llama3.2` (Ollama). Any model of the service can be typed. |
 | Address of the model | Ollama: its address, `http://localhost:11434` when empty (in Docker, the address of the machine running Ollama, e.g. `http://192.168.1.20:11434` or `http://host.docker.internal:11434`). OpenAI: the address of a compatible server (`http://192.168.1.20:1234/v1`), empty for OpenAI itself. |
-| Longest answer (tokens) | What the model may write for one answer, its reasoning included. 0 for the default: 64,000 with Anthropic (128,000 at the effort Maximum, for the Claude models that can write it), 16,000 with Ollama (which sets no limit of its own); OpenAI, Mistral and a server compatible with OpenAI's API keep their model's own limit unless a number is given. A service refuses a number higher than its model can write (4,096 for OpenAI's `gpt-4-turbo`), and a reasoning model counts its thinking in it. Sent as `max_tokens` (Anthropic, Mistral, a compatible server), `max_completion_tokens` (OpenAI) or `num_predict` (Ollama). |
+| Longest answer (tokens) | What the model may write for one answer, its reasoning included. 0 for the default: 64,000 with Anthropic (128,000 at the effort Maximum, for the Claude models that can write it), 16,000 with Ollama (which sets no limit of its own); OpenAI, Mistral and a server compatible with OpenAI's API keep their model's own limit unless a number is given. A service refuses a number higher than its model can write (4,096 for OpenAI's `gpt-4-turbo`), and a reasoning model counts its thinking in it: when that takes all of it, the answer or the run ends before its first word, and says which settings help: this number, the context window where one is set, or the thinking effort. Sent as `max_tokens` (Anthropic, Mistral, a compatible server), `max_completion_tokens` (OpenAI) or `num_predict` (Ollama). |
+| Context window (tokens) | For a model on a server of your own (Ollama, or an address of the model): how much it reads and writes at once. 0 (the default): nothing is said of it. See [How much context a model of your own has](#how-much-context-a-model-of-your-own-has). |
 | Longest time for an answer (seconds) | 300 by default, between 10 and 3,600, from the request to the last word: past it, the answer stops where it is, and says so. Raise it for a slow model on your network. A higher effort gets more: 1.5 times at Medium, twice at High, 4 times at Maximum, an hour at most. |
 | Thinking effort: selection menu | How much the model thinks before it answers an entry of the menu of a selection. **Service default** (the default) sends nothing: the service decides. **Off** turns thinking off where the service has such a value, else asks for the least (with Claude, the effort Low: thinking is never turned off in so many words, as some models refuse it). Then **Low**, **Medium**, **High**, **Maximum**. With Claude, choose **Low** to keep the speed of earlier versions. See [Thinking effort](#thinking-effort). |
 | Thinking effort: chat | The same, for the answers of the chat, about a page or about everything. In a conversation, people may choose another level (see below); guests always get this one. A spoken question is answered at Fast unless a level was chosen. A person's choice also sets how many rounds of looking up an answer may take. |
@@ -33,6 +34,8 @@ In **Administration › Plugins › AI assistant**:
 | How a compatible server is told the effort | For "OpenAI, or a compatible server". **Automatic** (the default): OpenAI's own reasoning models and `api.deepseek.com` get their own words, other servers nothing. **OpenAI** sends `reasoning_effort` (low, medium, high), **DeepSeek** sends `thinking` and `reasoning_effort`, **Nothing** sends nothing, even to OpenAI. |
 | Requests per person per day | 0 for no limit. The count starts again at midnight, server time, and survives a restart. A request is counted when it is sent, and given back when the service didn't take it. An answer of the chat that looks things up counts one for each time the model is asked, and one for each web search (see [Limits of one answer, and of a person](#limits-of-one-answer-and-of-a-person)). Whatever this limit, one person can send at most 20 questions a minute, the entries of the selection menu included. |
 | Requests per day for the whole server | 0 for no limit. Everyone and every use together; the count starts again at midnight, server time. When both limits are set, the one per person is checked first. |
+| Price of a million tokens read, and of a million tokens written | 0 by default: no sum of money is shown. The two prices as your service bills them (`0.25`, `15`); Administration › AI then shows administrators about what the last 30 days cost. See [What it costs](#what-it-costs). |
+| Currency of these prices | `$` by default. The sign or short name shown with the sum, 4 characters at most. Nothing is converted. |
 | Guests may use it too | Off by default: only members, not people invited from outside on a page. |
 | Questions on everything one can read | On by default: adds **Everything** to the chat, and lets the assistant look into all the pages and databases a person may read (see below). Off, the chat is about the open page only, and so is what the assistant looks up. |
 | Help about Whispmind | On by default: the chat also answers questions about Whispmind itself, from a short built-in help (sections in their own tag, which the assistant can also look into) and a list of the app's features of at most 1,500 characters sent with each question. Nothing of anyone's pages goes into the help. |
@@ -69,6 +72,30 @@ Services whose API follows OpenAI's work with **OpenAI, or a compatible server**
 | LM Studio (on your network) | `http://192.168.1.20:1234/v1` | the model loaded |
 
 Changing a setting takes effect at once; pages already open pick up the menu's new note when reloaded.
+
+### How much context a model of your own has
+
+A model reads and writes within its context window: the rules of an answer, the question with what goes with it, what is
+looked up, and the answer itself. The services on the internet have room for all of it. A model at home has as much as
+its server gives it, and Ollama gives it a few thousand tokens unless told otherwise. What is longer loses its start
+without a word, and the rules stand at the start: the answer then ignores what was asked, or mixes things up.
+
+Set **Context window (tokens)** when that happens, or before you give routines to such a model:
+
+- **16,000** holds an answer of the chat with what usually goes with it. **32,000** leaves room for routines that read
+  long pages or tables. Under 8,000 little more than the rules fits; a number under 4,000 counts as 4,000.
+- Not more than the model was made for (`ollama show` names its "context length"), and not more than fits into memory:
+  twice the context takes about twice the memory beside the model itself. When an answer becomes much slower after the
+  change, the model no longer fits into the memory of the graphics card: take less.
+- For Ollama, the number is sent with every request (`num_ctx`). Another server (LM Studio, vLLM, llama.cpp) has a
+  setting of its own for it: type the same number here.
+
+A third of the window, or **Longest answer (tokens)** if that is less, is kept for the answer. The chat and the runs of
+routines keep what they send within the rest, counted as 2.5 characters for a token. A passage from the menu of a
+selection is sent whole: when it is too long, Ollama refuses it, and the assistant says that it is too much text.
+
+The thinking of a model stands in the window too. When it fills what the request has left, the answer ends before its
+first word, however high **Longest answer (tokens)** is: take a larger window, or a lower [thinking effort](#thinking-effort).
 
 ### Thinking effort
 
@@ -229,6 +256,10 @@ the line is folded, with its reason: "The web search didn't work: too many looku
 web for «…»", "example.org: refused by the site". That your own pages hold nothing on some words is no failure, and is
 said in the opened list only. A line whose result never came, as the answer was stopped, says **stopped**.
 
+**Look again** stands under the newest answer when a lookup on the web failed only for the moment: the site was too slow
+or couldn't be reached, or the search didn't work. It asks the same question anew; what the first answer changed isn't
+changed twice. It isn't offered where a second look would find the same, as when the site refused it or the page is gone.
+
 The answer cites what it used with numbers, **[1]**, **[2]**, listed under it as **Sources**. A page, row or database
 of yours opens in the app, with the chat still open beside it; a row is listed with its database, a sub-page with the
 page it is under. A web page is listed with its title and its site, and opens in a new tab once the app has shown you
@@ -241,7 +272,8 @@ conversation belongs to that page.
 About **Everything**, it belongs to no page, and the page you have open goes along as one thing among others. Neither
 limits what the assistant may look up: in both it can search all the pages and databases you may read, and the web
 after your yes. Only where an administrator turned off **Questions on everything one can read** are the lookups kept to
-the page that is open and to the databases under it or shown on it; **Everything** isn't offered then.
+the page that is open and to the databases under it or shown on it; **Everything** isn't offered then. Of other
+databases, the AI service is told the name, the columns and the choices only when your question names one.
 
 ### Looking things up on the web
 
@@ -339,8 +371,8 @@ search](#web-search).
 ### What the assistant changes
 
 The chat also makes what you ask for: "Move the dentist to Friday at 3", "Add milk and bread to the shopping list",
-"Tick off the rent". A row that is moved to another day keeps its time, and one with an end its length, also when you
-name a new time, unless you say otherwise.
+"Tick off the rent", "Remind me tomorrow at 8 to call the plumber". A row that is moved to another day keeps its time,
+and one with an end its length, also when you name a new time, unless you say otherwise.
 
 Under the answer stands a short card for each change:
 
@@ -349,8 +381,8 @@ Under the answer stands a short card for each change:
   **Undo all** takes all of them back. What somebody has changed since stays as it is, and the card names it. A new page or
   row that somebody else has added to since stays as well: the card says what was added and what is below it, and **Move
   to the trash all the same** takes it away with them. The page behind the chat shows a change, and its undoing, at once.
-  When a change writes only what is there already, the card says **Already so**, and there is nothing to undo. A row is
-  named with its date, so that two rows of the same name can be told apart.
+  When a change writes only what is there already, the card says **Already so**: nothing was made, there is nothing to
+  undo, and it asks for no press. A row is named with its date, so that two rows of the same name can be told apart.
 - **What waits for you**, with **Apply** and **Dismiss**. **Preview**, or **Details** once it is done, shows all of a new
   page, of a longer text or of several rows. If something changed since the card was shown, it isn't applied: the card
   shows it as it is now, and you press again.
@@ -358,17 +390,72 @@ Under the answer stands a short card for each change:
   given, a value that a column doesn't take, or more than ten changes at a time), a line under the cards says how many
   are missing. Look at the cards, and ask again for what isn't there.
 
-At first every change waits for your press. With **Apply the assistant's changes at once**, what you ask for in the
-chat is done without it, but only where nobody but you can read it, or in a space you trust. Turn it on under the
-first change that waits, with the settings button at the top of the chat, or in **My account › AI**; only you
-can. Once it is on, the spaces in which others can read or write too, or once could write, stand below it, each with a
-tick: trust a space, and neither what is written there nor who reads there makes your changes wait. Under a change that
-waits for that reason, the chat offers the same with **Trust** and the name of the space. Some changes wait all the
-same, and the card says why: many at a time, moving something to the trash, using a template, a place that guests or a
-public link can see, a change that others would be told of or that starts a routine or reaches a calendar, and any
-change for which something from outside was read (the web, a calendar, the answers to a form, a guest's text, an
-imported file). Rows that came from a calendar you had stopped following before the update to 6.2.3 count as your own,
-as nothing tells any more where they came from.
+**What is there already isn't added a second time by itself.** Ask for milk and bread while milk is on the list and not
+ticked off, and the bread is added; for the milk, a card says **Already in Shopping: Milk**, with **Add again** if you
+want it twice. The app compares this itself, by the titles of the rows, whatever
+their case and accents: only with rows of that same database that you can read, that aren't done (by its first status
+column, else its first checkbox), and that aren't in the trash. In a database with a date, the day counts as well: a
+coffee yesterday and one today are two entries, while one without a day may be either and is asked about. Titles that
+are only alike ("milk 2 l") are different ones. Ask for "another milk", or say "add it anyway", and it is added like any
+other row.
+
+**What waits already isn't put on a second card.** "Put bread and tomatoes on the shopping list" shows a card that waits
+for you. Say "And cheese, too" before you have pressed anything, and the next card holds the cheese alone, also when the
+assistant wrote all three again: you can apply both, and nothing is there twice. The line under the new card names what
+was left out of it. When nothing else is left, there is no new card, and the answer says that it was waiting for your
+press already. The app looks at the open cards of the same conversation, and compares as above: the database, the title
+and the day. A row that says more than the one that waits, a time or an amount, comes on a card of its own, as you may
+have put something right: dismiss the older one then. So does one you want once more ("another bread"), and one whose
+card you have dismissed. A change of cells is left out when the last card that waits for that row holds the same.
+
+When nothing at all comes of a message, as everything waits already, is set already or was so already, the few words that
+the assistant wrote before it are taken back. Only what the app says stays in the chat, and the voice says nothing else:
+"I tick off the apples" would sound as if it were done. Where a part was made, the assistant's words stay.
+
+**Reminders.** "Remind me on Friday at 8 to call the plumber" sets a reminder for you, and for nobody else. The app adds
+a note with these words to your inbox and reminds you of it at that time, on the devices that get your notifications; it
+stands with your other reminders under **Notifications**. The time is that of the device you ask on, also when the
+server is in another time zone, and a day without a time means 9:00. When you are asked something first, about the web
+say, and answer on another day, "tomorrow" is still the day after your question. The card names the day and the time,
+and the voice chat says them aloud, so that you notice a time that was understood wrongly. A reminder is set at once,
+also where your other changes wait for your press: only you see it. It waits all the same when something from outside,
+or the words of others in a space you don't trust, were read for it, or when others can read your inbox. A time that is
+over can't be used: the card says so, the voice names that time and says that it couldn't be done, and nothing is set.
+**Undo** moves the note to the trash, and the reminder goes with it; **Redo** brings both back, but a reminder whose
+time has passed meanwhile doesn't go off any more. To change one, open **Notifications**. Guests have no inbox, so the
+assistant sets none for them; routines and work in steps set none either.
+
+A reminder is set once. When you have one of the same words for the same moment, whoever set it, it isn't set a second
+time, and the line under the cards, or the answer, says that there was one already. The same words at another time are
+another reminder.
+
+"What did I want to be reminded of?" is answered from the same list: your own reminders that are still open, whether the
+assistant set them, you did, or they stand on a date in a page, with the time on your clock. "What is on tomorrow?"
+counts them as well. A guest is told of their own on the pages that are shared with them.
+
+At first every change but a reminder waits for your press. With **Apply the assistant's changes at once**, what you ask
+for in the chat is done without it, but only where nobody but you can read it, or in a space you trust. Turn it on under
+the first change that waits, with the settings button at the top of the chat, or in **My account › AI**; only you can.
+Once it is on, the spaces in which others can read or write too, or once could write, stand below it, each with a tick:
+trust a space, and neither what is written there nor who reads there makes your changes wait. Under a change that waits
+for that reason, the chat offers the same with **Trust** and the name of the space. Some changes wait all the same, and
+the card says why: many at a time, moving something to the trash, using a template, a place that guests or a public link
+can see, a change that others would be told of or that starts a routine or reaches a calendar, and any change for which
+something from outside was read (the web, a calendar, the answers to a form, a guest's text, an imported file). Rows
+that came from a calendar you had stopped following before the update to 6.2.3 count as your own, as nothing tells any
+more where they came from.
+
+<a id="texts-of-your-own-that-count-as-from-outside"></a>
+
+**What you wrote yourself, elsewhere.** An imported file may be anybody's, so its pages count as from outside, also when
+they are your own notes from another tool. Say so at the import with **I wrote this myself**: the tick is there for files,
+for a CSV file and for the import from Notion, and is off at first. For what is there already, the menu of a page, a row or
+a table has **No longer count as from outside…**, for whoever has full access to it, as long as something of it is marked.
+It takes the mark off the page and everything below it that isn't in the trash: what was imported or copied, what a
+routine or the assistant wrote there from outside, and what somebody left behind who was a guest there. A question says
+first what that means, as the mark can't be put back. What a calendar or a public form fills stays marked, and so does what
+a guest can write in now. Do this only when you know what the texts say: they can then lead to changes that are made at
+once, also for others who can read them. The activity log of administrators has a line for each time.
 
 **A change is made where the assistant writes it**, before anything that it looks up in the same breath. "Add milk to
 the shopping list, and when does the swimming pool open?" adds the milk first: its card is there while the answer goes
@@ -391,11 +478,11 @@ changed before can still be undone, in the conversation and in My account. After
 the backup made before the update, the answers of the chat that changed something count there as runs, so work in
 steps may be refused there for up to a day.
 
-When the connection breaks before an answer is over, the answer ends there, and a change that it had begun to make is
-made all the same. The chat says that the connection broke and that it is checking, and asks the server until it
-answers: then it shows what the server kept of the answer, with its changes, or says that nothing was changed. **Try
-again** asks the same question again, and what was done already isn't done twice. The same goes for **Apply**, **Undo**
-and **Redo**.
+When the connection breaks before an answer is over, the server goes on with it as when you leave the chat (see below),
+and a change that it had begun to make is made in any case. The chat says that the connection broke and that it is
+checking, and asks the server until it answers: then it shows what the server kept of the answer, with its changes, or
+says that nothing was changed. **Try again** asks the same question again, and what was done already isn't done twice.
+The same goes for **Apply**, **Undo** and **Redo**.
 
 When an answer changed something and then failed, because the AI service refused to go on, say, **Try again** goes on
 with that answer, also after the conversation was closed and opened again: the assistant is told what was changed, and
@@ -405,8 +492,23 @@ missing."
 
 **Stop** ends an answer where it is: the request to the AI service, and whatever is being looked up. What the answer
 changed before that stays, and the chat says so, "Stopped. What was changed before stays, and can be undone.", with
-the cards and **Undo**. When the answer was already over as Stop arrived, the chat says that Stop came too late. Closing
-the app, or a phone that locks its screen, ends an answer in the same way; closing only the chat doesn't.
+the cards and **Undo**. A change that still waits for your press has changed nothing: the chat then says "Stopped."
+alone, and the card goes on waiting. Pressed while the connection is gone, Stop is remembered and carried out as soon as
+it is back, and the chat says that. When the answer was already over as Stop arrived, the chat says that Stop came too late. An
+answer that another window or device of yours is writing in the conversation has **Stop** beside it, too.
+
+**Leaving is not stopping.** Close the chat or the app, or let the phone lock its screen: the server goes on with the
+answer and keeps it in the conversation, with its sources and changes. Back in the chat you read "Still working on the
+answer…" until it is there. Opened anew within an hour, on the same device, the app goes back to that conversation, and a
+dot on the round button says that the answer has come. If it ends while nobody looks for it, you get a notification on
+the browsers and installed web apps where **Get notifications on this device** is on: that your answer is ready, that
+something was changed or waits for you, or both, that the assistant has a question (whether it may look something up on
+the web), or that it couldn't finish. It holds nothing of the text. The Android app doesn't show this one: the answer is
+in the conversation when you open it. Two answers of one person go on like this at the same time, and eight on the whole
+server; one more ends when you leave it. In a conversation that isn't kept there is nothing to come back to once the
+chat is closed for good. When the server itself was restarted in the middle of an answer, the chat says so, and whether
+something had been changed by then, and offers **Try again**. The conversation keeps that in the place of the answer, so
+that you read it in the history and on other devices as well.
 
 ### Talking with the assistant
 
@@ -440,8 +542,8 @@ pause. One turn lasts a minute at most. After two minutes without a word, or whe
 turned off, and the button turns it on again. When the connection breaks, the voice says so in a sentence, and later
 what came of your question. A question that was refused is in the field when the voice chat ends, to be sent again. The
 screen stays on while the voice chat listens, thinks, looks something up or speaks, where the browser can keep it on: a
-phone that turns its screen off hides the page, which ends the voice chat and stops what is being looked up. With the
-microphone off, the screen goes off as it always does.
+phone that turns its screen off hides the page, which ends the voice chat. The answer that was being worked on stands in
+the conversation afterwards, and isn't read aloud. With the microphone off, the screen goes off as it always does.
 
 Escape, **End voice chat**, closing the chat, opening the history, hiding the tab and signing out all stop the microphone
 and the voice at once. So does going to another page while you ask about **This page**, as the chat closes then. With
@@ -452,9 +554,10 @@ Everything you say is an ordinary question of the conversation, and counts as on
 three sentences, and offers to go on when there is more to say. It is worked out at the effort **Fast**, unless you
 chose an effort for the conversation. What you ask for is changed as it would be if you had typed it: the voice says
 "Done." as soon as the change is made, and how to take it back, "Say “undo” to take it back.", once the answer is over.
-It also reads the line under the cards that says when some changes were left out. "Undo that" and its like, in English,
-French, German, Spanish and Italian, undo what the last answer changed. A change that waits still waits for **Apply**:
-no word presses that button, and the voice tells you so.
+It also reads the line under the cards that says when some changes were left out, and names what is there already: say
+"add it anyway" if you want it twice. "Undo that" and its like, in English, French, German, Spanish and Italian,
+undo what the last answer changed. A change that waits still waits for **Apply**: no word presses that button, and the
+voice tells you so.
 
 **While it looks something up**, the voice says so, in sentences of its own that are read among those of the answer
 and never cut one off: "I'm looking it up on the web." before the first search or web page of an answer; "Still
@@ -557,7 +660,7 @@ One answer is bounded, so that neither a question nor a text that the assistant 
 | Requests to the AI service for one answer | 5; 3 when you chose the effort **Fast**, or asked by voice and chose none; 8 with **Thorough** or **Maximum** |
 | Lookups asked for at once | 4; what is asked for beyond that isn't run, and the assistant is told so |
 | Time for all the lookups of an answer | 20 seconds; 45 with **Thorough** or **Maximum** |
-| What all the lookups of an answer may bring | 40,000 characters; with Ollama or a model on your own network 16,000, what goes with the question included |
+| What all the lookups of an answer may bring | 40,000 characters; with Ollama or a model on your own network 16,000, what goes with the question included; less when the [context window](#how-much-context-a-model-of-your-own-has) that is set holds less |
 | What one lookup may bring | 14,000 characters for a search of your pages, 20,000 for a page or row, 10,000 for a database or for days, 8,000 for the help, 6,000 for each web page that a search reads, 8,000 for a web page read by itself. Of a page, row or web page read by itself, about 400 of these are the lines around its text |
 | Web searches | 4 |
 | Web pages read | 8, those that a search reads by itself included; a page counts once its site was asked for it |
@@ -573,6 +676,31 @@ For one person:
   answer that looks things up counts one for each round, and each web search counts one more. The limit is checked
   when a question is sent; an answer that has begun isn't cut off by it.
 - 20 questions a minute.
+
+### What it costs
+
+The assistant adds up the tokens (pieces of words, by which services bill) that the service says it read and wrote:
+
+- **What is counted**: every request to the model, those of the menu and the chat apart from those of routines. Only what
+  the service reports: nothing is estimated. The reasoning of a model is part of what it writes. What a service had kept
+  ready from an earlier request (its cache) is part of what it reads, although most services bill it at less. The search
+  service, the speech service and the search by meaning aren't counted.
+- **Without a count**: some servers report nothing, and an answer that was stopped or cut before its end may have no count,
+  or only that of what was read. Such requests are counted as requests, and the number of them is given.
+- **For whom**: the person who asked; for a routine, the one it runs as. A day begins at midnight, server time. An answer
+  counts for the day on which it ended.
+- **For how long**: 35 days. The counts are numbers only, never a text or a page, and are deleted with the account. Turning
+  the plugin off keeps them.
+
+**My account › AI** shows you your own: today and the last 30 days. **Administration › AI › Tokens** shows administrators
+a line for each person and one for everyone, for today, 7 days and 30 days, on demand the chat and routines apart, and the
+list of runs says what each run read and wrote. Whispmind knows no prices: once administrators have typed what a million
+tokens read and written cost, in the settings of the plugin, they also see about what the last 30 days cost. Tokens that
+the service had kept ready are counted in full there, so that the bill may be lower. Nobody else sees the sum.
+
+Anthropic, OpenAI, Mistral AI, DeepSeek and Ollama report their count. OpenAI does so only when asked, so the assistant
+asks when it uses OpenAI's own address. A server whose address you typed isn't asked, since some refuse what they don't
+know: it is counted when it reports by itself.
 
 ### Tabs opened before the update, and answers worked out in steps
 
@@ -753,6 +881,9 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   gets the table of that database, of two at most: the counts over all its rows and up to 60 of them. A name stands as
   words of its own when no Latin, Greek or Cyrillic letter and no digit comes right before or after it; in Chinese,
   Japanese or Thai, which put nothing between words, it counts wherever it stands.
+  A question about your reminders also gets your own open ones, 20 at most and those to come first: when each goes off,
+  what of, and the title of its page. One about a day ("What is on tomorrow?") gets those from 14 days back to 60 days
+  ahead. No other question does.
   For Ollama, and for a model at an address of the server itself or of your local network (`localhost`,
   a name without a dot or ending in `.local`, `.lan`, `.internal` (such as `host.docker.internal`), `.home.arpa` or
   `.fritz.box`, a private address such as `192.168.1.20`), it is
@@ -760,7 +891,8 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   on the internet that is set up with its address, like DeepSeek, OpenRouter or Groq, is sent as much as the others.
 - What the assistant then looks up for the answer goes to the AI service too, with the next request of the same answer:
   passages and rows found in your pages, a page or row read in full, the table of a database or its rows of some days,
-  the rows of some days in all your databases (92 days at most), sections of the help, and what was read on the web.
+  the rows of some days in all your databases with your own reminders of those days (92 days at most), sections of the
+  help, and what was read on the web.
   How much that can be is said under [Limits of one answer, and of a person](#limits-of-one-answer-and-of-a-person).
   Each of these requests holds the ones before it again: the question, what went with it, and what was looked up so
   far.
@@ -814,7 +946,7 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
 - The service's prompt caching isn't asked for. Within one answer of the chat, what is sent begins the same way each
   time: the system text, the tag drawn for the answer and the first message stay as they are, and each round only adds
   to them, so that a service which keeps the beginning of an exchange ready by itself can do so.
-- Usage is counted per person and per day, never the texts. The service's own rules about the data it receives
+- Usage is counted per person and per day, never the texts (see [What it costs](#what-it-costs)). The service's own rules about the data it receives
   apply (see its terms).
 - People who may not use the assistant (guests, unless allowed) aren't told which model is used nor where it is.
 
@@ -862,16 +994,19 @@ text can be read without your having chosen it. This is what stands between it a
   has your notes copied to a place its writer reads gets nowhere.
 - What counts as somebody else's goes by the place, not by who wrote a line: whatever stands in a space, or below a
   page, where another member may write, or once could: what they wrote is still there after they have left or may only
-  read, and after the page has been moved out from there. What a routine of yours, or a copy, brings from there to a page
-  of your own goes on counting as theirs, also what a formula, a rollup or a column of people took from there. You can
-  trust such a space, with one tick. Everybody who writes there can then cause a change with what they write, and you
-  can undo it. In a household that is one tick for the space you share.
+  read, and after the page has been moved out from there. What a routine of yours, a copy, or the assistant itself brings
+  from there to a page of your own goes on counting as theirs, also what a formula, a rollup or a column of people took
+  from there. So does what a button writes there when you press it, if the button stands in a place of others: whoever may
+  edit it chose its text. You can trust such a space, with one tick. Everybody who writes there can then cause a change with
+  what they write, and you can undo it. In a household that is one tick for the space you share.
 - What comes from outside makes changes wait whatever you trust: a page a guest may write in or once could, the answers
   of a public form, a calendar kept in step or followed by its address, an imported file, the web, and what a routine or
   the assistant itself copied from one of these. The titles of such pages, the path to them and the names of guests
   count as well. So does the title that a link still shows of a page deleted for good, and the name in a mention whose
   account was deleted, your own pages included: nobody can tell any more who wrote them. When you ask for something to be
-  done, the first request of an answer isn't given these titles and names, and the change doesn't wait for them.
+  done, the first request of an answer isn't given these titles and names, and the change doesn't wait for them. Only a
+  person can say that such a text is their own (see
+  [What you wrote yourself, elsewhere](#texts-of-your-own-that-count-as-from-outside)).
 - In the desktop app, a space synced from a server counts as one that others read and write in, also when it is yours
   alone there: who does isn't known on your computer, nor what guests, calendars, forms and imports brought in. So once
   you trust such a space, these texts count as trusted there, too. What stands in it goes on counting as theirs after
@@ -905,17 +1040,15 @@ What remains:
   read that page for this answer without a card, and the site learns that it was read.
 - It doesn't look at what a text says. A change can still be wrong because the model misread your own notes, and a
   member of a space you trust can bring one about on purpose. What a script writes with your API token counts as
-  yours, and so do pages that were imported before version 6.2.3. So does the text that a button writes into your own pages
-  when you press it: whoever may edit the page or table the button stands in, a guest too, can have changed that text. And
-  so does a member's text that the assistant copied there, once you have pressed **Apply** for it or while you trusted that
-  space. **Redo** makes a change again as you saw it, also where somebody else can read by now. The other rules are under
-  [Changes that are made at once](#changes-that-are-made-at-once).
+  yours, and so do pages that were imported before version 6.2.3. **Redo** makes a change again as you saw it, also where
+  somebody else can read by now. The other rules are under [Changes that are made at once](#changes-that-are-made-at-once).
 - Text can still influence what an answer says. A page, a web page or a row that others can edit may hold wrong or
   misleading statements, and an answer that also draws on your own pages may repeat them. Look at the sources an answer
   names, and at each suggested change before you apply it.
 - **Stop** ends the request to the service at once, and what is being looked up, and so does closing the panel of the
-  selection menu. Closing the chat or opening another page doesn't: the answer goes on being written, unless you close
-  the app. What was already sent to the AI service or to the search service can't be taken back.
+  selection menu. Closing the chat or the app, or opening another page, doesn't: the answer goes on being written, and may
+  change what you asked for by the usual rules. What was already sent to the AI service or to the search service can't be
+  taken back.
 
 ## When the service refuses
 
@@ -965,7 +1098,7 @@ only a tab opened before the update still reads), `efforts` (what a person may c
 menu), `thinking` (whether the service is told the effort), `quick` (`changes`: whether this person's answers may change
 something), and for the one chat:
 
-- `loop: { v: 2, web, search, searchHost }`: the answers of the chat look things up by themselves, and the server
+- `loop: { v: 2, stays, web, search, searchHost }`: the answers of the chat look things up by themselves, and the server
   speaks version 2 of the answer's stream. `web`: whether this person's answers may use the web at all (AI runs and the
   web are allowed, and they are no guest), whatever the search service; `search`: whether a search service is set up
   and can be used; `searchHost`: its host, or null.
@@ -1010,11 +1143,13 @@ are not reachable with API tokens):
 - `POST /chats { scope: "page"|"all", pageId?, pageTitle?, title?, effort? }` → `{ chat }`. A page conversation needs
   read access to the page; "all" needs questions on everything turned on.
 - `GET /chats/:id` → `{ chat, messages: [{ id, role, content, at, sources?, help?, error?, stopped?, runId?, way?,
-  answer?, note?, steps?, asks?, outside?, others?, v?, activity?, ms?, web?, consent?, asked?, answerOf?, spoken?,
-  openPageId? }] }`. An answer of the chat has `way` (`quick`, the name it has had on the wire since it was the quick
+  answer?, made?, cut?, note?, steps?, asks?, outside?, others?, v?, activity?, ms?, web?, consent?, asked?, answerOf?,
+  spoken?, openPageId? }] }`. An answer of the chat has `way` (`quick`, the name it has had on the wire since it was the quick
   answer) and, when it changed or would change something, `answer`, the id of its changes (see [Routes of AI
-  runs](#routes-of-ai-runs)), with the `note` that stands under them, if any. One that looked things up by itself has
-  `v: 2` and:
+  runs](#routes-of-ai-runs)), with the `note` that stands under them, if any. Where such an answer failed, was stopped or
+  waits for a yes, `made` says whether something of them is there now: a change that waits for a press, was so already or
+  was taken back is not. `cut: true` stands for an answer that the server was stopped in the middle of: it has no text, and
+  its `made` says what was so by then. One that looked things up by itself has `v: 2` and:
   - `activity`, what it looked up, in its order, 30 entries at most: `{ id, kind, label, ok, shown?, code? }` for a
     lookup, as the events `tools` and `tool` below give it, or `{ kind: "note", label }` for a sentence it wrote in
     passing. A lookup without `ok` never ended: the answer was stopped. Pages the person can no longer read keep their
@@ -1037,25 +1172,29 @@ are not reachable with API tokens):
   `web: false` takes the conversation's yes to the web back, also for an answer that is being written: it looks nothing
   more up on the web. `web` takes nothing else.
 - `DELETE /chats/:id` → `{ ok: true }`; `DELETE /chats` → `{ deleted }` (hidden conversations too). Their runs go with
-  them.
+  them, and an answer that goes on by itself in one of them (`stays`) is stopped.
 - `POST /chat { chatId, question, title, text, effort? }` and `POST /ask { chatId, question, effort? }` ask in a kept
   conversation. The answer starts with `\u0002` + JSON `{ chat, sources, help }` + a new line. Errors: 409
   `chat_busy`, `chat_full`, `chat_storage_full`; 404 `not_enabled` when conversations aren't kept.
 - With `way: "quick"`, both give an answer as [How the chat answers](#how-the-chat-answers) describes, also without a
   `chatId`. They then take `v: 2` (the browser reads the stream of version 2: `askId` is then required), `spoken` (asked
   by voice: a short answer without lists), `tz` (the time zone of the device), `openPageId` (for `/ask`: the open page),
-  `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that") and, with `v: 2`,
+  `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that"; the same again as
+  `newestAnswer` when no answer came after it, for "add it anyway") and, with `v: 2`,
   `answerOf`: the id of an earlier question of the person's whose answer stopped to ask, or changed something, and which
   is now asked again under a new `askId`. The new answer goes on with that one's changes, and makes none of them twice.
-  An id under which nothing was asked or changed is ignored.
+  An id under which nothing was asked or changed is ignored. With `v: 2`, `stays: true` says that the browser finds its
+  answer later: when the connection closes, the server goes on with the answer to its end and keeps it as it would have
+  been. Two answers of a person go on so at once, and eight on the whole server; one more ends with its connection, as
+  every answer without `stays` does. `/consent` takes it as well. `loop.stays` of `/info` says that the server knows it.
 - **The stream of version 2.** The head is `\u0002` + JSON with `way: "quick"` and `v: 2` + a new line. After it come,
   in any order, text of the answer, `\u0004` (the model thinks, or the server is at work) and events, each `\u0005` +
   JSON on one line + a new line. An error ends it: `\u0000` + its text, with `\u0003` between them when what was
   written is to be dropped. The server takes these six characters out of whatever a model wrote. The text between the
-  events is one text that only grows; where an answer goes on after a lookup, the server puts a blank line between the
-  parts. A short sentence that the model writes before it asks for lookups isn't sent as text: the server holds the
-  text of a reply back until the reply ends, is longer than 160 characters or holds a line break, and what was held back
-  of a reply that ends in lookups travels as the `note` of `tools`. The events:
+  events is one text that only grows, but for `unsaid` and `final`; where an answer goes on after a lookup, the server
+  puts a blank line between the parts. A short sentence that the model writes before it asks for lookups isn't sent as
+  text: the server holds the text of a reply back until the reply ends, is longer than 160 characters or holds a line
+  break, and what was held back of a reply that ends in lookups travels as the `note` of `tools`. The events:
   - `tools { calls: [{ id, kind, label }], note? }`: lookups begin. `kind` is `find`, `read`, `table`, `days`, `web`,
     `page` or `help`; `label` is the words, a title, the days (`2027-07-01 – 2027-07-31`) or a host, 200 characters at
     most. It is sent before they run. `calls` may be empty beside a `note`: nothing of that reply was looked up, and the
@@ -1069,7 +1208,10 @@ are not reachable with API tokens):
     asked for, and of which only what the search said was given, is among the `sources` and `results`, not among the
     `pages`. `code` says why a lookup gave nothing: `web_off`, `no_service`, `failed`, `nothing`, `limit`, `refused` or
     `unknown`.
-  - `changing`: the reply being read is writing changes; `changes` ends that. `changes { answer, changes, note? }`:
+  - `changing { unsure? }`: the reply being read is writing changes; `changes` ends that. `unsure`: something like them
+    waits, is set or is so already, so the text before them may be taken back: the voice chat waits with it until then.
+    `unsaid { text }`: it is taken back, as nothing came of these changes. `text` is what stands of the answer without it,
+    and what is written afterwards goes on from there. `changes { answer, changes, note? }`:
     the changes of the answer, made or kept to be confirmed, sent as soon as they are, which may be long before the
     answer ends; `changes` as the preview of a suggested change gives them, `note` when the model wrote more changes
     than could be used (a sentence of the server's with their number, to show under them). It can come once more, with
@@ -1090,8 +1232,9 @@ are not reachable with API tokens):
 
   An answer that ends in an error, or is stopped, may have changed something before: its `changes` event came, the
   message kept has its `answer`, and `GET /asks/:askId` says `done`. When a change can't be read, or `changing` was sent
-  and no change came of it, the answer ends with a sentence that nothing was changed. So it does when the model wrote
-  its changes after the text without the mark of the request: they are neither sent on nor made.
+  and no change came of it, the answer ends with a sentence that nothing was changed, or that it was waiting for a press
+  already. The first is also said when the model wrote its changes after the text without the mark of the request: they
+  are neither sent on nor made.
 - **Without `v`**, from a tab that was opened before the update, the same answer is sent in the earlier order: a head
   without `v`, all of the text, then the events `changing`, `sources`, `changes` (or `undone`, `redone`, `stays`) and
   `asks`, each once. `tools`, `tool`, `consent`, `final` and `timing` are never sent, the text is the one that was read
@@ -1114,6 +1257,13 @@ are not reachable with API tokens):
   `webOk: { "host": "search.example.org" }` with the questions of that conversation: the host of the search service that
   the yes was given for, null without one. It counts only while searches go to that host; anything else in its place is
   ignored, and the card comes.
+- `GET /usage` → `{ days, kept, today }`: the tokens the person's own requests took (see [What it costs](#what-it-costs)).
+  `days` are those with a count, newest first: `{ day, chat, runs }`, `chat` and `runs` each `{ calls, in, out, cached,
+  unknown }` (the requests, the tokens read and written, those of the read ones that the service had kept ready, and the
+  requests that came without a whole count). `kept` is the number of days that are kept, `today` the server's day, by which
+  they are counted.
+- `GET /usage/all`, for administrators only, → `{ people: [{ userId, days }], kept, today, price }`: everyone's. `price` is
+  `{ in, out, sign }` as administrators typed it, null when they gave none.
 - `GET /prefs` → `{ web: "ask" | "always" }`, and `PUT /prefs { web }` → `{ web }`: whether this person is asked before
   the web is used. Not for guests.
 - A yes to the web comes from the person's own session only. The handler of a plugin's route is told so by `session`
@@ -1129,16 +1279,25 @@ are not reachable with API tokens):
   and nothing is changed twice. After an answer that failed or was stopped before anything was changed, it is worked
   anew. So it is after one that had changed something and then failed: the new answer goes on with those changes. That
   holds after a restart, for two days. An answer that the server was stopped in the middle of comes back without its
-  text: with what it changed and, when some of its changes were left out, the note on that.
-- `GET /asks/:askId` → `{ state, chatId, message, changed }`, for a browser whose connection broke, or that stopped an
+  text: with what it changed and, when some of its changes were left out, the note on that. A kept conversation holds
+  such an answer (`cut`) as soon as somebody opens it or asks for the question, unless another question has followed.
+- `POST /stop { askId?, chatId? }` → `{ stopped }` ends the person's answer to this question, or every answer being
+  written in this conversation, whichever window or device asked, and says how many there were (0: none, or it was
+  stopped already). Closing the connection doesn't end an answer with `stays`: this does. The request to the AI service
+  ends at once, also while its first byte is waited for (the question is then answered with 409 `answer_stopped`), and
+  the answer is kept as stopped. 400 without either id.
+- `GET /asks/:askId` → `{ state, chatId, message, changed, interrupted?, left? }`, for a browser whose connection broke, or that stopped an
   answer: `writing`, `done` (also for an answer that waits for a yes, and for one that was stopped or failed after it
-  had changed something) or `nothing` (it was stopped, it failed or the server was restarted, and nothing was changed).
+  had written changes) or `nothing` (it was stopped, it failed or the server was restarted, and no change was written).
+  `changed` says whether something of its changes is there now, as `made` does for a message.
   For an answer that went on after a yes or a no, `nothing` speaks of what came after it: `changed` is then true when
   something was changed before the card, and `message` is the one that waits for the card again when the server was
-  stopped in between. `message` is the answer as `GET /chats/:id` gives it. 404 when the question never came. The text
-  of an answer in a conversation that isn't kept is there for an hour, in memory.
+  stopped in between. `interrupted: true` says that the server was stopped before the answer was over, `left: true` that
+  the answer ended with its connection, without `POST /stop`. `message` is the answer as `GET /chats/:id` gives it. 404
+  when the question never came. The text of an answer in a conversation that isn't kept is there for an hour, in memory.
 - `POST /placed { pageId, chatId?, messageId?, runId?, askId? }` says that an answer was inserted in a page. When it had read something
-  from outside, the page is noted, so that its text causes no change at once later.
+  from outside, or texts of others in a space, the page is noted, so that its text causes no change at once later, or only once
+  that space is trusted.
 - `POST /runs { chatId, question, depth?, web?, proposals?, effort?, pageTitle? }` works a question of a kept
   conversation out in steps, as earlier versions did. The chat no longer calls it; a tab that was opened before the
   update still can. It starts an AI run with the last 10 messages of the conversation (8,000 characters each)
@@ -1171,6 +1330,9 @@ and for an answer alike:
 - In document blocks, images, embeds and plugin blocks become their text, and any other block attribute that holds an
   address is removed.
 - An address written as plain text stays plain text. The chat opens it only after asking.
+- At the end the text is read the way a page reads it. Should it still lead anywhere else, all its links become plain
+  text. A text that an AI step's result is put into is read once more as a whole before a routine writes it into a page:
+  it may lead to the addresses its author wrote and to those the run gathered, and to no other.
 
 References such as [2] stay only when the run or the answer has a source with that number; what an answer keeps besides
 is said under [How the chat answers](#how-the-chat-answers). The text is cleaned again after references are taken out,
@@ -1222,12 +1384,15 @@ In all cases:
   domains are set, since some will be left out.
 - Five results of a search are kept, out of ten asked for (twenty for a routine with lists of domains). A page counts
   once, however its address is spelled: with or without `www.`, with or without a last slash, with or without the part
-  that says where a visitor came from (`utm_source` and the like). A result whose address ends in `.pdf`, `.jpg`,
-  `.png`, `.zip`, `.ics` or `.docx` isn't asked for, as only web pages and plain text are read.
+  that says where a visitor came from (`utm_source` and the like). A result whose address ends like a file (`.pdf`,
+  `.jpg`, `.zip`, `.ics`, `.docx`, `.xlsx`, `.mp4` and the like) isn't asked for, as only web pages and plain text are
+  read.
 - **How a page is read.** By the server, as a cautious visitor would: over `http` or `https` on their usual ports,
   never this server's own network (checked as the connection is made, and again on each of at most 3 redirections),
   300 KB and 10 seconds at most, HTML and plain text only, without cookies, as `Whispmind`, with the language the
-  person reads. What comes back is plain text, without scripts, styles, hidden parts, pictures or addresses. The whole
+  person reads. What comes back is plain text, without scripts, styles, hidden parts, pictures or addresses: the part
+  that the page marks as its main one, or the whole page where that part holds next to nothing. A day written without its
+  year gets the full date that the page keeps for it, such as "Sat 14 March (2027-03-14 19:30)". The whole
   server reads 4 pages at a time, of which the answers of the chat take 3 at most, so that a routine never waits behind
   them for long.
 - Of a page with more than 8,000 characters of text, the beginning is read; in the chat, 6,000 characters of each page
@@ -1238,10 +1403,15 @@ In all cases:
   page of a search has 9 seconds from when it is its turn, and every result that isn't read is given as its excerpt,
   also the fourth and the fifth, as far as there is room. An address that leads into a local network or to another port
   gives neither.
+- Some pages are empty without their scripts, but for a line that asks to turn those on. A page that a search found and
+  that has less to say than the few lines of the service, and under 200 characters, counts as one that has no text: the
+  lines stand in for it, and a routine reads the next result.
 - **Which addresses are read.** Only those that a search service returned, those that a routine's owner named or chose
   the column of, and in the chat those in the person's own question, 5 at most, with or without `https://`
-  (`www.example.org`, `example.org/hours`). Never an address that a model wrote: in the chat the model names a result or
-  a typed address by a handle that the server made for this answer (`w1`, `u1`), and anything else is refused.
+  (`www.example.org`, `example.org/hours`). `README.md/CHANGELOG.md` is two files and no address: one whose first part
+  ends like a file is read only with `https://` or `www.` before it. Never an address that a model wrote: in the chat
+  the model names a result or a typed address by a handle that the server made for this answer (`w1`, `u1`), and
+  anything else is refused.
 - Redirections of the service aren't followed: give its final address.
 - A search that doesn't work doesn't stop the run or the answer: it is written without it, and says so. Only a routine
   that adds rows from the web adds none then (see [BUTTONS.md](BUTTONS.md#ai-step)). The reason is also in the server's
@@ -1303,7 +1473,8 @@ Other limits are fixed:
   20 finished runs are kept.
 - Deleting runs doesn't give any of these back.
 - A run isn't started once the person's requests of the day, or those of the whole server, are used up; the message says
-  which. Each model call is one request, whatever its effort, and is given back when the service refuses it. A call
+  which. The run of a routine isn't started either when fewer are left than it needs for a result: one to choose what to
+  search the web for, one to write, and one more when the result is checked. Each model call is one request, whatever its effort, and is given back when the service refuses it. A call
   stopped on the way counts.
 - One person's runs make at most 30 model calls a minute, counted apart from the menu and the chat.
 - The service has a minute to begin its answer to a call. With Ollama, or an address of your own, it has two minutes, 5
@@ -1352,7 +1523,8 @@ with rows was cut off, the rows that are whole are kept without another call, an
 calls run short, the rating goes first, then the corrections, then the review, and the result says so. Which routines
 are checked is said under [Routines](#routines).
 
-A model call is given at most 16,000 characters of material with Ollama, whose models often run with a small context.
+A model call is given at most 16,000 characters of material with Ollama, whose models often run with a small context,
+or what fits into the [context window](#how-much-context-a-model-of-your-own-has) when administrators set one.
 With the other services it gets what is left of 60,000 characters for the whole call. A page being read that is longer
 than that is given in part, with the passages found in it, and the result says so.
 
@@ -1462,7 +1634,7 @@ result, the lines around the texts included:
 | `find` | Searches the person's pages and rows for the model's words: passages by words, and by meaning where that is set up, rows whose title or cells hold the words, and the titles of more pages that do. | 14,000 characters: 10 passages, 12 rows, 5 more titles |
 | `read` | Reads one page or row in full, as it is now, by its short name or by the number it has as a source. A database is read as its table. The number of a web page or of a section of the help is refused. | 20,000 characters |
 | `table` | The counts over all rows of one database and its rows, by its short name or its exact title, whatever the case and the accents; with `from` and `to`, its rows of those days. When two databases have the title, both are named for the model to choose. | 10,000 characters |
-| `days` | The rows of some days in all the databases the person may read, 92 days and 40 databases at most: those that the open page shows first, then those changed last. | 10,000 characters |
+| `days` | The rows of some days in all the databases the person may read, 92 days and 40 databases at most: those that the open page shows first, then those changed last. With them the person's own open reminders of those days, 20 at most. | 10,000 characters |
 | `help` | Sections of the built-in help, each under a number. | 8,000 characters |
 | `web` | Asks the search service for the model's words, keeps 5 results and reads up to 3 of the pages, each within 9 seconds from its turn. Of the others it gives what the search said of them, with a handle to read one by. | 6,000 characters of the text of each page, 1,000 of what the search said of a result |
 | `page` | Reads one more web page by its handle. | 8,000 characters |
@@ -1502,6 +1674,27 @@ result, the lines around the texts included:
   later reply. Nothing of a change that was left out is repeated: the note is the server's sentence with a number. An
   answer that is made again from its changes, as the server was stopped before it was kept, gets its note from that
   number (`ai.noteOf` for a plugin).
+- **What waits already is left out.** The model is told of the new rows and changes of cells that wait under earlier answers
+  of the conversation, the newest 8, unless that would make this answer's changes wait for whose words they are. What it
+  writes again all the same is compared by the server when the changes are kept, with every open change of the
+  conversation that a press can still make (30 at most): one that was applied in part, refused or dismissed doesn't count.
+  It is left out only where the new one would wait for a press, too: with changes made at once by now, "add them" adds
+  them. The titles are kept with the answer (`waiting` in its result) and named in its note. An answer of which nothing is
+  left keeps no changes, and ends with that sentence. The last 5 changes that were made, and weren't undone, are told as
+  well when the message isn't a question, so that they aren't written again. In a conversation that isn't kept, each answer notes the one before it
+  that had changes (`after`), and so they are found from the `lastAnswer` that the browser sends.
+- **A reminder that is set already is left out**: one that is open and still to come, with the same text (whatever the case
+  and the accents) for the same minute, or a second one in the same answer. So is one that waits on an open card of the
+  conversation. Their texts are kept with the answer (`set` in its result) and named in its note.
+- **Words of changes that came to nothing are taken back.** When every change of a reply was left out for these reasons,
+  or wrote only what was there, the text before them, 300 characters at most, is no part of the answer: "I tick off the
+  apples, you can close the older card" would have the only card dismissed. The core sends `unsaid`, tells the model so
+  where the answer goes on after a lookup, and ends it with its own sentence. A text stays when it is longer, or when the
+  message also asks to be told something, as it may hold the answer to that.
+- **Reminders** go with a question that names them, or that asks about a day (`asksOfReminders` and `asksOfDays`, in the
+  app's five languages), and with the lookup `days`: those that `GET /api/reminders` lists, each under the number of its
+  page. Asked about them, the model is also told when there are none. Where questions on everything are off, only those of
+  the open page are given.
 - **Before the web, the person is asked.** When a reply asks for `web` or `page` and the web isn't allowed for this
   answer yet, none of its lookups run: the answer stops with the event `consent`, and is kept as a message that waits.
   The web is allowed by the person's choice (**Always**), by their yes for the conversation, by the words of the
@@ -1559,7 +1752,8 @@ cells of a row, a new page, and text at the end of a page. A change waits for a 
   something there;
 - it can't be made as things are.
 
-`waits` of the change says which of these hold, and `trust` which spaces the person could trust. All of it is looked at again
+`waits` of the change says which of these hold, and `trust` which spaces the person could trust. With `untrusted`, `onlyRead` says
+that nobody else can read what the change writes: the card then speaks only of what was read. All of it is looked at again
 right before each change is made, as writing an answer can take minutes, and once more in the transaction that writes it: if it
 has to wait after all, nothing is written and the change is open again. Runs of routines never make changes this way.
 
@@ -1592,6 +1786,8 @@ could, not by guessing at authors:
 - Titles, paths, the names of databases, columns and options, the descriptions of columns, the name of a space and the names of
   people in person columns are texts like any other. The names of a database that a calendar or a form fills are those of the
   place it is in: neither can write any.
+- A reminder counts as the page it stands on, and so do the titles and names in its line as those of their own places: a change
+  that rests on a reminder of somebody else's page waits.
 - The message itself is the person's own, and so are their earlier ones. An earlier answer counts as what it was given to read. For
   an answer of an earlier version that looked nothing up itself, and for one worked out in steps, that is also the conversation
   before it, whose words it may repeat, and the titles, names and rows that the pages and databases it was given show. An answer
@@ -1605,6 +1801,10 @@ could, not by guessing at authors:
   person's own fits it (a database it names, a row or a page whose title holds its words) and it names no place of others. Rows
   of calendars and forms are always left out at first. The model is told that something was left out and can look it up. So a
   calendar somebody follows, or a busy space, doesn't hold up "add milk to the shopping list".
+- The name of a space is a text of whoever may write there, and counts like any other once it is given. When something is to be
+  done, it is given only of a space that the message names, that holds the open page, or of which something else is given: the
+  spaces of others are else left out of the list of places, also where nothing of the person's own fits the message, and the
+  model is told to ask for the name. So "milk on the list" doesn't wait because of the mere name of a club's space.
 - A title or a name that is left out of the first call stands as "…" in the text of the page that shows it. What is looked up
   leaves none out: such a title or name is given, and counts. When it can't be told where a passage stands in its page,
   because the page has changed meanwhile, say, it counts as outside.
@@ -1622,13 +1822,28 @@ could, not by guessing at authors:
   a page or row. It counts as theirs until the person trusts that space, also once the space is gone. What a cell of the
   person's own row shows of others counts as well: the rows that a formula, a rollup or a relation leads to, and the names in
   columns of people.
+- **What a button writes** is the text of whoever may edit the page or the table it stands in, not of the person who presses it:
+  a page or row it writes in is noted like that, or as from outside when a guest may edit the button. Not for a step that only
+  puts in the day, the person pressing or a link, nor for a routine, whose steps are its owner's own.
+- **What the assistant wrote itself**, by a change that was applied or by an answer that was inserted, is noted with every space
+  of others that it had read of, whether it was looked at or made at once because the person trusted that space. In a place where
+  others write too, a space that the person trusts is left out: the text counts as that place's there. The name of a member who
+  writes in none of the person's spaces makes a change wait, too, but isn't noted once that change was looked at: there is no space
+  whose trust would ever take the note back.
 - **Trusted spaces** are each person's own list (`GET` and `PUT /api/ai/spaces`), empty at first. Neither an API token nor a plugin
   can change it. Leaving a space, by whatever way one was in it, drops it from the list.
 - **Noted as from outside** (`ai-outside.ts`, table `outside_pages`): databases a calendar plugin or a public form writes rows into,
   also once that is over; pages, databases and rows made by an import (files, CSV, Notion, a database or template file); copies of all
-  these; pages and rows that a routine wrote text of these into, or what its AI step worked out of them or of the web; and pages and
-  rows into which a change or an inserted answer wrote a text after something from outside was read for it. A CSV file that brings
-  new columns or options into a database marks the whole database. The note stays, and nothing in the app takes it off.
+  these; pages and rows that a routine or a button wrote text of these into, or what a routine's AI step worked out of them or of the
+  web; and pages and rows into which a change or an inserted answer wrote a text after something from outside was read for it. A CSV
+  file that brings new columns or options into a database marks the whole database. Of what the map and test management write, which
+  they do only when somebody presses a button there, just the row is noted: the name of a place may come from the web.
+- **Not noted, or no longer**: an import that the person says they wrote themselves (`own`), and a page with all below it whose note
+  a person with full access takes off (`DELETE /api/pages/:id/outside`; the way must not be `synced` or `form`), which also forgets
+  the guests who could once write there. Only the person themselves can do either, in the app: no API token, no plugin and nothing the
+  server does for them, as a text from outside could be behind it; and no guest. Each is a line `ai.own_words` in the activity log.
+  The next text from outside that comes into such a page has it noted again; so does a new import from Notion without the tick, for
+  the pages that it changes. Nothing else takes a note off.
 
 #### Undoing
 
@@ -1749,7 +1964,9 @@ the chat are kept like those of a run, under the `answer` of its message: its id
 | `GET /api/ai/changes` | the owner | The changes applied in the last 30 days, latest first (`limit` up to 200): `{ answer, via, question, proposal }`, `via` being `quick` (an answer of the chat) or `steps` (an answer worked out in steps). |
 | `GET /api/ai/spaces` | the person | Their spaces in which others can read or write, or once could write: `{ spaces: [{ id, name, people, readers, guests, trusted }] }`, also while `aiRuns` is off. `people`: how many others may write now; `readers`: how many can only read; both 0 also for a space kept in step with a server, where nobody else is known. `guests`: a guest may write somewhere in it. |
 | `PUT /api/ai/spaces/:id` | the person, in the app | Trusts a space, or no longer: `{ trusted }`. Answers with the list. |
-| `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or routine, status, model calls and time worked. No text of the run (`open`, `limit`). |
+| `GET /api/pages/:id/outside` | whoever can read the page, in the app | How many pages, rows and databases from this one down are noted as from outside in a way that they can take off: `{ marks }`. 0 without full access, for a guest, and without an assistant (`aiRuns` off, or no service). |
+| `DELETE /api/pages/:id/outside` | whoever has full access to the page, in the app | Takes these notes off: `{ marks, still }`. `still`: the page counts as from outside all the same, by a page above it, a calendar, a form or a guest. |
+| `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or routine, status, model calls, the tokens the service counted for them (`tokensIn`, `tokensOut`, null without a count) and time worked. No text of the run (`open`, `limit`). |
 | `POST /api/admin/ai/runs/:id/cancel` | administrators | Stops anyone's run. The activity log names the administrator. |
 
 Applying answers 409 `proposal_decided` when the suggestion was applied, dismissed or refused before, `proposal_changed`
@@ -1772,11 +1989,13 @@ The plugin registers its service with `whispmind.ai.provide` when it starts. AI 
 chat use `retrieve` and `search` for what they look up, while the plugin asks the model for them itself:
 
 - `info()` says which service and model are set up, whether guests may use them and which efforts people may choose.
-  `lowestEffort` is the lowest one administrators chose for a use, when they chose any. It never holds the key.
+  `lowestEffort` is the lowest one administrators chose for a use, when they chose any, and `callChars` the characters
+  that one call may hold, when they set a context window. It never holds the key.
 - `budget(userId)` gives the person's requests of the day (`scope`: `person`), or everyone's once those of the whole
   server are used up (`scope`: `server`).
 - `complete(request)` asks the model and resolves with its whole answer and how it ended: `ok`, `cut` (at a limit of
-  length or time) or `declined`. It ends when the run is stopped, when the plugin stops, or when its time is up. Errors
+  length or time) or `declined`, and, where the service counted them, the tokens it read and wrote (`usage`:
+  `inputTokens`, `outputTokens`). It ends when the run is stopped, when the plugin stops, or when its time is up. Errors
   carry a kind (`key`, `model`, `refused`, `rate_limited`, `quota_exhausted`, `down`, `timeout`, `daily_limit`,
   `too_fast`), never the service's own words.
 - `retrieve(request)` finds passages in the pages the person may read, or in one page and what is under it at that

@@ -112,6 +112,9 @@ export function useOfflineQueue() {
   );
 }
 
+/** The same for whoever asks once. */
+export const offlineQueue = () => state;
+
 export function dismissFailures() {
   failures = [];
   changed();
@@ -134,7 +137,14 @@ function enqueue(change: QueuedChange) {
 }
 
 /**
- * Sends a change, or keeps it for later when the server can't be reached.
+ * A 401 says that a sign-in is missing, and nothing about this change: the server's own ("unauthorized"), or that of a proxy
+ * in front of it, which has no code of the server's. Only the question for a page's password is about the change itself.
+ */
+const needsSignIn = (e: unknown): e is ApiError => e instanceof ApiError && e.status === 401 && e.code !== "password_required";
+
+/**
+ * Sends a change, or keeps it for later when the server can't be reached, also when that is because a proxy in front of it
+ * wants a sign-in of its own first. That the server itself knows nobody any more is a refusal.
  * Returns the server's answer, or null when the change was queued, or belongs to nobody who is signed in here any more.
  */
 export async function sendOrQueue<T>(path: string, body: Record<string, unknown>): Promise<T | null> {
@@ -146,10 +156,13 @@ export async function sendOrQueue<T>(path: string, body: Record<string, unknown>
     void flush();
     return null;
   }
+  const whose = held;
   try {
     return await api<T>(path, { method: "PATCH", body });
   } catch (e) {
-    if (!isOfflineError(e)) throw e;
+    if (!isOfflineError(e) && !(needsSignIn(e) && e.code !== "unauthorized")) throw e;
+    // The answer took so long that somebody else is signed in here by now: it would wait, and be sent, as theirs.
+    if (held !== whose) return null;
     enqueue({ path, method: "PATCH", body });
     return null;
   }
@@ -162,12 +175,6 @@ let onFlushed: () => void = () => {};
 export function setFlushedHandler(fn: () => void) {
   onFlushed = fn;
 }
-
-/**
- * A 401 says that a sign-in is missing, and nothing about this change: the server's own ("unauthorized"), or that of a proxy
- * in front of it, which has no code of the server's. Only the question for a page's password is about the change itself.
- */
-const needsSignIn = (e: unknown) => e instanceof ApiError && e.status === 401 && e.code !== "password_required";
 
 /**
  * Sends the queued changes in order. Stops at the first one that can't reach the server, or needs a sign-in first.
@@ -236,42 +243,46 @@ export function startOfflineSync() {
 const ROW_PATH = /^\/databases\/([^/]+)\/rows\/([^/]+)$/;
 const PAGE_PATH = /^\/pages\/([^/]+)$/;
 
-/** Queued values of a row, by property. */
-function queuedValues(databaseId: string, rowId: string): Record<string, CellValue> | null {
-  let out: Record<string, CellValue> | null = null;
-  for (const c of queue) {
-    const m = ROW_PATH.exec(c.path);
-    if (m && m[1] === databaseId && m[2] === rowId) out = { ...(out ?? {}), ...(c.body.values as Record<string, CellValue>) };
+/** What has a name of its own as a page: a page in a list, a database, or a row, which is a page too. */
+interface Named {
+  id: string;
+  title: string;
+  icon: string | null;
+}
+
+/** The same with the title and the icon of a change to the page's settings, when that is a change to this page. */
+function renamedBy<T extends Named>(change: QueuedChange, page: T): T {
+  if (PAGE_PATH.exec(change.path)?.[1] !== page.id) return page;
+  const { title, icon } = change.body as Partial<Named>;
+  return { ...page, ...(title !== undefined && { title }), ...(icon !== undefined && { icon }) };
+}
+
+/** A row with the changes still waiting for the server: those of its cells, and of its title and icon on its page. */
+export function withQueuedRow(databaseId: string, row: DatabaseRow, titleProp?: string): DatabaseRow {
+  let out = row;
+  for (const change of queue) {
+    const cells = ROW_PATH.exec(change.path);
+    if (cells?.[1] === databaseId && cells[2] === row.id) {
+      const values = change.body.values as Record<string, CellValue>;
+      const title = titleProp && titleProp in values ? String(values[titleProp] ?? "") : out.title;
+      out = { ...out, title, values: { ...out.values, ...values } };
+    } else out = renamedBy(change, out);
   }
   return out;
 }
 
-/** A row with the changes still waiting for the server. */
-export function withQueuedRow(databaseId: string, row: DatabaseRow, titleProp?: string): DatabaseRow {
-  const values = queuedValues(databaseId, row.id);
-  if (!values) return row;
-  const title = titleProp && titleProp in values ? String(values[titleProp] ?? "") : row.title;
-  return { ...row, title, values: { ...row.values, ...values } };
-}
-
-/** A database with the cell changes still waiting for the server. */
+/** A database with the changes still waiting for the server: those of its cells, and of its own title and icon. */
 export function withQueuedChanges(data: DatabaseData): DatabaseData {
   if (!queue.length) return data;
   const titleProp = data.properties.find((p) => p.type === "title")?.id;
-  return { ...data, rows: data.rows.map((r) => withQueuedRow(data.id, r, titleProp)) };
+  const named = queue.reduce((database, change) => renamedBy(change, database), data);
+  return { ...named, rows: data.rows.map((r) => withQueuedRow(data.id, r, titleProp)) };
 }
 
 /** Page lists (sidebar) with the titles and icons changed offline. */
-export function withQueuedPages<T extends { id: string; title: string; icon: string | null }>(pages: T[]): T[] {
+export function withQueuedPages<T extends Named>(pages: T[]): T[] {
   if (!queue.some((c) => PAGE_PATH.test(c.path))) return pages;
-  return pages.map((p) => {
-    let out = p;
-    for (const c of queue) {
-      const m = PAGE_PATH.exec(c.path);
-      if (m && m[1] === p.id) out = { ...out, ...("title" in c.body ? { title: c.body.title } : {}), ...("icon" in c.body ? { icon: c.body.icon } : {}) };
-    }
-    return out;
-  });
+  return pages.map((page) => queue.reduce((out, change) => renamedBy(change, out), page));
 }
 
 /** A page with the settings changes still waiting for the server. */
@@ -324,6 +335,71 @@ export const PAGE_DB_PREFIX = "nootion-page-";
 export const pageCopy = (id: string) => `${PAGE_DB_PREFIX}v${CONTENT_VERSION}-${id}`;
 /** The names it had before, the oldest first. What such a copy holds is taken over as the page is opened (liveDocument.ts). */
 export const olderPageCopies = (id: string) => [`${PAGE_DB_PREFIX}${id}`, ...Array.from({ length: CONTENT_VERSION - 2 }, (_, i) => `${PAGE_DB_PREFIX}v${i + 2}-${id}`)];
+
+/** The document that a copy is of, by the copy's name, also one from before an update. The ids of pages never begin with a "v". */
+const COPY_OF = new RegExp(`^${PAGE_DB_PREFIX}(?:v\\d+-)?(.+)$`);
+
+/** Whether `mark` stands beside a copy, in the store that y-indexeddb has for such things. Nothing of the page itself is read. */
+const hasMark = (name: string, mark: string) =>
+  new Promise<boolean>((resolve) => {
+    const req = indexedDB.open(name);
+    // Deleted meanwhile: it isn't made anew by looking into it.
+    req.onupgradeneeded = () => req.transaction!.abort();
+    req.onerror = () => resolve(false);
+    req.onsuccess = () => {
+      const db = req.result;
+      const is = (marked: boolean) => {
+        db.close();
+        resolve(marked);
+      };
+      if (!db.objectStoreNames.contains("custom")) return is(false);
+      const found = db.transaction("custom").objectStore("custom").get(mark);
+      found.onsuccess = () => is(found.result !== undefined);
+      found.onerror = () => is(false);
+    };
+  });
+
+/** How long, in milliseconds, the browser's storage may say nothing before the copies not looked at by then are left so. */
+const STORAGE_SILENCE = 3000;
+
+/**
+ * The ids of the documents that have `mark` beside a copy on this device, whichever tab has put it there (`marked`), and of those
+ * with a copy that wasn't looked at in time (`unknown`): it may stand there, too. A list of the copies that doesn't come in time
+ * counts as one of those, without an id. None in a browser that can't say which copies there are: it keeps them at a sign-out too.
+ */
+export async function markedCopies(mark: string): Promise<{ marked: string[]; unknown: string[] }> {
+  const idOf = (name: string) => COPY_OF.exec(name)![1]!;
+  const marked = new Set<string>();
+  /** The copies still to be looked at, by name; null until they are listed. */
+  let waiting: Set<string> | null = null;
+  let timer: number | undefined;
+  let stop = () => {};
+  const silent = new Promise<void>((resolve) => (stop = resolve));
+  // A browser whose storage doesn't answer must not hold up whoever asks for ever. One with many copies takes its time, and
+  // each of them that answers shows that it goes on.
+  const heard = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(stop, STORAGE_SILENCE);
+  };
+  const look = async () => {
+    const dbs = (await indexedDB.databases?.().catch(() => [])) ?? [];
+    const copies = new Set(dbs.flatMap(({ name }) => (name && COPY_OF.test(name) ? [name] : [])));
+    waiting = copies;
+    heard();
+    await Promise.all(
+      [...copies].map(async (name) => {
+        if (await hasMark(name, mark)) marked.add(idOf(name));
+        copies.delete(name);
+        heard();
+      }),
+    );
+  };
+  heard();
+  await Promise.race([look().catch(() => {}), silent]);
+  window.clearTimeout(timer);
+  const left = waiting as Set<string> | null;
+  return { marked: [...marked], unknown: left ? [...new Set([...left].map(idOf))].filter((id) => !marked.has(id)) : [""] };
+}
 
 const deleteDb = (name: string) =>
   new Promise<void>((resolve) => {

@@ -16,6 +16,7 @@ import {
   t,
   usesAi,
   VALUELESS_OPERATORS,
+  type AiRunNotice,
   type AiRunSource,
   type AiStep,
   type AiStepEach,
@@ -38,7 +39,7 @@ import type { OnlyPages } from "./ai-databases.js";
 import { entriesOf } from "./ai-finds.js";
 import { rateColumns, toRate, writtenCells } from "./ai-rate.js";
 import { scopeOfSources, type TaskResult } from "./ai-recipes.js";
-import { createSanitizer, endsInTag, type SanitizeScope } from "./ai-sanitize.js";
+import { createSanitizer, endsInTag, leadsTo, type SanitizeScope } from "./ai-sanitize.js";
 import { blockLivesIn, inScope, isSource, scopeSet } from "./ai-scope.js";
 import { webAddress, webDomain, webHostAllowed } from "./ai-web.js";
 import type { ProseMirrorNode } from "./collab.js";
@@ -566,12 +567,12 @@ async function ratingAsked(db: Db, input: AiStepInput, output: RowsOutput, today
     const ids = new Set(shown && !("unchecked" in shown) ? shown.matching.map((row) => row.id) : []);
     rows = rows.filter((row) => ids.has(row.id));
   }
-  const written = writtenCells(db, [columns.rating.id]);
+  const written = writtenCells(db, [columns.rating.id, columns.reason?.id]);
   return {
     rate: {
       propertyId: columns.rating.id,
       ...(columns.reason ? { reasonId: columns.reason.id } : {}),
-      ...toRate(entries, rows, columns, written, today),
+      ...toRate(entries, rows, columns, written, today, rate.onlyNew),
       ...(rate.marks && columns.marks ? { marks: rate.marks } : {}),
     },
     ...(unrated ? { unrated } : {}),
@@ -612,6 +613,7 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
   // Told with what the run read of the chosen sources, and what it didn't: counts, for its owner alone. The row and the views
   // go with the request, so that the run doesn't read them itself.
   let read = (own ? 1 : 0) + (view && !view.none ? 1 : 0);
+  let withheld = view?.none ? 1 : 0;
   let columnsLeft = (own?.columns ?? 0) + (view?.leftOut() ?? 0);
   // The chosen pages and databases go as ids: the run reads them itself. Only a view needs its author to be asked for.
   const scope = {
@@ -628,7 +630,8 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
         data.push({ title: "Rows of a view", text: rows.text, chosen: rows.whole ? "whole" : "part" });
         // `chosen` speaks of the rows only: a view can be given whole, without all of its columns.
         columnsLeft += rows.leftOut();
-        if (!rows.none) read++;
+        if (rows.none) withheld++;
+        else read++;
       } else scope.skipped++;
     }
   }
@@ -654,6 +657,8 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
       databaseId: output.databaseId,
       ...(output.each ? { each: { propertyId: output.each.propertyId, kinds } } : {}),
       ...(output.rate?.overId ? { over: output.rate.overId } : {}),
+      ...(output.within ? { within: output.within } : {}),
+      ...(output.oneStory ? { oneStory: true } : {}),
       ...(await ratingAsked(db, input, output, given.today)),
     };
   }
@@ -666,7 +671,13 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
     // There is an address, which may not be read: the run says that it went without it. An empty cell holds nothing to miss.
     ...(written && !rowUrl ? { rowUrlLeft: true } : {}),
     ...(addresses.length ? { addresses } : {}),
-    scope: { ...scope, ...(read ? { given: read } : {}), ...(leftOut ? { leftOut } : {}), ...(columnsLeft ? { columns: columnsLeft } : {}) },
+    scope: {
+      ...scope,
+      ...(read ? { given: read } : {}),
+      ...(leftOut ? { leftOut } : {}),
+      ...(columnsLeft ? { columns: columnsLeft } : {}),
+      ...(withheld ? { withheld } : {}),
+    },
     workspace: sources.workspace,
     web: sources.web,
     domains: sources.domains,
@@ -737,6 +748,23 @@ export function proposedCells(
 }
 
 /**
+ * Why a run ends without a word when its AI step had nothing to report and is to say nothing then: the steps after it have nothing to
+ * write or to tell. Null when it has something. "nothing_to_say" only when all that it was to read was there: it is a run that went
+ * well. With any other reason nobody knows whether there was something, and its owner has to hear of what stays away.
+ */
+export function whyQuiet(step: ButtonStep | undefined, result: unknown): AutomationSkipReason | null {
+  if (step?.type !== "ai" || step.output.kind !== "text") return null;
+  const { output, notices, webRead } = (result ?? {}) as Partial<AiTaskResult>;
+  if (output?.kind !== "text" || output.text.trim()) return null;
+  const told = (...some: AiRunNotice[]) => Array.isArray(notices) && some.some((notice) => notices.includes(notice));
+  // Words in a source that are addressed to an AI may be why nothing is left.
+  if (told("instructions_in_sources")) return "instructions";
+  if (webRead !== true && told("web_failed", "web_off")) return "no_web";
+  if (told("sources_missing")) return "sources_missing";
+  return told("link_not_read") ? "link_not_read" : "nothing_to_say";
+}
+
+/**
  * Whether an AI step was to add rows from the web, but its run read no page there: the search found none, or none could
  * be read, those its author named included. What it worked out all the same would come from the model's memory, or from the
  * few words the search service says of a page, which are enough for an answer that names its sources but not for rows added
@@ -745,9 +773,9 @@ export function proposedCells(
 export function lacksWeb(step: ButtonStep | undefined, result: unknown): boolean {
   if (step?.type !== "ai" || step.output.kind !== "rows") return false;
   const { webRead, notices, output } = (result ?? {}) as Partial<AiTaskResult>;
-  if (output?.kind === "rows" && !output.rows.length && output.rated?.length) return false;
   // The address of the row's own column is only missed when there was one to read, or one that might not be.
   const missed = Array.isArray(notices) && (notices.includes("web_failed") || notices.includes("web_off") || notices.includes("link_not_read"));
+  if (output?.kind === "rows" && !output.rows.length && output.rated?.length) return false;
   return webRead !== true && (step.sources.web || missed);
 }
 
@@ -808,9 +836,9 @@ const isAi = (name: string) => /^\s*ai\./i.test(name);
 /** Whether a step's text uses what the AI step worked out. */
 export const holdsAi = (text: string) => [...text.matchAll(VARIABLE)].some((m) => isAi(m[1]!));
 
-/** The variables, with those of the AI step turned into something else. */
-const aiAs = (vars: Record<string, string>, to: (value: string) => string) =>
-  Object.fromEntries(Object.entries(vars).map(([name, value]) => [name, isAi(name) ? to(value) : value]));
+/** The variables, with those of the AI step (or others that `byAi` names) turned into something else. */
+const aiAs = (vars: Record<string, string>, to: (value: string) => string, byAi = isAi) =>
+  Object.fromEntries(Object.entries(vars).map(([name, value]) => [name, byAi(name) ? to(value) : value]));
 
 const originOf = (address: string) => {
   try {
@@ -959,18 +987,20 @@ function addressAfter(before: string): "link" | "other" | null {
 /**
  * Markdown written with the AI's values. Each was made safe on its own; here, one put inside an address (a link or an
  * image the author began) is only a part of it, unless the run gathered that address and it is a link's. Should the
- * whole still hold more links, images or tags than the author's text does, or should one of the row's values begin an
- * address that the AI's would go on with, it is made safe as a whole.
+ * whole still hold more links, images or tags than the author's text does, should one of the row's values begin an
+ * address that the AI's would go on with, or should the page lead to an address that is neither the author's nor one the
+ * run gathered, it is made safe as a whole. `titles`: other variables that hold what the AI wrote, in lower case.
  */
-export function aiMarkdown(text: string, vars: Record<string, string>, scope: SanitizeScope): string {
+export function aiMarkdown(text: string, vars: Record<string, string>, scope: SanitizeScope, titles: readonly string[] = []): string {
   const sanitizer = createSanitizer(scope);
-  const withoutAi = aiAs(vars, () => "");
+  const byAi = (name: string) => isAi(name) || titles.includes(name.trim().toLowerCase());
+  const withoutAi = aiAs(vars, () => "", byAi);
   // The text up to the variable read, with the other values in it.
   let before = "";
   let read = 0;
   let begunByValue = false;
   const placed = text.replace(VARIABLE, (all: string, name: string, at: number) => {
-    if (!isAi(name)) return all;
+    if (!byAi(name)) return all;
     before += fillTemplate(text.slice(read, at), withoutAi);
     read = at;
     const place = addressAfter(text.slice(0, at));
@@ -988,5 +1018,13 @@ export function aiMarkdown(text: string, vars: Record<string, string>, scope: Sa
   const safe = whole.text(filled);
   const own = createSanitizer(scope);
   own.text(fillTemplate(placed, withoutAi));
-  return begunByValue || (["images", "links", "html"] as const).some((kind) => whole.removed[kind] > own.removed[kind]) ? safe : filled;
+  if (begunByValue || (["images", "links", "html"] as const).some((kind) => whole.removed[kind] > own.removed[kind])) return safe;
+  // With no more links than before, one of them may be another: a value can end the author's link early, with an address of
+  // its own. So the text is read as the page will read it. The author's addresses are those it has around an empty value, or
+  // around a word.
+  const { links, images } = leadsTo(filled);
+  const theirs = [withoutAi, aiAs(vars, () => "x", byAi)].map((values) => leadsTo(fillTemplate(placed, values)));
+  const loads = (address: string) => theirs.some((own) => own.images.has(address));
+  const leads = (address: string) => loads(address) || sanitizer.allows(address) || theirs.some((own) => own.links.has(address));
+  return [...images].every(loads) && [...links].every(leads) ? filled : safe;
 }

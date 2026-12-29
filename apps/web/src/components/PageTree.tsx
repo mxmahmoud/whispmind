@@ -4,6 +4,7 @@ import { ChevronRight, MoreHorizontal, Plus } from "lucide-react";
 import type { PageSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useRefreshPages } from "../lib/queries";
+import { forInputMethod } from "../lib/focus";
 import { pageTitle, type TreeNode } from "../lib/tree";
 import { t } from "@whispmind/shared";
 import { PageMenu, type MenuAnchor } from "./PageMenu";
@@ -161,6 +162,7 @@ function PageTreeItem({ node, depth, workspaceId, editable, all }: TreeProps & {
             onFocus={(e) => e.currentTarget.select()}
             onBlur={(e) => void rename(e.currentTarget.value)}
             onKeyDown={(e) => {
+              if (forInputMethod(e.nativeEvent)) return;
               if (e.key === "Enter") e.currentTarget.blur();
               if (e.key === "Escape") setRenaming(false);
             }}

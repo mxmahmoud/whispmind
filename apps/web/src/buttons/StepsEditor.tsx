@@ -117,6 +117,20 @@ export interface StepsEditorProps {
   pageId?: string | null;
   /** The automation's database, also when the steps have no row (a schedule): `data`'s without it. */
   databaseId?: string | null;
+  /** The row is one that was removed: each notice about such a one stays by itself. */
+  rowRemoved?: boolean;
+}
+
+/**
+ * Whether a notice after these steps takes the place of the one before it, as those about one row, page or database do. Without a row it
+ * is about what a step before it wrote last, which is another page or row each time where a step makes one.
+ */
+function replacesNotice(before: readonly ButtonStep[], hasRow: boolean, databaseId: string | null): boolean {
+  if (hasRow) return true;
+  const last = [...before]
+    .reverse()
+    .find((s) => s.type === "add_row" || s.type === "create_page" || s.type === "append_page" || (s.type === "ai" && s.output.kind === "rows"));
+  return last ? last.type === "append_page" || last.type === "ai" : databaseId !== null;
 }
 
 /**
@@ -147,7 +161,7 @@ function useDatabaseFailed(databaseId: string | null, folded = false): boolean {
   return folded && asked.isError;
 }
 
-function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesElsewhere, line, pageId = null, databaseId }: StepsEditorProps) {
+function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesElsewhere, line, pageId = null, databaseId, rowRemoved }: StepsEditorProps) {
   const [adding, setAdding] = useState(false);
   /** The folded step that shows its fields. */
   const [open, setOpen] = useState<number | null>(null);
@@ -218,6 +232,7 @@ function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesEl
       failed={failed}
       sourcesElsewhere={sourcesElsewhere}
       result={automation ? resultVariables(steps, i) : undefined}
+      addsUp={automation && !rowRemoved && replacesNotice(steps.slice(0, i), hasRow, ownDb)}
       compact={folded}
     />
   );
@@ -391,6 +406,7 @@ function StepEditor({
   failed = false,
   sourcesElsewhere,
   result,
+  addsUp,
   compact = false,
 }: {
   step: ButtonStep;
@@ -408,6 +424,8 @@ function StepEditor({
   sourcesElsewhere?: boolean;
   /** {{result}}, where a notify step may tell what was written. */
   result?: readonly string[];
+  /** A notify step's notice takes the place of the one before it, and can keep what that said. */
+  addsUp: boolean;
   /** Drawn like the rows of a routine's overlay: only what is set, and one line of help at most. */
   compact?: boolean;
 }) {
@@ -594,6 +612,27 @@ function StepEditor({
             />
             {t("routine.step.quiet")}
           </label>
+          {/* Where every notice stays by itself there is nothing to collect; one that has it on can still turn it off. */}
+          {(addsUp || step.daily) && (
+            <div>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="accent-blue-600"
+                  checked={!!step.daily}
+                  onChange={(e) => {
+                    const next: NotifyStep = { ...step };
+                    if (e.target.checked) next.daily = true;
+                    else delete next.daily;
+                    onChange(next);
+                  }}
+                  data-notify-daily
+                />
+                {t("routine.told.daily")}
+              </label>
+              <p className="pl-6 text-xs text-neutral-500 dark:text-neutral-400">{t("routine.told.dailyHint")}</p>
+            </div>
+          )}
           {!compact && <p className="text-xs text-neutral-500">{t("button.notifyHint")}</p>}
         </div>
       );

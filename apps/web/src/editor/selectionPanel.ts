@@ -4,6 +4,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { forInputMethod } from "../lib/focus";
 
 /**
  * A panel shown in the page, right under a passage that was selected (a suggestion of a plugin, to accept or discard).
@@ -176,7 +177,7 @@ export function openSelectionPanel(editor: Editor, render: (panel: SelectionPane
     },
   };
   const onKey = (e: KeyboardEvent) => {
-    if (e.key !== "Escape") return;
+    if (e.key !== "Escape" || forInputMethod(e)) return;
     e.preventDefault();
     e.stopPropagation();
     panel.close();

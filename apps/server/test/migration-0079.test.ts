@@ -60,6 +60,8 @@ it("creates the three tables on an empty database", () => {
   expect(Object.keys(runs)).toEqual([
     "id", "user_id", "origin", "origin_id", "origin_key", "recipe", "input", "status", "step_index", "attempts", "calls", "chars_in", "chars_out",
     "result", "error", "cancel_requested", "not_before", "seen_at", "created_at", "started_at", "finished_at",
+    // Since 0093.
+    "tokens_in", "tokens_out",
   ]);
   for (const name of ["id", "user_id", "origin", "origin_id", "recipe", "input"]) expect(runs[name], name).toMatchObject({ notnull: 1 });
   expect(runs.status).toMatchObject({ type: "text", notnull: 1, dflt_value: "'queued'" });

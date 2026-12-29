@@ -34,7 +34,9 @@ built web app, the API under `/api`, the collaborative editing websocket and the
    either a session cookie (`auth/sessions.ts`), a personal API token or an agent's OAuth token (`api-tokens.ts`).
 2. With a token, the request first passes a whitelist of routes (`ALLOWED` in `api-tokens.ts`): a route that isn't
    listed is refused, so a new route is closed to tokens until someone opens it. The token's spaces are then kept
-   for the whole request, and the permission checks below take them into account by themselves.
+   for the whole request, and the permission checks below take them into account by themselves. What a token sets up to
+   run later (a routine, a recurring template) is stored with these spaces and runs within them (`withinSpaces`), as its
+   owner and without the rest of the token's scope; `token-spaces.test.ts` covers it.
 3. The route (`routes/*.ts`) reads its input with a zod schema from `packages/shared` (`parseBody`), asks for the
    role it needs (`requirePageRole`, `requireWorkspaceRole`) and calls the module that does the work
    (`pages.ts`, `databases.ts`, `buttons.ts`…).
@@ -144,7 +146,7 @@ once, or a second later when the connection was ended a moment before: many page
 cost one round a second, not one each. Without an answer it asks again after 1, 2 and 5 seconds, then every 10, and a
 page opened for reading only says meanwhile that it is connecting. A page that the server opens for writing while the app
 shows it locked or only readable is read again too. The asking (`GET /api/pages/:id?visit=false`) doesn't count as a
-visit. A connection lost in any other way is opened again by itself, and the page says that changes are kept on this
+visit, nor does reading a page again because somebody else has renamed or locked it. A connection lost in any other way is opened again by itself, and the page says that changes are kept on this
 device only while they are really written there.
 
 The same asking serves when the app reads an open page again by itself and the server can't tell anything about it, with
@@ -170,6 +172,16 @@ Hocuspocus on a websocket: each editor sends its changes, they are merged withou
 save the server also keeps the content as ProseMirror JSON (for exports, public pages, the API's Markdown) and as
 plain text (for search, SQLite FTS5). Those two are derived: only the Yjs document is the truth.
 
+SQLite triggers on `pages` keep the search index (`pages_fts`). It finds pages by words only, so `pages_fts_rows` holds where
+each page stands in it: with it a page is taken out without the whole index being read.
+
+The index knows nothing of rights or of the trash. Whoever looks something up in it for somebody goes through
+`search-matches.ts` (the search, the rows and pages the assistant finds, the search box of a mini-site): the matches come
+best first, and are gone through until enough of them may be shown. There is no number of matches after which this ends. It
+would keep people from finding their own pages behind those they may not see, and so tell of these. To keep it quick where
+a word is in most pages, matches in other spaces, and the rows of a database that can't be opened, are passed over without
+the pages being read. `search-hidden.test.ts` covers it.
+
 A save has four parts: the text, then the reminders of its dates, what the app does after a save (mentions), and a
 version for the history. Once the text is stored, one that fails keeps none of the others from being done. What failed,
 on a full disk for example, is tried again after 5, 15 and 60 seconds, then every minute, when the last editor closes,
@@ -190,7 +202,8 @@ failure twice, without the page. `saved-text.test.ts` covers this.
 
 Anything on the server that writes into a page (the API's Markdown, the MCP server, buttons, the import through an API)
 goes through `writeContent` in `collab.ts`, so that people with the page open see the change arrive like anyone
-else's. `markdown.ts` and `markdown-in.ts` turn content into Markdown and back; `history.ts` keeps versions.
+else's. `markdown.ts` and `markdown-in.ts` turn content into Markdown and back, `markdown-keep.ts` keeps what Markdown
+can't say in a page that is rewritten from it, and `history.ts` keeps versions.
 
 A mention names its author in the content, and a date whom it reminds, but the browser or the desktop app wrote that.
 `writers.ts` therefore notes who changed the document, by the connection the change came on, when a mention or a date
@@ -323,7 +336,8 @@ conversations, which are still shown with their steps, and for a tab that was op
   among a model's thoughts is never taken for its answer, also when the service left out the tag before or after them.
   An answer that can't be read is asked for once more if a call can be spared. Without a plan, the request is worked on
   as one question; without a review, the draft is kept. The result then holds a notice (`AI_RUN_NOTICES`). A run whose
-  model gives nothing to use fails with `bad_answer`.
+  model gives nothing to use fails with `bad_answer`, or with `no_room` when its answer was cut before the first word:
+  a model's thinking counts in the length that administrators allow.
 - **Suggested changes.** `ai-changes.ts` lists what the person may change under short names (P1, D2). Databases come in
   this order: the one being read, those the request names, those found, then the last changed. A list too long for the
   service says less of each entry before any is left out. The model answers with these names, never with an id, and the
@@ -374,7 +388,7 @@ conversations, which are still shown with their steps, and for a tab that was op
     reply run: what was read up to then decides whether they are made at once or wait (`ai-waits.ts`, `ai-words.ts`),
     and the model is told what became of each. They are made or kept with the functions of `ai-proposals.ts`. An answer
     with changes is a row of `ai_runs` that is done from the start (recipe `quick`): lists, limits and the worker leave
-    it out. `ai-outside.ts` says which databases hold texts from outside (a row of `instance_settings`).
+    it out. `ai-outside.ts` says which pages and databases hold texts from outside (table `outside_pages`).
   - *The web.* A search and its pages go through `ai-web.ts`, like those of a run. A model never hands over an address:
     it names a page by a handle that the server made for this answer, `w…` for a result of one of its searches and
     `u…` for an address that the person typed into the question. The server's switches (`aiRuns`, `aiWeb`), the search
@@ -442,7 +456,10 @@ They must be on ports 80 or 443, with no user name or password. At most 3 redire
 each is checked again against the local network and the allowed and refused domains (a refused domain always wins; an IP
 address in these lists matches however it is typed). A page is read for at most 300 KB and 10 seconds, HTML and plain
 text only, and comes back as at most 8,000 characters of the text a visitor sees, without scripts, styles, hidden
-elements, images, link addresses or invisible characters. Turning a page into text runs on the server's main thread, so
+elements, images, link addresses or invisible characters. Of the attributes, two are read, and only as a strict date: the
+`datetime` of a `<time>` whose words leave out the year, and the `startDate` and `endDate` of an event in a `<meta>`. Of a
+page that marks its main part, that part is read, unless it has fewer than 200 characters and the whole page at least five
+times as many. Turning a page into text runs on the server's main thread, so
 it is kept to time in proportion to the page's size whatever its markup: elements left open keep their content as in a
 browser, and comments never closed are read as text without being searched again. That text is still untrusted and is
 fenced before a model reads it. The whole server reads 4 pages at a time, of which the chat takes at most 3, so that a
@@ -467,7 +484,8 @@ that runs in the server, so it is installed on trust. See [PLUGINS.md](PLUGINS.m
 - Data comes through TanStack Query (`lib/queries.ts`, `lib/api.ts`); the server pushes "this changed" events
   (`lib/live.ts`) that refresh what is on screen.
 - Offline (`lib/offline.ts` and the service worker): pages already opened are kept in the browser, page content
-  merges when the connection returns (Yjs), database changes wait in a queue and are replayed in order.
+  merges when the connection returns (Yjs), database changes wait in a queue and are replayed in order. A sign-out
+  deletes all of that, so it sends first what still waits (`lib/unsentText.ts` the text of pages) and asks about the rest.
 - Every text shown is a key of `packages/shared/src/i18n/en.ts`, translated in `fr.ts`.
 
 ## Tests

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Copy, CornerDownRight, ExternalLink, Link2, Maximize2, SmilePlus, Star, Trash2 } from "lucide-react";
+import { Copy, CornerDownRight, ExternalLink, Link2, Maximize2, Pencil, SmilePlus, Star, Trash2 } from "lucide-react";
 import { intlLocale, subItemProps, t, type DatabaseData, type DatabaseRow } from "@whispmind/shared";
 import { addSubItem } from "./subItems";
 import { api } from "../lib/api";
@@ -11,7 +11,7 @@ import { toElement, type MenuAnchor } from "../components/PageMenu";
 import { IconPanel, remember } from "../components/IconPicker";
 import type { useDatabaseActions } from "./hooks";
 import { useOpenRow } from "../components/RowPeek";
-import { askConfirm, showAlert } from "../lib/confirm";
+import { askConfirm, forInputMethod, showAlert } from "../lib/confirm";
 import { menuField } from "../lib/mobile";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
@@ -32,7 +32,7 @@ interface Entry {
 
 /**
  * The menu of a database row: on a right click on the row, or a click on its ⋮⋮ handle.
- * With several selected rows, it acts on all of them (duplicate, trash).
+ * With several selected rows, it acts on all of them (edit, duplicate, trash).
  */
 export function RowMenu({
   data,
@@ -42,6 +42,7 @@ export function RowMenu({
   editable,
   rowHref,
   selectedNow,
+  onEdit,
   onClose,
   onDone,
 }: {
@@ -53,6 +54,8 @@ export function RowMenu({
   rowHref: (row: DatabaseRow) => string;
   /** The rows selected at the time of the call, which can be fewer than `rows` once a question has been answered. */
   selectedNow?: () => ReadonlySet<string>;
+  /** Changes a column of several rows; absent where that can't be done now. */
+  onEdit?: () => void;
   onClose: () => void;
   /** After the rows were trashed or duplicated (to clear the selection). */
   onDone?: () => void;
@@ -115,8 +118,10 @@ export function RowMenu({
     entries.push({ key: "subItem", section: "", icon: <CornerDownRight size={15} />, label: t("subItems.add"), run: close(() => addSubItem(data, actions, row)) });
   }
   if (editable) {
+    const several = row ? undefined : t("rowMenu.rows", { count: rows.length });
+    if (several && onEdit) entries.push({ key: "edit", section: several, icon: <Pencil size={15} />, label: t("selection.edit"), run: close(onEdit) });
     entries.push(
-      { key: "duplicate", section: row ? undefined : t("rowMenu.rows", { count: rows.length }), icon: <Copy size={15} />, label: t("page.duplicate"), shortcut: `${MOD}D`, run: close(duplicate) },
+      { key: "duplicate", section: onEdit ? undefined : several, icon: <Copy size={15} />, label: t("page.duplicate"), shortcut: `${MOD}D`, run: close(duplicate) },
       { key: "trash", icon: <Trash2 size={15} />, label: t("page.trash"), shortcut: t("rowMenu.del"), danger: true, run: close(trash) },
     );
   }
@@ -169,6 +174,7 @@ export function RowMenu({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
+            if (forInputMethod(e.nativeEvent)) return;
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
               const n = shown.length || 1;

@@ -14,6 +14,7 @@ import {
   intlLocale,
   isCalendarDay,
   isLocale,
+  isSingleOption,
   isRelationIdentityOperator,
   FORMULA_TEMPLATE,
   namesAiResult,
@@ -24,6 +25,7 @@ import {
   PEOPLE_TYPES,
   PERSON_CELL_MAX,
   RESULT_VARIABLE,
+  shiftDate,
   staysWithRunner,
   type AiRated,
   type AiStepRate,
@@ -64,19 +66,28 @@ import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { originHeader } from "./origin.js";
 import { AddressNotAllowedError, outboundRequest, PrivateAddressError, type OutboundResponse } from "./net.js";
 import { webhookAddress } from "./webhook-address.js";
+import { pickedIn, type Picked } from "./button-choices.js";
 import { getInstanceSettings } from "./settings.js";
 import { currentNames } from "./property-conversion.js";
 import { addNotification, countTold, toldLately } from "./notifications.js";
 import { addRoutineNotice } from "./routine-notices.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { noteWritten } from "./ai-rate.js";
-import { waitsBeside } from "./ai-finds.js";
+import { routineDayBegan, waitsBeside } from "./ai-finds.js";
 import { addAiRows } from "./ai-rows.js";
 import { aiMarkdown, aiUrlCell, aiVariables, conditionsOf, fixedValues, foundColumns, holdsAi, kindsOf, noticeVariables, type AiOutcome } from "./ai-step.js";
 import { sanitizeText } from "./ai-sanitize.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WEBHOOK_TIMEOUT_MS = 10_000;
+/** How long a routine waits before it calls a webhook once more that surely did nothing with the first call. Tests shorten it. */
+export const webhookAgain = { afterMs: 2_000 };
+/** Answers of a server that was too busy to do anything. */
+const TOO_BUSY = [429, 503];
+
+/** Whether a request failed before any connection was made: no address was found for the name, or nobody answered there. */
+const neverConnected = (err: unknown): boolean =>
+  err instanceof AggregateError ? err.errors.every(neverConnected) : ["connect", "getaddrinfo"].includes((err as NodeJS.ErrnoException).syscall ?? "");
 
 /** A button block's settings, found in its page's content by id. */
 export function findButtonBlock(collab: Collab, db: Db, pageId: string, blockId: string): ButtonConfig | null {
@@ -277,7 +288,7 @@ export function resolveButton(app: FastifyInstance, user: UserRow, source: RunBu
 /** Whether a public form asks this: people are chosen from a directory that nobody without an account may see. */
 export const askedInPublic = (field: FormField) => field.type !== "person";
 
-/** A form answer as text, checked against its field. */
+/** A form answer as text, checked against its field; that of a question with choices is worked out in runButton (pickedIn). */
 function answerText(field: FormField, value: unknown): string {
   if (value === null || value === undefined || value === "" || (Array.isArray(value) && !value.length)) {
     if (field.required) throw new HttpError(400, "form_required", t("button.fieldRequired", { name: field.label }));
@@ -291,9 +302,6 @@ function answerText(field: FormField, value: unknown): string {
       if (!Number.isFinite(n)) throw new HttpError(400, "form_invalid", t("button.fieldInvalid", { name: field.label }));
       return String(n);
     }
-    case "select":
-      if (!field.options?.includes(String(value))) throw new HttpError(400, "form_invalid", t("button.fieldInvalid", { name: field.label }));
-      return String(value);
     case "date":
       if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(String(value))) throw new HttpError(400, "form_invalid", t("button.fieldInvalid", { name: field.label }));
       return String(value);
@@ -465,11 +473,35 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
   const page = ctx.pageId === null ? undefined : getPageMeta(db, ctx.pageId);
   if (page) Object.assign(vars, { "page.id": page.id, "page.title": page.title, "page.url": `${base}/page/${page.id}` });
   const form: Record<string, string> = {};
+  /** The answers of questions with choices, by their variables. */
+  const picked = new Map<string, Picked>();
+  /** The same answers for a program, which can't tell a comma in the name of a choice from one between two of them. */
+  const lists: Record<string, string[]> = {};
   for (const field of config.form?.fields ?? []) {
+    const { label } = field;
+    const answer = input.form[field.id];
+    const variable = `form.${label}`;
+    picked.delete(variable);
+    delete lists[label];
+    if (field.type === "select") {
+      const one = pickedIn(db, user.id, field, answer);
+      if (anonymous && one.rows) throw new HttpError(400, "public_rows", t("button.publicNoRows"));
+      const names = one.choices.map(({ name }) => name || t("common.untitled"));
+      form[label] = names.join(", ");
+      picked.set(variable, one);
+      if (field.multiple) lists[label] = names;
+    }
     // Nobody without an account is asked about people (askedInPublic): such a question counts as not answered.
-    form[field.label] = anonymous && !askedInPublic(field) ? "" : answerText(field, input.form[field.id]);
-    vars[`form.${field.label}`] = form[field.label]!;
+    else form[label] = anonymous && !askedInPublic(field) ? "" : answerText(field, answer);
+    vars[variable] = form[label]!;
   }
+  /** The answer with choices that a variable holds, whose name is read as fillTemplate reads it. */
+  const pickedAs = (name: string) => picked.get(Object.keys(vars).find((key) => key.toLowerCase() === name.toLowerCase()) ?? "");
+  /** The answer with choices that a text is, with nothing beside it. */
+  const pickedAlone = (text: string) => {
+    const [, name] = /^\{\{([^{}]+)\}\}$/.exec(text.trim()) ?? [];
+    return name === undefined ? undefined : pickedAs(name.trim());
+  };
   // The variables that hold the title of a page or a row: a notice says "Untitled" for one that is empty.
   const titleVars = new Set(["page.title", "row.title", CREATED_TITLE]);
   let rowValues: Record<string, string> = {};
@@ -661,7 +693,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
     return [...kinds].flatMap(([id, n]) => (names.has(id) ? [`${names.get(id)} ${n}`] : [])).join(", ");
   };
   /** A text written into a page as Markdown. */
-  const markdown = (text: string) => (ctx.ai && holdsAi(text) ? aiMarkdown(formulas(text), vars, ctx.ai.scope) : fill(text));
+  const markdown = (text: string) => (ctx.ai && holdsModelText(text) ? aiMarkdown(formulas(text), vars, ctx.ai.scope, titledByModel ? [CREATED_TITLE] : []) : fill(text));
   // Whether a model wrote the title of what a step made last: {{created.title}} is its text then, as {{ai.text}} is.
   let titledByModel = false;
   /** Whether a step's text holds what a model wrote. */
@@ -692,8 +724,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
   const callsOut = config.steps.some((step) => step.type === "webhook");
   /**
    * Who chose what a variable holds, when it is neither the author nor their team: somebody without an account, who filled in a
-   * public form just now or may have filled in the cell it comes from (strangersFill), or a model, also when a step has stored its
-   * text since.
+   * public form just now or may have filled in the cell it comes from (strangersFill), the title of a row chosen in a form included, or a
+   * model, also when a step has stored its text since.
    */
   const chosenBy = (variable: string): Outsider | null => {
     if (variable.startsWith("=")) {
@@ -702,7 +734,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
       return outsiderOf(columns.flatMap((c) => [strangersFill(c.databaseId, c.id) ? "stranger" : null, inRow.get(c.id), inMade.get(c.id)]));
     }
     const name = variable.toLowerCase();
-    if (name.startsWith("form.")) return anonymous ? "stranger" : null;
+    if (name.startsWith("form.")) {
+      // Of a row that somebody signed in chose, the title is that of whoever may write in its database.
+      const chosenOf = pickedAs(name)?.rows;
+      return anonymous || (chosenOf && strangersFill(chosenOf, titleOf(chosenOf))) ? "stranger" : null;
+    }
     if (name.startsWith("ai.")) return ctx.ai ? "model" : null;
     if (name === CREATED_TITLE) return titledBy ?? (titledByModel ? "model" : null);
     // The page of a row has its title, as it was before the steps: what they write in it since isn't in this variable.
@@ -747,7 +783,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
   /**
    * Whose words these texts of a step may hold, asked before it writes, which can change what its cells lead to: those of the row the
    * steps run on, or of a form's answer, when a text takes something of them; those of the rows and people that a formula, a rollup, a
-   * relation or a person column takes from; and what came with the title of something made before, or with an AI's answer.
+   * relation or a person column takes from; and what came with the title of something made before, or with an AI's answer. What a button
+   * writes itself is the text of whoever may edit the page or the table it stands in, and not of who presses it. A routine's steps are
+   * its owner's own, and those of a public form, which has no `place`, are what its author published.
    */
   const wordsIn = (own: readonly (string | undefined)[]): GivenWords => {
     const given = nothingGiven();
@@ -755,14 +793,22 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
     const taken = texts
       .flatMap((text) => variablesIn(text).map((name) => name.toLowerCase()))
       .filter((name) => !/^(?:(?:today|now|user|me)\b|weather\.|page\.(?:id|url)$|row\.(?:id|url)$)/.test(name));
+    const button = ctx.routine ? null : ctx.place;
+    if (!taken.length && !(button && texts.some((text) => text.replace(/\{\{[^{}]+\}\}/g, "").trim()))) return given;
+    const places = placesOf(db, user.id);
+    if (button) giveWords(given, places.names(button));
     if (!taken.length) return given;
     if (anonymous && Object.keys(form).length) given.outside = true;
-    const places = placesOf(db, user.id);
     const from = takenFrom();
     if (from) giveWords(given, places.page(from));
     // As they are written, in upper and lower case.
     const expressions = texts.flatMap((text) => [...text.matchAll(FORMULA_TEMPLATE)].map((m) => m[1]!));
     giveCells(places, given, (p) => [p.name, p.id].some((name) => taken.includes(`row.${name}`.toLowerCase())), expressions);
+    // The names of what somebody chose in the form are those of a column's options, or of rows.
+    for (const { choices, rows, from: column } of taken.flatMap((name) => (name.startsWith("form.") ? (pickedAs(name) ?? []) : []))) {
+      if (column) giveWords(given, places.names(column.databaseId));
+      if (rows) giveRows(db, places, given, sql`p.id IN (SELECT value FROM json_each(${JSON.stringify(choices.map(({ id }) => id))}))`);
+    }
     if (taken.includes(CREATED_TITLE)) giveAll(given, titleWords);
     if (texts.some(holdsModelText)) giveAll(given, modelWords);
     return given;
@@ -848,6 +894,20 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
     });
   };
 
+  /**
+   * What a column holds of an answer with choices, given as it is and not as a text, which a comma in the name of a choice would take
+   * apart. Undefined: nothing was chosen. Null: the column holds no choices, or other rows, and is filled in by the text.
+   */
+  const pickedCell = (prop: DatabaseProperty, { choices, rows, from }: Picked): unknown => {
+    const single = isSingleOption(prop.type);
+    if (!single && prop.type !== "multi_select" && !(prop.type === "relation" && rows)) return null;
+    if (!choices.length) return undefined;
+    // An option of this very column by its id: another one may be called the same but for upper and lower case.
+    const values = choices.map(({ id, name }) => (prop.type === "relation" || from?.propertyId === prop.id ? id : name));
+    if (single && values.length > 1) throw new HttpError(400, "invalid_value", t("error.invalidValue", { name: prop.name }));
+    return single ? values[0] : values;
+  };
+
   /** Cell values from a step's texts, by column id; people may be named by name or email. */
   const cells = (databaseId: string, values: Record<string, string>) => {
     const properties = listProperties(db, databaseId);
@@ -862,6 +922,12 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
         continue;
       }
       let value: unknown;
+      const answer = pickedAlone(text);
+      const cell = answer && pickedCell(prop, answer);
+      if (answer && cell !== null) {
+        if (cell !== undefined) out[key] = cell;
+        continue;
+      }
       try {
         const filled = fillTemplate(formulas(text), prop.type === "person" ? { ...vars, ...rowPeople } : vars);
         value = cellFromText(prop.type, filled, { now, userId: anonymous ? "" : user.id, order: user.locale === "en" ? "mdy" : "dmy" });
@@ -1069,18 +1135,22 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
           const out = found.filter((one) => !one.waiting);
           const waiting = found.length - out.length;
           const waits = waiting && ctx.routine ? Math.min(waiting, waitsBeside(db, ctx.routine.automationId, ctx.routine.runId)) : waiting;
-          const [gone, over] = [out.filter((one) => one.trashed), out.filter((one) => one.over)];
-          const left = out.filter((one) => !one.days && !one.trashed && !one.over);
+          const [gone, over, later] = [out.filter((one) => one.trashed), out.filter((one) => one.over), out.filter((one) => one.later)];
+          const left = out.filter((one) => !one.days && !one.trashed && !one.over && !one.later);
           // The names stand inside the sentence.
-          const leftOut = (key: "automation.aiKnown" | "automation.aiOver" | "automation.aiTrashed", list: readonly { title: string }[]) => {
+          const leftOut = (key: "automation.aiKnown" | "automation.aiOver" | "automation.aiTrashed" | "automation.aiLater", list: readonly { title: string }[], date = "") => {
             const names = namesOf(list.map((one) => one.title));
-            const text = t(key, { count: list.length });
+            const text = t(key, { count: list.length, ...(date ? { date } : {}) });
             return names ? t("automation.aiKnownNames", { text: text.replace(/\.$/, ""), names }) : text;
           };
           if (left.length) note(leftOut("automation.aiKnown", left));
           else if (!added.length && !out.length && !waits) note(t("automation.aiNothing"));
           if (gone.length) note(leftOut("automation.aiTrashed", gone));
           if (over.length) note(leftOut("automation.aiOver", over));
+          if (later.length && step.output.within) {
+            const until = new Date(`${shiftDate(input.now.slice(0, 10), step.output.within)}T00:00:00Z`);
+            note(leftOut("automation.aiLater", later, dateTimeFormat({ dateStyle: "long", timeZone: "UTC" }).format(until)));
+          }
           if (waits) note(t("automation.aiWaiting", { count: waits }));
           for (const { title, days } of out.filter((one) => one.title && one.days && !one.trashed).slice(0, NAMES_MAX))
             note(t("automation.aiOtherDays", { title: t("automation.aiNamed", { name: title }), days: daysText(days!) }));
@@ -1172,23 +1242,40 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
               user: anonymous ? null : { id: user.id, name: user.name, email: user.email },
               page: page ? { id: page.id, title: page.title, url: vars["page.url"] } : null,
               row: ctx.row ? { id: ctx.row.id, values: rowValues } : null,
-              form,
+              form: { ...form, ...lists },
               created: result.created,
             });
         // Somebody without an account who set it off, or wrote a part of the address, isn't to lead it on to another server either.
         const keepsServer = anonymous || ctx.fromForm || [...outside.values()].includes("stranger");
         // The address may hold what a stranger typed in a public form: it only leads to the internet, unless administrators allow the local network.
         let res: OutboundResponse;
-        try {
-          res = await outboundRequest(url, {
+        // The servers asked: more than one after a redirection.
+        let asked = 0;
+        const send = () => {
+          asked = 0;
+          return outboundRequest(url, {
             method: "POST",
             headers: { "content-type": "application/json", "user-agent": "Whispmind" },
             body,
             timeoutMs: WEBHOOK_TIMEOUT_MS,
             maxRedirects: 3,
             allowPrivate: getInstanceSettings(db).webhookPrivateNetworks,
-            ...(keepsServer ? { acceptUrl: (to: URL) => to.host === hostOf(url) } : {}),
+            acceptUrl: (to: URL) => ++asked === 1 || !keepsServer || to.host === hostOf(url),
           });
+        };
+        try {
+          // Nobody sits before a routine to press again: a service away for a moment is asked once more. Never one that may have
+          // done something with the first call, as after a time without an answer.
+          const mayRepeat = () => !!ctx.routine && asked === 1;
+          const first = await send().catch((err: unknown) => {
+            if (mayRepeat() && neverConnected(err)) return null;
+            throw err;
+          });
+          if (first && !(mayRepeat() && TOO_BUSY.includes(first.status))) res = first;
+          else {
+            await new Promise((resolve) => setTimeout(resolve, webhookAgain.afterMs));
+            res = await send();
+          }
         } catch (err) {
           if (err instanceof PrivateAddressError) throw new HttpError(400, "webhook_private", t("button.webhookPrivate"));
           // People without an account aren't told why: the reason would describe the server's network.
@@ -1264,7 +1351,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
           if (about !== null) {
             // Each is told only if they may read the page (checked there), in the feed and, unless the step is quiet, on
             // their devices and by e-mail.
-            sent = await addNotification(app, { ...notice, pageId: about, key: ctx.source ?? noticeKey("button", about), actorId: ctx.actor ?? user.id });
+            const addsUp = step.daily && ctx.routine ? { since: routineDayBegan(db, ctx.routine.automationId), counted: outcome } : {};
+            sent = await addNotification(app, { ...notice, ...addsUp, pageId: about, key: ctx.source ?? noticeKey("button", about), actorId: ctx.actor ?? user.id });
             if (sent) countTold(app, userId, Date.now());
           } else if (ctx.routine) {
             // The notice of a routine that has no page, counted there. A run tells once for each of its notify steps.

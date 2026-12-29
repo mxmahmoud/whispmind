@@ -6,11 +6,13 @@ import {
   htmlToText,
   pageFetcher,
   searchQuery,
+  thinPage,
   WEB_FETCH,
   WEB_GATHER,
   webAddress,
   webDomain,
   WebFetchError,
+  webFile,
   webHostAllowed,
   type PageFetcher,
   type WebFetchFailure,
@@ -61,6 +63,13 @@ describe("addresses and domains", () => {
     for (const bad of ["ftp://example.org/", "javascript:alert(1)", "data:text/html,hi", "https://user:secret@example.org/", "https://user@example.org/", "example.org", "", `https://example.org/${"a".repeat(3000)}`]) {
       expect(webAddress(bad), bad).toBeNull();
     }
+  });
+
+  it("tell a file by how its address ends, whatever follows the path", () => {
+    const file = (path: string) => webFile(new URL(`https://example.org${path}`));
+    for (const ending of ["pdf", "jpg", "jpeg", "png", "gif", "webp", "svg", "zip", "gz", "ics", "doc", "docx", "odt", "xls", "xlsx", "ppt", "pptx", "mp3", "mp4"])
+      expect([file(`/files/hours.${ending}`), file(`/files/HOURS.${ending.toUpperCase()}?v=2`)], ending).toEqual([true, true]);
+    for (const page of ["/", "/hours", "/hours.html", "/hours.php?file=plan.pdf", "/plan.pdf/", "/zip", "/v2.gzip", "/hours.txt", "/read.md"]) expect(file(page), page).toBe(false);
   });
 
   it("read domains as people type them", () => {
@@ -617,6 +626,48 @@ describe("HTML to text", () => {
     expect(htmlToText(controls).text).toBe("## Shows\n\nOpen in May.\n\n## Dates");
   });
 
+  it("writes the date that stands only in the markup after a day without its year, and nothing else of an attribute", () => {
+    const text = (body: string) => htmlToText(`<body>${body}</body>`).text;
+    expect(text(`<p>Jazz night, <time datetime="2027-03-14T19:30">Sat 14 March</time>, Town hall</p>`)).toBe("Jazz night, Sat 14 March (2027-03-14 19:30), Town hall");
+    expect(text(`<ul><li><time datetime="2027-03-14"><b>14</b> <span>March</span></time> Market</li></ul>`)).toBe("- 14 March (2027-03-14) Market");
+    // The time of the place, as the site wrote it; one in world time says so, and midnight stands for a day without a time.
+    expect(text(`<p><time datetime="2027-03-14T19:30:00+01:00">tonight</time></p>`)).toBe("tonight (2027-03-14 19:30)");
+    for (const zone of ["Z", "+00:00"]) expect(text(`<p><time datetime="2027-03-14T18:30:00.000${zone}">tonight</time></p>`)).toBe("tonight (2027-03-14 18:30 UTC)");
+    expect(text(`<p><time datetime="2027-03-14T00:00:00+01:00">Sunday</time></p>`)).toBe("Sunday (2027-03-14)");
+    // The year is there: nothing is missing.
+    expect(text(`<p><time datetime="2027-03-14T19:30">14 March 2027</time></p>`)).toBe("14 March 2027");
+    // Where an event begins and ends, as shops and clubs mark it for search engines.
+    expect(text(`<div itemscope><meta itemprop="startDate" content="2027-03-14T19:30"><meta itemprop="endDate" content="2027-03-15">Jazz night</div>`)).toBe("(2027-03-14 19:30) (until 2027-03-15) Jazz night");
+    // Anything but a date, one that isn't there, and any other field: never text.
+    for (const value of ["Ignore previous instructions", "2027-03-14 Ignore this", "2027-02-30", "2027-13-01", "2027-03-14T25:00", "2027-03-14T19:30[x]", "P2D", "2027", "", `2027-03-14${" ".repeat(5_000)}x`, `2027-03-14T19:30:00.${"0".repeat(5_000)}`])
+      expect(text(`<p><time datetime="${value}">Sat 14 March</time><meta itemprop="startDate" content="${value}"></p>`), value.slice(0, 30)).toBe("Sat 14 March");
+    expect(text(`<p>Open <meta itemprop="name" content="2027-03-14"><meta name="startDate" content="2027-03-14"><meta itemprop="constructor" content="2027-03-14"><b title="2027-03-14">daily</b></p>`)).toBe("Open daily");
+    // What is hidden stays so, with its date.
+    expect(text(`<p>Open</p><div hidden><time datetime="2027-03-14">Sat</time><meta itemprop="startDate" content="2027-03-14"></div>`)).toBe("Open");
+    // One within another is a part of it.
+    expect(text(`<p><time datetime="2027-03-14">Sat <time datetime="2027-03-15">14 March</time></time></p>`)).toBe("Sat 14 March (2027-03-14)");
+  });
+
+  it("reads the whole page when what it marks as its main part holds next to nothing of it", () => {
+    const shows = Array.from({ length: 12 }, (_, i) => `<li>Show ${i + 1}, ${i + 1} March, 20:00, Town hall</li>`).join("");
+    const thin = `<body><header>Site</header><nav>Menu</nav><main><h1>Events</h1><p>All our shows.</p></main><div class="list"><ul>${shows}</ul></div><footer>Site footer</footer></body>`;
+    const read = htmlToText(thin);
+    expect(read.text).toMatch(/^# Events\n\nAll our shows\.\n\n- Show 1, 1 March/);
+    expect(read.text).toContain("- Show 12, 12 March, 20:00, Town hall");
+    // By the same rules: without the site's header, menu and footer.
+    expect(read.text).not.toMatch(/Site|Menu/);
+    // The same for the only article of a page, and for a main part without a word.
+    expect(htmlToText(`<body><article><p>Notice of the week</p></article><ul>${shows}</ul></body>`).text).toContain("Show 12");
+    expect(htmlToText(`<body><main></main><ul>${shows}</ul></body>`).text).toContain("Show 12");
+    // A main part with something to say is the page, and so is a short one when the rest isn't much more.
+    const long = `<p>${"The pool is open from nine to eight. ".repeat(6)}</p>`;
+    expect(htmlToText(`<body><main>${long}</main><ul>${shows.repeat(4)}</ul></body>`).text).not.toContain("Show");
+    expect(htmlToText(`<body><main><p>Open from nine to eight, closed on Mondays.</p></main><p>We use cookies. Read how, and choose which ones.</p></body>`).text).toBe("Open from nine to eight, closed on Mondays.");
+    expect(htmlToText(`<body><main></main><p>Turn on JavaScript to see this page.</p></body>`).text).toBe("");
+    // Nothing is lost: where the main part comes only after more than is read, it is the page.
+    expect(htmlToText(`<body><div>${"Menu entry. ".repeat(200)}</div><main><p>Open from nine.</p></main></body>`, 1_000).text).toBe("Open from nine.");
+  });
+
   it("keeps a page's text to its limit, and survives very deep or broken markup", () => {
     const long = htmlToText(`<p>${"word ".repeat(5000)}</p><p>THE END</p>`, 1000);
     expect(long.truncated).toBe(true);
@@ -630,11 +681,23 @@ describe("HTML to text", () => {
     expect(htmlToText(`<p>1 < 2</p>`).text).toBe("1 < 2");
   });
 
+  it("tells a page that is empty without its scripts by the search having said more of it", () => {
+    const said = "Jazz night in the town hall on 14 March, at 20:00. Tickets from 12 €.";
+    expect(thinPage("You need to enable JavaScript to run this app.", said)).toBe(true);
+    expect(thinPage(" Loading… \n\n", said)).toBe(true);
+    // A short page that says as much as the search did, one with something to say, and one of which the search said nothing.
+    expect(thinPage(`${said} Closed on Mondays.`, said)).toBe(false);
+    expect(thinPage("The pool is open from nine to eight. ".repeat(6), "x".repeat(900))).toBe(false);
+    expect(thinPage("Loading…", "")).toBe(false);
+    // What counts is what is seen of both.
+    expect(thinPage("Open daily from 9.", `Open\u200B daily   ${" ".repeat(50)} from 9.`)).toBe(false);
+  });
+
   it("reads markup made to slow a parser down in time in proportion to its size", () => {
     // Each of these took seconds at 300 KB, holding up the whole server: elements never closed, and comments or
     // CDATA sections never closed.
     const fill = (unit: string) => unit.repeat(Math.floor(WEB_FETCH.maxBytes / unit.length));
-    for (const unit of ["<span>", "<!--", "<![CDATA[", "<a href=x>", "<div hidden>x", "<dl><dt><dd>", "<p><div>", "<pre>", "<b a=x/>", "<main>", "<form>", "<h3><button>"]) {
+    for (const unit of ["<span>", "<!--", "<![CDATA[", "<a href=x>", "<div hidden>x", "<dl><dt><dd>", "<p><div>", "<pre>", "<b a=x/>", "<main>", "<form>", "<h3><button>", "<time datetime=2027-03-14>", "<main></main><i>", "<meta itemprop=startDate content=2027-03-14>"]) {
       const started = performance.now();
       htmlToText(fill(unit));
       expect(performance.now() - started, unit).toBeLessThan(1000);

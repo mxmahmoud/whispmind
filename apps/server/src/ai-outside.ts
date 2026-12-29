@@ -1,9 +1,11 @@
 import { eq, sql } from "drizzle-orm";
-import type { AiRunSource, ChangeOrigin } from "@whispmind/shared";
+import type { AiRunSource } from "@whispmind/shared";
 import { approvedButton } from "./buttons.js";
 import type { ProseMirrorNode } from "./collab.js";
 import type { Db } from "./db/index.js";
 import { outsidePages, pages, publicForms } from "./db/schema.js";
+import type { Origin } from "./origin.js";
+import { idsBelow } from "./pages.js";
 import { getChain, type ChainEntry } from "./permissions.js";
 
 /**
@@ -14,12 +16,14 @@ import { getChain, type ChainEntry } from "./permissions.js";
  * A page is noted once such a text comes into it, with the way it came, and stays noted: the rows are still there when the calendar is
  * no longer followed, and the words when a page is copied. What stands below a noted page counts too: its path names it. Where a guest or
  * a form may write is looked up as things are now, and noted only for copies, which are no longer where they were written.
+ *
+ * Only a person takes a note off again, for a page and all below it (takeMarksOff): whoever moved in with files of their own wrote them.
  */
 
 /**
  * `synced`, `form`: strangers write rows into this database, or did; a copy of one counts as `form`, as nothing is sent back from it.
  * `copy`: a copy of any other, or a page that has left one above it where this was so (triggers of migration 0083). `answer`: a change of
- * an answer that was given such a text.
+ * an answer that was given such a text. `web`: a row that a plugin wrote when a person asked it to (noteOrigin).
  */
 export type OutsideWay = "synced" | "form" | "import" | "web" | "routine" | "answer" | "copy";
 
@@ -37,9 +41,16 @@ export function noteOutside(db: Db, pageIds: Iterable<unknown>, way: OutsideWay 
   }
 }
 
-/** Notes a database when a change to one of its rows came from a plugin or a form. */
-export function noteOrigin(db: Db, databaseId: string, origin: ChangeOrigin) {
-  if (origin === "integration") noteOutside(db, [databaseId]);
+/** Plugins that write a row only when a person presses something in them. */
+const PRESSED: ReadonlySet<string | null> = new Set(["map", "qa"]);
+
+/**
+ * Notes a database when a change to one of its rows came from a plugin or a form: more may come. A plugin that writes only what a person
+ * asks it for fills none: of what it wrote, the name of a place that was looked up say, only the row is noted.
+ */
+export function noteOrigin(db: Db, databaseId: string, rowId: string, { origin, pluginId }: Pick<Origin, "origin" | "pluginId">) {
+  if (origin === "integration" && PRESSED.has(pluginId)) noteOutside(db, [rowId], "web");
+  else if (origin === "integration") noteOutside(db, [databaseId]);
   if (origin === "form") noteOutside(db, [databaseId], "form");
 }
 
@@ -71,6 +82,35 @@ function filledByButtons(db: Db): ReadonlySet<string> {
     if (content) walk(content);
   }
   return found;
+}
+
+/**
+ * What a person may take off again, of a page and all below it that isn't in the trash: whoever knows the texts can say of a file, a copy or
+ * an answer that they are their own, and of what a former guest left behind. Not of what a calendar or a public form fills: strangers write
+ * there all the time, or did, and nobody has read it all.
+ */
+const takenOff = (db: Db, pageId: string) => {
+  const ids = sql`(SELECT value FROM json_each(${JSON.stringify([pageId, ...idsBelow(db, pageId, { live: true })])}))`;
+  return {
+    notes: sql`FROM outside_pages WHERE way NOT IN ('synced', 'form') AND page_id IN ${ids}`,
+    guests: sql`FROM past_page_writers WHERE guest AND page_id IN ${ids}`,
+  };
+};
+
+/** How many pages, rows and databases have such a mark, from this one down. */
+export function marksBelow(db: Db, pageId: string): number {
+  const { notes, guests } = takenOff(db, pageId);
+  return db.get<{ n: number }>(sql`SELECT count(*) AS n FROM (SELECT page_id ${notes} UNION SELECT page_id ${guests})`)!.n;
+}
+
+/** Takes the marks off, and says of how many pages, rows and databases. */
+export function takeMarksOff(db: Db, pageId: string): number {
+  return db.transaction(() => {
+    const marks = marksBelow(db, pageId);
+    const { notes, guests } = takenOff(db, pageId);
+    if (marks) for (const which of [notes, guests]) db.run(sql`DELETE ${which}`);
+    return marks;
+  });
 }
 
 /** What is known of the text of single pages, each looked up once: for one answer, or one question asked of many pages. */

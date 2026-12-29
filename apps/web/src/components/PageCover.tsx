@@ -19,6 +19,7 @@ import { Popover } from "../database/Popover";
 import { pickFiles, uploadFile } from "../editor/upload";
 import { api, useOnline } from "../lib/api";
 import { showAlert } from "../lib/confirm";
+import { useSettledMenu } from "../lib/settledMenu";
 
 const GRADIENTS: Record<(typeof COVER_GRADIENTS)[number], string> = {
   sunset: "linear-gradient(135deg, #f6d365, #fda085)",
@@ -227,7 +228,8 @@ export function CoverPicker({
     staleTime: 5 * 60_000,
     enabled: online,
   });
-  const libraries = online ? (sources.data ?? []) : [];
+  // Their row stands above all else: it is there from the start, or not at all.
+  const { entries: libraries, ready } = useSettledMenu(online ? (sources.data ?? []) : [], !online || !sources.isPending);
   const pick = (cover: string | null, credit: CoverCredit | null = null) => {
     onChange({ cover, coverPosition: 50, coverCredit: credit });
     onClose();
@@ -260,7 +262,7 @@ export function CoverPicker({
   const tabClass = (on: boolean) =>
     `shrink-0 rounded px-2 py-1 text-xs font-medium ${on ? "bg-neutral-200/70 text-neutral-900 dark:bg-neutral-700 dark:text-white" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"}`;
   return (
-    <Popover anchor={anchor} onClose={onClose} width={libraries.length ? 380 : 280}>
+    <Popover anchor={anchor} onClose={onClose} width={libraries.length ? 380 : 280} waiting={!ready}>
       {libraries.length > 0 && (
         <div role="tablist" className="mb-1 flex gap-1 overflow-x-auto border-b border-neutral-200 px-1 pb-1 dark:border-neutral-800" data-cover-tabs>
           <button role="tab" aria-selected={tab === "gallery"} className={tabClass(tab === "gallery")} onClick={() => setTab("gallery")}>

@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Check, FileUp, Monitor, Trash2 } from "lucide-react";
 import { FONT_FILE_TYPES, FONT_MAX_BYTES, FONT_NAME_MAX, fontStack, t, type PageFonts } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { forInputMethod } from "../lib/focus";
 import { fontsKey, usePageFonts } from "../lib/fonts";
 import { pickFiles } from "../editor/upload";
 import { FontTiles } from "../components/FontPicker";
@@ -157,7 +158,7 @@ function FontRow({
           aria-label={t("fonts.name")}
           onChange={(e) => setName(e.target.value)}
           onBlur={commit}
-          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          onKeyDown={(e) => e.key === "Enter" && !forInputMethod(e.nativeEvent) && e.currentTarget.blur()}
         />
         <span className="flex flex-wrap gap-1 px-2">
           <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">

@@ -391,6 +391,7 @@ export function AddFilterMenu({
   const list = data.properties.filter((p) => p.type !== "button" && !used.has(p.id) && norm(p.name).includes(q));
   const rules = config.filterGroup ? filterGroupLeaves(config.filterGroup).length : (config.filters ?? []).length;
   const onKey = (e: ReactKeyboardEvent) => {
+    if (forInputMethod(e.nativeEvent)) return;
     if (e.key === "ArrowDown") setActive((i) => Math.min(i + 1, list.length - 1));
     else if (e.key === "ArrowUp") setActive((i) => Math.max(i - 1, 0));
     else if (e.key === "Enter" && list[active]) onAdd(list[active]!);

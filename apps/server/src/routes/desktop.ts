@@ -1,18 +1,23 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import type { FastifyPluginAsync } from "fastify";
+import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { asc, eq } from "drizzle-orm";
 import { users } from "../db/schema.js";
 import { HttpError } from "../http.js";
 import { requestLocale } from "../i18n.js";
 import { createUser } from "../users.js";
-import { deleteUserSessions } from "../auth/sessions.js";
-import { startSession } from "./session-cookie.js";
+import { deleteUserSessions, findSessionUser } from "../auth/sessions.js";
+import { newSession, setSessionCookie } from "./session-cookie.js";
 import { createDesktopSync, SyncError } from "../desktop-sync.js";
 import { requireUser } from "../http.js";
 import { requireWorkspaceRole } from "../permissions.js";
 
-/** How long a ticket can be used, once. */
+/** How long a ticket waits to be used. */
 const TICKET_TTL_MS = 60_000;
+
+/** How long after a sign-in every opening of the window belongs to it: the same address again, or that of a second ticket. */
+const SAME_OPENING_MS = 15_000;
+
+type Session = ReturnType<typeof newSession>;
 
 /**
  * Signing in on the desktop app's local mode, where Whispmind runs on the computer for one person and has no password
@@ -22,13 +27,55 @@ const TICKET_TTL_MS = 60_000;
  * 2. Its window opens `GET /api/desktop/session?ticket=…`, which signs in (creating the account on the first launch)
  *    and goes to the home page.
  *
- * The token never goes through the web view or the logs; a ticket that shows up in a log has already been used.
+ * The token never goes through the web view or the logs. A web view may open the address twice, even at the same moment
+ * (that of macOS does), so for some seconds after a sign-in a valid ticket gives that same sign-in once more. A ticket
+ * never outlives the sign-in it was used for by more than that: one that shows up in a log is soon of no use.
  */
 export const desktopRoutes: FastifyPluginAsync = async (app) => {
   const desktop = app.config.desktop;
   if (!desktop) return;
   const expected = Buffer.from(desktop.token);
   const tickets = new Map<string, number>();
+  /** The last sign-in, from the moment it began. */
+  let latest: { at: number; session: Promise<Session> } | null = null;
+
+  const signIn = async (reply: FastifyReply): Promise<Session> => {
+    // The person using this computer: the first administrator, or a new account on the first launch.
+    let user = app.db.select().from(users).where(eq(users.role, "admin")).orderBy(asc(users.createdAt)).limit(1).get();
+    if (!user) {
+      user = await createUser(app.db, {
+        name: desktop.userName,
+        email: "me@whispmind.local",
+        password: randomBytes(32).toString("base64url"),
+        role: "admin",
+        locale: requestLocale(reply.request),
+      });
+    }
+    const session = newSession(app, reply, user.id);
+    // Only the app's one window signs in here, anew at each start: the sign-ins of earlier starts are nobody's any more.
+    for (const ended of deleteUserSessions(app.db, user.id, session.token).sessions) app.liveSessions.endSession(ended);
+    return session;
+  };
+
+  /** The sign-in this opening of the window belongs to, or a new one. */
+  const currentSignIn = async (reply: FastifyReply): Promise<Session> => {
+    if (latest && Date.now() - latest.at < SAME_OPENING_MS) {
+      const same = latest;
+      const session = await same.session;
+      if (findSessionUser(app.db, session.token)) return session;
+      // Signed out since. Another request may have noticed it first and begun a new one.
+      if (latest === same) latest = null;
+      return currentSignIn(reply);
+    }
+    const started = { at: Date.now(), session: signIn(reply) };
+    latest = started;
+    try {
+      return await started.session;
+    } catch (err) {
+      if (latest === started) latest = null;
+      throw err;
+    }
+  };
 
   const sameToken = (value: unknown) => {
     if (typeof value !== "string") return false;
@@ -55,23 +102,17 @@ export const desktopRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Querystring: { ticket?: string } }>("/session", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
     const ticket = req.query.ticket ?? "";
     const exp = tickets.get(ticket);
-    tickets.delete(ticket);
-    if (!exp || exp < Date.now()) throw new HttpError(404, "not_found", "Not found");
-
-    // The person using this computer: the first administrator, or a new account on the first launch.
-    let user = app.db.select().from(users).where(eq(users.role, "admin")).orderBy(asc(users.createdAt)).limit(1).get();
-    if (!user) {
-      user = await createUser(app.db, {
-        name: desktop.userName,
-        email: "me@whispmind.local",
-        password: randomBytes(32).toString("base64url"),
-        role: "admin",
-        locale: requestLocale(req),
-      });
+    if (!exp || exp <= Date.now()) {
+      tickets.delete(ticket);
+      // The address opened again later (a reload, a window that is restored): the sign-in it gave is still there.
+      if (req.sessionToken) return reply.redirect("/");
+      throw new HttpError(404, "not_found", "Not found");
     }
-    const token = startSession(app, reply, user.id);
-    // Only the app's one window signs in here, anew at each start: the sign-ins of earlier starts are nobody's any more.
-    for (const session of deleteUserSessions(app.db, user.id, token).sessions) app.liveSessions.endSession(session);
+    const session = currentSignIn(reply);
+    // From its first use, the ticket lasts only as long as this sign-in is given again: it never begins a second one.
+    if (latest) tickets.set(ticket, Math.min(exp, latest.at + SAME_OPENING_MS));
+    const { token, expiresAt } = await session;
+    setSessionCookie(app, reply, token, expiresAt);
     return reply.redirect("/");
   });
 

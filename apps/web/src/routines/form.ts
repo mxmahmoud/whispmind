@@ -266,7 +266,7 @@ export function withResult(form: RoutineForm, result: TaskResult): RoutineForm {
   const was = form.task.result.to;
   let { told } = form.task;
   if (result.to === "message") {
-    told = { type: "notify", to: [{ kind: "runner" }], title: told?.title ?? "", body: AI_TEXT, ...(told?.quiet ? { quiet: true } : {}) };
+    told = { type: "notify", to: [{ kind: "runner" }], title: told?.title ?? "", body: AI_TEXT, ...(told?.quiet ? { quiet: true } : {}), ...(told?.daily ? { daily: true } : {}) };
   } else if (was === "message" && told?.body === AI_TEXT) {
     told = { ...told, body: RESULT };
   }
@@ -276,6 +276,17 @@ export function withResult(form: RoutineForm, result: TaskResult): RoutineForm {
 
 /** Who is told: the message itself, or the notice after a task. Fixed steps say it in their own steps. */
 export const toldOf = (form: RoutineForm): NotifyStep | null => (form.kind === "message" ? form.message : form.kind === "task" ? form.task.told : null);
+
+/**
+ * Whether a notice of this routine takes the place of the one before it: those about one row, page or database do. Without a place, about a
+ * page made for it or about a row that was removed, each stands by itself.
+ */
+export function replacesNotices(form: RoutineForm): boolean {
+  if (form.when.type === "row_removed") return false;
+  if (hasRow(form.when)) return true;
+  const to = form.kind === "task" ? form.task.result.to : "message";
+  return to === "rows" || to === "append" || (to !== "page" && form.databaseId !== null);
+}
 
 /** A message cannot go without its step; a task without one tells only when it fails. */
 export function withTold(form: RoutineForm, told: NotifyStep | null): RoutineForm {
@@ -382,6 +393,16 @@ export function rowsOf(form: RoutineForm): RowsSettings | null {
   if (form.kind === "task") return form.task.result.to === "rows" ? form.task.result : null;
   const first = form.kind === "steps" ? form.steps[0] : undefined;
   return first?.type === "ai" && first.output?.kind === "rows" ? first.output : null;
+}
+
+/** The form with those settings changed, wherever it has them. */
+export function withRows(form: RoutineForm, change: <T extends RowsSettings>(rows: T) => T): RoutineForm {
+  if (form.kind === "task") {
+    const { result } = form.task;
+    return result.to === "rows" ? { ...form, task: { ...form.task, result: change(result) } } : form;
+  }
+  if (form.kind !== "steps") return form;
+  return { ...form, steps: form.steps.map((s, i) => (i === 0 && s.type === "ai" && s.output?.kind === "rows" ? { ...s, output: change(s.output) } : s)) };
 }
 
 /** The database whose columns have to be known to say whether the kinds and the rating still fit; null when none do. */

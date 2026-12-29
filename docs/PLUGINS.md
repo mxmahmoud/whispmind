@@ -153,7 +153,7 @@ What `activate` receives:
 | `settings` | setting values (passwords decrypted). The plugin restarts when they change. |
 | `dataDir` | the plugin's own folder: `/data/plugin-data/<id>` |
 | `log.info / warn / error` | server log |
-| `route(method, path, handler, { public })` | route served under `/api/plugins/<id>/…`. The handler receives `{ user, params, query, body, headers, session }`: `user` is `{ id, name, email, role }`, or null on a public route that nobody signed in for. `session` is true only when the person themselves sent the request from the app, with their session: it is false for a request that the server makes in their name (a plugin's `request(userId, …)`), which has `user` as well. Ask for it before a route keeps something that only the person may decide, as the AI assistant does before it keeps that someone lets it look things up on the web without asking. It came with version 6.3.6: on an older server it is `undefined`, which such a route takes for a no. |
+| `route(method, path, handler, { public })` | route served under `/api/plugins/<id>/…`. The handler receives `{ user, params, query, body, headers, session, signal }`: `user` is `{ id, name, email, role }`, or null on a public route that nobody signed in for. `session` is true only when the person themselves sent the request from the app, with their session: it is false for a request that the server makes in their name (a plugin's `request(userId, …)`), which has `user` as well. Ask for it before a route keeps something that only the person may decide, as the AI assistant does before it keeps that someone lets it look things up on the web without asking. It came with version 6.3.6: on an older server it is `undefined`, which such a route takes for a no. `signal` is an `AbortSignal`, aborted when the connection closes before the reply is over: hand it to `net.request`, so that nothing goes on for somebody who has left. It came with version 6.4.0. |
 | `every(ms, task)` | repeated task |
 | `formulaFunction(name, { min, max, help, run })` | formula function computed on the server. `run` receives the already evaluated arguments (numbers, texts, booleans, lists, dates). |
 | `pages.role(userId, pageId)` | a user's role on a page |
@@ -165,7 +165,7 @@ What `activate` receives:
 | `content.databases(userId, { within })` | the databases a user may read now, those changed last first (500 at most): `{ id, title, icon, views, columns, options }`, by their names, to tell which ones a question is about. Columns that every view hides are left out. `within`: only those under this page, or shown on it; for a row, not the database it belongs to. Databases in a template are left out, unless the page `within` is in it too. |
 | `content.databasesOn(userId, pageIds)` | ids of the databases these pages are, belong to (rows) or show, in the order of the pages: only what the user may read now, pages and databases, and none in a template |
 | `content.rows(userId, databaseId, { within, room })` | the rows of a database as the user may read them now, as text for a model: `{ id, title, icon, text }`, or null when the user can't read it, or when it is in a template that the page `within` isn't in. Counts and sums over all rows come first, then a table of up to 60 rows (not done and nearest in time first) within `room` characters (10,000 by default), then the names of the columns that hold no value in the rows looked at, and of those that aren't given (they lead to a database the user can't read, or there is no room for them). Dates are in the server's time zone. Hidden columns, row templates and the trash are left out. It is other people's text: put it between the tags of `ai.fence`. |
-| `content.fromOutside(databaseIds)` | says that rows of these databases come from outside, such as those of a calendar kept in step: call it when the plugin starts and when it begins to fill one. The AI assistant then never changes something without a look because of what such a row says, whatever the person trusts. It is remembered, also once the plugin is gone; rows added or changed with `request` note their database by themselves. |
+| `content.fromOutside(databaseIds)` | says that rows of these databases come from outside, such as those of a calendar kept in step: call it when the plugin starts and when it begins to fill one. The AI assistant then never changes something without a look because of what such a row says, whatever the person trusts. It is remembered, also once the plugin is gone; rows added or changed with `request` note their database by themselves (of the map and the test management that come with Whispmind, only the row, as they write nothing unasked). |
 | `HttpError` | error with an HTTP status |
 | `locale()` | language of the user being served (`"en"`, `"fr"`…) |
 | `userSecrets.get / set / delete(userId, value)` | data kept for one user (an account on another service, a token…), any JSON, stored encrypted with `APP_SECRET` and deleted with the user |
@@ -184,7 +184,8 @@ What `activate` receives:
 | `ai.asked(userId, askId)` / `ai.changes(userId, answer)` | the id under which the changes are kept that a question caused, by the id given to `ai.quick` as `askId` (null when it caused none), and the changes of an answer as they are now. The same question asked twice under one `askId` changes something once. |
 | `ai.noteOf(userId, answer)` | the note that stood under the changes of an answer of `ai.quick`, by the id that `ai.asked` gives: the server's sentence that some of the changes the model wrote were left out, with their number, in the language of the request. Null when all were used, or for somebody else's answer. For a message that has to be made again from what it changed, as the server was stopped before it was kept. |
 | `ai.read(userId, turns)` | says what the last answer of a conversation was given that isn't the person's own words, for an answer that didn't come from `ai.quick`: `{ outside, others }`, to be kept with the answer and given to `ai.quick` in its `history` later. `turns` are those of the conversation up to this answer, which has the pages it was given in `sources`. |
-| `ai.placed(userId, pageId, read)` | says that an answer was put into a page by hand. `read` is what it had read: `{ web, outside, sources }`. When something of it came from outside, the page is noted like the databases of `content.fromOutside`. |
+| `ai.placed(userId, pageId, read)` | says that an answer was put into a page by hand. `read` is what it had read: `{ web, outside, sources, others }`. When something of it came from outside, the page is noted like the databases of `content.fromOutside`; when it held texts of others in a space (`others`, the ids of these spaces, as `ai.read` gives them), the page is noted as holding their words. |
+| `ai.tellAnswer(userId, { chatId, kind, count })` | tells a person on their devices (a push notification, never an e-mail) that an answer has come in this conversation of theirs which they left while it was written. Call it for an answer that ended by itself, and only when they haven't looked for it since. `kind` is `done`, `changed` (what it changed is made, and can be undone), `part` (some of it is made, and `count` changes wait or some couldn't be made), `suggestions` (nothing is made, `count` changes wait), `asks` (it waits for their answer) or `failed`. Go by the `undo` of each change of `ai.changes` for what was made: one that was so already has the status `applied` too, and wrote nothing. The sentences are the app's, in the person's language, and tell nothing of the text. A newer notice about the same conversation takes the place of the older one. It came with version 6.4.0. |
 | `ai.fence` | keeps text that isn't the person's request (a page, a web page) apart from it: `tag(name)` draws a tag for one request, `block(tag, text, { title })` puts the text between its tags, `wrap(text, tag)` only makes sure the text can't close the tag, `attr(value)` prepares a value for an attribute. |
 | `attachments.create({ userId, pageId, filename, mimeType, data })` | attaches a file to a page as if the user had uploaded it: they must be able to edit the page, and `MAX_UPLOAD_MB` applies. `data` is a Buffer or a stream (e.g. a `fetch` response's `body`). Returns `{ id, filename, mimeType, size, url }`, with `filename` as it was kept: `/`, `\` and line breaks become `_`, and control characters and the marks that change the reading order of text are left out. |
 | `request(userId, method, path, body)` | calls Whispmind's API (`/databases/…`, `/pages/…`, see [API.md](API.md)) as a user, with their rights, as if they had made the request. Resolves with the JSON answer, throws an `HttpError` on an error. Row changes made this way count as an integration's, with the plugin's id: routines limited to integrations react to them, those limited to people don't (see [BUTTONS.md](BUTTONS.md#who-made-the-change)). |
@@ -194,7 +195,7 @@ What `activate` receives:
 | `net.request(url, options)` | an http(s) request to an address **a user typed** (a link to preview, a webhook): it refuses the server's own network and throws, unless `allowPrivate: true`. Options: `method` (`GET` by default, `POST`, `PUT`, `DELETE`, or a WebDAV method such as `PROPFIND`), `headers`, `body`, `timeoutMs`, `maxRedirects` (0 by default, each hop is checked), `maxBytes` (how much of the answer is read, 0 by default), `stream` (hands the answer over as it arrives, in `stream`, instead of reading it; `timeoutMs` then counts until the headers, and `idleMs` of silence ends it, 60 s by default), `signal` (an `AbortSignal`: aborted, it ends the request at any time, with an error). Resolves with `{ status, ok, url, headers, body, stream }` (`body` is a Buffer). Use it instead of `fetch` for such addresses. |
 | `net.isPrivateAddress(ip)` | whether an IP address is local (loopback, private ranges, link-local, IPv4 inside IPv6…) |
 | `binary(data, contentType)` | return it from a route to send a file instead of JSON. PNG, JPEG, GIF, WebP and AVIF images are shown in the browser; anything else is downloaded. |
-| `stream(data, contentType)` | return it from a route to send text as it is written (a model's answer): `data` is a stream or an async generator of strings, `contentType` is `text/plain; charset=utf-8` by default. Each chunk reaches the browser at once; when the browser goes away, the stream is destroyed (a generator's `finally` runs). Read it in the browser with `whispmind.fetch`. |
+| `stream(data, contentType)` | return it from a route to send text as it is written (a model's answer): `data` is a stream or an async generator of strings, `contentType` is `text/plain; charset=utf-8` by default. Each chunk reaches the browser at once; when the browser goes away, the stream is destroyed (a generator's `finally` runs), also when it had left before the route returned it. Read it in the browser with `whispmind.fetch`. |
 | `markdown(text)` | page blocks, as the editor keeps them, from Markdown (headings, lists, to-dos, quotes, code, tables, links): to put text written elsewhere in a page. |
 
 A plugin must never send a user data they couldn't see themselves.
@@ -228,7 +229,11 @@ while (!end) {
   all that it looked up, and of what came with the question (the open page, a table) only what its text refers to, with
   `cited` on every source the text refers to, and how long the lookups took. `answerOf` names an earlier
   `askId` whose changes are this answer's too: after a pause, or when a question whose answer changed something and then
-  failed is asked again. Without `v`, it names the person's own pages only, as a browser from before 6.3.6 expects.
+  failed is asked again. `askedAt` (a time in milliseconds) says when the question was asked, for one that is asked again
+  later: "today" and "tomorrow" in it are then those of that day, in the person's time zone. It came with version 6.4.0.
+  Without `v`, it names the person's own pages only, as a browser from before 6.3.6 expects.
+  `newestAnswer` is the `answer` of `kept` (below) of the newest answer of the conversation, where that has one: "add it
+  anyway" is then understood right after an answer that asked about a row that is there already.
 - **The web.** `web: { allowed: true }` lets the answer search the web and read pages; nothing else does. Only the
   person can allow it: by a press in their own session (`session` of the route), by a short yes of their own, or by a
   question that names the web or holds the address to read. Never set it from something a model or a page said. With
@@ -238,8 +243,9 @@ while (!end) {
   that says not to use the web (`ai.refusesTheWeb`) is such a no as well, whatever the person allowed before. Without
   either, an answer that wants the web stops, where the question has `v: 2` and an `askId` (else it uses none): `next`
   hands `emit` a `consent` event with the searches it would make and resolves with `"pause"`, and `kept.consent` is what
-  to keep. To go on after a yes or a no, ask the same question again with `answerOf` set to the `askId` that paused: a
-  change that was made before the pause is then found again, and not made twice. What the person said beyond the yes or
+  to keep. To go on after a yes or a no, ask the same question again with `answerOf` set to the `askId` that paused, and
+  with `askedAt`, as the yes may come on another day: a change that was made before the pause is then found again, and not
+  made twice. What the person said beyond the yes or
   the no goes along as `said` (300 characters at most), which the model is given in their own words: `ai.plainConsent`
   tells whether there was more. Let a pause go stale after a while, as the assistant does after 12 hours, and take a yes
   only while `ai.webGuard` names the host that the `consent` event did. The server's switches for AI runs and for the
@@ -249,7 +255,10 @@ while (!end) {
   runs its lookups, several at the same time. `emit` gets an event as each thing happens: `changes`, `tools` (the
   lookups that start, each with an `id`, a `kind` and a `label` to show; none beside a `note` when the model is only
   told that its reply couldn't be read), `tool` (one that ended, `ok` or with a `code` that says why not, and `shown`:
-  the pages it read, never their text) and `consent`. `signal` stops the lookups when the person leaves; the answer is
+  the pages it read, never their text), `consent` and `unsaid` (nothing came of the changes of this reply, so its text
+  is taken back: `text` is what stands of the answer without it, and what you hold back of the reply is sent to nobody).
+  `unsure` of what `ai.quick` resolves with says that this may happen: read nothing aloud of a reply that writes changes
+  until `next` has come back. `signal` stops the lookups when the person leaves; the answer is
   then over. `note` is the text of this reply when none of it was sent to the person yet: if the reply looks something
   up, that text is a passing note (`tools.note`) and not a part of the answer.
 - **`kept`** is what the conversation must keep of the answer, whatever happens next: the id of its changes
@@ -489,6 +498,9 @@ are open, in the same corner, the buttons are hidden, and the comments are in fr
 - `badge()` is read to show a dot on the round button. Return `true` for something that waits for the person, or
   `"working"` while something is at work and there is nothing to see yet: the name of the button says which. `visible()`
   and `badge()` are not watched: `registerPagePanel` returns `{ refresh }`, to call when what they read has changed.
+- `ready()` says whether the plugin knows by now if its panel is to be shown. While it returns false, as its server
+  hasn't answered yet, somebody who asked for the panel by an address is told that it can't be reached just now, and not
+  that it isn't set up.
 
 The bundled assistant is the model for a chat panel: it registers with `scope: "app"`, `resizable: true`, a `badge` and
 a `keepOpen`, keeps its conversations in a small store apart from React (`createEngine` in

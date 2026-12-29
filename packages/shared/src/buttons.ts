@@ -54,6 +54,8 @@ export const AI_STEP_ROWS_ALL_MAX = 30;
 /** Rows there already that a run rates anew, and the characters of a reason, at most. */
 export const AI_STEP_RATED_MAX = 60;
 export const AI_STEP_REASON_MAX = 200;
+/** How many days ahead rows may be held to (AiStepOutput rows `within`), at most: a year. */
+export const AI_STEP_WITHIN_MAX = 366;
 /** The kinds of values an AI step works out. */
 export const AI_STEP_FIELD_TYPES = ["text", "number", "date", "url", "boolean"] as const;
 export type AiStepFieldType = (typeof AI_STEP_FIELD_TYPES)[number];
@@ -86,6 +88,8 @@ export const aiStepRateSchema = z.object({
   overId: id.optional(),
   /** What the owner marked as liked or not: choices of a select or status column. */
   marks: z.object({ propertyId: id, liked: z.array(id).max(20), disliked: z.array(id).max(20) }).optional(),
+  /** Of the rows there already only those without a rating are rated: new ones, and those whose number was taken out. Left out: at each run. */
+  onlyNew: z.literal(true).optional(),
 });
 export type AiStepRate = z.infer<typeof aiStepRateSchema>;
 
@@ -96,9 +100,16 @@ export type AiStepRate = z.infer<typeof aiStepRateSchema>;
  * - `rows`: up to `max` rows added to a database. The model fills in the columns it can; `values` are the author's
  *   own, for the columns they set themselves (texts with variables, as in the step that adds a row). With `each`, `max`
  *   is the number for each kind.
+ *
+ * What was chosen beside that is written as true or a number, or left out, and never filled in with a default: a step of before stays
+ * the step it was, and an older app that drops it has the routine run as without.
  */
 export const aiStepOutputSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("text") }),
+  z.object({
+    kind: z.literal("text"),
+    /** Nothing to report is a result too: the run ends without a word, and the steps after it don't run. */
+    mayBeEmpty: z.literal(true).optional(),
+  }),
   z.object({
     kind: z.literal("fields"),
     fields: z
@@ -114,6 +125,10 @@ export const aiStepOutputSchema = z.discriminatedUnion("kind", [
     // Left out when nothing was chosen, never filled in with a default (as sources.pages): steps of before stay as they are.
     each: aiStepEachSchema.optional(),
     rate: aiStepRateSchema.optional(),
+    /** Only rows whose date begins within so many days from the day of the run; those without a date stay. */
+    within: z.number().int().min(1).max(AI_STEP_WITHIN_MAX).optional(),
+    /** A story that is there already, or found twice, is one also when each comes from the page of another website. */
+    oneStory: z.literal(true).optional(),
   }),
 ]);
 export type AiStepOutput = z.infer<typeof aiStepOutputSchema>;
@@ -196,6 +211,11 @@ export const buttonStepSchema = z.discriminatedUnion("type", [
      * a step rebuilt from a form equals the one stored.
      */
     quiet: z.boolean().optional(),
+    /**
+     * In a routine: while the notice before is unread and of the same day, the new one keeps what it said below its own text,
+     * instead of taking its place without a word. Written as true or left out, as `quiet`.
+     */
+    daily: z.literal(true).optional(),
   }),
   /** Adds text (Markdown) at the end of a page: the current page or row when pageId is null. */
   z.object({ type: z.literal("append_page"), pageId: z.string().min(1).max(64).nullable().default(null), content: template }),
@@ -250,15 +270,58 @@ export function aiStepProblem(steps: readonly ButtonStep[]): "place" | "variable
 export const FORM_FIELD_TYPES = ["text", "long_text", "number", "date", "select", "checkbox", "person"] as const;
 export type FormFieldType = (typeof FORM_FIELD_TYPES)[number];
 
-export const formFieldSchema = z.object({
-  id: z.string().min(1).max(64),
-  label: z.string().trim().min(1).max(100),
-  type: z.enum(FORM_FIELD_TYPES),
-  required: z.boolean().default(false),
-  /** select: the choices. */
-  options: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
-});
+/** The characters of a choice typed in a question, and how many of them there are; and the choices that one answer holds, at most. */
+const FORM_OPTION_MAX = 100;
+const FORM_OPTIONS_MAX = 100;
+export const FORM_CHOICES_MAX = 100;
+
+/** A column whose choices a question offers (choiceKindOf): its options, or the rows that a relation leads to. */
+export const choiceSourceSchema = z.object({ databaseId: id, propertyId: id });
+export type ChoiceSource = z.infer<typeof choiceSourceSchema>;
+
+export const formFieldSchema = z
+  .object({
+    id: z.string().min(1).max(64),
+    label: z.string().trim().min(1).max(100),
+    type: z.enum(FORM_FIELD_TYPES),
+    required: z.boolean().default(false),
+    /**
+     * select: the choices. With a `source` that has options, their names as the button was saved: what an app offers that doesn't know
+     * the setting. The server goes by the source.
+     */
+    options: z.array(z.string().trim().min(1).max(FORM_OPTION_MAX)).max(FORM_OPTIONS_MAX).optional(),
+    // The three below are left out when they aren't used, never filled in with a default: questions of before stay as they are stored.
+    /** select: the choices are those of a column, read as the form opens and again as the answer comes. */
+    source: choiceSourceSchema.optional(),
+    /** select: an answer may hold several choices. */
+    multiple: z.boolean().optional(),
+    /** What the question starts with: every choice ticked (a select with `multiple`), or the day it is for whoever fills it in (a date). */
+    default: z.enum(["all", "today"]).optional(),
+  })
+  .refine((field) => field.type === "select" || (!field.source && !field.multiple), { error: "Only a question with choices takes them from a column, or several of them" })
+  .refine((field) => !field.default || (field.default === "today" ? field.type === "date" : !!field.multiple), {
+    error: "Only a date starts with today, and only several choices all ticked",
+  });
 export type FormField = z.infer<typeof formFieldSchema>;
+
+/** The names of a column's options as a question can store them for apps that don't know its `source`: those that fit, the first ones. */
+export const storedChoices = (options: readonly { name: string }[]): string[] =>
+  [...new Set(options.map(({ name }) => name.trim()))].filter((name) => name && name.length <= FORM_OPTION_MAX).slice(0, FORM_OPTIONS_MAX);
+
+/** A choice that a question offers: an option of a column, or a row (`icon`). */
+export interface ButtonChoice {
+  id: string;
+  name: string;
+  icon?: string | null;
+}
+
+/** POST /api/buttons/choices. */
+export interface ButtonChoices {
+  kind: "options" | "rows";
+  choices: ButtonChoice[];
+  /** There are more rows than these. */
+  more: boolean;
+}
 
 export const BUTTON_COLORS = ["default", "blue", "green", "orange", "red", "purple"] as const;
 export type ButtonColor = (typeof BUTTON_COLORS)[number];
@@ -300,12 +363,27 @@ export const emptyButtonConfig = (): ButtonConfig => ({ label: "", color: "defau
 /** Local date and time of the person clicking, so that {{today}} is their day. */
 const localNow = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
 
+/** Where a button is. */
+const buttonPlace = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("block"), pageId: z.string().min(1), blockId: z.string().min(1) }),
+  z.object({ kind: z.literal("column"), databaseId: z.string().min(1), propertyId: z.string().min(1), rowId: z.string().min(1) }),
+]);
+
+/**
+ * The choices of a question of a button's form: of rows those whose names hold `q`, from the `offset`th on, or, with `ids`, which of
+ * these are still there.
+ */
+export const buttonChoicesInput = z.object({
+  source: buttonPlace,
+  fieldId: z.string().min(1).max(64),
+  q: z.string().max(200).default(""),
+  offset: z.number().int().min(0).max(1_000_000).default(0),
+  ids: z.array(z.string().max(64)).max(FORM_CHOICES_MAX).optional(),
+});
+
 export const runButtonInput = z.object({
-  source: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("block"), pageId: z.string().min(1), blockId: z.string().min(1) }),
-    z.object({ kind: z.literal("column"), databaseId: z.string().min(1), propertyId: z.string().min(1), rowId: z.string().min(1) }),
-  ]),
-  /** Answers to the form, by field id. */
+  source: buttonPlace,
+  /** Answers to the form, by field id; a choice of a column by its id, or an option's name. */
   form: z.record(z.string(), z.unknown()).default({}),
   now: localNow,
 });

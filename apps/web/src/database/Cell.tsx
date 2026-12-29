@@ -65,6 +65,9 @@ export interface CellProps {
   wrap?: boolean;
 }
 
+/** What an editor needs that belongs to no row: also used where a value is given to several (see selection.tsx). */
+type ValueProps = Pick<CellProps, "prop" | "value" | "onChange">;
+
 /**
  * A one-line value that must stay inside its cell: an inline-block (an inline `<a>` ignores
  * `overflow`, so a long link spilled over the next columns), at most as wide as the cell,
@@ -629,8 +632,8 @@ const dayPart = (v: string) => v.slice(0, 10);
 const timePart = (v: string) => (v.length > 10 ? v.slice(11, 16) : "");
 const join = (day: string, time: string, withTime: boolean) => (withTime && time ? `${day}T${time}` : day);
 
-/** Date picker: start date, optional end date and optional times. */
-function DateEditor({ prop, value, onChange }: CellProps) {
+/** Date picker: start date, optional end date and optional times. `canClear`: false where the panel around it empties cells itself. */
+export function DateEditor({ prop, value, onChange, canClear = true }: ValueProps & { canClear?: boolean }) {
   const current = value as DateValue | null;
   const [start, setStart] = useState(current?.start ? dayPart(current.start) : "");
   const [startTime, setStartTime] = useState(current?.start ? timePart(current.start) : "");
@@ -657,7 +660,7 @@ function DateEditor({ prop, value, onChange }: CellProps) {
   const update = (patch: Partial<typeof state>) => save({ ...state, ...patch });
 
   const input =
-    "min-w-0 rounded border border-neutral-300 bg-transparent px-2 py-1 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:[color-scheme:dark]";
+    "min-w-0 rounded border border-neutral-300 bg-transparent px-2 py-1 text-sm outline-none focus:border-blue-500 touch:min-h-11 dark:border-neutral-700 dark:[color-scheme:dark]";
   const row = (
     label: string,
     day: string,
@@ -700,7 +703,7 @@ function DateEditor({ prop, value, onChange }: CellProps) {
       role="switch"
       aria-checked={on}
       onClick={flip}
-      className="flex w-full items-center justify-between rounded px-1 py-1 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+      className="flex w-full items-center justify-between rounded px-1 py-1 text-sm hover:bg-neutral-100 touch:min-h-11 dark:hover:bg-neutral-800"
     >
       {label}
       <span className={`relative h-4 w-7 rounded-full transition-colors ${on ? "bg-[#2383e2]" : "bg-neutral-300 dark:bg-neutral-600"}`}>
@@ -725,26 +728,28 @@ function DateEditor({ prop, value, onChange }: CellProps) {
           setWithTime(!withTime);
           update({ withTime: !withTime });
         })}
-        <button
-          type="button"
-          onClick={() => {
-            setStart("");
-            setStartTime("");
-            setEnd("");
-            setEndTime("");
-            setHasEnd(false);
-            onChange(null);
-          }}
-          className="w-full rounded px-1 py-1 text-left text-sm text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-        >
-          {t("cell.clearDate")}
-        </button>
+        {canClear && (
+          <button
+            type="button"
+            onClick={() => {
+              setStart("");
+              setStartTime("");
+              setEnd("");
+              setEndTime("");
+              setHasEnd(false);
+              onChange(null);
+            }}
+            className="w-full rounded px-1 py-1 text-left text-sm text-neutral-500 hover:bg-neutral-100 touch:min-h-11 dark:hover:bg-neutral-800"
+          >
+            {t("cell.clearDate")}
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
-function RelationPicker({ prop, value, onChange }: CellProps) {
+export function RelationPicker({ prop, value, onChange }: ValueProps) {
   const target = useDatabase(prop.config.databaseId ?? "");
   const [query, setQuery] = useState("");
   const selected = (value as string[] | null) ?? [];
@@ -771,7 +776,7 @@ function RelationPicker({ prop, value, onChange }: CellProps) {
           <button
             key={r.id}
             onClick={() => onChange(selected.includes(r.id) ? selected.filter((s) => s !== r.id) : [...selected, r.id])}
-            className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 touch:min-h-11 dark:hover:bg-neutral-800"
           >
             <span className="flex min-w-0 items-center gap-1.5">
               {pageIcon(r.icon) ?? <FileText size={14} className="shrink-0 text-neutral-400" />}
@@ -810,7 +815,7 @@ function PersonChips({ ids, people }: { ids: string[]; people: Record<string, st
  * focus as the menu opens, and nothing in it: the Enter that opened it, pressed once more, must not pick anything. It is
  * no field, so a phone brings up no keyboard for it, and it has the focus after a tap too, for a keyboard beside a tablet.
  */
-function MenuList({ label, pick, className, children }: { label: string; pick?: boolean; className: string; children: ReactNode }) {
+export function MenuList({ label, pick, className, children }: { label: string; pick?: boolean; className: string; children: ReactNode }) {
   const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (list.current) focusCell(list.current, pressedKey());
@@ -836,7 +841,7 @@ function MenuList({ label, pick, className, children }: { label: string; pick?: 
   );
 }
 
-function PersonPicker({ label, selected, onChange }: { label: string; selected: string[]; onChange: (ids: string[]) => void }) {
+export function PersonPicker({ label, selected, onChange }: { label: string; selected: string[]; onChange: (ids: string[]) => void }) {
   const users = useUserDirectory();
   return (
     <MenuList label={label} pick className="max-h-64 overflow-y-auto">
@@ -846,7 +851,7 @@ function PersonPicker({ label, selected, onChange }: { label: string; selected: 
           role="option"
           aria-selected={selected.includes(u.id)}
           onClick={() => onChange(selected.includes(u.id) ? selected.filter((s) => s !== u.id) : [...selected, u.id])}
-          className={`flex w-full items-center justify-between rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${FOCUS}`}
+          className={`flex w-full items-center justify-between rounded px-2 py-1.5 hover:bg-neutral-100 touch:min-h-11 dark:hover:bg-neutral-800 ${FOCUS}`}
         >
           <span className="truncate">{u.name}</span>
           {selected.includes(u.id) && <Check size={14} />}

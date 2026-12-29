@@ -36,13 +36,16 @@ export interface RoutineNotice {
   quiet?: boolean;
 }
 
-/** Where a notice leads its routine's owner. */
-const historyOf = (automationId: string) => `/routines/${automationId}?tab=history`;
+/** Where a notice leads its routine's owner; one that says that a run failed, to that run, which the history marks. */
+const historyOf = (automationId: string, key: string) => {
+  const run = key.startsWith("failed:") ? key.slice("failed:".length) : null;
+  return `/routines/${automationId}?tab=history${run ? `&run=${encodeURIComponent(run)}` : ""}`;
+};
 /** The page of the app with the notification feed, where a notice leads anyone else: it says nothing of the routine. */
 export const FEED = "/reminders";
 /** A guest has no page of routines: those they own are a database's, which lists them. */
-const placeOf = (automationId: string, databaseId: string | null, owner: { role: UserRole }) =>
-  !isGuest(owner) ? historyOf(automationId) : databaseId ? `/page/${databaseId}` : FEED;
+const placeOf = ({ automationId, key }: Pick<RoutineNotice, "automationId" | "key">, databaseId: string | null, owner: { role: UserRole }) =>
+  !isGuest(owner) ? historyOf(automationId, key) : databaseId ? `/page/${databaseId}` : FEED;
 
 /** The routine a notice is of, with the person it runs as. */
 const routineOf = (db: Db, automationId: string) =>
@@ -91,7 +94,7 @@ export async function addRoutineNotice(app: FastifyInstance, notice: RoutineNoti
   if (notice.quiet) return id;
   await app.notifier.push(
     notice.userId,
-    { title, body: body ? `${body}\n${from}` : from, url: owns ? placeOf(notice.automationId, routine.databaseId, target) : FEED, tag: id },
+    { title, body: body ? `${body}\n${from}` : from, url: owns ? placeOf(notice, routine.databaseId, target) : FEED, tag: id },
     "notifications",
   );
   return id;
@@ -112,7 +115,7 @@ export function listRoutineNotices(db: Db, userId: string): CommentNotification[
       id: n.id,
       kind: n.kind,
       pageId: null,
-      link: ownerId === userId ? historyOf(n.automationId) : null,
+      link: ownerId === userId ? historyOf(n.automationId, n.key) : null,
       pageTitle: ownerId === userId ? name : "",
       pageIcon: null,
       threadId: null,

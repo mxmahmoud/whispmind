@@ -139,6 +139,12 @@ describe("AI assistant: the service it gives to AI runs", () => {
     expect(levels.info().lowestEffort).toBe("low");
     expect(JSON.stringify([compatible.info(), deepseek.info()])).not.toContain(KEY);
 
+    // The context of a model at home bounds what a call may hold; a known service has its own.
+    expect((await enable({ contextTokens: 24_000 })).info().callChars).toBe(40_000);
+    expect((await enable({ provider: "ollama", address: null, contextTokens: 24_000 })).info().callChars).toBe(40_000);
+    expect((await enable({ provider: "mistral", contextTokens: 24_000 })).info()).not.toHaveProperty("callChars");
+    expect((await enable({ provider: "ollama", contextTokens: 0 })).info()).not.toHaveProperty("callChars");
+
     // Without a key, it is there but can't be used; turned off, there is none.
     const unset = await enable({ provider: "anthropic", address: null, apiKey: null });
     expect(unset.info()).toMatchObject({ available: false, provider: "anthropic" });
@@ -175,6 +181,21 @@ describe("AI assistant: the service it gives to AI runs", () => {
     expect((await boris.get(`${A}/info`)).json()).toMatchObject({ limit: 5, used: 1, usedAll: 1 });
   });
 
+  it("tells of thoughts that a service writes into the answer only that there are some, while it comes and at its end", async () => {
+    const service = await enable();
+    const progress: AiProgress[] = [];
+    // The tags may come in pieces.
+    reply = answerWith(["<thi", "nk>The secret", " plan</th", "ink>\n\nFirst ", "answer, with a <think> in it."]);
+    expect(await service.complete(request({ onProgress: (p) => progress.push(p) }))).toEqual({ text: "First answer, with a <think> in it.", ended: "ok" });
+    expect(JSON.stringify(progress)).not.toMatch(/secret|plan/);
+    expect(progress.filter((p) => !("text" in p)).every((p) => "thinking" in p && p.thinking)).toBe(true);
+    expect(progress[0]).toEqual({ thinking: true });
+    expect(progress.flatMap((p) => ("text" in p ? [p.text] : [])).join("")).toBe("First answer, with a <think> in it.");
+    // They take none of the length that the answer may have.
+    reply = answerWith([`<think>${"x".repeat(500)}</think>`, "Short."]);
+    expect(await service.complete(request({ maxChars: 100 }))).toEqual({ text: "Short.", ended: "ok" });
+  });
+
   it("says how an answer ended: whole, cut at a limit, or declined", async () => {
     const service = await enable();
     reply = answerWith(["Half an ans"], "length");
@@ -194,6 +215,11 @@ describe("AI assistant: the service it gives to AI runs", () => {
     // What a model wrote before it declined is dropped.
     reply = answerWith(["Well, "], "content_filter");
     expect(await service.complete(request())).toEqual({ text: "", ended: "declined" });
+    // Its length went into thoughts, wherever the service writes them: cut, without a word.
+    for (const delta of [{ reasoning_content: "Let me see" }, { content: "<think>Let me see" }]) {
+      reply = (res) => void res.writeHead(200, { "content-type": "text/event-stream" }).end(chunk(delta) + chunk({}, "length") + sse("[DONE]"));
+      expect(await service.complete(request())).toEqual({ text: "", ended: "cut" });
+    }
     // Marks of the chat's stream are the model's text like any other here.
     reply = answerWith(["a\u0000b\u0004"]);
     expect(await service.complete(request())).toEqual({ text: "a\u0000b\u0004", ended: "ok" });

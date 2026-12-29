@@ -8,8 +8,9 @@ sub-items and dependencies, and hiding the properties of a row's page.
 
 A row opens in a **side panel**, beside the page, instead of leaving it: from *Open* in a table, a card of a board,
 gallery or list, the calendar, the timeline or the row menu, in a database's page as in a view inside a page. The
-panel shows the row's icon, title, properties and content, all editable. It slides in from the right and closes with
-its **»** button, Escape, or a click on the page beside it.
+panel shows the row's cover, icon, title, properties and content, all editable; a row without a cover gets one there with
+**Add a cover**, as on its page. It slides in from the right and closes with its **»** button, Escape, or a click on the
+page beside it.
 
 - Its buttons open the row as a full page, or in a new tab. Ctrl+click (⌘-click on a Mac) on *Open* still opens it in
   a new tab directly.
@@ -38,12 +39,48 @@ On a touch screen a finger over the headers scrolls the table. A column is moved
 header, where the browser offers one. On a phone held upright a table shows as cards.
 
 To select several of these cards, hold a finger on one until it is ticked. A tap then ticks or unticks others instead of
-opening them. The bar above says how many are selected; it selects all of them, moves them to the trash after a question,
-or lets them go (✕). With a keyboard, each card has a box to tick.
+opening them. The bar above says how many are selected; it selects all of them, changes them (**Edit**, a pencil on a
+narrow screen, see [below](#changing-several-rows-at-once)), moves them to the trash after a question, or lets them go
+(✕). With a keyboard, each card has a box to tick.
 
 Columns can be moved by those who can change the view: the database's editors while it is not locked and, in a linked
 view, only while the page showing it is not locked. If the server refuses the new order, the old one comes back with a
 message.
+
+## Changing several rows at once
+
+Tick the rows of a table with the box at their left, or its cards on a phone, and press **Edit** in the bar above them. It
+is in the menu of the ticked rows too: a right click on one of them, or a click on its ⋮⋮. The box in the header ticks all
+rows of the view, or those that a search found. In a linked view with a row limit it ticks those shown so far: press
+**Show all** under the table first to change every row. Choose a column, then what goes into it in all of these rows:
+
+- Text, number, currency, percent, date, link, e-mail, phone, select, status and checkbox columns, and those of plugins,
+  take one value.
+- Multi-select, person and relation columns have three ways. **Add** puts choices, people or rows beside what each row
+  has already, **Remove** takes them out, and **Replace** puts them in the place of everything else. The other side of a
+  two-way relation follows. In the column of the parent item, one row is chosen as the parent of all.
+- **Empty the cells** empties the column in these rows.
+
+The title and the files are each row's own, and computed columns can't be changed: they are not offered. Neither is the
+column of the sub-items: give the rows their parent instead.
+
+A question comes first and says in how many rows something changes. Those that have the value already are left alone. All
+rows are changed or none: when one of them is locked or can't be edited by you, or a value that must be unique would be
+there twice, a message says so and nothing is changed. Otherwise each row counts as changed by you, as if you had filled in
+the cell yourself: automations run for each of them, and rows that wait on a date move. A row that gets the date itself
+keeps it, also when it waits on another one of them.
+
+Many rows at once can be more than an automation takes, which the line above the table doesn't say. One automation runs for
+60 rows in an hour at most, and for about 20 at once when it calls a webhook, asks the AI or checks the weather. For the
+others it is skipped, and that isn't made up for later; its history says so. See the [limits of a
+routine](ROUTINES.md#limits), and change such rows in parts, with a pause between them.
+
+Then a line above the table says how many rows were changed, and **Undo** gives each of them back what it held. A row that
+somebody has changed since, that is locked by now or gone, stays as it is, and the line says how many did. An automation
+that ran is not undone, and may run again, as this changes the rows once more. With the keyboard you are on **Undo** as
+soon as the line is there. The line stays until you close it, change several rows again or leave the table.
+
+This takes a connection to the server, and up to 1,000 rows at a time.
 
 ## What the menu of a column offers
 
@@ -68,6 +105,8 @@ A click on a column's header opens its menu. Beside its name, type and settings:
   - Values that must stay unique in the original may repeat in the copy.
   - A guest's copy of a button, and one made with an API token, comes without steps that notify people.
   - The title can't be copied.
+- **Delete column** on one side of a two-way relation: the column of the other database stays, as a one-way relation.
+  (The two columns of sub-items or dependencies are deleted together.)
 
 The edge of a header can be dragged to make a column wider or narrower. A **column of checkboxes** is only as wide as
 its box: its header shows the icon alone, and the name when the mouse rests on it. Drag its edge to make it wider and see
@@ -155,6 +194,12 @@ unavailable. The [API](API.md#public-forms-of-databases) has the same routes as 
 
 Forms of buttons, which can also have a public link, are another thing: they run the button's steps. See
 [BUTTONS.md](BUTTONS.md#forms).
+
+## A calendar of several databases
+
+A `/calendar` block in a page shows the dated rows of several databases, and each reader can create a private iCal
+link to follow them in a calendar app. Whoever may edit the page can add a database to the calendar, and your private
+link then shows the dated rows of that database too, if you can read it.
 
 ## Sub-items and dependencies
 
@@ -326,7 +371,9 @@ leads to, as the linked rows there would change too.
 Defaults apply to rows added in the app, by a public form (a question left unanswered takes the default, but a checkbox
 of the form is ticked only when the visitor ticked it; the row is added as the form's author), by a button or a
 [routine](ROUTINES.md) (as the person it runs as), by a recurring template, through the API or MCP, and by plugins.
-Importing a CSV file or a Notion workspace, and the desktop sync, write their rows as they are, without defaults.
+Importing a CSV file or a Notion workspace, and the desktop sync, write their rows as they are, without defaults. Before a
+CSV file is imported, a dialog asks whether you wrote it yourself, for the
+[AI assistant](AI_ASSISTANT.md#texts-of-your-own-that-count-as-from-outside).
 
 "Today" is the day of whoever adds the row: the browser's in the app, the visitor's for a form, the routine's time zone
 for a routine, and the rule's time zone for a recurring template. When no day is given, or one more than a day away from

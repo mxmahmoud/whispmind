@@ -42,7 +42,8 @@ installer weighs a few megabytes. The same app is built for Android, where it co
 - **Native touches.** A loading screen while the app opens; launcher and menus in English, French, German, Spanish
   or Italian (from the system's language), copy and paste shortcuts on macOS,
   zoom (Ctrl/Cmd + = / - / 0), reload, one window only (launching again brings it to the front), size and position
-  remembered, links that open a new tab go to the default browser.
+  remembered, links that open a new tab go to the default browser (on Android those to other websites, see
+  [Android](#android)).
 - **Microphone.** The voice chat with the assistant works in the app where the system's web view gives a page the
   microphone. Nothing listens before the press in the page, and the app asks for nothing at start. As in a browser, the
   server needs HTTPS for it; the space on this computer doesn't, and neither does the speech recognition of an Android
@@ -56,7 +57,7 @@ installer weighs a few megabytes. The same app is built for Android, where it co
     must allow it for desktop apps. WebView2 has no free speech recognition: without a speech service, open the server
     in the browser instead (Edge and Chrome have one).
   - Linux: WebKitGTK refuses the microphone without a question when an app doesn't answer the page's request, and this
-    app doesn't. Use the browser there.
+    app doesn't. The voice chat says so: use the browser there.
 
   On Windows and macOS, a speech service that the server's administrator sets for the assistant is the sure way to be
   heard. Without one, and when the administrator allows it, the macOS app uses its web view's own recognition and the
@@ -76,6 +77,7 @@ apps/desktop/
     src/probe.rs      Checking an address before saving it.
     src/menu.rs       The menu bar.
     src/opener.rs     Links and folders, opened in the system's own programs.
+    src/links.js      What hands links to other websites to the Android app, on the pages of a server.
     src/single_instance.rs   One app at a time on Linux (Windows and macOS: tauri-plugin-single-instance).
     build.rs          The app's commands, each with a permission of its own.
     Info.plist        What macOS tells the person when it asks for the microphone and for speech recognition. Tauri
@@ -85,7 +87,8 @@ apps/desktop/
     tauri.conf.json   Name, identifier, icons, installers. The version is read from apps/desktop/package.json.
     tauri.android.conf.json   What differs in the Android build.
   android/            What the Android build puts into Tauri's project: the window (MainActivity.kt), the device's
-                      speech for the pages of a server (Speech.kt), notifications (Notices.kt, what a page may ask;
+                      speech for the pages of a server (Speech.kt), the way to the phone's browser for links to other
+                      websites (Links.kt), notifications (Notices.kt, what a page may ask;
                       NoticeKeeper.kt, what asks the servers and shows them; ic_notice.xml, their sign), the widgets
                       (Widgets.kt draws them, WidgetKeeper.kt fills them, WidgetKept.kt decides what is kept,
                       WidgetRows.kt works out what they show; WidgetSetup.kt is the setup of a list, WidgetChoices.kt
@@ -115,9 +118,11 @@ background (`src/local.rs`):
   (`local/server.log`) and its settings (`local/settings.json`: the port, and the `APP_SECRET` drawn at the first
   launch).
 - Signing in needs no password: at each launch the app gives the server a random token (`WHISPMIND_DESKTOP_TOKEN`),
-  asks it for a one-time ticket with that token, then opens `/api/desktop/session?ticket=…`, which signs in to the
-  computer's account (created at the first launch). See `apps/server/src/routes/desktop.ts`. The token never reaches
-  the web view; a server started without it has none of these routes.
+  asks it for a ticket with that token, then opens `/api/desktop/session?ticket=…`, which signs in to the computer's
+  account (created at the first launch) and ends the sign-ins of earlier launches. A ticket is good for a minute. Once
+  used, it gives the same sign-in for 15 more seconds, as a web view may open the address twice (that of macOS does).
+  See `apps/server/src/routes/desktop.ts`. The token never reaches the web view; a server started without it has none of
+  these routes.
 - Plugins are read from `local/data/plugins`, as from `/data/plugins` on a server: install them from
   Administration › Plugins (a .zip), or copy their folder there and click "Look for new plugins". The menu
   **Whispmind › Open plugins folder** (`src/menu.rs`) creates the folder if needed and opens it in the system's file
@@ -322,9 +327,15 @@ which origin sent it and whether it was the main frame, and answers that frame a
 is there for every frame without saying which one calls, and Tauri's own commands would have to be opened to addresses
 that are not known when the app is built. `Notices.kt` puts a second such object there, `whispmindNotices`, under the same
 rule: a page can turn notifications on and off, ask how they stand, have the app look at the server, and open Android's
-settings for the app. It can't give the app a text to show or an address to open. The widgets go by the same messages: a
+settings for the app. It can't give the app a text to show. The widgets go by the same messages: a
 page neither sets one up nor learns that there is one. The app stops listening and reading when another page takes the
 place of the one in the window, when the app leaves the screen and when the screen is locked.
+
+`Links.kt` adds a third, `whispmindLinks`, which takes the address of a link and opens it in the phone's browser or mail
+app: `http`, `https` and `mailto`, and no other, as those could reach into the device or start any app. The rule
+(`may_lead_out` in `src/lib.rs`) is the same but for the pages that anybody can open, whose links lead out too. The
+app's script on the page (`src/links.js`) does nothing until the app has said that the page is one of a server in the
+list. So nothing changes on the page of a sign-in service, which is in the same window for a while.
 
 Saved servers live in `profiles.json`, in `%APPDATA%\app.whispmind.desktop` (Windows),
 `~/Library/Application Support/app.whispmind.desktop` (macOS) or `~/.config/app.whispmind.desktop` (Linux). No password
@@ -346,7 +357,7 @@ Nootion's app and its data stay as they are until you uninstall it.
 
 ## Running it from the code
 
-Rust (stable, 1.90 or newer) and, on Linux, the WebKitGTK libraries:
+Rust (stable, 1.94 or newer) and, on Linux, the WebKitGTK libraries:
 
 ```sh
 # Debian, Ubuntu
@@ -491,6 +502,12 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   device: the app can't read Android's list, and isn't told whether a page opened or failed to. The note goes when the
   server is saved again with a certificate from an authority the app knows. A server saved before the app wrote such
   notes gets one when it is saved again (*Edit*, then *Save*).
+- **Links to other websites** open in the phone's browser, and mail addresses in its mail app: the app's window has no
+  tabs and no address bar. That holds for links that open a new tab, in a page as in an answer of the assistant. What
+  goes elsewhere in the same tab stays in the window, so signing in with SSO or connecting a Google account works there
+  from the first step to the last. Pages and files of the server open in the window, too. A link to anything else, such
+  as a phone number (`tel:`), does nothing in the app. A web view that is too old for all this (Android System WebView:
+  update it) opens links in the window, as versions up to 6.3.6 of the app do; the back button leads back from there.
 - The Android project (`src-tauri/gen/android`) isn't in the repository: the workflow generates it with
   `tauri android init`, with the icon that [icon.json](../apps/desktop/android/icon/icon.json) names. What differs
   from the desktop build is in
@@ -500,6 +517,7 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   then changes these things, through
   [prepare-android-project.sh](../apps/desktop/scripts/prepare-android-project.sh): the app's activity
   ([MainActivity.kt](../apps/desktop/android/MainActivity.kt), with [Speech.kt](../apps/desktop/android/Speech.kt),
+  [Links.kt](../apps/desktop/android/Links.kt),
   [Notices.kt](../apps/desktop/android/Notices.kt), [NoticeKeeper.kt](../apps/desktop/android/NoticeKeeper.kt),
   [Servers.kt](../apps/desktop/android/Servers.kt) and the six files of the widgets beside it), the resources of the
   widgets and of the icon's shortcuts ([res/](../apps/desktop/android/res)), the network settings
@@ -524,9 +542,10 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   updated in the Play Store. It has to be version 111 (March 2023) or later: the web app is built for the browsers that
   [Vite](https://vite.dev/guide/build#browser-compatibility) calls widely available, Chrome 111 the oldest of its kind
   among them. Tried with Chromium: from 105 to 110 the web app opens, but colours are missing, so that some buttons can't
-  be seen; older ones don't get further than the sign-in page, or show all without any styling; up to 92 no script of the
-  app runs. Where the scripts can't start, on a server's page or in the app's list of servers, one sentence says what to
-  update ([old-browser.js](../apps/web/src/old-browser.js), which also speaks to old browsers outside the app).
+  be seen: a line above the page says so, and can be closed; older ones don't get further than the sign-in page, or show all
+  without any styling; up to 92 no script of the app runs. Where the scripts can't start, on a server's page or in the app's
+  list of servers, one sentence says what to update ([old-browser.js](../apps/web/src/old-browser.js), which also speaks to
+  old browsers outside the app).
 - **Local network.** From Android 17 on, the app reaches a server on the home network only with the permission to
   access nearby devices. It asks for it at start; after a refusal, allow it in Android's settings for the app. On
   Android 16 and earlier nothing is asked. A server at home needs the permission also when it is opened by a name
@@ -553,7 +572,7 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   widgets are kept off the lock screen, network settings, processors, and the alignment of its libraries.
   [check-android-apk.sh](../apps/desktop/scripts/check-android-apk.sh) does this, and also runs on a downloaded file. The
   workflow also runs the tests in [android/test](../apps/desktop/android/test): what a widget shows in which case,
-  what is kept for it and when it goes, and which networks count as the same.
+  what is kept for it and when it goes, which networks count as the same, and which addresses a link may open.
 
 ### Speech of the device
 

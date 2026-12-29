@@ -23,6 +23,7 @@ import {
   type PublicSiteSearchResult,
 } from "@whispmind/shared";
 import { isSite, siteView } from "../sites.js";
+import { openMatches, pageMatches, type OpenMatch } from "../search-matches.js";
 import { ftsQuery } from "./search.js";
 
 /** Read-only access through a public link. No account needed. */
@@ -174,6 +175,9 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     "SELECT rowid AS row, snippet(shown, 1, char(1), char(2), '…', 14) AS body FROM shown WHERE shown MATCH ? ORDER BY bm25(shown, 8, 1) LIMIT ?",
   );
 
+  // Pages of a site that one search reads at most: each is read whole.
+  const MOST_LOOKED_AT = 300;
+
   // The search box of a mini-site: titles and text of the pages it publishes (not the values of database rows,
   // which may name people), best first. The index also has the titles of private pages that a page links to: it only says
   // where to look, and what is found and shown comes from what visitors get of these pages.
@@ -182,24 +186,21 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     if (!isSite(db, link)) throw notFound();
     const query = ftsQuery(String(req.query.q ?? "").slice(0, 200));
     if (!query) return { results: [] };
-    const found = db.$client
-      .prepare(
-        `SELECT p.id, p.title, p.icon, p.kind
-           FROM pages_fts f JOIN pages p ON p.id = f.page_id
-          WHERE pages_fts MATCH ? AND p.deleted_at IS NULL AND p.template = 0 AND p.kind <> 'block'
-          ORDER BY bm25(pages_fts, 0, 8, 1, 0)
-          LIMIT 300`,
-      )
-      .all(`{title body} : (${query})`) as { id: string; title: string; icon: string | null; kind: string }[];
+    // Below the page of the link, in its space, or not at all.
+    const { workspaceId } = getPageMeta(db, link.pageId)!;
+    const matches = openMatches(db, pageMatches(db, `{title body} : (${query})`, [workspaceId], { weights: [8, 1, 0] }), {
+      opens: (id) => inScope(link, id),
+      anyway: [link.pageId],
+    });
+    const found: OpenMatch[] = [];
     const search = () => findShown.all(query, SITE_SEARCH_LIMIT);
     try {
-      let looked = 0;
-      for (const [row, r] of found.entries()) {
-        if (!inScope(link, r.id)) continue;
+      for (const r of matches) {
+        if (r.template || r.kind === "block") continue;
         const content = db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, r.id)).get()?.json as ProseMirrorNode | null | undefined;
-        addShown.run(row, r.title, content ? prosemirrorToText(sanitize(link, content, "")).trim() : "");
+        addShown.run(found.push(r) - 1, r.title, content ? prosemirrorToText(sanitize(link, content, "")).trim() : "");
         // Enough of them: the others have less to do with these words.
-        if (++looked % SITE_SEARCH_LIMIT === 0 && search().length === SITE_SEARCH_LIMIT) break;
+        if (found.length === MOST_LOOKED_AT || (found.length % SITE_SEARCH_LIMIT === 0 && search().length === SITE_SEARCH_LIMIT)) break;
       }
       const results = search().map(({ row, body }): PublicSiteSearchResult => {
         const { id, title, icon, kind } = found[row]!;

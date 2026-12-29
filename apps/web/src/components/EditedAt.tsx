@@ -20,10 +20,19 @@ export function editedLabel(d: Date) {
   return t("page.editedOn", { date: day, time: formatTime(d) });
 }
 
+/** When the page was changed last, as far as this tab knows. */
+const lastEdit = (updatedAt: string, local: { at: number } | undefined | null) => new Date(Math.max(Date.parse(updatedAt) || 0, local?.at ?? 0));
+
+/** The same as words alone: in the menu of a page whose header has no room for them. */
+export function EditedWords({ pageId, updatedAt }: { pageId: string; updatedAt: string }) {
+  const at = lastEdit(updatedAt, useLastSaved(pageId));
+  return at.getTime() ? <p>{editedLabel(at)}</p> : null;
+}
+
 /** "Saved" for a moment after your own edit is on the server, then "Edited at 14:32". */
 export function EditedAt({ pageId, updatedAt }: { pageId: string; updatedAt: string }) {
   const local = useLastSaved(pageId);
-  const at = new Date(Math.max(Date.parse(updatedAt) || 0, local?.at ?? 0));
+  const at = lastEdit(updatedAt, local);
   const [justSaved, setJustSaved] = useState(false);
   useEffect(() => {
     if (!local?.own) return;
@@ -41,10 +50,13 @@ export function EditedAt({ pageId, updatedAt }: { pageId: string; updatedAt: str
   const full = new Intl.DateTimeFormat(intlLocale(), { dateStyle: "full", timeStyle: "short" }).format(at);
   return (
     <span
-      // The page's comments open over this end of the header, and would cut it.
-      className="hidden items-center gap-1 px-2 text-xs whitespace-nowrap text-neutral-400 md:flex [body:has([data-comments-panel])_&]:hidden"
+      // Only where the header has room for it, whose container this goes by: beside the sidebar it can be narrow in a wide
+      // window. The page's comments open over this end of the header, and would cut it. What is known of the connection comes before it,
+      // and so does, unless the header is wide, what the person may do here.
+      className="hidden items-center gap-1 px-2 text-xs whitespace-nowrap text-neutral-400 @[45rem]:flex [body:has([data-comments-panel])_&]:hidden [header:has([data-sync-status])_&]:hidden @max-[56rem]:[header:has([data-page-rights])_&]:hidden"
       title={t("page.editedFull", { date: full })}
       data-edited-at
+      data-or-in-menu="edited"
     >
       {justSaved ? (
         <span className="flex items-center gap-1 animate-[nt-fade-in_200ms_ease-out]">

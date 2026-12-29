@@ -199,6 +199,28 @@ describe("who is told", () => {
     expect(row.line()).toBe(t("routine.left.person"));
   });
 
+  it("offers to collect the day's news where one notice takes the place of another, and nowhere else", async () => {
+    const row = await draw(task(toPage));
+    await row.flip("daily");
+    expect(notice(row.state.form).daily).toBe(true);
+    expect(row.text()).toContain(t("routine.told.dailyHint"));
+    expect(row.line()).toBe(t("routine.line.daily", { line: t("routine.line.onlyYou") }));
+    await row.flip("quiet");
+    expect(row.line()).toBe(t("routine.line.daily", { line: t("routine.line.quietly", { line: t("routine.line.onlyYou") }) }));
+    await row.flip("daily");
+    expect(notice(row.state.form)).not.toHaveProperty("daily");
+    const offered = async (form: RoutineForm) => {
+      await act(async () => root!.unmount());
+      return !!(await draw(form)).option("daily");
+    };
+    // A message of no page keeps every notice, a new page has one of its own, and so has a removed row.
+    expect(await offered(message())).toBe(false);
+    expect(await offered({ ...message(), databaseId: "db1" })).toBe(true);
+    expect(await offered(task({ to: "page", parentId: "p1", title: "Report" }))).toBe(false);
+    expect(await offered({ ...message(), databaseId: "db1", when: { type: "row_added" } })).toBe(true);
+    expect(await offered({ ...message(), databaseId: "db1", when: { type: "row_removed" } })).toBe(false);
+  });
+
   it("always says that a failure is told, and leads to the settings", async () => {
     for (const form of [message(), task(toMessage, null), task(toPage)]) {
       const row = await draw(form);

@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import { dayIn, isPlaceName, isTimeZone, type CellValue, type DatabaseProperty, type DateValue } from "@whispmind/shared";
+import { dayIn, isPlaceName, isTimeZone, zonedInstant, type CellValue, type DatabaseProperty, type DateValue } from "@whispmind/shared";
 import type { FillColumn } from "./ai-changes.js";
 import { compared, overOn, type Compared } from "./ai-doubles.js";
 import { linkKey } from "./ai-links.js";
@@ -115,6 +115,13 @@ export function routineZone(db: Db, automationId: string): string | undefined {
   const routine = db.select({ zone: automations.timeZone, trigger: automations.trigger }).from(automations).where(eq(automations.id, automationId)).get();
   const trigger = routine?.trigger as { type?: unknown; timeZone?: unknown } | null | undefined;
   return [routine?.zone, trigger?.type === "schedule" ? trigger.timeZone : null].find((zone): zone is string => typeof zone === "string" && isTimeZone(zone));
+}
+
+/** When the day it is now began for a routine, in the time zone in which it counts its days. */
+export function routineDayBegan(db: Db, automationId: string, now = new Date()): Date {
+  const zone = routineZone(db, automationId) ?? serverZone();
+  const [year, month, day] = dayIn(now, zone).split("-").map(Number) as [number, number, number];
+  return zonedInstant(year, month, day, 0, 0, zone);
 }
 
 /**

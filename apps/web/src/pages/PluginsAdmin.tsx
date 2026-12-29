@@ -7,6 +7,7 @@ import { api } from "../lib/api";
 import { pickFiles } from "../editor/upload";
 import { Button, ErrorText, Rich } from "../components/ui";
 import { askConfirm } from "../lib/confirm";
+import { forInputMethod } from "../lib/focus";
 import { AI_SERVICE_KEY } from "../admin/AiAdmin";
 import { adminPath } from "../admin/sections";
 import { AI_INFO_KEY } from "../ai/hooks";
@@ -167,7 +168,7 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+              onKeyDown={(e) => e.key === "Escape" && !forInputMethod(e.nativeEvent) && setQuery("")}
               placeholder={t("plugins.search")}
               aria-label={t("plugins.search")}
               className="w-full rounded-md border border-neutral-300 bg-white py-2 pr-8 pl-9 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-800 [&::-webkit-search-cancel-button]:hidden"
@@ -448,6 +449,8 @@ export function SettingField({
           type={s.type === "password" ? "password" : s.type === "number" ? "number" : "text"}
           min={s.min}
           max={s.max}
+          // A price has decimals: without this, the form refuses them.
+          step={s.type === "number" ? "any" : undefined}
           value={String(shown)}
           placeholder={passwordSet ? `•••••••• (${t("plugins.passwordKept")})` : undefined}
           autoComplete={s.type === "password" ? "new-password" : undefined}

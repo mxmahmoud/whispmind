@@ -102,6 +102,7 @@ import { goToPage } from "../src/ai/links";
 import { App } from "../src/App";
 import { leaveFor, watchHistory } from "../src/lib/leaving";
 import { groupRoutines, relativeDay, rowState, secondLine } from "../src/routines/listText";
+import { MENU_WAIT_MS } from "../src/lib/settledMenu";
 import { moreStarters, NewRoutineButton, startersFor } from "../src/routines/NewRoutineChooser";
 import { RoutinesList, type OpenRoutine } from "../src/routines/RoutinesList";
 import { RoutinesPage } from "../src/routines/RoutinesPage";
@@ -279,6 +280,8 @@ describe("what a row says", () => {
     expect(rowState(routine("a", { pausedReason: "errors", enabled: false, holds: 1, lastRun: failed }))).toBe("paused");
     expect(rowState(routine("a", { holds: 1, lastRun: failed }))).toBe("held");
     expect(rowState(routine("a", { lastRun: failed, enabled: false }))).toBe("failed");
+    expect(rowState(routine("a", { lastRun: ran({ status: "skipped", reason: "missed" }) }))).toBe("missed");
+    expect(rowState(routine("a", { lastRun: ran({ status: "skipped", reason: "conditions" }) }))).toBe("on");
     expect(rowState(routine("a", { trigger: { type: "manual" }, enabled: false }))).toBe("manual");
     expect(rowState(routine("a", { enabled: false }))).toBe("off");
     expect(rowState(routine("a"))).toBe("on");
@@ -308,8 +311,9 @@ describe("what a row says", () => {
       routine("Archive", { enabled: false }),
       routine("Report", { lastRun: ran({ status: "error" }) }),
       routine("Alarm", { pausedReason: "errors", enabled: false }),
+      routine("Rent", { lastRun: ran({ status: "skipped", reason: "missed" }) }),
     ]);
-    expect(attention.map((r) => r.id)).toEqual(["Alarm", "backup", "Report"]);
+    expect(attention.map((r) => r.id)).toEqual(["Alarm", "backup", "Rent", "Report"]);
     expect(others.map((r) => r.id)).toEqual(["Archive", "Water plants"]);
   });
 
@@ -353,6 +357,10 @@ describe("what a row says", () => {
     expect(line({ lastRun: ran({ outcome: { told: 2 } }) })).toContain(last(t("routine.list.told", { count: 2 })));
     expect(line({ lastRun: ran() })).toContain(last(t("routine.list.done")));
     expect(line({ lastRun: ran({ status: "skipped" }) })).toContain(last(t("routine.list.skipped")));
+    // Said by the chip beside the name already, but where another one stands there.
+    const missed = ran({ status: "skipped", reason: "missed" });
+    expect(line({ lastRun: missed })).toBe(t("routine.list.when.schedule"));
+    expect(line({ lastRun: missed, holds: 1 })).toContain(last(t("routine.list.missed")));
     expect(line({ lastRun: ran({ status: "held" }) })).toContain(last(t("routine.list.waitingOk")));
     expect(line({ lastRun: ran({ status: "running" }) })).toContain(t("automation.state.running"));
     expect(line({ lastRun: ran({ status: "queued" }) })).not.toContain("last:");
@@ -767,6 +775,19 @@ describe("the ways to begin", () => {
     await does(() => press(page.one("[data-routine-starter='times']")));
     expect(open).toHaveBeenCalledWith("new", "times");
     expect(page.all("[role='menu']")).toHaveLength(0);
+  });
+
+  it("are not seen in that menu before it is known which there are, and no other comes once they are", async () => {
+    let answer = () => {};
+    server.held["/ai/info"] = new Promise<void>((resolve) => (answer = resolve));
+    const page = await draw(<NewRoutineButton onOpen={() => {}} />);
+    await does(() => press(page.one("[data-routine-new]")));
+    const seen = () => !page.one("[data-routine-chooser]").getAttribute("class")?.includes("opacity-0");
+    expect(seen()).toBe(false);
+    await settled(MENU_WAIT_MS);
+    expect([seen(), shown(page)]).toEqual([true, ["times", "remind", "added", "weekly"]]);
+    await does(answer);
+    expect(shown(page)).toHaveLength(4);
   });
 
   it("close at the browser's Back, which leaves the page where it is", async () => {

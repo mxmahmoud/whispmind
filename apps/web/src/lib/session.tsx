@@ -1,14 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
-import { APP_OPENED_HEADER, currentLocale, type PublicUser } from "@whispmind/shared";
-import { api, ApiError, isOfflineError } from "./api";
+import { APP_OPENED_HEADER, currentLocale, t, type PublicUser } from "@whispmind/shared";
+import { api, ApiError, isOfflineError, isOnline } from "./api";
 import { askServer, askSession, together } from "./askServer";
 import { setLocale } from "./i18n";
 import { appNoticesOff, hasAppNotices } from "./appNotices";
-import { claimOfflineData, clearOfflineData, flush, personLeft, setFlushedHandler, startOfflineSync } from "./offline";
+import { askConfirm, showAlert } from "./confirm";
+import { claimOfflineData, clearOfflineData, flush, offlineQueue, personLeft, setFlushedHandler, startOfflineSync } from "./offline";
 import { keepPush } from "./pushHere";
+import { pageNames } from "./queries";
 import { endVoice } from "../ai/voice/leaving";
 import { forgetPlaces } from "./scrollMemory";
+import { sendTexts } from "./unsentText";
 
 let syncStarted = false;
 
@@ -32,9 +35,10 @@ interface SessionState {
   /**
    * Signs out by the person's own click: `end` has the server end the sign-in, and when it fails nothing has happened,
    * unless its answer alone was lost. Then nothing of the account stays on the device or in the app, and App.tsx goes to
-   * the sign-in page by itself. Changes being saved are waited for before.
+   * the sign-in page by itself. Changes being saved are waited for before, and those that wait for the server are sent, also
+   * the text of pages. False when the person would rather stay, as some of these can't be sent now: `end` isn't called then.
    */
-  signOut: (end: () => Promise<unknown>) => Promise<void>;
+  signOut: (end: () => Promise<unknown>) => Promise<boolean>;
 }
 
 /**
@@ -54,6 +58,36 @@ function changesSaved(qc: QueryClient): Promise<void> {
     const stop = qc.getMutationCache().subscribe(() => void (qc.isMutating() || over()));
     const timer = window.setTimeout(over, 3000);
   });
+}
+
+/** So many of the pages whose text would be lost are named in the question; more are only counted. */
+const PAGES_NAMED = 10;
+
+/**
+ * Has all that was changed here reach the server before a sign-out: it would refuse what comes later, and what still waits
+ * goes from the device with the sign-in. That is the queue of cells and page settings, and the text of pages, which waits in
+ * their copies on this device. When some of it can't be sent the person decides, and it returns whether to go on.
+ */
+async function readyToLeave(qc: QueryClient, userId: string | undefined): Promise<boolean> {
+  if (qc.isMutating()) await changesSaved(qc);
+  const { pending, failures } = offlineQueue();
+  const [texts] = await Promise.all([sendTexts(userId), pending && Promise.race([flush(), new Promise((resolve) => window.setTimeout(resolve, 3000))])]);
+  if (!pending && !texts.length) return true;
+  // What was changed meanwhile.
+  if (qc.isMutating()) await changesSaved(qc);
+  // The page that says so otherwise is about to go.
+  const refused = offlineQueue().failures.slice(failures.length);
+  if (refused.length) await showAlert([t("offline.failed", { count: refused.length }), ...refused].join("\n"));
+  const count = offlineQueue().pending;
+  if (!count && !texts.length) return true;
+  // The sign-out wouldn't get through either. Not tried, it can't do so after all and take with it what goes on waiting.
+  if (!isOnline()) throw new ApiError(0, "offline", t("offline.unavailable"));
+  const lost = count ? [t("offline.unsent", { count })] : [];
+  if (texts.length) {
+    const names = await pageNames(qc, texts.slice(0, PAGES_NAMED));
+    lost.push([t("offline.unsentText", { count: texts.length }), ...names, ...(names.length && texts.length > PAGES_NAMED ? ["…"] : [])].join("\n"));
+  }
+  return askConfirm(lost.join("\n\n"), { danger: true });
 }
 
 const SessionContext = createContext<SessionState | null>(null);
@@ -118,7 +152,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const wasSignedIn = useRef(false);
   if (userId) wasSignedIn.current = true;
   const signedOut = useRef(false);
-  const signingOut = useRef<Promise<void> | null>(null);
+  const signingOut = useRef<Promise<boolean> | null>(null);
   const lastPerson = useRef<string | null>(null);
   // Where the pages were left is one person's, and ends with their sign-in. Nothing is drawn yet for another person, and
   // nothing any more after a sign-out. Who signs in again after a sign-in that ended by itself finds the pages as they were.
@@ -146,7 +180,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Only when the server says so: nothing is known while everything is read anew, as after a saved setting.
   const nobody = me.data === null;
   useEffect(() => {
-    if (nobody) personLeft();
+    if (!nobody) return;
+    personLeft();
+    // Nothing is drawn for whoever signs in next, also the same person, until the device is claimed for them again: what
+    // they typed before that would belong to nobody, and never be sent.
+    setClaimed(null);
   }, [nobody]);
   // The signed-in user's language wins over the browser's; set before the app below renders.
   if (me.data && me.data.locale !== currentLocale()) setLocale(me.data.locale);
@@ -164,8 +202,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     signOut: (end) => {
       endVoice();
       const signOut = async () => {
-        // The server would refuse a change that comes after this, and it would be lost.
-        if (qc.isMutating()) await changesSaved(qc);
+        if (!(await readyToLeave(qc, userId ?? undefined))) return false;
         // Before the server is asked: it ends the live connections at once, and the app may hear of that first.
         signedOut.current = true;
         try {
@@ -180,10 +217,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // The Android app, too, keeps the reminders to come; a sign-out has turned that off before, a deleted account hasn't.
         if (hasAppNotices()) await appNoticesOff();
         await clearOfflineData();
+        return true;
       };
       // Pressed again meanwhile, it is still the same one.
       signingOut.current ??= signOut().finally(() => (signingOut.current = null));
-      return signingOut.current.then(refresh);
+      return signingOut.current.then(async (over) => {
+        if (over) await refresh();
+        return over;
+      });
     },
   };
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

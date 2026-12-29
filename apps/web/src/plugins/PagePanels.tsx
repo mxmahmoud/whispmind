@@ -3,10 +3,12 @@ import { ChevronsLeft, ChevronsRight, Maximize2, Minimize2, X } from "lucide-rea
 import { t } from "@whispmind/shared";
 import { pagePanels } from "./registry";
 import { showAlert } from "../lib/confirm";
+import { forInputMethod } from "../lib/focus";
 import { anchoredPage, askForPanel, availablePanels, panelContext, useAskedPanel, type HostPage } from "./hostPages";
 import { escapeStep, initialSize, restingSize, saveSize, savedSize, toggleFull, toggleWide, type PanelSizeState } from "./panelSize";
 
 type Panels = ReturnType<typeof pagePanels>;
+const NONE: readonly string[] = [];
 
 /** A panel kept open when the page it was open beside is left, for this long (a page loads, a row opens…). */
 const GAP = 3000;
@@ -52,12 +54,15 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), texta
  */
 export function PagePanels({
   all,
+  unknown = NONE,
   complete = false,
   host,
   pages,
   touch,
 }: {
   all: Panels;
+  /** Those that may be there, whose plugin hasn't heard from its server yet. */
+  unknown?: readonly string[];
   /** The plugins are loaded: a panel that isn't there now won't come. */
   complete?: boolean;
   host: HostPage | null;
@@ -112,11 +117,11 @@ export function PagePanels({
     const answer = () => {
       askForPanel(null);
       if (there) openPanel(asked);
-      else if (asked === "assistant") void showAlert(t("panel.noAssistant"));
+      else if (asked === "assistant") void showAlert(t(unknown.includes(asked) ? "panel.assistantAway" : "panel.noAssistant"));
     };
     const timer = window.setTimeout(answer, there ? (beside ? 0 : GAP) : complete ? 0 : ASKED);
     return () => window.clearTimeout(timer);
-    // `openPanel` is read when the time has come, and sets the same whenever that is.
+    // `openPanel` and `unknown` are read when the time has come; the first sets the same whenever that is.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked, there, beside, complete]);
   /** Closes it; when the person did (a click, Escape), the focus goes back to the round button it came from. */
@@ -200,6 +205,8 @@ export function PagePanels({
             tabIndex={-1}
             onClickCapture={makeWay}
             onKeyDown={(e) => {
+              // The one that drops an input method's word in a field of the panel leaves it open.
+              if (forInputMethod(e.nativeEvent)) return;
               if (e.key === "Escape") {
                 e.stopPropagation();
                 escape();

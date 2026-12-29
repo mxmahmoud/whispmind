@@ -30,10 +30,15 @@ export interface MarkdownLinks {
 /**
  * Markdown written by other tools, read by the import from files: wiki links and embeds ("[[Page]]", "![[image.png]]"),
  * callouts ("> [!note]", or a quote starting with an emoji, as Whispmind exports them), "==highlight==", "<u>underline</u>",
- * "<details>" toggles, "%%comments%%", and links between the imported files. Left out, Markdown is read as before (API).
+ * "<details>" toggles, "%%comments%%", and links between the imported files. Left out, Markdown is read with its basic signs only.
  */
 export interface MarkdownInOptions {
   links?: MarkdownLinks;
+  /**
+   * Sent in a request, by a script or an agent (SENT_MARKDOWN): the same blocks and marks, and nothing of the text is left out. "[[…]]"
+   * and "%%…%%" stay as they are written, and "==" marks only whole words, so that "a==b and c==d" is no highlight.
+   */
+  sent?: boolean;
   /** With a limit of nodes: a text that makes more is read as far as they go, and this is called, instead of being refused. */
   onCut?: () => void;
 }
@@ -97,6 +102,14 @@ function forward(src: string, pattern: RegExp): (from: number) => number {
   };
 }
 
+/**
+ * What ends a link's address that no "<" began, and what may stand between it and the title in a text as it is written: white space, the
+ * "\" that ends a line and the ">" of a quote before the next one, which are gone once the lines of a paragraph are joined (parseBlocks).
+ * The cleaner of what a model wrote (ai-sanitize.ts) looks for links with the same two: a link it doesn't see would stay in a page.
+ */
+export const ADDRESS_END = /[)\s]/;
+export const BEFORE_TITLE = /[\s>\\]/;
+
 /** Text between two of the same signs, which start and end next to it. */
 const MARKED = {
   "**": /^\*\*(?=\S)([\s\S]*?\S)\*\*/,
@@ -106,6 +119,8 @@ const MARKED = {
   "*": /^\*(?=\S)([\s\S]*?\S)\*(?![*_])/,
   _: /^_(?=\S)([\s\S]*?\S)_(?![*_])/,
   "<u>": /^<u>([\s\S]*?)<\/u>/i,
+  /** Around whole words only (`sent`): what comes before it is looked at where it is found. */
+  "==words": /^==(?=[^\s=])([\s\S]*?[^\s=])==(?![\p{L}\p{N}=])/u,
 };
 
 /** Reads the text marked by a sign at the start of `rest`; a sign that nothing closes is looked for once. */
@@ -114,8 +129,8 @@ function markReader(): (rest: string, sign: keyof typeof MARKED) => RegExpMatchA
   return (rest, sign) => {
     if (unclosed.has(sign)) return null;
     const found = rest.match(MARKED[sign]);
-    // A space after a sign says nothing about those that follow.
-    if (!found && (sign === "<u>" || /\S/.test(rest[sign.length] ?? ""))) unclosed.add(sign);
+    // A space after a sign, or a third "=", says nothing about those that follow.
+    if (!found && (sign === "<u>" || (sign === "==words" ? /[^\s=]/.test(rest[2] ?? "") : /\S/.test(rest[sign.length] ?? "")))) unclosed.add(sign);
     return found;
   };
 }
@@ -126,7 +141,7 @@ function markReader(): (rest: string, sign: keyof typeof MARKED) => RegExpMatchA
  */
 function linkReader(src: string, extended: boolean): (at: number) => { label: string; target: string; end: number } | null {
   const closing = forward(src, /\]/g);
-  const stop = forward(src, /[)\s]/g);
+  const stop = forward(src, new RegExp(ADDRESS_END, "g"));
   const angle = forward(src, />/g);
   const word = forward(src, /\S/g);
   const quote = forward(src, /"/g);
@@ -222,6 +237,8 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
     const m = src.slice(at).match(/^`([^`]+)`/);
     return m && { value: m[1]!, end: at + m[0].length };
   };
+  /** "==text==" at `i`; in a sent text it doesn't start within a word. */
+  const highlighted = (rest: string) => (!o.sent ? marked(rest, "==") : /[\p{L}\p{N}=]/u.test(src[i - 1] ?? "") ? null : marked(rest, "==words"));
   while (i < src.length && !spent(o)) {
     if (from < 0) from = i;
     PLAIN.lastIndex = i;
@@ -233,7 +250,7 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
     let m: RegExpMatchArray | null;
     let link: ReturnType<typeof linkAt>;
     let code: ReturnType<typeof codeAt>;
-    if (rest[0] === "\\" && rest.length > 1 && /[\\`*_~[\]()#<>!|$-]/.test(rest[1]!)) {
+    if (rest[0] === "\\" && rest.length > 1 && /[\\`*_~[\]()#<>!|$=-]/.test(rest[1]!)) {
       if (i > from) before.push(src.slice(from, i));
       from = i + 1;
       i += 2;
@@ -252,7 +269,7 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
       flush();
       put({ type: "mathInline", attrs: { latex: m[1]! } });
       i += m[0].length;
-    } else if (o.extended && (m = wikiAt(i))) {
+    } else if (o.extended && !o.sent && (m = wikiAt(i))) {
       // [[Page]], [[Page|shown text]], [[Page#Heading]], ![[file.png]] in a line.
       flush();
       const target = m[1]!.trim();
@@ -263,11 +280,11 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
       else if (file) put(text(label, [...marks, linkMark(file.url)]));
       else if (label) put(text(label, marks));
       i += m[0].length;
-    } else if (o.extended && rest.startsWith("%%") && rest.indexOf("%%", 2) > 0) {
+    } else if (o.extended && !o.sent && rest.startsWith("%%") && rest.indexOf("%%", 2) > 0) {
       // Obsidian's comments are not shown.
       flush();
       i += rest.indexOf("%%", 2) + 2;
-    } else if (o.extended && nests && rest.startsWith("==") && (m = marked(rest, "=="))) {
+    } else if (o.extended && nests && rest.startsWith("==") && (m = highlighted(rest))) {
       // Highlighted text: in yellow once the editor has the highlight mark; until then, the text alone.
       flush();
       add(m[1]!, MARKS.has("highlight") ? [...marks, { type: "highlight", attrs: { color: "yellow" } }] : marks);
@@ -340,6 +357,51 @@ export const headingText = (text: string): string => withoutLast(text.trimEnd(),
  * which can stand in a line here. "\s+(.*)$" fails at one of them, for each of the spaces before it.
  */
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+([\s\S]*)$/;
+/** An item within a list, also one with nothing in it whose line lost the space at its end. */
+const itemOf = (line: string): RegExpMatchArray | null => line.match(LIST_ITEM) ?? line.match(/^(\s*)([-*+]|\d+[.)])()$/);
+/**
+ * In a sent text, a list that begins with an empty item, as the export writes one, without the space at its end that a text loses. Any
+ * other sign or number alone in its line is text ("2027.").
+ */
+const EMPTY_LIST = /^(\s*)(?:-|1\.)$/;
+
+/**
+ * The line that opens a block of code: its sign, as long as it is, and the language, in any words ("visual basic"). A line that begins
+ * with that sign closes it.
+ */
+const FENCE = /^(`{3,}|~{3,})([^`~]*)$/;
+
+/** How far in the text of a line stands. */
+const indentOf = (line: string): number => line.length - line.trimStart().length;
+
+/**
+ * The block of code that `fence` opens at line `start`, what it counts as, and the line after it. In a list, `item` says how far in the
+ * item stands and its text begins: the code ends with the item at the latest, where a line follows that isn't under it.
+ */
+function codeFrom(lines: string[], start: number, fence: RegExpMatchArray, item?: { indent: number; width: number }): { node: ProseMirrorNode; made: number; next: number } {
+  let end = start + 1;
+  const under = (line: string) => !item || !line.trim() || indentOf(line) > item.indent;
+  while (end < lines.length && under(lines[end]!) && !lines[end]!.trim().startsWith(fence[1]!)) end++;
+  let next = end + 1;
+  if (item && !(end < lines.length && under(lines[end]!))) {
+    // Nothing closed it: the empty lines before what follows aren't part of it.
+    while (!lines[end - 1]!.trim()) end--;
+    next = end;
+  }
+  const body = lines.slice(start + 1, end);
+  const code = (item ? body.map((line) => line.slice(Math.min(item.width, /^[ \t]*/.exec(line)![0].length))) : body).join("\n");
+  const language = fence[2]!.trim();
+  // ```math, as GitHub writes equations: an equation block.
+  if (language.toLowerCase() === "math") return { node: { type: "mathBlock", attrs: { latex: code.trim() } }, made: 1, next };
+  return { node: { type: "codeBlock", attrs: { language: language || null }, ...(code ? { content: [{ type: "text", text: code }] } : {}) }, made: code ? 2 : 1, next };
+}
+
+/** The line that opens a toggle, and the end of the one that closes it. */
+const TOGGLE = /^\s*<details(?:\s+open(?:="[^"]*")?)?>/i;
+const TOGGLE_END = /<\/details>$/i;
+
+/** Text whose signs were written with a backslash. */
+const unescaped = (value: string): string => value.replace(/\\([!-/:-@[-`{-~])/g, "$1");
 
 /** A line of three or more of the same sign ("---", "* * *"). One pattern that repeats the sign runs out of memory on a long one. */
 const isDivider = (line: string): boolean => /^\s*[-*_]/.test(line) && /^(?:-{3,}|\*{3,}|_{3,})$/.test(line.replace(/\s+/g, ""));
@@ -375,10 +437,19 @@ export function parseMarkdown(markdown: string, options?: MarkdownInOptions, max
   return { type: "doc", content };
 }
 
+/** How Markdown is read that a script, an agent, a button or a routine sends for a page. */
+const SENT_MARKDOWN: MarkdownInOptions = { sent: true };
+
+/**
+ * A text as it is read when it is put into a page, for what has to know beforehand: how many blocks it makes, where its links lead.
+ * With the reader of parseSentMarkdown, or the answer would be about another text.
+ */
+export const readSentMarkdown = (markdown: string): ProseMirrorNode => parseMarkdown(markdown, SENT_MARKDOWN);
+
 /** Markdown sent to the server in a request, refused when it makes more than MAX_SENT_NODES. */
 export function parseSentMarkdown(markdown: string): ProseMirrorNode {
   try {
-    return parseMarkdown(markdown, undefined, MAX_SENT_NODES);
+    return parseMarkdown(markdown, SENT_MARKDOWN, MAX_SENT_NODES);
   } catch (e) {
     if (e instanceof TooManyNodes) throw new HttpError(413, "too_many_blocks", t("error.tooManyBlocks", { max: MAX_SENT_NODES }), { maxBlocks: MAX_SENT_NODES });
     throw e;
@@ -391,10 +462,10 @@ const CALLOUTS: Record<string, string> = {
   success: "✅", check: "✅", done: "✅", question: "❓", help: "❓", faq: "❓", warning: "⚠️", caution: "⚠️", attention: "⚠️",
   failure: "❌", fail: "❌", missing: "❌", danger: "🚫", error: "🚫", bug: "🐛", example: "📋", quote: "💬", cite: "💬",
 };
-/** The emoji a line begins with, before a space. */
-const emojiBefore = (line: string): string | null => {
+/** The emoji a line begins with, before a space. In a sent text the line may have lost that space with all that came after it. */
+const emojiBefore = (line: string, sent = false): string | null => {
   const emoji = leadingEmoji(line);
-  return emoji && /\s/.test(line.charAt(emoji.length)) ? emoji : null;
+  return emoji && (/\s/.test(line.charAt(emoji.length)) || (sent && line === emoji)) ? emoji : null;
 };
 
 function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
@@ -429,57 +500,47 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
     let m: RegExpMatchArray | null;
     if (!line.trim()) {
       i++;
-    } else if ((m = line.trim().match(/^(```|~~~)\s*([\w+#-]*)$/))) {
-      const fence = m[1]!;
-      const body: string[] = [];
-      i++;
-      while (i < lines.length && !lines[i]!.trim().startsWith(fence)) body.push(lines[i++]!);
-      i++;
-      const code = body.join("\n");
-      // ```math, as GitHub writes equations: an equation block.
-      if (m[2]!.toLowerCase() === "math") {
-        put({ type: "mathBlock", attrs: { latex: code.trim() } });
-        continue;
-      }
-      put({ type: "codeBlock", attrs: { language: m[2] || null }, ...(code ? { content: [{ type: "text", text: code }] } : {}) }, code ? 2 : 1);
+    } else if ((m = line.trim().match(FENCE))) {
+      const { node, made, next } = codeFrom(lines, i, m);
+      put(node, made);
+      i = next;
     } else if (/^\s*\$\$/.test(line) && mathBlockEnd(lines, i) >= 0) {
       // $$ … $$, on one line or several: an equation block.
       const end = mathBlockEnd(lines, i);
       const body = lines.slice(i, end + 1).join("\n").trim();
       put({ type: "mathBlock", attrs: { latex: body.slice(2, -2).trim() } });
       i = end + 1;
-    } else if ((m = line.match(/^(#{1,6})\s+([\s\S]*)$/))) {
-      const content = parseInline(headingText(m[2]!));
+    } else if ((m = line.match(/^(#{1,6})(?:\s+([\s\S]*))?$/))) {
+      const content = parseInline(headingText(m[2] ?? ""));
       put({ type: "heading", attrs: { level: Math.min(3, m[1]!.length) }, ...(content.length ? { content } : {}) });
       i++;
     } else if (isDivider(line)) {
       put({ type: "horizontalRule" });
       i++;
     } else if ((m = line.match(/^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$/)) && SAFE_URL.test(m[2]!)) {
-      put({ type: "image", attrs: { src: m[2], alt: m[1] || null } });
+      put({ type: "image", attrs: { src: m[2], alt: (o.extended ? unescaped(m[1]!) : m[1]) || null } });
+      i++;
+    } else if (o.extended && (m = line.match(/^\s*!\[((?:[^\]\\]|\\.)*)\]\((<[^<>]*>|[^)\s]+)\)\s*$/)) && SAFE_URL.test(linkTarget(m[2]!))) {
+      // As the export writes them: an address with parentheses in <…>, and a "]" in the text after a backslash.
+      put({ type: "image", attrs: { src: linkTarget(m[2]!), alt: unescaped(m[1]!) || null } });
       i++;
     } else if (o.extended && (m = line.match(/^\s*(!?)\[((?:[^\]\\]|\\.)*)\]\((<[^>]*>|[^)\s]+(?:\s+"[^"]*")?)\)\s*$/)) && embedded(m[3]!, false, m[2]!, !!m[1])) {
       // An image, or a link alone on its line to a file of the import: the image, or the file as a block.
       put(embedded(m[3]!, false, m[2]!, !!m[1])!);
       i++;
-    } else if (o.extended && (m = line.match(/^\s*!\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]\s*$/))) {
+    } else if (o.extended && !o.sent && (m = line.match(/^\s*!\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]\s*$/))) {
       // ![[image.png]], ![[document.pdf]], ![[Other note]] on its own line.
       const block = embedded(m[1]!.trim(), true, m[2]?.trim() ?? "", true);
       put(block ?? paragraph_(line), block?.content ? 2 : 1);
       i++;
-    } else if (o.extended && nests && /^\s*<details>\s*$/i.test(line)) {
-      // <details><summary>…</summary> … </details>: a toggle, as Whispmind exports them.
-      let depth = 0;
-      let end = i;
-      for (; end < lines.length; end++) {
-        if (/^\s*<details>\s*$/i.test(lines[end]!)) depth++;
-        else if (/^\s*<\/details>\s*$/i.test(lines[end]!) && --depth === 0) break;
-      }
-      const inner = lines.slice(i + 1, end);
-      const summaryAt = inner.findIndex((l) => l.trim());
-      const summary = summaryAt >= 0 ? inner[summaryAt]!.match(/^\s*<summary>([\s\S]*)<\/summary>\s*$/i) : null;
-      const content = inside(summary ? inner.slice(summaryAt + 1) : inner);
-      const title = summary ? parseInline(summary[1]!) : [];
+    } else if (o.extended && nests && TOGGLE.test(line)) {
+      // <details><summary>…</summary> … </details>: a toggle, as Whispmind exports them, or on one line as people write them.
+      const { inner, next } = toggleLines(lines, i);
+      const at = inner.findIndex((l) => l.trim());
+      const head = (inner[at] ?? "").trim();
+      const close = /^<summary>/i.test(head) ? head.search(/<\/summary>/i) : -1;
+      const content = inside(close < 0 ? inner : [head.slice(close + "</summary>".length), ...inner.slice(at + 1)]);
+      const title = close < 0 ? [] : parseInline(head.slice("<summary>".length, close));
       put({
         type: "details",
         content: [
@@ -487,7 +548,7 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
           { type: "detailsContent", content: content.length ? content : [{ type: "paragraph" }] },
         ],
       }, content.length ? 3 : 4);
-      i = end + 1;
+      i = next;
     } else if (/^\s*>/.test(line)) {
       const body: string[] = [];
       while (i < lines.length && /^\s*>/.test(lines[i]!)) body.push(lines[i++]!.replace(/^\s*> ?/, ""));
@@ -498,7 +559,7 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
         continue;
       }
       const callout = o.extended ? body[0]!.match(/^\s*\[!(\w+)\][+-]?\s*([\s\S]*)$/) : null;
-      const emoji = o.extended && !callout ? emojiBefore(body[0]!) : null;
+      const emoji = o.extended && !callout ? emojiBefore(body[0]!, o.sent) : null;
       if (callout) {
         // > [!warning] Title, then its text.
         const title = callout[2]!.trim();
@@ -547,14 +608,14 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
       i += 2;
       while (i < lines.length && !spent(o) && /^\s*\|.*\|\s*$/.test(lines[i]!)) addRow(cells(lines[i++]!), "tableCell");
       if (rows.length) put({ type: "table", content: rows });
-    } else if (nests && (m = line.match(LIST_ITEM))) {
+    } else if (nests && (m = line.match(LIST_ITEM) ?? (o.sent ? line.match(EMPTY_LIST) : null))) {
       const { node, next } = parseList(lines, i, m[1]!.length, o, depth + 1);
       put(node);
       i = next;
     } else {
       // A line no other block took (an image with a refused address, a lone "|") is text.
       const body: string[] = [lines[i++]!.trimStart()];
-      while (i < lines.length && lines[i]!.trim() && !/^(\s*(```|~~~|#{1,6}\s|>|\||\$\$)|\s*!\[)/.test(lines[i]!) && !LIST_ITEM.test(lines[i]!))
+      while (i < lines.length && lines[i]!.trim() && !/^(\s*(```|~~~|#{1,6}\s|>|\||\$\$)|\s*!\[)/.test(lines[i]!) && !LIST_ITEM.test(lines[i]!) && !(o.extended && TOGGLE.test(lines[i]!)))
         body.push(lines[i++]!.trimStart());
       // Two spaces or a backslash at the end of a line: a line break; otherwise lines join with a space.
       const joined = (l: string) => (l.endsWith("\\") ? `${l.slice(0, -1)}\n` : l.endsWith("  ") ? `${withoutLast(l, " ")}\n` : `${l.trimEnd()} `);
@@ -562,6 +623,36 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
     }
   }
   return out;
+}
+
+/**
+ * What a toggle opened at line `start` holds, and the line after it. It ends with the "</details>" that closes it, at the end of a
+ * line, or with the text. One in a block of code closes nothing, unless there is no other: a fence may be left open.
+ */
+function toggleLines(lines: string[], start: number): { inner: string[]; next: number } {
+  const endOf = (codeToo: boolean): number => {
+    let depth = 0;
+    let fence: string | null = null;
+    for (let j = start; j < lines.length; j++) {
+      const line = lines[j]!.trim();
+      if (fence) {
+        if (line.startsWith(fence)) fence = null;
+        continue;
+      }
+      if (!codeToo && (fence = line.match(FENCE)?.[1] ?? null)) continue;
+      if (TOGGLE.test(line)) depth++;
+      if (TOGGLE_END.test(line) && --depth === 0) return j;
+    }
+    return -1;
+  };
+  let end = endOf(false);
+  if (end < 0) end = endOf(true);
+  const open = lines[start]!;
+  const after = open.slice(open.indexOf(">") + 1);
+  const upToEnd = (line: string) => line.trimEnd().slice(0, -"</details>".length);
+  if (end === start) return { inner: [upToEnd(after)], next: start + 1 };
+  const inner = [after, ...lines.slice(start + 1, end < 0 ? lines.length : end), ...(end < 0 ? [] : [upToEnd(lines[end]!)])];
+  return { inner, next: end < 0 ? lines.length : end + 1 };
 }
 
 /** The line closing a "$$" equation opened at line `start` (the same line when it ends with "$$"), or -1. */
@@ -576,40 +667,56 @@ function mathBlockEnd(lines: string[], start: number): number {
   return -1;
 }
 
+/** What a to-do begins with; one without a text may have lost the space after it. */
+const TO_DO = /^\[[ xX]\](?:\s|$)/;
+
 /** A list starting at line `start`, with its nested lists: bullets, numbers or to-dos ("- [ ]", "- [x]"). */
 function parseList(lines: string[], start: number, indent: number, o: Opts, depth: number): { node: ProseMirrorNode; next: number } {
-  const first = lines[start]!.match(LIST_ITEM)!;
+  const first = itemOf(lines[start]!)!;
   const ordered = /\d/.test(first[2]!);
-  const task = /^\[[ xX]\]\s/.test(first[3]!);
+  const task = TO_DO.test(first[3]!);
   const items: ProseMirrorNode[] = [];
   let i = start;
   while (i < lines.length && !spent(o)) {
-    const m = lines[i]!.match(LIST_ITEM);
+    const line = lines[i]!;
+    const m = itemOf(line);
     if (!m || m[1]!.length !== indent || /\d/.test(m[2]!) !== ordered) break;
     let body = m[3]!;
     const checked = task ? /^\[[xX]\]/.test(body) : false;
     if (task) {
-      if (!/^\[[ xX]\]\s/.test(body)) break;
+      if (!TO_DO.test(body)) break;
       body = body.slice(4);
     }
     // The item and its paragraph.
     count(o, 2);
-    const content: ProseMirrorNode[] = [paragraph(body, o)];
-    i++;
-    // Lines indented under the item: more text, or a nested list.
+    const fence = body.trim().match(FENCE);
+    // An item begins with a paragraph, also one that holds nothing but code.
+    const content: ProseMirrorNode[] = [paragraph(fence ? "" : body, o)];
+    const putCode = (opened: RegExpMatchArray, width: number) => {
+      const { node, made, next } = codeFrom(lines, i, opened, { indent, width });
+      count(o, made);
+      content.push(node);
+      i = next;
+    };
+    if (fence) putCode(fence, line.length - body.length);
+    else i++;
+    // Lines indented under the item: more text, code, or a nested list.
     while (i < lines.length && !spent(o)) {
       const l = lines[i]!;
-      const nested = l.match(LIST_ITEM);
+      const nested = itemOf(l);
+      let code: RegExpMatchArray | null;
       if (nested && nested[1]!.length > indent && depth < MAX_NESTING) {
         const sub = parseList(lines, i, nested[1]!.length, o, depth + 1);
         count(o);
         content.push(sub.node);
         i = sub.next;
-      } else if (l.trim() && (!nested || depth >= MAX_NESTING) && /^\s+/.test(l) && l.match(/^\s*/)![0].length > indent) {
+      } else if (!l.trim() || (nested && depth < MAX_NESTING) || indentOf(l) <= indent) break;
+      else if ((code = l.trim().match(FENCE))) putCode(code, indentOf(l));
+      else {
         count(o);
         content.push(paragraph(l, o));
         i++;
-      } else break;
+      }
     }
     items.push({ type: task ? "taskItem" : "listItem", ...(task ? { attrs: { checked } } : {}), content });
   }
@@ -689,6 +796,15 @@ export function checkContent(json: unknown, userId: string, maxNodes = 20_000): 
   const doc = walk(json, 0);
   if (doc.type !== "doc") throw new ContentError("the content must be a doc");
   return doc;
+}
+
+/** The editor's JSON as it was sent in a request, checked; refused with what is wrong with it. */
+export function readSentContent(content: unknown, userId: string): ProseMirrorNode {
+  try {
+    return checkContent(content, userId);
+  } catch (e) {
+    throw new HttpError(400, "bad_content", t("error.badContent", { reason: (e as Error).message }));
+  }
 }
 
 /** Lines of text: they may be empty. Any other block that holds something isn't one the editor takes when it holds nothing. */

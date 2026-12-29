@@ -84,6 +84,8 @@ export const SINGLE_OPTION_TYPES: readonly PropertyType[] = ["select", "status"]
 export const OPTION_TYPES: readonly PropertyType[] = ["select", "multi_select", "status"];
 export const hasOptions = (type: PropertyType) => OPTION_TYPES.includes(type);
 export const isSingleOption = (type: PropertyType) => SINGLE_OPTION_TYPES.includes(type);
+/** What a question of a button's form offers of a column of this type: its options, or the rows it leads to. Null: it has no choices. */
+export const choiceKindOf = (type: PropertyType): "options" | "rows" | null => (hasOptions(type) ? "options" : type === "relation" ? "rows" : null);
 
 /** Category of a status option (options without one count as "to do"). */
 export const statusGroupOf = (o: Pick<SelectOption, "group"> | undefined): StatusGroup => o?.group ?? "todo";
@@ -751,6 +753,89 @@ export const rowInput = z.object({
    */
   today: z.string().refine(isCalendarDay).optional(),
 });
+
+/** The most rows that are changed, or moved to the trash, with one request. */
+export const ROWS_AT_ONCE_MAX = 1000;
+
+/** What is done with the value given to several rows: it takes the place of each row's own, or is added to it or taken out of it. */
+export const ROWS_EDIT_MODES = ["set", "add", "remove"] as const;
+export type RowsEditMode = (typeof ROWS_EDIT_MODES)[number];
+
+/** Types whose cells hold a list, which something can be added to. */
+const LIST_TYPES: readonly PropertyType[] = ["multi_select", "person", "relation"];
+
+/**
+ * The ways one value can be given to several rows in this column; none for one that can't be changed so. The title and the files
+ * are each row's own (a file belongs to the row it was added to), and so are the sub-items: a row has one parent, so the last of
+ * the rows would take them from all others.
+ */
+export function rowsEditModes(prop: Pick<DatabaseProperty, "type" | "config">): readonly RowsEditMode[] {
+  if (COMPUTED_TYPES.includes(prop.type) || prop.type === "title" || prop.type === "file" || prop.config.role === "children") return [];
+  return LIST_TYPES.includes(prop.type) && prop.config.role !== "parent" ? ROWS_EDIT_MODES : ["set"];
+}
+
+/** What a cell holds once a value was given to several rows. What it holds already stays when something is added or taken out. */
+export function editedCell(now: CellValue, value: CellValue, mode: RowsEditMode): CellValue {
+  if (mode === "set") return value;
+  const own = Array.isArray(now) ? (now as string[]) : [];
+  const given = Array.isArray(value) ? (value as string[]) : [];
+  const next = mode === "add" ? [...own, ...given.filter((id) => !own.includes(id))] : own.filter((id) => !given.includes(id));
+  return next.length ? next : null;
+}
+
+/** Whether two cells hold the same for whoever looks at them: an empty text or list, and a box that isn't ticked, are nothing. */
+export function sameCell(a: unknown, b: unknown): boolean {
+  const plain = (v: unknown): unknown => {
+    if (v === undefined || v === "" || v === false || (Array.isArray(v) && !v.length)) return null;
+    if (typeof v !== "object" || v === null) return v;
+    if (Array.isArray(v)) return v.map((one: Partial<FileValue> | string | null) => (one && typeof one === "object" ? [one.id, one.name] : one));
+    const { start, end } = v as Partial<DateValue>;
+    return start === undefined ? v : [start, end ?? null];
+  };
+  return JSON.stringify(plain(a)) === JSON.stringify(plain(b));
+}
+
+const rowsOnce = (ids: string[]) => new Set(ids).size === ids.length;
+
+/**
+ * One column changed in several rows: a value for all of them (null empties the cells), or, to go back, what each of them held
+ * before (the `cells` that the change answered with) and the type the column had.
+ */
+export const editRowsInput = z.union([
+  z
+    .object({
+      ids: z.array(z.string().min(1).max(64)).min(1).max(ROWS_AT_ONCE_MAX).refine(rowsOnce),
+      propertyId: z.string().min(1).max(64),
+      value: z.unknown(),
+      mode: z.enum(ROWS_EDIT_MODES).default("set"),
+    })
+    .strict(),
+  z
+    .object({
+      propertyId: z.string().min(1).max(64),
+      type: z.enum(PROPERTY_TYPES),
+      back: z
+        .array(z.object({ rowId: z.string().min(1).max(64), before: z.unknown(), after: z.unknown() }).strict())
+        .min(1)
+        .max(ROWS_AT_ONCE_MAX)
+        .refine((rows) => rowsOnce(rows.map((row) => row.rowId))),
+    })
+    .strict(),
+]);
+
+export type EditRowsInput = z.input<typeof editRowsInput>;
+
+/** What changing a column in several rows did. */
+export interface RowsEdited {
+  /** How many rows hold something else now. */
+  changed: number;
+  /** Going back: how many rows were left as they are, as somebody changed them since, or they are locked, gone or out of reach. */
+  stayed: number;
+  /** Each of the rows, with what its cell held before and holds now: what it takes to go back. */
+  cells: { rowId: string; before: CellValue; after: CellValue }[];
+  /** Steps of the database's automations ran for the change: they may have changed other rows too. */
+  automationsRan?: true;
+}
 
 /** Puts a row right after another one (null: first), in the database's manual order. */
 export const moveRowInput = z.object({

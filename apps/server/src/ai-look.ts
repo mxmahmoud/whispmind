@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, isCalendarDay, shiftDate, type AiLookFailure, type AiLookShown, type AiRunSource, type AiWebConsent, type Locale } from "@whispmind/shared";
+import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, isCalendarDay, namesFile, shiftDate, zonedMinute, type AiLookFailure, type AiLookShown, type AiRunSource, type AiWebConsent, type Locale } from "@whispmind/shared";
 import { changeTargets, describeTargets, fold, type ChangeTarget, type ChangeTool } from "./ai-changes.js";
 import { above, databasesOn, isSample, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, type DatabaseNames, type NearLeft, type NearRow } from "./ai-databases.js";
 import { aiFence } from "./ai-fence.js";
@@ -8,16 +8,18 @@ import { linkKey } from "./ai-links.js";
 import type { QuickLookup } from "./ai-quick.js";
 import { AI_PASSING_ERRORS, providerErrorOf, type AiPassage, type AiProvider } from "./ai-types.js";
 import { databaseOfRow } from "./ai-undo.js";
-import { pageFetcher, searchQuery, webAddress, WebFetchError, webFile, webHostAllowed, webLine, type WebHostRules, type WebPage } from "./ai-web.js";
-import { askingWords, giveText, giveWords, nothingGiven, spacesNamed, withoutNames, type GivenWords, type Places } from "./ai-words.js";
+import { pageFetcher, searchQuery, thinPage, webAddress, WebFetchError, webFile, webHostAllowed, webLine, type WebHostRules, type WebPage } from "./ai-web.js";
+import { askingWords, giveText, giveWords, nothingGiven, spacesNamed, withoutNames, type GivenWords, type Places, type Words } from "./ai-words.js";
 import { peopleNames } from "./buttons.js";
 import { prosemirrorToText, readContent } from "./collab.js";
 import { listProperties } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { pages, users } from "./db/schema.js";
 import { toModelMarkdown } from "./markdown.js";
-import { getChain, isTrashed, pageReader, roleFromChain } from "./permissions.js";
+import { getChain, isTrashed, pageReader, roleFromChain, spacesReadBy } from "./permissions.js";
+import { goesOff, listReminders } from "./reminders.js";
 import { refreshCellsText, rowCellsText } from "./search-index.js";
+import { matchesMoreThan, openMatches, pageMatches, readBy } from "./search-matches.js";
 import { getInstanceSettings } from "./settings.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 
@@ -275,7 +277,8 @@ const CLOSES: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
 /**
  * The addresses of the web that a text holds, each once, in its order: http and https only, and nothing that the reader of pages
- * wouldn't take as an address. One that is written without either ("www.example.org", "example.org/hours") is taken for https.
+ * wouldn't take as an address. One that is written without either ("www.example.org", "example.org/hours") is taken for https,
+ * unless it begins like the name of a file ("README.md/CHANGELOG.md").
  */
 export function addressesIn(text: string): string[] {
   return [...new Set(addressesWritten(text).flatMap((address) => webAddress(address)?.href ?? []))];
@@ -293,7 +296,10 @@ export function addressesWritten(text: string): string[] {
       if (opens && address.split(opens).length >= address.split(last).length) break;
       address = address.slice(0, -1);
     }
-    if (!/^https?:/i.test(address)) address = `https://${address}`;
+    if (!/^https?:/i.test(address)) {
+      if (!/^www\./i.test(address) && namesFile(address.split("/", 1)[0]!)) continue;
+      address = `https://${address}`;
+    }
     if (webAddress(address)) found.push(address);
   }
   return found;
@@ -362,20 +368,15 @@ export function pagesFor(db: Db, userId: string, words: readonly string[], opts:
   const where = (expression: string) => (opts.body ? expression : `title : (${expression})`);
   // Also in a longer word that starts with it, unless it is so short that it starts too many.
   const asked = words.map((w) => `"${w}"${w.length > 3 ? "*" : ""}`);
-  const matches = db.$client.prepare(`SELECT count(*) FROM (SELECT 1 FROM pages_fts WHERE pages_fts MATCH ? LIMIT ${TOO_COMMON + 1})`).pluck();
-  const telling = asked.filter((w) => (matches.get(where(w)) as number) <= TOO_COMMON);
-  const found = db.$client
-    .prepare(
-      `SELECT p.id, p.kind
-         FROM (SELECT page_id, bm25(pages_fts, 0, 8, 1, 2) AS score FROM pages_fts WHERE pages_fts MATCH ? LIMIT ${TOO_COMMON * 4}) f
-         JOIN pages p ON p.id = f.page_id
-        WHERE p.deleted_at IS NULL AND p.template = 0 AND p.kind IN ('page', 'row')
-        ORDER BY f.score
-        LIMIT 60`,
-    )
-    .all(where(telling.length ? telling.join(" OR ") : asked.join(" AND "))) as { id: string; kind: "page" | "row" }[];
-  const reader = pageReader(db, userId);
-  return found.filter((p) => !!reader.role(p.id)).slice(0, opts.most);
+  const spaces = spacesReadBy(db, userId);
+  // A word that is in most pages of a space they aren't in may well tell their own apart.
+  const telling = asked.filter((w) => !(matchesMoreThan(db, where(w), TOO_COMMON) && matchesMoreThan(db, where(w), TOO_COMMON, spaces)));
+  const matches = pageMatches(db, where(telling.length ? telling.join(" OR ") : asked.join(" AND ")), spaces);
+  const found: { id: string; kind: "page" | "row" }[] = [];
+  for (const { id, kind, template } of openMatches(db, matches, readBy(db, userId, pageReader(db, userId)))) {
+    if (!template && (kind === "page" || kind === "row") && found.push({ id, kind }) >= opts.most) break;
+  }
+  return found;
 }
 
 /** A text cut at a length, saying so. */
@@ -483,6 +484,67 @@ export function passageWithout({ db, collab }: FastifyInstance, { id, text }: Ai
     else lines.push(line.replace(/\S/g, (c) => (without[at++] === HIDDEN ? HIDDEN : c)).replace(/\0(?:\s*\0)*/g, "…"));
   }
   return lines.join("\n");
+}
+
+/** Reminders given at once, and the characters of what one is of and of the title of its page, at most. */
+const REMINDERS = { most: 20, text: 160, page: 80 };
+
+/**
+ * The person's own open reminders, as the app lists them (listReminders): a line each, the soonest first, with the time on their clock,
+ * what it is of, and what else tells it apart. Where there are more than fit, those to come have the room before those that went off
+ * and were never marked as done, and the last line says how many aren't listed.
+ *
+ * What a reminder is of may be a line of a page that others write in, and may name one: `give` is asked of all that it shows, and notes
+ * what is given. Those that it refuses are left out and counted. `days`: only those that go off then. `page`: only those of this page.
+ * `number`: gives the page of each its number as a source.
+ */
+export function reminderLines(
+  app: FastifyInstance,
+  userId: string,
+  opts: { places: Places; give(words: Words): boolean; zone: string; now: Date; room: number; days?: { from: string; to: string }; page?: string; number?(page: { id: string; title: string }): number },
+): { text: string; refused: number } {
+  const { places, give, zone, now, days } = opts;
+  const plain = (text: string) => text.replace(/\|/g, "/").replace(/\s+/g, " ").trim();
+  const open = listReminders(app.db, userId, now).flatMap((r) => {
+    const at = zonedMinute(new Date(goesOff(r)), zone).replace("T", " ");
+    const day = at.slice(0, 10);
+    return (opts.page === undefined || r.pageId === opts.page) && (!days || (day >= days.from && day <= days.to)) ? [{ ...r, at }] : [];
+  });
+  const inTurn = [...open.filter((r) => !r.due), ...open.filter((r) => r.due).reverse()];
+  const listed: { at: string; id: string; title: string; line: string }[] = [];
+  let refused = 0;
+  let length = 0;
+  let next = 0;
+  for (; next < inTurn.length && listed.length < REMINDERS.most; next++) {
+    const r = inTurn[next]!;
+    const may = askingWords(places, give, r.pageId);
+    // What they wrote themselves names nobody; the line of a page may hold the title of another one, or somebody's name.
+    const text = may(r.pageId) ? (r.source === "custom" ? r.text : passageWithout(app, { id: r.pageId, title: "", text: r.text }, may)) : null;
+    if (text === null) {
+      refused++;
+      continue;
+    }
+    const title = plain(r.pageTitle);
+    const of = plain(text) || title || "Untitled";
+    // The date in the page may be another moment: a reminder can come a day before it, or be put off.
+    const date = r.date.replace("T", " ");
+    const line = [
+      withWeekday(r.at),
+      cut(of, REMINDERS.text),
+      ...(r.due ? ["went off, not marked as done"] : []),
+      ...(r.at.startsWith(date) ? [] : [`for ${withWeekday(date)}`]),
+      ...(title && fold(title) !== fold(of) ? [`on "${cut(title, REMINDERS.page)}"`] : []),
+    ].join(" | ");
+    // With its number.
+    if (length + line.length + 6 > opts.room) break;
+    length += line.length + 6;
+    listed.push({ at: r.at, id: r.pageId, title: r.pageTitle, line });
+  }
+  const left = inTurn.slice(next);
+  const [later, over] = [left.filter((r) => !r.due).length, left.filter((r) => r.due).length];
+  const lines = listed.sort((a, b) => a.at.localeCompare(b.at)).map(({ id, title, line }) => `${opts.number ? `[${opts.number({ id, title })}] ` : ""}${line}`);
+  const more = [...(later ? [`${later} that ${later === 1 ? "comes" : "come"} later`] : []), ...(over ? [`${over} that went off longer ago`] : [])];
+  return { text: [...lines, ...(more.length ? [`Not listed: ${more.join(", ")}.`] : [])].join("\n"), refused };
 }
 
 // --- Looking something up ---------------------------------------------------------------------------------------------------------------
@@ -941,7 +1003,7 @@ function daysOf(first: unknown, last: unknown): { from: string; to: string } | n
   return { from, to: days[1]! < most ? days[1]! : most };
 }
 
-/** The rows of some days in all the databases the person may read: what is on then, whatever is near today. */
+/** The rows of some days in all the databases the person may read: what is on then, whatever is near today, with their own reminders of those days. */
 export function days(ctx: LookContext, asked: { from: string; to: string }): LookResult {
   const { db } = ctx.app;
   if (!ctx.everything) return failed("refused", SAID.onlyOpen);
@@ -953,8 +1015,15 @@ export function days(ctx: LookContext, asked: { from: string; to: string }): Loo
   // Those that the open page shows first, then the ones changed last.
   const onPage = ctx.open ? databasesOn(db, ctx.userId, [ctx.open]) : [];
   const inOrder = [...new Map([...onPage.flatMap((id) => all.find((d) => d.id === id) ?? []), ...all].map((d) => [d.id, { id: d.id, title: d.title }])).values()];
-  const rows = rowsOfDays(ctx, inOrder.slice(0, DATABASES), span, room, inOrder.slice(DATABASES));
-  return rows.text ? gave(rows.text, { rows: rows.listed }) : failed("limit", SAID.noRoom);
+  const give = (words: Words) => {
+    giveWords(ctx.state.given, words);
+    return true;
+  };
+  const { text } = reminderLines(ctx.app, ctx.userId, { places: ctx.places, give, zone: ctx.zone, now: ctx.now, room: Math.floor(room / 5), days: span });
+  // Said also when there are none: a model that isn't told goes on searching for them.
+  const reminders = aiFence.block(ctx.tag, text || "(none)", { kind: "their open reminders of these days", from: span.from, to: span.to });
+  const rows = rowsOfDays(ctx, inOrder.slice(0, DATABASES), span, room - reminders.length - 2, inOrder.slice(DATABASES));
+  return rows.text ? gave(`${rows.text}\n\n${reminders}`, { rows: rows.listed }) : failed("limit", SAID.noRoom);
 }
 
 /** Sections of the app's help on some words, each under a number. They are the app's own text, and nobody else's words. */
@@ -1210,7 +1279,8 @@ export async function web(ctx: LookContext, words: string): Promise<LookResult> 
       let started = false;
       try {
         const page = await fetcher.fetch(one.url, { rules, signal, language: ctx.locale, chat: true, timeMs: AI_LOOK_LIMITS.webMs, started: () => ((started = true), begun++) });
-        pagesRead.set(one, page.text.trim() ? { url: page.url, title: page.title, text: page.text, cut: page.truncated } : { error: "unreadable" });
+        // A page that is empty without its scripts gives less than the search does: it counts as one without text.
+        pagesRead.set(one, page.text.trim() && !thinPage(page.text, one.excerpt) ? { url: page.url, title: page.title, text: page.text, cut: page.truncated } : { error: "unreadable" });
       } catch (err) {
         pagesRead.set(one, failureOf(err, time.aborted, started));
       }
@@ -1355,7 +1425,8 @@ export async function page(ctx: LookContext, handle: string): Promise<LookResult
     if (!started) known.pages--;
   }
   ctx.signal.throwIfAborted();
-  if (!got.text.trim()) return notRead({ error: "unreadable" });
+  // Of an address the person gave, no search says more: what is there is what they asked for.
+  if (!got.text.trim() || thinPage(got.text, one.excerpt)) return notRead({ error: "unreadable" });
   // From here on in one go.
   const title = titleShown(webLine(got.title) || one.title);
   const n = state.sources.number({ type: "web", url: got.url, title }, one.url);

@@ -35,10 +35,12 @@ import {
   type TemplateFileAutomation,
   type ViewFilter,
 } from "@whispmind/shared";
+import { spacesForLater } from "./api-tokens.js";
 import type { Db } from "./db/index.js";
 import { attachments, automations, databaseProperties, databaseViews, pages } from "./db/schema.js";
 import { fileStore, holdFiles } from "./files.js";
 import { editContent, encodeContent, writeInParts, type Collab, type ProseMirrorNode } from "./collab.js";
+import { withoutSources } from "./button-choices.js";
 import { once } from "./once.js";
 import { listDescendants } from "./pages.js";
 import { getChain } from "./permissions.js";
@@ -48,6 +50,7 @@ import { canReadAs, listProperties, validateIdentityConfig } from "./databases.j
 import { HttpError } from "./http.js";
 import { ownedBy } from "./routine-list.js";
 import { editRows, withoutGoneChoices } from "./routine-steps.js";
+import { stepTargets } from "./step-targets.js";
 
 /*
  * Template files (.whispmind-template.json, or .nootion-template.json from before the rename): a page with its subpages,
@@ -120,6 +123,8 @@ function fileAutomation(a: typeof automations.$inferSelect): TemplateFileAutomat
  * `shared`: the file is for the whole server. A synced block from outside the page is then in it only if everyone who may edit
  * where it stands can read it, as on a public page.
  * Like copyTree, it doesn't carry the databases' unique constraints (a lossless copy of one database is its export).
+ * `left`: how many automations it doesn't hold: those of its databases, and the personal routines of `userId` that fill it
+ * (personalInto).
  */
 export async function templateToFile(
   db: Db,
@@ -128,7 +133,7 @@ export async function templateToFile(
   rootId: string,
   meta: { name: string; description?: string },
   opts: { shared?: boolean } = {},
-): Promise<TemplateFile> {
+): Promise<{ file: TemplateFile; left: number }> {
   const root = db.select().from(pages).where(eq(pages.id, rootId)).get();
   if (!root || root.kind !== "page") throw new Error("Not a page");
   const below = listDescendants(db, rootId, { keptRows: true }).filter((p) => p.kind === "page" || p.kind === "database" || p.kind === "row");
@@ -220,6 +225,17 @@ export async function templateToFile(
     files.push({ id: f.id, pageId: f.pageId, filename: f.filename, mimeType: f.mimeType, data: data.toString("base64") });
   }
 
+  // The choices of a button's question come from a column that is in the file, or go on as the names stored with the button.
+  const isKept = (source: unknown) => {
+    const { databaseId, propertyId } = Object(source) as Record<string, unknown>;
+    return props.some((p) => p.id === propertyId && p.databaseId === databaseId);
+  };
+  const withOwnChoices = (node: ProseMirrorNode): ProseMirrorNode => ({
+    ...node,
+    ...(node.type === "buttonBlock" && node.attrs ? { attrs: { ...node.attrs, config: withoutSources(node.attrs.config, isKept).button } } : {}),
+    ...(node.content ? { content: node.content.map(withOwnChoices) } : {}),
+  });
+
   const builtinFont = (font: string | null) => (font === "sans" || font === "serif" || font === "mono" ? font : null);
   const file: TemplateFile = {
     format: TEMPLATE_FILE_FORMAT,
@@ -246,12 +262,13 @@ export async function templateToFile(
       template: p.id === rootId ? false : p.template,
       defaultTemplateId: p.defaultTemplateId && keptIds.has(p.defaultTemplateId) ? p.defaultTemplateId : null,
       content: p.contentJson
-        ? (inlineSyncedBlocks(db, p.contentJson as ProseMirrorNode, canRead, opts.shared ? { pageId: p.id, anyway: isInside } : undefined) as { type: "doc" })
+        ? (withOwnChoices(inlineSyncedBlocks(db, p.contentJson as ProseMirrorNode, canRead, opts.shared ? { pageId: p.id, anyway: isInside } : undefined)) as { type: "doc" })
         : null,
     })),
     properties: props.map((p) => {
       const config = { ...(p.config as Record<string, unknown>) };
       if (typeof config.twinPropertyId === "string" && !typeOf.has(config.twinPropertyId)) config.twinPropertyId = null;
+      if (config.button) config.button = withoutSources(config.button, isKept).button;
       return { id: p.id, databaseId: p.databaseId, name: p.name, type: p.type as PropertyType, config, position: p.position };
     }),
     views: views.map((v) => ({
@@ -295,7 +312,21 @@ export async function templateToFile(
     if (a && !templateAutomationProblem(file, a)) carried.push(a);
   }
   if (carried.length) file.automations = carried.slice(0, TEMPLATE_AUTOMATIONS_MAX);
-  return file;
+  return { file, left: saved.length - (file.automations?.length ?? 0) + personalInto(db, userId, keptIds) };
+}
+
+/**
+ * How many personal routines of this person add rows, text or pages to these pages and databases. They belong to no database, and
+ * so to no template file. Nobody else is told of them.
+ */
+function personalInto(db: Db, userId: string, into: ReadonlySet<string>): number {
+  const own = db.select({ steps: automations.steps }).from(automations).where(and(eq(automations.createdBy, userId), isNull(automations.databaseId))).all();
+  // The template that a new page starts from is only read.
+  const fills = (step: unknown) => {
+    const read = buttonStepSchema.safeParse(step);
+    return read.success && stepTargets(read.data.type === "create_page" ? { ...read.data, templateId: null } : read.data).some((id) => into.has(id));
+  };
+  return own.filter(({ steps }) => Array.isArray(steps) && steps.some(fills)).length;
 }
 
 export interface UseTarget {
@@ -488,6 +519,7 @@ export async function useTemplateFile(
             access,
             timeZone: target.timeZone ?? a.timeZone ?? null,
             createdBy: target.userId,
+            spaces: spacesForLater(),
           })
           .run();
         added.added++;

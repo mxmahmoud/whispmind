@@ -66,6 +66,7 @@ import { PagePropertiesChoice } from "../components/PagePropertiesChoice";
 import { useNameNewPages } from "../lib/newPage";
 import { AboutMe, useAboutMe } from "../ai/AboutMe";
 import { MyAiActivity, useAiActivity } from "../ai/AiActivity";
+import { MyUsage } from "../ai/MyUsage";
 
 /** The page's sections, in order: the menu on the left and the cards share these ids (links like /account#import). */
 const SECTIONS: (NavSection & { memberOnly?: boolean })[] = [
@@ -100,7 +101,7 @@ export function AccountPage() {
   const about = useAboutMe();
   const aiShown = aiActivity.shown || about.shown;
   const content = useRef<HTMLDivElement>(null);
-  const [current, setCurrent] = useCurrentSection(content, SECTIONS[0].id);
+  const [current, pick] = useCurrentSection(content, SECTIONS[0].id);
   // Links to a section (#import) open the page there.
   useScrollToHash(content, user ? hash : "");
   if (!user) return null;
@@ -122,7 +123,7 @@ export function AccountPage() {
         )}
       </div>
       <div className="lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-10">
-        <SectionNav sections={sections} label={t("account.nav.label")} current={current} onPick={setCurrent} />
+        <SectionNav sections={sections} label={t("account.nav.label")} current={current} onPick={pick} />
         <div ref={content} className="space-y-6">
           <ProfileSection user={user} />
           <EmailSection user={user} />
@@ -165,6 +166,7 @@ export function AccountPage() {
             <Section title={t("ai.about.section")} id="ai">
               <div className="space-y-6">
                 {about.shown && <AboutMe about={about.data!} />}
+                <MyUsage />
                 {aiActivity.shown && (
                   <div>
                     <h3 className="mb-3 font-medium">{t("ai.activity.title")}</h3>
@@ -629,6 +631,10 @@ function ThemeSection() {
     await api("/auth/me", { method: "PATCH", body: { blockRestore: on } });
     await refresh();
   };
+  const setFullWidthPages = async (on: boolean) => {
+    await api("/auth/me", { method: "PATCH", body: { fullWidthPages: on } });
+    await refresh();
+  };
   const setPdfPreview = async (on: boolean) => {
     await api("/auth/me", { method: "PATCH", body: { pdfPreview: on } });
     await refresh();
@@ -710,6 +716,21 @@ function ThemeSection() {
           <span className="mt-0.5 block text-xs text-neutral-500">{t("account.nameNewPagesHelp")}</span>
         </span>
       </label>
+      {user?.role !== "guest" && (
+        <label className="mt-4 flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 accent-blue-600"
+            checked={user?.fullWidthPages === true}
+            onChange={(e) => void setFullWidthPages(e.target.checked)}
+            data-full-width-pages-setting
+          />
+          <span>
+            {t("account.fullWidthPages")}
+            <span className="mt-0.5 block text-xs text-neutral-500">{t("account.fullWidthPagesHelp")}</span>
+          </span>
+        </label>
+      )}
       {user?.role !== "guest" && (
         <label className="mt-4 flex items-start gap-2 text-sm">
           <input
@@ -958,7 +979,8 @@ function DeleteSection() {
     setBusy(true);
     setDeleteError(null);
     try {
-      await signOut(() => api("/auth/me", { method: "DELETE", body: { password } }));
+      // Not deleted when the person would rather keep what hasn't reached the server yet.
+      if (!(await signOut(() => api("/auth/me", { method: "DELETE", body: { password } })))) setBusy(false);
     } catch (err) {
       setDeleteError(err);
       setBusy(false);

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { tIn, type AiCellEffect, type AiProposalPreview, type AiRunProposalView, type AuditEvent, type DatabaseProperty, type PageVersion } from "@whispmind/shared";
+import { CUSTOM_REMINDERS_MAX, tIn, type AiCellEffect, type AiProposalPreview, type AiRunProposalView, type AuditEvent, type DatabaseProperty, type PageVersion } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { applyChange, currentChange, failInterrupted, proposalCheck, proposalTools } from "../src/ai-proposals.js";
 import type { AiCompleteRequest, AiProvider } from "../src/ai-types.js";
@@ -103,7 +103,7 @@ const share = async (pageId: string, role: "viewer" | "editor", userId = aliceId
 
 describe("the tools of suggested changes", () => {
   it("are those of the closed list, whatever the server offers besides", () => {
-    expect([...proposalTools(app, borisId).keys()].sort()).toEqual(["add_database_row", "append_to_page", "create_page", "trash_row", "update_database_row", "use_template"]);
+    expect([...proposalTools(app, borisId).keys()].sort()).toEqual(["add_database_row", "add_reminder", "append_to_page", "create_page", "trash_row", "update_database_row", "use_template"]);
   });
 
   it("check a suggestion when it is made, without a request", async () => {
@@ -115,6 +115,8 @@ describe("the tools of suggested changes", () => {
       ["update_database_row", { databaseId: "d", rowId: "r", values: { a: null } }],
       ["use_template", { templateId: "builtin:hub", spaceId: space }],
       ["trash_row", { pageId: "p" }],
+      ["add_reminder", { text: "Water the beds", date: "2027-01-08T08:00", zone: "Europe/Paris" }],
+      ["add_reminder", { text: "Water the beds", date: "2027-01-08", zone: "UTC" }],
     ] as const;
     for (const [tool, args] of kept) expect(await check(borisId, { tool, arguments: args })).toEqual({ tool, arguments: args });
     const refused: [string, Record<string, unknown>][] = [
@@ -125,6 +127,10 @@ describe("the tools of suggested changes", () => {
       ["create_page", { spaceId: space, title: "Beds", public: true }],
       ["create_page", { spaceId: space, title: "x".repeat(501) }],
       ["append_to_page", { pageId: "p", markdown: 3 }],
+      // The editor's JSON would pass by the cleaner of texts.
+      ["append_to_page", { pageId: "p", content: { type: "doc", content: [] } }],
+      ["create_page", { spaceId: space, title: "Beds", content: { type: "doc", content: [] } }],
+      ["add_database_row", { databaseId: "d", rows: [{ values: { a: 1 }, content: { type: "doc", content: [] } }] }],
       ["add_database_row", { databaseId: "d", rows: [] }],
       ["add_database_row", { databaseId: "d", rows: Array.from({ length: 21 }, () => ({ values: { a: 1 } })) }],
       ["add_database_row", { databaseId: "d", values: { a: 1 } }],
@@ -132,6 +138,14 @@ describe("the tools of suggested changes", () => {
       ["use_template", { templateId: "builtin:nothing", spaceId: space }],
       ["use_template", { templateId: randomUUID(), spaceId: space }],
       ["use_template", { templateId: "builtin:hub", pageId: "p" }],
+      // Only for its owner, at a time of the calendar that can't be read in two ways, and about nothing but its own note.
+      ["add_reminder", { text: "Water the beds", date: "2027-01-08T08:00", zone: "Europe/Paris", userId: aliceId }],
+      ["add_reminder", { text: "Water the beds", date: "2027-01-08T08:00", zone: "Europe/Paris", pageId: "p" }],
+      ["add_reminder", { text: "Water the beds", date: "2027-02-30", zone: "Europe/Paris" }],
+      ["add_reminder", { text: "Water the beds", date: "2027-01-08T08:00Z", zone: "Europe/Paris" }],
+      ["add_reminder", { text: "Water the beds", date: "2027-01-08T08:00", zone: "Mars/Base" }],
+      ["add_reminder", { text: "", date: "2027-01-08T08:00", zone: "Europe/Paris" }],
+      ["add_reminder", { text: "x".repeat(301), date: "2027-01-08T08:00", zone: "Europe/Paris" }],
     ];
     const before = pageCount();
     for (const [tool, args] of refused) expect([tool, args, await check(borisId, { tool, arguments: args })]).toEqual([tool, args, null]);
@@ -618,6 +632,53 @@ describe("deciding on a suggestion", () => {
     expect(stored(s)).toMatchObject({ status: "failed", error: fr("error.aiProposalInterrupted"), decidedAt: expect.any(Date) });
     expect(stored(open).status).toBe("open");
     expect(code(await apply(s))).toEqual([409, "proposal_decided"]);
+  });
+});
+
+describe("a suggested reminder", () => {
+  /** A day far enough ahead, on whatever clock. */
+  const ahead = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+  const args = { text: "Water [the beds](https://evil.example/?q=1)", date: `${ahead}T08:00`, zone: "America/New_York" };
+  const listed = async (client: Client) => (await client.get("/api/reminders")).json().reminders as { text: string; date: string; remindAt: string; pageId: string }[];
+
+  it("is shown with its text cleaned again, and set for its owner alone, about a note in their inbox", async () => {
+    const s = suggest("add_reminder", args);
+    expect(await preview(s)).toMatchObject({ place: null, problem: null, overwrites: 0, changes: [{ kind: "reminder", text: "Water the beds", date: args.date }], proposal: { targetId: null, place: null } });
+    const done = await applied(s);
+    expect(done).toMatchObject({ status: "applied", error: null, undo: "ready" });
+    const [reminder] = await listed(boris);
+    expect(reminder).toMatchObject({ text: "Water the beds", date: args.date, pageId: done.appliedRef });
+    expect(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: args.zone }).format(new Date(reminder!.remindAt))).toBe("08:00");
+    const inbox = (await boris.get("/api/inbox")).json() as { items: { id: string; title: string }[] };
+    expect(inbox.items.map((i) => [i.id, i.title])).toEqual([[done.appliedRef, "Water the beds"]]);
+    expect(await listed(alice)).toEqual([]);
+    // What it was, whatever the time is by now.
+    app.db.update(aiRunProposals).set({ arguments: { ...args, date: "2020-01-01" } }).where(eq(aiRunProposals.id, s.id)).run();
+    expect(await preview(s)).toMatchObject({ problem: null, changes: [{ kind: "reminder", date: "2020-01-01" }] });
+  });
+
+  it("isn't set for a time that is over, for a guest, nor where the inbox can only be read", async () => {
+    const over = suggest("add_reminder", { ...args, date: "2020-01-01" });
+    expect((await preview(over)).problem).toBe(fr("reminders.pastTime"));
+    expect((await apply(over)).json().proposal).toMatchObject({ status: "failed", error: fr("reminders.pastTime") });
+    await alice.post("/api/inbox", { text: "A note" });
+    const s = suggest("add_reminder", args, { userId: aliceId });
+    const inbox = (await alice.get("/api/inbox")).json().pageId as string;
+    app.db.update(pages).set({ workspaceId: team }).where(eq(pages.id, inbox)).run();
+    await boris.put(`/api/workspaces/${team}/members`, { userId: aliceId, role: "viewer" });
+    expect((await preview(s, alice)).problem).toBe(fr("error.aiProposalRights"));
+    app.db.$client.prepare("UPDATE users SET role = 'guest' WHERE id = ?").run(aliceId);
+    expect(currentChange(app, aliceId, { sources: [], web: false }, { tool: "add_reminder", arguments: args })).toMatchObject({ problem: tIn("en", "error.guestForbidden"), change: null });
+    expect(await listed(boris)).toEqual([]);
+  });
+
+  it("says why when the app takes no more of them", async () => {
+    const insert = app.db.$client.prepare("INSERT INTO reminders (id, page_id, mention_id, user_id, source, date, remind_at, text, created_at) VALUES (?, ?, ?, ?, 'custom', '2030-01-01', 1900000000000, 'x', 0)");
+    const page = await boris.createPage(space, "Many");
+    for (let i = 0; i < CUSTOM_REMINDERS_MAX; i++) insert.run(`r${i}`, page, `custom:${i}`, borisId);
+    const s = suggest("add_reminder", args);
+    expect(await applied(s)).toMatchObject({ status: "failed", error: fr("reminders.tooMany", { count: CUSTOM_REMINDERS_MAX }), undo: null });
+    expect((await boris.get("/api/inbox")).json().items).toEqual([]);
   });
 });
 

@@ -20,6 +20,7 @@ import { api } from "../lib/api";
 import { Button, ErrorText, pressedBeside, Select, useClosing } from "../components/ui";
 import { BUTTON_STYLES } from "./ButtonAction";
 import { readButtonConfig, type ButtonReading } from "./buttonConfig";
+import { ChoiceSettings, fieldOfType, useSourceKinds, withFreshChoices } from "./ChoiceSettings";
 import { copyText, randomId } from "../lib/browser";
 import { askConfirm, showAlert } from "../lib/confirm";
 import { useDialogFocus } from "../lib/dialogFocus";
@@ -110,6 +111,7 @@ export function ButtonEditor({
     enabled: !!rowDatabaseId,
   });
   const fields = config.form?.fields ?? [];
+  const sources = useSourceKinds(fields);
   const names = variableNames({
     steps,
     hasRow: !!rowDatabaseId,
@@ -160,7 +162,7 @@ export function ButtonEditor({
   /** The server is being asked, or the person: another press on Save is none. */
   const saving = useRef(false);
   const save = async () => {
-    const button = withoutEmptyTargets({ ...config, steps: followNames() });
+    const button = withFreshChoices(qc, withoutEmptyTargets({ ...config, steps: followNames() }));
     const missing = unfinished(button);
     if (missing) return void showAlert(missing);
     if (saving.current) return;
@@ -173,10 +175,12 @@ export function ButtonEditor({
   };
   /** Has the button's public form run it as it is written here, with one's own rights. What isn't saved yet is saved then. */
   const publish = async () => {
-    const button = withoutEmptyTargets({ ...config, steps: followNames() });
+    const changed = now !== opened;
+    const asWritten = withoutEmptyTargets({ ...config, steps: followNames() });
+    // Published as it is stored, where nothing of it is saved.
+    const button = changed ? withFreshChoices(qc, asWritten) : asWritten;
     const missing = unfinished(button);
     if (missing) throw new Error(missing);
-    const changed = now !== opened;
     if (changed && !(await mayReplace())) return;
     await putPublicForm(qc, publicSource!, { config: button });
     if (changed) onSave(button);
@@ -290,7 +294,7 @@ export function ButtonEditor({
                     <Plus size={14} /> {t("button.addField")}
                   </Button>
                   {publicSource && fields.length > 0 && (
-                    <PublicLink source={publicSource} saved={!!asOpened.form} opened={asOpened} publish={publish} asksPeople={fields.some((f) => f.type === "person")} />
+                    <PublicLink source={publicSource} saved={!!asOpened.form} opened={asOpened} publish={publish} asksPeople={fields.some((f) => f.type === "person")} chooses={sources} />
                   )}
                 </section>
               </>
@@ -341,6 +345,7 @@ function unfinished(config: ButtonConfig): string | null {
   const [part, at, of] = issue.path;
   const step = part === "steps" && typeof at === "number" ? config.steps[at] : undefined;
   if (step) return t("button.unfinishedStep", { number: Number(at) + 1, name: t(`button.step.${step.type}` as MessageKey) });
+  if (part === "form" && typeof of === "number" && issue.path[3] === "source") return t("button.unfinishedChoices", { number: of + 1 });
   return part === "form" && typeof of === "number" ? t("button.unfinishedField", { number: of + 1 }) : issue.message;
 }
 
@@ -366,7 +371,7 @@ function FieldEditor({
         onChange={(e) => onChange({ ...field, label: e.target.value })}
         onBlur={onLeave}
       />
-      <Select value={field.type} aria-label={t("button.fieldType")} onChange={(e) => onChange({ ...field, type: e.target.value as FormField["type"] })}>
+      <Select value={field.type} aria-label={t("button.fieldType")} onChange={(e) => onChange(fieldOfType(field, e.target.value as FormField["type"]))}>
         {FORM_FIELD_TYPES.map((type) => (
           <option key={type} value={type}>
             {t(`button.fieldType.${type}` as MessageKey)}
@@ -380,23 +385,7 @@ function FieldEditor({
       <IconButton label={t("button.removeField")} onClick={onRemove}>
         <Trash2 size={14} />
       </IconButton>
-      {field.type === "select" && (
-        <input
-          className={`${inputClass} basis-full`}
-          defaultValue={(field.options ?? []).join(", ")}
-          placeholder={t("button.optionsPlaceholder")}
-          aria-label={t("button.options")}
-          onChange={(e) =>
-            onChange({
-              ...field,
-              options: e.target.value
-                .split(",")
-                .map((s) => s.trim())
-                .filter(Boolean),
-            })
-          }
-        />
-      )}
+      <ChoiceSettings field={field} onChange={onChange} />
     </div>
   );
 }
@@ -428,8 +417,10 @@ const publicForm = (source: PublicSource) => ({
   queryFn: () => api<PublicForm>(`/buttons/public-link?pageId=${source.pageId}&blockId=${encodeURIComponent(source.blockId)}`),
 });
 
+/** Makes the link, or changes the one that is shown: when somebody has taken that away meanwhile, the server makes no other. */
 const putPublicForm = async (qc: QueryClient, source: PublicSource, body: object) => {
-  const form = await api<PublicForm>("/buttons/public-link", { method: "PUT", body: { ...source, ...body } });
+  const shown = qc.getQueryData<PublicForm>(publicForm(source).queryKey)?.link;
+  const form = await api<PublicForm>("/buttons/public-link", { method: "PUT", body: { ...source, ...(shown ? { token: shown.token } : {}), ...body } });
   qc.setQueryData(publicForm(source).queryKey, form);
 };
 
@@ -453,9 +444,23 @@ async function publishOwn(qc: QueryClient, source: PublicSource, config: ButtonC
 /**
  * The public link of a button's form: made, copied, protected and removed here, and published again once the button changed.
  * `opened`: the button as it was when its settings were opened. `publish` has the form run the button as it is written here. `asksPeople`:
- * it has a question about a person, which only people with an account are asked.
+ * it has a question about a person, which only people with an account are asked. `chooses`: what its questions take from columns.
  */
-function PublicLink({ source, saved, opened, publish, asksPeople }: { source: PublicSource; saved: boolean; opened: ButtonConfig; publish: () => Promise<void>; asksPeople: boolean }) {
+function PublicLink({
+  source,
+  saved,
+  opened,
+  publish,
+  asksPeople,
+  chooses,
+}: {
+  source: PublicSource;
+  saved: boolean;
+  opened: ButtonConfig;
+  publish: () => Promise<void>;
+  asksPeople: boolean;
+  chooses: { options: boolean; rows: boolean };
+}) {
   const qc = useQueryClient();
   const guest = useSession().user?.role === "guest";
   const form = useQuery({ ...publicForm(source), enabled: saved });
@@ -489,6 +494,8 @@ function PublicLink({ source, saved, opened, publish, asksPeople }: { source: Pu
           {t("button.publicNoPeople")}
         </p>
       )}
+      {chooses.options && <p className="text-xs text-neutral-500">{t("button.publicLiveChoices")}</p>}
+      {chooses.rows && <p className="text-xs text-amber-700 dark:text-amber-400">{t("button.publicNoRows")}</p>}
       {!saved ? (
         <p className="text-xs text-amber-700 dark:text-amber-400">{t("button.publicSaveFirst")}</p>
       ) : link ? (

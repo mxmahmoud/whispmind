@@ -69,8 +69,11 @@ export const websitesFromText = (text: string): string[] => [
   ),
 ];
 
-/** The websites of a step, at most as many as it keeps. */
-export const domainsFromText = (text: string): string[] => websitesFromText(text).slice(0, AI_STEP_DOMAINS_MAX);
+/** What is wrong with the websites a step keeps to, in words: more than it can hold. None is left out without a word. */
+export function domainsProblem(sources: Pick<AiStepSources, "domains"> | null): string | null {
+  const count = sources?.domains?.length ?? 0;
+  return count > AI_STEP_DOMAINS_MAX ? t("automation.aiDomainsTooMany", { count, max: AI_STEP_DOMAINS_MAX }) : null;
+}
 
 /**
  * The addresses of the pages a step always reads, as typed: one per line, without doubles. Only white space separates

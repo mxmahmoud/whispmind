@@ -3,7 +3,7 @@ import { act } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { setLocaleResolver, type Locale } from "@whispmind/shared";
+import { formatDateString, setLocaleResolver, type Locale } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load.
 vi.hoisted(() => {
@@ -945,6 +945,25 @@ describe("the voice chat", () => {
     const note = "1 more change was left out: it couldn't be used, or there were too many. Ask for it again.";
     expect(said({ content: "Milk and bread go on the list.", changes: [change("applied")], note })).toEqual(["Done.", note]);
     expect(said({ changes: [change("applied")], note })).toEqual(["Added to Shopping: Milk.", "Done.", note]);
+    // What is there already is asked for by a word, too, after the line that says what that is; and it isn't said to wait for "Apply".
+    const twice = { ...change("open"), proposal: { ...change("open").proposal, waits: ["there"] } } as ReturnType<typeof change>;
+    const there = "Milk was there already and wasn't marked as done, so it wasn't added a second time without asking you.";
+    expect(said({ content: "Milk and bread go on the list.", changes: [change("applied", "Bread"), twice] })).toEqual(["Done.", there, "Say “add it anyway” if you want it twice."]);
+    // By what the cards hold: the line under them says other things, and one that was pressed since is no question any more.
+    expect(said({ content: "Milk goes on the list.", changes: [twice], note })).toEqual([note, there, "Say “add it anyway” if you want it twice."]);
+    expect(said({ content: "Milk goes on the list.", changes: [change("applied")] })).toEqual(["Done."]);
+    // A reminder is always said with its day and its time: one that was heard wrongly is caught by ear.
+    const reminder = { ...change("applied"), place: null, changes: [{ kind: "reminder", text: "Call the plumber", date: "2030-01-08T08:00" }] } as unknown as ReturnType<typeof change>;
+    Object.assign(reminder.proposal, { tool: "add_reminder" });
+    const set = `Reminder set for ${formatDateString("2030-01-08T08:00")}: Call the plumber.`;
+    expect(said({ content: "I'll remind you.", changes: [change("applied"), reminder] })).toEqual([set, "Done."]);
+    expect(said({ changes: [change("applied"), reminder] })).toEqual(["Added to Shopping: Milk.", set, "Done."]);
+    expect(said({ content: "It is undone.", changes: [{ ...reminder, proposal: { ...reminder.proposal, undo: "undone" } }] })).toEqual([]);
+    // One whose time is over can't be set by a press either: the time is said, and that nothing came of it. So is any other change that can't be made.
+    const past = { ...reminder, problem: "Choose a time in the future.", proposal: { ...reminder.proposal, status: "open", waits: ["problem"] } } as unknown as ReturnType<typeof change>;
+    const never = "Something couldn't be changed. The chat says why.";
+    expect(said({ content: "I'll remind you at 8.", changes: [past] })).toEqual([`Remind you on ${formatDateString("2030-01-08T08:00")}: Call the plumber.`, never]);
+    expect(said({ content: "Milk goes on the list.", changes: [{ ...change("open"), problem: "This page is locked." }] })).toEqual([never]);
     expect(said({ content: "Bread goes on the list.", changes: [change("applied", "Milk", "undone")], note: "Undone. The new change wasn't made: ask for it again." })).toEqual(["Undone. The new change wasn't made: ask for it again."]);
     locale = "de";
     expect(said({ changes: [change("applied")] })).toEqual(["Zu Shopping hinzugefügt: Milk.", "Erledigt."]);
@@ -1226,8 +1245,8 @@ describe("what ends the voice", () => {
     const document = Object.assign(new EventTarget(), { visibilityState: "visible", body: {} });
     vi.stubGlobal("window", window);
     vi.stubGlobal("document", document);
-    const press = (key: string, target: unknown) => {
-      const e = Object.assign(new Event("keydown", { cancelable: true }), { key });
+    const press = (key: string, target: unknown, more: object = {}) => {
+      const e = Object.assign(new Event("keydown", { cancelable: true }), { key, ...more });
       Object.defineProperty(e, "target", { value: target });
       const stopped = vi.spyOn(e, "stopPropagation");
       window.dispatchEvent(e);
@@ -1247,6 +1266,8 @@ describe("what ends the voice", () => {
     let busy = false;
     const off = watchLeaving(stop, { busy: () => busy, within: () => ({ contains: (n: unknown) => n === inside }) as unknown as Element });
     press("a", inside);
+    // Dropping a word of an input method, in the field of the chat.
+    for (const how of [{ isComposing: true }, { keyCode: 229 }]) expect(press("Escape", inside, how)).toEqual({ stopped: false, prevented: false });
     expect(stop).toHaveBeenCalledTimes(0);
     // The panel around it stays open; a dialog in front of it closes as well.
     expect(press("Escape", inside)).toEqual({ stopped: true, prevented: true });
@@ -1824,6 +1845,37 @@ describe("the microphone and the speech service", () => {
     await v.leave();
   });
 
+  it("waits with words that may be taken back until it is known what became of the changes, and with no others", async () => {
+    const v = await talk();
+    // Each question has an answer of its own.
+    let n = 0;
+    const answers = (over: Partial<VoiceMessage>) => pool({ askId: `q${n}`, ...over });
+    v.c.onAsk = (said) => (n++, (v.c.messages = [{ role: "user", content: said }, answers({ pending: true })]), true);
+    const words = "I tick off the apples. You can close the card before.";
+    await v.say("Tick off the apples");
+    // Nothing speaks against it: what is to change is read while the changes are being written.
+    await v.shows([asks, answers({ pending: true, written: true, changing: true, content: words })]);
+    expect(v.spoken).toEqual(["I tick off the apples.", "You can close the card before."]);
+    await v.shows([asks, answers({ written: true, content: words, changes: [] })]);
+    v.spoken.length = 0;
+
+    // They may come to nothing, and they do: only what the app says is heard.
+    await v.say("Tick off the apples");
+    await v.shows([asks, answers({ pending: true, written: true, changing: true, unsure: true, content: words })]);
+    expect(v.spoken).toEqual([]);
+    await v.shows([asks, answers({ pending: true, written: true, unsure: true, content: "" })]);
+    await v.shows([asks, answers({ written: true, unsure: true, content: "The apples were already waiting for your press." })]);
+    expect(v.spoken).toEqual(["The apples were already waiting for your press."]);
+    v.spoken.length = 0;
+
+    // They stand after all: read to the end as soon as that is known.
+    await v.say("Tick off the apples");
+    await v.shows([asks, answers({ pending: true, written: true, changing: true, unsure: true, content: words })]);
+    await v.shows([asks, answers({ pending: true, written: true, unsure: true, content: words, changes: [], answer: "c1" })]);
+    expect(v.spoken).toEqual(["I tick off the apples.", "You can close the card before."]);
+    await v.leave();
+  });
+
   it("reads the answer that goes on after a press on its card, skips the question at a press, and not the answer that stands after it", async () => {
     const v = await talk();
     v.c.onAsk = () => ((v.c.messages = [asks, pool({ pending: true })]), true);
@@ -1888,6 +1940,22 @@ describe("the microphone and the speech service", () => {
     await v.shows([asks, pool({ ...changed, pending: false, activity: [{ kind: "web", state: "stopped" }] })]);
     expect(v.spoken).toHaveLength(3);
     await v.leave();
+  });
+
+  it("says that a press on Apply is missing only of what a press can make", async () => {
+    const waiting = { proposal: { id: "p1", tool: "add_database_row", status: "open", undo: null, waits: ["off"] }, place: { id: "d1", title: "Shopping", kind: "database" }, changes: [], problem: null };
+    const past = { proposal: { id: "p2", tool: "add_reminder", status: "open", undo: null, waits: ["problem"] }, place: null, changes: [{ kind: "reminder", text: "Call the plumber", date: "2030-01-08T08:00" }], problem: "Choose a time in the future." };
+    const heard = async (...changes: object[]) => {
+      const v = await talk();
+      v.c.onAsk = () => ((v.c.messages = [asks, pool({ pending: true })]), true);
+      await v.say("Remind me at 8 to call the plumber");
+      await v.shows([asks, pool({ content: "I'll remind you at 8.", answer: "a1", changes: changes as unknown as NonNullable<VoiceMessage["changes"]> })]);
+      await v.leave();
+      return v.spoken.slice(1);
+    };
+    const never = [`Remind you on ${formatDateString("2030-01-08T08:00")}: Call the plumber.`, "Something couldn't be changed. The chat says why."];
+    expect(await heard(past)).toEqual(never);
+    expect(await heard(past, waiting)).toEqual([...never, "There is a suggested change. It is only made when you press Apply."]);
   });
 
   it("says that it looks on the web when the answer shows a search or a page of the web at work, and that it takes a moment more", async () => {

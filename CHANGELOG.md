@@ -12,6 +12,363 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 only Whispmind's own changes, or holding a release of Nootion whose number Whispmind already used, takes the next free
 patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## [6.4.0] - 2026-12-29
+
+Whispmind 6.4.0 lets the assistant finish what you asked for while you are away: lock the phone or close the app, and
+the answer is in the conversation when you come back. "Remind me tomorrow at 8 to call the plumber" now sets a
+reminder, by voice too, and milk that is on the shopping list already isn't added a second time unasked. Routines can
+say nothing when there is nothing to report, keep to what begins soon, and collect the day's news in one notice.
+Administrators see how much each person uses the AI, and about what that costs. Several selected rows of a table are
+changed at once, with a way back, and a question in a button's form can take its choices from a column. AI agents can
+correct a page without losing its colours, charts and buttons. And in the Android app, links to other websites open in
+the phone's browser.
+
+What to know before upgrading: make a backup of the data folder. Migrations 0090 to 0093 run at the first start. They
+add the setting for new pages in full width (0090), the spaces that a routine or a recurring template set up with an
+API token keeps to (0091), a table that says where each page stands in the search index (0092), and the tokens of AI
+runs (0093). With 88,747 pages and rows (891 MB), the server was ready after 5 seconds, on one processor core and with
+512 MB of memory; where the data lies on a memory card, it may take longer. A server that is switched off in the
+middle of it goes on at its next start, and nothing is lost. The data file grows by 3 to 8 percent. Afterwards the
+server writes the search text of rows in databases with a person column anew, in the background: half a minute for
+that many, in which a search can take up to two seconds. Your pages, databases, conversations and settings stay as
+they are, and nobody has to sign in again. After the update, reload all open tabs: an older tab goes on as before
+until then, so leaving it still ends its answer, and it doesn't show the new parts. An answer that the assistant is
+still writing ends with the update, as before. The Android app and the desktop app of 6.3.6 go on working with the new
+server. Some corrections are in the apps themselves, so update them too: links that open in the phone's browser on
+Android, and the space under **On this computer** on macOS. If your data folder comes from the borotj fork of Nootion
+and Whispmind has used it before, routines that were saved there with an API token have lost their limit to its
+spaces: save them with the token again (docs/DEPLOYMENT.md).
+
+Some things behave differently afterwards. Closing the app or locking the phone no longer ends an answer of the
+assistant: it goes on and may still change what you asked for, until you press **Stop**. A reminder that you ask for
+is set at once, also where your other changes wait for **Apply**. What is on a list already and isn't ticked off is
+added again only when you press **Add again** or say so. What a button in a page of others writes into your own pages,
+and what the assistant copies there from texts of others, goes on counting as theirs, so that changes which are made
+at once may wait for you more often. On a phone, you find sharing, the star, the history and the trash of a page in
+its **⋯** menu. Importing a CSV file takes one press more: a window first asks whether you wrote it yourself. A
+routine's AI step is skipped when fewer AI requests of the day are left than it needs. A routine that fails is paused
+after five failures in a row only when half an hour or more lies between the first and the last of them, and after
+twenty in a row however soon. An export breaks off when a page in it is deleted for good meanwhile, rather than leave
+a gap. If you use API tokens, scripts or AI agents: a routine or a recurring template that is saved with a token from
+now on keeps to the token's spaces when it runs, until somebody saves it in the app; those saved before go on as they
+did. In the Markdown that scripts, agents, buttons and routines send, a quote that begins with an emoji becomes a
+highlighted block, and `==words==`, `<u>` and `<br>` are read; a backslash, as in `\==`, keeps the signs. An agent
+that rewrites a page is refused when that would take apart what Markdown can't say, unless it confirms the loss (see
+Changed).
+
+Going back to 6.3.6 works, and you don't need that backup for it: 6.3.6 starts on the updated data folder, pages,
+rows, search, forms, tokens and routines are right there, and you can update again later. What is new is ignored
+there, but stays stored until somebody saves over it. Routines and recurring templates that were saved with an API
+token are no longer held to the token's spaces: in a trial, one that 6.4.0 had refused wrote into another space.
+Routines go without their new options: a message also comes when there is nothing to report, rows are added however
+late they begin and from each website that carries the same story, entries are rated anew at every run, and a notice
+takes the place of the one before. Saving such a routine there loses these options without a word; turning it off and
+on keeps them. A run that had nothing to report, or a time that was missed, reads "Nothing to run." in the history. A
+question of a button that takes its choices from a column shows the names stored with the button and takes one choice,
+one about linked rows has an empty list, and **Starts with today** and **All ticked at first** do nothing; the app
+asks before it saves over such a button. **Start new pages full width** and **Context window (tokens)** do nothing
+either. Reminders that the assistant has set still come at their time, and **Undo** still takes them back, though
+their card only says "Change" with the assistant's own words for it. A reminder that waits for **Apply** can't be
+applied there. Reload all open tabs then.
+
+This version also holds Nootion's release 6.4.0, written anew. Nootion's notes for it follow under a heading of their
+own, as Nootion wrote them. One thing is different here: **Edit** is there for the rows of a table and for the cards
+that a table shows on a phone, not for the cards of the other views; it also changes texts, numbers and dates, asks
+first, and can be undone. What Whispmind 6.3.0 left out of Nootion's 6.3.0 is still not here, except for changing
+selected rows at once. The choices from a column, the cover beside the page, routines that keep to the spaces of an
+API token, and most of the new tools for AI agents come from the
+[borotj fork of Nootion](https://github.com/borotj/Nootion) and are written anew too. Issue numbers such as (#150) are
+those of Nootion's issue tracker.
+
+### Added
+
+- Assistant: an answer goes on when you lock the phone, close the chat or the app, or lose the connection. When you
+  come back, it is in the conversation, with its sources and changes, or the chat says "Still working on the answer…"
+  until it is there. If it ends while you are away, you get a notification: your answer is ready, something was
+  changed or waits for you, only a part is done, or the assistant has a question. It comes to the browsers and
+  installed web apps where **Get notifications on this device** is on, and holds nothing of the text. The Android app
+  doesn't show it. A voice chat ends when you leave, and its answer isn't read aloud later. Two answers of one person
+  go on like this at a time, and eight on the whole server (docs/AI_ASSISTANT.md).
+- Assistant: **Stop** also ends an answer that another window or device of yours is writing, one that goes on while
+  the connection is broken, and a request that the AI service hasn't begun to answer. After a restart of the server in
+  the middle of an answer, the chat says so, and whether something had been changed by then. **Try again** then asks
+  once more, and what was changed isn't changed twice (docs/AI_ASSISTANT.md).
+- Assistant: **Look again** stands under the newest answer when a website was too slow or couldn't be reached, or when
+  the search didn't work. It asks the same question anew, and what the first answer changed isn't changed twice
+  (docs/AI_ASSISTANT.md).
+- Assistant: it sets reminders. "Remind me on Friday at 8 to call the plumber", typed or spoken, puts a note into your
+  inbox and reminds you, and nobody else, at that time; a day without a time means 9:00. The card names the day and
+  the time, and the voice says them aloud, so that you notice a time that was understood wrongly. **Undo** takes the
+  reminder back, and **Notifications** is where you change it. It is set at once, unless something from outside, or
+  words of others in a space you don't trust, was read for it, or others can read your inbox. The assistant also knows
+  the reminders that are still to come: "What did I want to be reminded of?" Guests can't ask for one
+  (docs/AI_ASSISTANT.md).
+- Routines: **Say nothing when there is nothing to report**, under **Where the result goes**, for a routine whose
+  result is a text. "Tell me in the morning what is due" then comes only on the days on which something is due; on the
+  others no message comes, and nothing is written. The history says that there was nothing to report only when
+  everything was read that the routine was to read. When something was missing, such as a chosen page or the web, it
+  says that, and after three such runs in a row you are told. You are also told when a source held text addressed to
+  an AI and nothing was left to report after the check (docs/ROUTINES.md).
+- Routines: **Only what begins soon: within** so many days, under **More options**, holds the rows that a routine adds
+  to the next 1 to 366 days. With 28, a concert in four weeks is added and one a day later is left out. The run's note
+  says how many were left out and names them (docs/ROUTINES.md).
+- Routines: **Leave out the same story from another website**, under **More options**, adds once what two websites
+  report under the same title, when their days lie at most three apart. Later, the same headline is news again and is
+  added. It is for a routine that collects news from the web into a database with a URL column, and that neither looks
+  for each kind nor rates (docs/ROUTINES.md).
+- Routines: a rating can be made once for each entry. Set **Entries already there** to **rate only those without a
+  rating**, and a run spends no more AI requests on what it rated before. Take a rating out, or put an entry that was
+  over off to a later date, and it is rated again (docs/ROUTINES.md).
+- Routines: **Collect the day's news in one notice**, under **Who is told**. While a notice of the routine is unread,
+  the next one of the same day is added to it, where it took its place. The push and the e-mail still come with every
+  run (docs/ROUTINES.md).
+- Administration: **Administration › AI** shows under **Tokens** how much each person uses the AI, today, in 7 and in
+  30 days; **Show the chat and routines apart** divides it. Tokens are pieces of words, by which AI services bill.
+  They are shown as the service counted them, and requests that came without a count are named as such; nothing is
+  estimated. The list of runs shows them for each run. Type what your service asks for a million tokens read and
+  written in the settings of the AI assistant, under **Administration › Plugins**, and you also see about what the
+  last 30 days cost. Everybody sees their own use under **My account › AI**, without the cost. The counts are kept for
+  35 days (docs/AI_ASSISTANT.md).
+- AI service: a setting **Context window (tokens)** for a model on a server of your own. Ollama often reads only a few
+  thousand tokens at once and leaves out the start of a longer message without a word, and the rules stand at the
+  start. With a number here, such as 16,000, Ollama is told to use it, and what the chat and routines send stays
+  within it. It is 0 at first, which changes nothing (docs/AI_ASSISTANT.md).
+- Databases: several rows are changed at once. Tick them in a table, or its cards on a phone, press **Edit** (a pencil
+  on a narrow phone), and choose a column and its value: mark ten tasks as done, or put one person on all of them.
+  People, linked rows and the choices of a multi-select column can be added, removed or replaced, and **Empty the
+  cells** empties the column. A question says first in how many rows something changes, and either all of them are
+  changed or none. Then **Undo**, in a line above the table, gives each row back what it held, except for rows that
+  somebody has changed since. It works for up to 1,000 rows at a time, and routines run for each row that changes,
+  within their limits (docs/DATABASES.md).
+- Buttons: a question of the type **Choice** in a button's form can take its choices **From a column** of a database,
+  so that nobody keeps the same list twice. A select, multi-select or status column gives its options, and a relation
+  the rows it leads to, with a search: "Which group do you train in?" then offers the groups that your swimming club
+  has today. On a public link, visitors see the names of the options, and never rows (docs/BUTTONS.md).
+- Buttons: with **Several choices**, an answer to such a question holds more than one, with **All ticked at first** if
+  you like. Each choice goes into a multi-select column or a relation by itself. For a question about a date there is
+  **Starts with today** (docs/BUTTONS.md).
+- Buttons: you get a notice when somebody else takes over a public form that you published, as its answers then run
+  with the rights of that person (docs/BUTTONS.md).
+- Pages: **Start new pages full width**, under **My account › Appearance**, is for whoever turns **Full width** on in
+  page after page. It counts for the pages, databases, rows, inbox notes and daily notes that you create. What comes
+  from a template keeps the template's width (docs/EDITOR.md).
+- Databases: a row that is opened beside the page shows its cover. Whoever may edit the row changes it there, or gives
+  it a first one with **Add a cover** (docs/DATABASES.md).
+- Import: say of your own notes that they are yours. What is imported counts as from outside, so the assistant's
+  changes wait for your press whenever it has read it. Tick **I wrote this myself** as you import files, a CSV file or
+  from Notion, and they no longer wait because of it; before a CSV file goes in, a small window now opens for this.
+  For what is there already, the menu of a page, a row or a table has **No longer count as from outside…**, if you
+  have full access to it. It asks first, as the mark can't be put back (docs/AI_ASSISTANT.md).
+- Templates: after you export a template to a file, or share it with the whole server, the app says how many of its
+  routines aren't in it, and why (docs/EDITOR.md).
+- AI agents: they can read and write a page, and the content of a new row, as the editor's JSON, for what Markdown
+  can't say: `read_page` gives it with `format: "json"`, and the writing tools take it as `content` (docs/MCP.md).
+- AI agents: `whoami` tells an agent whose account it works for, by name and id but without the e-mail address, and
+  which spaces it reaches. `update_page` also sets full width, compact, template and the description of a database,
+  and locks a page. No tool takes a lock off again; a script with a write token still can (docs/MCP.md).
+- AI agents: new tools copy a page or a row, list the trash and take something out of it, make row templates and
+  choose the default one, and put rows, columns and views in order. `move_page` puts a page at a place among the
+  others or, once confirmed, into another space. Copies go without the steps of buttons that lead outside the token's
+  spaces, and the answer says so (docs/MCP.md).
+- AI agents: with the Map plugin on, an agent can make a column for places, put a map on a page and change it. It can
+  also keep columns side by side on a phone, and take an empty column out of a group of three (docs/MCP.md).
+- API: `GET /api/workspaces/:id/pages` gives the settings of each page (`fullWidth`, `compact`, `locked`, `font`,
+  `description`), and a new row takes `content` in the place of `markdown`. With a write token, pages can be copied
+  and the trash of a space be listed, and all columns or all views of a database are put in order in one request
+  (docs/API.md).
+- Plugins: the argument of a route's handler has `signal`, which is aborted when the person leaves before the reply is
+  over. `whispmind.ai.tellAnswer` tells people on their devices that an answer has come in a conversation they left.
+  `whispmind.ai.complete` also gives the tokens that were used, `whispmind.ai.quick` takes with `askedAt` when a
+  question was first asked, and a panel's `ready()` says whether the plugin knows by now if the panel is to be shown
+  (docs/PLUGINS.md).
+
+### Changed
+
+- Assistant: what is there already isn't added a second time by itself. Ask for milk and bread while milk is on the
+  list and not ticked off, and the bread is added; for the milk a card says "Already in Shopping: Milk", with **Add
+  again**. "Add another milk" and "add it anyway" add it. Only the same title in the same database counts, whatever
+  its case and accents, and only while it isn't done; where the rows have dates, the day counts too, so that a coffee
+  yesterday and one today are two entries. And "Tick off the milk", when it is ticked, is answered with **Already so**
+  and asks for no press (docs/AI_ASSISTANT.md).
+- Assistant: the built-in help knows the new parts of this version. Ask the assistant how to change several rows at
+  once, or why a routine was missed.
+- Routines: a service that is away for a few minutes no longer pauses a routine that runs often. Five failures in a
+  row pause it only when half an hour or more lies between the first and the last, and twenty however soon. A webhook
+  of a routine is called once more after two seconds when nobody was reached, or when the server there was too busy
+  (docs/ROUTINES.md).
+- Routines: a weekly or monthly routine whose time passed while the server was off for more than a day says "Missed"
+  in its history and stands under **Needs a look** until its next run. **Run again** does it now. As before, a time is
+  only made up for within a day (docs/ROUTINES.md).
+- Routines: runs that failed stay in the history for 7 days, up to 20 of them below the latest 20, and the notice
+  about a failure opens the history at its run. On a routine that runs often, such a run was gone within the hour
+  (docs/ROUTINES.md).
+- Routines: **Run again** on a failed run says what that run had already done, such as rows that it added, and asks
+  before it does all steps once more (docs/ROUTINES.md).
+- Routines: an AI step is skipped when fewer requests of the day are left than it needs for a result. Before, the run
+  spent the last ones and failed. The history says that the AI budget is used up, or that too little of it is left
+  (docs/ROUTINES.md).
+- Routines: a list of more than 20 websites is kept as you typed it. A line under the box says that it is too long,
+  and the routine is saved once some are taken out. Before, all after the 20th were dropped without a word
+  (docs/BUTTONS.md).
+- AI agents: an agent that corrects a sentence in a page no longer wipes out the rest. `replace_page_content` and
+  `replace_page_section` leave each block as it is when its Markdown comes back unchanged, with its colours, columns,
+  files and mentions. When a change would take such a block apart, nothing is written and the answer names the block;
+  `confirmLoss: true` accepts the loss. A chart or a button that stands in the page by itself stays in any case, and
+  `read_page` names what its Markdown leaves out. Scripts get the same from the API with `"keep": true` (docs/API.md).
+- AI agents, scripts, buttons and routines: the Markdown that they send can hold highlighted blocks (`> 💡 text` or
+  `> [!note]`), toggles, and highlighted and underlined text, as an imported file could before. So a page that is read
+  as Markdown and sent back keeps them. A highlight comes back yellow, as Markdown has no colour. A note for the inbox
+  that begins with a quote, a toggle, code or a table keeps that line, and its first words become the title
+  (docs/API.md).
+- API: `expected`, in a change of a row, takes the names of columns and choices as `values` does, and a column that
+  doesn't exist or is worked out is refused with `400`. Until now both always answered `409` (docs/API.md).
+- Android app: a link to another website opens in the phone's browser, and a mail address in the mail app: in a page,
+  in a table and under an answer of the assistant. Until now the website took the place of the page in the app, or
+  nothing happened. Signing in with SSO or connecting a Google account stays in the app (docs/DESKTOP.md).
+- Speed: a small server can export a large space. With 2,000 pages and 5,000 rows, 6.3.6 failed even with 1 GB of
+  memory; now it takes 11 to 14 seconds and about 210 MB, also with 512 MB, and the server answers others meanwhile.
+  Where there was memory enough before, an export now takes up to twice as long. If a page in it is deleted for good
+  before its turn, or a database or a row goes to the trash, the download breaks off: start it again
+  (docs/DEPLOYMENT.md).
+- Speed: deleting a database for good, during which the server answers nobody, takes less than a second with 5,000
+  rows, where it took 4, and about a second with 20,000, where it took 19 or more. The template gallery opens without
+  reading every shared template with its files.
+- For those who build the desktop app themselves: it needs Rust 1.94 or newer (docs/DESKTOP.md).
+
+### Fixed
+
+- Assistant: "tomorrow" in a question that is only answered on the next day, as when the card about the web waited
+  over night, is still the day after your question (docs/AI_ASSISTANT.md).
+- Assistant: when a model used up the length of its answer with thinking, the chat and the run of a routine say so and
+  name the settings that help. The chat said "The answer was cut: it is too long." under no answer at all
+  (docs/AI_ASSISTANT.md).
+- Assistant: it comes back by itself when the network failed just as the app was opened. Its button was missing until
+  a reload, and the app said that the assistant isn't set up. In the menu of a selection, the sign-in page of a proxy
+  is no longer taken for the AI's text.
+- Assistant: a row that still waits for your press on a card isn't written a second time when you ask for something
+  more.
+- Assistant: "Oui, et ajoute-le à ma liste" and "Sí, y luego…" are read as a yes to the card about the web. In
+  Spanish, the assistant's messages and settings address you as "tú".
+- Assistant: long answers with a model on your own network no longer grow beyond the room it has, and the progress of
+  a routine no longer shows the model's thoughts while it runs.
+- Assistant: adding a place on the map, or a result in test management, no longer marks the whole table as one that a
+  calendar fills. In a table with that mark, the assistant's changes always wait, and webhooks that take their address
+  from a column fail. Tables that are marked already stay so (docs/BUTTONS.md).
+- Web: a page that shows nothing without scripts no longer takes the place of one with content, and pictures, tables,
+  presentations and recordings among the results are no longer asked for. A day written without its year, such as "Sat
+  14 March", gets the year that the page keeps for it, and a list that stands beside the main part of a page is read
+  too (docs/AI_ASSISTANT.md).
+- Search: it finds the pages that fit best and that you may see also when hundreds of others are in the trash or in
+  spaces that you can't read. It could find nothing then. The search of a published site and what the assistant finds go
+  by the same rule, and a word with thousands of matches is answered several times faster.
+- Routines: a routine that waits until a number becomes 1234.5 goes off however you typed the decimal mark. With a
+  comma, as in German or French, it never did (docs/ROUTINES.md).
+- Routines: an entry whose name the AI gave under another word, such as "title" for a column called "Name", is no
+  longer added as "Untitled". A server that starts with its clock days behind no longer loses the history of its
+  routines. And turning a routine off in its window no longer moves everything below the switch.
+- Databases: the name of a database inside a page is saved while you type, also when you close the tab or have no
+  connection. It was saved only when you left the field.
+- Databases: a calendar lists the entries of a day by the clock, below those that have no time or go on from the day
+  before. 18:00 could stand above 9:00, and an evening that goes past midnight above the morning. On a phone, the
+  arrows stay beside **Today**, and a time is no longer broken in two.
+- Databases: a gallery with a row limit in a linked view says again how many rows it leaves out, and offers to show
+  more. When a column or a view can't be deleted, the app says why; it came back without a word. When a row template
+  is repeated, the notice to people mentioned in it names the new row and not the template.
+- Pages: when somebody renames a page or changes its icon, everybody who has it open sees that at once. A name given
+  without a connection shows wherever it stands, not only in the sidebar.
+- Pages: a page dropped between others in your personal space lands where you drop it. It could come to stand one
+  place too early, or not move at all.
+- Pages: **Recently visited** no longer lists rows that only have a tab, nor puts a page first because somebody else
+  renamed or locked it while you had it open.
+- Pages: a comment started from the menu of a block has the cursor in its field. **Upcoming events** on a compact page
+  can be folded up again with **Collapse** (docs/EDITOR.md).
+- Phones and tablets: the bar at the top of a page fits. It keeps the way back to the page above, the page's name, a
+  sign for the connection and the **⋯** menu. What it has no room for is in that menu, with whether the page is
+  locked, what you may do with it and when it was last edited. On a phone the way back could not be tapped, and
+  buttons were cut or lay over each other (docs/EDITOR.md).
+- Phones and tablets: the line you are writing, or tap, stays above the formatting bar. The lines to choose people,
+  linked rows and dates, and **By page** and **By date** in **Tasks**, are large enough for a finger. The settings
+  button of a figure no longer covers the message that asks for its database. **My account** marks the right section
+  after you tick a switch. When you share a page, you can read whom you are about to invite.
+- Buttons: a long name on a button that is shown as a tile ends in three whole dots. They were cut off, or lay over a
+  hyphen.
+- With the keyboard: when you close a menu or a panel, you go on from the button that opened it. Until now the next
+  Tab began at the top of the app.
+- Typing Japanese or Chinese: the Enter that ends a word no longer picks an entry, sends a comment or, in Safari, a
+  question to the assistant, nor saves half a name. The Escape that drops a word no longer closes the menu, the row or
+  the assistant around the field.
+- Without a connection: signing out first sends what still waits, changes as well as what you wrote on pages, also on
+  those you have left since. When something can't be sent, it asks before that is lost, and names the pages. Until now
+  it was deleted without a word. If there is no connection at all, you stay signed in, and everything goes on waiting
+  (docs/DEPLOYMENT.md).
+- Without a connection: behind a Cloudflare tunnel, a server that is off counts as offline, and your changes wait for
+  it; the app showed "Error 530". A change made just as the sign-in of a proxy in front of the server ran out is kept
+  and sent later. And what you type right after signing in again in the same tab is saved (docs/DEPLOYMENT.md).
+- Public forms: when an option was renamed or deleted while a visitor had the form open, it now offers what there is
+  and keeps the rest of what was typed. Until now the answer was refused until the page was loaded anew.
+- Import and export: a space with more than 32,766 pages can be exported; before, that failed. Code in a list, also
+  with empty lines in it, is read as code from a Markdown file.
+- Desktop app on macOS: the space under **On this computer** opens, where the window could show "Not found"
+  (docs/DESKTOP.md).
+- Desktop app on Linux: when you turn on the microphone, it says that the app gets none there and that a browser does.
+  It named a setting that doesn't exist (docs/DESKTOP.md).
+- Android app: the widget with a list no longer shows a row twice when its box went away right after a press.
+- With a browser or a web view that is too old to show all colours, a line above the page says so and what to update.
+  Some buttons, such as the one to sign in, could not be seen, and nothing told why (docs/DESKTOP.md).
+- Plugins: the frame for a block whose plugin isn't installed no longer asks you to reload the page.
+- Administration: the activity log says in words when a public link or a form was taken over, or a form got a new
+  version.
+
+### Security
+
+- A routine or a recurring template that is saved with an API token only reaches the token's spaces when it runs,
+  whoever sets it off. Until now it ran with all rights of its owner, and with a formula column changed afterwards it
+  could bring a value from another space within reach of the token. The routine's settings name the spaces; saving it
+  in the app lifts the limit. What it makes from a template goes without button steps that lead outside these spaces,
+  and button columns without steps that notify people. Routines saved before the update, and buttons, aren't held to
+  it: look through those that your tokens wrote (docs/API.md).
+- The text of an AI step can no longer replace the address of a link that you wrote around it in a routine. The text
+  is read once more as the page will read it, and leads only to your addresses and to those that the run found
+  (docs/AI_ASSISTANT.md).
+- Words of others stay theirs for the assistant when a button in a shared page writes them into your own pages, or
+  when the assistant copies them there after **Apply** or **Insert in the page**. They counted as your own, and could
+  then lead to a change that is made at once (docs/AI_ASSISTANT.md).
+- With **Questions on everything one can read** off, the AI service is told the names, columns and choices of no other
+  database than those of the open page, unless your question names one (docs/AI_ASSISTANT.md).
+- A question about files, such as "What changed in README.md/CHANGELOG.md?", no longer lets the assistant search the
+  web without the card that asks you. It was taken for a web address (docs/AI_ASSISTANT.md).
+- A public form whose link was removed isn't opened again when somebody who still has its settings open changes the
+  password or the end date (docs/BUTTONS.md).
+- The search no longer finds rows by the name of somebody whose account was deleted. The update also takes such names
+  out of the search texts that are there.
+
+### Nootion's notes for 6.4.0 (2026-12-27), as written
+
+#### Added
+
+- Databases: the **Edit** action of the selection bar also changes relation and person columns on every selected row:
+  add related rows or people to each row's own, remove some, replace them or clear them; a two-way relation follows on
+  the other side (#150).
+- My account › Appearance › **Start new pages full width**: the pages, databases, database rows, inbox notes and daily
+  notes you create start full width, instead of turning Full width on page after page (#146). Each page can still change
+  it in its menu.
+- Assistants connected over MCP: a `whoami` tool tells which user the connection acts as (id, name, role) and what it
+  can reach, to put itself in a person column or filter a search by author (#147). `update_page` also changes full width,
+  the font and a database's description, and the writing tools take the editor's JSON (`content`) for what Markdown
+  can't say; `read_page` gives it with `format: "json"`.
+- API: the list of a space's pages gives each page's `fullWidth`, `locked`, `font` and `description`, and a new
+  database row takes `content` (the editor's JSON) besides `markdown`.
+
+#### Fixed
+
+- Desktop app on macOS: the space on the computer opens at launch instead of showing
+  `{"error":"not_found","message":"Not found"}` (#151).
+- Markdown sent through the API and the MCP tools keeps callouts (`> [!note]`, or a quote starting with an emoji),
+  `<details>` toggles, `==highlights==` and `<u>underline</u>`, as the import from files already did: a page exported
+  as Markdown and sent back keeps its layout (#145).
+- MCP: `read_page` shows the cell values of any database row; in a database of more than 1000 rows, those past the
+  first thousand looked like ordinary pages (#148).
+
 ## [6.3.6] - 2026-12-29
 
 Whispmind 6.3.6 gives the assistant one chat. You no longer choose between **Quick**, **Direct answer** and **Work in

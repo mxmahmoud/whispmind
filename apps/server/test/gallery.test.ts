@@ -11,6 +11,7 @@ import {
   parseTemplateFile,
   type PropertyConfig,
   ROUTINE_LIMITS,
+  ROUTINES_LEFT_HEADER,
   templateFileName,
   templateFileSchema,
   type AutomationTrigger,
@@ -364,6 +365,7 @@ describe("templates of the whole server", () => {
     const res = await boris.post("/api/admin/gallery/publish", { pageId: t.root, description: "Pour démarrer un projet" });
     expect(res.statusCode, res.body).toBe(200);
     const shared = res.json().template as GalleryTemplate;
+    expect(res.json().left).toBe(0);
     expect(shared).toMatchObject({ source: "server", name: "Projet type", description: "Pour démarrer un projet", sourcePageId: t.root });
     expect(shared.contents.map((c) => c.title)).toEqual(["Notes", "Tâches"]);
 
@@ -420,6 +422,25 @@ describe("templates of the whole server", () => {
     expect((await alice.request("DELETE", `/api/admin/gallery/${id}`)).statusCode).toBe(403);
     expect((await boris.delete(`/api/admin/gallery/${id}`)).statusCode).toBe(200);
     expect((await list(alice)).templates.some((x) => x.id === id)).toBe(false);
+  });
+
+  it("are listed without their data being read, and with the number of routines each has now", async () => {
+    const reading = { ...builtinTemplate("reading", "en"), automations: undefined };
+    const picture = { id: randomUUID(), pageId: reading.root, filename: "pool.png", mimeType: "image/png", data: "A".repeat(400_000) };
+    const plain = (await upload(boris, "/api/admin/gallery/import", { ...reading, files: [picture] })).json().template as GalleryTemplate;
+    const { root } = await automatedTemplate(boris);
+    const shared = (await boris.post("/api/admin/gallery/publish", { pageId: root })).json().template as GalleryTemplate;
+    expect([plain.automations, shared.automations]).toEqual([0, 4]);
+    app.db.delete(automations).where(eq(automations.name, "La veille")).run();
+    // As in a file, some stay behind: the answer says how many.
+    expect((await boris.post("/api/admin/gallery/publish", { pageId: root })).json()).toMatchObject({ template: { automations: 3 }, left: 3 });
+
+    const parsed = vi.spyOn(JSON, "parse");
+    const lists = [await list(alice), (await boris.get("/api/admin/gallery")).json() as { templates: GalleryTemplate[] }];
+    const longest = Math.max(...parsed.mock.calls.map(([text]) => String(text).length));
+    parsed.mockRestore();
+    for (const { templates } of lists) expect([plain, shared].map(({ id }) => templates.find((one) => one.id === id)!.automations)).toEqual([0, 3]);
+    expect(longest).toBeLessThan(200_000);
   });
 
   it("go away with the gallery, while the templates of the spaces stay", async () => {
@@ -546,8 +567,12 @@ async function automatedTemplate(c: Client) {
 describe("automations in templates", () => {
   it("travel in template files, without what belongs to the server or to people", async () => {
     const t = await automatedTemplate(boris);
-    const file = (await boris.get(`/api/gallery/${t.root}/file`)).json() as TemplateFile;
+    const answer = await boris.get(`/api/gallery/${t.root}/file`);
+    const file = answer.json() as TemplateFile;
     expect(parseTemplateFile(JSON.stringify(file))).not.toBeNull();
+    // Three stay behind: the answer says so, the file doesn't.
+    expect(answer.headers[ROUTINES_LEFT_HEADER]).toBe("3");
+    expect((await boris.get("/api/gallery/builtin:hub/file")).headers).not.toHaveProperty(ROUTINES_LEFT_HEADER);
     const carried = file.automations!;
     expect(carried.map((a) => a.name)).toEqual(["Prévenir", "La veille", "Chaque lundi", "Lien et statut"]);
     const byName = (name: string) => carried.find((a) => a.name === name)!;
@@ -733,6 +758,31 @@ describe("automations in templates", () => {
     expect((automationsOf([t.database])[0]!.steps as AiStep[])[0]!.sources.addresses).toEqual(named);
   });
 
+  it("are counted as missing in a file when they belong to no database but fill it, for their owner alone", async () => {
+    const t = await automatedTemplate(boris);
+    const owner = await boris.id();
+    const personal = (createdBy: string, ...steps: object[]) =>
+      app.db.insert(automations).values({ id: randomUUID(), databaseId: null, name: "Every morning", trigger: { type: "manual" }, steps, createdBy }).run();
+    const left = async () => {
+      const file = await boris.get(`/api/gallery/${t.root}/file`);
+      expect(file.body).not.toContain("Every morning");
+      const { left: shared } = (await boris.post("/api/admin/gallery/publish", { pageId: t.root })).json();
+      return [Number(file.headers[ROUTINES_LEFT_HEADER]), shared];
+    };
+    // The three of its databases that can't come along.
+    expect(await left()).toEqual([3, 3]);
+    // Elsewhere, only from the template, or somebody else's.
+    personal(owner, { type: "add_row", databaseId: t.outside, values: {} });
+    personal(owner, { type: "create_page", parentId: null, templateId: t.root, title: "Week" });
+    personal(t.alice, { type: "add_row", databaseId: t.log, values: {} });
+    expect(await left()).toEqual([3, 3]);
+    // One that fills two places counts once.
+    personal(owner, { type: "add_row", databaseId: t.outside, values: {} }, { type: "add_row", databaseId: t.log, values: {} }, { type: "append_page", pageId: t.root, text: "Hello" });
+    expect(await left()).toEqual([4, 4]);
+    personal(owner, { type: "create_page", parentId: t.root, title: "Today" });
+    expect(await left()).toEqual([5, 5]);
+  });
+
   it("come along paused when a page is copied, and stay behind for someone who can't edit the original", async () => {
     const t = await automatedTemplate(boris);
     const borisId = await boris.id();
@@ -764,6 +814,8 @@ describe("automations in templates", () => {
     const file = await alice.get(`/api/gallery/${t.root}/file`);
     expect((file.json() as TemplateFile).pages.length).toBeGreaterThan(3);
     expect(file.json()).not.toHaveProperty("automations");
+    // As many as the app shows her there, and as a copy counts.
+    expect(file.headers[ROUTINES_LEFT_HEADER]).toBe("7");
     for (const gone of hidden) expect(file.body).not.toContain(gone);
     // Boris may change them: his file tells.
     expect(JSON.stringify((await boris.get(`/api/gallery/${t.root}/file`)).json())).toContain("Merci de vérifier");

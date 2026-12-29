@@ -57,8 +57,9 @@ Requests made with an API token can't set up anything that notifies people:
   turning such an automation on (`POST /api/automations/:id/enabled` with `enabled: true`). Pausing is allowed, and so is
   changing a button column that keeps all its steps as they are.
 - `POST /api/gallery/use`, `POST /api/pages/:id/apply-template`, row duplication, rows from a template and
-  `POST /api/databases/import` create button columns without their `notify` steps. The automations they bring are
-  paused. Guests get the same treatment.
+  `POST /api/databases/import` create button columns without their `notify` steps, and so does what a recurring template
+  or an automation makes later when it was set up with a token. The automations they bring are paused. Guests get the
+  same treatment.
 - A sync push (`POST /api/sync/:space/push`) never adds or changes a button column's `notify` steps on the server: a
   pushed notify step that differs from the server's is replaced by the server's own, in its place, or left out. Notify
   steps the push no longer has are removed. A push never moves a column or a view to another database, nor a page out of
@@ -112,13 +113,15 @@ Ids are UUIDs except opaque server-issued bulk operation identities. Dates are I
 | `GET /api/auth/me` | The token's user. |
 | `GET /api/users` | The people you work with (`id`, `name`, `email`), for person columns and mentions: those who share a space or a page with you. Administrators get everyone. |
 | `GET /api/workspaces` | The token's spaces, with your role in each (`viewer` with a read-only token). |
-| `GET /api/workspaces/:id/pages` | Every page and database of a space (`id`, `parentId`, `kind`, `title`, `icon`, `position`…). `parentId` is null at the top of the space, also for a page that an earlier version left below a page of another space. Database rows are not listed: query their database. |
+| `GET /api/workspaces/:id/pages` | Every page and database of a space (`id`, `parentId`, `kind`, `title`, `icon`, `position`…), with its settings: `fullWidth`, `compact`, `locked`, `font` (null for the server's default) and `description` (a database's, otherwise empty). `parentId` is null at the top of the space, also for a page that an earlier version left below a page of another space. Database rows are not listed: query their database. |
 | `GET /api/pages/:id` | A page's details: title, icon, cover, `kind` (`page`, `database` or `row`), your role, breadcrumb. |
-| `POST /api/pages` | Creates a page: `{ "workspaceId", "parentId": null, "title", "icon"?, "markdown"? }` (or `content`, see below). A subpage gets a link at the end of its parent, unless `"linkInParent": false`. |
-| `PATCH /api/pages/:id` | Changes `title`, `icon`, `cover` (`https://…` image, `/api/attachments/:id` image of this page (PNG, JPEG, GIF, WebP or AVIF), or `gradient:<name>`) and its `coverCredit`, `coverPosition`, `fullWidth`, `compact` (icon and title in one line, less space, denser widgets), `locked`. While a page is locked, changes to its content, title, icon or cover (and, for a database, to its columns, views and templates) answer `423 Locked`. `font` (`sans`, `serif`, `mono`, `null` for the server's default, or the id of a font listed by `GET /api/fonts`) is taken too, locked or not; a font id the server does not have answers `400 bad_font`. So is `propertiesDisplay`, for a database row: how its properties are listed for everyone who opens it (`shown`, `collapsed`, `hidden`, or `null` for each reader's own choice); another page answers `400 not_a_row`. |
-| `POST /api/pages/:id/move` | Moves it: `{ "parentId": "…" or null, "index"?, "workspaceId"? }`. A line holding only a link to it moves with it, from the old parent to the end of the new one. With `workspaceId`, it goes to another space with all its subpages (owners and editors of both spaces only; `parentId` must then be a page of that space, or null). Pages of other spaces that an earlier version left below it go to the top of their own space; only rows and synced blocks of the space it goes to stay, as its own again. |
+| `POST /api/pages` | Creates a page: `{ "workspaceId", "parentId": null, "title", "icon"?, "fullWidth"?, "markdown"? }` (or `content`, see below). Without `fullWidth`, the token's user decides with their setting **Start new pages full width**, as for databases, rows and notes made with a token. A subpage gets a link at the end of its parent, unless `"linkInParent": false`. |
+| `PATCH /api/pages/:id` | Changes `title`, `icon`, `cover` (`https://…` image, `/api/attachments/:id` image of this page (PNG, JPEG, GIF, WebP or AVIF), or `gradient:<name>`) and its `coverCredit`, `coverPosition`, `fullWidth`, `compact` (icon and title in one line, less space, denser widgets), `description` (of a database: the few lines under its title, up to 2000 characters; another page answers `400`), `locked` (a token that may write sets the lock and takes it off, too). While a page is locked, changes to its content, title, icon or cover (and, for a database, to its description, columns, views and templates) answer `423 Locked`. `font` (`sans`, `serif`, `mono`, `null` for the server's default, or the id of a font listed by `GET /api/fonts`) is taken too, locked or not; a font id the server does not have answers `400 bad_font`. So is `propertiesDisplay`, for a database row: how its properties are listed for everyone who opens it (`shown`, `collapsed`, `hidden`, or `null` for each reader's own choice); another page answers `400 not_a_row`. |
+| `POST /api/pages/:id/move` | Moves it: `{ "parentId": "…" or null, "index"?, "workspaceId"? }`. `index` is its place among the other pages there that `GET /api/workspaces/:id/pages` lists, 0 for the first; without it, it goes last. A line holding only a link to it moves with it, from the old parent to the end of the new one. With `workspaceId`, it goes to another space with all its subpages (owners and editors of both spaces only; `parentId` must then be a page of that space, or null). Pages of other spaces that an earlier version left below it go to the top of their own space; only rows and synced blocks of the space it goes to stay, as its own again. The answer holds `moved`, how many pages changed their space, and `"public": true` when a public link leads to the page at its new place. |
+| `POST /api/pages/:id/duplicate` | Copies a page or a database with all that is under it, right after it: `{ "page", "automations": { "added", "paused", "left" }, "leftOut"? }`. The automations you may change come along paused; unique constraints, forms, shares, public links, comments, history and recurrences don't. `leftOut`: see [Buttons written with a token](#buttons-written-with-a-token). With a token, one copy at a time (`429 copy_running`). A row answers `400 not_a_page`: see [Databases](#databases). |
 | `DELETE /api/pages/:id` | Moves it to the trash, with its subpages. For a database row, automations that run when a row is removed run on it, as it was; the answer comes once they are done, or after 2 seconds. |
-| `POST /api/pages/:id/restore` | Takes it out of the trash. |
+| `POST /api/pages/:id/restore` | Takes it out of the trash. It comes back at the root of its space when what it was in is in the trash itself. |
+| `GET /api/workspaces/:id/trash` | The pages, databases and rows in the trash of a space that you may restore, the latest first: `{ "pages": [{ "id", "kind", "title", "icon", "deletedAt" }] }`. Not for read-only tokens. |
 | `GET /api/pages/:id/backlinks` | Pages that link to it. |
 | `GET /api/pages/all` | Every page and database you can read, with its space, `path`, author and dates. |
 | `GET /api/pages/graph` | The same pages as `nodes`, and `links` between them: `child` (a subpage) or `link` (a link or mention in the content). With `?rows=1`, database rows are there too (`kind: "row"`), each a `child` of its database, with a `link` for each row a relation cell holds, and its `tags` (`"columnId:optionId"` of its select and multi-select cells). `tags` lists those columns and their options, to filter by. |
@@ -127,13 +130,13 @@ Ids are UUIDs except opaque server-issued bulk operation identities. Dates are I
 | `POST /api/pages/:id/history/:versionId/restore-block` (native session) | Puts one block of that version back, leaving the rest of the page as it is: `{ "path": [index] }` for a block at the top of the page, `[list, item]` for an item of a list. With `"replaces": { "versionId", "path" }` (the block it became in a later version), it takes that block's place when it is still in the page; otherwise it goes back next to the nearest block around it that is still there. Answers `{ "result": "inserted" \| "replaced" \| "already" }`. The page as it was before is kept in its history. |
 | `GET /api/home` (native session) | `{ pageId, personalPageId, custom }`: `pageId` is the page that opens at start, the page or database you chose while you can still open it, otherwise your personal home page (`personalPageId`, made on the first visit). `custom` is true when the chosen page is in effect. `PUT /api/home` with `{ "pageId": "<id>" }` chooses the page or database that opens at start, `{ "pageId": null }` goes back to the personal home. The page must be one you can read, out of the trash, a page or a database and not a template (404 if you can't read it, 400 `not_a_start_page` otherwise). Guests can't use these routes. |
 | `GET /api/inbox` | Your inbox (`pageId`, made on first use in your personal space) and the notes still in it (`items`, newest first). With a token, an account that has no inbox yet answers `404 no_inbox` instead of making it (`POST /api/inbox` makes it). |
-| `POST /api/inbox` | Needs a token that reaches your personal space, and the space your inbox is in if you moved it, like the request above. Drops a note in it: `{ "text", "title"?, "url"? }`. Without a title, the first line of the text is the title. Notes are subpages of the inbox: file one by moving it. |
+| `POST /api/inbox` | Needs a token that reaches your personal space, and the space your inbox is in if you moved it, like the request above. Drops a note in it: `{ "text", "title"?, "url"? }`. Without a title, the first line of the text is the title; of a text that begins with a quote, a toggle, code or a table, its first words, and the text stays whole. Notes are subpages of the inbox: file one by moving it. |
 | `GET /api/journal?from=YYYY-MM-DD&to=YYYY-MM-DD` | Needs a token that reaches your personal space, and the space your journal is in if you moved it. Your daily notes between two days (`days`: `date`, `pageId`, `title`), the nearest ones before and after (`before`, `after`), the journal page (`pageId`, made on first use in your personal space) and the template new notes start from (`templateId`). With a token, an account that has no journal yet answers `404 no_journal` instead of making it (`POST /api/journal/day` makes it). |
 | `POST /api/journal/day` | Needs a token that reaches your personal space, and the space your journal is in if you moved it. `{ "date": "YYYY-MM-DD" }`: the note of that day (`page`), made if it doesn't exist yet (`created: true`), from your daily-note template when the token can read it. The date is the caller's: the server doesn't guess a time zone. `PUT /api/journal/settings` (native session) with `{ "templateId" }` (a page template, or `null`) chooses what new notes start from. |
 | `GET /api/pages/templates` | Page templates; `POST /api/pages/:id/apply-template` with `{ "templateId" }` fills an empty page from one. A page that shows anything (text, an image, a divider, a database…) answers `409 page_not_empty`: a template never replaces content. |
 | `GET /api/gallery` | The template gallery (`templates`: `id`, `source` — `builtin`, `server` or `space` —, `name`, `description`, `icon`, `contents`) and whether it is on (`enabled`). A token sees the template pages of its spaces only. |
 | `POST /api/gallery/use` | `{ "id", "pageId" }` fills an empty page from a template of the gallery (`409 page_not_empty` otherwise, as above); `{ "id", "workspaceId" }` makes a new page at the top of a space. Optional `timeZone` (IANA; `400 bad_time_zone` if unknown) is the zone of the automations the template brings. Their schedules start that day and keep their length. `automations: "paused"` adds them all paused. They are always paused with a token, and for anything but a ready-made template. Of a template page of a space, only the automations you may change come along. Answers `{ "pageId", "automations": { "added", "paused", "left" } }`; `left` is how many stayed behind. Sharing a template with the server, template files and the gallery's administration stay out of a token's reach. |
-| `GET /api/gallery/:id/file` (native session) | A template as a `.whispmind-template.json` file: a gallery template, or a page by its id. Its optional `automations` (at most 50, `{ id, databaseId, name, enabled, trigger, steps, conditions, timeZone }`) never hold webhook or open steps, `users` notify targets or weather conditions, and name only ids and option ids of the file. It holds only the automations the caller may change. `POST /api/gallery/import` (native session; a form with `file`, `workspaceId` and optional `timeZone`) makes a template page from such a file, older `.nootion-template.json` files included. Its automations are added paused, and it answers `{ "page", "automations": { "added", "paused", "left" } }`. A file whose relations (or their twin columns) or automations point outside the file, or whose schedule ends before it starts, is refused (an export never writes one). So is a file with more than 120,000 blocks and pieces of text (fewer when they are long or many of them have several styles or settings, more on a server with more memory than 512 MB): `413 template_too_many_blocks`, with `details.maxBlocks`. |
+| `GET /api/gallery/:id/file` (native session) | A template as a `.whispmind-template.json` file: a gallery template, or a page by its id. Its optional `automations` (at most 50, `{ id, databaseId, name, enabled, trigger, steps, conditions, timeZone }`) never hold webhook or open steps, `users` notify targets or weather conditions, and name only ids and option ids of the file. It holds only the automations the caller may change. For a page, the header `X-Whispmind-Routines-Left` says how many of its automations the file doesn't hold. `POST /api/gallery/import` (native session; a form with `file`, `workspaceId` and optional `timeZone`) makes a template page from such a file, older `.nootion-template.json` files included. Its automations are added paused, and it answers `{ "page", "automations": { "added", "paused", "left" } }`. A file whose relations (or their twin columns) or automations point outside the file, or whose schedule ends before it starts, is refused (an export never writes one). So is a file with more than 120,000 blocks and pieces of text (fewer when they are long or many of them have several styles or settings, more on a server with more memory than 512 MB): `413 template_too_many_blocks`, with `details.maxBlocks`. |
 
 An `icon` is an emoji, or `icon:<id>` for an image uploaded in the icon picker: `GET /api/icons` lists them, and the image is at `/api/icons/<id>/image`.
 
@@ -145,7 +148,8 @@ Pages and database rows have content. It is read and written as **Markdown**, or
 | Request | What it does |
 | --- | --- |
 | `GET /api/pages/:id/content` | `{ "id", "title", "markdown", "content" }`. Includes what people are typing right now. |
-| `PUT /api/pages/:id/content` | Replaces the content: `{ "markdown": "…" }` or `{ "content": { "type": "doc", … } }`. The previous content stays in the page's history. For the buttons in it, see [Buttons written with a token](#buttons-written-with-a-token). |
+| `PUT /api/pages/:id/content` | Replaces the content: `{ "markdown": "…" }` or `{ "content": { "type": "doc", … } }`. The previous content stays in the page's history. For the buttons in it, see [Buttons written with a token](#buttons-written-with-a-token). With `"keep": true`, see [Rewriting without losing blocks](#rewriting-without-losing-blocks). |
+| `PUT /api/pages/:id/section` | Replaces the blocks under one top-level heading, up to the next of the same or a higher level: `{ "heading", "markdown", "expectedRevision"?, "keep"?, "confirmLoss"? }`. Every other block stays. |
 | `POST /api/pages/:id/content` | Adds at the end of the page, same body. With `"beforeBlankLine": true`, before the empty line kept at the end of the page (and in place of the only line of an empty page). |
 | `GET /api/pages/:id/linked-database-views` | Read authorized linked blocks, local views and content revision without initializing views. |
 | `POST /api/pages/:id/linked-database-views` | Insert a linked database block and initial tab: databaseId, linkId, optional name/type/config/placement. |
@@ -154,23 +158,56 @@ Pages and database rows have content. It is read and written as **Markdown**, or
 | `GET /api/pages/:id/dashboard-widgets` | Discover authorized physical native database-backed widgets, including legacy paths and page revision. |
 | `POST /api/pages/:id/dashboard-widgets` | Insert a typed widget: blockId, expectedRevision, config, optional placement. |
 | `PATCH /api/pages/:id/dashboard-widgets` | Patch one typed widget: blockId, expectedRevision, partial config, optional legacyPath for explicit adoption. A `config.kind` of another kind in the same family changes the widget's kind (the answer adds `kindChange`; settings that cannot be carried need `confirmDrop: true`). |
-| `POST /api/pages/:id/blocks/delete` | Remove one block of the root or of a native column: exactly one of blockId, linkId or path, with expectedRevision and `confirm: true`. The previous content is kept as a page version. |
+| `GET /api/pages/:id/map-blocks` | The maps on a page (Map plugin): `{ "revision", "blocks": [{ "blockId", "path", "databaseId", "radius" }] }`. `databaseId` is null for one you can't open. A synced block's page answers too, but takes no maps this way. |
+| `POST /api/pages/:id/map-blocks` | Adds one: blockId, expectedRevision, databaseId, optional radius (0, 5, 20, 50, 100, 300) and placement. `409 plugin_disabled` while the plugin is off. |
+| `PATCH /api/pages/:id/map-blocks` | Changes one: blockId, expectedRevision, databaseId and/or radius, and path for a map without an ID. |
+| `POST /api/pages/:id/blocks/delete` | Remove one block of the root or of a native column (or an empty column of a group of three): exactly one of blockId, linkId or path, with expectedRevision and `confirm: true`. The previous content is kept as a page version. |
 | `GET /api/pages/:id/dashboard-layout` | Read authorized physical structural descriptors and canonical page revision without mutation. |
-| `POST /api/pages/:id/dashboard-layout` | Create a native column group: blockId, columnIds (2–3 UUIDs), expectedRevision, optional widths and root placement. |
-| `PATCH /api/pages/:id/dashboard-layout` | Resize an existing native group: blockId, complete ordered columnIds (2–3), expectedRevision, required widths (fractions or null reset). |
+| `POST /api/pages/:id/dashboard-layout` | Create a native column group: blockId, columnIds (2–3 UUIDs), expectedRevision, optional widths, keepRow (side by side on a phone too) and root placement. |
+| `PATCH /api/pages/:id/dashboard-layout` | Resize an existing native group: blockId, complete ordered columnIds (2–3), expectedRevision, and widths (fractions or null reset), keepRow or both; what is left out stays. |
 
 Changes show at once to people who have the page open.
 
 Markdown understood: headings (`#` to `###`), paragraphs, **bold**, *italic*, ~~strike~~, `code`, links, bulleted,
-numbered and to-do lists (`- [ ]`, `- [x]`, nested by indentation), quotes, code blocks with their language, tables,
-images (`![alt](https://…)`), dividers (`---`). Links and images must point to `http(s)://`, `mailto:` or the
+numbered and to-do lists (`- [ ]`, `- [x]`, nested by indentation), quotes, code blocks with their language (also in a
+list, indented under the item), tables,
+images (`![alt](https://…)`), dividers (`---`), highlighted blocks (`> 💡 text`, or `> [!note]` as GitHub and Obsidian
+write them), toggles (`<details><summary>Title</summary>`, the content, `</details>`), `<u>underlined</u>` and
+`==highlighted==` text, and `<br>` for a line break. `==` marks whole words only, so that `a==b` stays as it is; `\=` writes
+the sign itself, and Markdown has no colour, so a highlight written this way is yellow. `[[Page]]` and `%%…%%` stay as they
+are written. Links and images must point to `http(s)://`, `mailto:` or the
 server's files (`/api/attachments/…`). Quotes, lists and toggles are read up to 20 levels within each other, and bold,
-italic and other marks up to 10; what is nested deeper is kept as plain text. Imported Markdown files are
-read the same way.
+italic and other marks up to 10; what is nested deeper is kept as plain text. Pages, rows, sections and notes for the
+inbox are all read this way, and so is the text that buttons and routines write. Imported Markdown files are read the same
+way, and there `[[Page]]` is a link to an imported page and `%%…%%` a comment that is left out.
 
 The Markdown of one request may make at most 30,000 blocks and pieces of text: a paragraph of plain text counts as two, a
 list item or a table cell with its text as three, and each change of bold, italic or link adds one. Above that the request
 answers `413` with `too_many_blocks`, and nothing is written: send the text in parts, or spread it over several pages.
+
+### Rewriting without losing blocks
+
+Markdown can't say everything a page holds: colours, columns, charts, buttons, files, mentions. A script that reads the
+Markdown, changes a sentence and sends it all back would lose them. With `"keep": true` beside `markdown`, both requests that
+replace content (`PUT …/content` and `PUT …/section`) look for each block of the page in the new text, by the Markdown it was
+read as:
+
+- A block whose Markdown comes back unchanged stays as it is stored, or moves as it is.
+- A block that Markdown can say in full can be changed or left out freely. A link to a page stays one, within a sentence that
+  changes too, as long as it keeps its address and title.
+- A block that holds more answers `409 content_loss` when it is changed or left out, and nothing is written. The message names
+  the blocks, and so does `details.blocks` (`type` and `preview`, at most 20). Send `"confirmLoss": true` to accept it.
+- A block without any Markdown (a chart, a button, a table of contents) at the root of the page stays between its neighbours,
+  with `confirmLoss` too. The answer lists those as `hiddenBlocks` (`type` and `path`); `POST …/blocks/delete` removes one.
+- One within another block (in columns, a callout, a list) stays as long as that block does. When that block is changed or
+  left out, the refusal says what it holds, in the message and as `hidden` in `details.blocks` (how many of each type), and
+  `confirmLoss` deletes it too.
+
+Only what differs is written, so people who have the page open keep their cursor. Some words of the Markdown ("Database",
+"Drawing") are in the language of the request: read the page and send it back in the same language. Without `keep`, the content
+becomes what the Markdown says and nothing else. For the content as JSON, `keep` changes nothing.
+
+### The editor's JSON
 
 The JSON form takes the editor's blocks only (toggles, callouts, columns, dates, links to pages…); read a page's
 `content` to see how they are written. Blocks indented under another one are a `nestedBlock` whose first block is that one;
@@ -202,17 +239,18 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/databases` | Databases you can read. |
+| `GET /api/databases` | Databases you can read, and `placeColumns`: whether columns for a place can be made (`{ "type": "plugin", "config": { "plugin": { "id": "map", "type": "place" } } }`, with the Map plugin on). |
 | `GET /api/databases/:id` | Its columns (`properties`: `id`, `name`, `type`, `config` with select options, and, for those who may edit the database, `formerNames` where a column was renamed: its last names, the latest first), views, and all rows. |
 | `GET /api/databases/:id?page=…&block=…` | The same database as shown in a linked view: `views` are those of the block `block` (its `linkId`) in the page `page`, made from the database's first view the first time. With `view` (a view ID, or empty for the first one), optional `shown` (1–500, default the view's `rowLimit`) and `tz` (the reader's IANA time zone), a table, list or gallery view with a `rowLimit` and no sub-items is answered as a slice: `rows` are its first `shown` rows after its filters and sorts (in a grouped table, the first `shown` of each group), `related` only what they link to, and `slice` gives `viewId`, `shown`, `total` (rows the view shows), `rowCount` (readable rows), `calcs` (its column calculations over all `total` rows) and, grouped, `groups` (by group key: `count` and `calcs`). A view whose filters, sorts or grouping read dates is sliced only when `tz` is the server's time zone. Other views get every row. |
 | `POST /api/databases/:id/query` | Rows filtered and sorted, a page at a time (below). |
 | `POST /api/databases` | Creates one: `{ "workspaceId", "parentId": null, "title" }`. |
-| `POST /api/databases/:id/rows` | Adds a row: `{ "values": { … }, "icon"?, "markdown"?, "after"?, "today"? }`. `icon` (an emoji, the `icon:<id>` of an icon uploaded in the app, or `null` for none; at most 64 characters) replaces the template's icon. With `after` (a row id, or `null` for first), the row is placed right after that row instead of last. Columns the row doesn't name take their default value (see below); `today` (YYYY-MM-DD, the caller's own day) is what default dates count from, taken only within a day of the date in UTC (otherwise the server's day counts). A bulk item may carry `today`; it is not part of the item's fingerprint, so the same item sent again another day is replayed. A row added with a token starts without the database's default template when somebody may edit that template who can't edit the database; the answer then holds `"templateLeftOut": true` (a bulk item in its `bulkReceipt`, once: a replayed one doesn't say it again). A template named in `templateId` is always used. |
+| `POST /api/databases/:id/rows` | Adds a row: `{ "values": { … }, "icon"?, "markdown"?, "after"?, "today"? }`. Instead of `markdown`, `content` takes the editor's JSON, checked as for a [page](#page-content) before the row is made (both together answer `400`; a bulk item takes `markdown` only). `icon` (an emoji, the `icon:<id>` of an icon uploaded in the app, or `null` for none; at most 64 characters) replaces the template's icon. With `after` (a row id, or `null` for first), the row is placed right after that row instead of last. Columns the row doesn't name take their default value (see below); `today` (YYYY-MM-DD, the caller's own day) is what default dates count from, taken only within a day of the date in UTC (otherwise the server's day counts). A bulk item may carry `today`; it is not part of the item's fingerprint, so the same item sent again another day is replayed. A row added with a token starts without the database's default template when somebody may edit that template who can't edit the database; the answer then holds `"templateLeftOut": true` (a bulk item in its `bulkReceipt`, once: a replayed one doesn't say it again). A template named in `templateId` is always used. |
 | `POST /api/databases/:id/rows/match` | The read half of an upsert: `{ "constraintId", "values": { … }, "icon"? }` answers which row holds the key that unique constraint reads from `values`: `{ "match": "none" }`, `"unchanged"` or `"changed"` (with `rowId`, and for `changed` the `patch` to send, key cells left out), `"empty_key"`, `"ambiguous"` (several rows hold the key) or `"not_editable"`. Trashed rows and templates never match. Writes nothing; needs the editor role (400 `unknown_constraint` for a constraint the database doesn't have). The MCP tool `upsert_database_rows` then creates the row with `POST …/rows` or patches it with `PATCH …/rows/:rowId`. |
-| `PATCH /api/databases/:id/rows/:rowId` | Changes cells: `{ "values": { … }, "icon"? }` (cells not named stay as they are; `null` empties one; an omitted `icon` keeps the row's icon, `null` clears it; a value is taken as on creation). With `expected` (`{ "<column id>": { "type": "status", "value": "<what you saw>" } }`) nothing is written unless these cells still hold that: `409 cells_changed` names the others in `details.changed`. |
-| `POST /api/databases/:id/rows/:rowId/duplicate` | Copies a row (cells, content, subpages, files) right after it, without the links of a two-way relation to a database you can't edit. The answer to adding, changing or copying a row also holds `"automationsRan": true` when steps of the database's automations ran for the change before it was sent: other rows may have changed too, so read the database again if you show them. |
+| `PATCH /api/databases/:id/rows/:rowId` | Changes cells: `{ "values": { … }, "icon"? }` (cells not named stay as they are; `null` empties one; an omitted `icon` keeps the row's icon, `null` clears it; a value is taken as on creation). With `expected` (`{ "<column id or name>": { "type": "status", "value": "<what you saw>" } }`) nothing is written unless these cells still hold that: `409 cells_changed` names the others in `details.changed`. Columns and options may be named here as in `values`; a column that isn't there is refused with `400 unknown_property`, one that is worked out (a formula, a rollup…) with `400 computed_property`, and one named twice with `400 ambiguous_property`. |
+| `POST /api/databases/:id/rows/:rowId/duplicate` | Copies a row (cells, content, subpages, files) right after it, without the links of a two-way relation to a database you can't edit. What stayed out is in `leftOut`: `links` names the columns of those links, `steps` and `columns` are as for a page. The answer to adding, changing or copying a row also holds `"automationsRan": true` when steps of the database's automations ran for the change before it was sent: other rows may have changed too, so read the database again if you show them. |
 | `POST /api/databases/:id/rows/:rowId/move` | Changes the manual order of the rows: `{ "after": rowId \| null }` (`null`: first). Views without a sort show this order. |
 | `POST /api/databases/:id/rows/delete` | Moves up to 1,000 rows to the trash: `{ "ids": [ … ] }`. Automations that run when a row is removed run on each row, as it was; the answer comes once they are done, or after 2 seconds. |
+| `POST /api/databases/:id/rows/update` (native session) | Changes one column of up to 1,000 rows, as **Edit** does for the rows ticked in a table: `{ "ids": [ … ], "propertyId", "value", "mode"? }`. `mode` is `set` (the default; `null` empties the cells) or, for multi-select, person and relation columns, `add` or `remove`. Not for the title, files and sub-items. All rows are changed or none. The answer is `{ "changed", "stayed", "cells": [{ "rowId", "before", "after" }] }`, with `"automationsRan": true` as for a single row. To go back, send `{ "propertyId", "type", "back": <those cells> }` with the type of the column: rows whose cell no longer holds `after` are left as they are and counted in `stayed`. Not available to API tokens, which change rows one by one or with the MCP tool `update_database_rows`. |
 | `POST /api/databases/:id/image-imports` | Copies images from addresses into existing rows: `{ "items": [{ "rowId", "url", "propertyId"?, "name"?, "operationKey" }] }` (1–100). Off until an administrator turns on the `imageImports` setting (Administration › Security; otherwise 403 `image_imports_off`). Each item runs with the caller's rights on its row and is reported on its own; see [MCP.md](MCP.md) (`import_images_from_urls`) for the rules, codes and replay. One call at a time and 20 calls a minute per token, or per person in the app (not per client address); refused to guests. |
 | `POST /api/databases/:id/cover-imports` | Sets the covers of existing rows: `{ "items": [{ "rowId", "attachmentId" \| "url", "name"?, "coverPosition"?, "operationKey" }] }` (1–100, each row once, otherwise 400 `duplicate_row`). An `attachmentId` is an image attached to that row; a `url` is downloaded as `image-imports` does it, and refused per item with `image_imports_off` while image imports are off. Each item runs with the caller's rights on its row and is reported on its own; see [MCP.md](MCP.md) (`set_page_covers`) for the rules and codes. One call at a time per token or person, shared with `image-imports`, and 20 calls a minute; refused to guests. |
 | `POST /api/databases/:id/properties` | Adds a column: `{ "name", "type", "config" }`. `PATCH`/`DELETE …/properties/:propId` change or remove one. |
@@ -222,6 +260,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `POST /api/databases/:id/bulk-receipts/status` | Read-only status of the caller's own receipts by `operationIds` (1–`maxItems`); database viewer required, allowed to read-only tokens; never reserves. |
 | `GET /api/databases/:id/rows/:rowId` | Exact row read, including individually shared rows; opt-in file membership and revision. `role` is the reader's role on the row; `propertiesEditable` says whether they may also change the database's columns (editor of the database, which is not locked). |
 | `PATCH /api/databases/:id/properties/:propId` | Changes native property settings. `config` replaces them (an option it leaves out is removed, and cleared from the cells that used it; without `options`, the options stay as they are); `{ "pageVisibility": "always"\|"hideEmpty"\|"hide" }` changes only where the property shows on the pages of the rows and keeps the others as stored. `{ "description": text }` changes only what the property is for (1000 characters at most; `""` removes it), and `config` without a `description` keeps the one stored. `{ "optionOrder": [option id, …] }` changes only the order of the options of a select, multi-select or status property: the options stored are put in that order, an id it doesn't know is ignored, options it leaves out stay after the others, none is removed, and a status keeps its options by category. `{ "addOption": { "id", "name", "color"?, "group"? } }` adds one option to those stored, after the others (in a status, after those of its category `group`: `todo` when absent, `in_progress` or `done`); none is removed, and no cell changes. The answer's `option` is the one to use in cells: when the property already has an option with that id or that name (case and accents ignored), nothing is added and `option` is the stored one. `{ "updateOption": { "id", "name"?, "color"?, "group"? } }` changes one option and `{ "deleteOption": id }` deletes one, with the cells that hold it: no other option changes. An `updateOption` for one that isn't there answers `404 unknown_option`. `optionOrder`, `addOption`, `updateOption` and `deleteOption`: `400` with `type`, `config` or one another in the same request, and on other property types; `addOption` also when the property has 500 options. In a signed-in browser, where the pages of an older version of the app still send whole lists, an option that `config` leaves out goes only when nothing else is different; with a token, the list is taken as it is. |
+| `PUT /api/databases/:id/properties/order`, `PUT /api/databases/:id/views/order` | Puts all columns, or all views of the database itself, in a new order: `{ "ids": [ … ] }`, each of them exactly once (`400 incomplete_order` otherwise, and nothing changes). |
 | `POST /api/databases/:id/properties/:propId/duplicate` | Copies a property as the last one of the database: `{ "name", "values"?: true }`; `values: false` leaves the cells out. The cells of row templates and of rows in the trash come along, and no automation runs. The copy of a relation is one-way and needs at least the `viewer` role on the related database; that of a `unique_id` numbers the rows anew; unique constraints are not copied. Made with a token or by a guest, the copy of a button has no `notify` steps. `400 title_duplicate` for the title. |
 | `POST /api/databases/:id/properties/:propId/convert` | Converts a column's type with a mapping: `{ "type": "text"\|"number"\|"select"\|"multi_select", "mapping"?, "unmatched"?: "keep_as_option"\|"clear"\|"refuse", "confirm"? }`. Allowed: text → select or number, select → text or multi-select, multi-select → select, number → text. `?dryRun=true` (or `…/convert/preview`, allowed to read-only tokens) changes nothing and reports `targets`, `unmatched` (with row counts), `lossyRows`, `resultingOptions`, `dependents` (formulas and rollups, which block apply) and `views` (whose conditions are adapted, which needs `confirm`), plus `blocked`, the reason an apply would be refused. An apply keeps a snapshot (last five per column) in the same transaction. |
 | `PUT /api/databases/:id/unique-constraints` | `{ "constraints": [{ "propertyIds": [1–3 ids], "caseInsensitive"?, "trim"? }] }` replaces the database's unique constraints (at most 5; text, number, select, URL, email or phone columns). `409 unique_duplicates` with `details: { groups, total }` while rows already share a value. The database read returns `uniqueConstraints`. A row write (`POST`/`PATCH …/rows`, bulk included) that repeats a value answers `409 unique_violation`. The message, in the caller's language, names the columns and the row that already has the value. `details` holds `{ constraintId, propertyIds, row }`, where `row` is `{ id, title }`, or null when the caller can't read that row. |
@@ -239,7 +278,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `GET /api/databases/:id/export` | Exports authorized database/view rows (CSV, or JSON with `format=json`). With `format=whispmind`, a lossless zip that can be imported again (below). |
 | `POST /api/databases/:id/export-urls` | A short-lived, single-use download address for the lossless zip (below). |
 | `POST /api/databases/import` | Imports a lossless zip as a new database (below); `?dryRun=true` only reports. |
-| `POST /api/databases/:id/import` | Imports CSV under native editor/structure validation. A file that repeats a value a unique constraint forbids (against existing rows or within itself) is refused as a whole: `409 unique_violation` with `details: { groups, total }`. |
+| `POST /api/databases/:id/import` | Imports CSV (`{ "csv", "createColumns"? }`) under native editor/structure validation. What it brings counts as from outside for the AI assistant; `"own": true`, by which a person says in the app that they wrote it themselves, is refused with a token (403). A file that repeats a value a unique constraint forbids (against existing rows or within itself) is refused as a whole: `409 unique_violation` with `details: { groups, total }`. |
 
 ### Lossless export and import
 
@@ -252,12 +291,12 @@ Rows and relation targets the caller cannot read are left out, and so is what do
 
 `POST /api/databases/:id/export-urls` (viewer role; `{ "expiresInSeconds"?: 30 to 900, default 300 }`) answers `{ "url", "method": "GET", "filename", "expiresAt" }`. The address is single-use, expires, needs no session (the secret in it is the only credential, stored hashed and hidden from logs), and serves the export with the issuer's rights at that moment. Read-only tokens may ask for one.
 
-`POST /api/databases/import` (`?dryRun=true` to only report) takes `{ "attachmentId", "workspaceId", "parentId"?, "title"? }`: the zip must first be attached to a page the caller can read (an upload address from `POST /api/pages/:id/upload-urls`, or the page's attachments), and the caller needs the right to create a database where it goes. It always creates a **new** database, never merges into an existing one, and gives new ids to its properties, views and rows; relations inside the file follow the new row ids. The answer is `{ "report" }` with `databaseId` (null on a dry run), `counts`, `relations` (`inside`, `outside`, `missing`, `oneWay`, `missingSamples`), `dropped` (`files`, `people`, `invalid`, `badLines`, `steps`, `stepColumns`, `samples`) and `blocking`:
+`POST /api/databases/import` (`?dryRun=true` to only report) takes `{ "attachmentId", "workspaceId", "parentId"?, "title"? }`: the zip must first be attached to a page the caller can read (an upload address from `POST /api/pages/:id/upload-urls`, or the page's attachments), and the caller needs the right to create a database where it goes. It always creates a **new** database, never merges into an existing one, and gives new ids to its properties, views and rows; relations inside the file follow the new row ids. The answer is `{ "report" }` with `databaseId` (null on a dry run), `counts`, `relations` (`inside`, `outside`, `missing`, `oneWay`, `missingSamples`), `dropped` (`files`, `people`, `invalid`, `badLines`, `steps`, `choices`, `stepColumns`, `samples`) and `blocking`:
 
 - A relation to another database that still exists keeps its rows by id and becomes one-way in the new database (the twin column of the other database is untouched). A relation to a database that is gone, or that the caller cannot read, blocks the import (400 `import_blocked` with the report in `details`).
 - Relation cells that name rows which no longer exist, or that the caller cannot read, are left out and counted in `relations.missing`; they are never invented.
 - Files are not restored (only references were exported); people who no longer exist, and values that do not fit their column, are dropped and counted.
-- With an API token, the steps of button columns that reach outside the token's spaces are left out (see [Buttons written with a token](#buttons-written-with-a-token)): `dropped.steps` counts them, and `dropped.stepColumns` names their columns. The other steps of the button stay.
+- With an API token, the steps of button columns that reach outside the token's spaces are left out (see [Buttons written with a token](#buttons-written-with-a-token)): `dropped.steps` counts them, and `dropped.stepColumns` names their columns. The other steps of the button stay. `dropped.choices` counts the questions of their forms that took their choices from a column outside: they go on with the names stored with the button, and may be left without an answer when there are none.
 - Views whose type or settings are not valid, and views that name a particular row through a relation identity filter (an export never contains one), are left out; `counts.views` is the number kept.
 - A file that is not an export is refused with 400 `bad_export_file`. Limits: 200,000 rows, 500 properties, 200 views.
 
@@ -404,8 +443,9 @@ for renaming a file (`PATCH /api/attachments/:id` with `{ "filename" }`, for the
 *personal* one, whose `databaseId` is `null`). It runs as its owner, the person who last saved it, and what it changes
 doesn't set off other automations.
 
-An automation saved with a token still runs as you, with all your rights. Its steps may therefore only name
-databases, pages and templates in the token's spaces, and only calculate (`{{calc.<view>…}}`) over views of databases in
+An automation saved with a token runs as you, but only within the token's spaces, whoever sets it off: what it reads,
+calculates and writes in another space fails, and the step with it, as if you couldn't open that yourself. Its steps may
+therefore only name databases, pages and templates in the token's spaces, and only calculate (`{{calc.<view>…}}`) over views of databases in
 them. Nor may a `{{= formula}}` or a calculation take a value over a relation from a database outside them: through a
 relation or rollup column, a formula that reads one, or the conditions of the view. And a step that adds or changes a
 row may only fill in a relation whose database is in them, which takes the right to edit there when the relation is
@@ -420,17 +460,24 @@ column of the same name in another database that you can open and the token does
 although it has no part in the value. One in a database you can't open has no effect. A token for both spaces, or the
 app, saves the automation.
 
-This is checked against the columns and views as they are at that moment, and it does not stretch to what happens later.
-A routine or button runs with all of its owner's or presser's rights, not within the token's spaces. A token that may
-edit a database can afterwards change a formula column or a view's conditions that an automation already reads, or rename
-columns so that a formula in a step reads another one, and thereby have it follow a relation into another space. The next
-run then writes a value from there, and where it writes it into the token's spaces, the token reads it, although it can't
-open the other database. A routine that runs when a row changes, the token sets off itself by changing one. The same goes
-for a button that reads such a column, once a person presses it in the app (a token can't press one). This takes a
-relation that leads there, which a sync push can add by your own role, and an owner or presser who can open the other
-database. The rule for [values from other databases](BUTTONS.md#values-from-other-databases) still holds, but it looks at
-people, not at tokens.
-So a token that may write is not held inside its spaces: give write access only to a script or an agent that you would
+The automation keeps to these spaces until it is saved again: in the app, which gives it all of your rights and says so
+before, or with another token, whose spaces take their place. Pausing it and turning it on change nothing about it. When
+its database, or a page it writes to, is moved to another space, its runs fail and say why. One that a token's template or
+copy brings keeps to the token's spaces as well, and so does a copy of one that was set up with a token; made in the app,
+the copy also reaches the space it is put in. `GET /api/automations/:id` names the spaces in `limitedTo` (those you are
+in; `null` for all that its owner reaches).
+
+What this doesn't hold: an automation that a person saved in the app, one that was saved with a token before Whispmind
+6.4.0, and a button, which runs with all of its presser's rights. The check of their steps looks at the columns and views
+as they are at that moment. A token that may edit a database can afterwards change a formula column or a view's conditions
+that such an automation already reads, or rename columns so that a formula in a step reads another one, and thereby have it
+follow a relation into another space. The next run then writes a value from there, and where it writes it into the token's
+spaces, the token reads it, although it can't open the other database. A routine that runs when a row changes, the token
+sets off itself by changing one. The same goes for a button that reads such a column, once a person presses it in the app
+(a token can't press one). This takes a relation that leads there, which a sync push can add by your own role, and an
+owner or presser who can open the other database. The rule for
+[values from other databases](BUTTONS.md#values-from-other-databases) still holds, but it looks at people, not at tokens.
+So a token that may write is not wholly held inside its spaces: give write access only to a script or an agent that you would
 trust with what you can open yourself, or make the token read-only.
 
 ### Buttons written with a token
@@ -440,18 +487,29 @@ of an automation: its steps only name, calculate over and link to what is in the
 page with `content`, for `PUT` and `POST /api/pages/:id/content`, and when a button column is added or its settings are
 changed. Anything else is answered with 403 `button_out_of_scope`, and nothing is written. The answer is the same whether
 what a step names is outside the token's spaces or doesn't exist, and also for a step in a page's content that the server
-can't read. A `{{= formula}}` reads the columns of a row only in a button column and in the page of a row.
+can't read. A `{{= formula}}` reads the columns of a row only in a button column and in the page of a row. The same goes
+for a question of the button's form that takes its
+[choices from a column](BUTTONS.md#choices-from-a-column) (`source`: `{ "databaseId", "propertyId" }`): the column is in
+the token's spaces, and so are the rows that a relation leads to.
 
 Steps that the same page or column already has, all of them and unchanged, may be written back, so that a script can
-change the rest of a page in which a person set up a button. The button's label, color and form may change with them. In
-a button column this also goes for steps that notify people, which a token can't write otherwise (403 `notify_token`). In
-another page or column the same steps are checked like new ones.
+change the rest of a page in which a person set up a button. The button's label, color and form may change with them; a
+question that takes its choices from elsewhere stays only with these steps and under its name. In a button column this
+also goes for steps that notify people, which a token can't write otherwise (403 `notify_token`). In another page or
+column the same steps are checked like new ones.
 
-`POST /api/databases/import` leaves such steps out instead, and says so in its report. A token may write steps that call a
-webhook or open an address, as in an automation.
+`POST /api/databases/import` leaves such steps out instead, and says so in its report. A question with choices from
+elsewhere goes on with the names stored with the button. The copies that a token makes leave both out in the same way:
+`POST /api/pages/:id/duplicate`, `POST /api/databases/:id/rows/:rowId/duplicate`, and `POST /api/gallery/use` with a template
+page of a space. Their answer then holds `"leftOut": { "steps", "choices"?, "columns" }`: how many steps and how many
+questions with such choices, and the names of the button columns that had some of them. `POST /api/pages/:id/apply-template`
+leaves them out, too, and so does a copy that a recurring template or an automation makes later, when it was set up with a
+token. What a person set up for every new row, or for every daily note, keeps such steps and choices: the template of the
+database that the row is added to, and the one chosen for the journal. A token may write steps that call a webhook or
+open an address, as in an automation.
 
-Not checked are buttons that were written before Whispmind 6.3.4, those that come with a copy (from a template, or of a
-page, a row or a column) or with an older version of a page put back, and those of a sync push
+Not checked are buttons that were written before Whispmind 6.3.4, those that come from a ready-made template or one shared
+with the whole server, with the copy of a column or with an older version of a page put back, and those of a sync push
 (`POST /api/sync/:space/push`), which brings the buttons that a person set up in the desktop app. Any token that may
 write in a space can push to it.
 
@@ -484,9 +542,9 @@ write in a space can push to it.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/databases/:id/automations` | The database's automations, `{ "automations" }`, each with its latest `runs` (5 by default, `?runs=20` for all kept): whole, or the reduced view. Needs read access. |
+| `GET /api/databases/:id/automations` | The database's automations, `{ "automations" }`, each with its latest `runs` (5 by default, `?runs=20` for all kept: up to 20 older ones that failed in the last 7 days come after them): whole, or the reduced view. Needs read access. |
 | `POST /api/databases/:id/automations` | Creates one: `{ "name"?, "enabled"?, "trigger", "steps", "conditions"?, "timeZone"?, "access"? }`. Needs the "editor" role. Answers `{ "automation" }`. Without `enabled`, it starts off when it asks an AI, tells anyone but its owner or calls a webhook, and on otherwise. With an optional `id` of your choice (a random UUID, version 4, in lower case; 400 otherwise), here and for a personal one, the request is safe to send again: a repeat answers your automation as it is stored and changes nothing, and an id that any other automation has is refused (409 `id_taken`). |
-| `GET /api/automations` (native session) | Your own automations, personal ones and those of databases you can still read, 50 at a time: `{ "routines", "refs", "nextCursor" }`. `?cursor=` with `nextCursor` gives the next ones; it is `null` after the last. Those that need a look come first (paused by Whispmind, a last run that failed, a result that waits for you), then by name. With `?database=<id>`, all those of a database you can read; guests may ask for this one only (403 `guest_forbidden` without `database`). 404 for a database you can't read, 400 `invalid_input` for a cursor that isn't one. |
+| `GET /api/automations` (native session) | Your own automations, personal ones and those of databases you can still read, 50 at a time: `{ "routines", "refs", "nextCursor" }`. `?cursor=` with `nextCursor` gives the next ones; it is `null` after the last. Those that need a look come first (paused by Whispmind, a last run that failed or was missed, a result that waits for you), then by name. With `?database=<id>`, all those of a database you can read; guests may ask for this one only (403 `guest_forbidden` without `database`). 404 for a database you can't read, 400 `invalid_input` for a cursor that isn't one. |
 | `POST /api/automations` (native session) | Creates a personal one, with the same body. Its trigger is `schedule` or `manual`; nothing of it may need a row, a current page or a column (400 `needs_database`). Not for guests, nor for plugins (403). |
 | `GET /api/automations/:id` (native session) | One automation: `{ "automation", "can", "reduced", "nextRunAt", "refs" }`, with `?runs=` as above. For its owner, and for whoever can read its database. |
 | `PUT /api/automations/:id` | Replaces it (same body). `enabled`, `access`, `conditions`, `timeZone` and the `alsoAt` of a schedule stay as they are when left out. Saving it with `"enabled": true` clears `pausedReason`. 404 for people who may not change it. |
@@ -524,14 +582,18 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   | `busy` | Too many runs were waiting. |
   | `ai_off` | Administrators turned AI runs or AI in routines off. |
   | `provider_unavailable` | The AI service can't be used. |
-  | `budget` | The AI requests or runs of the day are used up. |
-  | `no_web` | Its AI step was to add rows from the web but could read no web page. |
+  | `budget` | The AI requests or runs of the day are used up, or fewer requests are left than the run needs. |
+  | `no_web` | Its AI step was to add rows from the web but could read no web page, or had nothing to report while the web couldn't be read. |
+  | `nothing_to_say` | Its AI step had nothing to report, and says nothing then (`mayBeEmpty`). All that it was to read was there. |
+  | `sources_missing` | The same, but something that it was to read couldn't be read: `outcome.unread` counts the chosen pages, databases and views. |
+  | `instructions` | The same, after the check of its result found text addressed to an AI in a source. |
   | `link_not_read` | Its AI step was to add rows from the web address in its row, which is not opened: a form or a connected service may have written it, or the run was a trial (see **Addresses in a row** under [AI step](BUTTONS.md#ai-step)). |
   | `changed` | The automation was changed or turned off while its AI step worked or while its run waited for another try after an outage, or changed while a trial waited its turn. |
   | `loop_guard` | It already ran six times on the row in the past hour, not counting trials. |
   | `daily_limit`, `hourly_limit` | It reached its own limit of runs: 200 in 24 hours and, for a trigger about rows, 60 in an hour. |
   | `holds_full` | 20 of its results were waiting for an OK already. No AI run was started. |
   | `dismissed`, `expired` | Its result waited for an OK, and was dismissed or not applied within 14 days. |
+  | `missed` | Its set time had passed by more than a day when the server was on again. `at` is that time. |
 
 - `error` (null when it went well) and `note` (null except for a run that went well but differently, for example people not
   notified because of the hourly limit). Both may name what only the owner can read, so they are for the owner alone: `null`
@@ -545,10 +607,10 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   rate anew, the last moment to apply it, why it waits (`ask`, `trial`, `instructions` or `unchecked`) and `open`,
   `applied`, `dismissed` or `expired`. The reduced view leaves `kinds` out. A count that is left out was not recorded.
 
-`pausedReason` is `errors` after five failed runs in a row, `column` when a column its trigger names was deleted or became
-another type, else `null`. A result that waits counts neither as a failure nor as a run that went well, and neither does a
-trial, however it ends. Nor does a run whose row went to the trash before its turn came or while its AI step worked: it
-writes nothing and ends as `error`, and its owner gets no notice.
+`pausedReason` is `errors` after five failed runs in a row over half an hour or more, or twenty however soon, `column`
+when a column its trigger names was deleted or became another type, else `null`. A result that waits counts neither as a
+failure nor as a run that went well, and neither does a trial, however it ends. Nor does a run whose row went to the trash
+before its turn came or while its AI step worked: it writes nothing and ends as `error`, and its owner gets no notice.
 
 ### Results that wait, and trials
 
@@ -625,7 +687,8 @@ the link in the row (`rowUrl`), as where that came from isn't known; for `date_r
   them, but `interval` only for the first one and those on its days. Every day at 8, and on Saturdays also at 12:
   `{ "type": "schedule", "frequency": "daily", "time": "08:00", "timeZone": "Europe/Paris", "startDate": "2027-01-04",
   "alsoAt": [{ "time": "12:00", "frequency": "weekly", "weekdays": [6] }] }`. Times that meet at the same minute run once,
-  and of those missed while the server was off only the last one of the past 24 hours runs.
+  and of those missed while the server was off only the last one of the past 24 hours runs. Without one in these 24 hours,
+  the last one of the past 7 days is logged as skipped (`missed`).
 - `{ "type": "manual" }`: never by itself, only when its owner runs it.
 
 Other fields of an automation (see [ROUTINES.md](ROUTINES.md) and [BUTTONS.md](BUTTONS.md#routines) for what they do):
@@ -658,16 +721,19 @@ Three steps of buttons and automations deserve a word:
 
 - `{ "type": "notify", "to": [...], "title", "body"? }` takes 1 to 3 targets, each one of `{ "kind": "runner" }`,
   `{ "kind": "people", "propertyId", "fallback": "runner" | "none" }` or `{ "kind": "users", "userIds": [...] }` (1 to
-  20 people). `title` has at most 200 characters and `body` at most 1000. Two more are optional: `"when": "changed"` tells
-  them only when the run wrote something, and `"quiet": true` only in their notification feed. `{{result}}` in either text
-  says what the run did ("3 new rows in Ideas").
+  20 people). `title` has at most 200 characters and `body` at most 1000. Three more are optional: `"when": "changed"`
+  tells them only when the run wrote something, `"quiet": true` only in their notification feed, and `"daily": true` has
+  an automation's notice keep what the one before it said, while that is unread and of the same day. `{{result}}` in
+  either text says what the run did ("3 new rows in Ideas").
 - `{ "type": "append_page", "pageId": null or a page id, "content" }` appends Markdown (at most 5000 characters);
   `null` means the current page or row.
-- `{ "type": "ai", "instructions", "sources", "depth": "quick" | "checked", "output"
-  }`, only as the first step of an automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web",
-  "domains", "pages"?, "databases"?, "about"?, "addresses"? }`, and `output` is `{ "kind": "text" }`, `{ "kind":
-  "fields", "fields": [{ "name", "type", "hint" }] }` or `{ "kind": "rows", "databaseId", "max", "values", "each"?,
-  "rate"? }` (see [AI step](BUTTONS.md#ai-step)). `pages` are up to 5 chosen pages, `{ "id", "subpages"
+- `{ "type": "ai", "instructions", "sources", "depth": "quick" | "checked", "output" }`, only as the first step of an
+  automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web", "domains", "pages"?, "databases"?,
+  "about"?, "addresses"? }`, and `output` is `{ "kind": "text", "mayBeEmpty"? }`, `{ "kind": "fields", "fields": [{
+  "name", "type", "hint" }] }` or `{ "kind": "rows", "databaseId", "max", "values", "each"?, "rate"?, "within"?,
+  "oneStory"? }` (see [AI step](BUTTONS.md#ai-step)). With `"mayBeEmpty": true`, a run that has nothing to report is
+  skipped as `nothing_to_say` (or as `sources_missing`, `no_web`, `link_not_read` or `instructions`, see
+  [Runs](#runs)), and the steps after it don't run. `pages` are up to 5 chosen pages, `{ "id", "subpages"
   }`, and `databases` up to 3 chosen databases, `{ "id", "viewId": null or one of its views }`. `"about": true` has it
   go by what its owner wrote [about themselves](AI_ASSISTANT.md#about-me). `addresses` are up to 5 addresses of web
   pages (`http` or `https`, 2,048 characters each at most) that are read at every run, whatever the search finds, while
@@ -676,12 +742,17 @@ Three steps of buttons and automations deserve a word:
   outside a `domains` that isn't empty; `details.address` then gives the entry. Leave the key out for none. `each` looks
   for rows by kind, `max` for each: `{ "propertyId", "optionIds"? }`, a `select` or `multi_select` column of that
   database and up to 10 of its options, or without `optionIds` all it has when the automation runs; at most 30 rows in
-  all. `rate` rates them and those there already: `{ "propertyId", "reasonId"?, "viewId"?, "overId"?, "marks"?
-  }`, a `number` column, a `text` column for the reason, the view whose rows are rated anew, the `date` column after
-  which a row is over, and `{ "propertyId", "liked", "disliked" }` with options of a `select` or `status` column. Leave
-  `about`, `each` and `rate` out when they aren't used. Options that were deleted are taken out as the automation is
-  saved, as long as `each` has one left. When somebody saves another person's automation, `about` is dropped, unless
-  `"ownAbout": true` stands beside `steps`: it then goes by what they wrote about themselves.
+  all. `rate` rates them and those there already: `{ "propertyId", "reasonId"?, "viewId"?, "overId"?, "marks"?,
+  "onlyNew"? }`, a `number` column, a `text` column for the reason, the view whose rows are rated anew, the `date`
+  column after which a row is over, and `{ "propertyId", "liked", "disliked" }` with options of a `select` or `status`
+  column; with `"onlyNew": true`, only rows without a number are rated of those there already, and those that were over
+  and got a later date. `within` (1 to 366) leaves out rows whose date begins more than so many days after the day of the
+  run. `"oneStory": true` takes pages of two websites with one title, and with days at most three apart, for one row, where
+  neither `each` nor `rate` is set. Leave `about`, `each`, `rate`, `within` and the three that are only ever `true`
+  (`mayBeEmpty`, `onlyNew`, `oneStory`) out when they aren't used.
+  Options that were deleted are taken out as the automation is saved, as long as `each` has one left. When somebody
+  saves another person's automation, `about` is dropped, unless `"ownAbout": true` stands beside `steps`: it then goes
+  by what they wrote about themselves.
 
 ### Saving rules
 
@@ -758,7 +829,8 @@ The app's Quarterly and Yearly choices are monthly schedules with an `interval` 
 A page template needs `parentId`, the page the new pages go in; a row template can give `dateProperty`, a date
 column that gets the day of each run. While `enabled`, it answers 400 `template_editors` when somebody may edit the
 template, a page above it or one below, who can't edit the place its copies go to. A schedule for which this becomes so
-later makes nothing, and says why in `lastError`. Only the person who last saved the schedule reads there why a run
+later makes nothing, and says why in `lastError`. One saved with a token makes its pages only within the token's spaces, and
+the automations they bring keep to them too, until it is saved again in the app. Only the person who last saved the schedule reads there why a run
 failed. To anybody else it says that this person can see why, or that their account, the template or the page to put
 them in is gone.
 
@@ -783,8 +855,8 @@ Notifications, and on their devices when they turned notifications on). Notifica
 entry has a `kind`: `mention` and `reply` for comments, `page_mention` for a mention in a page, and `automation` or
 `system` for a notice, which also carries a `title`: what a notify step of a button or a routine says, or what the
 server reports about a routine. A notice is usually about a page. One of a routine can be about none: then `pageId` is
-`null`, and `link` is where it opens in the app (`/routines/<id>?tab=history`, for the routine's owner), or `null` when
-it is not a link.
+`null`, and `link` is where it opens in the app (`/routines/<id>?tab=history`, for the routine's owner, with `&run=<id>`
+when it says that a run failed), or `null` when it is not a link.
 
 Reminders belong to each person and need a native session; a token doesn't reach them. `GET /api/reminders` lists
 those not done yet, soonest first. Each one has `source` (`mention` for a date in a page, `custom` for one the person

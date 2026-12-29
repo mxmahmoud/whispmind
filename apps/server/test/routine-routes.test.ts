@@ -787,6 +787,25 @@ describe("the list", () => {
     expect((await list()).routines.at(-1)).toMatchObject({ id: odd, enabled: false, trigger: { type: "unreadable" }, nextRunAt: null, can: { run: false } });
   });
 
+  it("goes by the runs of now before any that were logged while the server's date was ahead", async () => {
+    const later = new Date(Date.now() + 30 * 86_400_000);
+    const id = stored({ databaseId: db, name: "Zed" });
+    const good = stored({ databaseId: db, name: "Ann" });
+    const lines = (automationId: string) => [
+      { id: `${automationId}-ahead`, automationId, status: "error", error: "Not for the list", createdAt: later },
+      { id: `${automationId}-first`, automationId, status: "error", error: "Not for the list", createdAt: new Date(1_000) },
+    ];
+    app.db.insert(automationRuns).values(lines(id)).run();
+    // It ran well since: nothing about it needs a look any more.
+    app.db.insert(automationRuns).values([...lines(good), { id: "now", automationId: good, status: "ok", createdAt: new Date() }]).run();
+    const shown = async () => (await list()).routines.map((r) => [r.name, r.lastRun?.id]);
+    expect(await shown()).toEqual([["Zed", `${id}-first`], ["Ann", "now"]]);
+    expect((await alex.get(`/api/automations/${good}`)).json().automation.runs[0].id).toBe("now");
+    // Where there is no other, that line is the last run after all.
+    app.db.delete(automationRuns).where(eq(automationRuns.id, `${id}-first`)).run();
+    expect(await shown()).toEqual([["Zed", `${id}-ahead`], ["Ann", "now"]]);
+  });
+
   it("says which ask an AI, also to those who may not change them, and nothing else of the steps", async () => {
     const secret = "Not for the list";
     const own = (values: Parameters<typeof stored>[0]) => stored({ databaseId: db, access: { edit: "owner", ask: false }, ...values });
@@ -848,6 +867,8 @@ describe("the list", () => {
     const paused = stored({ name: "Z paused", enabled: false, pausedReason: "errors" });
     const failed = stored({ name: "Y failed" });
     const waits = stored({ name: "X waits" });
+    const missed = stored({ name: "W missed" });
+    const skipped = stored({ name: "a skipped" });
     const better = stored({ name: "b better" });
     const at = (n: number) => new Date(1_000 * n);
     app.db
@@ -856,6 +877,8 @@ describe("the list", () => {
         { id: "f", automationId: failed, status: "error", error: "x", createdAt: at(1) },
         { id: "h", automationId: waits, status: "held", createdAt: at(1) },
         { id: "h-later", automationId: waits, status: "ok", createdAt: at(2) },
+        { id: "m", automationId: missed, status: "skipped", error: "missed", createdAt: at(1) },
+        { id: "s", automationId: skipped, status: "skipped", error: "conditions", createdAt: at(1) },
         { id: "b", automationId: better, status: "error", error: "x", createdAt: at(1) },
         { id: "b-later", automationId: better, status: "ok", createdAt: at(2) },
       ])
@@ -866,11 +889,11 @@ describe("the list", () => {
       pages.push(await list(cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""));
       cursor = pages.at(-1)!.nextCursor;
     } while (cursor && pages.length < 9);
-    expect(pages.map((p) => p.routines.length)).toEqual([50, 50, 20]);
+    expect(pages.map((p) => p.routines.length)).toEqual([50, 50, 22]);
     const all = pages.flatMap((p) => p.routines);
     // Numbers in names count as numbers, and capitals as small letters.
-    expect(all.map((r) => r.name)).toEqual(["X waits", "Y failed", "Z paused", "b better", ...names]);
-    expect(all.slice(0, 3).map((r) => r.id)).toEqual([waits, failed, paused]);
+    expect(all.map((r) => r.name)).toEqual(["W missed", "X waits", "Y failed", "Z paused", "a skipped", "b better", ...names]);
+    expect(all.slice(0, 4).map((r) => r.id)).toEqual([missed, waits, failed, paused]);
     for (const bad of ["x", Buffer.from("[2]").toString("base64url"), Buffer.from('["a","b","c"]').toString("base64url")])
       expect(await answer(alex.get(`/api/automations?cursor=${bad}`)), bad).toEqual([400, "invalid_input"]);
   });

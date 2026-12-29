@@ -10,12 +10,14 @@ import { t, type PageSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { usePageActions } from "../lib/pageActions";
 import { useStartPage } from "../lib/home";
+import { useSettledMenu } from "../lib/settledMenu";
 import { useRefreshPages, useWorkspacePages, useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { pageTitle } from "../lib/tree";
 import { Popover } from "../database/Popover";
 import { Modal, Select } from "./ui";
 import { canOrganise, moveToSpace, SpaceMoveConfirm } from "./SpaceMove";
+import { OwnWordsItem, useOutsideMarks } from "./OwnWords";
 import { ReminderDialog } from "./ReminderDialog";
 import { pageIcon } from "../lib/icons";
 import { showAlert } from "../lib/confirm";
@@ -67,6 +69,8 @@ export function PageMenu({
   const actions = usePageActions(page);
   const { starred } = actions;
   const start = useStartPage(page);
+  const outside = useOutsideMarks(page.id, editable);
+  const { entries, ready } = useSettledMenu({ isStart: start.isStart, marks: outside.marks }, start.known && outside.known);
   const [moving, setMoving] = useState(false);
   const [importing, setImporting] = useState(false);
   const [reminding, setReminding] = useState(false);
@@ -91,7 +95,7 @@ export function PageMenu({
     return createPortal(<FileImportDialog workspaceId={page.workspaceId} parent={{ id: page.id, title: page.title }} onClose={onClose} />, document.body);
   if (reminding) return createPortal(<ReminderDialog pageId={page.id} onClose={onClose} />, document.body);
   return (
-    <Popover anchor={element} onClose={onClose} width={260}>
+    <Popover anchor={element} onClose={onClose} width={260} waiting={!ready}>
       <div role="menu" aria-label={t("page.options")} data-page-menu>
         <Item icon={<Star size={15} className={starred ? "fill-amber-400 text-amber-400" : ""} />} onClick={run(actions.toggleFavorite)}>
           {starred ? t("favorites.remove") : t("favorites.add")}
@@ -109,8 +113,8 @@ export function PageMenu({
           </Item>
         )}
         {start.available && (
-          <Item icon={<Home size={15} />} onClick={run(start.isStart ? start.backToPersonal : start.useAsStart)}>
-            {start.isStart ? t("home.backToPersonal") : t("home.useAsStart")}
+          <Item icon={<Home size={15} />} onClick={run(entries.isStart ? start.backToPersonal : start.useAsStart)}>
+            {entries.isStart ? t("home.backToPersonal") : t("home.useAsStart")}
           </Item>
         )}
         {editable && (
@@ -129,6 +133,7 @@ export function PageMenu({
                 {t("fileImport.menu")}
               </Item>
             )}
+            <OwnWordsItem page={page} marks={entries.marks} onClose={onClose} />
             <Item icon={<Trash2 size={15} />} onClick={run(trash)} danger>
               {t("page.trash")}
             </Item>

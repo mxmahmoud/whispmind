@@ -2,6 +2,7 @@ import { useEffect, useRef, type KeyboardEvent, type RefObject } from "react";
 import { t } from "@whispmind/shared";
 import { groupName, inBraces, search, type ValueOffer } from "./values";
 import { showInBody } from "./StepParts";
+import { forInputMethod } from "../lib/focus";
 
 /** The entry that opens the calculation, after the values. */
 export const CALCULATION = "calculation";
@@ -31,7 +32,7 @@ export function useEscape(close: () => void) {
   latest.current = close;
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.key !== "Escape" || e.defaultPrevented || forInputMethod(e)) return;
       e.preventDefault();
       latest.current();
     };
@@ -85,7 +86,7 @@ export function ValueList({
   useScrolledTo(list, optionId(id, active), active);
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.nativeEvent.isComposing) return;
+    if (forInputMethod(e.nativeEvent)) return;
     const to = movedTo(e.key, active, entries.length);
     if (to !== null) {
       e.preventDefault();

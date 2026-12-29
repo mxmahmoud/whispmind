@@ -30,7 +30,8 @@ import { nextPosition, rowOf } from "./pages.js";
 import { noteOutside } from "./ai-outside.js";
 import { CAN_CREATE_ROOT_PAGES, requirePageRole, requireWorkspaceRole } from "./permissions.js";
 import { safeName } from "./export.js";
-import { stepsInReach } from "./step-targets.js";
+import { withoutSources } from "./button-choices.js";
+import { sourceInReach, stepsInReach } from "./step-targets.js";
 import { keepsNotifySteps, withoutNotifySteps } from "./templates.js";
 import { redactSecretAfter } from "./upload-urls.js";
 
@@ -305,8 +306,12 @@ export interface ImportReport {
     people: number;
     invalid: number;
     badLines: number;
-    /** With an API token: steps of buttons that reach outside its spaces, and the columns they were in. */
+    /**
+     * With an API token: steps of buttons that reach outside its spaces, the questions of their forms that took their choices from
+     * there, and the columns these buttons were in.
+     */
     steps: number;
+    choices: number;
     stepColumns: string[];
     samples: { row: string; property: string; reason: string }[];
   };
@@ -422,7 +427,7 @@ export function importDatabase(
     title: target.title ?? meta.database.title,
     counts: { properties: meta.properties.length, views: views.length, rows: rows.length, uniqueConstraints: meta.uniqueConstraints.length },
     relations: { inside: 0, outside: 0, missing: 0, oneWay, missingSamples: [] },
-    dropped: { files: 0, people: 0, invalid: 0, badLines: parsed.badLines, steps: 0, stepColumns: [], samples: [] },
+    dropped: { files: 0, people: 0, invalid: 0, badLines: parsed.badLines, steps: 0, choices: 0, stepColumns: [], samples: [] },
     blocking,
   };
   if (blocking.length) return report;
@@ -553,11 +558,12 @@ export function importDatabase(
   // Set up with a token, a button is held to its spaces (step-targets.ts): what a file brings beyond them stays out.
   if (currentTokenScope())
     for (const column of columns) {
-      const { button } = column.config;
-      if (!button) continue;
+      if (!column.config.button) continue;
+      const { button, left } = withoutSources(column.config.button, (source) => sourceInReach(db, user.id, source, { databaseId: newDb, columns }));
       const steps = button.steps.filter((step) => stepsInReach(db, user.id, [step], { databaseId: newDb, columns, viewsMustExist: true }));
-      if (steps.length === button.steps.length) continue;
+      if (steps.length === button.steps.length && !left) continue;
       report.dropped.steps += button.steps.length - steps.length;
+      report.dropped.choices += left;
       report.dropped.stepColumns.push(column.name);
       column.config = { ...column.config, button: { ...button, steps } };
     }

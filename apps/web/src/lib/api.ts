@@ -84,8 +84,12 @@ export const useOnline = () => useSyncExternalStore(subscribe, isOnline);
 export const getConnectivityGeneration = () => connectivityGeneration;
 export const useConnectivityGeneration = () => useSyncExternalStore(subscribe, getConnectivityGeneration);
 
-/** Status codes of a reverse proxy whose server is down: same as being offline. */
-const GATEWAY_ERRORS = new Set([502, 503, 504]);
+/**
+ * Status codes of a reverse proxy whose server is down: same as being offline. From 521 on they are Cloudflare's, for a
+ * server or a tunnel that it can't reach. Its 520 and 524 are left out: the server may have had the request by then, and a
+ * queued change that always ends so would be sent for ever.
+ */
+const GATEWAY_ERRORS = new Set([502, 503, 504, 521, 522, 523, 525, 526, 530]);
 
 /**
  * Whether a 502 comes from the server itself rather than from a proxy in front of it: the server writes one when an
@@ -117,6 +121,8 @@ interface ApiInit {
   headers?: Record<string, string>;
   /** Cancels it. */
   signal?: AbortSignal;
+  /** Called with the headers of an answer that is no refusal: some say more than its body. */
+  onHeaders?: (headers: Headers) => void;
 }
 
 /** `onCopy` is called when the answer is the service worker's offline copy: what was true once, not what is stored now. */
@@ -181,5 +187,6 @@ async function request<T>(path: string, init: ApiInit & { etag?: string | null }
   if (!res.ok) {
     throw new ApiError(res.status, data?.error ?? "error", data?.message ?? t("common.errorStatus", { status: res.status }), data?.details);
   }
+  init.onHeaders?.(res.headers);
   return { data: data as T, etag: res.headers.get("etag"), fromOffline, nativeGeneration: res.status === 200 ? nativeGeneration() : null };
 }

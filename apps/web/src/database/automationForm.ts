@@ -10,6 +10,7 @@ import {
   isActiveFilter,
   isRowTrigger,
   t,
+  targetNumber,
   type Automation,
   type AutomationCondition,
   type AutomationRun,
@@ -28,6 +29,7 @@ import {
   type RowTrigger,
   type WeatherCondition,
 } from "@whispmind/shared";
+import { numberInputText } from "./format";
 
 /*
  * The pure parts of the form of a routine (routines/, AutomationConditions.tsx): what a trigger, a condition and the
@@ -210,11 +212,15 @@ const PERSON_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /**
  * What a saved `to` is shown as: the option's or the person's name, never an id. For a column with options, a value that
  * matches none of them (the option was deleted) has no name to give, and says so; as does the id of someone the reader
- * can't see. Other columns show the text as written, and so does a person column for a name that is nobody's.
+ * can't see. Other columns show the text as written, and so does a person column for a name that is nobody's; a number has the
+ * decimal mark of the reader's language.
  */
 export function optionName(prop: DatabaseProperty | undefined, value: string, people: readonly Named[] = []): string {
   if (prop?.type === "person") return personOf(people, value)?.name ?? (PERSON_ID.test(value.trim()) ? t("automation.unknownPerson") : value);
-  if (!prop?.config.options?.length) return value;
+  if (!prop?.config.options?.length) {
+    const number = targetNumber(prop?.type, value);
+    return number === null || Number.isNaN(number) ? value : numberInputText(number);
+  }
   return optionOf(prop, value)?.name ?? t("automation.optionGone");
 }
 
@@ -369,12 +375,16 @@ const SKIP_TEXTS: Record<AutomationSkipReason, MessageKey> = {
   loop_guard: "automation.skip.loop_guard",
   changed: "automation.skip.changed",
   no_web: "automation.skip.no_web",
+  nothing_to_say: "automation.skip.nothing_to_say",
+  sources_missing: "automation.skip.sources_missing",
+  instructions: "automation.skip.instructions",
   link_not_read: "automation.skip.link_not_read",
   daily_limit: "automation.skip.daily_limit",
   hourly_limit: "automation.skip.hourly_limit",
   holds_full: "automation.skip.holds_full",
   dismissed: "automation.skip.dismissed",
   expired: "automation.skip.expired",
+  missed: "automation.skip.missed",
 };
 
 /** What a run's state adds to its line: where it stands, or why it was skipped. Null for a run that went through or failed. */

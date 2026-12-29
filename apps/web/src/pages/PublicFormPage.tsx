@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { appName, t, type ButtonColor, type FormField } from "@whispmind/shared";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { AuthCard, Button } from "../components/ui";
 import { ButtonForm, localNow } from "../buttons/ButtonAction";
 import { lockOf, PublicLock } from "./PublicLock";
@@ -18,7 +18,10 @@ interface PublicForm {
 export function PublicFormPage() {
   const { token = "" } = useParams();
   const qc = useQueryClient();
-  const form = useQuery({ queryKey: ["public-form", token], queryFn: () => api<PublicForm>(`/forms/${token}`), retry: false });
+  const queryKey = ["public-form", token];
+  const form = useQuery({ queryKey, queryFn: () => api<PublicForm>(`/forms/${token}`), retry: false });
+  /** Its choices may come from a column, and be others by now. What was answered stays. */
+  const readAgain = () => void qc.invalidateQueries({ queryKey });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [sent, setSent] = useState(0);
@@ -27,7 +30,7 @@ export function PublicFormPage() {
   if (form.isLoading) return <AuthCard title={appName()}>{t("common.loading")}</AuthCard>;
   const lock = lockOf(form.error);
   if (lock)
-    return <PublicLock lock={lock} unlockPath={`/forms/${token}/unlock`} onUnlocked={() => void qc.invalidateQueries({ queryKey: ["public-form", token] })} />;
+    return <PublicLock lock={lock} unlockPath={`/forms/${token}/unlock`} onUnlocked={readAgain} />;
   if (!form.data) {
     return (
       <AuthCard title={appName()}>
@@ -45,6 +48,8 @@ export function PublicFormPage() {
       setSent((n) => n + 1);
     } catch (err) {
       setError(err);
+      // An answer doesn't fit. After any other refusal the form may be locked or closed, and with it would go what was typed.
+      if (err instanceof ApiError && err.status === 400) readAgain();
     } finally {
       setBusy(false);
     }
@@ -55,7 +60,13 @@ export function PublicFormPage() {
       {done ? (
         <div className="space-y-4 text-center" data-form-sent>
           <p className="text-sm">{t("publicForm.thanks")}</p>
-          <Button variant="ghost" onClick={() => setDone(false)}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setDone(false);
+              readAgain();
+            }}
+          >
             {t("publicForm.again")}
           </Button>
         </div>

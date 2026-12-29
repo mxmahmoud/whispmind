@@ -1,15 +1,17 @@
-import { useId, useRef, useState, type FormEvent, type MutableRefObject } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type MutableRefObject } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, TriangleAlert } from "lucide-react";
-import { t, type ButtonColor, type ButtonConfig, type FormField, type RunButtonInput, type RunButtonResult } from "@whispmind/shared";
+import { t, type ButtonChoices, type ButtonColor, type ButtonConfig, type FormField, type RunButtonInput, type RunButtonResult } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { showAlert } from "../lib/confirm";
 import { useUserDirectory } from "../lib/queries";
 import { Button, CancelButton, ErrorText, Modal, Select } from "../components/ui";
 import { NumberHint, numberAnswer, typeDecimalMark } from "../components/numberField";
 import { Popover } from "../database/Popover";
+import { ChoiceInput, startsWith, stillThere, useChoices, type LoadChoices } from "./ChoiceFields";
+import { useTileName } from "./tileName";
 
 export const BUTTON_STYLES: Record<ButtonColor, string> = {
   default:
@@ -33,6 +35,7 @@ export function ButtonAction({
   source,
   label,
   compact,
+  font,
   unreadable,
 }: {
   config: ButtonConfig;
@@ -40,10 +43,19 @@ export function ButtonAction({
   /** Shown when the button has no label of its own. */
   label: string;
   compact?: boolean;
+  /** The one of its page: another one takes another width for the name on a tile. */
+  font?: string | null;
   /** This version of the app can't read its settings (buttonConfig.ts): it says so, and can't be pressed. */
   unreadable?: boolean;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
+  const name = config.label || label;
+  const tile = !compact && config.layout === "tile";
+  const written = useRef<HTMLSpanElement>(null);
+  useTileName(written, name, tile, font);
+  // On a tile over its corner: beside the name it would take room from it, and the name would break anew while the steps run.
+  const sign = tile ? "absolute top-0.5 left-0.5" : "";
+  const signSize = compact || tile ? 12 : 14;
   const hint = useId();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -89,6 +101,8 @@ export function ButtonAction({
         type="button"
         disabled={!runnable || busy}
         title={runnable ? undefined : t(unreadable ? "button.unreadable" : "button.nothingToDo")}
+        // All of it, also where the tile has no room for that.
+        aria-label={tile ? name : undefined}
         aria-describedby={unreadable ? hint : undefined}
         onClick={(e) => {
           e.stopPropagation();
@@ -99,12 +113,14 @@ export function ButtonAction({
         // opening its keyboard (keepEditorUnfocused): there the tap goes to the block. Not "touch:", which leaves out a tablet with a mouse.
         className={`inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border font-medium shadow-sm transition duration-150 active:scale-[.97] disabled:cursor-default disabled:active:scale-100 disabled:opacity-60 pointer-coarse:disabled:pointer-events-none ${
           compact ? "px-2 py-0.5 text-xs" : "px-3 py-1.5 text-sm"
-        } ${BUTTON_STYLES[config.color]}`}
+        } ${tile ? "relative" : ""} ${BUTTON_STYLES[config.color]}`}
         data-button-run
       >
-        {busy && <Loader2 size={compact ? 12 : 14} className="animate-spin" />}
-        {done && <Check size={compact ? 12 : 14} className="nt-pop" />}
-        <span className="truncate">{config.label || label}</span>
+        {busy && <Loader2 size={signSize} className={`animate-spin ${sign}`} />}
+        {done && <Check size={signSize} className={`nt-pop ${sign}`} />}
+        <span ref={written} className="truncate">
+          {name}
+        </span>
       </button>
       {unreadable && (
         <span
@@ -141,6 +157,7 @@ export function ButtonAction({
           <ButtonForm
             title={config.form.title || config.label || label}
             fields={config.form.fields}
+            load={(fieldId, part) => api<ButtonChoices>("/buttons/choices", { method: "POST", body: { source, fieldId, ...part } })}
             busy={busy}
             error={error}
             onSubmit={(answers) => run(answers).catch(() => undefined)}
@@ -157,10 +174,11 @@ export function ButtonAction({
   );
 }
 
-/** The form a button asks to fill in before its steps run. */
+/** The form a button asks to fill in before its steps run. `load` gives the choices that come from a column; a public form has them with its fields. */
 export function ButtonForm({
   title,
   fields,
+  load,
   busy,
   error,
   onSubmit,
@@ -170,6 +188,7 @@ export function ButtonForm({
 }: {
   title: string;
   fields: FormField[];
+  load?: LoadChoices;
   busy: boolean;
   error: unknown;
   onSubmit: (answers: Record<string, unknown>) => void;
@@ -179,21 +198,38 @@ export function ButtonForm({
 }) {
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const set = (id: string, value: unknown) => setAnswers((a) => ({ ...a, [id]: value }));
+  const choices = useChoices(fields, load);
+  // Nobody sends a form whose choices they haven't seen. One that can't be read says why in its place, and may be left out.
+  const waiting = [...choices.values()].some((read) => read.isLoading);
+  /** The day the form was opened, where it is filled in. */
+  const [today] = useState(() => localNow().slice(0, 10));
+  /** What stands in a field: what was answered, or what the question starts with until then. */
+  const valueOf = (f: FormField) => {
+    const read = choices.get(f.id)?.data;
+    return Object.hasOwn(answers, f.id) ? stillThere(f, answers[f.id], read) : startsWith(f, read, today);
+  };
+  // Refused, maybe for a choice that is gone since the form was opened: what there is now is offered.
+  const again = useRef(() => {});
+  again.current = () => choices.forEach((read) => void read.refetch());
+  useEffect(() => {
+    if (error) again.current();
+  }, [error]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    onSubmit(Object.fromEntries(fields.map((f) => [f.id, f.type === "number" ? numberAnswer(answers[f.id]) : answers[f.id]])));
+    if (waiting) return;
+    onSubmit(Object.fromEntries(fields.map((f) => [f.id, f.type === "number" ? numberAnswer(answers[f.id]) : valueOf(f)])));
   };
   const body = (
     <form onSubmit={submit} className="space-y-3" data-button-form>
       {fields.map((f) => (
-        <FormFieldInput key={f.id} field={f} value={answers[f.id]} onChange={(v) => set(f.id, v)} />
+        <FormFieldInput key={f.id} field={f} value={valueOf(f)} onChange={(v) => set(f.id, v)} choices={{ read: choices.get(f.id), load }} />
       ))}
       <ErrorText error={error} />
       <div className="flex justify-end gap-2 pt-1">
         {onClose && (
           <CancelButton onClose={onClose} />
         )}
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy || waiting}>
           {busy && <Loader2 size={14} className="animate-spin" />} {submitLabel}
         </Button>
       </div>
@@ -210,8 +246,19 @@ export function ButtonForm({
 const inputClass =
   "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
 
-function FormFieldInput({ field, value, onChange }: { field: FormField; value: unknown; onChange: (v: unknown) => void }) {
-  const users = useUserDirectory();
+function FormFieldInput({
+  field,
+  value,
+  onChange,
+  choices,
+}: {
+  field: FormField;
+  value: unknown;
+  onChange: (v: unknown) => void;
+  choices: Pick<Parameters<typeof ChoiceInput>[0], "read" | "load">;
+}) {
+  // Only where people are chosen from: visitors of a public form are never asked about them, and may not read who there is.
+  const users = useUserDirectory(field.type === "person");
   const label = (
     <span className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">
       {field.label}
@@ -237,19 +284,7 @@ function FormFieldInput({ field, value, onChange }: { field: FormField; value: u
         </label>
       );
     case "select":
-      return (
-        <label className="block">
-          {label}
-          <Select className="w-full py-2" value={text} required={field.required} onChange={(e) => onChange(e.target.value)}>
-            <option value="">—</option>
-            {(field.options ?? []).map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </Select>
-        </label>
-      );
+      return <ChoiceInput field={field} label={label} value={value} onChange={onChange} {...choices} />;
     case "person":
       return (
         <label className="block">

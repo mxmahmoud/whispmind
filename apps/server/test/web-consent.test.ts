@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consentWords, namesTheWeb, plainConsent, refusesTheWeb } from "@whispmind/shared";
+import { consentWords, namesFile, namesTheWeb, plainConsent, refusesTheWeb } from "@whispmind/shared";
 
 // A person's own words about looking something up on the web: their yes or no to the assistant's question, and a question
 // that asks for the web itself. Read without a model, in the five languages of the app at once.
@@ -31,6 +31,9 @@ const YES_AND_MORE = [
   "Sì, cercalo per me",
   "Ja, und trag es dann in die Einkaufsliste ein",
   "yes and then add it to my shopping list",
+  "Oui, et ajoute-le à ma liste",
+  "Ouais, et mets-le dans ma liste de courses",
+  "Sí, y luego añádelo a mi lista",
 ];
 
 /** Messages that are a no and nothing more. */
@@ -48,6 +51,7 @@ const NEITHER: Record<string, string[]> = {
   "a yes that is limited or taken back": ["ok, aber nicht im Internet", "ja, aber nicht im Internet", "ja, aber nur in meinen Seiten", "ja, aber nur dieses eine Mal", "yes, but only this once", "yes but ask me first", "ok but ask before each search", "yes search my notes instead", "ok, aber ohne Google", "oui, mais pas maintenant", "oui, sauf sur Google", "sí, pero no ahora", "sí, solo en mis páginas", "sì, ma non adesso", "sì, solo nelle mie pagine", "ja nein", "doch lieber in meinen Seiten", "Sure, but first tell me what time it is"],
   "a yes that is put off": ["ja Moment", "ja warte mal", "Ja, später", "gern später", "Okay, later", "do it later", "Okay wait", "Si tu veux, mais plus tard"],
   "a question": ["Ja? Was meinst du?", "Ja?", "Okay?", "sicher?", "yes or no?", "Okay, aber warum?", "ok, what would you search for?", "Okay, what is on my list today?", "gut und wie spät ist es", "ja und wie spät ist es", "yes and what time is it", "oui et quelle heure est-il", "sí y qué hora es", "si, y que hora es", "sì e che ore sono", "Gut, und was steht morgen an?", "Sure? Is that safe?", "Sicher, dass das stimmt?", "Passt das Schwimmbad in meinen Plan?", "Si llueve mañana, ¿qué hago?", "Ok, andere Frage: wann ist mein Zahnarzttermin?"],
+  "a yes with a but, or for later, in words that another language has too": ["Sí, pero luego", "sí, luego", "Sí, luego lo buscas", "sì, ma no", "Sì, ma cerca nei miei appunti", "si, ma dopo", "oui, mais pas ma liste", "ouais, bof"],
   "an if": ["Si puedes, mira en mis páginas", "si tu veux", "si vuoi"],
   "a sentence that begins with a word that can agree": ["genau das wollte ich vermeiden", "gut zu wissen", "mach es aus", "passt schon, danke", "Alright, thanks anyway", "ok, delete the row Milk afterwards", "Fine, I'll look myself", "Fine, I'll do it myself", "Gut, dann zeig mir meine Aufgaben", "OK Google", "Immer wenn ich frage", "always ask me first", "mach eine Liste", "na ja"],
   "a no that goes on": ["Nein, ich meinte das Freibad", "No, search for the outdoor pool instead", "nicht das Hallenbad, das Freibad", "Nicht vergessen: Milch auf die Einkaufsliste", "No, just add milk to the shopping list", "Not sure, what would you search for?", "Never mind, what is on my list today?", "Halt, ich meinte nächste Woche", "No, undo that", "nein, mach das rückgängig", "Non, annule ça", "No, deshaz eso", "No, annulla tutto", "Nein, schau in meiner Seite Urlaub nach", "Non, regarde plutôt dans mes pages", "Stop the timer on my page", "Mai 2027 bitte"],
@@ -144,6 +148,14 @@ const NOT_REFUSED: Record<string, string[]> = {
 };
 
 describe("a question that refuses the web", () => {
+  it("takes the names of two files with a slash between them for no address", () => {
+    const files = ["Don't open README.md/CHANGELOG.md", "Lies nicht notes.txt/plan.txt", "N'ouvre pas README.md/CHANGELOG.md", "no index.ts/server.py today"];
+    expect(misread(refusesTheWeb, false, files)).toEqual([]);
+    expect(misread(refusesTheWeb, true, ["Don't open example.org/README.md", "Don't open https://notes.md/plan", "Don't open www.notes.md/plan"])).toEqual([]);
+    expect(misread(namesFile, true, ["README.md", "NOTES.TXT", "a.b.json", "plan.pdf"])).toEqual([]);
+    expect(misread(namesFile, false, ["example.org", "md", "example.md.org", "", "pool.example", "constructor"])).toEqual([]);
+  });
+
   it.each(Object.entries(REFUSED))("knows it: %s", (_language, lines) => expect(misread(refusesTheWeb, true, lines)).toEqual([]));
   it.each(Object.entries(NOT_REFUSED))("finds none in %s", (_kind, lines) => expect(misread(refusesTheWeb, false, lines)).toEqual([]));
 

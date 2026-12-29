@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DatabaseData } from "@whispmind/shared";
 import { FakeDocument } from "./fakeDom";
 import { turns } from "./settled";
 
@@ -201,6 +202,15 @@ describe("a change made while the one before it is being sent", () => {
   });
 });
 
+/** How something in between asks for a sign-in of its own. */
+const WANTS_SIGN_IN: [string, () => Response][] = [
+  ["a page", () => new Response("<h1>Sign in to the proxy</h1>", { status: 401, headers: { "content-type": "text/html" } })],
+  ["nothing more", () => new Response(null, { status: 401 })],
+  ["a message of its own", () => json({ message: "Sign in to the proxy" }, 401)],
+  ["a code of its own", () => json({ error: "invalid_token", error_description: "Sign in to the proxy" }, 401)],
+  ["an error in a form of its own", () => json({ error: { code: 401, message: "Sign in to the proxy" } }, 401)],
+];
+
 describe("a change that waits for the server", () => {
   it("goes on waiting when something in between answers with a page of its own", async () => {
     const { flush } = await tabWith([PAGE, { title: "alpha" }]);
@@ -223,6 +233,50 @@ describe("a change that waits for the server", () => {
     expect(keptQueue()).toEqual([]);
   });
 
+  it.each(WANTS_SIGN_IN)("is made of one for which something in between wants a sign-in of its own (401 with %s)", async (_, answer) => {
+    const { claimOfflineData, sendOrQueue, flush, says } = await tab();
+    await claimOfflineData("alex");
+    server.answers = answer;
+    expect(await sendOrQueue(ROW, { values: { p_note: "alpha" } })).toBeNull();
+    await turns();
+    expect(keptQueue()).toEqual([change(ROW, { values: { p_note: "alpha" } })]);
+    expect(says()).toBe("Syncing…");
+    server.answers = null;
+    server.sent = [];
+    await flush();
+    expect(sent()).toEqual([{ path: ROW, body: { values: { p_note: "alpha" } } }]);
+    expect(keptQueue()).toEqual([]);
+  });
+
+  it.each(["unauthorized", "password_required"])("is not made of one that the server itself refuses (401 with %s)", async (error) => {
+    const { claimOfflineData, sendOrQueue } = await tab();
+    await claimOfflineData("alex");
+    server.answers = () => json({ error, message: "Refused" }, 401);
+    await expect(sendOrQueue(PAGE, { title: "alpha" })).rejects.toMatchObject({ status: 401, code: error });
+    expect(keptQueue()).toEqual([]);
+  });
+
+  it.each<[string, () => Response]>([
+    ["wants a sign-in", WANTS_SIGN_IN[0]![1]],
+    ["says that the server is away", () => new Response("Bad Gateway", { status: 502 })],
+  ])("is not made of one whose person has gone, and another come, by the time something in between %s", async (_, answer) => {
+    const { claimOfflineData, sendOrQueue, personLeft, flush } = await tab();
+    await claimOfflineData("alex");
+    server.answers = answer;
+    const go = hold();
+    const save = sendOrQueue(PAGE, { title: "alpha" });
+    await turns();
+    personLeft();
+    server.signedIn = "robin";
+    await claimOfflineData("robin");
+    Object.assign(server, { answers: null, sent: [] });
+    go();
+    expect(await save).toBeNull();
+    await flush();
+    expect(keptQueue()).toEqual([]);
+    expect(server.sent).toEqual([]);
+  });
+
   it.each([403, 404, 413])("is dropped, and the person is told, when the server refuses it (%i)", async (status) => {
     const { flush, says } = await tabWith([PAGE, { title: "alpha" }], [ROW, { values: { p_note: "alpha" } }]);
     server.answers = (path) => (path === PAGE ? json({ error: "refused", message: "Refused" }, status) : null);
@@ -240,13 +294,16 @@ describe("a change that waits for the server", () => {
     expect(keptQueue()).toEqual([]);
   });
 
-  it.each<[string, () => Response]>([
-    ["a page", () => new Response("<h1>Sign in to the proxy</h1>", { status: 401, headers: { "content-type": "text/html" } })],
-    ["nothing more", () => new Response(null, { status: 401 })],
-    ["a message of its own", () => json({ message: "Sign in to the proxy" }, 401)],
-    ["a code of its own", () => json({ error: "invalid_token", error_description: "Sign in to the proxy" }, 401)],
-    ["an error in a form of its own", () => json({ error: { code: 401, message: "Sign in to the proxy" } }, 401)],
-  ])("goes on waiting, with those after it, when something in between wants a sign-in of its own (401 with %s)", async (_, answer) => {
+  it.each([521, 522, 523, 525, 526, 530])("goes on waiting while a tunnel doesn't reach the server (%i)", async (status) => {
+    const { flush, says } = await tabWith([PAGE, { title: "alpha" }]);
+    server.answers = () => new Response("<h1>Web server is down</h1>", { status, headers: { "content-type": "text/html" } });
+    await flush();
+    await turns();
+    expect(keptQueue()).toEqual([change(PAGE, { title: "alpha" })]);
+    expect(says()).toBe("Offline, 1 change waiting");
+  });
+
+  it.each(WANTS_SIGN_IN)("goes on waiting, with those after it, when something in between wants a sign-in of its own (401 with %s)", async (_, answer) => {
     const { flush, says, keptFor } = await tabWith([PAGE, { title: "alpha" }], [ROW, { values: { p_note: "alpha" } }]);
     server.answers = answer;
     await flush();
@@ -264,6 +321,30 @@ describe("a change that waits for the server", () => {
       { path: ROW, body: { values: { p_note: "alpha" } } },
     ]);
     expect(keptQueue()).toEqual([]);
+  });
+});
+
+describe("a name that waits for the server", () => {
+  it("shows in the table too: that of the database, and those of its rows, whether typed on their page or in their cell", async () => {
+    const row = (id: string) => ({ id, title: "Before", icon: null, values: { note: "Kept" } });
+    const table = { id: "d1", title: "Ideas", icon: null, properties: [{ id: "name", type: "title" }], rows: [row("r1"), row("r2"), row("r3")] } as unknown as DatabaseData;
+    const { withQueuedChanges } = await tabWith(
+      ["/pages/d1", { title: "Shopping", description: "For the week" }],
+      ["/pages/r1", { title: "Bread", icon: "B" }],
+      // What was typed last counts.
+      ["/databases/d1/rows/r2", { values: { name: "Milk" } }],
+      ["/pages/r2", { title: "Oat milk" }],
+      ["/databases/d1/rows/r2", { values: { note: "Two" } }],
+      ["/pages/d1", { icon: "S" }],
+    );
+    const shown = withQueuedChanges(table);
+    expect(shown).toMatchObject({ title: "Shopping", icon: "S" });
+    expect(shown).not.toHaveProperty("description");
+    expect(shown.rows.map(({ title, icon, values }) => [title, icon, values.note])).toEqual([
+      ["Bread", "B", "Kept"],
+      ["Oat milk", null, "Two"],
+      ["Before", null, "Kept"],
+    ]);
   });
 });
 

@@ -16,6 +16,10 @@ All data lives in the folder mounted on `/data`:
 **Backing up Whispmind = backing up this folder**, with any backup tool, or with periodic snapshots if it sits on
 ZFS or Btrfs. Markdown exports (pages) and CSV/JSON exports (databases) can be
 downloaded from the interface; they give you your data in a readable format, they don't replace backups.
+The export of a page or a space is written while it is downloaded, one page after the other. When a page in it is deleted for
+good meanwhile, or you may no longer read one, the download breaks off rather than leave a gap: start it again. So it does
+when a database in it, or a row of one, is moved to the trash before its turn comes. Other pages in the trash by then are
+still written.
 The admin can also download a full backup from **Administration › Backup** (a .zip to unzip into `/data`, with the container stopped, to restore).
 
 **Automatic backups** (Administration › Automatic backups) make that same .zip every day or every week, at a set
@@ -64,7 +68,7 @@ To connect Claude's connectors to Whispmind, that address must be reachable from
 Single-use upload addresses (`/api/uploads/<secret>`, issued by the MCP tool `create_upload_url`) hold their secret in the path, so a proxy or tunnel access log records it. It works once and expires within minutes; turn off path logging for `/api/uploads/` if that is not enough for you. Whispmind's own log hides it.
 
 The proxy must let **WebSockets** through on `/collab` (real-time collaborative editing): in Nginx Proxy Manager, tick *Websockets Support*.
-`/api/events` is a long-lived stream (server-sent events) that keeps the sidebar up to date when others add pages: Whispmind asks Nginx not to buffer it; other proxies may need buffering turned off for it.
+`/api/events` is a long-lived stream (server-sent events) that keeps the sidebar, and the title and icon of an open page, up to date when others change them: Whispmind asks Nginx not to buffer it; other proxies may need buffering turned off for it.
 Also check its upload size limit (`client_max_body_size` in Nginx) for attached files.
 
 Whispmind expects the path of each request in its first line, which is what reverse proxies such as Caddy and Nginx send. A request line that gives a full address (`GET http://…`, the form meant for forward proxies) is answered `400 bad_request_target`.
@@ -74,6 +78,9 @@ Whispmind expects the path of each request in its first line, which is what reve
 The image is published on GitHub's registry for amd64 and arm64: `ghcr.io/mxmahmoud/whispmind`.
 Tags: `latest` (last release), each version (`x.y.z`) and its line (`x.y`, the last x.y.z). Images built by hand from
 unreleased code are tagged `edge-<commit>`: not for data you care about.
+
+With 512 MB of memory, Whispmind handles databases of up to some 20,000 rows; one of 65,000 rows that is read or exported
+whole needs more (in a trial with 512 MB, the server ran out of memory and stopped).
 
 ### With Docker Compose (recommended)
 
@@ -161,10 +168,13 @@ the code, publish your version and set `SOURCE_CODE_URL` in `packages/shared/src
 ## Upgrading from Nootion
 
 Whispmind continues Nootion (see [PROVENANCE.md](project/PROVENANCE.md)) and starts on a data folder used by
-Nootion, up to the version recorded there, or by the borotj fork of it: the database and the files are used as they
-are, and migrations that both projects ship under different numbers are recorded, not run twice. The database keeps
-its file name, `nootion.db`, for compatibility. Moving from a newer Nootion release, or back to Nootion afterwards,
-is not supported: restore a backup instead. Back up the data folder before switching.
+Nootion, up to its release 6.4.0, or by the borotj fork of it, up to the version recorded there: the database and the
+files are used as they are, and migrations that both projects ship under different numbers are recorded, not run twice.
+The database keeps its file name, `nootion.db`, for compatibility. Moving from a newer Nootion release, or back to
+Nootion afterwards, is not supported: restore a backup instead. Back up the data folder before switching.
+In a data folder of the borotj fork that Whispmind 6.3.6 or an earlier version has used since, a routine that was saved with
+an API token no longer keeps to the spaces of that token: it runs with all the rights of its owner, like one saved in the
+app. Save it with the token again, or delete it.
 
 Nootion 6.3.0 can indent blocks under another block. Whispmind keeps them and shows them indented, but can't make or
 fold them yet ([EDITOR.md](EDITOR.md#blocks-indented-under-another-block)). Whispmind 6.2.4 and 6.2.5 don't start on a
@@ -354,7 +364,7 @@ it. People who can only read it get, through the API or MCP, their names, whethe
 not what they do. A routine without a database is its owner's alone: administrators can't see it, change it, turn it off
 or run it in the app. The activity log says that one was made, changed or paused, without its name, and the list of AI
 runs shows whose runs there were, without their text. Disabling an account stops that person's routines: their runs
-fail, and each is paused after five.
+fail, and each is [paused](ROUTINES.md#failures-and-pauses) after a few.
 
 What one person's routines can use up is limited: 100 routines a person; 200 runs of a routine in 24 hours, and 60 in an
 hour when changes in a database set it off; 30 notices a person gets in an hour. Runs are counted in windows that begin
@@ -385,7 +395,7 @@ slow services that one person's routines call can delay other people's. The othe
 - **Settings**: changes in Security, E-mail, SSO, automatic backups and plugins (the names of the settings changed,
   never the passwords or keys), SCIM tokens made or removed.
 - **Routines**: routines created, changed (the names of the settings changed, never their content), taken over, turned
-  on, turned off or deleted, and those Whispmind paused, with the reason: after five failures in a row, or because a
+  on, turned off or deleted, and those Whispmind paused, with the reason: after failures in a row, or because a
   column that sets the routine off was deleted or became another type. A change of what the AI may read
   is named as such, and so is a routine that comes to read everything its owner can. The line's target is the routine
   (its name), and the database it belongs to is in the line's details. A routine without a database is its owner's
@@ -396,7 +406,8 @@ slow services that one person's routines call can delay other people's. The othe
   model calls; the time they worked is in the line's details, in the CSV. A run stopped by an administrator has a line
   of its own that names the administrator. A suggested change that its owner applied has a line that says what it did (a
   new page, rows added…), and so has a routine's result that waited and was applied, without what it says. What was
-  asked, read, answered or written is never logged.
+  asked, read, answered or written is never logged. *Texts no longer count as from outside* names who said of an import, or
+  of a page with all below it, that the assistant may treat it as their own words, and of how many pages.
 
 A line for something Whispmind did by itself, such as pausing a routine or deleting a file that nothing shows any more,
 says **Automatically** in place of a person. Each line has the person (their name is kept after their account is
@@ -589,14 +600,22 @@ Pages and databases already opened on a device stay available without network, i
 (the service worker needs HTTPS here too, except on `localhost`):
 
 - **Page content** is kept on the device and can be edited offline. When the connection comes back it is merged with
-  the changes others made meanwhile, with no conflict (the editor is built on Yjs).
+  the changes others made meanwhile, with no conflict (the editor is built on Yjs). What you wrote on a page that you
+  left before that is sent when you open the page again, or sign out.
 - **Database cells, page titles and icons** changed offline wait in a queue and are sent in order when the connection
   comes back. If someone changed the same cell meanwhile, the last change sent wins. They also wait when the sign-in has
-  ended meanwhile, until the same person signs in again.
+  ended meanwhile, until the same person signs in again, and while a proxy in front of the server asks for a sign-in of
+  its own.
 - Creating or deleting pages and rows, and changing columns, views or sharing need the connection.
 - A badge shows when the app is offline, how many changes are waiting, and the changes the server refused
   (for example a row deleted meanwhile).
-- Signing out removes everything kept on the device for that account.
+- Signing out removes everything kept on the device for that account. Changes that still wait are sent first, and so is
+  what you wrote on pages, also on those you have left since or have open in another tab. Without a connection you stay
+  signed in, and all of it goes on waiting. When something can't be sent for another reason, such as text on a page that
+  is read-only by now, Whispmind asks before it goes on, and names the pages. It asks as well when the browser doesn't
+  say in time what it keeps of a page.
+- When a sign-in has ended by itself and somebody else signs in in the same browser, what was kept there for the person
+  before is removed too, whether it was sent or not.
 
 ### Notifications
 
@@ -647,8 +666,10 @@ another tool), can be imported as pages. Open the import from:
 - the import button next to a space's name in the sidebar;
 - a page's menu in the sidebar (**…** › *Import files*): what is imported goes under that page.
 
-Drop the files or the .zip, or choose them, then *Import*. The import runs on the server with its progress: you can
-leave the page, it carries on.
+Drop the files or the .zip, or choose them, then *Import*. Tick *I wrote this myself* when all of it is yours: else the
+AI assistant treats it as a text from outside, and its changes wait for you once it has read it (see
+[AI_ASSISTANT.md](AI_ASSISTANT.md#texts-of-your-own-that-count-as-from-outside)). The import runs on the server with its
+progress: you can leave the page, it carries on.
 
 How files become pages:
 
@@ -693,7 +714,8 @@ access to the tool's API and to its file storage.
 2. On each top-level page to import, add the integration from the page's connections menu: its subpages and
    databases follow.
 3. Copy the integration's secret, paste it on the import screen and start the import. It runs on the server:
-   the screen can be closed meanwhile.
+   the screen can be closed meanwhile. *I wrote this myself* means the same as for an import from files, and is asked
+   anew each time.
 
 What is imported:
 

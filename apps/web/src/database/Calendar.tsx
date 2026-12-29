@@ -50,6 +50,8 @@ export interface CalendarEntry {
   last?: string;
   startTime?: string | null;
   endTime?: string | null;
+  /** The moment it starts, for the order within a day; null without a time. */
+  startsAt?: number | null;
 }
 
 const timeOf = (iso: string | null | undefined) => {
@@ -58,12 +60,25 @@ const timeOf = (iso: string | null | undefined) => {
   return Number.isNaN(d.getTime()) ? null : formatTime(d);
 };
 
+/**
+ * The entries of a day in the order a calendar lists them: first those over several days, the earliest on top, so that their bars
+ * go on beside each other, then those without a time, then the others by the clock. Among these is one over several days that begins
+ * at a time, on its first day: a night that ends after midnight doesn't stand above the morning before it. Else they stay as the rows are.
+ */
+function inOrder(entries: CalendarEntry[], day: string): CalendarEntry[] {
+  const begins = (e: CalendarEntry) => e.startsAt != null && e.first === day;
+  const kind = (e: CalendarEntry) => (begins(e) ? 2 : e.first !== e.last ? 0 : 1);
+  return [...entries].sort((a, b) => kind(a) - kind(b) || (a.first ?? "").localeCompare(b.first ?? "") || (a.startsAt ?? 0) - (b.startsAt ?? 0));
+}
+
 /** Places a row on the days of its date (or date range), with its times. */
 export function placeRow(map: Map<string, CalendarEntry[]>, entry: CalendarEntry, prop: DatabaseProperty) {
   const days = rowDays(prop, entry.row);
   if (!days.length) return;
   const value = prop.type === "date" ? (entry.row.values[prop.id] as DateValue | null | undefined) : null;
-  const placed = { ...entry, first: days[0], last: days[days.length - 1], startTime: timeOf(value?.start), endTime: timeOf(value?.end) };
+  const startTime = timeOf(value?.start);
+  const startsAt = startTime ? new Date(value!.start).getTime() : null;
+  const placed = { ...entry, first: days[0], last: days[days.length - 1], startTime, endTime: timeOf(value?.end), startsAt };
   for (const day of days) map.set(day, [...(map.get(day) ?? []), placed]);
 }
 
@@ -140,7 +155,8 @@ export function CalendarGrid({
 
   return (
     <div className="text-sm">
-      <div className="mb-2 flex flex-wrap items-center gap-1">
+      {/* On a phone it takes two lines, and the second one ends where the first does. */}
+      <div className="mb-2 flex flex-wrap items-center justify-end gap-1">
         <h3 className="mr-auto font-medium first-letter:uppercase" aria-live="polite">
           {title}
         </h3>
@@ -155,19 +171,20 @@ export function CalendarGrid({
             {t("calendar.week")}
           </button>
         </div>
-        <button data-print-hide className={btn} onClick={() => move(-1)} aria-label={t("calendar.previous")}>
-          <ChevronLeft size={16} />
-        </button>
-        <button
-          data-print-hide
-          className="rounded px-2 py-0.5 text-xs text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
-          onClick={() => setAnchor(today)}
-        >
-          {t("calendar.today")}
-        </button>
-        <button data-print-hide className={btn} onClick={() => move(1)} aria-label={t("calendar.next")}>
-          <ChevronRight size={16} />
-        </button>
+        <div data-calendar-steps className="flex items-center gap-1" data-print-hide>
+          <button className={btn} onClick={() => move(-1)} aria-label={t("calendar.previous")}>
+            <ChevronLeft size={16} />
+          </button>
+          <button
+            className="rounded px-2 py-0.5 text-xs text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+            onClick={() => setAnchor(today)}
+          >
+            {t("calendar.today")}
+          </button>
+          <button className={btn} onClick={() => move(1)} aria-label={t("calendar.next")}>
+            <ChevronRight size={16} />
+          </button>
+        </div>
       </div>
       <div className="grid grid-cols-7 border-l border-t border-neutral-200 dark:border-neutral-800" role="grid" aria-label={title}>
         {weekdays.map((w) => (
@@ -208,7 +225,7 @@ export function CalendarGrid({
                   </button>
                 )}
               </div>
-              {(entries.get(day) ?? []).map((entry) => {
+              {inOrder(entries.get(day) ?? [], day).map((entry) => {
                 // Over several days it shows as one bar across them: square where it goes on.
                 const goesOn = entry.first !== entry.last;
                 const isFirst = !goesOn || day === entry.first;
@@ -227,16 +244,17 @@ export function CalendarGrid({
                     title={[entry.row.title || t("common.untitled"), entry.hint].filter(Boolean).join(" · ")}
                     {...formatAttrs(formats.get(entry.row.id)?.row)}
                     data-row={entry.row.id}
-                    className={`cursor-pointer ${goesOn ? "truncate" : "sm:truncate"} rounded px-1 py-0.5 text-[11px] leading-tight shadow-sm hover:brightness-95 sm:text-xs ${isFirst ? "" : "-ml-1 rounded-l-none border-l-0 sm:-ml-1.5"} ${isLast ? "" : "-mr-1 rounded-r-none border-r-0 sm:-mr-1.5"} ${
+                    className={`cursor-pointer ${goesOn ? "truncate" : "sm:truncate"} rounded px-1 py-0.5 max-sm:px-0.5 text-[11px] leading-tight shadow-sm hover:brightness-95 sm:text-xs ${isFirst ? "" : "-ml-1 rounded-l-none border-l-0 sm:-ml-1.5"} ${isLast ? "" : "-mr-1 rounded-r-none border-r-0 sm:-mr-1.5"} ${
                       entry.color
                         ? OPTION_CLASSES[entry.color]
                         : "border border-neutral-200 bg-white hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700"
                     }`}
                   >
-                    {/* On phones a one-day entry wraps to three lines; the clamp stays off the flex item itself. */}
+                    {/* On phones a one-day entry wraps to three lines, but never inside its time, which is a box of its own: Chromium would
+                        leave the first letter of the name beside it. The clamp stays off the flex item itself. */}
                     <span className={goesOn ? undefined : "max-sm:line-clamp-3 max-sm:break-words"}>
                       {isFirst && entry.startTime && (
-                        <span className="mr-1 tabular-nums opacity-70">
+                        <span className={`mr-1 break-normal tabular-nums opacity-70 ${goesOn ? "" : "max-sm:inline-block"}`}>
                           {!goesOn && entry.endTime ? `${entry.startTime}–${entry.endTime}` : entry.startTime}
                         </span>
                       )}

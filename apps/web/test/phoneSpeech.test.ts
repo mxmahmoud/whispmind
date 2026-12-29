@@ -659,3 +659,30 @@ describe("what a person sees in the Android app", () => {
     expect(voiceStatus(browser, true, true).text).not.toContain("without HTTPS");
   });
 });
+
+describe("a microphone that is refused", () => {
+  /** What the person is told when the web view refuses it, in a browser that calls itself `agent`. */
+  async function told(agent: string) {
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { isSecureContext: true, setInterval, clearInterval, setTimeout, clearTimeout }));
+    vi.stubGlobal("navigator", { userAgent: agent, mediaDevices: { getUserMedia: () => Promise.reject(new DOMException("", "NotAllowedError")) } });
+    const { recorderEar } = await page();
+    const e = await recorderEar({ context: () => ({}) as AudioContext, seconds: 60, transcribe: async () => "" }).open().catch((e: unknown) => e);
+    return [troubleOf(e), (e as EarError).message];
+  }
+  const LINUX = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
+  const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+
+  // Its web view refuses without a question, and has no setting for it.
+  it("sends the people of the Linux app to a browser, and all others to the settings", async () => {
+    expect((await told(LINUX))[0]).toBe("denied");
+    // Tauri puts it on every page of the app's window.
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    const [trouble, words] = await told(LINUX);
+    expect(trouble).toBe("desktopLinux");
+    expect(words).toMatch(/app for Linux gets no microphone\. Open this server in a browser/);
+    expect((await told(MAC))[0]).toBe("denied");
+    // On the pages of the Android app too, whose web view names Linux as well.
+    phone();
+    expect((await told("Mozilla/5.0 (Linux; Android 16; wv)"))[0]).toBe("denied");
+  });
+});

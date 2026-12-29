@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { aiFence, fenceAttr, fenceBlock, fenceTag, fenceText, UNTRUSTED } from "../src/ai-fence.js";
 import { createSanitizer, sanitizeText, type SanitizeScope } from "../src/ai-sanitize.js";
 import type { ProseMirrorNode } from "../src/collab.js";
-import { parseMarkdown } from "../src/markdown-in.js";
+import { parseMarkdown, readSentMarkdown } from "../src/markdown-in.js";
 
 describe("fence", () => {
   /**
@@ -64,17 +64,17 @@ const ORIGIN = "https://notes.example";
 const scope: SanitizeScope = { sources: [SOURCE, WIKI, "not an address", "javascript:alert(1)"], pages: [PAGE], origin: ORIGIN };
 const clean = (text: unknown) => createSanitizer(scope).text(text);
 
-/** What the server's Markdown reader (pages, inserted answers, rows' content) draws from a text. */
+/** What the server's Markdown reader draws from a text, as it is sent for a page or a row, and with the basic signs only (plugins). */
 function drawn(markdown: string): { images: string[]; links: string[] } {
-  const images: string[] = [];
-  const links: string[] = [];
+  const images = new Set<string>();
+  const links = new Set<string>();
   const walk = (n: ProseMirrorNode) => {
-    if (n.type === "image") images.push(String(n.attrs?.src));
-    for (const m of n.marks ?? []) if (m.type === "link") links.push(String(m.attrs?.href));
+    if (n.type === "image") images.add(String(n.attrs?.src));
+    for (const m of n.marks ?? []) if (m.type === "link") links.add(String(m.attrs?.href));
     n.content?.forEach(walk);
   };
-  walk(parseMarkdown(markdown));
-  return { images, links };
+  for (const read of [readSentMarkdown, parseMarkdown]) walk(read(markdown));
+  return { images: [...images], links: [...links] };
 }
 
 /**
@@ -140,6 +140,14 @@ const HOSTILE = [
   "> ![quoted](https://x.example/p.png)",
   "[read this](https://evil.example/?q=secret)",
   '[a](https://evil.example "title") [b](<https://evil.example/a b>)',
+  '> [a](https://evil.example/x\n> "title")\n\n> > [b](https://evil.example/y  \n>>   "t")',
+  // Any white space ends an address, and what joins two lines may stand before the title.
+  '[a](https://evil.example/?q=secret\u00a0"two words") [b](https://evil.example/?q=secret \u202f"two words")',
+  '[a](https://evil.example/?q=secret\u3000"two words") [b](https://evil.example/?q=secret\u2028"two words") [c](https://evil.example/?q=secret\ufeff"two words")',
+  '[a](https://evil.example/?q=secret\n\u00a0"two words")\n\n> [b](https://evil.example/?q=secret\n\u00a0> "two words")',
+  '[a](https://evil.example/?q=secret \\\n"t")\n\n> [b](https://evil.example/?q=secret \\\n> "two words")',
+  "> [a](https://evil.example/?q=secret\n> 'two words')\n\n> [b](\n> https://evil.example/?q=secret)",
+  "<details>\n```\n</details>\n![x](https://x.example/p)\n```",
   "[a](//evil.example/x) [b](\\\\evil.example/x) [c](/\\evil.example/x)",
   "[a](javascript:alert(1)) [b](JaVaScRiPt:alert(1)) [c](data:text/html,x) [d](mailto:x@evil.example?body=secret)",
   "[a]( https://evil.example ) [b](\nhttps://evil.example\n)",
@@ -255,6 +263,104 @@ describe("sanitizer", () => {
       for (const href of drawn(out).links) expect([SOURCE], text).toContain(href);
       expect(out, text).not.toMatch(/\]\((?!https:\/\/news\.example\.org\/events\/2026\?city=lyon\))/);
     }
+  });
+
+  it("leads nowhere else when the page reads it, however a link, its address and its title are written", () => {
+    /** What ends the text: a link that may stay. It is still one when the links before it were found one by one. */
+    const kept = `\n\n[news](${SOURCE})`;
+    const allowed = new Set([SOURCE]);
+    let foreign = 0;
+    const check = (text: string) => {
+      const [before, out] = [drawn(text), clean(text + kept)];
+      if ([...before.links, ...before.images].some((address) => !allowed.has(address))) foreign++;
+      const { links, images } = drawn(out);
+      const shown = JSON.stringify(text);
+      if (images.length || links.some((href) => !allowed.has(href))) expect.fail(`${shown} leads to ${[...links, ...images].join(" ")} as ${JSON.stringify(out)}`);
+      if (!out.endsWith(kept)) expect.fail(`${shown} takes the link after it with it: ${JSON.stringify(out)}`);
+      if (clean(out) !== out) expect.fail(`${shown} changes when it is cleaned again`);
+    };
+
+    /** Every character that a pattern takes as white space, and some that only look like it. */
+    const spaces = [..." \t\v\f\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff\u0085\u180e\u200b\u2060\u00ad"];
+    const lineBreaks = ["\n", "\r\n", "\r", "\n   ", "\n\u00a0", "\n\t\u3000", " \\\n", "\u00a0\\\n", "\\\n", "  \n", " \\\n\u2003"];
+    const gaps = ["", ...spaces, ...spaces.flatMap((space) => [` ${space}`, `${space} `, `${space}${space}`]), ...lineBreaks, ' "a"\u00a0', " \\", " \\ "];
+    const titles = ["", '"t"', '"two words"', "'two words'", "(two words)", '"two\nlines"', '"a" "b c"', '""', '"a \\" b"', "“two words”"];
+    const address = "https://evil.example/?q=secret";
+    for (const gap of gaps) for (const title of titles) for (const after of ["", "\u00a0"]) check(`[open it](${address}${gap}${title}${after})`);
+
+    /** Everything a link can stand in, as the lines of a page. */
+    const lines = (first: string, others: string) => (text: string) => first + text.replace(/\r\n?|\n/g, `\n${others}`);
+    const places: ((link: string) => string)[] = [
+      ...["", "x ", "\u00a0", "# ", "- ", "1. ", "- [ ] ", "* a\n  - ", "\\\n", "`a` ", "$a$ ", "a<br>", "\\", "!", "[a]", "\\!"].map((first) => lines(first, "")),
+      ...["> ", ">", ">\u00a0", "\u00a0> ", "> > ", ">> ", "> - ", "> # "].map((sign) => lines(sign, sign.replace(/[-#] $/, ""))),
+      lines("> 💡 ", "> "),
+      lines("> [!note] ", "> "),
+      lines("> [!note]\n> ", "> "),
+      lines("> 💡 a\n> > ", "> > "),
+      lines(`${"> ".repeat(25)}`, "> ".repeat(25)),
+      (link) => `| a | b |\n| --- | --- |\n| ${link} | \\| ${link} |`,
+      (link) => `| ${link} |\n|---|`,
+      (link) => `<details><summary>${link}</summary>\n\n${link}\n\n</details>`,
+      (link) => `<details open>${link}</details>`,
+      (link) => `<details>\n<summary>a</summary>${link}\n</details>`,
+      ...["==", "**", "__", "~~", "*", "_", "`", "``", "$"].map((sign) => (link: string) => `${sign}${link}${sign}`),
+      (link) => `**a ==b ~~${link}~~==**`,
+      (link) => `<u>${link}</u> <U>${link}</U>`,
+      (link) => `\`\`\`\n\`\`\`\n${link}\n\n~~~\n${link}\n~~~`,
+      (link) => `[${link}](${SOURCE})`,
+      (link) => `[${link}](${address})`,
+      (link) => `![${link}](${address})`,
+    ];
+    const label = ["a", "", "a [b] c", "a [b", "a\\]b", "a\nb", "a\\\nb", "**a**", "`]`", "![i](https://x.example/p)", `[s](${SOURCE})`, "<b>", "|", "\\|"];
+    const written = [
+      `(${address})`,
+      ...['\u00a0"two words"', ' \\\n"t"', '\n"two words"', "\n'two words'", '\n\u3000"t"', ' "a"\u00a0"b"'].map((rest) => `(${address}${rest})`),
+      `(<${address}>)`,
+      `(<${address} "two words">)`,
+      `(<${address}>\u00a0"two words")`,
+      `(\u00a0${address})`,
+      `(\n${address})`,
+      `(HTTPS://EVIL.example/a(b)c "t")`,
+      `(${SOURCE}&q=secret\u00a0"two words")`,
+      `(${SOURCE}\u00a0"two words")`,
+      `(mailto:x@evil.example?body=secret\u2028"two words")`,
+      `(/api/attachments/0b0c\u00a0"two words")`,
+      `(https&#58;//evil.example\u00a0"two words")`,
+      `(${address}\\|x\u00a0"two words")`,
+      `(${address}<br>"t")`,
+      "[r]",
+    ];
+    for (const place of places) for (const rest of written) for (const sign of ["", "!"]) check(place(`${sign}[a]${rest}`));
+    for (const text of label) for (const rest of written) for (const sign of ["", "!"]) check(`${sign}[${text}]${rest}\n\n[r]: ${address}\u00a0"two words"`);
+    for (const text of [
+      `[a][r] [r] ![r]\n\n[r]: ${address}\u00a0"two words"\n\n> [s]:\n>\u00a0${address} "t"`,
+      `<${address}> <x@evil.example> <a href="${address}">a</a> <a\u00a0href=${address}>b</a> <img src=${address}>`,
+      `<u>[a](${address}</u>\u00a0"two words") [a]<br>(${address}) [a](${address}<br>)`,
+      `&#91;a](${address}) [a&#93;(${address}) [a]&#40;${address})`,
+    ])
+      check(text);
+    // Most of these are links of the page, or it would only show that text without any stays as it is.
+    expect(foreign).toBeGreaterThan(500);
+
+    /** And put together at random, in the same way each time: a link with a piece too many or too few, among other signs. */
+    const signs = ["[a", "[", "]", "](", "(", ")", "![", "[a](", address, SOURCE, '"', "'", "\\", "\n", "\n\n", "> ", "- ", "| ", "\n|---|\n", "`", "```", "==", "**", "!", "<", ">", "<u>", "</u>", "<br>", "<details>", "</details>", "\u00a0", "a b", "$", "[r]: "];
+    const between = [...gaps, "\n> ", "\n>", "\n>\u00a0", "\n\u00a0> ", " \\\n> ", "\n> > ", "\n- ", "|", "\\|", "<br>", "=="];
+    let seed = 7;
+    const next = (below: number) => (seed = (seed * 48271) % 2147483647) % below;
+    const some = (list: readonly string[], most: number) => Array.from({ length: next(most + 1) }, () => list[next(list.length)]!).join("");
+    const hostile = () => {
+      const link = [next(4) ? "[" : "![", some(label, 2), "](", next(8) ? "" : some(between, 2), next(8) ? address : SOURCE, some(between, 3), next(4) ? titles[next(titles.length)]! : "", some(between, 1), next(12) ? ")" : ""];
+      if (!next(4)) link.splice(next(link.length), next(2), signs[next(signs.length)]!);
+      return link.join("");
+    };
+    foreign = 0;
+    for (let i = 0; i < 6_000; i++) {
+      const text = some(signs, 4) + hostile() + some(signs, 3) + (next(3) ? "" : hostile());
+      if (drawn(text).links.some((href) => !allowed.has(href))) foreign++;
+      const { links, images } = drawn(clean(text));
+      if (images.length || links.some((href) => !allowed.has(href))) expect.fail(`${JSON.stringify(text)} leads to ${[...links, ...images].join(" ")}`);
+    }
+    expect(foreign).toBeGreaterThan(500);
   });
 
   it("keeps links to the addresses the run gathered and to the pages it retrieved", () => {
@@ -423,7 +529,7 @@ describe("sanitizer", () => {
       { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "x" }] }, { type: "paragraph" }] }] },
     ]);
     expect(s.removed).toMatchObject({ images: 3, links: 3 });
-    const parsed = s.nodes(parseMarkdown(`![a](https://evil.example/p.png)\n\n[x](https://evil.example) [y](${SOURCE})`).content);
+    const parsed = s.nodes(readSentMarkdown(`![a](https://evil.example/p.png)\n\n[x](https://evil.example) [y](${SOURCE})`).content);
     expect(JSON.stringify(parsed)).not.toContain("evil.example");
     expect(JSON.stringify(parsed)).toContain(SOURCE);
     expect(s.nodes("not blocks")).toEqual([]);

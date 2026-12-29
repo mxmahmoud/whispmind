@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { GroupSummary, PageDetail, PageSummary, SearchResult, UserDirectoryEntry, WorkspaceSummary } from "@whispmind/shared";
+import { READ_AGAIN_HEADER, t, type GroupSummary, type PageDetail, type PageSummary, type SearchResult, type UserDirectoryEntry, type WorkspaceSummary } from "@whispmind/shared";
 import { api, isOfflineError } from "./api";
 import { useOfflineQueue, withQueuedPage, withQueuedPages } from "./offline";
 
@@ -72,11 +72,28 @@ export function useSharedPages() {
   });
 }
 
+/** Open pages that are being read again because of somebody else. */
+const readAgain = new Set<string>();
+
+/**
+ * Reads a page again, or all of them, after a change by somebody else. The person who has it open doesn't visit it by that,
+ * or it would come first among the pages visited last each time others type in its title. A page that isn't open is only
+ * marked: it is read, and visited, as it is opened.
+ */
+export async function pagesChanged(qc: QueryClient, id?: string) {
+  const queryKey = id ? keys.page(id) : (["page"] as const);
+  const open = qc.getQueryCache().findAll({ queryKey, type: "active" });
+  const ids = open.map((query) => query.queryKey[1] as string);
+  for (const each of ids) readAgain.add(each);
+  await qc.invalidateQueries({ queryKey });
+  for (const each of ids) readAgain.delete(each);
+}
+
 export function usePage(id: string, enabled = true) {
   const { pending } = useOfflineQueue();
   return useQuery({
     queryKey: keys.page(id),
-    queryFn: async () => (await api<{ page: PageDetail }>(`/pages/${id}`)).page,
+    queryFn: async () => (await api<{ page: PageDetail }>(`/pages/${id}`, readAgain.has(id) ? { headers: { [READ_AGAIN_HEADER]: "1" } } : {})).page,
     // Title or icon changed offline shows until the server has it.
     select: pending ? withQueuedPage : undefined,
     enabled: !!id && enabled,
@@ -111,9 +128,36 @@ export function useLinkedPage(id: string) {
   return { data: own.dataUpdatedAt > linked.dataUpdatedAt ? own.data : linked.data, error: linked.error };
 }
 
+/**
+ * What pages are called, to name them to a person: by what the app holds, else by what the server says within two seconds. A
+ * synced block goes by the page it lives in. Those that nobody can name are left out.
+ */
+export async function pageNames(qc: QueryClient, ids: string[]): Promise<string[]> {
+  const listed = qc.getQueriesData<PageSummary[]>({ queryKey: ["pages"] }).flatMap(([, pages]) => pages ?? []);
+  const late = new AbortController();
+  const timer = window.setTimeout(() => late.abort(), 2000);
+  const ask = (id: string) => api<{ page: PageDetail }>(`/pages/${id}?visit=false`, { signal: late.signal }).then(({ page }) => page);
+  const names = await Promise.all(
+    ids.map(async (id) => {
+      const held = qc.getQueryData<PageDetail>(keys.page(id)) ?? listed.find((page) => page.id === id) ?? (await ask(id).catch(() => null));
+      if (!held) return [];
+      const [page] = withQueuedPages([held]);
+      const title = page!.kind === "block" ? (page as PageDetail).breadcrumb.at(-1)?.title : page!.title;
+      return [title || t("common.untitled")];
+    }),
+  );
+  window.clearTimeout(timer);
+  return names.flat();
+}
+
 /** The current user's starred pages, in their chosen order. */
 export function useFavorites() {
-  return useQuery({ queryKey: keys.favorites, queryFn: async () => (await api<{ pages: PageSummary[] }>("/favorites")).pages });
+  const { pending } = useOfflineQueue();
+  return useQuery({
+    queryKey: keys.favorites,
+    queryFn: async () => (await api<{ pages: PageSummary[] }>("/favorites")).pages,
+    select: pending ? withQueuedPages : undefined,
+  });
 }
 
 /** Everyone the user can mention or pick. Not enabled: only what is already loaded, without asking the server. */

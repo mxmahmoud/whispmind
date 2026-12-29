@@ -36,6 +36,7 @@ export const TEXTS = {
     close: "Close",
     stopped: "Stopped.",
     stopping: "Stopping…",
+    stoppingLater: "Stopping as soon as the connection is back…",
     stoppedLate: "Stop came too late: the answer was already finished.",
     empty: "The model gave no answer.",
     escape: "Esc to close",
@@ -141,6 +142,10 @@ export const TEXTS = {
     nothingDone: "The connection broke before the answer was there. Nothing was changed.",
     changesStay: "The connection broke before the answer was there. What was changed before that stays.",
     cutOff: "The connection broke.",
+    stillWriting: "Still working on the answer…",
+    restarted: "The server was restarted before the answer was finished. Nothing was changed.",
+    restartedChanged: "The server was restarted before the answer was finished. What was changed before that stays.",
+    lookAgain: "Look again",
     writingAnswer: "Writing the answer…",
     stoppedChanged: "Stopped. What was changed before stays, and can be undone.",
     lookFind: "Searching your pages: «{words}»",
@@ -161,6 +166,7 @@ export const TEXTS = {
     lookedTried: "Tried to look it up",
     seconds: "{n} s",
     lookFailedWeb: "The web search didn't work: {reason}",
+    lookFailedWebOnly: "The web search didn't work",
     lookNothingWeb: "Nothing found on the web for «{words}»",
     lookNothingFind: "Nothing found in your pages for «{words}»",
     lookPageFailed: "{host}: {reason}",
@@ -245,6 +251,7 @@ export const TEXTS = {
     close: "Fermer",
     stopped: "Arrêté.",
     stopping: "Arrêt en cours…",
+    stoppingLater: "Arrêt dès que la connexion sera rétablie…",
     stoppedLate: "L'arrêt est arrivé trop tard : la réponse était déjà terminée.",
     empty: "Le modèle n'a rien répondu.",
     escape: "Échap pour fermer",
@@ -350,6 +357,10 @@ export const TEXTS = {
     nothingDone: "La connexion a été coupée avant l'arrivée de la réponse. Rien n'a été modifié.",
     changesStay: "La connexion a été coupée avant l'arrivée de la réponse. Ce qui a été modifié avant reste.",
     cutOff: "La connexion a été coupée.",
+    stillWriting: "La réponse est encore en préparation…",
+    restarted: "Le serveur a redémarré avant que la réponse soit terminée. Rien n'a été modifié.",
+    restartedChanged: "Le serveur a redémarré avant que la réponse soit terminée. Ce qui a été modifié avant reste.",
+    lookAgain: "Chercher à nouveau",
     writingAnswer: "Rédaction de la réponse…",
     stoppedChanged: "Arrêté. Ce qui a été modifié avant reste, et peut être annulé.",
     lookFind: "Recherche dans vos pages : « {words} »",
@@ -370,6 +381,7 @@ export const TEXTS = {
     lookedTried: "Recherche tentée",
     seconds: "{n} s",
     lookFailedWeb: "La recherche sur le web n'a pas fonctionné : {reason}",
+    lookFailedWebOnly: "La recherche sur le web n'a pas fonctionné",
     lookNothingWeb: "Rien trouvé sur le web pour « {words} »",
     lookNothingFind: "Rien trouvé dans vos pages pour « {words} »",
     lookPageFailed: "{host} : {reason}",
@@ -454,6 +466,7 @@ export const TEXTS = {
     close: "Schließen",
     stopped: "Gestoppt.",
     stopping: "Wird gestoppt…",
+    stoppingLater: "Wird gestoppt, sobald die Verbindung wieder da ist…",
     stoppedLate: "Stopp kam zu spät: Die Antwort war schon fertig.",
     empty: "Das Modell hat nichts geantwortet.",
     escape: "Esc zum Schließen",
@@ -559,6 +572,10 @@ export const TEXTS = {
     nothingDone: "Die Verbindung ist abgebrochen, bevor die Antwort da war. Es wurde nichts geändert.",
     changesStay: "Die Verbindung ist abgebrochen, bevor die Antwort da war. Was davor geändert wurde, bleibt.",
     cutOff: "Die Verbindung ist abgebrochen.",
+    stillWriting: "Die Antwort ist noch in Arbeit…",
+    restarted: "Der Server wurde neu gestartet, bevor die Antwort fertig war. Es wurde nichts geändert.",
+    restartedChanged: "Der Server wurde neu gestartet, bevor die Antwort fertig war. Was davor geändert wurde, bleibt.",
+    lookAgain: "Noch einmal nachsehen",
     writingAnswer: "Schreibt die Antwort…",
     stoppedChanged: "Gestoppt. Was davor geändert wurde, bleibt und lässt sich rückgängig machen.",
     lookFind: "Durchsucht deine Seiten: «{words}»",
@@ -579,6 +596,7 @@ export const TEXTS = {
     lookedTried: "Nachsehen versucht",
     seconds: "{n} s",
     lookFailedWeb: "Die Websuche hat nicht funktioniert: {reason}",
+    lookFailedWebOnly: "Die Websuche hat nicht funktioniert",
     lookNothingWeb: "Im Web nichts gefunden zu «{words}»",
     lookNothingFind: "In deinen Seiten nichts gefunden zu «{words}»",
     lookPageFailed: "{host}: {reason}",
@@ -663,6 +681,7 @@ export const TEXTS = {
     close: "Cerrar",
     stopped: "Detenido.",
     stopping: "Deteniendo…",
+    stoppingLater: "Se detendrá en cuanto vuelva la conexión…",
     stoppedLate: "Se pulsó Detener demasiado tarde: la respuesta ya estaba terminada.",
     empty: "El modelo no respondió nada.",
     escape: "Esc para cerrar",
@@ -768,6 +787,10 @@ export const TEXTS = {
     nothingDone: "Se cortó la conexión antes de que llegara la respuesta. No se ha cambiado nada.",
     changesStay: "Se cortó la conexión antes de que llegara la respuesta. Lo que se cambió antes se queda.",
     cutOff: "Se ha cortado la conexión.",
+    stillWriting: "Todavía se está preparando la respuesta…",
+    restarted: "El servidor se reinició antes de terminar la respuesta. No se ha cambiado nada.",
+    restartedChanged: "El servidor se reinició antes de terminar la respuesta. Lo que se cambió antes se queda.",
+    lookAgain: "Volver a mirar",
     writingAnswer: "Escribiendo la respuesta…",
     stoppedChanged: "Detenido. Lo que se cambió antes se queda, y se puede deshacer.",
     lookFind: "Buscando en tus páginas: «{words}»",
@@ -788,6 +811,7 @@ export const TEXTS = {
     lookedTried: "Se intentó consultar",
     seconds: "{n} s",
     lookFailedWeb: "La búsqueda en la web no funcionó: {reason}",
+    lookFailedWebOnly: "La búsqueda en la web no funcionó",
     lookNothingWeb: "No se encontró nada en la web sobre «{words}»",
     lookNothingFind: "No se encontró nada en tus páginas sobre «{words}»",
     lookPageFailed: "{host}: {reason}",
@@ -872,6 +896,7 @@ export const TEXTS = {
     close: "Chiudi",
     stopped: "Interrotto.",
     stopping: "Interruzione in corso…",
+    stoppingLater: "Interruzione appena torna la connessione…",
     stoppedLate: "Interrotto troppo tardi: la risposta era già terminata.",
     empty: "Il modello non ha risposto nulla.",
     escape: "Esc per chiudere",
@@ -977,6 +1002,10 @@ export const TEXTS = {
     nothingDone: "La connessione si è interrotta prima che arrivasse la risposta. Non è stato modificato nulla.",
     changesStay: "La connessione si è interrotta prima che arrivasse la risposta. Ciò che è stato modificato prima resta.",
     cutOff: "La connessione si è interrotta.",
+    stillWriting: "La risposta è ancora in preparazione…",
+    restarted: "Il server è stato riavviato prima che la risposta fosse finita. Non è stato modificato nulla.",
+    restartedChanged: "Il server è stato riavviato prima che la risposta fosse finita. Ciò che è stato modificato prima resta.",
+    lookAgain: "Cerca di nuovo",
     writingAnswer: "Scrittura della risposta…",
     stoppedChanged: "Interrotto. Ciò che è stato modificato prima resta, e si può annullare.",
     lookFind: "Ricerca nelle tue pagine: «{words}»",
@@ -997,6 +1026,7 @@ export const TEXTS = {
     lookedTried: "Ricerca tentata",
     seconds: "{n} s",
     lookFailedWeb: "La ricerca sul web non ha funzionato: {reason}",
+    lookFailedWebOnly: "La ricerca sul web non ha funzionato",
     lookNothingWeb: "Nessun risultato sul web per «{words}»",
     lookNothingFind: "Nessun risultato nelle tue pagine per «{words}»",
     lookPageFailed: "{host}: {reason}",
@@ -1172,7 +1202,8 @@ const isRunning = (row) => row.state === "running";
  * What came of an answer whose head says `v: 2`: text, marks of thinking and events in any order, read anew from all that
  * came each time something comes. The text before an event and the text after it are one text, which only grows; an
  * event is read once its line is whole, and until then nothing of it shows. `final` gives the text as it is kept, in
- * place of what was written. An event this version doesn't know is passed over.
+ * place of what was written, and `unsaid` the text without the words that were taken back, which goes on from there. An event
+ * this version doesn't know is passed over.
  *
  * Besides what `quickAnswer` tells: `activity`, the rows of what was looked into (see `rowOf`); `consent`, the question
  * the answer stopped with; `ms`, how long the lookups took; and `phase`, what is going on where the text ends:
@@ -1237,7 +1268,13 @@ const loopAnswer = (sent) => {
       now.written = true;
     } else if (event.type === "changing") {
       now.changing = true;
+      if (event.unsure === true) now.unsure = true;
       now.written = true;
+    } else if (event.type === "unsaid" && typeof event.text === "string") {
+      // Nothing came of what these words said is to change: the server says what is true in their place.
+      now.text = event.text;
+      since = false;
+      delete now.changing;
     } else if (event.type === "asks") {
       // One that asks back is whole: what was being written beside the question is dropped.
       now.asks = true;
@@ -1304,6 +1341,12 @@ const clock = (ms) => {
 };
 const SCOPE = "whispmind-assistant-scope";
 const LAST_LANGUAGE = "whispmind-assistant-language";
+/** The question of a kept conversation that is being answered, by its ids: the app finds its answer when it is opened again. */
+const ASKING = "whispmind-assistant-asking";
+/** The waits before the server is asked again what the assistant is here, while it has never said so (ms). */
+const INFO_AGAIN = [5000, 15_000, 60_000];
+/** How long the app comes back to it (ms). */
+const BACK_WITHIN = 3_600_000;
 /** The effort last chosen for a conversation, and whether the administrator has dismissed the note on the effort setting. */
 const EFFORT = "whispmind-assistant-effort";
 const HINT = "whispmind-assistant-effort-hint";
@@ -1366,6 +1409,12 @@ const LOOKS_STOPPED = [200, 300, 500, ...LOOKS];
 /** One of the efforts the person may choose now (what the server offers), else the standard one. */
 export const effortValue = (offered, wanted) => (Array.isArray(offered) && KNOWN_EFFORTS.includes(wanted) && offered.includes(wanted) ? wanted : "default");
 
+/**
+ * Whether a key is the input method's: the Enter that ends a word typed in Japanese or Chinese. Safari and the macOS app say so
+ * only with the keyCode (lib/focus.ts in the app).
+ */
+const forInputMethod = (e) => (e.nativeEvent ?? e).isComposing || e.keyCode === 229;
+
 /** What went wrong, from an error of the server, in the words the chat acts on. */
 export const failureKind = (error) => {
   switch (error?.code) {
@@ -1405,6 +1454,10 @@ const nextPiece = (reader) =>
   reader.read().catch((e) => {
     throw Object.assign(new Error("broken off", { cause: e }), { status: 0, code: "offline", brokeOff: true });
   });
+/** A page in place of an answer: something in between wrote it, such as the sign-in of a proxy. */
+const refusePage = (res) => {
+  if (res.headers?.get("content-type")?.includes("text/html")) throw Object.assign(new Error("a page instead"), { status: 0, code: "offline", brokeOff: true });
+};
 /** An id for a question, by which the server works it once, however often it is sent. (Only pages over HTTPS have randomUUID.) */
 const newAskId = () =>
   typeof crypto.randomUUID === "function" ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -1425,8 +1478,13 @@ export function waitText(seconds, locale) {
   return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }).format(n);
 }
 
-/** The messages of a conversation as the chat shows them. */
-export const mapMessages = (list) =>
+/** Whether something that an answer changed is there now, by its changes: as the server says it (someMade in chats.js). */
+export const someMade = (changes) => changes.some(({ proposal }) => proposal.undo === "ready" || proposal.undo === "redone");
+/** The same of a message: by its changes where they came with it, else as the server said when the message was read (`made`). */
+const hasMade = (m) => (m.changes ? someMade(m.changes) : m.made === true);
+
+/** The messages of a conversation as the chat shows them. `texts`: what to say of an answer that the server was stopped in the middle of (see `createEngine`). */
+export const mapMessages = (list, texts = null) =>
   (Array.isArray(list) ? list : [])
     .filter((m) => m && (m.role === "user" || m.role === "assistant"))
     .map((m) => ({
@@ -1435,13 +1493,15 @@ export const mapMessages = (list) =>
       content: typeof m.content === "string" ? m.content : "",
       ...(Array.isArray(m.sources) && m.sources.length ? { sources: m.sources } : {}),
       ...(Array.isArray(m.help) && m.help.length ? { help: m.help } : {}),
-      ...(typeof m.error === "string" && m.error ? { error: m.error } : {}),
+      ...(typeof m.error === "string" && m.error ? { error: m.error } : m.cut && texts ? { error: m.made ? texts.restartedChanged : texts.restarted } : {}),
       ...(m.stopped ? { stopped: true } : {}),
       // An answer worked out in steps: its text, steps and changes are the run's.
       ...(typeof m.runId === "string" && m.runId ? { runId: m.runId } : {}),
       // A quick one: the changes themselves are asked for by its id.
       ...(m.way === "quick" ? { way: "quick" } : {}),
       ...(typeof m.answer === "string" && m.answer ? { answer: m.answer } : {}),
+      // Whether something of them is there, where the answer broke off or waits.
+      ...(typeof m.made === "boolean" ? { made: m.made } : {}),
       // The question under which that is kept: asked again, it goes on with it.
       ...(typeof m.answerOf === "string" && m.answerOf ? { answerOf: m.answerOf } : {}),
       ...(typeof m.note === "string" && m.note ? { note: m.note } : {}),
@@ -1544,11 +1604,24 @@ export function whenText(at, now, locale) {
  * `info()` is what /info said; `onEnd(session)` is called when an answer is over; `texts.empty` says the model gave
  * no answer, `texts.nothingDone` that the connection broke and nothing was changed, `texts.changesStay` that it broke and
  * that what was changed before stays, `texts.consentGone` that a question of
- * the assistant is no longer asked; `describe(error)` puts an error in words; `remember(effort)` keeps the effort
- * chosen; `wait(ms)` is for tests.
+ * the assistant is no longer asked, `texts.restarted` and `texts.restartedChanged` that the server was started anew in the
+ * middle of the answer, and that nothing was changed, or that what was stays; `describe(error)` puts an error in words;
+ * `remember(effort)` keeps the effort chosen; `asking` keeps which question is being answered for the next time the app is
+ * opened (`get()`, `set(value)`, null for none); `wait(ms)` is for tests.
  */
-export function createEngine({ api, stream, info, refresh = () => {}, onEnd = () => {}, texts, describe = messageOf, effort = "default", remember = () => {}, wait }) {
+export function createEngine({ api, stream, info, refresh = () => {}, onEnd = () => {}, texts, describe = messageOf, effort = "default", remember = () => {}, asking = { get: () => null, set: () => {} }, wait }) {
   const pause = wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  /** Those who wait to look again at an answer, to be called when that is worth it at once (see `wake`). */
+  const sleepers = new Set();
+  /** Waits for this long, or until `wake`: says whether it was that. */
+  const rest = (ms) => {
+    let up;
+    const woken = new Promise((resolve) => sleepers.add((up = () => resolve(true))));
+    return Promise.race([pause(ms).then(() => false), woken]).finally(() => sleepers.delete(up));
+  };
+  const wakeAll = () => {
+    for (const up of [...sleepers]) up();
+  };
   const sessions = new Map();
   const listeners = new Set();
   let version = 0;
@@ -1583,6 +1656,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   const maxMessages = () => info()?.chats?.maxMessages ?? 200;
   /** Whether the server gives answers that look things up by themselves, in the form `loopAnswer` reads. */
   const loops = () => info()?.loop?.v === 2;
+  /** Whether an answer goes on on the server when this browser leaves it: it is then ended by /stop alone. */
+  const stays = () => info()?.loop?.stays === true;
+  /** Stops an answer on the server, by the id of its question or in a conversation. One that can't be told now is told again (see `findOut`). */
+  const halt = (which) => api("/stop", { method: "POST", body: which }).catch(() => {});
   /** The search service of the web lookups: a yes to the web holds for the one it was given for. */
   const searchHost = () => info()?.loop?.searchHost ?? null;
   /** What the server says of a conversation's yes to the web, where it says anything. */
@@ -1590,7 +1667,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     if (chat && typeof chat === "object" && "web" in chat) S.web = chat.web ? { host: typeof chat.web === "object" ? (chat.web.host ?? null) : searchHost() } : null;
   };
   /** What a message that stopped with a question does not take along when its answer goes on: that comes anew. What it changed before stays. */
-  const ANEW = ["consent", "error", "stopped", "late", "loose", "written", "ms", "sources", "help", "broke", "lost", "unsent", "unasked", "byWords", "spoken"];
+  const ANEW = ["consent", "error", "stopped", "late", "loose", "written", "ms", "sources", "help", "broke", "lost", "there", "unsent", "unasked", "byWords", "spoken"];
   const goingOn = (paused, fields) => ({ ...Object.fromEntries(Object.entries(paused).filter(([name]) => !ANEW.includes(name))), ...fields, activity: [] });
   /** A message whose question to the person is no longer asked. */
   const unasked = ({ consent: _, ...m }) => ({ ...m, unasked: true });
@@ -1619,6 +1696,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     web: null,
     notice: null,
     controller: null,
+    // Stops the answer whose connection broke, while it is asked what became of it (see `findOut`).
+    halt: null,
+    // The look at the conversation that is to come, while another window writes in it.
+    watch: null,
     settleUntil: 0,
     dead: false,
     // Its conversation was deleted.
@@ -1680,7 +1761,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       S.chatId = r.chat.id;
       S.title = r.chat.title || "";
       S.effort = effortValue(info()?.efforts, r.chat.effort);
-      S.messages = mapMessages(r.messages);
+      S.messages = mapMessages(r.messages, texts);
       hearWeb(S, r.chat);
       S.busy = !!r.chat.busy;
       if (S.busy) watch(S, 0);
@@ -1693,30 +1774,99 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     return S;
   }
 
-  /** Looks again, now and then, until nobody is writing an answer in the conversation. */
-  function watch(S, tries) {
+  /** Looks again, now and then, until nobody is writing an answer in the conversation. `wait`: how long until the next look. */
+  function watch(S, tries, wait = WATCH_EVERY) {
     clearTimeout(S.timer);
     if (S.dead || tries > 400) return;
+    const turn = (S.watch = {});
     S.timer = setTimeout(async () => {
-      if (S.dead || !S.chatId) return;
+      // One that was begun since has taken its place.
+      const over = () => S.dead || S.watch !== turn;
+      if (over() || !S.chatId) return;
       try {
         const r = await api(`/chats/${encodeURIComponent(S.chatId)}`);
-        if (S.dead) return;
-        S.messages = mapMessages(r.messages);
+        if (over()) return;
+        S.messages = mapMessages(r.messages, texts);
         S.title = r.chat.title || S.title;
         hearWeb(S, r.chat);
         S.busy = !!r.chat.busy;
         bump();
-        if (S.busy) watch(S, tries + 1);
-        else ended(S);
+        if (S.busy) return watch(S, tries + 1);
+        S.watch = null;
+        // That it was busy, as a question was told that came meanwhile, is over.
+        if (S.notice?.kind === "busy") S.notice = null;
+        await answerThere(S);
       } catch (e) {
+        if (over()) return;
         // Away for a moment: the answer is still to come.
         if (brokeOff(e) || notThere(e)) return watch(S, tries);
         S.busy = false;
+        S.watch = null;
         S.notice = noticeOf(e);
         bump();
       }
-    }, WATCH_EVERY);
+    }, wait);
+  }
+
+  /**
+   * Nobody writes an answer in a conversation any more that this chat didn't read itself. When it is the question noted for the
+   * next start of the app, that is done with; and where it has no answer, as the server was stopped in the middle, what became of
+   * it is asked for, and said under it. Where the conversation ends with an answer, that may be an earlier one: the noted question
+   * may never have reached the server.
+   */
+  async function answerThere(S) {
+    const noted = asking.get();
+    if (noted && noted.chatId === S.chatId) {
+      if (S.messages[S.messages.length - 1]?.role === "user") {
+        asking.set(null);
+        S.messages = [...S.messages, { role: "assistant", askId: noted.askId, content: "", pending: true }];
+        await findOut(S, noted.askId);
+      } else {
+        let is = null;
+        let error = null;
+        try {
+          is = await api(`/asks/${encodeURIComponent(noted.askId)}`);
+        } catch (e) {
+          error = e;
+        }
+        // Another question was asked here meanwhile, and is noted now.
+        if (asking.get()?.askId !== noted.askId) return bump();
+        // It is only being made ready: the answer is still to come.
+        if (is?.state === "writing") {
+          S.busy = true;
+          bump();
+          return watch(S, 0);
+        }
+        // Not known for sure: looked for once more at the next start.
+        if (error && (error.status !== 404 || notThere(error))) return bump();
+        asking.set(null);
+        if (error) {
+          S.notice = { kind: "error", text: texts.nothingDone };
+          return bump();
+        }
+      }
+    }
+    bump();
+    ended(S);
+  }
+
+  /**
+   * The app was closed or loaded anew while an answer was being written, less than an hour ago: opens its conversation where it was
+   * asked, and waits for the answer if it is still to come. Nothing is said of one that can't be opened (any more): nobody asked for it now.
+   */
+  async function comeBack() {
+    const noted = asking.get();
+    if (!noted) return;
+    if (!keeping() || !(Date.now() - noted.at < BACK_WITHIN)) return void asking.set(null);
+    const { key, scope, pageId, chatId } = noted;
+    if (sessions.get(key)?.messages.length || sessions.get(key)?.running) return;
+    const S = await open(key, scope, pageId, chatId);
+    if (S.notice) {
+      if (["gone", "off"].includes(S.notice.kind)) asking.set(null);
+      retire(S);
+      if (sessions.get(key) === S) sessions.delete(key);
+      bump();
+    } else if (!S.busy) await answerThere(S);
   }
 
   /**
@@ -1757,9 +1907,13 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   /**
    * The connection broke before the answer to a question was over, and the server may have gone on with it. Asks what became
    * of it until the server says so, however long it is away: then the answer is shown as it would have been, or that nothing
-   * was changed. Until then the message is `lost` (`broke` stays), and the conversation takes no other question.
+   * was changed. Until then the message is `lost` (`broke` stays, unless the answer came whole after all), and the conversation
+   * takes no other question. Where the server goes on with an answer that was left, it is `lost` for as long as that is written,
+   * and `there` while the server says so: only then is it known to be worked on.
    * `stop`: the person stopped it, which may have come too late: the message is `stopping` until that is known, and what was
-   * made is shown. `instead`: the message to show again when the server never got the request (the one that waits for a
+   * made is shown. They may do so while it is looked for as well (`S.halt`): it is a stop like any other from then on. While the
+   * server can't be reached it is `away`: it is told of the stop as soon as it can.
+   * `instead`: the message to show again when the server never got the request (the one that waits for a
    * yes or a no, for a request that answered it). `before`: the messages to show again then, when the question came after
    * one that waits so: on the server that one still waits.
    *
@@ -1768,11 +1922,11 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   async function findOut(S, askId, { stop = false, instead = null, before = null } = {}) {
     const put = (fields, over = {}) => {
       const last = S.messages[S.messages.length - 1];
-      // No lookup goes on for this browser any more, whatever the server does.
-      S.messages = [...S.messages.slice(0, -1), still({ ...(over.anew ? { role: "assistant", askId, content: "", ...(last.answerOf ? { answerOf: last.answerOf } : {}) } : last), ...(stop ? {} : { broke: true }), ...fields, phase: null })];
+      // No lookup goes on for this browser any more, whatever the server does, unless it is said to work on.
+      const rows = fields.lost && stays() ? (m) => m : still;
+      S.messages = [...S.messages.slice(0, -1), rows({ ...(over.anew ? { role: "assistant", askId, content: "", ...(last.answerOf ? { answerOf: last.answerOf } : {}) } : last), ...(stop ? {} : { broke: true }), ...fields, phase: null })];
       bump();
     };
-    const waits = stop ? LOOKS_STOPPED : LOOKS;
     // What was written by then stays. Of an answer that looked things up, the text is the one the server kept, which holds
     // no link but to what was read; while it can't be had, the message is `loose` (see `keptText`).
     const stopped = (kept) => {
@@ -1781,53 +1935,81 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       put({ pending: false, thinking: 0, lost: false, stopping: false, error: null, stopped: true, ...text });
     };
     /** What the message shows of changes that were made before: those stay. */
-    const { answer: had, changes, note } = S.messages[S.messages.length - 1];
-    const shown = had ? { answer: had, ...(changes ? { changes } : {}), ...(note ? { note } : {}) } : {};
+    const { answer: had, changes, note, made } = S.messages[S.messages.length - 1];
+    const shown = had ? { answer: had, ...(changes ? { changes } : {}), ...(made === undefined ? {} : { made }), ...(note ? { note } : {}) } : {};
+    /** Whether something of them is there: a change that only waits on its card is none. Not denied where nobody has said it. */
+    const hadMade = !!had && (hasMade({ changes, made }) || (!changes && made === undefined));
     S.running = false;
     S.controller = null;
     S.busy = true;
-    put(stop ? { stopping: true } : { lost: true });
+    let looks = 0;
+    S.halt = () => {
+      stop = true;
+      looks = 0;
+      put({ stopping: true, away: false, lost: false, there: false, broke: false });
+      // Between two networks it doesn't arrive: said again before each look.
+      void halt({ askId }).then(wakeAll);
+    };
+    put(stop ? { stopping: true } : { lost: true, there: false });
     /** How often the server said that it never got the question: once may be too early. */
     let missing = 0;
     // Nobody can come back to a conversation that was deleted, or to one that isn't kept and was replaced.
-    for (let looks = 0; !S.forgotten && (S.chatId || !S.dead); looks++) {
+    for (; !S.forgotten && (S.chatId || !S.dead); looks++) {
+      // Said again for as long as it is being written: the first word of it may have been lost, or have come too early.
+      if (stop && looks) await halt({ askId });
       try {
         const is = await api(`/asks/${encodeURIComponent(askId)}`);
         if (is.state !== "writing") {
+          // Why it was cut short is said below.
           const [answer] = mapMessages([is.message]);
-          const { stopped: cut, error, ...told } = answer ?? {};
+          const { stopped: cut, error, ...rest } = answer ?? {};
+          const told = rest.answer ? { ...rest, made: !!is.changed } : rest;
           // A question the answer stopped with is an answer: it waits for the person.
           const nothing = is.state !== "done" || !(told.content?.trim() || told.answer || told.steps || told.runId || told.consent || error);
-          const broke = is.changed || told.answer || had ? texts.changesStay : texts.nothingDone;
+          const changed = is.changed || hadMade;
+          const broke = is.interrupted ? (changed ? texts.restartedChanged : texts.restarted) : changed ? texts.changesStay : texts.nothingDone;
+          // Not ended by the broken connection: somebody stopped it, here or in another window.
+          const halted = !!cut && stays() && !is.left;
           // Nothing came of the answer to the card, and the card still waits.
           if (is.state === "nothing" && told.consent) put({ ...shown, ...told, pending: false, lost: false, stopping: false, error: stop ? null : broke }, { anew: true });
           else if (stop && nothing) stopped(answer);
           // Over before the stop came, it says that the stop came too late; stopped after it had changed something, that this stays.
-          else if (stop) put({ ...told, pending: false, error: error ?? null, ...(told.answer ? { stopped: true, ...(cut ? {} : { late: true }) } : {}) }, { anew: true });
-          else put({ ...(nothing ? shown : {}), ...told, pending: false, lost: false, error: nothing ? [broke, error].filter(Boolean).join(" ") : (error ?? null), ...(cut && told.answer && !nothing ? { stopped: true } : {}) }, { anew: true });
+          else if (stop) put({ ...told, pending: false, error: error ?? null, ...(told.answer ? { stopped: true, ...(cut || is.interrupted ? {} : { late: true }) } : {}) }, { anew: true });
+          // Nothing broke off where it was stopped, nor where it went on and failed by itself.
+          else if (halted || (error && stays())) put({ ...(nothing ? shown : {}), ...told, broke: false, pending: false, lost: false, error: error ?? null, ...(halted ? { stopped: true } : {}) }, { anew: true });
+          else {
+            // Of one that the server was stopped in the middle of, only what it had changed is left.
+            const cutShort = nothing || !!is.interrupted;
+            put({ ...(nothing ? shown : {}), ...told, broke: cutShort, pending: false, lost: false, error: cutShort ? [broke, error].filter(Boolean).join(" ") : (error ?? null), ...(cut && told.answer && !cutShort ? { stopped: true } : {}) }, { anew: true });
+          }
           break;
         }
         // Reached again: it is being written, which the conversation says.
-        put({ lost: false, ...(stop ? { stopping: true } : {}) });
+        put({ lost: !stop && stays(), there: true, ...(stop ? { stopping: true, away: false } : {}) });
       } catch (e) {
         if (e?.status === 404 && !notThere(e) && ++missing > 1) {
-          if (before) {
+          // What it had changed shows that it did reach the server, and was deleted there with its conversation since.
+          if (before && !had) {
             S.messages = before;
             S.busy = false;
+            S.halt = null;
             S.notice = stop ? null : { kind: "error", text: texts.nothingDone };
             return { ok: false, restore: true };
           }
-          if (instead) put({ ...instead, pending: false, lost: false, stopping: false, ...(stop ? {} : { error: had ? texts.changesStay : texts.nothingDone }) }, { anew: true });
+          if (instead) put({ ...instead, ...shown, pending: false, lost: false, stopping: false, ...(stop ? {} : { error: hadMade ? texts.changesStay : texts.nothingDone }) }, { anew: true });
           else if (stop) stopped();
-          else put({ pending: false, lost: false, unsent: true, error: texts.nothingDone }, { anew: true });
+          else put({ ...shown, pending: false, lost: false, ...(had ? {} : { unsent: true }), error: hadMade ? texts.changesStay : texts.nothingDone }, { anew: true });
           break;
         }
-        // While it is only asked once more, a stop goes on being one.
-        if (!stop || brokeOff(e) || notThere(e)) put({ lost: true, stopping: false });
+        // A stop goes on being one, also while nobody hears of it; where leaving the answer was the stop, nobody knows what became of it.
+        if (stop && stays()) put({ stopping: true, away: brokeOff(e) || notThere(e) });
+        else if (!stop || brokeOff(e) || notThere(e)) put({ lost: true, there: false, stopping: false });
       }
-      await pause(waits[Math.min(looks, waits.length - 1)]);
+      const waits = stop ? LOOKS_STOPPED : LOOKS;
+      if (await rest(waits[Math.min(looks, waits.length - 1)])) looks = 0;
     }
     S.busy = false;
+    S.halt = null;
     // An answer to the card may have been taken all the same, and a yes with it: that is to be seen, and can be taken back.
     if (S.chatId && (!S.title || instead) && !S.forgotten) {
       try {
@@ -1863,20 +2045,25 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   }
 
   /**
-   * What a quick question says besides the question: how it was asked, the day it is there, and what "undo that" is about.
+   * What a quick question says besides the question: how it was asked, the day it is there, what "undo that" is about, and that
+   * this chat finds its answer also when the connection closes (`stays`).
    * `answerOf`: the question whose answer it goes on with, when it is asked again after that one stopped to ask
    * something and is no longer asked, or failed after it had changed something: what was changed then is found again,
    * and not made twice.
    */
   function quickBody(S, { spoken, openPageId, answerOf }, kept) {
-    const last = kept ? null : [...S.messages].reverse().find((m) => m.answer);
+    const answers = kept ? [] : S.messages.filter((m) => m.role === "assistant").reverse();
+    const last = answers.find((m) => m.answer);
+    // "Add it anyway" is about the newest one alone: the server is told whether that is the same.
+    const newest = answers.find((m) => m.answer || !unanswered(m));
     return {
       way: "quick",
-      ...(loops() ? { v: 2 } : {}),
+      ...(loops() ? { v: 2, stays: true } : {}),
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       ...(spoken ? { spoken: true } : {}),
       ...(S.scope === "all" && openPageId ? { openPageId } : {}),
       ...(last ? { lastAnswer: last.answer } : {}),
+      ...(newest?.answer ? { newestAnswer: newest.answer } : {}),
       ...(loops() && typeof answerOf === "string" && answerOf ? { answerOf } : {}),
       // Where conversations aren't kept, the browser is the one to remember the person's yes to the web, and for which
       // search service it was: the server knows the one of today.
@@ -1900,6 +2087,12 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     S.messages = S.messages.map((m, i) => (i === last ? { ...m, ...fields } : m));
     bump();
   };
+  /** A question was refused as another window, or an answer that was left, has the conversation: it is watched, and can be stopped (see `stopThere`). */
+  const busyThere = (S) => {
+    if (S.notice?.kind !== "busy" || !S.chatId || !stays()) return;
+    S.busy = true;
+    watch(S, 0);
+  };
   /** An answer is over, whatever became of it. */
   const settle = (S, result) => {
     S.running = false;
@@ -1917,12 +2110,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * error or a stop is sent once). An answer that stopped with a question has no text: that it asked is said in its place. One
    * that had changed something and then broke off says so: what follows may go on from there.
    */
-  const answered = (list) => {
-    const cutShort = (m) => !!m.answer && (!!m.error || (!!m.stopped && !m.content.trim()));
-    const said = (m) => (cutShort(m) ? { ...m, content: [m.content.trim(), BROKE_OFF].filter(Boolean).join("\n\n") } : m.content.trim() || !(m.consent || m.unasked) ? m : { ...m, content: ASKED_WEB });
-    const unanswered = (m) => m?.role === "assistant" && ((m.error && !cutShort(m)) || !said(m).content.trim());
-    return list.filter((m, i) => !unanswered(m) && !unanswered(list[i + 1])).map(said);
-  };
+  const answered = (list) => list.filter((m, i) => !unanswered(m) && !unanswered(list[i + 1])).map(said);
+  const cutShort = (m) => !!m.answer && (!!m.error || (!!m.stopped && !m.content.trim()));
+  const said = (m) => (cutShort(m) ? { ...m, content: [m.content.trim(), BROKE_OFF].filter(Boolean).join("\n\n") } : m.content.trim() || !(m.consent || m.unasked) ? m : { ...m, content: ASKED_WEB });
+  const unanswered = (m) => m?.role === "assistant" && ((m.error && !cutShort(m)) || !said(m).content.trim());
 
   /**
    * Sends a request whose answer comes as it is written, and reads it into the newest message of the session (`askId`:
@@ -1933,6 +2124,15 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * `findOut`).
    */
   async function follow(S, c, { path, body, askId, quick, withHead, refused, begun, inPlace = false, instead = null, before = null }) {
+    // For the app when it is opened again before the answer is over: only a kept conversation can be come back to.
+    if (quick && S.chatId && keeping()) asking.set({ askId, chatId: S.chatId, key: S.key, scope: S.scope, pageId: S.pageId, at: Date.now() });
+    try {
+      return await followed(S, c, { path, body, askId, quick, withHead, refused, begun, inPlace, instead, before });
+    } finally {
+      if (asking.get()?.askId === askId) asking.set(null);
+    }
+  }
+  async function followed(S, c, { path, body, askId, quick, withHead, refused, begun, inPlace, instead, before }) {
     try {
       let res;
       for (let tries = 0; ; tries++) {
@@ -1948,8 +2148,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           throw e;
         }
       }
-      // A page in place of an answer: something in between wrote it, such as the sign-in of a proxy.
-      if (res.headers?.get("content-type")?.includes("text/html")) throw Object.assign(new Error("a page instead"), { status: 0, code: "offline" });
+      refusePage(res);
       begun?.();
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -1960,7 +2159,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       /** What came besides the text. */
       const beside = (now) => {
         const fields = {};
-        for (const name of ["way", "v", "written", "changing", "answer", "changes", "note", "steps", "asks", "consent", "ms"]) if (now[name]) fields[name] = now[name];
+        for (const name of ["way", "v", "written", "changing", "unsure", "answer", "changes", "note", "steps", "asks", "consent", "ms"]) if (now[name]) fields[name] = now[name];
         if (now.sources?.length) fields.sources = now.sources;
         if (now.help?.length) fields.help = now.help;
         // What an answer that looks things up is doing changes back and forth; any other is thought about until something of it comes.
@@ -2051,6 +2250,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     const fail = (e) => {
       S.notice = noticeOf(e);
       if (S.notice.kind === "full") S.full = true;
+      busyThere(S);
       // From the field it would go out as a new question, which knows nothing of what the earlier answer changed.
       if (answerOf && ["error", "busy"].includes(S.notice.kind)) {
         S.notice = { kind: "again", text: S.notice.text, question: q, answerOf };
@@ -2089,7 +2289,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           try {
             const r = await api(`/chats/${encodeURIComponent(S.chatId)}`);
             if (r.messages.length > before.length) {
-              S.messages = mapMessages(r.messages);
+              S.messages = mapMessages(r.messages, texts);
               // The time to wait is in the error only: the answer kept has the server's words.
               const last = S.messages[S.messages.length - 1];
               if (last.error && waitOf(e)) last.error = describe(e);
@@ -2164,6 +2364,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           S.title = "";
         }
         S.notice = noticeOf(e);
+        busyThere(S);
         const again = { kind: "again", text: texts.consentGone ?? describe(e), question: question?.content, answerOf: asked.of };
         // Not kept on the server, the conversation is here alone: the card can't be answered any more, and is taken off.
         if (!kept && e?.code === "consent_gone") {
@@ -2176,7 +2377,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         try {
           const r = await api(`/chats/${encodeURIComponent(S.chatId)}`);
           if (!Array.isArray(r?.messages)) return { ok: false };
-          S.messages = mapMessages(r.messages);
+          S.messages = mapMessages(r.messages, texts);
           S.title = r.chat?.title || S.title;
           hearWeb(S, r.chat);
           const now = S.messages[before.length - 1];
@@ -2235,7 +2436,35 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     open,
     resume,
     fresh,
-    stop: (S) => S.controller?.abort(),
+    comeBack,
+    /**
+     * Stops the answer being read. Closing the connection doesn't end it on a server that goes on (see `stays`): that is told so. One
+     * whose connection broke is stopped as well, while it is looked for.
+     */
+    stop(S) {
+      if (S.halt) return S.halt();
+      const { askId } = S.messages[S.messages.length - 1] ?? {};
+      if (S.controller && askId) void halt({ askId });
+      S.controller?.abort();
+    },
+    /** Stops the answer being written in a conversation that this chat isn't reading: another window's, or its own since the connection broke. */
+    async stopThere(S) {
+      if (S.halt) return S.halt();
+      if (!S.busy || !S.chatId) return;
+      try {
+        await api("/stop", { method: "POST", body: { chatId: S.chatId } });
+      } catch (e) {
+        S.notice = noticeOf(e);
+        return bump();
+      }
+      // What is kept of it is there in a moment.
+      watch(S, 0, 300);
+    },
+    /** The browser is online again, or the app in sight: whoever waits to look for an answer looks now. */
+    wake() {
+      wakeAll();
+      for (const S of sessions.values()) if (S.watch && S.busy && !S.dead) watch(S, 0, 0);
+    },
     /** Takes back the person's yes to the web in this conversation: the assistant asks again before it looks something up there. */
     async forbidWeb(S) {
       if (!S.web) return;
@@ -2468,11 +2697,27 @@ export async function activate(whispmind) {
   const ai = whispmind.ui?.ai ?? null;
   const T = TEXTS[whispmind.locale] ?? TEXTS.en;
   let info = null;
+  /**
+   * Asks the server what the assistant is here. While it has never answered, as the network was away for a moment when the app
+   * was opened, it is asked again (INFO_AGAIN, and once the browser is online or in sight): `known` is called at its first answer.
+   */
+  let known = () => {};
+  let failures = 0;
+  let nextTry;
   const refresh = () =>
     whispmind
       .api("/info")
-      .then((i) => (info = i))
-      .catch(() => {});
+      .then((i) => {
+        const first = !info;
+        info = i;
+        clearTimeout(nextTry);
+        if (first) known();
+      })
+      .catch(() => {
+        if (info || failures >= INFO_AGAIN.length) return;
+        clearTimeout(nextTry);
+        nextTry = setTimeout(() => void refresh(), INFO_AGAIN[failures++]);
+      });
   await refresh();
 
   if (!document.getElementById("whispmind-assistant-css")) {
@@ -2527,6 +2772,7 @@ export async function activate(whispmind) {
    */
   async function stream(body, signal, onText, onThinking) {
     const res = await whispmind.fetch("/run", { method: "POST", body, signal });
+    refusePage(res);
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let all = "";
@@ -2845,7 +3091,26 @@ export async function activate(whispmind) {
     stream: (path, init) => whispmind.fetch(path, init),
     info: () => info,
     refresh,
-    texts: { empty: T.empty, nothingDone: T.nothingDone, changesStay: T.changesStay, consentGone: T.consentGone },
+    texts: { empty: T.empty, nothingDone: T.nothingDone, changesStay: T.changesStay, restarted: T.restarted, restartedChanged: T.restartedChanged, consentGone: T.consentGone },
+    // In the browser's storage, as the tab may be gone by the time the answer is there. Ids alone, and nothing of what was asked.
+    asking: {
+      get: () => {
+        try {
+          const noted = JSON.parse(localStorage.getItem(ASKING) ?? "null");
+          return noted && typeof noted === "object" && [noted.askId, noted.chatId, noted.key].every((id) => typeof id === "string" && id) ? noted : null;
+        } catch {
+          return null;
+        }
+      },
+      set: (value) => {
+        try {
+          if (value) localStorage.setItem(ASKING, JSON.stringify(value));
+          else localStorage.removeItem(ASKING);
+        } catch {
+          // The answer is found in the history.
+        }
+      },
+    },
     effort: (() => {
       try {
         return localStorage.getItem(EFFORT) ?? "default";
@@ -2930,18 +3195,25 @@ export async function activate(whispmind) {
   };
   const WEB_LOOKS = ["web", "page"];
   const OWN_LOOKS = ["find", "read", "table", "days"];
-  /** Why a lookup failed, in a line that stands by itself. */
+  /** Why a lookup failed, in a line that stands by itself. Where nothing more is known than that it did, that is said once. */
   const failText = (row) => {
     // On the web it is the person's own no; anywhere else, what the server lets nobody read here.
     if (row.code === "refused" && WEB_LOOKS.includes(row.kind)) return T.lookRefused;
-    const why = T.lookWhy[Object.hasOwn(T.lookWhy, row.code ?? "") ? row.code : "failed"];
-    if (row.kind === "web") return row.code === "nothing" ? fill(T.lookNothingWeb, { words: row.label }) : fill(T.lookFailedWeb, { reason: why });
+    const code = Object.hasOwn(T.lookWhy, row.code ?? "") ? row.code : "failed";
+    const why = T.lookWhy[code];
+    if (row.kind === "web") return code === "nothing" ? fill(T.lookNothingWeb, { words: row.label }) : code === "failed" ? T.lookFailedWebOnly : fill(T.lookFailedWeb, { reason: why });
     if (row.kind === "page") return fill(T.lookPageFailed, { host: row.label, reason: pageWhy(row.shown?.pages?.[0]) ?? why });
     if (row.kind === "find" && row.code === "nothing") return fill(T.lookNothingFind, { words: row.label });
     return fill(T.lookFailed, { what: lookText(row), reason: why });
   };
   /** A failed lookup that is said also while the rows are folded. That the person's own pages hold nothing is no failure. */
   const warns = (row) => row.state === "failed" && (WEB_LOOKS.includes(row.kind) || row.code !== "nothing");
+  /**
+   * Whether a lookup on the web failed for a reason that is mostly over a minute later: the site was slow, busy or away, or the
+   * search service was. Not where a page refused it, isn't there or can't be read, nor where nothing was found or no more may be looked up.
+   */
+  const passes = ({ error, status }) => !error || ["timeout", "busy", "unreachable"].includes(error) || (error === "http_status" && status >= 500);
+  const mayWorkAgain = (row) => row.state === "failed" && row.code === "failed" && WEB_LOOKS.includes(row.kind) && (row.shown?.pages ?? []).every(passes);
   /** What an answer looked into, in one line: the person's pages, the help, the sites of the web, and how long it took. */
   const lookedText = (rows, ms) => {
     const done = rows.filter((row) => row.state === "done");
@@ -3016,7 +3288,7 @@ export async function activate(whispmind) {
             "li",
             { key: i },
             webAddress(p.url)
-              ? webLink(p.url, p.title || hostOf(p.url), true)
+              ? webLink(p.url, p.title || hostOf(p.url), !!p.title && p.title !== hostOf(p.url))
               : isPage(p) && !p.gone
                 ? h("a", { className: "ai-link", href: `/page/${p.id}`, onClick: (e) => openPage(e, p.id) }, p.title || "…")
                 : h("span", { className: p.gone ? "ai-source-gone" : undefined, title: p.gone ? T.gone : undefined }, p.title || "…"),
@@ -3180,8 +3452,9 @@ export async function activate(whispmind) {
   /**
    * One message of the conversation. `listen` draws the button that reads a text aloud, where something can.
    * `canAnswer`: whether the conversation takes an answer to the assistant's question now. `moved`: see `shownLater`.
+   * `onLookAgain` asks the same question anew, where the conversation takes one now.
    */
-  function Message({ m, index, last, moved, ctx, onRetry, copied, tools, listen, canAnswer }) {
+  function Message({ m, index, last, moved, ctx, onRetry, onLookAgain, copied, tools, listen, canAnswer }) {
     if (m.role === "user") return h("div", { className: "ai-msg-user", "aria-label": T.you }, m.content);
     // Worked out in steps by an earlier version: the app's card shows the run, and says itself what changes (the list
     // around it must not). No run is started from the chat any more, so the card has no way to try again.
@@ -3241,8 +3514,8 @@ export async function activate(whispmind) {
           typing && h("span", { className: "ai-cursor", "aria-hidden": true }),
         ),
       !!m.content && waiting,
-      m.lost && h("div", { className: "ai-state", role: "status", "data-assistant-lost": "" }, T.connectionLost),
-      m.stopping && h("div", { className: "ai-state", role: "status", "data-assistant-stopping": "" }, T.stopping),
+      m.lost && h("div", { className: "ai-state", role: "status", "data-assistant-lost": "" }, m.there ? T.stillWriting : T.connectionLost),
+      m.stopping && h("div", { className: "ai-state", role: "status", "data-assistant-stopping": "" }, m.away ? T.stoppingLater : T.stopping),
       m.pending && m.changing && !quiet && (m.v === 2 || (!m.changes && !m.steps && !m.asks)) && h("div", { className: "ai-state" }, T.changing),
       // While the assistant asks something itself, the cards ask nothing beside it: one question at a time.
       m.answer && !moved && ai?.ChangeCards && h(ai.ChangeCards, { answer: m.answer, changes: m.changes, ...(asks ? { asking: true } : {}) }),
@@ -3285,10 +3558,10 @@ export async function activate(whispmind) {
           ),
         ),
       !m.pending && m.help?.length > 0 && h("div", { className: "ai-help-from" }, fill(T.helpFrom, { titles: m.help.map((x) => x.title).join(", ") })),
-      // What it changed before the stop stays; one that was over by then is not stopped at all.
-      m.stopped && h("div", { className: "ai-state" }, m.answer ? (m.late ? T.stoppedLate : T.stoppedChanged) : T.stopped),
+      // What it changed before the stop stays, where it did change something; one that was over by then is not stopped at all.
+      m.stopped && h("div", { className: "ai-state" }, m.answer && m.late ? T.stoppedLate : m.answer && hasMade(m) ? T.stoppedChanged : T.stopped),
       m.error && h("div", { className: "ai-error", role: "alert" }, m.error),
-      m.error && last && m.answer && !changedUnder(m) && h("div", { className: "ai-state", "data-assistant-changed-stays": "" }, T.changedStays),
+      m.error && last && m.answer && hasMade(m) && !changedUnder(m) && h("div", { className: "ai-state", "data-assistant-changed-stays": "" }, T.changedStays),
       !m.pending && m.byWords && last && !m.error && h(AlwaysOffer),
       !m.pending &&
         h(
@@ -3299,6 +3572,7 @@ export async function activate(whispmind) {
           m.content.trim() && h("button", { type: "button", className: "ai-btn", onClick: () => tools.copy(m, index) }, copied === index ? T.copied : T.copy),
           m.content.trim() && listen(m.content),
           last && m.error && !m.consent && (!m.answer || !!changedUnder(m)) && h("button", { type: "button", className: "ai-btn", onClick: onRetry }, T.retry),
+          last && onLookAgain && !m.error && !m.consent && m.v === 2 && m.activity?.some(mayWorkAgain) && h("button", { type: "button", className: "ai-btn", "data-assistant-look-again": "", onClick: onLookAgain }, T.lookAgain),
         ),
     );
   }
@@ -3557,6 +3831,11 @@ export async function activate(whispmind) {
       // The same question: should the server have done it after all, it isn't done twice.
       else void ask(q, false, failed.askId, failed.answerOf);
     };
+    /** Asks the question of an answer anew, one of whose lookups failed for the moment. What that one changed is found under its id, and not made twice. */
+    const lookAgain = () => {
+      const q = [...S.messages].reverse().find((m) => m.role === "user")?.content;
+      if (q) void ask(q, false, undefined, changedUnder(S.messages[S.messages.length - 1]) ?? undefined);
+    };
     const tools = {
       insert: async (m) => {
         let content = withLinks(m.content, m.sources).trim();
@@ -3656,6 +3935,7 @@ export async function activate(whispmind) {
     const toSend = !!draft.trim() && (!blocked || !!answerIn(draft));
 
     const started = S.messages.length > 0 || S.loading;
+    const newest = S.messages[S.messages.length - 1];
     // What is typed stays in the text box: it may be the question a full conversation had no room for.
     const startOver = () => engine.fresh(S.key);
     /** A button of the bar: its name, or an icon where that has no room: on a phone, in a narrow window for fingers, beside the effort. */
@@ -3766,8 +4046,13 @@ export async function activate(whispmind) {
               ),
             ),
           S.loading && h("div", { className: "ai-hello", role: "status" }, T.loading),
-          S.messages.map((m, i) => h(Message, { key: m.id ?? i, m, index: i, last: i === S.messages.length - 1, moved: shownLater(S.messages, i), ctx, onRetry: retry, copied, tools, listen, canAnswer })),
-          S.busy && !S.messages[S.messages.length - 1]?.lost && !S.messages[S.messages.length - 1]?.stopping && h("div", { className: "ai-state", role: "status" }, T.busyNote),
+          S.messages.map((m, i) => h(Message, { key: m.id ?? i, m, index: i, last: i === S.messages.length - 1, moved: shownLater(S.messages, i), ctx, onRetry: retry, onLookAgain: blocked ? null : lookAgain, copied, tools, listen, canAnswer })),
+          S.busy && !newest?.lost && !newest?.stopping && h("div", { className: "ai-state", role: "status" }, T.busyNote),
+          // Nobody reads that answer here, so the button of the field doesn't stop it.
+          S.busy &&
+            !newest?.stopping &&
+            !!info?.loop?.stays &&
+            h("div", { className: "ai-msg-tools" }, h("button", { type: "button", className: "ai-btn", "data-assistant-stop-there": "", onClick: () => void engine.stopThere(S) }, T.stop)),
         ),
       ),
       h(
@@ -3866,7 +4151,7 @@ export async function activate(whispmind) {
               if (!e.target.value.trim()) setToCheck(false);
             },
             onKeyDown: (e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (e.key === "Enter" && !e.shiftKey && !forInputMethod(e)) {
                 e.preventDefault();
                 void submit(draft);
               }
@@ -4022,6 +4307,7 @@ export async function activate(whispmind) {
     scope: "app",
     resizable: true,
     visible: () => !!info?.available,
+    ready: () => !!info,
     // An answer that came while its conversation was not on screen, or a run with an answer not looked at, or at work.
     badge: () => engine.unseen().length > 0 || activity.unseen || (activity.working && "working"),
     // Questions on everything go on while one opens the pages cited, and a conversation chosen in the history goes to its page.
@@ -4030,7 +4316,7 @@ export async function activate(whispmind) {
   });
 
   // Runs go on while the chat is closed, and across visits.
-  if (ai && info?.available) {
+  const watchRuns = () => {
     let said = { working: false, unseen: false };
     let looks = 0;
     let timer;
@@ -4066,6 +4352,23 @@ export async function activate(whispmind) {
         if (said.unseen) timer = setTimeout(() => void look(), 200);
       });
     }
+  };
+  known = () => {
+    // The round button, and the entries of the menu.
+    panelHandle?.refresh();
+    if (!info?.available) return;
+    if (ai) watchRuns();
+    // An answer that was being written when the app was closed.
+    void engine.comeBack();
+  };
+  if (info) known();
+  if (typeof window !== "undefined") {
+    const back = () => {
+      if (!info) void refresh();
+      engine.wake();
+    };
+    window.addEventListener("online", back);
+    if (typeof document.addEventListener === "function") document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && back());
   }
 
   const entry = (id, icon) => ({

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
@@ -22,6 +22,7 @@ import {
 import { t } from "@whispmind/shared";
 import { TextColorPanel } from "./TextColorMenu";
 import { addLink } from "./addLink";
+import { clearCaret } from "./caretAboveBar";
 import { selectionColors } from "./textColors";
 import { selectionMenus } from "../plugins/registry";
 import { runSelectionAction, SelectionMenuEntries } from "../plugins/SelectionMenus";
@@ -126,6 +127,8 @@ export function MobileToolbar({ editor, pageId }: { editor: Editor; pageId?: str
       editor.off("blur", onBlur);
     };
   }, [editor]);
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => (focused && bar.current ? clearCaret(editor, bar.current) : undefined), [editor, focused]);
   // The colors close with the bar.
   useEffect(() => {
     if (!focused) setColors(false);
@@ -139,6 +142,7 @@ export function MobileToolbar({ editor, pageId }: { editor: Editor; pageId?: str
   const run = (fn: () => unknown) => () => void fn();
   return (
     <div
+      ref={bar}
       role="toolbar"
       aria-label={t("toolbar.label")}
       style={{ bottom: inset }}

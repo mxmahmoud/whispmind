@@ -92,8 +92,8 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
   allowed to call: the click does nothing, while links the web app opens itself (`window.open`) reach the browser through
   the window's `on_new_window`. Turning the script off
   (`tauri_plugin_opener::Builder::new().open_js_links_on_click(false)`) would send both through `on_new_window`, as on
-  Linux, where the app doesn't use the plugin; Android has no new windows and would open such links in the app's own
-  window. To be tried in the app on each system.
+  Linux, where the app doesn't use the plugin. On Android it is off already, where the app has a script of its own for
+  such links (`src/links.js`). To be tried in the app on both systems.
 - **One way for single instance and links on every system.** On Linux the app does without two Tauri plugins, because
   they need zbus 5 there ([SUPPLY-CHAIN.md](SUPPLY-CHAIN.md#rust-crates-desktop-shell)). Once both have a release with
   zbus 6, zbus 5 leaves `Cargo.lock` with that update, and `src/single_instance.rs` and the Linux part of `src/opener.rs`

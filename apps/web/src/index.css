@@ -107,6 +107,11 @@ body {
   transform-origin: top left;
   animation: nt-pop-in var(--nt-dur-base) var(--nt-ease-out) backwards;
 }
+/* Opened, but what is in it isn't settled yet (Popover.tsx): it comes up once it is. */
+.nt-pop[data-waiting] {
+  visibility: hidden;
+  animation: none;
+}
 .nt-pop-up {
   transform-origin: bottom center;
   animation: nt-pop-up var(--nt-dur-base) var(--nt-ease-out) backwards;
@@ -1237,6 +1242,7 @@ body.nt-dragging-column * {
 .whispmind-content .button-tile [data-button-run] {
   @apply min-h-14 w-full justify-center px-2;
 }
+/* A name too long for two lines is shortened before it comes to that (buttons/tileName.ts): the dots of line-clamp are not whole here. */
 .whispmind-content .button-tile [data-button-run] > .truncate {
   @apply line-clamp-2 text-center leading-5 whitespace-normal;
   overflow-wrap: anywhere;

@@ -50,8 +50,8 @@ The steps, their values and formulas, the conditions and the AI step are describ
 - **Remind before…** in the menu of a date column sets up a reminder in a short form (see [Remind before a
   date](#remind-before-a-date)).
 
-What needs a look stands first in the list: a routine that Whispmind paused, one whose last run failed, and one whose
-result waits for your OK.
+What needs a look stands first in the list: a routine that Whispmind paused, one whose last run failed or was
+[missed](#order-restarts-and-missed-times), and one whose result waits for your OK.
 
 A routine without a database is yours alone: nobody else sees it, administrators included. Guests have no Routines page
 and no routines without a database; they reach those of a database they can edit from the bar above it.
@@ -132,7 +132,8 @@ way.
 The routine runs at any change of the column, or only when it takes a value you choose. A choice and a person are kept
 by their id, so renaming them changes nothing. A routine saved by version 6.1.0 or earlier holds the choice's name until
 it is saved again. For a person column, choose the person: the routine runs when they come into the cell, also next to
-people who are already there, and when they become the only one in it.
+people who are already there, and when they become the only one in it. A number is written as your language writes it, and
+kept as the number.
 
 #### When a row is removed
 
@@ -192,7 +193,8 @@ How much is read has limits:
   nearest date first; of a view, its first 200 rows, as far as they fit;
 - what fits into one request to the AI: roughly 50,000 characters for everything together, and 40,000 where the result
   is [checked](#how-a-result-is-checked). With a model on Ollama it is much less (see
-  [AI_ASSISTANT.md](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)).
+  [AI_ASSISTANT.md](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)), unless an administrator gave it a larger [context
+  window](AI_ASSISTANT.md#how-much-context-a-model-of-your-own-has).
 
 Longer sources are read in part, and the history says how many.
 
@@ -248,6 +250,21 @@ For a task, choose one of four:
 | **Only into the message** | Nothing. The text comes to you in the message, up to 1,000 characters; all of it is in the [history](#history): press the run's line. |
 
 Everyone who can open the page or database sees the result there.
+
+**Say nothing when there is nothing to report** is offered for the last three, whose result is a text. "Tell me in the
+morning what is due" then comes only on the days on which something is due. Without it, the AI says in a sentence that
+there is nothing, every time. With it, such a run ends as skipped with "there was nothing to report": no message comes,
+nothing is written, and none of the steps after it runs. That counts as a run that went well, and nobody is told to have
+a look. Whether there is something is what the AI makes of your task: say in it when you want to hear of it.
+
+"There was nothing to report" is said only when everything that the run was to read was there. If the AI has nothing to
+report and something couldn't be read, the history says so instead, with the number of chosen pages and databases that
+were skipped: one of them is in the trash or closed to you by now, a view gives no rows, one of its searches failed or
+found only pages that can't be read, or a page that is always read couldn't be. When no web page at all could be read,
+it says that. Neither counts as a run that went well, and after three such runs in a row you are told, so that a page or
+a search that stays away isn't taken for quiet days. A single page of a search that can't be read doesn't matter as long
+as another one was, and a search that finds nothing is an answer. What was read [in part](#what-it-may-read) counts as
+read.
 
 **Ask me first** keeps the result until you have looked at it: nothing is written, and nobody else is told, before you
 apply it (see [Results that wait for your OK](#results-that-wait-for-your-ok)). It is always on when the routine may
@@ -310,12 +327,26 @@ day is known, two titles that name different years are two things: "Tax guide 20
 - The issues of a series, such as a weekly roundup, have one title and a page each. A routine that neither looks for each
   kind nor rates adds every issue, unless one of the same day is there. Any other adds an issue with a later date once
   the one before is over; without dates, issues whose title has three words or more count as one.
+- For the same reason, such a routine adds one report as often as websites carry it, unless they give it the same day.
+  **Leave out the same story from another website**, under **More options**, adds it once: two pages of two websites are
+  compared by their titles, days and places as in any other routine, while two pages of one website stay two entries. It
+  is offered when the routine searches the web, the database has a URL column, and it neither looks for each kind nor
+  rates. Days that lie more than three apart make two stories, so that the same headline is added again when it is news
+  again. Without days, only titles of three words or more that say the same count as one story, however long ago the first
+  one was added.
 
 The rule has limits. The same thing under two quite different names, or in two languages, can still be added twice. Two
 different things count as one when they have the same name, on the same day and without a place, or when the longer name
 only adds a word: "Summer concert" and "Summer concert brass", on the same day, when neither lasts longer than a week.
 A German compound such as "Flohmarkt" counts as two words here. Of one name at two places from one page, the second is
 left out when it is found in a later run than the first.
+
+**Only what begins soon.** Under **More options**, say within how many days an entry has to begin, 1 to 366: with 28, a
+concert in four weeks is added, and one a day later is left out. It takes the place of no other entry, and the run's
+note says how many were left out, from which day on, and names them. What goes on already counts as begun, and what has
+no date is added. The date that counts is the one after which an entry is [over](#ratings), or else the first date
+column that the AI fills in; the line under the field names it. A result that waits for your OK is added as it was
+shown, also when you apply it later.
 
 **Dates and prices.** A date gets its end when the page gives one. A price goes into a column of the type **Amount
 (currency)**, in that column's currency, the lowest one when there are several, and 0 when the page says that it is
@@ -346,12 +377,19 @@ reason goes with it.
   next ones; of a chosen view only, if you like. A number changes only when the new one is at least 5 away. When that
   view was deleted, or its filters go by values from another database, only the new rows are rated, and the run's note
   says that not all entries were. Choose another view then: the routine asks for it when the view is gone.
+- **Rated once.** Rating the same entries at every run costs requests to the AI for numbers that mostly stay. Set
+  **Entries already there** to "rate only those without a rating", and a run rates only what is new, and what you took
+  the rating out of. The other numbers stay, also when you change your task or what you wrote about yourself, and what
+  is over still goes to 0. A new entry is then rated without the older ones beside it, so its number compares less well
+  with theirs.
 - **Your own number stays.** Whispmind remembers what it wrote. As soon as a cell holds something else, it was typed by
   a person, and no routine changes it any more. Empty the cell to have the entry rated again. In a copy of a database
   nothing is remembered: its numbers count as typed.
 - **Over.** An entry whose date, in the column you choose, has passed gets 0, and "Over" as its reason. What the AI
   finds with a date that has passed already is not added, and the note names it. That goes by this column alone: when
-  you give it a value of your own, such as today's date, no other date of an entry makes it count as over.
+  you give it a value of your own, such as today's date, no other date of an entry makes it count as over. An entry that
+  gets a later date, because it was put off, is rated again, also by a routine that rates each entry once; the routine
+  knows it by the reason "Over", so without a column for the reason, take the 0 out yourself.
 
 A rating is a model's judgement, not a fact, and the next run may see it otherwise. The numbers and reasons are in the
 database, for everyone who can open it. A rating that couldn't be made, or not for all entries, is said in the run's
@@ -372,8 +410,18 @@ in a Person column of the row. In fixed steps, the step **Notify people** says i
   else its database. The others are left out, and the history says how many. A routine without a database that wrote
   nowhere sends your text to the people you chose, without a link.
 - **Only when something was added** tells nobody when the run wrote nothing. It is offered when the result has a place.
-  A result that is only a message is sent every time: to hear only of news, collect it as rows in a database.
+  A result that is only a message is sent every time, unless you turn on **Say nothing when there is nothing to report**
+  under [Where the result goes](#where-the-result-goes).
 - **Quietly** puts the message in the notification list and nowhere else: no push, no e-mail.
+- **Collect the day's news in one notice.** A new notice about the same page, row or database takes the place of the one
+  before, so that somebody who looks in the evening reads only what the last run said. With this switch, a notice that is
+  still unread keeps what it said: the text of the next one of the same day is put above it, and lines that say the same
+  are not repeated, but for what was done ("3 new rows in Ideas"), which counts each time. The day is that of the
+  routine's time zone. Once the notice was read, or the next morning, it starts anew. It holds 1,000 characters; what no
+  longer fits is left out at the end, with "…". Each person has their own: whether you read it changes nothing for the
+  others. The push and the e-mail come with every run as before, with the text as it is by then. Where every
+  notice stays by itself anyway, the switch isn't there: in a routine without a database whose result goes nowhere, and
+  in one that tells about a page or a row it makes anew each time, or about a row that was removed.
 - You are told when a routine begins to fail, when it is paused, and when one of its runs is found unfinished after a
   restart (see [Order, restarts and missed times](#order-restarts-and-missed-times)). After 30
   notices in an hour none of these comes either; the list of routines still puts it first, under **Needs a look**.
@@ -400,7 +448,9 @@ Only what applies to the routine is shown:
 - **Changes made by**: count only the changes of people, forms, connected services, apps and agents, or recurring
   templates (see [Who made the change](BUTTONS.md#who-made-the-change));
 - the [time zone](BUTTONS.md#time-zone);
-- for a task: your own values for the rows it adds, the websites it may search, and the web pages it always reads.
+- for a task: your own values for the rows it adds, the websites it may search, and the web pages it always reads;
+- for new rows, also in fixed steps: [only what begins soon, and the same story from several websites
+  once](#entries-of-each-kind-and-no-doubles), where the database has what these go by.
 
 ## Saving, trying and turning on
 
@@ -430,7 +480,8 @@ The result of a task or an AI step waits when
   made, or not against everything the result was written from, or asked for corrections that could not be made. Only a
   routine that reads chosen pages or databases, a
   view or everything, and whose result goes anywhere but to you, is checked, also when it doesn't ask first. One that
-  reads only its own row or the web is not.
+  reads only its own row or the web is not. When such a text leaves nothing to report, and the routine [says nothing
+  then](#where-the-result-goes), there is no result to wait: the run is skipped, and the notice says why.
 
 You get a notice that leads to the history. It doesn't say what the result is. (After 30 notices in an hour you get
 none, but the list still says "Waiting for your OK".) The history shows all that would be written: the whole text, every
@@ -451,7 +502,8 @@ When a routine reads chosen pages or databases, a view or everything, and its re
 server always has the AI review the draft against what was read, and correct it if need be. Such a run takes longer and
 makes two to four model calls instead of one; with a web search, three to five instead of two or three. Several
 [kinds](#entries-of-each-kind-and-no-doubles) and a [rating](#ratings) take more (see [the
-table](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)).
+table](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)). Only a draft that has nothing to report, of a routine that [says
+nothing then](#where-the-result-goes), isn't reviewed: nothing is written, and nobody else is told.
 
 A routine that reads only its own row or the web, or that tells only you, isn't checked this way. Web pages, and rows
 that others fill in, can hold text meant to steer the AI: turn on **Ask me first** to look at the result before anything
@@ -461,23 +513,31 @@ that alone doesn't make the result wait.
 ## History
 
 The tab **History** of a routine lists its last 20 runs: when, how it went, what it did in numbers ("3 rows added", "2
-people told"), and how long it took. Results that wait stand above them. For a routine that looks for several kinds, the
-number of each is given to those who may change the routine and can open the database.
+people told"), and how long it took. Results that wait stand above them. Runs that failed stay for 7 days, up to 20 of
+them below the others: on a routine that runs often they would be gone within the hour, and the notice about a failure
+leads to its run. For a routine that looks for several kinds, the number of each is given to those who may change the
+routine and can open the database.
 
 A run is shown at once as waiting for its turn, then as running, and ends as done, failed or skipped. The usual reasons
 for a skipped run:
 
 - its conditions didn't hold, or there was no forecast;
 - a [limit](#limits) was reached, or too many runs were waiting;
-- AI in routines is off, the AI service didn't answer, or your AI requests of the day are used up;
+- AI in routines is off, the AI service didn't answer, or your AI requests of the day are used up, or fewer are left than
+  the run needs;
+- there was nothing to report, and the routine [says nothing then](#where-the-result-goes), or there was nothing in what
+  could be read, as something was missing;
 - it was to add rows from the web, and no web page could be read;
 - it was to add rows from the web address in its row, which is [not opened](BUTTONS.md#ai-step) when a form or a
   connected service may have written it, nor in a trial;
-- it was changed or turned off while the AI worked, or while it waited for another try (see below).
+- it was changed or turned off while the AI worked, or while it waited for another try (see below);
+- it was missed: its time had passed by more than a day when the server was on again (see [Order, restarts and missed
+  times](#order-restarts-and-missed-times)).
 
 A skipped run is not a failure. When three runs in a row are skipped for the same one of these reasons, you are told
-once: the AI requests are used up, AI is off, the AI service or the forecast can't be had, too many results wait for
-your OK, or no web page could be read for the rows to add.
+once: the AI requests are used up or too few, AI is off, the AI service or the forecast can't be had, too many results
+wait for your OK, or it couldn't read what it was to read: no web page, or not everything while it had nothing to
+report.
 
 A date or a set time doesn't come again, so its run is not skipped at once when the request for the forecast fails or no
 AI service is set up as it starts (the assistant is off or restarting). It waits and is tried again after 5 minutes,
@@ -493,8 +553,9 @@ and a date or a set time gets no further try after that. See
 [Settings and limits of AI runs](AI_ASSISTANT.md#settings-and-limits-of-ai-runs).
 
 **For the owner only.** You also see why a run failed, and, after an AI step, what the AI did: press the run's line to
-see its steps, searches and sources. **Run again** repeats a failed or skipped run on the same row. Everyone else who
-may see the routine sees how it went, without the reason of a failure.
+see its steps, searches and sources. **Run again** repeats a failed or skipped run on the same row, with all its steps:
+when the failed run had already added rows or told people, it says so and asks first. Everyone else who may see the
+routine sees how it went, without the reason of a failure.
 
 ### Order, restarts and missed times
 
@@ -524,6 +585,11 @@ that had already passed when you set it, or changed the routine, isn't made up f
 runs the next day (only the ten minutes before the change still count). The same goes for a time that came while the
 routine was turned off: turned on again, it waits for its next one.
 
+A set time that is more than a day late isn't made up for: nothing runs that nobody expects any more. A routine that
+runs every week or every month would lose its turn that way without a trace, so its history says "Missed" at that time,
+and the routine stands under "Needs a look" until its next run. **Run again** on that line does it now. Only the last time
+is named, up to 7 days back, and none when a later one is made up for.
+
 While a database is in the trash, its routines don't run, and nothing counts as a failure. Once it is restored, a date
 or a set time that came meanwhile is made up for like one that came while the server was off.
 
@@ -532,13 +598,18 @@ an hour earlier or later that day, and once if it then meets another one. When t
 comes twice runs once.
 
 When the server's clock is behind the runs already logged, dates and schedules wait until it is right, for 30 minutes at
-most.
+most. Then they go by the clock as it is, and later times in the history are set back to it. Where these are more than a
+day ahead, they stay as they are, below the runs since, and don't count as the last run in the list of routines. The
+server's log says that the date needs a look.
 
 ### Failures and pauses
 
 The first time a routine fails after a good run, its owner is told, with the reason. After five failed runs in a row it
-is paused, and the owner is told again. Skipped runs and trials don't count, nor do runs that a restart cut off. Fix the
-problem and turn the routine on again; counting starts from zero, as it does after each change.
+is paused, and the owner is told again, once half an hour lies between the first and the last of them: a service that is
+away for a few minutes doesn't stop a routine that runs often. After twenty in a row it is paused however soon. Skipped
+runs and trials don't count, nor do runs that a restart cut off. A run skipped because there was nothing to report counts
+as a good one. Fix the problem and turn the routine on again; counting starts from zero, as it does after each change. A webhook that can't be reached is called once more before its run fails
+(see [Webhooks](BUTTONS.md#webhooks-and-the-local-network)).
 
 A routine is also paused when a column that sets it off was deleted or became another type: the date it waits for, the
 column that is to become a value, or one of the columns whose changes it follows. This is noticed at the next check of
@@ -567,13 +638,14 @@ changing the rows it changes. It runs on the other rows as usual.
   the reasons of earlier failures are removed. The switch **Use what I wrote about me** is off then, also
   when an older app saves it: turn it on if the routine is to go by your own text. Pausing never changes whose it is.
 - **When the owner can't run it any more**, because their account was disabled or they can no longer edit the database,
-  each run fails, and after five the routine is paused. The people with full access to the database are then told once,
-  so that someone takes it over, or deletes it and sets it up again. An owner who became a guest keeps only what guests
-  may have. When an account is deleted, its routines go with it.
+  each run fails, and the routine is [paused](#failures-and-pauses). The people with full access to the database are then
+  told once, so that someone takes it over, or deletes it and sets it up again. An owner who became a guest keeps only
+  what guests may have. When an account is deleted, its routines go with it.
 - **Guests** can set up routines in a database they can edit, with fixed steps only: without AI and without steps that
   tell people.
 - **Scripts and AI agents** with a token list a database's routines, and create, change, turn on, pause and delete those
-  their user may, within the token's spaces. They can't set up steps that tell people or ask the AI, run a routine, or
+  their user may, within the token's spaces. A routine saved that way keeps to these spaces when it runs, whoever sets it
+  off; its settings name them, and saving it in the app lifts that. They can't set up steps that tell people or ask the AI, run a routine, or
   apply a result (see [API.md](API.md#automations) and [MCP.md](MCP.md)). What they make can be changed by the token's
   user alone, until that person opens it to the database's editors.
 
@@ -591,6 +663,8 @@ What comes along
   can take it over;
 - is turned off. Only a ready-made template used in the app by a member keeps its routines on, other than those that ask
   the AI. When it takes you over 100 routines, all it brings is turned off;
+- keeps to the spaces of an API token when the routine it was made from was set up with one, and to the space the copy is
+  in, until you save it;
 - has lost the pages and databases chosen for the AI to read and the web pages named for it to read at every run,
   doesn't use what its owner wrote about themselves, and doesn't ask first. Set these again before you turn it on. The
   websites its search keeps to come along.
@@ -631,7 +705,7 @@ history says so. A row that a person adds in the app gets the template as before
 | Notices a person gets from routines and buttons | 30 an hour, those about failures included |
 | People one step tells | 20 |
 | Results that wait | 20 per routine, for 14 days |
-| Runs kept in the history | 20 |
+| Runs kept in the history | 20, and for 7 days up to 20 older ones that failed |
 
 - The runs of a routine are counted from its first one: the 24 hours, or the hour, begin with it, and the next run after
   they are over begins new ones. So up to twice as many can run within a short time, at the end of one window and the
@@ -677,10 +751,13 @@ what happens to it afterwards:
 - Replace the text of a page. Text is added at its end, or goes on a new page.
 - Run more than 10 times a day at set times, or every few minutes.
 - Convert prices from one currency into another.
+- Send a digest of several runs at a set time. The time of a digest is the routine's own: let it run once a day, or have
+  its notices [collected over the day](#who-is-told) while they are unread.
+- Look for another number of each kind, or only for certain days of the week. "At most" counts for each kind alike; that
+  you want things on weekends can only stand in the task, and is up to the AI then.
 - Search the web for something it has read. "Search for what is on this page" doesn't work: searches are made from the
   text of the task alone.
 - Send what the AI wrote to other people. They are told where the result is.
-- Tell you only of news when its result is just a message.
 - Operate other programs, beyond a webhook.
 
 A page that should be made again and again from a template doesn't need a routine: use **Repeat** on the template.

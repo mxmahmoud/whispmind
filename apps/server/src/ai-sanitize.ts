@@ -1,4 +1,5 @@
 import type { ProseMirrorNode } from "./collab.js";
+import { ADDRESS_END, BEFORE_TITLE, readSentMarkdown } from "./markdown-in.js";
 
 /**
  * Text a model wrote, made safe to keep in the workspace: an answer kept for a page, a suggested change (when it is
@@ -21,7 +22,8 @@ import type { ProseMirrorNode } from "./collab.js";
  * don't agree on every corner. So after the link and image syntax has been rewritten, the result is checked again
  * without trusting one reading: every "](" that some reader could open a link with must lead to an address that may
  * stay, or it is escaped, and no "![" is left unescaped before a kept link in its paragraph. Code is not spared:
- * what one reader takes for code another may not.
+ * what one reader takes for code another may not. At the end the text is read as a page will read it (leadsTo): a routine
+ * writes it there without anybody looking, so should a link elsewhere be left after all, every link becomes plain text.
  *
  * Left as written:
  * - an address written as plain text: no reader of the app loads it, and the chat opens one only after a question
@@ -157,13 +159,13 @@ function brackets(s: string): Map<number, number> {
   return out;
 }
 
-/** Spaces and tabs, then at most one line break and the spaces after it, from `k`. */
+/** Spaces and tabs, then at most one line break and the spaces after it, with the marks of a quote its line is in, from `k`. */
 function skipBlank(s: string, k: number): number {
   while (s[k] === " " || s[k] === "\t") k++;
   if (s[k] === "\r" && s[k + 1] === "\n") k += 2;
   else if (s[k] === "\n" || s[k] === "\r") k++;
   else return k;
-  while (s[k] === " " || s[k] === "\t") k++;
+  while (s[k] === " " || s[k] === "\t" || s[k] === ">") k++;
   return k;
 }
 
@@ -189,8 +191,6 @@ function atLineStart(s: string, open: number): boolean {
 function definition(s: string, open: number, close: number): { dest: string; end: number } | null {
   if (close - open > 1000 || !s.slice(open + 1, close).trim()) return null;
   let k = skipBlank(s, close + 2);
-  // An address on the next line of a quote comes after the quote's marks.
-  if (s.slice(close + 2, k).includes("\n")) while (s[k] === ">" || s[k] === " " || s[k] === "\t") k++;
   let dest: string;
   if (s[k] === "<") {
     let e = k + 1;
@@ -383,6 +383,23 @@ export function endsInTag(text: string): boolean {
   return false;
 }
 
+/**
+ * The addresses that a page leads to (`links`) and those it loads (`images`) once this Markdown is put into it. It is read
+ * as it is then (parseSentMarkdown).
+ */
+export function leadsTo(markdown: string): { links: Set<string>; images: Set<string> } {
+  const found = { links: new Set<string>(), images: new Set<string>() };
+  // Without these two signs there is neither, as in most texts.
+  if (!markdown.includes("](")) return found;
+  const visit = (node: ProseMirrorNode) => {
+    if (node.type === "image") found.images.add(String(node.attrs?.src));
+    for (const mark of node.marks ?? []) if (mark.type === "link") found.links.add(String(mark.attrs?.href));
+    node.content?.forEach(visit);
+  };
+  visit(readSentMarkdown(markdown));
+  return found;
+}
+
 /** Whether a tag could load or open an address, or run something. */
 function riskyTag(name: string, attributes: string[]): boolean {
   if (!ELEMENT_NAME.test(name)) return attributes.some((a) => RISKY_ON_ANY_ELEMENT.test(a));
@@ -522,16 +539,24 @@ class Sanitizer implements AiSanitizer {
       // What settle() escapes is read again as well: an escaped "(" changes how the parentheses around it pair, and
       // can close a link or an image that was left open.
       const next = this.settle(this.rewrite(s, 0, false));
-      if (next === s) return s;
+      if (next === s) return this.leadsElsewhere(s) ? this.inert(s) : s;
       s = next;
     }
     return this.inert(s);
   }
 
+  /** The last line of defence: whether a page made of the text would load an image, or link to an address that may not stay. */
+  private leadsElsewhere(s: string): boolean {
+    const { links, images } = leadsTo(s);
+    const elsewhere = images.size + [...links].filter((href) => !this.allows(href)).length;
+    this.counts.links += elsewhere;
+    return elsewhere > 0;
+  }
+
   /**
-   * For a text that is still changing after the last pass (made to keep forming new syntax): "<" is removed before a
-   * letter or "/", and every bracket and parenthesis not escaped yet is escaped, so that no reader finds a tag, an
-   * autolink, a link, a link definition or an image in it.
+   * For a text that is still changing after the last pass (made to keep forming new syntax), or that would still lead
+   * elsewhere: "<" is removed before a letter or "/", and every bracket and parenthesis not escaped yet is escaped, so that
+   * no reader finds a tag, an autolink, a link, a link definition or an image in it.
    */
   private inert(s: string): string {
     let out = "";
@@ -782,14 +807,19 @@ class Sanitizer implements AiSanitizer {
    */
   private readingAt(s: string, at: number): "forbidden" | "link" | "none" {
     const dests: string[] = [];
-    // The server's reader: an address without spaces up to the first ")". One with a character that no address that
-    // may stay holds is taken as forbidden at once, without looking for its end (so that long text is read once).
-    let k = at + 1;
-    while (k < s.length && s[k] !== ")" && !isSpace(s[k])) {
-      if (k - at > MAX_ADDRESS || NEVER_IN_ADDRESS.has(s[k]!)) return "forbidden";
+    // The server's reader: an address without white space up to the first ")", or up to a title. One with a character that no
+    // address that may stay holds is taken as forbidden at once, without looking for its end (so that long text is read once).
+    // Its title is in '"'. The chat's reader and others also take one in "'" or "(", and white space around the address.
+    let from = at + 1;
+    while (s[from] === " " || s[from] === "\t") from++;
+    let k = from;
+    while (k < s.length && !ADDRESS_END.test(s[k]!)) {
+      if (k - from > MAX_ADDRESS || NEVER_IN_ADDRESS.has(s[k]!)) return "forbidden";
       k++;
     }
-    if (s[k] === ")" && k > at + 1) dests.push(s.slice(at + 1, k));
+    let title = k;
+    while (BEFORE_TITLE.test(s[title] ?? "")) title++;
+    if (k > from && /["'()]/.test(s[title] ?? "")) dests.push(s.slice(from, k));
     // CommonMark and the chat's reader.
     const read = inlineDestination(s, at);
     if (read === "long") return "forbidden";

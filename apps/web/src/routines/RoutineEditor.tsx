@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMatch, useNavigate, useSearchParams } from "react-router-dom";
 import { t, usesAi, type Automation, type AutomationSaveInput, type DatabaseData, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
-import { addressesProblem, unknownAiVariable } from "../buttons/aiStepForm";
+import { addressesProblem, domainsProblem, unknownAiVariable } from "../buttons/aiStepForm";
 import { written as asWritten } from "../buttons/ButtonEditor";
 import { Button } from "../components/ui";
 import { canRunNow, hasRow, liveRun, takesOver } from "../database/automationForm";
@@ -310,8 +310,8 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
   const phone = useIsMobile();
   const sentenceHeight = useRef(0);
   const statusHeight = useRef(0);
-  /** What the head took as the switch was pressed: it keeps that, or all that is under the switch would move at the press. */
-  const [held, setHeld] = useState({ status: 0, steady: false });
+  /** What the head took as the switch was `pressed`: it keeps that, or all that is under the switch would move at the press. */
+  const [held, setHeld] = useState({ pressed: false, status: 0, steady: false });
   /** The row the sentence was last drawn over at its own height. */
   const drawnOver = useRef(open);
   useLayoutEffect(() => {
@@ -430,8 +430,8 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     const next = { ...form, enabled: how === "on" || onAfter };
     // A value the AI step no longer gives would be written out as it stands: the server does not look for that.
     const unknown = form.kind === "steps" ? unknownAiVariable(form.steps) : null;
-    // Nor is a list of pages to read sent that can't be kept as it was typed.
-    const pages = addressesProblem(sourcesOf(form));
+    // Nor is a list of websites or of pages to read sent that can't be kept as it was typed.
+    const pages = domainsProblem(sourcesOf(form)) ?? addressesProblem(sourcesOf(form));
     if (unknown || pages) {
       const section = unknown ? "what" : "more";
       setRefusal({ section, text: unknown ? t("automation.aiUnknownVariable", unknown) : pages! });
@@ -476,7 +476,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
 
   async function switchTo(on: boolean) {
     if (!automation) return;
-    setHeld({ status: statusHeight.current, steady: held.steady || dirty });
+    setHeld({ pressed: true, status: statusHeight.current, steady: held.steady || dirty });
     setJustSaved(false);
     if (on) {
       const first = left[0];
@@ -583,9 +583,10 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
   if (automation && can.run && !reduced) items.push({ id: "run-now", label: t("automation.runNow"), run: () => void runNow() });
   const history = routineId && (reduced || tab === "history");
   const waits = history ? 0 : waiting.length;
-  // While it is on there is no status line (but for one that stays, see `held`), and the one about a result that waits has
-  // its own way: the trial is listed here.
-  const trialInMenu = (enabled && !manual && !held.status) || waits > 0;
+  const status = statusText();
+  // Without a status line, as while it is on, or with the one about a result that waits, which has its own way, the trial is
+  // listed here.
+  const trialInMenu = !status || waits > 0;
   if (trial.available && trialInMenu && !trying) items.push({ id: "try", label: t("routine.trial.button"), run: trial.start });
   if (automation && can.delete) items.push({ id: "delete", label: t("common.delete"), danger: true, run: () => void destroy() });
 
@@ -650,7 +651,10 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     if (manual) return t("routine.editor.manual");
     if (enabled) return held.status ? t("routine.editor.on") : null;
     if (automation.pausedReason === "column") return t("routine.editor.pausedColumn");
-    return t(automation.pausedReason ? "routine.editor.paused" : justSaved ? "routine.editor.savedOff" : "routine.editor.off");
+    if (automation.pausedReason) return t("routine.editor.paused");
+    if (justSaved) return t("routine.editor.savedOff");
+    // Turned off here, where there was no line: the switch says it, and a line would move all that is under it.
+    return held.pressed && !held.status ? null : t("routine.editor.off");
   }
 
   const shownForm = form && { ...form, enabled: !!automation?.enabled };
@@ -669,6 +673,8 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     : null;
 
   const loading = !history && !shownForm;
+  // Saved with an API token: why it may fail where its owner could go on.
+  const spaces = history || loading ? null : detail?.limitedTo;
 
   return (
     <PickedPlaceContext.Provider value={(place: ChosenPlace) => setPicked((p) => ({ ...p, [place.id]: { title: place.title, icon: place.icon, kind: place.kind } }))}>
@@ -689,7 +695,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
             steady={(!phone && (!routineId || dirty || held.steady)) || (!form && !reduced)}
             height={sentenceHeight}
             keepHeight={phone && open !== null && open === drawnOver.current}
-            status={statusText()}
+            status={status}
             statusHeight={statusHeight}
             statusRoom={held.status}
             onStatus={waits ? () => showRun(waiting[0]!.runId) : undefined}
@@ -719,6 +725,11 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
           </>
         }
       >
+        {spaces && (
+          <p className="px-3 pt-1 pb-3 text-sm text-neutral-500 dark:text-neutral-400" data-routine-limited>
+            {spaces.length ? t("routine.editor.limited", { spaces: spaces.join(", ") }) : t("routine.editor.limitedUnnamed")}
+          </p>
+        )}
         {history ? (
           <History id={routineId} mine={mine} refs={refs} focus={focus} trial={tried} onRun={showRun} />
         ) : loading ? (

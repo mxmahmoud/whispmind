@@ -6,11 +6,13 @@ import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
   createDatabaseInput,
+  editRowsInput,
   initialDatabaseView,
   createPropertyInput,
   duplicatePropertyInput,
   COMPUTED_TYPES,
   rowInput,
+  rowsEditModes,
   moveRowInput,
   updatePropertyInput,
   updateViewInput,
@@ -64,13 +66,16 @@ import {
   columnDefaultCell,
   daysBetween,
   dayIn,
+  ROWS_AT_ONCE_MAX,
+  sameCell,
+  type RowsEdited,
 } from "@whispmind/shared";
 import { and, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { databaseProperties, databaseViews, pages } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { getPageMeta, letGoOfOtherSpaces, listDescendants, nextPosition, rowOf } from "../pages.js";
-import { copyTree, keepsNotifySteps, tellMentioned, templateOutsiders, withoutNotifySteps } from "../templates.js";
+import { copyTree, copyTreeCounted, keepsNotifySteps, tellMentioned, templateOutsiders, withoutNotifySteps } from "../templates.js";
 import { readContent, writeContent } from "../collab.js";
 import { pageBlocks } from "../dashboard-blocks.js";
 import { validateBodyPreview, validateRowLimit, validatePreviewSelection, withOptionIds } from "../view-settings.js";
@@ -80,8 +85,8 @@ import { fileGallery, galleryPreviewManifest, selectGalleryPreview } from "../ga
 import { sendGalleryPreview } from "../attachments.js";
 import { recordAgentVersion } from "../history.js";
 import { canReadSynced, inlineSyncedBlocks } from "../synced-blocks.js";
-import { parseSentMarkdown } from "../markdown-in.js";
-import { checkButtons, sameSteps } from "../step-targets.js";
+import { parseSentMarkdown, readSentContent } from "../markdown-in.js";
+import { buttonsIn, checkButtons, sameSteps } from "../step-targets.js";
 import {
   collectPeople,
   readFileProperties,
@@ -111,15 +116,16 @@ import type { Db, DbLike } from "../db/index.js";
 import { databaseCsv, databaseJson, safeName } from "../export.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
 import { t } from "@whispmind/shared";
-import { byRoutine } from "../ai-made.js";
 import { noteOrigin, noteOutside } from "../ai-outside.js";
 import { cellsChanged, expectedCells } from "../ai-undo.js";
 import { fromAutomation, removedRows, rowSnapshot, serverTimeZone } from "../automations.js";
 import { changeOrigin } from "../origin.js";
+import { noteOwnImport, saysOwn } from "./own-words.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "../column-rules.js";
 import { assertUnlocked } from "../locks.js";
-import { checkRoleLinks, keepOneParent, roleTwin, setStructure, shiftDependents } from "../subitems.js";
+import { afterRoleLinks, editRows, formerCell, givenCell, writeCells, type NextCell } from "../row-cells.js";
+import { checkRoleLinks, roleTwin, setStructure } from "../subitems.js";
 import { recordActivity } from "../api-tokens.js";
 import { aggregateRows, cursorStart, encodeCursor, projectColumns } from "../query-extras.js";
 import { badCalculation, calculate, findProperty, matchingRows, offeredCalcs } from "../query-rows.js";
@@ -225,6 +231,19 @@ function checkRollupConfig(db: Db, properties: DatabaseProperty[], config: Prope
   }
 }
 
+/** What cells are expected to hold (expectedCells), with columns and options by id. Only of columns that hold a value of their own. */
+function expectedByIds(properties: DatabaseProperty[], expected: NonNullable<z.infer<typeof expectedCells>>): typeof expected {
+  return Object.fromEntries(
+    Object.entries(expected).map(([key, was]) => {
+      const [[id, value]] = Object.entries(valuesByIds(properties, Object.fromEntries([[key, was.value]]))) as [[string, unknown]];
+      const prop = properties.find((p) => p.id === id);
+      if (!prop) throw new HttpError(400, "unknown_property", t("error.unknownProperty"));
+      if (COMPUTED_TYPES.includes(prop.type)) throw new HttpError(400, "computed_property", t("error.computedProperty", { name: prop.name }));
+      return [id, { ...was, value }];
+    }),
+  );
+}
+
 /** Cell values keyed by column names and with option names, as scripts write them, turned into ids. */
 function valuesByIds(properties: DatabaseProperty[], values: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
@@ -258,14 +277,6 @@ const queryInput = z.object({
   measures: z.array(z.object({ propertyId: z.string().min(1).max(200), fn: z.enum(CALC_FUNCTIONS) }).strict()).min(1).max(5).optional(),
 });
 
-/** After a row's links were written: a row given as a sub-item leaves its previous parent. Returns the ids of the rows written. */
-function afterRoleLinks(tx: DbLike, properties: DatabaseProperty[], rowId: string, values: Record<string, CellValue>, before: Record<string, CellValue> = {}): string[] {
-  const children = properties.find((p) => p.type === "relation" && p.config.role === "children");
-  if (!children || !(children.id in values)) return [];
-  const list = (v: CellValue | undefined) => (Array.isArray(v) ? (v as string[]) : []);
-  return keepOneParent(tx, properties, rowId, list(before[children.id]), list(values[children.id]));
-}
-
 /**
  * The day a new row is added on, which its columns' default dates count from: the caller's own (`hint`, in their time
  * zone) when it is within a day of the date in UTC, as every time zone's is; otherwise the server's.
@@ -274,6 +285,9 @@ function rowDay(hint: string | undefined, now = new Date()): string {
   if (hint && Math.abs(daysBetween(now.toISOString().slice(0, 10), hint)) <= 1) return hint;
   return dayIn(now, serverTimeZone());
 }
+
+/** The largest change of several rows: to go back, it names what a thousand cells held, and long texts may be among it. */
+const ROWS_EDIT_BYTES = 32 * 1024 * 1024;
 
 /** Whether a column is one of those a unique constraint of its database reads. */
 const constrained = (db: DbLike, databaseId: string, propertyId: string) =>
@@ -377,20 +391,23 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   /**
    * Cells that a copied row brings along (`cells`, changed in place): a two-way link into a database that the person can't edit
    * goes, as it would change the linked rows there, which writing the cell themselves is refused for (checkRelationAccess).
-   * Returns whether any went. A database in the trash may come back, and counts as it did before.
+   * Returns the columns that had such links. A database in the trash may come back, and counts as it did before.
    */
-  const dropLinksElsewhere = (userId: string, properties: DatabaseProperty[], cells: Record<string, unknown>): boolean => {
+  const dropLinksElsewhere = (userId: string, properties: DatabaseProperty[], cells: Record<string, unknown>): DatabaseProperty[] => {
     const gone = properties.filter(
       (p) =>
         p.type === "relation" && p.id in cells && p.config.twinPropertyId && p.config.databaseId &&
         !atLeast(getPageRole(db, userId, p.config.databaseId, { includeTrashed: true }), relationTargetRole(true)),
     );
+    const linked = gone.filter((p) => (cells[p.id] as unknown[] | null)?.length);
     for (const p of gone) delete cells[p.id];
-    return gone.length > 0;
+    return linked;
   };
 
   /** Who links rows with this request, for the rows on the other side of a two-way relation (syncTwin); null for a routine. */
   const whose = (req: FastifyRequest) => (fromAutomation(req) ? null : requireUser(req).id);
+  /** Who writes cells with this request (writeCells). */
+  const writer = (req: FastifyRequest) => ({ userId: requireUser(req).id, routine: fromAutomation(req) });
   /** Whether a page of the app in somebody's browser sent this, and not a program with a token or the server itself. */
   const sentByPage = (req: FastifyRequest) => !req.tokenScope && !isInternal(req.headers);
 
@@ -472,7 +489,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       reply.header("Cache-Control", "no-store");
       return { databases: list, bulkContract: app.bulkLifecycle?.contract() ?? receiptContract("closed") };
     }
-    return { databases: list };
+    // Whether columns for a place can be made, for who wants to know before making a database with one.
+    return { databases: list, placeColumns: !!app.plugins.propertyType("map", "place") };
   });
 
   app.post<{ Params: { id: string } }>("/:id/bulk-operation-ids", async (req) => {
@@ -510,6 +528,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       ...input,
       position: nextPosition(db, input.workspaceId, input.parentId),
       userId: user.id,
+      fullWidth: user.fullWidthPages,
     });
     const { page, role } = requireDatabase(db, user.id, id, "viewer");
     // Rows added another way (synced from a device, moved in…) get their number when the database is read.
@@ -989,6 +1008,43 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     return { property: listProperties(db, req.params.id).find((p) => p.id === id) };
   });
 
+  /** The ids of all of these, once each and in a new order: refused when one is missing, as its place would be anybody's guess. */
+  const newOrder = (body: unknown, there: readonly { id: string }[]) => {
+    const { ids } = parseBody(z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(1000) }).strict(), body);
+    const known = new Set(there.map((one) => one.id));
+    if (ids.length !== known.size || new Set(ids).size !== ids.length || ids.some((id) => !known.has(id))) {
+      throw new HttpError(400, "incomplete_order", `Name each of the ${known.size} exactly once.`);
+    }
+    return ids;
+  };
+
+  // The order of all columns at once. Only those whose place changes are written: a change to one on a computer that is offline
+  // would be lost to that.
+  app.put<{ Params: { id: string } }>("/:id/properties/order", async (req) => {
+    const user = requireUser(req);
+    requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
+    const properties = listProperties(db, req.params.id);
+    const ids = newOrder(req.body, properties);
+    const now = new Map(properties.map((p) => [p.id, p.position]));
+    db.transaction((tx) => {
+      for (const [position, id] of ids.entries()) if (now.get(id) !== position) tx.update(databaseProperties).set({ position }).where(eq(databaseProperties.id, id)).run();
+    });
+    return { ok: true };
+  });
+
+  // The same for the views of the database itself; those of a linked database block belong to its page.
+  app.put<{ Params: { id: string } }>("/:id/views/order", async (req) => {
+    const user = requireUser(req);
+    requireViewEditor(db, user.id, req.params.id, null);
+    const views = listViews(db, req.params.id);
+    const ids = newOrder(req.body, views);
+    const now = new Map(views.map((v) => [v.id, v.position]));
+    db.transaction((tx) => {
+      for (const [position, id] of ids.entries()) if (now.get(id) !== position) tx.update(databaseViews).set({ position }).where(eq(databaseViews.id, id)).run();
+    });
+    return { ok: true };
+  });
+
   app.delete<{ Params: { id: string; propId: string } }>("/:id/properties/:propId", async (req) => {
     const user = requireUser(req);
     requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
@@ -1212,7 +1268,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const bulk = bulkRequest(req, "create");
     const { page: database } = requireDatabase(db, user.id, req.params.id, "editor");
     const properties = listProperties(db, database.id);
-    const md = (req.body as { markdown?: unknown } | null)?.markdown;
+    const { markdown: md, content: json } = (req.body ?? {}) as { markdown?: unknown; content?: unknown };
+    if (md !== undefined && json !== undefined) throw new HttpError(400, "invalid_input", t("error.contentMissing"));
     const key: ReceiptKey | undefined = bulk && { userId: user.id, databaseId: database.id, operationId: bulk.operationId };
     // The caller's day is no part of what the row is: the same item sent again another day is the same operation.
     const { today: _today, ...asked } = input;
@@ -1252,8 +1309,10 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       }
       assertUnique(db, database.id, null, base, null, visibleRow(user.id, database.id));
     }
-    // The row's page content, given at once through the API. Read before the row is made: refused, it leaves none.
-    const content = typeof md === "string" && md.trim() ? parseSentMarkdown(md.slice(0, 2_000_000)) : null;
+    // The row's page content, given at once through the API, as Markdown or as the editor's JSON. Read before the row is made:
+    // refused, it leaves none. Buttons come with JSON only, and stay in the token's spaces as on any page.
+    const content = json !== undefined ? readSentContent(json, user.id) : typeof md === "string" && md.trim() ? parseSentMarkdown(md.slice(0, 2_000_000)) : null;
+    if (content && json !== undefined) checkButtons(db, user.id, buttonsIn(content), { databaseId: database.id });
     let id: string = randomUUID();
     const check = writeCheck(req.headers);
     /** Links the row on the other side too, as its cells say; gives the ids of the other rows written. */
@@ -1268,7 +1327,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     try {
       if (template) {
         check?.([database.id]);
-        id = await copyTree(db, app.collab, app.config.dataDir, template.id, { workspaceId: database.workspaceId, parentId: database.id, position, userId: user.id, tellsLater: true, ...(key ? { rootId: id } : {}) });
+        id = await copyTree(db, app.collab, app.config.dataDir, template.id, { workspaceId: database.workspaceId, parentId: database.id, position, userId: user.id, tellsLater: true, keepsButtons: true, ...(key ? { rootId: id } : {}) });
       }
       db.transaction((tx) => {
         if (template) {
@@ -1299,6 +1358,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
             title: title ?? input.title ?? "",
             icon: input.icon ?? null,
             props: values,
+            fullWidth: user.fullWidthPages,
             position,
             createdBy: user.id,
           })
@@ -1317,7 +1377,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // could be hundreds of messages. There the people it mentions are told when somebody changes the row, as in a copied page.
       if (template && !unattended) tellMentioned(db, app.collab, [id, ...listDescendants(db, id, { keptRows: true }).map((p) => p.id)], user.id);
       // What a routine writes is noted where it writes it (buttons.ts): most of its rows hold nothing of a stranger's.
-      if (!fromAutomation(req)) noteOrigin(db, database.id, changeOrigin(req).origin);
+      if (!fromAutomation(req)) noteOrigin(db, database.id, id, changeOrigin(req));
       let ran = false;
       if (!fromAutomation(req)) {
         const after = rowSnapshot(db, database.id, id);
@@ -1350,7 +1410,18 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const { page: database } = requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
     const id = randomUUID();
     db.insert(pages)
-      .values({ id, kind: "row", template: true, workspaceId: database.workspaceId, parentId: database.id, title: "", props: {}, createdBy: user.id })
+      .values({
+        id,
+        kind: "row",
+        template: true,
+        workspaceId: database.workspaceId,
+        parentId: database.id,
+        title: "",
+        props: {},
+        // Rows made from it take its width.
+        fullWidth: user.fullWidthPages,
+        createdBy: user.id,
+      })
       .run();
     return { template: { id, title: "", icon: null } };
   });
@@ -1411,6 +1482,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     assertUnlocked(row);
     const { values, title } = validateValues(db, properties, req.params.rowId, input.values);
     checkRoleLinks(db, req.params.id, properties, req.params.rowId, values);
+    // What the cells must still hold: how the server gives them back what they held before (ai-undo.ts), and how a widget of the
+    // Android app changes a status that it showed a while ago (device-lists.ts).
+    const { expected: said } = parseBody(z.object({ expected: expectedCells }), req.body);
+    if (said) assertUnambiguousValues(properties, said);
+    const expected = said && expectedByIds(properties, said);
     {
       // Values declared unique: checked with the row as it will be, before a receipt is reserved. Nothing awaits between
       // this check and the write, so no other writer can get in between.
@@ -1426,9 +1502,6 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const reservation = reserveReceipt(db, { ...key, kind: "update", rowId: req.params.rowId, digest: fingerprint! }, lifecycle());
       if (!reservation.fresh) return bulkResponse(priorResult(reservation.receipt, fingerprint!, receiptVisibility(user.id, req.params.id, reservation.receipt.rowId)));
     }
-    // What the cells must still hold: how the server gives them back what they held before (ai-undo.ts), and how a widget of the
-    // Android app changes a status that it showed a while ago (device-lists.ts).
-    const { expected } = parseBody(z.object({ expected: expectedCells }), req.body);
     try {
       const applied = db.transaction((tx) => {
         // Read as they are written, so that an edit of this very moment is never written over.
@@ -1438,40 +1511,13 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           markConflict(tx, key, lifecycle());
           return false;
         }
-        const current = tx.select({ props: pages.props }).from(pages).where(eq(pages.id, req.params.rowId)).get()!;
-        const before = { ...(current.props ?? {}) } as Record<string, CellValue>;
-        const props = { ...before };
-        for (const [k, v] of Object.entries(values)) {
-          if (v === null) delete props[k];
-          else props[k] = v;
-        }
-        const newTitle = title ?? input.title;
-        const write = () =>
-          tx
-            .update(pages)
-            .set({
-              props,
-              updatedAt: new Date(),
-              updatedBy: user.id,
-              ...(newTitle !== undefined ? { title: newTitle } : {}),
-              ...(input.icon !== undefined ? { icon: input.icon } : {}),
-            })
-            .where(eq(pages.id, req.params.rowId))
-            .run();
-        if (fromAutomation(req)) byRoutine(tx, req.params.rowId, write);
-        else write();
-        const linked = properties.flatMap((p) =>
-          p.type === "relation" && p.id in values ? syncTwin(tx, p, req.params.rowId, (before[p.id] as string[] | null) ?? [], (props[p.id] as string[] | null) ?? [], whose(req)) : [],
-        );
-        const parted = afterRoleLinks(tx, properties, req.params.rowId, values, before);
-        // Rows waiting on this one follow its dates, when the database asks for it.
-        const moved = shiftDependents(tx, req.params.id, properties, req.params.rowId, before, props);
-        writeCheck(req.headers)?.([req.params.rowId, ...linked, ...parted, ...moved]);
+        const written = writeCells(tx, req.params.id, properties, req.params.rowId, values, writer(req), { title: title ?? input.title, icon: input.icon });
+        writeCheck(req.headers)?.(written);
         if (key) markCore(tx, key);
         return true;
       });
       if (!applied) return bulkResponse({ status: "conflict", code: "stale_revision" });
-      if (!fromAutomation(req)) noteOrigin(db, req.params.id, changeOrigin(req).origin);
+      if (!fromAutomation(req)) noteOrigin(db, req.params.id, req.params.rowId, changeOrigin(req));
       const after = rowSnapshot(db, req.params.id, req.params.rowId);
       const ran =
         !!snapshot &&
@@ -1496,6 +1542,53 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     }
   });
 
+  // One column of several rows at once, for the rows ticked in a table: all of them or none. And the way back, to what each of
+  // them held, but for the rows that somebody has changed since. In the app only: a token changes rows with its receipts.
+  app.post<{ Params: { id: string } }>("/:id/rows/update", { bodyLimit: ROWS_EDIT_BYTES, onRequest: async (req) => void requireUser(req) }, async (req): Promise<RowsEdited> => {
+    const user = requireUser(req);
+    const input = parseBody(editRowsInput, req.body);
+    const databaseId = req.params.id;
+    const back = "back" in input ? input.back : null;
+    const open = back?.filter(({ rowId }) => {
+      const page = getPageMeta(db, rowId);
+      return page?.kind === "row" && page.parentId === databaseId && !page.template && !page.locked && atLeast(getPageRole(db, user.id, rowId), "editor");
+    });
+    // Nothing of the database is told to somebody who may not even see it.
+    if (open && !open.length) requireDatabase(db, user.id, databaseId, "viewer");
+    for (const id of "ids" in input ? input.ids : []) {
+      const { page } = requireRow(db, user.id, databaseId, id, "editor");
+      if (page.template) throw notFound();
+      if (page.locked) throw new HttpError(423, "locked", t("error.rowLocked", { row: page.title || t("common.untitled") }));
+    }
+    const properties = listProperties(db, databaseId);
+    const prop = properties.find((p) => p.id === input.propertyId);
+    if (!prop) throw new HttpError(400, "unknown_property", t("error.unknownProperty"));
+    checkRelationAccess(user.id, properties, { [prop.id]: null });
+    const next = new Map<string, NextCell>();
+    if ("ids" in input) {
+      const cell = givenCell(db, properties, prop, input.value, input.mode);
+      for (const id of input.ids) next.set(id, cell);
+    } else {
+      if (prop.type !== input.type || !rowsEditModes(prop).length) throw new HttpError(409, "column_changed", t("error.columnChanged", { name: prop.name }));
+      for (const { rowId, before, after } of open ?? []) next.set(rowId, (now) => (sameCell(now, after) ? formerCell(db, prop, before) : undefined));
+    }
+    const { written, cells } = editRows(db, databaseId, properties, prop, next, writer(req), {
+      visible: visibleRow(user.id, databaseId),
+      staying: back?.map(({ rowId }) => rowId).filter((rowId) => !next.has(rowId)),
+      onWritten: writeCheck(req.headers),
+    });
+    if (!fromAutomation(req)) for (const { rowId } of written) noteOrigin(db, databaseId, rowId, changeOrigin(req));
+    const ran = !fromAutomation(req) && (await app.automations.rowsChanged(written.map((row) => ({ databaseId, ...row, ...changeOrigin(req) }))));
+    const done = new Set(written.map(({ rowId }) => rowId));
+    return {
+      changed: written.length,
+      // Not those that the change had left as they were.
+      stayed: back?.filter(({ rowId, before, after }) => !done.has(rowId) && !sameCell(before, after)).length ?? 0,
+      cells,
+      ...(ran ? { automationsRan: true as const } : {}),
+    };
+  });
+
   // Copies a row (cells, content, subpages, files) right after it.
   app.post<{ Params: { id: string; rowId: string } }>("/:id/rows/:rowId/duplicate", async (req) => {
     const user = requireUser(req);
@@ -1504,13 +1597,13 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const source = db.select({ template: pages.template }).from(pages).where(eq(pages.id, req.params.rowId)).get();
     if (!source || source.template) throw notFound();
     const properties = listProperties(db, database.id);
-    const id = await copyTree(db, app.collab, app.config.dataDir, req.params.rowId, {
+    const { pageId: id, leftOut } = await copyTreeCounted(db, app.collab, app.config.dataDir, req.params.rowId, {
       workspaceId: database.workspaceId,
       parentId: database.id,
       position: nextPosition(db, database.workspaceId, database.id),
       userId: user.id,
     });
-    db.transaction((tx) => {
+    const unlinked = db.transaction((tx) => {
       const props = (tx.select({ props: pages.props }).from(pages).where(eq(pages.id, id)).get()?.props ?? {}) as Record<string, CellValue>;
       // The copy gets a number of its own.
       // Sub-items stay with their parent: the copy has none.
@@ -1519,10 +1612,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const constrained = new Set(listUniqueConstraints(tx, database.id).flatMap((c) => c.propertyIds));
       const ids = properties.filter((p) => (p.type === "unique_id" || p.config.role === "children" || constrained.has(p.id)) && p.id in props);
       for (const p of ids) delete props[p.id];
-      if (dropLinksElsewhere(user.id, properties, props) || ids.length) tx.update(pages).set({ props }).where(eq(pages.id, id)).run();
+      const elsewhere = dropLinksElsewhere(user.id, properties, props);
+      if (elsewhere.length || ids.length) tx.update(pages).set({ props }).where(eq(pages.id, id)).run();
       // Two-way relations: the linked rows point to the copy too.
       for (const p of properties) if (p.type === "relation" && Array.isArray(props[p.id]) && (props[p.id] as string[]).length) syncTwin(tx, p, id, [], props[p.id] as string[], whose(req));
       placeRow(tx, database.id, id, req.params.rowId);
+      return elsewhere.map((p) => p.name);
     });
     assignUniqueIds(db, database.id);
     let ran = false;
@@ -1530,7 +1625,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const after = rowSnapshot(db, database.id, id);
       if (after) ran = await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after, ...changeOrigin(req) });
     }
-    return { ...rowResponse(user.id, database.id, id), ...(ran ? { automationsRan: true } : {}) };
+    return {
+      ...rowResponse(user.id, database.id, id),
+      ...(ran ? { automationsRan: true } : {}),
+      ...(leftOut || unlinked.length ? { leftOut: { ...leftOut, ...(unlinked.length ? { links: unlinked } : {}) } } : {}),
+    };
   });
 
   // Changes the manual order of the rows (used by views without a sort).
@@ -1546,7 +1645,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   // Moves rows to the trash (they can be restored from there like any page).
   app.post<{ Params: { id: string } }>("/:id/rows/delete", async (req) => {
     const user = requireUser(req);
-    const { ids } = parseBody(z.object({ ids: z.array(z.string()).min(1).max(1000) }), req.body);
+    const { ids } = parseBody(z.object({ ids: z.array(z.string()).min(1).max(ROWS_AT_ONCE_MAX) }), req.body);
     const rows = ids.map((id) => requireRow(db, user.id, req.params.id, id, "editor").page);
     // The rows as they are, for automations that run when a row is removed: read before they go (an automation's own
     // removals set nothing off).
@@ -1691,7 +1790,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
 
   app.post<{ Params: { id: string } }>("/:id/import", async (req) => {
     const user = requireUser(req);
-    const input = parseBody(z.object({ csv: z.string().min(1), createColumns: z.boolean().default(true) }), req.body);
+    const input = parseBody(z.object({ csv: z.string().min(1), createColumns: z.boolean().default(true), own: z.boolean().optional() }), req.body);
+    const own = saysOwn(req, input.own);
     // An import may add columns and options: not into a locked database.
     const { page: database } = requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
     const csv = parseCsv(input.csv);
@@ -1740,10 +1840,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // Unique constraints, as for rows added one by one: a repeated value refuses the whole import.
       // Read through `db`: the same connection, so it sees the rows just written in this transaction.
       assertUniqueAfterImport(db, database.id, added, visibleRow(user.id, database.id));
-      // The file may be anybody's; so are the names of its columns and options.
-      noteOutside(db, plan.newColumns.length || plan.options.size ? [database.id] : added, "import");
+      // The file may be anybody's, unless the person says it is theirs; so are the names of its columns and options.
+      if (!own) noteOutside(db, plan.newColumns.length || plan.options.size ? [database.id] : added, "import");
     });
     assignUniqueIds(db, database.id);
+    if (own) noteOwnImport(req, { type: "page", id: database.id, label: database.title });
     return { imported: plan.rows.length, createdColumns: plan.newColumns.map((c) => c.name), ignoredColumns: plan.ignored };
   });
 };

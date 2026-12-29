@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance, InjectOptions } from "fastify";
-import { asc, eq, like } from "drizzle-orm";
+import { and, asc, eq, like } from "drizzle-orm";
 import { dateRunKey, type WeatherForecast } from "@whispmind/shared";
-import { createAutomations, LOOP_RUNS, PAUSE_AFTER, SCAN_MAX, SLOW_WAITING_MAX } from "../src/automations.js";
+import { createAutomations, LOOP_RUNS, PAUSE_AFTER, PAUSE_TIME, SCAN_MAX, SLOW_WAITING_MAX } from "../src/automations.js";
 import { listRowPages } from "../src/databases.js";
 import { aiRuns, auditEvents, automationRuns, automations } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -296,7 +296,7 @@ describe("automation queue", () => {
     expect(await values(row)).toMatchObject({ [note]: "reprise" });
   });
 
-  it("pauses an automation after five failures in a row, counts no skips, and tells its author", async () => {
+  it("pauses an automation after five failures in a row over half an hour, counts no skips, and tells its author", async () => {
     expect((await boris.put("/api/admin/settings", { weather: true })).statusCode).toBe(200);
     const forecast = vi.spyOn(app.weather, "forecast").mockResolvedValue(rainy);
     const failing = await made({
@@ -320,18 +320,21 @@ describe("automation queue", () => {
     const first = await addRow("Un");
     await settle();
     expect(await told()).toMatchObject([
-      { pageId: null, link: `/routines/${failing}?tab=history`, title: "La routine «\u00a0Relances\u00a0» a échoué", excerpt: expect.stringContaining(`Après ${PAUSE_AFTER} échecs d'affilée`), read: false },
+      { pageId: null, link: `/routines/${failing}?tab=history&run=${lines(failing)[0]!.id}`, title: "La routine «\u00a0Relances\u00a0» a échoué", excerpt: expect.stringContaining(`Après ${PAUSE_AFTER} échecs d'affilée`), read: false },
     ]);
     await fail("Deux");
     await skip("Sans prévision");
     await fail("Trois");
     await fail("Quatre");
     await skip("Toujours sans");
+    // Five within a moment are no reason yet: a service may be away for a few minutes.
+    await fail("Cinq");
     expect(await listed(failing)).toMatchObject({ enabled: true, pausedReason: null });
     expect(await told()).toHaveLength(1);
     expect((await listed(failing)).runs.filter((r) => r.status === "skipped")).toHaveLength(2);
 
-    // A run a restart cut off doesn't count, and a restart doesn't forget the failures before it: the fifth pauses it.
+    // A run a restart cut off doesn't count, and a restart doesn't forget the failures before it, nor when the first was.
+    app.db.update(automationRuns).set({ createdAt: new Date(Date.now() - PAUSE_TIME) }).where(and(eq(automationRuns.automationId, failing), eq(automationRuns.rowId, first))).run();
     app.db.insert(automationRuns).values({ id: "cut-short", automationId: failing, rowId: null, status: "error", error: "cut" }).run();
     const engine = createAutomations(app);
     try {
@@ -339,7 +342,7 @@ describe("automation queue", () => {
       await engine.idle();
       expect(await listed(failing)).toMatchObject({ enabled: false, pausedReason: "errors" });
       expect((await told()).map((n) => n.title)).toEqual(["La routine «\u00a0Relances\u00a0» a été mise en pause", "La routine «\u00a0Relances\u00a0» a échoué"]);
-      expect((await told())[0]!.excerpt).toContain(`Elle a échoué ${PAUSE_AFTER} fois d'affilée`);
+      expect((await told())[0]!.excerpt).toContain("Elle a échoué 6 fois d'affilée");
       const logged = () =>
         app.db
           .select({
@@ -532,6 +535,68 @@ describe("automation queue", () => {
     expect(app.db.select({ at: automationRuns.createdAt }).from(automationRuns).where(eq(automationRuns.id, "newest")).get()!.at.getTime()).toBe(
       now - 3600_000,
     );
+  });
+
+  it("leaves lines from more than a day ahead as they are, and goes on beside them", async () => {
+    const now = Date.now();
+    const ahead = (days: number) => new Date(now + days * 86_400_000);
+    const row = await addRow("Piscine");
+    const watcher = await made({
+      trigger: { type: "property_changed", propertyId: statut, to: null },
+      steps: [{ type: "update_row", values: { [note]: "vu" } }],
+    });
+    const daily = await made({
+      trigger: { type: "schedule", frequency: "daily", time: new Date(now - 3600_000).toISOString().slice(11, 16), timeZone: "UTC", startDate: "2026-01-01" },
+      steps: [{ type: "add_row", databaseId: db, values: {} }],
+    });
+    // Its time was three days ago: by a clock like this, nobody can tell whether it was missed.
+    const gone = new Date(now - 3 * 86_400_000);
+    const weekly = await made({
+      trigger: { type: "schedule", frequency: "weekly", weekdays: [gone.getUTCDay()], time: gone.toISOString().slice(11, 16), timeZone: "UTC", startDate: "2026-01-01" },
+      steps: [{ type: "add_row", databaseId: db, values: {} }],
+    });
+    madeLongAgo(daily);
+    madeLongAgo(weekly);
+    app.db
+      .insert(automationRuns)
+      .values(Array.from({ length: 20 }, (_, i) => ({ id: `ahead-${i}`, automationId: watcher, rowId: row, status: "ok", createdAt: ahead(365 + i / 100) })))
+      .run();
+    const times = () => app.db.select({ id: automationRuns.id, at: automationRuns.createdAt }).from(automationRuns).where(like(automationRuns.id, "ahead-%")).all();
+    const before = times();
+    const failed = vi.spyOn(app.log, "error");
+    const steady = vi.spyOn(performance, "now").mockReturnValue(1_000);
+    await app.automations.tick();
+    expect(lines(daily)).toEqual([]);
+    steady.mockReturnValue(1_000 + 31 * 60_000);
+    await app.automations.tick();
+    await settle();
+    expect(lines(daily)).toMatchObject([{ status: "ok" }]);
+    expect(lines(weekly)).toEqual([]);
+    expect(times()).toEqual(before);
+    expect(failed).toHaveBeenCalledTimes(1);
+    // Once is enough: nothing waits any more.
+    await app.automations.tick();
+    expect(failed).toHaveBeenCalledTimes(1);
+
+    // Whichever clock was wrong, the run of now is the latest: it is kept and stands first, and the loop guard doesn't count the others.
+    await boris.patch(`/api/databases/${db}/rows/${row}`, { values: { [statut]: "a" } });
+    await settle();
+    const { runs } = await listed(watcher);
+    expect(runs).toHaveLength(20);
+    expect(runs[0]).toMatchObject({ id: expect.not.stringContaining("ahead"), status: "ok" });
+
+    // Nor do failures from then stand above those of the last days, below the latest runs.
+    const ago = (days: number) => ahead(-days);
+    app.db.delete(automationRuns).where(eq(automationRuns.automationId, watcher)).run();
+    app.db
+      .insert(automationRuns)
+      .values([
+        ...Array.from({ length: 20 }, (_, i) => ({ id: `today-${i}`, automationId: watcher, rowId: row, status: "ok", createdAt: new Date(now - i) })),
+        { id: "ahead", automationId: watcher, rowId: row, status: "error", error: "x", createdAt: ahead(365) },
+        { id: "days-ago", automationId: watcher, rowId: row, status: "error", error: "x", createdAt: ago(2) },
+      ])
+      .run();
+    expect((await listed(watcher)).runs.slice(20)).toMatchObject([{ id: "days-ago" }, { id: "ahead" }]);
   });
 
   it("writes who created, changed, turned off and on, and deleted an automation in the activity log", async () => {

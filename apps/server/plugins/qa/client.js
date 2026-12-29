@@ -495,6 +495,8 @@ export function activate(whispmind) {
         if (ref.current && !ref.current.contains(e.target) && !anchor.contains(e.target)) close();
       };
       const key = (e) => {
+        // The keys of an input method are for the field: the Escape that drops a word too.
+        if (e.isComposing || e.keyCode === 229) return;
         if (e.key === "Escape") return (e.preventDefault(), close());
         const inField = e.target instanceof HTMLElement && ["TEXTAREA", "INPUT"].includes(e.target.tagName);
         const i = Number(e.key) - 1;

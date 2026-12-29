@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
+import { tIn, type MessageKey } from "@whispmind/shared";
 import { pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 // @ts-expect-error plain JavaScript plugin
@@ -392,6 +393,20 @@ describe("AI assistant: questions on everything one can read", () => {
     // For someone who may read both, hers is far behind the other: left out.
     expect((await alice.put(`/api/pages/${birds}/shares`, { userId: await boris.id(), role: "viewer" })).statusCode).toBeLessThan(300);
     expect((await ask(boris, "zyxomorphe canari")).sources.map((s) => s.id)).toEqual([secret]);
+  });
+
+  it("finds the page the person may read behind any number of better ones that they may not", async () => {
+    await enable({ provider: "openai", address: `${base}/v1`, apiKey: "sk-local" });
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "motdepasse-alice" });
+    const own = await alice.createPage(await alice.personalWorkspace(), "Notes");
+    setText(own, `${"Le portail ouvre tôt presque tous les jours de l'été. ".repeat(8)}Voir aussi la piscine.`);
+    const ws = await boris.personalWorkspace();
+    const insert = app.db.$client.prepare("INSERT INTO pages (id, workspace_id, kind, title, content_text) VALUES (?, ?, 'page', 'Piscine', 'La piscine.')");
+    app.db.$client.transaction(() => {
+      for (let i = 0; i < 1_100; i++) insert.run(`hidden-${i}`, ws);
+    })();
+    expect((await ask(alice, "piscine")).sources.map((s) => s.id)).toEqual([own]);
+    expect(lastPrompt()).not.toContain("La piscine.");
   });
 
   it("puts a page changed today ahead of an old one only when they answer as well", async () => {
@@ -967,6 +982,30 @@ describe("AI assistant: help about the app itself", () => {
       "Quels paiements sont en retard et qui est responsable ?",
     ])
       expect(help.search(question).filter((s: { clear: boolean }) => s.clear), question).toEqual([]);
+  });
+
+  it("names what a person looks for as the app does", () => {
+    const help = createHelp(parseHelp(fs.readFileSync(HELP_FILE, "utf8")));
+    const table: [question: string, section: string, labels: MessageKey[], said?: string][] = [
+      ["How do I change several rows of a database at once?", "databases", ["selection.edit", "selection.undo"], "up to 1,000"],
+      ["How do I import a CSV file into a database?", "databases", ["ownWords.tick"]],
+      ["Can the choices in the form of a button come from a column?", "buttons", ["button.choicesColumn", "button.multiple", "button.startAll", "button.startToday"]],
+      ["Can new pages start at full width?", "pages-and-the-sidebar", ["account.fullWidthPages"]],
+      ["Why was the time of my weekly routine missed?", "schedules-weekdays-and-times", ["automation.runAgain"], '"Missed"'],
+      ["How long does a routine keep the runs that failed?", "routines", [], "failed ones for 7 days"],
+      ["Can the assistant set a reminder for me?", "reminders", ["ai.changes.undo"], "Ask the assistant for one"],
+      ["Can a routine collect its news in one notice?", "routines", ["routine.told.daily"]],
+      ["Can the AI step of a routine say nothing when there is nothing to report?", "ai-in-routines", ["routine.where.mayBeEmpty", "routine.find.rateThere", "routine.editor.section.more"]],
+      ["Why does the assistant wait to apply a row that is there already?", "what-the-ai-assistant-changes-at-once", ["ai.changes.addAgain"], '"Already in …"'],
+      ["Does the answer in a conversation go on when I lock my phone?", "conversations-and-thinking-effort", ["reminders.notifyOn"]],
+      ["Where do administrators see the usage of tokens?", "administration", ["ai.admin.usage"]],
+    ];
+    for (const [question, id, labels, said = ""] of table) {
+      const section = (help.search(question) as { id: string; text: string }[]).slice(0, 2).find((s) => s.id === id);
+      expect(section, question).toBeDefined();
+      for (const label of labels) expect(section!.text.replace(/\s+/g, " "), question).toContain(`"${tIn("en", label)}"`);
+      expect(section!.text.replace(/\s+/g, " "), question).toContain(said);
+    }
   });
 
   it("prefers the section that is about a word to one that names it among others, and hides no part of a question", () => {

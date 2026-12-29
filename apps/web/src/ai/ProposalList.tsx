@@ -14,7 +14,7 @@ import {
 } from "@whispmind/shared";
 import { Button, ErrorText } from "../components/ui";
 import { Markdown } from "../components/Markdown";
-import { formatValue } from "../database/format";
+import { formatDateString, formatValue } from "../database/format";
 import { ApiError, isOfflineError } from "../lib/api";
 import { aiRunKey } from "../lib/live";
 import { aiRunsApi } from "./api";
@@ -33,6 +33,7 @@ const TOOLS: Readonly<Record<string, MessageKey>> = {
   update_database_row: "ai.changes.tool.update_database_row",
   use_template: "ai.changes.tool.use_template",
   trash_row: "ai.changes.tool.trash_row",
+  add_reminder: "ai.changes.tool.add_reminder",
 };
 
 /** What kind of change a suggestion is, by its tool. */
@@ -454,6 +455,12 @@ function Change({ change, open, added }: { change: AiProposalChange; open: boole
       return (
         <p className={box}>
           {change.icon} {change.title || t("common.untitled")}
+        </p>
+      );
+    case "reminder":
+      return (
+        <p className={box}>
+          {formatDateString(change.date)}: {change.text}
         </p>
       );
   }

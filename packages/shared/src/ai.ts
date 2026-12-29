@@ -43,7 +43,8 @@ export const AI_QUICK = "quick";
 
 /**
  * Why a change of a quick answer waits for a press, although its author may have such changes applied at once:
- * - off: they haven't turned that on;
+ * - off: they haven't turned that on (a reminder, which nobody else sees, doesn't wait for that);
+ * - there: it would add rows that are there already and not done; only the person knows whether they want them twice;
  * - many: more than AI_QUICK_LIMITS.rows rows, or .changes changes, in one answer;
  * - trash, template: something goes to the trash, a ready-made template is used: these always wait;
  * - shared: somebody with a public link (that of a calendar, too), or a guest, can open the place it changes;
@@ -54,7 +55,7 @@ export const AI_QUICK = "quick";
  *   space doesn't change that, so "untrusted" isn't said beside it;
  * - problem: it can't be applied as things are.
  */
-export const AI_WAIT_REASONS = ["off", "many", "trash", "template", "shared", "others", "untrusted", "outside", "problem"] as const;
+export const AI_WAIT_REASONS = ["off", "there", "many", "trash", "template", "shared", "others", "untrusted", "outside", "problem"] as const;
 export type AiWaitReason = (typeof AI_WAIT_REASONS)[number];
 
 /** A space that would have to be trusted for a change not to wait. */
@@ -72,6 +73,18 @@ export interface AiSpaceTrust extends AiTrustSpace {
   /** Whether a guest may write in a page of it: what stands there makes changes wait, also when the space is trusted. */
   guests: boolean;
   trusted: boolean;
+}
+
+/**
+ * GET /api/pages/:id/outside: how many pages, rows and databases from this one down are marked as holding text from outside, in a way this
+ * person may take off. 0 as well for whoever may not, or has no assistant.
+ */
+export interface OutsideMarks {
+  marks: number;
+}
+/** DELETE /api/pages/:id/outside: how many it was taken off, and whether the page counts as from outside all the same, by what stands above it say. */
+export interface OutsideMarksTaken extends OutsideMarks {
+  still: boolean;
 }
 
 /** What somebody else did to a page or row that the assistant made, or added to it. */
@@ -303,6 +316,7 @@ export function aiRunMs(minutes: number, effort: AiEffortLevel): number {
  * - call_limit, time_limit: the run's bounds (time_limit also for a run cut off that couldn't go on within
  *   AI_RUN_LIMITS.startWithinMs); too_late: it couldn't start in that time; too_long: a step sent too much text;
  * - bad_answer: the model gave nothing to use (no text, no values that could be read, or it declined to answer);
+ * - no_room: its answer was cut before the first word (a model's thinking counts in the length an answer may have);
  * - runs_off: administrators turned runs off; forbidden: its owner may no longer start runs (disabled, or a guest);
  * - gone: what it was for (its automation) no longer exists;
  * - cancelled: stopped by its owner or an administrator; error: anything else.
@@ -326,6 +340,7 @@ export const AI_RUN_ERRORS = [
   "too_late",
   "too_long",
   "bad_answer",
+  "no_room",
   "runs_off",
   "forbidden",
   "gone",
@@ -391,6 +406,8 @@ export function aiStepKey(kind: string | null | undefined): MessageKey {
  * - plan_simplified: no plan could be made, the request was worked on as one question;
  * - not_reviewed, not_revised: the review, or the corrections it asked for, couldn't be made;
  * - nothing_found: nothing the run searched held anything: the text rests on what the model knows;
+ * - nothing_to_say: a routine whose text may be empty (AiStepOutput `mayBeEmpty`) had nothing to report: there is no text;
+ *   sources_missing: beside that, something that it was to read couldn't be read, so there may be something all the same;
  * - page_in_part: there is more to read than a model call takes, or than a run reads: it got parts of a page, or of the pages,
  *   databases and views that a routine's author chose;
  * - workspace_unavailable: the pages couldn't be searched; web_off: the web was asked for but isn't allowed (any more);
@@ -412,6 +429,8 @@ export const AI_RUN_NOTICES = [
   "not_reviewed",
   "not_revised",
   "nothing_found",
+  "nothing_to_say",
+  "sources_missing",
   "page_in_part",
   "workspace_unavailable",
   "web_off",
@@ -469,6 +488,7 @@ export interface AiTaskResult extends AiResultBase {
   /** Chosen pages and databases that couldn't be read (AiStepShown.read_sources.skipped): only there when some couldn't. */
   unread?: number;
   output:
+    /** Empty when there was nothing to report, for a routine that says nothing then (notice `nothing_to_say`). */
     | { kind: "text"; text: string }
     /** By the fields' names; a date is "YYYY-MM-DD", with "THH:MM" when a time was given. */
     | { kind: "fields"; fields: Record<string, string | number | boolean | null> }
@@ -493,6 +513,7 @@ export interface AiRated {
  * Something found that wasn't added. `days`: it is there already, or among the new rows, on another day than these. `trashed`: what
  * keeps it out is in the trash, and not among the entries. `waiting`: some of that waits for the OK of the routine's owner, in an
  * earlier result; no note names such a one. `over`: it isn't there, but its days have passed, for a routine that says which date tells.
+ * `later`: nor is this one, which begins after the days that the routine looks ahead (AiStepOutput `within`).
  */
 export interface AiDouble {
   title: string;
@@ -500,6 +521,7 @@ export interface AiDouble {
   trashed?: true;
   waiting?: true;
   over?: true;
+  later?: true;
 }
 
 /** What the timeline shows of a step (AiRunStepView.shown), by its kind; null for the kinds not listed. */
@@ -658,6 +680,8 @@ export interface AiRunProposalView {
   waits: AiWaitReason[];
   /** With "untrusted": the spaces the person could trust. May be empty then, for a page shared with them out of a space they aren't in. */
   trust: AiTrustSpace[];
+  /** With "untrusted": nobody else can read what it writes, and it waits only for what was read for it. */
+  onlyRead?: true;
   /** Whether it can be taken back; null when there is nothing to take back (any more: AI_UNDO_DAYS). */
   undo: AiUndoState | null;
   /** What stayed when it was taken back or made again, since somebody has changed it: names, to show as plain text. */
@@ -704,12 +728,14 @@ export type AiProposalChange =
   /** A page made from a ready-made template, its automations paused. */
   | { kind: "template"; name: string; description: string; icon: string | null; contents: GalleryTemplate["contents"]; automations: number }
   /** Something moved to the trash, with all that is in it. */
-  | { kind: "trash"; title: string; icon: string | null; what: "page" | "row" };
+  | { kind: "trash"; title: string; icon: string | null; what: "page" | "row" }
+  /** A reminder for the person, about a note in their inbox; `date`: the day, or the day and time, on the clock they asked by. */
+  | { kind: "reminder"; text: string; date: string };
 
 /** GET /api/ai/runs/:id/proposals/:pid/preview: what a suggested change would write, beside what is there now. */
 export interface AiProposalPreview {
   proposal: AiRunProposalView;
-  /** Null when out of reach: it can't be applied then. */
+  /** Null when out of reach: it can't be applied then. A reminder has none. */
   place: AiProposalPlace | null;
   /** One, or one per row to add; may be none when it can't be applied any more (`problem` says why). */
   changes: AiProposalChange[];
@@ -790,6 +816,9 @@ export interface AiAdminRun {
   cancelRequested: boolean;
   calls: number;
   maxCalls: number;
+  /** The tokens the AI service said it read and wrote for the run so far; null: it gave no count. */
+  tokensIn: number | null;
+  tokensOut: number | null;
   /** The time it worked so far, in ms, without its waits. */
   durationMs: number;
   createdAt: string;

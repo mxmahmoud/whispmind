@@ -11,6 +11,7 @@ import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import {
   answer,
   buildRequest,
+  contextOf,
   closing,
   createBudget,
   DROP_MARK,
@@ -55,6 +56,7 @@ const claude = (model: string, tokens = 0) =>
 const late = {
   declined: `${DROP_MARK}declined`,
   cut: "cut",
+  noRoom: "no room",
   slow: "slow",
   unfinished: "unfinished",
   broken: (d: string) => `broken: ${d}`,
@@ -580,6 +582,11 @@ describe("AI assistant plugin", () => {
     expect(await readAnswer(lines([sse("Oui", "model_length")]))).toEqual(["Oui", `${ERROR_MARK}cut`]);
     expect(await readAnswer(lines([sse("Oui", "error")]))).toEqual(["Oui", `${ERROR_MARK}failed: finish_reason: error`]);
     expect(await readAnswer(lines([sse("Oui", "tool_calls")]))).toEqual(["Oui"]);
+    // The length was used up before the first word, by thoughts that count in it: nothing was too long there.
+    const thought = (reasoning_content: string) => `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content }, finish_reason: null }] })}\n\n`;
+    expect(await readAnswer(lines([thought("Let me see"), sse("", "length")]))).toEqual([THINK_MARK, `${ERROR_MARK}no room`]);
+    expect(await readAnswer(lines([sse("<think>Let me see"), sse("", "length")]))).toEqual([THINK_MARK, `${ERROR_MARK}no room`]);
+    expect(await readAnswer(lines([thought("Let me see"), sse("Oui", "length")]))).toEqual([THINK_MARK, "Oui", `${ERROR_MARK}cut`]);
     // The connection breaks while the answer is written.
     const broken = new Readable({
       read() {
@@ -598,7 +605,12 @@ describe("AI assistant plugin", () => {
       buildRequest({ provider, base: custom || "https://api.example/v1", custom, apiKey: "k", model: "m", tokens }, "System", question);
     // OpenAI, Mistral and a compatible server keep their model's own limit (a number higher than it can write is
     // refused), unless the administrator gave a number.
-    expect(other("openai", "").payload).toEqual({ model: "m", stream: true, messages: [{ role: "system", content: "System" }, ...question] });
+    expect(other("openai", "").payload).toEqual({
+      model: "m",
+      stream: true,
+      messages: [{ role: "system", content: "System" }, ...question],
+      stream_options: { include_usage: true },
+    });
     expect(other("openai", "", 2000).payload).toMatchObject({ max_completion_tokens: 2000 });
     expect(other("openai", "", 2000).payload).not.toHaveProperty("max_tokens");
     expect(other("openai", "").headers.authorization).toBe("Bearer k");
@@ -615,6 +627,20 @@ describe("AI assistant plugin", () => {
     expect(ollama.url).toBe("http://nas.local:11434/api/chat");
     expect(ollama.payload.options).toEqual({ num_predict: 16_000 });
     expect(other("ollama", "http://nas.local:11434", 700).payload.options).toEqual({ num_predict: 700 });
+
+    // The context of a model at home, when the administrator gave it: Ollama is told, and leaves nothing out by itself.
+    const sized = buildRequest({ provider: "ollama", base: "http://nas.local:11434", custom: "http://nas.local:11434", apiKey: "", model: "m", tokens: 0, context: 16_000 }, "System", question);
+    expect(sized.payload).toMatchObject({ options: { num_predict: 16_000, num_ctx: 16_000 }, truncate: false, shift: false });
+    for (const key of ["truncate", "shift"]) expect(ollama.payload).not.toHaveProperty(key);
+    expect(JSON.stringify(buildRequest({ provider: "openai", base: lan, custom: lan, apiKey: "k", model: "m", tokens: 0, context: 16_000 }, "System", question).payload)).toBe(JSON.stringify(other("openai", lan).payload));
+    // A third of it is kept for the answer, or less when that may only be shorter; the rest holds what is sent.
+    expect(contextOf({})).toEqual({ tokens: 0, chars: 0 });
+    expect(contextOf({ contextTokens: 0 }, 2_000)).toEqual({ tokens: 0, chars: 0 });
+    expect(contextOf({ contextTokens: 24_000 })).toEqual({ tokens: 24_000, chars: 40_000 });
+    expect(contextOf({ contextTokens: 24_000.9 }, 2_000)).toEqual({ tokens: 24_000, chars: 55_000 });
+    expect(contextOf({ contextTokens: 200_000 })).toEqual({ tokens: 200_000, chars: 460_000 });
+    expect(contextOf({ contextTokens: 100 }).tokens).toBe(4_000);
+    for (const none of [-5, "x", null]) expect(contextOf({ contextTokens: none })).toEqual({ tokens: 0, chars: 0 });
 
     // The settings: 0 for the default number of tokens; the time between 10 s and an hour, 5 minutes by default.
     expect(limits({})).toEqual({ tokens: 0, ms: 300_000 });
@@ -634,6 +660,16 @@ describe("AI assistant plugin", () => {
     };
     expect((await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page })).body).toBe("Fin");
     expect(received[1]!.body.options).toEqual({ num_predict: 16_000 });
+    await enable({ provider: "ollama", address: base, contextTokens: 8192 });
+    expect((await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page })).body).toBe("Fin");
+    expect(received[2]!.body).toMatchObject({ options: { num_predict: 16_000, num_ctx: 8192 }, truncate: false, shift: false });
+    // Longer than that, the passage is refused, and the person is told what the matter is.
+    reply = (_req, res) => {
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "the input length exceeds the context length" }));
+    };
+    const long = await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page });
+    expect([long.statusCode, long.json().error]).toEqual([502, "provider_too_large"]);
   });
 
   it("stops an answer that goes on too long, or for too long, whatever the service does", async () => {
@@ -771,6 +807,66 @@ describe("AI assistant plugin", () => {
     expect(THINK_MARK).toBe(CLIENT_THINK_MARK);
   });
 
+  it("asks OpenAI itself for its count of the tokens, and nobody else", () => {
+    const sent = (provider: string, custom: string) =>
+      buildRequest({ provider, base: custom || "https://api.example/v1", custom, apiKey: "k", model: "m", tokens: 0 }, "System", question).payload;
+    expect(sent("openai", "").stream_options).toEqual({ include_usage: true });
+    // Mistral counts unasked; a server somebody typed the address of may refuse a field it doesn't know.
+    for (const [provider, custom] of [["mistral", ""], ["openai", "http://192.168.1.20:1234/v1"], ["openai", "https://api.deepseek.com"], ["ollama", "http://nas.local:11434"], ["anthropic", ""]] as const)
+      expect(sent(provider, custom), `${provider} ${custom}`).not.toHaveProperty("stream_options");
+  });
+
+  it("reads the tokens that each service counted, and guesses none", async () => {
+    const read = async (list: unknown[], format = "openai") => {
+      const out = [];
+      const line = (one: unknown) => (format === "ollama" ? `${JSON.stringify(one)}\n` : `data: ${typeof one === "string" ? one : JSON.stringify(one)}\n\n`);
+      for await (const e of events(lines(list.map(line)), format)) out.push(e);
+      return out;
+    };
+    const said = { choices: [{ delta: { content: "Oui" }, finish_reason: null }], usage: null };
+    const over = { choices: [{ delta: {}, finish_reason: "stop" }] };
+    // OpenAI: a last event without a choice.
+    const counted = { prompt_tokens: 1200, completion_tokens: 34, total_tokens: 1234, prompt_tokens_details: { cached_tokens: 1024 } };
+    expect(await read([said, over, { choices: [], usage: counted }, "[DONE]"])).toEqual([{ text: "Oui" }, { stop: "stop" }, { usage: { in: 1200, out: 34, cached: 1024 } }]);
+    // DeepSeek, and Mistral: beside the reason of the end.
+    expect(await read([said, { ...over, usage: { prompt_tokens: 17, completion_tokens: 9, prompt_cache_hit_tokens: 0 } }, "[DONE]"])).toEqual([
+      { text: "Oui" },
+      { stop: "stop", usage: { in: 17, out: 9, cached: 0 } },
+    ]);
+    // Anthropic: what was read at the start, with what it had kept ready; what was written at the end. The first number of
+    // what is written is no count of the answer.
+    const start = { type: "message_start", message: { usage: { input_tokens: 20, cache_creation_input_tokens: 5, cache_read_input_tokens: 100, output_tokens: 1 } } };
+    const text = { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Oui" } };
+    const end = (usage: object) => ({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage });
+    expect(await read([start, text, end({ output_tokens: 15 }), { type: "message_stop" }], "anthropic")).toEqual([
+      { usage: { in: 125, cached: 100 } },
+      { text: "Oui" },
+      { stop: "end_turn", usage: { out: 15 } },
+    ]);
+    expect(await read([end({ input_tokens: 40, cache_read_input_tokens: 100, output_tokens: 15 })], "anthropic")).toEqual([{ stop: "end_turn", usage: { in: 140, out: 15, cached: 100 } }]);
+    // Ollama: the line that ends the answer, after which nothing is read.
+    expect(await read([{ message: { content: "Oui" } }, { done: true, done_reason: "stop", prompt_eval_count: 26, eval_count: 7 }, { message: { content: "ignored" } }], "ollama")).toEqual([
+      { text: "Oui" },
+      { usage: { in: 26, out: 7 } },
+    ]);
+    // Only whole numbers that can be true count.
+    const odd = [-1, 1.5, "12", null, 100_000_001, {}];
+    for (const n of odd) {
+      expect(await read([{ choices: [], usage: { prompt_tokens: n, completion_tokens: n } }]), String(n)).toEqual([]);
+      expect(await read([{ choices: [], usage: { prompt_tokens: 3, completion_tokens: n } }]), String(n)).toEqual([{ usage: { in: 3 } }]);
+      expect(await read([{ done: true, prompt_eval_count: n, eval_count: n }], "ollama"), String(n)).toEqual([]);
+      expect(await read([{ type: "message_start", message: { usage: { input_tokens: n, output_tokens: n } } }], "anthropic"), String(n)).toEqual([]);
+    }
+  });
+
+  it("starts no answer with a count of tokens, and ends no wait for its first words", async () => {
+    const started = `data: ${JSON.stringify({ type: "message_start", message: { usage: { input_tokens: 25, output_tokens: 1 } } })}\n\n`;
+    expect(await readAnswer(lines([started, `data: ${JSON.stringify({ type: "content_block_delta", delta: { type: "text_delta", text: "Oui" } })}\n\n`]), "anthropic")).toEqual(["Oui"]);
+    // Nothing but a count: the length went into thoughts nobody was told of.
+    const cut = `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "length" }], usage: { prompt_tokens: 3, completion_tokens: 900 } })}\n\n`;
+    expect(await readAnswer(lines([cut]))).toEqual([`${ERROR_MARK}no room`]);
+  });
+
   it("holds back what a model thought when its service writes that into the answer itself", async () => {
     // One mark while it thinks, then the answer: nothing of the thoughts is sent, nor kept with the conversation.
     const written = await readAnswer(lines([sse("<think>Secret"), sse(" plan</think>Oui"), sse("", "stop"), "data: [DONE]\n\n"]));
@@ -781,7 +877,7 @@ describe("AI assistant plugin", () => {
     expect(await readAnswer(lines(pieces))).toEqual([THINK_MARK, "Oui, ", "bien sûr."]);
     // Thoughts that never end leave no text: the browser then says that the model gave no answer.
     expect(await readAnswer(lines([sse("<think>Secret plan"), sse(" goes on"), sse("", "stop")]))).toEqual([THINK_MARK]);
-    expect(await readAnswer(lines([sse("<think>Secret plan"), sse(" goes on", "length")]))).toEqual([THINK_MARK, `${ERROR_MARK}cut`]);
+    expect(await readAnswer(lines([sse("<think>Secret plan"), sse(" goes on", "length")]))).toEqual([THINK_MARK, `${ERROR_MARK}no room`]);
     // Any other start passes as it came, and an answer that names the tag later stays whole.
     const about = [sse("Write "), sse("<think> before "), sse("your thoughts and </think> after them.", "stop")];
     expect(await readAnswer(lines(about))).toEqual(["Write ", "<think> before ", "your thoughts and </think> after them."]);
@@ -801,7 +897,7 @@ describe("AI assistant plugin", () => {
       '{"sources":[]}\n{"type":"asks"}\n',
     ]);
     // Signs alone are no text: the model still hasn't written.
-    expect(await readAnswer(lines([sse(THINK_MARK), sse("", "length")]))).toEqual([`${ERROR_MARK}cut`]);
+    expect(await readAnswer(lines([sse(THINK_MARK), sse("", "length")]))).toEqual([`${ERROR_MARK}no room`]);
   });
 
   it("tells, every ten seconds, that a model still thinks until it writes, within the time an answer may take", async () => {

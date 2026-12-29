@@ -33,7 +33,7 @@ import {
   originsOf,
   runStateKey,
 } from "../database/automationForm";
-import { asksFirst, hasUnreadable, isUnreadable, leftToDo, sourcesOf, toldOf, type RoutineForm, type RowsTarget, type SectionId } from "./form";
+import { asksFirst, hasUnreadable, isUnreadable, leftToDo, replacesNotices, rowsOf, sourcesOf, toldOf, type RoutineForm, type RowsTarget, type SectionId } from "./form";
 import { needsDatabase, whenChoiceLabel, whenChoiceOf } from "./when";
 
 /*
@@ -304,9 +304,10 @@ function resultText(form: RoutineForm, refs: RoutineRefs, { target }: SummaryOpt
       ? t("routine.sentence.rowsEach", { count: result.max, column: columnName(target, result.each.propertyId) ?? t("routine.sentence.aColumn"), database })
       : t("routine.sentence.rows", { count: result.max, database });
   }
-  if (result.to === "append") return result.pageId ? t("routine.sentence.append", { page: pageName(refs, result.pageId, true) }) : null;
-  if (result.to === "page") return result.parentId ? t("routine.sentence.newPage", { page: pageName(refs, result.parentId, true) }) : null;
-  return t("routine.sentence.writes");
+  const ifAny = (phrase: string) => (result.mayBeEmpty ? t("routine.sentence.ifAny", { phrase }) : phrase);
+  if (result.to === "append") return result.pageId ? ifAny(t("routine.sentence.append", { page: pageName(refs, result.pageId, true) })) : null;
+  if (result.to === "page") return result.parentId ? ifAny(t("routine.sentence.newPage", { page: pageName(refs, result.parentId, true) })) : null;
+  return ifAny(t("routine.sentence.writes"));
 }
 
 /** What it does, without a full stop; null while there is nothing to say. */
@@ -331,7 +332,7 @@ function whatText(form: RoutineForm, refs: RoutineRefs, opts: SentenceOptions): 
     ...(read.length ? [t("routine.sentence.reads", { what: andList(read) })] : []),
     ...(sources.web ? [t("routine.sentence.searches")] : []),
     ...(result ? [result] : []),
-    ...(result && form.task.result.to === "rows" && form.task.result.rate ? [t("routine.sentence.rates")] : []),
+    ...(result && form.task.result.to === "rows" && form.task.result.rate ? [t(form.task.result.rate.onlyNew ? "routine.sentence.ratesNew" : "routine.sentence.rates")] : []),
   ];
   return parts.length ? andList(parts) : null;
 }
@@ -438,13 +439,18 @@ function rowsLine({ max, each }: Extract<TaskResult, { to: "rows" }>, database: 
 function resultLine(form: RoutineForm, refs: RoutineRefs, { short, target }: ClosedLineOptions): string {
   if (form.kind !== "task") return "";
   const { result } = form.task;
-  if (result.to === "message") return short ? t("routine.line.onlyMessage") : `${t("routine.line.onlyMessage")}. ${t("routine.line.changesNothing")}`;
+  // On a phone only where the two lines hold it.
+  const ifAny = (line: string) => {
+    const whole = result.to !== "rows" && result.mayBeEmpty ? t("routine.sentence.ifAny", { phrase: line }) : line;
+    return short && whole.length > LINE_MAX ? line : whole;
+  };
+  if (result.to === "message") return short ? ifAny(t("routine.line.onlyMessage")) : `${ifAny(t("routine.line.onlyMessage"))}. ${t("routine.line.changesNothing")}`;
   const place =
     result.to === "rows"
       ? rowsLine(result, pageName(refs, result.databaseId, true), target, short)
       : result.to === "append"
-        ? t("routine.line.append", { page: pageName(refs, result.pageId, true) })
-        : t("routine.line.newPage", { page: pageName(refs, result.parentId, true) });
+        ? ifAny(t("routine.line.append", { page: pageName(refs, result.pageId, true) }))
+        : ifAny(t("routine.line.newPage", { page: pageName(refs, result.parentId, true) }));
   return short ? place : `${place}. ${t("routine.line.changesNothingElse")}`;
 }
 
@@ -459,7 +465,8 @@ function toldLine(form: RoutineForm, opts: SummaryOptions): string {
   const list = andList([...(runner ? [owner ?? t("common.you")] : []), ...rest]);
   // A name stays as it is written.
   const line = runner && owner ? list : runner && !rest.length ? t("routine.line.onlyYou") : capital(list);
-  return told.quiet ? t("routine.line.quietly", { line }) : line;
+  const how = told.quiet ? t("routine.line.quietly", { line }) : line;
+  return told.daily && replacesNotices(form) ? t("routine.line.daily", { line: how }) : how;
 }
 
 function moreLine(form: RoutineForm, { now = new Date() }: SummaryOptions): string {
@@ -480,6 +487,9 @@ function moreLine(form: RoutineForm, { now = new Date() }: SummaryOptions): stri
   const output = form.kind === "task" ? form.task.result : form.kind === "steps" && form.steps[0]?.type === "ai" ? form.steps[0].output : null;
   const fixed = output && "values" in output ? Object.values(output.values).filter((v) => v.trim()).length : 0;
   if (fixed) parts.push(t("routine.line.values", { count: fixed }));
+  const rows = rowsOf(form);
+  if (rows?.within) parts.push(t("routine.line.within", { count: rows.within }));
+  if (rows?.oneStory && !rows.each && !rows.rate) parts.push(t("routine.line.oneStory"));
   const websites = sourcesOf(form)?.domains?.length ?? 0;
   if (websites) parts.push(t("routine.line.websites", { count: websites }));
   // Counted only while the web is on: turned off, none of them is read.
@@ -562,6 +572,8 @@ export function outcomeText(run: Run, refs?: RoutineRefs): string {
   else if (run.status === "error") text = t("routine.line.failed");
   else text = countTexts(run, refs).join(", ") || t("routine.line.done");
   text = capital(text);
+  // Beside why nothing came of it, how much of what it was to read wasn't there.
+  if (run.status === "skipped" && run.outcome?.unread) text += ` · ${t("routine.line.unread", { count: run.outcome.unread })}`;
   return run.outcome?.trial ? t("routine.line.trial", { result: text }) : text;
 }
 
@@ -570,6 +582,7 @@ function lastText(run: Run): string {
   if (run.status === "skipped") {
     if (run.reason === "dismissed") return t("routine.line.dismissed");
     if (run.reason === "expired") return t("routine.line.expired");
+    if (run.reason === "nothing_to_say") return t("routine.line.nothingToSay");
     return t(!run.reason || run.reason === "nothing" ? "routine.line.nothing" : "routine.line.skipped");
   }
   if (run.status === "error") return t("routine.line.failed");

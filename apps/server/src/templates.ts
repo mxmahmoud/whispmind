@@ -30,11 +30,11 @@ import { namedIn } from "./property-conversion.js";
 import { syncedBlocksForCopy } from "./synced-blocks.js";
 import { knownNames } from "./routine-list.js";
 import { HttpError } from "./http.js";
-import { currentTokenScope } from "./api-tokens.js";
+import { currentTokenScope, spacesForLater } from "./api-tokens.js";
 import { isGuest } from "./guests.js";
 import { audit, automationTarget } from "./audit.js";
 import { writtenBy } from "./writers.js";
-import { stepTargets } from "./step-targets.js";
+import { buttonForCopy, stepTargets } from "./step-targets.js";
 
 /**
  * The people who may edit a template, a page above it or one below, but not the place its copies go to. A copy that nobody makes
@@ -78,6 +78,21 @@ export interface CopyTarget {
   rootId?: string;
   /** The caller tells the people mentioned in what a template makes (tellMentioned), or leaves it: the copy has no title of its own yet. */
   tellsLater?: boolean;
+  /**
+   * The template was chosen by a person for what is made here, as a row of its database or a daily note: its buttons come along whole,
+   * also when a token sets it off, but for the steps of button columns that notify people (keepsNotifySteps).
+   */
+  keepsButtons?: boolean;
+}
+
+/**
+ * What a copy made with an API token, or by a run that was set up with one, goes without: steps of buttons, choices that their
+ * questions take from a column (only there when some are), and the names of the button columns that had some of them.
+ */
+export interface LeftOutOfCopy {
+  steps: number;
+  choices?: number;
+  columns: string[];
 }
 
 /**
@@ -132,10 +147,12 @@ export function assertBlankPage(collab: Collab, db: Db, pageId: string): void {
 /**
  * Whether what a copy or a template brings may keep the steps of its button columns that notify people. Such steps are
  * set up by members in the app (checkNotifySteps refuses them to a guest and to an API token), and a copy is no way
- * around that: made by a guest, or with a token (an agent, a script), button columns come without them.
+ * around that: made by a guest, with a token (an agent, a script), or later by a run that was set up with one, button columns
+ * come without them.
  */
 export function keepsNotifySteps(db: Db, userId: string): boolean {
-  if (currentTokenScope()) return false;
+  // Set for a token's own requests as well as for such a run.
+  if (spacesForLater() !== null) return false;
   const user = db.select({ role: users.role }).from(users).where(eq(users.id, userId)).get();
   return !!user && !isGuest(user);
 }
@@ -192,10 +209,13 @@ export function auditBroughtAutomations(db: Db, userId: string, made: readonly {
  *
  * Of the automations of the copied databases, those the person copying may change come along (mayTakeAlong), as they are but
  * for the pages and databases chosen for their AI steps to read. They are added paused, and run as that person once turned
- * on; who may change them is said by broughtAccess. All others stay behind, and so does one whose steps write to a page
+ * on; who may change them is said by broughtAccess. Made with a token, or from one that was set up with a token, a copy keeps to
+ * the token's spaces; made in the app, also to the space it is put in. All others stay behind, and so does one whose steps write to a page
  * outside the copy that the person can't read (or a token can't reach). Each that comes is written in the activity log.
- * Button columns lose their notify steps when copied by a guest or with a token (keepsNotifySteps). Synced blocks from outside
- * the copy that somebody may have put there who can't read them are left out of it (syncedBlocksForCopy).
+ * Button columns lose their notify steps when copied by a guest, with a token, or later by a schedule or a routine that was set up
+ * with one (keepsNotifySteps). In the last two cases, a copy also goes without the steps of buttons that lead beyond the token's
+ * spaces, and says so (`leftOut`). Synced blocks from outside the copy that somebody may have put there who can't read them are left
+ * out of it (syncedBlocksForCopy).
  *
  * With `into`, the root's content goes into that existing page (applying a template), and its subpages under it.
  * Returns the id of the copy's root.
@@ -219,7 +239,7 @@ export async function copyTreeCounted(
   sourceId: string,
   target: CopyTarget,
   into?: { pageId: string; title: string; icon: string | null; cover: string | null },
-): Promise<{ pageId: string; automations: TemplateAutomationsAdded }> {
+): Promise<{ pageId: string; automations: TemplateAutomationsAdded; leftOut?: LeftOutOfCopy }> {
   const root = db.select().from(pages).where(eq(pages.id, sourceId)).get();
   if (!root) throw new Error("Unknown page");
   const below = listDescendants(db, sourceId, { keptRows: true });
@@ -263,6 +283,30 @@ export async function copyTreeCounted(
   const canRead = canReadAs(db, target.userId);
   const keepNotify = keepsNotifySteps(db, target.userId);
   const access = broughtAccess(db, target.userId);
+  // Asked before anything is written, while the ids are those of the original: what is copied along is in reach with it.
+  const leftOut: LeftOutOfCopy = { steps: 0, columns: [] };
+  // Also in a run that was set up with a token: what it copies then, the token could have copied itself.
+  const limited = spacesForLater() !== null && !target.keepsButtons;
+  const inReach = (button: unknown, databaseId: string | null) => {
+    const copied = buttonForCopy(db, target.userId, button, { databaseId });
+    leftOut.steps += copied.left;
+    if (copied.choices) leftOut.choices = (leftOut.choices ?? 0) + copied.choices;
+    return copied.button;
+  };
+  const withButtonsInReach = (node: ProseMirrorNode, databaseId: string | null): ProseMirrorNode => ({
+    ...node,
+    ...(node.type === "buttonBlock" && node.attrs ? { attrs: { ...node.attrs, config: inReach(node.attrs.config, databaseId) } } : {}),
+    ...(node.content ? { content: node.content.map((child) => withButtonsInReach(child, databaseId)) } : {}),
+  });
+  if (limited) {
+    for (const p of sources) if (p.contentJson) p.contentJson = withButtonsInReach(p.contentJson as ProseMirrorNode, p.kind === "row" ? p.parentId : null);
+    for (const prop of props) {
+      const before = leftOut.steps + (leftOut.choices ?? 0);
+      const config = prop.config as { button?: unknown };
+      if (config.button) prop.config = { ...config, button: inReach(config.button, prop.databaseId) };
+      if (leftOut.steps + (leftOut.choices ?? 0) > before) leftOut.columns.push(prop.name);
+    }
+  }
   const checkOriginalIdentity = () => {
     for (const v of views) {
       if ((v.ownerPageId && !ids.has(v.ownerPageId)) || !hasRelationIdentityFilters(v.config)) continue;
@@ -417,6 +461,7 @@ export async function copyTreeCounted(
             access,
             timeZone: a.timeZone,
             createdBy: target.userId,
+            spaces: spacesForLater(a.spaces && [...a.spaces, target.workspaceId]),
           })
           .run();
       }
@@ -469,5 +514,5 @@ export async function copyTreeCounted(
   if (used && !target.tellsLater) tellMentioned(db, collab, sources.map((p) => ids.get(p.id)!).filter((id) => id !== into?.pageId), target.userId);
   // From a template (a template page, or one filling a page), or a copy of an ordinary page.
   auditBroughtAutomations(db, target.userId, made, root.template || into ? "template" : "copy");
-  return { pageId: ids.get(sourceId)!, automations: { added: carried.length, paused: carried.length, left: original.length - carried.length } };
+  return { pageId: ids.get(sourceId)!, automations: { added: carried.length, paused: carried.length, left: original.length - carried.length }, ...(leftOut.steps || leftOut.choices ? { leftOut } : {}) };
 }

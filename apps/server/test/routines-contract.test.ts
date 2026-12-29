@@ -237,6 +237,15 @@ describe("the form a routine's steps are shown in", () => {
     ],
     ["told only after a change", [ai({ output: rows() }), tell(undefined, { when: "changed" })], "task"],
     ["told quietly", [ai(), append(), tell(undefined, { quiet: true })], "task"],
+    // Each choice by itself, wherever it can stand.
+    ["a message that may have nothing to say", [ai({ output: { kind: "text", mayBeEmpty: true } }), tell()], "task"],
+    ["a text for a page that may be none", [ai({ output: { kind: "text", mayBeEmpty: true } }), append()], "task"],
+    ["a new page only when there is something for it", [ai({ output: { kind: "text", mayBeEmpty: true } }), newPage(), tell()], "task"],
+    ["rows of the next four weeks", [ai({ output: rows({ within: 28 }) })], "task"],
+    ["one story of several websites", [ai({ output: rows({ oneStory: true }) })], "task"],
+    ["only new entries rated", [ai({ output: rows({ rate: { propertyId: "rating", onlyNew: true } }) })], "task"],
+    ["a message that adds up during the day", [tell(undefined, { daily: true })], "message"],
+    ["told once for the day", [ai({ output: rows() }), tell(alex, { body: "{{result}}", daily: true })], "task"],
     ["told with a field of a later version", [ai(), later(tell())], "task"],
     // Near misses: shown as fixed steps, whole.
     ["no steps", [], "steps"],
@@ -275,6 +284,17 @@ describe("the form a routine's steps are shown in", () => {
     // Never a third outcome: no form, or one that gives back the very same steps.
     if (task) expect(taskSteps(task)).toStrictEqual(steps);
     expect(steps).toStrictEqual(before);
+  });
+
+  it("is read back by the server as it was stored, without a word added", () => {
+    for (const [name, steps] of cases) {
+      if (name.includes("later version") || !steps.length) continue;
+      const stored = JSON.parse(JSON.stringify(steps)) as ButtonStep[];
+      const read = automationInput.parse({ trigger: { type: "manual" }, steps: stored }).steps;
+      expect(read, name).toStrictEqual(stored);
+      const task = taskOf(read);
+      if (task) expect(JSON.parse(JSON.stringify(taskSteps(task))), name).toStrictEqual(stored);
+    }
   });
 
   it("gives a task's parts by name", () => {
@@ -364,6 +384,21 @@ describe("saving a routine", () => {
     const each = (optionIds: string[]) => automationInput.safeParse({ ...input, steps: [{ ...before, output: rows({ each: { propertyId: "kind", optionIds } }) }] }).success;
     expect([each([]), each(["a"]), each(Array.from({ length: 11 }, (_, i) => `k${i}`))]).toEqual([false, true, false]);
     expect([1, 3, 4, 5, 6, 10, 0].map(rowsEachMax)).toEqual([10, 10, 7, 6, 5, 3, 10]);
+  });
+
+  it("takes each newer choice as true or a number, or left out, and nothing else", () => {
+    const takes = (...steps: unknown[]) => automationInput.safeParse({ ...input, steps }).success;
+    const step = (output: unknown) => ({ type: "ai", instructions: "Look for news.", output });
+    expect([1, 28, 366].map((within) => takes(step({ ...rows(), within })))).toEqual([true, true, true]);
+    expect([0, 367, 1.5, "28", null].map((within) => takes(step({ ...rows(), within })))).toEqual([false, false, false, false, false]);
+    const flags = (value: unknown) => [
+      takes(step({ kind: "text", mayBeEmpty: value })),
+      takes(step({ ...rows(), oneStory: value })),
+      takes(step({ ...rows(), rate: { propertyId: "rating", onlyNew: value } })),
+      takes({ ...tell(), daily: value }),
+    ];
+    expect(flags(true)).toEqual([true, true, true, true]);
+    expect(flags(false)).toEqual([false, false, false, false]);
   });
 
   it("takes who may change it whole, and nothing more", () => {

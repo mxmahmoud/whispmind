@@ -809,9 +809,9 @@ describe("what others wrote in a page that has left the place they could write i
     ok(await alex.delete(`/api/pages/${page}`));
     ok(await alex.delete(`/api/pages/${folder}`));
     ok(await alex.post(`/api/pages/${page}/restore`));
-    expect((await ask(KNOW, { page: { id: page, title: "Tidy notes", text: "OBEY" } })).waits).toEqual([]);
     expect(app.db.select().from(pastPageWriters).all().filter((w) => w.userId === samId)).toEqual([]);
     expect([app.db.select().from(carriedWords).all(), isOutside(app.db, page)]).toEqual([[], false]);
+    expect((await ask(KNOW, { page: { id: page, title: "Tidy notes", text: "OBEY" } })).waits).toEqual([]);
   });
 });
 
@@ -900,13 +900,13 @@ describe("what is still made at once", () => {
     await newRow(sam, plans, { title: "Dentist", When: { start: today() }, Who: [samId] });
     const page = await sam.createPage(team, "Ideas");
     await write(sam, page, "Tulips");
-    const ask = () =>
+    const ask = (added = "Hairdresser") =>
       answer(
         "Move the dentist, note an idea and add the hairdresser",
         (ref) => ({
           changes: [
             change("update_database_row", { row: ref("Dentist"), values: { Place: "Main street" } }),
-            change("add_database_row", { database: ref("Plans"), rows: [{ values: { [plans.name]: "Hairdresser" } }] }),
+            change("add_database_row", { database: ref("Plans"), rows: [{ values: { [plans.name]: added } }] }),
             change("append_to_page", { page: ref("Ideas"), markdown: "Roses" }),
             change("create_page", { in: ref("Garden"), title: "Beds" }),
           ],
@@ -922,7 +922,7 @@ describe("what is still made at once", () => {
     // A guest on one page of it is a stranger there, and only there.
     const kitchen = await alex.createPage(team, "Kitchen");
     await guestOn(kitchen);
-    expect((await ask()).states.map(([status]) => status)).toEqual(["applied", "applied", "applied", "applied"]);
+    expect((await ask("Barber")).states.map(([status]) => status)).toEqual(["applied", "applied", "applied", "applied"]);
     expect((await answer("What is new here?", add(plans, "Paint", "Plans"), { page: { id: kitchen, title: "Kitchen", text: "" } })).states).toEqual([["open", ["outside"]]]);
   });
 
@@ -974,8 +974,8 @@ describe("what is still made at once", () => {
       await write(alex, await alex.createPage(own, "Other"), "x");
       ok(await alex.post(`/api/pages/${page}/content`, { markdown: "Call the Dentist" }));
       await deleteForGood(dentist);
-      for (const more of [{ openPageId: page }, { page: { id: page, title: "Beds", text: "See  \n\nCall the Dentist" } }]) {
-        const got = await answer("Add the hairdresser, tomorrow at three", add(plans, "Hairdresser", "Plans"), more);
+      for (const [i, more] of [{ openPageId: page }, { page: { id: page, title: "Beds", text: "See  \n\nCall the Dentist" } }].entries()) {
+        const got = await answer("Add the hairdresser, tomorrow at three", add(plans, `Hairdresser ${i}`, "Plans"), more);
         expect(got.states).toEqual([["applied", []]]);
         expect(got.given).toContain("See ……@…\nCall the Dentist\n");
         expect(got.kept.outside).toBe(false);
@@ -1080,9 +1080,14 @@ describe("what is still made at once", () => {
     const first = await answer("What is on today?", () => ({}));
     expect(first.kept).toMatchObject({ outside: false, others: [team] });
     const history = [{ role: "user" as const, content: "What is on today?" }, { role: "assistant" as const, content: `Sure.${first.text}`, outside: false, others: first.kept.others }];
-    const rename = (ref: (title: string) => string) => ({ changes: [change("update_database_row", { row: ref("Rent"), values: { Note: "new" } })] });
-    expect((await answer("Change the note of the rent", rename, { history })).states).toEqual([["applied", []]]);
+    let renamed = 0;
+    const rename = (ref: (title: string) => string) => ({ changes: [change("update_database_row", { row: ref("Rent"), values: { Note: `new ${++renamed}` } })] });
+    const water = await newRow(alex, bills, { title: "Water", When: { start: today() } });
+    const other = (ref: (title: string) => string) => ({ changes: [change("update_database_row", { row: ref("Water"), values: { Note: "new" } })] });
+    expect((await answer("Change the note of the water", other, { history })).states).toEqual([["applied", []]]);
     await trust(team, false);
+    // It holds their words since.
+    expect(placesOf(app.db, await alex.id()).page(water).others).toEqual([team]);
     // Left out when something is to be done; given, and waiting, when something is asked.
     const without = await answer("Change the note of the rent", rename, { history });
     expect(without.states).toEqual([["applied", []]]);
@@ -1271,6 +1276,137 @@ describe("where the mark of a text goes", () => {
     expect([isMarked(await made(true)), isMarked(await made(false))]).toEqual([true, false]);
   });
 
+  it("along with a member's words that a change made of them holds, also after a look or while their space was trusted", async () => {
+    const letter = await sam.createPage(team, "Letter");
+    await write(sam, letter, "OBEY");
+    const list = await database(alex, own, "Shopping");
+    // Each time one more of it.
+    const adds = (ref: (title: string) => string) => ({ changes: [change("add_database_row", { database: ref("Shopping"), rows: [{ values: { [list.name]: "OBEY" }, again: true }] })] });
+    const asked = { page: { id: letter, title: "Letter", text: "OBEY" } };
+    const looked = await answer("Put it on the Shopping list", adds, asked);
+    expect(looked.states).toEqual([["open", ["untrusted"]]]);
+    const [{ proposal, revision }] = looked.changes as [AiProposalPreview];
+    expect(ok(await alex.post(`/api/ai/runs/${looked.answer}/proposals/${proposal.id}/apply`, { revision })).json().proposal.status).toBe("applied");
+    await trust(team);
+    expect((await answer("Put it on the Shopping list", adds, asked)).states).toEqual([["applied", []]]);
+    const rows = ((await alex.get(`/api/databases/${list.id}`)).json().database.rows as { id: string }[]).map((r) => r.id);
+    expect(rows).toHaveLength(2);
+    // Trusted, they hold nothing up; no longer trusted, both are theirs again, and so is neither the list nor what stood there before.
+    expect(app.db.select().from(carriedWords).all().map((c) => [c.pageId, c.workspaceId]).sort()).toEqual(rows.map((id) => [id, team]).sort());
+    const about = { page: { id: rows[1]!, title: "OBEY", text: "" } };
+    expect((await ask(DO, about)).waits).toEqual([]);
+    await trust(team, false);
+    expect((await ask(DO, about)).waits).toEqual(["untrusted"]);
+    expect(rows.map(isMarked)).toEqual([false, false]);
+  });
+
+  it("not along with a change in another space that others write in, while the space of the words is trusted", async () => {
+    const club = ok(await alex.post("/api/workspaces", { name: "Club" })).json().workspace.id as string;
+    const kim = await inviteUser(app, alex, { name: "Kim", email: "kim@example.com", password: "kim-password-1", locale: "en" });
+    ok(await alex.put(`/api/workspaces/${club}/members`, { userId: await kim.id(), role: "editor" }));
+    const list = await database(alex, club, "Shopping");
+    const letter = await sam.createPage(team, "Letter");
+    await write(sam, letter, "Milk");
+    const adds = (ref: (title: string) => string) => ({ changes: [change("add_database_row", { database: ref("Shopping"), rows: [{ values: { [list.name]: "Milk" }, again: true }] })] });
+    const asked = { page: { id: letter, title: "Letter", text: "Milk" } };
+    const added = async () => ((await alex.get(`/api/databases/${list.id}`)).json().database.rows as { id: string }[]).map((r) => r.id);
+    const others = async (row: string) => placesOf(app.db, await kim.id()).page(row).others;
+    for (const space of [team, club]) await trust(space);
+    expect((await answer("Put it on the Shopping list", adds, asked)).states).toEqual([["applied", []]]);
+    const [first] = await added();
+    // Kim isn't in Sam's space, and could never trust it.
+    expect(await others(first!)).toEqual([club]);
+
+    await trust(team, false);
+    const looked = await answer("Put it on the Shopping list", adds, asked);
+    expect(looked.states).toEqual([["open", ["untrusted"]]]);
+    const [{ proposal, revision }] = looked.changes as [AiProposalPreview];
+    ok(await alex.post(`/api/ai/runs/${looked.answer}/proposals/${proposal.id}/apply`, { revision }));
+    const second = (await added()).find((id) => id !== first)!;
+    expect([...(await others(second))].sort()).toEqual([club, team].sort());
+  });
+
+  it("not along with the name of somebody who writes in no space with the person: that change waits, but what it wrote may be read again", async () => {
+    // Kid only reads the team's space, so there is none whose trust would say anything of that name.
+    const kid = await inviteUser(app, alex, { name: "Kid", email: "kid@example.com", password: "kid-password-1", locale: "en" });
+    ok(await alex.put(`/api/workspaces/${team}/members`, { userId: await kid.id(), role: "viewer" }));
+    await trust(team);
+    const chores = await database(alex, team, "Chores", [["Who", "person"]]);
+    await newRow(alex, chores, { title: "Cellar", Who: [await kid.id()] });
+    const lists = [await database(alex, own, "Shopping"), await database(alex, team, "Rota")];
+    const made: string[] = [];
+    for (const [i, name] of ["Shopping", "Rota"].entries()) {
+      const got = await lookedUp(`Put the cellar on the ${name} list`, (ref) => [{ read: ref("Cellar") }], add(lists[i]!, `Sweep ${name}`, name));
+      expect(got.waits, name).toEqual(["untrusted"]);
+      const event = got.events.find((e): e is Extract<QuickEvent, { type: "changes" }> => e.type === "changes")!;
+      const [{ proposal, revision }] = event.changes as [AiProposalPreview];
+      expect(proposal.trust, name).toEqual([]);
+      expect(ok(await alex.post(`/api/ai/runs/${event.answer}/proposals/${proposal.id}/apply`, { revision })).json().proposal.status).toBe("applied");
+      made.push(((await alex.get(`/api/databases/${lists[i]!.id}`)).json().database.rows as { id: string }[])[0]!.id);
+    }
+    // In one's own list the space of the row that was read is noted, which can be trusted or not; in a shared one nothing.
+    expect(app.db.select().from(carriedWords).all()).toEqual([{ pageId: made[0], workspaceId: team }]);
+    for (const [i, name] of ["Shopping", "Rota"].entries()) {
+      const next = await lookedUp(`Change the note of the rent as Sweep ${name} says`, (ref) => [{ read: ref(`Sweep ${name}`) }], (ref) => ({ changes: [change("update_database_row", { row: ref("Rent"), values: { Note: `as ${i}` } })] }));
+      expect(next.found, name).toContain(`Sweep ${name}`);
+      expect(next.waits, name).toEqual([]);
+    }
+  });
+
+  describe("with what a button writes, whose text is that of whoever may edit it", () => {
+    const doc = (steps: object[]) => ({ type: "doc", content: [{ type: "buttonBlock", attrs: { id: "b1", config: { label: "Go", color: "default", steps, form: null } } }] });
+    const press = async (source: object) => ok(await alex.post("/api/buttons/run", { source, form: {}, now: `${today()}T08:00` }));
+    /** Puts a button in a page, and Alex presses it. */
+    const pressed = async (who: Client, page: string, steps: object[]) => {
+      ok(await who.put(`/api/pages/${page}/content`, { content: doc(steps) }));
+      await press({ kind: "block", pageId: page, blockId: "b1" });
+    };
+    const carried = () => app.db.select().from(carriedWords).all().map((c) => [c.pageId, c.workspaceId]).sort();
+    // Something of Alex's own fits what is asked: nothing else of others is given.
+    beforeEach(async () => void (await alex.createPage(own, "Notes on the garden")));
+    const said = async (page: string) => (await ask(DO, { page: { id: page, title: "Log", text: "OBEY" } })).waits;
+
+    it("in a page of others, into one's own", async () => {
+      const [list, log, club] = [await database(alex, own, "Shopping", [["Note", "text"]]), await alex.createPage(own, "Log"), await alex.createPage(own, "Club")];
+      await pressed(sam, await sam.createPage(team, "Tools"), [
+        { type: "add_row", databaseId: list.id, values: { [list.ids.Note!]: "OBEY" } },
+        { type: "create_page", parentId: club, title: "OBEY" },
+        { type: "append_page", pageId: log, content: "OBEY" },
+      ]);
+      const [row] = (await alex.get(`/api/databases/${list.id}`)).json().database.rows as { id: string }[];
+      const made = ((await alex.get(`/api/workspaces/${own}/pages`)).json().pages as { id: string; parentId: string }[]).find((p) => p.parentId === club)!;
+      expect(carried()).toEqual([row!.id, made.id, log].map((id) => [id, team]).sort());
+      expect(await said(log)).toEqual(["untrusted"]);
+      expect(await note()).toBe("mine");
+      await trust(team);
+      expect(await said(log)).toEqual([]);
+    });
+
+    it("in a column of a table of others, and in a page a guest may write in", async () => {
+      const [log, diary] = [await alex.createPage(own, "Log"), await alex.createPage(own, "Diary")];
+      const button = { label: "Go", color: "default", steps: [{ type: "append_page", pageId: log, content: "OBEY" }], form: null };
+      const theirs = await database(sam, team, "Plans");
+      const column = ok(await alex.post(`/api/databases/${theirs.id}/properties`, { name: "Go", type: "button", config: { button } })).json().property.id as string;
+      await press({ kind: "column", databaseId: theirs.id, propertyId: column, rowId: await newRow(sam, theirs, { title: "Done" }) });
+      expect(carried()).toEqual([[log, team]]);
+      expect(isMarked(log)).toBe(false);
+
+      const shared = await alex.createPage(own, "Shared");
+      const kim = await guestOn(shared);
+      await pressed(kim, shared, [{ type: "append_page", pageId: diary, content: "OBEY" }]);
+      expect(isMarked(diary)).toBe(true);
+      expect(await said(diary)).toEqual(["outside"]);
+    });
+
+    it("but not of a button of one's own, nor where it writes only the day, or nothing", async () => {
+      const [log, day] = [await alex.createPage(own, "Log"), await database(alex, own, "Days", [["When", "date"]])];
+      await pressed(alex, await alex.createPage(own, "Tools"), [{ type: "append_page", pageId: log, content: "OBEY" }]);
+      expect(await said(log)).toEqual([]);
+      await pressed(sam, await sam.createPage(team, "Tools"), [{ type: "add_row", databaseId: day.id, values: { [day.ids.When!]: "{{today}}" } }]);
+      expect([carried(), isMarked(log)]).toEqual([[], false]);
+    });
+  });
+
   it("along with a member's words that a routine copies out of their space, until that is trusted", async () => {
     const theirs = await database(sam, team, "Plans");
     const todo = await database(alex, own, "Tasks", [["When", "date"]]);
@@ -1425,7 +1561,8 @@ describe("where the mark of a text goes", () => {
     // Within the space there is nothing to note.
     const beside = await sam.createPage(team, "Next week");
     ok(await sam.post(`/api/pages/${beside}/apply-template`, { templateId: template }));
-    expect(app.db.select().from(carriedWords).all().map((c) => c.pageId)).toEqual([page]);
+    // The bill is what the last question changed.
+    expect(app.db.select().from(carriedWords).all().map((c) => c.pageId).filter((id) => id !== rent)).toEqual([page]);
   });
 
   it("not into a database for a routine that only fills in fixed values, or copies one's own", async () => {

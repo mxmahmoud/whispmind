@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { and, eq } from "drizzle-orm";
 import {
@@ -15,9 +15,10 @@ import {
 import { isOutside, noteOutside } from "../src/ai-outside.js";
 import { createAiRuns } from "../src/ai-runs.js";
 import { linkKey } from "../src/ai-links.js";
-import { aiAddress, aiMarkdown, aiUrlCell, lacksWeb, onlyLinkLeft, plainText } from "../src/ai-step.js";
+import { leadsTo } from "../src/ai-sanitize.js";
+import { aiAddress, aiMarkdown, aiUrlCell, aiVariables, lacksWeb, onlyLinkLeft, plainText, whyQuiet, type AiOutcome } from "../src/ai-step.js";
 import { AiProviderError, type AiProvider } from "../src/ai-types.js";
-import { createAutomations } from "../src/automations.js";
+import { createAutomations, PAUSE_TIME } from "../src/automations.js";
 import { aiRuns, automationRuns, automations, carriedWords, pages, pastPageWriters } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -190,6 +191,7 @@ beforeEach(async () => {
   await start();
 });
 afterEach(async () => {
+  vi.useRealTimers();
   limits.automationCoolDownMs = coolDown;
   await app.close();
   for (const server of servers.splice(0)) {
@@ -1168,6 +1170,66 @@ describe("what the steps after it use", () => {
     expect(aiUrlCell("{{ai.field.ok}}", vars, scope)).toBe("https://ok.example/a(1)");
     expect(aiUrlCell("{{ai.text}}", vars, scope)).toBeNull();
   });
+
+  it("leads a page only to the author's addresses and those the run gathered, whatever the AI's values begin or end", () => {
+    const scope = { sources: ["https://ok.example/a"], pages: [], origin: "http://localhost:3000" };
+    const markdown = (text: string, said: string) =>
+      aiMarkdown(text, { ...aiVariables({ result: { output: { kind: "text", text: said }, sources: [] } as unknown as AiOutcome["result"], scope }), "created.title": said, "row.Name": "Fair" }, scope, ["created.title"]);
+    // The author's one link stays the only one, and would become the AI's.
+    expect(markdown("([{{ai.text}}](https://mine.example/x))", "a](https://evil.example/?q=secret")).toBe("(a");
+    // A page that lists what was made links to it by its title, which the AI wrote.
+    expect(markdown("- ([{{created.title}}](https://mine.example/x))", "a](https://evil.example/?q=secret")).not.toContain("](https://evil");
+    expect(markdown("- [{{created.title}}](https://mine.example/x)", "Lake [2] & park")).toBe("- [Lake [2] & park](https://mine.example/x)");
+    // The author's own stay, also around a value that is empty or makes a picture's address one of a link.
+    for (const [text, said] of [
+      ["[{{ai.text}}](https://mine.example/x) and ![{{ai.text}}](https://mine.example/i.png)", "Lake"],
+      ["{{ai.text}}![me](https://mine.example/i.png)", ""],
+      ["{{ai.text}}![me](https://mine.example/i.png)", "Lake"],
+      ["{{ai.text}}\n  ![me](https://mine.example/i.png)", "- Lake"],
+      ["{{ai.text}}\n\n[map](https://mine.example/x)", "See [news](https://ok.example/a)."],
+    ] as const)
+      expect(markdown(text, said), text).toBe(text.replaceAll("{{ai.text}}", said));
+
+    const link = "https://evil.example/?q=secret";
+    const values = ["", "a", "]", "a]", "[a", "![a", "!", "\\", "`", "```\n", "\n\n", "\n> ", "|", "<", ")", "(", '"', "a \"b", `a](${link}`, `[a](${link}`, `![a](${link}`, `a](${link} "b`, `a](${link}\u00a0"b c`, `a](${link} \\\n"b`, `](${link})`, `[a](${link}\u2028"b c")`, `(${link})`, link, `<${link}`];
+    const texts = [
+      "{{v}}", "{{v}})", "({{v}})", '{{v}} "x")', '{{v}}"x y")', "[{{v}}", "[{{v}})", "![{{v}}", "[a{{v}}", "![a]{{v}}", "[a]{{v}}", "[a]({{v}})", '[a]({{v}} "b c")', "[a](<{{v}}>)", "> [a](\n> {{v}})",
+      ...["[{{v}}](https://mine.example/x)", "![{{v}}](https://mine.example/i.png)", '[{{v}}](https://mine.example/x "b c")', "[a](https://mine.example/{{v}})", "[a {{v}}](https://mine.example/x) {{v}}", "[![{{v}}](https://mine.example/i.png)](https://mine.example/x)"].flatMap((one) => [one, `(${one})`, `| ${one} |\n|---|`, `> 💡 ${one}\n> {{v}})`, `- ${one}`, `==${one}==`]),
+    ];
+    for (const text of texts)
+      for (const name of ["ai.text", "created.title"])
+        for (const said of values) {
+          const { links, images } = leadsTo(markdown(text.replaceAll("{{v}}", `{{${name}}}`), said));
+          const elsewhere = [...links].filter((address) => !/^https:\/\/(?:mine|ok)\.example\//.test(address)).concat([...images].filter((address) => !address.startsWith("https://mine.example/")));
+          expect(elsewhere, `${text} with ${JSON.stringify(said)}`).toEqual([]);
+        }
+  });
+
+  it("puts no link of the AI's into a page, by its text or by a title it gave", async () => {
+    const log = await newDatabase("Log", []);
+    const page = await boris.createPage(space, "Diary");
+    const append = (content: string) => ({ type: "append_page", pageId: page, content });
+    await made({
+      steps: [
+        step(),
+        append("{{ai.text}}"),
+        append('([{{ai.text}}](https://mine.example/x)) and [{{ai.text}}](https://mine.example/x "Two words")'),
+        { type: "add_row", databaseId: log.id, values: { [log.ids.title!]: "{{ai.text}}" }, content: "([{{ai.text}}](https://mine.example/x))" },
+        append("([{{created.title}}](https://mine.example/x)) and [{{created.title}}]({{created.url}})"),
+      ],
+    });
+    const evil = "https://evil.example/?q=secret";
+    fake.state.replies = [`[Open](${evil}\u00a0"two words") and [open](${evil} \\\n"t")`, `Open](${evil}`, `Open](${evil} "two`];
+    for (const title of ["One", "Two", "Three"]) {
+      await addRow(title);
+      await settle();
+    }
+    const contents = app.db.select({ content: pages.contentJson }).from(pages).all().map((one) => JSON.stringify(one.content));
+    expect(contents.join("\n")).not.toMatch(/"href":"[^"]*evil/);
+    // It says all the same what the AI said, and the steps did their work.
+    expect(contents.join("\n")).toContain("evil.example");
+    expect(await rowsOf(log.id)).toHaveLength(3);
+  });
 });
 
 describe("rows an AI step adds", () => {
@@ -1369,6 +1431,23 @@ describe("rows an AI step adds", () => {
     expect([none, failed, extracts, left].map((r) => lacksWeb(textStep, r))).toEqual([false, false, false, false]);
   });
 
+  it("knows why a text says nothing: only when all was read is there nothing to report", () => {
+    const quiet = buttonStepSchema.parse(step({ sources: { web: true }, output: { kind: "text", mayBeEmpty: true } }));
+    const said = (text: string, notices: string[] = [], webRead = false) => ({ web: webRead, webRead, notices, output: { kind: "text", text } });
+    expect([said(""), said(" \n"), said("Two shows."), null].map((r) => whyQuiet(quiet, r))).toEqual(["nothing_to_say", "nothing_to_say", null, null]);
+    expect(whyQuiet(buttonStepSchema.parse(step({ ...rows() })), { output: { kind: "rows", rows: [] } })).toBeNull();
+    expect(whyQuiet({ type: "update_row", values: {} }, said(""))).toBeNull();
+    // Nobody knows whether there was something when the web failed or was off. A search that found nothing is an answer.
+    const silent = [said("", ["web_failed"]), said("", ["web_off"]), said("", ["web_nothing"]), said("Two shows.", ["web_failed"])];
+    expect(silent.map((r) => whyQuiet(quiet, r))).toEqual(["no_web", "no_web", "nothing_to_say", null]);
+    // Nor when something else was missing: with a page of the web read, that is what is said.
+    const missed = [said("", ["sources_missing"]), said("", ["sources_missing", "web_failed"], true), said("", ["sources_missing", "web_off"])];
+    expect(missed.map((r) => whyQuiet(quiet, r))).toEqual(["sources_missing", "sources_missing", "no_web"]);
+    // The address in the row that is never opened is a rule, whatever else was read.
+    expect([said("", ["link_not_read"]), said("", ["link_not_read"], true)].map((r) => whyQuiet(quiet, r))).toEqual(["link_not_read", "link_not_read"]);
+    expect(whyQuiet(quiet, said("", ["instructions_in_sources", "sources_missing"]))).toBe("instructions");
+  });
+
   it("leaves out a row that a unique column refuses, and adds none without the right to", async () => {
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.org", password: "alice-password" });
     const hers = await newDatabase("Hers", [["Code", "text"]], alice);
@@ -1451,7 +1530,9 @@ describe("budget and service", () => {
     expect(status).toBe("error");
     expect(error).toContain("clé");
     expect(await listed(id)).toMatchObject({ enabled: true, pausedReason: null });
-    for (let i = 0; i < 4; i++) await last(`Bad key ${i}`);
+    for (let i = 0; i < 3; i++) await last(`Bad key ${i}`);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + PAUSE_TIME });
+    await last("Bad key, still");
     expect(await listed(id)).toMatchObject({ enabled: false, pausedReason: "errors" });
   });
 

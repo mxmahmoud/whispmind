@@ -95,7 +95,7 @@
         "en": "Leave empty for the default: claude-opus-5-5 (Anthropic), gpt-5-mini (OpenAI), mistral-small-latest (Mistral), llama3.2 (Ollama).",
         "fr": "Laisser vide pour le modèle par défaut : claude-opus-5-5 (Anthropic), gpt-5-mini (OpenAI), mistral-small-latest (Mistral), llama3.2 (Ollama).",
         "de": "Leer lassen für das Standardmodell: claude-opus-5-5 (Anthropic), gpt-5-mini (OpenAI), mistral-small-latest (Mistral), llama3.2 (Ollama).",
-        "es": "Déjelo vacío para el modelo predeterminado: claude-opus-5-5 (Anthropic), gpt-5-mini (OpenAI), mistral-small-latest (Mistral), llama3.2 (Ollama).",
+        "es": "Déjalo vacío para el modelo predeterminado: claude-opus-5-5 (Anthropic), gpt-5-mini (OpenAI), mistral-small-latest (Mistral), llama3.2 (Ollama).",
         "it": "Lasciare vuoto per il modello predefinito: claude-opus-5-5 (Anthropic), gpt-5-mini (OpenAI), mistral-small-latest (Mistral), llama3.2 (Ollama)."
       }
     },
@@ -113,7 +113,7 @@
         "en": "Ollama: its address (http://localhost:11434 when empty, or http://nas.local:11434…). OpenAI: the address of a compatible server (LM Studio, vLLM… e.g. http://192.168.1.20:1234/v1), or empty for OpenAI itself. Only this address may be on your local network.",
         "fr": "Ollama : son adresse (http://localhost:11434 si vide, ou http://nas.local:11434…). OpenAI : l'adresse d'un serveur compatible (LM Studio, vLLM… par ex. http://192.168.1.20:1234/v1), ou vide pour OpenAI lui-même. Seule cette adresse peut être sur votre réseau local.",
         "de": "Ollama: seine Adresse (http://localhost:11434 wenn leer, oder http://nas.local:11434…). OpenAI: die Adresse eines kompatiblen Servers (LM Studio, vLLM… z. B. http://192.168.1.20:1234/v1), oder leer für OpenAI selbst. Nur diese Adresse darf in deinem lokalen Netzwerk liegen.",
-        "es": "Ollama: su dirección (http://localhost:11434 si está vacío, o http://nas.local:11434…). OpenAI: la dirección de un servidor compatible (LM Studio, vLLM… p. ej. http://192.168.1.20:1234/v1), o vacío para el propio OpenAI. Solo esta dirección puede estar en su red local.",
+        "es": "Ollama: su dirección (http://localhost:11434 si está vacío, o http://nas.local:11434…). OpenAI: la dirección de un servidor compatible (LM Studio, vLLM… p. ej. http://192.168.1.20:1234/v1), o vacío para el propio OpenAI. Solo esta dirección puede estar en tu red local.",
         "it": "Ollama: il suo indirizzo (http://localhost:11434 se vuoto, o http://nas.local:11434…). OpenAI: l'indirizzo di un server compatibile (LM Studio, vLLM… es. http://192.168.1.20:1234/v1), o vuoto per OpenAI stesso. Solo questo indirizzo può trovarsi nella rete locale."
       }
     },
@@ -138,6 +138,26 @@
       }
     },
     {
+      "key": "contextTokens",
+      "label": {
+        "en": "Context window (tokens)",
+        "fr": "Fenêtre de contexte (jetons)",
+        "de": "Kontextfenster (Tokens)",
+        "es": "Ventana de contexto (tokens)",
+        "it": "Finestra di contesto (token)"
+      },
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "help": {
+        "en": "How much a model on your own server reads and writes at once. 0: nothing is said of it, and Ollama takes its own default, often a few thousand tokens, and leaves out the start of a longer message unsaid. With a number, Ollama is told to use it, and what the chat and the AI runs send stays within it. 16,000 or more is a good choice; more takes more memory. Not used for Anthropic, Mistral and OpenAI itself.",
+        "fr": "Ce qu'un modèle de votre propre serveur lit et écrit à la fois. 0 : rien n'est précisé, et Ollama prend sa valeur par défaut, souvent quelques milliers de jetons, et omet le début d'un message plus long sans le dire. Avec un nombre, Ollama l'utilise, et ce que le chat et les exécutions d'IA envoient y tient. 16 000 ou plus est un bon choix ; plus demande plus de mémoire. Sans effet pour Anthropic, Mistral et OpenAI lui-même.",
+        "de": "Wie viel ein Modell auf deinem eigenen Server auf einmal liest und schreibt. 0: Es wird nichts vorgegeben; Ollama nimmt seinen Standardwert, oft wenige tausend Tokens, und lässt den Anfang einer längeren Nachricht unbemerkt weg. Mit einer Zahl verwendet Ollama diese, und was Chat und KI-Ausführungen senden, bleibt darunter. 16.000 oder mehr ist eine gute Wahl; mehr braucht mehr Speicher. Gilt nicht für Anthropic, Mistral und OpenAI selbst.",
+        "es": "Cuánto lee y escribe a la vez un modelo de tu propio servidor. 0: no se indica nada, y Ollama toma su valor predeterminado, a menudo unos miles de tokens, y omite el principio de un mensaje más largo sin avisar. Con un número, Ollama lo usa, y lo que envían el chat y las ejecuciones de IA cabe en él. 16 000 o más es una buena elección; más requiere más memoria. No se usa con Anthropic, Mistral ni el propio OpenAI.",
+        "it": "Quanto un modello sul tuo server legge e scrive in una volta. 0: non viene indicato nulla, e Ollama usa il suo valore predefinito, spesso poche migliaia di token, e tralascia l'inizio di un messaggio più lungo senza dirlo. Con un numero, Ollama lo usa, e ciò che chat ed esecuzioni di IA inviano vi rientra. 16.000 o più è una buona scelta; di più richiede più memoria. Non vale per Anthropic, Mistral e OpenAI stesso."
+      }
+    },
+    {
       "key": "maxSeconds",
       "label": {
         "en": "Longest time for an answer (seconds)",
@@ -154,7 +174,7 @@
         "en": "From the request to the last word: past it, the answer stops where it is, and says so. Between 10 and 3,600; raise it for a slow model on your network. A higher effort gets more: 1.5 times at Medium, twice at High, 4 times at Maximum, an hour at most.",
         "fr": "De la demande au dernier mot : au-delà, la réponse s'arrête où elle en est, et le dit. Entre 10 et 3 600 ; augmentez-la pour un modèle lent de votre réseau. Un effort plus élevé a plus de temps : 1,5 fois en Moyen, deux fois en Élevé, 4 fois en Maximum, une heure au plus.",
         "de": "Von der Anfrage bis zum letzten Wort: Danach endet die Antwort dort, wo sie ist, mit einem Hinweis. Zwischen 10 und 3.600; erhöhe sie für ein langsames Modell in deinem Netzwerk. Ein höherer Aufwand bekommt mehr: das 1,5-Fache bei Mittel, das Doppelte bei Hoch, das 4-Fache bei Maximal, höchstens eine Stunde.",
-        "es": "De la solicitud a la última palabra: pasado ese tiempo, la respuesta se detiene donde está, y lo indica. Entre 10 y 3600; auméntela para un modelo lento de su red. Un esfuerzo más alto tiene más: 1,5 veces en Medio, el doble en Alto, 4 veces en Máximo, una hora como máximo.",
+        "es": "De la solicitud a la última palabra: pasado ese tiempo, la respuesta se detiene donde está, y lo indica. Entre 10 y 3600; auméntala para un modelo lento de tu red. Un esfuerzo más alto tiene más: 1,5 veces en Medio, el doble en Alto, 4 veces en Máximo, una hora como máximo.",
         "it": "Dalla richiesta all'ultima parola: oltre, la risposta si ferma dove si trova, e lo indica. Tra 10 e 3.600; aumentarla per un modello lento della propria rete. Un impegno più alto ha di più: 1,5 volte con Medio, il doppio con Alto, 4 volte con Massimo, al massimo un'ora."
       }
     },
@@ -235,7 +255,7 @@
         "en": "How much the model thinks before it answers an entry of the menu of a selection (summarise, translate…). Service default: nothing is sent, the service decides. Off: no thinking where the service has such a value, else the least (with Claude, Low: some models refuse thinking turned off). A level the service lacks becomes the nearest one below. With Claude, choose Low to keep the speed of earlier versions.",
         "fr": "Combien le modèle réfléchit avant de répondre à une entrée du menu d'une sélection (résumer, traduire…). Par défaut du service : rien n'est envoyé, le service décide. Désactivé : aucune réflexion là où le service a cette valeur, sinon le moins possible (avec Claude, Faible : certains modèles refusent la réflexion désactivée). Un niveau que le service n'a pas devient le plus proche en dessous. Avec Claude, choisissez Faible pour garder la vitesse des versions précédentes.",
         "de": "Wie viel das Modell nachdenkt, bevor es auf einen Eintrag im Menü einer Auswahl antwortet (zusammenfassen, übersetzen…). Standard des Dienstes: Es wird nichts gesendet, der Dienst entscheidet. Aus: kein Nachdenken, wo der Dienst diesen Wert kennt, sonst so wenig wie möglich (mit Claude Niedrig: Manche Modelle lehnen abgeschaltetes Nachdenken ab). Eine Stufe, die der Dienst nicht hat, wird zur nächstniedrigeren. Wähle mit Claude Niedrig, um die Geschwindigkeit früherer Versionen zu behalten.",
-        "es": "Cuánto piensa el modelo antes de responder a una entrada del menú de una selección (resumir, traducir…). Predeterminado del servicio: no se envía nada, el servicio decide. Desactivado: sin razonamiento donde el servicio tiene ese valor, si no el mínimo (con Claude, Bajo: algunos modelos rechazan el razonamiento desactivado). Un nivel que el servicio no tiene pasa al más cercano por debajo. Con Claude, elija Bajo para mantener la velocidad de las versiones anteriores.",
+        "es": "Cuánto piensa el modelo antes de responder a una entrada del menú de una selección (resumir, traducir…). Predeterminado del servicio: no se envía nada, el servicio decide. Desactivado: sin razonamiento donde el servicio tiene ese valor, si no el mínimo (con Claude, Bajo: algunos modelos rechazan el razonamiento desactivado). Un nivel que el servicio no tiene pasa al más cercano por debajo. Con Claude, elige Bajo para mantener la velocidad de las versiones anteriores.",
         "it": "Quanto il modello ragiona prima di rispondere a una voce del menu di una selezione (riassumere, tradurre…). Predefinito del servizio: non viene inviato nulla, decide il servizio. Disattivato: nessun ragionamento dove il servizio ha questo valore, altrimenti il minimo (con Claude, Basso: alcuni modelli rifiutano il ragionamento disattivato). Un livello che il servizio non ha diventa il più vicino inferiore. Con Claude, scegliere Basso per mantenere la velocità delle versioni precedenti."
       }
     },
@@ -552,6 +572,65 @@
       }
     },
     {
+      "key": "tokenPriceIn",
+      "label": {
+        "en": "Price of a million tokens read",
+        "fr": "Prix d'un million de jetons lus",
+        "de": "Preis für eine Million gelesene Tokens",
+        "es": "Precio de un millón de tokens leídos",
+        "it": "Prezzo di un milione di token letti"
+      },
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "help": {
+        "en": "As your service bills what is sent to it. Administration › AI then shows about what a month cost, to administrators only. 0: no sum is shown for it.",
+        "fr": "Tel que votre service facture ce qui lui est envoyé. Administration › IA indique alors à peu près ce qu'un mois a coûté, aux administrateurs seulement. 0 : aucune somme n'est affichée pour cela.",
+        "de": "So, wie dein Dienst abrechnet, was ihm gesendet wird. Administration › KI zeigt dann ungefähr, was ein Monat gekostet hat, nur für Administratoren. 0: Dafür wird keine Summe angezeigt.",
+        "es": "Tal como tu servicio factura lo que se le envía. Administración › IA muestra entonces cuánto ha costado aproximadamente un mes, solo a los administradores. 0: no se muestra ninguna suma por ello.",
+        "it": "Come il tuo servizio fattura ciò che gli viene inviato. Amministrazione › IA mostra allora quanto è costato all'incirca un mese, solo agli amministratori. 0: non viene mostrata alcuna somma."
+      }
+    },
+    {
+      "key": "tokenPriceOut",
+      "label": {
+        "en": "Price of a million tokens written",
+        "fr": "Prix d'un million de jetons écrits",
+        "de": "Preis für eine Million geschriebene Tokens",
+        "es": "Precio de un millón de tokens escritos",
+        "it": "Prezzo di un milione di token scritti"
+      },
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "help": {
+        "en": "As your service bills what the model writes, its reasoning included.",
+        "fr": "Tel que votre service facture ce que le modèle écrit, son raisonnement compris.",
+        "de": "So, wie dein Dienst abrechnet, was das Modell schreibt, sein Nachdenken eingeschlossen.",
+        "es": "Tal como tu servicio factura lo que escribe el modelo, su razonamiento incluido.",
+        "it": "Come il tuo servizio fattura ciò che il modello scrive, ragionamento compreso."
+      }
+    },
+    {
+      "key": "tokenPriceSign",
+      "label": {
+        "en": "Currency of these prices",
+        "fr": "Monnaie de ces prix",
+        "de": "Währung dieser Preise",
+        "es": "Moneda de estos precios",
+        "it": "Valuta di questi prezzi"
+      },
+      "type": "text",
+      "default": "$",
+      "help": {
+        "en": "A sign or a short name, 4 characters at most: $, €, CHF. Nothing is converted.",
+        "fr": "Un symbole ou un nom court, 4 caractères au plus : $, €, CHF. Rien n'est converti.",
+        "de": "Ein Zeichen oder ein kurzer Name, höchstens 4 Zeichen: $, €, CHF. Nichts wird umgerechnet.",
+        "es": "Un símbolo o un nombre corto, 4 caracteres como máximo: $, €, CHF. No se convierte nada.",
+        "it": "Un simbolo o un nome breve, 4 caratteri al massimo: $, €, CHF. Nulla viene convertito."
+      }
+    },
+    {
       "key": "allowGuests",
       "label": {
         "en": "Guests may use it too",
@@ -644,7 +723,7 @@
         "en": "Finds passages that say the same thing in other words. The text of every page is sent to this service to be indexed (all of it, in the background): with a service outside your network, only choose it if that is acceptable. Ollama keeps everything at home.",
         "fr": "Trouve les passages qui disent la même chose avec d'autres mots. Le texte de toutes les pages est envoyé à ce service pour être indexé (en entier, en arrière-plan) : avec un service hors de votre réseau, ne le choisissez que si c'est acceptable. Ollama garde tout chez vous.",
         "de": "Findet Abschnitte, die dasselbe mit anderen Worten sagen. Der Text aller Seiten wird zur Indexierung an diesen Dienst gesendet (vollständig, im Hintergrund): Wähle einen Dienst außerhalb deines Netzwerks nur, wenn das vertretbar ist. Ollama behält alles bei dir.",
-        "es": "Encuentra pasajes que dicen lo mismo con otras palabras. El texto de todas las páginas se envía a este servicio para indexarlo (entero, en segundo plano): con un servicio fuera de su red, elíjalo solo si es aceptable. Ollama lo guarda todo en casa.",
+        "es": "Encuentra pasajes que dicen lo mismo con otras palabras. El texto de todas las páginas se envía a este servicio para indexarlo (entero, en segundo plano): con un servicio fuera de tu red, elígelo solo si es aceptable. Ollama lo guarda todo en casa.",
         "it": "Trova i passaggi che dicono la stessa cosa con altre parole. Il testo di tutte le pagine viene inviato a questo servizio per l'indicizzazione (per intero, in background): con un servizio fuori dalla propria rete, sceglierlo solo se è accettabile. Ollama tiene tutto in casa."
       }
     },
@@ -662,7 +741,7 @@
         "en": "Leave empty for the default: nomic-embed-text (Ollama), text-embedding-3-small (OpenAI), mistral-embed (Mistral), voyage-4 (Voyage). Changing it indexes everything again.",
         "fr": "Laisser vide pour le modèle par défaut : nomic-embed-text (Ollama), text-embedding-3-small (OpenAI), mistral-embed (Mistral), voyage-4 (Voyage). Le changer réindexe tout.",
         "de": "Leer lassen für das Standardmodell: nomic-embed-text (Ollama), text-embedding-3-small (OpenAI), mistral-embed (Mistral), voyage-4 (Voyage). Eine Änderung indexiert alles neu.",
-        "es": "Déjelo vacío para el modelo predeterminado: nomic-embed-text (Ollama), text-embedding-3-small (OpenAI), mistral-embed (Mistral), voyage-4 (Voyage). Cambiarlo vuelve a indexarlo todo.",
+        "es": "Déjalo vacío para el modelo predeterminado: nomic-embed-text (Ollama), text-embedding-3-small (OpenAI), mistral-embed (Mistral), voyage-4 (Voyage). Cambiarlo vuelve a indexarlo todo.",
         "it": "Lasciare vuoto per il modello predefinito: nomic-embed-text (Ollama), text-embedding-3-small (OpenAI), mistral-embed (Mistral), voyage-4 (Voyage). Cambiarlo reindicizza tutto."
       }
     },
@@ -680,7 +759,7 @@
         "en": "Empty: the address of the model above when it is the same service, else the service's own (http://localhost:11434 for Ollama). Like the model's, this address may be on your local network.",
         "fr": "Vide : l'adresse du modèle ci-dessus quand c'est le même service, sinon celle du service (http://localhost:11434 pour Ollama). Comme celle du modèle, cette adresse peut être sur votre réseau local.",
         "de": "Leer: die Adresse des Modells oben, wenn es derselbe Dienst ist, sonst die des Dienstes (http://localhost:11434 für Ollama). Wie die des Modells darf diese Adresse in deinem lokalen Netzwerk liegen.",
-        "es": "Vacío: la dirección del modelo de arriba si es el mismo servicio, si no la del servicio (http://localhost:11434 para Ollama). Como la del modelo, esta dirección puede estar en su red local.",
+        "es": "Vacío: la dirección del modelo de arriba si es el mismo servicio, si no la del servicio (http://localhost:11434 para Ollama). Como la del modelo, esta dirección puede estar en tu red local.",
         "it": "Vuoto: l'indirizzo del modello sopra se è lo stesso servizio, altrimenti quello del servizio (http://localhost:11434 per Ollama). Come quello del modello, questo indirizzo può trovarsi nella rete locale."
       }
     },
@@ -804,7 +883,7 @@
         "en": "On: the address above may be this server or its local network (http://192.168.1.20:8080). It holds for this address only: pages on the local network are never read, even when a search finds them.",
         "fr": "Activé : l'adresse ci-dessus peut être ce serveur ou son réseau local (http://192.168.1.20:8080). Cela ne vaut que pour cette adresse : les pages du réseau local ne sont jamais lues, même si une recherche les trouve.",
         "de": "Ein: Die Adresse oben darf dieser Server oder sein lokales Netzwerk sein (http://192.168.1.20:8080). Das gilt nur für diese Adresse: Seiten im lokalen Netzwerk werden nie gelesen, auch wenn eine Suche sie findet.",
-        "es": "Activado: la dirección de arriba puede ser este servidor o su red local (http://192.168.1.20:8080). Solo vale para esta dirección: las páginas de la red local nunca se leen, aunque una búsqueda las encuentre.",
+        "es": "Activado: la dirección de arriba puede ser este servidor o tu red local (http://192.168.1.20:8080). Solo vale para esta dirección: las páginas de la red local nunca se leen, aunque una búsqueda las encuentre.",
         "it": "Attivato: l'indirizzo sopra può essere questo server o la sua rete locale (http://192.168.1.20:8080). Vale solo per questo indirizzo: le pagine della rete locale non vengono mai lette, anche se una ricerca le trova."
       }
     },
@@ -823,7 +902,7 @@
         "en": "Brave Search: the key of your account there. DeepSeek Search: empty if the assistant's model is at api.deepseek.com, whose key is then used; else the key of your account there. SearXNG: empty, unless its address asks for a key (sent as a bearer token). Kept encrypted on the server and never shown again. Changing the service or the address of the web search deletes it.",
         "fr": "Brave Search : la clé de votre compte. DeepSeek Search : vide si le modèle de l'assistant est sur api.deepseek.com, dont la clé sert alors ; sinon, la clé de votre compte. SearXNG : vide, sauf si son adresse demande une clé (envoyée comme jeton « Bearer »). Gardée chiffrée sur le serveur et jamais réaffichée. Changer de service ou d'adresse de la recherche sur le web l'efface.",
         "de": "Brave Search: der Schlüssel deines Kontos dort. DeepSeek Search: leer, wenn das Modell des Assistenten bei api.deepseek.com liegt, dann wird dessen Schlüssel verwendet; sonst der Schlüssel deines Kontos dort. SearXNG: leer, außer seine Adresse verlangt einen Schlüssel (als Bearer-Token gesendet). Verschlüsselt auf dem Server gespeichert und nie wieder angezeigt. Wird gelöscht, wenn du den Dienst oder die Adresse der Websuche änderst.",
-        "es": "Brave Search: la clave de su cuenta. DeepSeek Search: vacío si el modelo del asistente está en api.deepseek.com, cuya clave se usa entonces; si no, la clave de su cuenta. SearXNG: vacío, salvo que su dirección pida una clave (se envía como token «Bearer»). Se guarda cifrada en el servidor y no se vuelve a mostrar. Cambiar el servicio o la dirección de la búsqueda en la web la borra.",
+        "es": "Brave Search: la clave de tu cuenta. DeepSeek Search: vacío si el modelo del asistente está en api.deepseek.com, cuya clave se usa entonces; si no, la clave de tu cuenta. SearXNG: vacío, salvo que su dirección pida una clave (se envía como token «Bearer»). Se guarda cifrada en el servidor y no se vuelve a mostrar. Cambiar el servicio o la dirección de la búsqueda en la web la borra.",
         "it": "Brave Search: la chiave del proprio account. DeepSeek Search: vuoto se il modello dell'assistente è su api.deepseek.com, la cui chiave viene allora usata; altrimenti, la chiave del proprio account. SearXNG: vuoto, a meno che il suo indirizzo non chieda una chiave (inviata come token «Bearer»). Conservata cifrata sul server e mai più mostrata. Cambiare il servizio o l'indirizzo della ricerca sul web la cancella."
       }
     },

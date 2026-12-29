@@ -55,6 +55,8 @@ const adminRun = (over: Partial<AiAdminRun>): AiAdminRun => ({
   cancelRequested: false,
   calls: 2,
   maxCalls: 12,
+  tokensIn: null,
+  tokensOut: null,
   durationMs: 75_000,
   createdAt: "2030-01-01T10:00:00.000Z",
   startedAt: "2030-01-01T10:00:00.000Z",
@@ -183,8 +185,9 @@ describe("Administration › AI", () => {
     expect(render(AiAdmin, {}, adminData(false, null))).not.toContain("data-ai-admin-runs");
     const runs = [
       adminRun({ id: "a" }),
-      adminRun({ id: "b", status: "delivering" }),
-      adminRun({ id: "c", cancelRequested: true }),
+      adminRun({ id: "b", status: "delivering", tokensIn: 12_345, tokensOut: 678 }),
+      // Half a count is none.
+      adminRun({ id: "c", cancelRequested: true, tokensIn: 99 }),
       adminRun({ id: "d", status: "failed", error: "call_limit" }),
     ];
     const html = render(AiAdmin, {}, adminData(true, { configured: true }, runs));
@@ -195,6 +198,8 @@ describe("Administration › AI", () => {
     expect(html).toContain('aria-label="Stop the run of Sam"');
     expect(html).toContain("2 of 12");
     expect(html).toContain("1:15");
+    expect(html).toContain("12,345 tokens read, 678 written");
+    expect(count(html, " tokens read")).toBe(1);
     expect(html).toContain("The run reached the most model calls a run may make.");
   });
 });

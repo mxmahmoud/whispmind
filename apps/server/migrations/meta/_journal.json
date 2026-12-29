@@ -610,6 +610,34 @@
       "when": 1798232400000,
       "tag": "0089_devices",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "6",
+      "when": 1798406793315,
+      "tag": "0090_full_width_pages",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "6",
+      "when": 1798414223052,
+      "tag": "0091_token_spaces",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "6",
+      "when": 1798420000000,
+      "tag": "0092_search_places",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "6",
+      "when": 1798432800000,
+      "tag": "0093_ai_run_tokens",
+      "breakpoints": true
     }
   ]
 }

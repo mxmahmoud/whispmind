@@ -38,7 +38,7 @@ import { fileStore, streamToTemp } from "./files.js";
 import { HttpError, notFound, unauthorized } from "./http.js";
 import { guestPluginForbidden, isGuest } from "./guests.js";
 import { isInternal } from "./internal.js";
-import { getChain, getPageRole, isTrashed, requirePageRole } from "./permissions.js";
+import { getChain, getPageRole, isTrashed, pageReader, requirePageRole } from "./permissions.js";
 import { idsBelow } from "./pages.js";
 import { parseMarkdown } from "./markdown-in.js";
 import type { ProseMirrorNode } from "./collab.js";
@@ -47,9 +47,11 @@ import { unpackPluginArchive } from "./plugin-install.js";
 import { databasesOn, readableDatabases, readDatabaseRows, type DatabaseNames, type DatabaseText } from "./ai-databases.js";
 import { aiFence, type AiFence } from "./ai-fence.js";
 import { isOutside, noteOutside, readsOutside } from "./ai-outside.js";
+import { noteRead } from "./ai-words.js";
 import { noteKeptCalendars } from "./calendars-kept.js";
 import { holdsAddress, webGuard, withoutOwnAddresses } from "./ai-look.js";
 import { answerNote, type QuickHistory, type QuickQuestion, type QuickTurn } from "./ai-quick.js";
+import type { AnswerNews } from "./ai-run-log.js";
 import { aiRunsOf, type AiRuns } from "./ai-runs.js";
 import { undoWords } from "./ai-undo-words.js";
 import { aboutMe, aboutPrompt } from "./about-me.js";
@@ -138,6 +140,11 @@ export interface PluginRequest {
    * pressed anything for it. An API token reaches no route of a plugin.
    */
   session: boolean;
+  /**
+   * Aborted when the connection closes before the reply is over: the person left, or their network did. For work that nobody
+   * waits for then. A stream the route returns is ended by itself (see `stream`), also one that it returns only after that.
+   */
+  signal: AbortSignal;
 }
 
 /** Sends the browser to another address (e.g. a sign-in page of another service). */
@@ -388,10 +395,18 @@ export interface PluginAi {
    */
   noteOf: (userId: string, answer: string) => string | null;
   /**
-   * An answer was put into a page by hand: `read` says what it had read (`web`, `outside`, or its `sources`). When something of it came from
-   * outside, the page is noted, and what stands there causes no change at once later. Nothing for a page that the person can't edit.
+   * An answer was put into a page by hand: `read` says what it had read (`web`, `outside`, or its `sources`, and `others`: the spaces whose
+   * others may have written some of it). When something of it came from outside, the page is noted, and what stands there causes no change at
+   * once later; words of others go on counting as theirs. Nothing for a page that the person can't edit.
    */
-  placed: (userId: string, pageId: string, read: { web?: boolean; outside?: boolean; sources?: unknown[] }) => void;
+  placed: (userId: string, pageId: string, read: { web?: boolean; outside?: boolean; sources?: unknown[]; others?: unknown }) => void;
+  /**
+   * Tells a person on their devices that an answer has come in this conversation of theirs (`chatId`) which they left while it was
+   * written: for an answer that ended by itself, and only when they haven't looked for it since. `kind`: "done", "changed" (what it changed
+   * is made, and can be undone), "part" (some of it is made, and `count` changes wait or some couldn't be made), "suggestions" (nothing is
+   * made, `count` changes wait for them), "asks" (it waits for their answer) or "failed". Nothing of its text is told.
+   */
+  tellAnswer: (userId: string, news: AnswerNews) => void;
 }
 
 /** A page as `content.changed` gives it. */
@@ -751,6 +766,8 @@ export class PluginManager {
       inject: (userId: string, method: Method, path: string, body: unknown, pluginId: string) => Promise<{ status: number; json: any }>;
       /** Called after a plugin attached a file (to read its text for search). */
       onAttachment?: () => void;
+      /** Tells a person of an answer that came while they were away (ai.tellAnswer). */
+      tellAnswer?: (userId: string, news: AnswerNews) => Promise<void>;
       /** Lets administrators install and remove plugins from the interface (PLUGIN_INSTALL). */
       allowInstall?: boolean;
     },
@@ -914,12 +931,8 @@ export class PluginManager {
       pages: {
         role: (userId, pageId) => getPageRole(this.db, userId, pageId),
         readable: (userId, pageIds) => {
-          const roles = new Map<string, boolean>();
-          return pageIds.filter((pageId) => {
-            if (typeof pageId !== "string") return false;
-            if (!roles.has(pageId)) roles.set(pageId, atLeast(getPageRole(this.db, userId, pageId), "viewer"));
-            return roles.get(pageId)!;
-          });
+          const reader = pageReader(this.db, userId);
+          return pageIds.filter((pageId) => typeof pageId === "string" && atLeast(reader.role(pageId), "viewer"));
         },
         within: (pageId) => pagesWithin(this.db, pageId),
         exists: (pageId) => typeof pageId === "string" && !!this.db.$client.prepare(`SELECT 1 FROM pages WHERE id = ?`).get(pageId),
@@ -996,8 +1009,12 @@ export class PluginManager {
         changes: (userId, answer) => aiRunsOf(this.db)?.changes(userId, answer) ?? [],
         noteOf: (userId, answer) => answerNote(this.db, userId, answer),
         placed: (userId, pageId, read) => {
-          if (atLeast(getPageRole(this.db, userId, pageId), "editor") && !isOutside(this.db, pageId) && readsOutside(this.db, read)) noteOutside(this.db, [pageId], "answer");
+          if (!atLeast(getPageRole(this.db, userId, pageId), "editor")) return;
+          if (!isOutside(this.db, pageId) && readsOutside(this.db, read)) noteOutside(this.db, [pageId], "answer");
+          noteRead(this.db, userId, pageId, Array.isArray(read?.others) ? read.others.filter((id): id is string => typeof id === "string") : []);
         },
+        tellAnswer: (userId, news) =>
+          void this.opts.tellAnswer?.(userId, news).catch((e) => log.warn(`[plugin ${id}] notice of an answer: ${e instanceof Error ? e.message : e}`)),
       },
     };
     try {
@@ -1434,6 +1451,10 @@ export class PluginManager {
     // The plugin as it is now, the request's body read: guestRefusal() saw it before, perhaps off or restarting.
     if (isGuest(req.user) && this.refusesGuests(p, route)) throw guestPluginForbidden(localized(p.manifest.name));
     const u = req.user;
+    const gone = new AbortController();
+    reply.raw.on("close", () => {
+      if (!reply.raw.writableFinished) gone.abort();
+    });
     const result = await route.handler({
       user: u ? { id: u.id, name: u.name, email: u.email, role: u.role } : null,
       params,
@@ -1441,6 +1462,7 @@ export class PluginManager {
       body: req.body,
       headers: req.headers,
       session: !!req.sessionToken && !req.tokenScope && !isInternal(req.headers),
+      signal: gone.signal,
     });
     if (result instanceof PluginRedirect) return reply.redirect(result.url);
     if (result instanceof PluginStream) {
@@ -1450,6 +1472,8 @@ export class PluginManager {
         if (!stream.destroyed) stream.destroy();
       });
       stream.on("error", (e) => this.opts.log.warn(`Plugin ${id}: stream: ${e instanceof Error ? e.message : e}`));
+      // They left before there was anything to send: nobody will read it, and nothing else would end it.
+      if (gone.signal.aborted) stream.destroy();
       return reply
         .header("content-type", result.contentType)
         .header("cache-control", "no-store")

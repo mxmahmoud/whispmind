@@ -80,7 +80,9 @@ Turn a list into a form and share its link. Every answer becomes a new row, righ
 
 The assistant answers from what you may read and names the page. What it needs for an answer it looks up by itself: in
 your pages and, once you say yes, on the web. It can also make changes: they wait until you press Apply, or are made at
-once with an Undo beside them, as you choose. [More about the assistant](docs/AI_ASSISTANT.md)
+once with an Undo beside them, as you choose. "Remind me tomorrow at 8 to call the plumber" sets a reminder, typed or
+spoken, and you can lock the phone while it works: the answer waits for you.
+[More about the assistant](docs/AI_ASSISTANT.md)
 
 <p align="center">
 <picture>
@@ -93,7 +95,8 @@ once with an Undo beside them, as you choose. [More about the assistant](docs/AI
 ## Find fresh ideas every morning
 
 Choose a time and say in your own words what to look for: the best finds are added to your list. Routines can also
-remind you, or add the tasks that come back every week. [More about routines](docs/ROUTINES.md)
+remind you, add the tasks that come back every week, or tell you what is new and keep silent when nothing is.
+[More about routines](docs/ROUTINES.md)
 
 <p align="center">
 <picture>

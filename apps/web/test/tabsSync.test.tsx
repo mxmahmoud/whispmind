@@ -15,10 +15,12 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
 // What the bar asks for to name its tabs: there are no lists, and each page is called by its id.
+const { asked } = vi.hoisted(() => ({ asked: [] as string[] }));
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
   api: async (path: string) => {
-    const [, id] = /^\/pages\/(\w+)$/.exec(path) ?? [];
+    if (path.startsWith("/pages/") && path !== "/pages/shared") asked.push(path);
+    const [, id] = /^\/pages\/(\w+)(?:\?visit=false)?$/.exec(path) ?? [];
     return id ? { page: { id, title: id, kind: "page", icon: null } } : { workspaces: [], pages: [] };
   },
 }));
@@ -36,6 +38,7 @@ let go: NavigateFunction;
 
 beforeEach(() => {
   doc = new FakeDocument();
+  asked.length = 0;
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc }));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -240,6 +243,16 @@ describe("a tab chosen in the bar", () => {
     scroller.dispatchEvent(new Event("scroll"));
   };
   const at = () => [address, scroller.scrollTop];
+
+  it("has its name without a visit to its page: only the page on screen counts, which asks for itself", async () => {
+    await open("/page/a", tab("a", "/page/a"), tab("b", "/page/b"), tab("c", "/page/c", true));
+    expect([...asked].sort()).toEqual(["/pages/b?visit=false", "/pages/c?visit=false"]);
+    const names = () => doc.body.querySelectorAll("[data-tab]").map((node) => node.getAttribute("title"));
+    expect(names().slice(1)).toEqual(["b", "c"]);
+    await choose("b");
+    expect(asked.filter((path) => !path.endsWith("?visit=false"))).toEqual([]);
+    expect(names()).toEqual(["a", "b", "c"]);
+  });
 
   it("shows its page where it was left, each its own", async () => {
     await open("/page/a", tab("a", "/page/a"), tab("b", "/page/b"));

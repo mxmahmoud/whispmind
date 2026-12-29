@@ -6,7 +6,7 @@ import { hasRow } from "../../database/automationForm";
 import { peopleColumns } from "../../database/remindForm";
 import { useNextFocus } from "../../lib/nextFocus";
 import { useUserDirectory } from "../../lib/queries";
-import { runnerStep, toldOf, withTold } from "../form";
+import { replacesNotices, runnerStep, toldOf, withTold } from "../form";
 import { SwitchRow } from "./AskFirst";
 import type { SectionProps } from "./types";
 
@@ -26,7 +26,7 @@ function fitFor(step: NotifyStep): NotifyStep {
 }
 
 /** A field written as given or left out, so that a step left alone stays as it was stored. */
-function without<K extends "when" | "quiet">(step: NotifyStep, key: K): NotifyStep {
+function without<K extends "when" | "quiet" | "daily">(step: NotifyStep, key: K): NotifyStep {
   const next = { ...step };
   delete next[key];
   return next;
@@ -195,6 +195,15 @@ export function Told({ form, set, ctx }: SectionProps) {
             checked={!!told.quiet}
             onChange={(on) => set(withTold(form, on ? { ...told, quiet: true } : without(told, "quiet")))}
           />
+          {replacesNotices(form) && (
+            <SwitchRow
+              name="daily"
+              label={t("routine.told.daily")}
+              hint={t("routine.told.dailyHint")}
+              checked={!!told.daily}
+              onChange={(on) => set(withTold(form, on ? { ...told, daily: true } : without(told, "daily")))}
+            />
+          )}
         </>
       )}
 

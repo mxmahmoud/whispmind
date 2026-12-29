@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { t, usesAi, type AutomationHold, type AutomationRun, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
 import { canRunAgain, durationText, liveRun } from "../database/automationForm";
-import { showAlert } from "../lib/confirm";
+import { askConfirm, showAlert } from "../lib/confirm";
 import { useSession } from "../lib/session";
 import { AiRunLine } from "./AiRunLine";
 import { routineErrorText, useApplyHold, useDismissHold, useHolds, useRoutine, useRunRoutine } from "./api";
@@ -17,6 +17,13 @@ const MARKED = "rounded-md bg-blue-50 [&_.text-neutral-500]:text-neutral-600 dar
 
 /** The counts that say a run did part of its work before it failed. */
 const DONE = ["rows", "pages", "appended", "updated", "rated", "told"] as const;
+
+/** The counts of what a failed run had done by then, or null. A trial changes nothing by itself, however often it is done. */
+function doneBefore({ status, outcome }: AutomationRun): AutomationRun["outcome"] {
+  if (status !== "error" || !outcome || outcome.trial) return null;
+  const counts = DONE.filter((key) => outcome[key]);
+  return counts.length ? Object.fromEntries(counts.map((key) => [key, outcome[key]])) : null;
+}
 
 /** A run in words from its codes and counts alone. */
 function runText(run: AutomationRun, refs: RoutineRefs): string {
@@ -125,6 +132,12 @@ export function History({
   }
 
   async function runAgain(run: AutomationRun) {
+    // It does every step anew: what it had added is added twice then, and people are told twice.
+    const outcome = doneBefore(run);
+    if (outcome) {
+      const done = outcomeText({ status: "ok", reason: null, outcome }, refs);
+      if (!(await askConfirm(t("routine.history.againDone", { done }), { confirmLabel: t("automation.runAgain") }))) return;
+    }
     try {
       const started = await again.mutateAsync({ id, runId: run.id });
       if (started) onRun?.(started);

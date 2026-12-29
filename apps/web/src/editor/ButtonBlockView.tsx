@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
+import { NodeViewWrapper, useEditorState, type NodeViewProps } from "@tiptap/react";
 import { Settings2 } from "lucide-react";
 import { emptyButtonConfig, t } from "@whispmind/shared";
 import { usePage } from "../lib/queries";
@@ -12,7 +12,9 @@ import { ButtonEditor, mayEditButton } from "../buttons/ButtonEditor";
 export function ButtonBlockView({ node, updateAttributes, editor, extension }: NodeViewProps) {
   const pageId = (extension.options as { pageId: string | null }).pageId;
   const { config, reading } = readButtonConfig(node.attrs.config);
-  const editable = editor.isEditable && !!pageId;
+  // Heard of from the editor: when somebody else locks the page or unlocks it, this is drawn before the editor has been told.
+  const unlocked = useEditorState({ editor, selector: ({ editor: e }) => e.isEditable });
+  const editable = unlocked && !!pageId;
   // A new button (no settings yet) opens its settings at once.
   const [editing, setEditing] = useState(editable && node.attrs.config === null);
   const page = usePage(pageId ?? "");
@@ -29,6 +31,7 @@ export function ButtonBlockView({ node, updateAttributes, editor, extension }: N
         config={config}
         label={t("command.button")}
         source={pageId && node.attrs.id ? { kind: "block", pageId, blockId: node.attrs.id } : null}
+        font={page.data?.font}
         unreadable={reading === "unreadable"}
       />
       {editable && (

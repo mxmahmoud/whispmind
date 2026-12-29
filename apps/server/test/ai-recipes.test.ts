@@ -9,6 +9,7 @@ import {
   AI_RUN_STEP_KINDS,
   AI_STEP_INSTRUCTIONS_MAX,
   aiNoticeKey,
+  aiRunErrorKey,
   aiStepKey,
   t,
   type AiAnswerResult,
@@ -970,6 +971,20 @@ describe("questions, worked out in steps", () => {
     expect((await answer()).result).toMatchObject({ text: "In March [1], and then", notices: ["cut", "not_revised"] });
   });
 
+  it("says so when the length of the answer was used up before its first word", async () => {
+    // Asked once more, as for any empty answer, and no more often than that.
+    fake.replies.draft = [{ text: "<think>Hm", ended: "cut" }, { text: "", ended: "cut" }];
+    expect(await run(question())).toMatchObject({ status: "failed", error: "no_room", result: null });
+    expect(fake.calls.map((c) => c.stage)).toEqual(["plan", "draft", "draft"]);
+    // So does a routine that wants values or rows, and one whose answer was only unusable says that.
+    const values = { output: { kind: "fields", fields: [{ name: "Summary", type: "text" }] } };
+    expect(await task(values)).toMatchObject({ status: "failed", error: "no_room" });
+    fake.replies.draft = [{ text: "I would say that", ended: "cut" }];
+    expect(await task(values)).toMatchObject({ status: "failed", error: "bad_answer" });
+    // Both numbers may be what ended it, with a context window set.
+    for (const setting of ["“Longest answer”", "“Context window”"]) expect(t(aiRunErrorKey("no_room"))).toContain(setting);
+  });
+
   it("asks once more for an answer that came back empty, when a call can be spared", async () => {
     fake.state.workspace = [GARDEN];
     for (const empty of ["   ", "<think>Hm"]) {
@@ -1873,6 +1888,25 @@ describe("suggested changes", () => {
     ]);
   });
 
+  it("keep their calls within the context that administrators gave a model of their own, whichever server it is on", async () => {
+    const service = fake.state.info;
+    fake.state.workspace = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, title: `Page ${i}`, text: `Start ${i}. ${"x".repeat(6_000)}` }));
+    const longest = async (info: object) => {
+      fake.calls.length = 0;
+      fake.state.info = { ...service, ...info };
+      await answer({ question: "What do the pages say?" });
+      return Math.max(...fake.calls.map((call) => call.system.length + call.text.length));
+    };
+    for (const provider of ["ollama", "openai"]) {
+      expect(await longest({ provider, callChars: 20_000 }), provider).toBeLessThanOrEqual(20_000);
+      // With room for more, more is given: 16,000 characters are only for a context that nobody named.
+      expect(await longest({ provider, callChars: 45_000 }), provider).toBeGreaterThan(30_000);
+    }
+    expect(await longest({ provider: "ollama" })).toBeLessThan(22_000);
+    // Never more than a run may send, however large it is.
+    expect(await longest({ provider: "ollama", callChars: 900_000 })).toBeLessThanOrEqual(AI_RUN_LIMITS.charsPerCall);
+  });
+
   it("are written from the whole answer before anything else has room, and say so when a call can't hold it", async () => {
     const service = fake.state.info;
     fake.state.info = { ...service, provider: "ollama" };
@@ -2144,6 +2178,26 @@ describe("the web", () => {
     expect(fake.of("draft").at(-1)!.text).toContain(excerpt);
   });
 
+  it("keeps what the search said of a page that is empty without its scripts, and reads the next result in its place", async () => {
+    const shows = await site((req, res) =>
+      res.writeHead(200, { "content-type": "text/html" }).end(req.url === "/app" ? "<title>Club</title><main>Turn on JavaScript.</main>" : page(`Show ${req.url}`, `Open in May. ${req.url}`)),
+    );
+    await withWeb(shows.origin);
+    const said = "Jazz night on 14 March at 20:00, in the town hall.";
+    fake.state.results = [{ url: `${shows.origin}/app`, title: "Club", snippet: said }, ...["/a", "/b", "/c", "/d"].map((path) => ({ url: `${shows.origin}${path}`, title: path }))];
+    fake.replies.plan = [plan([{ text: "Which shows?", source: "web", query: "shows" }])];
+    const { view } = await answer({ web: true });
+    // Three pages with something to read, and not the one after them.
+    expect([...shows.seen].sort()).toEqual(["/a", "/app", "/b", "/c"]);
+    const { pages: read } = shownOf(view, "read_web") as AiStepShown["read_web"];
+    expect(read.map((p) => [p.url.slice(shows.origin.length), p.error])).toEqual([["/a", null], ["/b", null], ["/c", null], ["/app", "unreadable"]]);
+    expect(fake.of("draft")[0]!.text).not.toContain("JavaScript");
+    // An address that the routine's author named is read as it is, whatever a search says of it.
+    fake.state.results = [{ url: `${shows.origin}/app`, title: "Club", snippet: said }];
+    await taskResult({ web: true, addresses: [`${shows.origin}/app`] });
+    expect(fake.of("draft").at(-1)!.text).toContain("Turn on JavaScript.");
+  });
+
   it("takes two spellings of an address for one page, asks for more results than it keeps, and asks for no file", async () => {
     const shows = await site((req, res) => {
       if (req.url === "/closed/?utm_source=mail") return void res.writeHead(500).end();
@@ -2309,6 +2363,78 @@ describe("an automation's instructions", () => {
       status: "failed",
       error: "bad_answer",
     });
+  });
+
+  it("give no text when there is nothing to report, for a routine that wants to hear nothing then", async () => {
+    const output = { kind: "text", mayBeEmpty: true };
+    // That word alone, whatever stands around it, also where a small model translates it. There is nothing to review then.
+    for (const word of ["NOTHING", "**Nothing.**", "\n> nothing\n", "Nichts."]) {
+      fake.calls.length = 0;
+      fake.replies.draft = [word];
+      const { view, result } = await taskResult({ output, depth: "checked" });
+      expect(result, word).toEqual({ output: { kind: "text", text: "" }, sources: [], notices: ["nothing_to_say"], web: false, webRead: false });
+      expect(view.stepList.map((s) => [s.kind, s.status, s.calls]), word).toEqual([
+        ["draft", "done", 1],
+        ["review", "skipped", 0],
+        ["revise", "skipped", 0],
+        ["check", "done", 0],
+      ]);
+    }
+    expect(fake.of("draft")[0]!.system).toContain("reply with the single word NOTHING and nothing else");
+    expect(fake.of("draft")[0]!.system).not.toContain("say so in a sentence");
+    // Nor is anything said of sources that a text would have rested on.
+    fake.state.workspace = [];
+    expect((await taskResult({ output, workspace: true })).result.notices).toEqual(["nothing_to_say"]);
+    // The corrected draft may come to it too.
+    fake.replies.draft = ["Two shows this month."];
+    fake.replies.review = ['{"verdict":"revise","issues":["There are none."]}'];
+    fake.replies.revise = ["NOTHING"];
+    expect((await taskResult({ output, depth: "checked" })).result).toMatchObject({ output: { text: "" }, notices: ["nothing_to_say"] });
+    // In a sentence it is a word like any other.
+    fake.replies.draft = ["Nothing new in the garden, but two shows."];
+    expect((await taskResult({ output })).result).toMatchObject({ output: { text: "Nothing new in the garden, but two shows." }, notices: [] });
+  });
+
+  it("give the text whatever it says for any other routine, and are told to say so when there is nothing", async () => {
+    fake.replies.draft = ["NOTHING"];
+    const { view, result } = await taskResult({ depth: "checked" });
+    expect(result).toMatchObject({ output: { kind: "text", text: "NOTHING" }, notices: [], reviewed: true });
+    expect(view.stepList.find((s) => s.kind === "review")).toMatchObject({ status: "done", calls: 1 });
+    expect(fake.of("draft")[0]!.system).toContain("When the material doesn't hold what is asked, say so in a sentence instead of guessing.");
+    expect(fake.of("draft")[0]!.system).not.toContain("NOTHING");
+  });
+
+  it("take the title that a row gives under another word for it, when there is just one", async () => {
+    const columns = [
+      { id: "t", name: "Event", type: "title" },
+      { id: "n", name: "Note", type: "text" },
+    ];
+    const rows = async (given: Record<string, unknown>[], cols = columns) => {
+      fake.replies.draft = [JSON.stringify({ rows: given })];
+      return ((await taskResult({ output: { kind: "rows", max: 10, columns: cols } })).result.output as { rows: unknown[] }).rows;
+    };
+    expect(
+      await rows([
+        { title: "Garden show", Note: "In May" },
+        { Titel: "Rose day [1]", Note: "In June" },
+        { "Título": "Tulip walk", Event: "", Note: "In July" },
+        // The column's own name goes first, two such words say nothing, and a row without a name stays one.
+        { name: "Not this one", Event: "Seed swap" },
+        { title: "One", name: "Another", Note: "Two titles" },
+        { title: 7, Note: "A number" },
+        { heading: "Unknown", Note: "Another word" },
+      ]),
+    ).toEqual([
+      { t: "Garden show", n: "In May" },
+      { t: "Rose day", n: "In June" },
+      { t: "Tulip walk", n: "In July" },
+      { t: "Seed swap" },
+      { n: "Two titles" },
+      { n: "A number" },
+      { n: "Another word" },
+    ]);
+    // A column that is called so gets its value, and the title none.
+    expect(await rows([{ name: "Springfield", Note: "x" }], [...columns, { id: "w", name: "Name", type: "text" }])).toEqual([{ w: "Springfield", n: "x" }]);
   });
 
   it("are told the day of their routine as today in every call, whatever the day of the server", async () => {
@@ -2848,6 +2974,13 @@ describe("an automation's instructions", () => {
     await settings({ aiWeb: true });
     expect(calls({ web: true })).toEqual([2, 3]);
     expect(calls({ web: true, depth: "checked", output: { kind: "fields", fields: [{ name: "a", type: "text" }] } })).toEqual([3, 5]);
+    // Of several parts, the first is enough for a result: the others are left out when a call fails.
+    const each = { propertyId: "k", kinds: ["Music", "Markets"].map((name) => ({ id: name.toLowerCase(), name })) };
+    const rows = { kind: "rows", max: 3, columns: [{ id: "n", name: "Name", type: "title" }, { id: "k", name: "Kind", type: "select", options: ["Music", "Markets"].map((name) => ({ id: name.toLowerCase(), name })) }], each };
+    expect(calls({ web: true, output: rows })).toEqual([2, 4]);
+    // Without a search service, there are no words to choose for one: the pages that the author named are read without.
+    delete fake.provider.search;
+    expect(calls({ web: true, addresses: ["https://example.org/hours"] })).toEqual([1, 1]);
   });
 });
 

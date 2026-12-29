@@ -3,6 +3,411 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
+## [6.4.0] - 2026-12-29
+
+Whispmind 6.4.0 lässt den Assistenten zu Ende bringen, worum du gebeten hast, auch wenn du weg bist: Sperre das Handy
+oder schließe die App, und die Antwort steht in der Unterhaltung, wenn du zurückkommst. „Erinnere mich morgen um 8
+daran, den Klempner anzurufen“ setzt jetzt eine Erinnerung, auch per Stimme, und Milch, die schon auf der Einkaufsliste
+steht, kommt nicht ungefragt ein zweites Mal dazu. Routinen können schweigen, wenn es nichts zu berichten gibt, sich auf
+das beschränken, was bald beginnt, und die Meldungen eines Tages in einer Benachrichtigung sammeln. Administratoren
+sehen, wie viel jede Person die KI nutzt und was das ungefähr kostet. Mehrere ausgewählte Zeilen einer Tabelle lassen
+sich auf einmal ändern, und das lässt sich rückgängig machen. Eine Frage im Formular eines Buttons kann ihre Auswahl aus
+einer Spalte nehmen. KI-Agenten können eine Seite korrigieren, ohne dass deren Farben, Diagramme und Buttons verloren
+gehen. Und in der Android-App öffnen sich Links zu anderen Websites im Browser des Handys.
+
+Was vor dem Update zu wissen ist: Lege eine Sicherung des Datenordners an. Beim ersten Start laufen die Migrationen 0090
+bis 0093. Sie ergänzen die Einstellung für neue Seiten in voller Breite (0090), die Bereiche, auf die eine Routine oder
+wiederkehrende Vorlage beschränkt bleibt, wenn sie mit einem API-Token eingerichtet wurde (0091), eine Tabelle, die
+festhält, wo jede Seite im Suchindex steht (0092), und die Tokens der KI-Ausführungen (0093). Mit 88.747 Seiten und
+Zeilen (891 MB) war der Server nach 5 Sekunden bereit, mit einem Prozessorkern und 512 MB Arbeitsspeicher; liegen die
+Daten auf einer Speicherkarte, kann es länger dauern. Ein Server, der mittendrin ausgeschaltet wird, macht beim nächsten
+Start weiter, und nichts geht verloren. Die Datenbankdatei wächst um 3 bis 8 Prozent. Nach dem Start schreibt der Server
+im Hintergrund den Suchtext der Zeilen neu, deren Datenbank eine Personenspalte hat: Bei so vielen Zeilen dauert das
+eine halbe Minute, und eine Suche kann in dieser Zeit bis zu zwei Sekunden brauchen. Deine Seiten, Datenbanken,
+Unterhaltungen und Einstellungen bleiben, wie sie sind, und niemand muss sich neu anmelden. Lade nach dem Update alle
+offenen Tabs neu: Ein älterer Tab arbeitet bis dahin wie bisher. Er zeigt das Neue nicht, und wenn du ihn verlässt,
+endet seine Antwort weiterhin. Eine Antwort, die der Assistent beim Update gerade schreibt, bricht ab, wie bisher. Die
+Android-App und die Desktop-App von 6.3.6 arbeiten mit dem neuen Server weiter. Einige Korrekturen stecken in den Apps
+selbst, also aktualisiere auch sie: Links, die sich unter Android im Browser des Handys öffnen, und der Bereich unter
+**Auf diesem Computer** unter macOS. Stammt dein Datenordner aus dem Nootion-Fork von borotj und hat Whispmind ihn schon
+benutzt, dann sind Routinen, die dort mit einem API-Token gespeichert wurden, nicht mehr auf dessen Bereiche beschränkt:
+Speichere sie noch einmal mit dem Token (docs/DEPLOYMENT.md).
+
+Einiges verhält sich danach anders. Die App zu schließen oder das Handy zu sperren beendet eine Antwort des Assistenten
+nicht mehr: Sie läuft weiter und kann noch ändern, worum du gebeten hast, bis du **Stoppen** drückst. Eine Erinnerung,
+um die du bittest, wird sofort gesetzt, auch wo deine anderen Änderungen auf **Übernehmen** warten. Was schon auf einer
+Liste steht und nicht abgehakt ist, kommt nur dann noch einmal dazu, wenn du **Noch einmal hinzufügen** drückst oder es
+sagst. Was ein Button in einer Seite von anderen in deine eigenen Seiten schreibt und was der Assistent aus Texten
+anderer dorthin kopiert, zählt weiter als deren Text. Änderungen, die sonst sofort gemacht werden, warten deshalb
+vielleicht öfter auf dich. Auf dem Handy findest du das Teilen, den Stern für die Favoriten, den Verlauf und den
+Papierkorb einer Seite in ihrem **⋯**-Menü. Der Import einer CSV-Datei braucht einen Klick mehr: Ein Fenster fragt
+zuerst, ob du sie selbst geschrieben hast. Der KI-Schritt einer Routine wird übersprungen, wenn weniger KI-Anfragen des
+Tages übrig sind, als er braucht. Eine Routine, die fehlschlägt, wird nach fünf Fehlern in Folge nur noch pausiert, wenn
+zwischen dem ersten und dem letzten mindestens eine halbe Stunde liegt, und nach zwanzig in Folge auch dann, wenn sie
+schneller kommen. Ein Export bricht ab, wenn währenddessen eine Seite darin endgültig gelöscht wird, statt eine Lücke zu
+lassen. Wenn du API-Tokens, Skripte oder KI-Agenten verwendest: Eine Routine oder wiederkehrende Vorlage, die ab jetzt
+mit einem Token gespeichert wird, bleibt bei ihren Läufen auf die Bereiche des Tokens beschränkt, bis jemand sie in der
+App speichert; früher gespeicherte laufen weiter wie bisher. In dem Markdown, das Skripte, Agenten, Buttons und Routinen
+schicken, wird ein Zitat, das mit einem Emoji beginnt, zu einem hervorgehobenen Block, und `==words==`, `<u>` und `<br>`
+wirken als Formatierung; ein umgekehrter Schrägstrich davor, wie in `\==`, lässt die Zeichen stehen. Schreibt ein Agent
+eine Seite neu und ginge dabei verloren, was Markdown nicht ausdrücken kann, wird das abgelehnt, es sei denn, er
+bestätigt den Verlust (siehe „Geändert“).
+
+Zu 6.3.6 zurückzukehren geht, und du brauchst diese Sicherung dafür nicht: 6.3.6 startet mit dem aktualisierten
+Datenordner. Seiten, Zeilen, Suche, Formulare, Tokens und Routinen stimmen dort, und du kannst später wieder
+aktualisieren. Das Neue wird dort nicht beachtet, bleibt aber gespeichert, bis jemand darüber speichert. Routinen und
+wiederkehrende Vorlagen, die mit einem API-Token gespeichert wurden, sind nicht mehr auf die Bereiche des Tokens
+beschränkt: In einem Versuch schrieb eine, die 6.4.0 abgewiesen hatte, in einen anderen Bereich. Routinen laufen ohne
+ihre neuen Optionen: Eine Nachricht kommt auch, wenn es nichts zu berichten gibt. Zeilen kommen dazu, egal wie spät sie
+beginnen, und von jeder Website, die dieselbe Meldung bringt. Einträge werden bei jedem Lauf neu bewertet, und eine
+Benachrichtigung tritt an die Stelle der vorigen. Wird eine solche Routine dort gespeichert, verliert sie diese Optionen
+ohne ein Wort; beim Aus- und Einschalten bleiben sie erhalten. Ein Lauf, der nichts zu berichten hatte, und eine
+verpasste Uhrzeit stehen dort als „Nichts auszuführen.“ im Verlauf. Eine Frage eines Buttons, die ihre Auswahl aus einer
+Spalte nimmt, zeigt die Namen, die mit dem Button gespeichert sind, und lässt nur eine Auswahl zu. Eine Frage nach
+verknüpften Zeilen hat eine leere Liste, und **Beginnt mit heute** und **Anfangs alle angekreuzt** bewirken nichts. Die
+App fragt nach, bevor sie über einen solchen Button speichert. **Neue Seiten in voller Breite anlegen** und
+**Kontextfenster (Tokens)** bewirken ebenfalls nichts. Erinnerungen, die der Assistent gesetzt hat, kommen weiter zu
+ihrer Zeit, und **Rückgängig machen** nimmt sie weiter zurück, auch wenn auf ihrer Karte nur „Änderung“ steht, mit den
+eigenen Worten des Assistenten dazu. Eine Erinnerung, die auf **Übernehmen** wartet, lässt sich dort nicht übernehmen.
+Lade nach der Rückkehr alle offenen Tabs neu.
+
+Diese Version enthält außerdem die Nootion-Version 6.4.0, neu geschrieben. Die Hinweise von Nootion dazu folgen unter
+einer eigenen Überschrift, so wie Nootion sie geschrieben hat. Eines ist hier anders: **Bearbeiten** gibt es für die
+Zeilen einer Tabelle und für die Karten, die eine Tabelle auf dem Handy zeigt, nicht für die Karten der anderen
+Ansichten; es ändert auch Texte, Zahlen und Datumswerte, fragt vorher nach und lässt sich rückgängig machen. Was
+Whispmind 6.3.0 von der Nootion-Version 6.3.0 ausgelassen hat, fehlt weiterhin, außer dem Ändern ausgewählter Zeilen auf
+einmal. Die Auswahl aus einer Spalte, das Titelbild neben der Seite, Routinen, die auf die Bereiche eines API-Tokens
+beschränkt bleiben, und die meisten neuen Werkzeuge für KI-Agenten stammen aus dem [Nootion-Fork von
+borotj](https://github.com/borotj/Nootion) und sind ebenfalls neu geschrieben. Nummern wie (#150) sind die der
+Issue-Verwaltung von Nootion.
+
+### Added
+
+- Assistent: Eine Antwort läuft weiter, wenn du das Handy sperrst, den Chat oder die App schließt oder die Verbindung
+  verlierst. Kommst du zurück, steht sie mit ihren Quellen und Änderungen in der Unterhaltung, oder der Chat sagt „Die
+  Antwort ist noch in Arbeit…“, bis sie da ist. Endet sie, während du weg bist, bekommst du eine Benachrichtigung: Deine
+  Antwort ist fertig, etwas wurde geändert oder wartet auf dich, nur ein Teil ist erledigt, oder der Assistent hat eine
+  Frage. Sie kommt in den Browsern und installierten Web-Apps an, in denen **Benachrichtigungen auf diesem Gerät
+  erhalten** eingeschaltet ist, und enthält nichts vom Text. Die Android-App zeigt sie nicht an. Ein Sprachchat endet,
+  wenn du gehst, und seine Antwort wird später nicht vorgelesen. So laufen höchstens zwei Antworten einer Person
+  gleichzeitig weiter und acht auf dem ganzen Server (docs/AI_ASSISTANT.md).
+- Assistent: **Stoppen** beendet auch eine Antwort, die ein anderes Fenster oder Gerät von dir schreibt, eine, die bei
+  unterbrochener Verbindung weiterläuft, und eine Anfrage, auf die der KI-Dienst noch gar nicht geantwortet hat. Startet
+  der Server mitten in einer Antwort neu, sagt der Chat das, und auch, ob bis dahin etwas geändert war. **Erneut
+  versuchen** fragt dann noch einmal, und was schon geändert ist, wird nicht zweimal geändert (docs/AI_ASSISTANT.md).
+- Assistent: **Noch einmal nachsehen** steht unter der neuesten Antwort, wenn eine Website zu langsam oder nicht
+  erreichbar war oder die Suche nicht funktioniert hat. Damit stellst du dieselbe Frage noch einmal, und was die erste
+  Antwort geändert hat, wird nicht zweimal geändert (docs/AI_ASSISTANT.md).
+- Assistent: Er setzt Erinnerungen. „Erinnere mich am Freitag um 8 daran, den Klempner anzurufen“, getippt oder
+  gesprochen, legt eine Notiz in deinen Eingang und erinnert dich zu dieser Zeit, und nur dich; ein Tag ohne Uhrzeit
+  bedeutet 9:00 Uhr. Die Karte nennt Tag und Uhrzeit, und die Stimme sagt sie laut, damit dir eine falsch verstandene
+  Zeit auffällt. **Rückgängig machen** nimmt die Erinnerung zurück, und unter **Benachrichtigungen** änderst du sie. Sie
+  wird sofort gesetzt. Nur wenn dafür etwas von außen gelesen wurde oder Worte anderer in einem Bereich, dem du nicht
+  vertraust, oder wenn andere deinen Eingang lesen können, wartet sie auf dich. Der Assistent kennt auch die
+  Erinnerungen, die noch kommen: „Woran wollte ich erinnert werden?“ Gäste können nicht um eine Erinnerung bitten
+  (docs/AI_ASSISTANT.md).
+- Routinen: **Nichts sagen, wenn es nichts zu berichten gibt**, unter **Wohin das Ergebnis geht**, für eine Routine,
+  deren Ergebnis ein Text ist. „Sag mir morgens, was fällig ist“ kommt dann nur an den Tagen, an denen etwas fällig ist;
+  an den anderen kommt keine Nachricht, und nichts wird geschrieben. Der Verlauf sagt nur dann, dass es nichts zu
+  berichten gab, wenn alles gelesen wurde, was die Routine lesen sollte. Fehlte etwas, etwa eine gewählte Seite oder das
+  Web, sagt er das, und nach drei solchen Läufen in Folge wirst du benachrichtigt. Eine Benachrichtigung bekommst du
+  auch, wenn eine Quelle Text enthielt, der sich an eine KI richtet, und nach der Prüfung nichts mehr zu berichten blieb
+  (docs/ROUTINES.md).
+- Routinen: **Nur was bald beginnt: in höchstens** so vielen Tagen, unter **Weitere Optionen**, beschränkt die Zeilen,
+  die eine Routine hinzufügt, auf die nächsten 1 bis 366 Tage. Bei 28 kommt ein Konzert in vier Wochen dazu, und eines,
+  das einen Tag später ist, bleibt weg. Die Notiz des Laufs sagt, wie viele ausgelassen wurden, und nennt sie
+  (docs/ROUTINES.md).
+- Routinen: **Dieselbe Meldung von einer anderen Website auslassen**, unter **Weitere Optionen**, fügt nur einmal hinzu,
+  was zwei Websites unter demselben Titel melden, wenn höchstens drei Tage dazwischenliegen. Später gilt dieselbe
+  Schlagzeile wieder als neu und kommt dazu. Das ist für eine Routine gedacht, die Neuigkeiten aus dem Web in einer
+  Datenbank mit einer Spalte für Links sammelt und weder nach jeder Art sucht noch bewertet (docs/ROUTINES.md).
+- Routinen: Auf Wunsch wird jeder Eintrag nur einmal bewertet. Stelle **Einträge, die schon da sind** auf **nur die ohne
+  Bewertung bewerten**, und ein Lauf verbraucht keine KI-Anfragen mehr für das, was er schon bewertet hat. Lösche eine
+  Bewertung oder verschiebe einen Eintrag, der vorbei war, auf ein späteres Datum, und er wird neu bewertet
+  (docs/ROUTINES.md).
+- Routinen: **Meldungen eines Tages in einer Benachrichtigung sammeln**, unter **Wer benachrichtigt wird**. Solange eine
+  Benachrichtigung der Routine ungelesen ist, kommt die nächste desselben Tages dazu, statt sie zu ersetzen.
+  Push-Nachricht und E-Mail kommen weiterhin bei jedem Lauf (docs/ROUTINES.md).
+- Administration: **Administration › KI** zeigt unter **Tokens**, wie viel jede Person die KI nutzt, heute, in 7 und in
+  30 Tagen; **Chat und Routinen getrennt zeigen** teilt es auf. Tokens sind Wortteile, nach denen KI-Dienste abrechnen.
+  Sie werden so gezeigt, wie der Dienst sie gezählt hat, und Anfragen, zu denen keine Zahl kam, werden als solche
+  genannt; geschätzt wird nichts. Die Liste der Ausführungen zeigt sie für jede Ausführung. Trage in den Einstellungen
+  des KI-Assistenten unter **Administration › Plugins** ein, was dein Dienst für eine Million gelesene und geschriebene
+  Tokens verlangt, und du siehst auch, was die letzten 30 Tage ungefähr gekostet haben. Alle sehen ihren eigenen
+  Verbrauch unter **Mein Konto › KI**, ohne die Kosten. Die Zahlen werden 35 Tage lang aufbewahrt
+  (docs/AI_ASSISTANT.md).
+- KI-Dienst: eine Einstellung **Kontextfenster (Tokens)** für ein Modell auf einem eigenen Server. Ollama liest oft nur
+  wenige tausend Tokens auf einmal und lässt den Anfang einer längeren Nachricht ohne ein Wort weg, und gerade am Anfang
+  stehen die Regeln. Mit einer Zahl an dieser Stelle, etwa 16.000, verwendet Ollama diese, und was Chat und Routinen
+  schicken, bleibt darunter. Zu Beginn steht dort 0, und damit ändert sich nichts (docs/AI_ASSISTANT.md).
+- Datenbanken: Mehrere Zeilen lassen sich auf einmal ändern. Hake sie in einer Tabelle an, oder ihre Karten auf dem
+  Handy, drücke **Bearbeiten** (auf einem schmalen Handy ein Stift) und wähle eine Spalte und ihren Wert: Setze zehn
+  Aufgaben auf erledigt oder trage bei allen dieselbe Person ein. Personen, verknüpfte Zeilen und die Werte einer
+  Mehrfachauswahl lassen sich hinzufügen, entfernen oder ersetzen, und **Zellen leeren** leert die Spalte. Eine
+  Rückfrage sagt vorher, in wie vielen Zeilen sich etwas ändert, und es werden entweder alle geändert oder keine. Danach
+  gibt **Rückgängig**, in einer Leiste über der Tabelle, jeder Zeile zurück, was sie enthielt, außer den Zeilen, die
+  seither jemand geändert hat. Das geht für bis zu 1.000 Zeilen auf einmal, und Routinen laufen für jede geänderte
+  Zeile, innerhalb ihrer Grenzen (docs/DATABASES.md).
+- Buttons: Eine Frage vom Typ **Auswahl** im Formular eines Buttons kann ihre Auswahlmöglichkeiten **Aus einer Spalte**
+  einer Datenbank nehmen, damit niemand dieselbe Liste zweimal pflegen muss. Eine Spalte mit Auswahl, Mehrfachauswahl
+  oder Status liefert ihre Möglichkeiten, eine Verknüpfungsspalte die Zeilen, zu denen sie führt, mit einer Suche: „In
+  welcher Gruppe trainierst du?“ bietet dann die Gruppen an, die dein Schwimmverein heute hat. Über einen öffentlichen
+  Link sehen Besucher die Namen der Auswahlmöglichkeiten, aber nie Zeilen (docs/BUTTONS.md).
+- Buttons: Mit **Mehrere möglich** kann eine Antwort auf eine solche Frage mehr als eine Auswahl enthalten, auf Wunsch
+  mit **Anfangs alle angekreuzt**. Jede davon kommt einzeln in eine Spalte mit Mehrfachauswahl oder in eine
+  Verknüpfungsspalte. Für eine Frage nach einem Datum gibt es **Beginnt mit heute** (docs/BUTTONS.md).
+- Buttons: Du bekommst eine Benachrichtigung, wenn jemand anderes ein öffentliches Formular übernimmt, das du
+  veröffentlicht hast, denn seine Antworten laufen dann mit den Rechten dieser Person (docs/BUTTONS.md).
+- Seiten: **Neue Seiten in voller Breite anlegen**, unter **Mein Konto › Darstellung**, ist für alle, die **Volle
+  Breite** Seite für Seite einschalten. Die Einstellung gilt für die Seiten, Datenbanken, Zeilen, Notizen im Eingang und
+  Tagesnotizen, die du anlegst. Was aus einer Vorlage kommt, behält deren Breite (docs/EDITOR.md).
+- Datenbanken: Eine Zeile, die neben der Seite geöffnet ist, zeigt ihr Titelbild. Wer die Zeile bearbeiten darf, ändert
+  es dort oder gibt ihr mit **Titelbild hinzufügen** ein erstes (docs/DATABASES.md).
+- Import: Sag bei deinen eigenen Notizen, dass sie von dir sind. Importiertes zählt als „von außen“. Hat der Assistent
+  es gelesen, warten seine Änderungen deshalb auf deinen Klick. Setze beim Import von Dateien, einer CSV-Datei oder aus
+  Notion das Häkchen bei **Das habe ich selbst geschrieben**, und sie warten deswegen nicht mehr; vor dem Import einer
+  CSV-Datei öffnet sich dafür jetzt ein kleines Fenster. Für das, was schon da ist, gibt es im Menü einer Seite, einer
+  Zeile oder einer Tabelle **Nicht mehr als „von außen“ zählen…**, wenn du dort Vollzugriff hast. Vorher wird
+  nachgefragt, denn die Kennzeichnung lässt sich nicht wieder setzen (docs/AI_ASSISTANT.md).
+- Vorlagen: Wenn du eine Vorlage als Datei exportiert oder mit dem ganzen Server geteilt hast, sagt die App, wie viele
+  ihrer Routinen nicht darin sind und warum (docs/EDITOR.md).
+- KI-Agenten: Sie können eine Seite als JSON des Editors lesen und schreiben, ebenso den Inhalt einer neuen Zeile, für
+  alles, was Markdown nicht ausdrücken kann: `read_page` liefert es mit `format: "json"`, und die Schreibwerkzeuge
+  nehmen es als `content` (docs/MCP.md).
+- KI-Agenten: `whoami` sagt einem Agenten, für wessen Konto er arbeitet, mit Name und ID, aber ohne die E-Mail-Adresse,
+  und welche Bereiche er erreicht. `update_page` stellt auch die volle Breite, die kompakte Darstellung, die Verwendung
+  als Vorlage und die Beschreibung einer Datenbank ein und sperrt eine Seite. Kein Werkzeug hebt eine Sperre wieder auf;
+  ein Skript, dessen Token schreiben darf, kann das weiterhin (docs/MCP.md).
+- KI-Agenten: Neue Werkzeuge kopieren eine Seite oder eine Zeile, listen den Papierkorb auf und holen etwas daraus
+  zurück, legen Zeilenvorlagen an, bestimmen die Standardvorlage und ordnen Zeilen, Spalten und Ansichten. `move_page`
+  setzt eine Seite an eine Stelle zwischen den anderen oder, nach einer Bestätigung, in einen anderen Bereich. Kopien
+  kommen ohne die Schritte von Buttons, die aus den Bereichen des Tokens hinausführen, und die Antwort sagt das
+  (docs/MCP.md).
+- KI-Agenten: Ist das Plugin „Karte“ eingeschaltet, kann ein Agent eine Spalte für Orte anlegen, eine Karte auf eine
+  Seite setzen und sie ändern. Er kann auch Spalten auf dem Handy nebeneinander lassen und eine leere Spalte aus einer
+  Gruppe von dreien entfernen (docs/MCP.md).
+- API: `GET /api/workspaces/:id/pages` nennt die Einstellungen jeder Seite (`fullWidth`, `compact`, `locked`, `font`,
+  `description`), und eine neue Zeile nimmt `content` anstelle von `markdown`. Mit einem Token, das schreiben darf,
+  lassen sich Seiten kopieren und der Papierkorb eines Bereichs auflisten, und eine einzige Anfrage ordnet alle Spalten
+  oder alle Ansichten einer Datenbank (docs/API.md).
+- Plugins: Das Argument des Handlers einer Route hat `signal`: Es wird abgebrochen, wenn die Person geht, bevor die
+  Antwort zu Ende ist. `whispmind.ai.tellAnswer` meldet Personen auf ihren Geräten, dass in einer Unterhaltung, die sie
+  verlassen haben, eine Antwort da ist. `whispmind.ai.complete` gibt auch die verbrauchten Tokens zurück,
+  `whispmind.ai.quick` nimmt mit `askedAt` entgegen, wann eine Frage zum ersten Mal gestellt wurde, und das `ready()`
+  eines Panels sagt, ob das Plugin inzwischen weiß, ob das Panel gezeigt werden soll (docs/PLUGINS.md).
+
+### Changed
+
+- Assistent: Was schon da ist, wird nicht von selbst ein zweites Mal hinzugefügt. Bittest du um Milch und Brot, während
+  Milch auf der Liste steht und nicht abgehakt ist, kommt das Brot dazu; zur Milch sagt eine Karte „Steht schon in
+  Einkaufsliste: Milch“, mit **Noch einmal hinzufügen**. „Noch eine Milch“ und „Setz sie trotzdem drauf“ fügen sie
+  hinzu. Es zählt nur derselbe Titel in derselben Datenbank, und nur, solange der Eintrag nicht erledigt ist;
+  Großschreibung und Akzente spielen keine Rolle. Haben die Zeilen ein Datum, zählt auch der Tag, sodass ein Kaffee
+  gestern und einer heute zwei Einträge sind. Und auf „Hak die Milch ab“ kommt, wenn sie schon abgehakt ist, **Steht
+  schon so da**, ohne dass du etwas drücken musst (docs/AI_ASSISTANT.md).
+- Assistent: Die eingebaute Hilfe kennt das Neue dieser Version. Frag den Assistenten, wie man mehrere Zeilen auf einmal
+  ändert oder warum eine Routine verpasst wurde.
+- Routinen: Ein Dienst, der ein paar Minuten nicht erreichbar ist, führt nicht mehr dazu, dass eine häufig laufende
+  Routine pausiert wird. Fünf Fehler in Folge pausieren sie nur, wenn zwischen dem ersten und dem letzten mindestens
+  eine halbe Stunde liegt, zwanzig in jedem Fall. Der Webhook einer Routine wird nach zwei Sekunden noch einmal
+  aufgerufen, wenn niemand erreicht wurde oder der Server dort überlastet war (docs/ROUTINES.md).
+- Routinen: Verstreicht die Zeit einer wöchentlichen oder monatlichen Routine, während der Server länger als einen Tag
+  aus ist, steht „Verpasst“ in ihrem Verlauf, und sie erscheint bis zu ihrem nächsten Lauf unter **Bitte prüfen**.
+  **Erneut ausführen** holt den Lauf sofort nach. Von selbst wird eine Uhrzeit wie bisher nur innerhalb eines Tages
+  nachgeholt (docs/ROUTINES.md).
+- Routinen: Fehlgeschlagene Läufe bleiben 7 Tage lang im Verlauf, bis zu 20 davon zusätzlich zu den neuesten 20, und die
+  Benachrichtigung über einen Fehler öffnet den Verlauf bei diesem Lauf. Bei einer Routine, die häufig läuft, war ein
+  solcher Lauf bisher binnen einer Stunde verschwunden (docs/ROUTINES.md).
+- Routinen: **Erneut ausführen** bei einem fehlgeschlagenen Lauf sagt, was dieser Lauf schon erledigt hatte, etwa
+  hinzugefügte Zeilen, und fragt nach, bevor alle Schritte noch einmal laufen (docs/ROUTINES.md).
+- Routinen: Ein KI-Schritt wird übersprungen, wenn weniger Anfragen des Tages übrig sind, als er für ein Ergebnis
+  braucht. Bisher verbrauchte der Lauf die letzten und schlug dann fehl. Der Verlauf sagt, dass das KI-Budget
+  aufgebraucht ist oder nicht mehr reicht (docs/ROUTINES.md).
+- Routinen: Eine Liste mit mehr als 20 Websites bleibt, wie du sie getippt hast. Eine Zeile unter dem Feld sagt, dass
+  sie zu lang ist, und die Routine lässt sich speichern, sobald du einige entfernt hast. Bisher fielen alle weiteren
+  nach den ersten 20 ohne ein Wort weg (docs/BUTTONS.md).
+- KI-Agenten: Ein Agent, der einen Satz in einer Seite korrigiert, zerstört dabei nicht mehr den Rest.
+  `replace_page_content` und `replace_page_section` lassen jeden Block, wie er ist, wenn sein Markdown unverändert
+  zurückkommt, mit seinen Farben, Spalten, Dateien und Erwähnungen. Würde eine Änderung einen solchen Block zerlegen,
+  wird nichts geschrieben, und die Antwort nennt den Block; `confirmLoss: true` nimmt den Verlust in Kauf. Ein Diagramm
+  oder ein Button, der für sich allein in der Seite steht, bleibt in jedem Fall, und `read_page` nennt, was sein
+  Markdown weglässt. Skripte bekommen dasselbe von der API mit `"keep": true` (docs/API.md).
+- KI-Agenten, Skripte, Buttons und Routinen: Das Markdown, das sie schicken, kann hervorgehobene Blöcke (`> 💡 text` oder
+  `> [!note]`), aufklappbare Blöcke sowie farbig hervorgehobenen und unterstrichenen Text enthalten, wie bisher schon
+  eine importierte Datei. So behält eine Seite das alles, wenn sie als Markdown gelesen und zurückgeschickt wird. Eine
+  Hervorhebung kommt gelb zurück, weil Markdown keine Farbe kennt. Eine Notiz für den Eingang, die mit einem Zitat,
+  einem aufklappbaren Block, Code oder einer Tabelle beginnt, behält diese Zeile, und ihre ersten Wörter werden zum
+  Titel (docs/API.md).
+- API: `expected` nimmt bei der Änderung einer Zeile die Namen von Spalten und Auswahlmöglichkeiten an, wie `values` es
+  tut, und eine Spalte, die es nicht gibt oder die berechnet wird, wird mit `400` abgelehnt. Bisher war die Antwort in
+  beiden Fällen immer `409` (docs/API.md).
+- Android-App: Ein Link zu einer anderen Website öffnet sich im Browser des Handys und eine E-Mail-Adresse in der
+  Mail-App: in einer Seite, in einer Tabelle und unter einer Antwort des Assistenten. Bisher trat die Website in der App
+  an die Stelle der Seite, oder es geschah nichts. Die Anmeldung über SSO und das Verbinden eines Google-Kontos bleiben
+  in der App (docs/DESKTOP.md).
+- Geschwindigkeit: Ein kleiner Server kann einen großen Bereich exportieren. Mit 2.000 Seiten und 5.000 Zeilen
+  scheiterte 6.3.6 selbst mit 1 GB Arbeitsspeicher; jetzt dauert der Export 11 bis 14 Sekunden und braucht etwa 210 MB,
+  auch auf einem Server mit 512 MB, und der Server antwortet anderen währenddessen. Wo der Arbeitsspeicher schon vorher
+  reichte, dauert ein Export jetzt bis zu doppelt so lange. Wird eine Seite darin endgültig gelöscht, bevor sie an der
+  Reihe ist, oder kommt eine Datenbank oder eine Zeile in den Papierkorb, bricht der Download ab: Starte ihn dann neu
+  (docs/DEPLOYMENT.md).
+- Geschwindigkeit: Eine Datenbank endgültig zu löschen, wobei der Server niemandem antwortet, dauert mit 5.000 Zeilen
+  weniger als eine Sekunde, bisher waren es 4, und mit 20.000 etwa eine Sekunde, bisher 19 oder mehr. Die
+  Vorlagengalerie öffnet sich, ohne jede geteilte Vorlage mit ihren Dateien zu lesen.
+- Für alle, die die Desktop-App selbst bauen: Sie braucht Rust 1.94 oder neuer (docs/DESKTOP.md).
+
+### Fixed
+
+- Assistent: „Morgen“ in einer Frage, die erst am nächsten Tag beantwortet wird, etwa weil die Karte zum Web über Nacht
+  gewartet hat, ist weiterhin der Tag nach deiner Frage (docs/AI_ASSISTANT.md).
+- Assistent: Hat ein Modell die ganze Länge seiner Antwort mit Nachdenken verbraucht, sagen der Chat und der Lauf einer
+  Routine das und nennen die Einstellungen, die helfen. Bisher sagte der Chat „Die Antwort wurde abgeschnitten: Sie ist
+  zu lang.“, obwohl gar keine Antwort da war (docs/AI_ASSISTANT.md).
+- Assistent: Er kommt von selbst zurück, wenn gerade beim Öffnen der App das Netzwerk ausgefallen war. Bisher fehlte
+  seine Schaltfläche bis zum Neuladen, und die App sagte, der Assistent sei nicht eingerichtet. Im Menü einer Auswahl
+  wird die Anmeldeseite eines Proxys nicht mehr für den Text der KI gehalten.
+- Assistent: Eine Zeile, die auf einer Karte noch auf deinen Klick wartet, wird nicht ein zweites Mal geschrieben, wenn
+  du um noch etwas bittest.
+- Assistent: „Oui, et ajoute-le à ma liste“ und „Sí, y luego…“ werden als Ja zur Karte über das Web verstanden. Auf
+  Spanisch sprechen dich die Meldungen und Einstellungen des Assistenten mit „tú“ an.
+- Assistent: Lange Antworten mit einem Modell in deinem eigenen Netzwerk wachsen nicht mehr über den Platz hinaus, den
+  es hat, und der Fortschritt einer Routine zeigt nicht mehr die Gedanken des Modells, während sie läuft.
+- Assistent: Kommt ein Ort auf der Karte oder ein Ergebnis im Plugin „Test management (QA)“ dazu, wird nicht mehr die
+  ganze Tabelle als eine gekennzeichnet, die ein Kalender füllt. In einer so gekennzeichneten Tabelle warten die
+  Änderungen des Assistenten immer, und Webhooks, die ihre Adresse aus einer Spalte nehmen, schlagen fehl. Tabellen, die
+  schon gekennzeichnet sind, bleiben es (docs/BUTTONS.md).
+- Web: Eine Seite, die ohne Skripte nichts zeigt, nimmt keiner Seite mit Inhalt mehr den Platz weg, und Bilder,
+  Tabellendateien, Präsentationen und Aufnahmen unter den Treffern werden nicht mehr abgerufen. Ein Tag, der ohne sein
+  Jahr dasteht, etwa „Sa. 14. März“, bekommt das Jahr, das die Seite dafür hinterlegt hat, und eine Liste, die neben dem
+  Hauptteil einer Seite steht, wird auch gelesen (docs/AI_ASSISTANT.md).
+- Suche: Sie findet die Seiten, die am besten passen und die du sehen darfst, auch wenn Hunderte andere im Papierkorb
+  liegen oder in Bereichen, die du nicht lesen kannst. Bisher konnte es sein, dass sie dann nichts fand. Für die Suche
+  einer veröffentlichten Website und für das, was der Assistent findet, gilt dasselbe, und ein Wort mit Tausenden
+  Treffern ist um ein Mehrfaches schneller gefunden.
+- Routinen: Eine Routine, die darauf wartet, dass eine Zahl 1234,5 wird, läuft jetzt, egal mit welchem Dezimalzeichen du
+  die Zahl getippt hast. Mit einem Komma, wie auf Deutsch oder Französisch, lief sie nie (docs/ROUTINES.md).
+- Routinen: Ein Eintrag, dessen Namen die KI unter einem anderen Wort angegeben hat, etwa „title“ für eine Spalte
+  „Name“, kommt nicht mehr als „Ohne Titel“ dazu. Ein Server, dessen Uhr beim Start um Tage nachgeht, verliert den
+  Verlauf seiner Routinen nicht mehr. Und wenn du eine Routine in ihrem Fenster ausschaltest, verschiebt sich nicht mehr
+  alles unter dem Schalter.
+- Datenbanken: Der Name einer Datenbank in einer Seite wird schon beim Tippen gespeichert, auch wenn du den Tab schließt
+  oder keine Verbindung hast. Bisher wurde er erst gespeichert, wenn du das Feld verlassen hast.
+- Datenbanken: Ein Kalender führt die Einträge eines Tages nach der Uhrzeit auf, unter denen, die keine Uhrzeit haben
+  oder vom Vortag weitergehen. Bisher konnte 18:00 über 9:00 stehen und ein Abend, der über Mitternacht hinausgeht, über
+  dem Morgen. Auf dem Handy bleiben die Pfeile neben **Heute**, und eine Uhrzeit wird nicht mehr auf zwei Zeilen
+  verteilt.
+- Datenbanken: Eine Galerie mit begrenzter Zeilenzahl in einer verknüpften Ansicht sagt wieder, wie viele Zeilen sie
+  auslässt, und bietet an, mehr zu zeigen. Lässt sich eine Spalte oder eine Ansicht nicht löschen, sagt die App, warum;
+  bisher war sie ohne ein Wort wieder da. Wird eine Zeilenvorlage wiederholt, nennt die Benachrichtigung an die
+  Personen, die darin erwähnt sind, die neue Zeile und nicht die Vorlage.
+- Seiten: Benennt jemand eine Seite um oder ändert ihr Symbol, sehen das alle sofort, die sie offen haben. Ein Name, den
+  du ohne Verbindung vergibst, erscheint überall, wo die Seite genannt wird, nicht nur in der Seitenleiste.
+- Seiten: Eine Seite, die du in deinem persönlichen Bereich zwischen andere ziehst, landet dort, wo du sie ablegst.
+  Bisher konnte sie eine Stelle zu weit vorn landen oder sich gar nicht bewegen.
+- Seiten: **Zuletzt besucht** führt keine Zeilen mehr auf, die nur als Tab offen sind, und setzt eine Seite nicht mehr
+  an den Anfang, weil jemand anderes sie umbenannt oder gesperrt hat, während du sie offen hattest.
+- Seiten: Beginnst du einen Kommentar über das Menü eines Blocks, steht der Cursor schon in seinem Feld. **Anstehende
+  Termine** lässt sich auf einer kompakten Seite mit **Einklappen** wieder zuklappen (docs/EDITOR.md).
+- Handys und Tablets: Die Leiste oben auf einer Seite passt jetzt auf den Bildschirm. Sie behält den Weg zurück zur
+  Seite darüber, den Namen der Seite, ein Zeichen für die Verbindung und das **⋯**-Menü. Wofür sie keinen Platz hat, das
+  steht in diesem Menü, ebenso, ob die Seite gesperrt ist, was du mit ihr tun darfst und wann sie zuletzt bearbeitet
+  wurde. Bisher ließ sich auf dem Handy der Weg zurück nicht antippen, und Schaltflächen waren abgeschnitten oder lagen
+  übereinander (docs/EDITOR.md).
+- Handys und Tablets: Die Zeile, in der du schreibst oder die du antippst, bleibt über der Formatierungsleiste. Die
+  Einträge, mit denen du Personen, verknüpfte Zeilen und ein Datum auswählst, sowie **Nach Seite** und **Nach Datum** in
+  **Aufgaben** sind groß genug für einen Finger. Die Schaltfläche für die Einstellungen eines Blocks „Wert (KPI)“
+  verdeckt nicht mehr die Meldung, die nach seiner Datenbank fragt. **Mein Konto** markiert den richtigen Abschnitt,
+  nachdem du einen Schalter umgelegt hast. Beim Teilen einer Seite lässt sich lesen, wen du gerade einlädst.
+- Buttons: Ein langer Name auf einem Button, der als Kachel gezeigt wird, endet mit drei ganzen Punkten. Bisher waren
+  sie abgeschnitten oder lagen über einem Bindestrich.
+- Mit der Tastatur: Wenn du ein Menü oder ein Panel schließt, machst du bei der Schaltfläche weiter, mit der du es
+  geöffnet hast. Bisher sprang die nächste Tab-Taste an den Anfang der App.
+- Japanisch oder Chinesisch tippen: Die Eingabetaste, die ein Wort abschließt, wählt keinen Eintrag mehr aus, schickt
+  keinen Kommentar ab, in Safari auch keine Frage an den Assistenten, und speichert keinen halben Namen. Die
+  Escape-Taste, die ein Wort verwirft, schließt nicht mehr das Menü, die Zeile oder den Assistenten um das Feld herum.
+- Ohne Verbindung: Beim Abmelden wird zuerst gesendet, was noch wartet: deine Änderungen und das, was du auf Seiten
+  geschrieben hast, auch auf solchen, die du inzwischen verlassen hast. Lässt sich etwas nicht senden, fragt die App
+  nach, bevor es verloren geht, und nennt die Seiten. Bisher wurde es ohne ein Wort gelöscht. Gibt es gar keine
+  Verbindung, bleibst du angemeldet, und alles wartet weiter (docs/DEPLOYMENT.md).
+- Ohne Verbindung: Hinter einem Cloudflare-Tunnel gilt ein ausgeschalteter Server als offline, und deine Änderungen
+  warten auf ihn; bisher zeigte die App „Fehler 530“. Eine Änderung, die du genau dann machst, wenn die Anmeldung bei
+  einem Proxy vor dem Server abläuft, wird aufbewahrt und später gesendet. Und was du direkt nach dem erneuten Anmelden
+  im selben Tab tippst, wird gespeichert (docs/DEPLOYMENT.md).
+- Öffentliche Formulare: Wurde eine Auswahlmöglichkeit umbenannt oder gelöscht, während ein Besucher das Formular offen
+  hatte, bietet es jetzt an, was es noch gibt, und behält alles andere, was er getippt hat. Bisher wurde die Antwort
+  abgelehnt, bis er die Seite neu geladen hatte.
+- Import und Export: Ein Bereich mit mehr als 32.766 Seiten lässt sich exportieren; bisher schlug das fehl. Code in
+  einer Liste, auch mit leeren Zeilen darin, wird aus einer Markdown-Datei als Code gelesen.
+- Desktop-App unter macOS: Der Bereich unter **Auf diesem Computer** öffnet sich. Bisher konnte in dem Fenster „Not
+  found“ stehen (docs/DESKTOP.md).
+- Desktop-App unter Linux: Wenn du das Mikrofon einschaltest, sagt sie, dass die App dort keines bekommt, ein Browser
+  aber schon. Bisher nannte sie eine Einstellung, die es nicht gibt (docs/DESKTOP.md).
+- Android-App: Das Widget mit einer Liste zeigt eine Zeile nicht mehr doppelt, wenn ihr Kästchen gleich nach dem
+  Antippen verschwand.
+- Ist ein Browser oder ein WebView zu alt, um alle Farben zu zeigen, sagt das eine Zeile über der Seite, und auch, was
+  zu aktualisieren ist. Bisher waren manche Schaltflächen, etwa die zum Anmelden, nicht zu sehen, und nichts sagte,
+  warum (docs/DESKTOP.md).
+- Plugins: Der Rahmen für einen Block, dessen Plugin nicht installiert ist, fordert dich nicht mehr auf, die Seite neu
+  zu laden.
+- Administration: Das Aktivitätsprotokoll sagt in Worten, wenn ein öffentlicher Link oder ein Formular übernommen wurde
+  oder ein Formular eine neue Version bekam.
+
+### Security
+
+- Eine Routine oder wiederkehrende Vorlage, die mit einem API-Token gespeichert wird, erreicht bei ihren Läufen nur die
+  Bereiche des Tokens, egal wer sie auslöst. Bisher lief sie mit allen Rechten ihres Besitzers, und mit einer
+  Formelspalte, die nachträglich geändert wurde, konnte sie einen Wert aus einem anderen Bereich in die Reichweite des
+  Tokens bringen. Die Einstellungen der Routine nennen die Bereiche; wer sie in der App speichert, hebt die Beschränkung
+  auf. Was sie aus einer Vorlage anlegt, kommt ohne Schritte von Buttons, die aus diesen Bereichen hinausführen, und
+  Spalten mit Buttons kommen ohne Schritte, die Personen benachrichtigen. Für Routinen, die vor dem Update gespeichert
+  wurden, und für Buttons gilt die Beschränkung nicht: Sieh die durch, die deine Tokens geschrieben haben (docs/API.md).
+- Der Text eines KI-Schritts kann die Adresse eines Links, den du in einer Routine um ihn herum geschrieben hast, nicht
+  mehr ersetzen. Der Text wird noch einmal so gelesen, wie die Seite ihn lesen wird, und führt nur zu deinen Adressen
+  und zu denen, die der Lauf gefunden hat (docs/AI_ASSISTANT.md).
+- Worte anderer bleiben für den Assistenten die Worte anderer, wenn ein Button in einer geteilten Seite sie in deine
+  eigenen Seiten schreibt oder wenn der Assistent sie nach **Übernehmen** oder **In die Seite einfügen** dorthin
+  kopiert. Bisher zählten sie als deine eigenen und konnten dann zu einer Änderung führen, die sofort gemacht wird
+  (docs/AI_ASSISTANT.md).
+- Ist **Fragen zu allem, was man lesen darf** ausgeschaltet, erfährt der KI-Dienst Namen, Spalten und
+  Auswahlmöglichkeiten nur von den Datenbanken der offenen Seite, es sei denn, deine Frage nennt eine andere
+  (docs/AI_ASSISTANT.md).
+- Eine Frage nach Dateien, etwa „Was hat sich in README.md/CHANGELOG.md geändert?“, lässt den Assistenten nicht mehr im
+  Web suchen, ohne dass die Karte dich vorher fragt. Bisher wurde das für eine Webadresse gehalten
+  (docs/AI_ASSISTANT.md).
+- Ein öffentliches Formular, dessen Link entfernt wurde, wird nicht wieder geöffnet, wenn jemand, der dessen
+  Einstellungen noch offen hat, das Passwort oder das Enddatum ändert (docs/BUTTONS.md).
+- Die Suche findet Zeilen nicht mehr über den Namen von jemandem, dessen Konto gelöscht wurde. Das Update nimmt solche
+  Namen auch aus den Suchtexten heraus, die schon da sind.
+
+### Hinweise von Nootion zu 6.4.0 (2026-12-27), im Wortlaut
+
+#### Added
+
+- Datenbanken: Die Aktion **Bearbeiten** der Auswahlleiste ändert auch Relations- und Personenspalten in allen
+  ausgewählten Zeilen: verknüpfte Zeilen oder Personen zu denen jeder Zeile hinzufügen, welche entfernen, sie ersetzen
+  oder leeren; eine beidseitige Relation folgt auf der anderen Seite (#150).
+- Mein Konto › Darstellung › **Neue Seiten in voller Breite anlegen**: Seiten, Datenbanken, Datenbankzeilen,
+  Posteingangsnotizen und Tagesnotizen, die Sie anlegen, starten in voller Breite, statt Volle Breite Seite für Seite
+  einzuschalten (#146). Jede Seite lässt sich weiterhin über ihr Menü umstellen.
+- Per MCP verbundene Assistenten: Das Werkzeug `whoami` sagt, in wessen Namen die Verbindung handelt (ID, Name, Rolle)
+  und was sie erreicht, um sich in eine Personenspalte einzutragen oder eine Suche nach Autor zu filtern (#147).
+  `update_page` ändert auch die volle Breite, die Schrift und die Beschreibung einer Datenbank, und die
+  Schreibwerkzeuge nehmen das JSON des Editors (`content`) für das, was Markdown nicht ausdrücken kann; `read_page`
+  liefert es mit `format: "json"`.
+- API: Die Seitenliste eines Bereichs nennt zu jeder Seite `fullWidth`, `locked`, `font` und `description`, und eine
+  neue Datenbankzeile nimmt neben `markdown` auch `content` (das JSON des Editors).
+
+#### Fixed
+
+- Desktop-App unter macOS: Der Bereich auf diesem Computer öffnet sich beim Start, statt
+  `{"error":"not_found","message":"Not found"}` anzuzeigen (#151).
+- Markdown, das über die API und die MCP-Werkzeuge geschickt wird, behält Hervorhebungsblöcke (`> [!note]` oder ein
+  Zitat, das mit einem Emoji beginnt), `<details>`-Aufklappblöcke, `==Markierungen==` und `<u>Unterstreichungen</u>`,
+  wie es der Import von Dateien schon tat: Eine als Markdown exportierte und zurückgeschickte Seite behält ihr
+  Layout (#145).
+- MCP: `read_page` zeigt die Werte jeder Datenbankzeile; in einer Datenbank mit mehr als 1000 Zeilen sahen die Zeilen
+  nach den ersten tausend wie gewöhnliche Seiten aus (#148).
+
 ## [6.3.6] - 2026-12-29
 
 Whispmind 6.3.6 gibt dem Assistenten einen einzigen Chat. Du wählst nicht mehr zwischen **Schnell**, **Direkte Antwort**

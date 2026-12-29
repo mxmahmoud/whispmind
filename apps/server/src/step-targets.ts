@@ -3,6 +3,8 @@ import {
   atLeast,
   buttonStepSchema,
   calcVariables,
+  choiceKindOf,
+  choiceSourceSchema,
   FORMULA_TEMPLATE,
   parseCalcVariable,
   scopeOf,
@@ -14,6 +16,7 @@ import {
   type PageRole,
 } from "@whispmind/shared";
 import { currentTokenScope, withoutTokenScope } from "./api-tokens.js";
+import { offeredBy, withoutSources } from "./button-choices.js";
 import { conditionColumns } from "./buttons.js";
 import { canonical } from "./canonical.js";
 import type { ProseMirrorNode } from "./collab.js";
@@ -123,19 +126,65 @@ const keyOf = (button: unknown) => canonical(stepsIn(button).map((step) => readS
 /** Whether two buttons run the same steps, whatever else of them differs. */
 export const sameSteps = (one: unknown, other: unknown) => keyOf(one) === keyOf(other);
 
+/** The questions of a button that take their choices from a column, as they were sent or are stored: what the steps call them, and from where. */
+function sourcesIn(button: unknown): { label: unknown; source: unknown }[] {
+  const fields = (button as { form?: { fields?: unknown } | null } | null | undefined)?.form?.fields;
+  return (Array.isArray(fields) ? (fields as ({ label?: unknown; source?: unknown } | null)[]) : []).flatMap((field) =>
+    field?.source === undefined ? [] : [{ label: typeof field.label === "string" ? field.label.trim().toLowerCase() : field.label, source: field.source }],
+  );
+}
+
+/**
+ * Whether the choices of a question come from a column in reach: a row that is chosen from elsewhere is written where the steps say.
+ * `made`: a database that is only about to be made, with its columns.
+ */
+export function sourceInReach(db: Db, userId: string, source: unknown, made?: { databaseId: string; columns: readonly DatabaseProperty[] }): boolean {
+  const { data } = choiceSourceSchema.safeParse(source);
+  if (!data) return false;
+  if (data.databaseId !== made?.databaseId) return !!offeredBy(db, userId, data);
+  const column = made.columns.find((p) => p.id === data.propertyId);
+  const kind = column && choiceKindOf(column.type);
+  const target = column?.config.databaseId;
+  return kind === "options" || (kind === "rows" && !!target && (target === made.databaseId || !!getPageRole(db, userId, target)));
+}
+
 /**
  * Buttons written with an API token are held to its spaces like routines (stepsInReach): they run with the rights of whoever
- * presses them. One answer, whether what they name is elsewhere or nowhere. A step that can't be read is refused with it, since a
- * later version may be able to. `stored`: the buttons that the same page or column has already. Their steps may be written back as
- * they are, so that a script can still change the rest of a page in which a person set up a button.
+ * presses them. The same goes for the columns that their questions take choices from. One answer, whether what they name is elsewhere
+ * or nowhere. A step that can't be read is refused with it, since a later version may be able to. `stored`: the buttons that the same
+ * page or column has already. Their steps may be written back as they are, so that a script can still change the rest of a page in
+ * which a person set up a button; and with the same steps, the questions of the same name with the choices they had.
  */
 export function checkButtons(db: Db, userId: string, written: readonly unknown[], home: Pick<StepsHome, "databaseId">, stored: () => readonly unknown[] = () => []) {
   if (!currentTokenScope()) return;
-  const buttons = written.filter((button) => stepsIn(button).length);
+  const buttons = written.filter((button) => stepsIn(button).length || sourcesIn(button).length);
   if (!buttons.length) return;
-  const had = new Set(stored().map(keyOf));
+  const before = stored();
+  const had = new Set(before.map(keyOf));
   const steps = buttons.filter((one) => !had.has(keyOf(one))).flatMap((one) => stepsIn(one).map(readStep));
   const readable = steps.filter((step) => step !== null);
-  if (readable.length < steps.length || !stepsInReach(db, userId, readable, { ...home, viewsMustExist: true }))
+  const asked = (one: unknown) => sourcesIn(one).map((question) => canonical({ steps: keyOf(one), ...question }));
+  const askedBefore = new Set(before.flatMap(asked));
+  const sources = buttons.flatMap((one) => {
+    const keys = asked(one);
+    return sourcesIn(one).flatMap(({ source }, i) => (askedBefore.has(keys[i]!) ? [] : [source]));
+  });
+  if (readable.length < steps.length || !stepsInReach(db, userId, readable, { ...home, viewsMustExist: true }) || !sources.every((source) => sourceInReach(db, userId, source)))
     throw new HttpError(403, "button_out_of_scope", t("error.buttonOutOfScope"));
+}
+
+/**
+ * A button as a copy made with an API token may have it: without the steps, and the choices taken from a column, that the token
+ * couldn't have written itself, for the reason checkButtons gives. `left` and `choices`: how many of each stay out. Asked of the
+ * original, whose ids are still those of the pages there are.
+ */
+export function buttonForCopy(db: Db, userId: string, button: unknown, home: Pick<StepsHome, "databaseId">): { button: unknown; left: number; choices: number } {
+  const steps = stepsIn(button);
+  const kept = steps.filter((step) => {
+    const read = readStep(step);
+    return read && stepsInReach(db, userId, [read], { ...home, viewsMustExist: true });
+  });
+  const asked = withoutSources(button, (source) => sourceInReach(db, userId, source));
+  const left = steps.length - kept.length;
+  return { button: left ? { ...(asked.button as object), steps: kept } : asked.button, left, choices: asked.left };
 }

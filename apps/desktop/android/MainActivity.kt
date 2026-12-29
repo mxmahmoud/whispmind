@@ -46,6 +46,7 @@ class MainActivity : TauriActivity() {
     page = webView
     speech = Speech.offer(this, webView)
     Notices.offer(this, webView)
+    Links.offer(this, webView)
   }
 
   // Another page takes the place of the one in the window: called by name from src-tauri/src/lib.rs, so the build must

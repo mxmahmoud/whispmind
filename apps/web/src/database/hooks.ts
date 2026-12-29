@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { hashKey, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, PropertyConfig, PropertyType, RelatedRow, SelectOption, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
+import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, EditRowsInput, PropertyConfig, PropertyType, RelatedRow, RowsEdited, SelectOption, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
 import { hasRelationIdentityFilters, initialDatabaseView, localDay, mergeViewConfig, t } from "@whispmind/shared";
 import { api, ApiError, apiIfChanged, getConnectivityGeneration, isOnline, useOnline } from "../lib/api";
 import { keptFor, sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
@@ -363,6 +363,15 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
+  /**
+   * Changes a column of several rows, or takes that back: all of them or none, so nothing is shown before the server has done it.
+   * Done once it is read again: relations change their other side, automations any row.
+   */
+  const editRows = useMutation({
+    mutationFn: (body: EditRowsInput) => api<RowsEdited>(`/databases/${id}/rows/update`, { method: "POST", body }),
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ["database"] }), qc.invalidateQueries({ queryKey: ["database-row"] })]),
+  });
+
   /** A new row right after another one (null: first). */
   const insertRow = useMutation({
     mutationFn: ({ values = {}, after }: { values?: Record<string, CellValue>; after: string | null }) =>
@@ -489,6 +498,8 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     mutationFn: (propId: string) => api(`/databases/${id}/properties/${propId}`, { method: "DELETE" }),
     onMutate: (propId) => patch((d) => ({ ...d, properties: d.properties.filter((p) => p.id !== propId) })),
     onSettled: refreshColumns,
+    // It comes back with that: why, or it looks as if nothing had been pressed.
+    onError: (err) => void showAlert(columnProblem(err)),
   });
 
   /** The columns of a view, as shown now. */
@@ -538,6 +549,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     mutationFn: (viewId: string) => api(`/databases/${id}/views/${viewId}`, { method: "DELETE" }),
     onMutate: (viewId) => patch((d) => ({ ...d, views: d.views.filter((v) => v.id !== viewId) })),
     onSettled: refresh,
+    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
   /** Turns sub-items or dependencies on or off (their two columns are added or removed). */
@@ -547,7 +559,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
-  return { added, setStructure, updateCell, addRow, insertRow, duplicateRow, moveRow, setRowIcon, deleteRows, addProperty, duplicateProperty, updateProperty, deleteProperty, updateView, createView, deleteView, refresh };
+  return { added, setStructure, updateCell, addRow, insertRow, duplicateRow, moveRow, setRowIcon, deleteRows, editRows, addProperty, duplicateProperty, updateProperty, deleteProperty, updateView, createView, deleteView, refresh };
 }
 
 const VIEW_KEY = "whispmind-view-";

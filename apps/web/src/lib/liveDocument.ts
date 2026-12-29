@@ -244,7 +244,13 @@ function followCopy(local: IndexeddbPersistence, onKept: (kept: boolean) => void
 }
 
 /** Kept beside this device's copy of a document while the copy holds changes of the person that the server may lack. */
-const NOT_TAKEN = "notTaken";
+export const NOT_TAKEN = "notTaken";
+
+/** How long, in milliseconds, the server may take to confirm a change before the copy is marked, though the connection seems open. */
+const CONFIRMED_BY = 1000;
+
+/** The documents open in this tab's editors, and whether the person changed something in them that the server hasn't confirmed. */
+export const openTexts = new Set<{ id: string; doc: Y.Doc; unsent: () => boolean }>();
 
 /** Kept beside a copy from before an update: when something new was last found in it. */
 const LAST_NEW = "lastNew";
@@ -257,7 +263,7 @@ const OLDER_KEPT = 30 * 24 * 60 * 60_000;
  * that, and nobody can tell from here whether there is such a tab. So the copy stays, and is looked through each time the page is opened,
  * until nothing new has come into it for a month.
  */
-async function takeOlderCopies(id: string, doc: Y.Doc, local: IndexeddbPersistence): Promise<void> {
+export async function takeOlderCopies(id: string, doc: Y.Doc, local: IndexeddbPersistence): Promise<void> {
   // An older browser can't say which there are: looking for one makes it, and with nothing in it, it is deleted again.
   const there = await indexedDB.databases?.();
   for (const name of olderPageCopies(id)) {
@@ -294,6 +300,7 @@ const isFromCopy = (origin: unknown) => origin instanceof IndexeddbPersistence;
  */
 function followChanges(provider: HocuspocusProvider, local: IndexeddbPersistence, ready: Promise<unknown>, takesInput: () => boolean, onNotTaken: (notTaken: boolean) => void) {
   let stopped = false;
+  let waiting: number | undefined;
   /** The person changed something that the server hasn't confirmed yet. */
   let theirs = false;
   /** The server lacks something of the document, and doesn't take it. */
@@ -329,13 +336,16 @@ function followChanges(provider: HocuspocusProvider, local: IndexeddbPersistence
   const onUpdate = (_: Uint8Array, origin: unknown) => {
     if (origin === provider || isFromCopy(origin) || !takesInput()) return;
     theirs = true;
-    // The page may be left before the connection is back.
+    // The page may be left before the connection is back. One that is dead looks open for up to half a minute more.
     if (!provider.isSynced) mark(true);
+    else waiting ??= window.setTimeout(() => mark(theirs), CONFIRMED_BY);
     tell();
   };
   const onUnsynced = ({ number }: { number: number }) => {
     if (number) return;
     theirs = refused = false;
+    window.clearTimeout(waiting);
+    waiting = undefined;
     mark(false);
     tell();
   };
@@ -363,17 +373,25 @@ function followChanges(provider: HocuspocusProvider, local: IndexeddbPersistence
   provider.on("unsyncedChanges", onUnsynced);
   provider.on("message", onMessage);
   provider.on("close", onClose);
-  return () => {
-    stopped = true;
-    provider.document.off("update", onUpdate);
-    provider.off("unsyncedChanges", onUnsynced);
-    provider.off("message", onMessage);
-    provider.off("close", onClose);
+  return {
+    /** Whether the person changed something that the server hasn't confirmed yet. */
+    unsent: () => theirs,
+    stop: () => {
+      stopped = true;
+      window.clearTimeout(waiting);
+      // Nobody hears any more whether the server has it. Another tab that has the page open may have taken the mark away.
+      marked = false;
+      if (theirs) mark(true);
+      provider.document.off("update", onUpdate);
+      provider.off("unsyncedChanges", onUnsynced);
+      provider.off("message", onMessage);
+      provider.off("close", onClose);
+    },
   };
 }
 
 /** With the kinds of block that this app knows: a server that was updated since it was loaded doesn't open a page with others for it. */
-function collabUrl(): string {
+export function collabUrl(): string {
   return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/collab?contentVersion=${CONTENT_VERSION}`;
 }
 
@@ -419,7 +437,9 @@ export function useLiveDocument<T extends Rights>(id: string, about: { queryKey:
     setNotTaken(false);
     setOutdated(false);
     followCopy(local, setKept);
-    const unfollowChanges = followChanges(provider, local, ready, () => now.current.canEdit, setNotTaken);
+    const changes = followChanges(provider, local, ready, () => now.current.canEdit, setNotTaken);
+    const text = { id, doc, unsent: changes.unsent };
+    openTexts.add(text);
     const connected = followConnection<T>(provider, {
       ask: () => askStanding(userId, now.current.read),
       fits: (scope) => {
@@ -452,7 +472,8 @@ export function useLiveDocument<T extends Rights>(id: string, about: { queryKey:
       unfollowServer();
       connected.stop();
       unfollowReads();
-      unfollowChanges();
+      openTexts.delete(text);
+      changes.stop();
       provider.destroy();
       void local.destroy();
       doc.destroy();

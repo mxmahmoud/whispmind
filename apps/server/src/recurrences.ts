@@ -3,6 +3,7 @@ import { and, eq, isNotNull, lte } from "drizzle-orm";
 import { atLeast, dayIn, intlLocale, nextOccurrence, recurrenceInput, t, tIn, type Locale, type Recurrence, type RecurrenceRule } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { recurrences, users } from "./db/schema.js";
+import { withinSpaces } from "./api-tokens.js";
 import { getPageMeta } from "./pages.js";
 import { addNotification } from "./notifications.js";
 import { getPageRole } from "./permissions.js";
@@ -49,9 +50,9 @@ class TemplateStopped extends Error {}
 export function createRecurrences(app: FastifyInstance) {
   const { db } = app;
 
-  async function call<T>(userId: string, locale: string, method: "POST" | "PATCH", url: string, body: unknown): Promise<T> {
+  async function call<T>(userId: string, locale: string, url: string, body: unknown): Promise<T> {
     const res = await app.inject({
-      method,
+      method: "POST",
       url: `/api${url}`,
       // What it makes counts as a schedule's change (automations may tell it apart from a person's).
       headers: {
@@ -74,6 +75,11 @@ export function createRecurrences(app: FastifyInstance) {
     const author = db.select().from(users).where(eq(users.id, row.createdBy)).get();
     if (!author || author.disabled) throw new Error(GONE.owner);
     const template = getPageMeta(db, row.templateId);
+    /** A page that was moved out of the spaces of the token with which this was set up. */
+    const beyond = (page: { workspaceId: string }) => {
+      if (row.spaces && !row.spaces.includes(page.workspaceId)) throw new Error(tIn(author.locale as Locale, "routine.notice.beyondToken"));
+    };
+    if (template) beyond(template);
     if (!template?.template || !atLeast(getPageRole(db, author.id, template.id), "viewer")) throw new Error(GONE.template);
     const locale = author.locale as Locale;
     const date = dayIn(at, rule.timeZone);
@@ -94,16 +100,17 @@ export function createRecurrences(app: FastifyInstance) {
     if (template.kind === "row" && template.parentId) {
       mayCopyTo(template.parentId);
       const values = rule.dateProperty ? { [rule.dateProperty]: { start: date, end: null } } : {};
-      // The day it is made for, in the rule's time zone: the columns' default dates count from it.
-      const made = await call<{ row: { id: string } }>(author.id, locale, "POST", `/databases/${template.parentId}/rows`, { templateId: template.id, values, today: date });
-      await call(author.id, locale, "PATCH", `/pages/${made.row.id}`, { title });
+      // With its title from the start: the people it mentions are told as it is made, and routines read it then. `today`: the day it
+      // is made for, in the rule's time zone, which the columns' default dates count from.
+      await call(author.id, locale, `/databases/${template.parentId}/rows`, { templateId: template.id, title, values, today: date });
       return;
     }
     const parent = rule.parentId ? getPageMeta(db, rule.parentId) : null;
     if (!parent) throw new Error(GONE.parent);
+    beyond(parent);
     mayCopyTo(parent.id);
-    const made = await call<{ page: { id: string } }>(author.id, locale, "POST", "/pages", { workspaceId: parent.workspaceId, parentId: parent.id, title });
-    await call(author.id, locale, "POST", `/pages/${made.page.id}/apply-template`, { templateId: template.id });
+    const made = await call<{ page: { id: string } }>(author.id, locale, "/pages", { workspaceId: parent.workspaceId, parentId: parent.id, title });
+    await call(author.id, locale, `/pages/${made.page.id}/apply-template`, { templateId: template.id });
   }
 
   /** Tells whoever set up a schedule that it stopped, which they would otherwise only find in the template. */
@@ -138,7 +145,7 @@ export function createRecurrences(app: FastifyInstance) {
           .run();
         let error: string | null = null;
         try {
-          await make(row, row.nextRunAt!);
+          await withinSpaces(row.spaces, () => make(row, row.nextRunAt!));
         } catch (err) {
           error = err instanceof Error ? err.message : String(err);
           app.log.warn({ err, template: row.templateId }, "A recurring template failed");

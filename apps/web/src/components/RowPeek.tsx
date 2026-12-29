@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronsRight, ExternalLink, Maximize2 } from "lucide-react";
 import { atLeast, t, TITLE_MAX, type PageDetail } from "@whispmind/shared";
+import { forInputMethod } from "../lib/focus";
 import { failureText, saysGone, useAskAgain } from "../lib/liveDocument";
 import { sendOrQueue } from "../lib/offline";
 import { pageSaved, usePageText } from "../lib/pageText";
@@ -14,6 +15,7 @@ import { RowProperties } from "../database/RowProperties";
 import { PageEditor } from "../editor/PageEditor";
 import { Backlinks } from "./Backlinks";
 import { IconPicker } from "./IconPicker";
+import { AddCoverButton, PageCover, type CoverPatch } from "./PageCover";
 import { useClosing } from "./ui";
 import { focusTitle, takeNewPage, useNameNewPages } from "../lib/newPage";
 
@@ -84,7 +86,7 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
   useEffect(() => {
     // Escape closes, unless a menu, a popover or a dialog takes it first.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.key !== "Escape" || e.defaultPrevented || forInputMethod(e)) return;
       if (document.querySelector(".nt-pop, [role='dialog'], .tippy-box")) return;
       close();
     };
@@ -180,7 +182,7 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
-/** The row itself, as on its page: icon, title, properties, then its content. */
+/** The row itself, as on its page: cover, icon, title, properties, then its content. */
 function PeekContent({ page }: { page: PageDetail }) {
   const qc = useQueryClient();
   const canEdit = atLeast(page.role, "editor") && !page.locked;
@@ -205,37 +207,45 @@ function PeekContent({ page }: { page: PageDetail }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page.id]);
 
-  async function save(patch: { title?: string; icon?: string | null }) {
-    await sendOrQueue(`/pages/${page.id}`, patch);
+  async function save(patch: { title?: string; icon?: string | null } & CoverPatch) {
+    await sendOrQueue(`/pages/${page.id}`, { ...patch });
     pageSaved(qc, page, patch);
   }
 
   return (
-    <div className="px-6 pb-24 pt-6 sm:px-12" style={{ fontFamily }} data-page-font={page.font ?? "default"}>
-      <IconPicker icon={page.icon} editable={canEdit} onChange={(icon) => save({ icon })} />
-      <textarea
-        ref={titleRef}
-        rows={1}
-        value={title}
-        readOnly={!canEdit}
-        maxLength={TITLE_MAX}
-        onChange={(e) => typeTitle(e.target.value)}
-        onBlur={saveTitle}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            bodyRef.current?.querySelector<HTMLElement>(".whispmind-content")?.focus();
-          }
-        }}
-        placeholder={t("common.untitled")}
-        aria-label={t("page.titleLabel")}
-        className="w-full resize-none overflow-hidden bg-transparent text-3xl font-bold outline-none placeholder:text-neutral-300 dark:placeholder:text-neutral-600"
-      />
-      {page.kind === "row" && page.parentId && <RowProperties databaseId={page.parentId} rowId={page.id} locked={page.locked} display={page.propertiesDisplay} />}
-      <div ref={bodyRef} className="mt-4">
-        <PageEditor page={page} canEdit={canEdit} />
+    <>
+      {page.cover && (
+        <PageCover pageId={page.id} cover={page.cover} position={page.coverPosition} credit={page.coverCredit} editable={canEdit} onChange={save} />
+      )}
+      <div className="px-6 pb-24 pt-6 sm:px-12" style={{ fontFamily }} data-page-font={page.font ?? "default"}>
+        <div className="flex flex-wrap items-end gap-1">
+          <IconPicker icon={page.icon} editable={canEdit} onChange={(icon) => save({ icon })} />
+          {canEdit && !page.cover && <AddCoverButton pageId={page.id} onChange={save} />}
+        </div>
+        <textarea
+          ref={titleRef}
+          rows={1}
+          value={title}
+          readOnly={!canEdit}
+          maxLength={TITLE_MAX}
+          onChange={(e) => typeTitle(e.target.value)}
+          onBlur={saveTitle}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !forInputMethod(e.nativeEvent)) {
+              e.preventDefault();
+              bodyRef.current?.querySelector<HTMLElement>(".whispmind-content")?.focus();
+            }
+          }}
+          placeholder={t("common.untitled")}
+          aria-label={t("page.titleLabel")}
+          className="w-full resize-none overflow-hidden bg-transparent text-3xl font-bold outline-none placeholder:text-neutral-300 dark:placeholder:text-neutral-600"
+        />
+        {page.kind === "row" && page.parentId && <RowProperties databaseId={page.parentId} rowId={page.id} locked={page.locked} display={page.propertiesDisplay} />}
+        <div ref={bodyRef} className="mt-4">
+          <PageEditor page={page} canEdit={canEdit} />
+        </div>
+        <Backlinks pageId={page.id} />
       </div>
-      <Backlinks pageId={page.id} />
-    </div>
+    </>
   );
 }

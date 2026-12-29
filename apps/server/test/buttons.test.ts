@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
+import dns from "node:dns";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { calcVariables, fillTemplate, type ButtonConfigInput } from "@whispmind/shared";
+import { webhookAgain } from "../src/buttons.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { automationRuns, automations, instanceSettings, pages, users } from "../src/db/schema.js";
 
@@ -194,6 +196,56 @@ describe("buttons", () => {
     const carol = await inviteUser(app, boris, { name: "Carol", email: "carol@example.com", password: "carol-password" });
     expect((await run(carol, { source: { kind: "block", pageId: adder, blockId: "btn-1" } })).statusCode).toBe(404);
     expect((await run(boris, { source: { kind: "block", pageId: adder, blockId: "nope" } })).statusCode).toBe(404);
+  });
+
+  it("call a webhook once more for a routine whose service is away for a moment, and only when the first call did nothing", async () => {
+    let seen = 0;
+    let answers: number[] = [];
+    /** What the name of the service leads to, call by call; none: it isn't found. */
+    let places: string[][] = [];
+    const server = http.createServer((_, res) => {
+      seen++;
+      res.writeHead(answers.shift() ?? 200, { location: "/next" }).end();
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const { afterMs } = webhookAgain;
+    webhookAgain.afterMs = 1;
+    vi.spyOn(dns, "lookup").mockImplementation(((_host: string, _options: object, done: (err: Error | null, found?: dns.LookupAddress[]) => void) => {
+      const found = places.shift() ?? ["127.0.0.1"];
+      if (found.length) done(null, found.map((address) => ({ address, family: 4 })));
+      else done(Object.assign(new Error("getaddrinfo EAI_AGAIN"), { code: "EAI_AGAIN", syscall: "getaddrinfo" }));
+    }) as never);
+    try {
+      expect((await boris.put("/api/admin/settings", { webhookPrivateNetworks: true })).statusCode).toBe(200);
+      const steps = [{ type: "webhook" as const, url: `http://hook.example:${(server.address() as AddressInfo).port}/hook` }];
+      const { id } = (await boris.post("/api/automations", { name: "Hook", enabled: true, trigger: { type: "manual" }, steps })).json().automation;
+      const routine = app.db.select().from(automations).where(eq(automations.id, id)).get()!;
+      const calls = async (status: number[], found: string[][] = []) => {
+        [seen, answers, places] = [0, status, found];
+        const line = await app.automations.runNow(routine);
+        return [app.db.select().from(automationRuns).where(eq(automationRuns.id, line!)).get()!.status, seen];
+      };
+      expect(await calls([503])).toEqual(["ok", 2]);
+      expect(await calls([429, 503])).toEqual(["error", 2]);
+      // Nobody there, at one address or at two, and no address at all.
+      expect(await calls([], [["127.0.0.2"]])).toEqual(["ok", 1]);
+      expect(await calls([], [["127.0.0.2", "127.0.0.3"]])).toEqual(["ok", 1]);
+      expect(await calls([], [[]])).toEqual(["ok", 1]);
+      expect(await calls([], [[], []])).toEqual(["error", 0]);
+      // It may have done something: it failed over it, or sent the call on to where it was too busy.
+      expect(await calls([500])).toEqual(["error", 1]);
+      expect(await calls([307, 503])).toEqual(["error", 2]);
+
+      // A person sees that it failed, and presses again.
+      const page = await pageWithButton({ steps });
+      [seen, answers] = [0, [503]];
+      expect((await run(boris, { source: { kind: "block", pageId: page, blockId: "btn-1" } })).statusCode).toBe(502);
+      expect(seen).toBe(1);
+    } finally {
+      webhookAgain.afterMs = afterMs;
+      vi.restoreAllMocks();
+      server.close();
+    }
   });
 
   it("call no webhook once an administrator turns webhooks off: buttons, automations and public forms", async () => {

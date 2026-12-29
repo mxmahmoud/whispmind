@@ -151,7 +151,7 @@ export function TasksPage() {
               type="button"
               aria-pressed={groupBy === g}
               onClick={() => changeGroupBy(g)}
-              className={`rounded px-2.5 py-1 touch:min-h-10 ${groupBy === g ? "bg-neutral-200 font-medium dark:bg-neutral-700" : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"}`}
+              className={`rounded px-2.5 py-1 touch:min-h-11 ${groupBy === g ? "bg-neutral-200 font-medium dark:bg-neutral-700" : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"}`}
             >
               {g === "page" ? t("tasks.byPage") : t("tasks.byDate")}
             </button>

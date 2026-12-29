@@ -18,6 +18,7 @@ function read(doc: ProseMirrorNode) {
   return { depth, text, nodes };
 }
 const imported: MarkdownInOptions = {};
+const sent: MarkdownInOptions = { sent: true };
 
 describe("Markdown made to stop the server", () => {
   it("is read in a time in proportion to its length", () => {
@@ -37,6 +38,9 @@ describe("Markdown made to stop the server", () => {
       ["marks within words", `${"a_*".repeat(n / 3)}x_`],
       ["strikethrough nothing closes", "~~a ".repeat(n / 4)],
       ["marks within marks", `${"*_".repeat(n / 4)}x${"_*".repeat(n / 4)}`],
+      ["signs of code that a last one makes none", `\`\`\`${" ".repeat(n)}\``],
+      ["code in a list that nothing closes", `- a\n${Array.from({ length: 400 }, (_, i) => `  ${"`".repeat(403 - i)}`).join("\n")}\n${"  a\n".repeat(n / 4)}`],
+      ["code in lists, each closed by the next", "- a\n  ```\n  b\n".repeat(n / 14)],
       ["quotes within quotes", `${"> ".repeat(n / 2)}x`],
       ["links to pages nothing closes", "[[a".repeat(n / 3), imported],
       ["links to pages that show nothing", `${"[[a".repeat(n / 3)}|]]`, imported],
@@ -44,6 +48,11 @@ describe("Markdown made to stop the server", () => {
       ["titles that never end", '[a](b "'.repeat(n / 7), imported],
       ["highlights nothing closes", "==a ".repeat(n / 4), imported],
       ["toggles within toggles", "<details>\n".repeat(n / 10), imported],
+      ["toggles beside open code", "<details>\n```\n</details>\n".repeat(n / 25), imported],
+      ["toggles on one line", "<details><summary>".repeat(n / 18), imported],
+      ["a toggle's settings", `<details${" ".repeat(n)}open="${" ".repeat(n)}`, imported],
+      ["whole words highlighted, never closed", "==a==b ".repeat(n / 7), sent],
+      ["images that never end", `![${"\\]".repeat(n / 2)}](<b`, imported],
       // A line separator (U+2028) is in a line, not the end of one: "." doesn't take it, and "$" doesn't match before it.
       ["spaces after a list's sign", `- ${" ".repeat(n)}a\u2028b`],
       ["spaces after a list's number", `1. ${" ".repeat(n)}a\u2029b`],
@@ -52,7 +61,8 @@ describe("Markdown made to stop the server", () => {
       ["spaces after a callout's type", `> [!note] ${" ".repeat(n)}a\u2028b`, imported],
       ["spaces in a toggle's title", `<details>\n<summary>${" ".repeat(n)}a\u2028b</summary>${" ".repeat(n)}x`, imported],
     ];
-    for (const [name, text, options] of hostile) {
+    // As it was sent as well, whoever it was made for.
+    for (const [name, text, options] of hostile.flatMap(([name, text, options]) => [[name, text, options], [`${name}, sent`, text, sent]] as const)) {
       const at = performance.now();
       expect(read(parseMarkdown(text, options)).depth, name).toBeLessThan(50);
       // Many times what it takes; trying each sign up to the end of the text takes from many seconds to days.
@@ -117,10 +127,11 @@ describe("how many nodes a text makes", () => {
       "1. first\n2. second", "- [ ] to do\n- [x] done", "> quoted\n>\n> > twice", ">", "```js\ncode\n```", "```\n```", "```math\nx\n```", "$$y$$", "---",
       "![alt](https://example.org/a.png)", "| a | b | c |\n|---|---|---|\n| **1** | | 3 | 4 |\n| 1 |",
     ];
-    for (const markdown of [...parts, parts.join("\n\n")]) {
-      const made = nodes(parseMarkdown(markdown)) - 1; // without the doc
-      expect(nodes(parseMarkdown(markdown, undefined, made)) - 1, markdown).toBe(made);
-      expect(() => parseMarkdown(markdown, undefined, made - 1), markdown).toThrow();
+    const more = ["> [!note] Title\n> text", "> 💡 text", "> [!tip]", "<details><summary>A</summary>x</details>", "<details>\n</details>", "==a== <u>b</u><br>c", "![a\\]](<https://example.org/a.png>)"];
+    for (const [markdown, options] of [...parts.map((part) => [part, undefined] as const), [parts.join("\n\n"), undefined] as const, ...[...parts, ...more, [...parts, ...more].join("\n\n")].map((part) => [part, sent] as const)]) {
+      const made = nodes(parseMarkdown(markdown, options)) - 1; // without the doc
+      expect(nodes(parseMarkdown(markdown, options, made)) - 1, markdown).toBe(made);
+      expect(() => parseMarkdown(markdown, options, made - 1), markdown).toThrow();
     }
   });
 });

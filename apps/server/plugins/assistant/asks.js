@@ -4,7 +4,7 @@
 // record of its author's for two days (whispmind.records, kind "ask"), without the question and without the answer, which only a
 // conversation that is kept holds. The text of an answer in one that isn't stays in memory for an hour.
 
-import { activityKept, answerData, lastingSet } from "./chats.js";
+import { activityKept, answerData, lastingSet, someMade } from "./chats.js";
 
 const ID = /^[A-Za-z0-9-]{8,64}$/;
 const DAY = 86_400_000;
@@ -58,7 +58,7 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
   /**
    * What is known of a question: { state, chatId, messageId?, questionId?, runId?, answer?, turned?, of?, had?, failed?, paused? };
    * null for nothing. `had`: something was changed under `of` before this one went on with it; `failed`: it was, and the answer
-   * then failed. `answer` with the state "nothing" is of before, too.
+   * then failed; `cut`: the server was stopped in the middle of it. `answer` with the state "nothing" is of before, too.
    */
   function known(userId, id) {
     if (typeof id !== "string" || !ID.test(id)) return null;
@@ -67,11 +67,12 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     if (!data) return null;
     if (data.state === "writing") {
       // The server stopped in the middle of it: what was changed by then is there, under this id or that of the answer it went on
-      // with, and else nothing was. What was changed before it began is in the conversation already, and none of its work.
+      // with, and else nothing was. What was changed before it began is none of its work. The conversation keeps that it was cut off.
       const answer = ai.asked(userId, data.of ?? id);
-      const lost = answer && !data.had;
-      const messageId = lost && data.chatId ? chats.keepLost(userId, data.chatId, { answer, note: ai.noteOf(userId, answer), answerOf: data.of ?? id }, data) : null;
-      const now = { ...data, state: lost ? "done" : "nothing", ...(answer ? { answer } : {}), ...(messageId ? { messageId } : {}) };
+      const did = !!answer && !data.had;
+      const left = { answerOf: data.of ?? id, ...(answer ? { answer, note: ai.noteOf(userId, answer) } : {}) };
+      const messageId = data.chatId ? chats.keepLost(userId, data.chatId, left, { ...data, did }) : null;
+      const now = { ...data, state: did ? "done" : "nothing", cut: true, ...(answer ? { answer } : {}), ...(messageId ? { messageId } : {}) };
       put(userId, id, now);
       return now;
     }
@@ -170,13 +171,15 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     if (of) goesOn(of);
     else writing();
     /**
-     * `raw`, `stopped`: what was streamed, and whether it was broken off; `said`: what is kept of that, where it is another than `storedAnswer`
+     * `raw`, `stopped`: what was streamed, and whether it was broken off, and `left`, whether that was no Stop, but its reader who left; `said`: what is kept of that, where it is another than `storedAnswer`
      * reads (the text of a quick answer as it was checked); `kept`: what a quick answer says of itself; the ids of its messages, or its run.
      */
-    const end = ({ raw = "", stopped = false, said = storedAnswer(raw, stopped), kept = {}, messageId = null, questionId = null, runId = null } = {}) => {
+    const end = ({ raw = "", stopped = false, left = false, said = storedAnswer(raw, stopped), kept = {}, messageId = null, questionId = null, runId = null } = {}) => {
       if (over) return;
       over = true;
       try {
+        // The conversation was deleted meanwhile: of the question and its answer nothing is kept either.
+        if (asked.chatId && !messageId && !records.get(user.id, "chat", asked.chatId)) return void records.delete(user.id, "ask", id);
         const { turned } = kept;
         // What was changed before it began stands, whatever became of it, and is told of; by itself it is nothing that it did.
         const had = asked.had ? ai.asked(user.id, asked.of) : null;
@@ -186,7 +189,8 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
         const did = !!runId || (!!kept.answer && !(had && broke && !said.content.trim())) || turned?.type === "undone" || turned?.type === "redone";
         // One that stopped to ask the person something is answered for now: the question is not worked anew under this id.
         const answered = !said.error && !said.stopped && (!!said.content.trim() || kept.steps || kept.asks || !!kept.consent);
-        const data = { ...asked, state: did || answered ? "done" : "nothing", read: { outside: kept.outside !== false } };
+        const data = { ...asked, state: did || answered ? "done" : "nothing", read: { outside: kept.outside !== false, ...(Array.isArray(kept.others) && kept.others.length ? { others: kept.others } : {}) } };
+        if (left) data.left = true;
         if (messageId) data.messageId = messageId;
         else if (raw) {
           texts.set(key, { raw, at: Date.now(), message: answerData({ ...said, ...changed }) });
@@ -220,15 +224,23 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     }
   }
 
-  /** What became of a question, for its author: { state, chatId, message, changed }. */
+  /**
+   * What became of a question, for its author: { state, chatId, message, changed, interrupted?, left? }: whether something that it, or the
+   * answer it went on with, changed is there now (see someMade), whether the server was stopped before its answer was over, and whether the
+   * answer ended because its reader left.
+   */
   function find(userId, id) {
     const data = known(userId, id);
     if (!data) throw fail(404, "not_found", "unknown");
     // Nothing came of an answer to the card, and the card still waits: that is what there is to show.
     const waiting = data.state === "nothing" && !data.messageId && data.of && data.chatId ? chats.waiting(userId, data.chatId, data.of) : null;
     const message = data.state === "writing" ? null : (waiting ?? messageOf(userId, id, data));
-    return { state: data.state, chatId: data.chatId ?? null, message, changed: !!(data.answer ?? message?.answer) };
+    const answer = data.answer ?? message?.answer;
+    return { state: data.state, chatId: data.chatId ?? null, message, changed: !!answer && someMade(ai.changes(userId, answer)), ...(data.cut && data.state !== "writing" ? { interrupted: true } : {}), ...(data.left ? { left: true } : {}) };
   }
+
+  /** Whether what came of a question is known: it was worked, or came to nothing. */
+  const isOver = (userId, id) => !["writing", undefined].includes(known(userId, id)?.state);
 
   /**
    * Whether the answer to a question stopped to ask the person something, by the id that the question goes on with: { host, at,
@@ -241,16 +253,28 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     return noted?.of === of ? { host: noted.host ?? null, at: Number(noted.at) || 0, openPageId: noted.openPageId ?? null } : null;
   }
 
-  /** What the answer to a question had read, for whispmind.ai.placed: { outside }; null when nothing is known of it. */
+  /** What the answer to a question had read, for whispmind.ai.placed: { outside, others }; null when nothing is known of it. */
   const readBy = (userId, id) => (typeof id === "string" && ID.test(id) ? (records.get(userId, "ask", id)?.data?.read ?? null) : null);
 
-  /** Forgets old questions. */
+  /**
+   * Keeps what is left of an answer that the server was stopped in the middle of (see `known`), for a conversation that is looked at. One
+   * that is being written, also by the plugin as it was before its settings were saved, is none.
+   */
+  function settle(userId, chatId) {
+    for (const r of records.list(userId, "ask", { parent: chatId, limit: 1000 })) if (r.data?.state === "writing") known(userId, r.id);
+  }
+
+  /** Forgets old questions. An answer that was cut off and that nobody has looked for is kept in its conversation before. */
   function sweep(now = Date.now()) {
     forget(now);
     for (const userId of records.users()) {
-      for (const r of records.list(userId, "ask", { limit: 1000 })) if (now - r.updatedAt > KEPT_FOR && !live.has(keyOf(userId, r.id))) records.delete(userId, "ask", r.id);
+      for (const r of records.list(userId, "ask", { limit: 1000 })) {
+        if (now - r.updatedAt <= KEPT_FOR || live.has(keyOf(userId, r.id))) continue;
+        if (r.data?.state === "writing") known(userId, r.id);
+        records.delete(userId, "ask", r.id);
+      }
     }
   }
 
-  return { once, find, paused, readBy, sweep };
+  return { once, find, isOver, paused, readBy, settle, sweep };
 }

@@ -5,14 +5,19 @@ import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
   AI_QUICK_LIMITS,
+  AI_UNDO_DAYS,
   atLeast,
   currentLocale,
+  DAY_REMINDER_HOUR,
   DEFAULT_LOCALE,
   hasOptions,
   isLocale,
+  isTimeZone,
+  REMINDER_TEXT_MAX,
   t,
   tIn,
   valueSchema,
+  zonedInstant,
   type AiCellEffect,
   type AiProposalCell,
   type AiProposalPlace,
@@ -24,14 +29,14 @@ import {
   type DatabaseProperty,
   type DateValue,
 } from "@whispmind/shared";
-import { canFill, CHANGE_TOOLS, isChangeTool, MAX_CHANGE_ROWS, type ChangeTool } from "./ai-changes.js";
+import { canFill, CHANGE_TOOLS, dayOf, isChatTool, MAX_CHANGE_ROWS, type ChatTool } from "./ai-changes.js";
 import { rowDay } from "./ai-databases.js";
 import { scopeOfSources, type ChangeCheck } from "./ai-recipes.js";
 import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
 import { noteOutside, readsOutside } from "./ai-outside.js";
 import { databaseOfRow, heldView, trash, trashAllTheSame, undoChange, undoView, watchChange, writtenCells, type Coming } from "./ai-undo.js";
 import type { Waits } from "./ai-waits.js";
-import { spacesNamed, trustedSpaces, untrusted } from "./ai-words.js";
+import { noteRead, spacesNamed, trustedSpaces, untrusted } from "./ai-words.js";
 import { aiRunTarget, audit } from "./audit.js";
 import { prosemirrorToText, readContent } from "./collab.js";
 import { listProperties, toRow } from "./databases.js";
@@ -39,10 +44,12 @@ import type { Db } from "./db/index.js";
 import { aiRunProposals, aiRuns, pages, users, workspaces } from "./db/schema.js";
 import { templateContents } from "./gallery.js";
 import { builtinTemplate, isBuiltinTemplate } from "./gallery-builtins.js";
+import { guestForbidden } from "./guests.js";
 import { HttpError } from "./http.js";
 import { ACT_AS_HEADER, AGENT_HEADER, ASSISTANT_AGENT, INTERNAL_HEADER, INTERNAL_SECRET, withWriteCheck } from "./internal.js";
+import { findInbox } from "./inbox.js";
 import { lockedError } from "./locks.js";
-import { parseMarkdown } from "./markdown-in.js";
+import { readSentMarkdown } from "./markdown-in.js";
 import { ApiError, apiCaller, collectTools, type Call, type CollectedTool } from "./mcp.js";
 import { originHeader } from "./origin.js";
 import { CAN_CREATE_ROOT_PAGES, getChain, getPageRole, getWorkspaceRole, isTrashed, requirePageRole, roleFromChain } from "./permissions.js";
@@ -53,9 +60,9 @@ import { getInstanceSettings } from "./settings.js";
  * routes are routes/ai-proposals.ts; how a model comes to suggest something is ai-changes.ts.
  *
  * A suggestion is a call of a writing tool of the MCP server (mcp.ts), kept for later:
- * - only the tools of CHANGE_TOOLS, whatever a stored row says. The call isn't bound by a token's scope, so this list
- *   is the only gate: nothing here shares, deletes for good or administers anything. One of them isn't the MCP server's: to the
- *   trash go only rows and pages, never a database;
+ * - only the tools of CHAT_TOOLS, whatever a stored row says. The call isn't bound by a token's scope, so this list
+ *   is the only gate: nothing here shares, deletes for good or administers anything. Two of them aren't the MCP server's: to the
+ *   trash go only rows and pages, never a database; and a reminder is only for its owner, about a note made in their own inbox;
  * - its arguments are checked with the tool's own schema when it is made and again when it is applied;
  * - its texts are cleaned when it is made and again when it is applied, with the sources of the run (ai-sanitize.ts);
  * - it is made by the owner's own request, one at a time. The engine only gets `proposalCheck`, whose tools can't make
@@ -76,6 +83,8 @@ const BESIDE = {
   leftOut: z.strictObject({ rows: z.number().int().min(0), columns: z.array(z.string()) }).optional(),
   /** Rows added before one was refused. */
   added: z.number().int().min(0).optional(),
+  /** The places of the rows that are to be added although there is one like them: known until the change is kept (ai-quick.ts). */
+  again: z.array(z.number().int().min(0)).optional(),
 };
 
 /**
@@ -90,9 +99,11 @@ const KEPT = {
   // Only a ready-made template, and only as a new page.
   use_template: z.strictObject({ templateId: z.string().refine((v) => v.startsWith("builtin:") && isBuiltinTemplate(v.slice(8))), spaceId: id }),
   trash_row: z.strictObject({ pageId: id }),
-} satisfies Record<ChangeTool, z.ZodType>;
+  // A day, or a day and a time, on the clock of that zone: where the person was when they asked.
+  add_reminder: z.strictObject({ text: z.string().min(1).max(REMINDER_TEXT_MAX), date: z.string().refine((v) => dayOf(v) === v), zone: z.string().refine(isTimeZone) }),
+} satisfies Record<ChatTool, z.ZodType>;
 
-export type Change = { [T in ChangeTool]: { tool: T; args: z.infer<(typeof KEPT)[T]> } }[ChangeTool];
+export type Change = { [T in ChatTool]: { tool: T; args: z.infer<(typeof KEPT)[T]> } }[ChatTool];
 
 /** The calls a change is made of: one, or one for each row to add. */
 function callsOf(change: Change): Record<string, unknown>[] {
@@ -104,7 +115,15 @@ function callsOf(change: Change): Record<string, unknown>[] {
   return [change.args];
 }
 
-/** The tools of the list, making their requests with `call`: those of the MCP server, and the one that it doesn't have. */
+/** When a reminder goes off: at its time in that zone; for a day alone, at the hour of the app's own reminders. */
+export function remindsAt(date: string, zone: string): Date {
+  const [day = "", time = `${DAY_REMINDER_HOUR}:00`] = date.split("T");
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  const [hh, mm] = time.split(":").map(Number) as [number, number];
+  return zonedInstant(y, m, d, hh, mm, zone);
+}
+
+/** The tools of the list, making their requests with `call`: those of the MCP server, and the two that it doesn't have. */
 function toolsWith(call: Call): ReadonlyMap<string, CollectedTool> {
   const schema = z.strictObject({ pageId: id });
   const trashRow: CollectedTool = {
@@ -118,12 +137,21 @@ function toolsWith(call: Call): ReadonlyMap<string, CollectedTool> {
       return { content: [{ type: "text", text: JSON.stringify({ ok: true }) }] };
     },
   };
-  return new Map([...collectTools(call, CHANGE_TOOLS), ["trash_row", trashRow] as const]);
+  const addReminder: CollectedTool = {
+    schema: KEPT.add_reminder,
+    run: async (args) => {
+      const { text, date, zone } = KEPT.add_reminder.parse(args);
+      // Without a page: the route makes a note in their inbox, which the reminder is about. The note is what the change made.
+      const { reminder } = await call<{ reminder: { pageId: string } }>("POST", "/reminders", { text, date, remindAt: remindsAt(date, zone).toISOString() });
+      return { content: [{ type: "text", text: JSON.stringify({ id: reminder.pageId }) }] };
+    },
+  };
+  return new Map([...collectTools(call, CHANGE_TOOLS), ["trash_row", trashRow] as const, ["add_reminder", addReminder] as const]);
 }
 
 /** The tools with nobody to act for: they say whether arguments are theirs, and make no request. */
 let checkers: ReadonlyMap<string, CollectedTool> | null = null;
-function checker(tool: ChangeTool): CollectedTool {
+function checker(tool: ChatTool): CollectedTool {
   checkers ??= toolsWith(async () => {
     throw new Error("A suggested change is applied by its owner only");
   });
@@ -136,7 +164,7 @@ const fits = (change: Change) => callsOf(change).every((args) => checker(change.
 
 /** A stored or new suggestion as a change, or null when it isn't one: another tool, arguments that aren't the tool's. */
 function changeFrom(tool: string, args: unknown): Change | null {
-  if (!isChangeTool(tool)) return null;
+  if (!isChatTool(tool)) return null;
   const parsed = KEPT[tool].safeParse(args);
   if (!parsed.success) return null;
   const change = { tool, args: parsed.data } as Change;
@@ -331,6 +359,17 @@ export function currentChange(app: FastifyInstance, userId: string, run: Proposa
         if (!rights) throw noRights();
         return change;
       }
+      case "add_reminder": {
+        const { date, zone } = change.args;
+        const text = clean(change.args.text).replace(/\s+/g, " ");
+        out.changes = [{ kind: "reminder", text, date }];
+        // Guests have no inbox, where its note would go; and that of others may have been moved to where they only read by now.
+        if (db.select({ role: users.role }).from(users).where(eq(users.id, userId)).get()?.role === "guest") throw guestForbidden();
+        const inbox = findInbox(db, userId);
+        if (inbox && !atLeast(getPageRole(db, userId, inbox), "editor")) throw noRights();
+        if (remindsAt(date, zone).getTime() <= Date.now()) throw new HttpError(400, "invalid_input", t("reminders.pastTime"));
+        return { tool: "add_reminder", args: { text, date, zone } };
+      }
     }
   }
 
@@ -386,13 +425,14 @@ function comingOf({ tool, args }: Change): Coming {
   switch (tool) {
     case "create_page":
     case "use_template":
+    case "add_reminder":
       return { does: "make", databaseId: null };
     case "add_database_row":
       return { does: "make", databaseId: args.databaseId };
     case "update_database_row":
       return { does: "write", databaseId: args.databaseId, rowId: args.rowId, columns: Object.keys(args.values) };
     case "append_to_page":
-      return { does: "append", pageId: args.pageId, blocks: parseMarkdown(args.markdown).content?.length ?? 0 };
+      return { does: "append", pageId: args.pageId, blocks: readSentMarkdown(args.markdown).content?.length ?? 0 };
     case "trash_row":
       return { does: "trash", id: args.pageId };
   }
@@ -471,6 +511,7 @@ function writtenIn(db: Db, { tool, args }: Change, made: string[]): string[] {
   switch (tool) {
     case "create_page":
     case "add_database_row":
+    case "add_reminder":
       return made;
     case "append_to_page":
       return [args.pageId];
@@ -510,8 +551,13 @@ export async function applyProposal(
     db.update(aiRunProposals).set({ status: "open" }).where(eq(aiRunProposals.id, proposal.id)).run();
     return proposal;
   }
-  // What was read for it from outside may stand there now, also after a look: it causes no change without one later either.
-  if (applied.wrote.length && readsOutside(db, resultOf(db, proposal.runId))) noteOutside(db, applied.wrote, "answer");
+  // What was read for it from outside, or of the words of others, may stand there now, also after a look or while their space was
+  // trusted: it causes no change without one later either, as long as that isn't trusted.
+  if (applied.wrote.length) {
+    const read = resultOf(db, proposal.runId);
+    if (readsOutside(db, read)) noteOutside(db, applied.wrote, "answer");
+    for (const id of applied.wrote) noteRead(db, user.id, id, waitsIn(read).others);
+  }
   const error = applied.error === null ? null : applied.done ? t("error.aiProposalPartly", { done: applied.done, total: applied.total, reason: applied.error }) : applied.error;
   const outcome = {
     status: error === null ? ("applied" as const) : ("failed" as const),
@@ -597,11 +643,13 @@ export function waitsIn(result: unknown): Waiting {
 }
 
 /** Why an open change waits, as things are now: a space trusted since is no reason any more. */
-function waitingNow(db: Db, userId: string, p: { id: string; status: string }, { why, others, places }: Waiting): Pick<AiRunProposalView, "waits" | "trust"> {
+function waitingNow(db: Db, userId: string, p: { id: string; status: string }, { why, others, places }: Waiting): Pick<AiRunProposalView, "waits" | "trust" | "onlyRead"> {
   const waits = p.status === "open" ? (why[p.id] ?? []) : [];
   if (!waits.includes("untrusted")) return { waits, trust: [] };
-  const left = untrusted([...others, ...(places[p.id] ?? [])], trustedSpaces(db, userId));
-  return left.length ? { waits, trust: spacesNamed(db, userId, left) } : { waits: waits.filter((reason) => reason !== "untrusted"), trust: [] };
+  const trusted = trustedSpaces(db, userId);
+  const readers = untrusted(places[p.id] ?? [], trusted);
+  const left = [...new Set([...untrusted(others, trusted), ...readers])];
+  return left.length ? { waits, trust: spacesNamed(db, userId, left), ...(readers.length ? {} : { onlyRead: true as const }) } : { waits: waits.filter((reason) => reason !== "untrusted"), trust: [] };
 }
 
 /** What of a run, or of a quick answer, its suggestions depend on, from its result. */
@@ -614,7 +662,7 @@ export function proposalRun(result: unknown): ProposalRun {
 export function previewOf(app: FastifyInstance, userId: string, result: unknown, proposal: typeof aiRunProposals.$inferSelect): AiProposalPreview {
   const run = proposalRun(result);
   const { change: _change, ...shown } = currentChange(app, userId, run, proposal);
-  const made = { changes: shown.changes.map((change) => asMade(change, writtenCells(proposal))), overwrites: 0, problem: null };
+  const made = { changes: shown.changes.map((change) => asMade(change, writtenCells(proposal), wroteNothing(proposal))), overwrites: 0, problem: null };
   return {
     proposal: proposalView(app, userId, proposal, waitsIn(result)),
     ...shown,
@@ -665,10 +713,22 @@ export async function undoAnswer(
   return { changes: changesOf(app, user.id, runId, result), left };
 }
 
-/** An applied change as it was made: its cells as they were before and as it left them (`written`), whatever they hold now. */
-function asMade(change: AiProposalPreview["changes"][number], written: ReturnType<typeof writtenCells>): AiProposalPreview["changes"][number] {
+/** Whether these changes write only what is there already. */
+export const isSoAlready = (changes: AiProposalPreview["changes"]): boolean =>
+  changes.length > 0 && changes.every((change) => change.kind === "cells" && change.cells.length > 0 && change.cells.every((cell) => cell.effect === "same"));
+
+/** Whether an applied change is known to have written nothing: there is nothing to undo of it, as long as that would be kept. */
+const wroteNothing = (p: typeof aiRunProposals.$inferSelect): boolean =>
+  p.status === "applied" && !p.undo && !!p.decidedAt && Date.now() - p.decidedAt.getTime() < AI_UNDO_DAYS * 24 * 3600_000;
+
+/**
+ * An applied change as it was made: its cells as they were before and as it left them (`written`), whatever they hold now. One that
+ * wrote `nothing` found them as it would have left them.
+ */
+function asMade(change: AiProposalPreview["changes"][number], written: ReturnType<typeof writtenCells>, nothing: boolean): AiProposalPreview["changes"][number] {
   // The page ends with it now.
   if (change.kind === "append") return { ...change, end: "" };
+  if (change.kind === "cells" && nothing) return { kind: "cells", cells: change.cells.map((cell) => ({ ...cell, current: cell.proposed, effect: "same" as const })) };
   if (change.kind !== "cells" || !written) return change;
   const cells = change.cells.map((cell) => {
     const was = written.find((one) => one.id === cell.property.id);

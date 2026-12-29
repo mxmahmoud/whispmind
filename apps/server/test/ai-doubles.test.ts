@@ -203,6 +203,52 @@ describe("the issues of a series, for a routine that goes by pages", () => {
   });
 });
 
+describe("one story on two websites, for a routine that goes by pages and wants it once", () => {
+  const today = "2027-03-08";
+  const story = (day: string | null, site: string, title = "Harbour crane saved from the scrapyard") => e(title, day, null, `${site}/crane`);
+  const once = { byPage: true, acrossSites: true };
+
+  it("is one, while two pages of one website stay two", () => {
+    const [here, there] = [story(null, "example.org"), story(null, "news.example.net")];
+    expect([verdict(here, there, { byPage: true }), verdict(here, there, once)]).toEqual(["no", "same"]);
+    // Two issues of a series have one website, whatever its pages are called.
+    for (const [a, b] of [["2027-03-01", "2027-03-08"], [null, null]] as const)
+      expect(verdict(e("Weekly roundup of the region", a, null, "example.org/roundup-1"), e("Weekly roundup of the region", b, null, "example.org?issue=2"), once)).toBe("no");
+    // The other rules hold: other words are another story, and a name of two words says little without a day.
+    expect(verdict(here, story(null, "news.example.net", "Harbour festival opens its gates"), once)).toBe("no");
+    expect(verdict(story(null, "example.org", "Weekly roundup"), story(null, "news.example.net", "Weekly roundup"), once)).toBe("no");
+  });
+
+  it("is left out also on the day after, and one that takes place later is added once the other is over", () => {
+    const found = (day: string) => [{ item: 0, thing: story(day, "news.example.net") }];
+    const known = [story("2027-03-07", "example.org")];
+    expect(settle(found(today), known, { today, byPage: true }).kept).toHaveLength(1);
+    expect(settle(found(today), known, { today, ...once })).toEqual({ kept: [], doubles: [{ title: known[0]!.title }] });
+    expect(settle(found("2027-05-01"), known, { today, ...once }).kept).toHaveLength(1);
+    // An entry of no page says nothing of websites: the next issue is added as before.
+    const typed = [e(known[0]!.title, "2027-03-07")];
+    expect(settle(found(today), typed, { today, ...once })).toEqual(settle(found(today), typed, { today, byPage: true }));
+    // A routine that doesn't go by pages compares as it did.
+    expect(settle(found(today), known, { today, acrossSites: true })).toEqual(settle(found(today), known, { today }));
+  });
+
+  it("is another story days later: a headline that was there once doesn't keep out the next one", () => {
+    const rates = (day: string, site: string) => e("Central bank keeps interest rates unchanged", day, null, `${site}/${day}`);
+    const kept = (day: string, known: Compared[]) => settle([{ item: 0, thing: rates(day, "news.example.net") }], known, { today, ...once }).kept.length;
+    const before = (day: string, more: Partial<Compared> = {}) => [{ ...rates(day, "example.org"), ...more }];
+    // Weeks ago, also in the trash, and also when the new report came out yesterday.
+    expect([kept(today, before("2027-01-28")), kept("2027-03-07", before("2027-01-28")), kept(today, before("2027-01-28", { where: "trash", unwanted: true }))]).toEqual([1, 1, 1]);
+    // Another website takes it up within three days, or did.
+    expect([kept(today, before("2027-03-05")), kept(today, before("2027-03-04")), kept("2027-03-05", before("2027-03-08"))]).toEqual([0, 1, 0]);
+  });
+
+  it("doesn't cost a series its next issue, which another website carries as well", () => {
+    const issue = (day: string, link: string) => e("Weekly roundup of the region", day, null, link);
+    const found = [issue(today, "example.org/roundup-2"), issue(today, "news.example.net/roundup")].map((thing, item) => ({ item, thing }));
+    expect(settle(found, [issue("2027-03-01", "example.org/roundup-1")], { today, ...once })).toMatchObject({ kept: [{ items: [0, 1] }], doubles: [] });
+  });
+});
+
 describe("what becomes of doubles", () => {
   const today = "2027-03-01";
   const found = (...things: Compared[]): Found<string>[] => things.map((thing) => ({ item: thing.title, thing }));

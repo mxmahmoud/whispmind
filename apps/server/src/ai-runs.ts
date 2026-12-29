@@ -32,7 +32,7 @@ import { aiRunProposals, aiRunSteps, aiRuns, automations, users } from "./db/sch
 import { HttpError, notFound, parseBody } from "./http.js";
 import { guestForbidden } from "./guests.js";
 import { getInstanceSettings, watchInstanceSettings } from "./settings.js";
-import { withoutTokenScope } from "./api-tokens.js";
+import { withinSpaces, withoutTokenScope } from "./api-tokens.js";
 import { aiFence } from "./ai-fence.js";
 import { pageFetcher } from "./ai-web.js";
 import { answerChanges, answerIdOf, answerRead, quickTurn, resultWithWords } from "./ai-quick.js";
@@ -204,6 +204,9 @@ const WAITING: AiRunStatus[] = ["queued", "waiting"];
 export const aiRunsOff = () => new HttpError(404, "ai_runs_off", t("ai.runError.runs_off"));
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+
+/** A count of tokens as the provider gave it, null when it is none: a provider is plain JavaScript and may give anything. */
+const tokensOf = (n: unknown): number | null => (typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null);
 
 /** Quick answers are kept beside the runs, for their changes, but neither count nor are listed as runs (ai-quick.ts). */
 const isRun = ne(aiRuns.recipe, AI_QUICK);
@@ -652,8 +655,10 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     const a: Active = { userId: claimed.userId, origin: claimed.origin, controller: new AbortController(), provider: service ?? NO_SERVICE, live: null };
     active.set(claimed.id, a);
     ping(claimed.id, claimed.userId);
-    // With its owner's own rights: what woke the worker may be a request made with a token, limited to some spaces.
-    void track(withoutTokenScope(() => execute(claimed, input, recipe, a, now + leftMs, closing)));
+    // With its owner's own rights: what woke the worker may be a request made with a token, limited to some spaces. The AI step of a
+    // routine that was set up with one reads within its spaces, as the steps after it write.
+    const routine = claimed.origin === "automation" ? db.select({ keepsTo: automations.spaces }).from(automations).where(eq(automations.id, claimed.originId)).get() : null;
+    void track(withoutTokenScope(() => withinSpaces(routine?.keepsTo ?? null, () => execute(claimed, input, recipe, a, now + leftMs, closing))));
   }
 
   /** A run without an AI service waits for it, up to AI_RUN_LIMITS.providerWaitMs. */
@@ -758,8 +763,16 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
         }
         if (signal.aborted) throw signal.reason;
         const text = typeof answer?.text === "string" ? answer.text : "";
+        const read = tokensOf(answer?.usage?.inputTokens);
+        const written = tokensOf(answer?.usage?.outputTokens);
         db.update(aiRuns)
-          .set({ charsIn: sql`${aiRuns.charsIn} + ${size}`, charsOut: sql`${aiRuns.charsOut} + ${text.length}` })
+          .set({
+            charsIn: sql`${aiRuns.charsIn} + ${size}`,
+            charsOut: sql`${aiRuns.charsOut} + ${text.length}`,
+            // Only what the service counted: a run without a count keeps none, instead of a zero.
+            ...(read === null ? {} : { tokensIn: sql`COALESCE(${aiRuns.tokensIn}, 0) + ${read}` }),
+            ...(written === null ? {} : { tokensOut: sql`COALESCE(${aiRuns.tokensOut}, 0) + ${written}` }),
+          })
           .where(eq(aiRuns.id, run.id))
           .run();
         return { ...answer, text };
@@ -1214,8 +1227,8 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
    * HttpError: 400 for a bad request, 404 ai_runs_off with runs off, 404 not_found with AI automations off (for an
    * automation) or for an unknown or disabled person, 403 guest_forbidden, 409 ai_unavailable (no AI service), 429
    * ai_run_limit (details.limit: per_day, per_hour, open, automation_day, cool_down) or ai_daily_limit (the requests of
-   * the day are used up: details.scope person or server, for everyone's), 409 ai_run_busy (the conversation has a run
-   * at work).
+   * the day are used up, or too few are left for an automation: details.scope person or server, for everyone's), 409
+   * ai_run_busy (the conversation has a run at work).
    */
   async function start(userId: string, raw: AiRunStart): Promise<{ id: string; created: boolean }> {
     if (stopped) throw new HttpError(409, "ai_unavailable", t("error.aiUnavailable"));
@@ -1237,11 +1250,13 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       if (found.userId !== userId) throw notFound();
       return { id: found.id, created: false };
     }
-    const { service, input, steps } = prepare(user, s, settings);
+    const { service, recipe, input, steps } = prepare(user, s, settings);
     const now = Date.now();
     checkLimits(userId, s.origin, s.originId, settings, now);
     const budget = service.budget(userId);
-    if (budget.limit > 0 && budget.used >= budget.limit) {
+    // A routine with fewer requests left than its run needs would spend them and fail: it is skipped, as with none left.
+    const needed = s.origin === "automation" ? Math.min(recipe.estimate(input, !!service.search).minCalls, input.limits.calls) : 1;
+    if (budget.limit > 0 && budget.limit - budget.used < needed) {
       const everyone = budget.scope === "server";
       const message = t(everyone ? "error.aiDailyLimitAll" : "error.aiDailyLimit");
       throw new HttpError(429, "ai_daily_limit", message, { limit: budget.limit, scope: everyone ? "server" : "person" });
@@ -1282,7 +1297,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     const s = parseBody(startSchema, raw);
     const settings = getInstanceSettings(db);
     const { input, steps, recipe, service } = prepare(asker(userId, s.origin, settings), s, settings);
-    const estimate = recipe.estimate(input);
+    const estimate = recipe.estimate(input, !!service.search);
     return {
       recipe: s.recipe,
       steps: steps.map((step) => ({ kind: step.kind, label: step.label ?? "" })),

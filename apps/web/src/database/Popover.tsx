@@ -1,6 +1,9 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { openedFrom } from "../lib/dialogFocus";
+import { focusIsLost, openedFrom } from "../lib/dialogFocus";
+import { forInputMethod } from "../lib/focus";
+import { pressedKey } from "../lib/mobile";
+import { focusCell } from "./gridNav";
 
 /** The top of a panel: under its anchor, or above it when there is no room below. */
 export function panelTop(anchor: Pick<DOMRect, "top" | "bottom">, height: number, windowHeight: number): number {
@@ -47,7 +50,10 @@ export const usePopoverSide = () => useContext(SideContext);
 /** A phone or a tablet, where a tap in a field brings up a keyboard over the lower part of the window. */
 const touchScreen = () => !!window.matchMedia?.("(hover: none) and (pointer: coarse)").matches;
 
-/** Floating panel anchored under an element. Closes on outside click and Escape. */
+/**
+ * Floating panel anchored under an element. Closes on outside click and Escape. Closed with a key, it gives the focus back
+ * to its anchor.
+ */
 export function Popover({
   anchor,
   onClose,
@@ -55,6 +61,7 @@ export function Popover({
   width: wanted = 260,
   align = "start",
   hug = false,
+  waiting = false,
 }: {
   anchor: HTMLElement | null;
   onClose: () => void;
@@ -68,6 +75,8 @@ export function Popover({
    * would cover a field at the bottom first.
    */
   hug?: boolean;
+  /** Its content isn't settled yet (see useSettledMenu): it closes like any other, but isn't seen, and nothing in it can be pressed. */
+  waiting?: boolean;
 }) {
   // Never wider than a phone screen.
   const width = Math.min(wanted, window.innerWidth - 16);
@@ -113,10 +122,19 @@ export function Popover({
       observer?.disconnect();
       growth?.disconnect();
     };
-  }, [anchor, width, align, hugging]);
+    // Placed anew once it is seen: it may have grown meanwhile.
+  }, [anchor, width, align, hugging, waiting]);
 
   useEffect(() => {
-    if (ref.current && anchor instanceof HTMLElement) openedFrom(ref.current, anchor);
+    const panel = ref.current;
+    if (!panel || !(anchor instanceof HTMLElement)) return;
+    openedFrom(panel, anchor);
+    return () => {
+      // Only when the focus went with the panel: what opened after it, or the cell it was for, may have it by now. Not after
+      // the mouse or a finger: tools that show while they have the focus (over an image) would stay, and Space, to scroll
+      // on, would press the anchor.
+      if (!panel.isConnected && pressedKey() && focusIsLost()) focusCell(anchor);
+    };
   }, [anchor]);
 
   useEffect(() => {
@@ -135,7 +153,7 @@ export function Popover({
       onClose();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || forInputMethod(e)) return;
       const pops = document.querySelectorAll(".nt-pop");
       if (openedLater(pops[pops.length - 1] ?? null)) return;
       // A dialog opened from this panel, and drawn in it, closes first (see useDialogFocus).
@@ -158,6 +176,7 @@ export function Popover({
       style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width }}
       // Can hold the focus when the field of a menu does not take it (see menuField).
       tabIndex={-1}
+      data-waiting={waiting || undefined}
       className="nt-pop fixed z-50 max-h-[calc(100dvh-16px)] overflow-y-auto rounded-lg border border-neutral-200 bg-white p-1 text-sm shadow-xl outline-none dark:border-neutral-700 dark:bg-neutral-900"
     >
       <SideContext.Provider value={hugging ? (pos?.side ?? "below") : "below"}>{children}</SideContext.Provider>

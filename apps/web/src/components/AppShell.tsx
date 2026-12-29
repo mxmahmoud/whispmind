@@ -138,10 +138,12 @@ export function AppShell() {
   async function logout() {
     // At once: what follows may take a moment.
     endVoice();
-    // This device stops receiving the account's reminders.
-    await disablePush().catch(() => {});
     try {
-      await signOut(() => api("/auth/logout", { method: "POST" }));
+      await signOut(async () => {
+        // This device stops receiving the account's reminders.
+        await disablePush().catch(() => {});
+        await api("/auth/logout", { method: "POST" });
+      });
     } catch (e) {
       if (!isOfflineError(e)) throw e;
       void showAlert(e.message);

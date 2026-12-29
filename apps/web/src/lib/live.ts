@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { tellBack } from "./api";
 import { askAgainIn, askSession, leaveSession } from "./askServer";
-import { keys } from "./queries";
+import { keys, pagesChanged } from "./queries";
 import { useSession } from "./session";
 
 type LiveEvent = { type: "pages"; workspaceId: string } | { type: "access" } | { type: "page"; pageId: string } | { type: "ai_run"; runId: string };
@@ -32,7 +32,7 @@ export const refreshTree = (qc: QueryClient, workspaceId?: string) =>
 /** Refetches a page changed elsewhere, open as a page, as a row with its properties, or as a database. */
 export const refreshPage = (qc: QueryClient, pageId: string) =>
   Promise.all([
-    qc.invalidateQueries({ queryKey: keys.page(pageId) }),
+    pagesChanged(qc, pageId),
     qc.invalidateQueries({ queryKey: ["database-row", pageId] }),
     qc.invalidateQueries({ queryKey: ["database", pageId] }),
   ]);
@@ -110,7 +110,8 @@ export function useLiveEvents(signedIn: boolean) {
     const onMessage = (e: MessageEvent<string>) => {
       const event = JSON.parse(e.data) as LiveEvent;
       if (event.type === "pages") void refreshTree(qc, event.workspaceId);
-      // Locked or unlocked elsewhere, or a suggested change applied: the page, row or database is shown as it is now.
+      // Given another title or icon, locked or unlocked elsewhere, or a suggested change applied: the page, row or database is
+      // shown as it is now. A title that is being typed here stays (pageText.ts).
       else if (event.type === "page") void refreshPage(qc, event.pageId);
       // An AI run moved on: what shows it reads it again.
       else if (event.type === "ai_run") {
@@ -118,7 +119,7 @@ export function useLiveEvents(signedIn: boolean) {
         window.dispatchEvent(new CustomEvent(AI_RUN_EVENT, { detail: { runId: event.runId } }));
       }
       // The person's access changed: also what they may do with the page that is open.
-      else void Promise.all([qc.invalidateQueries({ queryKey: keys.workspaces }), refreshTree(qc), qc.invalidateQueries({ queryKey: ["page"] })]);
+      else void Promise.all([qc.invalidateQueries({ queryKey: keys.workspaces }), refreshTree(qc), pagesChanged(qc)]);
     };
     const open = () => {
       line = new EventSource("/api/events");

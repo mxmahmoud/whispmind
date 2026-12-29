@@ -1,12 +1,12 @@
 import { act, useRef } from "react";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SectionCard, useScrollToHash } from "../src/components/SectionNav";
+import { SectionCard, useCurrentSection, useScrollToHash } from "../src/components/SectionNav";
 import { useScrollMemory } from "../src/lib/scrollMemory";
 import { FakeDocument, FakeNode } from "./fakeDom";
 
 // A section of My account that the address names (/account#api): the page moves to it when the link is followed, and is
-// left alone when the person comes back to it. The menu of the page is in sectionNav.test.tsx.
+// left alone when the person comes back to it. And which section the menu marks. The menu itself is in sectionNav.test.tsx.
 
 let doc: FakeDocument;
 let root: { unmount: () => void } | null = null;
@@ -113,5 +113,78 @@ describe("a section the address names", () => {
     expect(card("api")).not.toBeNull();
     expect(scrolled).toEqual(["api"]);
     expect(grow.size).toBe(0);
+  });
+});
+
+describe("the section that the menu marks", () => {
+  /** Where the cards begin, in pixels below the top of the window. */
+  let tops: Record<string, number>;
+  beforeEach(() => {
+    Object.assign(FakeNode.prototype, {
+      getBoundingClientRect(this: FakeNode) {
+        return { top: tops[this.getAttribute("data-nav-section") ?? ""] ?? 0 };
+      },
+    });
+    Object.defineProperty(FakeNode.prototype, "dataset", {
+      configurable: true,
+      get(this: FakeNode) {
+        return { navSection: this.getAttribute("data-nav-section") };
+      },
+    });
+    // Far from the end of the page, where the last one is always marked.
+    Object.assign(window, { innerHeight: 800, scrollY: 0 });
+    Object.assign(doc.documentElement, { scrollHeight: 5000 });
+  });
+  afterEach(() => {
+    delete (FakeNode.prototype as { getBoundingClientRect?: unknown }).getBoundingClientRect;
+    Object.defineProperty(FakeNode.prototype, "dataset", dataset);
+  });
+  const dataset = Object.getOwnPropertyDescriptor(FakeNode.prototype, "dataset")!;
+
+  let pick: (id: string) => void;
+  function Marked() {
+    const content = useRef<HTMLDivElement>(null);
+    const [current, picks] = useCurrentSection(content, "profile");
+    pick = picks;
+    return (
+      <div ref={content} data-marked={current}>
+        <SectionCard id="profile">Profile</SectionCard>
+        <SectionCard id="appearance">Appearance</SectionCard>
+        <SectionCard id="import">Import</SectionCard>
+      </div>
+    );
+  }
+
+  const marked = () => doc.body.querySelector("[data-marked]")!.getAttribute("data-marked");
+  const show = async () => {
+    const { createRoot } = await import("react-dom/client");
+    const drawn = createRoot(doc.body.appendChild(doc.createElement("div")) as unknown as Element);
+    root = drawn;
+    await act(async () => drawn.render(<Marked />));
+  };
+
+  it("goes by where the cards are once those above it have their content again, though nobody scrolled", async () => {
+    // Drawn anew at the place where it was left, while the cards above are still empty.
+    tops = { profile: -900, appearance: -500, import: 60 };
+    await show();
+    expect(marked()).toBe("import");
+    tops = { profile: -1400, appearance: 40, import: 900 };
+    await does(() => grow.forEach((tell) => tell()));
+    expect(marked()).toBe("appearance");
+  });
+
+  it("is the one that was picked until the person moves the page, also where the page ends before it gets there", async () => {
+    tops = { profile: 40, appearance: 900, import: 1400 };
+    await show();
+    await does(() => pick("appearance"));
+    // As far down as the page goes: the last two are both seen, below its top.
+    tops = { profile: -4000, appearance: 300, import: 600 };
+    Object.assign(window, { scrollY: 4200 });
+    const scroll = () => does(() => void window.dispatchEvent(new Event("scroll")));
+    await scroll();
+    expect(marked()).toBe("appearance");
+    await does(() => void window.dispatchEvent(new Event("wheel")));
+    await scroll();
+    expect(marked()).toBe("import");
   });
 });

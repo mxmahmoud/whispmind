@@ -18,6 +18,19 @@ It is a personal setting, on by default: **My account › Appearance › Name a 
 offered on the "Pages made of blocks" step of the guided tour. Turned off, "/page" only adds the link and stays on the
 page.
 
+## Starting new pages full width
+
+A page starts as a centered column, and **Full width** in its **⋯** menu lets it use the whole width of the window. With
+**My account › Appearance › Start new pages full width**, off by default, the pages you create start that way: pages,
+databases, rows and row templates, notes in the inbox and daily notes. Each of them can still change it in its menu.
+
+- What is made from a template or as a copy keeps the width of the template or the original, a daily note with a
+  template too. Pages that an import makes, and those Whispmind makes itself (your home, the inbox, the journal), stay a
+  centered column.
+- The setting counts for whoever creates the page, and the page then looks the same for everyone. Rows and pages added by
+  a routine, a button, a public form or an API token follow the setting of the person they are added for.
+- It belongs to your account on one server: the space on your computer, in the desktop app, has its own.
+
 ## Selecting several blocks
 
 Several blocks can be selected at once, to copy, cut, delete, duplicate or move them together. Selected blocks are
@@ -87,7 +100,7 @@ twice: once for the **text** itself, once for a **highlight** behind it. *Defaul
 - **Ctrl+Shift+H** (⌘⇧H on a Mac) highlights the selection in yellow, or removes the highlight.
 - On a phone, the editing bar above the keyboard has the same **A** button.
 - Colours show on public pages, in the page history and through the API.
-- In Markdown (export, import, API), a highlight is written between `==`: `==important==`.
+- In Markdown (export, import, API), a highlight is written between `==`: `==important==`. Two `=` that mark nothing are exported as `\=\=`.
 
 ## Code blocks
 
@@ -326,7 +339,9 @@ A template travels as a small `.whispmind-template.json` file, like colour theme
   personal data) is left out, and so is one that names a page, column or database outside the template. Choices that
   were deleted, and a deleted view whose rows it rated, are taken out of a routine; one that looks for kinds of which
   none is left stays behind. The file holds only the routines you may change (see
-  [Copies and templates](ROUTINES.md#copies-and-templates)).
+  [Copies and templates](ROUTINES.md#copies-and-templates)), and none that belongs to no database. After the download of
+  a template page, the app says how many routines aren't in the file. Your own routines without a database count too,
+  where they add something to the template.
 - **Import**: *Import a file* in the gallery makes a template page at the top of the chosen space, offered from then on
   like any template page of that space. Files exported by Nootion, the project Whispmind started from
   (`.nootion-template.json`), import the same way. A file may hold at most 120,000 blocks and pieces of text, in all its
@@ -340,7 +355,8 @@ A template travels as a small `.whispmind-template.json` file, like colour theme
 
 Administrators see **Share with the whole server** in the banner of a template page: everyone then finds a copy of it
 in the gallery, under *This server*, even without access to the page. Sharing it again (*Update the shared copy*)
-replaces the copy with the page as it is now. A synced block from another page is in the copy only if everyone who may
+replaces the copy with the page as it is now. The copy holds the same routines as an [exported file](#template-files), and
+the app says after sharing how many aren't in it. A synced block from another page is in the copy only if everyone who may
 edit the template can read it, as on a [public page](#synced-blocks-the-same-content-in-several-pages). A template that
 was shared before Whispmind 6.2.4 keeps the copy made then, with such a block in it: press *Update the shared copy*, or
 remove the template.
@@ -373,7 +389,7 @@ at the bottom ("Photo: Jane Doe · CC BY 2.0 · Openverse"), as each library req
 
 ## Fonts of pages
 
-The **⋯** menu of a page starts with its font: tiles showing "Ag" in each one. **Default** follows the server's font;
+The **⋯** menu of a page has its font at the top: tiles showing "Ag" in each one. **Default** follows the server's font;
 **Sans**, **Serif** and **Mono** are built in, and the fonts added by administrators come after them. The choice is the
 page's own: everyone sees it, on public links too, and the desktop app keeps it. Code blocks keep their monospaced
 font. A database page keeps the interface's font.
@@ -404,8 +420,9 @@ On a compact page:
 - The space between blocks, headings and columns is about half as large, and the page ends without an empty band.
 - Values, database rows, upcoming events, charts and tasks are lower, with text of 13 pixels or more. On a touch
   screen, what you press there stays 40 pixels high.
-- **Upcoming events** writes its days short, shows the first five events and lists the rest when you press *N more*.
-  In a narrow column a color, and the text shown when you point at an event, say which database it comes from.
+- **Upcoming events** writes its days short, shows the first five events and lists the rest when you press *N more*;
+  *Collapse* folds them up again. In a narrow column a color, and the text shown when you point at an event, say which
+  database it comes from.
 - On a window between 640 and 900 pixels wide (a tablet held upright), three or more columns stand two by two. Three that
   [stay side by side on a phone](#columns-on-a-phone) do so here too.
 
@@ -438,7 +455,7 @@ once and without a new password. They also get no more notifications. See
 
 ## Restoring one block from the history
 
-The history (the clock at the top of a page) shows what changed in each version: added blocks in green, removed or
+The history (the clock at the top of a page, on a phone in its **⋯** menu) shows what changed in each version: added blocks in green, removed or
 changed ones struck through in red. Pointing at a red block shows a button that puts that block alone back into the
 page, without going back on the rest of it:
 
@@ -541,6 +558,13 @@ Whispmind is installed or has left data behind: the files are then only noted. T
 keep offline: a block put back after more than 7 days offline shows its file missing, unless an older version of the
 page still kept the file. An administrator can turn this off in **Administration › Security**: files then stay until
 someone deletes them.
+
+## The bar at the top of a page on a narrow screen
+
+On a phone, and on a tablet beside the sidebar, the bar at the top of a page keeps the way back to the page above, the name of
+the page, a sign while you are offline or changes wait to be sent, the comments and the **⋯** menu. What it has no room for is
+in that menu, with its words: sharing, the star of the favorites and the history at its top, *Move to trash* at its end, and
+below that whether the page is locked, what you may do with it and when it was last edited.
 
 ## Locking a page or a database
 

@@ -1243,12 +1243,13 @@ describe("a token limited to one space", () => {
     expect(await cell(alex, db, row, "Summary")).toBeNull();
   });
 
-  // What the check when saving can't see: columns are changed later, and the steps run with their person's rights.
-  it("can still change a column that a routine reads, and then reads what its person can open", async () => {
+  // What the check when saving can't see: columns are changed later. The steps that a person saved run with all of their rights, those
+  // saved with the token within its spaces (token-spaces.test.ts).
+  it("can still change a column that a routine reads: one a person saved then reads what they can open, its own one nothing", async () => {
     const { db, row, script } = await limited();
     const url = `/api/databases/${db.id}/automations`;
     const steps = [setSummary(db, '{{= prop("Info")}}')];
-    for (const save of [() => alex.post(url, body(steps)), () => script("POST", url, body(steps))]) {
+    for (const [save, written] of [[() => alex.post(url, body(steps)), PHONE], [() => script("POST", url, body(steps)), "before"]] as const) {
       const saved = await save();
       expect(saved.statusCode, saved.body).toBe(200);
       const info = `/api/databases/${db.id}/properties/${db.col.Info}`;
@@ -1257,7 +1258,7 @@ describe("a token limited to one space", () => {
       expect(JSON.stringify(await byToken(script, db, row, "Info"))).not.toMatch(HIDDEN);
       expect((await script("PATCH", `/api/databases/${db.id}/rows/${row}`, { values: cellsOf(db, { Amount: Math.random() }) })).statusCode).toBe(200);
       await settle();
-      expect(await byToken(script, db, row, "Summary")).toBe(PHONE);
+      expect(await byToken(script, db, row, "Summary")).toBe(written);
       await alex.delete(`/api/automations/${saved.json().automation.id}`);
       expect((await script("PATCH", info, { config: { expression: 'prop("Note")' } })).statusCode).toBe(200);
       await change(alex, db, row, { Summary: "before" });

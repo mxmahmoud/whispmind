@@ -278,13 +278,18 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
     requireWorkspaceRole(db, user.id, req.params.id, ANY_ROLE);
     // The home page is reached from "Home", not from the tree.
     const home = homePageOf(db, user.id);
-    return { pages: listWorkspacePages(db, req.params.id).filter((p) => p.id !== home).map(toSummary) };
+    // With the settings of each page, for a script that looks after a whole space: it needn't read the pages one by one.
+    return {
+      pages: listWorkspacePages(db, req.params.id)
+        .filter((p) => p.id !== home)
+        .map((p) => ({ ...toSummary(p), fullWidth: p.fullWidth, compact: p.compact, locked: p.locked, font: p.font ?? null, description: p.description })),
+    };
   });
 
   // Pages put in the trash in this workspace that the user is allowed to restore or delete.
   app.get<{ Params: { id: string } }>("/:id/trash", async (req) => {
     const user = requireUser(req);
-    if (!getWorkspace(req.params.id)) throw notFound();
+    if (!getWorkspace(req.params.id) || !scopeAllows(req.params.id)) throw notFound();
     const rows = db
       .select()
       .from(pages)
@@ -294,7 +299,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
     const reader = pageReader(db, user.id);
     const pagesOut: TrashedPage[] = rows
       .filter((p) => atLeast(reader.role(p.id, { includeTrashed: true }), "full"))
-      .map((p) => ({ id: p.id, title: p.title, icon: p.icon, deletedAt: p.deletedAt!.toISOString() }));
+      .map((p) => ({ id: p.id, kind: p.kind, title: p.title, icon: p.icon, deletedAt: p.deletedAt!.toISOString() }));
     return { pages: pagesOut };
   });
 };

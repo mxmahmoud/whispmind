@@ -46,6 +46,8 @@ export const users = sqliteTable(
     pdfPreview: integer("pdf_preview", { mode: "boolean" }).notNull().default(true),
     // A page this person creates opens with the cursor in its title, ready to be named; on until they turn it off.
     nameNewPages: integer("name_new_pages", { mode: "boolean" }).notNull().default(true),
+    // The pages, databases and rows this person creates start full width; off until they turn it on.
+    fullWidthPages: integer("full_width_pages", { mode: "boolean" }).notNull().default(false),
     // What this person asks the assistant to change is changed at once, where ai-waits.ts allows it; off until they turn it on.
     applyAiChanges: integer("apply_ai_changes", { mode: "boolean" }).notNull().default(false),
     // How the properties of database rows opened as pages show for this person, unless a page chooses for everyone.
@@ -1084,6 +1086,8 @@ export const automations = sqliteTable(
     createdBy: text("created_by")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    // The spaces its runs keep to, those of the API token it was saved with; null when a person saved it, for all of theirs.
+    spaces: text("spaces", { mode: "json" }).$type<string[]>(),
     createdAt: createdAt(),
     // When it was last changed, or a schedule turned on; null for one never changed after it was made.
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
@@ -1178,6 +1182,9 @@ export const aiRuns = sqliteTable(
     calls: integer("calls").notNull().default(0),
     charsIn: integer("chars_in").notNull().default(0),
     charsOut: integer("chars_out").notNull().default(0),
+    // The tokens the service said it read and wrote, over all calls that it counted; null while it counted none.
+    tokensIn: integer("tokens_in"),
+    tokensOut: integer("tokens_out"),
     result: text("result", { mode: "json" }).$type<unknown>(),
     error: text("error"),
     cancelRequested: integer("cancel_requested", { mode: "boolean" }).notNull().default(false),
@@ -1394,6 +1401,8 @@ export const recurrences = sqliteTable("recurrences", {
   createdBy: text("created_by")
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
+  // The spaces it keeps to, as for a routine (automations.spaces).
+  spaces: text("spaces", { mode: "json" }).$type<string[]>(),
   createdAt: createdAt(),
 });
 

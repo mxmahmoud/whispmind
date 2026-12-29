@@ -49,8 +49,10 @@ import { adminRoutes } from "./routes/admin.js";
 import { invitationRoutes } from "./routes/invitations.js";
 import { workspaceRoutes } from "./routes/workspaces.js";
 import { pageRoutes } from "./routes/pages.js";
+import { ownWordsRoutes } from "./routes/own-words.js";
 import { linkedDatabaseViewRoutes } from "./routes/linked-database-views.js";
 import { dashboardWidgetRoutes } from "./routes/dashboard-widgets.js";
+import { mapBlockRoutes } from "./routes/map-blocks.js";
 import { dashboardLayoutRoutes } from "./routes/dashboard-layout.js";
 import { commentRoutes } from "./routes/comments.js";
 import { syncedBlockRoutes } from "./routes/synced-blocks.js";
@@ -59,7 +61,7 @@ import { createAutomations, type Automations } from "./automations.js";
 import { proposalCheck } from "./ai-proposals.js";
 import { createAiRecipes } from "./ai-recipes.js";
 import { createAiRuns, type AiRuns } from "./ai-runs.js";
-import { watchAiRuns } from "./ai-run-log.js";
+import { tellAnswer, watchAiRuns } from "./ai-run-log.js";
 import { createRecurrences, type Recurrences } from "./recurrences.js";
 import { recurrenceRoutes } from "./routes/recurrences.js";
 import { createBackups, type Backups } from "./backups.js";
@@ -477,10 +479,10 @@ export async function buildApp(opts: {
     }
     if (action.endsWith(".create") && typeof payload === "string") {
       try {
-        const body = JSON.parse(payload) as { page?: { id?: string }; database?: { id?: string }; row?: { id?: string }; created?: boolean };
+        const body = JSON.parse(payload) as { page?: { id?: string }; database?: { id?: string }; row?: { id?: string }; template?: { id?: string }; created?: boolean };
         // A daily note that was there already was only opened: nothing was made.
         if (req.routeOptions.url === "/api/journal/day" && body.created === false) return payload;
-        pageId = body.page?.id ?? body.database?.id ?? body.row?.id ?? null;
+        pageId = body.page?.id ?? body.database?.id ?? body.row?.id ?? body.template?.id ?? null;
       } catch {
         // Not JSON: no page named.
       }
@@ -578,8 +580,10 @@ export async function buildApp(opts: {
   await app.register(invitationRoutes, { prefix: "/api/invitations" });
   await app.register(workspaceRoutes, { prefix: "/api/workspaces" });
   await app.register(pageRoutes, { prefix: "/api/pages" });
+  await app.register(ownWordsRoutes, { prefix: "/api/pages" });
   await app.register(linkedDatabaseViewRoutes, { prefix: "/api/pages" });
   await app.register(dashboardWidgetRoutes, { prefix: "/api/pages" });
+  await app.register(mapBlockRoutes, { prefix: "/api/pages" });
   await app.register(dashboardLayoutRoutes, { prefix: "/api/pages" });
   await app.register(pageSectionRoutes, { prefix: "/api/pages" });
   await app.register(pageBlockRoutes, { prefix: "/api/pages" });
@@ -648,6 +652,7 @@ export async function buildApp(opts: {
     maxUploadMb: opts.config.maxUploadMb,
     appUrl: opts.config.appUrl,
     onAttachment: () => extractor.wake(),
+    tellAnswer: (userId, news) => tellAnswer(app, userId, news),
     allowInstall: opts.config.pluginInstall !== false,
     // What a plugin changes counts as an integration's change (automations may tell it apart from a person's).
     inject: async (userId, method, apiPath, body, pluginId) => {

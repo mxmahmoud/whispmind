@@ -48,6 +48,7 @@ import {
 } from "@whispmind/shared";
 import { randomId } from "../lib/browser";
 import { askConfirm } from "../lib/confirm";
+import { forInputMethod } from "../lib/focus";
 
 type Tool = DrawingTool | "eraser" | "select" | "hand";
 /** A change to the drawing: strokes taken out, strokes put in (a moved stroke is both, with the same id). */
@@ -851,6 +852,7 @@ function TextEditor({ stroke, svg, wrap, onDone }: { stroke: DrawingStroke; svg:
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation();
+        if (forInputMethod(e.nativeEvent)) return;
         if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) {
           e.preventDefault();
           finish();

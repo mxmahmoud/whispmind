@@ -128,6 +128,18 @@ describe("undoing an applied change", () => {
     expect((await boris.get(`/api/pages/${hubId}`)).statusCode).toBe(200);
   });
 
+  it("takes a reminder away with its note, and sets it again with it", async () => {
+    const date = `${new Date(Date.now() + 3 * DAY).toISOString().slice(0, 10)}T08:00`;
+    const s = await one("add_reminder", { text: "Water the beds", date, zone: "Europe/Paris" });
+    const note = stored(s).appliedRef!;
+    const listed = async () => ((await boris.get("/api/reminders")).json().reminders as { pageId: string; date: string }[]).map((r) => [r.pageId, r.date]);
+    expect(await listed()).toEqual([[note, date]]);
+    expect(await undo(s)).toMatchObject({ undo: "undone", left: [] });
+    expect([inTrash(note), await listed()]).toEqual([true, []]);
+    expect(await redo(s)).toMatchObject({ undo: "redone", left: [] });
+    expect([inTrash(note), await listed()]).toEqual([false, [[note, date]]]);
+  });
+
   it("gives cells their values back, but for those that somebody changed since, which it names", async () => {
     const base = await database("Tasks", [["When", "date"], ["State", "select", OPTIONS], ["Place", "text"], ["Sure", "checkbox"], ["Cost", "number"]]);
     const { When, State, Place, Sure, Cost, title } = base.ids as Record<string, string>;
@@ -194,6 +206,20 @@ describe("undoing an applied change", () => {
     expect(await contentOf(page)).toBe("Above\n\nFirst\n\nMilk\n\n- one more\n- two\n\nBelow");
     expect(await redo(s)).toMatchObject({ undo: "redone" });
     expect(await contentOf(page)).toBe("Above\n\nFirst\n\nMilk\n\n- one more\n- two\n\nBelow\n\nMilk\n\nLast");
+  });
+
+  it("takes out callouts and toggles it added, and none of the blocks above them", async () => {
+    const page = await boris.createPage(team, "Ideas");
+    ok(await boris.post(`/api/pages/${page}/content`, { markdown: "One\n\nTwo\n\nThree" }));
+    const before = await contentOf(page);
+    const s = await one("append_to_page", { pageId: page, markdown: "<details>\n<summary>More</summary>\n\nFirst\n\nSecond\n\n</details>\n\n> 💡 Tip\n\nLast" });
+    const types = () => readContent(app.collab, app.db, page).content!.map((n) => n.type);
+    expect(types()).toEqual(["paragraph", "paragraph", "paragraph", "details", "callout", "paragraph"]);
+    const with_ = await contentOf(page);
+    expect(await undo(s)).toMatchObject({ undo: "undone", left: [] });
+    expect(await contentOf(page)).toBe(before);
+    expect(await redo(s)).toMatchObject({ undo: "redone", left: [] });
+    expect(await contentOf(page)).toBe(with_);
   });
 
   it("leaves an empty line in a page that held nothing else, and does it for people who have it open", async () => {
@@ -615,6 +641,29 @@ describe("giving cells back", () => {
     expect(await values()).toMatchObject({ [base.ids.Note!]: "old" });
     ok(await boris.patch(url, { ...body, expected: { [base.ids.Note!]: { type: "text", value: "old" } } }));
     expect(await values()).toMatchObject({ [base.ids.Note!]: "x" });
+  });
+
+  it("takes what a cell is expected to hold by names too, and says so when that can't be said of a column", async () => {
+    const url = `/api/databases/${base.id}/rows/${row}`;
+    ok(await boris.post(`/api/databases/${base.id}/properties`, { name: "Twice", type: "formula", config: { expression: "1 + 1" } }));
+    const state = ok(await boris.post(`/api/databases/${base.id}/properties`, { name: "State", type: "select", config: { options: [{ id: "o1", name: "Open", color: "blue" }] } })).json().property.id as string;
+    const sent = async (expected: object, values: object = { Note: "x" }) => {
+      const res = await boris.patch(url, { values, expected });
+      return [res.statusCode, res.json().error];
+    };
+    const text = (value: string) => ({ type: "text", value });
+    for (const [expected, error] of [
+      [{ Twice: { type: "formula", value: 2 } }, "computed_property"],
+      [{ Nowhere: text("old") }, "unknown_property"],
+      [{ Note: text("old"), [base.ids.Note!]: text("other") }, "ambiguous_property"],
+    ] as const)
+      expect(await sent(expected)).toEqual([400, error]);
+    expect(await sent({ note: text("other") })).toEqual([409, "cells_changed"]);
+    expect(await values()).toMatchObject({ [base.ids.Note!]: "old" });
+    expect(await sent({ note: text("old"), State: { type: "select", value: null } }, { Note: "x", State: "Open" })).toEqual([200, undefined]);
+    // An option by its name, as in the values.
+    expect(await sent({ State: { type: "select", value: "open" } }, { Note: "y" })).toEqual([200, undefined]);
+    expect(await values()).toMatchObject({ [base.ids.Note!]: "y", [state]: "o1" });
   });
 
   it("names a column as the person knew it, once they can't see the row any more", async () => {

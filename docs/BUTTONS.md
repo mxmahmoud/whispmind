@@ -39,7 +39,7 @@ A public page shows them in the same places. The buttons of a column have no pos
 | Add a row to a database | A value per column (empty leaves the column empty), page content in Markdown, and optionally opens the row. |
 | Change this row | For a button column, or a button in a row's page: the columns to change. |
 | Create a page | Inside this page or another one, from a page template or not, with a title and content; optionally opens it. In a routine, see also [Templates that others may edit](ROUTINES.md#templates-that-others-may-edit). |
-| Add to a page | Adds text (Markdown) at the end of a page: this page (or row), or one you choose. It needs the right to edit that page. |
+| Add to a page | Adds text ([Markdown](API.md#page-content), with highlighted blocks and toggles) at the end of a page: this page (or row), or one you choose. It needs the right to edit that page. |
 | Notify people | Tells people in their notifications, on their devices and by e-mail: the people of a person column of the row, people you choose, or (in a routine) you. A title and an optional text, both with variables. See [Notifying people](#notifying-people). |
 | Open a page or a link | A page of Whispmind, or an address (`https://…`, or a variable such as `{{created.url}}`). For buttons only: nobody is at the screen when a routine runs. |
 | Call a webhook | Sends a POST request with JSON: the body you write, or by default the button, user, page, row, form answers and what the steps created. Home Assistant, n8n, Zapier… |
@@ -60,14 +60,17 @@ who can edit a page can make the server send requests to devices of the local ne
 a team you trust; leave it off if people you don't fully trust have an account.
 
 Redirections are followed (three at most) and checked the same way. The call must be answered within 10 seconds
-with a 2xx status, or the step fails.
+with a 2xx status, or the step fails. A routine calls once more after two seconds where the first call can't have done
+anything: no connection was made, or the server answered that it is too busy (429 or 503). A button and a form say at
+once that it failed.
 
 <a id="values-in-an-address"></a>
 
 **Values in an address.** Some values are chosen by others than you and your team. These are always one part of the address
 you wrote: an answer to a public form, a cell that a public form fills in, any cell of a database that a calendar or
 another plugin fills, and a value from the AI. This holds also when it comes by way of a formula or of the title of a row
-just added, or of a cell that a step before in the same run has filled with it.
+just added, or of a cell that a step before in the same run has filled with it, and for the title of such a row that
+somebody chooses in the button's form.
 
 - It is escaped: "door bell" arrives as `door%20bell`, and "a/b" as `a%2Fb`, not as two parts of the path.
 - It can't be just `.` or `..`, and it never chooses the server: the step fails then, and says so.
@@ -81,7 +84,8 @@ can hold a whole address.
 Whoever sends you an invitation chooses the words of its event. So once a plugin has added or changed a row of a database,
 such as a [Google calendar](GOOGLE_CALENDAR.md) or a [CalDAV or .ics calendar](CALDAV.md), all columns of that database
 count, for every row, also after the calendar is no longer synced. A webhook that takes its whole address from a column
-there fails and says why: write the server in the webhook's step, or keep the addresses in a database of your own.
+there fails and says why: write the server in the webhook's step, or keep the addresses in a database of your own. The
+[map](MAP.md) and [test management](QA.md) don't count: they write in a row only when somebody presses a button there.
 
 The server doesn't keep where a stored value came from. A value from the AI, or a copy of an answer in another column,
 that an **earlier** run stored in a cell or that a duplicated column brought along goes into the address like your own,
@@ -110,8 +114,9 @@ account. With **Quietly**, it appears under **Notifications** only: nothing on d
   its owner after their own change too (see [Who is told](ROUTINES.md#who-is-told)). A row added by a public form, by a
   script or an agent with an API token, or by a connected service is no one's own change, so the routine's owner is
   told.
-- Each button or routine keeps one entry per page and person. The next notice replaces it and comes back unread. Notices
-  about removed rows lead to the database and keep one entry per row.
+- Each button or routine keeps one entry per page and person. The next notice replaces it and comes back unread. In a
+  routine, **Collect the day's news in one notice** has it keep what an unread one of the same day said (see [Who is
+  told](ROUTINES.md#who-is-told)). Notices about removed rows lead to the database and keep one entry per row.
 - A person gets at most 30 such notices an hour, and one step tells at most 20 people. Those held back are noted in the
   routine's run, which still counts as a success.
 - Public forms never run this step. Guests can't set it up, and a guest's click on such a button tells nobody.
@@ -346,9 +351,10 @@ routine with this step, set up in a shorter form.
 - **What it reads** is set in the row "What it may read": chosen pages and databases, the web, the row that set the
   routine off, or everything you can read. [What it may read](ROUTINES.md#what-it-may-read) says how much of each is
   read, and what is left out. The websites a search may read, up to 20, are listed under **More options**: one per line,
-  each a full domain or an address. An entry that isn't one is refused when you save. An entry without `www.` stands for
-  its subdomains too; one typed with `www.` stands for that address and for the same site without `www.`, not for its
-  other subdomains. An address in this list only limits the search: its page is not read because of it. The pages to
+  each a full domain or an address. An entry that isn't one is refused when you save. A list of more than 20 stays as
+  you typed it: a line under the box says so, and nothing is saved until some are taken out. An entry without `www.`
+  stands for its subdomains too; one typed with `www.` stands for that address and for the same site without `www.`, not
+  for its other subdomains. An address in this list only limits the search: its page is not read because of it. The pages to
   read at every run are named in the box below, **Always read these pages**, shown while the step searches the web and
   as long as it holds an address: up to 5 addresses, one per line, each a full `http://` or `https://` address of a
   public page. They are read together with what the search finds, also when the search service doesn't answer, and
@@ -359,7 +365,8 @@ routine with this step, set up in a shorter form.
   checked](ROUTINES.md#how-a-result-is-checked)).
 - **Result**: a text, up to 10 named values (text, number, date, URL, yes/no), or rows added to a database you can edit:
   up to 10, or up to 10 for each choice of a column, 30 in all. The rows, and those there already, can be
-  [rated](ROUTINES.md#ratings).
+  [rated](ROUTINES.md#ratings). With a text, **Say nothing when there is nothing to report** ends the run without a word
+  then, and the steps after it don't run (see [Where the result goes](ROUTINES.md#where-the-result-goes)).
 
 It goes first and stays there, and is offered only where AI in routines is allowed. The steps after it offer its
 values, first in the list. A step with a value the AI step doesn't give (it was renamed, or the result is of another
@@ -394,7 +401,7 @@ form is gone or no longer asks for the column, or once someone copied it to anot
 can set columns yourself, which the AI then doesn't fill in. The columns for the kind, the rating and its reason are
 filled in by Whispmind: a value of your own for them is ignored. An item is left out when it is in the database already,
 also under a slightly different name or from another page, when it is in the trash, over already or waiting for your OK
-in an earlier result, or when a unique column refuses it. The run's note names what was left out, and of what waits only
+in an earlier result, when it begins later than the days you gave, or when a unique column refuses it. The run's note names what was left out, and of what waits only
 how many there are. How that is told, and what becomes of dates and prices, is said under [Entries of each kind, and no
 doubles](ROUTINES.md#entries-of-each-kind-and-no-doubles). `{{ai.count}}` and `{{ai.text}}` are those of the new rows,
 not of the entries rated anew.
@@ -405,8 +412,8 @@ gathered or to your pages. In an address you write, a value from the AI is only 
 which other people see in their lists.
 
 **Requests.** The step uses the requests of the day of the person the routine runs as. A routine starts one AI run at a
-time, about a minute apart: rows added together take turns. When the requests or the runs of the day are used up, the
-service doesn't answer, or an administrator turned AI in routines off, the run is skipped, which never pauses the
+time, about a minute apart: rows added together take turns. When the requests or the runs of the day are used up
+(or fewer requests are left than the step needs), the service doesn't answer, or an administrator turned AI in routines off, the run is skipped, which never pauses the
 routine; the routine says beforehand when AI in routines is off. A run is also skipped when the step is to add rows from
 the web and no web page could be read: the AI isn't asked for any, nothing is added, the steps after it don't run, and
 the history says why. What the search service says of a page that couldn't be read isn't enough for rows; a text or
@@ -453,7 +460,40 @@ and other routines use the server's. A new routine starts in the time zone of th
 ## Forms
 
 Fields are text, long text, number, date, choice, checkbox or person, each possibly required. The form opens when the
-button is clicked; its answers then fill the steps' `{{form.<field>}}`.
+button is clicked; its answers then fill the steps' `{{form.<field>}}`. A date can start with today, the day it is for
+whoever opens the form.
+
+### Choices from a column
+
+The choices of a field of the type **Choice** are typed there, separated by commas, or come **From a column** of a
+database, so that nobody keeps the same list in two places:
+
+- **A select, multi-select or status column** gives its options, as they are when the form opens. A new option is offered
+  the next time.
+- **A relation** gives the rows it leads to. The form shows 50 of them, finds the others by the letters typed, and brings
+  more on request.
+
+They are read with the rights of the person who fills in the form: someone who can't open the database, or the one that a
+relation leads to, is told so in place of the choices, and so is everybody once the column is gone. The answer is
+checked again when it is sent. If the option was deleted or the row put in the trash meanwhile, nothing is written, and
+the form offers what there is now, with that choice taken out of the answer. So does a form on a public link, also for an
+option that was renamed, as visitors answer by the names.
+
+The names of the options are also stored with the button, at most 100 of them, for an app from before Whispmind 6.4.0,
+which offers these. Since 6.3.4 such an app asks before it saves over settings that it doesn't know. So whoever can read
+the page can read these names. Of rows nothing is stored, and such an app has none to offer.
+
+### Several choices
+
+With **Several choices**, an answer can hold up to 100 of them, and **All ticked at first** has the form start with every
+choice ticked (not for rows, and not with more than 100). A step uses the answer like any other:
+
+- When the value of a column is just `{{form.<field>}}`, a multi-select column gets each choice, and a relation each
+  row. A comma in a name does no harm. A select or status column holds one choice: the step fails when there are more.
+- In a text, the names stand one after the other, with commas between them.
+- A webhook without a body of its own gets the names as a list.
+
+A single choice fills a relation in the same way, when the choices are rows of the database it leads to.
 
 ### Public link
 
@@ -461,14 +501,17 @@ In a page's button with a form, **Create a public link** gives an address (`/f/�
 for instance to collect expenses or ideas from family members. Their answers run the button's **Add a row** and
 **Call a webhook** steps with the rights of the person who published the form (the other steps don't run, and `{{user}}`
 and `{{me}}` are empty). Answers are limited to 10 a minute from one address. Remove the link to close the form. So does
-taking the button out of the page, or all its questions.
+taking the button out of the page, or all its questions. A removed link stays removed: whoever still has the button's
+settings open and changes its password or its end, or publishes the form, makes no new one by it. Only **Create a public
+link** does, with another address.
 
 **What visitors get is what was published.** Making the link publishes the button's questions and steps as you see them,
 and so does saving the button later, as long as the form is yours and nobody else changed the button before. When
 somebody else changes it, visitors notice nothing: the form goes on as you published it. The button's settings then say
 that it was changed. Look through the questions and steps, and press **Publish this version with my rights** to have the
 form use them. The same button takes over a form that somebody else published, at the same address: its answers then run
-with your rights. Saving never does that. Only the person who published a form changes its password and its end.
+with your rights, and whoever had published it before gets a notice. Saving never does that. Only the person who published
+a form changes its password and its end.
 
 A form runs only while the person who published it may edit the page. Guests can't publish a form, neither of a button
 nor [of a database](DATABASES.md#public-forms).
@@ -479,6 +522,12 @@ closed, as somebody could have changed its steps to use its author's rights, and
 guests are closed too, and so are those of accounts that are disabled at that start; their authors get no notice,
 neither then nor when the account is enabled again. A closed form is opened again with **Publish this version with my
 rights**, and keeps its address.
+
+**Choices from a column.** Visitors see the names of the options, and nothing else of the database: neither what it is
+called nor its rows. They are read with the rights of the person who published the form, as they are at that moment, so an
+option added later is offered as well. The rows of a relation are never shown: a form that asks for them can't be
+published. A public form closes once its column is gone, leads to rows, or can't be opened any more by the person who
+published it. Its settings then say that it is closed.
 
 **People.** Visitors aren't asked questions about people, as they may not see who has an account: such a question stays
 out of the public form and counts as not answered, also when it is required. A name or an email that a visitor types can

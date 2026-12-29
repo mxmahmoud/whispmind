@@ -22,7 +22,7 @@ import {
   useTabs,
   type Tab,
 } from "../lib/tabs";
-import { fetchWorkspacePages, keys, usePage, useSharedPages, useWorkspaces } from "../lib/queries";
+import { fetchWorkspacePages, keys, useLinkedPage, usePage, useSharedPages, useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { pageTitle } from "../lib/tree";
 import { PageGlyph } from "../lib/icons";
@@ -146,13 +146,16 @@ function usePageSummaries() {
   }, [shared, version]);
 }
 
-/** What a tab shows: its title and icon. */
-function usePlace(path: string, pages: Map<string, PageSummary>): { title: string; icon: ReactNode } {
+/** What a tab shows: its title and icon. `shown`: its page is the one on screen. */
+function usePlace(path: string, pages: Map<string, PageSummary>, shown: boolean): { title: string; icon: ReactNode } {
   const pathname = path.split("?")[0]!;
   const pageId = /^\/page\/([^/]+)/.exec(pathname)?.[1] ?? "";
   const known = pages.get(pageId);
-  // Pages not in the sidebar (a database's rows): fetched on their own.
-  const detail = usePage(pageId, !!pageId && !known).data;
+  // Pages not in the sidebar (a database's rows): the one on screen is asked for by itself, which counts as a visit. The
+  // others are asked for here, and that is none: nobody has opened them.
+  const own = usePage(pageId, false).data;
+  const linked = useLinkedPage(known || shown ? "" : pageId).data;
+  const detail = shown ? own : linked;
   const workspaces = useWorkspaces().data;
   const icon = (node: ReactNode) => <span className="flex w-4 shrink-0 justify-center text-neutral-500">{node}</span>;
   if (pageId) {
@@ -322,7 +325,7 @@ function TabItem({
   onDragOver: (e: React.DragEvent) => void;
   onDrop: (e: React.DragEvent) => void;
 }) {
-  const { title, icon } = usePlace(tab.path, pages);
+  const { title, icon } = usePlace(tab.path, pages, active);
   const line = dropLine === "before" ? "shadow-[inset_2px_0_0_0] shadow-blue-500" : dropLine === "after" ? "shadow-[inset_-2px_0_0_0] shadow-blue-500" : "";
   return (
     <div

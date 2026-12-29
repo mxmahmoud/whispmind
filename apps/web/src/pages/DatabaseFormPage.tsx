@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
 import { appName, t, type PublicDatabaseForm, type SubmitDatabaseFormResult } from "@whispmind/shared";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { BrandLogo, useBranding } from "../lib/branding";
 import { pageIcon } from "../lib/icons";
 import { Button } from "../components/ui";
@@ -36,10 +36,12 @@ export function DatabaseFormPage() {
   const [error, setError] = useState<unknown>(null);
   const [done, setDone] = useState<SubmitDatabaseFormResult | null>(null);
   const [round, setRound] = useState(0);
+  /** Its questions and their options may be others by now. What was answered stays. */
+  const readAgain = () => void qc.invalidateQueries({ queryKey: key });
 
   if (form.isLoading) return <FormCard>{t("common.loading")}</FormCard>;
   const lock = lockOf(form.error);
-  if (lock) return <PublicLock lock={lock} unlockPath={`/database-forms/${token}/unlock`} onUnlocked={() => void qc.invalidateQueries({ queryKey: key })} />;
+  if (lock) return <PublicLock lock={lock} unlockPath={`/database-forms/${token}/unlock`} onUnlocked={readAgain} />;
   const data = form.data;
   if (!data) {
     return (
@@ -65,6 +67,8 @@ export function DatabaseFormPage() {
       window.scrollTo({ top: 0 });
     } catch (err) {
       setError(err);
+      // An answer doesn't fit. After any other refusal the form may be locked or closed, and with it would go what was typed.
+      if (err instanceof ApiError && err.status === 400) readAgain();
     } finally {
       setBusy(false);
     }
@@ -79,7 +83,14 @@ export function DatabaseFormPage() {
           <h1 className="text-xl font-semibold">{done.title || t("dbForm.thanksDefault")}</h1>
           {done.message && <p className="text-sm whitespace-pre-line text-neutral-600 dark:text-neutral-400">{done.message}</p>}
           {done.again && (
-            <Button variant="ghost" onClick={() => setDone(null)} data-form-again>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setDone(null);
+                readAgain();
+              }}
+              data-form-again
+            >
               {t("dbForm.again")}
             </Button>
           )}

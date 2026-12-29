@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, sql, type SQLWrapper } from "drizzle-orm";
+import { and, count, eq, inArray, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import {
   atLeast,
   calcVariables,
@@ -19,14 +19,14 @@ import {
 } from "@whispmind/shared";
 import { z } from "zod";
 import { currentTokenScope } from "./api-tokens.js";
-import { accessOf, pausedReasonOf, runStatus, skipReason, toAutomation, triggerOf } from "./automations.js";
+import { accessOf, loggedAhead, pausedReasonOf, runStatus, skipReason, toAutomation, triggerOf } from "./automations.js";
 import { peopleNames } from "./buttons.js";
 import { listProperties } from "./databases.js";
 import type { Db, DbLike } from "./db/index.js";
-import { automationRuns, automations, databaseViews } from "./db/schema.js";
+import { automationRuns, automations, databaseViews, workspaces } from "./db/schema.js";
 import { isGuest } from "./guests.js";
 import { HttpError } from "./http.js";
-import { getChain, getPageRole, isTrashed, roleFromChain } from "./permissions.js";
+import { getChain, getPageRole, isTrashed, memberWorkspaceIds, roleFromChain } from "./permissions.js";
 import { knownUserIds, type UserRow } from "./users.js";
 
 /**
@@ -248,6 +248,14 @@ export function shownTo(db: Db, user: UserRow, a: AutomationRow, reduced: boolea
   return reduced ? reducedView(whole, knownNames(db, user, [a.createdBy]).get(a.createdBy) ?? null) : whole;
 }
 
+/** The names of the spaces that a routine set up with an API token keeps to, of those this person is in; null when it keeps to none. */
+function limitedTo(db: Db, user: Pick<UserRow, "id">, { spaces }: Pick<AutomationRow, "spaces">): string[] | null {
+  if (!spaces) return null;
+  const mine = memberWorkspaceIds(db, user.id).filter((id) => spaces.includes(id));
+  const found = mine.length ? db.select({ name: workspaces.name, kind: workspaces.kind }).from(workspaces).where(inArray(workspaces.id, mine)).all() : [];
+  return found.map(({ name, kind }) => (kind === "personal" ? t("workspace.personal") : name)).sort(collator({ sensitivity: "base", numeric: true }).compare);
+}
+
 /** One routine, with its latest runs, for someone who may see it (rightsOf). */
 export function routineDetail(db: Db, user: UserRow, a: AutomationRow, { rights, reduced }: Standing, runs: number): RoutineDetail {
   const automation = shownTo(db, user, a, reduced, runs);
@@ -258,6 +266,7 @@ export function routineDetail(db: Db, user: UserRow, a: AutomationRow, { rights,
     nextRunAt: nextRunAt(automation.enabled, triggerOf(a), new Date()),
     // The names of what is shown: the reduced view holds the ids of its database and its owner, and no other.
     refs: refsFor(db, user, reduced ? { pages: a.databaseId ? [a.databaseId] : [], people: [automation.createdBy] } : idsIn(automation)),
+    limitedTo: reduced ? null : limitedTo(db, user, a),
   };
 }
 
@@ -324,7 +333,10 @@ export function listRoutines(
     .from(automations)
     .where(listed)
     .all();
-  // The newest line of each in the run log, found through its index. What a held run holds is never read here.
+  // The newest line of each in the run log, found through its index: one from later than now only where there is no other, as in the
+  // history (latestRuns in automations.ts). What a held run holds is never read here.
+  const newest = (when: SQL) =>
+    sql`(SELECT newest.id FROM automation_runs newest WHERE newest.automation_id = ${automations.id} ${when} ORDER BY newest.created_at DESC, newest.rowid DESC LIMIT 1)`;
   const lastRuns = new Map(
     db
       .select({
@@ -338,10 +350,7 @@ export function listRoutines(
       .from(automations)
       .innerJoin(
         automationRuns,
-        eq(
-          automationRuns.id,
-          sql`(SELECT newest.id FROM automation_runs newest WHERE newest.automation_id = ${automations.id} ORDER BY newest.created_at DESC, newest.rowid DESC LIMIT 1)`,
-        ),
+        eq(automationRuns.id, sql`coalesce(${newest(sql`AND newest.created_at <= ${loggedAhead().getTime()}`)}, ${newest(sql``)})`),
       )
       .where(listed)
       .all()
@@ -366,8 +375,8 @@ export function listRoutines(
       if (!standing.see) return [];
       const run = lastRuns.get(a.id);
       const holds = waiting.get(a.id) ?? 0;
-      // As the app groups them: paused by the server, a result waiting for the person, or a last run that failed.
-      const look = !!pausedReasonOf(a) || holds > 0 || (!!run && runStatus(run) === "error");
+      // As the app groups them: paused by the server, a result waiting for the person, or a last run that failed or was missed.
+      const look = !!pausedReasonOf(a) || holds > 0 || (!!run && (runStatus(run) === "error" || skipReason(run) === "missed"));
       const place: Place = [look ? 0 : 1, a.name, a.id];
       return !after || compare(place, after) > 0 ? [{ a, standing, run, holds, place }] : [];
     })

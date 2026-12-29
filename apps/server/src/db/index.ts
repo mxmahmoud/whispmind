@@ -52,6 +52,28 @@ function recordableHashes(file: string): string[] {
 /** Drizzle's table of applied migrations, as its migrator creates it: both read and write the same rows. */
 const CREATE_MIGRATIONS_TABLE = `CREATE TABLE IF NOT EXISTS "__drizzle_migrations" (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at numeric)`;
 
+/** The migration that gives `automations` the column `spaces`. */
+const SPACES_TAG = "0091_token_spaces";
+
+/**
+ * Keeps `automations.spaces` through the migrations. A data folder of the other fork of the original ran the file that is
+ * 0091_token_spaces here, but never 0081_personal_routines, which makes the table anew with the columns this fork had then:
+ * without this, the column would be gone and never come back, and what was set up with a token would lose its limit. Release
+ * 6.3.6 didn't know of it, and has left such folders without the column: they get it back here, empty. Read before the
+ * migrations; what it gives puts back what is missing after them, once all of `tags` are recorded.
+ */
+function keepSpaces(sqlite: Database.Database, tags: readonly string[]): () => void {
+  const there = () => sqlite.prepare("SELECT 1 FROM pragma_table_info('automations') WHERE name = 'spaces'").get() !== undefined;
+  const kept = there() ? sqlite.prepare<[], { id: string; spaces: string }>("SELECT id, spaces FROM automations WHERE spaces IS NOT NULL").all() : [];
+  return () => {
+    // Up to an earlier migration the column isn't due yet: its own one still adds it.
+    if (there() || !tags.includes(SPACES_TAG)) return;
+    sqlite.exec("ALTER TABLE `automations` ADD `spaces` text");
+    const put = sqlite.prepare("UPDATE automations SET spaces = ? WHERE id = ?");
+    for (const { id, spaces } of kept) put.run(spaces, id);
+  };
+}
+
 /**
  * Applies, in one transaction, the journal's migrations that the database hasn't recorded.
  *
@@ -71,6 +93,7 @@ export function applyMigrations(db: BetterSQLite3Database<Record<string, unknown
   // Immediate: a second process starting on the same file waits for the first, then reads what it recorded.
   sqlite.transaction(() => {
     sqlite.exec(CREATE_MIGRATIONS_TABLE);
+    const putSpacesBack = keepSpaces(sqlite, tags);
     const rows = sqlite.prepare<[], { hash: string; created_at: number }>(`SELECT hash, created_at FROM "__drizzle_migrations"`).all();
     const hashes = new Set(rows.map((row) => row.hash));
     const dates = new Set(rows.map((row) => Number(row.created_at)));
@@ -86,6 +109,7 @@ export function applyMigrations(db: BetterSQLite3Database<Record<string, unknown
       hashes.add(migration.hash);
       dates.add(migration.folderMillis);
     });
+    putSpacesBack();
   }).immediate();
 }
 

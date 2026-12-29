@@ -958,6 +958,65 @@ describe("what becomes of what is found", () => {
     expect((await rowsOf()).map((row) => row.title)).toEqual(["Fair", "Open stage", "Flea market", "Climbing hall"]);
   });
 
+  it("adds only what begins within the days it looks ahead, and says from which day on it left things out", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    draftOf(
+      { [cols.title!]: "Harvest fair", Date: inDays(29) },
+      { [cols.title!]: "Weekly market", Date: inDays(33) },
+      { [cols.title!]: "Weekly market", Date: inDays(40) },
+      { [cols.title!]: "Open stage", Date: inDays(28) },
+      { [cols.title!]: "Light show", Date: { start: inDays(-3), end: inDays(60) } },
+      { [cols.title!]: "Climbing hall" },
+    );
+    const until = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date(inDays(28)));
+    // What begins later takes no place: the three after it are added, that without a day too.
+    expect(await run(await routine({ within: 28 }))).toMatchObject({
+      outcome: { rows: 3 },
+      note: `2 suggestions were left out: they begin after ${until} (“Harvest fair”, “Weekly market”).`,
+    });
+    expect((await rowsOf()).map((row) => row.title)).toEqual(["Open stage", "Light show", "Climbing hall"]);
+    expect(outputOf().doubles).toEqual([
+      { title: "Harvest fair", later: true },
+      { title: "Weekly market", later: true },
+    ]);
+    expect(of("draft")[0]!.system).toContain(`Leave out what begins after ${inDays(28)}.`);
+    // Any other routine adds them, and is told nothing of days ahead.
+    await emptied();
+    calls = [];
+    expect((await run(await routine({ max: 5 }))).outcome).toMatchObject({ rows: 5 });
+    expect(of("draft")[0]!.system).not.toContain("begins after");
+  });
+
+  it("goes by the date after which an entry is over, where there are several", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const property = async (name: string, type: string) => (await boris.post(`/api/databases/${db}/properties`, { name, type, config: {} })).json().property.id as string;
+    const [rating, takesPlace] = [await property("Rating", "number"), await property("Takes place", "date")];
+    draftOf({ [cols.title!]: "Harvest fair", Date: inDays(0), "Takes place": inDays(30) }, { [cols.title!]: "Open stage", Date: inDays(30), "Takes place": inDays(3) });
+    await run(await routine({ within: 14, rate: { propertyId: rating, overId: takesPlace } }));
+    expect((await rowsOf()).map((row) => row.title)).toEqual(["Open stage"]);
+    expect(outputOf().doubles).toEqual([{ title: "Harvest fair", later: true }]);
+  });
+
+  it("takes a report that another website carries already for the same, for a routine that wants it once", async () => {
+    whatsOn();
+    const title = "Harbour crane saved from the scrapyard";
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const there = () => boris.post(`/api/databases/${db}/rows`, { title, values: { [cols.Link!]: "https://example.org/crane", [cols.Date!]: { start: inDays(-1), end: null } } });
+    draftOf({ [cols.title!]: title, Date: inDays(0), Link: 1 });
+    await there();
+    expect((await run(await routine())).outcome).toMatchObject({ rows: 1 });
+    await emptied();
+    await there();
+    expect(await run(await routine({ oneStory: true }))).toMatchObject({ outcome: {}, note: `1 suggestion was left out: it is in the database already (“${title}”).` });
+    // Two issues of one website are two all the same.
+    await emptied();
+    results = () => [{ url: `${origin}/music`, title: "Music" }, { url: `${origin}/food`, title: "Food" }];
+    draftOf({ [cols.title!]: "Weekly roundup of the region", Date: inDays(-7), Link: 1 }, { [cols.title!]: "Weekly roundup of the region", Date: inDays(0), Link: 2 });
+    expect((await run(await routine({ oneStory: true }))).outcome).toMatchObject({ rows: 2 });
+  });
+
   it("takes nothing for over by another date than the one its routine names", async () => {
     whatsOn();
     results = () => [{ url: `${origin}/music`, title: "Music" }];

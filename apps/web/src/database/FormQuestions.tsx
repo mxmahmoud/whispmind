@@ -36,8 +36,15 @@ export function FormQuestions({
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [website, setWebsite] = useState("");
   const set = (id: string, value: unknown) => setAnswers((a) => ({ ...a, [id]: value }));
+  /** An answer, without the options that the question doesn't have any more once the form was read again. */
+  const answerOf = ({ id, options }: PublicFormQuestion) => {
+    const value = answers[id];
+    const isThere = (one: unknown) => !options || options.some((o) => o.id === one);
+    if (Array.isArray(value)) return value.filter(isThere);
+    return !value || isThere(value) ? value : undefined;
+  };
   // As they are sent, a number as the number: the server decides by the same values which questions were asked.
-  const given = Object.fromEntries(questions.map((q) => [q.id, isNumber(q.type) ? numberAnswer(answers[q.id]) : answers[q.id]]));
+  const given = Object.fromEntries(questions.map((q) => [q.id, isNumber(q.type) ? numberAnswer(answers[q.id]) : answerOf(q)]));
   const shown = visibleQuestions(questions, given);
 
   const submit = (e: FormEvent) => {
@@ -50,7 +57,7 @@ export function FormQuestions({
     <form onSubmit={submit} className="space-y-5" data-database-form>
       {shown.map((q) => (
         <div key={q.id} className="nt-unfold" data-form-question={q.id}>
-          <QuestionInput question={q} value={answers[q.id]} onChange={(v) => set(q.id, v)} />
+          <QuestionInput question={q} value={answerOf(q)} onChange={(v) => set(q.id, v)} />
         </div>
       ))}
       {/* Left empty by people, who don't see it; robots fill every field in. */}

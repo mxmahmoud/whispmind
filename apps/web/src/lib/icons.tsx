@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
-import { Database, FileText, Rows3 } from "lucide-react";
-import { customIconId, customIconUrl, t, type PageKind } from "@whispmind/shared";
+import { Database, Eye, FileText, MessageSquareText, Pencil, Rows3, UserRoundCheck, type LucideIcon } from "lucide-react";
+import { customIconId, customIconUrl, t, type PageKind, type PageRole } from "@whispmind/shared";
+
+/** What a person may do with a page, as a sign beside its words. Not a lock: that says that the page itself is locked. */
+export const ROLE_ICONS: Record<PageRole, LucideIcon> = { full: UserRoundCheck, editor: Pencil, commenter: MessageSquareText, viewer: Eye };
 
 /**
  * A page icon to show: the emoji, or the uploaded image, as big as the text around it. Null without an icon, so that
