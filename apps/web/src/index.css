@@ -1242,6 +1242,7 @@ body.nt-dragging-column * {
 .whispmind-content .button-tile [data-button-run] {
   @apply min-h-14 w-full justify-center px-2;
 }
+/* A name too long for two lines is shortened before it comes to that (buttons/tileName.ts): the dots of line-clamp are not whole here. */
 .whispmind-content .button-tile [data-button-run] > .truncate {
   @apply line-clamp-2 text-center leading-5 whitespace-normal;
   overflow-wrap: anywhere;
