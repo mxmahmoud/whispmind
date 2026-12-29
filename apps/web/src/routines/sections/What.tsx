@@ -161,6 +161,7 @@ function Steps(props: SectionProps) {
         automation
         hasRow={row}
         databaseId={form.databaseId}
+        rowRemoved={form.when.type === "row_removed"}
         folded
         line={(step) => stepLine(step, ctx.refs, ctx.database?.properties, { row, owner: ownerOf(form, ctx) })}
         sourcesElsewhere={form.steps[0]?.type === "ai"}

@@ -100,6 +100,18 @@ describe("a task's words", () => {
 });
 
 describe("fixed steps", () => {
+  it("offer to collect the day's news for a row that is added, and not for one that is removed", async () => {
+    for (const [when, shown] of [["row_added", 1], ["row_removed", 0]] as const) {
+      store(automation({ trigger: { type: when }, steps: [{ type: "notify", to: [{ kind: "runner" }], title: "Done" }, { type: "webhook", url: "https://example.org/hook" }] }));
+      await draw(<RoutineEditor id="r1" onClose={() => {}} />, "/routines/r1");
+      await toggleRow("what");
+      await click(one("[data-step-head]"));
+      expect([when, all("[data-notify-quiet]").length, all("[data-notify-daily]").length]).toEqual([when, 1, shown]);
+      await teardown();
+      setup();
+    }
+  });
+
   it("are one line each, and open one at a time", async () => {
     await open(fiveSteps);
     expect(folded()).toHaveLength(5);

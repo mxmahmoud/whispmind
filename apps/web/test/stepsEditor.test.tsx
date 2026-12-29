@@ -217,6 +217,27 @@ describe("the list of steps", () => {
     expect(box(await draw([tell], { automation: false }))).toBeUndefined();
   });
 
+  it("offers it nowhere where every notice stays by itself: about something made anew each time, or a removed row", async () => {
+    const page: ButtonStep = { type: "create_page", parentId: "p1", templateId: null, title: "Week", open: false };
+    const text: ButtonStep = { type: "append_page", pageId: "p1", content: "Line" };
+    const found: ButtonStep = { ...ask, output: { kind: "rows", databaseId: "db1", max: 3, values: {} } };
+    const drawn = async (steps: ButtonStep[], props: Partial<StepsEditorProps> = {}) => {
+      const list = await draw(steps, props);
+      const shown = list.box.querySelectorAll("[data-notify-daily]").length;
+      await act(async () => root!.unmount());
+      return shown;
+    };
+    const personal = { data: null, hasRow: false };
+    // What a step made last is what the notice is about.
+    for (const [steps, shown] of [[[page], 0], [[add], 0], [[text], 1], [[found], 1], [[page, text], 1], [[text, page], 0], [[page, hook], 0]] as const)
+      expect([steps.map((s) => s.type), await drawn([...steps, tell], personal)]).toEqual([steps.map((s) => s.type), shown]);
+    expect([await drawn([tell], { hasRow: false, databaseId: "db1" }), await drawn([page, tell], { hasRow: false, databaseId: "db1" })]).toEqual([1, 0]);
+    // Of a row it is always about that row, unless that is one that was removed.
+    expect([await drawn([page, tell]), await drawn([tell], { rowRemoved: true })]).toEqual([1, 0]);
+    // One that has it on can turn it off.
+    expect(await drawn([page, { ...tell, daily: true }], personal)).toBe(1);
+  });
+
   it("offers {{result}} at a message after a step that writes, and each field its own button", async () => {
     const offered = async (steps: ButtonStep[]) => {
       const list = await draw(steps);

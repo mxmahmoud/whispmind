@@ -421,7 +421,7 @@ in a Person column of the row. In fixed steps, the step **Notify people** says i
   longer fits is left out at the end, with "…". Each person has their own: whether you read it changes nothing for the
   others. The push and the e-mail come with every run as before, with the text as it is by then. Where every
   notice stays by itself anyway, the switch isn't there: in a routine without a database whose result goes nowhere, and
-  in one that makes a new page each time.
+  in one that tells about a page or a row it makes anew each time, or about a row that was removed.
 - You are told when a routine begins to fail, when it is paused, and when one of its runs is found unfinished after a
   restart (see [Order, restarts and missed times](#order-restarts-and-missed-times)). After 30
   notices in an hour none of these comes either; the list of routines still puts it first, under **Needs a look**.
