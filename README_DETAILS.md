@@ -226,13 +226,14 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 
 - Databases: typed columns (text, number, currency amount, percent (optionally as a progress bar), date, select,
   multi-select, status (choices in To do / In progress / Done), checkbox, link, email, phone, person, files, ID
-  (numbered rows with an optional prefix), created time, last edited time, created by, last edited by), table view (column order, width and visibility),
-  each row opens as a page with its properties. Rows have a full menu (right click or ⋮⋮: favorite, icon, open,
-  copy link, duplicate, trash), a "+" to add one just below, and can be dragged to reorder them. A row opens in a
-  side panel beside the page, or as a full page. A table can be worked through with the keyboard, a column follows the
-  mouse as you move it, and the choices of a select, multi-select or status column can be added, renamed, colored and
-  put in order in the column's menu. On a phone, where rows show as cards, several can be selected at once. A database
-  can be a page of its own or embedded in a page (`/database` command), and shows read-only on public links.
+  (numbered rows with an optional prefix), created time, last edited time, created by, last edited by), table view
+  (column order, width and visibility), each row opens as a page with its properties. Rows have a full menu (right
+  click or ⋮⋮: favorite, icon, open, copy link, duplicate, trash), a "+" to add one just below, and can be dragged to
+  reorder them. A row opens in a side panel beside the page, or as a full page. A table can be worked through with the
+  keyboard, a column follows the mouse as you move it, and the choices of a select, multi-select or status column can
+  be added, renamed, colored and put in order in the column's menu. One value can be given to several selected rows at
+  once, with an Undo, also on a phone, where rows show as cards. A database can be a page of its own or embedded in a
+  page (`/database` command), and shows read-only on public links.
 - Database pages are easy to spot: a small mark on their icon everywhere, a "Database" badge that explains them, and a
   short description under the title.
 - Public forms on databases: anyone with the link answers questions (one per column, some asked only depending on an
@@ -281,18 +282,19 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 ### Routines and buttons
 
 - Routines (formerly Automations): at set times, also several a day, before a date, when a row is added, changed or
-  removed, when certain weather is forecast, or by hand. A routine sends a message, runs steps (e.g. "Status set to Paid
-  → fill in the payment date"), or gives the AI a task in words that reads only what you allow: pages, databases, the
-  web. From the web it can collect several entries of each kind without doubles, with prices and dates, and rate them by
-  what you like. It can ask you before it writes, be tried out first, and shows what its last runs did. Each person has
-  routines of their own on a Routines page, and a database lists those that belong to it. AI agents can manage a
-  database's through MCP (without webhooks, messages and AI), e.g. a monthly row of a view's totals into a history
-  database with `{{calc.<view>.<column>.sum}}`. Steps can hold formulas (`{{= dateAdd(prop("Due"), 1, "weeks")}}`). See
+  removed, when certain weather is forecast, or by hand. A routine sends a message, runs steps (e.g. "Status set to
+  Paid → fill in the payment date"), or gives the AI a task in words that reads only what you allow: pages, databases,
+  the web. From the web it can collect several entries of each kind without doubles, with prices and dates, and rate
+  them by what you like. It can keep silent when there is nothing to report, and collect the day's news in one notice.
+  It can ask you before it writes, be tried out first, and shows what its last runs did. Each person has routines of
+  their own on a Routines page, and a database lists those that belong to it. AI agents can manage a database's through
+  MCP (without webhooks, messages and AI), e.g. a monthly row of a view's totals into a history database with
+  `{{calc.<view>.<column>.sum}}`. Steps can hold formulas (`{{= dateAdd(prop("Due"), 1, "weeks")}}`). See
   [docs/ROUTINES.md](docs/ROUTINES.md).
 - Buttons with steps and forms: add a row, change the current row, create a page from a template, add text to a page,
-  notify people, open a link, call a webhook, after an optional form that can also be opened by a public link. Values
-  such as a column or today's date are picked from a list and stand in the text by their names. See
-  [docs/BUTTONS.md](docs/BUTTONS.md).
+  notify people, open a link, call a webhook, after an optional form that can also be opened by a public link. The
+  choices of a question can come from a column of a database. Values such as a column or today's date are picked from a
+  list and stand in the text by their names. See [docs/BUTTONS.md](docs/BUTTONS.md).
 - Dates written in plain words (`@tomorrow 9am`, `@vendredi`, `@in 3 days`) with reminders, sent as notifications
   to the phone or computer, and by e-mail. The Android app shows them without a push service, over plain HTTP too.
 - E-mail through any SMTP server or Resend, set in Administration: reminders, mentions, replies, invitations and
@@ -333,11 +335,13 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
     a page or about everything one can read, with your own key (Anthropic, OpenAI, Mistral) or a model on your network
     (Ollama). The chat has one way to ask: the assistant looks up what an answer needs by itself, in the pages and
     databases one can read (the answer cites the pages, rights checked) and in the help of the app, and shows what it
-    looks up. When an administrator allows it, the chat also makes the changes one asks for, which wait for Apply or are
-    made at once with Undo, as each person chooses; it looks things up on the web, once the person has said yes; and
-    routines can give the AI a task. Under "About me" each person can write once what they like, for the assistant to go
-    by. Nothing is sent without a click, except by routines that someone set up with the AI and by the search by
-    meaning, which indexes the pages, once an administrator allows them ([docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)).
+    looks up. An answer goes on when one leaves, and is there when one comes back. When an administrator allows it, the
+    chat also sets reminders and makes the changes one asks for, which wait for Apply or are made at once with Undo, as
+    each person chooses; it looks things up on the web, once the person has said yes; and routines can give the AI a
+    task. Under "About me" each person can write once what they like, for the assistant to go by. Nothing is sent
+    without a click, except by routines that someone set up with the AI and by the search by meaning, which indexes the
+    pages, once an administrator allows them. Administrators see how many tokens each person uses, and about what they
+    cost ([docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)).
 
 ### Import, export and backups
 
