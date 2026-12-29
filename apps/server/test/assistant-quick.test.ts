@@ -302,7 +302,8 @@ describe("AI assistant: quick answers", () => {
     reply = (res, seen) => {
       if (received.length % 2 === 1) return write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...(milk = adding(list, "Milk")(seen)), tools: [{ table: "Shopping" }] })}`);
       const said = /^Change 1: made\.$/m.test(seen.text) && /\| Milk \|/.test(seen.text) ? "It holds milk now [1]." : "I can't tell.";
-      write(res, `${said}\n<${seen.act}>${JSON.stringify({ changes: [{ ...milk.changes[0], summary: "Adds more milk" }] })}`);
+      const eggs = JSON.parse(JSON.stringify(milk.changes[0]).replaceAll("Milk", "Eggs")) as object;
+      write(res, `${said}\n<${seen.act}>${JSON.stringify({ changes: [eggs] })}`);
     };
     const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "Add milk to the shopping list, and tell me what is on it then" }));
     const got = read(res.body);
@@ -2434,6 +2435,25 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     await followed({ messages, askId: "question-words-90" });
     await followed({ messages, askId: "question-words-91", consentOf: "question-words-90", grant: "chat", words: "Oui, puis note-le" });
     expect(quickly.mock.calls.at(-1)![1]).toMatchObject({ said: "Oui, puis note-le" });
+  });
+
+  it("gives the model what was said with the yes as the person's words, and nothing more than the question for a bare yes", async () => {
+    await withWeb();
+    reply = searching();
+    const QUESTION = "Wann öffnet das Freibad?";
+    /** What the model is sent first once the card was answered with these words. */
+    const given = async (n: number, words?: string) => {
+      const chatId = await newChat({ scope: "all" });
+      expect(types(await followed({ chatId, askId: `question-spoke-${n}0`, question: QUESTION }))).toEqual(["consent", "timing"]);
+      received = [];
+      const got = await consented({ chatId, askId: `question-spoke-${n}1`, of: `question-spoke-${n}0`, grant: "chat", ...(words ? { words } : {}) });
+      expect(got.text).toBe("It opens at nine [1].");
+      return received[0]!.messages.at(-1)!;
+    };
+    const more = await given(1, "ja, und trag es gleich als Termin ein");
+    expect(more.role).toBe("user");
+    expect(more.content.endsWith(`${QUESTION}\n\nAsked whether the web may be used for this, they answered: ja, und trag es gleich als Termin ein`)).toBe(true);
+    for (const [n, words] of [[2, "ja"], [3, undefined]] as const) expect((await given(n, words)).content.endsWith(`\n\n${QUESTION}`), String(words)).toBe(true);
   });
 
   it("looks nothing more up on the web once the person takes their yes back, also in the answer that is being written", async () => {
