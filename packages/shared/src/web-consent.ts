@@ -243,6 +243,8 @@ const NOT_THERE = list(
 const ADDRESS = /(?:^|[^a-z0-9@./-])(?:https?:\/\/|www\.)[a-z0-9[]/i;
 /** A piece of a text that is an address, of a page or for mail: its parts are no words of the sentence. */
 const isAddress = (piece: string) => /[\p{L}\p{N}][.@][\p{L}\p{N}]|:\/\//u.test(piece);
+/** An address typed without its beginning, known by the path after it: "example.org/hours". */
+const BARE_ADDRESS = /^[^\p{L}\p{N}]*(?:[\p{L}\p{N}][\p{L}\p{N}-]*\.)+[a-z]{2,24}\//u;
 
 /** Whether a sentence, given as its words, asks for the web by naming it. */
 function asksForTheWeb(words: string[]): boolean {
@@ -390,7 +392,7 @@ export function refusesTheWeb(message: string): boolean {
       // "N'oublie pas": the word is "oublie".
       .replace(/(?<!\p{L})n['’](?=\p{L})/giu, "")
       .split(/\s+/)
-      .flatMap((piece) => (ADDRESS.test(piece) ? [AN_ADDRESS] : isAddress(piece) ? [] : spelled(piece).map(plain)));
+      .flatMap((piece) => (ADDRESS.test(piece) || BARE_ADDRESS.test(piece) ? [AN_ADDRESS] : isAddress(piece) ? [] : spelled(piece).map(plain)));
     if (turnsDown(words)) return true;
   }
   return false;

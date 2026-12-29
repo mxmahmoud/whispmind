@@ -289,6 +289,16 @@ export function addressesWritten(text: string): string[] {
 /** Whether an address is one of this app's own (`appUrl`: where it is reached): its pages are read with the person's rights, never as pages of the web. */
 const isOwnAddress = (url: string, appUrl: string): boolean => URL.canParse(appUrl) && new URL(url).origin === new URL(appUrl).origin;
 
+/** Whether a text holds an address of the web that would get a handle as one of a question (see `addressesAsked`). */
+export const holdsAddress = (text: string, appUrl: string): boolean => addressesIn(text).some((url) => !isOwnAddress(url, appUrl));
+
+/** A text without the addresses of this app that stand in it: what is left of it says whether it speaks of the web. */
+export const withoutOwnAddresses = (text: string, appUrl: string): string =>
+  addressesWritten(text)
+    .filter((address) => isOwnAddress(address, appUrl))
+    // As it is written: it may stand there without its beginning.
+    .reduce((left, address) => left.replaceAll(address, " ").replaceAll(address.replace(/^https?:\/\//i, ""), " "), text);
+
 /** The ids of the pages of this app that the addresses in a text lead to, each once. */
 export const pagesLinked = (text: string, appUrl: string): string[] => [
   ...new Set(addressesIn(text).flatMap((url) => (isOwnAddress(url, appUrl) ? (/^\/page\/([A-Za-z0-9_-]{1,64})\/?$/.exec(new URL(url).pathname)?.[1] ?? []) : []))),

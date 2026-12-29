@@ -48,7 +48,7 @@ import { databasesOn, readableDatabases, readDatabaseRows, type DatabaseNames, t
 import { aiFence, type AiFence } from "./ai-fence.js";
 import { isOutside, noteOutside, readsOutside } from "./ai-outside.js";
 import { noteKeptCalendars } from "./calendars-kept.js";
-import { webGuard } from "./ai-look.js";
+import { holdsAddress, webGuard, withoutOwnAddresses } from "./ai-look.js";
 import { answerNote, type QuickHistory, type QuickQuestion, type QuickTurn } from "./ai-quick.js";
 import { aiRunsOf, type AiRuns } from "./ai-runs.js";
 import { undoWords } from "./ai-undo-words.js";
@@ -362,7 +362,7 @@ export interface PluginAi {
   isUndo: (message: string) => boolean;
   /**
    * Whether a question itself asks for the web, by naming it in plain words of the app's five languages ("search the web for…",
-   * "google…"): the person then needs no further question before `quick` looks something up there. A sentence that names the web and
+   * "google…") or by an address that isn't this app's: the person then needs no further question before `quick` looks something up there. A sentence that names the web and
    * holds a "not" counts for nothing.
    */
   namesTheWeb: (message: string) => boolean;
@@ -371,6 +371,11 @@ export interface PluginAi {
    * that holds for its answer, whatever the person has allowed before.
    */
   refusesTheWeb: (message: string) => boolean;
+  /**
+   * Whether a question holds an address of the web that `quick` can read: http or https, or as people type it without one
+   * ("www.example.org", "example.org/hours"). An address of this app is none: its pages are read without the web.
+   */
+  holdsAddress: (message: string) => boolean;
   /** Whether a message is a yes or a no to "Look this up on the web?" and nothing more: any other words of it are to be handed on. */
   plainConsent: (message: string) => boolean;
   /** The id under which the changes are kept that a question caused, by the id the browser gave it (`askId`); null when it caused none. */
@@ -983,8 +988,9 @@ export class PluginManager {
         about: (userId) => aboutPrompt(aboutOf(userId)),
         read: (userId, turns) => aiRunsOf(this.db)?.answerRead(userId, turns) ?? { outside: true, others: [] },
         isUndo: (message) => typeof message === "string" && undoWords(message) !== null,
-        namesTheWeb: (message) => typeof message === "string" && namesTheWeb(message),
+        namesTheWeb: (message) => typeof message === "string" && namesTheWeb(withoutOwnAddresses(message, this.opts.appUrl)),
         refusesTheWeb: (message) => typeof message === "string" && refusesTheWeb(message),
+        holdsAddress: (message) => typeof message === "string" && holdsAddress(message, this.opts.appUrl),
         plainConsent: (message) => typeof message === "string" && plainConsent(message),
         asked: (userId, askId) => aiRunsOf(this.db)?.asked(userId, askId) ?? null,
         changes: (userId, answer) => aiRunsOf(this.db)?.changes(userId, answer) ?? [],

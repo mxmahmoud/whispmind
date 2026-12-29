@@ -7,6 +7,7 @@ import { AI_QUICK, tIn, type AiProposalPreview, type DatabaseProperty } from "@w
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { isOutside, noteOutside } from "../src/ai-outside.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
+import { pageFetcher, type WebPage } from "../src/ai-web.js";
 import { isPrivateAddress } from "../src/net.js";
 import { aiRuns, users } from "../src/db/schema.js";
 // @ts-expect-error plain JavaScript plugin
@@ -2433,6 +2434,37 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     await followed({ messages, askId: "question-words-90" });
     await followed({ messages, askId: "question-words-91", consentOf: "question-words-90", grant: "chat", words: "Oui, puis note-le" });
     expect(quickly.mock.calls.at(-1)![1]).toMatchObject({ said: "Oui, puis note-le" });
+  });
+
+  it("reads an address that was typed without https, without asking, and none in a question that says not to", async () => {
+    await withWeb();
+    const asked: string[] = [];
+    vi.spyOn(pageFetcher(app), "fetch").mockImplementation(async (url) => {
+      asked.push(String(url));
+      return { url: String(url), title: "Opening hours", text: "The pool opens at nine.", truncated: false } as WebPage;
+    });
+    const chatId = await newChat({ scope: "all" });
+    reply = reading;
+    for (const [question, url] of [
+      ["What does www.example.org say?", "https://www.example.org/"],
+      ["Was steht auf example.org/hours?", "https://example.org/hours"],
+      ["Don't add it twice: www.example.org/hours", "https://www.example.org/hours"],
+    ] as const) {
+      asked.length = 0;
+      const got = await followed({ chatId, question });
+      expect([types(got).includes("consent"), got.text, asked], question).toEqual([false, "It opens at nine [1].", [url]]);
+    }
+    asked.length = 0;
+    for (const question of ["Don't open www.example.org: when does the pool open?", "Öffne example.org/hours nicht. Wann öffnet das Bad?", "Such nicht im Internet: was habe ich zu www.example.org notiert?"]) {
+      received = [];
+      const got = await followed({ chatId, question });
+      expect([types(got).includes("consent"), got.text, asked], question).toEqual([false, "I couldn't read it.", []]);
+      expect(received[0]!.system, question).toContain("the person said no for this answer");
+    }
+    // An address of the app itself is none of the web: it allows no search.
+    reply = searching();
+    expect(types(await followed({ chatId, question: `When does the pool open? See ${app.config.appUrl}/page/pool` }))).toEqual(["consent", "timing"]);
+    expect(searched).toEqual([]);
   });
 
   /** A model that puts milk on the list and wants the web for the rest; it writes the same each time it is asked. */

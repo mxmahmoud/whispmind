@@ -1091,17 +1091,6 @@ export function activate(whispmind) {
     const kept = user.role === "guest" ? null : whispmind.records.get(user.id, "pref", "web")?.data;
     return kept?.level === "always" && (kept.host ?? null) === (host ?? null) ? "always" : "ask";
   };
-  /** An address of the web in a question, as the core takes the ones that it reads by a handle: http or https, a host, no password. */
-  const ADDRESS = /\bhttps?:\/\/[^\s<>"`]+/gi;
-  const holdsAddress = (question) =>
-    [...question.matchAll(ADDRESS)].some(([written]) => {
-      try {
-        const url = new URL(written);
-        return !!url.hostname && !url.username && !url.password;
-      } catch {
-        return false;
-      }
-    });
   /**
    * Whether an answer may look things up on the web without the person being asked first. They said so with the words of
    * this very question, which name the web or hold the address to read: that covers this answer. Or they said yes for the
@@ -1114,7 +1103,7 @@ export function activate(whispmind) {
    */
   const webAllowed = (user, b, question, { chat = null, session = false } = {}) => {
     if (b.v !== 2 || !session || user.role === "guest") return false;
-    if (whispmind.ai.namesTheWeb(question) || holdsAddress(question)) return true;
+    if (whispmind.ai.namesTheWeb(question) || whispmind.ai.holdsAddress(question)) return true;
     const host = searchHostOf(user);
     return !!chatWeb(chat ? chat.data : { web: b.webOk }, host) || webChoice(user, host) === "always";
   };

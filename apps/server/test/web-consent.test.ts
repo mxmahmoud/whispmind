@@ -128,8 +128,8 @@ describe("a question that asks for the web", () => {
 
 /** Questions that want the web left alone. */
 const REFUSED: Record<string, string[]> = {
-  German: ["Such nicht im Internet", "Such bitte nichts im Internet", "ohne Internet, nur in meinen Seiten", "Wann öffnet das Bad? Ohne Internet bitte.", "Speichere http://example.org/hours auf meiner Liste, aber such nichts im Internet.", "nicht googeln", "Googel das nicht", "Such das im Internet bitte nicht", "Ich will nicht, dass du im Internet suchst: nutze kein Internet", "Bitte keine Websuche", "Nicht im Netz suchen", "Öffne https://example.org nicht", "Beantworte das, ohne im Internet zu suchen"],
-  English: ["Don't search the web", "Don\u2019t search the web: what did I write about http://example.org/hours?", "don't look it up online", "Please do not use the internet", "answer without the internet", "Answer without going online", "no web search please", "When does the pool open? Not from the internet.", "Don't google it", "Don't open www.example.org", "I don't want you to search the web"],
+  German: ["Such nicht im Internet", "Such bitte nichts im Internet", "ohne Internet, nur in meinen Seiten", "Wann öffnet das Bad? Ohne Internet bitte.", "Speichere http://example.org/hours auf meiner Liste, aber such nichts im Internet.", "nicht googeln", "Googel das nicht", "Such das im Internet bitte nicht", "Ich will nicht, dass du im Internet suchst: nutze kein Internet", "Bitte keine Websuche", "Nicht im Netz suchen", "Öffne https://example.org nicht", "Öffne example.org/hours nicht", "Beantworte das, ohne im Internet zu suchen"],
+  English: ["Don't search the web", "Don\u2019t search the web: what did I write about http://example.org/hours?", "don't look it up online", "Please do not use the internet", "answer without the internet", "Answer without going online", "no web search please", "When does the pool open? Not from the internet.", "Don't google it", "Don't open www.example.org", "Don't read (example.org/hours)", "I don't want you to search the web"],
   French: ["ne cherche pas sur internet", "pas sur internet", "sans internet", "N'utilise pas internet", "réponds sans chercher en ligne", "n'ouvre pas https://example.org", "pas d'internet"],
   Spanish: ["no busques en internet", "sin internet", "sin buscar en internet", "No uses la web", "no lo busques en línea"],
   Italian: ["non cercare su internet", "senza internet", "senza cercare su internet", "non usare il web"],
@@ -137,7 +137,7 @@ const REFUSED: Record<string, string[]> = {
 /** Questions that don't say so, though they hold a "not" beside the web or an address. */
 const NOT_REFUSED: Record<string, string[]> = {
   "nothing of the kind": ["", "When does the pool open?", "Search the web", "Such im Internet", "What does https://example.org say?", "Don't add milk"],
-  "a not about something else": ["Search the web for why my printer does not print", "Such im Internet nach Rezepten, die nicht scharf sind", "I can't open https://example.org, what does it say?", "https://example.org doesn't load for me", "Don't add it twice: https://example.org/no-smoking", "Trag https://example.org ein, aber nicht doppelt", "Search the web, not my notes"],
+  "a not about something else": ["Search the web for why my printer does not print", "Such im Internet nach Rezepten, die nicht scharf sind", "I can't open https://example.org, what does it say?", "https://example.org doesn't load for me", "Don't add it twice: https://example.org/no-smoking", "Don't add it twice: example.org/no-smoking", "I can't open example.org/hours", "Trag https://example.org ein, aber nicht doppelt", "Search the web, not my notes"],
   "how something is": ["Why is our site not on the internet?", "Das steht nicht im Internet", "I don't find it on the web", "Ich finde es nicht im Internet", "Il n'y a rien sur internet", "Which of our apps work without internet?", "If you don't know search the web"],
   "a not that asks for it": ["Don't forget to search the web", "Vergiss nicht im Internet zu suchen", "n'oublie pas de chercher sur internet", "Such nicht nur im Internet", "Schau nicht in meinen Notizen sondern im Internet", "Why don't you search the web?", "Warum suchst du nicht im Internet?"],
   "a page, an app or a bill": ["Don't put it on the web page", "Keine Internetrechnung ist offen", "Don't forget the internet bill", "no web design today", "Don't pay the internet bill"],
@@ -149,7 +149,7 @@ describe("a question that refuses the web", () => {
 
   it("reads a crafted text in no time", () => {
     const started = performance.now();
-    for (const piece of ["not ", "web ", "not web ", "web-", "http:// ", "a. ", " - ", " ", "\n", "without x ", "'"]) refusesTheWeb(`${piece.repeat(100_000)}x`);
+    for (const piece of ["not ", "web ", "not web ", "web-", "http:// ", "a. ", " - ", " ", "\n", "without x ", "'", "a.", "not a.b/ "]) refusesTheWeb(`${piece.repeat(100_000)}x`);
     expect(performance.now() - started).toBeLessThan(5_000);
   });
 });
