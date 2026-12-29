@@ -2776,7 +2776,7 @@ export const de: Catalogue = {
   "option.usedNow": "Ein Eintrag hat diese Auswahlmöglichkeit gerade bekommen. Sie wurde deshalb nicht gelöscht.",
   "ownWords.ask": "Soll „{title}“ mit allem darunter nicht mehr als „von außen“ zählen?",
   "ownWords.confirm": "Kennzeichnung entfernen",
-  "ownWords.done": "„{title}“ mit allem darunter zählt nicht mehr als „von außen“.",
+  "ownWords.done": "Die Kennzeichnung ist von „{title}“ und allem darunter entfernt. Was ein Kalender oder ein öffentliches Formular einträgt, zählt weiter als „von außen“, ebenso eine Seite, in der ein Gast schreiben kann.",
   "ownWords.marked": { one: "{count} Seite oder Eintrag ist gekennzeichnet: importiert oder kopiert, eine Routine oder der Assistent hat etwas von außen hineingeschrieben, oder ein Gast konnte dort einmal schreiben. Sobald der Assistent sie gelesen hat, warten seine Änderungen auf dich.", other: "{count} Seiten und Einträge sind gekennzeichnet: importiert oder kopiert, eine Routine oder der Assistent hat etwas von außen hineingeschrieben, oder ein Gast konnte dort einmal schreiben. Sobald der Assistent davon etwas gelesen hat, warten seine Änderungen auf dich." },
   "ownWords.means": "Ohne die Kennzeichnung kann das, was in diesen Texten steht, zu Änderungen führen, die sofort gemacht werden, bei allen, die sie lesen können. Entferne sie nur, wenn du weißt, was darin steht. Was ein Kalender oder ein öffentliches Formular einträgt, bleibt gekennzeichnet. Die Kennzeichnung lässt sich nicht wieder setzen.",
   "ownWords.menu": "Nicht mehr als „von außen“ zählen…",

@@ -2752,7 +2752,7 @@ export const en = {
   "option.usedNow": "An entry was given this choice just now, so it was not deleted.",
   "ownWords.ask": "Should “{title}” and everything below it no longer count as from outside?",
   "ownWords.confirm": "Take the mark off",
-  "ownWords.done": "“{title}” and everything below it no longer count as from outside.",
+  "ownWords.done": "The mark was taken off “{title}” and everything below it. What a calendar or a public form fills in still counts as from outside, and so does a page that a guest can write in.",
   "ownWords.marked": { one: "{count} page or row is marked: it was imported or copied, a routine or the assistant wrote something from outside into it, or a guest could once write there. Whenever the assistant has read it, its changes wait for you.", other: "{count} pages and rows are marked: they were imported or copied, a routine or the assistant wrote something from outside into them, or a guest could once write there. Whenever the assistant has read one of them, its changes wait for you." },
   "ownWords.means": "Without the mark, what these texts say can lead to changes that are made at once, for everybody who can read them. Take it off only if you know what they say. What a calendar or a public form fills in stays marked. The mark can't be put back.",
   "ownWords.menu": "No longer count as from outside…",
