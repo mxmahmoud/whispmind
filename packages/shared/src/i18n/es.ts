@@ -483,6 +483,7 @@ export const es: Catalogue = {
   "ai.notice.nothing_found": "No se encontró nada sobre esto: el texto se basa en lo que sabe el modelo.",
   "ai.notice.nothing_to_say": "Esta vez no había nada que contar.",
   "ai.notice.page_in_part": "Solo se leyeron algunas partes: hay demasiado para leerlo todo.",
+  "ai.notice.partBody": "Ya está hecha una parte de lo que pediste. Mira el resto en la conversación.",
   "ai.notice.plan_simplified": "No se pudo preparar un plan: la solicitud se trató como una sola pregunta.",
   "ai.notice.references_removed": "Se quitaron referencias a fuentes que no existen.",
   "ai.notice.suggestions": { one: "El asistente de IA sugiere {count} cambio", other: "El asistente de IA sugiere {count} cambios" },

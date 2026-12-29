@@ -71,10 +71,10 @@ async function tell(app: FastifyInstance, run: AiRunRecord) {
   await app.notifier.push(run.userId, { title, body, url: "/", tag: `ai-run:${run.originId}` });
 }
 
-/** What came of an answer of the chat that ended while nobody looked: `count`, how many changes wait, with "suggestions". */
+/** What came of an answer of the chat that ended while nobody looked: `count`, how many changes wait, with "suggestions" and "part" (some were made, others not). */
 export interface AnswerNews {
   chatId: string;
-  kind: "done" | "changed" | "suggestions" | "asks" | "failed";
+  kind: "done" | "changed" | "part" | "suggestions" | "asks" | "failed";
   count?: number;
 }
 
@@ -90,6 +90,7 @@ export async function tellAnswer(app: FastifyInstance, userId: string, { chatId,
   const [title, body] = {
     done: () => [tIn(locale, "ai.notice.done"), tIn(locale, "ai.notice.doneBody")] as const,
     changed: () => [tIn(locale, "ai.notice.done"), tIn(locale, "ai.notice.changed")] as const,
+    part: () => [count ? tIn(locale, "ai.notice.suggestions", { count }) : tIn(locale, "ai.notice.done"), tIn(locale, "ai.notice.partBody")] as const,
     suggestions: () => [tIn(locale, "ai.notice.suggestions", { count }), tIn(locale, "ai.notice.suggestionsBody")] as const,
     asks: () => [tIn(locale, "ai.notice.asks"), tIn(locale, "ai.notice.asksBody")] as const,
     failed: () => [tIn(locale, "ai.notice.failed"), tIn(locale, "ai.notice.failedBody")] as const,

@@ -483,6 +483,7 @@ export const de: Catalogue = {
   "ai.notice.nothing_found": "Dazu wurde nichts gefunden: Der Text beruht auf dem Wissen des Modells.",
   "ai.notice.nothing_to_say": "Diesmal gab es nichts zu berichten.",
   "ai.notice.page_in_part": "Es wurden nur Teile gelesen: Es ist zu viel, um alles zu lesen.",
+  "ai.notice.partBody": "Ein Teil von dem, worum du gebeten hast, ist erledigt. Sieh dir den Rest in der Unterhaltung an.",
   "ai.notice.plan_simplified": "Es konnte kein Plan erstellt werden: Die Anfrage wurde als eine einzige Frage bearbeitet.",
   "ai.notice.references_removed": "Verweise auf Quellen, die es nicht gibt, wurden entfernt.",
   "ai.notice.suggestions": { one: "Der KI-Assistent schlägt {count} Änderung vor", other: "Der KI-Assistent schlägt {count} Änderungen vor" },

@@ -903,10 +903,14 @@ describe("the assistant's chat panel", () => {
       await p.send();
       await vi.waitFor(() => expect(p.texts("[data-assistant-lost]")).toEqual(["Still working on the answer…"]));
       expect(p.told.filter((t) => t.path === "/stop")).toEqual([]);
+      // Nobody knows while the server can't be reached.
+      p.says(null);
+      await vi.waitFor(() => expect(p.texts("[data-assistant-lost]")).toEqual(["The connection broke. Checking whether it was done…"]), { timeout: 3000 });
       p.says({ state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true } });
       await act(async () => pressNode(p.box.querySelector("[data-assistant-stop-there]")!));
       await vi.waitFor(() => expect(p.box.querySelector("[data-assistant-stop-there]")).toBeNull());
-      expect(p.told.filter((t) => t.path === "/stop").map((t) => t.body)).toEqual([{ askId: p.sent[0]!.body.askId }]);
+      const stops = p.told.filter((t) => t.path === "/stop").map((t) => t.body.askId);
+      expect(new Set(stops)).toEqual(new Set([p.sent[0]!.body.askId]));
       expect(p.box.textContent).toContain("Stopped.");
       expect(p.box.all().some((n) => n.getAttribute("role") === "alert")).toBe(false);
       await p.leave();
@@ -926,6 +930,25 @@ describe("the assistant's chat panel", () => {
       expect(old.box.textContent).toContain("An answer is still being written in this conversation…");
       expect(old.box.querySelector("[data-assistant-stop-there]")).toBeNull();
       await old.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("sends with Enter, but not with the one that ends a word of an input method", async () => {
+    try {
+      const p = await drawnPanel();
+      await p.type("プールは何時に開きますか");
+      const press = (native: { isComposing: boolean; keyCode: number }, over: object = {}) =>
+        act(async () => propsOf(p.field()).onKeyDown({ key: "Enter", shiftKey: false, keyCode: native.keyCode, nativeEvent: native, preventDefault: () => {}, ...over }));
+      await press({ isComposing: true, keyCode: 229 });
+      // Safari has ended the word by then, and tells it by the code of the key alone.
+      await press({ isComposing: false, keyCode: 229 });
+      await press({ isComposing: false, keyCode: 13 }, { shiftKey: true });
+      expect(p.sent).toEqual([]);
+      await press({ isComposing: false, keyCode: 13 });
+      expect(p.sent.map((one) => one.body.question ?? one.body.messages.at(-1).content)).toEqual(["プールは何時に開きますか"]);
+      await p.leave();
     } finally {
       vi.unstubAllGlobals();
     }

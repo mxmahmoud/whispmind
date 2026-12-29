@@ -481,6 +481,7 @@ export const en = {
   "ai.notice.nothing_found": "Nothing was found on this: the text rests on what the model knows.",
   "ai.notice.nothing_to_say": "There was nothing to report this time.",
   "ai.notice.page_in_part": "Only parts were read: there is too much to read all of it.",
+  "ai.notice.partBody": "Part of what you asked for is done. Look at the rest in the conversation.",
   "ai.notice.plan_simplified": "No plan could be made: the request was handled as a single question.",
   "ai.notice.references_removed": "References to sources that don't exist were removed.",
   "ai.notice.suggestions": { one: "The assistant suggests {count} change", other: "The assistant suggests {count} changes" },

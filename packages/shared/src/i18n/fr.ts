@@ -482,6 +482,7 @@ export const fr: Messages = {
   "ai.notice.nothing_found": "Rien n'a été trouvé à ce sujet : le texte repose sur ce que sait le modèle.",
   "ai.notice.nothing_to_say": "Il n'y avait rien à signaler cette fois.",
   "ai.notice.page_in_part": "Seules des parties ont été lues : il y a trop à lire pour tout prendre.",
+  "ai.notice.partBody": "Une partie de ce que vous avez demandé est faite. Regardez le reste dans la conversation.",
   "ai.notice.plan_simplified": "Aucun plan n'a pu être établi : la demande a été traitée comme une seule question.",
   "ai.notice.references_removed": "Des renvois vers des sources qui n'existent pas ont été retirés.",
   "ai.notice.suggestions": { one: "L'assistant IA suggère {count} modification", other: "L'assistant IA suggère {count} modifications" },

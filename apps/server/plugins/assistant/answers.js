@@ -96,6 +96,26 @@ export function createAnswers(whispmind) {
 }
 
 /**
+ * What to tell a person of an answer that came while they were away, by what is true at that moment: { kind, count } for
+ * `whispmind.ai.tellAnswer`. `consent`: it stopped with a question to them; `error`: it failed; `changes`: its changes as they are now
+ * (whispmind.ai.changes), of which `count` wait.
+ *
+ * What was made is told by what can be taken back, not by "applied": a change that was so already is applied, too, and wrote nothing,
+ * and one that was refused after some of its rows has written those.
+ */
+export function newsOf({ consent = null, error = null, changes = [] }) {
+  const some = (test) => changes.some(({ proposal }) => test(proposal));
+  const count = changes.filter(({ proposal }) => proposal.status === "open").length;
+  if (consent) return { kind: "asks", count };
+  if (error) return { kind: "failed", count };
+  // One made again after an undo is there as well, but can't be undone once more.
+  const made = some(({ undo }) => undo === "ready" || undo === "redone");
+  if (made && (count > 0 || some(({ status }) => status === "failed"))) return { kind: "part", count };
+  if (count > 0) return { kind: "suggestions", count };
+  return { kind: some(({ undo }) => undo === "ready") ? "changed" : "done", count };
+}
+
+/**
  * The stream of an answer that may go on without its reader: when they leave and `goesOn()` says so, the rest of it is read
  * here, to its end, and else it ends with them. `stop()` ends it in both cases, in the way that leaving does. Nothing of it is
  * held for a second reader: what keeps it (see `recorded` in server.js) is inside `source`.

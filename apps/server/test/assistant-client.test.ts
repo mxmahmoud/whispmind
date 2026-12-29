@@ -1452,7 +1452,7 @@ describe("an answer that goes on when it is left", () => {
     return { body, breaks: () => fail(new TypeError("network error")), aborts: () => fail(new DOMException("aborted", "AbortError")) };
   };
   /** An engine that keeps in `noted` what the next start of the app is told; `states`: what the server says of the question, in turn. */
-  function going(states: unknown[], over: { noted?: any; chat?: () => any; wait?: (ms: number) => Promise<void>; info?: any; stream?: () => any } = {}) {
+  function going(states: unknown[], over: { noted?: any; chat?: () => any; wait?: (ms: number) => Promise<void>; info?: any; stream?: () => any; stop?: () => any } = {}) {
     const store = { noted: over.noted ?? null, all: [] as any[] };
     const one = cut();
     const made = engineWith({
@@ -1460,12 +1460,12 @@ describe("an answer that goes on when it is left", () => {
       wait: over.wait,
       asking: { get: () => store.noted, set: (value: any) => (store.all.push(value), (store.noted = value)) },
       api: (path) => {
-        if (path === "/stop") return { stopped: 1 };
+        if (path === "/stop") return over.stop?.() ?? { stopped: 1 };
         if (path === "/chats") return { chat: { id: "c1", title: "" } };
         if (!path.startsWith("/asks/")) return (over.chat ?? (() => ({ chat: { id: "c1", title: "Pool" }, messages: [] })))();
         const state = states.length > 1 ? states.shift() : states[0];
         if (state instanceof Error) throw state;
-        return state;
+        return typeof state === "function" ? state() : state;
       },
       stream: over.stream ?? (() => one),
     });
@@ -1499,19 +1499,23 @@ describe("an answer that goes on when it is left", () => {
   it("goes on being waited for while the server writes, and is looked for at once when the app is in sight again", async () => {
     // Each wait lasts until it is cut short.
     const waits: number[] = [];
-    const { engine, one, calls } = going([refused(0, "offline", "You're offline."), writing, whole], { wait: (ms) => (waits.push(ms), new Promise(() => {})) });
+    const { engine, one, calls } = going([refused(0, "offline", "You're offline."), writing, refused(401, "unauthorized", "Sign in."), whole], { wait: (ms) => (waits.push(ms), new Promise(() => {})) });
     const looks = () => calls.filter((c) => c.path.startsWith("/asks/")).length;
     const S: any = engine.session("all", "all", null);
     const sent = engine.send(S, "When does the pool open?", quick);
     await said(S);
     one.breaks();
-    // Away, then writing: one line for both, and what was written stays.
+    // Away, then writing, then away again: what was written stays.
     await vi.waitFor(() => expect([looks(), waits.length]).toEqual([1, 1]));
-    expect(S.messages[1]).toMatchObject({ content: "It opens ", pending: true, lost: true });
+    expect(S.messages[1]).toMatchObject({ content: "It opens ", pending: true, lost: true, there: false });
     engine.wake();
     await vi.waitFor(() => expect([looks(), waits.length]).toEqual([2, 2]));
     expect(S).toMatchObject({ busy: true, running: false });
-    expect(S.messages[1]).toMatchObject({ pending: true, lost: true });
+    // Only the server says that it is being worked on.
+    expect(S.messages[1]).toMatchObject({ pending: true, lost: true, there: true });
+    engine.wake();
+    await vi.waitFor(() => expect([looks(), waits.length]).toEqual([3, 3]));
+    expect(S.messages[1]).toMatchObject({ pending: true, lost: true, there: false });
     engine.wake();
     expect(await sent).toEqual({ ok: true });
     // It came whole: nothing broke.
@@ -1529,8 +1533,96 @@ describe("an answer that goes on when it is left", () => {
     await vi.waitFor(() => expect(made.calls.at(-1)!.path).toMatch(/^\/asks\//));
     await made.engine.stopThere(S);
     await sent;
-    expect(made.stops()).toEqual([{ askId: made.streams[0]!.init.body.askId }]);
+    expect(new Set(made.stops().map((which) => which.askId))).toEqual(new Set([made.streams[0]!.init.body.askId]));
     expect(S.messages[1]).toMatchObject({ content: "It opens", stopped: true, error: null, broke: false });
+  });
+
+  it("is stopped by the voice chat's button as well while it is waited for, and that is said until the server knows it", async () => {
+    const stopped = { state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true } };
+    const away = refused(0, "offline", "You're offline.");
+    const waits: number[] = [];
+    let online = true;
+    const made = going([writing, away, writing, stopped], { wait: (ms) => (waits.push(ms), new Promise(() => {})), stop: () => { if (!online) throw away; return { stopped: 1 }; } });
+    const S: any = made.engine.session("all", "all", null);
+    const sent = made.engine.send(S, "When does the pool open?", quick);
+    await said(S);
+    made.one.breaks();
+    await vi.waitFor(() => expect(waits).toHaveLength(1));
+    // Between two networks: the first word of it is lost.
+    online = false;
+    made.engine.stop(S);
+    expect(S.messages[1]).toMatchObject({ content: "It opens ", stopping: true, lost: false });
+    await vi.waitFor(() => expect(waits).toHaveLength(2));
+    expect(S).toMatchObject({ busy: true, notice: null });
+    expect(S.messages[1]).toMatchObject({ stopping: false, lost: true, there: false });
+    online = true;
+    const before = made.stops().length;
+    made.engine.wake();
+    await vi.waitFor(() => expect(waits).toHaveLength(3));
+    expect(made.stops()).toHaveLength(before + 1);
+    expect(S.messages[1]).toMatchObject({ stopping: true, lost: false });
+    made.engine.wake();
+    expect(await sent).toEqual({ ok: true });
+    expect(new Set(made.stops().map((which) => which.askId))).toEqual(new Set([made.streams[0]!.init.body.askId]));
+    expect(S.messages[1]).toMatchObject({ content: "It opens", stopped: true, error: null, broke: false, pending: false });
+    // The next question is taken, and a press with nothing to stop stops nothing.
+    expect(S.busy).toBe(false);
+    const count = made.stops().length;
+    made.engine.stop(S);
+    expect(made.stops()).toHaveLength(count);
+  });
+
+  it("says that the server was started anew also under what was changed by then, and goes on from there when it is asked again", async () => {
+    const kept = { id: "m2", role: "assistant", content: "", way: "quick", answer: "a1", answerOf: "question-0001" };
+    const state = { state: "done", chatId: "c1", changed: true, interrupted: true, message: kept };
+    const made = going([state]);
+    const S: any = made.engine.session("all", "all", null);
+    const sent = made.engine.send(S, "Add milk, and look up when the pool opens", quick);
+    await said(S);
+    made.one.breaks();
+    await sent;
+    expect(S.messages[1]).toMatchObject({ content: "", answer: "a1", answerOf: "question-0001", error: "Restarted. What was changed stays.", broke: true, pending: false });
+    // Stopped, it was no Stop that came too late: the answer was never finished.
+    const cutOff = going([writing, state]);
+    const T: any = cutOff.engine.session("all", "all", null);
+    const asked = cutOff.engine.send(T, "Add milk, and look up when the pool opens", quick);
+    await said(T);
+    cutOff.engine.stop(T);
+    cutOff.one.aborts();
+    await asked;
+    expect(T.messages[1]).toMatchObject({ answer: "a1", stopped: true, error: null });
+    expect(T.messages[1]).not.toHaveProperty("late");
+  });
+
+  it("never denies what it had changed when its conversation is deleted in another window", async () => {
+    const gone = refused(404, "not_found", "This question didn't reach the server.");
+    const changes = [{ proposal: { id: "p1", status: "applied", undo: "ready" } }];
+    const changing = `${begun}${event({ type: "changes", answer: "a1", changes })}`;
+    const cutAfter = (text: string) => {
+      let fail = (_e: unknown) => {};
+      const body = new ReadableStream({ start: (c) => (c.enqueue(enc.encode(text)), void (fail = (e) => c.error(e))) });
+      return { body, breaks: () => fail(new TypeError("network error")) };
+    };
+    const consent = { kind: "web", of: "question-0001", host: "search.example.org", queries: ["pool"], pages: [] };
+    const waiting = { id: "m2", role: "assistant", content: "", way: "quick", v: 2, consent };
+    const lost = { answer: "a1", changes, error: "Broken off. What was changed stays.", pending: false, lost: false };
+    // A question of its own; one after a card; and the answer to the card itself.
+    for (const [messages, asks] of [
+      [[], (engine: any, S: any) => engine.send(S, "Add milk, and look up when the pool opens", quick)],
+      [[question, waiting], (engine: any, S: any) => engine.send(S, "Add milk", quick)],
+      [[question, waiting], (engine: any, S: any) => engine.consent(S, "chat")],
+    ] as const) {
+      const one = cutAfter(changing);
+      const made = going([gone], { stream: () => one, chat: () => ({ chat: { id: "c1", title: "Pool", busy: false }, messages }) });
+      const S: any = await made.engine.open("all", "all", null, "c1");
+      const sent = asks(made.engine, S);
+      await vi.waitFor(() => expect(S.messages.at(-1).answer).toBe("a1"));
+      one.breaks();
+      expect(await sent).toEqual({ ok: true });
+      expect(S.messages.at(-1)).toMatchObject(lost);
+      expect(S.messages.at(-1)).not.toHaveProperty("unsent");
+      expect(S.notice).toBeNull();
+    }
   });
 
   it("says that the connection broke where the answer ended with it, as when too many go on already", async () => {
@@ -1598,12 +1690,48 @@ describe("an answer that goes on when it is left", () => {
     expect(S.messages).toHaveLength(2);
     expect([made.store.noted, made.engine.unseen().map((c: any) => c.id)]).toEqual([null, ["c1"]]);
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(made.calls).toHaveLength(2);
+    // The conversation twice, and what became of the question.
+    expect(made.calls.map((c) => c.path)).toEqual(["/chats/c1", "/chats/c1", "/asks/question-0001"]);
 
     // Over by then: it is there at once.
     const over = going([whole], { noted: { ...noted }, chat });
     await over.engine.comeBack();
     expect([over.store.noted, over.engine.unseen().map((c: any) => c.id)]).toEqual([null, ["c1"]]);
+  });
+
+  it("announces no answer after a reload to a question that never reached the server, and says that it was lost", async () => {
+    const noted = () => ({ askId: "question-0002", chatId: "c1", key: "all", scope: "all", pageId: null, at: Date.now() - 60_000 });
+    const unknown = refused(404, "not_found", "This question didn't reach the server.");
+    // With earlier messages, and in a conversation that was made for the question.
+    for (const messages of [[question, whole.message], []]) {
+      const made = going([unknown], { noted: noted(), chat: () => ({ chat: { id: "c1", title: "Pool", busy: false }, messages }) });
+      await made.engine.comeBack();
+      expect([made.store.noted, made.engine.unseen(), made.ended]).toEqual([null, [], []]);
+      expect(made.engine.peek("all")).toMatchObject({ busy: false, notice: { kind: "error", text: "Broken off. Nothing was changed." } });
+      expect(made.engine.peek("all").messages).toHaveLength(messages.length);
+    }
+    // Not known for sure: a proxy's answer, or none. The next start asks again.
+    for (const error of [refused(0, "offline", "You're offline."), refused(404, "error", "Not found"), refused(502, "error", "Bad gateway")]) {
+      const made = going([error], { noted: noted(), chat: () => ({ chat: { id: "c1", title: "Pool", busy: false }, messages: [question, whole.message] }) });
+      await made.engine.comeBack();
+      expect([made.store.noted, made.engine.unseen()]).toEqual([expect.objectContaining({ askId: "question-0002" }), []]);
+      expect(made.engine.peek("all").notice).toBeNull();
+    }
+    // Only being made ready there, before its conversation says so: waited for, and announced once it came.
+    vi.useFakeTimers();
+    let messages: unknown[] = [question, whole.message];
+    const early = going([writing, whole], { noted: noted(), chat: () => ({ chat: { id: "c1", title: "Pool", busy: false }, messages }) });
+    await early.engine.comeBack();
+    expect([early.engine.peek("all").busy, early.store.noted?.askId, early.engine.unseen()]).toEqual([true, "question-0002", []]);
+    messages = [...messages, question, whole.message];
+    await vi.advanceTimersByTimeAsync(3000);
+    expect([early.engine.peek("all").busy, early.store.noted, early.engine.unseen()]).toEqual([false, null, [expect.objectContaining({ id: "c1" })]]);
+    vi.useRealTimers();
+    // Asked something else meanwhile: that one's note stays.
+    const next = { ...noted(), askId: "question-0003" };
+    const made = going([() => { made.store.noted = next; throw unknown; }], { noted: noted(), chat: () => ({ chat: { id: "c1", title: "Pool", busy: false }, messages: [question, whole.message] }) });
+    await made.engine.comeBack();
+    expect([made.store.noted, made.engine.peek("all").notice]).toEqual([next, null]);
   });
 
   it("says after a reload that the server was started anew, and opens nothing of an old question or one that is no longer the person's", async () => {

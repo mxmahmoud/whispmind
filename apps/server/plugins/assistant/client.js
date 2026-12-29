@@ -1392,6 +1392,12 @@ const LOOKS_STOPPED = [200, 300, 500, ...LOOKS];
 /** One of the efforts the person may choose now (what the server offers), else the standard one. */
 export const effortValue = (offered, wanted) => (Array.isArray(offered) && KNOWN_EFFORTS.includes(wanted) && offered.includes(wanted) ? wanted : "default");
 
+/**
+ * Whether a key is the input method's: the Enter that ends a word typed in Japanese or Chinese. Safari and the macOS app say so
+ * only with the keyCode (lib/focus.ts in the app).
+ */
+const forInputMethod = (e) => (e.nativeEvent ?? e).isComposing || e.keyCode === 229;
+
 /** What went wrong, from an error of the server, in the words the chat acts on. */
 export const failureKind = (error) => {
   switch (error?.code) {
@@ -1637,7 +1643,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     if (chat && typeof chat === "object" && "web" in chat) S.web = chat.web ? { host: typeof chat.web === "object" ? (chat.web.host ?? null) : searchHost() } : null;
   };
   /** What a message that stopped with a question does not take along when its answer goes on: that comes anew. What it changed before stays. */
-  const ANEW = ["consent", "error", "stopped", "late", "loose", "written", "ms", "sources", "help", "broke", "lost", "unsent", "unasked", "byWords", "spoken"];
+  const ANEW = ["consent", "error", "stopped", "late", "loose", "written", "ms", "sources", "help", "broke", "lost", "there", "unsent", "unasked", "byWords", "spoken"];
   const goingOn = (paused, fields) => ({ ...Object.fromEntries(Object.entries(paused).filter(([name]) => !ANEW.includes(name))), ...fields, activity: [] });
   /** A message whose question to the person is no longer asked. */
   const unasked = ({ consent: _, ...m }) => ({ ...m, unasked: true });
@@ -1666,6 +1672,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     web: null,
     notice: null,
     controller: null,
+    // Stops the answer whose connection broke, while it is asked what became of it (see `findOut`).
+    halt: null,
     // The look at the conversation that is to come, while another window writes in it.
     watch: null,
     settleUntil: 0,
@@ -1779,15 +1787,39 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   /**
    * Nobody writes an answer in a conversation any more that this chat didn't read itself. When it is the question noted for the
    * next start of the app, that is done with; and where it has no answer, as the server was stopped in the middle, what became of
-   * it is asked for, and said under it.
+   * it is asked for, and said under it. Where the conversation ends with an answer, that may be an earlier one: the noted question
+   * may never have reached the server.
    */
   async function answerThere(S) {
     const noted = asking.get();
     if (noted && noted.chatId === S.chatId) {
-      asking.set(null);
       if (S.messages[S.messages.length - 1]?.role === "user") {
+        asking.set(null);
         S.messages = [...S.messages, { role: "assistant", askId: noted.askId, content: "", pending: true }];
         await findOut(S, noted.askId);
+      } else {
+        let is = null;
+        let error = null;
+        try {
+          is = await api(`/asks/${encodeURIComponent(noted.askId)}`);
+        } catch (e) {
+          error = e;
+        }
+        // Another question was asked here meanwhile, and is noted now.
+        if (asking.get()?.askId !== noted.askId) return bump();
+        // It is only being made ready: the answer is still to come.
+        if (is?.state === "writing") {
+          S.busy = true;
+          bump();
+          return watch(S, 0);
+        }
+        // Not known for sure: looked for once more at the next start.
+        if (error && (error.status !== 404 || notThere(error))) return bump();
+        asking.set(null);
+        if (error) {
+          S.notice = { kind: "error", text: texts.nothingDone };
+          return bump();
+        }
       }
     }
     bump();
@@ -1852,9 +1884,11 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * The connection broke before the answer to a question was over, and the server may have gone on with it. Asks what became
    * of it until the server says so, however long it is away: then the answer is shown as it would have been, or that nothing
    * was changed. Until then the message is `lost` (`broke` stays, unless the answer came whole after all), and the conversation
-   * takes no other question. Where the server goes on with an answer that was left, it is `lost` for as long as that is written.
+   * takes no other question. Where the server goes on with an answer that was left, it is `lost` for as long as that is written,
+   * and `there` while the server says so: only then is it known to be worked on.
    * `stop`: the person stopped it, which may have come too late: the message is `stopping` until that is known, and what was
-   * made is shown. `instead`: the message to show again when the server never got the request (the one that waits for a
+   * made is shown. They may do so while it is looked for as well (`S.halt`): it is a stop like any other from then on.
+   * `instead`: the message to show again when the server never got the request (the one that waits for a
    * yes or a no, for a request that answered it). `before`: the messages to show again then, when the question came after
    * one that waits so: on the server that one still waits.
    *
@@ -1868,7 +1902,6 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       S.messages = [...S.messages.slice(0, -1), rows({ ...(over.anew ? { role: "assistant", askId, content: "", ...(last.answerOf ? { answerOf: last.answerOf } : {}) } : last), ...(stop ? {} : { broke: true }), ...fields, phase: null })];
       bump();
     };
-    const waits = stop ? LOOKS_STOPPED : LOOKS;
     // What was written by then stays. Of an answer that looked things up, the text is the one the server kept, which holds
     // no link but to what was read; while it can't be had, the message is `loose` (see `keptText`).
     const stopped = (kept) => {
@@ -1882,11 +1915,19 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     S.running = false;
     S.controller = null;
     S.busy = true;
-    put(stop ? { stopping: true } : { lost: true });
+    let looks = 0;
+    S.halt = () => {
+      stop = true;
+      looks = 0;
+      put({ stopping: true, lost: false, there: false, broke: false });
+      // Between two networks it doesn't arrive: said again before each look.
+      void halt({ askId }).then(wakeAll);
+    };
+    put(stop ? { stopping: true } : { lost: true, there: false });
     /** How often the server said that it never got the question: once may be too early. */
     let missing = 0;
     // Nobody can come back to a conversation that was deleted, or to one that isn't kept and was replaced.
-    for (let looks = 0; !S.forgotten && (S.chatId || !S.dead); looks++) {
+    for (; !S.forgotten && (S.chatId || !S.dead); looks++) {
       // Said again for as long as it is being written: the first word of it may have been lost, or have come too early.
       if (stop && looks) await halt({ askId });
       try {
@@ -1904,33 +1945,41 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           if (is.state === "nothing" && told.consent) put({ ...shown, ...told, pending: false, lost: false, stopping: false, error: stop ? null : broke }, { anew: true });
           else if (stop && nothing) stopped(answer);
           // Over before the stop came, it says that the stop came too late; stopped after it had changed something, that this stays.
-          else if (stop) put({ ...told, pending: false, error: error ?? null, ...(told.answer ? { stopped: true, ...(cut ? {} : { late: true }) } : {}) }, { anew: true });
+          else if (stop) put({ ...told, pending: false, error: error ?? null, ...(told.answer ? { stopped: true, ...(cut || is.interrupted ? {} : { late: true }) } : {}) }, { anew: true });
           // Nothing broke off where it was stopped, nor where it went on and failed by itself.
           else if (halted || (error && stays())) put({ ...(nothing ? shown : {}), ...told, broke: false, pending: false, lost: false, error: error ?? null, ...(halted ? { stopped: true } : {}) }, { anew: true });
-          else put({ ...(nothing ? shown : {}), ...told, broke: nothing, pending: false, lost: false, error: nothing ? [broke, error].filter(Boolean).join(" ") : (error ?? null), ...(cut && told.answer && !nothing ? { stopped: true } : {}) }, { anew: true });
+          else {
+            // Of one that the server was stopped in the middle of, only what it had changed is left.
+            const cutShort = nothing || !!is.interrupted;
+            put({ ...(nothing ? shown : {}), ...told, broke: cutShort, pending: false, lost: false, error: cutShort ? [broke, error].filter(Boolean).join(" ") : (error ?? null), ...(cut && told.answer && !cutShort ? { stopped: true } : {}) }, { anew: true });
+          }
           break;
         }
         // Reached again: it is being written, which the conversation says.
-        put({ lost: !stop && stays(), ...(stop ? { stopping: true } : {}) });
+        put({ lost: !stop && stays(), there: true, ...(stop ? { stopping: true } : {}) });
       } catch (e) {
         if (e?.status === 404 && !notThere(e) && ++missing > 1) {
-          if (before) {
+          // What it had changed shows that it did reach the server, and was deleted there with its conversation since.
+          if (before && !had) {
             S.messages = before;
             S.busy = false;
+            S.halt = null;
             S.notice = stop ? null : { kind: "error", text: texts.nothingDone };
             return { ok: false, restore: true };
           }
-          if (instead) put({ ...instead, pending: false, lost: false, stopping: false, ...(stop ? {} : { error: had ? texts.changesStay : texts.nothingDone }) }, { anew: true });
+          if (instead) put({ ...instead, ...shown, pending: false, lost: false, stopping: false, ...(stop ? {} : { error: had ? texts.changesStay : texts.nothingDone }) }, { anew: true });
           else if (stop) stopped();
-          else put({ pending: false, lost: false, unsent: true, error: texts.nothingDone }, { anew: true });
+          else put({ ...shown, pending: false, lost: false, ...(had ? {} : { unsent: true }), error: had ? texts.changesStay : texts.nothingDone }, { anew: true });
           break;
         }
         // While it is only asked once more, a stop goes on being one.
-        if (!stop || brokeOff(e) || notThere(e)) put({ lost: true, stopping: false });
+        if (!stop || brokeOff(e) || notThere(e)) put({ lost: true, there: false, stopping: false });
       }
+      const waits = stop ? LOOKS_STOPPED : LOOKS;
       if (await rest(waits[Math.min(looks, waits.length - 1)])) looks = 0;
     }
     S.busy = false;
+    S.halt = null;
     // An answer to the card may have been taken all the same, and a yes with it: that is to be seen, and can be taken back.
     if (S.chatId && (!S.title || instead) && !S.forgotten) {
       try {
@@ -2356,26 +2405,28 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     resume,
     fresh,
     comeBack,
-    /** Stops the answer being read. Closing the connection doesn't end it on a server that goes on (see `stays`): that is told so. */
+    /**
+     * Stops the answer being read. Closing the connection doesn't end it on a server that goes on (see `stays`): that is told so. One
+     * whose connection broke is stopped as well, while it is looked for.
+     */
     stop(S) {
+      if (S.halt) return S.halt();
       const { askId } = S.messages[S.messages.length - 1] ?? {};
       if (S.controller && askId) void halt({ askId });
       S.controller?.abort();
     },
     /** Stops the answer being written in a conversation that this chat isn't reading: another window's, or its own since the connection broke. */
     async stopThere(S) {
-      const last = S.messages[S.messages.length - 1];
-      const lost = !!last?.lost && !!last.askId;
-      if (!S.busy || !(lost || S.chatId)) return;
+      if (S.halt) return S.halt();
+      if (!S.busy || !S.chatId) return;
       try {
-        await api("/stop", { method: "POST", body: lost ? { askId: last.askId } : { chatId: S.chatId } });
+        await api("/stop", { method: "POST", body: { chatId: S.chatId } });
       } catch (e) {
         S.notice = noticeOf(e);
         return bump();
       }
       // What is kept of it is there in a moment.
-      if (lost) wakeAll();
-      else watch(S, 0, 300);
+      watch(S, 0, 300);
     },
     /** The browser is online again, or the app in sight: whoever waits to look for an answer looks now. */
     wake() {
@@ -3430,7 +3481,7 @@ export async function activate(whispmind) {
           typing && h("span", { className: "ai-cursor", "aria-hidden": true }),
         ),
       !!m.content && waiting,
-      m.lost && h("div", { className: "ai-state", role: "status", "data-assistant-lost": "" }, info?.loop?.stays ? T.stillWriting : T.connectionLost),
+      m.lost && h("div", { className: "ai-state", role: "status", "data-assistant-lost": "" }, m.there ? T.stillWriting : T.connectionLost),
       m.stopping && h("div", { className: "ai-state", role: "status", "data-assistant-stopping": "" }, T.stopping),
       m.pending && m.changing && !quiet && (m.v === 2 || (!m.changes && !m.steps && !m.asks)) && h("div", { className: "ai-state" }, T.changing),
       // While the assistant asks something itself, the cards ask nothing beside it: one question at a time.
@@ -4067,7 +4118,7 @@ export async function activate(whispmind) {
               if (!e.target.value.trim()) setToCheck(false);
             },
             onKeyDown: (e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (e.key === "Enter" && !e.shiftKey && !forInputMethod(e)) {
                 e.preventDefault();
                 void submit(draft);
               }

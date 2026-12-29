@@ -5,7 +5,7 @@ import { AsyncResource } from "node:async_hooks";
 import fs from "node:fs";
 import path from "node:path";
 import { createKnowledge, EMBEDDERS, MAX_DATABASES, MAX_SOURCES_CHUNKS } from "./knowledge.js";
-import { createAnswers, lasting } from "./answers.js";
+import { createAnswers, lasting, newsOf } from "./answers.js";
 import { createAsks } from "./asks.js";
 import { chatWeb, consentOver, createChats, MAX_CHAT_MESSAGES, MAX_CHATS, retentionDays } from "./chats.js";
 import { loadHelp } from "./help.js";
@@ -1088,10 +1088,7 @@ export function activate(whispmind) {
   function tellNews(user, chat, one, said, kept = {}) {
     if (!one.unseen() || said.stopped) return;
     const changes = kept.answer ? whispmind.ai.changes(user.id, kept.answer) : [];
-    const count = changes.filter((change) => change.proposal.status === "open").length;
-    const made = changes.some((change) => change.proposal.status === "applied");
-    const kind = kept.consent ? "asks" : said.error ? "failed" : count ? "suggestions" : made ? "changed" : "done";
-    whispmind.ai.tellAnswer(user.id, { chatId: chat.id, kind, count });
+    whispmind.ai.tellAnswer(user.id, { chatId: chat.id, ...newsOf({ consent: kept.consent, error: said.error, changes }) });
   }
   /**
    * The stream of an answer among those being written (`one`, see answers.js), which may go on without its reader, or be stopped;
