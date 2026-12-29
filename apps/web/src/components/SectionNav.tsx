@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link, useLocation } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
 import { TAKE_OVER, wasPutBack } from "../lib/scrollMemory";
@@ -27,13 +27,22 @@ export function SectionCard({ id, prefix = "", hidden, children }: { id: string;
   );
 }
 
-/** Follows which section is on screen while the page scrolls, and while its cards change their height, as they do when their data loads. */
+/**
+ * Follows which section is on screen while the page scrolls, and while its cards change their height, as they do when their data loads.
+ * One picked in the menu stays marked until the person moves the page: near its end, the page can't scroll as far as to that one.
+ */
 export function useCurrentSection(content: RefObject<HTMLDivElement | null>, first: string) {
   const [current, setCurrent] = useState(first);
+  const picked = useRef(false);
+  const pick = useCallback((id: string) => {
+    picked.current = true;
+    setCurrent(id);
+  }, []);
   useEffect(() => {
     const scroller = content.current?.closest("main") ?? null;
     const target: HTMLElement | Window = scroller ?? window;
     const update = () => {
+      if (picked.current) return;
       const cards = [...(content.current?.querySelectorAll<HTMLElement>("[data-nav-section]") ?? [])];
       if (!cards.length) return;
       const top = scroller ? scroller.getBoundingClientRect().top : 0;
@@ -44,18 +53,23 @@ export function useCurrentSection(content: RefObject<HTMLDivElement | null>, fir
       for (const c of cards) if (c.getBoundingClientRect().top - top <= 140) id = c.dataset.navSection!;
       setCurrent(atBottom ? cards[cards.length - 1].dataset.navSection! : id);
     };
+    const moves = () => {
+      picked.current = false;
+    };
     update();
+    for (const e of TAKE_OVER) window.addEventListener(e, moves, { capture: true, passive: true });
     target.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
     const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
     if (content.current) sizes?.observe(content.current);
     return () => {
+      for (const e of TAKE_OVER) window.removeEventListener(e, moves, true);
       target.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
       sizes?.disconnect();
     };
   }, [content]);
-  return [current, setCurrent] as const;
+  return [current, pick] as const;
 }
 
 /**
