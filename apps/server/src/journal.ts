@@ -133,7 +133,7 @@ export async function openDailyNote(db: Db, collab: Collab, dataDir: string, use
       collab,
       dataDir,
       templateId,
-      { workspaceId: page.workspaceId, parentId: page.id, position: 0, userId },
+      { workspaceId: page.workspaceId, parentId: page.id, position: 0, userId, keepsButtons: true },
       { pageId: page.id, title, icon: template?.icon ?? page.icon, cover: template?.cover ?? null },
     );
   }

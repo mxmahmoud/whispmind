@@ -289,7 +289,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
   // Pages put in the trash in this workspace that the user is allowed to restore or delete.
   app.get<{ Params: { id: string } }>("/:id/trash", async (req) => {
     const user = requireUser(req);
-    if (!getWorkspace(req.params.id)) throw notFound();
+    if (!getWorkspace(req.params.id) || !scopeAllows(req.params.id)) throw notFound();
     const rows = db
       .select()
       .from(pages)
@@ -299,7 +299,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
     const reader = pageReader(db, user.id);
     const pagesOut: TrashedPage[] = rows
       .filter((p) => atLeast(reader.role(p.id, { includeTrashed: true }), "full"))
-      .map((p) => ({ id: p.id, title: p.title, icon: p.icon, deletedAt: p.deletedAt!.toISOString() }));
+      .map((p) => ({ id: p.id, kind: p.kind, title: p.title, icon: p.icon, deletedAt: p.deletedAt!.toISOString() }));
     return { pages: pagesOut };
   });
 };

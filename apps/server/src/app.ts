@@ -477,10 +477,10 @@ export async function buildApp(opts: {
     }
     if (action.endsWith(".create") && typeof payload === "string") {
       try {
-        const body = JSON.parse(payload) as { page?: { id?: string }; database?: { id?: string }; row?: { id?: string }; created?: boolean };
+        const body = JSON.parse(payload) as { page?: { id?: string }; database?: { id?: string }; row?: { id?: string }; template?: { id?: string }; created?: boolean };
         // A daily note that was there already was only opened: nothing was made.
         if (req.routeOptions.url === "/api/journal/day" && body.created === false) return payload;
-        pageId = body.page?.id ?? body.database?.id ?? body.row?.id ?? null;
+        pageId = body.page?.id ?? body.database?.id ?? body.row?.id ?? body.template?.id ?? null;
       } catch {
         // Not JSON: no page named.
       }

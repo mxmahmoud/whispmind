@@ -29,7 +29,7 @@ import { z } from "zod";
 import { hashToken, newToken } from "../auth/tokens.js";
 import { guestsAllowed, guestsOff, invitationUsable, isGuest } from "../guests.js";
 import { INVITATION_TTL_MS } from "./admin.js";
-import { protectionInfo, protectionUpdate } from "../public-access.js";
+import { isExpired, protectionInfo, protectionUpdate } from "../public-access.js";
 import { siteInfo } from "../sites.js";
 import { getInstanceSettings } from "../settings.js";
 import { attachments, effectivePagePermissions, groups, invitations, pageGroupPermissions, pagePermissions, pages, publicLinks, users } from "../db/schema.js";
@@ -53,7 +53,8 @@ import {
 import { breadcrumbFor, getPageMeta, inTree, letGoOfOtherSpaces, pageMeta, listDescendants, nextPosition, placeAmongSiblings, siblingsAt, sortPages, toDetail, toSummary, type PageMeta } from "../pages.js";
 import { COVER_IMAGE_TYPES, t } from "@whispmind/shared";
 import { homePageOf, recordVisit } from "../home.js";
-import { assertBlankPage, copyTree } from "../templates.js";
+import { assertBlankPage, copyTree, copyTreeCounted } from "../templates.js";
+import { oneCallAtATime } from "../image-import.js";
 import { isSyncedSpace, moveSubtreeToSpace, subtreeIds } from "../spaces-move.js";
 import { syncReminders } from "../reminders.js";
 import { listBacklinks } from "../backlinks.js";
@@ -269,20 +270,24 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
-  // Copies a page with its subpages, right after it.
+  // Copies a page with its subpages, right after it. Nothing limits how much that is: with a token, one copy at a time for each person.
   app.post<{ Params: { id: string } }>("/:id/duplicate", async (req) => {
     const user = requireUser(req);
     const { page } = requirePageRole(db, user.id, req.params.id, "viewer");
     if (page.kind === "row" || page.id === homePageOf(db, user.id)) throw new HttpError(400, "not_a_page", t("error.notAPage"));
     if (page.parentId) requirePageRole(db, user.id, page.parentId, "editor");
     else requireWorkspaceRole(db, user.id, page.workspaceId, CAN_CREATE_ROOT_PAGES);
-    const id = await copyTree(db, app.collab, app.config.dataDir, page.id, {
-      workspaceId: page.workspaceId,
-      parentId: page.parentId,
-      position: page.position + 1,
-      userId: user.id,
-      template: page.template,
-    });
+    const copyIt = () =>
+      copyTreeCounted(db, app.collab, app.config.dataDir, page.id, {
+        workspaceId: page.workspaceId,
+        parentId: page.parentId,
+        position: page.position + 1,
+        userId: user.id,
+        template: page.template,
+      });
+    const copied = await (req.tokenScope ? oneCallAtATime(app, `copy:${user.id}`, copyIt) : copyIt());
+    if (!copied) throw new HttpError(429, "copy_running", "Another copy is being made for you. Try again once it is done.");
+    const { pageId: id, automations, leftOut } = copied;
     db.transaction((tx) => {
       tx.update(pages)
         .set({ title: page.title ? t("page.copyTitle", { title: page.title }) : "" })
@@ -293,7 +298,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     });
     const copy = getPageMeta(db, id)!;
     if (page.parentId && hasLinkLine(app.collab, db, page.parentId, page.id)) await linkChildPage(app.collab, db, page.parentId, copy);
-    return { page: toSummary(copy) };
+    return { page: toSummary(copy), automations, ...(leftOut ? { leftOut } : {}) };
   });
 
   app.get<{ Params: { id: string } }>("/:id/backlinks", async (req) => {
@@ -512,7 +517,11 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       if (page.parentId) await unlinkChildPage(app.collab, db, page.parentId, page.id);
       if (input.parentId && !hasLinkLine(app.collab, db, input.parentId, page.id)) await linkChildPage(app.collab, db, input.parentId, page);
     }
-    return { page: toSummary(getPageMeta(db, page.id)!), moved: crossing ? ids.length : 0 };
+    // Under a page with a public link it is public itself, which whoever moves it may not know.
+    const above = getChain(db, page.id);
+    const links = db.select().from(publicLinks).where(inArray(publicLinks.pageId, above.map((c) => c.id))).all();
+    const isPublic = links.some((link) => !isExpired(link) && linkReaches(db, link, page.id, above));
+    return { page: toSummary(getPageMeta(db, page.id)!), moved: crossing ? ids.length : 0, ...(isPublic ? { public: true } : {}) };
   });
 
   /** Moves a page (and its subpages) to the trash; the caller has checked that this person may. */

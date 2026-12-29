@@ -92,7 +92,10 @@ Agents that only know OAuth connect as Claude does above.
 | `list_daily_notes`, `open_daily_note` | Lists the daily notes between two days (available to read-only tokens), or opens the note of a day, made if it does not exist yet. |
 | `list_templates`, `use_template` | Lists the templates a page can start from (available to read-only tokens), or starts a page from one. |
 | `list_page_versions`, `read_page_version`, `restore_page_version` | Lists, reads and restores versions from a page's history. |
-| `update_page`, `move_page`, `trash_page` | Changes the title, icon, cover or font (`font`: `sans`, `serif`, `mono`, the id of a font that administrators added, or null for the server's default), its settings (`fullWidth`, `compact`, `template`, `locked: true`), the `description` of a database, and for a database row how its properties are listed (`propertiesDisplay`); moves; or moves to the trash (from which you can restore it). |
+| `update_page` | Changes the title, icon, cover or font (`font`: `sans`, `serif`, `mono`, the id of a font that administrators added, or null for the server's default), its settings (`fullWidth`, `compact`, `template`, `locked: true`), the `description` of a database, and for a database row how its properties are listed (`propertiesDisplay`). |
+| `move_page` | Moves a page or database under another one or to the root, to a place among its siblings, or with `confirm: true` to another space. |
+| `duplicate_page` | Copies a page or database with all that is under it, right after it. |
+| `trash_page`, `list_trash`, `restore_from_trash` | Moves a page, database or row to the trash, lists what is in the trash of a space, and brings it back. |
 | `create_database` | A new database with the columns asked for. |
 | `create_database_property`, `update_database_property` | Creates typed properties, including two-way relations, rollups and formulas; renames or updates safe settings and select options, where a property shows when a row is opened as a page (`config.pageVisibility`) and what it is for (`config.description`, any type). |
 | `delete_database_property` | Deletes a property no formula or rollup depends on; erasing values needs explicit confirmation. |
@@ -104,6 +107,9 @@ Agents that only know OAuth connect as Claude does above.
 | `create_database_export` | A short-lived, single-use download URL for a lossless export of one database (schema, views, constraints, rows, relations by id, file references). Available to read-only tokens. |
 | `import_database` | Imports such an export, uploaded with `create_upload_url`, as a new database; `dryRun` only reports. |
 | `add_database_row`, `update_database_row` | Adds a row (with its page content, as Markdown or as the editor's JSON), or changes cells. |
+| `duplicate_database_row`, `move_database_row` | Copies a row right after it, or changes its place in the manual order. |
+| `list_row_templates`, `create_row_template`, `set_default_row_template` | The row templates of a database (the list also for read-only tokens): makes an empty one, to be filled like a row, and chooses the one new rows start from. |
+| `reorder_database_properties`, `reorder_database_views` | Puts all columns, or all views of a database, in a new order at once. |
 | `add_database_rows`, `update_database_rows` | Bounded sequential creation or guarded patch of rows in one database; durable operation receipts. |
 | `upsert_database_rows` | Creates or updates up to 100 rows matched on one unique constraint; per item `created`, `updated`, `unchanged` or `rejected`. |
 
@@ -121,6 +127,12 @@ The runtime tool catalogue (`tools/list`) and its input schemas are the authorit
 With `format: "json"`, `read_page` gives the content as the editor's JSON: the object about the page comes first, then an empty line, then the JSON. `create_page`, `append_to_page`, `replace_page_content` and `add_database_row` take it back as `content`, in the place of `markdown` (both, or neither where one is needed, is an error). That is the way to change a page with columns, colours, charts, buttons or linked databases without taking them apart. A synced block is only its reference in it. As over REST, the mentions in it become the token's user's, a reminder stays only when it is theirs, and a button may only use what the token reaches. `replace_page_section` and `add_database_rows` take Markdown only.
 
 `replace_page_content` rewrites the whole page. Neither it nor `replace_page_section` takes blocks apart that Markdown can't say in full: a block whose Markdown comes back as it was read stays as it is stored, a change to one that holds more (colours, columns, files, mentions…) is refused with `content_loss` and names the blocks unless `confirmLoss: true`, and a block without any Markdown (a chart, a widget, a button) stays between its neighbours. `read_page` lists those blocks as `hiddenBlocks` with their path in the page, both writing tools list the ones that stayed at the root, and `delete_page_block` removes one. The rules are those of `keep` in the [API](API.md#rewriting-without-losing-blocks). `restore_page_version` puts a listed version back; the current content is kept as a version first, so a restore can be undone. Read-only tokens can list and read versions.
+
+### Copies, moves and the trash
+
+`duplicate_page` copies a page or database with its subpages, databases (columns, views, rows, row templates), content and files, right after the original. Of the database automations come those the token's user may change, paused, and `automations` counts them as `use_template` does; unique constraints, forms, public links, shares, comments, history, recurrences and reminders don't come along, and nobody mentioned in the copy is told. Buttons come without the steps that lead outside the token's spaces, and button properties without those that notify people: `leftOut` gives the number of the former and the names of the properties. It makes one copy at a time. `duplicate_database_row` does the same for a row; its `leftOut.links` names the relation columns whose links lead to a database the user can't edit.
+
+`move_page` takes `index`, the place among the pages under the new parent (the one it has, to only change the order), and `spaceId` for another space. That changes who sees the page, so it needs `confirm: true`, and the right to organise both spaces. When a public link leads to the page at its new place, the answer says `public: true`. `list_trash` gives the latest 200 pages, databases and rows of a space that the user may restore, and `total` how many there are; what is under one of them comes back with it. Deleting for good stays in the app.
 
 ### Daily notes, templates and fonts
 

@@ -70,7 +70,7 @@ import { databaseProperties, databaseViews, pages } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { getPageMeta, letGoOfOtherSpaces, listDescendants, nextPosition, rowOf } from "../pages.js";
-import { copyTree, keepsNotifySteps, tellMentioned, templateOutsiders, withoutNotifySteps } from "../templates.js";
+import { copyTree, copyTreeCounted, keepsNotifySteps, tellMentioned, templateOutsiders, withoutNotifySteps } from "../templates.js";
 import { readContent, writeContent } from "../collab.js";
 import { pageBlocks } from "../dashboard-blocks.js";
 import { validateBodyPreview, validateRowLimit, validatePreviewSelection, withOptionIds } from "../view-settings.js";
@@ -377,16 +377,17 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   /**
    * Cells that a copied row brings along (`cells`, changed in place): a two-way link into a database that the person can't edit
    * goes, as it would change the linked rows there, which writing the cell themselves is refused for (checkRelationAccess).
-   * Returns whether any went. A database in the trash may come back, and counts as it did before.
+   * Returns the columns that had such links. A database in the trash may come back, and counts as it did before.
    */
-  const dropLinksElsewhere = (userId: string, properties: DatabaseProperty[], cells: Record<string, unknown>): boolean => {
+  const dropLinksElsewhere = (userId: string, properties: DatabaseProperty[], cells: Record<string, unknown>): DatabaseProperty[] => {
     const gone = properties.filter(
       (p) =>
         p.type === "relation" && p.id in cells && p.config.twinPropertyId && p.config.databaseId &&
         !atLeast(getPageRole(db, userId, p.config.databaseId, { includeTrashed: true }), relationTargetRole(true)),
     );
+    const linked = gone.filter((p) => (cells[p.id] as unknown[] | null)?.length);
     for (const p of gone) delete cells[p.id];
-    return gone.length > 0;
+    return linked;
   };
 
   /** Who links rows with this request, for the rows on the other side of a two-way relation (syncTwin); null for a routine. */
@@ -989,6 +990,43 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     return { property: listProperties(db, req.params.id).find((p) => p.id === id) };
   });
 
+  /** The ids of all of these, once each and in a new order: refused when one is missing, as its place would be anybody's guess. */
+  const newOrder = (body: unknown, there: readonly { id: string }[]) => {
+    const { ids } = parseBody(z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(1000) }).strict(), body);
+    const known = new Set(there.map((one) => one.id));
+    if (ids.length !== known.size || new Set(ids).size !== ids.length || ids.some((id) => !known.has(id))) {
+      throw new HttpError(400, "incomplete_order", `Name each of the ${known.size} exactly once.`);
+    }
+    return ids;
+  };
+
+  // The order of all columns at once. Only those whose place changes are written: a change to one on a computer that is offline
+  // would be lost to that.
+  app.put<{ Params: { id: string } }>("/:id/properties/order", async (req) => {
+    const user = requireUser(req);
+    requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
+    const properties = listProperties(db, req.params.id);
+    const ids = newOrder(req.body, properties);
+    const now = new Map(properties.map((p) => [p.id, p.position]));
+    db.transaction((tx) => {
+      for (const [position, id] of ids.entries()) if (now.get(id) !== position) tx.update(databaseProperties).set({ position }).where(eq(databaseProperties.id, id)).run();
+    });
+    return { ok: true };
+  });
+
+  // The same for the views of the database itself; those of a linked database block belong to its page.
+  app.put<{ Params: { id: string } }>("/:id/views/order", async (req) => {
+    const user = requireUser(req);
+    requireViewEditor(db, user.id, req.params.id, null);
+    const views = listViews(db, req.params.id);
+    const ids = newOrder(req.body, views);
+    const now = new Map(views.map((v) => [v.id, v.position]));
+    db.transaction((tx) => {
+      for (const [position, id] of ids.entries()) if (now.get(id) !== position) tx.update(databaseViews).set({ position }).where(eq(databaseViews.id, id)).run();
+    });
+    return { ok: true };
+  });
+
   app.delete<{ Params: { id: string; propId: string } }>("/:id/properties/:propId", async (req) => {
     const user = requireUser(req);
     requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
@@ -1271,7 +1309,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     try {
       if (template) {
         check?.([database.id]);
-        id = await copyTree(db, app.collab, app.config.dataDir, template.id, { workspaceId: database.workspaceId, parentId: database.id, position, userId: user.id, tellsLater: true, ...(key ? { rootId: id } : {}) });
+        id = await copyTree(db, app.collab, app.config.dataDir, template.id, { workspaceId: database.workspaceId, parentId: database.id, position, userId: user.id, tellsLater: true, keepsButtons: true, ...(key ? { rootId: id } : {}) });
       }
       db.transaction((tx) => {
         if (template) {
@@ -1507,13 +1545,13 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const source = db.select({ template: pages.template }).from(pages).where(eq(pages.id, req.params.rowId)).get();
     if (!source || source.template) throw notFound();
     const properties = listProperties(db, database.id);
-    const id = await copyTree(db, app.collab, app.config.dataDir, req.params.rowId, {
+    const { pageId: id, leftOut } = await copyTreeCounted(db, app.collab, app.config.dataDir, req.params.rowId, {
       workspaceId: database.workspaceId,
       parentId: database.id,
       position: nextPosition(db, database.workspaceId, database.id),
       userId: user.id,
     });
-    db.transaction((tx) => {
+    const unlinked = db.transaction((tx) => {
       const props = (tx.select({ props: pages.props }).from(pages).where(eq(pages.id, id)).get()?.props ?? {}) as Record<string, CellValue>;
       // The copy gets a number of its own.
       // Sub-items stay with their parent: the copy has none.
@@ -1522,10 +1560,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const constrained = new Set(listUniqueConstraints(tx, database.id).flatMap((c) => c.propertyIds));
       const ids = properties.filter((p) => (p.type === "unique_id" || p.config.role === "children" || constrained.has(p.id)) && p.id in props);
       for (const p of ids) delete props[p.id];
-      if (dropLinksElsewhere(user.id, properties, props) || ids.length) tx.update(pages).set({ props }).where(eq(pages.id, id)).run();
+      const elsewhere = dropLinksElsewhere(user.id, properties, props);
+      if (elsewhere.length || ids.length) tx.update(pages).set({ props }).where(eq(pages.id, id)).run();
       // Two-way relations: the linked rows point to the copy too.
       for (const p of properties) if (p.type === "relation" && Array.isArray(props[p.id]) && (props[p.id] as string[]).length) syncTwin(tx, p, id, [], props[p.id] as string[], whose(req));
       placeRow(tx, database.id, id, req.params.rowId);
+      return elsewhere.map((p) => p.name);
     });
     assignUniqueIds(db, database.id);
     let ran = false;
@@ -1533,7 +1573,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const after = rowSnapshot(db, database.id, id);
       if (after) ran = await app.automations.rowChanged({ databaseId: database.id, rowId: id, before: null, after, ...changeOrigin(req) });
     }
-    return { ...rowResponse(user.id, database.id, id), ...(ran ? { automationsRan: true } : {}) };
+    return {
+      ...rowResponse(user.id, database.id, id),
+      ...(ran ? { automationsRan: true } : {}),
+      ...(leftOut || unlinked.length ? { leftOut: { ...leftOut, ...(unlinked.length ? { links: unlinked } : {}) } } : {}),
+    };
   });
 
   // Changes the manual order of the rows (used by views without a sort).

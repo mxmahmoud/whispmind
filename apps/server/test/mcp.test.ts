@@ -175,7 +175,7 @@ describe("MCP server", () => {
   it("gives read-only tokens the reading tools only", async () => {
     const client = await connect(await token([personal], true));
     const names = (await client.listTools()).tools.map((t) => t.name);
-    const readTools = ["search", "whoami", "list_spaces", "list_pages", "read_page", "list_databases", "get_database", "get_database_schema", "query_database", "download_attachment", "list_database_views", "list_database_charts", "list_linked_database_views", "list_dashboard_widgets", "list_dashboard_layout", "list_page_versions", "read_page_version", "get_bulk_receipts", "aggregate_database", "list_database_automations", "create_database_export", "list_daily_notes", "list_templates"];
+    const readTools = ["search", "whoami", "list_spaces", "list_pages", "read_page", "list_databases", "get_database", "get_database_schema", "query_database", "download_attachment", "list_database_views", "list_database_charts", "list_linked_database_views", "list_dashboard_widgets", "list_dashboard_layout", "list_page_versions", "read_page_version", "get_bulk_receipts", "aggregate_database", "list_database_automations", "create_database_export", "list_daily_notes", "list_templates", "list_row_templates"];
     const writeTools = [
       "create_page",
       "capture_to_inbox",
@@ -184,8 +184,11 @@ describe("MCP server", () => {
       "replace_page_content",
       "replace_page_section",
       "restore_page_version",
+      "duplicate_page",
       "move_page",
       "trash_page",
+      "list_trash",
+      "restore_from_trash",
       "create_database",
       "create_database_property",
       "update_database_property",
@@ -212,6 +215,12 @@ describe("MCP server", () => {
       "update_linked_database_view",
       "add_database_row",
       "update_database_row",
+      "duplicate_database_row",
+      "move_database_row",
+      "create_row_template",
+      "set_default_row_template",
+      "reorder_database_properties",
+      "reorder_database_views",
       "issue_bulk_operation_ids",
       "add_database_rows",
       "update_database_rows",
@@ -459,7 +468,7 @@ describe("MCP server", () => {
       const client = await connect(await token([personal], readOnly));
       try {
         const { tools } = await client.listTools();
-        expect(tools).toHaveLength(readOnly ? 23 : imageImports ? 69 : 68);
+        expect(tools).toHaveLength(readOnly ? 24 : imageImports ? 79 : 78);
         for (const tool of tools) checkPatterns(tool.inputSchema, tool.name);
         for (const name of ["read_page", "query_database"]) {
           const schema = tools.find(t => t.name === name)!.inputSchema;

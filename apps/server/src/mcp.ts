@@ -212,6 +212,12 @@ function automationAnswer(a: Automation) {
   };
 }
 
+/** How many pages of a trash an agent is shown. */
+const TRASH_LISTED = 200;
+
+/** The automations that came with a copy or a template. */
+interface BroughtAutomations { added: number; paused: number; left: number }
+
 /** The settings of a page that are on, for an agent: most pages have none. */
 interface PageFlags { fullWidth?: boolean; compact?: boolean; locked?: boolean; template?: boolean }
 const flags = ({ fullWidth, compact, locked, template }: PageFlags): PageFlags => ({
@@ -889,6 +895,20 @@ function buildServer(
   );
 
   tool(
+    "list_row_templates",
+    {
+      title: "List row templates",
+      description: "The row templates of a database (id, title, icon) and the one that new rows start from (defaultTemplateId, null for none). Read or change one like a row, by its id.",
+      inputSchema: { databaseId: id("database") },
+      annotations: read,
+    },
+    async ({ databaseId }) => {
+      const { database } = await call<{ database: { templates: unknown[]; defaultTemplateId: string | null } }>("GET", `/databases/${encodeURIComponent(databaseId)}`);
+      return json({ defaultTemplateId: database.defaultTemplateId, templates: database.templates });
+    },
+  );
+
+  tool(
     "create_database_export",
     {
       title: "Create a database export URL",
@@ -921,7 +941,7 @@ function buildServer(
     {
       title: "Use a template",
       description:
-        "Starts a page from a template listed by list_templates. Give `spaceId` to make a new page at the top of that space, or `pageId` to fill an existing page that is still empty (no content, not locked, not itself a template); a page that already has content is refused, so nothing is overwritten. The automations its databases bring come paused (they run as you once turned on: with update_database_automation, or in the app for those that notify people), and its button properties come without steps that notify people. Automations of a space's template page that you may not change stay behind. Returns the page's id and how many automations were added, paused and left behind.",
+        "Starts a page from a template listed by list_templates. Give `spaceId` to make a new page at the top of that space, or `pageId` to fill an existing page that is still empty (no content, not locked, not itself a template); a page that already has content is refused, so nothing is overwritten. The automations its databases bring come paused (they run as you once turned on: with update_database_automation, or in the app for those that notify people), and its button properties come without steps that notify people. From a template page of a space, buttons also come without steps that lead outside your token's spaces (`leftOut` counts them and names the button properties). Automations of a space's template page that you may not change stay behind. Returns the page's id and how many automations were added, paused and left behind.",
       inputSchema: {
         templateId: z.string().min(1).max(100).describe("A template's id, from list_templates."),
         spaceId: z.string().min(1).max(100).optional().describe("A space (see list_spaces): makes a new page at its top."),
@@ -932,12 +952,12 @@ function buildServer(
     async ({ templateId, spaceId, pageId }) => {
       if (!!spaceId === !!pageId) throw new ApiError("Give exactly one of spaceId (a new page) or pageId (an empty page to fill).");
       // The request refuses to fill a page that shows anything (a widget or an image too), a template or a locked page.
-      const made = await call<{ pageId: string; automations: { added: number; paused: number; left: number } }>("POST", "/gallery/use", {
+      const made = await call<{ pageId: string; automations: BroughtAutomations; leftOut?: unknown }>("POST", "/gallery/use", {
         id: templateId,
         automations: "paused",
         ...(spaceId ? { workspaceId: spaceId } : { pageId }),
       });
-      return json({ pageId: made.pageId, created: !!spaceId, automations: made.automations });
+      return json({ pageId: made.pageId, created: !!spaceId, automations: made.automations, ...(made.leftOut ? { leftOut: made.leftOut } : {}) });
     },
   );
 
@@ -1382,16 +1402,43 @@ function buildServer(
   );
 
   tool(
+    "duplicate_page",
+    {
+      title: "Duplicate a page",
+      description:
+        "Copies a page or a database with everything under it (subpages, databases with their columns, views, rows and row templates, content and attached files) right after the original, and returns the copy's id and title. Everything in it gets new ids, links between its pages follow, and links to other pages stay. Of the database automations come those you may change, paused (`automations` says how many, and how many stayed behind). Not copied: unique constraints, forms, public links, shares, comments, history, recurrences and reminders. Nobody is told of the people mentioned in the copy. Buttons come without the steps that lead outside your token's spaces, and button properties without those that notify people; `leftOut` counts the former and names the properties. For a database row, use duplicate_database_row. One copy at a time; not idempotent: look for the copy before you try again.",
+      inputSchema: { pageId: id("page or database") },
+      annotations: write,
+    },
+    async ({ pageId }) => {
+      const { page, automations, leftOut } = await call<{ page: { id: string; title: string }; automations: BroughtAutomations; leftOut?: unknown }>("POST", `/pages/${encodeURIComponent(pageId)}/duplicate`);
+      return json({ id: page.id, title: page.title, automations, ...(leftOut ? { leftOut } : {}) });
+    },
+  );
+
+  tool(
     "move_page",
     {
       title: "Move a page",
-      description: "Moves a page under another page of the same space, or to its root.",
-      inputSchema: { pageId: id("page"), parentId: z.string().nullable().describe("The new parent's id, or null for the root.") },
-      annotations: { ...write, idempotentHint: true },
+      description:
+        "Moves a page or a database, with everything under it, under another page or to the root, and to a place among its new siblings (`index`; with the parent it has, that only changes the order). With `spaceId` it goes to another space: who may see it changes, so that needs confirm: true. A page that is under a published page is public itself; the answer then says public: true. Not for database rows: use move_database_row for their order.",
+      inputSchema: {
+        pageId: id("page"),
+        parentId: z.string().nullable().describe("The new parent's id, or null for the root."),
+        index: z.number().int().min(0).optional().describe("Its place among the pages there, 0 for the first. Left out, it goes last."),
+        spaceId: z.string().min(1).optional().describe("Another space (see list_spaces); parentId is then a page of that space, or null. Needs the right to organise both spaces."),
+        confirm: z.boolean().optional().describe("Needed to move to another space: its members get to see the page, and those of the old one lose it. Default false."),
+      },
+      annotations: { ...write, destructiveHint: true, idempotentHint: true },
     },
-    async ({ pageId, parentId }) => {
-      await call("POST", `/pages/${encodeURIComponent(pageId)}/move`, { parentId });
-      return json({ ok: true });
+    async ({ pageId, parentId, index, spaceId, confirm }) => {
+      const path = `/pages/${encodeURIComponent(pageId)}`;
+      if (spaceId && !confirm) {
+        const { page } = await call<{ page: { workspaceId: string } }>("GET", path);
+        if (page.workspaceId !== spaceId) throw new ApiError("In another space, other people see the page and what is under it: its members get it, and those of the old space lose it. Pass confirm: true if that is meant. Nothing was moved.");
+      }
+      const { moved, public: isPublic } = await call<{ moved: number; public?: boolean }>("POST", `${path}/move`, { parentId, ...(index !== undefined ? { index } : {}), ...(spaceId ? { workspaceId: spaceId } : {}) });
+      return json({ ok: true, ...(moved ? { movedPages: moved } : {}), ...(isPublic ? { public: true } : {}) });
     },
   );
 
@@ -1399,13 +1446,43 @@ function buildServer(
     "trash_page",
     {
       title: "Move to the trash",
-      description: "Moves a page, a database or a database row to the trash, with its subpages. People can restore it from the trash.",
+      description: "Moves a page, a database or a database row to the trash, with its subpages. restore_from_trash brings it back, and so can people in the app.",
       inputSchema: { pageId: id("page") },
       annotations: { ...write, destructiveHint: true, idempotentHint: true },
     },
     async ({ pageId }) => {
       await call("DELETE", `/pages/${encodeURIComponent(pageId)}`);
       return json({ ok: true });
+    },
+  );
+
+  tool(
+    "list_trash",
+    {
+      title: "List the trash",
+      description: `The pages, databases and rows in the trash of a space that you may restore, the latest first (at most ${TRASH_LISTED}; total counts them all). What is under one of them comes back with it and isn't listed.`,
+      inputSchema: { spaceId: id("space") },
+      annotations: read,
+    },
+    async ({ spaceId }) => {
+      const { pages } = await call<{ pages: unknown[] }>("GET", `/workspaces/${encodeURIComponent(spaceId)}/trash`);
+      return json({ total: pages.length, pages: pages.slice(0, TRASH_LISTED) });
+    },
+  );
+
+  tool(
+    "restore_from_trash",
+    {
+      title: "Restore from the trash",
+      description: "Takes a page, database or row (see list_trash) out of the trash, with what is under it. It comes back where it was, or at the root of its space when what it was in is in the trash itself; the answer gives its parentId. A row is refused while another one holds a value that must not repeat.",
+      inputSchema: { pageId: id("page") },
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ pageId }) => {
+      const path = `/pages/${encodeURIComponent(pageId)}`;
+      await call("POST", `${path}/restore`);
+      const { page } = await call<{ page: { parentId: string | null } }>("GET", path);
+      return json({ ok: true, parentId: page.parentId });
     },
   );
 
@@ -1700,6 +1777,86 @@ function buildServer(
       await call("PATCH", `/databases/${encodeURIComponent(databaseId)}/rows/${encodeURIComponent(rowId)}`, { values });
       return json({ ok: true });
     },
+  );
+
+  tool(
+    "duplicate_database_row",
+    {
+      title: "Duplicate a row",
+      description:
+        "Copies a database row (cells, content, subpages, files) right after it and returns the copy's id. Unique IDs are numbered anew; sub-items and values that must not repeat are left out. leftOut names what else stayed out: `links`, the relation columns whose links lead to a database you can't edit, and `steps`, the button steps that lead outside your token's spaces. Automations on added rows run. Not idempotent.",
+      inputSchema: { databaseId: id("database"), rowId: id("row") },
+      annotations: write,
+    },
+    async ({ databaseId, rowId }) => {
+      const { row, leftOut } = await call<{ row: { id: string }; leftOut?: unknown }>("POST", `/databases/${encodeURIComponent(databaseId)}/rows/${encodeURIComponent(rowId)}/duplicate`);
+      return json({ id: row.id, created: true, ...(leftOut ? { leftOut } : {}) });
+    },
+  );
+
+  tool(
+    "move_database_row",
+    {
+      title: "Move a row",
+      description: "Changes the place of a row in the manual order of its database, which views without a sort show.",
+      inputSchema: { databaseId: id("database"), rowId: id("row"), afterRowId: z.string().min(1).max(64).nullable().describe("The row it comes right after; null for the first place.") },
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ databaseId, rowId, afterRowId }) => {
+      await call("POST", `/databases/${encodeURIComponent(databaseId)}/rows/${encodeURIComponent(rowId)}/move`, { after: afterRowId });
+      return json({ ok: true });
+    },
+  );
+
+  tool(
+    "create_row_template",
+    {
+      title: "Create a row template",
+      description: "Creates an empty row template in a database and returns its id. Fill it like a row: update_database_row for its cells, append_to_page for its content, set_default_row_template to have new rows start from it. Not idempotent.",
+      inputSchema: { databaseId: id("database"), title: z.string().max(500).optional(), icon: z.string().max(16).optional().describe("An emoji.") },
+      annotations: write,
+    },
+    async ({ databaseId, title, icon }) => {
+      const { template } = await call<{ template: { id: string } }>("POST", `/databases/${encodeURIComponent(databaseId)}/templates`);
+      if (title || icon) await call("PATCH", `/pages/${encodeURIComponent(template.id)}`, { ...(title ? { title } : {}), ...(icon ? { icon } : {}) });
+      return json({ id: template.id, created: true });
+    },
+  );
+
+  tool(
+    "set_default_row_template",
+    {
+      title: "Set the default row template",
+      description: "Chooses the row template that new rows of a database start from (see list_row_templates), or none.",
+      inputSchema: { databaseId: id("database"), templateId: z.string().min(1).max(64).nullable().describe("Null: new rows start empty.") },
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ databaseId, templateId }) => {
+      await call("PUT", `/databases/${encodeURIComponent(databaseId)}/default-template`, { templateId });
+      return json({ ok: true });
+    },
+  );
+
+  tool(
+    "reorder_database_properties",
+    {
+      title: "Order a database's properties",
+      description: "Puts all properties of a database in a new order: every property ID (get_database_schema) exactly once.",
+      inputSchema: { databaseId: id("database"), propertyIds: z.array(id("property")).min(1).max(1000) },
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ databaseId, propertyIds }) => json(await call("PUT", `/databases/${encodeURIComponent(databaseId)}/properties/order`, { ids: propertyIds })),
+  );
+
+  tool(
+    "reorder_database_views",
+    {
+      title: "Order a database's views",
+      description: "Puts all views of a database (its tabs) in a new order: every view ID (list_database_views) exactly once. The views of a linked database block on a page aren't among them.",
+      inputSchema: { databaseId: id("database"), viewIds: z.array(id("view")).min(1).max(1000) },
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ databaseId, viewIds }) => json(await call("PUT", `/databases/${encodeURIComponent(databaseId)}/views/order`, { ids: viewIds })),
   );
 
   type CreateItem = z.infer<typeof bulkCreateItem>;

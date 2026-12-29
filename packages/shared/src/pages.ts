@@ -137,6 +137,7 @@ export type PublicLinkLock = "password_required" | "link_expired";
 
 export interface TrashedPage {
   id: string;
+  kind: PageKind;
   title: string;
   icon: string | null;
   deletedAt: string;
