@@ -18,6 +18,7 @@ import { ButtonForm } from "../src/buttons/ButtonAction";
 import { FilterBar } from "../src/database/Filters";
 import { ConditionEditor } from "../src/database/FormDialog";
 import { FormQuestions } from "../src/database/FormQuestions";
+import { TargetValue } from "../src/database/TargetValue";
 import { propsOf, type FakeNode } from "./fakeDom";
 import { all, doc, does, draw, one, settled, setup, teardown } from "./routineStandIn";
 
@@ -405,5 +406,71 @@ describe("the value of a condition on a question", () => {
     await blur(words.field);
     expect(words.stored).toEqual(["1.5.", "1.234"]);
     expect(text(words.field)).toBe("1.234");
+  });
+});
+
+describe("the number that a routine waits for", () => {
+  /** The field beside "becomes", and what was kept of it, one after the other. */
+  async function target(value: string | null, type = "number") {
+    const kept: (string | null)[] = [];
+    const prop = { id: "cost", name: "Cost", type, config: {} } as unknown as DatabaseProperty;
+    function Target() {
+      const [now, setNow] = useState(value);
+      return (
+        <TargetValue
+          prop={prop}
+          value={now}
+          onChange={(next) => {
+            kept.push(next);
+            setNow(next);
+          }}
+          className=""
+          choices={[]}
+          people={[]}
+        />
+      );
+    }
+    await draw(<Target />, "/");
+    return { kept, field: one("input") };
+  }
+
+  it.each(["number", "currency", "percent"])("is kept as the number at every key, and shown as the language writes it (%s)", async (type) => {
+    const { kept, field } = await target(null, type);
+    for (const step of ["1234", "1234,", "1234,5"]) {
+      await typed(field, step);
+      expect(text(field)).toBe(step);
+    }
+    expect(kept).toEqual(["1234", "1234", "1234.5"]);
+    await blur(field);
+    expect(text(field)).toBe("1234,5");
+    await typed(field, "1.234");
+    expect(hint(field)).toBe("= 1234");
+    expect(kept.at(-1)).toBe("1234");
+    await blur(field);
+    expect(text(field)).toBe("1234");
+    await typed(field, "");
+    expect(kept.at(-1)).toBeNull();
+  });
+
+  it("shows one saved as text as the server reads it, and leaves it alone", async () => {
+    for (const [saved, shown] of [["1234.5", "1234,5"], ["1234,5", "1234,5"], ["1.234", "1,234"], ["a few", "a few"]] as const) {
+      const { kept, field } = await target(saved);
+      expect(text(field)).toBe(shown);
+      await blur(field);
+      expect(kept).toEqual([]);
+      await teardown();
+      setup();
+    }
+  });
+
+  it("takes the decimal key of the number pad, and on a text column every text as it is typed", async () => {
+    const number = await target("12");
+    await pad(number.field, ".");
+    expect(text(number.field)).toBe("12,");
+    await teardown();
+    setup();
+    const words = await target(null, "text");
+    await typed(words.field, "1.234");
+    expect(words.kept).toEqual(["1.234"]);
   });
 });

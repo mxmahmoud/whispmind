@@ -137,6 +137,29 @@ describe("automations", () => {
     expect((await boris.post(`/api/databases/${db}/rows/${once}/duplicate`, {})).json()).toMatchObject({ automationsRan: true });
   });
 
+  it("waits for a number whatever its decimal mark", async () => {
+    const number = async (name: string, type: string) => (await boris.post(`/api/databases/${db}/properties`, { name, type, config: {} })).json().property.id;
+    const [amount, share, sum] = [await number("Amount", "number"), await number("Share", "percent"), await number("Sum", "currency")];
+    const waits = (propertyId: string, to: string) =>
+      automation({ trigger: { type: "property_changed", propertyId, to }, steps: [{ type: "update_row", values: { [note]: "{{row.Note}}|" + to } }] });
+    for (const to of ["1234,5", "1.234,5", "1.234", "a few"]) expect((await waits(amount, to)).statusCode).toBe(200);
+    await waits(share, "12,5 %");
+    await waits(sum, "3.50");
+    const row = await addRow("Pool");
+    const set = async (cells: Record<string, unknown>) => {
+      expect((await boris.patch(`/api/databases/${db}/rows/${row}`, { values: { [note]: "", ...cells } })).statusCode).toBe(200);
+      await settle();
+      return (((await values(row))[note] ?? "") as string).split("|").filter(Boolean).sort();
+    };
+    expect(await set({ [amount]: 1234.5 })).toEqual(["1.234,5", "1234,5"]);
+    // One mark alone never groups: it was the cell's own text before.
+    expect(await set({ [amount]: 1.234 })).toEqual(["1.234"]);
+    expect(await set({ [amount]: 1234 })).toEqual([]);
+    expect(await set({ [amount]: null })).toEqual([]);
+    expect(await set({ [share]: 12.5 })).toEqual(["12,5 %"]);
+    expect(await set({ [sum]: 3.5 })).toEqual(["3.50"]);
+  });
+
   it("computes formulas in step values: a task that repeats once done", async () => {
     // A repeating task: when the status becomes "Payé", the due date moves on a month and the status goes back.
     await automation({

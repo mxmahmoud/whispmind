@@ -36,6 +36,7 @@ import {
   ROUTINE_LIMITS,
   routineFormOf,
   t,
+  targetNumber,
   tIn,
   usesAi,
   weatherHolds,
@@ -1849,6 +1850,9 @@ export function createAutomations(app: FastifyInstance) {
         if (prop.type === "select" || prop.type === "status") return after === tr.to;
       }
       if (PEOPLE_TYPES.includes(prop.type)) return takesPerson(prop, before, after, tr.to);
+      // By the number, as "1234,5" is typed for what the cell holds as 1234.5.
+      const number = targetNumber(prop.type, tr.to);
+      if (number !== null) return after === number;
       return cellText(prop, after, new Map()).trim().toLowerCase() === tr.to.trim().toLowerCase();
     });
   }

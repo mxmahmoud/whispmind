@@ -132,7 +132,8 @@ way.
 The routine runs at any change of the column, or only when it takes a value you choose. A choice and a person are kept
 by their id, so renaming them changes nothing. A routine saved by version 6.1.0 or earlier holds the choice's name until
 it is saved again. For a person column, choose the person: the routine runs when they come into the cell, also next to
-people who are already there, and when they become the only one in it.
+people who are already there, and when they become the only one in it. A number is written as your language writes it, and
+kept as the number.
 
 #### When a row is removed
 
