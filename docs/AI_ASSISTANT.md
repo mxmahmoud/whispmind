@@ -1148,7 +1148,8 @@ are not reachable with API tokens):
 - With `way: "quick"`, both give an answer as [How the chat answers](#how-the-chat-answers) describes, also without a
   `chatId`. They then take `v: 2` (the browser reads the stream of version 2: `askId` is then required), `spoken` (asked
   by voice: a short answer without lists), `tz` (the time zone of the device), `openPageId` (for `/ask`: the open page),
-  `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that") and, with `v: 2`,
+  `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that"; the same again as
+  `newestAnswer` when no answer came after it, for "add it anyway") and, with `v: 2`,
   `answerOf`: the id of an earlier question of the person's whose answer stopped to ask, or changed something, and which
   is now asked again under a new `askId`. The new answer goes on with that one's changes, and makes none of them twice.
   An id under which nothing was asked or changed is ignored. With `v: 2`, `stays: true` says that the browser finds its

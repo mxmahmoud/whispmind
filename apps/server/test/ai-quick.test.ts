@@ -3546,22 +3546,24 @@ describe("what is there already", () => {
   it("is known to the next answer, for who says that they want it twice", async () => {
     await newRow(list, { title: "Milk" });
     const first = await answer("Add milk and bread to the shopping list", adds([row("Milk"), row("Bread")]));
-    const next = await answer("Add it anyway", adds([{ ...row("Milk"), again: true }]), { lastAnswer: first.answer });
+    const next = await answer("Add it anyway", adds([{ ...row("Milk"), again: true }]), { lastAnswer: first.answer, newestAnswer: first.answer });
     const [told] = fenced(next.seen.text, 'kind="rows that are there already"');
     expect(told!.text).toBe('"Milk" in "Shopping"');
     expect(unfenced(next.seen.text).some((line) => line.startsWith("The last answer didn't add these rows"))).toBe(true);
     expect(states(next)).toEqual([["applied", []]]);
     expect(await titles(list)).toEqual(["Milk", "Bread", "Milk"]);
     // Not to a long message, which says itself what it is about, nor once it was decided on; and to nobody else.
-    const knows = async (question: string, userId = borisId) => (await quick(question, { lastAnswer: first.answer }, userId)).messages.at(-1)!.content.includes("The last answer didn't add these rows");
+    const knows = async (question: string, userId = borisId, newest: string | null = first.answer) => (await quick(question, { lastAnswer: first.answer, newestAnswer: newest }, userId)).messages.at(-1)!.content.includes("The last answer didn't add these rows");
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     expect([await knows("Add it anyway"), await knows("Add it anyway", await alice.id()), await knows(`Add it anyway${" please".repeat(20)}`)]).toEqual([true, false, false]);
+    // "Yes" to what a later answer asked isn't about the milk any more.
+    expect(await knows("Yes, please", borisId, null)).toBe(false);
     ok(await boris.post(`/api/ai/runs/${first.answer}/proposals/${first.changes[1]!.proposal.id}/dismiss`));
     expect(await knows("Add it anyway")).toBe(false);
     // Nor when that answer was given a stranger's words: its own text is left out then as well.
     const other = await answer("Add milk to the shopping list", adds([row("Milk")]), { history: [{ role: "user", content: "Look it up" }, { role: "assistant", content: "It opens at nine.", outside: true, web: true }] });
     expect(states(other)).toEqual([["open", ["there", "outside"]]]);
-    expect((await quick("Add it anyway", { lastAnswer: other.answer })).messages.at(-1)!.content).not.toContain("The last answer didn't add these rows");
+    expect((await quick("Add it anyway", { lastAnswer: other.answer, newestAnswer: other.answer })).messages.at(-1)!.content).not.toContain("The last answer didn't add these rows");
   });
 
   it("doesn't make the others wait for being many", async () => {

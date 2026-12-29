@@ -563,6 +563,30 @@ describe("AI assistant: quick answers", () => {
     expect(await titles(list.id)).toEqual(["Milk"]);
   });
 
+  it("tells the model what waits as it is there already right after that answer, and not once another one came", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    ok(await boris.post(`/api/databases/${list.id}/rows`, { title: "Milk" }));
+    const milk = (seen: Seen) => ({ changes: [{ tool: "add_database_row", arguments: { database: seen.ref("Shopping"), rows: [{ values: { [list.name]: "Milk" } }] }, summary: "Adds milk" }] });
+    const told = () => received.at(-1)!.messages.at(-1)!.content.includes("The last answer didn't add these rows");
+    const chatId = await newChat({ scope: "all" });
+    reply = saying("Milk goes on the list.", milk);
+    const asked = await quick({ chatId, question: "Add milk to the shopping list" });
+    const { answer } = asked.events[1]!;
+    reply = saying("Nothing is on tomorrow. Shall I list Friday too?");
+    await quick({ chatId, question: "What is on tomorrow?" });
+    expect(told()).toBe(true);
+    await quick({ chatId, question: "Yes, please" });
+    expect(told()).toBe(false);
+    // Where conversations aren't kept, the browser says it.
+    const messages = [{ role: "user", content: "Add milk" }, { role: "assistant", content: "Milk goes on the list." }, { role: "user", content: "Add it anyway" }];
+    await quick({ messages, lastAnswer: answer, newestAnswer: answer });
+    expect(told()).toBe(true);
+    await quick({ messages, lastAnswer: answer });
+    expect(told()).toBe(false);
+  });
+
   it("keeps the changes of a conversation that isn't kept too, and says when the model gave nothing", async () => {
     await enable({ keepChats: false });
     await atOnce();

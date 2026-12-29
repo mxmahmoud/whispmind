@@ -182,6 +182,12 @@ export function turnsRead(messages, pageId = null) {
 }
 
 /**
+ * The id under which the changes of the newest of these answers are kept; null when that one has none, whatever those before it have.
+ * One that failed or is empty and changed nothing doesn't count: the person has only the one before it to go on from.
+ */
+export const newestAnswer = (messages) => messages.findLast((m) => m.role === "assistant" && (typeof m.answer === "string" || saidBy(m)))?.answer ?? null;
+
+/**
  * What a message keeps of what its answer looked up: ACTIVITY_MAX lookups at most. Of each, how it went (`ok`; none for one
  * that was stopped before it had a result), and what it may show: SHOWN_MAX pages and as many results of a search, each with
  * a title of at most 200 characters and, of the web, an address of at most 500 (a longer one is left out: cut, it would be
@@ -524,7 +530,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
           busy.delete(key);
         }
       };
-      return { history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), chat: view(userId, head ?? chat), questionId, end };
+      return { history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), newest: newestAnswer(earlier), chat: view(userId, head ?? chat), questionId, end };
     } catch (e) {
       busy.delete(key);
       throw e;
@@ -622,7 +628,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
         busy.delete(key);
       };
       const head = view(userId, { ...chat, data: { ...chat.data, ...agreed } });
-      return { question: String(question.content ?? ""), askedAt: Number(question.at) || Date.now(), openPageId: waiting.openPageId ?? null, history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), chat: head, agree, end, leave };
+      return { question: String(question.content ?? ""), askedAt: Number(question.at) || Date.now(), openPageId: waiting.openPageId ?? null, history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), newest: newestAnswer(earlier), chat: head, agree, end, leave };
     } catch (e) {
       busy.delete(key);
       throw e;

@@ -207,6 +207,8 @@ export interface QuickQuestion {
   /** The conversation, when it is kept; else the last answer of it that had changes. */
   chatId?: string | null;
   lastAnswer?: string | null;
+  /** The newest answer of the conversation, by the id its changes are kept under (`answer` of QuickKept), where it has any: "add it anyway" is said to that one. */
+  newestAnswer?: string | null;
   /** Names the question: what is changed for it is changed once, however often it is asked. */
   askId?: string | null;
   /** Ollama, or a model on this machine or the local network (the plugin tells): it is sent less. */
@@ -1998,8 +2000,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         ]
       : [];
     // "Add it anyway", "yes, one more": what the last answer found there already, and left for them to say. The conversation holds its
-    // text alone, which tells neither that nor which of its rows it was. It is given by the rule of that answer's text (below).
-    const read = last && !done.length && question.length < FOLLOW_UP.characters ? resultOf(db, userId, last) : null;
+    // text alone, which tells neither that nor which of its rows it was. It is given by the rule of that answer's text (below). Only
+    // right after that answer: a "yes" that comes later is said to something else.
+    const read = last && input.newestAnswer === last && !done.length && question.length < FOLLOW_UP.characters ? resultOf(db, userId, last) : null;
     const isGiven = !!read && (all || (!read.outside && (wide || !untrusted(read.others ?? [], trusted).length)));
     const waiting = isGiven ? answerChanges(app, userId, last!).filter((change) => change.proposal.status === "open" && change.proposal.waits.includes("there")) : [];
     if (waiting.length) giveAll(given, read!);
