@@ -904,7 +904,7 @@ function textDoc(src: string, onCut: () => void): ProseMirrorNode {
   return { type: "doc", content: out };
 }
 
-/** The content as the editor takes it: known blocks, safe addresses; when too large, its beginning. */
+/** The content as the editor takes it: known blocks, safe addresses; when too large, its beginning, and without a block that a page can't have. */
 function safeDoc(doc: ProseMirrorNode, userId: string, onCut: () => void): ProseMirrorNode {
   const first = firstNodes(doc, MAX_NODES);
   if (first !== doc) onCut();
@@ -912,15 +912,14 @@ function safeDoc(doc: ProseMirrorNode, userId: string, onCut: () => void): Prose
     return checkContent(first, userId, MAX_NODES);
   } catch {
     onCut();
-    const content = first.content ?? [];
-    for (let n = Math.min(content.length, 2000); n > 0; n = Math.floor(n / 2)) {
+    const alone = (block: ProseMirrorNode): ProseMirrorNode[] => {
       try {
-        return checkContent({ type: "doc", content: content.slice(0, n) }, userId, MAX_NODES);
+        return checkContent({ type: "doc", content: [block] }, userId, MAX_NODES).content ?? [];
       } catch {
-        // Fewer blocks.
+        return [];
       }
-    }
-    return { type: "doc", content: [] };
+    };
+    return { type: "doc", content: (first.content ?? []).flatMap(alone) };
   }
 }
 

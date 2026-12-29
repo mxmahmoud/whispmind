@@ -152,6 +152,14 @@ describe("import from files", () => {
     expect(lobby!.attrs).toMatchObject({ alt: "Lobby" });
   });
 
+  it("leaves out only the block that no page can hold, and says so", async () => {
+    // Nested deeper than content may be.
+    const deep = `${"<blockquote>".repeat(60)}deep${"</blockquote>".repeat(60)}`;
+    const job = await runImport([{ name: "Deep.html", data: `<title>Deep</title><p>Before</p>${deep}<p>After</p>` }]);
+    expect(contentOf(byTitle("Deep").id).content!.map((n) => n.content?.[0]?.text)).toEqual(["Before", "After"]);
+    expect(job.report.notes).not.toEqual({});
+  });
+
   it("turns a CSV beside a folder into a database whose rows get their pages", async () => {
     const id = "0123456789abcdef0123456789abcdef";
     const exp = await zip({

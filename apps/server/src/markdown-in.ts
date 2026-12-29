@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ProseMirrorNode } from "./collab.js";
 import { HttpError } from "./http.js";
-import { isPlayableAudio, leadingEmoji, OPTION_COLORS, t } from "@whispmind/shared";
+import { isPlayableAudio, leadingEmoji, OPTION_COLORS, placeFault, t } from "@whispmind/shared";
 
 type Mark = { type: string; attrs?: Record<string, unknown> };
 
@@ -26,6 +26,15 @@ export function fileBlock(file: ImportedFile, alt = ""): ProseMirrorNode {
   if (/^video\/(mp4|webm)$/.test(type)) return { type: "video", attrs: { src: file.url } };
   if (isPlayableAudio(type, file.name)) return { type: "audio", attrs: { src: file.url, name: file.name } };
   return { type: "fileAttachment", attrs: { url: file.url, name: file.name, size: file.size, mimeType: file.mimeType } };
+}
+
+/** The title of a toggle, which holds text alone: a link to a page as its title, an equation as its LaTeX, a line break as a space. */
+export function toggleTitle(nodes: readonly ProseMirrorNode[]): ProseMirrorNode[] {
+  return nodes.flatMap((node) => {
+    if (node.type === "text") return [node];
+    const said = node.type === "hardBreak" ? " " : node.type === "mathInline" ? `$${String(node.attrs?.latex)}$` : String(node.attrs?.title || t("common.untitled"));
+    return [{ type: "text", text: said }];
+  });
 }
 
 /**
@@ -545,7 +554,7 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
       const head = (inner[at] ?? "").trim();
       const close = /^<summary>/i.test(head) ? head.search(/<\/summary>/i) : -1;
       const content = inside(close < 0 ? inner : [head.slice(close + "</summary>".length), ...inner.slice(at + 1)]);
-      const title = close < 0 ? [] : parseInline(head.slice("<summary>".length, close));
+      const title = close < 0 ? [] : toggleTitle(parseInline(head.slice("<summary>".length, close)));
       put({
         type: "details",
         content: [
@@ -759,12 +768,14 @@ export class ContentError extends Error {}
 class TooManyNodes extends Error {}
 
 /**
- * Checks ProseMirror JSON sent through the API: known blocks and marks only, safe addresses, at most `maxNodes` nodes.
- * Dates keep a reminder only when it is the sender's own; others get new ids.
+ * Checks ProseMirror JSON sent through the API: known blocks and marks only, each where the editor can have it, safe addresses, at
+ * most `maxNodes` nodes. Dates keep a reminder only when it is the sender's own; others get new ids. The blocks at the root come
+ * back one for one, in their order.
  */
 export function checkContent(json: unknown, userId: string, maxNodes = 20_000): ProseMirrorNode {
   let count = 0;
-  const walk = (value: unknown, depth: number): ProseMirrorNode => {
+  const buttons = new Set<string>();
+  const walk = (value: unknown, depth: number, parent = ""): ProseMirrorNode => {
     if (++count > maxNodes || depth > 50) throw new ContentError("too large");
     if (!value || typeof value !== "object") throw new ContentError("not a node");
     const n = value as ProseMirrorNode;
@@ -772,7 +783,8 @@ export function checkContent(json: unknown, userId: string, maxNodes = 20_000): 
       throw new ContentError(`unknown block "${String(n.type).slice(0, PLUGIN_NODE_MAX)}"`);
     if (n.type === "text") {
       if (typeof n.text !== "string" || !n.text) throw new ContentError("empty text");
-      const marks = (Array.isArray(n.marks) ? n.marks : []).filter(
+      // Code has none: the editor would take out the whole block.
+      const marks = (Array.isArray(n.marks) && parent !== "codeBlock" ? n.marks : []).filter(
         (m) =>
           MARKS.has(m?.type) &&
           (m.type !== "link" || SAFE_URL.test(String(m.attrs?.href ?? ""))) &&
@@ -795,7 +807,15 @@ export function checkContent(json: unknown, userId: string, maxNodes = 20_000): 
         if (attrs.remindUser !== userId) attrs = { ...attrs, reminder: null, remindAt: null, remindUser: null };
       }
     }
-    const content = Array.isArray(n.content) ? n.content.map((c) => walk(c, depth + 1)) : undefined;
+    if (n.type === "buttonBlock") {
+      // The server finds a button by its id, and the first one that has it.
+      const own = typeof attrs?.id === "string" && attrs.id && !buttons.has(attrs.id) ? attrs.id : randomUUID();
+      buttons.add(own);
+      attrs = { ...attrs, id: own };
+    }
+    const content = Array.isArray(n.content) ? n.content.map((c) => walk(c, depth + 1, n.type)) : undefined;
+    const fault = placeFault(n.type, content?.map((c) => c.type) ?? []);
+    if (fault) throw new ContentError(fault);
     return { type: n.type, ...(attrs ? { attrs } : {}), ...(content?.length ? { content } : {}) };
   };
   const doc = walk(json, 0);

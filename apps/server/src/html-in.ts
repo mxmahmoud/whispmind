@@ -1,6 +1,6 @@
 import { parse, HTMLElement, TextNode, type Node } from "node-html-parser";
 import type { ProseMirrorNode } from "./collab.js";
-import { fileBlock, type ImportedFile, type MarkdownLinks } from "./markdown-in.js";
+import { fileBlock, toggleTitle, type ImportedFile, type MarkdownLinks } from "./markdown-in.js";
 import { CALLOUT_EMOJI, isPlayableAudio, leadingEmoji } from "@whispmind/shared";
 import { unclosedAsText } from "./ai-web.js";
 import { MEMORY_ROOM } from "./input-size.js";
@@ -442,7 +442,7 @@ function element(el: HTMLElement, marks: Mark[], o: Opts): ProseMirrorNode[] {
     case "details": {
       const summary = el.childNodes.find((c): c is HTMLElement => c instanceof HTMLElement && c.rawTagName?.toLowerCase() === "summary");
       const rest = el.childNodes.filter((c) => c !== summary);
-      const title = summary ? toInline(convert(summary.childNodes, [], o)) : [];
+      const title = summary ? trimInline(toggleTitle(toInline(convert(summary.childNodes, [], o)))) : [];
       const content = toBlocks(convert(rest, [], o));
       return [
         {
