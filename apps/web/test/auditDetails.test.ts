@@ -49,6 +49,16 @@ describe("the details of an AI run in the activity log", () => {
   });
 });
 
+describe("a public link or form in the activity log", () => {
+  it("says that its button was published anew, and that somebody took it over", () => {
+    const facts = { blockId: "b1", password: false, expiresAt: null };
+    expect(auditDetails(line("form.public_link_changed", { ...facts, published: true }))).toEqual([t("audit.detail.published")]);
+    expect(auditDetails(line("form.public_link_changed", { ...facts, published: true, takenOver: true }))).toEqual([t("audit.detail.published"), t("audit.detail.takenOver")]);
+    expect(auditDetails(line("page.public_link_changed", { includeSubpages: true, password: true, expiresAt: null, takenOver: true }))).toEqual([t("audit.detail.takenOver"), t("audit.detail.password")]);
+    expect(auditDetails(line("form.public_link_changed", facts))).toEqual([]);
+  });
+});
+
 describe("an automation in the activity log", () => {
   const titles = new Map([
     ["db1", "Payments"],

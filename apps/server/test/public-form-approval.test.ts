@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { and, eq } from "drizzle-orm";
+import { tIn } from "@whispmind/shared";
 import { buildApp } from "../src/app.js";
 import { publicFormFills } from "../src/buttons.js";
 import { pageMentions, publicForms } from "../src/db/schema.js";
@@ -46,6 +47,8 @@ const share = async (id: string, role = "editor") => void ok(await boris.put(`/a
 const submit = (note: string, to = token) => new Client(app).post(`/api/forms/${to}`, { now: NOW, form: { f1: note } });
 const put = (c: Client, body: object = {}, id = page) => c.put("/api/buttons/public-link", { pageId: id, blockId: "btn-1", ...body });
 const seenBy = async (c: Client, id = page) => ok(await c.get(`/api/buttons/public-link?pageId=${id}&blockId=btn-1`)).json();
+
+const noticesOf = async (c: Client) => (ok(await c.get("/api/comments/notifications")).json().notifications as { kind: string; title: string; excerpt: string; pageId: string }[]).filter((n) => n.kind === "system");
 
 async function guestOn(id: string): Promise<Client> {
   const url = ok(await boris.post(`/api/pages/${id}/guests`, { email: "gina@outside.example", role: "editor" })).json().url as string;
@@ -160,6 +163,24 @@ describe("a button's public form", () => {
     expect(await seenBy(alice)).toMatchObject({ link: { token: made }, mine: true, changed: false });
     // With the link that is there, it is changed as before.
     expect(ok(await put(alice, { token: made, password: "club-1234" })).json()).toMatchObject({ link: { token: made, hasPassword: true } });
+  });
+
+  it("tells its author when somebody else takes it over, and the activity log says so", async () => {
+    const taken = () => noticesOf(boris).then((all) => all.map((n) => [n.title, n.pageId]));
+    ok(await put(boris, { config: config(open, { label: "Mine" }) }));
+    expect(await taken()).toEqual([]);
+    ok(await boris.patch("/api/auth/me", { locale: "en" }));
+    ok(await put(alice, { config: config(open) }));
+    expect(await taken()).toEqual([[tIn("en", "button.formTakenTitle", { name: "Alice", title: "Opinion" }), page]]);
+    // A new version of her own tells nobody.
+    ok(await put(alice, { config: config(open, { label: "Hers" }) }));
+    expect([(await taken()).length, await noticesOf(alice)]).toEqual([1, []]);
+    const log = ok(await boris.get("/api/admin/audit?limit=10")).json().events as { action: string; details: { takenOver?: boolean; published?: boolean } }[];
+    expect(log.filter((e) => e.action === "form.public_link_changed").map((e) => [e.details.published, e.details.takenOver])).toEqual([
+      [true, undefined],
+      [true, true],
+      [true, undefined],
+    ]);
   });
 
   it("has its password and its end changed by its author alone", async () => {
@@ -297,7 +318,7 @@ describe("a database's form", () => {
 describe("links from before steps were approved", () => {
   const approved = () => app.db.select().from(publicForms).where(eq(publicForms.token, token)).get()!.approved;
   const older = () => app.db.update(publicForms).set({ approved: null }).where(eq(publicForms.token, token)).run();
-  const notices = async (c: Client) => (ok(await c.get("/api/comments/notifications")).json().notifications as { kind: string; title: string; excerpt: string; pageId: string }[]).filter((n) => n.kind === "system");
+  const notices = noticesOf;
 
   it("are approved once, when all who may edit the page may add those rows themselves", async () => {
     await share(open.id);

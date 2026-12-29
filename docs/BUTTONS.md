@@ -471,7 +471,8 @@ and so does saving the button later, as long as the form is yours and nobody els
 somebody else changes it, visitors notice nothing: the form goes on as you published it. The button's settings then say
 that it was changed. Look through the questions and steps, and press **Publish this version with my rights** to have the
 form use them. The same button takes over a form that somebody else published, at the same address: its answers then run
-with your rights. Saving never does that. Only the person who published a form changes its password and its end.
+with your rights, and whoever had published it before gets a notice. Saving never does that. Only the person who published
+a form changes its password and its end.
 
 A form runs only while the person who published it may edit the page. Guests can't publish a form, neither of a button
 nor [of a database](DATABASES.md#public-forms).

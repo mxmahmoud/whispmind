@@ -164,7 +164,20 @@ export const buttonRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(publicForms.token, existing.token))
         .returning()
         .get();
-      audit(db, req, { action: "form.public_link_changed", target, details: { ...facts(changed), ...(publishes ? { published: true } : {}) } });
+      audit(db, req, { action: "form.public_link_changed", target, details: { ...facts(changed), ...(publishes ? { published: true, ...(mine ? {} : { takenOver: true }) } : {}) } });
+      // The answers no longer come in with the rights of whoever published it before, who may be counting on them.
+      if (publishes && !mine) {
+        const title = seen.form.title || seen.label || page.title;
+        void addNotification(app, {
+          userId: existing.userId,
+          pageId,
+          key: `form:${existing.token}`,
+          kind: "system",
+          actorId: user.id,
+          title: (locale) => tIn(locale, "button.formTakenTitle", { name: user.name, title: title || tIn(locale, "common.untitled") }),
+          body: (locale) => tIn(locale, "button.formTakenText", { name: user.name }),
+        }).catch((err) => app.log.warn({ err }, "Couldn't tell the author of a public form that somebody took it over"));
+      }
       return linkInfo(user, changed, seen);
     }
     // Whoever took the link away closed the form: saving the button doesn't open it again.
