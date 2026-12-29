@@ -1006,7 +1006,9 @@ describe("an answer of the chat that looks things up on the web", () => {
     expect(elsewhere.seen).toEqual([]);
     // One in the question: it is the only one, and the only site asked.
     const one = await asking(`When does the pool open? See ${elsewhere.origin}/from-question.`, more);
-    expect(one.messages.at(-1)!.content).toMatch(new RegExp(`<material-[0-9a-f]{12} kind="the addresses in their question, each after the handle it is read by">\nu1 ${elsewhere.origin.replace(/[.]/g, "\\.")}/from-question\n</material-`));
+    // The tag holds random digits: they are taken out, and the block is compared as it stands.
+    const asked = one.messages.at(-1)!.content.replace(/<material-[0-9a-f]{12} /g, "<material-# ");
+    expect(asked).toContain(`<material-# kind="the addresses in their question, each after the handle it is read by">\nu1 ${elsewhere.origin}/from-question\n</material-`);
     const read = await replying(one, [looking({ page: "u1" }, { page: "u2" }, { page: "u3" })]);
     expect(read.tools.map((tool) => tool.ok)).toEqual([true, false, false]);
     expect(elsewhere.seen).toEqual(["/from-question"]);
