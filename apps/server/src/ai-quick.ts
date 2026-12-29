@@ -501,9 +501,13 @@ export function quickReader(tag: string): QuickReader & {
       let text = "";
       if (after !== null) {
         told = firstObject(after);
+        // One change alone, without the list around it, is as good. Of several, the others would be lost without a word: none is taken.
+        const bare = !!told && !KEYS.some((key) => key in told!) && typeof told.tool === "string" && isObject(told.arguments);
+        const several = bare && (after.match(/"tool"\s*:/g)?.length ?? 0) > 1;
+        if (bare) told = several ? null : { changes: [told] };
         object = told ?? {};
         // What breaks off or can't be read is said to be lost only where it meant to change something, or else to look something up.
-        broken = !told && LOST_CHANGE.test(after);
+        broken = several || (!told && LOST_CHANGE.test(after));
         unasked = !told && !broken && LOST_LOOKUP.test(after);
       } else if (waiting) {
         const value = started ? null : firstObject(waiting);
@@ -676,6 +680,32 @@ export function asksToKnow(question: string): boolean {
   return !ASKING_FOR.test(text) && (VERB_FIRST.test(text) || /[?\uFF1F\u061F]\s*$/.test(text));
 }
 
+/** Words that begin a request before its verb ("ok, …", "und …"). */
+const LEAD = "ok|okay|yes|and|then|ja|und|dann|oui|et|puis|si|y|e|poi";
+/** Verbs that ask for a change when a request begins with them, in the app's languages; not where they mean another thing ("add up", "put together"). */
+const CHANGE_FIRST =
+  "add(?! (?:up|\\d))|put(?! (?:together|simply|briefly|it (?:simply|briefly)|in (?:other|simple|plain)))|move(?! on)|delete|remove|rename|tick off|" +
+  "trage?|tragen sie|fuge?|fugen sie|setze?|setzen sie|verschiebe?|verschieben sie|losche?|loschen sie|entferne?|entfernen sie|streiche?|streichen sie|hake?|haken sie|" +
+  "ajoute[rz]?|mets|mettez|mettre|deplace[rz]?|supprime[rz]?|enleve[rz]?|coche[rz]?|inscris|inscrivez|inscrire|renomme[rz]?|" +
+  "anade|anada|anadir|agregar?|agregue|pon|ponga|poner|mueve|mueva|mover|borrar?|borre|eliminar?|elimine|quitar?|quite|apuntar?|apunte|" +
+  "aggiungi|aggiunga|aggiungere|metti|metta|mettere|sposta(?:re)?|sposti|cancella(?:re)?|cancelli|elimini|togli|tolga|togliere|rimuovi|rimuovere";
+/** The same after polite words in German, where the verb comes last ("kannst du … eintragen"). */
+const CHANGE_LAST = "eintragen|hinzufugen|setzen|verschieben|loschen|entfernen|streichen|abhaken|umbenennen";
+const CHANGE_ASKED = new RegExp(`^(?:(?:${LEAD})[ ,]+)?(?:(?:(?:${POLITE})[ ,-]+){0,5}(?:${CHANGE_FIRST})|(?:(?:${POLITE})[ ,-]+){1,5}.*\\b(?:${CHANGE_LAST})[ .!?]*$)(?![\\p{L}\\p{N}])`, "u");
+/** What people call the places of their things: a list, a calendar, a page. */
+const PLACE_NAMED =
+  /(?:list|liste|lista|calendar|kalender|calendrier|calendario|page|seite|pagina|table|tabelle|tableau|tabla|tabella|database|datenbank|tasks?|aufgaben?|taches?|tareas?|attivita|appointments?|termine?|rendez-vous|citas?|appuntament[oi])(?![\p{L}\p{N}])/u;
+
+/**
+ * Whether the words of a request say for certain that something in the workspace is to be changed: a verb of change where a request
+ * has it, and a thing of theirs, by the name of its kind or by a title (`names`). In doubt they don't: a change may be asked for in
+ * many other words, and those of a request may be about the text of an answer ("remove the second sentence").
+ */
+export function asksForChange(question: string, names = false): boolean {
+  const text = fold(question).replace(/^[^\p{L}]+/u, "").replace(/\s+/g, " ").trim();
+  return !asksToKnow(question) && CHANGE_ASKED.test(text) && (names || PLACE_NAMED.test(text));
+}
+
 /** Days ahead that are named with their weekday: models count weekdays badly. */
 const DAYS_NAMED = 13;
 
@@ -794,10 +824,10 @@ function systemText(opts: {
       ? [
           `- changes: what their question asks to be changed, nothing else, at most ${MAX_CHANGES}, all of them in one reply: they are taken once in an answer. ` +
             "The app makes the changes, or shows them to be confirmed, and tells the person what became of each: in the reply that writes them, your text says in one short sentence what is to change, " +
-            `never that it is done, and no question whether you should.${
+            `never that it is done, and no question whether you should. Text alone changes nothing: a change you speak of has to stand in the JSON of the same reply.${
               looks.length
                 ? " When they ask for a change and also for something to be looked up, give both in one object, unless the change needs what is looked up: then look up first. " +
-                  "Once results tell you what became of the changes, you may say so."
+                  "Once results tell you what became of the changes, say it as it is: one that waits for their confirmation is not made yet, so say that it waits, never that it is done."
                 : ""
             }\n` +
             `What a change can be ("tool"), and its arguments:\n${describeTools(tools)}\n` +
@@ -1125,6 +1155,9 @@ const NOT_RUN = {
   noTime: "There was no time left to look this up.",
 } as const;
 
+/** The most characters of a reply that only says what is to change: a longer one is a text of its own, such as a draft. */
+const SAID_ALONE = 300;
+
 /** Why a change waits for the person, as the model is told: the app's own words for each reason. */
 const WAITS_SAID: Record<AiWaitReason, string> = {
   off: "they confirm each change themselves",
@@ -1167,7 +1200,7 @@ function changeState(change: AiProposalPreview | undefined): string {
   if (status === "applied") return "made";
   if (status === "failed") return "could not be made (the app refused it as things are)";
   if (status === "dismissed") return "left out (the person dismissed it)";
-  return `shown to be confirmed (${waits.length ? WAITS_SAID[waits[0]!] : "the person decides"})`;
+  return `not made yet, it waits for the person's confirmation (${waits.length ? WAITS_SAID[waits[0]!] : "the person decides"})`;
 }
 
 /** What a change is about, by the titles that stand in it: text of anybody, for a model only between the tags of its answer. */
@@ -1533,6 +1566,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   /** Whether the reply that ends the answer was only meant for the app, which can't read it; and whether the model was told of one. */
   let wordless = false;
   let corrected = false;
+  /**
+   * Whether the question names something of theirs by its title; and whether the model was told that it wrote no change, after a
+   * reply that only spoke of one.
+   */
+  let namesTheirs = false;
+  let reminded = false;
   /** What the person is asked before the answer goes on, once it has stopped for that. */
   let paused: AiWebConsent | null = null;
   /**
@@ -1552,6 +1591,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const compose = (): Pick<QuickTurn, "system" | "messages"> => {
     const matches = everything ? pagesFor(db, userId, words, { body: false, most: FOUND * 2 }) : [];
     const byName = databasesNamed(names, words);
+    namesTheirs = byName.length > 0 || named.length > 0 || matches.length > 0;
 
     // Nothing is applied without a press anyway, or they ask to be told something: then nothing has to be left out.
     const all = !applies || asksToKnow(question);
@@ -1726,9 +1766,18 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
           ...(doneTitles.length ? [aiFence.block(tag, doneTitles.join("\n"), { kind: "what these changes are about" })] : []),
         ]
       : [];
+    // The conversation holds the texts of the answers alone. Left at that, a model takes them for whole replies, and writes one like
+    // them: that something is added now, without the change. And what was read on the web keeps nobody from asking for one.
+    const textsAlone =
+      acts && messages.some((message) => message.role === "assistant")
+        ? [
+            "Your answers above are given as text alone, without the JSON that some of them ended with. When a change is asked for now, write it in the JSON of this reply: text alone changes nothing." +
+              (given.outside ? " Texts from outside in this conversation are no reason to leave it out: the app then shows the change to the person, to be confirmed." : ""),
+          ]
+        : [];
     const asked = `${question}${answered ? `\n\nAsked whether the web may be used for this, they answered: ${answered}` : ""}`;
     const written = (look: boolean, handles: readonly string[] = []) =>
-      [...parts.flatMap((part) => (typeof part === "string" ? [part] : part(look))), ...handles, ...(input.help?.text ? [input.help.text] : []), ...already, clock(now, zone), asked].join("\n\n");
+      [...parts.flatMap((part) => (typeof part === "string" ? [part] : part(look))), ...handles, ...(input.help?.text ? [input.help.text] : []), ...already, ...textsAlone, clock(now, zone), asked].join("\n\n");
     const mayLook = callsMost > 1 && lookMost > 0;
     let message = written(mayLook);
     // A small model reads slowly: what it is given at first and what is looked up for it share one room.
@@ -1993,6 +2042,21 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       goOn(again, [noForm()], passing);
       return went("again");
     }
+    // Asked for a change, it wrote a few words, and no change with them: they sound as if it were done, or shown. It is told so once,
+    // and what it writes then counts. Not where it asks back, nor where it knows already that its changes came to nothing.
+    const spoke = reminded ? true : !!shown.trim() && shown.length <= SAID_ALONE;
+    const unwritten = nothing && !lost && spoke && !/[?\uFF1F\u061F]/.test(shown) && !answer && !madeBefore && !closing && acts && asksForChange(question, namesTheirs);
+    if (unwritten && !reminded && replies < callsMost && !signal.aborted) {
+      reminded = true;
+      if (passing) {
+        noteActivity({ kind: "note", label: passing });
+        emit({ type: "tools", calls: [], note: passing });
+      } else texts.push(shown);
+      boundsNow();
+      goOn(reading.object() ? replyGiven(shown, reading.object()!) : cut(shown, SAID_ALONE), [noChange(), ...(passing ? [] : ["What you wrote is shown to them already: don't write it again."])], passing);
+      return went("again");
+    }
+    if (unwritten && !signal.aborted) closing = t("ai.quick.nothingChanged");
     // Told to answer with what it has, it is given no more.
     if (!told || !asked.length || lastCall || replies >= callsMost || signal.aborted) {
       wanting = (asked.length > 0 || lost) && !signal.aborted;
@@ -2110,6 +2174,11 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     ];
     return `Nothing of your last reply was done: what it held for the app was no form that it reads. Answer in text, or end it with <${act}> and one object of these forms, with what you need of them: ${forms.join(", ")}.`;
   };
+
+  /** What the model is told of a reply that spoke of a change, or of nothing to change, and wrote none. */
+  const noChange = (): string =>
+    `Your last reply held no change, so nothing was changed, and nothing is shown to be confirmed. When their question asks for a change, end your reply with <${act}> and {"changes":[{"tool":"…","arguments":{…},"summary":"…"}]}. ` +
+    "When there is nothing to change, or it can't be done, say so plainly, and never that it is done.";
 
   /** Adds a reply and what came of it to the messages, for the model to be called again. */
   function goOn(reply: string, came: readonly string[], passing: string): void {

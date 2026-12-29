@@ -8,7 +8,7 @@ import { AI_ACTIVITY_MAX, AI_LOOK_LIMITS, AI_QUICK, LOCALES, shiftDate, tIn, zon
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { changeTargets } from "../src/ai-changes.js";
 import { answerTargets } from "../src/ai-look.js";
-import { answerNote, asksToKnow, keepChanges, quickReader, type QuickEnd, type QuickEvent, type QuickKept, type QuickQuestion, type QuickTurn } from "../src/ai-quick.js";
+import { answerNote, asksForChange, asksToKnow, keepChanges, quickReader, type QuickEnd, type QuickEvent, type QuickKept, type QuickQuestion, type QuickTurn } from "../src/ai-quick.js";
 import type { AiPassage, AiProvider, AiRetrieveRequest } from "../src/ai-types.js";
 import { undoWords } from "../src/ai-undo-words.js";
 import { noteOutside } from "../src/ai-outside.js";
@@ -325,7 +325,7 @@ describe("what a quick question sends", () => {
     expect(system).toContain("- changes: what their question asks to be changed, nothing else, at most 10, all of them in one reply: they are taken once in an answer.");
     expect(system).toContain("When they ask for a change and also for something to be looked up, give both in one object, unless the change needs what is looked up: then look up first.");
     expect(system).toContain("in the reply that writes them, your text says in one short sentence what is to change, never that it is done");
-    expect(system).toContain("Once results tell you what became of the changes, you may say so.");
+    expect(system).toContain("Once results tell you what became of the changes, say it as it is: one that waits for their confirmation is not made yet, so say that it waits, never that it is done.");
     // Nothing is said of work in steps, nor of the form that earlier versions looked things up with.
     expect(system).not.toMatch(/steps|"look"|"outside"/);
     // Read aloud, an answer is short and names no numbers.
@@ -2767,7 +2767,7 @@ describe("changes of an answer that looks things up", () => {
     expect(said(turn).slice(0, 7)).toEqual([
       "Results of what you asked for:",
       "Change 1: made.",
-      "Change 2: shown to be confirmed (it moves something to the trash).",
+      "Change 2: not made yet, it waits for the person's confirmation (it moves something to the trash).",
       "Change 3: left out (the same as one before it).",
       "Change 4: left out (it names nothing that can be changed, or nothing in it fits).",
       "Change 5: could not be made (the app refused it as things are).",
@@ -2834,6 +2834,77 @@ describe("changes of an answer that looks things up", () => {
     const none = await talk("Add milk to the shopping list", [{ changes: [nowhere], tools: [{ table: "Shopping" }] }, "Milk is on the list."]);
     expect(none.end).toMatchObject({ text: tIn("en", "ai.quick.unclear"), events: [{ type: "sources" }] });
     expect(await titles(list)).toEqual(["Milk"]);
+  });
+
+  /** A conversation whose answers looked things up on the web, but the last of them. */
+  const afterWeb = [
+    { role: "user" as const, content: "Who won the race?" },
+    { role: "assistant" as const, content: "Anna won it.", outside: true, web: true },
+    { role: "user" as const, content: "And when was it?" },
+    { role: "assistant" as const, content: "On 3 May.", outside: true, web: true },
+    { role: "user" as const, content: "Without the internet: what is a peloton?" },
+    { role: "assistant" as const, content: "The main group of riders.", outside: true },
+  ];
+  const both = (seen: Seen) => ({ changes: [change("add_database_row", { database: seen.ref("Shopping"), rows: [{ values: { [name]: "Milk" } }, { values: { [name]: "Eggs" } }] })] });
+  const ALONE = "Your answers above are given as text alone, without the JSON that some of them ended with. When a change is asked for now, write it in the JSON of this reply: text alone changes nothing.";
+
+  it("can be asked for after answers that looked at the web: the model is told so, and they wait for a press", async () => {
+    for (const atonce of [false, true]) {
+      await atOnce(atonce);
+      const got = await talk("Put milk and eggs on the shopping list", [both], { history: afterWeb, v: 2, askId: randomUUID() });
+      expect(said(got.turn)).toContain(`${ALONE} Texts from outside in this conversation are no reason to leave it out: the app then shows the change to the person, to be confirmed.`);
+      expect(got.steps).toEqual(["end"]);
+      expect(states(got)).toEqual([["open", [atonce ? "outside" : "off", ...(atonce ? [] : ["outside"])]]]);
+      expect(await titles(list)).toEqual([]);
+    }
+    // After answers of their own words nothing is said of texts from outside, and in a new conversation nothing at all; nor where nothing may be changed.
+    const own = [{ role: "user" as const, content: "Hello" }, { role: "assistant" as const, content: "Hello!", outside: false, others: [] }];
+    expect(said(await quick("Put milk on the shopping list", { history: own }))).toContain(ALONE);
+    expect(results(await quick("Put milk on the shopping list"))).not.toContain("Your answers above");
+    await settings({ aiRuns: false });
+    expect(results(await quick("Put milk on the shopping list", { history: afterWeb }))).not.toContain("Your answers above");
+  });
+
+  it("that the model only speaks of are asked for once more, and the person is told when nothing comes of it", async () => {
+    await atOnce(false);
+    const words = "I'm adding milk and eggs to the shopping list.";
+    const NOTHING = tIn("en", "ai.quick.nothingChanged");
+    const question = "Put milk and eggs on the shopping list";
+    const more = () => ({ history: afterWeb, v: 2 as const, askId: randomUUID() });
+    // Without an object, with an empty one, and with one that says there are none: its text sounds the same.
+    for (const object of ["", '{"changes":[],"asks":false}', "{}"]) {
+      const got = await replying(await quick(question, more()), [(_seen, act) => (object ? `${words}\n<${act}>${object}` : words), both], { note: words });
+      expect(got.steps, object).toEqual(["again", "end"]);
+      expect(got.events.map((e) => e.type)).toEqual(["tools", "changes"]);
+      expect(got.events[0]).toEqual({ type: "tools", calls: [], note: words });
+      expect(states(got)).toEqual([["open", ["off", "outside"]]]);
+      expect(got.end).toMatchObject({ text: "", events: [{ type: "timing", turns: 2 }] });
+      expect(said(got.turn)[1]).toBe(
+        `Your last reply held no change, so nothing was changed, and nothing is shown to be confirmed. When their question asks for a change, end your reply with <${tagOf(got.turn)}> and {"changes":[{"tool":"…","arguments":{…},"summary":"…"}]}. ` +
+          "When there is nothing to change, or it can't be done, say so plainly, and never that it is done.",
+      );
+    }
+    // Once only, and as a call of the model like any other.
+    const twice = await talk(question, [words, words, "Never asked."], more());
+    expect([twice.steps, twice.end.text]).toEqual([["again", "end"], NOTHING]);
+    const last = await talk(question, [words, "Never asked."], { ...more(), turns: 1 });
+    expect([last.steps, last.end.text]).toEqual([["end"], NOTHING]);
+    // Asking back is an answer, and so is a longer text.
+    for (const reply of ["Which list do you mean?", `${"A draft of the list. ".repeat(20)}`]) expect((await talk(question, [reply], more())).steps, reply).toEqual(["end"]);
+    // So is any reply to what isn't surely asked to be changed.
+    for (const other of ["What is on the shopping list?", "Shorten that", "Milk and eggs", "Add up 3 and 4", "Should I put milk on the shopping list?"]) {
+      const got = await talk(other, ["Milk and eggs."], more());
+      expect([got.steps, got.end.text], other).toEqual([["end"], ""]);
+    }
+    expect(await titles(list)).toEqual([]);
+  });
+
+  it("are read where one stands without the list around it, and said to be lost where several do", async () => {
+    await atOnce(false);
+    const one = await talk("Put milk and eggs on the shopping list", [(seen, act) => `Milk and eggs go on it.\n<${act}>${JSON.stringify(both(seen).changes[0])}`]);
+    expect(one.changes.map((c) => c.proposal.status)).toEqual(["open"]);
+    const two = await talk("Put milk and eggs on the shopping list", [(seen, act) => `Milk and eggs go on it.\n<${act}>${JSON.stringify([add("Milk")(seen), add("Eggs")(seen)])}`]);
+    expect([two.changes, two.steps, two.end.text]).toEqual([[], ["end"], tIn("en", "ai.quick.unclear")]);
   });
 
   it("come after asking back and after an undo, which is read of the first reply of an answer only", async () => {
@@ -3241,6 +3312,18 @@ describe("asking and telling", () => {
     // Without the pronoun the verb may ask for anything, and a word that only begins like one is another word.
     for (const q of ["List my open tasks", "Liste die offenen Aufgaben auf", "Tell Sam that the dentist is on Friday", "Show the column Place", "Please add milk and tell me when it is done", "Dimension the table"])
       expect(asksToKnow(q), q).toBe(false);
+  });
+
+  it("knows a request that is surely for a change in five languages, and no other", () => {
+    for (const request of [
+      "Trag bitte Milch und Eier auf die Einkaufsliste ein.", "Kannst du Milch auf die Einkaufsliste setzen?", "Ok, lösche den Termin am Montag", "Könnten Sie bitte den Termin verschieben?",
+      "Please add milk to the shopping list", "Could you move the appointment to Friday?", "Ajoute du lait à la liste", "Pouvez-vous ajouter du lait à la liste ?", "Pon leche en la lista",
+      "¿Puedes añadir leche a la lista?", "Aggiungi il latte alla lista", "Puoi mettere il latte sulla lista?",
+    ]) expect(asksForChange(request), request).toBe(true);
+    for (const other of ["What is on the list?", "Was steht auf der Liste?", "Write a list of ideas", "Put together a list of ideas", "Add up the numbers of the list", "Move on to the list", "Remove the second sentence", "Setz dich hin", "The list is long", "Tell me how to add a page"])
+      expect(asksForChange(other), other).toBe(false);
+    // With the title of something of theirs, no word for its kind is needed.
+    expect([asksForChange("Move the dentist to Friday"), asksForChange("Move the dentist to Friday", true)]).toEqual([false, true]);
   });
 
   it("takes a verb before its subject for a question without its mark, as one says it aloud, in English, German and French", () => {
