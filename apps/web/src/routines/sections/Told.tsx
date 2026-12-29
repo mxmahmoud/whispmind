@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { X } from "lucide-react";
 import { namesAiResult, NOTIFY_RECIPIENTS_MAX, NOTIFY_TARGETS_MAX, t, type NotifyStep, type NotifyTarget } from "@whispmind/shared";
+import { inTabOfItsOwn } from "../../ai/links";
 import { PersonChooser } from "../../components/PersonChooser";
 import { hasRow } from "../../database/automationForm";
 import { peopleColumns } from "../../database/remindForm";
@@ -211,9 +212,7 @@ export function Told({ form, set, ctx }: SectionProps) {
       <p className="text-xs text-neutral-500 dark:text-neutral-400">{t("routine.told.failures")}</p>
       {/* In a tab of its own: what is being set up here stays. */}
       <a
-        href="/account#email"
-        target="_blank"
-        rel="noopener"
+        {...inTabOfItsOwn("/account#email")}
         className="inline-flex min-h-11 items-center text-sm font-medium text-blue-700 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:text-blue-400"
         data-told-settings
       >

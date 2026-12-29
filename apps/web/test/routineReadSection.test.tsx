@@ -247,6 +247,8 @@ describe("what a routine may read", () => {
     expect(without.option("about")).toBeUndefined();
     const link = without.all("[data-read-about]")[0]!;
     expect([link.getAttribute("href"), link.getAttribute("target"), link.textContent]).toEqual(["/account#about-me", "_blank", t("ai.about.write")]);
+    // The apps for phones have no tab for it (goToPage.test.ts).
+    expect(propsOf(link).onClick).toBeTypeOf("function");
     await act(async () => root!.unmount());
 
     const row = await draw(form(), { offers: { ...offers, about: true } });

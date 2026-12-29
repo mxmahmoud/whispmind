@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { AI_STEP_DATABASES_MAX, AI_STEP_PAGES_MAX, resultStaysWithOwner, t, type AiStepSources, type DatabaseData, type RoutineRefs } from "@whispmind/shared";
+import { inTabOfItsOwn } from "../../ai/links";
 import { hasRow } from "../../database/automationForm";
 import { dbKey } from "../../database/hooks";
 import { api } from "../../lib/api";
@@ -279,7 +280,7 @@ export function Read({ form, set, ctx }: SectionProps) {
       ) : (
         ctx.offers.ai && (
           // In a tab of its own: what is being set up here stays.
-          <a href="/account#about-me" target="_blank" rel="noopener" className={`${linkButton} me-4`} data-read-about>
+          <a {...inTabOfItsOwn("/account#about-me")} className={`${linkButton} me-4`} data-read-about>
             {t("ai.about.write")}
           </a>
         )

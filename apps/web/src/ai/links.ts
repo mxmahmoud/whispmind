@@ -3,6 +3,7 @@ import { t } from "@whispmind/shared";
 import { randomId } from "../lib/browser";
 import { askConfirm } from "../lib/confirm";
 import { leaveFor } from "../lib/leaving";
+import { switchServer } from "../lib/whispmindApp";
 
 /**
  * What the router writes into the entries it adds to the history, for one that is added beside it. Without a key, every
@@ -19,6 +20,23 @@ export function goToPage(href: string) {
     window.history.pushState(routerState(), "", href);
     window.dispatchEvent(new PopStateEvent("popstate"));
   });
+}
+
+/**
+ * For a link to a page of the app that opens in a tab of its own, because something here is not saved yet. The apps for
+ * phones have no tabs and would load that page in the place of this one: there it is a way within the app, which asks first.
+ */
+export function inTabOfItsOwn(href: string) {
+  return {
+    href,
+    target: "_blank",
+    rel: "noopener",
+    onClick: (e: { preventDefault: () => void }) => {
+      if (!switchServer()) return;
+      e.preventDefault();
+      goToPage(href);
+    },
+  };
 }
 
 export function openExternal(url: string) {

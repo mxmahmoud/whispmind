@@ -225,7 +225,10 @@ describe("who is told", () => {
     for (const form of [message(), task(toMessage, null), task(toPage)]) {
       const row = await draw(form);
       expect(row.text()).toContain(t("routine.told.failures"));
-      expect(row.all("[data-told-settings]")[0]!.getAttribute("href")).toBe("/account#email");
+      const link = row.all("[data-told-settings]")[0]!;
+      expect([link.getAttribute("href"), link.getAttribute("target")]).toEqual(["/account#email", "_blank"]);
+      // The apps for phones have no tab for it (goToPage.test.ts).
+      expect(propsOf(link).onClick).toBeTypeOf("function");
       await act(async () => root!.unmount());
     }
   });

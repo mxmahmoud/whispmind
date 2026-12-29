@@ -9,7 +9,7 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
 
-import { goToPage } from "../src/ai/links";
+import { goToPage, inTabOfItsOwn } from "../src/ai/links";
 import { keepPage } from "../src/lib/leaving";
 
 let pushed: { state: any; href: string }[];
@@ -70,5 +70,36 @@ describe("opening a page from the assistant", () => {
     agree();
     expect(pushed.map((entry) => entry.href)).toEqual(["/page/a"]);
     expect(told).toBe(1);
+  });
+});
+
+describe("a link that opens in a tab of its own", () => {
+  const press = () => {
+    const event = { preventDefault: vi.fn() };
+    inTabOfItsOwn("/account#email").onClick(event);
+    return event.preventDefault.mock.calls.length > 0;
+  };
+
+  it("is the browser's where there are tabs", () => {
+    stand({ usr: null, key: "first", idx: 0 });
+    const { href, target, rel } = inTabOfItsOwn("/account#email");
+    expect([href, target, rel]).toEqual(["/account#email", "_blank", "noopener"]);
+    expect(press()).toBe(false);
+    expect(pushed).toEqual([]);
+  });
+
+  // They have none, and would load the page in the place of the routine that is being set up.
+  it("asks what is not saved first in the apps for phones", () => {
+    stand({ usr: null, key: "first", idx: 0 });
+    vi.stubGlobal("whispmindApp", Object.freeze({ switchServer: () => {}, system: "ios" }));
+    let agree = () => {};
+    const asked: string[] = [];
+    const stop = keepPage({ link: (href, go) => (asked.push(href), (agree = go)), moved: () => false });
+    expect(press()).toBe(true);
+    stop();
+    expect(asked).toEqual(["/account#email"]);
+    expect(pushed).toEqual([]);
+    agree();
+    expect(pushed.map((entry) => entry.href)).toEqual(["/account#email"]);
   });
 });
