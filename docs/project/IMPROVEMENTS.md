@@ -26,6 +26,12 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
   the app uses translated messages. They should use the app's own notifications.
 - **Screens for existing features.** Property-type conversion keeps snapshots that can be restored, and
   databases can be exported and imported, but only through the API and MCP. Both need screens.
+- **Long pages in a right-to-left interface.** Where most blocks run against the interface, each has a decoration
+  (`apps/web/src/editor/blockDirection.ts`), and ProseMirror looks through all of them for every block: with 3,000 blocks a
+  key press takes about 20 ms of script instead of 7, on a computer. Only the changed blocks are drawn anew already.
+- **Arabic vowel signs in the search.** The index parts a word at each sign, so that "مُحَمَّد" in a page is found when it is
+  typed with its signs, but not as "محمد". The signs would have to go from the text before it is indexed, with a migration
+  that fills the index anew.
 - **Unique-constraint editor.** Uniqueness is set through the API; the database settings could offer it.
 - **Screenshots.** `scripts/screenshots/run.sh` takes the documentation's main screenshots again, in Docker, from
   a fresh server with the demo content. Scenes that need more set-up (tabs, block selection, images, synced blocks,
@@ -76,7 +82,9 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 ## Platforms
 
 - **Signed desktop installers** for Windows and macOS, and an opt-in desktop updater.
-- **The app for iPhone and iPad on real devices.** The workflow builds and checks it, but nothing there runs it. To be tried
+- **The app for iPhone and iPad on real devices.** The workflow builds and checks it, but nothing there runs it. In the
+  simulators of an iPhone and an iPad it starts, shows its list in four languages, light and dark, and refuses an address
+  that isn't a Whispmind server. Some pictures of the iPad were drawn only in part there, on a very busy Mac. To be tried
   by hand: links that leave for Safari, the swipe back to the list of servers, a download that opens the Files app, the
   room around the page in both orientations and with the keyboard, the voice chat, and the question for the local network.
   The strip behind the clock takes the colour of the page, and the clock that of the system's light or dark theme.

@@ -303,7 +303,9 @@ again**, which asks the same question anew without making a change twice that wa
 (`https://example.org/opening-hours`), when you said **Yes** earlier in the conversation, or when you chose **Always**.
 The words of your question cover that one answer only. A sentence that names the web and holds a "not" or an "instead
 of" ("search the web for why my printer doesn't print") isn't taken as a yes, so the assistant asks; and a website, a
-web app or online banking is no such name.
+web app or online banking is no such name. Turkish and Arabic write a "not" into other words, so there only a plain
+order to look on the web counts ("internette otel ara", "ابحث في الإنترنت عن فندق"): with a doubt, a condition or your
+own pages in the sentence, the assistant asks.
 
 **When you say not to.** A question that says that the web is not to be used is answered without it, and no card comes:
 "Don't search the web: what do my notes say about the pool?", "ohne Internet", "pas sur internet", "sin internet",
@@ -318,7 +320,8 @@ Italian, Turkish and Arabic at once, whatever language you use the app in, and a
 - A message that is made only of such words, with a "please" or an "oh" around them, is the yes or the no.
 - A sentence of at most 100 characters that begins with a plain yes and goes on is a yes as well: "Yes, and then add it
   to my shopping list". What you said beyond the yes, up to 300 characters, is given to the assistant with your
-  question.
+  question. Not in Turkish and Arabic: there only a message as in the first point is a yes, and "evet, listeme ekle" is a
+  new question.
 - It is a new question when something takes the yes back, limits it or asks: "yes, but only this once", "ja, aber nicht
   im Internet", "yes?", "ok, forget it". So is a no that goes on ("no, look in my notes"), and anything else. The card
   then goes.
