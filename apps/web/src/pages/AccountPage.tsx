@@ -101,7 +101,7 @@ export function AccountPage() {
   const about = useAboutMe();
   const aiShown = aiActivity.shown || about.shown;
   const content = useRef<HTMLDivElement>(null);
-  const [current, setCurrent] = useCurrentSection(content, SECTIONS[0].id);
+  const [current, pick] = useCurrentSection(content, SECTIONS[0].id);
   // Links to a section (#import) open the page there.
   useScrollToHash(content, user ? hash : "");
   if (!user) return null;
@@ -123,7 +123,7 @@ export function AccountPage() {
         )}
       </div>
       <div className="lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-10">
-        <SectionNav sections={sections} label={t("account.nav.label")} current={current} onPick={setCurrent} />
+        <SectionNav sections={sections} label={t("account.nav.label")} current={current} onPick={pick} />
         <div ref={content} className="space-y-6">
           <ProfileSection user={user} />
           <EmailSection user={user} />

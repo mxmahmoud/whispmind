@@ -160,8 +160,21 @@ describe("a button that a newer version may have set up", () => {
     columnThere = null;
   });
 
-  const block = (config: unknown, editable = true) => {
-    const props = { node: { attrs: { id: "b", config } }, updateAttributes: (attrs: object) => saved.push(attrs), editor: { isEditable: editable }, extension: { options: { pageId: "p" } } };
+  /** The editor of the page, as far as a button asks it. */
+  const editorOf = (isEditable: boolean) => {
+    const hears = new Set<() => void>();
+    return {
+      isEditable,
+      on: (event: string, heard: () => void) => event === "update" && hears.add(heard),
+      off: (_event: string, heard: () => void) => hears.delete(heard),
+      setEditable(on: boolean) {
+        this.isEditable = on;
+        hears.forEach((heard) => heard());
+      },
+    };
+  };
+  const block = (config: unknown, editable = true, inEditor = editorOf(editable)) => {
+    const props = { node: { attrs: { id: "b", config } }, updateAttributes: (attrs: object) => saved.push(attrs), editor: inEditor, extension: { options: { pageId: "p" } } };
     return <ButtonBlockView {...(props as unknown as Parameters<typeof ButtonBlockView>[0])} />;
   };
   const inPage = (config: unknown, editable = true) => draw(block(config, editable));
@@ -328,6 +341,17 @@ describe("a button that a newer version may have set up", () => {
     const page = await inPage(newer, false);
     expect([page.find("[data-button-settings]"), hint(page)]).toEqual([undefined, [t("button.unreadable")]]);
   });
+
+  it("has its settings only while the page is unlocked, whoever locks it", async () => {
+    const shared = editorOf(true);
+    const page = await draw(block(old, true, shared));
+    const seen = [!!page.find("[data-button-settings]")];
+    for (const locked of [true, false, true]) {
+      await does(() => shared.setEditable(!locked));
+      seen.push(!!page.find("[data-button-settings]"));
+    }
+    expect(seen).toEqual([true, false, true, false]);
+  });
 });
 
 describe("the position of a button", () => {
@@ -468,6 +492,19 @@ describe("a button that was pressed", () => {
     ran = { open: null, created: [] };
     await page.press("Go");
     expect(said()).toEqual([]);
+  });
+
+  it("shows on a tile that its steps run without taking room from the name", async () => {
+    let finish = () => {};
+    ran = new Promise<RunButtonResult>((done) => (finish = () => done({ open: null, created: [] }))) as unknown as RunButtonResult;
+    const page = await draw(<ButtonAction config={{ ...config, layout: "tile" }} label="" source={{ kind: "block", pageId: "p", blockId: "b" }} />);
+    const button = () => page.find("[data-button-run]")!;
+    const sign = () => button().children.filter((n) => n.nodeName.toUpperCase() === "SVG").map((n) => n.getAttribute("class")!.split(" "));
+    await page.press("Go");
+    expect([sign().length, sign()[0]]).toEqual([1, expect.arrayContaining(["animate-spin", "absolute"])]);
+    expect(button().getAttribute("class")!.split(" ")).toContain("relative");
+    await does(finish);
+    expect([sign().length, sign()[0]]).toEqual([1, expect.arrayContaining(["lucide-check", "absolute"])]);
   });
 
   it("says it over the page that it opens", async () => {

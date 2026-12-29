@@ -241,6 +241,9 @@ describe("editing the rows ticked in a table", () => {
     await draw();
     tick("Milk", "Bread");
     await openEdit("p_due");
+    // On a touch screen each part of the panel is as high as a finger is wide.
+    const low = one("[data-rows-edit]")!.all().filter((n) => ["INPUT", "BUTTON"].includes(n.nodeName) && !/(^| )touch:(min-)?h-11( |$)/.test(n.getAttribute("class") ?? ""));
+    expect(low.map((n) => n.textContent || n.getAttribute("aria-label"))).toEqual([]);
     expect(one("[data-rows-clear]")!.textContent).toBe("Empty the cells");
     expect(one("[data-rows-edit]")!.querySelectorAll("button").map((n) => n.textContent)).not.toContain(t("cell.clearDate"));
   });

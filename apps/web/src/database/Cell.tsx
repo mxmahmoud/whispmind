@@ -660,7 +660,7 @@ export function DateEditor({ prop, value, onChange, canClear = true }: ValueProp
   const update = (patch: Partial<typeof state>) => save({ ...state, ...patch });
 
   const input =
-    "min-w-0 rounded border border-neutral-300 bg-transparent px-2 py-1 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:[color-scheme:dark]";
+    "min-w-0 rounded border border-neutral-300 bg-transparent px-2 py-1 text-sm outline-none focus:border-blue-500 touch:min-h-11 dark:border-neutral-700 dark:[color-scheme:dark]";
   const row = (
     label: string,
     day: string,

@@ -141,9 +141,11 @@ describe("the section that the menu marks", () => {
   });
   const dataset = Object.getOwnPropertyDescriptor(FakeNode.prototype, "dataset")!;
 
+  let pick: (id: string) => void;
   function Marked() {
     const content = useRef<HTMLDivElement>(null);
-    const [current] = useCurrentSection(content, "profile");
+    const [current, picks] = useCurrentSection(content, "profile");
+    pick = picks;
     return (
       <div ref={content} data-marked={current}>
         <SectionCard id="profile">Profile</SectionCard>
@@ -153,17 +155,36 @@ describe("the section that the menu marks", () => {
     );
   }
 
-  it("goes by where the cards are once those above it have their content again, though nobody scrolled", async () => {
-    // Drawn anew at the place where it was left, while the cards above are still empty.
-    tops = { profile: -900, appearance: -500, import: 60 };
+  const marked = () => doc.body.querySelector("[data-marked]")!.getAttribute("data-marked");
+  const show = async () => {
     const { createRoot } = await import("react-dom/client");
     const drawn = createRoot(doc.body.appendChild(doc.createElement("div")) as unknown as Element);
     root = drawn;
     await act(async () => drawn.render(<Marked />));
-    const marked = () => doc.body.querySelector("[data-marked]")!.getAttribute("data-marked");
+  };
+
+  it("goes by where the cards are once those above it have their content again, though nobody scrolled", async () => {
+    // Drawn anew at the place where it was left, while the cards above are still empty.
+    tops = { profile: -900, appearance: -500, import: 60 };
+    await show();
     expect(marked()).toBe("import");
     tops = { profile: -1400, appearance: 40, import: 900 };
     await does(() => grow.forEach((tell) => tell()));
     expect(marked()).toBe("appearance");
+  });
+
+  it("is the one that was picked until the person moves the page, also where the page ends before it gets there", async () => {
+    tops = { profile: 40, appearance: 900, import: 1400 };
+    await show();
+    await does(() => pick("appearance"));
+    // As far down as the page goes: the last two are both seen, below its top.
+    tops = { profile: -4000, appearance: 300, import: 600 };
+    Object.assign(window, { scrollY: 4200 });
+    const scroll = () => does(() => void window.dispatchEvent(new Event("scroll")));
+    await scroll();
+    expect(marked()).toBe("appearance");
+    await does(() => void window.dispatchEvent(new Event("wheel")));
+    await scroll();
+    expect(marked()).toBe("import");
   });
 });

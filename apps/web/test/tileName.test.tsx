@@ -61,9 +61,9 @@ describe("the tile", () => {
     vi.unstubAllGlobals();
   });
 
-  function Tile({ name, tile = true }: { name: string; tile?: boolean }) {
+  function Tile({ name, tile = true, font = null }: { name: string; tile?: boolean; font?: string | null }) {
     const label = useRef<HTMLSpanElement>(null);
-    useTileName(label, name, tile);
+    useTileName(label, name, tile, font);
     return (
       <button>
         <span ref={label}>{name}</span>
@@ -71,7 +71,7 @@ describe("the tile", () => {
     );
   }
   const label = () => doc.body.querySelector("span") as unknown as FakeNode;
-  const draw = (name: string, tile?: boolean) => act(async () => root.render(<Tile name={name} tile={tile} />));
+  const draw = (name: string, tile?: boolean, font?: string) => act(async () => root.render(<Tile name={name} tile={tile} font={font} />));
   /** So many letters go into a line of it. Two lines are seen; the letters are a little taller than their line. */
   const becomes = (count: number, width = count * 8) => {
     letters = count;
@@ -88,6 +88,18 @@ describe("the tile", () => {
     becomes(6);
     expect(label().textContent).toBe("Shopping fo…");
     becomes(12);
+    expect(label().textContent).toBe("Shopping for the week");
+  });
+
+  it("is measured anew when its page gets another font, though it stays as wide as it was", async () => {
+    await draw("Shopping for the week");
+    becomes(9, 80);
+    expect(label().textContent).toBe("Shopping for the…");
+    await draw("Shopping for the week", true, "mono");
+    becomes(6, 80);
+    expect(label().textContent).toBe("Shopping fo…");
+    await draw("Shopping for the week", true, "serif");
+    becomes(12, 80);
     expect(label().textContent).toBe("Shopping for the week");
   });
 

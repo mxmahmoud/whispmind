@@ -109,13 +109,16 @@ export function ShareDialog({ page, onClose }: { page: PageDetail; onClose: () =
     <Modal title={t("share.title")} onClose={onClose} wide>
       <section className="space-y-3">
         <form
-          className="flex gap-2"
+          className="flex flex-wrap gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (newUser) setShare.mutate({ userId: newUser, role: newRole });
           }}
         >
-          <PersonChooser candidates={candidates} groups={groupCandidates} value={newUser} onChange={setNewUser} placeholder={t("share.choosePerson")} />
+          {/* On a phone on a line of its own: beside the other two there is no room for a name. */}
+          <div className="flex min-w-0 flex-1 max-sm:basis-full">
+            <PersonChooser candidates={candidates} groups={groupCandidates} value={newUser} onChange={setNewUser} placeholder={t("share.choosePerson")} />
+          </div>
           <Select value={newRole} onChange={(e) => setNewRole(e.target.value as PageRole)} aria-label={t("share.access")}>
             {ROLES_DESC.map((r) => (
               <option key={r} value={r}>

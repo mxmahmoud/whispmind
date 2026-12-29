@@ -63,8 +63,11 @@ it("have one that begins at a time and goes on past midnight by the clock on its
 });
 
 it("have their time whole on a narrow phone, and the arrows of the calendar stay beside \"Today\"", () => {
-  const html = drawn({ early: { start: `${today}T06:30` } });
-  expect(/<span class="([^"]*)">6:30/.exec(html)![1]!.split(" ")).toContain("break-normal");
+  const html = drawn({ early: { start: `${today}T06:30` }, night: { start: `${today}T22:00`, end: `${shiftDate(today, 1)}T01:00` } });
+  const time = (text: string) => new RegExp(`<span class="([^"]*)">${text}`).exec(html)![1]!.split(" ");
+  // A box of its own, so that a long name begins below it as a whole. Not on the bar of a night, which is one line with dots at its end.
+  expect(time("6:30")).toEqual(expect.arrayContaining(["break-normal", "max-sm:inline-block"]));
+  expect(time("10:00")).not.toContain("max-sm:inline-block");
   const group = html.slice(html.indexOf("data-calendar-steps"), html.indexOf('role="grid"'));
   expect(group.match(/<button/g)).toHaveLength(3);
   expect(/^[^>]*class="([^"]*)"/.exec(group)![1]!.split(" ")).toEqual(["flex", "items-center", "gap-1"]);

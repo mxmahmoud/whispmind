@@ -9,7 +9,12 @@ import { allUsage, costOf, MONTH, sumOf, type TokenUse, type UsageDay } from "..
 export const USAGE_KEY = ["admin", "ai", "usage"] as const;
 const WINDOWS = [1, 7, MONTH];
 
-const amounts = (use: TokenUse) => (use.calls ? `${numberFormat().format(use.in)} / ${numberFormat().format(use.out)}` : "–");
+/** Where there is no room for both numbers side by side, the second one goes below: the line breaks after the stroke only. */
+const amounts = (use: TokenUse) => (use.calls ? `${numberFormat().format(use.in)}\u00a0/ ${numberFormat().format(use.out)}` : "–");
+const cell = "px-3 py-1.5 max-sm:px-2";
+/** The names stay in sight while the rest is scrolled sideways, on the table's own ground. */
+const ground = "bg-white dark:bg-neutral-900";
+const names = `sticky left-0 text-left ${ground}`;
 
 /** Nothing while the assistant is turned off. */
 export function AiUsage() {
@@ -36,14 +41,14 @@ export function AiUsage() {
     .sort((a, b) => b.month.in + b.month.out - (a.month.in + a.month.out) || a.name.localeCompare(b.name));
   const cells = (days: UsageDay[], uses?: readonly ("chat" | "runs")[]) =>
     WINDOWS.map((count) => (
-      <td key={count} className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">
+      <td key={count} className={`${cell} text-right tabular-nums`}>
         {amounts(sumOf(days, data.today, count, uses))}
       </td>
     ));
   const rows = (id: string, name: string, days: UsageDay[]) => (
     <tbody key={id} className="border-t border-neutral-200 dark:border-neutral-800" data-ai-usage-of={id}>
       <tr>
-        <th scope="row" className="max-w-48 px-3 py-1.5 text-left font-medium break-words">
+        <th scope="row" className={`${names} ${cell} max-w-48 font-medium break-words max-sm:max-w-28`}>
           {name}
         </th>
         {cells(days)}
@@ -51,7 +56,7 @@ export function AiUsage() {
       {apart &&
         (["chat", "runs"] as const).map((use) => (
           <tr key={use} className="text-neutral-600 dark:text-neutral-400" data-ai-usage-use={use}>
-            <th scope="row" className="py-1.5 pr-3 pl-6 text-left font-normal">
+            <th scope="row" className={`${names} py-1.5 pr-3 pl-6 font-normal max-sm:pr-2 max-sm:pl-4`}>
               {t(use === "chat" ? "ai.admin.usageChat" : "ai.admin.usageRuns")}
             </th>
             {cells(days, [use])}
@@ -74,15 +79,15 @@ export function AiUsage() {
             <input type="checkbox" checked={apart} onChange={(e) => setApart(e.target.checked)} data-ai-usage-apart />
             {t("ai.admin.usageApart")}
           </label>
-          <div className="max-h-96 overflow-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
+          <div className={`max-h-96 overflow-auto rounded-lg border border-neutral-200 dark:border-neutral-800 ${ground}`}>
             <table className="w-full text-sm" aria-labelledby={title}>
               <thead className="text-neutral-500 dark:text-neutral-400">
                 <tr>
-                  <th scope="col" className="px-3 py-1.5 text-left font-medium">
+                  <th scope="col" className={`${names} ${cell} font-medium`}>
                     {t("ai.admin.usageReadWritten")}
                   </th>
                   {WINDOWS.map((count) => (
-                    <th key={count} scope="col" className="px-3 py-1.5 text-right font-medium">
+                    <th key={count} scope="col" className={`${cell} text-right font-medium`}>
                       {count === 1 ? t("ai.admin.usageToday") : t("ai.admin.usageDays", { count })}
                     </th>
                   ))}

@@ -21,10 +21,11 @@ export function shortened(name: string, fits: (text: string) => boolean): string
 }
 
 /**
- * Shortens the name on a tile to the lines it has there (index.css), whenever the tile gets another width. The browser would do that by
- * itself, but not well: Chromium cuts its dots off where the text is centered, and draws them over the hyphen of a word that goes on.
+ * Shortens the name on a tile to the lines it has there (index.css), whenever the tile gets another width, or its page another `font`. The
+ * browser would do that by itself, but not well: Chromium cuts its dots off where the text is centered, and draws them over the hyphen of a
+ * word that goes on.
  */
-export function useTileName(label: RefObject<HTMLElement | null>, name: string, tile: boolean) {
+export function useTileName(label: RefObject<HTMLElement | null>, name: string, tile: boolean, font?: string | null) {
   useLayoutEffect(() => {
     const el = label.current;
     const button = el?.parentElement;
@@ -55,5 +56,5 @@ export function useTileName(label: RefObject<HTMLElement | null>, name: string, 
       sizes.disconnect();
       width = -1;
     };
-  }, [label, name, tile]);
+  }, [label, name, tile, font]);
 }
