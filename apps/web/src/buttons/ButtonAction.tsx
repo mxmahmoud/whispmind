@@ -35,6 +35,7 @@ export function ButtonAction({
   source,
   label,
   compact,
+  font,
   unreadable,
 }: {
   config: ButtonConfig;
@@ -42,6 +43,8 @@ export function ButtonAction({
   /** Shown when the button has no label of its own. */
   label: string;
   compact?: boolean;
+  /** The one of its page: another one takes another width for the name on a tile. */
+  font?: string | null;
   /** This version of the app can't read its settings (buttonConfig.ts): it says so, and can't be pressed. */
   unreadable?: boolean;
 }) {
@@ -49,7 +52,10 @@ export function ButtonAction({
   const name = config.label || label;
   const tile = !compact && config.layout === "tile";
   const written = useRef<HTMLSpanElement>(null);
-  useTileName(written, name, tile);
+  useTileName(written, name, tile, font);
+  // On a tile over its corner: beside the name it would take room from it, and the name would break anew while the steps run.
+  const sign = tile ? "absolute top-0.5 left-0.5" : "";
+  const signSize = compact || tile ? 12 : 14;
   const hint = useId();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -107,11 +113,11 @@ export function ButtonAction({
         // opening its keyboard (keepEditorUnfocused): there the tap goes to the block. Not "touch:", which leaves out a tablet with a mouse.
         className={`inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border font-medium shadow-sm transition duration-150 active:scale-[.97] disabled:cursor-default disabled:active:scale-100 disabled:opacity-60 pointer-coarse:disabled:pointer-events-none ${
           compact ? "px-2 py-0.5 text-xs" : "px-3 py-1.5 text-sm"
-        } ${BUTTON_STYLES[config.color]}`}
+        } ${tile ? "relative" : ""} ${BUTTON_STYLES[config.color]}`}
         data-button-run
       >
-        {busy && <Loader2 size={compact ? 12 : 14} className="animate-spin" />}
-        {done && <Check size={compact ? 12 : 14} className="nt-pop" />}
+        {busy && <Loader2 size={signSize} className={`animate-spin ${sign}`} />}
+        {done && <Check size={signSize} className={`nt-pop ${sign}`} />}
         <span ref={written} className="truncate">
           {name}
         </span>

@@ -470,6 +470,19 @@ describe("a button that was pressed", () => {
     expect(said()).toEqual([]);
   });
 
+  it("shows on a tile that its steps run without taking room from the name", async () => {
+    let finish = () => {};
+    ran = new Promise<RunButtonResult>((done) => (finish = () => done({ open: null, created: [] }))) as unknown as RunButtonResult;
+    const page = await draw(<ButtonAction config={{ ...config, layout: "tile" }} label="" source={{ kind: "block", pageId: "p", blockId: "b" }} />);
+    const button = () => page.find("[data-button-run]")!;
+    const sign = () => button().children.filter((n) => n.nodeName.toUpperCase() === "SVG").map((n) => n.getAttribute("class")!.split(" "));
+    await page.press("Go");
+    expect([sign().length, sign()[0]]).toEqual([1, expect.arrayContaining(["animate-spin", "absolute"])]);
+    expect(button().getAttribute("class")!.split(" ")).toContain("relative");
+    await does(finish);
+    expect([sign().length, sign()[0]]).toEqual([1, expect.arrayContaining(["lucide-check", "absolute"])]);
+  });
+
   it("says it over the page that it opens", async () => {
     ran = { open: "/page/x", created: [], notes: ["One."] };
     const page = await go();

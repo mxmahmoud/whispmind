@@ -29,6 +29,7 @@ export function ButtonBlockView({ node, updateAttributes, editor, extension }: N
         config={config}
         label={t("command.button")}
         source={pageId && node.attrs.id ? { kind: "block", pageId, blockId: node.attrs.id } : null}
+        font={page.data?.font}
         unreadable={reading === "unreadable"}
       />
       {editable && (
