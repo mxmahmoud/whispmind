@@ -20,6 +20,7 @@ import { dirFor } from "../lib/direction";
 import { useNextFocus } from "../lib/nextFocus";
 import { useUserDirectory } from "../lib/queries";
 import { fillCells, type CellToFill, type NotSent } from "../lib/sendFiles";
+import { openExternal } from "../ai/links";
 import { Button, CancelButton, ErrorText, Modal, Select } from "../components/ui";
 import { NumberHint, numberAnswer, typeDecimalMark } from "../components/numberField";
 import { Popover } from "../database/Popover";
@@ -167,6 +168,8 @@ export function ButtonAction({
       else setNotes(res.notes);
     }
     if (res.open?.startsWith("/")) navigate(res.open);
+    // Browsers open a window only a few seconds after a press: files take longer, and then it needs another one.
+    else if (res.open && navigator.userActivation?.isActive === false) openExternal(res.open);
     else if (res.open) window.open(res.open, "_blank", "noopener,noreferrer");
   }
 

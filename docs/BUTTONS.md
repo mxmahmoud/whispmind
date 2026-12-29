@@ -510,7 +510,8 @@ app](DESKTOP.md#android) opens the camera from the version after 6.4.1 on; an ol
 - **In which order.** The steps run first, then the form sends the files to the new row and says how far it is. So a
   routine that runs when a row is added runs before they are there. They count as a change by the person who pressed the
   button, as when a file is added in the row by hand. A step with **Open it afterwards** opens the row once the files are
-  sent.
+  sent. An address outside the app opens then too, after a question when sending took longer than a few seconds: browsers
+  open a window only shortly after a press.
 - **When a file can't be sent**, because it is too large or the connection dropped, the row and the other files stay.
   The form names the file and offers **Send again**, which sends only what is missing: the button doesn't run a second
   time. After **Close**, files can still be added in the row itself. When the button leaves the screen first, as when a

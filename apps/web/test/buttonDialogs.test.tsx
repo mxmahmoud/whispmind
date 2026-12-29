@@ -734,6 +734,24 @@ describe("a form that asks for files", () => {
     expect([dialog(), questions.told]).toEqual([undefined, [`${t("button.fileNotSent", { names: listText(["a", "b"]) })}\n${t("button.fileAddInRow")}`]]);
   });
 
+  it("asks before it opens an outside address when the press was too long ago for the browser", async () => {
+    const windows: string[] = [];
+    Object.assign(window, { open: (url: string) => void windows.push(url) });
+    const activation = { isActive: true };
+    vi.stubGlobal("navigator", { userActivation: activation, onLine: true });
+    ran = { ...ran, open: "https://example.com/done" };
+    const page = await opened();
+    await pick(["a"]);
+    await submit();
+    expect([windows, questions.asked]).toEqual([["https://example.com/done"], []]);
+    activation.isActive = false;
+    await page.press("Receipt");
+    await pick(["b"]);
+    await submit();
+    expect(questions.asked.map(({ message }) => message)).toEqual([t("markdown.openExternal", { url: "https://example.com/done" })]);
+    expect(windows).toHaveLength(2);
+  });
+
   it("goes to every row that a step added for it", async () => {
     ran = { ...ran, files: ["r1", "r2"].map((rowId) => ({ ...ran.files![0]!, rowId })) };
     await opened();
