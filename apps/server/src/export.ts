@@ -249,7 +249,8 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
     });
   // A slow download may ask for a page hours later, so whether the person can read it is asked again. When they can't, or it was deleted for
   // good meanwhile, the export breaks off: a file without its text would look like an empty page. A page that only went to the trash is
-  // still written, but a database there breaks it off too, as its relations and some of its rows would be missing.
+  // still written, but a database there breaks it off too, as its relations and some of its rows would be missing, and so does a row
+  // that left its database before that was read: its cells would be missing (pageText).
   const roleNow = (id: string, opts: { includeTrashed?: boolean } = {}) => {
     const role = getPageRole(db, userId, id, opts);
     if (!role) throw new Error("A page of the export can't be read any more");
@@ -283,6 +284,8 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
     if (p.kind === "row" && p.parentId && readable.has(p.parentId)) {
       const { data, rows } = databaseOf(p.parentId);
       const row = rows.get(p.id);
+      // A row template never is among the rows.
+      if (!row && !p.template) throw new Error("A row of the export is no longer in its database");
       if (row) for (const prop of data.properties) if (prop.type !== "title") meta[prop.name] = exportText(prop, cellOf(prop, row), data);
     }
     const json = db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, p.id)).get()?.json as ProseMirrorNode | null;
