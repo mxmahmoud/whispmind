@@ -181,6 +181,32 @@ describe("where the result goes", () => {
     expect(row.state.form.task.sources).toEqual(sources);
   });
 
+  it("says nothing when there is nothing to report, for every text, once that is switched on", async () => {
+    const words = { type: "notify" as const, to: [{ kind: "runner" as const }], title: "Today", body: "Due: {{ai.text}}" };
+    const first = form();
+    const page = await draw({ ...first, task: { ...first.task, told: words } });
+    const quiet = () => page.all("[data-routine-option='mayBeEmpty']")[0]?.querySelector("button");
+    const output = () => (stepsOf(page.state.form)[0] as { output: unknown }).output;
+    expect(quiet()?.getAttribute("aria-checked")).toBe("false");
+    expect(page.text()).toContain(t("routine.where.mayBeEmptyHint"));
+    expect(output()).toStrictEqual({ kind: "text" });
+    await does(() => press(quiet()!));
+    expect(output()).toStrictEqual({ kind: "text", mayBeEmpty: true });
+    // The notice keeps the words it had.
+    expect(page.state.form.task.told).toStrictEqual(words);
+    // Another place for the text keeps the choice, rows have none, and coming back finds it as it was.
+    await page.choose("append");
+    expect(output()).toStrictEqual({ kind: "text", mayBeEmpty: true });
+    await page.choose("rows");
+    expect(quiet()).toBeUndefined();
+    expect(output()).toStrictEqual({ kind: "rows", databaseId: "", max: 5, values: {} });
+    await page.choose("append");
+    await does(() => press(quiet()!));
+    expect(output()).toStrictEqual({ kind: "text" });
+    await page.choose("message");
+    expect(output()).toStrictEqual({ kind: "text" });
+  });
+
   it("drops the fixed values when another database is chosen", async () => {
     const task = { ...form().task, result: { to: "rows" as const, databaseId: "other", max: 3, values: { p: "x" } } };
     const row = await draw(form({ task }));

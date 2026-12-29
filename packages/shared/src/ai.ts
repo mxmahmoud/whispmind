@@ -402,6 +402,7 @@ export function aiStepKey(kind: string | null | undefined): MessageKey {
  * - plan_simplified: no plan could be made, the request was worked on as one question;
  * - not_reviewed, not_revised: the review, or the corrections it asked for, couldn't be made;
  * - nothing_found: nothing the run searched held anything: the text rests on what the model knows;
+ * - nothing_to_say: a routine whose text may be empty (AiStepOutput `mayBeEmpty`) had nothing to report: there is no text;
  * - page_in_part: there is more to read than a model call takes, or than a run reads: it got parts of a page, or of the pages,
  *   databases and views that a routine's author chose;
  * - workspace_unavailable: the pages couldn't be searched; web_off: the web was asked for but isn't allowed (any more);
@@ -423,6 +424,7 @@ export const AI_RUN_NOTICES = [
   "not_reviewed",
   "not_revised",
   "nothing_found",
+  "nothing_to_say",
   "page_in_part",
   "workspace_unavailable",
   "web_off",
@@ -480,6 +482,7 @@ export interface AiTaskResult extends AiResultBase {
   /** Chosen pages and databases that couldn't be read (AiStepShown.read_sources.skipped): only there when some couldn't. */
   unread?: number;
   output:
+    /** Empty when there was nothing to report, for a routine that says nothing then (notice `nothing_to_say`). */
     | { kind: "text"; text: string }
     /** By the fields' names; a date is "YYYY-MM-DD", with "THH:MM" when a time was given. */
     | { kind: "fields"; fields: Record<string, string | number | boolean | null> }

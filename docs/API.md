@@ -576,7 +576,8 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   | `ai_off` | Administrators turned AI runs or AI in routines off. |
   | `provider_unavailable` | The AI service can't be used. |
   | `budget` | The AI requests or runs of the day are used up. |
-  | `no_web` | Its AI step was to add rows from the web but could read no web page. |
+  | `no_web` | Its AI step was to add rows from the web but could read no web page, or had nothing to report while the web couldn't be read. |
+  | `nothing_to_say` | Its AI step had nothing to report, and says nothing then (`mayBeEmpty`). |
   | `link_not_read` | Its AI step was to add rows from the web address in its row, which is not opened: a form or a connected service may have written it, or the run was a trial (see **Addresses in a row** under [AI step](BUTTONS.md#ai-step)). |
   | `changed` | The automation was changed or turned off while its AI step worked or while its run waited for another try after an outage, or changed while a trial waited its turn. |
   | `loop_guard` | It already ran six times on the row in the past hour, not counting trials. |
@@ -718,9 +719,10 @@ Three steps of buttons and automations deserve a word:
   `null` means the current page or row.
 - `{ "type": "ai", "instructions", "sources", "depth": "quick" | "checked", "output"
   }`, only as the first step of an automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web",
-  "domains", "pages"?, "databases"?, "about"?, "addresses"? }`, and `output` is `{ "kind": "text" }`, `{ "kind":
-  "fields", "fields": [{ "name", "type", "hint" }] }` or `{ "kind": "rows", "databaseId", "max", "values", "each"?,
-  "rate"? }` (see [AI step](BUTTONS.md#ai-step)). `pages` are up to 5 chosen pages, `{ "id", "subpages"
+  "domains", "pages"?, "databases"?, "about"?, "addresses"? }`, and `output` is `{ "kind": "text", "mayBeEmpty"?
+  }`, `{ "kind": "fields", "fields": [{ "name", "type", "hint" }] }` or `{ "kind": "rows", "databaseId", "max",
+  "values", "each"?, "rate"? }` (see [AI step](BUTTONS.md#ai-step)). With `"mayBeEmpty": true`, a run that has nothing
+  to report is skipped as `nothing_to_say`, and the steps after it don't run. `pages` are up to 5 chosen pages, `{ "id", "subpages"
   }`, and `databases` up to 3 chosen databases, `{ "id", "viewId": null or one of its views }`. `"about": true` has it
   go by what its owner wrote [about themselves](AI_ASSISTANT.md#about-me). `addresses` are up to 5 addresses of web
   pages (`http` or `https`, 2,048 characters each at most) that are read at every run, whatever the search finds, while

@@ -251,6 +251,14 @@ For a task, choose one of four:
 
 Everyone who can open the page or database sees the result there.
 
+**Say nothing when there is nothing to report** is offered for the last three, whose result is a text. "Tell me in the
+morning what is due" then comes only on the days on which something is due. Without it, the AI says in a sentence that
+there is nothing, every time. With it, such a run ends as skipped with "there was nothing to report": no message comes,
+nothing is written, and none of the steps after it runs. That counts as a run that went well, and nobody is told to have
+a look. Whether there is something is what the AI makes of your task: say in it when you want to hear of it. When the
+web couldn't be searched or read and the AI has nothing to report, the history says that instead, and after three such
+runs in a row you are told, so that a search that stays away isn't taken for quiet days.
+
 **Ask me first** keeps the result until you have looked at it: nothing is written, and nobody else is told, before you
 apply it (see [Results that wait for your OK](#results-that-wait-for-your-ok)). It is always on when the routine may
 read everything you can read and the result doesn't go to you alone. In fixed steps that begin with an AI step, the
@@ -374,7 +382,8 @@ in a Person column of the row. In fixed steps, the step **Notify people** says i
   else its database. The others are left out, and the history says how many. A routine without a database that wrote
   nowhere sends your text to the people you chose, without a link.
 - **Only when something was added** tells nobody when the run wrote nothing. It is offered when the result has a place.
-  A result that is only a message is sent every time: to hear only of news, collect it as rows in a database.
+  A result that is only a message is sent every time, unless you turn on **Say nothing when there is nothing to report**
+  under [Where the result goes](#where-the-result-goes).
 - **Quietly** puts the message in the notification list and nowhere else: no push, no e-mail.
 - You are told when a routine begins to fail, when it is paused, and when one of its runs is found unfinished after a
   restart (see [Order, restarts and missed times](#order-restarts-and-missed-times)). After 30
@@ -474,6 +483,7 @@ for a skipped run:
 - its conditions didn't hold, or there was no forecast;
 - a [limit](#limits) was reached, or too many runs were waiting;
 - AI in routines is off, the AI service didn't answer, or your AI requests of the day are used up;
+- there was nothing to report, and the routine [says nothing then](#where-the-result-goes);
 - it was to add rows from the web, and no web page could be read;
 - it was to add rows from the web address in its row, which is [not opened](BUTTONS.md#ai-step) when a form or a
   connected service may have written it, nor in a trial;
@@ -552,8 +562,8 @@ day ahead, they stay as they are, below the runs since, and the server's log say
 The first time a routine fails after a good run, its owner is told, with the reason. After five failed runs in a row it
 is paused, and the owner is told again, once half an hour lies between the first and the last of them: a service that is
 away for a few minutes doesn't stop a routine that runs often. After twenty in a row it is paused however soon. Skipped
-runs and trials don't count, nor do runs that a restart cut off. Fix the problem and turn the routine on again; counting
-starts from zero, as it does after each change. A webhook that can't be reached is called once more before its run fails
+runs and trials don't count, nor do runs that a restart cut off. A run skipped because there was nothing to report counts
+as a good one. Fix the problem and turn the routine on again; counting starts from zero, as it does after each change. A webhook that can't be reached is called once more before its run fails
 (see [Webhooks](BUTTONS.md#webhooks-and-the-local-network)).
 
 A routine is also paused when a column that sets it off was deleted or became another type: the date it waits for, the
@@ -699,7 +709,6 @@ what happens to it afterwards:
 - Search the web for something it has read. "Search for what is on this page" doesn't work: searches are made from the
   text of the task alone.
 - Send what the AI wrote to other people. They are told where the result is.
-- Tell you only of news when its result is just a message.
 - Operate other programs, beyond a webhook.
 
 A page that should be made again and again from a template doesn't need a routine: use **Repeat** on the template.

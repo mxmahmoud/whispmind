@@ -418,7 +418,8 @@ export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUSES)[number];
  * Why a run was skipped. None counts as a failure: nothing left to run (only links to open), the conditions didn't
  * hold, no forecast, too much waiting work, no AI service, AI steps turned off by an administrator, a spent budget, too
  * many runs for one row, the automation was changed or turned off while its AI step was at work or its run waited for
- * another try, no web page could be read for the rows it was to add, the rows were to come from an address in its row
+ * another try, no web page could be read for the rows it was to add, its AI step had nothing to report and says nothing
+ * then (AiStepOutput `mayBeEmpty`), the rows were to come from an address in its row
  * that may not be opened (a form or a sync may have written it, or it was a trial), its own limit of runs in a day or in
  * an hour (ROUTINE_LIMITS), too many results waiting for an OK, a result that waited was dismissed or not applied in
  * time, or its set time had passed by more than a day when the server came to look (missed).
@@ -434,6 +435,7 @@ export const AUTOMATION_SKIP_REASONS = [
   "loop_guard",
   "changed",
   "no_web",
+  "nothing_to_say",
   "link_not_read",
   "daily_limit",
   "hourly_limit",

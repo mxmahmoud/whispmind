@@ -21,6 +21,7 @@ import { aiInfoQuery } from "../ai/hooks";
 import { Button, Select } from "../components/ui";
 import { fieldToFill, FOCUS_RING, useNextFocus } from "../lib/nextFocus";
 import { ownColumns } from "../routines/rowsFound";
+import { SwitchRow } from "../routines/sections/AskFirst";
 import { AddressesBox } from "./AddressesBox";
 import { aiStepWarning, domainsProblem, websitesFromText } from "./aiStepForm";
 import { RowsFound } from "./RowsFound";
@@ -272,6 +273,17 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
       )}
 
       {!compact && output.kind === "text" && hint(t("automation.aiTextHint"))}
+      {output.kind === "text" &&
+        plain(
+          <SwitchRow
+            name="mayBeEmpty"
+            label={t("routine.where.mayBeEmpty")}
+            hint={t("routine.where.mayBeEmptyHint")}
+            checked={!!output.mayBeEmpty}
+            // Left out rather than false, so that a step left alone stays as it was stored.
+            onChange={(on) => setOutput({ kind: "text", ...(on ? { mayBeEmpty: true } : {}) })}
+          />,
+        )}
 
       {output.kind === "fields" &&
         plain(

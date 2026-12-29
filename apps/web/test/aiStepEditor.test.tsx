@@ -102,6 +102,13 @@ describe("the editor of an AI step", () => {
     expect(render(newAiStep(true))).not.toContain(shown("automation.aiOff"));
   });
 
+  it("offers to say nothing when there is nothing, for a text alone", () => {
+    const offered = (html: string) => /data-routine-option="mayBeEmpty".*?aria-checked="(\w+)"/s.exec(html)?.[1];
+    expect(offered(render(newAiStep(true)))).toBe("false");
+    expect(offered(render({ ...newAiStep(true), output: { kind: "text", mayBeEmpty: true } }))).toBe("true");
+    expect(offered(render({ ...newAiStep(true), output: { kind: "rows", databaseId: "db1", max: 3, values: {} } }))).toBeUndefined();
+  });
+
   it("shows the parts of each kind of result", () => {
     const fields = render({ ...newAiStep(true), output: { kind: "fields", fields: [{ name: "Price", type: "number", hint: "" }] } });
     expect(fields).toContain('value="Price"');

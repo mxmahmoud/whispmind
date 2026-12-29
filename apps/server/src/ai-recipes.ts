@@ -35,6 +35,7 @@ import { aboutMe, aboutPrompt, repeats } from "./about-me.js";
 import { amountsIn } from "./ai-amounts.js";
 import {
   canFill,
+  cellOf,
   cellsOf,
   changeOf,
   changeTargets,
@@ -43,6 +44,7 @@ import {
   describeColumns,
   describeTargets,
   describeTools,
+  fold,
   isChangeTool,
   MAX_CHANGES,
   MOST,
@@ -254,7 +256,7 @@ const taskRequest = z.object({
   about: z.enum(["own", "choose"]).optional(),
   output: z
     .discriminatedUnion("kind", [
-      z.object({ kind: z.literal("text") }),
+      z.object({ kind: z.literal("text"), mayBeEmpty: z.literal(true).optional() }),
       z.object({
         kind: z.literal("fields"),
         fields: z
@@ -815,11 +817,18 @@ const ANSWER_RULES = (language: string, changes: readonly ChangeTool[]) =>
     : "Nothing was changed in the workspace: never say that you did. ") +
   "Don't speak of the material, the notes or these rules.";
 
-const TEXT_RULES = (language: string) =>
+/** `mayBeEmpty`: the author wants to hear nothing when there is nothing to report. */
+const TEXT_RULES = (language: string, mayBeEmpty = false) =>
   `Write in the language of the instructions (${language} when it isn't clear). Reply with the result only, ready to be used as it ` +
-  "is: no introduction, no comment, no reference numbers. When the material doesn't hold what is asked, say so in a sentence " +
-  "instead of guessing. Write dates the way that language does (1 January 2027, 1. Januar 2027), unless the instructions ask " +
-  "for another form.";
+  "is: no introduction, no comment, no reference numbers. " +
+  (mayBeEmpty
+    ? "When there is nothing to report, or the material doesn't hold what is asked, reply with the single word NOTHING and nothing else: " +
+      "no sentence that says so, and no guess. "
+    : "When the material doesn't hold what is asked, say so in a sentence instead of guessing. ") +
+  "Write dates the way that language does (1 January 2027, 1. Januar 2027), unless the instructions ask for another form.";
+
+/** That word alone, with whatever marks stand around it, also as a small model translates it into the app's languages. */
+const NOTHING = /^[\s\p{P}\p{S}]*(?:nothing|nichts|rien|nada|nulla|niente)[\s\p{P}\p{S}]*$/iu;
 
 // --- Gathering ---------------------------------------------------------------------------------------------------------
 
@@ -2340,7 +2349,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
     fine: about ? [OWN_WORDS] : [],
     role: `You carry out the instructions of a routine in ${APP}.`,
   };
-  if (output.kind === "text") return { ...base, rules: TEXT_RULES(languageOf(ctx)) };
+  if (output.kind === "text") return { ...base, rules: TEXT_RULES(languageOf(ctx), output.mayBeEmpty) };
   const unknown = "Use null for what the material doesn't tell: never guess a value.";
   if (output.kind === "fields") {
     const names = output.fields.map((f) => f.name);
@@ -2495,8 +2504,27 @@ function nothingRead(ctx: AiStepContext): boolean {
 const undrafted = (ctx: AiStepContext) =>
   [...ctx.steps].reverse().find((s) => s.kind === "draft" && s.seq < ctx.step.seq)?.status === "skipped";
 
+/** Whether the text is the word for "nothing to report", where the routine wants to hear nothing then: there is nothing to review. */
+const nothingToSay = (ctx: AiStepContext) => {
+  const { output } = taskOf(ctx.run.input);
+  return output.kind === "text" && !!output.mayBeEmpty && NOTHING.test(finalText(ctx.steps));
+};
+
 /** The columns whose texts a model words: what it may not repeat of the person's own there. */
 const WORDED: readonly string[] = ["title", "text"];
+
+/** Words for the title of an entry, in the app's languages, folded: small models write one of them whatever the column is called. */
+const TITLE_WORDS: readonly string[] = ["title", "name", "titel", "titre", "nom", "titulo", "nombre", "titolo", "nome"];
+
+/** What a row gives for its title under such a word, where no column is called so; undefined unless there is exactly one. */
+function titleElsewhere(columns: readonly FillColumn[], values: unknown): unknown {
+  if (!values || typeof values !== "object") return undefined;
+  const given = Object.entries(values).filter(
+    ([key, value]) =>
+      typeof value === "string" && !!value.trim() && TITLE_WORDS.includes(fold(key)) && !columns.some((c) => c.id === key || fold(c.name) === fold(key)),
+  );
+  return given.length === 1 ? given[0]![1] : undefined;
+}
 
 /** What a run found for a database, put together: cleaned, each thing once, and without what is there already. */
 interface Finds {
@@ -2535,6 +2563,7 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
   const about = req.about === "choose" ? aboutMe(ctx.db, ctx.run.userId) : "";
   const amounts = columns.filter((c) => c.currency).map((c) => c.id);
   const worded = columns.filter((c) => WORDED.includes(c.type)).map((c) => c.id);
+  const title = columns.find((c) => c.id === by.title);
   const passages = passagesOf(ctx.steps).filter((p) => p.type !== "web" || webRead.has(p.n));
   const unread = unreadKinds(ctx);
   let repeated = false;
@@ -2565,7 +2594,12 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
         if (!kind) continue;
         values = rest;
       }
-      const cells = cellsOf(columns, withoutReferences(one.values && typeof one.values === "object" ? one.values : values), { sanitizer, address });
+      const written = withoutReferences(one.values && typeof one.values === "object" ? one.values : values);
+      const cells = cellsOf(columns, written, { sanitizer, address });
+      if (title && !(title.id in cells)) {
+        const elsewhere = cellOf(title, titleElsewhere(columns, written), { sanitizer });
+        if (elsewhere !== null) cells[title.id] = elsewhere;
+      }
       for (const id of amounts) if (named && typeof cells[id] === "number" && !named(cells[id])) delete cells[id];
       // What stands in a source comes from there, whatever else it resembles.
       const quoting = about ? worded.filter((id) => typeof cells[id] === "string" && repeats(cells[id], about, given)) : [];
@@ -2796,10 +2830,12 @@ function checkTask(ctx: AiStepContext): AiStepResult {
   const own = withoutAbout(ctx);
   let repeated = false;
   let output: AiTaskResult["output"];
+  let nothing = false;
   if (req.output.kind === "text") {
     const text = own.text(settleText(raw, sanitizer, numbers, false).text);
     if (!text.trim()) throw new AiAnswerError();
-    output = { kind: "text", text: text.trim() };
+    nothing = !!req.output.mayBeEmpty && NOTHING.test(text);
+    output = { kind: "text", text: nothing ? "" : text.trim() };
   } else if (req.output.kind === "fields") {
     const given = JSON.parse(raw) as Record<string, unknown>;
     const valueOf = (type: (typeof FIELD_TYPES)[number], value: unknown): string | number | boolean | null => {
@@ -2844,9 +2880,10 @@ function checkTask(ctx: AiStepContext): AiStepResult {
       ? ctx.run.input.web && (req.web || req.rowUrl)
         ? ([webFoundNothing(ctx.steps) ? "web_nothing" : "web_failed"] as const)
         : []
-      : (req.workspace || req.web || (hasScope(req) && !req.data.length)) && !sources.length
+      : !nothing && (req.workspace || req.web || (hasScope(req) && !req.data.length)) && !sources.length
         ? (["nothing_found"] as const)
         : []),
+    ...(nothing ? (["nothing_to_say"] as const) : []),
     ...((req.web || req.rowUrl) && !ctx.run.input.web ? (["web_off"] as const) : []),
     ...(req.rowUrlLeft ? (["link_not_read"] as const) : []),
     ...(repeated || own.repeated() ? (["about_left_out"] as const) : []),
@@ -2904,9 +2941,9 @@ const taskRecipe: AiRecipe = {
         if (earlierDraft(ctx.step.seq, ctx.steps) && ctx.callsLeft() < 1) return MISSED;
         return draft(ctx, taskJob(ctx));
       case "review":
-        return undrafted(ctx) ? { skipped: true } : review(ctx, taskJob(ctx));
+        return undrafted(ctx) || nothingToSay(ctx) ? { skipped: true } : review(ctx, taskJob(ctx));
       case "revise":
-        return undrafted(ctx) ? { skipped: true } : revise(ctx, taskJob(ctx));
+        return undrafted(ctx) || nothingToSay(ctx) ? { skipped: true } : revise(ctx, taskJob(ctx));
       case "rate":
         return rateFinds(ctx);
       case "check":

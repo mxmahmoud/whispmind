@@ -1400,6 +1400,53 @@ describe("what the owner hears of runs that don't work", () => {
     expect(fake.calls).toEqual([]);
   });
 
+  it("is nothing at all when there was nothing to report, for a routine that says nothing then", async () => {
+    const quiet = { output: { kind: "text", mayBeEmpty: true } };
+    const id = personal({ name: "Due today", steps: [ask(quiet), addsIdea("{{ai.text}}"), tell({ title: "{{ai.text}}" })] });
+    fake.state.replies = ["NOTHING"];
+    for (let i = 0; i < ROUTINE_LIMITS.looksAfterSkips + 1; i++) expect(await run(id)).toMatchObject({ status: "skipped", error: "nothing_to_say" });
+    // The steps after it did nothing, and nobody is told to have a look.
+    expect(await titlesOf(ideas)).toEqual([]);
+    expect(await feed(alex)).toEqual([]);
+    expect((await alex.get(`/api/automations/${id}?runs=20`)).json().automation.runs[0]).toMatchObject({ status: "skipped", reason: "nothing_to_say" });
+    // Something to say is said.
+    fake.state.replies = ["The bin goes out."];
+    expect(await run(id)).toMatchObject({ status: "ok" });
+    expect(await titlesOf(ideas)).toEqual(["The bin goes out."]);
+    expect(await told(alex)).toMatchObject([{ title: "The bin goes out." }]);
+    // It has nothing to decide on either where it asks first.
+    fake.state.replies = ["Nothing."];
+    change(id, { access: { edit: "owner", ask: true } });
+    expect(await run(id)).toMatchObject({ status: "skipped", error: "nothing_to_say", held: null });
+  });
+
+  it("is that nothing came of the web, when a routine has nothing to report because the web wasn't there", async () => {
+    // The web isn't allowed on this server.
+    const id = personal({ name: "Finder", steps: [ask({ ...reads({ web: true }), output: { kind: "text", mayBeEmpty: true } }), tell({ title: "{{ai.text}}" })] });
+    fake.state.replies = ["NOTHING"];
+    for (let i = 0; i < ROUTINE_LIMITS.looksAfterSkips; i++) expect(await run(id)).toMatchObject({ status: "skipped", error: "no_web" });
+    expect((await looks()).map((n) => n.title)).toEqual(["“Finder” needs a look"]);
+  });
+
+  it("is not that failures were in a row between which the routine had nothing to report", async () => {
+    const id = personal({ steps: [ask({ output: { kind: "text", mayBeEmpty: true } }), { type: "add_row", databaseId: "nowhere", values: {} }] });
+    const replies = (...texts: string[]) => void (fake.state.replies = texts);
+    replies("Something");
+    for (let i = 0; i < PAUSE_AFTER; i++) await run(id);
+    replies("NOTHING");
+    await run(id);
+    replies("Something");
+    await runAfter(PAUSE_TIME, id);
+    expect(stored(id)).toMatchObject({ enabled: true, pausedReason: null });
+
+    // So it is where only the log knows of them, after a restart.
+    const logged = personal({ steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] });
+    const line = (i: number, status: string, error: string) => ({ id: `line-${i}`, automationId: logged, status, error, durationMs: 1, createdAt: new Date(Date.now() - DAY + i) });
+    app.db.insert(automationRuns).values([...Array.from({ length: PAUSE_AFTER }, (_, i) => line(i, "error", "x")), line(PAUSE_AFTER, "skipped", "nothing_to_say")]).run();
+    await run(logged);
+    expect(stored(logged)).toMatchObject({ enabled: true, pausedReason: null });
+  });
+
   it("is not that for skips of different reasons, or that need nobody", async () => {
     const lyon = { name: "Lyon", latitude: 45.76, longitude: 4.84 };
     const weather = personal({ conditions: [{ type: "weather", place: lyon, day: 0, is: "rain" }], steps: [ask()] });

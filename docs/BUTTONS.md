@@ -363,7 +363,8 @@ routine with this step, set up in a shorter form.
   checked](ROUTINES.md#how-a-result-is-checked)).
 - **Result**: a text, up to 10 named values (text, number, date, URL, yes/no), or rows added to a database you can edit:
   up to 10, or up to 10 for each choice of a column, 30 in all. The rows, and those there already, can be
-  [rated](ROUTINES.md#ratings).
+  [rated](ROUTINES.md#ratings). With a text, **Say nothing when there is nothing to report** ends the run without a word
+  then, and the steps after it don't run (see [Where the result goes](ROUTINES.md#where-the-result-goes)).
 
 It goes first and stays there, and is offered only where AI in routines is allowed. The steps after it offer its
 values, first in the list. A step with a value the AI step doesn't give (it was renamed, or the result is of another

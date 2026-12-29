@@ -81,7 +81,7 @@ import { rowOf } from "./pages.js";
 import { actingAs, caller, cellText, countsOf, nothingDone, peopleNames, publicFormFills, runButton, type StepsDone } from "./buttons.js";
 import type { AiRuns } from "./ai-runs.js";
 import type { AiRunRecord } from "./ai-types.js";
-import { AI_STEP_PROBLEMS, aiFailure, aiOutcome, aiStepRequest, aiStepsAllowed, lacksWeb, onlyLinkLeft, type AiOutcome } from "./ai-step.js";
+import { AI_STEP_PROBLEMS, aiFailure, aiOutcome, aiStepRequest, aiStepsAllowed, lacksWeb, onlyLinkLeft, saysNothing, type AiOutcome } from "./ai-step.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { HttpError } from "./http.js";
 import { withLocale } from "./i18n.js";
@@ -910,7 +910,8 @@ export function createAutomations(app: FastifyInstance) {
     if (!logged) return;
     if (!takenOver) {
       if (!error && reason) afterSkip(a, reason);
-      else if (counts && !logged.outcome?.trial) afterRun(a, lineId, error);
+      // Nothing to report is what a run came to, not a reason that kept it from working.
+      if ((error || !reason || reason === "nothing_to_say") && counts && !logged.outcome?.trial) afterRun(a, lineId, error);
     }
     if (!how.keep) prune(a.id);
   }
@@ -1219,6 +1220,7 @@ export function createAutomations(app: FastifyInstance) {
       if ((!a.enabled && !opts.manual) || author.id !== run.userId || !readable(a)) reason = "changed";
       else if (isGuest(author)) throw guestForbidden();
       else if (lacksWeb(stepsOf(a)[0], run.result)) reason = onlyLinkLeft(stepsOf(a)[0], run.result) ? "link_not_read" : "no_web";
+      else if (saysNothing(stepsOf(a)[0], run.result)) reason = "nothing_to_say";
       else {
         const at = opts.at ?? new Date();
         const result = (ai = aiOutcome(run.result, app.config.appUrl));
@@ -1474,6 +1476,8 @@ export function createAutomations(app: FastifyInstance) {
   // Failed runs in a row of each automation since it was last saved, and when the first of them was: counted as runs end, read
   // from the log after a start.
   const failures = new Map<string, { since: number; n: number; first: number }>();
+  /** Whether a run went well: also one that had nothing to report and says nothing then. */
+  const wentWell = (r: { status: string | null; error: string | null }) => r.status === "ok" || skipReason(r) === "nothing_to_say";
 
   /**
    * The failed runs in a row at the end of the log, since the automation was last saved or paused. Only runs that ended count:
@@ -1488,20 +1492,20 @@ export function createAutomations(app: FastifyInstance) {
       .get();
     const ended = latestRuns(db, a.id, KEPT_RUNS).filter(
       (r) =>
-        (r.status === "ok" || r.status === "error") &&
+        (wentWell(r) || r.status === "error") &&
         r.durationMs !== null &&
         !r.outcome?.trial &&
         (!a.updatedAt || r.createdAt >= a.updatedAt) &&
         (!paused || r.createdAt > paused.at),
     );
-    const well = ended.findIndex((r) => r.status === "ok");
+    const well = ended.findIndex(wentWell);
     const failed = well === -1 ? ended : ended.slice(0, well);
     return failed.length ? { n: failed.length, first: failed.at(-1)!.createdAt.getTime() } : null;
   }
 
   /**
    * Counts a run that went well or failed (a skip counts for nothing: no work to do, no forecast, too busy, the loop
-   * guard; nor does a trial, see end). The first failure after a good run tells the author; too many in a row (PAUSE_AFTER)
+   * guard; but for one that had nothing to report, which went well; nor does a trial, see end). The first failure after a good run tells the author; too many in a row (PAUSE_AFTER)
    * pause the automation, tell them and go into the activity log. Counting starts again after each pause, and after each
    * change to it. `lineId`: the run's line.
    */
@@ -1652,7 +1656,7 @@ export function createAutomations(app: FastifyInstance) {
       db
         .select({ id: automationRuns.id })
         .from(automationRuns)
-        .where(and(ran("ok"), gte(automationRuns.createdAt, at)))
+        .where(and(or(ran("ok"), and(ran("skipped"), eq(automationRuns.error, "nothing_to_say"))), gte(automationRuns.createdAt, at)))
         .get();
     if (told && !wellSince(told.at)) return;
     tellAuthor(

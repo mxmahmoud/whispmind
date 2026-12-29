@@ -736,18 +736,29 @@ export function proposedCells(
     });
 }
 
+/** Whether an AI step had nothing to report, and is to say nothing then: the steps after it have nothing to write or to tell. */
+export function saysNothing(step: ButtonStep | undefined, result: unknown): boolean {
+  if (step?.type !== "ai" || step.output.kind !== "text") return false;
+  const { output } = (result ?? {}) as Partial<AiTaskResult>;
+  return output?.kind === "text" && !output.text.trim();
+}
+
 /**
  * Whether an AI step was to add rows from the web, but its run read no page there: the search found none, or none could
  * be read, those its author named included. What it worked out all the same would come from the model's memory, or from the
  * few words the search service says of a page, which are enough for an answer that names its sources but not for rows added
  * unseen. Not when it rated the rows there already, for which it needs no page: there are no new ones in its result then.
+ *
+ * So it is when it had nothing to say (saysNothing) while the web failed or was off: nobody knows then whether there was something,
+ * and its owner has to hear of a search that stays away. A search that worked and found nothing is an answer.
  */
 export function lacksWeb(step: ButtonStep | undefined, result: unknown): boolean {
-  if (step?.type !== "ai" || step.output.kind !== "rows") return false;
+  if (step?.type !== "ai") return false;
   const { webRead, notices, output } = (result ?? {}) as Partial<AiTaskResult>;
-  if (output?.kind === "rows" && !output.rows.length && output.rated?.length) return false;
   // The address of the row's own column is only missed when there was one to read, or one that might not be.
   const missed = Array.isArray(notices) && (notices.includes("web_failed") || notices.includes("web_off") || notices.includes("link_not_read"));
+  if (step.output.kind !== "rows") return webRead !== true && missed && saysNothing(step, result);
+  if (output?.kind === "rows" && !output.rows.length && output.rated?.length) return false;
   return webRead !== true && (step.sources.web || missed);
 }
 

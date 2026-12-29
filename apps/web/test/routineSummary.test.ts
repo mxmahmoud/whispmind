@@ -173,6 +173,23 @@ describe("the sentence", () => {
     }
   });
 
+  it("says that nothing comes when there is nothing to report, wherever the text goes", () => {
+    const results: [RoutineForm["task"]["result"], string][] = [
+      [{ to: "message", mayBeEmpty: true }, "writes a message if there is something to report"],
+      [{ to: "append", pageId: "summary", mayBeEmpty: true }, "writes at the end of Weekly summary if there is something to report"],
+      [{ to: "page", parentId: "summary", title: "", mayBeEmpty: true }, "adds a new page under Weekly summary if there is something to report"],
+    ];
+    const form = (result: RoutineForm["task"]["result"]) => task({ result }, { when: schedule({}) });
+    for (const [result, text] of results) expect(say(form(result))).toBe(`Every Thursday at 08:00: ${text}. Tells you.`);
+    const row = (result: RoutineForm["task"]["result"], short: boolean) => closedLine("result", form(result), refs(false), { now: NOW, short });
+    expect(row(results[0]![0], false)).toBe("Only a message if there is something to report. Changes nothing.");
+    expect(row(results[1]![0], false)).toBe("At the end of Weekly summary if there is something to report. Changes nothing else.");
+    for (const locale of LOCALES) {
+      setLocaleResolver(() => locale);
+      for (const [result] of results) expect([locale, row(result, true).length <= 80, /[{}]|undefined/.test(say(form(result)))]).toEqual([locale, true, false]);
+    }
+  });
+
   const finds = (each = true) =>
     task(
       {
@@ -546,7 +563,7 @@ describe("the list's second line", () => {
   it("says every skip and hold", () => {
     for (const reason of AUTOMATION_SKIP_REASONS) {
       const text = line({ lastRun: run("skipped", { reason }) }).split("last: ")[1]!;
-      const word = reason === "nothing" ? "nothing to do" : reason === "dismissed" ? "result dismissed" : reason === "expired" ? "result expired" : "skipped";
+      const word = reason === "nothing" ? "nothing to do" : reason === "dismissed" ? "result dismissed" : reason === "expired" ? "result expired" : reason === "nothing_to_say" ? "nothing to report" : "skipped";
       expect([reason, text]).toEqual([reason, `${word}, yesterday`]);
     }
     const hold: AutomationRunOutcome = { hold: { proposed: 1, until: "2027-01-05T00:00:00Z", why: "ask", state: "open" } };
@@ -588,6 +605,7 @@ describe("a run of History", () => {
       expect([reason, text.length > 0, text.endsWith(".")]).toEqual([reason, true, false]);
     }
     expect(run("skipped", null, "daily_limit")).toBe("Skipped: daily limit reached");
+    expect(run("skipped", null, "nothing_to_say")).toBe("Skipped: there was nothing to report");
   });
 
   it("says a failure and a result that waits", () => {

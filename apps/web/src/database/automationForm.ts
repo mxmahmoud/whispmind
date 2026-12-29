@@ -375,6 +375,7 @@ const SKIP_TEXTS: Record<AutomationSkipReason, MessageKey> = {
   loop_guard: "automation.skip.loop_guard",
   changed: "automation.skip.changed",
   no_web: "automation.skip.no_web",
+  nothing_to_say: "automation.skip.nothing_to_say",
   link_not_read: "automation.skip.link_not_read",
   daily_limit: "automation.skip.daily_limit",
   hourly_limit: "automation.skip.hourly_limit",

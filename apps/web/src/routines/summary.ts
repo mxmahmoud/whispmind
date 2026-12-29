@@ -304,9 +304,10 @@ function resultText(form: RoutineForm, refs: RoutineRefs, { target }: SummaryOpt
       ? t("routine.sentence.rowsEach", { count: result.max, column: columnName(target, result.each.propertyId) ?? t("routine.sentence.aColumn"), database })
       : t("routine.sentence.rows", { count: result.max, database });
   }
-  if (result.to === "append") return result.pageId ? t("routine.sentence.append", { page: pageName(refs, result.pageId, true) }) : null;
-  if (result.to === "page") return result.parentId ? t("routine.sentence.newPage", { page: pageName(refs, result.parentId, true) }) : null;
-  return t("routine.sentence.writes");
+  const ifAny = (phrase: string) => (result.mayBeEmpty ? t("routine.sentence.ifAny", { phrase }) : phrase);
+  if (result.to === "append") return result.pageId ? ifAny(t("routine.sentence.append", { page: pageName(refs, result.pageId, true) })) : null;
+  if (result.to === "page") return result.parentId ? ifAny(t("routine.sentence.newPage", { page: pageName(refs, result.parentId, true) })) : null;
+  return ifAny(t("routine.sentence.writes"));
 }
 
 /** What it does, without a full stop; null while there is nothing to say. */
@@ -438,13 +439,18 @@ function rowsLine({ max, each }: Extract<TaskResult, { to: "rows" }>, database: 
 function resultLine(form: RoutineForm, refs: RoutineRefs, { short, target }: ClosedLineOptions): string {
   if (form.kind !== "task") return "";
   const { result } = form.task;
-  if (result.to === "message") return short ? t("routine.line.onlyMessage") : `${t("routine.line.onlyMessage")}. ${t("routine.line.changesNothing")}`;
+  // On a phone only where the two lines hold it.
+  const ifAny = (line: string) => {
+    const whole = result.to !== "rows" && result.mayBeEmpty ? t("routine.sentence.ifAny", { phrase: line }) : line;
+    return short && whole.length > LINE_MAX ? line : whole;
+  };
+  if (result.to === "message") return short ? ifAny(t("routine.line.onlyMessage")) : `${ifAny(t("routine.line.onlyMessage"))}. ${t("routine.line.changesNothing")}`;
   const place =
     result.to === "rows"
       ? rowsLine(result, pageName(refs, result.databaseId, true), target, short)
       : result.to === "append"
-        ? t("routine.line.append", { page: pageName(refs, result.pageId, true) })
-        : t("routine.line.newPage", { page: pageName(refs, result.parentId, true) });
+        ? ifAny(t("routine.line.append", { page: pageName(refs, result.pageId, true) }))
+        : ifAny(t("routine.line.newPage", { page: pageName(refs, result.parentId, true) }));
   return short ? place : `${place}. ${t("routine.line.changesNothingElse")}`;
 }
 
@@ -570,6 +576,7 @@ function lastText(run: Run): string {
   if (run.status === "skipped") {
     if (run.reason === "dismissed") return t("routine.line.dismissed");
     if (run.reason === "expired") return t("routine.line.expired");
+    if (run.reason === "nothing_to_say") return t("routine.line.nothingToSay");
     return t(!run.reason || run.reason === "nothing" ? "routine.line.nothing" : "routine.line.skipped");
   }
   if (run.status === "error") return t("routine.line.failed");
