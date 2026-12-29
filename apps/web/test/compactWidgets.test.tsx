@@ -117,7 +117,7 @@ describe("the upcoming events", () => {
     beforeEach(() => setup());
     afterEach(() => teardown());
 
-    it("are the first five, and the rest at a press", async () => {
+    it("are the first five, and the rest at a press, which folds them up again", async () => {
       events(8);
       expect(draw(<UpcomingEventsView {...node("upcomingEvents", attrs)} />, true)).not.toContain(new Date(`${shiftDate(today, 3)}T00:00:00`).toLocaleDateString("en", { weekday: "long" }) + "</div>");
       await drawApp(
@@ -128,11 +128,23 @@ describe("the upcoming events", () => {
       expect(says()).toContain("event 4");
       expect(says()).not.toContain("event 5");
       const more = find("[data-upcoming-more]")!;
-      expect(more.textContent).toBe("3 more");
-      await act(async () => void propsOf(more).onClick({ currentTarget: more }));
-      await pass(20);
+      const press = async () => {
+        await act(async () => void propsOf(more).onClick({ currentTarget: more }));
+        await pass(20);
+        // The same button all the while: the keyboard's focus stays on it.
+        expect(find("[data-upcoming-more]")).toBe(more);
+        return [more.textContent, more.getAttribute("aria-expanded")];
+      };
+      expect([more.textContent, more.getAttribute("aria-expanded")]).toEqual(["3 more", "false"]);
+      expect(await press()).toEqual(["Collapse", "true"]);
       expect(says()).toContain("event 7");
-      expect(find("[data-upcoming-more]")).toBeNull();
+      expect(await press()).toEqual(["3 more", "false"]);
+      expect(says()).not.toContain("event 5");
+    });
+
+    it("have no such button when all of them are there", () => {
+      events(5);
+      expect(draw(<UpcomingEventsView {...node("upcomingEvents", attrs)} />, true)).not.toContain("data-upcoming-more");
     });
 
     it("say the database of each for who can't tell the colors apart", () => {

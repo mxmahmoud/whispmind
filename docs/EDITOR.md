@@ -404,8 +404,9 @@ On a compact page:
 - The space between blocks, headings and columns is about half as large, and the page ends without an empty band.
 - Values, database rows, upcoming events, charts and tasks are lower, with text of 13 pixels or more. On a touch
   screen, what you press there stays 40 pixels high.
-- **Upcoming events** writes its days short, shows the first five events and lists the rest when you press *N more*.
-  In a narrow column a color, and the text shown when you point at an event, say which database it comes from.
+- **Upcoming events** writes its days short, shows the first five events and lists the rest when you press *N more*;
+  *Collapse* folds them up again. In a narrow column a color, and the text shown when you point at an event, say which
+  database it comes from.
 - On a window between 640 and 900 pixels wide (a tablet held upright), three or more columns stand two by two. Three that
   [stay side by side on a phone](#columns-on-a-phone) do so here too.
 

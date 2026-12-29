@@ -236,7 +236,6 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
 
   if (isPublic(extension)) return <NodeViewWrapper />;
   const events = compact && !all ? found.slice(0, COMPACT_EVENTS) : found;
-  const more = found.length - events.length;
   const range = t("widget.nextDays", { count: days });
   const byDay = [...new Set(events.map((e) => e.day))];
   return (
@@ -318,14 +317,16 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
               </div>
             </div>
           ))}
-          {more > 0 && (
+          {/* The same button for both ways, so that the keyboard's focus stays on it. */}
+          {compact && found.length > COMPACT_EVENTS && (
             <button
               type="button"
-              onClick={() => setAll(true)}
+              aria-expanded={all}
+              onClick={() => setAll(!all)}
               className="block w-full px-2 py-1 text-left text-[13px] leading-5 text-neutral-500 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 compact:touch:min-h-10"
               data-upcoming-more
             >
-              {t("widget.more", { count: more })}
+              {all ? t("view.showLess") : t("widget.more", { count: found.length - COMPACT_EVENTS })}
             </button>
           )}
         </div>
