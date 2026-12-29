@@ -395,6 +395,20 @@ describe("AI assistant: questions on everything one can read", () => {
     expect((await ask(boris, "zyxomorphe canari")).sources.map((s) => s.id)).toEqual([secret]);
   });
 
+  it("finds the page the person may read behind any number of better ones that they may not", async () => {
+    await enable({ provider: "openai", address: `${base}/v1`, apiKey: "sk-local" });
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "motdepasse-alice" });
+    const own = await alice.createPage(await alice.personalWorkspace(), "Notes");
+    setText(own, `${"Le portail ouvre tôt presque tous les jours de l'été. ".repeat(8)}Voir aussi la piscine.`);
+    const ws = await boris.personalWorkspace();
+    const insert = app.db.$client.prepare("INSERT INTO pages (id, workspace_id, kind, title, content_text) VALUES (?, ?, 'page', 'Piscine', 'La piscine.')");
+    app.db.$client.transaction(() => {
+      for (let i = 0; i < 1_100; i++) insert.run(`hidden-${i}`, ws);
+    })();
+    expect((await ask(alice, "piscine")).sources.map((s) => s.id)).toEqual([own]);
+    expect(lastPrompt()).not.toContain("La piscine.");
+  });
+
   it("puts a page changed today ahead of an old one only when they answer as well", async () => {
     const ws = await boris.personalWorkspace();
     const old = await boris.createPage(ws, "Lancement");
