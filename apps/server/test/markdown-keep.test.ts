@@ -358,6 +358,20 @@ describe("a page written back from its Markdown", () => {
     expect(ok(await section("Nine\n\nEleven"))).toMatchObject({ replacedBlocks: 3, insertedBlocks: 3, hiddenBlocks: [{ type: "chart", path: [3] }] });
     expect(blocks().slice(2, 5)).toEqual([p("Nine", { color: "blue" }), chart(), p("Eleven")]);
     expect(names().filter((name) => was.includes(name))).toHaveLength(6);
+    // The same section sent back changes nothing, also not when the page was edited last while somebody has it open.
+    const edited = () => app.db.select({ at: pages.updatedAt, by: pages.updatedBy }).from(pages).where(eq(pages.id, page)).get();
+    const [before, now] = [blocks(), edited()];
+    const open = await app.collab.openDirectConnection(page);
+    try {
+      const answer = ok(await section("Nine\n\nEleven"));
+      expect(answer).toMatchObject({ replacedBlocks: 3, insertedBlocks: 3, hiddenBlocks: [{ type: "chart", path: [3] }] });
+      expect([blocks(), edited()]).toEqual([before, now]);
+      expect(code(await section("Nine\n\nEleven", { expectedRevision: "another" }))).toEqual([409, "conflict"]);
+      ok(await section("Nine\n\nTwelve", { expectedRevision: answer.revision }));
+      expect(blocks()[4]).toEqual(p("Twelve"));
+    } finally {
+      await open.disconnect();
+    }
     // Without it, and for a whole page, as before.
     expect(ok(await boris.put(`/api/pages/${page}/section`, { heading: "Hours", markdown: "New" }))).toMatchObject({ replacedBlocks: 3, insertedBlocks: 1 });
     ok(await boris.put(`/api/pages/${page}/content`, { markdown: "New" }));
