@@ -115,12 +115,21 @@ export interface FetchPageOptions {
   signal?: AbortSignal;
   /** The language the reader would like the page in ("de", "pt-BR"), asked of the site. */
   language?: string;
-  /** Read for an answer of the chat: it waits for one of the chat's turns (WEB_FETCH.chat), and then for one of the server's like any page. */
+  /**
+   * Read for an answer of the chat: it waits for one of the chat's turns (WEB_FETCH.chat), and then for one of the server's like any
+   * page. When nobody waits for it any more, its request ends too: the next answer needn't wait for that.
+   */
   chat?: boolean;
+  /** Less time than WEB_FETCH.timeoutMs for the request, in milliseconds. It counts from its turn on, not while it waits for one. */
+  timeMs?: number;
+  /** Told when it has its turn and the request begins: before that, no site was asked for anything. */
+  started?: () => void;
 }
 
 export interface PageFetcher {
   fetch(address: string, opts: FetchPageOptions): Promise<WebPage>;
+  /** Why an address is refused as it stands, by its form, its port or its domain, with no site asked; null when it isn't. */
+  refuses(address: string, rules: WebHostRules): WebFetchFailure | null;
 }
 
 /** Which addresses of the server's own network count as on the internet: none on a server (see `pageFetcher`). */
@@ -740,7 +749,11 @@ export function createPageFetcher(opts: { testOrigins?: AllowPrivate; limits?: P
   }
 
   return {
-    async fetch(address, { rules, signal, language, chat }) {
+    refuses(address, rules) {
+      const url = webAddress(address);
+      return url ? refusal(url, rules) : "bad_address";
+    },
+    async fetch(address, { rules, signal, language, chat, timeMs, started }) {
       const url = webAddress(address);
       if (!url) throw new WebFetchError("bad_address");
       const first = refusal(url, rules);
@@ -764,9 +777,11 @@ export function createPageFetcher(opts: { testOrigins?: AllowPrivate; limits?: P
         "accept-encoding": "identity",
       };
       if (language && /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(language)) headers["accept-language"] = `${language}, *;q=0.5`;
+      started?.();
       const request = outboundRequest(url, {
         headers,
-        timeoutMs: limits.timeoutMs,
+        timeoutMs: Math.min(limits.timeoutMs, timeMs ?? limits.timeoutMs),
+        ...(chat && signal ? { signal } : {}),
         maxRedirects: limits.maxRedirects,
         // One byte more than is kept, to know whether the page was longer.
         maxBytes: limits.maxBytes + 1,
@@ -778,7 +793,8 @@ export function createPageFetcher(opts: { testOrigins?: AllowPrivate; limits?: P
       try {
         return read(await untilStopped(request, signal));
       } catch (err) {
-        throw failure(err, refused);
+        // Its own request ends with the signal too, and may say so first.
+        throw chat && signal?.aborted ? new WebFetchError("cancelled") : failure(err, refused);
       }
     },
   };

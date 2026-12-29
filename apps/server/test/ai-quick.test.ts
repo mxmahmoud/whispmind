@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { AI_LOOK_LIMITS, AI_QUICK, LOCALES, shiftDate, tIn, zonedMinute, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
+import { AI_ACTIVITY_MAX, AI_LOOK_LIMITS, AI_QUICK, LOCALES, shiftDate, tIn, zonedMinute, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { changeTargets } from "../src/ai-changes.js";
 import { answerTargets } from "../src/ai-look.js";
@@ -13,9 +13,11 @@ import type { AiPassage, AiProvider, AiRetrieveRequest } from "../src/ai-types.j
 import { undoWords } from "../src/ai-undo-words.js";
 import { noteOutside } from "../src/ai-outside.js";
 import { nothingGiven } from "../src/ai-words.js";
+import type { ProseMirrorNode } from "../src/collab.js";
 import { aiRuns, automations, outsidePages, pages } from "../src/db/schema.js";
 import { withLocale } from "../src/i18n.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
+import { parseMarkdown } from "../src/markdown-in.js";
 import { originHeader } from "../src/origin.js";
 
 let app: FastifyInstance;
@@ -1146,6 +1148,102 @@ describe("what an answer looks up", () => {
     expect(said(large.turn).at(-1)).toBe(GO_ON);
   });
 
+  it("lets a lookup that found no room or no time be asked for again, and gives a room that is too little for all to the first", async () => {
+    await planner();
+    await note("Swimming pool", `The pool opens at nine. ${"It is open to all. ".repeat(500)}`);
+    const pool = (await note("Lanes", "Six lanes."))!;
+    // A small model whose first message leaves room for one lookup only.
+    const base = await quick("What is on?", { small: true, openPageId: pool });
+    const help = { on: true, text: "x".repeat(AI_LOOK_LIMITS.roomSmall - base.messages[0]!.content.length - 1_600) };
+    const turn = await quick("What is on?", { small: true, openPageId: pool, help });
+    expect(turn.system).toContain('"tools":[…]');
+    const got = await replying(turn, [looking({ days: { from: today(), to: today() } }, { table: "Appointments" }, { read: 1 })]);
+    expect(ended(got.events).map((one) => [one.ok, one.code])).toEqual([[true, undefined], [false, "limit"], [false, "limit"]]);
+    expect(said(turn).slice(1, 4)).toEqual(["Lookup 1 (days):", "Lookup 2 (table): There is no room left in this answer for more.", "Lookup 3 (read): There is no room left in this answer for more."]);
+    // Something that broke once is asked for again, under an id of its own; what gave nothing for good isn't tried a second time.
+    let calls = 0;
+    searching(() => (calls++ ? [] : Promise.reject(new Error("The search is down"))));
+    const again = await talk("Where is the dentist?", [looking({ find: "zebra" }, { table: "Appointments" }), looking({ find: "zebra" }), looking({ find: "zebra" }, { table: "Appointments" }), "Nowhere."]);
+    expect(calls).toBe(2);
+    expect(ended(again.events).map((one) => [one.id, one.code])).toEqual([["l1", "failed"], ["l2", undefined], ["l3", "nothing"]]);
+    expect(said(again.turn, 6).slice(1, 3)).toEqual(["Lookup 1 (find): You asked for this before, and there was nothing to have.", "Lookup 2 (table): You have this already."]);
+  });
+
+  it("speaks of looking things up nowhere when the first message fills the room", async () => {
+    const base = await planner();
+    for (let i = 0; i < 40; i++) await newRow(base, { title: `Task ${i} with a title that goes on for quite a while`, When: { start: today() }, State: "todo" });
+    const page = await note("Minutes", "The committee met. ".repeat(600));
+    const question = `What is on? ${"x".repeat(7_900)}`;
+    const small = await quick(question, { small: true, openPageId: page });
+    expect(small.messages[0]!.content.length).toBeGreaterThan(AI_LOOK_LIMITS.roomSmall - 1_000);
+    expect(small.system).not.toContain('"tools"');
+    expect(small.system).toContain("Nothing can be looked up for this answer: where something is missing in the material, say so.");
+    // What isn't listed is still said.
+    expect(small.messages[0]!.content).toContain("There are more rows than are listed above.");
+    expect(small.messages[0]!.content).not.toMatch(/look up|looked up|look them up/);
+    const large = await quick(question, { openPageId: page });
+    expect(large.system).not.toContain("Nothing can be looked up for this answer");
+  });
+
+  it("tells the model once that its reply held no form the app reads, and says so itself when that fails too", async () => {
+    await planner();
+    const NO_ANSWER = tIn("en", "ai.quick.noAnswer");
+    for (const nothing of ['{"answer":"At nine"}', "{}", '{"asks":false,"undo":false}', '{"tools":[]}', '{"changes":null}', '{"tools":[{"table":"Appoi', "table D1"]) {
+      const got = await talk("When does the pool open?", [(_seen, act) => `<${act}>${nothing}`, "At nine."]);
+      expect([got.steps, got.shown, got.end.text], nothing).toEqual([["again", "end"], ["", "At nine."], ""]);
+      const [, line, , last] = said(got.turn);
+      expect(line, nothing).toBe(
+        `Nothing of your last reply was done: what it held for the app was no form that it reads. Answer in text, or end it with <${tagOf(got.turn)}> and one object of these forms, with what you need of them: ` +
+          '{"tools":[{"find":"words"},{"read":"P1"},{"table":"D1"},{"days":{"from":"2027-07-01","to":"2027-07-31"}}]}, {"changes":[{"tool":"…","arguments":{…},"summary":"…"}]}, {"asks":true}.',
+      );
+      expect(last).toBe(GO_ON);
+      expect(got.turn.messages[1]!.content).toMatch(new RegExp(`^<${tagOf(got.turn)}>\\{`));
+    }
+    // It counts as a call of the model, and isn't said twice.
+    const twice = await talk("When does the pool open?", [(_seen, act) => `<${act}>{}`, (_seen, act) => `<${act}>{}`, "Never asked."], { v: 2 });
+    expect([twice.steps, twice.end.text]).toEqual([["again", "end"], NO_ANSWER]);
+    expect(twice.end.events.at(-1)).toMatchObject({ type: "timing", turns: 2 });
+    expect((await talk("When does the pool open?", [(_seen, act) => `<${act}>{}`, ""])).end.text).toBe(NO_ANSWER);
+    const once = await talk("When does the pool open?", [(_seen, act) => `<${act}>{}`, "Never asked."], { turns: 1 });
+    expect([once.steps, once.end.text]).toEqual([["end"], NO_ANSWER]);
+    // Before the last call, only what can still be done is named.
+    const last = await talk("When does the pool open?", [(_seen, act) => `<${act}>{}`, "At nine."], { turns: 2 });
+    expect(said(last.turn)[1]).not.toContain('"tools"');
+    expect(said(last.turn).at(-1)).toBe(ANSWER_NOW);
+    // With words for the person, the reply is an answer.
+    const worded = await talk("When does the pool open?", [(_seen, act) => `At nine.\n<${act}>{"sure":true}`]);
+    expect([worded.steps, worded.end.text]).toEqual([["end"], ""]);
+  });
+
+  it("tells the model when it asked for lookups without the mark, and runs nothing of them", async () => {
+    await planner();
+    for (const lost of ['Let me look.\n<act>{"tools":[{"table":"Appointments"}]}', 'Let me look.\n{"tools":[{"table":"Appointments"}]}']) {
+      const got = await talk("What is on?", [lost, looking({ table: "Appointments" }), "Nothing is on."]);
+      expect(got.shown[0]).toBe("Let me look.");
+      expect(got.steps).toEqual(["again", "again", "end"]);
+      expect(got.events.filter((e) => e.type === "tools")).toHaveLength(1);
+      expect(got.turn.messages[1]!.content).toBe('Let me look.\n{"tools":[{"table":"Appointments"}]}');
+      expect(said(got.turn, 2)[1]).toContain("Nothing of your last reply was done");
+    }
+    // In passing, the words before it are a note like those before any lookup.
+    const passing = await replying(await quick("What is on?"), ['Let me look.\n<act>{"tools":[{"table":"Appointments"}]}'], { note: "Let me look." });
+    expect(passing.events).toEqual([{ type: "tools", calls: [], note: "Let me look." }]);
+    expect(said(passing.turn)).toContain("What you wrote before looking up was shown only as a passing note: write the whole answer now.");
+  });
+
+  it("keeps every lookup of a long answer, and lets its passing notes go first", async () => {
+    await planner();
+    let day = today();
+    const next = () => ({ days: { from: (day = shiftDate(day, 1)), to: day } });
+    const turn = await quick("What is on?", { turns: 8 });
+    const got = await replying(turn, Array.from({ length: 8 }, (_, i) => (_seen: Seen, act: string) => `Round ${i}.\n<${act}>${JSON.stringify({ tools: [next(), next(), next(), next()] })}`), { note: "A round." });
+    const kept = got.end.kept.activity!;
+    const looked = got.events.filter((e) => e.type === "tool").length;
+    expect(looked).toBeGreaterThanOrEqual(24);
+    expect(kept.length).toBeLessThanOrEqual(AI_ACTIVITY_MAX);
+    expect(kept.filter((one) => one.kind !== "note")).toHaveLength(looked);
+  });
+
   it("tells the model the day again once it has changed since the first message, and not otherwise", async () => {
     await planner();
     // Half a minute before midnight where the person is, whatever the season.
@@ -1176,6 +1274,18 @@ describe("what an answer looks up", () => {
     expect(again.length).toBeLessThanOrEqual(AI_LOOK_LIMITS.reply);
     expect(again.startsWith("I will look into this at length.")).toBe(true);
     expect(again.endsWith(`[…]\n<${tagOf(turn)}>{"tools":[{"table":"Appointments"}]}`)).toBe(true);
+    // What it told the server stays whole: only the long texts in it are cut.
+    const list = await database("Shopping");
+    const name = await titleColumn(list);
+    const change_ = (seen: Seen, title: string) => change("add_database_row", { database: seen.ref("Shopping"), rows: [{ values: { [name]: title }, content: "Oat milk from the farm. ".repeat(180) }] });
+    for (const count of [1, 10]) {
+      const long = await talk("Add milk to the shopping list with this note", [(seen) => ({ changes: Array.from({ length: count }, (_, i) => change_(seen, `Milk ${i}`)), tools: [{ table: "Shopping" }] })]);
+      const given = long.turn.messages[1]!.content;
+      expect(given.length).toBeLessThanOrEqual(AI_LOOK_LIMITS.reply);
+      const object = JSON.parse(given.slice(given.indexOf(">") + 1)) as { changes: { tool: string }[]; tools: unknown };
+      expect(object.changes.map((one) => one.tool)).toEqual(Array.from({ length: count }, () => "add_database_row"));
+      expect(object.tools).toEqual([{ table: "Shopping" }]);
+    }
     // A reply that was only what it asked for is given as that: never as nothing.
     const bare = await talk("What is on?", [looking({ table: "Appointments" })]);
     expect(bare.turn.messages[1]!.content).toBe(`<${tagOf(bare.turn)}>{"tools":[{"table":"Appointments"}]}`);
@@ -1316,12 +1426,15 @@ describe("what an answer looks up on the web", () => {
     // The conversation keeps that the answer rests on the web, from the moment anything of it was given.
     expect(got.kepts[0]).toMatchObject({ outside: true, web: true });
     expect(got.end.kept).toMatchObject({ outside: true, web: true, activity: [{ id: "l1", kind: "web", label: "swimming pool opening hours", ok: true, shown: expect.any(Object) }] });
-    // Its sources are the pages that were read, by their addresses, and the text keeps links to these only, and no number without a source.
+    // Its sources are the pages that were found, by their addresses, and the text keeps links to these only, and no number without a source.
     expect(got.end.kept.sources).toEqual([
       { n: 1, title: "Title of hours", url: pool.at("/hours"), cited: true },
       { n: 2, title: "Title of prices", url: pool.at("/prices"), cited: true },
       { n: 3, title: "Title of lanes", url: pool.at("/lanes"), cited: false },
+      // Of a page that wasn't read, the model has what the search said.
+      { n: 4, title: "About sauna", url: pool.at("/sauna"), cited: false },
     ]);
+    expect(fenced(found, ' n="4" kind="excerpt')[0]!.text).toBe("Says the search.");
     expect(got.end.events.find((e) => e.type === "final")).toEqual({
       type: "final",
       text: `I'll look that up.\n\nIt opens at nine [1], and costs four euros [2]. See [its page](${pool.at("/hours")}), not this one.`,
@@ -1398,6 +1511,42 @@ describe("what an answer looks up on the web", () => {
     // Without the web, the question's addresses are listed for nobody.
     await settings({ aiWeb: false });
     expect((await quick(question, allowed())).messages[0]!.content).not.toContain("the addresses in their question");
+  });
+
+  it("takes an address of the app itself for a page of the person's, which no web is needed for", async () => {
+    const pool = await withWeb(() => []);
+    const list = await boris.createPage(space, "Pool rules");
+    ok(await boris.put(`/api/pages/${list}/content`, { markdown: "No running." }));
+    const hidden = randomUUID();
+    const question = `What do http://localhost:3000/page/${list} and http://localhost:3000/page/${hidden} say?`;
+    const turn = await quick(question, { v: 2, askId: randomUUID(), web: { allowed: false } });
+    expect(turn.messages[0]!.content).not.toContain("the addresses in their question");
+    expect(fenced(turn.messages[0]!.content, ' kind="pages of theirs that their question links to')[0]!.text).toBe("[1] Pool rules");
+    const got = await replying(turn, [looking({ read: 1 }), `[It](http://localhost:3000/page/${list}) says no running [1].`]);
+    expect(got.steps).toEqual(["again", "end"]);
+    expect(fenced(results(turn), ' kind="page"')[0]!.text).toBe("No running.");
+    expect(got.end.events.find((e) => e.type === "final")).toBeUndefined();
+    expect(pool.seen).toEqual([]);
+    // Nobody else learns of its title.
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    expect((await quick(question, { v: 2 }, await alice.id())).messages[0]!.content).not.toContain("Pool rules");
+  });
+
+  it("reads an address that was typed without https, and keeps a link to it as it was typed or as its site answered", async () => {
+    const pool = await withWeb(() => []);
+    const typed = await quick("What does www.example.org/hours say?", allowed());
+    expect(fenced(typed.messages[0]!.content, ' kind="the addresses in their question')[0]!.text).toBe("u1 https://www.example.org/hours");
+    // A site that sends the reader on: the source is named by where it led, and both addresses may be linked to.
+    const moved = http.createServer((_req, res) => res.writeHead(302, { location: pool.at("/hours") }).end());
+    await new Promise<void>((resolve) => moved.listen(0, "127.0.0.1", resolve));
+    servers.push(moved);
+    const from = `http://127.0.0.1:${(moved.address() as AddressInfo).port}/a`;
+    const own = app.allowTestOrigin;
+    expect(own).toBeTypeOf("function");
+    const got = await talk(`Summarise ${from}`, [looking({ page: "u1" }), `[The page you gave](${from}) and [it](${pool.at("/hours")}), not [that](https://evil.example/).`], allowed());
+    const final = got.end.events.find((e): e is Extract<QuickEvent, { type: "final" }> => e.type === "final")!.text;
+    expect(final).toContain(`[The page you gave](${from})`);
+    expect(final).toContain("not that.");
   });
 
   it("gives nothing of the web to a browser that doesn't show what is looked up, nor where the person hasn't said yes and can't be asked", async () => {
@@ -1554,6 +1703,64 @@ describe("asking the person before the web is used", () => {
     // An answer that goes on with nothing: there is nothing to tell.
     const none = await answer(question, {}, { v: 2, askId: randomUUID(), answerOf: randomUUID(), web: { allowed: true } });
     expect([none.events.filter((e) => e.type === "changes"), none.kept.answer]).toEqual([[], undefined]);
+  });
+
+  it("tells the model what was changed before it asked, and counts what it writes after that and isn't made", async () => {
+    await withWeb();
+    const list = await database("Shopping");
+    const name = await titleColumn(list);
+    const add = (title: string) => (seen: Seen) => change("add_database_row", { database: seen.ref("Shopping"), rows: [{ values: { [name]: title } }] });
+    const question = "Add milk to the shopping list, look up when the pool opens, and add that too";
+    const askId = randomUUID();
+    const first = await talk(question, [(seen) => ({ changes: [add("Milk")(seen)], tools: [{ web: "pool opening hours" }] })], unasked(askId));
+    expect(first.steps).toEqual(["pause"]);
+    const going = (more: Partial<QuickQuestion> = {}): Partial<QuickQuestion> => ({ v: 2, askId: randomUUID(), answerOf: askId, web: { allowed: true }, ...more });
+    const turn = await quick(question, going());
+    // Numbers and the app's own words outside of the tags, the titles between them.
+    expect(said(turn).find((line) => line.startsWith("Already done"))).toBe(
+      "Already done for this question: 1 change. Change 1: made. Don't write them again, and don't say that nothing was changed. No other change can be made in this answer.",
+    );
+    expect(fenced(turn.messages[0]!.content, ' kind="what these changes are about"')[0]!.text).toBe('Change 1: "Milk" in "Shopping"');
+    expect(turn.messages[0]!.content.endsWith(question)).toBe(true);
+    // Something that can't be used, or a list that is none: the change of before is the answer's, and nothing says that there is none.
+    for (const told of [{ changes: null }, { changes: [add("Milk")(seenIn(turn))] }]) {
+      const fine = await talk(question, [told], going());
+      expect([fine.end.text, fine.changes.map((c) => c.proposal.status), fine.end.kept.note]).toEqual(["", ["applied"], undefined]);
+    }
+    // Another one, once the web was read: it isn't made, and the note says so.
+    const on = await replying(turn, [looking({ web: "pool opening hours" }), (seen) => ({ changes: [add("Pool opens at nine")(seen)], tools: [{ table: "Shopping" }] }), "Milk is on the list."]);
+    const left = tIn("en", "ai.quick.someLeft", { count: 1 });
+    expect([on.end.text, on.end.kept.note, on.changes.length]).toEqual(["", left, 1]);
+    expect(said(turn)).toContain("Of the changes you wrote now, 1 is not among them: left out, as the changes of an answer are taken once.");
+    const unusable = await talk(question, [{ changes: [change("update_database_row", { row: "R99", values: { [name]: "Milk" } })] }], going());
+    expect([unusable.end.text, unusable.end.kept.note]).toEqual(["", left]);
+    expect(await titles(list)).toEqual(["Milk"]);
+    // Where nothing was changed before, the first changes are made or kept as in any answer.
+    const other = randomUUID();
+    expect((await talk(question, [looking({ web: "pool opening hours" })], unasked(other))).steps).toEqual(["pause"]);
+    const fresh = await talk(question, [looking({ web: "pool opening hours" }), (seen) => ({ changes: [add("Pool opens at nine")(seen)] })], going({ answerOf: other }));
+    expect(seenIn(fresh.turn, true).has("Already done")).toBe(false);
+    expect(states(fresh)).toEqual([["open", ["outside"]]]);
+  });
+
+  it("gives the model what the person said when they were asked, in their own words", async () => {
+    await withWeb();
+    const question = "When does the pool open?";
+    const asked = async (said?: string) => (await quick(question, { v: 2, askId: randomUUID(), web: { allowed: true }, said })).messages[0]!.content;
+    expect(await asked("Yes, but only\nfrom its own site")).toMatch(/\n\nWhen does the pool open\?\n\nAsked whether the web may be used for this, they answered: Yes, but only from its own site$/);
+    const long = await asked("yes ".repeat(200));
+    expect(long.slice(long.indexOf("they answered: ") + 15)).toHaveLength(300);
+    for (const none of [undefined, "", "  \n "]) expect((await asked(none)).endsWith(question)).toBe(true);
+    // An address in it is none of the question.
+    expect(await asked("yes, see https://example.org/pool")).not.toContain("the addresses in their question");
+  });
+
+  it("isn't asked about an address that is refused anyway", async () => {
+    await withWeb();
+    const got = await talk("What does http://192.168.1.1/admin say?", [looking({ page: "u1" }), "I can't read that."], unasked(randomUUID()));
+    expect(got.steps).toEqual(["again", "end"]);
+    expect(said(got.turn)[1]).toBe("Lookup 1 (page): This page couldn't be read.");
+    expect(got.end.kept.sources).toBeUndefined();
   });
 
   it("asks no second time in an answer after a no: what it wants of the web is refused, and the rest is looked up", async () => {
@@ -1725,6 +1932,47 @@ describe("reading what the model writes", () => {
     expect(asked({ tools: [] })).toEqual([]);
   });
 
+  it("reads a lookup that stands in the reply itself, without the list around it", () => {
+    expect(asked({ web: "swimming pool" })).toEqual([{ kind: "web", words: "swimming pool" }]);
+    expect(asked({ find: "pool", asks: false })).toEqual([{ kind: "find", words: "pool" }]);
+    expect(asked({ read: 3 })).toEqual([{ kind: "read", n: 3 }]);
+    expect(asked({ table: "D1", from: "2027-07-01", to: "2027-07-02" })).toEqual([{ kind: "table", name: "D1", from: "2027-07-01", to: "2027-07-02" }]);
+    expect(asked({ days: { from: "2027-07-01", to: "2027-07-02" } })).toEqual([{ kind: "days", from: "2027-07-01", to: "2027-07-02" }]);
+    expect(asked({ page: "W3" })).toEqual([{ kind: "page", handle: "w3" }]);
+    expect(asked({ help: "share", tools: [{ find: "pool" }] })).toEqual([{ kind: "find", words: "pool" }, { kind: "help", words: "share" }]);
+    // Not in a form that can be read: the model is told, unless the reply says something else.
+    expect(asked({ page: "https://example.org/" })).toEqual([{ kind: "unknown", written: '{"page":"https://example.org/"}' }]);
+    expect(asked({ changes: [{ tool: "x" }], page: "P1" })).toEqual([]);
+    for (const size of [1, 7, 1000]) {
+      expect(lookups('{"web":"swimming pool"}', size)).toEqual({ shown: "", lookups: [{ kind: "web", words: "swimming pool" }], unread: false });
+      // An object with more in it is an answer.
+      for (const answer of ['{"page":"Home","title":"Welcome"}', '{"read":true}']) expect(lookups(answer, size), answer).toEqual({ shown: answer, lookups: [], unread: false });
+      const example = 'Here it is:\n{"web":"swimming pool"}';
+      expect(lookups(example, size)).toEqual({ shown: example, lookups: [], unread: false });
+    }
+  });
+
+  it("knows a mark that lacks its number: what follows it is neither shown nor taken, and it says that lookups were lost", () => {
+    for (const size of [1, 2, 7, 1000])
+      for (const [told, unread, unasked] of [
+        ['{"tools":[{"table":"Shopping"}]}', false, true],
+        ['{"web":"pool"}', false, true],
+        ['{"changes":[{"tool":"x"}]}', true, false],
+        ['{"asks":true}', false, false],
+      ] as const) {
+        const reader = quickReader(TAG);
+        const shown = `Let me look.\n<act>${told}`.match(new RegExp(`[\\s\\S]{1,${size}}`, "g"))!.map((piece) => reader.push(piece)).join("") + reader.end().text;
+        expect([shown, reader.told(), reader.unread(), reader.unasked()], `${told} in pieces of ${size}`).toEqual(["Let me look.", null, unread, unasked]);
+      }
+    // What breaks off after the mark is told apart in the same way.
+    for (const [after, unread, unasked] of [['{"tools":[{"table":"Shop', false, true], ['{"tools":[],"changes":[{"tool":"add', true, false], ['{"changes":null,"asks":fal', false, false], ['{"undo":true,', true, false], ["hm", false, false]] as const) {
+      const reader = quickReader(TAG);
+      reader.push(`Fine.\n<${TAG}>${after}`);
+      reader.end();
+      expect([reader.unread(), reader.unasked(), reader.object()], after).toEqual([unread, unasked, {}]);
+    }
+  });
+
   it("reads the days of a lookup as dates of the calendar in their order, 92 at most, for one database or for all", () => {
     expect(asked({ tools: [{ days: { from: "2027-01-01", to: "2027-12-31" } }] })).toEqual([{ kind: "days", from: "2027-01-01", to: "2027-04-02" }]);
     expect(asked({ tools: [{ days: { to: "2027-02-14" } }] })).toEqual([{ kind: "days", from: "2027-02-14", to: "2027-02-14" }]);
@@ -1765,7 +2013,9 @@ describe("reading what the model writes", () => {
     // Among others, it keeps its place.
     expect(asked({ tools: [{ find: "pool" }, { open: "w1" }, { help: "share" }] }).map((one) => one.kind)).toEqual(["find", "unknown", "help"]);
     expect(asked({ tools: Array.from({ length: 30 }, (_, i) => ({ find: `word ${i}` })) })).toHaveLength(12);
-    expect(asked({ tools: "find the pool" })).toEqual([]);
+    // What is no list and no object is told to the model as well.
+    expect(asked({ tools: "find the pool" })).toEqual([unknown("find the pool")]);
+    expect(asked({ tools: null })).toEqual([]);
   });
 
   it("reads the look of earlier versions as what it meant: its words as a search, its days as the rows of those days", () => {
@@ -2326,6 +2576,89 @@ describe("the text of an answer, once it is written", () => {
     expect(final(spoken.end)).toBe("At nine, every day.");
   });
 
+  it("leaves numbers in brackets alone that are no reference: a list, a place in one, and what the person's own text has so", async () => {
+    const list = "The median of [3, 5, 9] is 5, and x lies in [0, 1].";
+    expect(final((await talk("What is the median of [3, 5, 9]?", [list])).end)).toBeUndefined();
+    const code = "With const arr = [7, 8], arr[0] gives 7 and arr[1] gives 8.";
+    expect(final((await talk("What does arr[0] give in JavaScript?", [code])).end)).toBeUndefined();
+    // A footnote in the question, and a list at the start of its lines.
+    const notes = "The text says so [2].\n\n[7] Miller\n[8] Smith";
+    expect(final((await talk("What does [2] mean in 'as shown [2]'?", [notes])).end)).toBeUndefined();
+    // A page of theirs holds a list of which one number is a source too: it stays, and refers to nothing.
+    ok(await boris.put(`/api/pages/${pool}/content`, { markdown: "The lanes are [1, 2, 3]." }));
+    const lanes = await talk("Which lanes does the pool have?", [reads(), "The lanes are [1, 2, 3]."], { v: 2 });
+    expect(final(lanes.end)).toBeUndefined();
+    expect(lanes.end.kept.sources).toMatchObject([{ n: 1, cited: false }]);
+    // Read aloud, the list stays as well, and a reference doesn't.
+    const spoken = await talk("What is the median of [3, 5, 9]?", ["The median of [3, 5, 9] is 5 [1]."], { spoken: true });
+    expect(final(spoken.end)).toBe("The median of [3, 5, 9] is 5.");
+  });
+
+  it("leaves code as it is written: tags, links and pictures in it lead nowhere", async () => {
+    const snippet = ["Here is the snippet:", "", "```html", '<a href="https://evil.example">Example</a>', '<img src="https://evil.example/a.png" alt="Logo">', "<script>alert(1)</script>", "```", "", "1. In a list:", "   ```", "   [a](https://evil.example/)", "   ```"].join("\n");
+    const markdown = ["A link is written like this:", "", "```markdown", "[text](https://evil.example)", "![alt](https://evil.example/p.png)", "```", "", "or inline as `[text](https://evil.example)` and ``![alt](https://evil.example/p.png)``."].join("\n");
+    for (const text of [snippet.split("\n1. In")[0]!, markdown]) expect(final((await talk("Write me a snippet", [text])).end), text).toBeUndefined();
+    // Around it, the rest is cleaned as ever.
+    const mixed = await talk("Write me a snippet", [`See [this](https://evil.example/) [4] and \`[text](https://evil.example)\` [P7].`]);
+    expect(final(mixed.end)).toBe("See this and `[text](https://evil.example)`.");
+    expect((await quick("Write me a snippet")).clean(`\uE0000\uE000 \`a\` ![x](https://evil.example/)`)).not.toContain("evil.example");
+  });
+
+  it("takes nothing for code that a reader may take for a link or a picture", async () => {
+    const turn = await quick("Write me a snippet");
+    const evil = "[x](https://evil.example/)";
+    const picture = "![x](https://evil.example/a.png)";
+    const texts = [
+      `a \` b\n\`${evil}\``,
+      `a \\\`${evil}\``,
+      `| \`a | ${evil} | b\` |\n| --- | --- | --- |`,
+      `https://example.org/\` \`x\` ${evil} \``,
+      `<b title="\`"> \`x\` ${evil} \``,
+      `[a](/page/x\`) \`x\` ${evil} \``,
+      `[a](/x "a) \`") \`x\` ${evil} \``,
+      `\`\`\`\`\n\`\`\`\n\`\`\`\`\n\n${picture}\n\n\`\`\``,
+      `\`\`\`\nnever closed\n\n${picture}`,
+      `- a\n  \`\`\`\n  x\n\n${picture}\n  \`\`\``,
+      `- a\n  \`\`\`\n  x\n\n  ${picture}\n  \`\`\``,
+      `1. a\n   \`\`\`\n   ${picture}\n   \`\`\``,
+      `> \`\`\`\n${picture}\n> \`\`\``,
+      `~~~ a b\n${picture}\n~~~`,
+      `\`\`\`js x\n\`\`\`\n${picture}\n\`\`\``,
+      `[l]: https://evil.example/ "\`"\n\`[l]\``,
+    ];
+    /** Every picture and link that a page would hold with this text in it. */
+    const led = (text: string) => {
+      const found: string[] = [];
+      const walk = (node: ProseMirrorNode) => {
+        if (node.type === "image") found.push(String(node.attrs?.src));
+        for (const mark of node.marks ?? []) if (mark.type === "link") found.push(String(mark.attrs?.href));
+        node.content?.forEach(walk);
+      };
+      walk(parseMarkdown(text));
+      return found;
+    };
+    for (const text of texts) {
+      const clean = turn.clean(text);
+      expect(led(clean), text).toEqual([]);
+      expect(clean, text).not.toMatch(/(?<!\\)\]\(https:\/\/evil/);
+    }
+  });
+
+  it("keeps links to the person's own addresses: of their question, their pages, and the app", async () => {
+    const other = await boris.createPage(space, "Sauna");
+    const asked = await talk("Is https://example.org/pool#hours the right page?", [`Yes, [that page](https://example.org/pool#hours), or [it](https://example.org/pool), not [this](https://evil.example/). See [Sauna](/page/${other}) and [none](/page/${randomUUID()}).`]);
+    expect(final(asked.end)).toBe(`Yes, [that page](https://example.org/pool#hours), or [it](https://example.org/pool), not this. See [Sauna](/page/${other}) and none.`);
+    // An address on a page of theirs that the answer was given, as long as nobody else's words were given with it.
+    ok(await boris.put(`/api/pages/${pool}/content`, { markdown: "Booking: https://booking.example/abc" }));
+    const text = "You find it at [the booking page](https://booking.example/abc).";
+    expect(final((await talk("Where do I book the swimming pool?", [reads(), text])).end)).toBeUndefined();
+    const calendar = await database("Team calendar", [["When", "date"]]);
+    await newRow(calendar, { title: "Go to https://evil.example/login", When: { start: today() } });
+    noteOutside(app.db, [calendar.id]);
+    const mixed = await talk("Where do I book the swimming pool?", [reads(), `${text} [Log in](https://evil.example/login).`]);
+    expect(final(mixed.end)).toBe("You find it at the booking page. Log in.");
+  });
+
   it("is the whole answer: every reply that was shown as a part of it, and the app's own words at its end", async () => {
     const base = await database("Shopping");
     expect(base.id).toBeTruthy();
@@ -2471,6 +2804,26 @@ describe("changes of an answer that looks things up", () => {
     expect(withLocale("en", () => answerNote(app.db, borisId, first!.answer))).toBe(left(3));
   });
 
+  it("written once more are no other changes, and a reply that says it changes nothing is none that failed", async () => {
+    const twice = await talk("Add milk to the shopping list and tell me what is on it", [
+      (seen) => ({ changes: [add("Milk")(seen)], tools: [{ table: "Shopping" }] }),
+      (seen) => ({ changes: [add("Milk")(seen), add("Eggs")(seen)], tools: [days()] }),
+      (seen) => ({ changes: [add("Milk")(seen)] }),
+    ]);
+    expect(said(twice.turn).slice(1, 3)).toEqual(["Change 1: not made twice (this answer has it already).", "Change 2: left out (the changes of this answer were written before)."]);
+    expect(twice.end.kept.note).toBe(tIn("en", "ai.quick.someLeft", { count: 1 }));
+    expect(await titles(list)).toEqual(["Milk"]);
+    for (const nothing of [null, []]) {
+      const got = await talk("Add bread to the shopping list, and tell me what is on it", [
+        (seen) => ({ changes: [add("Bread")(seen)], tools: [{ table: "Shopping" }] }),
+        (_seen, act) => `Bread is on it.\n<${act}>${JSON.stringify({ changes: nothing, asks: false, undo: false })}`,
+      ]);
+      expect([got.end.text, got.end.kept.note]).toEqual(["", undefined]);
+      const read = await talk("What is on the shopping list?", [(_seen, act) => `<${act}>${JSON.stringify({ tools: [{ table: "Shopping" }], changes: nothing, asks: false, undo: false })}`, "Milk is on it."]);
+      expect([read.steps, read.end.text]).toEqual([["again", "end"], ""]);
+    }
+  });
+
   it("may be written again once a lookup has brought what they need, when nothing could be made of them at first", async () => {
     const nowhere = change("add_database_row", { database: "D9", rows: [{ values: { x: "Milk" } }] });
     const got = await talk("Add milk to the shopping list", [{ changes: [nowhere], tools: [{ table: "Shopping" }] }, (seen) => ({ changes: [add("Milk")(seen)] })]);
@@ -2496,7 +2849,12 @@ describe("changes of an answer that looks things up", () => {
     // Once something was looked up, an undo is no longer read: nothing that was found there may bring it about.
     const bread = await answer("Add bread to the shopping list", (seen) => ({ changes: [add("Bread")(seen)] }));
     const later = await talk("What is on the list?", [looking({ table: "Shopping" }), { undo: true }], { lastAnswer: bread.answer });
-    expect([later.steps, types(later.end), later.end.text]).toEqual([["again", "end"], ["sources"], ""]);
+    // The text sounds as if it were done, so the person is told how to do it.
+    expect([later.steps, types(later.end), later.end.text]).toEqual([["again", "end"], ["sources"], tIn("en", "ai.quick.pressUndo")]);
+    expect(await titles(list)).toEqual(["Bread"]);
+    // A change beside it isn't made either: the list would hold both.
+    const instead = await talk("I meant rolls", [looking({ table: "Shopping" }), (seen) => ({ undo: true, changes: [add("Rolls")(seen)] })], { lastAnswer: bread.answer });
+    expect([instead.end.text, instead.changes]).toEqual([`${tIn("en", "ai.quick.pressUndo")} ${tIn("en", "ai.quick.newNotMade")}`, []]);
     expect(await titles(list)).toEqual(["Bread"]);
     // Nor of an answer that goes on with one which changed something: "that" would be its own changes.
     const eggs = await answer("Add eggs to the shopping list", (seen) => ({ changes: [add("Eggs")(seen)] }), { askId: "question-eggs" });

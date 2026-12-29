@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, isCalendarDay, shiftDate, type AiLookFailure, type AiLookShown, type AiRunSource, type AiWebConsent, type Locale } from "@whispmind/shared";
+import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, drawingText, isCalendarDay, shiftDate, type AiLookFailure, type AiLookShown, type AiRunSource, type AiWebConsent, type Locale } from "@whispmind/shared";
 import { changeTargets, describeTargets, fold, type ChangeTarget, type ChangeTool } from "./ai-changes.js";
 import { above, databasesOn, isSample, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, type DatabaseNames, type NearLeft, type NearRow } from "./ai-databases.js";
 import { aiFence } from "./ai-fence.js";
@@ -11,7 +11,7 @@ import { databaseOfRow } from "./ai-undo.js";
 import { pageFetcher, searchQuery, webAddress, WebFetchError, webFile, webHostAllowed, webLine, type WebHostRules, type WebPage } from "./ai-web.js";
 import { askingWords, giveText, giveWords, nothingGiven, spacesNamed, withoutNames, type GivenWords, type Places } from "./ai-words.js";
 import { peopleNames } from "./buttons.js";
-import { prosemirrorToText, readContent } from "./collab.js";
+import { prosemirrorToText, readContent, type ProseMirrorNode } from "./collab.js";
 import { listProperties } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { pages, users } from "./db/schema.js";
@@ -56,32 +56,49 @@ export type LookSourceGiven = { type: "page" | "help"; id: string; title: string
  * whole answer; a page of the web is known by its address without what only tells where a visitor came from (linkKey).
  */
 export interface AnswerSources {
-  /** The number of a source: the one it has, or the next one. */
-  number(source: LookSourceGiven): number;
+  /**
+   * The number of a source: the one it has, or the next one. `asked`: the page itself was read, asked for under this address. Its site
+   * may have answered under another one: the source is then named by that and by the title of the page, and keeps the number that
+   * either address had.
+   */
+  number(source: LookSourceGiven, asked?: string): number;
   /** The source that has this number. */
   of(n: number): LookSource | undefined;
   /** All of them, by their numbers. */
   list(): LookSource[];
+  /** All addresses of the web that these pages were given or asked for by. */
+  addresses(): string[];
   /** Starts the numbers anew. */
   clear(): void;
 }
 
 export function answerSources(): AnswerSources {
+  const all: LookSource[] = [];
   const byKey = new Map<string, LookSource>();
+  const addresses = new Set<string>();
+  const page = (url: string) => `web ${linkKey(url) ?? url}`;
   return {
-    number(source) {
-      const key = source.type === "web" ? `web ${linkKey(source.url) ?? source.url}` : `${source.type} ${source.id}`;
-      let known = byKey.get(key);
+    number(source, asked) {
+      const key = source.type === "web" ? page(source.url) : `${source.type} ${source.id}`;
+      let known = byKey.get(key) ?? (asked === undefined ? undefined : byKey.get(page(asked)));
       if (!known) {
         const { title, ...where } = source;
-        known = { n: byKey.size + 1, ...where, title: title || "Untitled" };
-        byKey.set(key, known);
-      }
+        known = { n: all.length + 1, ...where, title: title || "Untitled" };
+        all.push(known);
+      } else if (asked !== undefined && source.type === "web") Object.assign(known, { url: source.url, title: source.title || known.title });
+      byKey.set(key, known);
+      if (source.type === "web") addresses.add(source.url);
+      if (asked !== undefined) addresses.add(asked);
       return known.n;
     },
-    of: (n) => [...byKey.values()][n - 1],
-    list: () => [...byKey.values()],
-    clear: () => byKey.clear(),
+    of: (n) => all[n - 1],
+    list: () => [...all],
+    addresses: () => [...addresses],
+    clear() {
+      all.length = 0;
+      byKey.clear();
+      addresses.clear();
+    },
   };
 }
 
@@ -225,15 +242,35 @@ export function webGuard(db: Db, userId: string, provider: AiProvider | null): W
 
 /** The addresses of a question that get a handle, at most. */
 const QUESTION_ADDRESSES = 5;
-/** An address as it stands in a sentence: up to the next space, quote or angle bracket. */
-const ADDRESS = /\bhttps?:\/\/[^\s<>"`]+/gi;
+/** A sign of an address as it stands in a sentence: anything but a space, a quote, an angle bracket or a full stop of another script. An address that follows a comma is the next one. */
+const ADDRESS_SIGN = `(?![,;]https?://)[^\\s<>"\`“”„‘‚«»‹›…。、，；）」』】]`;
+/** One label of a host's name, as it is typed: also with letters that aren't Latin. */
+const LABEL = "[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]{0,61}[\\p{L}\\p{N}])?";
+/**
+ * An address with its scheme, or as people type it without one: a host that starts with "www.", or one with a path after it. The end
+ * of the host is in small letters, or it is two sentences without a space between them. Not within a longer address, a path or an
+ * e-mail address.
+ */
+const ADDRESS = new RegExp(
+  `(?<![\\p{L}\\p{N}_])[Hh][Tt][Tt][Pp][Ss]?://(?:${ADDRESS_SIGN})+` +
+    `|(?<![\\p{L}\\p{N}_@./:\\\\=&?#%-])(?:[Ww][Ww][Ww]\\.(?:${LABEL}\\.)+[a-z]{2,24}(?![\\p{L}\\p{N}@])(?:/(?:${ADDRESS_SIGN})*)?|(?:${LABEL}\\.)+[a-z]{2,24}/(?:${ADDRESS_SIGN})*)`,
+  "gu",
+);
 /** What may follow an address in a sentence without being a part of it. */
 const AFTER_ADDRESS = ".,;:!?'’”»›*_)]}";
 const CLOSES: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
-/** The addresses of the web that a text holds, each once, in its order: http and https only, and nothing that the reader of pages wouldn't take as an address. */
+/**
+ * The addresses of the web that a text holds, each once, in its order: http and https only, and nothing that the reader of pages
+ * wouldn't take as an address. One that is written without either ("www.example.org", "example.org/hours") is taken for https.
+ */
 export function addressesIn(text: string): string[] {
-  const found = new Map<string, string>();
+  return [...new Set(addressesWritten(text).flatMap((address) => webAddress(address)?.href ?? []))];
+}
+
+/** The same as they stand in the text, with the part of the page they name (#…), if any. */
+export function addressesWritten(text: string): string[] {
+  const found: string[] = [];
   for (const [written] of text.matchAll(ADDRESS)) {
     let address = written;
     // The full stop of the sentence, or the bracket around it: a bracket stays where the address opens one.
@@ -243,19 +280,29 @@ export function addressesIn(text: string): string[] {
       if (opens && address.split(opens).length >= address.split(last).length) break;
       address = address.slice(0, -1);
     }
-    const url = webAddress(address);
-    if (url && !found.has(url.href)) found.set(url.href, url.href);
+    if (!/^https?:/i.test(address)) address = `https://${address}`;
+    if (webAddress(address)) found.push(address);
   }
-  return [...found.values()];
+  return found;
 }
+
+/** Whether an address is one of this app's own (`appUrl`: where it is reached): its pages are read with the person's rights, never as pages of the web. */
+const isOwnAddress = (url: string, appUrl: string): boolean => URL.canParse(appUrl) && new URL(url).origin === new URL(appUrl).origin;
+
+/** The ids of the pages of this app that the addresses in a text lead to, each once. */
+export const pagesLinked = (text: string, appUrl: string): string[] => [
+  ...new Set(addressesIn(text).flatMap((url) => (isOwnAddress(url, appUrl) ? (/^\/page\/([A-Za-z0-9_-]{1,64})\/?$/.exec(new URL(url).pathname)?.[1] ?? []) : []))),
+];
 
 /**
  * Gives the addresses that stand in the person's own question their handles (u1, u2…), five at most. These and the results of
  * the answer's own searches are all that it can read of the web: an address in a page, in a row, in an earlier answer or in what a
- * search or a site says gets none, and neither does one that a model writes.
+ * search or a site says gets none, and neither does one that a model writes. An address of this app itself (`appUrl`) gets none
+ * either: it leads to a page of the person's, which isn't read from the web.
  */
-export function addressesAsked(web: AnswerWeb, question: string): WebHandle[] {
+export function addressesAsked(web: AnswerWeb, question: string, appUrl = ""): WebHandle[] {
   return addressesIn(question)
+    .filter((url) => !isOwnAddress(url, appUrl))
     .slice(0, QUESTION_ADDRESSES)
     .map((url, i) => {
       const handle: WebHandle = { handle: `u${i + 1}`, url, title: new URL(url).host, excerpt: "" };
@@ -440,8 +487,10 @@ export interface LookContext {
   now: Date;
   /** The characters this lookup may return at most, of what is left for the results of the answer. Each kind has its own bound too (AI_LOOK_LIMITS.chars). */
   room: number;
-  /** Aborted when the answer is stopped. */
+  /** Aborted when the answer is stopped, and once the time of its lookups is over. */
   signal: AbortSignal;
+  /** When that time is over (Date.now()): what reads several things ends a little before it, to give what it has by then. */
+  until?: number;
   /** The AI service of the moment, which searches the pages, the help and the web; null without one. */
   provider(): AiProvider | null;
   /**
@@ -507,6 +556,10 @@ const SAID = {
 
 const failed = (code: AiLookFailure, text: string, shown: AiLookShown = {}): LookResult => ({ ok: false, code, text, shown, chars: text.length });
 const gave = (text: string, shown: AiLookShown): LookResult => ({ ok: true, text, shown, chars: text.length });
+/** The time that is kept free at the end of a round, for a lookup to give what it has. */
+const TO_GIVE_MS = 500;
+/** How long a lookup may still wait for others, in milliseconds. */
+const timeLeft = (ctx: LookContext): number => (ctx.until === undefined ? Number.POSITIVE_INFINITY : ctx.until - TO_GIVE_MS - Date.now());
 /** The room a lookup of this kind has; 0 when it is too little to give anything. */
 const roomFor = (ctx: LookContext, kind: keyof typeof AI_LOOK_LIMITS.chars): number => {
   const room = Math.min(AI_LOOK_LIMITS.chars[kind], Math.floor(ctx.room));
@@ -680,6 +733,15 @@ export async function find(ctx: LookContext, words: string): Promise<LookResult>
   return text ? gave(text, shown) : failed("limit", SAID.noRoom);
 }
 
+/** A content with the words that were typed into its drawings in place of these: as Markdown, a drawing is a picture, all in signs that say nothing. */
+function withoutDrawings(node: ProseMirrorNode): ProseMirrorNode {
+  if (node.type === "drawing") {
+    const text = drawingText(node.attrs?.strokes).trim();
+    return { type: "paragraph", ...(text ? { content: [{ type: "text", text }] } : {}) };
+  }
+  return node.content ? { ...node, content: node.content.map(withoutDrawings) } : node;
+}
+
 /**
  * Reads one page or row in full, as it is at this moment: by the ref it has in this answer, or by the number of the source it was
  * given as. A database is read as its table. A page of the web is never read here: its number names an address, and the reader of
@@ -714,8 +776,9 @@ export function read(ctx: LookContext, asked: { ref: string } | { n: number }): 
   const content = inlineSyncedBlocks(db, readContent(app.collab, db, id), (block) => readable(block) && noted(block));
   giveText(ctx.places, state.given, id, content);
   for (const one of peopleIn(db, id)) giveWords(state.given, ctx.places.mentioned(one, id));
-  const body = toMarkdown(content, { file: () => "", page: () => null })
-    .replace(/!\[([^\]\n]{0,300})\]\([^)\n]{0,2048}\)/g, "$1")
+  const body = toMarkdown(withoutDrawings(content), { file: () => "", page: () => null })
+    // Of a picture, its description. One that stands in the page itself has an address as long as the picture is large.
+    .replace(/!\[([^\]\n]{0,300})\]\((?:data:[^)\n]*|[^)\n]{0,2048})\)/g, "$1")
     .trim();
   // The values of a row as they are now: `cells` holds words for the search, without dates, checkboxes and relations.
   const cells = readRowCells(db, userId, id, noted) ?? page.cells;
@@ -911,6 +974,9 @@ export async function help(ctx: LookContext, words: string): Promise<LookResult>
 
 /** How many results a search is asked for, how many of them are kept, how many of those are read at once, and the characters kept of what the search says of one. */
 const WEB = { asked: 10, kept: 5, read: 3, excerpt: 1_000 } as const;
+/** What a model was given in an answer (`tag`: that of its fence), without what came from the web. */
+export const withoutWeb = (text: string, tag: string): string =>
+  text.replace(new RegExp(`<${tag}[^>]* kind="(?:${WEB_PAGE}|${EXCERPT}|more results of this search)[^>]*>\\n[\\s\\S]*?\\n</${tag}>`, "g"), "");
 /** The longest address that an answer shows (AiLookShown). */
 const ADDRESS_SHOWN = 500;
 /** How a block names what the search said of a page that wasn't read, and a page that was. */
@@ -918,6 +984,35 @@ const EXCERPT = "excerpt of a search result, page not read";
 const WEB_PAGE = "web page";
 /** Why a page wasn't read, where asking for it again may help: the others are refused for good. */
 const MAY_PASS: readonly string[] = ["timeout", "busy", "unreachable", "http_status"];
+/** Why a page wasn't read, where its address leads to no page of the internet: it is no source of an answer, which might link to it. */
+const NOWHERE: readonly string[] = ["private_address", "port_not_allowed", "bad_address"];
+/** How a block says that a page is given in part. */
+const IN_PART = "in part: its beginning";
+/** The characters kept free for the tags around the list of a search's results and around the note after it. */
+const LISTING = 360;
+
+/** Why a page couldn't be read. `late`: nobody waited for it any longer; `started`: its site was asked for it by then. */
+function failureOf(err: unknown, late: boolean, started: boolean): { error: string; status?: number } {
+  if (!(err instanceof WebFetchError)) return { error: "unreachable" };
+  if (err.code === "cancelled" && late) return { error: started ? "timeout" : "busy" };
+  return { error: err.code, ...(err.status ? { status: err.status } : {}) };
+}
+
+/** Shares out a room among those that need so much of it: who needs less than an equal part leaves the rest to the others. */
+function shared(needs: readonly number[], room: number): number[] {
+  const parts: number[] = [];
+  let left = room;
+  const order = needs.map((_, i) => i).sort((a, b) => needs[a]! - needs[b]!);
+  for (const [k, i] of order.entries()) left -= parts[i] = Math.min(needs[i]!, Math.floor(left / (needs.length - k)));
+  return parts;
+}
+
+/**
+ * Whether a lookup that gave nothing may be asked for once more in the same answer: it broke, or there was no time or room for it. What
+ * was refused for good, or isn't there, stays so.
+ */
+export const mayWorkLater = ({ ok, code, shown }: Pick<LookResult, "ok" | "code" | "shown">): boolean =>
+  !ok && (code === "limit" || (code === "failed" && !shown.pages?.some((page) => page.error && !MAY_PASS.includes(page.error))));
 
 /** The searches of the web that each person caused in the last hour, by when: in memory, forgotten with a restart. */
 const searchesMade = new WeakMap<Db, Map<string, number[]>>();
@@ -961,15 +1056,16 @@ const notAllowed = (ctx: LookContext): LookResult | null => (ctx.web?.allowed ==
 /**
  * What a reply wants of the web, for the person to be asked before any of it is done: the words of its searches as they would be
  * sent, with the service they go to, and the sites of the addresses of theirs that it would read. Null when none of it could be
- * done whatever they answer: the web is closed here, or the reply names nothing that there is.
+ * done whatever they answer: the web is closed here, or the reply names nothing that there is, or only what is refused anyway.
  */
 export function webAsked(ctx: Pick<LookContext, "app" | "userId" | "state" | "provider">, asked: readonly QuickLookup[]): Pick<AiWebConsent, "host" | "queries" | "pages"> | null {
   const guard = webGuard(ctx.app.db, ctx.userId, ctx.provider());
   if (!guard.web) return null;
   const queries = guard.search ? asked.flatMap((one) => (one.kind === "web" ? searchQuery(one.words) || [] : [])) : [];
+  const rules = hostRules(ctx.app.db);
   const pages = asked.flatMap((one) => {
     const known = one.kind === "page" ? ctx.state.web.handles.get(one.handle) : undefined;
-    return known ? [hostOf(known.url)] : [];
+    return known && !pageFetcher(ctx.app).refuses(known.url, rules) ? [hostOf(known.url)] : [];
   });
   return queries.length || pages.length ? { host: guard.searchHost, queries: [...new Set(queries)], pages: [...new Set(pages)] } : null;
 }
@@ -983,6 +1079,8 @@ function hostRules(db: Db): WebHostRules {
 /** An address as an answer shows it: one that is too long for that is left out. */
 const addressShown = (url: string): { url?: string } => (url.length <= ADDRESS_SHOWN ? { url } : {});
 const hostOf = (url: string): string => new URL(url).host;
+/** The longest that one page which is asked for by itself is waited for, its turn included, where the time of the lookups sets no end before. */
+const PAGE_MS = 60_000;
 
 /**
  * Asks the search service, once more when it refuses for a moment. Null when it didn't work. A stop goes on to whoever waits.
@@ -1011,9 +1109,9 @@ async function searched(ctx: LookContext, provider: AiProvider, query: string): 
 /**
  * Searches the web and reads the best pages it finds, at the same time and within a few seconds. The words go to the search service
  * as one line of 120 characters at most. Of the results, those are kept that the administrators' lists allow, each page once; the
- * first ones are read, and what the search said of a page stands for one that couldn't be read in time. The others are listed by
- * handles, with their titles and sites, for the model to ask for one more. A search and each page it reads count against the
- * bounds of the answer, and a search against those of the person.
+ * first ones are read, and what the search said of a page stands for each that isn't given, as far as there is room. Those that
+ * weren't read are listed by handles, with their titles and sites, for the model to ask for one more. A search and each page it
+ * asks a site for count against the bounds of the answer, and a search against those of the person.
  */
 export async function web(ctx: LookContext, words: string): Promise<LookResult> {
   const { app, state } = ctx;
@@ -1062,86 +1160,114 @@ export async function web(ctx: LookContext, words: string): Promise<LookResult> 
   }
   if (!found.length) return failed("nothing", SAID.nothingOnWeb);
 
+  const fetcher = pageFetcher(app);
   /** The handle that a page has from an earlier search of this answer. */
   const had = (one: Found): WebHandle | undefined => [...known.handles.values()].find((handle) => linkKey(handle.url) === one.key);
-  // The first ones that are pages, as far as the answer may still read any: a file (a PDF, a picture) is known by its name, and
-  // a page that was read for this answer isn't read again.
-  const reading = found.filter((one) => !had(one)?.read && !webFile(new URL(one.url))).slice(0, Math.max(0, Math.min(WEB.read, AI_LOOK_LIMITS.webPages - known.pages)));
+  const lineOf = (handle: string, one: Pick<Found, "title" | "url">) => `${handle} "${cut(one.title, room < 3_000 ? 60 : 120).replace(/"/g, "'")}" ${hostOf(one.url).slice(0, 80)}`.trim();
+  // A line for each result that may only be listed is kept free, with the tags around them. The texts have what is left.
+  const forTexts = Math.max(0, room - LISTING - found.reduce((n, one) => n + (had(one)?.read ? 0 : lineOf("w999", one).length + 1), 0));
+  /** Why a result isn't asked for at all: a file (a PDF, a picture) is known by its name, and some addresses are refused as they stand. */
+  const unasked = new Map(found.map((one) => [one, webFile(new URL(one.url)) ? "unsupported_type" : fetcher.refuses(one.url, rules)]));
+  // The first ones that are pages are read: as many as there is room and time for, and as the answer may still read. One that was
+  // read for this answer isn't read again.
+  const ms = Math.min(timeLeft(ctx), AI_LOOK_LIMITS.webMs * 2);
+  const most = ms > 0 ? Math.min(WEB.read, AI_LOOK_LIMITS.webPages - known.pages, Math.floor(forTexts / LEAST_ROOM)) : 0;
+  const reading = found.filter((one) => !had(one)?.read && !unasked.get(one)).slice(0, Math.max(0, most));
   known.pages += reading.length;
-  const time = AbortSignal.timeout(AI_LOOK_LIMITS.webMs);
+  // Each page has its time from when it is its turn: the pages of another search, or of somebody else's, may be read before it.
+  const time = AbortSignal.timeout(Math.max(1, ms));
   const signal = AbortSignal.any([ctx.signal, time]);
-  const fetcher = pageFetcher(app);
   type Read = { url: string; title: string; text: string; cut: boolean } | { error: string; status?: number };
-  const pagesRead = await Promise.all(
-    reading.map((one) =>
-      fetcher.fetch(one.url, { rules, signal, language: ctx.locale, chat: true }).then(
-        (page): Read => (page.text.trim() ? { url: page.url, title: page.title, text: page.text, cut: page.truncated } : { error: "unreadable" }),
-        // Not in time: the search has only so long to read its pages.
-        (err: unknown): Read => (err instanceof WebFetchError ? { error: err.code === "cancelled" && time.aborted ? "timeout" : err.code, ...(err.status ? { status: err.status } : {}) } : { error: "unreachable" }),
-      ),
-    ),
+  const pagesRead = new Map<Found, Read>();
+  let begun = 0;
+  await Promise.all(
+    reading.map(async (one) => {
+      let started = false;
+      try {
+        const page = await fetcher.fetch(one.url, { rules, signal, language: ctx.locale, chat: true, timeMs: AI_LOOK_LIMITS.webMs, started: () => ((started = true), begun++) });
+        pagesRead.set(one, page.text.trim() ? { url: page.url, title: page.title, text: page.text, cut: page.truncated } : { error: "unreadable" });
+      } catch (err) {
+        pagesRead.set(one, failureOf(err, time.aborted, started));
+      }
+    }),
   );
+  // Only what a site was asked for counts.
+  known.pages -= reading.length - begun;
   ctx.signal.throwIfAborted();
 
   // From here on in one go: the handles, the sources and what is given are noted together, or not at all.
-  const blocks: string[] = [];
-  const pagesShown: NonNullable<AiLookShown["pages"]> = [];
-  const listed: WebHandle[] = [];
-  const numbers = new Set<number>();
   const again: number[] = [];
-  // A line for each result that is only listed is kept free.
-  let left = room - 300 - found.length * 240;
+  /** What each result gives, as far as there is room: the text of its page, else what the search said of it. */
+  const giving: { one: Found; handle: WebHandle; text: string; page?: { url: string; title: string; cut: boolean }; frame: number }[] = [];
+  const failures = new Map<Found, { error: string; status?: number }>();
+  const handles = new Map<Found, WebHandle>();
   for (const one of found) {
     let handle = had(one);
     if (!handle) {
       handle = { handle: `w${[...known.handles.keys()].filter((name) => name.startsWith("w")).length + 1}`, url: one.url, title: one.title, excerpt: one.excerpt };
       known.handles.set(handle.handle, handle);
     }
+    handles.set(one, handle);
     // Given before, for this answer: the model has it under its number.
     if (handle.read) {
       if (handle.n) again.push(handle.n);
       continue;
     }
-    const at = reading.indexOf(one);
-    const got = at < 0 ? null : pagesRead[at]!;
-    if (got && "text" in got && left >= 500) {
+    const got = pagesRead.get(one);
+    const why = unasked.get(one);
+    const failure = got && "error" in got ? got : why ? { error: why } : null;
+    if (failure) failures.set(one, failure);
+    /** The characters of a block beside its text. */
+    const frame = (kind: string, title: string, url: string) => aiFence.block(ctx.tag, "", { n: 99, kind, title: titleGiven(title), url, given: IN_PART }).length + 2;
+    if (got && "text" in got) {
       const title = titleShown(webLine(got.title) || one.title);
-      const n = state.sources.number({ type: "web", url: got.url, title });
+      giving.push({ one, handle, text: got.cut ? `${got.text} […]` : got.text, page: { url: got.url, title, cut: got.cut }, frame: frame(WEB_PAGE, title, got.url) });
+    } else if (one.excerpt && !handle.n && !(failure && NOWHERE.includes(failure.error))) giving.push({ one, handle, text: one.excerpt, frame: frame(EXCERPT, one.title, one.url) });
+  }
+  // The first ones, when there isn't room for a part of each that would say anything.
+  const given = giving.slice(0, Math.floor(forTexts / 400));
+  const shares = shared(given.map(({ text, page, frame }) => frame + (page ? Math.min(text.length, AI_LOOK_LIMITS.chars.webPage) : text.length)), forTexts);
+  const blocks: string[] = [];
+  const pagesShown: NonNullable<AiLookShown["pages"]> = [];
+  const numbers = new Set<number>();
+  for (const [one, handle] of handles) {
+    const at = given.findIndex((giving) => giving.one === one);
+    const { text = "", page, frame = 0 } = given[at] ?? {};
+    const space = at < 0 ? 0 : shares[at]! - frame;
+    if (space >= Math.min(text.length, 80) && page) {
+      const n = state.sources.number({ type: "web", url: page.url, title: page.title }, one.url);
       Object.assign(handle, { n, read: true });
-      const most = Math.min(AI_LOOK_LIMITS.chars.webPage, left - 400);
-      const inPart = got.cut || got.text.length > most;
-      pagesShown.push({ n, ...addressShown(one.url), title, ...(inPart ? { inPart: true as const } : {}) });
+      const inPart = page.cut || text.length > space;
+      pagesShown.push({ n, ...addressShown(one.url), title: page.title, ...(inPart ? { inPart: true as const } : {}) });
       // Two results that lead to one page: it is given once.
-      if (numbers.has(n)) continue;
+      if (!numbers.has(n)) blocks.push(aiFence.block(ctx.tag, cut(text, space), { n, kind: WEB_PAGE, title: titleGiven(page.title), url: page.url, given: inPart ? IN_PART : null }));
       numbers.add(n);
-      const block = aiFence.block(ctx.tag, cut(got.cut ? `${got.text} […]` : got.text, most), { n, kind: WEB_PAGE, title: titleGiven(title), url: got.url, given: inPart ? "in part: its beginning" : null });
-      blocks.push(block);
-      left -= block.length + 2;
       continue;
     }
-    const failure = got && "error" in got ? got : at < 0 && webFile(new URL(one.url)) ? { error: "unsupported_type" } : null;
-    // What the search said of a page that couldn't be read stands for it, once.
-    if (failure && one.excerpt && !handle.n && left >= 300) {
+    if (at >= 0 && !page && space >= Math.min(text.length, 80)) {
       const n = state.sources.number({ type: "web", url: one.url, title: one.title });
       handle.n = n;
-      if (!numbers.has(n)) {
-        numbers.add(n);
-        const block = aiFence.block(ctx.tag, cut(one.excerpt, left - 200), { n, kind: EXCERPT, title: titleGiven(one.title), url: one.url });
-        blocks.push(block);
-        left -= block.length + 2;
-      }
+      if (!numbers.has(n)) blocks.push(aiFence.block(ctx.tag, cut(text, space), { n, kind: EXCERPT, title: titleGiven(one.title), url: one.url }));
+      numbers.add(n);
     }
-    if (failure) pagesShown.push({ ...(handle.n ? { n: handle.n } : {}), ...addressShown(one.url), title: one.title, ...failure });
-    // Asked for by its handle, it may be read yet: unless it is refused for good.
-    if (!failure || MAY_PASS.includes(failure.error)) listed.push(handle);
+    const failure = failures.get(one);
+    // An address that is refused for where it leads is shown to nobody as something to open.
+    if (failure) pagesShown.push({ ...(handle.n ? { n: handle.n } : {}), ...(NOWHERE.includes(failure.error) ? {} : addressShown(one.url)), title: one.title, ...failure });
   }
+  // Asked for by its handle, a page may be read yet: unless it is refused for good, or the answer may read no more pages. Then only
+  // the names are left of what gave nothing.
+  const more = known.pages < AI_LOOK_LIMITS.webPages;
+  const listed = [...handles].filter(([one, handle]) => {
+    const failure = failures.get(one);
+    return !handle.read && (!failure || MAY_PASS.includes(failure.error)) && (more || !handle.n);
+  });
   if (listed.length) {
-    const lines = listed.map((handle) => `${handle.handle} "${cut(handle.title, 120).replace(/"/g, "'")}" ${hostOf(handle.url).slice(0, 80)}`);
-    blocks.push(aiFence.block(ctx.tag, lines.join("\n"), { kind: "more results of this search, not read: one can be read by its handle" }));
+    const lines = listed.map(([one, handle]) => lineOf(more ? handle.handle : "", one));
+    blocks.push(aiFence.block(ctx.tag, lines.join("\n"), { kind: more ? "more results of this search, not read: one can be read by its handle" : "more results of this search: no more pages can be read for this answer" }));
   }
   if (again.length) blocks.push(aiFence.block(ctx.tag, `This search also found what you were given before, under ${again.length > 1 ? "the numbers" : "the number"} ${again.join(", ")}.`, { kind: "note" }));
   const shown: AiLookShown = {
-    results: found.filter((one) => one.url.length <= ADDRESS_SHOWN).map(({ url, title }) => ({ url, title })),
+    results: found.filter((one) => one.url.length <= ADDRESS_SHOWN && !NOWHERE.includes(failures.get(one)?.error ?? "")).map(({ url, title }) => ({ url, title })),
     ...(pagesShown.length ? { pages: pagesShown.slice(0, 10) } : {}),
   };
   const text = fitted(blocks, Math.max(room, LEAST_ROOM));
@@ -1162,12 +1288,13 @@ export async function page(ctx: LookContext, handle: string): Promise<LookResult
   const known = state.web;
   const one = known.handles.get(handle.trim().toLowerCase());
   // Only what the server gave a handle is read: anything else in its place names nothing.
-  const refusal = webClosed(ctx, "page") ?? (one ? notAllowed(ctx) : failed("unknown", SAID.noHandle));
-  if (refusal || !one) return refusal ?? failed("unknown", SAID.noHandle);
+  const closed = webClosed(ctx, "page");
+  if (closed || !one) return closed ?? failed("unknown", SAID.noHandle);
   // Read before, for this answer: the model has it under its number.
   if (one.read && one.n) return gave(aiFence.block(ctx.tag, `You were given this page before, under the number ${one.n}.`, { kind: "note" }), { pages: [{ n: one.n, ...addressShown(one.url), title: one.title }] });
   /** Not read: with what the search said of it in its place, where that wasn't given yet. */
   const notRead = (failure: { error: string; status?: number }): LookResult => {
+    if (NOWHERE.includes(failure.error)) return failed("failed", SAID.pageNotRead, { pages: [{ ...(one.handle.startsWith("u") ? addressShown(one.url) : {}), title: one.title, ...failure }] });
     if (!one.excerpt || one.n) return failed("failed", SAID.pageNotRead, { pages: [{ ...(one.n ? { n: one.n } : {}), ...addressShown(one.url), title: one.title, ...failure }] });
     const n = state.sources.number({ type: "web", url: one.url, title: one.title });
     one.n = n;
@@ -1176,6 +1303,13 @@ export async function page(ctx: LookContext, handle: string): Promise<LookResult
     const block = aiFence.block(ctx.tag, one.excerpt, { n, kind: EXCERPT, title: titleGiven(one.title), url: one.url });
     return failed("failed", `${SAID.pageNotReadBut}\n${block}`, { pages: [{ n, ...addressShown(one.url), title: one.title, ...failure }] });
   };
+  // An address that is refused whatever anybody says of the web: nobody is asked about it, and no site is.
+  const fetcher = pageFetcher(app);
+  const rules = hostRules(app.db);
+  const refused = fetcher.refuses(one.url, rules);
+  if (refused) return notRead({ error: refused });
+  const unasked = notAllowed(ctx);
+  if (unasked) return unasked;
   const room = roomFor(ctx, "page");
   if (!room) return failed("limit", SAID.noRoom);
   // A file that a search found (a PDF, a picture) is known by its name. An address the person gave is asked for whatever its name:
@@ -1183,24 +1317,29 @@ export async function page(ctx: LookContext, handle: string): Promise<LookResult
   if (one.handle.startsWith("w") && webFile(new URL(one.url))) return notRead({ error: "unsupported_type" });
   if (known.pages >= AI_LOOK_LIMITS.webPages) return failed("limit", SAID.pagesUsed);
   known.pages++;
+  const time = AbortSignal.timeout(Math.max(1, Math.min(timeLeft(ctx), PAGE_MS)));
+  let started = false;
   let got: WebPage;
   try {
-    got = await pageFetcher(app).fetch(one.url, { rules: hostRules(app.db), signal: ctx.signal, language: ctx.locale, chat: true });
+    got = await fetcher.fetch(one.url, { rules, signal: AbortSignal.any([ctx.signal, time]), language: ctx.locale, chat: true, started: () => (started = true) });
   } catch (err) {
     if (ctx.signal.aborted) throw err;
-    return notRead(err instanceof WebFetchError ? { error: err.code, ...(err.status ? { status: err.status } : {}) } : { error: "unreachable" });
+    return notRead(failureOf(err, time.aborted, started));
+  } finally {
+    // Only what a site was asked for counts.
+    if (!started) known.pages--;
   }
   ctx.signal.throwIfAborted();
   if (!got.text.trim()) return notRead({ error: "unreadable" });
   // From here on in one go.
   const title = titleShown(webLine(got.title) || one.title);
-  const n = state.sources.number({ type: "web", url: got.url, title });
+  const n = state.sources.number({ type: "web", url: got.url, title }, one.url);
   Object.assign(one, { n, read: true });
   state.given.outside = true;
   known.given = true;
   const most = room - 400;
   const inPart = got.truncated || got.text.length > most;
-  const block = aiFence.block(ctx.tag, cut(got.truncated ? `${got.text} […]` : got.text, most), { n, kind: WEB_PAGE, title: titleGiven(title), url: got.url, given: inPart ? "in part: its beginning" : null });
+  const block = aiFence.block(ctx.tag, cut(got.truncated ? `${got.text} […]` : got.text, most), { n, kind: WEB_PAGE, title: titleGiven(title), url: got.url, given: inPart ? IN_PART : null });
   return gave(block, { pages: [{ n, ...addressShown(one.url), title, ...(inPart ? { inPart: true as const } : {}) }] });
 }
 

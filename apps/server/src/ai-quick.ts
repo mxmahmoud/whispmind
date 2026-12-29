@@ -46,27 +46,32 @@ import { aiFence, UNTRUSTED } from "./ai-fence.js";
 import { firstObject } from "./ai-json.js";
 import {
   addressesAsked,
+  addressesIn,
+  addressesWritten,
   answerState,
   cut,
   LOOK_DAYS,
   lookLabel,
   lookUp,
+  mayWorkLater,
   NOT_LISTED,
   notListed,
   pagesFor,
+  pagesLinked,
   peopleIn,
   rowLines,
   webAsked,
   webGuard,
   weekday,
+  withoutWeb,
   wordsOf,
   type LookContext,
   type LookResult,
   type LookSource,
 } from "./ai-look.js";
 import { applyProposal, changesOf, currentChange, previewOf, proposalCheck, undoAnswer, type AtOnce, type Change, type CurrentChange } from "./ai-proposals.js";
-import { scopeOfSources, settleText } from "./ai-recipes.js";
-import { createSanitizer } from "./ai-sanitize.js";
+import { scopeOfSources } from "./ai-recipes.js";
+import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
 import type { AiMessage } from "./ai-types.js";
 import { databaseOfRow, NO_CONVERSATION, undoView } from "./ai-undo.js";
 import { undoWords } from "./ai-undo-words.js";
@@ -75,12 +80,13 @@ import { searchQuery } from "./ai-web.js";
 import { askingWords, giveAll, giveText, giveWords, nothingGiven, placesOf, trustedSpaces, untrusted, withoutNames, type GivenWords, type Places, type Words } from "./ai-words.js";
 import { withoutTokenScope } from "./api-tokens.js";
 import { serverTimeZone } from "./automations.js";
-import { prosemirrorToText, readContent } from "./collab.js";
+import { prosemirrorToText, readContent, type ProseMirrorNode } from "./collab.js";
 import type { Db } from "./db/index.js";
 import { aiRunProposals, aiRuns, pages, users, workspaces } from "./db/schema.js";
 import { HttpError, notFound } from "./http.js";
 import { withLocale } from "./i18n.js";
-import { getChain, getPageRole, isTrashed, memberWorkspaceIds } from "./permissions.js";
+import { parseMarkdown } from "./markdown-in.js";
+import { getChain, getPageRole, isTrashed, memberWorkspaceIds, pageReader } from "./permissions.js";
 import { getInstanceSettings } from "./settings.js";
 
 /**
@@ -96,6 +102,7 @@ import { getInstanceSettings } from "./settings.js";
  * they are for the whole answer, and each round adds the reply and one message with its results. Before its last call the model
  * is told that nothing more is looked up. When it still only asks for more, and the answer has no word and no change to show, the
  * answer ends with a sentence of the app's that says so. A few words that only led up to such a request are no word of an answer.
+ * A reply that is meant for the app and holds nothing that it reads is told so once, with the forms again, and the model is asked anew.
  *
  * The changes are those of the work in steps, with the same lists, checks, cleaning and routes (ai-changes.ts, ai-proposals.ts): the
  * model names places by short names, never by ids, and what it can do is a closed list. When the person has changes applied at
@@ -206,6 +213,11 @@ export interface QuickQuestion {
    * so that what was changed before they were asked is this answer's too, and is made once.
    */
   answerOf?: string | null;
+  /**
+   * What they typed or said when they were asked, where that holds more than a plain yes ("yes, but only the opening hours"): the model
+   * is told, in their own words. 300 characters at most.
+   */
+  said?: string;
 }
 
 /**
@@ -371,12 +383,21 @@ function changesWatch(): (after: string) => boolean {
 }
 
 const isTold = (value: Record<string, unknown> | null): value is Record<string, unknown> => !!value && KEYS.some((key) => key in value);
+/** Whether an object names something to look up itself, without the list that belongs around it ({"web":"words"}). */
+const namesLookup = (value: Record<string, unknown> | null): value is Record<string, unknown> => !!value && AI_LOOK_KINDS.some((kind) => kind in value);
+/** Whether that is all there is in it, and can be read: without the mark, any other object may be an example. */
+const isLookup = (value: Record<string, unknown> | null): value is Record<string, unknown> =>
+  namesLookup(value) && Object.keys(value).every((key) => key === "from" || key === "to" || (AI_LOOK_KINDS as readonly string[]).includes(key)) && lookupsIn(value).every((one) => one.kind !== "unknown");
 /** After a text, a line that starts like the object, in a fence or not, or like a mark that isn't the request's. */
-const UNMARKED_FROM = new RegExp(`\\n[ \\t]*(?:(?:\`{3}(?:json)?\\s*)?\\{\\s*"(?:${KEYS.join("|")})"|<act-)`, "i");
+const UNMARKED_FROM = new RegExp(`\\n[ \\t]*(?:(?:\`{3}(?:json)?\\s*)?\\{\\s*"(?:${KEYS.join("|")})"|<act[->])`, "i");
 /** The end of a text that may still come to start so. */
 const UNMARKED_YET = /\n[ \t]*(?:`{1,3}(?:j(?:s(?:on?)?)?)?|(?:`{3}(?:json)?\s*)?(?:\{\s*(?:"[a-z]{0,7}"?)?)?)$/i;
 /** Such lines when they are all that follows: the object alone, whatever mark, fence or closing tag is around it. */
-const UNMARKED = /^\s*(?:<act-[^>\s]*>?\s*)?(?:`{3}(?:json)?\s*)?(\{[\s\S]*\})\s*(?:`{3}\s*)?(?:<\/act-[^>\s]*>\s*)?$/i;
+const UNMARKED = /^\s*(<act(?:-[^>\s]*>?|>)\s*)?(?:`{3}(?:json)?\s*)?(\{[\s\S]*\})\s*(?:`{3}\s*)?(?:<\/act(?:-[^>\s]*)?>\s*)?$/i;
+
+/** In what follows the mark and can't be read: a change that was meant, or something to look up. */
+const LOST_CHANGE = /\bchanges["']?\s*:(?!\s*(?:null|\[\s*\]))|\b(?:undo|redo)["']?\s*:\s*true/;
+const LOST_LOOKUP = new RegExp(`\\b(?:tools|${AI_LOOK_KINDS.join("|")})["']?\\s*:`);
 
 /** Where a text begins to look like the object without its mark, or may come to, with the space before it: from there on it is held back until its end tells. */
 const unmarkedFrom = (text: string): number => text.slice(0, (UNMARKED_FROM.exec(text) ?? UNMARKED_YET.exec(text))?.index ?? text.length).trimEnd().length;
@@ -397,12 +418,12 @@ const hasReplyForm = (value: Record<string, unknown>): boolean =>
 
 /** The object that a text ends with, when it came without the mark of the request; null for anything else, which is text. */
 function unmarked(text: string): Record<string, unknown> | null {
-  const written = UNMARKED.exec(text)?.[1];
+  const [, mark, written] = UNMARKED.exec(text) ?? [];
   if (!written) return null;
   try {
     const value: unknown = JSON.parse(written);
     const told = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
-    return isTold(told) && hasReplyForm(told) ? told : null;
+    return (isTold(told) && hasReplyForm(told)) || (mark && isLookup(told)) ? told : null;
   } catch {
     return null;
   }
@@ -414,15 +435,27 @@ function unmarked(text: string): Record<string, unknown> | null {
  * clear what it is: smaller models forget the mark.
  *
  * After a text, the object counts only with the mark: a page quoted in the answer may hold one. A model that forgot the mark there, or
- * miswrote it, has its object neither shown nor carried out: when it asked for a change, `unread` says that something was lost.
+ * miswrote it, has its object neither shown nor carried out: when it asked for a change, `unread` says that something was lost, and
+ * when it asked for something to be looked up, `unasked` does. So it is with an object that breaks off.
+ *
+ * `object` is what the reply was meant to tell the server, whether anything of it can be read or not (`{}` for what is no object);
+ * null when it told nothing.
  */
-export function quickReader(tag: string): QuickReader & { told(): Record<string, unknown> | null; lookups(): QuickLookup[]; unread(): boolean } {
+export function quickReader(tag: string): QuickReader & {
+  told(): Record<string, unknown> | null;
+  lookups(): QuickLookup[];
+  unread(): boolean;
+  unasked(): boolean;
+  object(): Record<string, unknown> | null;
+} {
   const mark = `<${tag}`;
   let waiting = "";
   let after: string | null = null;
   let started = false;
   let told: Record<string, unknown> | null = null;
+  let object: Record<string, unknown> | null = null;
   let broken = false;
+  let unasked = false;
   const changesCome = changesWatch();
 
   /** Where the end of the text begins that could be the start of the mark, with the space before it. */
@@ -468,23 +501,31 @@ export function quickReader(tag: string): QuickReader & { told(): Record<string,
       let text = "";
       if (after !== null) {
         told = firstObject(after);
-        broken = !told && /[{[\w]/.test(after);
+        object = told ?? {};
+        // What breaks off or can't be read is said to be lost only where it meant to change something, or else to look something up.
+        broken = !told && LOST_CHANGE.test(after);
+        unasked = !told && !broken && LOST_LOOKUP.test(after);
       } else if (waiting) {
         const value = started ? null : firstObject(waiting);
         const lost = started ? unmarked(waiting) : null;
-        if (isTold(value)) told = value;
-        // Without its mark it isn't shown. It is said only when it asked for a change: the text sounds as if that were made.
-        else if (lost) broken = (Array.isArray(lost.changes) && lost.changes.length > 0) || lost.undo === true || lost.redo === true;
-        else text = show(waiting.trimEnd());
+        if (isTold(value) || isLookup(value)) object = told = value;
+        // Without its mark it isn't shown. That is said when it asked for a change, as the text sounds as if that were made, and to the
+        // model when it asked for something to be looked up.
+        else if (lost) {
+          object = lost;
+          broken = (Array.isArray(lost.changes) && lost.changes.length > 0) || lost.undo === true || lost.redo === true;
+          unasked = !broken && lost.asks !== true && lookupsIn(lost).length > 0;
+        } else text = show(waiting.trimEnd());
         waiting = "";
       }
-      if (!isTold(told)) told = null;
+      if (!isTold(told) && !namesLookup(told)) told = null;
       return { text };
     },
     told: () => told,
     lookups: () => lookupsIn(told),
-    // Something came after the mark, and it can't be read: changes, most likely. Or changes came without the mark.
     unread: () => broken,
+    unasked: () => unasked,
+    object: () => object,
   };
 }
 
@@ -534,18 +575,26 @@ const isObject = (value: unknown): value is Record<string, unknown> => !!value &
 /**
  * The lookups a reply asks for, in its order: `tools`, a list of objects that name one kind each ({"find":"words"}, {"read":"P1"} or
  * {"read":3}, {"table":"D1"} with or without "from" and "to", {"days":{"from":"…","to":"…"}}, {"web":"words"}, {"page":"w3"},
- * {"help":"words"}). What has another form stays in the list as unknown, for the model to be told. Without that key, the `look` of
+ * {"help":"words"}). What has another form stays in the list as unknown, for the model to be told. One alone without its list is as
+ * good, and so is one that stands in the reply itself, without that key ({"web":"words"}). Where there is none of these, the `look` of
  * earlier versions is read as what it meant: its words as a search, its days as the rows of those days.
  */
 export function lookupsIn(told: Record<string, unknown> | null): QuickLookup[] {
   if (!told) return [];
-  if (!("tools" in told)) {
-    const look = lookOf(told);
+  const listed = told.tools === undefined || told.tools === null ? [] : Array.isArray(told.tools) ? told.tools : [told.tools];
+  const kinds = AI_LOOK_KINDS.filter((kind) => told[kind] !== undefined && told[kind] !== null);
+  const itself = kinds.length ? [Object.fromEntries([...kinds, "from", "to"].flatMap((key) => (key in told ? [[key, told[key]]] : [])))] : [];
+  if (!listed.length && !itself.length) {
+    const look = "tools" in told ? null : lookOf(told);
     return look ? [...(look.words ? [{ kind: "find" as const, words: look.words }] : []), ...(look.from && look.to ? [{ kind: "days" as const, from: look.from, to: look.to }] : [])] : [];
   }
-  // One alone, without its list, is as good.
-  const asked = Array.isArray(told.tools) ? told.tools : isObject(told.tools) ? [told.tools] : [];
-  return asked.slice(0, LOOKUPS_READ).flatMap((one: unknown): QuickLookup[] => {
+  // Beside something else that the reply says, what is no lookup there is taken for a part of that.
+  const alone = !KEYS.some((key) => told[key] !== undefined && told[key] !== null && told[key] !== false);
+  return [...lookupsRead(listed.slice(0, LOOKUPS_READ)), ...lookupsRead(itself).filter((one) => alone || one.kind !== "unknown")];
+}
+
+const lookupsRead = (asked: readonly unknown[]): QuickLookup[] =>
+  asked.flatMap((one: unknown): QuickLookup[] => {
     const unknown: QuickLookup = { kind: "unknown", written: (JSON.stringify(one) ?? "").slice(0, 120) };
     if (!isObject(one)) return [unknown];
     // Days beside the name of a database are those of its rows; with no database, they are asked for alone.
@@ -570,7 +619,6 @@ export function lookupsIn(told: Record<string, unknown> | null): QuickLookup[] {
     });
     return found.length ? found : days ? [{ kind: "days", ...days }] : [unknown];
   });
-}
 
 /** The changes a model wrote, their shape read. */
 function changesIn(told: Record<string, unknown> | null): WrittenChange[] {
@@ -670,6 +718,17 @@ const LOOKUPS: Record<AiLookKind, string> = {
   help: '{"help":"words"} searches the help of the app.',
 };
 
+/** The shortest form of each, for a model that wrote something else. */
+const LOOKUP_FORMS: Record<AiLookKind, string> = {
+  find: '{"find":"words"}',
+  read: '{"read":"P1"}',
+  table: '{"table":"D1"}',
+  days: '{"days":{"from":"2027-07-01","to":"2027-07-31"}}',
+  web: '{"web":"search words"}',
+  page: '{"page":"w3"}',
+  help: '{"help":"words"}',
+};
+
 /**
  * What the model is told for a whole answer: it stays as it is from the first call to the last, whatever is looked up meanwhile, so
  * that a service that keeps the start of an exchange ready does so for all of it.
@@ -686,6 +745,8 @@ function systemText(opts: {
   /** Why nothing is looked up on the web, where that is so; `noSearch`: pages of it can be read, and it can't be searched. */
   noWeb: string | null;
   noSearch: boolean;
+  /** Whether there is no room, no time or no call left to look anything up. */
+  noLook: boolean;
   /** What the plugin that brings the help says of it; `helpOn`: sections of it may reach the model, at once or looked up. */
   help: string;
   helpOn: boolean;
@@ -726,6 +787,7 @@ function systemText(opts: {
             `you are given the results, and go on from them. What was left out of the material can be looked up.\n${looks.map((kind) => `  ${LOOKUPS[kind]}`).join("\n")}`,
         ]
       : []),
+    ...(opts.noLook ? ["Nothing can be looked up for this answer: where something is missing in the material, say so."] : []),
     ...(opts.noWeb ? [`Nothing can be looked up on the web for this answer: ${opts.noWeb}. Say so in one sentence when they ask for the web.`] : []),
     ...(opts.noSearch ? ["The web can't be searched for this answer, as no search service is set up: only the pages whose addresses stand in their question can be read. Say so in one sentence when they ask for a search."] : []),
     ...(tools.length
@@ -885,7 +947,50 @@ export interface ChangesKept {
    * one before it; "unusable": a place that isn't listed, or nothing in it that fits; "many": more than an answer may have). Null where
    * the changes were kept before under this id: what was written then isn't known any more.
    */
-  became: (number | "double" | "unusable" | "many")[] | null;
+  became: ChangeWritten[] | null;
+  /** Then: how many of those that were written now aren't among them, more than were left out before. */
+  fresh?: number;
+}
+
+/** What a change that a model wrote is good for: its place among those that can be used, or why it has none (see ChangesKept). */
+type ChangeWritten = number | "double" | "unusable" | "many";
+interface ChangeDraft {
+  tool: string;
+  targetId?: string | null;
+  arguments: Record<string, unknown>;
+  summary?: string;
+}
+
+/** Reads the changes that a model wrote: those that can be used, each once and as many as an answer may have, and what became of each. */
+async function draftsOf(app: FastifyInstance, opts: Pick<ChangesWritten, "written" | "targets" | "tools" | "sources"> & { userId: string }): Promise<{ drafts: ChangeDraft[]; became: ChangeWritten[] }> {
+  const { userId, written, targets, tools, sources } = opts;
+  const cited: AiRunSource[] = sources.map((s) => ({ ...s, cited: false }));
+  // An address is taken only from a page of the web that the answer was given, by its number.
+  const cells: CellContext = { sanitizer: createSanitizer(scopeOfSources(cited, app.config.appUrl)), address: (n) => cited.find((s) => s.n === n)?.url };
+  const check = proposalCheck();
+  const drafts: ChangeDraft[] = [];
+  const became: ChangeWritten[] = [];
+  for (const change of written.slice(0, MAX_CHANGES * 2)) {
+    if (drafts.length >= MAX_CHANGES) break;
+    const draft = changeOf(app.db, { userId, targets, tools }, change, cells);
+    const kept = draft && (await check(userId, draft));
+    if (!kept) became.push("unusable");
+    else became.push(drafts.some((d) => sameChange(d, kept)) ? "double" : drafts.push(kept) - 1);
+  }
+  // Those that weren't looked at any more.
+  while (became.length < written.length) became.push("many");
+  return { drafts, became };
+}
+
+const sameChange = (a: Pick<ChangeDraft, "tool" | "arguments">, b: Pick<ChangeDraft, "tool" | "arguments">): boolean => a.tool === b.tool && JSON.stringify(a.arguments) === JSON.stringify(b.arguments);
+
+/**
+ * Which of the changes that a model wrote, by their places, an answer that has changes already doesn't hold: one that is written
+ * once more is no other change. One that can't be used counts, as nobody knows what it was meant to be.
+ */
+function notAmong(db: Db, answer: string, { drafts, became }: Awaited<ReturnType<typeof draftsOf>>): number[] {
+  const had = db.select({ tool: aiRunProposals.tool, arguments: aiRunProposals.arguments }).from(aiRunProposals).where(eq(aiRunProposals.runId, answer)).all();
+  return became.flatMap((one, i) => (one === "double" || (typeof one === "number" && had.some((kept) => sameChange({ tool: kept.tool, arguments: kept.arguments as Record<string, unknown> }, drafts[one]!))) ? [] : [i]));
 }
 
 /**
@@ -898,28 +1003,19 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
   const userId = person.id;
   const cited: AiRunSource[] = sources.map((s) => ({ ...s, cited: false }));
   const run = { sources: cited, web: cited.some((s) => s.type === "web") };
-  // An address is taken only from a page of the web that the answer was given, by its number.
-  const cells: CellContext = { sanitizer: createSanitizer(scopeOfSources(cited, app.config.appUrl)), address: (n) => cited.find((s) => s.n === n)?.url };
-  const check = proposalCheck();
-  const drafts: { tool: string; targetId?: string | null; arguments: Record<string, unknown>; summary?: string }[] = [];
-  /** Changes written twice: the second one isn't missing. */
-  let doubles = 0;
-  const became: NonNullable<ChangesKept["became"]> = [];
-  for (const change of written.slice(0, MAX_CHANGES * 2)) {
-    if (drafts.length >= MAX_CHANGES) break;
-    const draft = changeOf(db, { userId, targets, tools }, change, cells);
-    const kept = draft && (await check(userId, draft));
-    if (!kept) became.push("unusable");
-    else if (drafts.some((d) => d.tool === kept.tool && JSON.stringify(d.arguments) === JSON.stringify(kept.arguments))) {
-      doubles++;
-      became.push("double");
-    } else became.push(drafts.push(kept) - 1);
+  const { drafts, became } = await draftsOf(app, { userId, written, targets, tools, sources });
+  // Asked before, under the same name: what came of it then is what comes of it, whatever can be used of this.
+  const before = answerChanges(app, userId, answer);
+  if (before.length) {
+    const then = db.select({ result: aiRuns.result }).from(aiRuns).where(and(eq(aiRuns.id, answer), eq(aiRuns.userId, userId))).get()?.result as { leftOut?: unknown } | null | undefined;
+    // The same list written once more has the same ones that can't be used: those were counted then.
+    const fresh = Math.max(0, notAmong(db, answer, { drafts, became }).length - (typeof then?.leftOut === "number" ? then.leftOut : 0));
+    return { answer, changes: before, ...someLeft(then?.leftOut), became: null, ...(fresh ? { fresh } : {}) };
   }
-  // Those that weren't looked at any more.
-  while (became.length < written.length) became.push("many");
   if (!drafts.length) return null;
   // What it wrote and isn't among them: a place that isn't listed, values that fit no column, or more changes than an answer may have.
-  const leftOut = written.length - drafts.length - doubles;
+  // Of a change written twice, the second one isn't missing.
+  const leftOut = became.filter((one) => one === "unusable" || one === "many").length;
 
   const looks: CurrentChange[] = drafts.map((draft) => currentChange(app, userId, run, draft));
   const asked = drafts.map((draft, i) => askedOf(draft.tool as ChangeTool, looks[i]!.change, draft.targetId ?? null, db));
@@ -929,12 +1025,6 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
     return { userId, applies, outside: given.outside, others: given.others, trusted, changes: asked };
   };
   const waits = waitsOf(db, askedNow());
-  // Asked before, under the same name: what came of it then is what comes of it.
-  const before = answerChanges(app, userId, answer);
-  if (before.length) {
-    const then = db.select({ result: aiRuns.result }).from(aiRuns).where(and(eq(aiRuns.id, answer), eq(aiRuns.userId, userId))).get()?.result as { leftOut?: unknown } | null | undefined;
-    return { answer, changes: before, ...someLeft(then?.leftOut), became: null };
-  }
   const at = new Date();
   const ids = drafts.map(() => randomUUID());
   const why: Record<string, Waits["why"]> = {};
@@ -1007,6 +1097,8 @@ const LEAST_ROOM = 1_000;
 /** The characters of the question that the results of lookups repeat, and those of a passing note. */
 const QUESTION_AGAIN = 2_000;
 const NOTE_MAX = 200;
+/** The characters of what the person said when they were asked (QuickQuestion.said). */
+const SAID_MAX = 300;
 /**
  * The app's own sentence for an answer that only asked for more and said nothing, in each language, and what a model is given in
  * place of an earlier answer that is this sentence: read as its own words, it would say them again when the person asks again.
@@ -1027,6 +1119,7 @@ function cameToNothing(answer: string): boolean {
 const NOT_RUN = {
   unknown: "This is no lookup: use one of the forms you were given.",
   again: "You have this already.",
+  inVain: "You asked for this before, and there was nothing to have.",
   many: "Not run: too many at once.",
   noHelp: "The help can't be searched here.",
   noTime: "There was no time left to look this up.",
@@ -1052,25 +1145,41 @@ const LEFT_OUT = { double: "the same as one before it", unusable: "it names noth
  * words. Nothing of what a change holds is in these lines: a title or a summary may be anybody's text.
  */
 function changesSaid(made: ChangesKept, written: number): string[] {
-  const state = (change: AiProposalPreview | undefined): string => {
-    if (!change) return "left out (the conversation is gone)";
-    const { status, waits } = change.proposal;
-    if (status === "applied") return "made";
-    if (status === "failed") return "could not be made (the app refused it as things are)";
-    if (status === "dismissed") return "left out (the person dismissed it)";
-    return `shown to be confirmed (${waits.length ? WAITS_SAID[waits[0]!] : "the person decides"})`;
-  };
-  const { became } = made;
+  const { became, fresh } = made;
   // Kept before under the name of this question: what it writes now isn't made again.
-  if (!became) return ["The changes of this question were kept before, and are not made twice. They are now:", ...made.changes.map((change, i) => `Change ${i + 1}: ${state(change)}.`)];
+  if (!became)
+    return [
+      "The changes of this question were kept before, and are not made twice. They are now:",
+      ...made.changes.map((change, i) => `Change ${i + 1}: ${changeState(change)}.`),
+      ...(fresh ? [`Of the changes you wrote now, ${fresh} ${fresh === 1 ? "is" : "are"} not among them: left out, as the changes of an answer are taken once.`] : []),
+    ];
   return Array.from({ length: written }, (_, i) => {
     const at = became[i] ?? "many";
-    return `Change ${i + 1}: ${typeof at === "number" ? state(made.changes[at]) : `left out (${LEFT_OUT[at]})`}.`;
+    return `Change ${i + 1}: ${typeof at === "number" ? changeState(made.changes[at]) : `left out (${LEFT_OUT[at]})`}.`;
   });
 }
 
-/** Every number that a reference to a source may hold: read aloud, an answer names none of them. */
-const ANY_NUMBER: ReadonlySet<number> = new Set(Array.from({ length: 1_000 }, (_, n) => n));
+/** How a change stands now, in the app's own words. */
+function changeState(change: AiProposalPreview | undefined): string {
+  if (!change) return "left out (the conversation is gone)";
+  const { status, waits, undo } = change.proposal;
+  if (undo === "undone") return "made, and undone since";
+  if (status === "applied") return "made";
+  if (status === "failed") return "could not be made (the app refused it as things are)";
+  if (status === "dismissed") return "left out (the person dismissed it)";
+  return `shown to be confirmed (${waits.length ? WAITS_SAID[waits[0]!] : "the person decides"})`;
+}
+
+/** What a change is about, by the titles that stand in it: text of anybody, for a model only between the tags of its answer. */
+function changeTitles({ changes, place }: AiProposalPreview): string {
+  const titles = changes.flatMap((one) => {
+    if (one.kind === "page" || one.kind === "trash") return [one.title];
+    if (one.kind === "template") return [one.name];
+    return one.kind === "row" ? one.cells.flatMap((cell) => (cell.property.type === "title" && typeof cell.proposed === "string" ? [cell.proposed] : [])) : [];
+  });
+  return [titles.map((title) => `"${cut(title, 80)}"`).join(", "), place?.title ? `in "${cut(place.title, 80)}"` : ""].filter(Boolean).join(" ");
+}
+
 const CODE = /```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`/;
 /** A ref of something that can be changed, or a handle of a page of the web, as a model is given them. */
 const REF = /[SPRDT]\d{1,3}|[wu]\d{1,3}/;
@@ -1111,6 +1220,131 @@ const withoutRefs = (text: string, known: RefsKnown): string =>
     // As a name of its own: not as the end of a longer word.
     return title && before.endsWith(title) && !/[\p{L}\p{N}]/u.test(before.at(-title.length - 1) ?? "") ? "" : all;
   });
+
+/** Code, else numbers in brackets that aren't the text of a link, with the space before them. */
+const NUMBERS = new RegExp(`(${CODE.source})|([ \\t]?)\\[(\\d{1,3}(?:\\s?,\\s?\\d{1,3})*)\\](?!\\()`, "g");
+/**
+ * A text without the references that name no source, and the sources that it refers to; `spoken`: without any reference. Not every
+ * number in brackets is one. What a text of the person's own has the same written so (`own`: a footnote, a list, a title) stays, and
+ * so do numbers of which none is a source, unless it is one alone that stands where a reference does: after a word and a space, or
+ * after a full stop. "[3, 5, 9]" is a list, and "row[0]" a place in one.
+ */
+function withoutFalseNumbers(text: string, sources: ReadonlySet<number>, spoken: boolean, own: (written: string) => boolean): { text: string; cited: Set<number> } {
+  const cited = new Set<number>();
+  const left = text.replace(NUMBERS, (all: string, code: string | undefined, space = "", list = "", at: number) => {
+    if (code !== undefined) return all;
+    const asked = (list as string).split(",").map(Number);
+    const known = asked.filter((n) => sources.has(n));
+    if (known.length < asked.length && own(all.trim())) return all;
+    if (!known.length) {
+      const before = text[at - 1] ?? "\n";
+      return asked.length > 1 || before === "\n" || (!space && /[\p{L}\p{N}_]/u.test(before)) ? all : "";
+    }
+    if (spoken) return "";
+    for (const n of known) cited.add(n);
+    return known.length === asked.length ? all : `${space}[${known.join(", ")}]`;
+  });
+  return { text: left, cited };
+}
+
+/** A text of a page with its brackets as they are read: as Markdown, a bracket that is none of its own has a backslash before it. */
+const unescaped = (text: string): string => text.replace(/\\([[\]])/g, "$1");
+
+/** Stands around the number of a piece of code that was put aside: a sign that no text of an answer holds. */
+const PIECE = "\uE000";
+/** A line that opens a block of code for every reader of the app, and signs that some of them may take for one. */
+const FENCE_LINE = /^( {0,3})(```|~~~)[ \t]*[\w+#-]{0,30}[ \t\r]*$/;
+const FENCE_SIGN = /`{3}|~{3}/;
+/**
+ * Puts the code of a text aside, for the rest to be cleaned: what stands in code is shown as it is, and links to nothing. Only what
+ * every reader takes for code, though: the chat, the server and others don't agree on every corner, and what one of them reads as a
+ * link must not pass as code here. So a block opens and closes on lines of its own, and the code within a line is put aside only in
+ * a paragraph where each "`" has its other one on the same line, and where no link, address or tag may hold one of them. Null when
+ * there is no code, or when it can't be told.
+ */
+function codeApart(text: string): { text: string; pieces: string[] } | null {
+  if (text.includes(PIECE) || !/`|~~~/.test(text)) return null;
+  const pieces: string[] = [];
+  const aside = (code: string) => `${PIECE}${pieces.push(code) - 1}${PIECE}`;
+  const out: string[] = [];
+  let paragraph: string[] = [];
+  const flush = () => {
+    out.push(...codeInLines(paragraph, aside));
+    paragraph = [];
+  };
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const [, indent = "", mark] = FENCE_LINE.exec(line) ?? [];
+    if (mark) {
+      let end = i + 1;
+      while (end < lines.length && !lines[end]!.trim().startsWith(mark)) end++;
+      const close = lines[end];
+      if (close === undefined || close.trimEnd() !== `${indent}${mark}`) return null;
+      // Under an item of a list, a line that isn't indented, or an empty one, may end the item and the block with it.
+      if (indent && lines.slice(i, end).some((one) => !one.startsWith(indent) || !one.trim())) return null;
+      flush();
+      out.push(aside(lines.slice(i, end + 1).join("\n")));
+      i = end;
+    } else if (FENCE_SIGN.test(line)) return null;
+    else if (line.trim()) paragraph.push(line);
+    else {
+      flush();
+      out.push(line);
+    }
+  }
+  flush();
+  return pieces.length ? { text: out.join("\n"), pieces } : null;
+}
+
+/** The lines of a paragraph with the code in them put aside, or as they are where it can't be told for sure (see codeApart). */
+function codeInLines(lines: readonly string[], aside: (code: string) => string): readonly string[] {
+  const read = lines.map((line) => {
+    const parts: { text: string; code: boolean }[] = [];
+    let from = 0;
+    for (let i = 0; i < line.length; i++) {
+      if (line[i] === "\\") {
+        if (line[i + 1] === "`") return null;
+        i++;
+      } else if (line[i] === "`") {
+        const mark = line[i + 1] === "`" ? "``" : "`";
+        let end = line.indexOf(mark, i + mark.length);
+        // As many signs close it as open it.
+        while (end >= 0 && (line[end - 1] === "`" || line[end + mark.length] === "`")) end = line.indexOf(mark, end + 1);
+        const code = end < 0 ? null : line.slice(i, end + mark.length);
+        // In a table, a "|" ends the cell, and the code with it.
+        if (!code || code.includes("|")) return null;
+        parts.push({ text: line.slice(from, i), code: false }, { text: code, code: true });
+        i = end + mark.length - 1;
+        from = i + 1;
+      }
+    }
+    return [...parts, { text: line.slice(from), code: false }];
+  });
+  if (read.some((parts) => !parts)) return lines;
+  const around = read.map((parts) => parts!.map((part) => (part.code ? PIECE : part.text)).join("")).join("\n");
+  // A link whose address isn't a plain one, a tag, an address that runs into the code, or the definition of a link.
+  if (/\]\((?![^\s()<>"'\uE000]*\))|<(?![\s\d=])|:\/\/\S*\uE000|^[ \t>*+-]*\[[^\]]*\]:/m.test(around)) return lines;
+  return read.map((parts) => parts!.map((part) => (part.code ? aside(part.text) : part.text)).join(""));
+}
+
+/** Whether a text, read as it is when it is put into a page, holds no picture and no link but to what it may lead to. */
+function leadsOnlyTo(text: string, sanitizer: AiSanitizer): boolean {
+  const fine = (node: ProseMirrorNode): boolean =>
+    node.type !== "image" && !(node.marks ?? []).some((mark) => mark.type === "link" && !sanitizer.allows(String(mark.attrs?.href ?? ""))) && (node.content ?? []).every(fine);
+  return fine(parseMarkdown(text));
+}
+
+/**
+ * What a reply told the server, as it is given to the model again: whole, whatever its length. Where that is more than there is room
+ * for, the texts in it are cut, and in the end the changes are only named.
+ */
+function objectWithin(told: Record<string, unknown>, most: number): string {
+  const written = (value: unknown, longest: number) => JSON.stringify(value, (_key, one: unknown) => (typeof one === "string" && one.length > longest ? cut(one, longest) : one));
+  const named = Array.isArray(told.changes) ? { changes: told.changes.map((change: unknown) => ({ tool: isObject(change) ? String(change.tool ?? "") : "" })) } : {};
+  const tries = [...[Number.POSITIVE_INFINITY, 400, 120, 40].map((longest) => [told, longest] as const), [{ ...named, ...("tools" in told ? { tools: told.tools } : {}) }, 40] as const, [named, 40] as const];
+  return tries.map(([value, longest]) => written(value, longest)).find((object) => object.length <= most) ?? "{}";
+}
 
 /** A bound that the caller gives, as a whole number within what it may be; `instead` when it gives none. */
 const bound = (value: unknown, instead: number, least: number, most: number): number =>
@@ -1153,6 +1387,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   };
   const { acts, applies, trusted } = rules();
   const question = input.question.trim().slice(0, MAX_QUESTION);
+  /** What they said when they were asked whether the web may be used, on one line. */
+  const answered = typeof input.said === "string" ? cut(plain(input.said).replace(/\s+/g, " ").trim(), SAID_MAX) : "";
   const chatId = input.chatId && idOf.safeParse(input.chatId).success ? input.chatId : null;
   const last = lastAnswerOf(db, userId, { chatId, lastAnswer: input.lastAnswer });
   // Under the name of the question, where it has one: asked again, it changes nothing twice. One that goes on with the answer to an
@@ -1238,7 +1474,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   /** Whether the web may be used for them now (it is asked again before each use), and why this answer looks nothing up there: the model is told, and says so when it is asked to. */
   const guard = webGuard(db, userId, app.aiRuns.provider());
   /** The addresses in their own question, by the handles they are read by: the only ones beside the results of the answer's own searches. */
-  const typed = input.v === 2 ? addressesAsked(state.web, question) : [];
+  const typed = input.v === 2 ? addressesAsked(state.web, question, app.config.appUrl) : [];
   const noWeb =
     guard.why === "guest"
       ? "it isn't open to guests"
@@ -1259,6 +1495,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   /** The characters that are left for what is looked up, and whether the model was told to answer with what it has: nothing more is looked up then. */
   let room = 0;
   let lastCall = false;
+  /** What can be looked up for this answer, as the model is told. */
+  let looks: AiLookKind[] = [];
   /** The sources that the first message gave: those after them were looked up. */
   let fromStart = 0;
 
@@ -1269,8 +1507,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   let acted = true;
   /** The texts of the replies that make up the answer, in their order. */
   const texts: string[] = [];
-  /** What was looked up so far, each as it was asked for; what the answer shows of that; and how long it took. */
-  const ran = new Set<string>();
+  /**
+   * What was looked up so far, each as it was asked for, and whether it gave something; how many that were; what the answer shows of
+   * that; and how long it took. A lookup that may work a second time is forgotten: it can be asked for again.
+   */
+  const ran = new Map<string, boolean>();
+  let looked = 0;
   const activity: AiActivity[] = [];
   let ms = 0;
   /** Where the results stand that were written last, in the messages. */
@@ -1288,6 +1530,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
    */
   let wanting = false;
   let leading = false;
+  /** Whether the reply that ends the answer was only meant for the app, which can't read it; and whether the model was told of one. */
+  let wordless = false;
+  let corrected = false;
   /** What the person is asked before the answer goes on, once it has stopped for that. */
   let paused: AiWebConsent | null = null;
   /**
@@ -1318,12 +1563,15 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const spaces = db.select({ id: workspaces.id, name: workspaces.name }).from(workspaces).where(inArray(workspaces.id, memberWorkspaceIds(db, userId))).all();
     /** Not the person's own, but in a database of theirs that the question names: an imported row, or one that a guest may write in. */
     const inNamed = (id: string) => !isMine(id) && !places.page(id).strangers && byName.includes(databaseOfRow(db, id) ?? "");
+    // A page of the app that their question links to: it is looked into like any page of theirs, and never asked of the web.
+    const linked = everything ? pagesLinked(question, app.config.appUrl).filter((id) => id !== current && !!pageReader(db, userId).role(id) && !isTrashed(getChain(db, id))) : [];
     const says = (name: string) => fold(name).length >= 3 && askedFor.includes(fold(name));
     const namesOthers =
       matches.some((p) => p.kind === "row" && inNamed(p.id)) ||
       (byName.length > 0 && !byName.some(hasOwnNames)) ||
       named.some((id) => !hasOwnNames(id)) ||
       spaces.some((space) => says(space.name) && !isOwn(places.space(space.id))) ||
+      linked.some((id) => !isMine(id)) ||
       (!!input.page && !!current && !isMine(current));
     const wide = all || !ownFits || namesOthers;
     /** Whether a text may be given; what is given is noted. */
@@ -1378,22 +1626,23 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     state.targets.tell([...targets.filter((target) => target.kind === "row"), ...listed.listed]);
     for (const target of listed.listed) if (target.kind === "database") giveWords(given, places.names(target.id));
 
-    const parts: string[] = [];
+    /** The parts of the material, in their order. Some speak of looking things up, where that can be done (`look`): that is known last. */
+    const parts: (string | ((look: boolean) => string[]))[] = [];
     if (listed.text) parts.push(listed.text);
     const unnamed = names.filter((d) => !databases.some((one) => one.id === d.id)).slice(0, 20).filter((d) => give(places.names(d.id)));
     const othersFit = wide ? 0 : matches.filter((p) => !isMine(p.id) && !places.page(p.id).strangers).length;
-    const leftOut = [
+    const leftOut = (look: boolean) => [
       ...(!all && databases.some((d) => places.page(d.id).strangers) ? ["Rows of synced calendars and of forms are left out here."] : []),
       ...(!wide && (databases.some((d) => !hasOwnNames(d.id)) || othersFit)
-        ? [`Places and rows that other people write in are left out here.${othersFit ? ` ${othersFit} of them fit the message, too: look them up when one of those may be meant.` : ""}`]
+        ? [`Places and rows that other people write in are left out here.${othersFit ? ` ${othersFit} of them fit the message, too${look ? ": look them up when one of those may be meant" : ""}.` : ""}`]
         : []),
       ...(current && !openIsGiven ? ["The page they have open is left out here, as other people write in it."] : []),
     ];
-    const missing = [
+    const missing = (look: boolean) => [
       ...(near.left.length ? [`Not looked at, as there are too many rows: ${near.left.slice(0, 10).map((title) => cut(title, 60)).join(", ")}.`] : []),
       ...(unnamed.length ? [`Databases that aren't given here: ${unnamed.map((d) => cut(d.title, 60)).join(", ")}.`] : []),
-      ...leftOut,
-      ...(leftOut.length && callsMost > 1 ? ["What is left out here can be looked up."] : []),
+      ...leftOut(look),
+      ...(leftOut(look).length && look ? ["What is left out here can be looked up."] : []),
     ];
     const lines = rowLines(rows, refs, sizes.rows);
     // What is near and isn't among these lines is said, by database: its name is then given too.
@@ -1401,11 +1650,19 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const rest = near.rest(new Set([...inLines, ...matching.map((row) => row.id)]));
     for (const d of rest.databases.slice(0, NOT_LISTED)) giveWords(given, places.names(d.id));
     // Where something else is left out too, which the notes after it say, no day is called whole.
-    const more = notListed(missing.length ? { ...rest, whole: null } : rest, span, { unfit: matching.filter((row) => !inLines.has(row.id)).length, refs: acts, look: callsMost > 1 });
+    const unfit = matching.filter((row) => !inLines.has(row.id)).length;
+    const more = (look: boolean) => notListed(missing(look).length ? { ...rest, whole: null } : rest, span, { unfit, refs: acts, look });
     parts.push(
       aiFence.block(tag, rows.length ? lines.text : "(none)", { kind: "rows due or happening soon, not done, or whose title fits the message", from: span.from, to: span.to }),
-      ...[...(more ? [more] : []), ...missing].map((line) => aiFence.block(tag, line, { kind: "note" })),
+      (look) => [more(look) ?? [], ...missing(look)].flat().map((line) => aiFence.block(tag, line, { kind: "note" })),
     );
+    const linkedTitles = linked.filter((id) => may(id)).map((id) => ({ id, title: getChain(db, id)[0]?.title || "Untitled" }));
+    if (linkedTitles.length)
+      parts.push(
+        aiFence.block(tag, linkedTitles.map(({ id, title }) => `[${state.sources.number({ type: "page", id, title })}] ${cut(title, 120)}`).join("\n"), {
+          kind: "pages of theirs that their question links to, each after the number it is read by",
+        }),
+      );
 
     // A question that names a database is answered from its table, as a lookup of it would bring it: counts over all its rows, and
     // more rows than are near. Only when they ask to be told something: nothing is left out then, and what is given is noted. And
@@ -1454,22 +1711,42 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     });
     // A conversation starts with a question.
     while (messages[0]?.role === "assistant") messages.shift();
-    const written = (material: readonly string[]) => `${material.join("\n\n")}${input.help?.text ? `\n\n${input.help.text}` : ""}\n\n${clock(now, zone)}\n\n${question}`;
-    let message = written(parts);
+    // What was changed before they were asked something is a part of this answer: the model must neither write it again nor say that
+    // nothing was changed. The titles in it may be anybody's text.
+    const done = madeBefore ? answerChanges(app, userId, madeBefore) : [];
+    const doneTitles = done.flatMap((change, i) => {
+      const titles = changeTitles(change);
+      if (titles && change.proposal.targetId && getChain(db, change.proposal.targetId).length) giveWords(given, places.page(change.proposal.targetId));
+      return titles ? [`Change ${i + 1}: ${titles}`] : [];
+    });
+    const already = done.length
+      ? [
+          `Already done for this question: ${done.length} ${done.length === 1 ? "change" : "changes"}. ${done.map((change, i) => `Change ${i + 1}: ${changeState(change)}.`).join(" ")} ` +
+            "Don't write them again, and don't say that nothing was changed. No other change can be made in this answer.",
+          ...(doneTitles.length ? [aiFence.block(tag, doneTitles.join("\n"), { kind: "what these changes are about" })] : []),
+        ]
+      : [];
+    const asked = `${question}${answered ? `\n\nAsked whether the web may be used for this, they answered: ${answered}` : ""}`;
+    const written = (look: boolean, handles: readonly string[] = []) =>
+      [...parts.flatMap((part) => (typeof part === "string" ? [part] : part(look))), ...handles, ...(input.help?.text ? [input.help.text] : []), ...already, clock(now, zone), asked].join("\n\n");
+    const mayLook = callsMost > 1 && lookMost > 0;
+    let message = written(mayLook);
     // A small model reads slowly: what it is given at first and what is looked up for it share one room.
     const roomAfter = (text: string) => (input.small ? Math.max(0, AI_LOOK_LIMITS.roomSmall - text.length) : AI_LOOK_LIMITS.room);
     room = roomAfter(message);
-    lastCall = callsMost < 2 || lookMost < 1 || room < LEAST_ROOM;
+    lastCall = !mayLook || room < LEAST_ROOM;
+    // It fills the room by itself: then nothing in it may speak of looking something up.
+    if (lastCall && mayLook) message = written(false);
     // The addresses in their question, where pages of the web can be read: the model names one by its handle, and never writes an address.
     if (!lastCall && noWeb === null && typed.length) {
       const handles = aiFence.block(tag, typed.map((one) => `${one.handle} ${one.url}`).join("\n"), { kind: "the addresses in their question, each after the handle it is read by" });
-      message = written([...parts, handles]);
+      message = written(true, [handles]);
       room = roomAfter(message);
     }
     messages.push({ role: "user", content: message });
     // What can be looked up at all: their other pages only where questions on everything are on, the web where it may be used, and
     // the help where it is on.
-    const looks: AiLookKind[] = lastCall
+    looks = lastCall
       ? []
       : [
           ...(everything ? (["find"] as const) : []),
@@ -1489,6 +1766,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       looks,
       noWeb: noWeb ?? (lastCall ? "there is no room in it to look anything up" : null),
       noSearch: looks.includes("page") && !looks.includes("web"),
+      noLook: lastCall,
       help: input.help?.system ?? "",
       helpOn,
       about: input.about ?? "",
@@ -1517,45 +1795,76 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       others: [...given.others],
       ...(sources.length ? { sources } : {}),
       ...(activity.length ? { activity: [...activity] } : {}),
-      ...(ran.size ? { ms } : {}),
+      ...(looked ? { ms } : {}),
       // Anything of the web that the model was given: a page, what a search said of one, or only the titles it found.
       ...(state.web.given || state.sources.list().some((source) => source.type === "web") ? { web: true as const } : {}),
       ...(paused ? { consent: paused } : {}),
     };
   };
+  /** Keeps what the answer shows of a lookup. When there is more than may be kept, the passing notes go first, the oldest before the others. */
   const noteActivity = (entry: AiActivity) => {
-    if (activity.length < AI_ACTIVITY_MAX) activity.push(entry);
+    activity.push(entry);
+    if (activity.length <= AI_ACTIVITY_MAX) return;
+    const note = activity.findIndex((one) => one.kind === "note");
+    activity.splice(note < 0 ? activity.length - 1 : note, 1);
   };
 
   /**
-   * A text of the answer as it may be kept and shown, by what the answer has gathered up to now: links only to the pages and
-   * addresses among its sources, no image, no number that no source has, and no ref, handle or name of the tags, which mean
-   * nothing to the person (see withoutRefs for where a text of theirs holds the same). Read aloud, it names no source at all.
-   * Also gives the sources that it refers to.
+   * What the text of the answer may link to: the pages and addresses that it gathered, by every address they were given or asked for
+   * by, and the person's own, which are those in their question and the pages of the app that they may read. Also those in their
+   * pages and rows (`own`), as long as nothing that the model was given is somebody else's: no other could have had a link put there.
+   */
+  const linksOf = (text: string, own: string): Parameters<typeof createSanitizer>[0] => {
+    const scope = scopeOfSources(state.sources.list(), app.config.appUrl);
+    const theirs = !given.outside && !untrusted(given.others, trusted).length ? `${question}\n${own}` : question;
+    const readable = pageReader(db, userId);
+    const linked = [...new Set([...text.matchAll(/\/page\/([A-Za-z0-9_-]{1,64})/g)].map((found) => found[1]!))].slice(0, 100);
+    return {
+      ...scope,
+      sources: [...(scope.sources ?? []), ...state.sources.addresses(), ...addressesIn(theirs), ...addressesWritten(theirs)],
+      pages: [...(scope.pages ?? []), ...linked.filter((id) => !!readable.role(id))],
+    };
+  };
+  /**
+   * A text of the answer as it may be kept and shown, by what the answer has gathered up to now. Only what the model can have made
+   * up, or what a text of somebody else can have had it write, is taken out: links to what isn't among its sources nor the person's
+   * own, images, references to sources that there aren't, and refs, handles or the name of the tags, which mean nothing to the person
+   * (see withoutRefs and withoutFalseNumbers for where a text of theirs holds the same). Code stays as it is written. Read aloud, the
+   * text names no source at all. Also gives the sources that it refers to.
    */
   const cleaned = (text: string): { text: string; cited: Set<number> } => {
-    const sources = state.sources.list();
-    const sanitizer = createSanitizer(scopeOfSources(sources, app.config.appUrl));
     const spoken = input.spoken === true;
-    const numbers = spoken ? ANY_NUMBER : new Set(sources.map((source) => source.n));
+    const sources = new Set(state.sources.list().map((source) => source.n));
+    /** What the model was given of the person's own, their question among it: nothing of the web. */
+    const own = messages.flatMap((message) => (message.role === "user" ? [unescaped(withoutWeb(message.content, tag))] : [])).join("\n");
+    const sanitizer = createSanitizer(linksOf(text, own));
     /**
      * What a ref or a handle names in this answer, and whether something that the model was given to read holds a text: the
      * conversation before this answer, its first message and what was looked up for it, not its own replies.
      */
     const known: RefsKnown = {
       titleOf: (ref) => state.targets.of(ref)?.title ?? state.web.handles.get(ref)?.title,
-      given: (written) => messages.some((message, at) => (message.role === "user" || at < begins) && message.content.includes(written)),
+      given: (written) => messages.some((message, at) => (message.role === "user" || at < begins) && unescaped(message.content).includes(written)),
     };
-    let now = text;
-    let cited = new Set<number>();
-    // Taking something out can join what stood around it into something else: until nothing changes, a few times at most.
-    for (let pass = 0; pass < 4; pass++) {
-      const settled = settleText(withoutRefs(now, known), sanitizer, numbers, !spoken);
-      cited = settled.cited;
-      if (settled.text === now) break;
-      now = settled.text;
+    const settled = (text: string): { text: string; cited: Set<number> } => {
+      let now = text;
+      let cited = new Set<number>();
+      // Taking something out can join what stood around it into something else: until nothing changes, a few times at most.
+      for (let pass = 0; pass < 4; pass++) {
+        const next = withoutFalseNumbers(sanitizer.text(withoutRefs(now, known)), sources, spoken, (written) => own.includes(written));
+        cited = next.cited;
+        if (next.text === now) break;
+        now = next.text;
+      }
+      return { text: sanitizer.text(now), cited };
+    };
+    const apart = codeApart(text);
+    if (apart) {
+      const around = settled(apart.text);
+      const whole = around.text.replace(/\uE000(\d+)\uE000/g, (_all, at: string) => apart.pieces[Number(at)] ?? "");
+      if (leadsOnlyTo(whole, sanitizer)) return { text: whole, cited: around.cited };
     }
-    return { text: now, cited };
+    return settled(text);
   };
 
   /**
@@ -1563,9 +1872,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
    * more than a reply may take of the room.
    */
   const replyGiven = (text: string, told: Record<string, unknown>): string => {
-    const object = `<${act}>${JSON.stringify(told)}`;
     const most = AI_LOOK_LIMITS.reply;
-    return object.length + 200 < most ? `${cut(text, most - object.length - 1)}\n${object}`.trimStart() : cut(`${text}\n${object}`.trimStart(), most);
+    // Its object stays whole, or the reply would look like one that broke off.
+    const object = `<${act}>${objectWithin(told, most - 200 - act.length)}`;
+    return `${cut(text, most - object.length - 1)}\n${object}`.trimStart();
   };
 
   /** Counts changes that the model wrote and that aren't made among those the answer left out: the note under its changes says how many. */
@@ -1584,11 +1894,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
   /**
    * Does what a reply says besides its text, in the order that counts. It asks back: nothing else of it is read. It wants the last
-   * changes taken back, which is read of the first reply of an answer only. Or it writes changes: they are kept at once, and made
-   * where no press is needed, by what the answer was given up to this moment. What is looked up beside them, or after them, doesn't
-   * count for them. Gives whether the answer is over with it, and what the model is told of its changes.
+   * changes taken back, which is done for the first reply of an answer only: later on, the person is told to press for it. Or it
+   * writes changes: they are kept at once, and made where no press is needed, by what the answer was given up to this moment. What
+   * is looked up beside them, or after them, doesn't count for them. Gives whether the answer is over with it, what the model is told
+   * of its changes, and whether the reply meant to write some that can't be read.
    */
-  async function carryOut(emit: (event: QuickEvent) => void): Promise<{ over: boolean; changed: string[] }> {
+  async function carryOut(emit: (event: QuickEvent) => void): Promise<{ over: boolean; changed: string[]; tried?: boolean }> {
     const told = reading?.told() ?? null;
     if (told?.asks === true) {
       // It asks which one is meant: whatever it wrote besides would be a guess.
@@ -1597,11 +1908,14 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     }
     const now = rules();
     const way = told?.undo === true ? "undo" : told?.redo === true ? "redo" : null;
-    // "Undo that" is about the answer before this one: once this one has changes itself, or goes on with one that has, it would take those back.
-    if (way && acts && replies === 1 && !answerChanges(app, userId, answerId).length) {
+    if (way && acts) {
       // Changes written beside it aren't read: "no, make it oat milk" takes the milk back, and its text must not stand as if the rest were done.
       const beside = changesIn(told).length ? ` ${t("ai.quick.newNotMade")}` : "";
       if (!now.acts) closing = t("ai.quick.notHere");
+      // "Undo that" is about the answer before this one: once this one has changes itself, or goes on with one that has, it would take
+      // those back. And nothing that was looked up may bring it about. Its text sounds as if it were done, so it has to be said.
+      else if (replies > 1 || answerChanges(app, userId, answerId).length)
+        closing = (canTurn(db, answerId, way) || canTurn(db, last, way) ? t(way === "undo" ? "ai.quick.pressUndo" : "ai.quick.pressRedo") : nothingTo(way)) + beside;
       // It would be done without a press, whatever the setting says: the words of others must not bring that about.
       else if (given.outside || untrusted(given.others, now.trusted).length) closing = (canTurn(db, last, way) ? t(way === "undo" ? "ai.quick.pressUndo" : "ai.quick.pressRedo") : nothingTo(way)) + beside;
       else {
@@ -1612,18 +1926,22 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       return { over: true, changed: [] };
     }
     const written = acts ? changesIn(told) : [];
-    // The text sounds as if it were done: that nothing came of it has to be said.
-    const tried = reading?.unread() || reading?.changing() || (told?.changes !== undefined && !(Array.isArray(told.changes) && !told.changes.length));
     if (!written.length) {
-      if (acts && tried && answer) leaveOut(1, emit);
-      else if (acts && tried) closing = t("ai.quick.unclear");
-      return { over: false, changed: [] };
+      // The text sounds as if it were done: that nothing came of it has to be said. Not where the reply only says that it changes nothing.
+      const nothing = told?.changes === undefined || told.changes === null || (Array.isArray(told.changes) && !told.changes.length);
+      const tried = acts && (reading?.unread() || reading?.changing() || !nothing);
+      if (tried) answer ??= madeBefore;
+      if (tried && answer) leaveOut(1, emit);
+      else if (tried) closing = t("ai.quick.unclear");
+      return { over: false, changed: [], tried };
     }
     const line = (said: string) => written.map((_, i) => `Change ${i + 1}: ${said}.`);
-    // The changes of an answer are taken once: the rules were asked for those, with what it had read by then.
+    // The changes of an answer are taken once: the rules were asked for those, with what it had read by then. The same ones once more
+    // are no others.
     if (answer) {
-      leaveOut(written.length, emit);
-      return { over: false, changed: line("left out (the changes of this answer were written before)") };
+      const others = notAmong(db, answer, await draftsOf(app, { userId, written, targets: state.targets.usable(), tools, sources: state.sources.list() }));
+      if (others.length) leaveOut(others.length, emit);
+      return { over: false, changed: written.map((_, i) => `Change ${i + 1}: ${others.includes(i) ? "left out (the changes of this answer were written before)" : "not made twice (this answer has it already)"}.`) };
     }
     if (!now.acts) {
       closing = t("ai.quick.notHere");
@@ -1637,7 +1955,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     closing = "";
     answer = made.answer;
     under = made.note;
-    emit({ type: "changes", answer: made.answer, changes: made.changes, ...(made.note ? { note: made.note } : {}) });
+    if (made.fresh) leaveOut(made.fresh, emit);
+    else emit({ type: "changes", answer: made.answer, changes: made.changes, ...(made.note ? { note: made.note } : {}) });
     return { over: false, changed: changesSaid(made, written.length) };
   }
 
@@ -1653,12 +1972,30 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     if (!reading || acted) return over();
     acted = true;
     const told = reading.told();
-    const { over: ends, changed } = await carryOut(emit);
+    const { over: ends, changed, tried } = await carryOut(emit);
     tellBefore(emit);
     const asked = ends ? [] : reading.lookups();
+    // What it wrote before: shown as a part of the answer, or only in passing.
+    const passing = typeof note === "string" ? plain(note).replace(/\s+/g, " ").trim().slice(0, NOTE_MAX) : "";
+    // Meant for the app, and nothing that it reads: with no word for the person either, or with words that only lead up to a lookup.
+    const nothing = !ends && !asked.length && !changed.length && !tried;
+    const lost = nothing && reading.unasked();
+    wordless = nothing && !!reading.object() && !shown.trim();
+    if ((lost || (wordless && !texts.length)) && !corrected && replies < callsMost && !signal.aborted) {
+      corrected = true;
+      if (passing) {
+        noteActivity({ kind: "note", label: passing });
+        emit({ type: "tools", calls: [], note: passing });
+      } else if (shown) texts.push(shown);
+      // Without the mark, as it was written: that is what was wrong with it.
+      const again = lost && Object.keys(reading.object()!).length ? `${cut(shown, 1_000)}\n${objectWithin(reading.object()!, 1_000)}`.trimStart() : replyGiven(shown, reading.object()!);
+      boundsNow();
+      goOn(again, [noForm()], passing);
+      return went("again");
+    }
     // Told to answer with what it has, it is given no more.
     if (!told || !asked.length || lastCall || replies >= callsMost || signal.aborted) {
-      wanting = asked.length > 0 && !signal.aborted;
+      wanting = (asked.length > 0 || lost) && !signal.aborted;
       // Had it been looked up, these words would have been a passing note: they are no more of an answer now.
       leading = wanting && typeof note === "string" && !!shown;
       if (shown) texts.push(shown);
@@ -1671,6 +2008,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     /** Why something isn't looked up, in the words the model is told; null when it is. */
     const refused = (one: QuickLookup, key: string): string | null => {
       if (one.kind === "unknown") return NOT_RUN.unknown;
+      if (ran.get(key) === false) return NOT_RUN.inVain;
       if (ran.has(key) || wanted.some((other) => other.key === key)) return NOT_RUN.again;
       if (wanted.length >= AI_LOOK_LIMITS.perTurn) return NOT_RUN.many;
       return one.kind === "help" && !helpOn ? NOT_RUN.noHelp : null;
@@ -1694,18 +2032,14 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       }
     }
 
-    // What it wrote before: shown as a part of the answer, or only in passing.
-    const passing = typeof note === "string" ? plain(note).replace(/\s+/g, " ").trim().slice(0, NOTE_MAX) : "";
     if (passing) noteActivity({ kind: "note", label: passing });
     else if (shown) texts.push(shown);
-    const run = wanted.map(({ at, key, one }) => {
-      ran.add(key);
-      return { at, id: `l${ran.size}`, one };
-    });
+    const run = wanted.map(({ at, key, one }) => ({ at, id: `l${++looked}`, key, one }));
 
     const started = Date.now();
     const time = AbortSignal.timeout(Math.max(1, lookMost - ms));
-    // All of them share the room that is left, and the time.
+    // All of them share the room that is left, and the time. Where the room is too little for all, the first ones have it.
+    const roomy = Math.min(run.length, Math.max(1, Math.floor(room / LEAST_ROOM)));
     const ctx: LookContext = {
       app,
       userId,
@@ -1719,8 +2053,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       today: zonedMinute(new Date(), zone).slice(0, 10),
       zone,
       now: new Date(),
-      room: Math.floor(room / Math.max(1, run.length)),
+      room: Math.floor(room / Math.max(1, roomy)),
       signal: AbortSignal.any([signal, time]),
+      until: started + Math.max(1, lookMost - ms),
       provider: () => app.aiRuns.provider(),
       web,
     };
@@ -1728,9 +2063,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     if (calls.length || passing) emit({ type: "tools", calls, ...(passing ? { note: passing } : {}) });
     const stop = stopOf(ctx.signal);
     const found = await Promise.all(
-      run.map(async ({ id, one }): Promise<LookResult> => {
+      run.map(async ({ id, one }, i): Promise<LookResult> => {
         // Only a stop comes through, of the answer or of the time its lookups have: nothing waits longer for a service, whatever it does.
-        const result = await Promise.race([lookUp(ctx, one), stop]).catch((): LookResult => ({ ok: false, code: "limit", text: NOT_RUN.noTime, shown: {}, chars: NOT_RUN.noTime.length }));
+        const result = await Promise.race([lookUp(i < roomy ? ctx : { ...ctx, room: 0 }, one), stop]).catch((): LookResult => ({ ok: false, code: "limit", text: NOT_RUN.noTime, shown: {}, chars: NOT_RUN.noTime.length }));
         if (!signal.aborted) emit({ type: "tool", id, ok: result.ok, ...(Object.keys(result.shown).length ? { shown: result.shown } : {}), ...(result.code ? { code: result.code } : {}) });
         return result;
       }),
@@ -1739,21 +2074,49 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     ms = Math.max(ms + Date.now() - started, time.aborted ? lookMost : 0);
     // Stopped: the model isn't called again.
     if (signal.aborted) return over();
-    for (const [i, { at, id, one }] of run.entries()) {
+    for (const [i, { at, id, key, one }] of run.entries()) {
       const result = found[i]!;
+      if (!mayWorkLater(result)) ran.set(key, result.ok);
       said[at] = { text: result.text, found: result.ok };
       room -= result.chars;
       noteActivity({ id, kind: one.kind, label: calls[i]!.label, ok: result.ok, ...(Object.keys(result.shown).length ? { shown: result.shown } : {}), ...(result.code ? { code: result.code } : {}) });
     }
 
-    lastCall = replies + 1 >= callsMost || ms >= lookMost || room < LEAST_ROOM;
+    boundsNow();
+    goOn(
+      replyGiven(shown, told),
+      [
+        // What became of each change, in the app's own words: what a change holds stands in no line of it.
+        ...(changed.length ? [changed.join("\n")] : []),
+        // What was found stands between the tags of the answer, on lines of its own; a sentence of the app's follows the name of the lookup.
+        ...asked.map((one, at) => `Lookup ${at + 1}${one.kind === "unknown" ? "" : ` (${one.kind})`}:${said[at]!.found ? "\n" : " "}${said[at]!.text}`),
+      ],
+      passing,
+    );
+    return went("again");
+  }
+
+  /** Whether the next call of the model is the last one, or nothing more can be looked up for another reason. */
+  const boundsNow = () => {
+    lastCall ||= replies + 1 >= callsMost || ms >= lookMost || room < LEAST_ROOM;
+  };
+
+  /** What the model is told of a reply that was meant for the app and holds nothing that it reads: the forms once more, on one line. */
+  const noForm = (): string => {
+    const forms = [
+      ...(looks.length && !lastCall ? [`{"tools":[${looks.map((kind) => LOOKUP_FORMS[kind]).join(",")}]}`] : []),
+      ...(tools.length ? ['{"changes":[{"tool":"…","arguments":{…},"summary":"…"}]}'] : []),
+      '{"asks":true}',
+    ];
+    return `Nothing of your last reply was done: what it held for the app was no form that it reads. Answer in text, or end it with <${act}> and one object of these forms, with what you need of them: ${forms.join(", ")}.`;
+  };
+
+  /** Adds a reply and what came of it to the messages, for the model to be called again. */
+  function goOn(reply: string, came: readonly string[], passing: string): void {
     const day = zonedMinute(new Date(), zone).slice(0, 10);
     const results = [
       RESULTS,
-      // What became of each change, in the app's own words: what a change holds stands in no line of it.
-      ...(changed.length ? [changed.join("\n")] : []),
-      // What was found stands between the tags of the answer, on lines of its own; a sentence of the app's follows the name of the lookup.
-      ...asked.map((one, at) => `Lookup ${at + 1}${one.kind === "unknown" ? "" : ` (${one.kind})`}:${said[at]!.found ? "\n" : " "}${said[at]!.text}`),
+      ...came,
       ...(passing ? ["What you wrote before looking up was shown only as a passing note: write the whole answer now."] : []),
       // Only when the day has changed since the first message, which holds the time.
       ...(day !== today ? [clock(new Date(), zone)] : []),
@@ -1761,9 +2124,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       // Told only to answer, a model may still ask for what it lacks: it has to know that this is no longer looked up.
       lastCall ? "Nothing more can be looked up for this answer: where something is still missing, say so. Answer now with what you have." : "Go on: answer now, or look up what is still missing.",
     ];
-    messages.push({ role: "assistant", content: replyGiven(shown, told) }, { role: "user", content: results.join("\n\n") });
+    messages.push({ role: "assistant", content: reply }, { role: "user", content: results.join("\n\n") });
     lastResults = messages.length - 1;
-    return went("again");
   }
 
   /** Halves each text that was looked up last. The first message and the earlier results stay as they are. */
@@ -1792,14 +2154,16 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const made: QuickEvent[] = [];
     if (reading && !acted) {
       acted = true;
-      const { over } = await carryOut((event) => made.push(event));
-      wanting = !over && reading.lookups().length > 0;
+      const { over, changed, tried } = await carryOut((event) => made.push(event));
+      wanting = !over && (reading.lookups().length > 0 || reading.unasked());
+      wordless = !over && !wanting && !changed.length && !tried && !!reading.object() && !shown.trim();
       if (shown) texts.push(shown);
     }
     tellBefore((event) => made.push(event));
     const written = texts.filter(Boolean).join("\n\n");
-    // It only went on asking for more, to the last: there is no word of an answer, and nothing was changed that would speak for it.
-    const unanswered = wanting && !(leading ? texts.slice(0, -1) : texts).join("").trim() && !answer && !madeBefore;
+    // It only went on asking for more, to the last, or wrote what the app can't read: there is no word of an answer, and nothing was
+    // changed that would speak for it.
+    const unanswered = (wanting || wordless || corrected) && !(leading ? texts.slice(0, -1) : texts).join("").trim() && !answer && !madeBefore;
     // Asked back without a word: that has to be said by somebody.
     const text = asks ? (written.trim() ? "" : t("ai.quick.unclear")) : closing || (unanswered ? t("ai.quick.noAnswer") : "");
     const clean = cleaned(written);
@@ -1850,7 +2214,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     },
     next: (emit, signal, note) => as(() => next(emit, signal, note)),
     finish: () => as(finish),
-    clean: (text) => cleaned(plain(text)).text,
+    clean: (text) => as(() => cleaned(plain(text)).text),
     shrink,
   };
 }

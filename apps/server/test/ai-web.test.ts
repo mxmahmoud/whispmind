@@ -466,7 +466,7 @@ describe("safe page fetch", () => {
     for (const page of [...chat, routine]) expect((await page).text).toBe("done");
     expect(s.seen).not.toContain("/e");
 
-    // A page of the chat that is stopped while it is read keeps its turn of the chat until its request has ended.
+    // A page of the chat that is stopped while it is read ends its request, and the next answer has its turn at once.
     const one = s.fetcher({ chat: 1 });
     const reading = new AbortController();
     const asked = until(1);
@@ -474,15 +474,39 @@ describe("safe page fetch", () => {
     await asked;
     reading.abort();
     expect(await failure(cut)).toBe("cancelled");
-    const after = one.fetch(`${s.origin}/g`, { rules: {}, chat: true });
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(s.seen.slice(-1)).toEqual(["/f"]);
+    held.splice(0);
     const then = until(1);
-    release();
+    const after = one.fetch(`${s.origin}/g`, { rules: {}, chat: true });
     await then;
     expect(s.seen.slice(-1)).toEqual(["/g"]);
     release();
     expect((await after).text).toBe("done");
+  });
+
+  it("counts the time it is given from its turn on, and says when that has come", async () => {
+    const held: http.ServerResponse[] = [];
+    const s = await site((_req, res) => void held.push(res));
+    const fetcher = s.fetcher({ chat: 1 });
+    const begun: string[] = [];
+    const ask = (path: string) => fetcher.fetch(`${s.origin}${path}`, { rules: {}, chat: true, timeMs: 200, started: () => begun.push(path) });
+    // Neither site answers: the second page has its 200 ms once the first one's are over.
+    const at = Date.now();
+    const both = [ask("/one"), ask("/two")].map(failure);
+    expect(begun).not.toContain("/two");
+    expect(await Promise.all(both)).toEqual(["timeout", "timeout"]);
+    expect(Date.now() - at).toBeGreaterThanOrEqual(380);
+    expect([begun, s.seen]).toEqual([["/one", "/two"], ["/one", "/two"]]);
+    // An address that is refused as it stands is asked of nobody.
+    expect(await failure(fetcher.fetch("http://192.168.1.1/", { rules: {}, chat: true, started: () => begun.push("never") }))).toBe("private_address");
+    expect(begun).toHaveLength(2);
+    expect(["http://192.168.1.1/admin", "https://example.org:8443/", "ftp://example.org/", "https://refused.example/", "https://example.org/", `${s.origin}/`].map((address) => fetcher.refuses(address, { deny: ["refused.example"] }))).toEqual([
+      "private_address",
+      "port_not_allowed",
+      "bad_address",
+      "host_not_allowed",
+      null,
+      null,
+    ]);
   });
 
   it("is one fetcher per server, which reaches only the tests' stand-ins", async () => {

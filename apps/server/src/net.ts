@@ -50,8 +50,10 @@ export function isPrivateAddress(ip: string): boolean {
   const zeros = (n: number) => g.slice(0, n).every((x) => x === 0);
   // "::" and "::1".
   if (zeros(7) && g[7]! <= 1) return true;
-  // An IPv4 address inside an IPv6 one: mapped (::ffff:a.b.c.d), compatible (::a.b.c.d), NAT64 (64:ff9b::/96), 6to4 (2002::/16).
+  // An IPv4 address inside an IPv6 one: mapped (::ffff:a.b.c.d), translated (::ffff:0:a.b.c.d), compatible (::a.b.c.d), NAT64
+  // (64:ff9b::/96), 6to4 (2002::/16).
   if (zeros(5) && g[5] === 0xffff) return v4(g[6]!, g[7]!);
+  if (zeros(4) && g[4] === 0xffff && g[5] === 0) return v4(g[6]!, g[7]!);
   if (zeros(6)) return v4(g[6]!, g[7]!);
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return v4(g[6]!, g[7]!);
   // NAT64 within a network of one's own (64:ff9b:1::/48): where in it the IPv4 address stands is up to that network.
