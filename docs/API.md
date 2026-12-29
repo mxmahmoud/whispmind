@@ -484,7 +484,7 @@ write in a space can push to it.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/databases/:id/automations` | The database's automations, `{ "automations" }`, each with its latest `runs` (5 by default, `?runs=20` for all kept): whole, or the reduced view. Needs read access. |
+| `GET /api/databases/:id/automations` | The database's automations, `{ "automations" }`, each with its latest `runs` (5 by default, `?runs=20` for all kept: up to 20 older ones that failed in the last 7 days come after them): whole, or the reduced view. Needs read access. |
 | `POST /api/databases/:id/automations` | Creates one: `{ "name"?, "enabled"?, "trigger", "steps", "conditions"?, "timeZone"?, "access"? }`. Needs the "editor" role. Answers `{ "automation" }`. Without `enabled`, it starts off when it asks an AI, tells anyone but its owner or calls a webhook, and on otherwise. With an optional `id` of your choice (a random UUID, version 4, in lower case; 400 otherwise), here and for a personal one, the request is safe to send again: a repeat answers your automation as it is stored and changes nothing, and an id that any other automation has is refused (409 `id_taken`). |
 | `GET /api/automations` (native session) | Your own automations, personal ones and those of databases you can still read, 50 at a time: `{ "routines", "refs", "nextCursor" }`. `?cursor=` with `nextCursor` gives the next ones; it is `null` after the last. Those that need a look come first (paused by Whispmind, a last run that failed, a result that waits for you), then by name. With `?database=<id>`, all those of a database you can read; guests may ask for this one only (403 `guest_forbidden` without `database`). 404 for a database you can't read, 400 `invalid_input` for a cursor that isn't one. |
 | `POST /api/automations` (native session) | Creates a personal one, with the same body. Its trigger is `schedule` or `manual`; nothing of it may need a row, a current page or a column (400 `needs_database`). Not for guests, nor for plugins (403). |
@@ -783,8 +783,8 @@ Notifications, and on their devices when they turned notifications on). Notifica
 entry has a `kind`: `mention` and `reply` for comments, `page_mention` for a mention in a page, and `automation` or
 `system` for a notice, which also carries a `title`: what a notify step of a button or a routine says, or what the
 server reports about a routine. A notice is usually about a page. One of a routine can be about none: then `pageId` is
-`null`, and `link` is where it opens in the app (`/routines/<id>?tab=history`, for the routine's owner), or `null` when
-it is not a link.
+`null`, and `link` is where it opens in the app (`/routines/<id>?tab=history`, for the routine's owner, with `&run=<id>`
+when it says that a run failed), or `null` when it is not a link.
 
 Reminders belong to each person and need a native session; a token doesn't reach them. `GET /api/reminders` lists
 those not done yet, soonest first. Each one has `source` (`mention` for a date in a page, `custom` for one the person

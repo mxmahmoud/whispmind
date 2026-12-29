@@ -3226,7 +3226,7 @@ export const de: Catalogue = {
   "routine.history.holdRows": { one: "{count} neue Zeile für {database}", other: "{count} neue Zeilen für {database}" },
   "routine.history.inPart": { one: "{count} nur teilweise gelesen", other: "{count} nur teilweise gelesen" },
   "routine.history.instructions": "Eine Quelle enthielt Text, der sich an eine KI richtet. Prüfe das Ergebnis, bevor du es übernimmst.",
-  "routine.history.kept": "Die letzten 20 Ausführungen bleiben erhalten.",
+  "routine.history.kept": "Die letzten 20 Ausführungen bleiben erhalten, fehlgeschlagene 7 Tage lang.",
   "routine.history.leftOut": { one: "{count} ausgelassen", other: "{count} ausgelassen" },
   "routine.history.leftOutColumns": { one: "{count} Spalte ausgelassen", other: "{count} Spalten ausgelassen" },
   "routine.history.more": { one: "und {count} weitere", other: "und {count} weitere" },

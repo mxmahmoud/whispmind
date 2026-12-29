@@ -107,6 +107,8 @@ export function fromAutomation(req: FastifyRequest): boolean {
 const KEPT_RUNS = 20;
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
+/** Runs that failed are kept this long past the latest ones, KEPT_RUNS of them at most: on a busy routine they would be gone within the hour. */
+const KEPT_FAILURES = 7 * DAY;
 /** A date that arrived longer ago than this (the server was off) doesn't set anything off any more. */
 const TOO_LATE = DAY;
 /**
@@ -299,6 +301,24 @@ function latestRuns(db: Db, automationId: string, limit: number): Pick<RunLine, 
   return runs.length < limit ? [...runs, ...read(gt(automationRuns.createdAt, until), limit - runs.length)] : runs;
 }
 
+/** The runs of an automation that failed lately, past its latest ones (KEPT_FAILURES). `latest`: the ids of all of those kept. */
+function olderFailures(db: Db, automationId: string, latest: readonly string[]): Pick<RunLine, keyof typeof RUN_SHOWN>[] {
+  return db
+    .select(RUN_SHOWN)
+    .from(automationRuns)
+    .where(
+      and(
+        eq(automationRuns.automationId, automationId),
+        eq(automationRuns.status, "error"),
+        gte(automationRuns.createdAt, new Date(Date.now() - KEPT_FAILURES)),
+        notInArray(automationRuns.id, [...latest]),
+      ),
+    )
+    .orderBy(desc(automationRuns.createdAt))
+    .limit(KEPT_RUNS)
+    .all();
+}
+
 /**
  * Runs of an automation as `viewerId` sees them. Its owner alone is told why one failed, or what is noted of one that went
  * well: the text comes from steps that ran with the owner's rights, and may name what nobody else can read. The others get
@@ -372,13 +392,14 @@ export function forgetRunTexts(db: Db, automationId: string) {
 }
 
 /**
- * An automation with its latest runs, as `viewerId` sees it. One whose trigger can't be read is off, whatever is saved, as it
- * never runs.
+ * An automation with its latest runs, as `viewerId` sees it. Asked for all that are kept, it has the older ones that failed below
+ * them. One whose trigger can't be read is off, whatever is saved, as it never runs.
  */
 export function toAutomation(db: Db, a: AutomationRow, viewerId: string, runLimit = SHOWN_RUNS): Automation {
   const trigger = automationTriggerSchema.safeParse(a.trigger);
   const steps = Array.isArray(a.steps) ? (a.steps as unknown[]) : [];
   const runs = latestRuns(db, a.id, Math.min(Math.max(runLimit, 1), KEPT_RUNS));
+  if (runs.length === KEPT_RUNS) runs.push(...olderFailures(db, a.id, runs.map((r) => r.id)));
   const author = db.select({ name: users.name }).from(users).where(eq(users.id, a.createdBy)).get();
   return {
     id: a.id,
@@ -1670,8 +1691,8 @@ export function createAutomations(app: FastifyInstance) {
   }
 
   /**
-   * Keeps an automation's latest runs, its dates' runs (so a date doesn't go off again) for KEPT_DAYS, and for an hour
-   * the runs the loop guard counts: when many rows loop at once (a sync that rewrites them all), the latest runs alone
+   * Keeps an automation's latest runs, those that failed for some days more (KEPT_FAILURES), its dates' runs (so a date
+   * doesn't go off again) for KEPT_DAYS, and for an hour the runs the loop guard counts: when many rows loop at once (a sync that rewrites them all), the latest runs alone
    * would hold too few of each row's for it to stop them. Runs still to come or under way stay, and results that wait for an
    * OK. A schedule's run stays for TOO_LATE, as long as the minute check looks back to its time: without its line, the
    * time would run again.
@@ -1679,6 +1700,7 @@ export function createAutomations(app: FastifyInstance) {
   function prune(automationId: string) {
     const now = Date.now();
     const latest = latestRuns(db, automationId, KEPT_RUNS).map((r) => r.id);
+    const shown = [...latest, ...olderFailures(db, automationId, latest).map((r) => r.id)];
     db.delete(automationRuns)
       .where(
         and(
@@ -1687,14 +1709,14 @@ export function createAutomations(app: FastifyInstance) {
           or(
             lt(automationRuns.createdAt, new Date(now - KEPT_DAYS * DAY)),
             and(
-              // Past the latest: runs without a key (a change, "Run now"), a schedule's times that no check looks back to
+              // Past those shown: runs without a key (a change, "Run now"), a schedule's times that no check looks back to
               // any more and the lines that say that a limit was reached.
               or(
                 isNull(automationRuns.key),
                 and(like(automationRuns.key, "schedule:%"), lt(automationRuns.createdAt, new Date(now - TOO_LATE))),
                 like(automationRuns.key, "limit:%"),
               ),
-              latest.length ? notInArray(automationRuns.id, latest) : undefined,
+              shown.length ? notInArray(automationRuns.id, shown) : undefined,
               // But for those the loop guard counts (loops).
               or(
                 isNull(automationRuns.rowId),

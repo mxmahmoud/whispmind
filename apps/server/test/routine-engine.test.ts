@@ -1403,12 +1403,45 @@ describe("what the owner hears of runs that don't work", () => {
     await share(tasks, samId, "editor");
     const id = routine({ name: "Copy", steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] });
     await addRow("Bins");
-    expect(await feed(alex)).toMatchObject([{ kind: "system", title: "Routine “Copy” failed", excerpt: expect.stringContaining("Step 1"), link: `/routines/${id}?tab=history` }]);
+    expect(await feed(alex)).toMatchObject([{ kind: "system", title: "Routine “Copy” failed", excerpt: expect.stringContaining("Step 1"), link: `/routines/${id}?tab=history&run=${lines(id)[0]!.id}` }]);
     expect(await feed(sam)).toEqual([]);
     // A message to its owner alone that can't be made fails the same way.
     const message = personal({ name: "Morning", steps: [tell({ title: "{{= nonsense(}}" })] });
     expect(await run(message)).toMatchObject({ status: "error" });
     expect((await feed(alex)).map((n) => n.title)).toContain("Routine “Morning” failed");
+  });
+
+  it("leads to the run that failed, which stays for a week however busy the routine is", async () => {
+    const id = routine({ name: "Copy", steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] });
+    await addRow("Bins");
+    const failed = lines(id)[0]!.id;
+    expect(await feed(alex)).toMatchObject([{ title: "Routine “Copy” failed", link: `/routines/${id}?tab=history&run=${failed}` }]);
+    expect(pushes.filter((p) => p.payload.title === "Routine “Copy” failed").map((p) => p.payload.url)).toEqual([`/routines/${id}?tab=history&run=${failed}`]);
+    const add = (name: string, status: string, count: number, from: number) =>
+      app.db
+        .insert(automationRuns)
+        .values(Array.from({ length: count }, (_, i) => ({ id: `${name}-${i}`, automationId: id, status, createdAt: new Date(from + i * 1000) })))
+        .run();
+    const now = Date.now();
+    app.db.update(automationRuns).set({ createdAt: new Date(now - 2 * DAY) }).where(eq(automationRuns.id, failed)).run();
+    add("gone", "error", 2, now - 7 * DAY - HOUR);
+    add("well", "ok", 30, now - 3 * HOUR);
+    change(id, { steps: [addsIdea()] });
+    await addRow("Glass");
+    const shown = async (runs: number) => ((await alex.get(`/api/automations/${id}?runs=${runs}`)).json().automation.runs as { id: string }[]).map((r) => r.id);
+    expect(lines(id)).toHaveLength(21);
+    const all = await shown(20);
+    expect(all).toHaveLength(21);
+    expect(all.at(-1)).toBe(failed);
+    expect(await shown(5)).toHaveLength(5);
+
+    // Twenty of them at most, the latest ones.
+    add("often", "error", 25, now - DAY);
+    await addRow("Paper");
+    const many = await shown(20);
+    expect(many).toHaveLength(40);
+    expect(many.slice(20)).toEqual(Array.from({ length: 20 }, (_, i) => `often-${24 - i}`));
+    expect(lines(id)).toHaveLength(40);
   });
 
   it("is that a stop cut a run off, which is no failure of the routine", async () => {
@@ -1419,7 +1452,7 @@ describe("what the owner hears of runs that don't work", () => {
     await settle();
     expect(states(id)).toEqual([expect.stringMatching(/^error: The server stopped while this run was under way/)]);
     expect(await feed(alex)).toMatchObject([
-      { kind: "system", title: "Routine “Morning” failed", excerpt: expect.stringContaining("Check whether its steps were done"), link: `/routines/${id}?tab=history`, read: false },
+      { kind: "system", title: "Routine “Morning” failed", excerpt: expect.stringContaining("Check whether its steps were done"), link: `/routines/${id}?tab=history&run=cut`, read: false },
     ]);
     expect(app.db.select().from(automationNotices).where(eq(automationNotices.automationId, id)).all()).toMatchObject([{ userId: alexId, key: "failed:cut" }]);
     // It counts for nothing: the routine is paused after five failures of its own, as ever.

@@ -462,8 +462,10 @@ that alone doesn't make the result wait.
 ## History
 
 The tab **History** of a routine lists its last 20 runs: when, how it went, what it did in numbers ("3 rows added", "2
-people told"), and how long it took. Results that wait stand above them. For a routine that looks for several kinds, the
-number of each is given to those who may change the routine and can open the database.
+people told"), and how long it took. Results that wait stand above them. Runs that failed stay for 7 days, up to 20 of
+them below the others: on a routine that runs often they would be gone within the hour, and the notice about a failure
+leads to its run. For a routine that looks for several kinds, the number of each is given to those who may change the
+routine and can open the database.
 
 A run is shown at once as waiting for its turn, then as running, and ends as done, failed or skipped. The usual reasons
 for a skipped run:
@@ -634,7 +636,7 @@ history says so. A row that a person adds in the app gets the template as before
 | Notices a person gets from routines and buttons | 30 an hour, those about failures included |
 | People one step tells | 20 |
 | Results that wait | 20 per routine, for 14 days |
-| Runs kept in the history | 20 |
+| Runs kept in the history | 20, and for 7 days up to 20 older ones that failed |
 
 - The runs of a routine are counted from its first one: the 24 hours, or the hour, begin with it, and the next run after
   they are over begins new ones. So up to twice as many can run within a short time, at the end of one window and the

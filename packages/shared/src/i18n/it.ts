@@ -3220,7 +3220,7 @@ export const it: Catalogue = {
   "routine.history.holdRows": { one: "{count} nuova riga per {database}", other: "{count} nuove righe per {database}" },
   "routine.history.inPart": { one: "{count} letta in parte", other: "{count} lette in parte" },
   "routine.history.instructions": "Una fonte conteneva un testo rivolto a un'IA. Controlla il risultato prima di applicarlo.",
-  "routine.history.kept": "Vengono conservate le ultime 20 esecuzioni.",
+  "routine.history.kept": "Vengono conservate le ultime 20 esecuzioni e, per 7 giorni, quelle non riuscite.",
   "routine.history.leftOut": { one: "{count} tralasciata", other: "{count} tralasciate" },
   "routine.history.leftOutColumns": { one: "{count} colonna tralasciata", other: "{count} colonne tralasciate" },
   "routine.history.more": { one: "e {count} altra", other: "e {count} altre" },

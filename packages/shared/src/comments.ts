@@ -44,8 +44,8 @@ export interface CommentNotification {
   /** Null for a routine's notice, which is about no page. */
   pageId: string | null;
   /**
-   * Where it opens when there is no page: "/routines/<id>?tab=history" for the routine's owner. Null for a notice a
-   * personal routine sent to someone else: then it is not a link.
+   * Where it opens when there is no page: "/routines/<id>?tab=history" for the routine's owner, with "&run=<id>" when it
+   * says that a run failed. Null for a notice a personal routine sent to someone else: then it is not a link.
    */
   link?: string | null;
   pageTitle: string;

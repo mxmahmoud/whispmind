@@ -320,7 +320,7 @@ describe("automation queue", () => {
     const first = await addRow("Un");
     await settle();
     expect(await told()).toMatchObject([
-      { pageId: null, link: `/routines/${failing}?tab=history`, title: "La routine «\u00a0Relances\u00a0» a échoué", excerpt: expect.stringContaining(`Après ${PAUSE_AFTER} échecs d'affilée`), read: false },
+      { pageId: null, link: `/routines/${failing}?tab=history&run=${lines(failing)[0]!.id}`, title: "La routine «\u00a0Relances\u00a0» a échoué", excerpt: expect.stringContaining(`Après ${PAUSE_AFTER} échecs d'affilée`), read: false },
     ]);
     await fail("Deux");
     await skip("Sans prévision");

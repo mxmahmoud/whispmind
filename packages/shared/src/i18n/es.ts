@@ -3219,7 +3219,7 @@ export const es: Catalogue = {
   "routine.history.holdRows": { one: "{count} fila nueva para {database}", other: "{count} filas nuevas para {database}" },
   "routine.history.inPart": { one: "{count} leída en parte", other: "{count} leídas en parte" },
   "routine.history.instructions": "Una fuente contenía un texto dirigido a una IA. Revisa el resultado antes de aplicarlo.",
-  "routine.history.kept": "Se conservan las últimas 20 ejecuciones.",
+  "routine.history.kept": "Se conservan las últimas 20 ejecuciones y, durante 7 días, las que fallaron.",
   "routine.history.leftOut": { one: "{count} omitida", other: "{count} omitidas" },
   "routine.history.leftOutColumns": { one: "{count} columna omitida", other: "{count} columnas omitidas" },
   "routine.history.more": { one: "y {count} más", other: "y {count} más" },

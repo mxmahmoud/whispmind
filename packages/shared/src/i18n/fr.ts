@@ -3224,7 +3224,7 @@ export const fr: Messages = {
   "routine.history.holdRows": { one: "{count} nouvelle ligne pour {database}", other: "{count} nouvelles lignes pour {database}" },
   "routine.history.inPart": { one: "{count} lue en partie", other: "{count} lues en partie" },
   "routine.history.instructions": "Une source contenait un texte adressé à une IA. Vérifiez le résultat avant de l'appliquer.",
-  "routine.history.kept": "Les 20 dernières exécutions sont conservées.",
+  "routine.history.kept": "Les 20 dernières exécutions sont conservées et, pendant 7 jours, celles qui ont échoué.",
   "routine.history.leftOut": { one: "{count} laissée de côté", other: "{count} laissées de côté" },
   "routine.history.leftOutColumns": { one: "{count} colonne laissée de côté", other: "{count} colonnes laissées de côté" },
   "routine.history.more": { one: "et {count} autre", other: "et {count} autres" },
