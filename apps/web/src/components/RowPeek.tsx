@@ -240,7 +240,7 @@ function PeekContent({ page }: { page: PageDetail }) {
           }}
           placeholder={t("common.untitled")}
           aria-label={t("page.titleLabel")}
-          className="w-full resize-none overflow-hidden bg-transparent text-3xl font-bold outline-none placeholder:text-neutral-300 dark:placeholder:text-neutral-600"
+          className="-mx-1 w-[calc(100%+0.5rem)] resize-none overflow-hidden bg-transparent px-1 text-3xl font-bold outline-none placeholder:text-neutral-300 dark:placeholder:text-neutral-600"
         />
         {page.kind === "row" && page.parentId && <RowProperties databaseId={page.parentId} rowId={page.id} locked={page.locked} display={page.propertiesDisplay} />}
         <div ref={bodyRef} className="mt-4">

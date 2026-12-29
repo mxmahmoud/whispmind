@@ -409,7 +409,8 @@ function PageView({ page }: { page: PageDetail }) {
               }}
               placeholder={page.template ? t("template.untitled") : t("common.untitled")}
               aria-label={t("page.titleLabel")}
-              className="w-full resize-none overflow-hidden bg-transparent text-3xl font-bold sm:text-4xl outline-none placeholder:text-neutral-300 dark:placeholder:text-neutral-600 compact:w-0 compact:flex-1 compact:text-2xl compact:touch:py-1"
+              // Wider than its text: at the very edge a letter that leans out of its place (the dots of a first ت) would be cut.
+              className="-mx-1 w-[calc(100%+0.5rem)] resize-none overflow-hidden bg-transparent px-1 text-3xl font-bold sm:text-4xl outline-none placeholder:text-neutral-300 dark:placeholder:text-neutral-600 compact:w-0 compact:flex-1 compact:text-2xl compact:touch:py-1"
             />
           )}
         </div>

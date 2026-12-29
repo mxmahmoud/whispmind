@@ -50,8 +50,9 @@ function RowValues({
   row,
   rowHref,
   fileUrl,
+  line,
   className,
-}: Omit<MoreViewProps, "ctx" | "rows" | "editable"> & { row: DatabaseRow; className: string }) {
+}: Omit<MoreViewProps, "ctx" | "rows" | "editable"> & { row: DatabaseRow; line?: boolean; className: string }) {
   const { format } = useRowFormat(row.id);
   return (
     <>
@@ -62,7 +63,7 @@ function RowValues({
           className={`flex items-start text-xs [&_[role=gridcell]]:min-h-0 [&_[role=gridcell]]:py-0.5 [&_[role=gridcell]]:hover:bg-transparent ${className}`}
           title={c.prop.name}
         >
-          {labelledOnCard(c.prop) && <span className={cardLabelClass(c.prop)} aria-hidden={c.prop.type === "checkbox" || undefined}>{c.prop.name}</span>}
+          {labelledOnCard(c.prop) && <span className={cardLabelClass(c.prop, line)} aria-hidden={c.prop.type === "checkbox" || undefined}>{c.prop.name}</span>}
           <div className="min-w-0 flex-1">
             <Cell
               prop={c.prop}
@@ -144,7 +145,7 @@ function LineView(props: MoreViewProps) {
               <RowTitle row={row} />
             </span>
             <span className="flex max-w-full flex-wrap items-center justify-end gap-x-3 text-neutral-500">
-              <RowValues {...props} row={row} className="max-w-56 truncate" />
+              <RowValues {...props} row={row} line className="max-w-56 truncate" />
             </span>
             {excerpt && <RowBody rowId={row.id} body={body(row.id)} excerpt className="row-body-clamp basis-full text-neutral-600 dark:text-neutral-400" />}
           </li>
@@ -194,7 +195,7 @@ function ReadingView(props: MoreViewProps) {
               <RowTitle row={row} />
             </Link>
             <span className="flex max-w-full flex-wrap items-center gap-x-3 text-neutral-500">
-              <RowValues {...props} row={row} className="max-w-full" />
+              <RowValues {...props} row={row} line className="max-w-full" />
             </span>
           </header>
           <RowBody rowId={row.id} body={body(row.id)} />

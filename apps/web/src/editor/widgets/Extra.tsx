@@ -203,7 +203,7 @@ export function WeatherView({ node, updateAttributes, editor, extension }: NodeV
               </div>
               <div className="text-xs text-neutral-500">
                 {weather(f.current.weatherCode)[1]} · {t("weather.feels", { temp: round(f.current.apparentTemperature) })} ·{" "}
-                {Math.round(f.current.windSpeed)} km/h
+                {new Intl.NumberFormat(intlLocale(), { style: "unit", unit: "kilometer-per-hour", maximumFractionDigits: 0 }).format(f.current.windSpeed)}
               </div>
             </div>
           </div>

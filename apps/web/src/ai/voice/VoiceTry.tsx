@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AudioLines, Send, Square } from "lucide-react";
-import { numberFormat, t } from "@whispmind/shared";
+import { listText, numberFormat, t } from "@whispmind/shared";
 import { Button } from "../../components/ui";
 import { endVoice, onScreen, watchLeaving } from "./leaving";
 import { nowReading } from "./ListenButton";
@@ -40,7 +40,7 @@ const SAYS: Record<Exclude<State, "off">, () => string> = {
 };
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const named = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(", ");
+const named = (...parts: (string | null | undefined)[]) => listText(parts.filter((part): part is string => !!part));
 
 /**
  * Tries the speech services as they are saved, by the ways and the limits of the voice chat: one reads a sentence aloud, and

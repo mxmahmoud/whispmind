@@ -703,7 +703,7 @@ export function DateEditor({ prop, value, onChange, canClear = true }: ValueProp
             setTime(e.target.value);
             update({ [key === "start" ? "startTime" : "endTime"]: e.target.value });
           }}
-          className={`${input} w-[6.5rem]`}
+          className={`${input} w-28`}
         />
       )}
     </label>
