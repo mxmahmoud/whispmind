@@ -245,6 +245,26 @@ describe("what is rated", () => {
     expect(rates()).toEqual([]);
   });
 
+  it("no longer say that an entry is over once it was put off and rated without a reason", async () => {
+    const tour = await add("Harbour tour", { Date: on(-1) });
+    const night = await add("Jazz night", { Date: on(-1) });
+    const id = await routine({ onlyNew: true });
+    await run(id);
+    expect(await cells()).toEqual({ "Harbour tour": [0, "Over"], "Jazz night": [0, "Over"] });
+    await change(tour, { Date: on(20) });
+    await change(night, { Date: on(21) });
+    ratings = { "Harbour tour": [72, ""], "Jazz night": [0, ""] };
+    await run(id);
+    expect(await cells()).toEqual({ "Harbour tour": [72, null], "Jazz night": [0, null] });
+    // Neither is asked about again, and a reason that comes later is written.
+    asked = [];
+    await run(id);
+    expect(rates()).toEqual([]);
+    ratings = { "Harbour tour": 72, "Jazz night": 0 };
+    await run(await routine());
+    expect(await cells()).toEqual({ "Harbour tour": [72, "About Harbour tour"], "Jazz night": [0, "About Jazz night"] });
+  });
+
   it("are none where the view goes by what another database holds", async () => {
     const other = (await boris.post("/api/databases", { workspaceId: space, parentId: null, title: "Secret" })).json().database as { id: string; properties: DatabaseProperty[] };
     const secret = (await boris.post(`/api/databases/${other.id}/rows`, { title: "Hidden" })).json().row.id as string;

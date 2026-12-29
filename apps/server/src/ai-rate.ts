@@ -111,8 +111,8 @@ export function ratedAnew(entry: Entry, columns: RateColumns, written: Written, 
   const stays = !over && was !== null && was !== given.rating && Math.abs(was - given.rating) < LEAST_CHANGE && given.rating !== 0;
   const rating = stays || was === given.rating ? undefined : given.rating;
   const mayReason = !!columns.reason && !!given.reason && given.reason !== wasReason && mayWrite(entry, columns.reason.id, written);
-  // A number that stays keeps the reason it has, but for the one that it was over.
-  const reason = mayReason && (rating !== undefined || wasReason === null || over) ? given.reason : undefined;
+  // A number that stays keeps the reason it has, but for the one that it was over: that goes also when no other was given.
+  const reason = mayReason && (rating !== undefined || wasReason === null || over) ? given.reason : over ? "" : undefined;
   if (rating === undefined && reason === undefined) return null;
   return { rowId: entry.id, ...(rating !== undefined ? { rating } : {}), ...(reason !== undefined ? { reason } : {}), was, ...(columns.reason ? { wasReason } : {}) };
 }
