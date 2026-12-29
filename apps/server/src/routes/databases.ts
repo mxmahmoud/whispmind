@@ -6,11 +6,13 @@ import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
   createDatabaseInput,
+  editRowsInput,
   initialDatabaseView,
   createPropertyInput,
   duplicatePropertyInput,
   COMPUTED_TYPES,
   rowInput,
+  rowsEditModes,
   moveRowInput,
   updatePropertyInput,
   updateViewInput,
@@ -64,6 +66,9 @@ import {
   columnDefaultCell,
   daysBetween,
   dayIn,
+  ROWS_AT_ONCE_MAX,
+  sameCell,
+  type RowsEdited,
 } from "@whispmind/shared";
 import { and, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { databaseProperties, databaseViews, pages } from "../db/schema.js";
@@ -111,7 +116,6 @@ import type { Db, DbLike } from "../db/index.js";
 import { databaseCsv, databaseJson, safeName } from "../export.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
 import { t } from "@whispmind/shared";
-import { byRoutine } from "../ai-made.js";
 import { noteOrigin, noteOutside } from "../ai-outside.js";
 import { cellsChanged, expectedCells } from "../ai-undo.js";
 import { fromAutomation, removedRows, rowSnapshot, serverTimeZone } from "../automations.js";
@@ -119,7 +123,8 @@ import { changeOrigin } from "../origin.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "../column-rules.js";
 import { assertUnlocked } from "../locks.js";
-import { checkRoleLinks, keepOneParent, roleTwin, setStructure, shiftDependents } from "../subitems.js";
+import { afterRoleLinks, editRows, formerCell, givenCell, writeCells, type NextCell } from "../row-cells.js";
+import { checkRoleLinks, roleTwin, setStructure } from "../subitems.js";
 import { recordActivity } from "../api-tokens.js";
 import { aggregateRows, cursorStart, encodeCursor, projectColumns } from "../query-extras.js";
 import { badCalculation, calculate, findProperty, matchingRows, offeredCalcs } from "../query-rows.js";
@@ -258,14 +263,6 @@ const queryInput = z.object({
   measures: z.array(z.object({ propertyId: z.string().min(1).max(200), fn: z.enum(CALC_FUNCTIONS) }).strict()).min(1).max(5).optional(),
 });
 
-/** After a row's links were written: a row given as a sub-item leaves its previous parent. Returns the ids of the rows written. */
-function afterRoleLinks(tx: DbLike, properties: DatabaseProperty[], rowId: string, values: Record<string, CellValue>, before: Record<string, CellValue> = {}): string[] {
-  const children = properties.find((p) => p.type === "relation" && p.config.role === "children");
-  if (!children || !(children.id in values)) return [];
-  const list = (v: CellValue | undefined) => (Array.isArray(v) ? (v as string[]) : []);
-  return keepOneParent(tx, properties, rowId, list(before[children.id]), list(values[children.id]));
-}
-
 /**
  * The day a new row is added on, which its columns' default dates count from: the caller's own (`hint`, in their time
  * zone) when it is within a day of the date in UTC, as every time zone's is; otherwise the server's.
@@ -274,6 +271,9 @@ function rowDay(hint: string | undefined, now = new Date()): string {
   if (hint && Math.abs(daysBetween(now.toISOString().slice(0, 10), hint)) <= 1) return hint;
   return dayIn(now, serverTimeZone());
 }
+
+/** The largest change of several rows: to go back, it names what a thousand cells held, and long texts may be among it. */
+const ROWS_EDIT_BYTES = 32 * 1024 * 1024;
 
 /** Whether a column is one of those a unique constraint of its database reads. */
 const constrained = (db: DbLike, databaseId: string, propertyId: string) =>
@@ -391,6 +391,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
 
   /** Who links rows with this request, for the rows on the other side of a two-way relation (syncTwin); null for a routine. */
   const whose = (req: FastifyRequest) => (fromAutomation(req) ? null : requireUser(req).id);
+  /** Who writes cells with this request (writeCells). */
+  const writer = (req: FastifyRequest) => ({ userId: requireUser(req).id, routine: fromAutomation(req) });
   /** Whether a page of the app in somebody's browser sent this, and not a program with a token or the server itself. */
   const sentByPage = (req: FastifyRequest) => !req.tokenScope && !isInternal(req.headers);
 
@@ -1451,35 +1453,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           markConflict(tx, key, lifecycle());
           return false;
         }
-        const current = tx.select({ props: pages.props }).from(pages).where(eq(pages.id, req.params.rowId)).get()!;
-        const before = { ...(current.props ?? {}) } as Record<string, CellValue>;
-        const props = { ...before };
-        for (const [k, v] of Object.entries(values)) {
-          if (v === null) delete props[k];
-          else props[k] = v;
-        }
-        const newTitle = title ?? input.title;
-        const write = () =>
-          tx
-            .update(pages)
-            .set({
-              props,
-              updatedAt: new Date(),
-              updatedBy: user.id,
-              ...(newTitle !== undefined ? { title: newTitle } : {}),
-              ...(input.icon !== undefined ? { icon: input.icon } : {}),
-            })
-            .where(eq(pages.id, req.params.rowId))
-            .run();
-        if (fromAutomation(req)) byRoutine(tx, req.params.rowId, write);
-        else write();
-        const linked = properties.flatMap((p) =>
-          p.type === "relation" && p.id in values ? syncTwin(tx, p, req.params.rowId, (before[p.id] as string[] | null) ?? [], (props[p.id] as string[] | null) ?? [], whose(req)) : [],
-        );
-        const parted = afterRoleLinks(tx, properties, req.params.rowId, values, before);
-        // Rows waiting on this one follow its dates, when the database asks for it.
-        const moved = shiftDependents(tx, req.params.id, properties, req.params.rowId, before, props);
-        writeCheck(req.headers)?.([req.params.rowId, ...linked, ...parted, ...moved]);
+        const written = writeCells(tx, req.params.id, properties, req.params.rowId, values, writer(req), { title: title ?? input.title, icon: input.icon });
+        writeCheck(req.headers)?.(written);
         if (key) markCore(tx, key);
         return true;
       });
@@ -1507,6 +1482,52 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       req.log.error({ err: error }, "Bulk update did not reach its completion boundary");
       return bulkResponse({ status: "indeterminate", code: "operation_incomplete" });
     }
+  });
+
+  // One column of several rows at once, for the rows ticked in a table: all of them or none. And the way back, to what each of
+  // them held, but for the rows that somebody has changed since. In the app only: a token changes rows with its receipts.
+  app.post<{ Params: { id: string } }>("/:id/rows/update", { bodyLimit: ROWS_EDIT_BYTES, onRequest: async (req) => void requireUser(req) }, async (req): Promise<RowsEdited> => {
+    const user = requireUser(req);
+    const input = parseBody(editRowsInput, req.body);
+    const databaseId = req.params.id;
+    const back = "back" in input ? input.back : null;
+    const open = back?.filter(({ rowId }) => {
+      const page = getPageMeta(db, rowId);
+      return page?.kind === "row" && page.parentId === databaseId && !page.template && !page.locked && atLeast(getPageRole(db, user.id, rowId), "editor");
+    });
+    // Nothing of the database is told to somebody who may not even see it.
+    if (open && !open.length) requireDatabase(db, user.id, databaseId, "viewer");
+    for (const id of "ids" in input ? input.ids : []) {
+      const { page } = requireRow(db, user.id, databaseId, id, "editor");
+      if (page.template) throw notFound();
+      if (page.locked) throw new HttpError(423, "locked", t("error.rowLocked", { row: page.title || t("common.untitled") }));
+    }
+    const properties = listProperties(db, databaseId);
+    const prop = properties.find((p) => p.id === input.propertyId);
+    if (!prop) throw new HttpError(400, "unknown_property", t("error.unknownProperty"));
+    checkRelationAccess(user.id, properties, { [prop.id]: null });
+    const next = new Map<string, NextCell>();
+    if ("ids" in input) {
+      const cell = givenCell(db, properties, prop, input.value, input.mode);
+      for (const id of input.ids) next.set(id, cell);
+    } else {
+      if (prop.type !== input.type || !rowsEditModes(prop).length) throw new HttpError(409, "column_changed", t("error.columnChanged", { name: prop.name }));
+      for (const { rowId, before, after } of open ?? []) next.set(rowId, (now) => (sameCell(now, after) ? formerCell(db, prop, before) : undefined));
+    }
+    const { written, cells } = editRows(db, databaseId, properties, prop, next, writer(req), {
+      visible: visibleRow(user.id, databaseId),
+      onWritten: writeCheck(req.headers),
+    });
+    if (written.length && !fromAutomation(req)) noteOrigin(db, databaseId, changeOrigin(req).origin);
+    const ran = !fromAutomation(req) && (await app.automations.rowsChanged(written.map((row) => ({ databaseId, ...row, ...changeOrigin(req) }))));
+    const done = new Set(written.map(({ rowId }) => rowId));
+    return {
+      changed: written.length,
+      // Not those that the change had left as they were.
+      stayed: back?.filter(({ rowId, before, after }) => !done.has(rowId) && !sameCell(before, after)).length ?? 0,
+      cells,
+      ...(ran ? { automationsRan: true as const } : {}),
+    };
   });
 
   // Copies a row (cells, content, subpages, files) right after it.
@@ -1559,7 +1580,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   // Moves rows to the trash (they can be restored from there like any page).
   app.post<{ Params: { id: string } }>("/:id/rows/delete", async (req) => {
     const user = requireUser(req);
-    const { ids } = parseBody(z.object({ ids: z.array(z.string()).min(1).max(1000) }), req.body);
+    const { ids } = parseBody(z.object({ ids: z.array(z.string()).min(1).max(ROWS_AT_ONCE_MAX) }), req.body);
     const rows = ids.map((id) => requireRow(db, user.id, req.params.id, id, "editor").page);
     // The rows as they are, for automations that run when a row is removed: read before they go (an automation's own
     // removals set nothing off).

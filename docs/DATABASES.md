@@ -39,12 +39,42 @@ On a touch screen a finger over the headers scrolls the table. A column is moved
 header, where the browser offers one. On a phone held upright a table shows as cards.
 
 To select several of these cards, hold a finger on one until it is ticked. A tap then ticks or unticks others instead of
-opening them. The bar above says how many are selected; it selects all of them, moves them to the trash after a question,
-or lets them go (✕). With a keyboard, each card has a box to tick.
+opening them. The bar above says how many are selected; it selects all of them, changes them (**Edit**, a pencil on a
+narrow screen, see [below](#changing-several-rows-at-once)), moves them to the trash after a question, or lets them go
+(✕). With a keyboard, each card has a box to tick.
 
 Columns can be moved by those who can change the view: the database's editors while it is not locked and, in a linked
 view, only while the page showing it is not locked. If the server refuses the new order, the old one comes back with a
 message.
+
+## Changing several rows at once
+
+Tick the rows of a table with the box at their left (the one in the header ticks all rows of the view), or its cards on a
+phone, and press **Edit** in the bar above them. It is in the menu of the ticked rows too: a right click on one of them,
+or a click on its ⋮⋮. Choose a column, then what goes into it in all of these rows:
+
+- Text, number, currency, percent, date, link, e-mail, phone, select, status and checkbox columns, and those of plugins,
+  take one value.
+- Multi-select, person and relation columns have three ways. **Add** puts choices, people or rows beside what each row
+  has already, **Remove** takes them out, and **Replace** puts them in the place of everything else. The other side of a
+  two-way relation follows. In the column of the parent item, one row is chosen as the parent of all.
+- **Empty the cells** empties the column in these rows.
+
+The title and the files are each row's own, and computed columns can't be changed: they are not offered. Neither is the
+column of the sub-items: give the rows their parent instead.
+
+A question comes first and says in how many rows something changes. Those that have the value already are left alone. All
+rows are changed or none: when one of them is locked or can't be edited by you, or a value that must be unique would be
+there twice, a message says so and nothing is changed. Otherwise each row counts as changed by you, as if you had filled in
+the cell yourself: automations run for each of them, and rows that wait on a date move. A row that gets the date itself
+keeps it, also when it waits on another one of them.
+
+Then a line above the table says how many rows were changed, and **Undo** gives each of them back what it held. A row that
+somebody has changed since, that is locked by now or gone, stays as it is, and the line says how many did. An automation
+that ran is not undone, and may run again, as this changes the rows once more. The line stays until you close it, change
+several rows again or leave the table.
+
+This takes a connection to the server, and up to 1,000 rows at a time.
 
 ## What the menu of a column offers
 

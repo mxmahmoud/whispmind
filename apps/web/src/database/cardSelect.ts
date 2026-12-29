@@ -7,6 +7,8 @@ export interface RowSelection {
   set: (selected: Set<string>) => void;
   /** Moves them to the trash, after a question. */
   remove: () => void;
+  /** Opens what changes a column of them, beside the button; turned off without a connection. */
+  edit?: { open: (anchor: HTMLElement) => void; disabled: boolean };
 }
 
 /** A press held this long ticks a card: a little before the browser's own long press, which takes the finger away for a menu or a drag. */

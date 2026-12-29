@@ -68,6 +68,19 @@ const typesOf = (properties: DatabaseProperty[]) => new Map(properties.map((p) =
 const namesOf = (c: UniqueConstraint, properties: DatabaseProperty[]) =>
   c.propertyIds.map((id) => `"${properties.find((p) => p.id === id)?.name ?? id}"`).join(" + ");
 
+const columnsOf = (c: UniqueConstraint, properties: DatabaseProperty[]) => c.propertyIds.map((id) => properties.find((p) => p.id === id)?.name ?? id).join(" + ");
+
+/** Another row has the value already; `row` null: one the person can't read. */
+function taken(c: UniqueConstraint, properties: DatabaseProperty[], row: { id: string; title: string } | null): HttpError {
+  const columns = columnsOf(c, properties);
+  const message = row ? t("error.uniqueTaken", { columns, row: row.title || t("common.untitled") }) : t("error.uniqueTakenHidden", { columns });
+  return new HttpError(409, "unique_violation", message, { constraintId: c.id, propertyIds: c.propertyIds, row: row && { id: row.id, title: row.title } });
+}
+
+/** Several rows would get the same value at once. */
+const repeated = (c: UniqueConstraint, properties: DatabaseProperty[]) =>
+  new HttpError(409, "unique_violation", t("error.uniqueRepeated", { columns: columnsOf(c, properties) }), { constraintId: c.id, propertyIds: c.propertyIds, row: null });
+
 /**
  * Refuses a row write that would repeat a value declared unique. `props` is the row as it will be stored; with
  * `touched`, only the constraints that read one of those columns are checked. Synchronous, so that run inside
@@ -98,10 +111,30 @@ export function assertUnique(
     if (r[0] === rowId) continue;
     for (const { c, parts } of candidates) {
       if (!c.propertyIds.every((id, i) => part(c, types.get(id), r[at.get(id)!]) === parts[i])) continue;
-      const row = !visible || visible(r[0] as string) ? { id: r[0] as string, title: r[1] as string } : null;
-      const columns = c.propertyIds.map((id) => properties.find((p) => p.id === id)?.name ?? id).join(" + ");
-      const message = row ? t("error.uniqueTaken", { columns, row: row.title || t("common.untitled") }) : t("error.uniqueTakenHidden", { columns });
-      throw new HttpError(409, "unique_violation", message, { constraintId: c.id, propertyIds: c.propertyIds, row });
+      throw taken(c, properties, !visible || visible(r[0] as string) ? { id: r[0] as string, title: r[1] as string } : null);
+    }
+  }
+}
+
+/**
+ * Refuses a change of one column in several rows, once it is written and before its transaction ends, when it repeats a value
+ * declared unique: with another row, or among these rows. As assertUnique does for each, but the database is read once.
+ */
+export function assertRowsUnique(db: Db, databaseId: string, rowIds: ReadonlySet<string>, propertyId: string, visible: (rowId: string) => boolean): void {
+  const relevant = listUniqueConstraints(db, databaseId).filter((c) => c.propertyIds.includes(propertyId));
+  if (!relevant.length || !rowIds.size) return;
+  const properties = listProperties(db, databaseId);
+  const types = typesOf(properties);
+  for (const c of relevant) {
+    // For each value, a row that holds it: one that wasn't changed, if there is any.
+    const holders = new Map<string, StoredRow>();
+    const rows = loadRows(db, databaseId, c.propertyIds, null);
+    for (const r of [...rows.filter((one) => !rowIds.has(one.id)), ...rows.filter((one) => rowIds.has(one.id))]) {
+      const key = constraintKey(c, types, (id) => r.cells[id]);
+      if (key === null) continue;
+      const holder = holders.get(key);
+      if (!holder) holders.set(key, r);
+      else if (rowIds.has(r.id)) throw rowIds.has(holder.id) ? repeated(c, properties) : taken(c, properties, visible(holder.id) ? holder : null);
     }
   }
 }

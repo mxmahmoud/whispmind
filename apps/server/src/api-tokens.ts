@@ -188,6 +188,8 @@ export function tokenRefusal(scope: TokenScope, method: string, url: string): "n
   // A database's public form is a public link, like a page's: tokens can't make, read or remove it.
   if (/^\/api\/databases\/[^/]+\/form\/?$/.test(path)) return "not_allowed";
   if (/^\/api\/databases\/[^/]+\/views\/[^/]+\/rows\/[^/]+\/preview\/?$/.test(path)) return "not_allowed";
+  // The app's own change of the rows ticked in a table: tokens have their bulk changes with receipts.
+  if (/^\/api\/databases\/[^/]+\/rows\/update\/?$/.test(path)) return "not_allowed";
   if (path === "/api/admin/bulk-receipts" || path.startsWith("/api/admin/bulk-receipts/")) return "not_allowed";
   if (/^\/api\/databases\/[^/]+\/bulk-operation-ids\/?$/.test(path) && m !== "POST") return "not_allowed";
   if (/^\/api\/databases\/[^/]+\/bulk-receipt-capacity\/?$/.test(path) && m !== "GET") return "not_allowed";

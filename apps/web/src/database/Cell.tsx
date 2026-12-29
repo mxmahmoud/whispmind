@@ -65,6 +65,9 @@ export interface CellProps {
   wrap?: boolean;
 }
 
+/** What an editor needs that belongs to no row: also used where a value is given to several (see selection.tsx). */
+type ValueProps = Pick<CellProps, "prop" | "value" | "onChange">;
+
 /**
  * A one-line value that must stay inside its cell: an inline-block (an inline `<a>` ignores
  * `overflow`, so a long link spilled over the next columns), at most as wide as the cell,
@@ -630,7 +633,7 @@ const timePart = (v: string) => (v.length > 10 ? v.slice(11, 16) : "");
 const join = (day: string, time: string, withTime: boolean) => (withTime && time ? `${day}T${time}` : day);
 
 /** Date picker: start date, optional end date and optional times. */
-function DateEditor({ prop, value, onChange }: CellProps) {
+export function DateEditor({ prop, value, onChange }: ValueProps) {
   const current = value as DateValue | null;
   const [start, setStart] = useState(current?.start ? dayPart(current.start) : "");
   const [startTime, setStartTime] = useState(current?.start ? timePart(current.start) : "");
@@ -744,7 +747,7 @@ function DateEditor({ prop, value, onChange }: CellProps) {
   );
 }
 
-function RelationPicker({ prop, value, onChange }: CellProps) {
+export function RelationPicker({ prop, value, onChange }: ValueProps) {
   const target = useDatabase(prop.config.databaseId ?? "");
   const [query, setQuery] = useState("");
   const selected = (value as string[] | null) ?? [];
@@ -810,7 +813,7 @@ function PersonChips({ ids, people }: { ids: string[]; people: Record<string, st
  * focus as the menu opens, and nothing in it: the Enter that opened it, pressed once more, must not pick anything. It is
  * no field, so a phone brings up no keyboard for it, and it has the focus after a tap too, for a keyboard beside a tablet.
  */
-function MenuList({ label, pick, className, children }: { label: string; pick?: boolean; className: string; children: ReactNode }) {
+export function MenuList({ label, pick, className, children }: { label: string; pick?: boolean; className: string; children: ReactNode }) {
   const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (list.current) focusCell(list.current, pressedKey());
@@ -836,7 +839,7 @@ function MenuList({ label, pick, className, children }: { label: string; pick?: 
   );
 }
 
-function PersonPicker({ label, selected, onChange }: { label: string; selected: string[]; onChange: (ids: string[]) => void }) {
+export function PersonPicker({ label, selected, onChange }: { label: string; selected: string[]; onChange: (ids: string[]) => void }) {
   const users = useUserDirectory();
   return (
     <MenuList label={label} pick className="max-h-64 overflow-y-auto">

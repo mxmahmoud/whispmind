@@ -1910,18 +1910,20 @@ export function createAutomations(app: FastifyInstance) {
   }
 
   /**
-   * Reports a row added or changed by someone (not by an automation). Resolves when the automations it set off are
-   * done, or after `wait` ms: the request answers with their changes when they are quick, and doesn't hang otherwise.
-   * Its runs go before those of the minute check. Tells whether steps ran by then: other rows may have changed too.
+   * Reports rows added or changed by someone (not by an automation), each on its own. Resolves when the automations they
+   * set off are done, or after `wait` ms, once for all of them: the request answers with their changes when they are quick,
+   * and doesn't hang otherwise. Their runs go before those of the minute check. Tells whether steps ran by then: other rows
+   * may have changed too.
    */
-  async function rowChanged(change: RowChange, wait = 2000): Promise<boolean> {
-    const list = matching(change);
-    if (!list.length) return false;
-    // A notify step leaves out the person who made the change, only when they made it themselves in the app.
-    const actor = changedByPerson(change);
-    const runs = list.map((a) => ({ a, id: randomUUID() }));
+  async function rowsChanged(changes: readonly RowChange[], wait = 2000): Promise<boolean> {
+    const runs = changes.flatMap((change) => {
+      // A notify step leaves out the person who made the change, only when they made it themselves in the app.
+      const actor = changedByPerson(change);
+      return matching(change).map((a) => ({ a, id: randomUUID(), rowId: change.rowId, opts: { actor, origin: change.origin, quiet: true } }));
+    });
+    if (!runs.length) return false;
     await waitFor(
-      runs.map(({ a, id }) => setOff(a, change.rowId, { actor, origin: change.origin, quiet: true }, id)),
+      runs.map(({ a, id, rowId, opts }) => setOff(a, rowId, opts, id)),
       wait,
     );
     // Not when the conditions didn't hold (no line is left), nor while a run is still to come or waits for its AI step.
@@ -1930,15 +1932,15 @@ export function createAutomations(app: FastifyInstance) {
       .from(automationRuns)
       .where(
         and(
-          inArray(
-            automationRuns.id,
-            runs.map(({ id }) => id),
-          ),
+          sql`${automationRuns.id} IN (SELECT value FROM json_each(${JSON.stringify(runs.map(({ id }) => id))}))`,
           inArray(automationRuns.status, ["running", "ok", "error"]),
         ),
       )
       .get();
   }
+
+  /** Reports one row added or changed, as rowsChanged does. */
+  const rowChanged = (change: RowChange, wait = 2000) => rowsChanged([change], wait);
 
   /**
    * Reports rows moved to the trash by someone (not by an automation), each as it was (removedRows): "when a row is
@@ -2362,6 +2364,7 @@ export function createAutomations(app: FastifyInstance) {
 
   return {
     rowChanged,
+    rowsChanged,
     rowRemoved,
     rowsRemoved,
     runNow,

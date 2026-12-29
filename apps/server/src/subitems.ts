@@ -89,14 +89,18 @@ export function roleTwin(properties: DatabaseProperty[], prop: DatabaseProperty)
   return properties.find((p) => p.id === prop.config.twinPropertyId && p.config.role);
 }
 
+/** The cells of every row of a database, by row: what checkRoleLinks follows the links in. */
+export const linkedRows = (db: DbLike, databaseId: string): Map<string, Props> => new Map(listRowPages(db, databaseId).map((r) => [r.id, (r.props ?? {}) as Props]));
+
 /**
  * Refuses values that would give a row two parents, link a row to itself, or close a loop (a row inside its own
- * sub-items, a task that ends up waiting for itself). `rowId` is null for a new row, which nothing links to yet.
+ * sub-items, a task that ends up waiting for itself). `rowId` is null for a new row, which nothing links to yet. `known`: the
+ * rows as they are now, where many are checked one after the other and reading them all for each would take too long.
  */
-export function checkRoleLinks(db: DbLike, databaseId: string, properties: DatabaseProperty[], rowId: string | null, values: Props) {
+export function checkRoleLinks(db: DbLike, databaseId: string, properties: DatabaseProperty[], rowId: string | null, values: Props, known?: ReadonlyMap<string, Props>) {
   const written = properties.filter((p) => p.type === "relation" && p.config.role && p.id in values);
   if (!written.length) return;
-  const rows = new Map(listRowPages(db, databaseId).map((r) => [r.id, (r.props ?? {}) as Props]));
+  const rows = known ?? linkedRows(db, databaseId);
   const prop = (role: RelationRole) => roleProperty(properties, role);
   // Links as they would be once these values are written.
   const linked = (id: string, role: RelationRole): string[] => {
@@ -172,9 +176,10 @@ const endDay = (v: CellValue | undefined): string | null => {
 
 /**
  * When "move the rows it blocks" is on and a row's date moved, the rows it blocks (and the rows they block, and so
- * on) move by as many days, so the gaps between them stay. Each row moves once. Returns the ids of the rows moved.
+ * on) move by as many days, so the gaps between them stay. Each row moves once. Returns the ids of the rows moved. `own`: rows
+ * that are given a date of their own by the same change. They don't move with this one, and those they block follow them.
  */
-export function shiftDependents(db: DbLike, databaseId: string, properties: DatabaseProperty[], rowId: string, before: Props, after: Props): string[] {
+export function shiftDependents(db: DbLike, databaseId: string, properties: DatabaseProperty[], rowId: string, before: Props, after: Props, own: ReadonlySet<string> = new Set()): string[] {
   const deps = dependencyProps(properties);
   if (!deps?.blocks.config.shiftDependents) return [];
   const moved: string[] = [];
@@ -183,7 +188,7 @@ export function shiftDependents(db: DbLike, databaseId: string, properties: Data
     const to = endDay(after[date.id]);
     if (!from || !to || from === to) continue;
     const days = daysBetween(from, to);
-    const seen = new Set([rowId]);
+    const seen = new Set([rowId, ...own]);
     let wave = idsOf(after, deps.blocks.id);
     for (let depth = 0; wave.length && depth < MAX_CHAIN_DEPTH; depth++) {
       const nextWave: string[] = [];
