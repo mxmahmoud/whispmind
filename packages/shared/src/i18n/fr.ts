@@ -4419,7 +4419,7 @@ export const fr: Messages = {
   "tour.editor.tipSlash": "Tapez <b>/</b> pour insérer n'importe quel bloc.",
   "tour.editor.title": "Des pages faites de blocs",
   "tour.examples": "Ouvrir la page d'exemples",
-  "tour.finish": "À vous de jouer",
+  "tour.finish": "Terminer",
   "tour.journal.body":
     "Les notes du jour vous donnent une page par jour, pour votre journal, vos réunions et les tâches du jour, retrouvées depuis un calendrier. Elles sont désactivées tant que vous ne les activez pas, ici ou dans Mon compte.",
   "tour.journal.enable": "Activer les notes du jour",

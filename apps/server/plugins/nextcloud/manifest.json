@@ -18,7 +18,7 @@
     {
       "id": "link",
       "title": { "en": "Nextcloud link", "fr": "Nextcloud lien", "de": "Nextcloud-Link", "es": "Enlace de Nextcloud", "it": "Link di Nextcloud", "tr": "Nextcloud bağlantısı", "ar": "رابط Nextcloud" },
-      "description": { "en": "A file or folder that opens in Nextcloud", "fr": "Fichier ou dossier ouvert dans Nextcloud", "de": "Datei oder Ordner, in Nextcloud geöffnet", "es": "Archivo o carpeta que se abre en Nextcloud", "it": "File o cartella che si apre in Nextcloud", "tr": "Nextcloud'da açılan dosya veya klasör", "ar": "ملف أو مجلد يُفتح في Nextcloud" },
+      "description": { "en": "A file or folder that opens in Nextcloud", "fr": "Fichier ou dossier ouvert dans Nextcloud", "de": "Datei oder Ordner, in Nextcloud geöffnet", "es": "Archivo o carpeta de Nextcloud", "it": "File o cartella che si apre in Nextcloud", "tr": "Nextcloud'da açılan dosya veya klasör", "ar": "ملف أو مجلد يُفتح في Nextcloud" },
       "icon": "☁️",
       "keywords": { "en": "nextcloud link cloud file folder drive", "fr": "nextcloud lien cloud fichier dossier", "de": "nextcloud link cloud datei ordner", "es": "nextcloud enlace nube archivo carpeta", "it": "nextcloud link cloud file cartella", "tr": "nextcloud bağlantı bulut dosya klasör", "ar": "nextcloud link رابط سحابة ملف مجلد" }
     }

@@ -5,10 +5,10 @@
   "description": {
     "en": "Embeds a YouTube or Vimeo video, a Spotify track, a Google Maps map, a Figma design… in a page, or shows a preview of any link. Command \"/embed\".",
     "fr": "Intègre une vidéo YouTube ou Vimeo, un titre Spotify, une carte Google Maps, un design Figma… dans une page, ou affiche l'aperçu de n'importe quel lien. Commande « /embed ».",
-    "de": "Bettet ein Video von YouTube oder Vimeo, einen Titel von Spotify, eine Karte von Google Maps, ein Design von Figma… in eine Seite ein oder zeigt die Vorschau eines beliebigen Links. Befehl „/embed“.",
-    "es": "Inserta en una página un vídeo de YouTube o Vimeo, una canción de Spotify, un mapa de Google Maps, un diseño de Figma… o muestra la vista previa de cualquier enlace. Comando «/embed».",
-    "it": "Incorpora in una pagina un video di YouTube o Vimeo, un brano di Spotify, una mappa di Google Maps, un design di Figma… oppure mostra l'anteprima di qualsiasi link. Comando «/embed».",
-    "tr": "Bir sayfaya YouTube veya Vimeo videosu, Spotify parçası, Google Maps haritası, Figma tasarımı… yerleştirir ya da herhangi bir bağlantının önizlemesini gösterir. Komut: “/embed”.",
+    "de": "Bettet ein Video von YouTube oder Vimeo, einen Titel von Spotify, eine Karte von Google Maps, ein Design von Figma… in eine Seite ein oder zeigt die Vorschau eines beliebigen Links. Befehl „/einbetten“.",
+    "es": "Inserta en una página un vídeo de YouTube o Vimeo, una canción de Spotify, un mapa de Google Maps, un diseño de Figma… o muestra la vista previa de cualquier enlace. Comando «/insertar enlace».",
+    "it": "Incorpora in una pagina un video di YouTube o Vimeo, un brano di Spotify, una mappa di Google Maps, un design di Figma… oppure mostra l'anteprima di qualsiasi link. Comando «/incorpora».",
+    "tr": "Bir sayfaya YouTube veya Vimeo videosu, Spotify parçası, Google Maps haritası, Figma tasarımı… yerleştirir ya da herhangi bir bağlantının önizlemesini gösterir. Komut: “/yerleştir”.",
     "ar": "يضمّن في الصفحة فيديو من YouTube أو Vimeo أو مقطعًا من Spotify أو خريطة من Google Maps أو تصميمًا من Figma…، أو يعرض معاينة لأي رابط. الأمر «/تضمين»."
   },
   "author": "Whispmind",
@@ -19,7 +19,7 @@
   "blocks": [
     {
       "id": "embed",
-      "title": { "en": "Embed", "de": "Einbetten", "es": "Insertar", "it": "Incorpora", "tr": "Yerleştir", "ar": "تضمين" },
+      "title": { "en": "Embed", "de": "Einbetten", "es": "Insertar enlace", "it": "Incorpora", "tr": "Yerleştir", "ar": "تضمين" },
       "description": { "en": "Video, map, link preview…", "fr": "Vidéo, carte, aperçu d'un lien…", "de": "Video, Karte, Vorschau eines Links…", "es": "Vídeo, mapa, vista previa de un enlace…", "it": "Video, mappa, anteprima di un link…", "tr": "Video, harita, bağlantı önizlemesi…", "ar": "فيديو أو خريطة أو معاينة رابط…" },
       "icon": "🔗",
       "keywords": {

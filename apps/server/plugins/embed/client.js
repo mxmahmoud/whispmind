@@ -47,7 +47,7 @@ const TEXTS = {
     frame: "Contenuto incorporato",
   },
   tr: {
-    placeholder: "Bir bağlantı yapıştırın: YouTube, Vimeo, Spotify, Google Maps, Figma veya herhangi bir web sayfası",
+    placeholder: "Bağlantı yapıştırın: YouTube, Vimeo, Spotify, Google Maps, Figma veya başka bir sayfa",
     label: "Yerleştirilecek bağlantı",
     embed: "Yerleştir",
     open: "Aç",

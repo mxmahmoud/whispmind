@@ -952,7 +952,7 @@ export const TEXTS = {
     effortLabel: "Impegno",
     effortDefault: "Standard",
     effortFast: "Veloce",
-    effortThorough: "Approfondito",
+    effortThorough: "A fondo",
     effortMax: "Massimo",
     effortNote: "Impegno: {level}",
     webError: "Servizio di ricerca {host}: {error}",

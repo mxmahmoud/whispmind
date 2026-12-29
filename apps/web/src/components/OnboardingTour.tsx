@@ -664,8 +664,9 @@ function TourDialog({ demoPageId, onClose }: { demoPageId: string | null; onClos
           )}
           {step.action?.()}
         </div>
-        <div className="flex shrink-0 items-center gap-3 border-t border-neutral-100 px-6 py-4 dark:border-neutral-800">
-          <div className="flex flex-1 flex-wrap gap-1.5" role="tablist" aria-label={t("tour.title")}>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-neutral-100 px-6 py-4 dark:border-neutral-800">
+          {/* A line of their own on a phone where the buttons have words: beside them the dots would stand on top of each other. */}
+          <div className={`flex flex-1 flex-wrap gap-1.5 ${last || index === 0 ? "basis-full sm:basis-0" : ""}`} role="tablist" aria-label={t("tour.title")}>
             {list.map((s, i) => (
               <button
                 key={s.id}
