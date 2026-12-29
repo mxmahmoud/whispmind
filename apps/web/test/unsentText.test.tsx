@@ -212,6 +212,65 @@ describe("signing out with text that was written without a connection", () => {
     expect(asks.questions).toEqual([question(1), question(1)]);
   });
 
+  describe("on a device that keeps many pages", () => {
+    /** Its storage looks into one copy after the other, each in `ms`, and into none after `most`. */
+    const slowly = (ms: number, most = Infinity) => {
+      const storage = browserStorage();
+      let opened = 0;
+      vi.stubGlobal("indexedDB", {
+        ...storage,
+        open: (name: string) => {
+          const at = ++opened;
+          const request: { result: object; onsuccess?: () => void } = { result: storage.open(name).result };
+          if (at <= most) setTimeout(() => request.onsuccess?.(), at * ms);
+          return request;
+        },
+      });
+    };
+    const kept = (count: number) => {
+      for (let i = 0; i < count; i++) LocalCopy.stores.set(copy(`q${i}`), []);
+    };
+
+    it("finds the one with such text however long that takes, and sends it or asks", async () => {
+      kept(300);
+      left("p2", "On the train");
+      left("p3", "In the tunnel");
+      server.refuses.add("p3");
+      slowly(30);
+      await draw(<App open={false} />);
+      await signOut(12_000);
+      expect(server.text()).toContain("On the train");
+      expect(asks.questions).toEqual([question(1)]);
+      expect(over).toBe(false);
+      expect(LocalCopy.stores.has(copy("p3"))).toBe(true);
+    });
+
+    it("asks when the storage falls silent before all of them were looked at", async () => {
+      kept(5);
+      left("p2", "On the train");
+      slowly(30, 3);
+      await draw(<App open={false} />);
+      await signOut(2900);
+      expect(asks.questions).toEqual([]);
+      await pass(500);
+      // Three of the six were looked at, and the one with the text is the last.
+      expect(asks.questions).toEqual([question(3)]);
+      expect([over, LocalCopy.stores.has(copy("p2"))]).toEqual([false, true]);
+      asks.yes = true;
+      await signOut(3500);
+      expect([over, [...LocalCopy.stores.keys()]]).toEqual([true, []]);
+    });
+
+    it("asks when it doesn't even say which pages there are", async () => {
+      left("p2", "On the train");
+      vi.stubGlobal("indexedDB", { ...browserStorage(), databases: () => new Promise(() => {}) });
+      await draw(<App open={false} />);
+      await signOut(3500);
+      expect(asks.questions).toEqual([question(1)]);
+      expect([over, LocalCopy.stores.has(copy("p2"))]).toEqual([false, true]);
+    });
+  });
+
   it("asks the server nothing more when there is no such text", async () => {
     await draw(<App open />);
     type("At home");

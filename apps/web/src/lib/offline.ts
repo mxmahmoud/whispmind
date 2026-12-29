@@ -359,20 +359,46 @@ const hasMark = (name: string, mark: string) =>
     };
   });
 
+/** How long, in milliseconds, the browser's storage may say nothing before the copies not looked at by then are left so. */
+const STORAGE_SILENCE = 3000;
+
 /**
- * The ids of the documents that have `mark` beside a copy on this device, whichever tab has put it there. None in a browser
- * that can't say which copies there are: it keeps them at a sign-out too.
+ * The ids of the documents that have `mark` beside a copy on this device, whichever tab has put it there (`marked`), and of those
+ * with a copy that wasn't looked at in time (`unknown`): it may stand there, too. A list of the copies that doesn't come in time
+ * counts as one of those, without an id. None in a browser that can't say which copies there are: it keeps them at a sign-out too.
  */
-export async function markedCopies(mark: string): Promise<string[]> {
-  const ids = new Set<string>();
-  const look = async () => {
-    const dbs = (await indexedDB.databases?.()) ?? [];
-    const copies = dbs.flatMap(({ name }) => (name && COPY_OF.test(name) ? [name] : []));
-    await Promise.all(copies.map(async (name) => (await hasMark(name, mark)) && ids.add(COPY_OF.exec(name)![1]!)));
+export async function markedCopies(mark: string): Promise<{ marked: string[]; unknown: string[] }> {
+  const idOf = (name: string) => COPY_OF.exec(name)![1]!;
+  const marked = new Set<string>();
+  /** The copies still to be looked at, by name; null until they are listed. */
+  let waiting: Set<string> | null = null;
+  let timer: number | undefined;
+  let stop = () => {};
+  const silent = new Promise<void>((resolve) => (stop = resolve));
+  // A browser whose storage doesn't answer must not hold up whoever asks for ever. One with many copies takes its time, and
+  // each of them that answers shows that it goes on.
+  const heard = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(stop, STORAGE_SILENCE);
   };
-  // A browser whose storage doesn't answer must not hold up whoever asks for ever.
-  await Promise.race([look().catch(() => {}), new Promise((resolve) => window.setTimeout(resolve, 3000))]);
-  return [...ids];
+  const look = async () => {
+    const dbs = (await indexedDB.databases?.().catch(() => [])) ?? [];
+    const copies = new Set(dbs.flatMap(({ name }) => (name && COPY_OF.test(name) ? [name] : [])));
+    waiting = copies;
+    heard();
+    await Promise.all(
+      [...copies].map(async (name) => {
+        if (await hasMark(name, mark)) marked.add(idOf(name));
+        copies.delete(name);
+        heard();
+      }),
+    );
+  };
+  heard();
+  await Promise.race([look().catch(() => {}), silent]);
+  window.clearTimeout(timer);
+  const left = waiting as Set<string> | null;
+  return { marked: [...marked], unknown: left ? [...new Set([...left].map(idOf))].filter((id) => !marked.has(id)) : [""] };
 }
 
 const deleteDb = (name: string) =>
