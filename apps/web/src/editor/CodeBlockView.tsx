@@ -89,7 +89,7 @@ export function CodeBlockView({ node, updateAttributes, editor, decorations, get
       data-diagram={diagram ? "" : undefined}
       data-source-hidden={showSource ? undefined : ""}
     >
-      <div className="code-block-bar" contentEditable={false}>
+      <div className="code-block-bar @container" contentEditable={false}>
         {editable ? (
           <button
             ref={button}
@@ -123,6 +123,8 @@ export function CodeBlockView({ node, updateAttributes, editor, decorations, get
               aria-label={t("codeBlock.wrap")}
             >
               <WrapText size={14} />
+              {/* Only where the block is wide enough: in a column and on a phone, the words don't fit beside the others. */}
+              <span className="hidden whitespace-nowrap @md:inline">{t("codeBlock.wrap")}</span>
             </button>
           )}
           <button type="button" className={barButton} onClick={copy} title={t("codeBlock.copy")} aria-label={t("codeBlock.copy")}>
