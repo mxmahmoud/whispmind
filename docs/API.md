@@ -57,8 +57,9 @@ Requests made with an API token can't set up anything that notifies people:
   turning such an automation on (`POST /api/automations/:id/enabled` with `enabled: true`). Pausing is allowed, and so is
   changing a button column that keeps all its steps as they are.
 - `POST /api/gallery/use`, `POST /api/pages/:id/apply-template`, row duplication, rows from a template and
-  `POST /api/databases/import` create button columns without their `notify` steps. The automations they bring are
-  paused. Guests get the same treatment.
+  `POST /api/databases/import` create button columns without their `notify` steps, and so does what a recurring template
+  or an automation makes later when it was set up with a token. The automations they bring are paused. Guests get the
+  same treatment.
 - A sync push (`POST /api/sync/:space/push`) never adds or changes a button column's `notify` steps on the server: a
   pushed notify step that differs from the server's is replaced by the server's own, in its place, or left out. Notify
   steps the push no longer has are removed. A push never moves a column or a view to another database, nor a page out of
@@ -499,9 +500,9 @@ elsewhere goes on with the names stored with the button. The copies that a token
 page of a space. Their answer then holds `"leftOut": { "steps", "choices"?, "columns" }`: how many steps and how many
 questions with such choices, and the names of the button columns that had some of them. `POST /api/pages/:id/apply-template`
 leaves them out, too, and so does a copy that a recurring template or an automation makes later, when it was set up with a
-token. What a person set up for every new row, or for every daily note, stays whole: the template of the database that the
-row is added to, and the one chosen for the journal. A token may write steps that call a webhook or open an address, as in
-an automation.
+token. What a person set up for every new row, or for every daily note, keeps such steps and choices: the template of the
+database that the row is added to, and the one chosen for the journal. A token may write steps that call a webhook or
+open an address, as in an automation.
 
 Not checked are buttons that were written before Whispmind 6.3.4, those that come from a ready-made template or one shared
 with the whole server, with the copy of a column or with an older version of a page put back, and those of a sync push
@@ -741,9 +742,10 @@ Three steps of buttons and automations deserve a word:
   "onlyNew"? }`, a `number` column, a `text` column for the reason, the view whose rows are rated anew, the `date`
   column after which a row is over, and `{ "propertyId", "liked", "disliked" }` with options of a `select` or `status`
   column; with `"onlyNew": true`, only rows without a number are rated of those there already, and those that were over
-  and got a later date. `within` (1 to 366) leaves out rows whose date begins more than so many days after the day of the run. `"oneStory": true` takes pages of
-  two websites with one title for one row, where neither `each` nor `rate` is set. Leave `about`, `each`, `rate`,
-  `within` and the three that are only ever `true` (`mayBeEmpty`, `onlyNew`, `oneStory`) out when they aren't used.
+  and got a later date. `within` (1 to 366) leaves out rows whose date begins more than so many days after the day of the
+  run. `"oneStory": true` takes pages of two websites with one title, and with days at most three apart, for one row, where
+  neither `each` nor `rate` is set. Leave `about`, `each`, `rate`, `within` and the three that are only ever `true`
+  (`mayBeEmpty`, `onlyNew`, `oneStory`) out when they aren't used.
   Options that were deleted are taken out as the automation is saved, as long as `each` has one left. When somebody
   saves another person's automation, `about` is dropped, unless `"ownAbout": true` stands beside `steps`: it then goes
   by what they wrote about themselves.

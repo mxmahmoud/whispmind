@@ -278,20 +278,22 @@ describe("a recurring template set up with a token", () => {
     const reports = await alex.createPage(team, "Reports");
     const page = await alex.createPage(team, "Round");
     ok(await alex.put(`/api/pages/${page}/content`, { content: { type: "doc", content: [{ type: "buttonBlock", attrs: { id: "b1", config: { label: "Add", color: "default", form: { title: "New", fields: [question] }, steps: [add(ideas), add(customers)] } } }] } }));
-    // The column's button is one that Alex set up on the tickets.
-    ok(await alex.post(`/api/databases/${tickets.id}/properties`, { name: "Call", type: "button", config: { button: { label: "Call", color: "default", steps: [setSummary("{{row.Note}}"), phone] } } }));
+    // The column's button is one that Alex set up on the tickets. It tells people as well, which a token can set up nowhere.
+    const tell = { type: "notify", to: [{ kind: "runner" }], title: "Called" };
+    ok(await alex.post(`/api/databases/${tickets.id}/properties`, { name: "Call", type: "button", config: { button: { label: "Call", color: "default", steps: [setSummary("{{row.Note}}"), phone, tell] } } }));
     ok(await alex.post(`/api/pages/${tickets.id}/move`, { parentId: page, index: 0 }));
     ok(await alex.patch(`/api/pages/${page}`, { template: true }));
 
-    /** Of the last copy: how many steps its button has, whether its question still takes choices from the column, and the steps of the column. */
-    const brought = async () => {
-      const copy = app.db.select().from(pages).where(eq(pages.parentId, reports)).orderBy(asc(pages.position)).all().at(-1)!.id;
+    /** Of the last copy, or the one named: how many steps its button has, whether its question still takes choices from the column, and the steps of the column. */
+    const brought = async (named?: string) => {
+      const copy = named ?? app.db.select().from(pages).where(eq(pages.parentId, reports)).orderBy(asc(pages.position)).all().at(-1)!.id;
       const { config } = ok(await alex.get(`/api/pages/${copy}/content`)).json().content.content.find((n: { type: string }) => n.type === "buttonBlock").attrs;
       const table = app.db.select().from(pages).where(eq(pages.parentId, copy)).get()!.id;
       const call = ok(await alex.get(`/api/databases/${table}`)).json().database.properties.find((p: DatabaseProperty) => p.name === "Call");
       return [config.steps.length, "source" in config.form.fields[0], call.config.button.steps.length];
     };
-    const [held, whole] = [[1, false, 1], [2, true, 2]];
+    const [held, whole] = [[1, false, 1], [2, true, 3]];
+    expect(await brought(ok(await script("POST", `/api/pages/${page}/duplicate`)).json().page.id)).toEqual(held);
     ok(await script("PUT", `/api/pages/${page}/recurrence`, rule(reports)));
     await app.recurrences.tick(tomorrow());
     expect(await brought()).toEqual(held);
