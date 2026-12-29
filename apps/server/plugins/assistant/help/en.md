@@ -113,7 +113,7 @@ Keywords: notification, notifications, notify, notified, inbox, feed, unread, e-
 
 ## Tasks and to-dos
 
-Titles: Tâches et listes à faire | Aufgaben und To-dos | Tareas y listas de tareas | Attività e liste di cose da fare | Görevler ve yapılacaklar | المهام
+Titles: Tâches et listes à faire | Aufgaben und Aufgabenlisten | Tareas y listas de tareas | Attività e liste di cose da fare | Görevler ve yapılacaklar | المهام
 Keywords: task, tasks, todo, todos, checkbox, checked, overdue, repeat, repeating, to-do, to-dos | tâche, tâches, case à cocher, cocher, retard, répéter, récurrent, à faire | Aufgabe, Aufgaben, Kontrollkästchen, abhaken, überfällig, wiederholen, wiederkehrend, To-do, To-dos, erledigt, abgehakt | tarea, tareas, casilla, marcar, atrasada, repetir, recurrente, pendientes, pendiente | attività, compito, compiti, casella, spuntare, ritardo, ripetere, ricorrente, cose da fare | görev, görevler, görevleri, yapılacak, yapılacaklar, onay kutusu, işaretle, işaretli, gecikmiş, geciken, tekrarla, yinelenen, tamamlandı | مهمة, مهام, مهامي, قائمة مهام, خانة اختيار, مؤشر, متأخرة, متأخر, تكرار, متكررة, منجزة
 
 - To-dos are the checkboxes of the editor: type "[]" or choose "To-do list" in the "/" menu.
@@ -177,7 +177,7 @@ Keywords: view, views, board, kanban, gallery, calendar, timeline, gantt, filter
 
 ## Formulas, relations and rollups
 
-Titles: Formules, relations et agrégations | Formeln, Relationen und Rollups | Fórmulas, relaciones y rollups | Formule, relazioni e rollup | Formüller, ilişkiler ve ilişki özetleri | الصيغ والعلاقات والحصيلة
+Titles: Formules, relations et agrégations | Formeln, Verknüpfungen und Rollups | Fórmulas, relaciones y rollups | Formule, relazioni e rollup | Formüller, ilişkiler ve ilişki özetleri | الصيغ والعلاقات والحصيلة
 Keywords: formula, formulas, calculate, calculation, relation, rollup, prop, relations, rollups | formule, formules, calculer, calcul, relation, agrégation, relations, agrégations, rollup | Formel, Formeln, berechnen, Berechnung, Relation, Verknüpfung, Rollup, Relationen, Verknüpfungen, Rollups | fórmula, fórmulas, calcular, cálculo, relación, relaciones, rollup | formula, formule, calcolare, calcolo, relazione, rollup, relazioni | formül, formüller, formülü, hesapla, hesaplamak, hesaplama, ilişki, ilişkiler, ilişki özeti | صيغة, صيغ, حساب, أحسب, علاقة, علاقات, حصيلة, معادلة
 
 - A formula column computes a value from its row: prop("Price") * 1.2, if(prop("Paid"), "OK", "To pay"),
@@ -200,7 +200,7 @@ Keywords: form, forms, survey, embed, signup, iframe | formulaire, formulaires, 
 
 ## Buttons
 
-Titles: Boutons | Schaltflächen | Botones | Pulsanti | Düğmeler | الأزرار
+Titles: Boutons | Buttons | Botones | Pulsanti | Düğmeler | الأزرار
 Keywords: button, buttons, webhook, webhooks, variable, variables | bouton, boutons, webhook, webhooks | Schaltfläche, Schaltflächen, Knopf, Knöpfe, Button, Buttons, Webhook, Webhooks | botón, botones, webhook | pulsante, pulsanti, bottone, bottoni, webhook | düğme, düğmeler, düğmesi, buton, butonlar, webhook, değişken, değişkenler | زر, أزرار, ويب هوك, متغير, متغيرات
 
 - "/button" in a page, or a column of type Button in a database, runs steps when clicked: add a row to a database,
@@ -461,7 +461,7 @@ Keywords: about me, myself, preferences, prefer, likes, dislikes, tastes, rememb
 
 ## Conversations and thinking effort
 
-Titles: Conversations et effort de réflexion | Unterhaltungen und Denkaufwand | Conversaciones y esfuerzo de razonamiento | Conversazioni e impegno di ragionamento | Sohbetler ve düşünme düzeyi | المحادثات وعمق التفكير
+Titles: Conversations et effort de réflexion | Chats und Denkaufwand | Conversaciones y esfuerzo de razonamiento | Conversazioni e impegno di ragionamento | Sohbetler ve düşünme düzeyi | المحادثات وعمق التفكير
 Keywords: conversation, conversations, chat, chats, effort, thinking, thorough, faster, maximum | conversation, conversations, discussion, chat, effort, réflexion, réfléchir, approfondi | Unterhaltung, Unterhaltungen, Gespräch, Gespräche, Chat, Chats, Chatverlauf, Denkaufwand, Aufwand, nachdenken, gründlich | conversación, conversaciones, chat, esfuerzo, razonamiento, pensar | conversazione, conversazioni, chat, impegno, ragionamento, riflettere | sohbet, sohbetler, sohbeti, konuşma, düşünme, düşünme düzeyi, ayrıntılı, daha hızlı, en yüksek | محادثة, محادثات, دردشة, تفكير, عمق التفكير, جهد, أسرع, معمق, أقصى
 
 - When the administrator keeps conversations, those with the AI assistant are saved for their author alone: "History" at

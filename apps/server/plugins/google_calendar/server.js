@@ -73,7 +73,7 @@ export const TEXTS = {
     unreachable: "Impossible de joindre Google : {error}",
     rateLimited: "Google limite les demandes pour l'instant : la synchronisation reprendra d'elle-même plus tard.",
     noSync: "Cette synchronisation n'existe plus.",
-    notOwner: "Seul(e) {name}, qui a mis en place cette synchronisation, peut la modifier.",
+    notOwner: "{name} a mis en place cette synchronisation : personne d'autre ne peut la modifier.",
     notDate: "Choisissez une colonne de type date.",
     notText: "Choisissez des colonnes de type texte pour le lieu et la description, pas deux fois la même.",
     badDirection: "Choisissez le sens de la synchronisation.",
@@ -93,7 +93,7 @@ export const TEXTS = {
   de: {
     notConfigured: "Der Administrator hat Google Kalender noch nicht eingerichtet (Administration › Plugins).",
     notConnected: "Verbinde zuerst dein Google-Konto.",
-    expired: "Die Verbindung zu Google hat zu lange gedauert oder wurde abgelehnt: Fang noch einmal an.",
+    expired: "Die Verbindung zu Google hat zu lange gedauert oder wurde abgelehnt: Beginne noch einmal.",
     google: "Google hat geantwortet: {error}",
     unreachable: "Google ist nicht erreichbar: {error}",
     rateLimited: "Google begrenzt gerade die Anfragen: Die Synchronisierung läuft später von selbst weiter.",

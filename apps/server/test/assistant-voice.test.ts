@@ -220,7 +220,7 @@ describe("what is said, as text", () => {
     const member = await alice();
     const cases: [http.RequestListener, number, string, RegExp][] = [
       [json({ error: { message: "account 4711 unknown" } }, 401), 502, "provider_key", /Schlüssel/],
-      [json({ error: { message: "account 4711 slow down" } }, 429, { "retry-after": "7" }), 502, "provider_rate_limited", /Anfragegrenze/],
+      [json({ error: { message: "account 4711 slow down" } }, 429, { "retry-after": "7" }), 502, "provider_rate_limited", /Limit erreicht/],
       [json({ error: { message: "account 4711 no model" } }, 404), 502, "provider_model", /whisper-1/],
       [json({ detail: "account 4711 odd" }, 422), 502, "provider_error", /HTTP 422/],
       [json("<html>fine</html>"), 502, "provider_error", /Sprachdienst/],

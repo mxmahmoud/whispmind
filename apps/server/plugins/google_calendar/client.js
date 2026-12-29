@@ -62,7 +62,7 @@ export const TEXTS = {
     title: "Google Agenda",
     intro:
       "Synchronisez une base de données avec l'un de vos agendas Google : les lignes datées deviennent des événements, et les événements créés, déplacés ou supprimés dans Google modifient la base. Dans les deux sens, ou dans un seul.",
-    notConfigured: "L'administrateur n'a pas encore configuré Google Agenda, dans Administration › Plugins.",
+    notConfigured: "L'administrateur n'a pas encore configuré Google Agenda (Administration › Plugins).",
     connect: "Se connecter à Google",
     reconnect: "Se reconnecter à Google",
     connectedAs: "Compte Google : {email}",
@@ -117,8 +117,8 @@ export const TEXTS = {
   de: {
     title: "Google Kalender",
     intro:
-      "Synchronisiere eine Datenbank mit einem deiner Google-Kalender: Zeilen mit Datum werden zu Terminen, und in Google angelegte, verschobene oder gelöschte Termine ändern die Datenbank. In beide Richtungen oder nur in eine.",
-    notConfigured: "Der Administrator hat Google Kalender noch nicht eingerichtet, unter Administration › Plugins.",
+      "Synchronisiere eine Datenbank mit einem deiner Google-Kalender: Zeilen mit Datum werden zu Terminen, und in Google erstellte, verschobene oder gelöschte Termine ändern die Datenbank. In beide Richtungen oder nur in eine.",
+    notConfigured: "Der Administrator hat Google Kalender noch nicht eingerichtet (Administration › Plugins).",
     connect: "Mit Google verbinden",
     reconnect: "Erneut mit Google verbinden",
     connectedAs: "Google-Konto: {email}",
@@ -147,7 +147,7 @@ export const TEXTS = {
     lastTry: "Letzter Versuch {when}",
     nextTry: "Nächster Versuch um {time}",
     result: "{received} von Google · {sent} zu Google",
-    failed: "{n} nicht synchronisiert. Als Erstes: {problem}",
+    failed: "{n} nicht synchronisiert. Das erste Problem: {problem}",
     never: "Noch nicht synchronisiert",
     syncNow: "Jetzt synchronisieren",
     stop: "Synchronisierung beenden",
@@ -158,7 +158,7 @@ export const TEXTS = {
     justNow: "gerade eben",
     minutesAgo: "vor {n} Min.",
     hoursAgo: "vor {n} Std.",
-    tip: "Tipp: Ein eigens dafür angelegter Kalender hält deine anderen Termine aus der Datenbank heraus. „Nur Whispmind → Google“ importiert nichts.",
+    tip: "Tipp: Mit einem eigenen Kalender dafür bleiben deine anderen Termine aus der Datenbank heraus. „Nur Whispmind → Google“ importiert nichts.",
     ownIntro:
       "Der Administrator hat Google Kalender nicht für alle eingerichtet. Du kannst deinen eigenen Google-OAuth-Client verwenden (kostenlos, ein paar Minuten in der Google Cloud Console, siehe https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), mit dieser autorisierten Weiterleitungs-URI:",
     copy: "Kopieren",
@@ -174,7 +174,7 @@ export const TEXTS = {
     title: "Google Calendar",
     intro:
       "Sincroniza una base de datos con uno de tus calendarios de Google: las filas con fecha se convierten en eventos, y los eventos creados, movidos o eliminados en Google cambian la base de datos. En ambos sentidos, o solo en uno.",
-    notConfigured: "El administrador aún no ha configurado Google Calendar, en Administración › Plugins.",
+    notConfigured: "El administrador aún no ha configurado Google Calendar (Administración › Plugins).",
     connect: "Conectar con Google",
     reconnect: "Volver a conectar con Google",
     connectedAs: "Cuenta de Google: {email}",
@@ -230,7 +230,7 @@ export const TEXTS = {
     title: "Google Calendar",
     intro:
       "Sincronizza un database con uno dei tuoi calendari Google: le righe con una data diventano eventi, e gli eventi creati, spostati o eliminati in Google modificano il database. In entrambi i versi, o in uno solo.",
-    notConfigured: "L'amministratore non ha ancora configurato Google Calendar, in Amministrazione › Plugin.",
+    notConfigured: "L'amministratore non ha ancora configurato Google Calendar (Amministrazione › Plugin).",
     connect: "Collega a Google",
     reconnect: "Collega di nuovo a Google",
     connectedAs: "Account Google: {email}",

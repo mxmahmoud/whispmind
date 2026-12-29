@@ -86,7 +86,7 @@ export const TEXTS = {
     unreachable: "Impossible de joindre le serveur CalDAV : {error}",
     noSync: "Cette synchronisation n'existe plus.",
     noCalendar: "Cet agenda n'existe plus, ou n'est plus à vous.",
-    notOwner: "Seul(e) {name}, qui a mis en place cette synchronisation, peut la modifier.",
+    notOwner: "{name} a mis en place cette synchronisation : personne d'autre ne peut la modifier.",
     notDate: "Choisissez une colonne de type date.",
     badTimeZone: "Choisissez un fuseau horaire.",
     needEditor: "Il faut pouvoir modifier la base de données.",
@@ -130,7 +130,7 @@ export const TEXTS = {
     feedRefused: "Die Kalenderadresse hat mit einem Fehler geantwortet ({status}).",
     feedUnreachable: "Die Kalenderadresse ist nicht erreichbar: {error}",
     feedAddressGone: "Die Adresse dieses Kalenders ist nicht mehr gespeichert. Beende diese Synchronisierung und richte sie neu ein.",
-    tooManyFeeds: "Du kannst höchstens {n} Kalenderadressen folgen. Beende zuerst eine.",
+    tooManyFeeds: "Du kannst höchstens {n} Kalenderadressen abonnieren. Beende zuerst eine davon.",
   },
   es: {
     notConnected: "Conecta primero tu cuenta CalDAV.",

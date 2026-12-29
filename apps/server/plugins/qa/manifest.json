@@ -4,7 +4,7 @@
     "en": "Test management (QA)",
     "fr": "Gestion des tests (QA)"
   },
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": {
     "en": "Test cases, test runs and results, kept in ordinary Whispmind databases. A run can cover several products at once (PC, Xbox, PlayStation…). Command \"/test run\".",
     "fr": "Cas de test, campagnes (test runs) et résultats, rangés dans des bases Whispmind ordinaires. Un run peut couvrir plusieurs produits à la fois (PC, Xbox, PlayStation…). Commande « /test run »."
