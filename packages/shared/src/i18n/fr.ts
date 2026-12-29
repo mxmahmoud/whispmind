@@ -1568,12 +1568,12 @@ export const fr: Messages = {
     other: "{count} routines n'ont pas été copiées : pour les copier, il faut pouvoir les modifier.",
   },
   "gallery.routinesNotInFile": {
-    one: "{count} routine n'est pas dans le fichier : elle a besoin de quelque chose hors de cette page, ou vous ne pouvez pas la modifier.",
-    other: "{count} routines ne sont pas dans le fichier : elles ont besoin de quelque chose hors de cette page, ou vous ne pouvez pas les modifier.",
+    one: "{count} routine n'est pas dans le fichier : elle n'appartient à aucune base de données, elle a besoin de quelque chose hors de cette page, ou vous ne pouvez pas la modifier.",
+    other: "{count} routines ne sont pas dans le fichier : elles n'appartiennent à aucune base de données, elles ont besoin de quelque chose hors de cette page, ou vous ne pouvez pas les modifier.",
   },
   "gallery.routinesNotShared": {
-    one: "{count} routine n'est pas dans la copie partagée : elle a besoin de quelque chose hors de cette page, ou vous ne pouvez pas la modifier.",
-    other: "{count} routines ne sont pas dans la copie partagée : elles ont besoin de quelque chose hors de cette page, ou vous ne pouvez pas les modifier.",
+    one: "{count} routine n'est pas dans la copie partagée : elle n'appartient à aucune base de données, elle a besoin de quelque chose hors de cette page, ou vous ne pouvez pas la modifier.",
+    other: "{count} routines ne sont pas dans la copie partagée : elles n'appartiennent à aucune base de données, elles ont besoin de quelque chose hors de cette page, ou vous ne pouvez pas les modifier.",
   },
   "gallery.rows": { one: "{count} ligne", other: "{count} lignes" },
   "gallery.search": "Rechercher un modèle",

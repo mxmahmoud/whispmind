@@ -1568,12 +1568,12 @@ export const it: Catalogue = {
     other: "{count} routine non sono state copiate: può copiarle solo chi può modificarle.",
   },
   "gallery.routinesNotInFile": {
-    one: "{count} routine non è nel file, perché ha bisogno di qualcosa fuori da questa pagina o perché non puoi modificarla.",
-    other: "{count} routine non sono nel file, perché hanno bisogno di qualcosa fuori da questa pagina o perché non puoi modificarle.",
+    one: "{count} routine non è nel file, perché non appartiene a nessun database, ha bisogno di qualcosa fuori da questa pagina o perché non puoi modificarla.",
+    other: "{count} routine non sono nel file, perché non appartengono a nessun database, hanno bisogno di qualcosa fuori da questa pagina o perché non puoi modificarle.",
   },
   "gallery.routinesNotShared": {
-    one: "{count} routine non è nella copia condivisa, perché ha bisogno di qualcosa fuori da questa pagina o perché non puoi modificarla.",
-    other: "{count} routine non sono nella copia condivisa, perché hanno bisogno di qualcosa fuori da questa pagina o perché non puoi modificarle.",
+    one: "{count} routine non è nella copia condivisa, perché non appartiene a nessun database, ha bisogno di qualcosa fuori da questa pagina o perché non puoi modificarla.",
+    other: "{count} routine non sono nella copia condivisa, perché non appartengono a nessun database, hanno bisogno di qualcosa fuori da questa pagina o perché non puoi modificarle.",
   },
   "gallery.rows": { one: "{count} riga", other: "{count} righe" },
   "gallery.search": "Cerca un modello",

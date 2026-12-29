@@ -50,6 +50,7 @@ import { canReadAs, listProperties, validateIdentityConfig } from "./databases.j
 import { HttpError } from "./http.js";
 import { ownedBy } from "./routine-list.js";
 import { editRows, withoutGoneChoices } from "./routine-steps.js";
+import { stepTargets } from "./step-targets.js";
 
 /*
  * Template files (.whispmind-template.json, or .nootion-template.json from before the rename): a page with its subpages,
@@ -122,7 +123,8 @@ function fileAutomation(a: typeof automations.$inferSelect): TemplateFileAutomat
  * `shared`: the file is for the whole server. A synced block from outside the page is then in it only if everyone who may edit
  * where it stands can read it, as on a public page.
  * Like copyTree, it doesn't carry the databases' unique constraints (a lossless copy of one database is its export).
- * `left`: how many automations of its databases it doesn't hold.
+ * `left`: how many automations it doesn't hold: those of its databases, and the personal routines of `userId` that fill it
+ * (personalInto).
  */
 export async function templateToFile(
   db: Db,
@@ -310,7 +312,21 @@ export async function templateToFile(
     if (a && !templateAutomationProblem(file, a)) carried.push(a);
   }
   if (carried.length) file.automations = carried.slice(0, TEMPLATE_AUTOMATIONS_MAX);
-  return { file, left: saved.length - (file.automations?.length ?? 0) };
+  return { file, left: saved.length - (file.automations?.length ?? 0) + personalInto(db, userId, keptIds) };
+}
+
+/**
+ * How many personal routines of this person add rows, text or pages to these pages and databases. They belong to no database, and
+ * so to no template file. Nobody else is told of them.
+ */
+function personalInto(db: Db, userId: string, into: ReadonlySet<string>): number {
+  const own = db.select({ steps: automations.steps }).from(automations).where(and(eq(automations.createdBy, userId), isNull(automations.databaseId))).all();
+  // The template that a new page starts from is only read.
+  const fills = (step: unknown) => {
+    const read = buttonStepSchema.safeParse(step);
+    return read.success && stepTargets(read.data.type === "create_page" ? { ...read.data, templateId: null } : read.data).some((id) => into.has(id));
+  };
+  return own.filter(({ steps }) => Array.isArray(steps) && steps.some(fills)).length;
 }
 
 export interface UseTarget {
