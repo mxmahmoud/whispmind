@@ -63,7 +63,8 @@ export function ChoiceSettings({ field, onChange }: { field: FormField; onChange
   if (field.type !== "select") return null;
   const names = options ? { options } : {};
   return (
-    <div className="basis-full space-y-2" data-choice-settings>
+    // Never as wide as the longest name in its lists asks for.
+    <div className="min-w-0 basis-full space-y-2" data-choice-settings>
       <div className="flex flex-wrap items-center gap-2">
         <Select
           value={source ? "column" : "typed"}
@@ -124,7 +125,7 @@ function ColumnPicker({ field, source, onChange }: { field: FormField; source: N
     <>
       {/* On a phone each goes on a line of its own, where its name can be read. */}
       <Select
-        className="min-w-40 flex-1"
+        className="min-w-40 flex-1 max-sm:basis-full"
         value={source.databaseId}
         aria-label={t("button.database")}
         onChange={(e) => onChange(chooseFrom(field, e.target.value, undefined))}
@@ -140,7 +141,7 @@ function ColumnPicker({ field, source, onChange }: { field: FormField; source: N
         ))}
       </Select>
       <Select
-        className="min-w-40 flex-1"
+        className="min-w-40 flex-1 max-sm:basis-full"
         value={source.propertyId}
         aria-label={t("automation.column")}
         disabled={!columns.length}

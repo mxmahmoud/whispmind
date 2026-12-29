@@ -261,6 +261,13 @@ describe("the settings of a question", () => {
     expect(readButtonConfig(saved.at(-1)).reading).toBe("fine");
   });
 
+  it("goes no further than its dialog on a phone, however long the name of a database is, with a line for each list", async () => {
+    await edit([field({ source, options: ["Red"] })]);
+    const classes = (selector: string) => one(selector)!.getAttribute("class")!.split(" ");
+    expect(classes("[data-choice-settings]")).toContain("min-w-0");
+    for (const list of ["[data-choice-database]", "[data-choice-column]"]) expect(classes(list)).toEqual(expect.arrayContaining(["min-w-40", "flex-1", "max-sm:basis-full"]));
+  });
+
   it("stores nothing of rows, and doesn't offer to tick them all", async () => {
     await edit([field({ source, options: ["Red"], multiple: true, default: "all" })]);
     await type(one("[data-choice-column]"), "shop");
