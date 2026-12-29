@@ -112,7 +112,8 @@ describe("the tokens of the AI", () => {
     price: null,
     ...more,
   });
-  const line = (id: string) => box.all().find((n) => n.getAttribute("data-ai-usage-of") === id)!.textContent;
+  /** The second number never goes to the next line with the stroke before it. */
+  const line = (id: string) => box.all().find((n) => n.getAttribute("data-ai-usage-of") === id)!.textContent.replaceAll("\u00a0/ ", " / ");
 
   it("shows administrators a line a person and one for everyone, the uses apart on demand", async () => {
     answers["/api/plugins/assistant/usage/all"] = everyone();
@@ -129,6 +130,10 @@ describe("the tokens of the AI", () => {
     await act(async () => propsOf(box.querySelector("[data-ai-usage-apart]")!).onChange({ target: { checked: true } }));
     expect(line("a")).toBe("Ada100 / 10100 / 10100 / 10Menu and chat100 / 10100 / 10100 / 10Routines–––");
     expect(line("b")).toContain("Routines2,000 / 2002,000 / 2002,000 / 200");
+    // On a phone the rest is scrolled sideways under the names.
+    const first = box.all().filter((n) => n.nodeName === "TR").map((n) => n.children[0]!.getAttribute("class")!.split(" "));
+    expect(first).toHaveLength(10);
+    for (const classes of first) expect(classes).toEqual(expect.arrayContaining(["sticky", "left-0", "bg-white", "dark:bg-neutral-900"]));
   });
 
   it("says about what a month cost once a price was typed", async () => {
