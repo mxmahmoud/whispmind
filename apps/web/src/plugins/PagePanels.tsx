@@ -3,6 +3,7 @@ import { ChevronsLeft, ChevronsRight, Maximize2, Minimize2, X } from "lucide-rea
 import { t } from "@whispmind/shared";
 import { pagePanels } from "./registry";
 import { showAlert } from "../lib/confirm";
+import { forInputMethod } from "../lib/focus";
 import { anchoredPage, askForPanel, availablePanels, panelContext, useAskedPanel, type HostPage } from "./hostPages";
 import { escapeStep, initialSize, restingSize, saveSize, savedSize, toggleFull, toggleWide, type PanelSizeState } from "./panelSize";
 
@@ -200,6 +201,8 @@ export function PagePanels({
             tabIndex={-1}
             onClickCapture={makeWay}
             onKeyDown={(e) => {
+              // The one that drops an input method's word in a field of the panel leaves it open.
+              if (forInputMethod(e.nativeEvent)) return;
               if (e.key === "Escape") {
                 e.stopPropagation();
                 escape();

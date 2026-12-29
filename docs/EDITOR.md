@@ -354,7 +354,8 @@ A template travels as a small `.whispmind-template.json` file, like colour theme
 
 Administrators see **Share with the whole server** in the banner of a template page: everyone then finds a copy of it
 in the gallery, under *This server*, even without access to the page. Sharing it again (*Update the shared copy*)
-replaces the copy with the page as it is now. A synced block from another page is in the copy only if everyone who may
+replaces the copy with the page as it is now. The copy holds the same routines as an [exported file](#template-files), and
+the app says after sharing how many aren't in it. A synced block from another page is in the copy only if everyone who may
 edit the template can read it, as on a [public page](#synced-blocks-the-same-content-in-several-pages). A template that
 was shared before Whispmind 6.2.4 keeps the copy made then, with such a block in it: press *Update the shared copy*, or
 remove the template.

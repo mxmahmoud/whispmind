@@ -340,6 +340,18 @@ describe("the search of the map", () => {
     expect(asked.filter((path) => path === "/places")).toEqual([]);
   });
 
+  it("stays in full screen when an input method drops a word, and leaves it on Escape", async () => {
+    await block();
+    const box = () => all().find((n) => n.hasAttribute("data-map"))!.getAttribute("class");
+    await click(all().find((n) => n.getAttribute("aria-label") === "Full screen")!);
+    const escape = (more: object) => act(async () => heardByPage.filter((one) => one.type === "keydown").forEach((one) => one.listener?.({ key: "Escape", ...more })));
+    // As the browsers say it, and Safari.
+    for (const how of [{ isComposing: true, keyCode: 27 }, { isComposing: false, keyCode: 229 }]) await escape(how);
+    expect(box()).toContain("mp-full");
+    await escape({ isComposing: false, keyCode: 27 });
+    expect(box()).not.toContain("mp-full");
+  });
+
   it("closes its list when one turns to the map", async () => {
     await block();
     await type("pa");

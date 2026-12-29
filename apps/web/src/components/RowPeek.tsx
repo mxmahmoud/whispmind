@@ -86,7 +86,7 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
   useEffect(() => {
     // Escape closes, unless a menu, a popover or a dialog takes it first.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.key !== "Escape" || e.defaultPrevented || forInputMethod(e)) return;
       if (document.querySelector(".nt-pop, [role='dialog'], .tippy-box")) return;
       close();
     };

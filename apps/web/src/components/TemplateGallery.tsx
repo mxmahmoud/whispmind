@@ -81,12 +81,12 @@ export async function downloadTemplate(id: string, name: string): Promise<number
   return left;
 }
 
-/** After a download: that some routines aren't in the file, and why. */
-export function RoutinesNotInFile({ left, className = "" }: { left: number; className?: string }) {
+/** After a download: that some routines aren't in the file, and why. Or, of a template that was `shared` with the whole server, in that copy. */
+export function RoutinesNotInFile({ left, shared = false, className = "" }: { left: number; shared?: boolean; className?: string }) {
   if (!left) return null;
   return (
     <span role="status" className={className} data-template-routines-left={left}>
-      {t("gallery.routinesNotInFile", { count: left })}
+      {t(shared ? "gallery.routinesNotShared" : "gallery.routinesNotInFile", { count: left })}
     </span>
   );
 }

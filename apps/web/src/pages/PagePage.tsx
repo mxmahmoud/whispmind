@@ -873,11 +873,13 @@ function TemplateFileActions({ page }: { page: PageDetail }) {
       setBusy(null);
     }
   };
-  const [left, setLeft] = useState(0);
-  const exportFile = () => run("export", async () => setLeft(await downloadTemplate(page.id, page.title)));
+  // Of what was done last: the routines that aren't in the file, or in the copy for the whole server.
+  const [stayed, setStayed] = useState({ left: 0, shared: false });
+  const exportFile = () => run("export", async () => setStayed({ left: await downloadTemplate(page.id, page.title), shared: false }));
   const share = () =>
     run("share", async () => {
-      const { template } = await api<{ template: GalleryTemplate }>("/admin/gallery/publish", { method: "POST", body: { pageId: page.id } });
+      const { template, left } = await api<{ template: GalleryTemplate; left: number }>("/admin/gallery/publish", { method: "POST", body: { pageId: page.id } });
+      setStayed({ left, shared: true });
       qc.setQueryData(["gallery-shared", page.id], template);
       await qc.invalidateQueries({ queryKey: galleryKey });
     });
@@ -906,7 +908,7 @@ function TemplateFileActions({ page }: { page: PageDetail }) {
         </span>
       )}
       {error && <span className="text-red-600 dark:text-red-400">{error}</span>}
-      <RoutinesNotInFile left={left} className="basis-full" />
+      <RoutinesNotInFile {...stayed} className="basis-full" />
     </span>
   );
 }

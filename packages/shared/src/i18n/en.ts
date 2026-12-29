@@ -1527,6 +1527,10 @@ export const en = {
     one: "{count} routine isn't in the file, because it needs something outside this page or because you may not change it.",
     other: "{count} routines aren't in the file, because they need something outside this page or because you may not change them.",
   },
+  "gallery.routinesNotShared": {
+    one: "{count} routine isn't in the shared copy, because it needs something outside this page or because you may not change it.",
+    other: "{count} routines aren't in the shared copy, because they need something outside this page or because you may not change them.",
+  },
   "gallery.rows": { one: "{count} row", other: "{count} rows" },
   "gallery.search": "Search templates",
   "gallery.serverHelp":

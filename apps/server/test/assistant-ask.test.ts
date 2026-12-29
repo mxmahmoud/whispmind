@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
+import { tIn, type MessageKey } from "@whispmind/shared";
 import { pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 // @ts-expect-error plain JavaScript plugin
@@ -967,6 +968,24 @@ describe("AI assistant: help about the app itself", () => {
       "Quels paiements sont en retard et qui est responsable ?",
     ])
       expect(help.search(question).filter((s: { clear: boolean }) => s.clear), question).toEqual([]);
+  });
+
+  it("names what a person looks for as the app does", () => {
+    const help = createHelp(parseHelp(fs.readFileSync(HELP_FILE, "utf8")));
+    const table: [question: string, section: string, labels: MessageKey[], said?: string][] = [
+      ["How do I change several rows of a database at once?", "databases", ["selection.edit", "selection.undo"], "up to 1,000"],
+      ["How do I import a CSV file into a database?", "databases", ["ownWords.tick"]],
+      ["Can the choices in the form of a button come from a column?", "buttons", ["button.choicesColumn", "button.multiple", "button.startAll", "button.startToday"]],
+      ["Can new pages start at full width?", "pages-and-the-sidebar", ["account.fullWidthPages"]],
+      ["Why was the time of my weekly routine missed?", "schedules-weekdays-and-times", ["automation.runAgain"], '"Missed"'],
+      ["How long does a routine keep the runs that failed?", "routines", [], "failed ones for 7 days"],
+    ];
+    for (const [question, id, labels, said = ""] of table) {
+      const section = (help.search(question) as { id: string; text: string }[]).slice(0, 2).find((s) => s.id === id);
+      expect(section, question).toBeDefined();
+      for (const label of labels) expect(section!.text.replace(/\s+/g, " "), question).toContain(`"${tIn("en", label)}"`);
+      expect(section!.text.replace(/\s+/g, " "), question).toContain(said);
+    }
   });
 
   it("prefers the section that is about a word to one that names it among others, and hides no part of a question", () => {

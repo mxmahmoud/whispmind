@@ -11,6 +11,7 @@ import {
 import { useLocation } from "react-router-dom";
 import { ChevronsLeft, ChevronsRight, Menu } from "lucide-react";
 import { isMac } from "./QuickCapture";
+import { forInputMethod } from "../lib/focus";
 import { usePageHeader } from "../lib/pageHeader";
 import { useScrollMemory } from "../lib/scrollMemory";
 import { t } from "@whispmind/shared";
@@ -100,7 +101,7 @@ export function SidebarLayout({
   }, [location.pathname]);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !forInputMethod(e) && setOpen(false);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);

@@ -1534,6 +1534,10 @@ export const it: Catalogue = {
     one: "{count} routine non è nel file, perché ha bisogno di qualcosa fuori da questa pagina o perché non puoi modificarla.",
     other: "{count} routine non sono nel file, perché hanno bisogno di qualcosa fuori da questa pagina o perché non puoi modificarle.",
   },
+  "gallery.routinesNotShared": {
+    one: "{count} routine non è nella copia condivisa, perché ha bisogno di qualcosa fuori da questa pagina o perché non puoi modificarla.",
+    other: "{count} routine non sono nella copia condivisa, perché hanno bisogno di qualcosa fuori da questa pagina o perché non puoi modificarle.",
+  },
   "gallery.rows": { one: "{count} riga", other: "{count} righe" },
   "gallery.search": "Cerca un modello",
   "gallery.serverHelp":

@@ -25,7 +25,8 @@ Keywords: subpage, sidebar, trash, restore, delete, favorite, favourite, icon, e
   nest them. "Move to…" in a page's menu moves it, with its subpages, to another space.
 - A deleted page goes to the trash, where it can be restored, or deleted for good.
 - A page has an optional icon and cover image (uploaded, linked, or found in free photo libraries), and a "Full width"
-  option. Favorites are listed at the top of the sidebar.
+  option; "Start new pages full width" in My account › Appearance sets it for all you create. Favorites are listed at
+  the top of the sidebar.
 - "Lock" (in the page's menu or the command palette) protects a page or a database against accidental edits.
 - Tabs of open pages, as in a web browser, can be turned on in My account › Appearance.
 
@@ -154,7 +155,10 @@ Keywords: database, databases, column, columns, property, properties, row, rows,
 - Row templates give new rows content and default values; one can be used for every new row.
 - Sub-items (rows under a parent row) and dependencies ("Blocked by" / "Blocking", drawn on the timeline) are turned on
   in the database's ⋯ menu, under "Organise rows".
-- A CSV file can be imported into a database; a database exports as CSV or JSON.
+- To change several rows of a table at once (up to 1,000), tick them, press "Edit" and choose a column and a value. A
+  question says how many rows change, and "Undo" above the table brings the old values back.
+- A CSV file can be imported into a database. Before it starts, tick "I wrote this myself" if the words are your own:
+  else the AI assistant's changes wait once it has read them. A database exports as CSV or JSON.
 
 ## Views, filters and sorting
 
@@ -206,6 +210,9 @@ Keywords: button, buttons, webhook, webhooks, variable, variables | bouton, bout
   database only when everyone who can open the place of the steps can open that database too and, for a step that writes
   or tells others, also everyone who can open what it writes to and the row it runs on; a public link on any of these
   stops it. A routine or button whose steps all only notify you uses all you can read.
+- In a button's form, the choices of a question are typed, or come "From a column" of a database: its options, or the
+  rows of a relation (not in a public form). "Several choices" takes more than one, "All ticked at first" ticks them,
+  and a date can have "Starts with today".
 - Webhooks reach addresses on the internet only, unless an administrator allows the local network; administrators can
   also turn webhooks off.
 
@@ -225,8 +232,9 @@ Keywords: routine, automation, automatic, automatically, trigger, workflow, rule
   in the payment date".
 - "Who is told": you, chosen people, or those of a person column. "Quietly" means in the notification list only.
 - A new routine is off until you turn its switch on, except a message to yourself. "Try it once" shows what a message or
-  a task would do; for a routine at set times or only by hand, "Run now" does it. "History" lists the last 20 runs and
-  why one was skipped or failed. After five failures in a row a routine is paused and its owner told.
+  a task would do; for a routine at set times or only by hand, "Run now" does it. "History" lists the last 20 runs,
+  failed ones for 7 days, and why one was skipped or failed. After five failures in a row over half an hour, a routine
+  is paused and its owner told.
 - It runs with its owner's rights, and only the owner turns it on and runs it. Whoever may change it and saves it takes
   it over. Nobody else sees a routine without a database, administrators included.
 - Limits: 100 routines a person; 200 runs a day each, 60 an hour when changes set it off; 30 notices a person and hour.
@@ -244,7 +252,8 @@ Keywords: schedule, schedules, scheduled, weekday, weekdays, weekly, monthly, qu
   under "More options".
 - One routine can have up to 10 times: "Add another time" under "When". A further time is on the same days as the first,
   or on days of its own: every day at 08:00, 12:00 and 15:00, or every day at 08:00 and on Saturdays also at 12:00.
-- Times missed while the server was off run once, within a day: of several, only the last one.
+- Times missed while the server was off run once, within a day: of several, only the last one. A weekly or monthly time
+  missed for longer stands as "Missed" in the history, with "Run again".
 - In a month too short for the day chosen, the last day of the month is used.
 - "Before or on a date" goes off for the date of each row, on the day or minutes to weeks before it, at the time of day
   you choose (09:00 by default) for dates without a time.

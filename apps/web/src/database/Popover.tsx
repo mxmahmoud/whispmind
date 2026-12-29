@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { openedFrom } from "../lib/dialogFocus";
+import { forInputMethod } from "../lib/focus";
 
 /** The top of a panel: under its anchor, or above it when there is no room below. */
 export function panelTop(anchor: Pick<DOMRect, "top" | "bottom">, height: number, windowHeight: number): number {
@@ -135,7 +136,7 @@ export function Popover({
       onClose();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || forInputMethod(e)) return;
       const pops = document.querySelectorAll(".nt-pop");
       if (openedLater(pops[pops.length - 1] ?? null)) return;
       // A dialog opened from this panel, and drawn in it, closes first (see useDialogFocus).

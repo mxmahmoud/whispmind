@@ -1,3 +1,5 @@
+import { forInputMethod } from "../../lib/focus";
+
 /** What ends the microphone and the voice at once, wherever they are used. */
 
 const running = new Set<() => void>();
@@ -14,7 +16,7 @@ export function endVoice() {
  */
 export function watchLeaving(stop: () => void, { busy, within }: { busy: () => boolean; within: () => Element | null }): () => void {
   const key = (e: KeyboardEvent) => {
-    if (e.key !== "Escape") return;
+    if (e.key !== "Escape" || forInputMethod(e)) return;
     const at = e.target as Node | null;
     if (!at || at === document.body || within()?.contains(at)) {
       e.preventDefault();
