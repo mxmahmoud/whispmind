@@ -204,7 +204,7 @@ export const updatePageInput = z.object({
 
 export const movePageInput = z.object({
   parentId: z.string().min(1).nullable(),
-  /** Index among the new siblings; appended at the end when omitted. */
+  /** Index among the new siblings that lists of pages show; appended at the end when omitted. */
   index: z.number().int().min(0).optional(),
   /** Another space to move it to, with its subpages; the page's own space when omitted. */
   workspaceId: z.string().min(1).optional(),
