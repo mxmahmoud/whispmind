@@ -209,10 +209,10 @@ becomes what the Markdown says and nothing else.
 
 The content as JSON says all that a block holds, so nothing is lost by it and `keep` changes nothing: the page becomes what
 was sent. Of that, too, only what differs is written. A block that comes back as it was read stays as it is stored, with its
-mentions, its reminders and the comments on it; one that is moved is written anew as it was. A block that is left out is
-deleted. What somebody wrote in the page since it was read is replaced as well, and stays in the history. To be refused
-instead, send as `expectedRevision` the `revision` of the last answer, or that of `GET …/dashboard-layout` asked for before
-the content (`contentRevision` in the MCP server's `read_page`).
+mentions, its reminders and the comments on it; one that is moved is written anew as it was, and comments on it lose their
+place. A block that is left out is deleted. What somebody wrote in the page since it was read is replaced as well, and stays
+in the history. To be refused instead, send as `expectedRevision` the `revision` of the last answer, or that of
+`GET …/dashboard-layout` asked for before the content (`contentRevision` in the MCP server's `read_page`).
 
 ### The editor's JSON
 
