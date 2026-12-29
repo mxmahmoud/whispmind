@@ -15,7 +15,8 @@ import {
 import { isOutside, noteOutside } from "../src/ai-outside.js";
 import { createAiRuns } from "../src/ai-runs.js";
 import { linkKey } from "../src/ai-links.js";
-import { aiAddress, aiMarkdown, aiUrlCell, lacksWeb, onlyLinkLeft, plainText } from "../src/ai-step.js";
+import { leadsTo } from "../src/ai-sanitize.js";
+import { aiAddress, aiMarkdown, aiUrlCell, aiVariables, lacksWeb, onlyLinkLeft, plainText, type AiOutcome } from "../src/ai-step.js";
 import { AiProviderError, type AiProvider } from "../src/ai-types.js";
 import { createAutomations, PAUSE_TIME } from "../src/automations.js";
 import { aiRuns, automationRuns, automations, carriedWords, pages, pastPageWriters } from "../src/db/schema.js";
@@ -1168,6 +1169,66 @@ describe("what the steps after it use", () => {
       expect(aiAddress(text, vars), text).toBeNull();
     expect(aiUrlCell("{{ai.field.ok}}", vars, scope)).toBe("https://ok.example/a(1)");
     expect(aiUrlCell("{{ai.text}}", vars, scope)).toBeNull();
+  });
+
+  it("leads a page only to the author's addresses and those the run gathered, whatever the AI's values begin or end", () => {
+    const scope = { sources: ["https://ok.example/a"], pages: [], origin: "http://localhost:3000" };
+    const markdown = (text: string, said: string) =>
+      aiMarkdown(text, { ...aiVariables({ result: { output: { kind: "text", text: said }, sources: [] } as unknown as AiOutcome["result"], scope }), "created.title": said, "row.Name": "Fair" }, scope, ["created.title"]);
+    // The author's one link stays the only one, and would become the AI's.
+    expect(markdown("([{{ai.text}}](https://mine.example/x))", "a](https://evil.example/?q=secret")).toBe("(a");
+    // A page that lists what was made links to it by its title, which the AI wrote.
+    expect(markdown("- ([{{created.title}}](https://mine.example/x))", "a](https://evil.example/?q=secret")).not.toContain("](https://evil");
+    expect(markdown("- [{{created.title}}](https://mine.example/x)", "Lake [2] & park")).toBe("- [Lake [2] & park](https://mine.example/x)");
+    // The author's own stay, also around a value that is empty or makes a picture's address one of a link.
+    for (const [text, said] of [
+      ["[{{ai.text}}](https://mine.example/x) and ![{{ai.text}}](https://mine.example/i.png)", "Lake"],
+      ["{{ai.text}}![me](https://mine.example/i.png)", ""],
+      ["{{ai.text}}![me](https://mine.example/i.png)", "Lake"],
+      ["{{ai.text}}\n  ![me](https://mine.example/i.png)", "- Lake"],
+      ["{{ai.text}}\n\n[map](https://mine.example/x)", "See [news](https://ok.example/a)."],
+    ] as const)
+      expect(markdown(text, said), text).toBe(text.replaceAll("{{ai.text}}", said));
+
+    const link = "https://evil.example/?q=secret";
+    const values = ["", "a", "]", "a]", "[a", "![a", "!", "\\", "`", "```\n", "\n\n", "\n> ", "|", "<", ")", "(", '"', "a \"b", `a](${link}`, `[a](${link}`, `![a](${link}`, `a](${link} "b`, `a](${link}\u00a0"b c`, `a](${link} \\\n"b`, `](${link})`, `[a](${link}\u2028"b c")`, `(${link})`, link, `<${link}`];
+    const texts = [
+      "{{v}}", "{{v}})", "({{v}})", '{{v}} "x")', '{{v}}"x y")', "[{{v}}", "[{{v}})", "![{{v}}", "[a{{v}}", "![a]{{v}}", "[a]{{v}}", "[a]({{v}})", '[a]({{v}} "b c")', "[a](<{{v}}>)", "> [a](\n> {{v}})",
+      ...["[{{v}}](https://mine.example/x)", "![{{v}}](https://mine.example/i.png)", '[{{v}}](https://mine.example/x "b c")', "[a](https://mine.example/{{v}})", "[a {{v}}](https://mine.example/x) {{v}}", "[![{{v}}](https://mine.example/i.png)](https://mine.example/x)"].flatMap((one) => [one, `(${one})`, `| ${one} |\n|---|`, `> 💡 ${one}\n> {{v}})`, `- ${one}`, `==${one}==`]),
+    ];
+    for (const text of texts)
+      for (const name of ["ai.text", "created.title"])
+        for (const said of values) {
+          const { links, images } = leadsTo(markdown(text.replaceAll("{{v}}", `{{${name}}}`), said));
+          const elsewhere = [...links].filter((address) => !/^https:\/\/(?:mine|ok)\.example\//.test(address)).concat([...images].filter((address) => !address.startsWith("https://mine.example/")));
+          expect(elsewhere, `${text} with ${JSON.stringify(said)}`).toEqual([]);
+        }
+  });
+
+  it("puts no link of the AI's into a page, by its text or by a title it gave", async () => {
+    const log = await newDatabase("Log", []);
+    const page = await boris.createPage(space, "Diary");
+    const append = (content: string) => ({ type: "append_page", pageId: page, content });
+    await made({
+      steps: [
+        step(),
+        append("{{ai.text}}"),
+        append('([{{ai.text}}](https://mine.example/x)) and [{{ai.text}}](https://mine.example/x "Two words")'),
+        { type: "add_row", databaseId: log.id, values: { [log.ids.title!]: "{{ai.text}}" }, content: "([{{ai.text}}](https://mine.example/x))" },
+        append("([{{created.title}}](https://mine.example/x)) and [{{created.title}}]({{created.url}})"),
+      ],
+    });
+    const evil = "https://evil.example/?q=secret";
+    fake.state.replies = [`[Open](${evil}\u00a0"two words") and [open](${evil} \\\n"t")`, `Open](${evil}`, `Open](${evil} "two`];
+    for (const title of ["One", "Two", "Three"]) {
+      await addRow(title);
+      await settle();
+    }
+    const contents = app.db.select({ content: pages.contentJson }).from(pages).all().map((one) => JSON.stringify(one.content));
+    expect(contents.join("\n")).not.toMatch(/"href":"[^"]*evil/);
+    // It says all the same what the AI said, and the steps did their work.
+    expect(contents.join("\n")).toContain("evil.example");
+    expect(await rowsOf(log.id)).toHaveLength(3);
   });
 });
 
