@@ -162,6 +162,18 @@ describe("a page written back as the editor's JSON", () => {
       expect(ok(await send({ ...body, expectedRevision: contentRevision(stored()) })).revision).toBe(contentRevision(stored()));
   });
 
+  it("takes a text that was cut in the middle of an emoji, and the next change of the page too", async () => {
+    // The shared document can't keep half a character: the page would never again be as it was read.
+    for (const body of [{ content: { type: "doc", content: [p("Pool \ud83c"), p("End")] } }, { markdown: "Pool \ud83c\n\nEnd" }, { markdown: "Pool \ud83c\n\nEnd!", keep: true }]) {
+      ok(await send(body));
+      const content = await read();
+      expect(content.content[0]).toEqual(p("Pool \ufffd"));
+      const was = names();
+      ok(await put([content.content[0]!, p("The end")], { expectedRevision: contentRevision(content) }));
+      expect(names()[0]).toBe(was[0]);
+    }
+  });
+
   it("leaves reminders and mentions to their people where nothing changed, and only there", async () => {
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     const aliceId = await alice.id();

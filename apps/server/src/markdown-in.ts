@@ -28,6 +28,9 @@ export function fileBlock(file: ImportedFile, alt = ""): ProseMirrorNode {
   return { type: "fileAttachment", attrs: { url: file.url, name: file.name, size: file.size, mimeType: file.mimeType } };
 }
 
+/** Halves of a character, as a text has them that was cut inside an emoji, as the sign for an unknown one: the shared document can't keep them. */
+const wholeCharacters = (text: string) => text.replace(/\p{Cs}/gu, "\ufffd");
+
 /** The title of a toggle, which holds text alone: a link to a page as its title, an equation as its LaTeX, a line break as a space. */
 export function toggleTitle(nodes: readonly ProseMirrorNode[]): ProseMirrorNode[] {
   return nodes.flatMap((node) => {
@@ -450,7 +453,7 @@ function imageLayout(attrs: Record<string, unknown>) {
  */
 export function parseMarkdown(markdown: string, options?: MarkdownInOptions, maxNodes?: number): ProseMirrorNode {
   const o = opts(options, maxNodes);
-  const content = parseBlocks(markdown.replace(/\r\n?/g, "\n").split("\n"), o);
+  const content = parseBlocks(wholeCharacters(markdown).replace(/\r\n?/g, "\n").split("\n"), o);
   if (spent(o)) o.onCut!();
   return { type: "doc", content };
 }
@@ -792,7 +795,8 @@ export function checkContent(json: unknown, userId: string, maxNodes = 20_000): 
       );
       const copy = (m: (typeof marks)[number]) =>
         COLOR_MARKS.has(m.type) ? { type: m.type, attrs: { color: m.attrs!.color } } : { type: m.type, ...(m.attrs ? { attrs: { ...m.attrs } } : {}) };
-      return marks.length ? { type: "text", text: n.text, marks: marks.map(copy) } : { type: "text", text: n.text };
+      const text = wholeCharacters(n.text);
+      return marks.length ? { type: "text", text, marks: marks.map(copy) } : { type: "text", text };
     }
     let attrs = n.attrs && typeof n.attrs === "object" ? { ...n.attrs } : undefined;
     if (attrs) {
