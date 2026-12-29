@@ -1192,7 +1192,8 @@ const isRunning = (row) => row.state === "running";
  * What came of an answer whose head says `v: 2`: text, marks of thinking and events in any order, read anew from all that
  * came each time something comes. The text before an event and the text after it are one text, which only grows; an
  * event is read once its line is whole, and until then nothing of it shows. `final` gives the text as it is kept, in
- * place of what was written. An event this version doesn't know is passed over.
+ * place of what was written, and `unsaid` the text without the words that were taken back, which goes on from there. An event
+ * this version doesn't know is passed over.
  *
  * Besides what `quickAnswer` tells: `activity`, the rows of what was looked into (see `rowOf`); `consent`, the question
  * the answer stopped with; `ms`, how long the lookups took; and `phase`, what is going on where the text ends:
@@ -1257,7 +1258,13 @@ const loopAnswer = (sent) => {
       now.written = true;
     } else if (event.type === "changing") {
       now.changing = true;
+      if (event.unsure === true) now.unsure = true;
       now.written = true;
+    } else if (event.type === "unsaid" && typeof event.text === "string") {
+      // Nothing came of what these words said is to change: the server says what is true in their place.
+      now.text = event.text;
+      since = false;
+      delete now.changing;
     } else if (event.type === "asks") {
       // One that asks back is whole: what was being written beside the question is dropped.
       now.asks = true;
@@ -2129,7 +2136,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       /** What came besides the text. */
       const beside = (now) => {
         const fields = {};
-        for (const name of ["way", "v", "written", "changing", "answer", "changes", "note", "steps", "asks", "consent", "ms"]) if (now[name]) fields[name] = now[name];
+        for (const name of ["way", "v", "written", "changing", "unsure", "answer", "changes", "note", "steps", "asks", "consent", "ms"]) if (now[name]) fields[name] = now[name];
         if (now.sources?.length) fields.sources = now.sources;
         if (now.help?.length) fields.help = now.help;
         // What an answer that looks things up is doing changes back and forth; any other is thought about until something of it comes.

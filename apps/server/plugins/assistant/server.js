@@ -1339,7 +1339,9 @@ export function activate(whispmind) {
    * after the first event, so it is sent all of them once the text is over, and only those it knows: also that changes were
    * written, and what became of those that the core made at once, in the middle of the answer.
    *
-   * What is sent as text is a part of the answer, and stays: nothing of it is taken back. A model often writes a few words
+   * What is sent as text is a part of the answer, and stays, but for the words of a reply whose changes all came to nothing, as
+   * they wait already, say: the core takes them back (`unsaid`, with the text that stands without them), and says itself what
+   * is true. Where that may happen, `changing` says so before (`unsure`), for a voice to wait with them. A model often writes a few words
    * before it looks something up ("Let me check the list."), which are no answer. So the text of a reply is held back until
    * it is clear what it is: once it is longer than HELD characters or goes over a line, it is the answer, and is sent as it
    * comes from then on; so is the text before changes, which says what is to change. A reply that ends before that, and asks
@@ -1428,6 +1430,8 @@ export function activate(whispmind) {
     const came = [];
     /** Whether the model began to write changes, for such a chat: once it is told, no text can follow. */
     let changing = false;
+    /** Whether the core has just taken back what the reply wrote: what of it is held back is then sent to nobody. */
+    let unsaid = false;
     /** The events as that chat reads them after the text. Of changes that were said twice, with what was left out since, the last counts. */
     const after = (events) => {
       const known = events.filter((event) => Object.hasOwn(QUICK_EVENTS, event.type));
@@ -1450,6 +1454,12 @@ export function activate(whispmind) {
       else if (event.type === "changes") Object.assign(state.kept, { answer: event.answer }, event.note ? { note: event.note } : {});
       // The question to the person ends the answer for now: it is sent as its end, from what the conversation keeps.
       else if (event.type === "consent") return;
+      if (event.type === "unsaid") {
+        unsaid = true;
+        // The other chat has the text of the end alone, and what is kept.
+        if (!v2) return;
+        wrote = !!event.text;
+      }
       if (!v2) return void came.push(event);
       queue.push(event);
       wake?.();
@@ -1551,7 +1561,7 @@ export function activate(whispmind) {
             changing ||= wrote && reader.changing();
             if (v2 && !announced && reader.changing()) {
               announced = true;
-              yield out(line({ type: "changing" }));
+              yield out(line({ type: "changing", ...(turn.unsure ? { unsure: true } : {}) }));
             }
           }
         }
@@ -1567,6 +1577,8 @@ export function activate(whispmind) {
         pending = turn.next(emit, signal, held || undefined).then(keep);
         const { step } = yield* until(pending, true);
         pending = null;
+        if (unsaid) held = "";
+        unsaid = false;
         // It stops to ask the person: nothing more is waited for, so the time that ran out meanwhile ends nothing.
         const asks = step === "pause";
         if (overtime && !asks) {
@@ -2737,7 +2749,8 @@ export function recorded(source, keep) {
  * What is kept of an answer from what was streamed: its text without the head (SOURCES_MARK…), the marks of a model
  * that thinks and the events of a quick answer, and the error that ended it (none when the person stopped it: the error is then that the stream ended).
  * A quick answer may say at its end what its text is, as it was checked then (the event `final`): that is the text kept, in place of all
- * that was written. An answer the model declined after it began keeps no text.
+ * that was written. So it may on its way, where it takes back words that came to nothing (`unsaid`): what follows goes on from that text.
+ * An answer the model declined after it began keeps no text.
  */
 export function storedAnswer(raw, stopped = false) {
   let body = String(raw ?? "");
@@ -2746,13 +2759,15 @@ export function storedAnswer(raw, stopped = false) {
     body = nl < 0 ? "" : body.slice(nl + 1);
   }
   let final = null;
-  body = body
-    .split(THINK_MARK)
-    .join("")
-    .replace(EVENTS, (line) => {
-      final = finalText(line) ?? final;
-      return "";
-    });
+  let written = "";
+  let at = 0;
+  body = body.split(THINK_MARK).join("");
+  for (const { 0: line, index } of body.matchAll(EVENTS)) {
+    written = textIn(line, "unsaid") ?? written + body.slice(at, index);
+    final = textIn(line, "final") ?? final;
+    at = index + line.length;
+  }
+  body = written + body.slice(at);
   const cut = body.indexOf(ERROR_MARK);
   const error = cut < 0 ? null : body.slice(cut + 1);
   const dropped = error !== null && error.startsWith(DROP_MARK);
@@ -2761,12 +2776,12 @@ export function storedAnswer(raw, stopped = false) {
   return error === null ? { content } : { content, error: dropped ? error.slice(1) : error };
 }
 
-/** The text that the line of an event gives for the whole answer, if it is that event; else null. */
-function finalText(line) {
-  if (!line.includes('"final"')) return null;
+/** The text that the line of an event gives for the whole answer, if it is one of that type; else null. */
+function textIn(line, type) {
+  if (!line.includes(`"${type}"`)) return null;
   try {
     const event = JSON.parse(line.slice(1));
-    return event?.type === "final" && typeof event.text === "string" ? event.text : null;
+    return event?.type === type && typeof event.text === "string" ? event.text : null;
   } catch {
     return null;
   }

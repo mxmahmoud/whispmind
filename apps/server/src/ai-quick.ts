@@ -129,6 +129,10 @@ import { getInstanceSettings } from "./settings.js";
  * the last one waiting for its row: applied one after the other, two such cards would add it twice. And a reminder that is set already,
  * for the same moment and of the same, isn't set again: that is never what somebody means.
  *
+ * When nothing at all came of the changes of a reply for these reasons, or as all was so already, the few words before them are taken back
+ * (`unsaid`): "I tick off the apples, you can close the older card" would have the person dismiss the only card there is. What
+ * the app says of it stands in their place. Where a part was made, the words stay, as they are about that part too.
+ *
  * The person's own open reminders go with a question that speaks of reminders, or asks what is on some day, and with the rows of days
  * that are looked up. What one is of may be a line of somebody else's page: it is given, and counts, as the rows of that place do.
  *
@@ -278,6 +282,8 @@ export type QuickEvent =
   | { type: "tools"; calls: AiLookCall[]; note?: string }
   | { type: "tool"; id: string; ok: boolean; shown?: AiLookShown; code?: AiLookFailure }
   | { type: "consent"; consent: AiWebConsent }
+  /** What the reply wrote is taken back, as nothing came of its changes: `text` is what stands of the answer without it. */
+  | { type: "unsaid"; text: string }
   /** The whole text of the answer as it is kept, the server's own sentences included. */
   | { type: "final"; text: string }
   /** `ms`: the time the lookups took; `turns`: how often the model was called. */
@@ -333,6 +339,11 @@ export interface QuickTurn {
   /** What to ask the model. The system text and the first message stay as they are for the whole answer; `messages` grows with each round of lookups. */
   system: string;
   messages: AiMessage[];
+  /**
+   * What a reply says before its changes may be taken back (`unsaid`), as something like them waits, is set or is so already: whoever
+   * reads the answer aloud waits with these words until it is known what became of the changes.
+   */
+  unsure?: boolean;
   /** Reads the next reply of the model: one for each time it is called. */
   reader(): QuickReader;
   /**
@@ -721,6 +732,16 @@ export function asksToKnow(question: string): boolean {
   // Also the mark a Chinese or Japanese keyboard writes, and the Arabic one.
   return !ASKING_FOR.test(text) && (VERB_FIRST.test(text) || /[?\uFF1F\u061F]\s*$/.test(text));
 }
+
+/** What sets the parts of a message apart: each may ask for something else. */
+const PARTS = /[.,;:!?]+|(?<![\p{L}\p{N}])(?:and|then|also|und|dann|auch|et|puis|aussi|y|luego|e|poi|anche)(?![\p{L}\p{N}])/u;
+/** Whether a message asks to be told something, be it beside what is to be done: a short reply may then hold the answer to it. */
+const asksBeside = (question: string): boolean =>
+  asksToKnow(question) ||
+  fold(question)
+    .split(PARTS)
+    .map((part) => part.trim())
+    .some((part) => ASKING.test(part) || TELL_ME.test(part) || VERB_FIRST.test(part));
 
 /** Words that begin a request before its verb ("ok, …", "und …"). */
 const LEAD = "ok|okay|yes|and|then|ja|und|dann|oui|et|puis|si|y|e|poi";
@@ -2044,6 +2065,11 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   /** Whether the reply that ends the answer was only meant for the app, which can't read it; and whether the model was told of one. */
   let wordless = false;
   let corrected = false;
+  /** Whether nothing may come of the changes that a reply writes, so far as that can be told before (QuickTurn.unsure). */
+  let unsure = false;
+  /** Whether the words of a reply were taken back, as nothing came of its changes; `justNow`: those of the reply being read. */
+  let tookBack = false;
+  let justNow = false;
   /**
    * Whether the question names something of theirs by its title; and whether the model was told that it wrote no change, after a
    * reply that only spoke of one.
@@ -2328,6 +2354,11 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
           ]
         : []),
     ];
+    // Where something like it waits, is set or is so already, nothing may come of what they ask for now.
+    unsure =
+      openBefore.length > 0 ||
+      (tools.includes("add_reminder") && (reminds || appliedBefore.some((one) => one.tool === "add_reminder")) && remindersSet(db, userId).size > 0) ||
+      (acts && rows.some((row) => row.done === true && holdsName(askedFor, fold(row.title))));
     // The conversation holds the texts of the answers alone. Left at that, a model takes them for whole replies, and writes one like
     // them: that something is added now, without the change. And what was read on the web keeps nobody from asking for one.
     const textsAlone =
@@ -2512,6 +2543,18 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
    * is looked up beside them, or after them, doesn't count for them. Gives whether the answer is over with it, what the model is told
    * of its changes, and whether the reply meant to write some that can't be read.
    */
+  /**
+   * Takes back what the reply being read wrote before its changes, as nothing came of any of them: a few words that say what is to
+   * change, and maybe what to do with a card before it. A longer text is one of its own, and so may a short one be that ends the
+   * answer to a message that also asks to be told something: both stay, with what the app says after them.
+   */
+  const takeBack = (emit: (event: QuickEvent) => void) => {
+    if (!shown.trim() || shown.length > SAID_ALONE || (!reading!.lookups().length && asksBeside(question))) return;
+    shown = "";
+    tookBack = justNow = true;
+    emit({ type: "unsaid", text: cleaned(texts.filter(Boolean).join("\n\n")).text });
+  };
+
   async function carryOut(emit: (event: QuickEvent) => void): Promise<{ over: boolean; changed: string[]; tried?: boolean }> {
     const told = reading?.told() ?? null;
     if (told?.asks === true) {
@@ -2567,10 +2610,16 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     }
     // All of it waits under another answer or is set already: this one has no card, and says so.
     if (!made.changes.length && made.note) {
+      takeBack(emit);
       closing = made.note;
       return { over: false, changed: changesSaid(made, written.length) };
     }
     closing = "";
+    // All of it was so already: the cards say that of each. An older browser takes no text after them.
+    if (input.v === 2 && made.became && made.changes.length && made.changes.every((change) => change.proposal.status === "applied" && isSoAlready(change.changes) && change.proposal.undo === null)) {
+      takeBack(emit);
+      closing = t("ai.quick.nothingChanged");
+    }
     answer = made.answer;
     under = made.note;
     if (made.fresh) leaveOut(made.fresh, emit);
@@ -2594,7 +2643,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     tellBefore(emit);
     const asked = ends ? [] : reading.lookups();
     // What it wrote before: shown as a part of the answer, or only in passing.
-    const passing = typeof note === "string" ? plain(note).replace(/\s+/g, " ").trim().slice(0, NOTE_MAX) : "";
+    const passing = typeof note === "string" && !justNow ? plain(note).replace(/\s+/g, " ").trim().slice(0, NOTE_MAX) : "";
     // Meant for the app, and nothing that it reads: with no word for the person either, or with words that only lead up to a lookup.
     const nothing = !ends && !asked.length && !changed.length && !tried;
     const lost = nothing && reading.unasked();
@@ -2728,6 +2777,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         ...asked.map((one, at) => `Lookup ${at + 1}${one.kind === "unknown" ? "" : ` (${one.kind})`}:${said[at]!.found ? "\n" : " "}${said[at]!.text}`),
       ],
       passing,
+      justNow,
     );
     return went("again");
   }
@@ -2757,12 +2807,13 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     "When there is nothing to change, it can't be done, or it is done or waits for their press already, say so plainly, and never that you do it now.";
 
   /** Adds a reply and what came of it to the messages, for the model to be called again. */
-  function goOn(reply: string, came: readonly string[], passing: string): void {
+  function goOn(reply: string, came: readonly string[], passing: string, unsaid = false): void {
     const day = zonedMinute(new Date(), zone).slice(0, 10);
     const results = [
       RESULTS,
       ...came,
       ...(passing ? ["What you wrote before looking up was shown only as a passing note: write the whole answer now."] : []),
+      ...(unsaid ? ["What you wrote before looking up isn't shown to them, as nothing came of the changes: write the whole answer now."] : []),
       // Only when the day has changed since the first message, which holds the time.
       ...(day !== today ? [clock(new Date(), zone), ...askedOn(new Date())] : []),
       `Their question was: ${cut(question, QUESTION_AGAIN)}`,
@@ -2799,7 +2850,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const made: QuickEvent[] = [];
     if (reading && !acted) {
       acted = true;
-      const { over, changed, tried } = await carryOut((event) => made.push(event));
+      // The whole text is given at the end anyway.
+      const { over, changed, tried } = await carryOut((event) => event.type !== "unsaid" && made.push(event));
       wanting = !over && (reading.lookups().length > 0 || reading.unasked());
       wordless = !over && !wanting && !changed.length && !tried && !!reading.object() && !shown.trim();
       if (shown) texts.push(shown);
@@ -2820,7 +2872,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     return {
       text,
       events: [
-        ...(clean.text !== written ? [{ type: "final" as const, text: whole(clean.text) }] : []),
+        ...(clean.text !== written || tookBack ? [{ type: "final" as const, text: whole(clean.text) }] : []),
         ...(kept.sources ? [{ type: "sources" as const, sources: kept.sources }] : []),
         ...made,
         ...turned,
@@ -2839,9 +2891,11 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     said: null,
     system,
     messages,
+    ...(unsure ? { unsure } : {}),
     reader: () => {
       const reader = (reading = quickReader(act));
       shown = "";
+      justNow = false;
       replies++;
       acted = false;
       const seen = (text: string) => {

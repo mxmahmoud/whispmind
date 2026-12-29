@@ -3903,7 +3903,7 @@ describe("what waits already", () => {
     await first();
     const before = answersKept();
     const got = await answer("Put bread and tomatoes on the shopping list", adds([row("Bread"), row("Tomatoes")]), chat);
-    expect([got.changes, types(got), got.text, got.kept.answer]).toEqual([[], [], waits(2, "Bread, Tomatoes"), undefined]);
+    expect([got.changes, got.events, got.text, got.kept.answer]).toEqual([[], [{ type: "final", text: waits(2, "Bread, Tomatoes") }], waits(2, "Bread, Tomatoes"), undefined]);
     expect(answersKept()).toBe(before);
     const said = (turn: QuickTurn) => unfenced(results(turn)).filter((line) => line.startsWith("Change "));
     const told = await talk("Put bread on the shopping list, and what is on it?", [(seen) => ({ ...adds([row("Bread")])(seen), tools: [{ table: "Shopping" }] }), "It is empty."], chat);
@@ -4019,6 +4019,57 @@ describe("what waits already", () => {
     expect(states(await answer("Add bread to the shopping list", adds([{ ...row("Rice") }, row("Tomatoes")]), chat))).toEqual([["applied", []], ["open", ["there"]]]);
     const there = await answer("Add tomatoes and beans to the shopping list", adds([row("Tomatoes"), row("Beans")]), chat);
     expect([states(there), rowNames(there)]).toEqual([[["applied", []]], [["Beans"]]]);
+  });
+
+  it("isn't announced as if it were done: the words before it are taken back, and the app's own stand alone", async () => {
+    await newRow(list, { title: "Äpfel" });
+    const words = "Ich hake „Äpfel“ auf der Einkaufsliste ab – die Karte von vorhin kannst du dafür wegklicken.";
+    const tick = (text: string, more: Record<string, unknown> = {}): Reply => (seen, act) =>
+      `${text}\n<${act}>${JSON.stringify({ changes: [change("update_database_row", { row: seen.ref("Äpfel"), values: { Bought: true } })], ...more })}`;
+    const v2 = { ...chat, v: 2 as const };
+    const one = await talk("Hak Äpfel auf der Einkaufsliste ab.", [tick("Ich hake „Äpfel“ auf der Einkaufsliste ab.")], v2);
+    expect([states(one), one.end.text, one.end.events.map((e) => e.type), one.turn.unsure]).toEqual([[["open", ["off"]]], "", ["timing"], undefined]);
+    const two = await talk("Hak Äpfel ab.", [tick(words)], v2);
+    // Said beforehand that it may come to this, for a voice to wait with the words.
+    expect([two.shown, two.turn.unsure]).toEqual([[words], true]);
+    expect(two.events).toEqual([{ type: "unsaid", text: "" }]);
+    expect([two.end.text, two.end.events[0]]).toEqual([waits(1, "Äpfel"), { type: "final", text: waits(1, "Äpfel") }]);
+    // Beside something that is looked up: the model is told that nobody sees them, and what it says then stays.
+    const three = await talk("Hak Äpfel ab, und lies mir die Liste vor", [tick(words, { tools: [{ table: "Shopping" }] }), "Auf der Liste stehen die Äpfel."], v2);
+    expect(results(three.turn)).toContain("What you wrote before looking up isn't shown to them, as nothing came of the changes: write the whole answer now.");
+    expect(three.events.map((e) => e.type)).toEqual(["unsaid", "tools", "tool"]);
+    expect(three.end.events[0]).toEqual({ type: "final", text: `Auf der Liste stehen die Äpfel.\n\n${waits(1, "Äpfel")}` });
+    // A short answer to something else that they asked stays, and so does a text of its own.
+    for (const [question, text] of [["Hak Äpfel ab. Was steht noch auf der Liste?", "Noch Milch."], ["Hak Äpfel ab und sag mir, was noch fehlt", "Noch Milch."], ["Hak Äpfel ab.", "Ein langer Text. ".repeat(20).trim()]] as const) {
+      const got = await talk(question, [tick(text)], v2);
+      expect([got.events, got.end.text, got.end.events.map((e) => e.type)], question).toEqual([[], waits(1, "Äpfel"), ["timing"]]);
+    }
+  });
+
+  it("nor is what was so already, with or without a press: the card says it, and the words go", async () => {
+    await newRow(list, { title: "Äpfel" });
+    const tick = (seen: Seen, act: string) => `Ich hake die Äpfel ab.\n<${act}>${JSON.stringify({ changes: [change("update_database_row", { row: seen.ref("Äpfel"), values: { Bought: true } })] })}`;
+    const v2 = { ...chat, v: 2 as const };
+    await atOnce(true);
+    expect(states(await talk("Hak Äpfel ab.", [tick], v2))).toEqual([["applied", []]]);
+    for (const on of [true, false]) {
+      await atOnce(on);
+      const again = await talk("Hak Äpfel ab.", [tick], v2);
+      expect([states(again), again.turn.unsure]).toEqual([[["applied", []]], true]);
+      expect(again.events.map((e) => e.type)).toEqual(["unsaid", "changes"]);
+      expect(again.end.events[0]).toEqual({ type: "final", text: tIn("en", "ai.quick.nothingChanged") });
+    }
+    // A browser that takes no text after the changes is told as before.
+    const old = await talk("Hak Äpfel ab.", [tick], chat);
+    expect([states(old), old.end.text, old.end.events]).toEqual([[["applied", []]], "", []]);
+  });
+
+  it("takes no word back where a part was made, or waits on a card of its own", async () => {
+    await first();
+    const both = (seen: Seen, act: string) => `Bread and cheese go on the list.\n<${act}>${JSON.stringify(adds([row("Bread"), row("Cheese")])(seen))}`;
+    const got = await talk("And cheese, too", [both], { ...chat, v: 2 });
+    expect([rowNames(got), got.end.text, got.events.map((e) => e.type), got.end.events.map((e) => e.type)]).toEqual([[["Cheese"]], "", ["changes"], ["timing"]]);
+    expect(got.kept!.note).toBe(waits(1, "Bread"));
   });
 
   it("is told to the model as well once it is made, for a message that asks for more", async () => {

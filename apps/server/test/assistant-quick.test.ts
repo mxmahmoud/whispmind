@@ -603,7 +603,7 @@ describe("AI assistant: quick answers", () => {
     expect(received.at(-1)!.messages.at(-1)!.content).toContain('- new rows: "Bread", "Tomatoes" in "Shopping"');
     reply = saying("Bread and cheese go on the list.", rows("Bread", "Cheese"));
     const third = await followed({ chatId, question: "Bread and cheese, please" });
-    expect([named(third.parts), third.error, third.text]).toEqual([["Bread and cheese go on the list.", "changing", `\n\n${waits(2, "Bread, Cheese")}`, "timing"], null, `Bread and cheese go on the list.\n\n${waits(2, "Bread, Cheese")}`]);
+    expect([named(third.parts), third.error, third.text]).toEqual([["Bread and cheese go on the list.", "changing", "unsaid", waits(2, "Bread, Cheese"), "final", "timing"], null, waits(2, "Bread, Cheese")]);
     // Whole, for the chat: it waits for no card.
     expect(third.shown).toMatchObject({ whole: true, error: null, text: third.text });
     expect(third.shown).not.toHaveProperty("changing");
@@ -617,6 +617,47 @@ describe("AI assistant: quick answers", () => {
     expect(added(one)).toEqual(["Bread"]);
     reply = saying("Rice goes on the list, too.", rows("Bread", "Rice"));
     expect(added(await quick({ messages: messages("And rice"), lastAnswer: one.events.at(-1)!.answer }))).toEqual(["Rice"]);
+  });
+
+  it("keeps and shows only what the app says where nothing came of the changes, and the words where a part was made", async () => {
+    await enable();
+    const list = ok(await boris.post("/api/databases", { workspaceId: await boris.personalWorkspace(), parentId: null, title: "Einkaufsliste" })).json().database as { id: string };
+    ok(await boris.post(`/api/databases/${list.id}/properties`, { name: "Gekauft", type: "checkbox" }));
+    ok(await boris.post(`/api/databases/${list.id}/rows`, { title: "Äpfel" }));
+    const tick = (seen: Seen) => ({ changes: [{ tool: "update_database_row", arguments: { row: seen.ref("Äpfel"), values: { Gekauft: true } }, summary: "Hakt ab" }] });
+    const waits = tIn("fr", "ai.quick.waiting", { count: 1, items: "Äpfel" });
+    const words = "Ich hake „Äpfel“ auf der Einkaufsliste ab – die Karte von vorhin kannst du dafür wegklicken.";
+    const chatId = await newChat({ scope: "all" });
+    reply = saying("Ich hake „Äpfel“ auf der Einkaufsliste ab.", tick);
+    const one = await followed({ chatId, question: "Hak Äpfel auf der Einkaufsliste ab." });
+    expect([named(one.parts), one.events[0]]).toEqual([["Ich hake „Äpfel“ auf der Einkaufsliste ab.", "changing", "changes", "timing"], { type: "changing" }]);
+    reply = saying(words, tick);
+    const two = await followed({ chatId, question: "Hak Äpfel ab." });
+    expect([named(two.parts), two.events[0]]).toEqual([[words, "changing", "unsaid", waits, "final", "timing"], { type: "changing", unsure: true }]);
+    expect([two.shown.text, two.shown.whole, (await messagesOf(chatId)).at(-1)!.content]).toEqual([waits, true, waits]);
+    // It goes on after a lookup: the text that follows stands without the words, too.
+    received = [];
+    reply = (res, seen) => (received.length === 1 ? write(res, `${words}\n<${seen.act}>${JSON.stringify({ ...tick(seen), tools: [{ table: "Einkaufsliste" }] })}`) : write(res, "Auf der Liste stehen die Äpfel."));
+    const three = await followed({ chatId, question: "Hak Äpfel ab, und lies mir die Liste vor" });
+    expect(named(three.parts)).toEqual([words, "changing", "unsaid", "tools", "tool", `Auf der Liste stehen die Äpfel.\n\n${waits}`, "final", "sources", "timing"]);
+    expect([three.shown.text, (await messagesOf(chatId)).at(-1)!.content]).toEqual(Array(2).fill(`Auf der Liste stehen die Äpfel.\n\n${waits}`));
+    // A chat from before the update has the app's words as its error, and keeps none of the model's.
+    reply = saying(words, tick);
+    expect(await quick({ chatId, question: "Hak Äpfel ab." })).toMatchObject({ error: waits, events: [{ type: "changing" }] });
+    expect((await messagesOf(chatId)).at(-1)).toMatchObject({ content: "", error: waits });
+
+    // Two reminders, one of them set already: the new one is made, and the words are about it.
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const reminder = (text: string, n: number) => ({ tool: "add_reminder", arguments: { text, at: `${day(n)}T08:00` }, summary: "Erinnert" });
+    const other = await newChat({ scope: "all" });
+    reply = saying("Ich erinnere dich.", () => ({ changes: [reminder("Anruf beim Installateur", 2)] }));
+    await followed({ chatId: other, question: "Erinnere mich morgen um 8 Uhr an den Anruf beim Installateur." });
+    reply = saying("Ich erinnere dich an beides.", () => ({ changes: [reminder("Anruf beim Installateur", 2), reminder("Müll", 4)] }));
+    const both = await followed({ chatId: other, question: "Und am Freitag an den Müll." });
+    expect([both.text, both.events[1]!.note, (await messagesOf(other)).at(-1)!.content]).toEqual(["Ich erinnere dich an beides.", tIn("fr", "ai.quick.set", { count: 1, items: "Anruf beim Installateur" }), "Ich erinnere dich an beides."]);
+    const texts = ((await boris.get("/api/reminders")).json().reminders as { text: string }[]).map((r) => r.text);
+    expect(texts).toEqual(["Anruf beim Installateur", "Müll"]);
+    expect(received.at(-1)!.messages.at(-1)!.content).toContain(`08:00: "Anruf beim Installateur"`);
   });
 
   it("knows the reminder it has set when it is asked for it, and cites its note", async () => {

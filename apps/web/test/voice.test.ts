@@ -1842,6 +1842,37 @@ describe("the microphone and the speech service", () => {
     await v.leave();
   });
 
+  it("waits with words that may be taken back until it is known what became of the changes, and with no others", async () => {
+    const v = await talk();
+    // Each question has an answer of its own.
+    let n = 0;
+    const answers = (over: Partial<VoiceMessage>) => pool({ askId: `q${n}`, ...over });
+    v.c.onAsk = (said) => (n++, (v.c.messages = [{ role: "user", content: said }, answers({ pending: true })]), true);
+    const words = "I tick off the apples. You can close the card before.";
+    await v.say("Tick off the apples");
+    // Nothing speaks against it: what is to change is read while the changes are being written.
+    await v.shows([asks, answers({ pending: true, written: true, changing: true, content: words })]);
+    expect(v.spoken).toEqual(["I tick off the apples.", "You can close the card before."]);
+    await v.shows([asks, answers({ written: true, content: words, changes: [] })]);
+    v.spoken.length = 0;
+
+    // They may come to nothing, and they do: only what the app says is heard.
+    await v.say("Tick off the apples");
+    await v.shows([asks, answers({ pending: true, written: true, changing: true, unsure: true, content: words })]);
+    expect(v.spoken).toEqual([]);
+    await v.shows([asks, answers({ pending: true, written: true, unsure: true, content: "" })]);
+    await v.shows([asks, answers({ written: true, unsure: true, content: "The apples were already waiting for your press." })]);
+    expect(v.spoken).toEqual(["The apples were already waiting for your press."]);
+    v.spoken.length = 0;
+
+    // They stand after all: read to the end as soon as that is known.
+    await v.say("Tick off the apples");
+    await v.shows([asks, answers({ pending: true, written: true, changing: true, unsure: true, content: words })]);
+    await v.shows([asks, answers({ pending: true, written: true, unsure: true, content: words, changes: [], answer: "c1" })]);
+    expect(v.spoken).toEqual(["I tick off the apples.", "You can close the card before."]);
+    await v.leave();
+  });
+
   it("reads the answer that goes on after a press on its card, skips the question at a press, and not the answer that stands after it", async () => {
     const v = await talk();
     v.c.onAsk = () => ((v.c.messages = [asks, pool({ pending: true })]), true);

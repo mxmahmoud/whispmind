@@ -206,6 +206,15 @@ describe("the answer of a chat that looks things up by itself", () => {
     expect(at(tools)).toMatchObject({ answer: "a1", phase: "looking" });
   });
 
+  it("takes back the words of changes that came to nothing, and goes on from the text that stands without them", () => {
+    const changing = event({ type: "changing", unsure: true });
+    expect(chatAnswer(`${loop}I tick off the apples.${changing}`, true)).toMatchObject({ text: "I tick off the apples.", changing: true, unsure: true });
+    const back = chatAnswer(`${loop}Hello.\n\nI tick off the apples.${changing}${event({ type: "unsaid", text: "Hello." })}`, true);
+    expect(back).toMatchObject({ text: "Hello.", unsure: true });
+    expect(back.changing).toBeUndefined();
+    expect(chatAnswer(`${loop}I tick off the apples.${changing}${event({ type: "unsaid", text: "" })}They wait for your press.${event({ type: "timing", ms: 0, turns: 1 })}`, true)).toMatchObject({ text: "They wait for your press.", whole: true, phase: null });
+  });
+
   it("takes the text of the end in place of what was written, and passes over what it does not know", () => {
     expect(chatAnswer(`${loop}The pool opens at nine [7]. See http://bad.example.${event({ type: "final", text: "The pool opens at nine." })}`, true)).toMatchObject({ text: "The pool opens at nine.", written: true, phase: null });
     const odd = chatAnswer(`${loop}Hello.${event({ type: "later" })}${EVENT_MARK}{oops}\n${EVENT_MARK}null\n${event({ type: "tool", id: "nobody", ok: true })}${event({ type: "tools", calls: [{ id: "x1", kind: "shell", label: "rm" }, { kind: "find", label: "no id" }, null] })} Again.`, true);

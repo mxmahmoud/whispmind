@@ -408,6 +408,10 @@ and the day. A row that says more than the one that waits, a time or an amount, 
 have put something right: dismiss the older one then. So does one you want once more ("another bread"), and one whose
 card you have dismissed. A change of cells is left out when the last card that waits for that row holds the same.
 
+When nothing at all comes of a message, as everything waits already, is set already or was so already, the few words that
+the assistant wrote before it are taken back. Only what the app says stays in the chat, and the voice says nothing else:
+"I tick off the apples" would sound as if it were done. Where a part was made, the assistant's words stay.
+
 **Reminders.** "Remind me on Friday at 8 to call the plumber" sets a reminder for you, and for nobody else. The app adds
 a note with these words to your inbox and reminds you of it at that time, on the devices that get your notifications; it
 stands with your other reminders under **Notifications**. The time is that of the device you ask on, also when the
@@ -1182,10 +1186,10 @@ are not reachable with API tokens):
   in any order, text of the answer, `\u0004` (the model thinks, or the server is at work) and events, each `\u0005` +
   JSON on one line + a new line. An error ends it: `\u0000` + its text, with `\u0003` between them when what was
   written is to be dropped. The server takes these six characters out of whatever a model wrote. The text between the
-  events is one text that only grows; where an answer goes on after a lookup, the server puts a blank line between the
-  parts. A short sentence that the model writes before it asks for lookups isn't sent as text: the server holds the
-  text of a reply back until the reply ends, is longer than 160 characters or holds a line break, and what was held back
-  of a reply that ends in lookups travels as the `note` of `tools`. The events:
+  events is one text that only grows, but for `unsaid` and `final`; where an answer goes on after a lookup, the server
+  puts a blank line between the parts. A short sentence that the model writes before it asks for lookups isn't sent as
+  text: the server holds the text of a reply back until the reply ends, is longer than 160 characters or holds a line
+  break, and what was held back of a reply that ends in lookups travels as the `note` of `tools`. The events:
   - `tools { calls: [{ id, kind, label }], note? }`: lookups begin. `kind` is `find`, `read`, `table`, `days`, `web`,
     `page` or `help`; `label` is the words, a title, the days (`2027-07-01 – 2027-07-31`) or a host, 200 characters at
     most. It is sent before they run. `calls` may be empty beside a `note`: nothing of that reply was looked up, and the
@@ -1199,7 +1203,10 @@ are not reachable with API tokens):
     asked for, and of which only what the search said was given, is among the `sources` and `results`, not among the
     `pages`. `code` says why a lookup gave nothing: `web_off`, `no_service`, `failed`, `nothing`, `limit`, `refused` or
     `unknown`.
-  - `changing`: the reply being read is writing changes; `changes` ends that. `changes { answer, changes, note? }`:
+  - `changing { unsure? }`: the reply being read is writing changes; `changes` ends that. `unsure`: something like them
+    waits, is set or is so already, so the text before them may be taken back: the voice chat waits with it until then.
+    `unsaid { text }`: it is taken back, as nothing came of these changes. `text` is what stands of the answer without it,
+    and what is written afterwards goes on from there. `changes { answer, changes, note? }`:
     the changes of the answer, made or kept to be confirmed, sent as soon as they are, which may be long before the
     answer ends; `changes` as the preview of a suggested change gives them, `note` when the model wrote more changes
     than could be used (a sentence of the server's with their number, to show under them). It can come once more, with
@@ -1672,6 +1679,11 @@ result, the lines around the texts included:
 - **A reminder that is set already is left out**: one that is open and still to come, with the same text (whatever the case
   and the accents) for the same minute, or a second one in the same answer. So is one that waits on an open card of the
   conversation. Their texts are kept with the answer (`set` in its result) and named in its note.
+- **Words of changes that came to nothing are taken back.** When every change of a reply was left out for these reasons,
+  or wrote only what was there, the text before them, 300 characters at most, is no part of the answer: "I tick off the
+  apples, you can close the older card" would have the only card dismissed. The core sends `unsaid`, tells the model so
+  where the answer goes on after a lookup, and ends it with its own sentence. A text stays when it is longer, or when the
+  message also asks to be told something, as it may hold the answer to that.
 - **Reminders** go with a question that names them, or that asks about a day (`asksOfReminders` and `asksOfDays`, in the
   app's five languages), and with the lookup `days`: those that `GET /api/reminders` lists, each under the number of its
   page. Asked about them, the model is also told when there are none. Where questions on everything are off, only those of

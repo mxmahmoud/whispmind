@@ -28,6 +28,9 @@ export interface VoiceMessage extends Followed {
   activity?: { kind: string; state?: "running" | "done" | "failed" | "stopped" }[];
   /** Its text was whole when this was first said: what it changes was being written down. */
   written?: boolean;
+  /** Changes are being written down now; `unsure`: nothing may come of them, and what the text says of them is then taken back. */
+  changing?: boolean;
+  unsure?: boolean;
   /** The id its changes are kept under. */
   answer?: string;
   /** The connection broke, and what became of the question is being asked; `broke` stays. */
@@ -79,6 +82,12 @@ export function ofChanges({ content, changes = [], note }: VoiceMessage, languag
   ];
 }
 
+/**
+ * What of an answer may be read aloud by now. Where the words before its changes may be taken back, as such a change waits or is done
+ * already, they wait until that is known: what was said can't be unsaid.
+ */
+export const sayable = ({ content, pending, changing, unsure }: VoiceMessage): string => (pending && changing && unsure ? "" : content);
+
 /** What to say once an answer is over, after its text. Its text may say that something is done, and nothing was: what failed is said too. */
 export const afterwards = ({ way, broke, error }: VoiceMessage): string[] => ((way === "quick" || broke) && error ? [error] : []);
 
@@ -109,11 +118,12 @@ function useAnswer(m: VoiceMessage | undefined, language: Locale | undefined): V
   // Those that would add something a second time, and those that can't be made, are told of by themselves (ofChanges).
   const waiting = whole.changes?.filter((c) => c.proposal.status === "open" && !addsAgain(c.proposal) && !cantBeMade(c)).length ?? 0;
   const running = (m.activity ?? []).filter((row) => row.state === "running");
+  const text = sayable(m);
   return {
-    text: m.content,
+    text,
     done: !m.pending && !(without && read.isPending),
     // What it changes comes once the text that says so is written.
-    written: m.written || !m.pending || !!whole.changes,
+    written: text === m.content && (m.written || !m.pending || !!whole.changes),
     looking: running.length > 0,
     web: running.some((row) => row.kind === "web" || row.kind === "page"),
     failed: !!m.error,
