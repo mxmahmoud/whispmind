@@ -33,12 +33,13 @@ import {
   describeTargets,
   describeTools,
   fold,
+  isChangeTool,
   MAX_CHANGES,
   templatesOn,
   VALUES_HELP,
   type CellContext,
   type ChangeTarget,
-  type ChangeTool,
+  type ChatTool,
   type WrittenChange,
 } from "./ai-changes.js";
 import { aboutPrompt } from "./about-me.js";
@@ -86,6 +87,7 @@ import type { Db } from "./db/index.js";
 import { aiRunProposals, aiRuns, pages, users, workspaces } from "./db/schema.js";
 import { HttpError, notFound } from "./http.js";
 import { withLocale } from "./i18n.js";
+import { findInbox } from "./inbox.js";
 import { readSentMarkdown } from "./markdown-in.js";
 import { getChain, getPageRole, isTrashed, memberWorkspaceIds, pageReader } from "./permissions.js";
 import { getInstanceSettings } from "./settings.js";
@@ -114,6 +116,8 @@ import { getInstanceSettings } from "./settings.js";
  * and decided on when the changes are written, by the settings and the trust of that moment. Whatever was given, a change also waits
  * where somebody else can read what it writes, unless the person trusts that space. Both are asked again in the transaction that writes it.
  *
+ *
+ * A reminder is a change like the others, made at once for everybody but guests, who have no inbox: only the person sees it.
  * The changes of an answer are taken once, in the reply that writes them, and before anything that this reply asks to be looked up:
  * what is read after them doesn't count for them, and what is read before them does. So "add milk, and tell me what is on today" adds
  * the milk at once, while a change that rests on what was looked up waits where that isn't the person's own. The model is told what
@@ -727,6 +731,25 @@ export function asksForChange(question: string, names = false): boolean {
   return !asksToKnow(question) && CHANGE_ASKED.test(text) && (names || PLACE_NAMED.test(text));
 }
 
+/**
+ * Words that ask to be reminded, in the app's languages, wherever they stand: "add milk, and remind me at eight". Not where somebody
+ * says that they remember, or can't ("ich erinnere mich", "je n'arrive pas à me rappeler").
+ */
+const REMIND_ME =
+  "remind (?:me|us)|(?:set|make|create|add|put)(?: me)? (?:a|another) reminder|" +
+  "(?<!ich )erinnere? (?:mich|uns)|erinnerst du (?:mich|uns)|erinnern sie (?:mich|uns)|" +
+  "(?:^|(?:kannst|konntest|wurdest|magst|bitte|du|sie) )(?:mich|uns) (?:[^?!]{0,200} )?erinnern|(?:stell|setz|mach|leg|erstell)e?(?: mir)?(?: bitte)?(?: noch)? eine erinnerung|" +
+  "rappel(?:le|ez)[ -](?:moi|nous)|(?:tu|vous|peux|pourrais|pouvez|pourriez) (?:me|nous) rappeler|fai(?:s|tes)[ -](?:moi|nous) penser|(?:mets|mettez|cree[rz]?|ajoute[rz]?)(?:[ -]moi)? un (?:autre )?rappel|" +
+  "recuerd[ae](?:me|nos)|(?:puedes|podrias|puede|podria|quieres) recordar(?:me|nos)|(?:me|nos) (?:recuerdas|(?:puedes|podrias|puede|podria) recordar)|(?:pon|ponga|crea|cree|anade|anada)(?:me)? (?:un|otro) recordatorio|" +
+  "ricorda(?:mi|ci)|(?:puoi|potresti|puo|potrebbe|vuoi) ricordar(?:mi|ci)|(?:mi|ci) (?:ricordi|(?:puoi|potresti|puo|potrebbe) ricordare)|(?:metti|crea|imposta|aggiungi)(?:mi)? un (?:altro )?promemoria";
+/** What follows such words when they ask to be told something again: "remind me what is on tomorrow", "remind me of the password". */
+const REMIND_WHAT =
+  "of|what|when|where|who|which|why|how|was|wann|wo|wer|wen|wem|wie|welche[rsnm]?|warum|ce qu|quand|ou|qui|quel(?:le)?s?|comment|combien|pourquoi|cuando|donde|quien|cual|cuant[oa]s?|cosa|quando|dove|chi|quale|quali|quant[oaie]";
+const REMINDER_ASKED = new RegExp(`(?<![\\p{L}\\p{N}])(?:${REMIND_ME})(?![\\p{L}\\p{N}])(?![ ,:]+(?:${REMIND_WHAT})(?![\\p{L}\\p{N}]))`, "u");
+
+/** Whether the words of a request ask to be reminded of something at some time, rather than to be told it now. */
+export const asksForReminder = (question: string): boolean => REMINDER_ASKED.test(fold(question));
+
 /** Days ahead that are named with their weekday: models count weekdays badly. */
 const DAYS_NAMED = 13;
 
@@ -797,7 +820,7 @@ function systemText(opts: {
   act: string;
   spoken: boolean;
   /** How the person may have things changed; none where they may change nothing. */
-  tools: readonly ChangeTool[];
+  tools: readonly ChatTool[];
   /** What can be looked up, in the order the model is told of it; none when nothing can. */
   looks: readonly AiLookKind[];
   /** Why nothing is looked up on the web, where that is so; `noSearch`: pages of it can be read, and it can't be searched. */
@@ -981,12 +1004,14 @@ export interface ChangesWritten {
   written: readonly WrittenChange[];
   /** What a change may name, and the tools it may use. */
   targets: readonly ChangeTarget[];
-  tools: readonly ChangeTool[];
+  tools: readonly ChatTool[];
+  /** The time zone of the person's device, for the time of a reminder and the day of a row. Without one, the server's. */
+  zone?: string;
   /** What the answer was given up to now: its sources, the page that is open among them once it was given, and whose words all of it is. */
   sources: readonly LookSource[];
   given: GivenWords;
-  /** Whether the person has changes applied at once, and the spaces they trust: asked again before each change, and as it is written. */
-  rules(): { applies: boolean; trusted: ReadonlySet<string> };
+  /** Whether the person has changes applied at once (`acts`: may have any made at all), and the spaces they trust: asked again before each change, and as it is written. */
+  rules(): { acts?: boolean; applies: boolean; trusted: ReadonlySet<string> };
   /** For the record of the answer: its conversation (null for one that isn't kept), the question, and the page that is open. */
   chatId: string | null;
   question: string;
@@ -1020,11 +1045,11 @@ interface ChangeDraft {
 }
 
 /** Reads the changes that a model wrote: those that can be used, each once and as many as an answer may have, and what became of each. */
-async function draftsOf(app: FastifyInstance, opts: Pick<ChangesWritten, "written" | "targets" | "tools" | "sources"> & { userId: string }): Promise<{ drafts: ChangeDraft[]; became: ChangeWritten[] }> {
-  const { userId, written, targets, tools, sources } = opts;
+async function draftsOf(app: FastifyInstance, opts: Pick<ChangesWritten, "written" | "targets" | "tools" | "sources" | "zone"> & { userId: string }): Promise<{ drafts: ChangeDraft[]; became: ChangeWritten[] }> {
+  const { userId, written, targets, tools, sources, zone = serverTimeZone() } = opts;
   const cited: AiRunSource[] = sources.map((s) => ({ ...s, cited: false }));
   // An address is taken only from a page of the web that the answer was given, by its number.
-  const cells: CellContext = { sanitizer: createSanitizer(scopeOfSources(cited, app.config.appUrl)), address: (n) => cited.find((s) => s.n === n)?.url };
+  const cells: CellContext = { sanitizer: createSanitizer(scopeOfSources(cited, app.config.appUrl)), address: (n) => cited.find((s) => s.n === n)?.url, zone };
   const check = proposalCheck();
   const drafts: ChangeDraft[] = [];
   const became: ChangeWritten[] = [];
@@ -1057,11 +1082,11 @@ function notAmong(db: Db, answer: string, { drafts, became }: Awaited<ReturnType
  */
 export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): Promise<ChangesKept | null> {
   const { db } = app;
-  const { person, answer, written, targets, tools, sources, given, rules, chatId, question, current } = opts;
+  const { person, answer, written, targets, tools, sources, given, rules, chatId, question, current, zone = serverTimeZone() } = opts;
   const userId = person.id;
   const cited: AiRunSource[] = sources.map((s) => ({ ...s, cited: false }));
   const run = { sources: cited, web: cited.some((s) => s.type === "web") };
-  const { drafts, became } = await draftsOf(app, { userId, written, targets, tools, sources });
+  const { drafts, became } = await draftsOf(app, { userId, written, targets, tools, sources, zone });
   // Asked before, under the same name: what came of it then is what comes of it, whatever can be used of this.
   const before = answerChanges(app, userId, answer);
   if (before.length) {
@@ -1076,11 +1101,11 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
   const leftOut = became.filter((one) => one === "unusable" || one === "many").length;
 
   const looks: CurrentChange[] = drafts.map((draft) => currentChange(app, userId, run, draft));
-  const asked = drafts.map((draft, i) => askedOf(draft.tool as ChangeTool, looks[i]!.change, draft.targetId ?? null, db));
+  const asked = drafts.map((draft, i) => askedOf(draft.tool as ChatTool, looks[i]!.change, draft.targetId ?? null, db, userId));
   /** What decides on them, with the settings and the trust as they are at this moment. */
   const askedNow = (): AskedChanges => {
-    const { applies, trusted } = rules();
-    return { userId, applies, outside: given.outside, others: given.others, trusted, changes: asked };
+    const { acts, applies, trusted } = rules();
+    return { userId, acts, applies, outside: given.outside, others: given.others, trusted, changes: asked };
   };
   const waits = waitsOf(db, askedNow());
   const at = new Date();
@@ -1236,6 +1261,7 @@ function changeTitles({ changes, place }: AiProposalPreview): string {
   const titles = changes.flatMap((one) => {
     if (one.kind === "page" || one.kind === "trash") return [one.title];
     if (one.kind === "template") return [one.name];
+    if (one.kind === "reminder") return [one.text];
     return one.kind === "row" ? one.cells.flatMap((cell) => (cell.property.type === "title" && typeof cell.proposed === "string" ? [cell.proposed] : [])) : [];
   });
   return [titles.map((title) => `"${cut(title, 80)}"`).join(", "), place?.title ? `in "${cut(place.title, 80)}"` : ""].filter(Boolean).join(" ");
@@ -1527,9 +1553,20 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   /** The tag of the fence and the mark of a reply: the same for the whole answer. */
   const tag = aiFence.tag(MATERIAL);
   const act = aiFence.tag("act");
-  const tools: readonly ChangeTool[] = !acts
+  const tools: readonly ChatTool[] = !acts
     ? []
-    : ["create_page", "append_to_page", "add_database_row", "update_database_row", "trash_row", ...(TEMPLATE_WORDS.test(askedFor) ? (["use_template"] as const) : [])];
+    : [
+        "create_page",
+        "append_to_page",
+        "add_database_row",
+        "update_database_row",
+        "trash_row",
+        ...(TEMPLATE_WORDS.test(askedFor) ? (["use_template"] as const) : []),
+        // Guests have no inbox, where the note of a reminder goes.
+        ...(guest ? [] : (["add_reminder"] as const)),
+      ];
+  /** Whether they ask to be reminded of something, and can be. */
+  const reminds = tools.includes("add_reminder") && asksForReminder(question);
   /** When the question was asked: now, or before the person was asked something themselves. */
   const askedAt = typeof input.askedAt === "number" && input.askedAt > 0 && input.askedAt < now.getTime() ? new Date(input.askedAt) : now;
   const helpOn = input.help?.on === true;
@@ -1628,10 +1665,11 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const byName = databasesNamed(names, words);
     namesTheirs = byName.length > 0 || named.length > 0 || matches.length > 0;
 
-    // Nothing is applied without a press anyway, or they ask to be told something: then nothing has to be left out.
-    const all = !applies || asksToKnow(question);
+    // Nothing is applied without a press anyway, or they ask to be told something: then nothing has to be left out. A reminder is
+    // applied without one, whoever presses for the rest: the words of others must not be what makes it wait.
+    const all = !reminds && (!applies || asksToKnow(question));
     // Asked to do something, the words of others are given only when the question names a place of theirs, or nothing of the person's own
-    // fits it.
+    // fits it: a reminder needs no place that would.
     const isMine = (id: string) => isOwn(places.page(id));
     const hasOwnNames = (id: string) => isOwn(places.names(id));
     const ownFits = byName.some(hasOwnNames) || matches.some((p) => isMine(p.id));
@@ -1648,7 +1686,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       spaces.some((space) => says(space.name) && !isOwn(places.space(space.id))) ||
       linked.some((id) => !isMine(id)) ||
       (!!input.page && !!current && !isMine(current));
-    const wide = all || !ownFits || namesOthers;
+    const wide = all || (!ownFits && !reminds) || namesOthers;
     /** Whether a text may be given; what is given is noted. */
     const give = (words: Words): boolean => {
       if (!all && (words.strangers || (!wide && !isOwn(words)))) return false;
@@ -2027,7 +2065,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // The changes of an answer are taken once: the rules were asked for those, with what it had read by then. The same ones once more
     // are no others.
     if (answer) {
-      const others = notAmong(db, answer, await draftsOf(app, { userId, written, targets: state.targets.usable(), tools, sources: state.sources.list() }));
+      const others = notAmong(db, answer, await draftsOf(app, { userId, written, targets: state.targets.usable(), tools, sources: state.sources.list(), zone }));
       if (others.length) leaveOut(others.length, emit);
       return { over: false, changed: written.map((_, i) => `Change ${i + 1}: ${others.includes(i) ? "left out (the changes of this answer were written before)" : "not made twice (this answer has it already)"}.`) };
     }
@@ -2035,7 +2073,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       closing = t("ai.quick.notHere");
       return { over: false, changed: line("could not be made (changes are turned off here)") };
     }
-    const made = await keepChanges(app, { person, answer: answerId, written, targets: state.targets.usable(), tools, sources: state.sources.list(), given, rules, chatId, question, current });
+    const made = await keepChanges(app, { person, answer: answerId, written, targets: state.targets.usable(), tools, zone, sources: state.sources.list(), given, rules, chatId, question, current });
     if (!made) {
       closing = t("ai.quick.unclear");
       return { over: false, changed: line(`left out (${LEFT_OUT.unusable})`) };
@@ -2084,7 +2122,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // Asked for a change, it wrote a few words, and no change with them: they sound as if it were done, or shown. It is told so once,
     // and what it writes then counts. Not where it asks back, nor where it knows already that its changes came to nothing.
     const spoke = reminded ? true : !!shown.trim() && shown.length <= SAID_ALONE;
-    const unwritten = nothing && !lost && spoke && !/[?\uFF1F\u061F]/.test(shown) && !answer && !madeBefore && !closing && acts && asksForChange(question, namesTheirs);
+    const unwritten = nothing && !lost && spoke && !/[?\uFF1F\u061F]/.test(shown) && !answer && !madeBefore && !closing && acts && (reminds || asksForChange(question, namesTheirs));
     if (unwritten && !reminded && replies < callsMost && !signal.aborted) {
       reminded = true;
       if (passing) {
@@ -2150,7 +2188,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       locale,
       places,
       state,
-      tools,
+      // A reminder is about nothing that could be looked up.
+      tools: tools.filter(isChangeTool),
       tag,
       everything,
       open: current,
@@ -2447,14 +2486,15 @@ const databasesNamed = (names: readonly { id: string; title: string }[], words: 
   names.filter((d) => wordsHit(d.title, words) > 0).map((d) => d.id);
 
 /** What the rules of ai-waits.ts look at in a change. */
-function askedOf(tool: ChangeTool, change: Change | null, targetId: string | null, db: Db): AskedChange {
+function askedOf(tool: ChatTool, change: Change | null, targetId: string | null, db: Db, userId: string): AskedChange {
   const args = (change?.args ?? {}) as { rows?: { values: Record<string, unknown> }[]; values?: Record<string, unknown>; databaseId?: string; parentId?: string };
   const isSpace = tool === "use_template" || (tool === "create_page" && !args.parentId);
   const columns = args.rows ? args.rows.flatMap((row) => Object.keys(row.values)) : Object.keys(args.values ?? {});
   const chain = targetId && !isSpace ? getChain(db, targetId) : [];
   return {
     tool,
-    placeId: isSpace ? null : targetId,
+    // The note of a reminder goes to their inbox, which others may read: a new one, made for it, is theirs alone.
+    placeId: tool === "add_reminder" ? findInbox(db, userId) : isSpace ? null : targetId,
     spaceId: isSpace ? targetId : null,
     databaseId: tool === "add_database_row" || tool === "update_database_row" ? (args.databaseId ?? null) : null,
     columns: [...new Set(columns)],

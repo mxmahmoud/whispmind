@@ -362,8 +362,8 @@ search](#web-search).
 ### What the assistant changes
 
 The chat also makes what you ask for: "Move the dentist to Friday at 3", "Add milk and bread to the shopping list",
-"Tick off the rent". A row that is moved to another day keeps its time, and one with an end its length, also when you
-name a new time, unless you say otherwise.
+"Tick off the rent", "Remind me tomorrow at 8 to call the plumber". A row that is moved to another day keeps its time,
+and one with an end its length, also when you name a new time, unless you say otherwise.
 
 Under the answer stands a short card for each change:
 
@@ -381,17 +381,29 @@ Under the answer stands a short card for each change:
   given, a value that a column doesn't take, or more than ten changes at a time), a line under the cards says how many
   are missing. Look at the cards, and ask again for what isn't there.
 
-At first every change waits for your press. With **Apply the assistant's changes at once**, what you ask for in the
-chat is done without it, but only where nobody but you can read it, or in a space you trust. Turn it on under the
-first change that waits, with the settings button at the top of the chat, or in **My account › AI**; only you
-can. Once it is on, the spaces in which others can read or write too, or once could write, stand below it, each with a
-tick: trust a space, and neither what is written there nor who reads there makes your changes wait. Under a change that
-waits for that reason, the chat offers the same with **Trust** and the name of the space. Some changes wait all the
-same, and the card says why: many at a time, moving something to the trash, using a template, a place that guests or a
-public link can see, a change that others would be told of or that starts a routine or reaches a calendar, and any
-change for which something from outside was read (the web, a calendar, the answers to a form, a guest's text, an
-imported file). Rows that came from a calendar you had stopped following before the update to 6.2.3 count as your own,
-as nothing tells any more where they came from.
+**Reminders.** "Remind me on Friday at 8 to call the plumber" sets a reminder for you, and for nobody else. The app adds
+a note with these words to your inbox and reminds you of it at that time, on the devices that get your notifications;
+it stands with your other reminders under **Notifications**. The time is that of the device you ask on, also when the
+server is in another time zone, and a day without a time means 9:00. When you are asked something first, about the web
+say, and answer on another day, "tomorrow" is still the day after your question. The card names the day and the time, and
+the voice chat says them aloud, so that you notice a time that was understood wrongly. A reminder is set at once, also
+where your other changes wait for your press: only you see it. It waits all the same when something from outside, or the
+words of others in a space you don't trust, were read for it, or when others can read your inbox. A time that is over
+can't be used: the card says so, and nothing is set. **Undo** moves the note to the trash, and the reminder goes with it;
+**Redo** brings both back, but a reminder whose time has passed meanwhile doesn't go off any more. To change one, open
+**Notifications**. Guests have no inbox, so the assistant sets none for them; routines and work in steps set none either.
+
+At first every change but a reminder waits for your press. With **Apply the assistant's changes at once**, what you ask
+for in the chat is done without it, but only where nobody but you can read it, or in a space you trust. Turn it on under
+the first change that waits, with the settings button at the top of the chat, or in **My account › AI**; only you can.
+Once it is on, the spaces in which others can read or write too, or once could write, stand below it, each with a tick:
+trust a space, and neither what is written there nor who reads there makes your changes wait. Under a change that waits
+for that reason, the chat offers the same with **Trust** and the name of the space. Some changes wait all the same, and
+the card says why: many at a time, moving something to the trash, using a template, a place that guests or a public link
+can see, a change that others would be told of or that starts a routine or reaches a calendar, and any change for which
+something from outside was read (the web, a calendar, the answers to a form, a guest's text, an imported file). Rows
+that came from a calendar you had stopped following before the update to 6.2.3 count as your own, as nothing tells any
+more where they came from.
 
 <a id="texts-of-your-own-that-count-as-from-outside"></a>
 

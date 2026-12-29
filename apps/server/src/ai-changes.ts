@@ -2,10 +2,12 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import {
   atLeast,
   BUILTIN_TEMPLATES,
+  DAY_REMINDER_HOUR,
   daysBetween,
   hasOptions,
   isSingleOption,
   parseNaturalDate,
+  REMINDER_TEXT_MAX,
   shiftDate,
   valueSchema,
   type AiLeftOut,
@@ -30,12 +32,19 @@ import { CAN_CREATE_ROOT_PAGES, getChain, getPageRole, getWorkspaceRole, memberW
  * id, so whatever a page or a web page told it, a suggestion can only be about a target of the list, with a tool of the
  * catalogue. The server turns it into the arguments of the tool, cleans its texts and leaves out what doesn't fit the
  * columns. Nothing is changed here: a suggestion waits for its owner, whose rights are checked again when it is applied.
+ *
+ * A reminder names no target: it is for the person who asks, and stands beside a note in their own inbox.
  */
 
 /** The tools a suggestion may use (ai-proposals.ts makes the change); the list is closed. */
 export const CHANGE_TOOLS = ["create_page", "append_to_page", "add_database_row", "update_database_row", "use_template", "trash_row"] as const;
 export type ChangeTool = (typeof CHANGE_TOOLS)[number];
 export const isChangeTool = (value: unknown): value is ChangeTool => (CHANGE_TOOLS as readonly unknown[]).includes(value);
+
+/** Those of the chat, where a person has just asked for the change: a run or a routine reminds nobody. */
+export const CHAT_TOOLS = [...CHANGE_TOOLS, "add_reminder"] as const;
+export type ChatTool = (typeof CHAT_TOOLS)[number];
+export const isChatTool = (value: unknown): value is ChatTool => (CHAT_TOOLS as readonly unknown[]).includes(value);
 
 /** Suggestions kept of a run, and rows one suggestion may add. */
 export const MAX_CHANGES = 10;
@@ -122,7 +131,7 @@ export function changeTargets(
     /** The page being read. */
     current: string | null;
     pageIds: readonly string[];
-    tools: readonly ChangeTool[];
+    tools: readonly ChatTool[];
     /** Whether the ready-made templates may be offered. */
     templates: boolean;
     /** The databases listed after those that are read, named or found, where not all may be: absent, the ones changed last. */
@@ -140,7 +149,7 @@ export function changeTargets(
 ): ChangeTarget[] {
   const { userId, tools, most = MOST, may } = opts;
   const out: ChangeTarget[] = [];
-  const wants = (...names: ChangeTool[]) => names.some((name) => tools.includes(name));
+  const wants = (...names: ChatTool[]) => names.some((name) => tools.includes(name));
   const ref = (letter: string, kind: ChangeTarget["kind"]) => `${letter}${out.filter((t) => t.kind === kind).length + 1}`;
   /** The databases found, those of the rows found included, and among them the one being read. */
   const found: string[] = [];
@@ -427,6 +436,8 @@ export interface CellContext {
   sanitizer: AiSanitizer;
   /** The address of a source by its number, for a url given as "[2]". */
   address?: (n: number) => string | undefined;
+  /** The time zone of the person who asks, for the time of a reminder. Without it, none can be written. */
+  zone?: string;
 }
 
 /**
@@ -561,13 +572,13 @@ const ROW_KEYS = ["database", "rows", "markdown"];
  */
 export function changeOf(
   db: Db,
-  opts: { userId: string; targets: readonly ChangeTarget[]; tools: readonly ChangeTool[] },
+  opts: { userId: string; targets: readonly ChangeTarget[]; tools: readonly ChatTool[] },
   change: WrittenChange,
   ctx: CellContext,
 ): AiProposalDraft | null {
   const { tool } = change;
   const args = change.arguments;
-  if (!isChangeTool(tool) || !opts.tools.includes(tool)) return null;
+  if (!isChatTool(tool) || !opts.tools.includes(tool)) return null;
   const target = <K extends ChangeTarget["kind"]>(value: unknown, ...kinds: K[]): Extract<ChangeTarget, { kind: K }> | null => {
     const name = typeof value === "string" ? value.trim().toUpperCase() : "";
     const t = opts.targets.find((one) => one.ref === name);
@@ -578,7 +589,7 @@ export function changeOf(
   };
   const markdown = (value: unknown) => (typeof value === "string" ? ctx.sanitizer.text(value.slice(0, MAX_MARKDOWN)).trim() : "");
   const title = (value: unknown) => (typeof value === "string" ? oneLine(ctx.sanitizer.text(value), MAX_TITLE) : "");
-  const draft = (targetId: string, made: Record<string, unknown>): AiProposalDraft => ({ tool, targetId, arguments: made, summary: title(change.summary) });
+  const draft = (targetId: string | null, made: Record<string, unknown>): AiProposalDraft => ({ tool, targetId, arguments: made, summary: title(change.summary) });
   /** The columns whose values were left out, by name (one the model made up, by its name for it). */
   const lost = new Set<string>();
   const leftOut = (rows: number): { leftOut?: AiLeftOut } => {
@@ -640,12 +651,18 @@ export function changeOf(
       const gone = target(args.row ?? args.page, "row", "page");
       return gone ? draft(gone.id, { pageId: gone.id }) : null;
     }
+    case "add_reminder": {
+      const text = typeof args.text === "string" ? oneLine(ctx.sanitizer.text(args.text), REMINDER_TEXT_MAX) : "";
+      // A day, or a day with its time on their own clock, and nothing else: a time read wrongly is one that they miss.
+      const date = dayOf(args.at);
+      return text && date && date === args.at && ctx.zone ? draft(null, { text, date, zone: ctx.zone }) : null;
+    }
   }
 }
 
 /** The text that tells a model how to write its changes, for the tools it may use. */
-export function describeTools(tools: readonly ChangeTool[]): string {
-  const forms: Record<ChangeTool, string> = {
+export function describeTools(tools: readonly ChatTool[]): string {
+  const forms: Record<ChatTool, string> = {
     create_page:
       '- create_page: a new page in a space (S…) or under a page (P… or R…). {"in":"S1","title":"…","icon":"an emoji, or leave it out","markdown":"the content"}',
     append_to_page: '- append_to_page: text added at the end of a page or a row. {"page":"P1","markdown":"…"}',
@@ -657,6 +674,9 @@ export function describeTools(tools: readonly ChangeTool[]): string {
     trash_row:
       '- trash_row: one row or page to the trash, from where it can be put back. {"row":"R1"} or {"page":"P1"}. Only when the request asks to ' +
       "delete or remove it: a task that is done is changed, not deleted.",
+    add_reminder:
+      '- add_reminder: reminds the person, and nobody else, on their devices at that time. {"text":"what of, in a few words","at":"2027-01-08T08:00"}. ' +
+      `"at" is their local time; a day alone means ${String(DAY_REMINDER_HOUR).padStart(2, "0")}:00. Only when they ask to be reminded: an appointment or a task is a row.`,
   };
   return tools.map((tool) => forms[tool]).join("\n");
 }

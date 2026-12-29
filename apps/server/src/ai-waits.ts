@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { AI_QUICK_LIMITS, automationTriggerSchema, buttonStepSchema, COMPUTED_TYPES, type AiWaitReason, type AutomationTrigger, type ButtonStep } from "@whispmind/shared";
-import type { ChangeTool } from "./ai-changes.js";
+import type { ChatTool } from "./ai-changes.js";
 import { isSynced } from "./ai-outside.js";
 import { untrusted } from "./ai-words.js";
 import { listProperties } from "./databases.js";
@@ -19,6 +19,10 @@ import { isSyncedSpace } from "./spaces-move.js";
  * they trust, when nobody is told of it and nothing leaves the server for it, and when all that was read for the answer is the person's own
  * or from a space they trust (ai-words.ts). In doubt it waits: a press costs little.
  *
+ * A reminder is made at once also for a person who wants to press for each change: it is theirs alone, and "remind me at eight" is said
+ * by somebody whose hands aren't free. All the other rules hold for it: one that the words of others may have brought about waits, and
+ * so does one whose note others could read, where the inbox stands in a place that isn't the person's alone.
+ *
  * Who can read what is written is asked whosever words were read. A text that has a private note copied is written by somebody who means
  * to read the copy: they can't, where nobody else reads, even if their words passed for the person's own.
  *
@@ -31,7 +35,7 @@ import { isSyncedSpace } from "./spaces-move.js";
 
 /** What of a change these rules look at. */
 export interface AskedChange {
-  tool: ChangeTool;
+  tool: ChatTool;
   /** The page, row or database it is made in; null for the top of a space. */
   placeId: string | null;
   /** The space at whose top it makes a page; null for any other place. */
@@ -171,6 +175,8 @@ export interface AskedChanges {
   userId: string;
   /** Whether the person has changes applied at once. */
   applies: boolean;
+  /** False once nothing may be changed for them any more, be it a reminder: AI runs were turned off meanwhile. */
+  acts?: boolean;
   /** Whether something from outside was read for it. */
   outside: boolean;
   /** The spaces whose others may have written something that was read for it. */
@@ -191,7 +197,8 @@ export interface Waits {
 export function waitOf(db: Db, asked: AskedChanges, change: AskedChange, written: readonly string[] = []): Waits {
   const { userId, changes } = asked;
   const why: AiWaitReason[] = [];
-  if (!asked.applies) why.push("off");
+  // Nobody but the person sees a reminder, and one that waits for a press may come too late.
+  if (!asked.applies && (change.tool !== "add_reminder" || asked.acts === false)) why.push("off");
   if (changes.length > AI_QUICK_LIMITS.changes || changes.reduce((n, c) => n + c.rows, 0) > AI_QUICK_LIMITS.rows) why.push("many");
   if (change.tool === "trash_row") why.push("trash");
   if (change.tool === "use_template") why.push("template");

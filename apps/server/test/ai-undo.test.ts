@@ -128,6 +128,18 @@ describe("undoing an applied change", () => {
     expect((await boris.get(`/api/pages/${hubId}`)).statusCode).toBe(200);
   });
 
+  it("takes a reminder away with its note, and sets it again with it", async () => {
+    const date = `${new Date(Date.now() + 3 * DAY).toISOString().slice(0, 10)}T08:00`;
+    const s = await one("add_reminder", { text: "Water the beds", date, zone: "Europe/Paris" });
+    const note = stored(s).appliedRef!;
+    const listed = async () => ((await boris.get("/api/reminders")).json().reminders as { pageId: string; date: string }[]).map((r) => [r.pageId, r.date]);
+    expect(await listed()).toEqual([[note, date]]);
+    expect(await undo(s)).toMatchObject({ undo: "undone", left: [] });
+    expect([inTrash(note), await listed()]).toEqual([true, []]);
+    expect(await redo(s)).toMatchObject({ undo: "redone", left: [] });
+    expect([inTrash(note), await listed()]).toEqual([false, [[note, date]]]);
+  });
+
   it("gives cells their values back, but for those that somebody changed since, which it names", async () => {
     const base = await database("Tasks", [["When", "date"], ["State", "select", OPTIONS], ["Place", "text"], ["Sure", "checkbox"], ["Cost", "number"]]);
     const { When, State, Place, Sure, Cost, title } = base.ids as Record<string, string>;

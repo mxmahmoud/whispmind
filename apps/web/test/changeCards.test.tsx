@@ -1,7 +1,7 @@
 import * as React from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatDateString, LOCALES, setLocaleResolver, t, type AiOwnRun, type AiSpaceTrust, type AiStays, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
+import { formatDateString, intlLocale, LOCALES, setLocaleResolver, t, type AiOwnRun, type AiSpaceTrust, type AiStays, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 import { settled } from "./settled";
 
@@ -65,6 +65,9 @@ function change(id: string, over: Partial<AiRunProposalView> = {}, rest: Partial
 const moved = (over: Partial<AiRunProposalView> = {}, rest: Partial<AiProposalPreview> = {}) =>
   change("p1", { tool: "update_database_row", targetId: "r1", ...over }, { place: dentist, changes: [{ kind: "cells", cells: [cell("Time", "text", "9:00", "15:00", "replace")] }], ...rest });
 
+const reminder = (over: Partial<AiRunProposalView> = {}, rest: Partial<AiProposalPreview> = {}) =>
+  change("p1", { tool: "add_reminder", targetId: null, appliedRef: "n1", ...over }, { place: null, changes: [{ kind: "reminder", text: "Call the plumber", date: "2030-01-08T08:00" }], ...rest });
+
 describe("the line of a change", () => {
   afterEach(() => void (locale = "en"));
   /** The line as an interface in that language words it. */
@@ -119,6 +122,14 @@ describe("the line of a change", () => {
     expect(changeText(moved({ status: "open" }, { changes: same }), "it")).toBe(changeTextIn("it", moved({ status: "open" }, { changes: same })));
     // The language of the interface is the same as none.
     expect(changeLine(change("p1"), "en")).toEqual(changeLine(change("p1")));
+  });
+
+  it("names a reminder with its day and its time, that of a day alone too, and opens its note", () => {
+    expect(changeLine(reminder())).toEqual({ before: `Reminder set for ${formatDateString("2030-01-08T08:00")}: `, link: "Call the plumber", href: "/page/n1", after: "" });
+    expect(changeText(reminder({ status: "open", appliedRef: null }))).toBe(`Remind you on ${formatDateString("2030-01-08T08:00")}: Call the plumber`);
+    expect(changeText(reminder({}, { changes: [{ kind: "reminder", text: "Call the plumber", date: "2030-01-08" }] }))).toBe(`Reminder set for ${formatDateString("2030-01-08T09:00")}: Call the plumber`);
+    expect(changeLine(reminder({ undo: "undone" })).href).toBeNull();
+    expect(changeText(reminder(), "de")).toBe(`Erinnerung für ${formatDateString("2030-01-08T08:00", intlLocale("de"))} gesetzt: Call the plumber`);
   });
 
   it("says of a change to values that are already there that it is so already", () => {
@@ -431,6 +442,19 @@ describe("the changes under a quick answer", () => {
     await click("Dismiss");
     expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/dismiss" }]);
     expect(box.querySelector("[data-ai-change='dismissed']")!.textContent).toContain("Dismissed");
+  });
+
+  it("shows a reminder with its time and its note, and has it undone like any other change", async () => {
+    await cards([reminder()]);
+    expect(box.querySelector("[data-ai-change-line]")!.textContent).toBe(`Reminder set for ${formatDateString("2030-01-08T08:00")}: Call the plumber`);
+    expect(box.querySelector("[data-ai-change-line]")!.querySelector("a")!.getAttribute("href")).toBe("/page/n1");
+    await click("Undo");
+    expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/undo" }]);
+    await leave();
+    // One for a time that is over says so, and can't be set.
+    await cards([reminder({ status: "open", waits: ["problem"], appliedRef: null }, { problem: "Choose a time in the future." })]);
+    expect(box.textContent).toContain("Choose a time in the future.");
+    expect(button("Apply")!.hasAttribute("disabled")).toBe(true);
   });
 
   it("says why a change waits although changes are made at once, in every language", async () => {

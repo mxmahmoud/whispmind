@@ -59,9 +59,11 @@ const NAMED = 3;
  */
 export function ofChanges({ content, changes = [], note }: VoiceMessage, language: Locale = voiceLanguage()): string[] {
   const made = changes.filter(canBeUndone);
+  // A reminder is always named, with its day and time: one that was heard wrongly is caught by ear, or missed.
+  const named = made.filter((c, i) => c.proposal.tool === "add_reminder" || (!content.trim() && i < NAMED));
   // Named in the language that is spoken, like the sentences around it: the cards on the screen keep the interface's.
   return [
-    ...(content.trim() ? [] : made.slice(0, NAMED).map((c) => `${changeText(c, language)}.`)),
+    ...named.map((c) => `${changeText(c, language)}.`),
     ...changes.filter((c) => c.proposal.status === "applied" && changesNothing(c)).map((c) => `${changeText(c, language)}.`),
     ...(made.length ? [spoken("ai.voice.made", undefined, language)] : []),
     // The text may speak of more changes than were made: the line under the cards says so, and is read like them.
