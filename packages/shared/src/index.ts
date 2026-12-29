@@ -32,6 +32,7 @@ export * from "./automations.js";
 export * from "./routines.js";
 export * from "./place-names.js";
 export * from "./web-consent.js";
+export * from "./yesno.js";
 export * from "./ai.js";
 export * from "./recurrence.js";
 export * from "./taskRepeat.js";

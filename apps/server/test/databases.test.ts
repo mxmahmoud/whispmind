@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import type { DatabaseData, DatabaseProperty } from "@whispmind/shared";
+import { cellFromText, type DatabaseData, type DatabaseProperty } from "@whispmind/shared";
 import { eq } from "drizzle-orm";
 import { enrichRows } from "../src/databases.js";
 import { pages } from "../src/db/schema.js";
@@ -108,6 +108,18 @@ describe("databases", () => {
     expect(converted.config.options.map((o: { name: string }) => o.name)).toEqual(["Énergie", "Internet"]);
     data = await getDb(boris, d.id);
     expect(data.rows[0].values[cat.id]).toBe(data.rows[2].values[cat.id]);
+
+    // A checkbox is ticked by a yes, in any language of the app.
+    const paid = await addProp(boris, d.id, "Ödendi", "text");
+    const said = ["Evet", "نعم", "Hayır"];
+    for (const [i, v] of said.entries()) await boris.patch(`/api/databases/${d.id}/rows/${data.rows[i].id}`, { values: { [paid.id]: v } });
+    await boris.patch(`/api/databases/${d.id}/properties/${paid.id}`, { type: "checkbox" });
+    data = await getDb(boris, d.id);
+    expect(data.rows.map((r) => r.values[paid.id])).toEqual([true, true, false]);
+    // So does a step of a button or an automation that writes it.
+    const step = (text: string) => cellFromText("checkbox", text, { now: new Date(), userId: "" });
+    expect(["oui", "Sì", "evet", "DOĞRU", "صحيح", "x", "on"].map(step)).toEqual(Array(7).fill(true));
+    expect(["non", "HAYIR", "لا", "maybe"].map(step)).toEqual(Array(4).fill(false));
 
     expect((await boris.patch(`/api/databases/${d.id}/properties/${d.properties[0].id}`, { type: "text" })).statusCode).toBe(400);
   });

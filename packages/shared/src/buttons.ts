@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AI_TASK_DEPTHS } from "./ai.js";
 import { parseNaturalDate } from "./dates.js";
+import { isTick } from "./yesno.js";
 
 /**
  * Buttons: a block in pages, or a column in databases, that runs steps when clicked, optionally after a form.
@@ -447,8 +448,6 @@ export function fillTemplate(text: string, vars: Record<string, string>, escape:
   });
 }
 
-const TRUE_WORDS = new Set(["true", "1", "yes", "oui", "x", "✓", "✔", "on", "vrai", "ja", "wahr", "sí", "si", "verdadero", "vero"]);
-
 /**
  * A cell value from the text a step gives for a column of this type, or undefined to leave the cell as it is
  * (empty text). Names of options are kept: the server matches them to the options.
@@ -470,7 +469,7 @@ export function cellFromText(type: string, text: string, ctx: { now: Date; userI
       return n;
     }
     case "checkbox":
-      return TRUE_WORDS.has(v.toLowerCase());
+      return isTick(v) || v.toLowerCase() === "on";
     case "date": {
       if (/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(v)) return { start: v, end: null };
       const parsed = parseNaturalDate(v, ctx.now, ctx.order ?? "dmy");
