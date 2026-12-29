@@ -534,7 +534,8 @@ an hour earlier or later that day, and once if it then meets another one. When t
 comes twice runs once.
 
 When the server's clock is behind the runs already logged, dates and schedules wait until it is right, for 30 minutes at
-most.
+most. Then they go by the clock as it is, and later times in the history are set back to it. Where these are more than a
+day ahead, they stay as they are, below the runs since, and the server's log says that the date needs a look.
 
 ### Failures and pauses
 

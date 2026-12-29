@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import {
   AI_RUN_OPEN_STATUSES,
   aiRunErrorKey,
@@ -164,7 +164,8 @@ export const SCAN_MAX = 15 * 60_000;
 const CLOCK_SLACK = 10 * 60_000;
 /**
  * The minute check waits for the clock this long at most (on the process's own steady clock): past that, the times
- * logged were the wrong ones (written while the clock was ahead), and they are set back to the clock's time.
+ * logged were the wrong ones (written while the clock was ahead), and they are set back to the clock's time. Not where they
+ * are more than a day ahead (clockBehind).
  */
 const CLOCK_DOUBT_MAX = 30 * 60_000;
 /** A run in these states is still to come, under way or waiting for its owner's OK: never pruned, never counted as done. */
@@ -281,6 +282,24 @@ const RUN_SHOWN = {
 };
 
 /**
+ * The latest lines of an automation's log, the last one first. Those from later than now come after all others, whichever clock
+ * was wrong: they were written before it went back (clockBehind), or the runs of today would stand under them, and be pruned.
+ */
+function latestRuns(db: Db, automationId: string, limit: number): Pick<RunLine, keyof typeof RUN_SHOWN>[] {
+  const until = new Date(Date.now() + CLOCK_SLACK);
+  const read = (when: SQL, most: number) =>
+    db
+      .select(RUN_SHOWN)
+      .from(automationRuns)
+      .where(and(eq(automationRuns.automationId, automationId), when))
+      .orderBy(desc(automationRuns.createdAt))
+      .limit(most)
+      .all();
+  const runs = read(lte(automationRuns.createdAt, until), limit);
+  return runs.length < limit ? [...runs, ...read(gt(automationRuns.createdAt, until), limit - runs.length)] : runs;
+}
+
+/**
  * Runs of an automation as `viewerId` sees them. Its owner alone is told why one failed, or what is noted of one that went
  * well: the text comes from steps that ran with the owner's rights, and may name what nobody else can read. The others get
  * how it went, in codes and counts. The AI runs of its AI step, too, are named to their owner only.
@@ -359,13 +378,7 @@ export function forgetRunTexts(db: Db, automationId: string) {
 export function toAutomation(db: Db, a: AutomationRow, viewerId: string, runLimit = SHOWN_RUNS): Automation {
   const trigger = automationTriggerSchema.safeParse(a.trigger);
   const steps = Array.isArray(a.steps) ? (a.steps as unknown[]) : [];
-  const runs = db
-    .select(RUN_SHOWN)
-    .from(automationRuns)
-    .where(eq(automationRuns.automationId, a.id))
-    .orderBy(desc(automationRuns.createdAt))
-    .limit(Math.min(Math.max(runLimit, 1), KEPT_RUNS))
-    .all();
+  const runs = latestRuns(db, a.id, Math.min(Math.max(runLimit, 1), KEPT_RUNS));
   const author = db.select({ name: users.name }).from(users).where(eq(users.id, a.createdBy)).get();
   return {
     id: a.id,
@@ -1370,6 +1383,8 @@ export function createAutomations(app: FastifyInstance) {
           eq(automationRuns.automationId, automationId),
           eq(automationRuns.rowId, rowId),
           gte(automationRuns.createdAt, new Date(Date.now() - HOUR)),
+          // Not those from before the clock went back: they would count until that time comes.
+          lte(automationRuns.createdAt, new Date(Date.now() + CLOCK_SLACK)),
           inArray(automationRuns.status, [...LOOP_COUNTED]),
           notATrial,
         ),
@@ -1663,14 +1678,7 @@ export function createAutomations(app: FastifyInstance) {
    */
   function prune(automationId: string) {
     const now = Date.now();
-    const latest = db
-      .select({ id: automationRuns.id })
-      .from(automationRuns)
-      .where(eq(automationRuns.automationId, automationId))
-      .orderBy(desc(automationRuns.createdAt))
-      .limit(KEPT_RUNS)
-      .all()
-      .map((r) => r.id);
+    const latest = latestRuns(db, automationId, KEPT_RUNS).map((r) => r.id);
     db.delete(automationRuns)
       .where(
         and(
@@ -2083,7 +2091,10 @@ export function createAutomations(app: FastifyInstance) {
     if (newest !== undefined) newest = Math.max(newest ?? 0, Date.now());
   };
 
-  /** Whether the process's clock is too far behind the newest run logged to be trusted (logged once each time). */
+  /**
+   * Whether the process's clock is too far behind the newest run logged to be trusted (logged once each time). It isn't waited
+   * for without end; whether it was the clock or the times logged that were wrong can't be told then.
+   */
   function clockBehind(now: Date): boolean {
     if (newest === undefined)
       newest =
@@ -2104,6 +2115,17 @@ export function createAutomations(app: FastifyInstance) {
       );
     }
     if (steady - doubtSince < CLOCK_DOUBT_MAX) return true;
+    if (newest - now.getTime() > DAY) {
+      // A board without a clock and without a network, most likely. Set back, the lines would all be swept away as too old once
+      // the clock is right, and with them the keys that keep the dates of the last day from going off again.
+      app.log.error(
+        { now: now.toISOString(), newest: new Date(newest).toISOString() },
+        "The clock is more than a day behind the last automation run: check the server's date. Automations go on by it, and the times logged stay",
+      );
+      newest = now.getTime();
+      doubtSince = null;
+      return false;
+    }
     // The times logged are the wrong ones: without this, every start would wait half an hour again.
     db.update(automationRuns).set({ createdAt: now }).where(gt(automationRuns.createdAt, now)).run();
     app.log.warn(

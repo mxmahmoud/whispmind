@@ -534,6 +534,48 @@ describe("automation queue", () => {
     );
   });
 
+  it("leaves lines from more than a day ahead as they are, and goes on beside them", async () => {
+    const now = Date.now();
+    const ahead = (days: number) => new Date(now + days * 86_400_000);
+    const row = await addRow("Piscine");
+    const watcher = await made({
+      trigger: { type: "property_changed", propertyId: statut, to: null },
+      steps: [{ type: "update_row", values: { [note]: "vu" } }],
+    });
+    const daily = await made({
+      trigger: { type: "schedule", frequency: "daily", time: new Date(now - 3600_000).toISOString().slice(11, 16), timeZone: "UTC", startDate: "2026-01-01" },
+      steps: [{ type: "add_row", databaseId: db, values: {} }],
+    });
+    madeLongAgo(daily);
+    app.db.update(automations).set({ updatedAt: null }).where(eq(automations.id, daily)).run();
+    app.db
+      .insert(automationRuns)
+      .values(Array.from({ length: 20 }, (_, i) => ({ id: `ahead-${i}`, automationId: watcher, rowId: row, status: "ok", createdAt: ahead(365 + i / 100) })))
+      .run();
+    const times = () => app.db.select({ id: automationRuns.id, at: automationRuns.createdAt }).from(automationRuns).where(like(automationRuns.id, "ahead-%")).all();
+    const before = times();
+    const failed = vi.spyOn(app.log, "error");
+    const steady = vi.spyOn(performance, "now").mockReturnValue(1_000);
+    await app.automations.tick();
+    expect(lines(daily)).toEqual([]);
+    steady.mockReturnValue(1_000 + 31 * 60_000);
+    await app.automations.tick();
+    await settle();
+    expect(lines(daily)).toMatchObject([{ status: "ok" }]);
+    expect(times()).toEqual(before);
+    expect(failed).toHaveBeenCalledTimes(1);
+    // Once is enough: nothing waits any more.
+    await app.automations.tick();
+    expect(failed).toHaveBeenCalledTimes(1);
+
+    // Whichever clock was wrong, the run of now is the latest: it is kept and stands first, and the loop guard doesn't count the others.
+    await boris.patch(`/api/databases/${db}/rows/${row}`, { values: { [statut]: "a" } });
+    await settle();
+    const { runs } = await listed(watcher);
+    expect(runs).toHaveLength(20);
+    expect(runs[0]).toMatchObject({ id: expect.not.stringContaining("ahead"), status: "ok" });
+  });
+
   it("writes who created, changed, turned off and on, and deleted an automation in the activity log", async () => {
     const body = { name: "Relance", trigger: { type: "row_added" }, steps: [{ type: "update_row", values: { [note]: "nouvelle" } }] };
     // Open to the database's editors, as someone else changes it below.
