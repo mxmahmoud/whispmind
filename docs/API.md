@@ -663,15 +663,20 @@ Three steps of buttons and automations deserve a word:
   says what the run did ("3 new rows in Ideas").
 - `{ "type": "append_page", "pageId": null or a page id, "content" }` appends Markdown (at most 5000 characters);
   `null` means the current page or row.
-- `{ "type": "ai", "instructions", "sources", "depth": "quick" | "checked", "output" }`, only as the first step of an
-  automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web", "domains", "pages"?, "databases"?, "about"? }`, and
-  `output` is `{ "kind": "text" }`, `{ "kind": "fields", "fields": [{ "name", "type", "hint" }] }` or
-  `{ "kind": "rows", "databaseId", "max", "values", "each"?, "rate"? }` (see [AI step](BUTTONS.md#ai-step)). `pages` are
-  up to 5 chosen pages, `{ "id", "subpages" }`, and `databases` up to 3 chosen databases, `{ "id", "viewId": null or one
-  of its views }`. `"about": true` has it go by what its owner wrote [about themselves](AI_ASSISTANT.md#about-me).
-  `each` looks for rows by kind, `max` for each: `{ "propertyId", "optionIds"? }`, a `select` or `multi_select` column
-  of that database and up to 10 of its options, or without `optionIds` all it has when the automation runs; at most 30
-  rows in all. `rate` rates them and those there already: `{ "propertyId", "reasonId"?, "viewId"?, "overId"?, "marks"?
+- `{ "type": "ai", "instructions", "sources", "depth": "quick" | "checked", "output"
+  }`, only as the first step of an automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web",
+  "domains", "pages"?, "databases"?, "about"?, "addresses"? }`, and `output` is `{ "kind": "text" }`, `{ "kind":
+  "fields", "fields": [{ "name", "type", "hint" }] }` or `{ "kind": "rows", "databaseId", "max", "values", "each"?,
+  "rate"? }` (see [AI step](BUTTONS.md#ai-step)). `pages` are up to 5 chosen pages, `{ "id", "subpages"
+  }`, and `databases` up to 3 chosen databases, `{ "id", "viewId": null or one of its views }`. `"about": true` has it
+  go by what its owner wrote [about themselves](AI_ASSISTANT.md#about-me). `addresses` are up to 5 addresses of web
+  pages (`http` or `https`, 2,048 characters each at most) that are read at every run, whatever the search finds, while
+  `web` is true. One with a user name, with another port than the usual one, or that is `localhost` or a private address
+  written as numbers is refused with 400 `bad_step`, and so are one with a space in it and, while `web` is true, one
+  outside a `domains` that isn't empty; `details.address` then gives the entry. Leave the key out for none. `each` looks
+  for rows by kind, `max` for each: `{ "propertyId", "optionIds"? }`, a `select` or `multi_select` column of that
+  database and up to 10 of its options, or without `optionIds` all it has when the automation runs; at most 30 rows in
+  all. `rate` rates them and those there already: `{ "propertyId", "reasonId"?, "viewId"?, "overId"?, "marks"?
   }`, a `number` column, a `text` column for the reason, the view whose rows are rated anew, the `date` column after
   which a row is over, and `{ "propertyId", "liked", "disliked" }` with options of a `select` or `status` column. Leave
   `about`, `each` and `rate` out when they aren't used. Options that were deleted are taken out as the automation is

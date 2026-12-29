@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Square, Volume2 } from "lucide-react";
-import { currentLocale, t } from "@whispmind/shared";
+import { t } from "@whispmind/shared";
+import { onVoiceLanguage, readingLanguage, voiceLanguage } from "./language";
 import { watchLeaving } from "./leaving";
 import { makeMouth, type VoiceInfo, type VoiceRequest } from "./means";
 import { deviceVoice, failedText, silentText } from "./mouth";
@@ -16,21 +17,26 @@ export const stopReading = () => reading?.();
 export const nowReading = (end: (() => void) | null) => void (reading = end);
 
 const synthesis = () => (typeof window === "undefined" ? undefined : window.speechSynthesis);
-/** Whether this device has a voice of its own for the language of the app. */
-export const deviceCanRead = () => !!phoneSpeech()?.read || (!!synthesis() && !!deviceVoice(synthesis()!.getVoices(), currentLocale()));
-/** Browsers know their voices only a moment after they are first asked, and so does the Android app what the phone can do. */
+/** Whether this device has a voice of its own for the language that answers are read in. */
+export const deviceCanRead = () => !!phoneSpeech(readingLanguage())?.read || (!!synthesis() && !!deviceVoice(synthesis()!.getVoices(), readingLanguage()));
+/**
+ * Browsers know their voices only a moment after they are first asked, and so does the Android app what the phone can do.
+ * Another language chosen to speak in is another voice, and on a phone another answer.
+ */
 const onVoices = (listener: () => void) => {
   const from = synthesis();
   from?.addEventListener?.("voiceschanged", listener);
   const off = onPhoneSpeech(listener);
+  const unchosen = onVoiceLanguage(listener);
   return () => {
     from?.removeEventListener?.("voiceschanged", listener);
     off();
+    unchosen();
   };
 };
 const nothing = () => "";
 /** All that is drawn from it: also what the phone hears with, as `canVoice` is asked anew when this changes. */
-const onDevice = () => `${deviceCanRead()} ${phoneSpeech()?.listen}`;
+const onDevice = () => `${voiceLanguage()} ${deviceCanRead()} ${phoneSpeech()?.listen}`;
 
 /** Whether answers can be read aloud here: by the speech service, or by a voice of the device. No microphone is needed. */
 export function useCanRead(voice: VoiceInfo | null | undefined): boolean {
@@ -72,16 +78,18 @@ export function ListenButton({ voice, request, describe, text, onProblem, disabl
       sleepSound();
       setOn(false);
     };
-    const mouth = makeMouth(voice, request, {
+    const language = readingLanguage();
+    const on = {
       onStart: () => {},
       onDone: end,
-      onFallback: (e) => onProblem(failedText(e, describe)),
-      onSilent: (failed) => onProblem(silentText(failed, describe)),
-    });
+      onFallback: (e: unknown) => onProblem(failedText(e, describe)),
+      onSilent: (failed?: unknown) => onProblem(silentText(failed, describe)),
+    };
+    const mouth = makeMouth(voice, request, on, language);
     const unwatch = watchLeaving(end, { busy: () => false, within: () => button.current?.closest("aside") ?? null });
     stop.current = reading = end;
     setOn(true);
-    mouth.add(sentencesToRead(text, true));
+    mouth.add(sentencesToRead(text, true, language));
     mouth.end();
   };
 

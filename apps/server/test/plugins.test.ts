@@ -3,11 +3,13 @@ import http from "node:http";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { AI_LOOK_LIMITS } from "@whispmind/shared";
 import { aiFence } from "../src/ai-fence.js";
 import { createAiRuns, type AiRuns } from "../src/ai-runs.js";
 import type { AiCompleteRequest, AiProvider, AiRecipe } from "../src/ai-types.js";
 import { withTokenScope } from "../src/api-tokens.js";
 import { aiRuns } from "../src/db/schema.js";
+import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import type { ServerPluginApi } from "../src/plugins.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -316,6 +318,134 @@ describe("the pages under a page, for a plugin", () => {
     expect(await within(other)).toEqual([other]);
     for (const gone of [child, db, row]) expect(await within(gone)).toEqual([]);
     for (const unknown of ["no-such-page", 42, null]) expect(await within(unknown)).toEqual([]);
+  });
+});
+
+describe("the bounds of what an answer looks up, for a plugin", () => {
+  it("are those of the app: a plugin gives them to a quick answer by the effort a person chose", async () => {
+    const dir = path.join(dataDir, "plugins", "bounds");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ id: "bounds", name: "bounds", version: "1.0.0", server: "server.js" }));
+    fs.writeFileSync(path.join(dir, "server.js"), `export function activate(w) { w.route("GET", "/bounds", () => ({ turns: w.ai.lookLimits.turns, lookMs: w.ai.lookLimits.lookMs })); }`);
+    await app.plugins.rescan();
+    await boris.patch("/api/admin/plugins/bounds", { enabled: true });
+    expect((await alice.get("/api/plugins/bounds/bounds")).json()).toEqual({ turns: AI_LOOK_LIMITS.turns, lookMs: AI_LOOK_LIMITS.lookMs });
+    // More effort means more rounds of looking up, and never fewer than one.
+    const { fast, default: usual, thorough, max } = AI_LOOK_LIMITS.turns;
+    expect([fast >= 2, usual >= fast, thorough >= usual, max >= thorough]).toEqual([true, true, true, true]);
+  });
+});
+
+describe("whether the web can be used for somebody, for a plugin", () => {
+  it("is what the app says at that moment: the administrators' switches, never a guest, and the search service there is", async () => {
+    const dir = path.join(dataDir, "plugins", "webguard");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ id: "webguard", name: "webguard", version: "1.0.0", server: "server.js" }));
+    fs.writeFileSync(
+      path.join(dir, "server.js"),
+      `export function activate(w) { globalThis.__wmWebGuard = w.ai.webGuard; w.route("GET", "/web", ({ user, query }) => w.ai.webGuard(query.of || user.id)); }`,
+    );
+    await app.plugins.rescan();
+    await boris.patch("/api/admin/plugins/webguard", { enabled: true });
+    const guard = async (of = "") => (await alice.get(`/api/plugins/webguard/web${of ? `?of=${of}` : ""}`)).json();
+    const settings = async (values: Record<string, unknown>) => expect((await boris.put("/api/admin/settings", values)).statusCode).toBe(200);
+
+    expect(await guard()).toEqual({ web: false, search: false, searchHost: null });
+    // Both switches of the administrators: AI runs, and the web for them.
+    await settings({ aiRuns: true });
+    expect(await guard()).toEqual({ web: false, search: false, searchHost: null });
+    await settings({ aiWeb: true });
+    expect(await guard()).toEqual({ web: true, search: false, searchHost: null });
+    // A service that searches, and where its words go.
+    const searching = (search: boolean): AiProvider => ({
+      info: () => ({ available: true, provider: "test", model: "m", service: "test", guests: true, efforts: ["default"], search, searchHost: "search.example.org" }),
+      budget: () => ({ limit: 0, used: 0 }),
+      complete: async () => ({ text: "", ended: "ok" }),
+      search: async () => ({ results: [] }),
+    });
+    const withdraw = app.aiRuns.provide(searching(true));
+    expect(await guard()).toEqual({ web: true, search: true, searchHost: "search.example.org" });
+    // One that says it can't search at the moment doesn't.
+    app.aiRuns.provide(searching(false));
+    expect(await guard()).toEqual({ web: true, search: false, searchHost: null });
+    app.aiRuns.provide(searching(true));
+    // Never for a request made with an API token: scripts and apps look nothing up with this model.
+    const asked = (globalThis as { __wmWebGuard?: (userId: string) => unknown }).__wmWebGuard!;
+    const aliceId = await alice.id();
+    expect(asked(aliceId)).toEqual({ web: true, search: true, searchHost: "search.example.org" });
+    expect(withTokenScope({ tokenId: "t", name: "Script", workspaceIds: [], readOnly: false }, () => asked(aliceId))).toEqual({ web: false, search: true, searchHost: "search.example.org" });
+    // Never a guest, an account that is turned off, or nobody.
+    app.db.$client.prepare("INSERT INTO users (id, email, name, password_hash, role) VALUES ('g', 'guest@example.com', 'Guest', 'x', 'guest')").run();
+    app.db.$client.prepare("INSERT INTO users (id, email, name, password_hash, role, disabled) VALUES ('d', 'gone@example.com', 'Gone', 'x', 'member', 1)").run();
+    for (const of of ["g", "d", "nobody"]) expect(await guard(of)).toEqual({ web: false, search: true, searchHost: "search.example.org" });
+    await settings({ aiRuns: false });
+    expect(await guard()).toEqual({ web: false, search: true, searchHost: "search.example.org" });
+    withdraw?.();
+  });
+});
+
+describe("whether a question names the web, for a plugin", () => {
+  it("is read from the person's own words as the app reads them, in its five languages, and never from a sentence that says not to", async () => {
+    const dir = path.join(dataDir, "plugins", "webwords");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ id: "webwords", name: "webwords", version: "1.0.0", server: "server.js" }));
+    fs.writeFileSync(path.join(dir, "server.js"), `export function activate(w) { w.route("POST", "/names", ({ body }) => ({ names: w.ai.namesTheWeb(body.message), refuses: w.ai.refusesTheWeb(body.message), plain: w.ai.plainConsent(body.message), address: w.ai.holdsAddress(body.message) })); }`);
+    await app.plugins.rescan();
+    await boris.patch("/api/admin/plugins/webwords", { enabled: true });
+    const names = async (message: unknown) => (await alice.post("/api/plugins/webwords/names", { message })).json().names;
+    for (const message of ["Search the web for the opening hours of the pool", "Such im Internet nach den Öffnungszeiten", "Cherche en ligne les horaires", "Búscalo en internet", "Cercalo online"])
+      expect(await names(message), message).toBe(true);
+    for (const message of ["When does the pool open?", "Don't search the internet for this", "Such nicht im Internet", "Join the webinar on Friday"]) expect(await names(message), message).toBe(false);
+    // What is no text names nothing.
+    for (const message of [null, 42, { web: true }]) expect(await names(message)).toBe(false);
+    // Whether it says not to, and whether an answer to the question about the web is that and nothing more.
+    const read = async (message: unknown) => (await alice.post("/api/plugins/webwords/names", { message })).json();
+    expect(await read("Such nicht im Internet")).toEqual({ names: false, refuses: true, plain: false, address: false });
+    expect(await read("Ja, gern")).toEqual({ names: false, refuses: false, plain: true, address: false });
+    for (const message of [null, 42]) expect(await read(message)).toEqual({ names: false, refuses: false, plain: false, address: false });
+    // An address, also as people type one, and none that leads to the app itself, for mail, or that nobody could read.
+    for (const message of ["Read https://example.org/hours", "What does www.example.org say?", "example.org/hours"]) expect((await read(message)).address, message).toBe(true);
+    for (const message of [`See ${app.config.appUrl}/page/pool`, "Write to max@example.org", "Add milk/eggs", "https://"]) expect(await read(message), message).toEqual({ names: false, refuses: false, plain: false, address: false });
+  });
+});
+
+describe("who sent a request, for a plugin", () => {
+  it("is the person themselves with their session only: not the server in their name, and a token never arrives", async () => {
+    const dir = path.join(dataDir, "plugins", "sender");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ id: "sender", name: "sender", version: "1.0.0", server: "server.js" }));
+    fs.writeFileSync(
+      path.join(dir, "server.js"),
+      `export function activate(w) {
+        w.route("GET", "/sent", ({ user, session }) => ({ user: user.name, session }));
+        w.route("POST", "/sent", ({ user, session }) => ({ user: user.name, session }));
+        w.route("GET", "/open", ({ user, session }) => ({ user: user && user.name, session }), { public: true });
+        // What a plugin asks in a person's name comes in as theirs, and isn't from them.
+        w.route("GET", "/for-me", ({ user }) => w.request(user.id, "GET", "/plugins/sender/sent"));
+      }`,
+    );
+    await app.plugins.rescan();
+    await boris.patch("/api/admin/plugins/sender", { enabled: true });
+
+    expect((await alice.get("/api/plugins/sender/sent")).json()).toEqual({ user: "Alice", session: true });
+    expect((await alice.post("/api/plugins/sender/sent")).json()).toEqual({ user: "Alice", session: true });
+    expect((await alice.get("/api/plugins/sender/for-me")).json()).toEqual({ user: "Alice", session: false });
+    // The server's own requests, whatever else they carry: a session cookie beside them changes nothing.
+    const inside = { [ACT_AS_HEADER]: await alice.id(), [INTERNAL_HEADER]: INTERNAL_SECRET };
+    expect((await new Client(app).request("GET", "/api/plugins/sender/sent", undefined, inside)).json()).toEqual({ user: "Alice", session: false });
+    expect((await alice.request("GET", "/api/plugins/sender/sent", undefined, inside)).json()).toEqual({ user: "Alice", session: false });
+    expect((await alice.request("GET", "/api/plugins/sender/sent", undefined, { [INTERNAL_HEADER]: INTERNAL_SECRET })).json()).toEqual({ user: "Alice", session: false });
+    // The header alone, without the secret of this process, is anybody's: the session still counts.
+    expect((await alice.request("GET", "/api/plugins/sender/sent", undefined, { [INTERNAL_HEADER]: "guessed" })).json()).toEqual({ user: "Alice", session: true });
+
+    // On a route open to everyone: nobody, or a person who is signed in.
+    expect((await new Client(app).get("/api/plugins/sender/open")).json()).toEqual({ user: null, session: false });
+    expect((await alice.get("/api/plugins/sender/open")).json()).toEqual({ user: "Alice", session: true });
+
+    const made = await alice.post("/api/tokens", { name: "Script", workspaceIds: [await alice.personalWorkspace()], readOnly: false, expiresInDays: null });
+    expect(made.statusCode, made.body).toBe(200);
+    const byToken = await new Client(app).request("GET", "/api/plugins/sender/sent", undefined, { authorization: `Bearer ${made.json().token}` });
+    expect([byToken.statusCode, byToken.json().error]).toEqual([403, "token_not_allowed"]);
   });
 });
 

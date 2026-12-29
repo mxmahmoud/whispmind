@@ -12,17 +12,20 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
 
-import { aiRunKey } from "../src/lib/live";
-import { createVoiceChat, STILL_MS, type VoiceAnswer, type VoiceChatOptions } from "../src/ai/voice/chat";
+import { keepAwake } from "../src/ai/voice/awake";
+import { createVoiceChat, NOTHING_MS, QUIET_MS, THINKS_MS, type VoiceAnswer, type VoiceChatOptions } from "../src/ai/voice/chat";
 import { EarError, IDLE_MS, recognitionEar, recorderEar, type EarEvents, type Turn } from "../src/ai/voice/ear";
+import { languagesToAsk, onVoiceLanguage, setVoiceLanguage, voiceLanguage } from "../src/ai/voice/language";
 import { endVoice, onScreen, watchLeaving } from "../src/ai/voice/leaving";
 import { createMouth, deviceVoice, NotHeard, type MouthOptions } from "../src/ai/voice/mouth";
 import { createPause, PAUSE_MS } from "../src/ai/voice/pause";
 import { sentencesToRead } from "../src/ai/voice/plain";
-import { canVoice, whereTo, type VoiceInfo, type VoiceRequest } from "../src/ai/voice/means";
+import { sleepSound } from "../src/ai/voice/sound";
+import { canVoice, makeEar, whereTo, type VoiceInfo, type VoiceRequest } from "../src/ai/voice/means";
 import { ListenButton, useCanRead } from "../src/ai/voice/ListenButton";
+import { createFollower } from "../src/ai/voice/follow";
 import { CommandLine, DictateButton, dictation, HOLD_MS, type CommandState } from "../src/ai/voice/VoiceButtons";
-import { afterwards, VoiceChat, type VoiceMessage } from "../src/ai/voice/VoiceChat";
+import { afterwards, ofChanges, searchWords, VoiceChat, type VoiceMessage } from "../src/ai/voice/VoiceChat";
 import { voiceStatus, type VoiceSetup } from "../src/ai/voice/VoiceStatus";
 import { VoiceTry } from "../src/ai/voice/VoiceTry";
 import { FakeDocument, press as pressNode, propsOf } from "./fakeDom";
@@ -34,6 +37,8 @@ setLocaleResolver(() => locale);
 beforeEach(() => {
   locale = "en";
   vi.useFakeTimers();
+  // A device that names no language of its own: what is spoken is taken to be the language of the interface.
+  vi.stubGlobal("navigator", { userAgent: "" });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -41,6 +46,61 @@ afterEach(() => {
 });
 /** Lets promises that are ready go on. */
 const settle = () => vi.advanceTimersByTimeAsync(0);
+/** Where the language chosen to speak in is kept. */
+const CHOSEN = "whispmind-voice-language";
+/** A device with these languages, in this order, and a browser that keeps what it is given, as `kept` shows. */
+function speaks(languages: string[], more: object = {}, kept: Record<string, string> = {}) {
+  vi.stubGlobal("navigator", { userAgent: "", languages, ...more });
+  vi.stubGlobal("localStorage", { getItem: (key: string) => kept[key] ?? null, setItem: (key: string, value: string) => void (kept[key] = value), removeItem: (key: string) => void delete kept[key] });
+  return kept;
+}
+
+describe("the language that is listened in", () => {
+  it("is the one chosen on this device, else the device's first one that the app speaks, else that of the interface", () => {
+    // Somebody reads English and speaks German: the device says so, and it is asked once which of the two it is.
+    speaks(["de-AT", "en-US"]);
+    expect([voiceLanguage(), languagesToAsk()]).toEqual(["de", ["de", "en"]]);
+    // Only the five the app speaks, and never more than two letters: the Android app adds the region itself.
+    speaks(["pt-BR", "it-CH"]);
+    expect(voiceLanguage()).toBe("it");
+    speaks(["pt-BR"]);
+    expect([voiceLanguage(), languagesToAsk()]).toEqual(["en", null]);
+    locale = "fr";
+    expect(voiceLanguage()).toBe("fr");
+    // The same on both sides: nothing to ask.
+    speaks(["fr-FR", "en"]);
+    expect([voiceLanguage(), languagesToAsk()]).toEqual(["fr", null]);
+
+    locale = "en";
+    const kept = speaks(["de-DE"]);
+    const told = vi.fn();
+    const off = onVoiceLanguage(told);
+    setVoiceLanguage("es");
+    expect([voiceLanguage(), languagesToAsk(), kept[CHOSEN], told.mock.calls.length]).toEqual(["es", null, "es", 1]);
+    off();
+    setVoiceLanguage("it");
+    expect([voiceLanguage(), told.mock.calls.length]).toEqual(["it", 1]);
+    // What is kept is read as strictly: anything else counts as nothing chosen.
+    for (const junk of ["es-MX", "ES", "xx", ""]) {
+      kept[CHOSEN] = junk;
+      expect([junk, voiceLanguage()]).toEqual([junk, "de"]);
+    }
+  });
+
+  it("holds for the page where the browser keeps nothing", () => {
+    vi.stubGlobal("navigator", { userAgent: "", languages: ["de"] });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => void 0 });
+    setVoiceLanguage("fr");
+    expect([voiceLanguage(), languagesToAsk()]).toEqual(["fr", null]);
+    // Kept after all, by a browser that does: that is what counts from then on.
+    const kept = speaks(["de"]);
+    setVoiceLanguage("it");
+    kept[CHOSEN] = "es";
+    expect(voiceLanguage()).toBe("es");
+    delete kept[CHOSEN];
+    expect(voiceLanguage()).toBe("de");
+  });
+});
 
 describe("what of an answer is read aloud", () => {
   it("is plain sentences: no signs, code, tables, citations, pictures or addresses", () => {
@@ -69,6 +129,11 @@ describe("what of an answer is read aloud", () => {
     ]);
     locale = "de";
     expect(sentencesToRead("| A |\n|---|\n| 1 |", true)).toEqual(["eine Tabelle mit einer Zeile"]);
+    // The words put in go by the language spoken, as the voice that reads them does, and not by that of the interface.
+    locale = "en";
+    speaks(["de-DE"]);
+    expect(sentencesToRead("Siehe https://example.org/x.\n\n```\nx = 1\n```", true)).toEqual(["Siehe ein Link.", "etwas Code"]);
+    expect(sentencesToRead("Voir https://example.org/x.", true, "fr")).toEqual(["Voir un lien."]);
   });
 
   it("begins while the answer is being written, and what was given stays as it is", () => {
@@ -146,7 +211,7 @@ function scene(over: Partial<VoiceChatOptions> = {}) {
     onOver: () => void log.push("over"),
     ...over,
   });
-  const answer = (a: Partial<VoiceAnswer>) => chat.answer({ text: "", done: false, failed: false, changes: 0, asks: false, ...a });
+  const answer = (a: Partial<VoiceAnswer>) => chat.answer({ text: "", done: false, failed: false, changes: 0, ...a });
   return {
     chat,
     ear,
@@ -169,6 +234,9 @@ function scene(over: Partial<VoiceChatOptions> = {}) {
     clear: () => void (log.length = 0),
   };
 }
+
+/** What the voice says of a change that can be taken back, once it listens again. */
+const undo = "Say “undo” to take it back.";
 
 describe("the voice chat", () => {
   it("listens, sends what was said at the pause, reads the answer as it comes, and listens again", async () => {
@@ -266,40 +334,53 @@ describe("the voice chat", () => {
     s.chat.end();
   });
 
-  it("only ever sends what is said as a question, and says that changes wait for a press", async () => {
+  it("applies no suggested change by a word: it says that they wait for a press, and what is said next is one more question", async () => {
     const s = scene();
     await s.chat.start();
     await s.say("Move the date to Friday");
-    // The card that asks before a longer work: it says so, and nothing begins.
-    s.answer({ asks: true });
-    s.answer({ asks: true });
-    expect(s.log.slice(2)).toEqual(["read This works in steps, and needs a press from you: choose on the card.", "end of text"]);
-    s.mouth().onDone();
-    expect(s.state()).toBe("waiting");
-    // Pressed by hand: the work begins, and its answer is read with what waits.
-    s.answer({});
-    expect(s.state()).toBe("thinking");
     s.clear();
     s.answer({ text: "The date can move.", done: true, changes: 2 });
     expect(s.log).toEqual(["read The date can move.", "read There are 2 suggested changes. Each is only made when you press Apply.", "end of text"]);
     s.mouth().onDone();
-    // "Apply it", said aloud, is one more question.
+    // "Apply it", said aloud, is handed over as any words are.
     s.clear();
     await s.say("Apply it");
     expect(s.log).toEqual(["ask Apply it"]);
     s.chat.end();
-
-    const back = scene();
-    await back.chat.start();
-    await back.say("Plan it");
-    back.answer({ asks: true });
-    back.mouth().onDone();
-    back.chat.cardGone();
-    expect(back.state()).toBe("listening");
-    back.chat.end();
   });
 
-  it("reads the text of a quick answer to its end while its changes are still worked out, then says what became of them", async () => {
+  it("listens again when the conversation took what was said and shows no answer to it, and rests when the answer is gone", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("Hello");
+    s.clear();
+    s.taken(true);
+    await settle();
+    await vi.advanceTimersByTimeAsync(NOTHING_MS - 100);
+    expect(s.state()).toBe("thinking");
+    await vi.advanceTimersByTimeAsync(100);
+    expect([s.state(), s.log]).toEqual(["listening", ["listen"]]);
+    // An answer that is shown is waited for, however long ago the conversation said that all was over.
+    await s.say("Hello again");
+    s.answer({});
+    s.taken(true);
+    await settle();
+    await vi.advanceTimersByTimeAsync(NOTHING_MS + 100);
+    expect(s.state()).toBe("thinking");
+    // The conversation was read anew after an error, or is another one: the answer that was read is not in it.
+    s.clear();
+    s.chat.gone();
+    expect([s.state(), s.log]).toEqual(["paused", ["rest"]]);
+    // Nobody who is being listened to is cut off by that.
+    s.chat.press();
+    await settle();
+    s.clear();
+    s.chat.gone();
+    expect([s.state(), s.log]).toEqual(["listening", []]);
+    s.chat.end();
+  });
+
+  it("reads the text of an answer to its end while its changes are still worked out, and says what became of them when they come", async () => {
     const s = scene();
     await s.chat.start();
     await s.say("Add milk to the shopping list");
@@ -310,8 +391,9 @@ describe("the voice chat", () => {
     s.answer({ text: "Milk is on the list.", written: true });
     expect(s.log).toEqual(["read Milk is on the list."]);
     s.mouth().onStart();
-    s.answer({ text: "Milk is on the list.", written: true, done: true, after: ["Done. Say “undo” to take it back."] });
-    expect(s.log.slice(1)).toEqual(["read Done. Say “undo” to take it back.", "end of text"]);
+    s.answer({ text: "Milk is on the list.", written: true, done: true, made: ["Done."], undo });
+    // How to take it back comes last: then it listens.
+    expect(s.log.slice(1)).toEqual(["read Done.", `read ${undo}`, "end of text"]);
     s.mouth().onDone();
     expect(s.state()).toBe("listening");
     // The words are one more question: the server knows them.
@@ -321,43 +403,359 @@ describe("the voice chat", () => {
     s.chat.end();
   });
 
-  it("doesn't wait for the changes of a quick answer when its last sentence is there, and loses nothing when it goes on", async () => {
+  it("says what was changed as soon as the changes are there, once, also when the answer goes on, is stopped or fails", async () => {
+    const made = ["Done."];
+    const looks = "read I'm looking it up on the web.";
+    const s = scene();
+    await s.chat.start();
+    await s.say("Put milk on the list and find out when the pool opens");
+    s.clear();
+    s.answer({ text: "Milk goes on the list." });
+    // The changes are made before anything is looked up: so it is said, after the text that speaks of them.
+    s.answer({ text: "Milk goes on the list.", written: true, made });
+    expect(s.log).toEqual(["read Milk goes on the list.", "read Done."]);
+    s.answer({ text: "Milk goes on the list.", written: true, made, undo, looking: true, web: true });
+    s.answer({ text: "Milk goes on the list.\n\nThe pool opens at nine.", written: true, made, undo, done: true });
+    // "Say undo" only once somebody listens to it.
+    expect(s.log.slice(2)).toEqual([looks, "read The pool opens at nine.", `read ${undo}`, "end of text"]);
+    s.mouth().onDone();
+
+    // Stopped while it looks something up: what was changed was said, and stays.
+    await s.say("Put eggs on the list and look up their price");
+    s.clear();
+    s.answer({ text: "Eggs go on the list.", written: true, made, looking: true, web: true });
+    s.mouth().onStart();
+    s.mouth().onQuiet!();
+    expect([s.state(), s.log]).toEqual(["thinking", ["read Eggs go on the list.", "read Done.", looks]]);
+    s.chat.press();
+    expect(s.log.slice(3)).toEqual(["stop answer", "silent", "listen"]);
+
+    // It fails afterwards, without a word of its own: what is being said is said to its end, and then the microphone rests.
+    await s.say("Put bread on the list and look up its price");
+    s.clear();
+    const named = ["Added to Shopping: Bread.", ...made];
+    s.answer({ written: true, made: named });
+    s.mouth().onStart();
+    s.answer({ written: true, made: named, done: true, failed: true });
+    expect([s.state(), s.log]).toEqual(["speaking", ["read Added to Shopping: Bread.", "read Done.", "end of text"]]);
+    s.mouth().onDone();
+    expect([s.state(), s.log.slice(3)]).toEqual(["paused", ["rest"]]);
+    s.chat.end();
+
+    // It changed something and then stopped to ask: that is said before the question, and not again when it goes on and
+    // shows the same changes once more.
+    const again = scene();
+    await again.chat.start();
+    await again.say("Put milk on the list and find out when the pool opens");
+    again.clear();
+    again.answer({ text: "Milk goes on the list.", written: true, made, done: true, consent: { words: null } });
+    expect(again.log).toEqual(["read Done.", "read Shall I look this up on the web? Say yes or no. Yes counts for this conversation.", "end of text"]);
+    again.mouth().onDone();
+    await again.say("Yes");
+    again.chat.resumed();
+    again.clear();
+    again.answer({ text: "Milk is on the list. The pool opens at nine.", made, undo, done: true });
+    expect(again.log).toEqual(["read Okay.", "read Milk is on the list.", "read The pool opens at nine.", `read ${undo}`, "end of text"]);
+    // The same after a press on its card. Another question said in place of the yes has changes of its own, which are said.
+    again.mouth().onDone();
+    await again.say("And put eggs on it");
+    again.clear();
+    again.answer({ text: "Eggs go on the list.", written: true, made, done: true, consent: { words: null } });
+    again.mouth().onDone();
+    again.chat.resumed();
+    again.answer({ text: "Eggs are on the list.", made, done: true });
+    expect(again.log.filter((l) => l === "read Done.")).toHaveLength(1);
+    again.mouth().onDone();
+    await again.say("And bread");
+    again.answer({ text: "Bread goes on the list.", written: true, made, done: true, consent: { words: null } });
+    again.mouth().onDone();
+    await again.say("Never mind. Take the bread off again");
+    again.clear();
+    again.answer({ text: "Bread is off the list.", made, done: true });
+    expect(again.log).toEqual(["read Bread is off the list.", "read Done.", "end of text"]);
+    again.chat.end();
+  });
+
+  it("reads a sentence once the next one begins or the text is said to be whole, however long nothing comes", async () => {
     const s = scene();
     await s.chat.start();
     await s.say("Move the dentist to Friday");
     s.clear();
-    s.answer({ quick: true, text: "The dentist is on Friday." });
-    await vi.advanceTimersByTimeAsync(STILL_MS - 50);
-    expect(s.log).toEqual([]);
-    await vi.advanceTimersByTimeAsync(100);
+    s.answer({ text: "The dentist is on Friday. It begins at 3." });
     expect(s.log).toEqual(["read The dentist is on Friday."]);
-    s.answer({ quick: true, text: "The dentist is on Friday. It begins at 3." });
-    // A number, or a short word, may go on: "3.30", "Dr. Miller".
-    await vi.advanceTimersByTimeAsync(2000);
+    // The last one may go on, whatever it looks like and however long the next word takes: "3.30", "Dr. Miller".
+    await vi.advanceTimersByTimeAsync(5000);
     expect(s.log).toHaveLength(1);
-    s.answer({ quick: true, text: "The dentist is on Friday. It begins at 3.30.", done: true });
+    s.answer({ text: "The dentist is on Friday. It begins at 3.30.", done: true });
     expect(s.log.slice(1)).toEqual(["read It begins at 3.30.", "end of text"]);
     s.mouth().onDone();
 
-    // Text that still comes, and any other answer, is waited for; and nothing is read for a question before.
+    // Nothing is read for a question before.
     await s.say("Next?");
     s.clear();
-    for (const text of ["One thing.", "One thing. And", "One thing. And another."]) {
-      s.answer({ quick: true, text });
-      await vi.advanceTimersByTimeAsync(STILL_MS - 100);
-    }
+    for (const text of ["One thing.", "One thing. And", "One thing. And another."]) s.answer({ text });
     expect(s.log).toEqual(["read One thing."]);
     s.chat.press();
     s.chat.end();
-    await vi.advanceTimersByTimeAsync(2000);
+    s.answer({ text: "One thing. And another. And more.", done: true });
     expect(s.log.filter((l) => l.startsWith("read"))).toEqual(["read One thing."]);
-    const direct = scene();
-    await direct.chat.start();
-    await direct.say("What?");
-    direct.answer({ text: "Only this sentence." });
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(direct.log).toEqual(["listen", "ask What?"]);
-    direct.chat.end();
+  });
+
+  it("asks aloud whether it may look on the web, with the words where they are few, listens, and reads the answer that goes on", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("When does the pool open?");
+    s.clear();
+    // It stopped to ask. What it wrote before is not read: the question is what is to be answered.
+    const stopped = { text: "I can look that up for you.", done: true, consent: { words: "swimming pool opening hours" } };
+    s.answer(stopped);
+    s.answer(stopped);
+    expect(s.log).toEqual(["read Shall I search the web for «swimming pool opening hours»? Say yes or no. Yes counts for this conversation.", "end of text"]);
+    s.mouth().onStart();
+    expect(s.state()).toBe("speaking");
+    s.mouth().onDone();
+    expect(s.state()).toBe("listening");
+    // What is heard is handed over as any words are: the conversation knows a yes.
+    s.clear();
+    await s.say("Yes, please do that");
+    expect([s.log, s.state()]).toEqual([["ask Yes, please do that"], "thinking"]);
+    s.chat.resumed();
+    // Its yes may still be refused: "Okay" waits until the answer goes on indeed.
+    s.answer({});
+    expect(s.log.slice(1)).toEqual([]);
+    s.answer({ looking: true, web: true });
+    expect(s.log.slice(1, 2)).toEqual(["read Okay."]);
+    s.answer({ text: "The pool opens at nine. It" });
+    s.answer({ text: "The pool opens at nine. It closes at eight.", done: true });
+    expect(s.log.slice(2)).toEqual(["read I'm looking it up on the web.", "read The pool opens at nine.", "read It closes at eight.", "end of text"]);
+    s.mouth().onDone();
+    expect(s.state()).toBe("listening");
+
+    // More than one search, or many words: asked without them. A press while it asks goes straight to the answer.
+    await s.say("And the one in the next town?");
+    s.clear();
+    s.answer({ done: true, consent: { words: null } });
+    expect(s.log).toEqual(["read Shall I look this up on the web? Say yes or no. Yes counts for this conversation.", "end of text"]);
+    s.mouth().onStart();
+    s.chat.press();
+    expect([s.state(), s.log.slice(2)]).toEqual(["listening", ["silent", "listen"]]);
+    // The press on the large button while it listens sends what was heard, as always.
+    s.chat.press();
+    expect(s.log.at(-1)).toBe("finish");
+    // "Yes" on the card instead: whoever is being listened to isn't any more, and the answer is read from its beginning.
+    s.clear();
+    s.chat.resumed();
+    expect([s.state(), s.log]).toEqual(["thinking", ["drop"]]);
+    s.answer({ text: "It opens at ten.", done: true });
+    expect(s.log.slice(1)).toEqual(["read Okay.", "read It opens at ten.", "end of text"]);
+    s.mouth().onDone();
+
+    // While something of an answer was being read: that stops, and nothing of the text before is counted.
+    await s.say("And tomorrow?");
+    s.answer({ text: "Let me see. One" });
+    s.mouth().onStart();
+    s.clear();
+    s.chat.resumed();
+    s.answer({ text: "Tomorrow it opens at ten.", done: true });
+    expect(s.log).toEqual(["silent", "read Okay.", "read Tomorrow it opens at ten.", "end of text"]);
+    s.mouth().onDone();
+
+    // The person stopped the reading of this answer: the question is on screen, and they are listened to at once.
+    await s.say("And on Sunday?");
+    s.answer({ text: "On Sunday it is. Open" });
+    s.mouth().onStart();
+    s.chat.press();
+    s.clear();
+    s.answer({ text: "On Sunday it is. Open", done: true, consent: { words: "pool sunday" } });
+    expect([s.state(), s.log]).toEqual(["listening", ["listen"]]);
+
+    // The microphone was let go of meanwhile: the answer is on screen, and nothing begins by itself.
+    await s.fail(new EarError("idle"));
+    s.clear();
+    s.chat.resumed();
+    s.answer({ text: "Late.", done: true });
+    expect([s.state(), s.log]).toEqual(["paused", []]);
+    s.chat.end();
+
+    const german = scene({ language: "de" });
+    await german.chat.start();
+    await german.say("Wann macht das Schwimmbad auf?");
+    german.clear();
+    german.answer({ done: true, consent: { words: "Schwimmbad Öffnungszeiten" } });
+    german.mouth().onDone();
+    await german.say("Ja");
+    german.chat.resumed();
+    german.answer({ text: "Es öffnet" });
+    expect(german.log).toEqual(["read Soll ich im Web nach «Schwimmbad Öffnungszeiten» suchen? Sag Ja oder Nein. Ja gilt für diese Unterhaltung.", "end of text", "listen", "ask Ja", "read Okay."]);
+    german.chat.end();
+  });
+
+  it("says what is told of its changes later, too, and nothing of them twice", async () => {
+    const note = "1 more change was left out: ask for it again.";
+    const s = scene();
+    await s.chat.start();
+    await s.say("Put milk on the list, find out when the pool opens and write that into my notes");
+    s.clear();
+    s.answer({ text: "Milk goes on the list.", written: true, made: ["Done."] });
+    s.answer({ text: "Milk goes on the list.\n\nThe pool opens at nine.", written: true, made: ["Done.", note], done: true });
+    expect(s.log).toEqual(["read Milk goes on the list.", "read Done.", "read The pool opens at nine.", `read ${note}`, "end of text"]);
+    s.mouth().onDone();
+    // The same where it had stopped to ask in between.
+    await s.say("And put eggs on it");
+    s.clear();
+    s.answer({ made: ["Done."], done: true, consent: { words: null } });
+    s.mouth().onDone();
+    await s.say("Yes");
+    s.chat.resumed();
+    s.answer({ text: "The pool opens at nine.", made: ["Done.", note], done: true });
+    expect(s.log.filter((l) => l === "read Done." || l === `read ${note}`)).toEqual(["read Done.", `read ${note}`]);
+    s.chat.end();
+  });
+
+  it("says \"Okay\" only when the answer goes on indeed, and after a no that it doesn't look on the web", async () => {
+    const s = scene();
+    await s.chat.start();
+    const asks = async (says: string) => {
+      s.answer({ done: true, consent: { words: null } });
+      s.mouth().onDone();
+      await s.say(says);
+      s.clear();
+    };
+    await s.say("When does the pool open?");
+    await asks("Yes");
+    // Refused: the question stands again, and nobody was told that it went on.
+    s.chat.resumed();
+    s.answer({});
+    s.answer({ done: true, consent: { words: null } });
+    expect(s.log).toEqual(["read Shall I look this up on the web? Say yes or no. Yes counts for this conversation.", "end of text"]);
+    s.mouth().onDone();
+    await s.say("Yes");
+    s.clear();
+    s.chat.resumed();
+    // An error without a word is no "Okay" either.
+    s.answer({ done: true, failed: true });
+    expect([s.state(), s.log]).toEqual(["paused", ["rest"]]);
+    s.chat.press();
+    await settle();
+    await s.say("When does the pool open?");
+    await asks("No");
+    s.chat.resumed(true);
+    expect(s.log).toEqual(["read All right, not on the web."]);
+    s.answer({ text: "Then I don't know.", done: true });
+    expect(s.log.slice(1)).toEqual(["read Then I don't know.", "end of text"]);
+    s.mouth().onDone();
+    // Nothing comes for a while: it says that it thinks, and no "Okay" after that.
+    await s.say("And tomorrow?");
+    await asks("Yes");
+    s.chat.resumed();
+    await vi.advanceTimersByTimeAsync(THINKS_MS);
+    s.answer({ looking: true, web: true });
+    expect(s.log).toEqual(["read Still thinking.", "read I'm looking it up on the web."]);
+    s.chat.end();
+  });
+
+  it("only stops the voice at a press between two sentences, too, while more of the text is written", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("When does the pool open?");
+    s.answer({ text: "It opens at nine. It closes" });
+    s.mouth().onStart();
+    s.mouth().onQuiet!();
+    expect([s.state(), s.chat.shown().aside]).toEqual(["speaking", false]);
+    // More of the same sentence changes nothing.
+    s.answer({ text: "It opens at nine. It closes at" });
+    expect(s.state()).toBe("speaking");
+    s.clear();
+    s.chat.press();
+    expect([s.state(), s.log]).toEqual(["thinking", ["silent"]]);
+    s.answer({ text: "It opens at nine. It closes at eight.", done: true });
+    expect(s.log.slice(1)).toEqual(["listen"]);
+    // The text is whole, and something is looked up: nothing is read meanwhile, and a press stops the answer. So it is
+    // when the lookup begins in the pause.
+    await s.say("And tomorrow?");
+    s.answer({ text: "I will look. Now" });
+    s.mouth().onStart();
+    s.mouth().onQuiet!();
+    s.answer({ text: "I will look. Now" });
+    expect(s.state()).toBe("speaking");
+    s.answer({ text: "I will look. Now.", looking: true });
+    s.mouth().onStart();
+    s.mouth().onQuiet!();
+    expect(s.state()).toBe("thinking");
+    // Looked up, and thought about again: still nothing is being written.
+    s.answer({ text: "I will look. Now." });
+    expect(s.state()).toBe("thinking");
+    s.chat.end();
+  });
+
+  it("stops the answer at a press while only a sentence of its own is said, as there is nothing of the answer to read yet", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("When does the pool open?");
+    s.answer({ looking: true, web: true });
+    s.mouth().onStart();
+    expect([s.state(), s.chat.shown().aside]).toEqual(["speaking", true]);
+    s.clear();
+    s.chat.press();
+    expect([s.state(), s.log]).toEqual(["listening", ["stop answer", "silent", "listen"]]);
+    // Once a sentence of the answer was given, it is the reading that stops.
+    await s.say("And tomorrow?");
+    s.answer({ looking: true, web: true });
+    s.mouth().onStart();
+    s.answer({ text: "At ten. It" });
+    expect(s.chat.shown().aside).toBe(false);
+    s.clear();
+    s.chat.press();
+    expect([s.state(), s.log]).toEqual(["thinking", ["silent"]]);
+    s.chat.end();
+  });
+
+  it("listens again when no answer is shown, also when it was just saying that it still thinks", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("What is left?");
+    await vi.advanceTimersByTimeAsync(THINKS_MS - 500);
+    s.taken(true);
+    await vi.advanceTimersByTimeAsync(500);
+    s.mouth().onStart();
+    await vi.advanceTimersByTimeAsync(NOTHING_MS);
+    // Not cut off in its middle.
+    expect(s.state()).toBe("speaking");
+    s.mouth().onQuiet!();
+    expect(s.state()).toBe("listening");
+    s.chat.end();
+  });
+
+  it("reads to the end of the final text when something that was read is no longer in it", async () => {
+    const s = scene();
+    await s.chat.start();
+    const reads = async (before: string, end: string) => {
+      await s.say("When does the pool open?");
+      s.clear();
+      s.answer({ text: before });
+      s.answer({ text: end, done: true });
+      s.mouth().onDone();
+      return s.log.filter((l) => l.startsWith("read")).map((l) => l.slice(5));
+    };
+    expect(await reads("The pool opens at nine.\n\n[w1]\n\nIt closes at eight. Bring", "The pool opens at nine.\n\nIt closes at eight. Bring a towel.")).toEqual(["The pool opens at nine.", "[w1]", "It closes at eight.", "Bring a towel."]);
+    // Also when the last one read is the one taken out, and when more was written than was taken out.
+    expect(await reads("The pool opens at nine.\n\n[w1]\n\nIt", "The pool opens at nine.\n\nIt closes at eight. Bring a towel.")).toEqual(["The pool opens at nine.", "[w1]", "It closes at eight.", "Bring a towel."]);
+    // The same sentence twice is read twice.
+    expect(await reads("Yes. It does. Yes. It", "Yes. It does. Yes. It really does.")).toEqual(["Yes.", "It does.", "Yes.", "It really does."]);
+    s.chat.end();
+  });
+
+  it("says the words of a search only when it is one search of a few words, and nothing of pages", () => {
+    expect(searchWords({ queries: ["swimming pool opening hours"], pages: [] })).toBe("swimming pool opening hours");
+    // As they would be heard: without marks, in one line.
+    expect(searchWords({ queries: [' "swimming pool"\n «opening hours» '] })).toBe("swimming pool opening hours");
+    expect(searchWords({ queries: ["x".repeat(60)] })).toHaveLength(60);
+    expect(searchWords({ queries: ["x".repeat(61)] })).toBeNull();
+    expect(searchWords({ queries: ["pool hours", "pool prices"] })).toBeNull();
+    expect(searchWords({ queries: ["pool hours"], pages: ["example.org"] })).toBeNull();
+    expect(searchWords({ queries: [] })).toBeNull();
+    expect(searchWords({ queries: ["  "] })).toBeNull();
+    expect(searchWords({})).toBeNull();
   });
 
   it("says once that the connection broke and that it looks, then reads the answer, or that nothing was changed", async () => {
@@ -368,38 +766,151 @@ describe("the voice chat", () => {
     s.clear();
     s.answer({ lost: true });
     s.answer({ lost: true });
-    expect(s.log).toEqual([lost, "end of text"]);
+    expect(s.log).toEqual([lost]);
     // The voice of the server is away too.
     s.mouth().onSilent(new Error("You're offline."));
     expect(s.chat.shown().note).toContain("You're offline.");
-    s.mouth().onDone();
+    s.mouth().onStart();
+    s.mouth().onQuiet!();
     // Nobody is listened to before it is known.
     expect(s.state()).toBe("thinking");
     // Reached again: it is still being written.
-    s.answer({ quick: true });
-    s.answer({ quick: true, broke: true, text: "Milk is on the list.", done: true, after: ["Done. Say “undo” to take it back."] });
-    expect(s.log.slice(2)).toEqual(["read Milk is on the list.", "read Done. Say “undo” to take it back.", "end of text"]);
+    s.answer({});
+    s.answer({ broke: true, text: "Milk is on the list.", done: true, made: ["Done."], undo });
+    expect(s.log.slice(1)).toEqual(["read Milk is on the list.", "read Done.", `read ${undo}`, "end of text"]);
     expect(s.chat.shown().note).toBeNull();
     s.mouth().onDone();
     expect(s.state()).toBe("listening");
 
-    // In the middle of the reading it is one more sentence. An answer that comes before that one is over takes its place.
+    // In the middle of the reading it is one more sentence.
     await s.say("Add eggs");
     s.clear();
-    s.answer({ quick: true, text: "Eggs are on the list. It" });
-    s.answer({ quick: true, text: "Eggs are on the list. It", lost: true });
-    s.answer({ quick: true, text: "Eggs are on the list. It is long.", broke: true, done: true });
+    s.answer({ text: "Eggs are on the list. It" });
+    s.answer({ text: "Eggs are on the list. It", lost: true });
+    s.answer({ text: "Eggs are on the list. It is long.", broke: true, done: true });
     expect(s.log).toEqual(["read Eggs are on the list.", lost, "read It is long.", "end of text"]);
     s.mouth().onDone();
     await s.say("Add bread");
     s.clear();
     s.answer({ lost: true });
     s.mouth().onStart();
-    // Nothing came of it. That is said aloud, and the person can say it again.
+    // Nothing came of it. That is said aloud after the sentence being said, which is not cut off, and the person can say it again.
     s.answer({ broke: true, done: true, failed: true, after: ["The connection broke before the answer was there. Nothing was changed."] });
-    expect(s.log).toEqual([lost, "end of text", "silent", "read The connection broke before the answer was there. Nothing was changed.", "end of text"]);
+    expect(s.log).toEqual([lost, "read The connection broke before the answer was there. Nothing was changed.", "end of text"]);
     s.mouth().onDone();
     expect(s.state()).toBe("listening");
+    s.chat.end();
+  });
+
+  it("says that it looks on the web at the first search or page, once, and reads the answer after it from its first sentence", async () => {
+    const looks = "read I'm looking it up on the web.";
+    const s = scene();
+    await s.chat.start();
+    await s.say("When does the pool open?");
+    s.clear();
+    // Its own pages are looked into without a word.
+    s.answer({ looking: true });
+    expect(s.log).toEqual([]);
+    s.answer({ looking: true, web: true });
+    expect(s.log).toEqual([looks]);
+    s.mouth().onStart();
+    expect(s.state()).toBe("speaking");
+    // More searches and pages of the same answer: it was said.
+    s.answer({ looking: false });
+    s.answer({ looking: true, web: true });
+    expect(s.log).toEqual([looks]);
+    // The answer begins while that is still being said: it follows, and nothing is cut off.
+    s.answer({ text: "The pool opens at nine. It" });
+    s.answer({ text: "The pool opens at nine. It closes at eight.", done: true });
+    expect(s.log).toEqual([looks, "read The pool opens at nine.", "read It closes at eight.", "end of text"]);
+    s.mouth().onDone();
+
+    // What it wrote before it looked something up is answer text like any other. It is whole when the lookup begins; what
+    // comes afterwards is a part of its own, read from its first sentence, whose last one waits for its end again.
+    await s.say("And tomorrow?");
+    s.clear();
+    const before = "I will see what the pool's own page says.";
+    s.answer({ text: before });
+    expect(s.log).toEqual([]);
+    s.answer({ text: before, looking: true, web: true });
+    expect(s.log).toEqual([`read ${before}`, looks]);
+    s.answer({ text: `${before}\n\nTomorrow it opens`, looking: false });
+    s.answer({ text: `${before}\n\nTomorrow it opens at ten. It` });
+    expect(s.log.slice(2)).toEqual(["read Tomorrow it opens at ten."]);
+    s.answer({ text: `${before}\n\nTomorrow it opens at ten. It closes at six.`, done: true });
+    expect(s.log.slice(3)).toEqual(["read It closes at six.", "end of text"]);
+    s.mouth().onDone();
+
+    // The same after a change: that its text was whole then says nothing of what it writes after the lookup.
+    await s.say("Put milk on the list and find out when the pool opens");
+    s.clear();
+    s.answer({ text: "Milk goes on the list.", written: true });
+    s.answer({ text: "Milk goes on the list.", written: true, looking: true, web: true });
+    s.answer({ text: "Milk goes on the list.\n\nThe pool opens", written: true });
+    expect(s.log).toEqual(["read Milk goes on the list.", looks]);
+    s.answer({ text: "Milk goes on the list.\n\nThe pool opens at nine.", written: true, done: true });
+    expect(s.log.slice(2)).toEqual(["read The pool opens at nine.", "end of text"]);
+    s.chat.end();
+  });
+
+  it("says that it still thinks after six seconds without a word, and that it takes a moment more after eight of silence, then more rarely", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("What should we do on Saturday?");
+    s.clear();
+    await vi.advanceTimersByTimeAsync(THINKS_MS - 100);
+    expect(s.log).toEqual([]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(s.log).toEqual(["read Still thinking."]);
+    s.mouth().onStart();
+    expect(s.state()).toBe("speaking");
+    // Said, and nothing more to say: it can be stopped again as an answer that is thought about.
+    s.mouth().onQuiet!();
+    expect(s.state()).toBe("thinking");
+    await vi.advanceTimersByTimeAsync(QUIET_MS - 100);
+    expect(s.log).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(s.log.slice(1)).toEqual(["read One more moment."]);
+    // The next time after twice as long.
+    s.mouth().onStart();
+    s.mouth().onQuiet!();
+    await vi.advanceTimersByTimeAsync(2 * QUIET_MS - 100);
+    expect(s.log).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(s.log.slice(2)).toEqual(["read One more moment."]);
+    // Text of the answer: it is counted anew from the end of what is read.
+    s.mouth().onQuiet!();
+    s.answer({ text: "Here is one idea. And" });
+    s.mouth().onQuiet!();
+    await vi.advanceTimersByTimeAsync(QUIET_MS);
+    expect(s.log.slice(3)).toEqual(["read Here is one idea.", "read One more moment."]);
+    // Over: nothing more is said, however long the reading takes.
+    s.answer({ text: "Here is one idea. And another.", done: true });
+    await vi.advanceTimersByTimeAsync(10 * QUIET_MS);
+    expect(s.log.slice(5)).toEqual(["read And another.", "end of text"]);
+    s.mouth().onDone();
+
+    // An answer that begins in time has nothing said before it. And nothing is said once it was stopped, or isn't read.
+    await s.say("And on Sunday?");
+    s.clear();
+    await vi.advanceTimersByTimeAsync(THINKS_MS - 100);
+    s.answer({ text: "Sleep in. Then" });
+    await vi.advanceTimersByTimeAsync(THINKS_MS);
+    expect(s.log).toEqual(["read Sleep in."]);
+    s.mouth().onStart();
+    s.chat.press();
+    s.mouth().onQuiet?.();
+    await vi.advanceTimersByTimeAsync(10 * QUIET_MS);
+    expect(s.log).toEqual(["read Sleep in.", "silent"]);
+    s.chat.press();
+    await vi.advanceTimersByTimeAsync(10 * QUIET_MS);
+    expect(s.log.slice(2)).toEqual(["stop answer", "listen"]);
+    await s.say("Hello?");
+    s.clear();
+    s.taken(false);
+    await settle();
+    await vi.advanceTimersByTimeAsync(10 * QUIET_MS);
+    expect([s.state(), s.log.filter((l) => l.startsWith("read"))]).toEqual(["paused", []]);
     s.chat.end();
   });
 
@@ -410,9 +921,11 @@ describe("the voice chat", () => {
         place: { kind: "database", id: "d1", title: "Shopping", icon: null },
         changes: [{ kind: "row", cells: [{ property: { id: "n", name: "Name", type: "title", config: {}, position: 0 }, current: null, proposed: title, effect: "fill" }], markdown: "" }],
       }) as unknown as NonNullable<VoiceMessage["changes"]>[number];
-    const said = (over: Partial<VoiceMessage>) => afterwards({ role: "assistant", content: "", ...over });
-    expect(said({ changes: [change("applied")] })).toEqual(["Added to Shopping: Milk.", "Done. Say “undo” to take it back."]);
-    expect(said({ content: "Milk is on the list.", changes: [change("applied")] })).toEqual(["Done. Say “undo” to take it back."]);
+    const message = (over: Partial<VoiceMessage>): VoiceMessage => ({ role: "assistant", content: "", ...over });
+    /** All that is said of an answer besides its text: of its changes when they come, and the rest at its end. */
+    const said = (over: Partial<VoiceMessage>) => [...ofChanges(message(over)), ...afterwards(message(over))];
+    expect(said({ changes: [change("applied")] })).toEqual(["Added to Shopping: Milk.", "Done."]);
+    expect(said({ content: "Milk is on the list.", changes: [change("applied")] })).toEqual(["Done."]);
     expect(said({ changes: [change("failed")] })).toEqual(["Something couldn't be changed. The chat says why."]);
     // What was just taken back isn't said to be done.
     expect(said({ content: "It is undone.", changes: [change("applied", "Milk", "undone")] })).toEqual([]);
@@ -423,16 +936,63 @@ describe("the voice chat", () => {
     Object.assign(same.proposal, { tool: "update_database_row", decidedAt: new Date().toISOString() });
     expect(said({ content: "The dentist moves to 3.", changes: [same] })).toEqual(["Already so: Shopping."]);
     expect(said({ way: "quick", content: "Milk is on the list.", error: "The service stopped the answer." })).toEqual(["The service stopped the answer."]);
+    // What was changed is said when the changes come; that the answer failed afterwards, at its end.
+    const failed = message({ way: "quick", content: "Milk is on the list.", changes: [change("applied")], error: "The service stopped the answer." });
+    expect([ofChanges(failed), afterwards(failed)]).toEqual([["Done."], ["The service stopped the answer."]]);
     // A direct answer whose connection broke says so too; the error of any other stands in the chat alone.
     expect([said({ broke: true, error: "Nothing was changed." }), said({ error: "The service is down." })]).toEqual([["Nothing was changed."], []]);
-    expect(said({ content: "That takes longer.", steps: true })).toEqual(["This needs more than a quick answer. Press “Work in steps” in the chat."]);
     // What the server says under the changes is heard too: that some were left out, of which the answer's own text knows nothing.
     const note = "1 more change was left out: it couldn't be used, or there were too many. Ask for it again.";
-    expect(said({ content: "Milk and bread go on the list.", changes: [change("applied")], note })).toEqual(["Done. Say “undo” to take it back.", note]);
-    expect(said({ changes: [change("applied")], note })).toEqual(["Added to Shopping: Milk.", "Done. Say “undo” to take it back.", note]);
+    expect(said({ content: "Milk and bread go on the list.", changes: [change("applied")], note })).toEqual(["Done.", note]);
+    expect(said({ changes: [change("applied")], note })).toEqual(["Added to Shopping: Milk.", "Done.", note]);
     expect(said({ content: "Bread goes on the list.", changes: [change("applied", "Milk", "undone")], note: "Undone. The new change wasn't made: ask for it again." })).toEqual(["Undone. The new change wasn't made: ask for it again."]);
     locale = "de";
-    expect(said({ changes: [change("applied")] })).toEqual(["Zu Shopping hinzugefügt: Milk.", "Erledigt. Sag „rückgängig“, um es zurückzunehmen."]);
+    expect(said({ changes: [change("applied")] })).toEqual(["Zu Shopping hinzugefügt: Milk.", "Erledigt."]);
+    // The voice's own sentence is in the language spoken, also where the interface is in another one.
+    locale = "en";
+    speaks(["de-DE"]);
+    expect(said({ content: "Milch steht auf der Liste.", changes: [change("applied")] })).toEqual(["Erledigt."]);
+    // And so is the change it names when the answer has no words: nobody hears two languages in one breath.
+    expect(said({ changes: [change("applied")] })).toEqual(["Zu Shopping hinzugefügt: Milk.", "Erledigt."]);
+    expect(said({ content: "Der Zahnarzt ist um 3.", changes: [same] })).toEqual(["Steht schon so da: Shopping."]);
+  });
+
+  it("says its own sentences in the language spoken, whatever language the interface is in", async () => {
+    const s = scene({ language: "de" });
+    await s.chat.start();
+    await s.say("Setz Milch auf die Liste");
+    s.clear();
+    s.answer({ lost: true });
+    s.answer({ looking: true, web: true });
+    s.answer({ text: "Milch steht auf der Liste. Siehe https://example.org/liste.", done: true, changes: 1, broke: true });
+    expect(s.log).toEqual([
+      "read Die Verbindung ist abgebrochen, und ich sehe nach, ob es erledigt wurde.",
+      "read Ich sehe im Web nach.",
+      "read Milch steht auf der Liste.",
+      "read Siehe ein Link.",
+      "read Es gibt einen Änderungsvorschlag. Er wird erst übernommen, wenn du auf Übernehmen drückst.",
+      "end of text",
+    ]);
+    s.chat.end();
+
+    // None named: the language spoken on this device, as it is when the chat begins.
+    speaks(["fr-FR"]);
+    const french = scene();
+    await french.chat.start();
+    await french.say("Ajoute du lait");
+    french.clear();
+    await vi.advanceTimersByTimeAsync(THINKS_MS);
+    french.mouth().onQuiet!();
+    await vi.advanceTimersByTimeAsync(QUIET_MS);
+    french.answer({ text: "C'est noté.", done: true, changes: 2 });
+    expect(french.log).toEqual([
+      "read Je réfléchis encore.",
+      "read Encore un instant.",
+      "read C'est noté.",
+      "read Il y a 2 modifications suggérées. Chacune n'est faite que si vous appuyez sur Appliquer.",
+      "end of text",
+    ]);
+    french.chat.end();
   });
 
   it("says that the speech service failed, and only then that the device has no voice", async () => {
@@ -547,6 +1107,118 @@ describe("the voice chat", () => {
   });
 });
 
+describe("the answer that is followed", () => {
+  const user = (content: string): VoiceMessage => ({ role: "user", content });
+  const answer = (askId: string | undefined, over: Partial<VoiceMessage> = {}): VoiceMessage => ({ role: "assistant", content: "", ...(askId ? { askId } : {}), ...over });
+  const consent = { kind: "web", host: "search.example.org", queries: ["swimming pool opening hours"], pages: [], of: "a1" };
+  const asks = user("When does the pool open?");
+
+  it("is the one with the id of the question, wherever it stands and whatever else is added", () => {
+    const follow = createFollower<VoiceMessage>();
+    const before = [user("Hello"), answer("a0", { content: "Hello." })];
+    // Nothing was said yet: no answer is the voice's.
+    expect(follow.of(before)).toBeNull();
+    follow.asked(before);
+    expect(follow.of(before)).toBeNull();
+    const mine = answer("a1", { pending: true });
+    expect(follow.of([...before, asks, mine])).toEqual({ message: mine, part: 0 });
+    // A question typed meanwhile has an answer of its own, which is not taken for this one.
+    const done = answer("a1", { content: "At nine." });
+    expect(follow.of([...before, asks, done, user("And what is on today?"), answer("a2", { content: "Nothing." })])?.message).toBe(done);
+    // Asked again under the same id, after an error: the newest answer with it.
+    const again = answer("a1", { content: "At nine, as said." });
+    expect(follow.of([...before, asks, answer("a1", { error: "The service is down." }), asks, again])?.message).toBe(again);
+    // Gone with its conversation: nothing is read in its place.
+    expect(follow.of([user("Another conversation"), answer(undefined, { content: "Of last week." }), user("More"), answer(undefined, { content: "Old." })])).toBeNull();
+  });
+
+  it("is the first answer added after the words, where answers have no id", () => {
+    const follow = createFollower<VoiceMessage>();
+    const before = [user("Hello"), answer(undefined, { content: "Hello." })];
+    follow.asked(before);
+    expect(follow.of(before)).toBeNull();
+    const mine = answer(undefined, { pending: true });
+    expect(follow.of([...before, asks, mine])).toEqual({ message: mine, part: 0 });
+    const done = answer(undefined, { content: "At nine." });
+    expect(follow.of([...before, asks, done, user("More"), answer(undefined, { content: "Later." })])).toEqual({ message: done, part: 0 });
+  });
+
+  it("is the answer that waited for a yes or a no and goes on where it stood, after a press and after words", () => {
+    const waits = answer("a1", { consent });
+    const on = answer("a1", { pending: true });
+    const end = answer("a1", { content: "At nine." });
+    // A press on its card: nothing was said in between.
+    const pressed = createFollower<VoiceMessage>();
+    pressed.asked([]);
+    expect(pressed.of([asks, on])).toEqual({ message: on, part: 0 });
+    expect(pressed.of([asks, waits])).toEqual({ message: waits, part: 0 });
+    expect(pressed.of([asks, on])).toEqual({ message: on, part: 1 });
+    // Looked at twice, it has gone on once.
+    expect(pressed.of([asks, on])).toEqual({ message: on, part: 1 });
+    expect(pressed.of([asks, end])).toEqual({ message: end, part: 1 });
+    // Over between two looks: it went on all the same.
+    const fast = createFollower<VoiceMessage>();
+    fast.asked([]);
+    fast.of([asks, waits]);
+    expect(fast.of([asks, end])).toEqual({ message: end, part: 1 });
+
+    // "Yes", said: the chat adds nothing, and the answer that waited is the one to follow.
+    const said = createFollower<VoiceMessage>();
+    said.asked([asks, waits]);
+    expect(said.of([asks, waits])).toBeNull();
+    expect(said.of([asks, on])).toEqual({ message: on, part: 1 });
+    expect(said.of([asks, end])).toEqual({ message: end, part: 1 });
+
+    // Given another id to go on with, it is known by its place: after words, and after a press.
+    const renamed = answer("a9", { pending: true });
+    const other = createFollower<VoiceMessage>();
+    other.asked([asks, waits]);
+    expect(other.of([asks, renamed])).toEqual({ message: renamed, part: 1 });
+    const again = createFollower<VoiceMessage>();
+    again.asked([]);
+    again.of([asks, waits]);
+    expect(again.of([asks, renamed])).toEqual({ message: renamed, part: 1 });
+    // So is one of a conversation read from the server, which has no id.
+    const read = createFollower<VoiceMessage>();
+    read.asked([asks, answer(undefined, { consent })]);
+    const goes = answer(undefined, { pending: true });
+    expect(read.of([asks, goes])).toEqual({ message: goes, part: 1 });
+
+    // The words were another question: the answer that waited stays as it is left, and the new one is followed.
+    const next = createFollower<VoiceMessage>();
+    next.asked([asks, waits]);
+    const left = answer("a1");
+    expect(next.of([asks, left])).toBeNull();
+    const fresh = answer("a2", { pending: true });
+    expect(next.of([asks, left, user("Never mind. What is on today?"), fresh])).toEqual({ message: fresh, part: 0 });
+  });
+
+  it("is that of a typed question from when its card is pressed, and not one that is left for another question", () => {
+    const waits = answer("a1", { consent });
+    const on = answer("a9", { pending: true });
+    const typed = createFollower<VoiceMessage>();
+    expect(typed.of([asks, waits])).toBeNull();
+    expect(typed.of([asks, on])).toEqual({ message: on, part: 1 });
+    expect(typed.of([asks, on])).toEqual({ message: on, part: 1 });
+    const end = answer("a9", { content: "At nine." });
+    expect(typed.of([asks, end])).toEqual({ message: end, part: 1 });
+    // Typed after an answer that was spoken: that one is no longer the one to follow.
+    const later = createFollower<VoiceMessage>();
+    later.asked([]);
+    const first = answer("a0", { content: "Hello." });
+    later.of([user("Hello"), first]);
+    expect(later.of([user("Hello"), first, asks, waits])?.message).toBe(first);
+    expect(later.of([user("Hello"), first, asks, on])).toEqual({ message: on, part: 1 });
+    // Left for a question of its own, it stays where it is; and another conversation read in its place is none that goes on.
+    const left = createFollower<VoiceMessage>();
+    left.of([asks, waits]);
+    expect(left.of([asks, answer("a1", { content: "I can look." }), user("Never mind"), answer("a2", { pending: true })])).toBeNull();
+    const other = createFollower<VoiceMessage>();
+    other.of([asks, waits]);
+    expect(other.of([user("Last week?"), answer("b1", { content: "The dentist." })])).toBeNull();
+  });
+});
+
 describe("what ends the voice", () => {
   /** A page with events and a visibility. */
   function page() {
@@ -610,6 +1282,69 @@ describe("what ends the voice", () => {
     const gone = onScreen();
     await vi.advanceTimersByTimeAsync(1500);
     expect(await gone).toBe(false);
+  });
+});
+
+describe("the screen while somebody talks with the assistant", () => {
+  /** What the browser gives to keep the screen on, and how often it was let go of. */
+  interface Lock {
+    released: number;
+    release: () => Promise<void>;
+  }
+  /** A browser that can keep the screen on: what it was asked, and how often each of what it gave was let go of. */
+  function screen() {
+    const held: Lock[] = [];
+    const request = vi.fn(async (_type: string): Promise<Lock> => {
+      const one: Lock = { released: 0, release: async () => void one.released++ };
+      held.push(one);
+      return one;
+    });
+    return { request, released: () => held.map((one) => one.released) };
+  }
+
+  it("is kept on where the browser can, asked for again when the page is shown again, and let go of at the end", async () => {
+    const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", page);
+    const show = (state: string) => {
+      page.visibilityState = state;
+      page.dispatchEvent(new Event("visibilitychange"));
+      return settle();
+    };
+    const { request, released } = screen();
+    vi.stubGlobal("navigator", { userAgent: "", wakeLock: { request } });
+    const letGo = keepAwake();
+    await settle();
+    expect(request.mock.calls).toEqual([["screen"]]);
+    // A phone covers the page while it asks for the microphone: the browser takes back what it gave, and a hidden page gets nothing.
+    await show("hidden");
+    expect(request).toHaveBeenCalledTimes(1);
+    await show("visible");
+    expect([request.mock.calls.length, released()]).toEqual([2, [1, 0]]);
+    letGo();
+    letGo();
+    await settle();
+    expect(released()).toEqual([1, 1]);
+    await show("visible");
+    expect(request).toHaveBeenCalledTimes(2);
+
+    // Given only after the end: let go of at once.
+    let give = (_: Lock) => {};
+    request.mockImplementationOnce(() => new Promise<Lock>((resolve) => (give = resolve)));
+    keepAwake()();
+    const late: Lock = { released: 0, release: async () => void late.released++ };
+    give(late);
+    await settle();
+    expect(late.released).toBe(1);
+    // Refused (the battery is low), a browser that throws, and one without it: the screen goes off as it would, and nothing fails.
+    request.mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
+    keepAwake()();
+    request.mockImplementationOnce(() => {
+      throw new DOMException("", "NotAllowedError");
+    });
+    keepAwake()();
+    await settle();
+    vi.stubGlobal("navigator", { userAgent: "" });
+    expect(() => keepAwake()()).not.toThrow();
   });
 });
 
@@ -804,7 +1539,7 @@ describe("the microphone and the speech service", () => {
     expect(c.seen.value).toBe("Move the dentist to Friday");
     expect(c.seen.states).toEqual(["starting", "on", "writing", "off"]);
     expect(c.seen.said).toBe(1);
-    expect(c.request.mock.calls.map((call) => call[0])).toEqual(["/voice/text"]);
+    expect(c.request.mock.calls.map((call) => call[0])).toEqual(["/voice/text?lang=en"]);
     expect(tracks[0]!.stop).toHaveBeenCalled();
 
     // More with another press, by the keyboard: its click comes without a finger. One slid off the button before, without a click.
@@ -900,6 +1635,68 @@ describe("the microphone and the speech service", () => {
     expect(line("off", true)).toContain("Look the text over, then press Send.");
     // The line is there for screen readers before anything comes into it.
     expect(line("off")).toBe('<p role="status" data-voice-says="off"></p>');
+    // Beside it, and not in the line that is read out as it changes: the language that is listened in, to be changed there.
+    expect(line("on")).toMatch(/<\/p><label data-voice-language="en"[^>]*>Listening in:<select/);
+    expect(line("off", true)).toMatch(/data-voice-language="en".*<option value="de">Deutsch<\/option>/);
+    speaks(["de-DE"]);
+    expect(line("starting")).toMatch(/data-voice-language="de".*<option value="de" selected="">Deutsch<\/option>/);
+  });
+
+  /** The microphone of a device that speaks these languages first. */
+  const microphone = (languages: string[], kept: Record<string, string> = {}) =>
+    speaks(languages, { mediaDevices: { getUserMedia: async () => ({ getTracks: () => tracks, getAudioTracks: () => tracks }) } }, kept);
+
+  it("sends a recording with the language spoken, which need not be that of the interface", async () => {
+    const kept = microphone(["de-DE", "en-US"]);
+    Object.assign(globalThis.window, { AudioContext: function () { return Object.assign(context(), { close: async () => {} }); } });
+    const request = vi.fn<VoiceRequest>(async () => Response.json({ text: "Was ist noch offen?" }));
+    const voice: VoiceInfo = { listen: "service", speak: "device", host: "speech.example.org", seconds: 60 };
+    const said = async () => {
+      const ear = makeEar(voice, request);
+      await ear.open();
+      level = 0.2;
+      const turn = ear.listen({});
+      await vi.advanceTimersByTimeAsync(500);
+      turn.finish();
+      const text = await turn.text;
+      ear.close();
+      return text;
+    };
+    expect(await said()).toBe("Was ist noch offen?");
+    // Chosen here: that one, whatever the device says first.
+    setVoiceLanguage("it");
+    await said();
+    // Something else got into what the browser keeps: it is not handed on.
+    kept[CHOSEN] = "../admin";
+    await said();
+    expect(request.mock.calls.map(([path]) => path)).toEqual(["/voice/text?lang=de", "/voice/text?lang=it", "/voice/text?lang=de"]);
+    sleepSound();
+  });
+
+  it("begins a command anew when another language is chosen while it is spoken, with an ear for that one", async () => {
+    const kept = microphone(["de-DE"]);
+    const c = await command();
+    await c.finger.down();
+    await c.finger.up();
+    level = 0.2;
+    await c.pass(500);
+    await act(async () => void (setVoiceLanguage("fr"), await settle()));
+    await c.pass(10);
+    // What the first ear heard is dropped with it: it was heard in another language.
+    expect([c.state(), kept[CHOSEN], c.request.mock.calls.length]).toEqual(["on", "fr", 0]);
+    expect(tracks[0]!.stop).toHaveBeenCalledTimes(1);
+    await c.pass(500);
+    await c.finger.down();
+    await c.finger.up();
+    await c.pass(10);
+    expect(c.request.mock.calls.map((call) => call[0])).toEqual(["/voice/text?lang=fr"]);
+    expect(c.seen.states).toEqual(["starting", "on", "off", "starting", "on", "writing", "off"]);
+    // Chosen again as it is, nothing begins anew.
+    await c.finger.down();
+    await c.finger.up();
+    await act(async () => void (setVoiceLanguage("fr"), await settle()));
+    expect(c.seen.states.slice(7)).toEqual(["starting", "on"]);
+    await c.leave();
   });
 
   /** A page to draw the voice chat on. */
@@ -910,6 +1707,298 @@ describe("the microphone and the speech service", () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     return doc;
   };
+
+  /**
+   * A voice chat on a page, with a conversation that the test writes by hand as the chat would, and a voice of the device
+   * whose sentences are in `spoken`. `c.onAsk` is what the chat does with what was said.
+   */
+  /** What is still drawn when a test ends, also when it failed: taken away, so that nothing of it goes on in the next one. */
+  const drawn: (() => Promise<void>)[] = [];
+  afterEach(async () => {
+    for (const leave of drawn.splice(0)) await leave();
+  });
+
+  async function talk(over: Partial<React.ComponentProps<typeof VoiceChat>> = {}) {
+    const doc = page();
+    const spoken: string[] = [];
+    vi.stubGlobal("SpeechSynthesisUtterance", class {
+      onend: (() => void) | null = null;
+      constructor(public text: string) {}
+    });
+    Object.assign(globalThis.window, {
+      speechSynthesis: {
+        getVoices: () => [{ lang: "en-US", localService: true, default: true }],
+        // Each sentence is over at once, or (`c.slow`) when the test says so, with `c.read()`.
+        speak: (u: { text: string; onend: (() => void) | null }) => void (u.text && (spoken.push(u.text), c.slow ? (c.read = () => u.onend?.()) : setTimeout(() => u.onend?.()))),
+        cancel: () => void c.cancelled++,
+      },
+    });
+    const { createRoot } = await import("react-dom/client");
+    const box = doc.body.appendChild(doc.createElement("div"));
+    const root = createRoot(box as unknown as Element);
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+    const c = { messages: [] as VoiceMessage[], words: "", asked: [] as string[], stopped: 0, cancelled: 0, slow: false, read: () => {}, onAsk: (_question: string): boolean | Promise<boolean> => true };
+    const draw = () =>
+      act(async () => {
+        const chat = React.createElement(VoiceChat, {
+          voice: { listen: "service", speak: "device", host: null, seconds: 60 },
+          request: async () => Response.json({ text: c.words }),
+          describe: (e) => (e as Error).message,
+          messages: c.messages,
+          ready: () => true,
+          onAsk: async (question) => (c.asked.push(question), c.onAsk(question)),
+          onStop: () => void c.stopped++,
+          onEnd: () => {},
+          ...over,
+        });
+        root.render(React.createElement(QueryClientProvider, { client }, chat));
+        await settle();
+      });
+    await draw();
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    let left = false;
+    const leave = async () => {
+      if (left) return;
+      left = true;
+      await act(async () => root.unmount());
+      client.clear();
+    };
+    drawn.push(leave);
+    const large = () => box.querySelector("[data-voice-press]")!;
+    return {
+      c,
+      box,
+      spoken,
+      pass,
+      large,
+      state: () => box.querySelector("[data-voice-chat]")!.getAttribute("data-voice-chat"),
+      /** Says these words, and ends the turn with the large button. */
+      async say(words: string) {
+        c.words = words;
+        level = 0.2;
+        await pass(500);
+        await act(async () => void (pressNode(large()), await vi.advanceTimersByTimeAsync(10)));
+        level = 0.001;
+        await draw();
+      },
+      /** The conversation as it is now. */
+      async shows(messages: VoiceMessage[]) {
+        c.messages = messages;
+        await draw();
+        await pass(100);
+      },
+      leave,
+    };
+  }
+
+  const asks: VoiceMessage = { role: "user", content: "When does the pool open?" };
+  const consent = { kind: "web", host: "search.example.org", queries: ["swimming pool opening hours"], pages: [], of: "a1" };
+  const question = "Shall I search the web for «swimming pool opening hours»? Say yes or no. Yes counts for this conversation.";
+  /** The answer to that question, as the chat has it at one moment. */
+  const pool = (over: Partial<VoiceMessage>): VoiceMessage => ({ role: "assistant", askId: "a1", content: "", ...over });
+
+  it("asks for the yes aloud when an answer stops to look on the web, takes what is said for it, and reads the answer that goes on", async () => {
+    const v = await talk();
+    const hint = () => v.box.querySelector("[data-voice-heard]")!.textContent;
+    // What the chat does with words: a question gets an answer of its own, and a yes lets the answer that waits go on.
+    v.c.onAsk = (said) => ((v.c.messages = said.startsWith("Yes") ? [asks, pool({ pending: true })] : [{ role: "user", content: said }, pool({ pending: true })]), true);
+    await v.say("When does the pool open?");
+    expect([v.c.asked, v.state(), v.large().getAttribute("aria-label")]).toEqual([["When does the pool open?"], "thinking", "Stop the answer"]);
+    // The answer stops, with a sentence of its own that is not read: the voice asks what the card asks.
+    v.c.slow = true;
+    await v.shows([asks, pool({ content: "I can look that up for you.", consent })]);
+    expect([v.spoken, v.state(), v.large().getAttribute("aria-label")]).toEqual([[question], "speaking", "Talk"]);
+    await act(async () => void (v.c.read(), await settle()));
+    // Then it listens, and says for what.
+    expect([v.state(), hint(), v.large().getAttribute("aria-label")]).toEqual(["listening", "Say yes or no.", "Send now"]);
+    v.c.slow = false;
+    await v.say("Yes, please do that");
+    // No question was added: the same answer goes on, and is read from its beginning.
+    expect([v.c.asked, v.c.messages.length]).toEqual([["When does the pool open?", "Yes, please do that"], 2]);
+    await v.pass(100);
+    expect([v.spoken.slice(1), v.state()]).toEqual([[], "thinking"]);
+    await v.shows([asks, pool({ pending: true, activity: [{ kind: "web", state: "running" }] })]);
+    await v.shows([asks, pool({ content: "The pool opens at nine. It closes at eight.", activity: [{ kind: "web", state: "done" }] })]);
+    expect(v.spoken.slice(1)).toEqual(["Okay.", "I'm looking it up on the web.", "The pool opens at nine.", "It closes at eight."]);
+    expect([v.state(), hint()]).toEqual(["listening", "Say something. It is sent when you pause."]);
+    await v.leave();
+  });
+
+  it("reads the answer that goes on after a press on its card, skips the question at a press, and not the answer that stands after it", async () => {
+    const v = await talk();
+    v.c.onAsk = () => ((v.c.messages = [asks, pool({ pending: true })]), true);
+    await v.say("When does the pool open?");
+    v.c.slow = true;
+    await v.shows([asks, pool({ consent: { ...consent, queries: ["swimming pool opening hours", "swimming pool prices"] } })]);
+    expect(v.spoken).toEqual(["Shall I look this up on the web? Say yes or no. Yes counts for this conversation."]);
+    // The large button while it asks: straight to the answer.
+    await act(async () => void (pressNode(v.large()), await settle()));
+    expect([v.state(), v.c.cancelled, v.c.stopped]).toEqual(["listening", 1, 0]);
+    v.c.slow = false;
+    // "Yes" on the card: it goes on in the same place, and the microphone is no longer listened to.
+    await v.shows([asks, pool({ pending: true })]);
+    expect([v.spoken.slice(1), v.state()]).toEqual([[], "thinking"]);
+    // A question typed meanwhile stands after it, with an answer of its own.
+    const typed: VoiceMessage[] = [{ role: "user", content: "And what is on today?" }, { role: "assistant", askId: "a2", content: "Nothing is on today." }];
+    await v.shows([asks, pool({ content: "The pool opens at nine. It closes at eight." }), ...typed]);
+    expect(v.spoken.slice(1)).toEqual(["Okay.", "The pool opens at nine.", "It closes at eight."]);
+    expect(v.state()).toBe("listening");
+    await v.leave();
+  });
+
+  it("follows another question said in place of a yes, and listens for a yes to a card that was there before it began", async () => {
+    const v = await talk();
+    const hint = () => v.box.querySelector("[data-voice-heard]")!.textContent;
+    // A question typed before the voice chat began waits for its yes: what is said is taken for it.
+    await v.shows([asks, pool({ consent })]);
+    expect([v.state(), hint(), v.spoken]).toEqual(["listening", "Say yes or no.", []]);
+    v.c.onAsk = () => ((v.c.messages = [asks, pool({ pending: true })]), true);
+    await v.say("Yes");
+    await v.shows([asks, pool({ content: "It opens at nine." })]);
+    expect(v.spoken).toEqual(["Okay.", "It opens at nine."]);
+
+    // The next answer waits again, and something else is said: the card is left, and the new answer is the one to read.
+    v.c.onAsk = (said) => ((v.c.messages = [...v.c.messages, { role: "user", content: said }, { role: "assistant", askId: "a2", content: "", pending: true }]), true);
+    await v.say("And the prices?");
+    await v.shows([...v.c.messages.slice(0, 3), { role: "assistant", askId: "a2", content: "", consent: { ...consent, queries: ["swimming pool prices"], of: "a2" } }]);
+    expect(v.spoken.slice(2)).toEqual(["Shall I search the web for «swimming pool prices»? Say yes or no. Yes counts for this conversation."]);
+    v.c.onAsk = (said) => ((v.c.messages = [...v.c.messages.slice(0, 3), { role: "assistant", askId: "a2", content: "" }, { role: "user", content: said }, { role: "assistant", askId: "a3", content: "", pending: true }]), true);
+    await v.say("Never mind. What is on today?");
+    expect([v.state(), hint()]).toEqual(["thinking", "Never mind. What is on today?"]);
+    await v.shows([...v.c.messages.slice(0, 5), { role: "assistant", askId: "a3", content: "Nothing is on today." }]);
+    expect(v.spoken.slice(3)).toEqual(["Nothing is on today."]);
+    await v.leave();
+  });
+
+  it("says that it is done when the changes come, while the answer still looks something up, and stops that answer at a press", async () => {
+    const v = await talk();
+    const milk = { proposal: { id: "p1", status: "applied", undo: "ready" }, changes: [] } as unknown as NonNullable<VoiceMessage["changes"]>[number];
+    const changed = { pending: true, content: "Milk goes on the list.", written: true, answer: "a1", changes: [milk] };
+    v.c.onAsk = () => ((v.c.messages = [asks, pool({ pending: true })]), true);
+    await v.say("Put milk on the list and find out when the pool opens");
+    await v.shows([asks, pool(changed)]);
+    expect(v.spoken).toEqual(["Milk goes on the list.", "Done."]);
+    await v.shows([asks, pool({ ...changed, activity: [{ kind: "web", state: "running" }] })]);
+    expect(v.spoken.slice(2)).toEqual(["I'm looking it up on the web."]);
+    // All is said that there is to say, and the lookup goes on: the large button stops the answer.
+    expect([v.state(), v.large().getAttribute("aria-label"), v.large().getAttribute("aria-disabled")]).toEqual(["thinking", "Stop the answer", null]);
+    await act(async () => void (pressNode(v.large()), await settle()));
+    expect([v.c.stopped, v.state()]).toEqual([1, "listening"]);
+    // What the conversation shows of the stopped answer is not read, and what was changed was said.
+    await v.shows([asks, pool({ ...changed, pending: false, activity: [{ kind: "web", state: "stopped" }] })]);
+    expect(v.spoken).toHaveLength(3);
+    await v.leave();
+  });
+
+  it("says that it looks on the web when the answer shows a search or a page of the web at work, and that it takes a moment more", async () => {
+    const v = await talk();
+    const asks: VoiceMessage = { role: "user", content: "When does the pool open?" };
+    const answer = (over: Partial<VoiceMessage>): VoiceMessage => ({ role: "assistant", askId: "a1", content: "", pending: true, ...over });
+    v.c.onAsk = () => ((v.c.messages = [asks, answer({})]), true);
+    await v.say("When does the pool open?");
+    // The person's own pages first: looked into without a word.
+    await v.shows([asks, answer({ activity: [{ kind: "find", state: "running" }] })]);
+    expect(v.spoken).toEqual([]);
+    await v.shows([asks, answer({ activity: [{ kind: "find", state: "done" }, { kind: "note" }, { kind: "web", state: "running" }] })]);
+    expect([v.spoken, v.state()]).toEqual([["I'm looking it up on the web."], "thinking"]);
+    // The pages of the results, and one more search: said once.
+    await v.shows([asks, answer({ activity: [{ kind: "find", state: "done" }, { kind: "web", state: "done" }, { kind: "page", state: "running" }, { kind: "web", state: "running" }] })]);
+    await v.pass(QUIET_MS - 500);
+    expect(v.spoken).toHaveLength(1);
+    await v.pass(500);
+    expect(v.spoken.slice(1)).toEqual(["One more moment."]);
+    const read = [{ kind: "find", state: "done" as const }, { kind: "web", state: "done" as const }, { kind: "page", state: "failed" as const }, { kind: "web", state: "done" as const }];
+    await v.shows([asks, answer({ activity: read, content: "The pool opens at nine. It closes" })]);
+    await v.shows([asks, answer({ activity: read, content: "The pool opens at nine. It closes at eight.", pending: false })]);
+    expect(v.spoken.slice(2)).toEqual(["The pool opens at nine.", "It closes at eight."]);
+    expect(v.state()).toBe("listening");
+    await v.pass(10 * QUIET_MS);
+    expect(v.spoken).toHaveLength(4);
+    await v.leave();
+  });
+
+  it("says in its window which language it listens in, asks once which one is spoken, and hears in another as soon as it is chosen", async () => {
+    const doc = page();
+    const kept = microphone(["de-DE", "en-US"]);
+    let sounds = 0;
+    Object.assign(globalThis.window, { AudioContext: function () { return (sounds++, Object.assign(context(), { close: async () => {} })); } });
+    const { createRoot } = await import("react-dom/client");
+    const box = doc.body.appendChild(doc.createElement("div"));
+    const root = createRoot(box as unknown as Element);
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+    const request = vi.fn<VoiceRequest>(async () => Response.json({ text: "Was ist noch offen?" }));
+    const asked: string[] = [];
+    const chat = React.createElement(VoiceChat, {
+      voice: { listen: "service", speak: "device", host: "speech.example.org", seconds: 60 },
+      request,
+      describe: (e) => (e as Error).message,
+      messages: [],
+      ready: () => true,
+      onAsk: async (question) => (asked.push(question), true),
+      onStop: () => {},
+      onEnd: () => {},
+    });
+    await act(async () => (root.render(React.createElement(QueryClientProvider, { client }, chat)), await settle()));
+    const state = () => box.querySelector("[data-voice-chat]")!.getAttribute("data-voice-chat");
+    const choice = () => box.querySelector("[data-voice-language]")!;
+    const question = () => box.querySelector("[data-voice-language-asks]");
+    const say = async () => {
+      level = 0.2;
+      await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
+      await act(async () => void (pressNode(box.querySelector("[data-voice-press]")!), await vi.advanceTimersByTimeAsync(10)));
+      level = 0.001;
+    };
+    // The device speaks German and the interface is in English: it is asked which one it is, and nobody is listened to before.
+    expect([state(), choice().getAttribute("data-voice-language"), choice().textContent.startsWith("Listening in:")]).toEqual(["paused", "de", true]);
+    const large = box.querySelector("[data-voice-press]")!;
+    expect([box.querySelector("[data-voice-heard]")!.textContent, large.getAttribute("aria-disabled")]).toEqual(["Choose the language you speak, and I'll listen.", "true"]);
+    await say();
+    expect([state(), request.mock.calls, asked, recorders.length]).toEqual(["paused", [], [], 0]);
+    expect(choice().querySelectorAll("option").map((o) => o.textContent)).toEqual(["English", "Français", "Deutsch", "Español", "Italiano"]);
+    expect([question()!.textContent, question()!.querySelectorAll("button").map((b) => b.textContent)]).toEqual(["Which language do you speak?DeutschEnglish", ["Deutsch", "English"]]);
+    // "Deutsch", the one it would have taken itself: remembered, not asked again, and it listens.
+    await act(async () => void (pressNode(question()!.querySelectorAll("button")[0]), await settle()));
+    expect([kept[CHOSEN], question(), state(), choice().getAttribute("data-voice-language")]).toEqual(["de", null, "listening", "de"]);
+    await say();
+    expect([request.mock.calls.at(-1)![0], asked]).toEqual(["/voice/text?lang=de", ["Was ist noch offen?"]]);
+    // This conversation shows no answer to it: it listens again.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(NOTHING_MS)));
+
+    // Changed in the window at any time.
+    await act(async () => void (propsOf(choice().querySelector("select")!).onChange({ target: { value: "it" } }), await settle()));
+    expect([kept[CHOSEN], state(), choice().getAttribute("data-voice-language")]).toEqual(["it", "listening", "it"]);
+    // What hears is made anew for it, with the sound the page has.
+    expect(tracks[0]!.stop).toHaveBeenCalledTimes(1);
+    expect(sounds).toBe(1);
+    await say();
+    expect(request.mock.calls.at(-1)![0]).toBe("/voice/text?lang=it");
+    // Nothing but one of the five is taken from the list.
+    await act(async () => void (propsOf(choice().querySelector("select")!).onChange({ target: { value: "tlh" } }), await settle()));
+    expect(kept[CHOSEN]).toBe("it");
+    await act(async () => root.unmount());
+    client.clear();
+  });
+
+  it("asks nothing where the device and the interface speak the same language, or one was chosen before", async () => {
+    const doc = page();
+    microphone(["en-GB", "de"]);
+    const { createRoot } = await import("react-dom/client");
+    const box = doc.body.appendChild(doc.createElement("div"));
+    const root = createRoot(box as unknown as Element);
+    const client = new QueryClient();
+    const chat = () =>
+      React.createElement(VoiceChat, { voice: { listen: "service", speak: "device", host: null, seconds: 60 }, request: async () => Response.json({ text: "" }), describe: String, messages: [], ready: () => true, onAsk: async () => true, onStop: () => {}, onEnd: () => {} });
+    await act(async () => (root.render(React.createElement(QueryClientProvider, { client }, chat())), await settle()));
+    expect([box.querySelector("[data-voice-language-asks]"), box.querySelector("[data-voice-language]")!.getAttribute("data-voice-language")]).toEqual([null, "en"]);
+    await act(async () => root.unmount());
+
+    microphone(["de-DE"], { [CHOSEN]: "de" });
+    const again = createRoot(doc.body.appendChild(doc.createElement("div")) as unknown as Element);
+    await act(async () => (again.render(React.createElement(QueryClientProvider, { client }, chat())), await settle()));
+    expect([doc.body.querySelector("[data-voice-language-asks]"), doc.body.querySelector("[data-voice-language]")!.getAttribute("data-voice-language")]).toEqual([null, "de"]);
+    await act(async () => again.unmount());
+    client.clear();
+  });
 
   it("asks for the changes of an answer that came without them, after a broken connection, and says how to undo them", async () => {
     const doc = page();
@@ -933,7 +2022,6 @@ describe("the microphone and the speech service", () => {
           request: async () => new Response(JSON.stringify({ text: "Add milk" })),
           describe: (e) => (e as Error).message,
           messages,
-          asks: false,
           ready: () => true,
           onAsk: async (question) => {
             messages = [{ role: "user", content: question }, { role: "assistant", content: "", pending: true, broke: true, lost: true }];
@@ -956,7 +2044,7 @@ describe("the microphone and the speech service", () => {
     await draw();
     level = 0;
     await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
-    expect(spoken.slice(1)).toEqual(["Milk is on the list.", "Done. Say “undo” to take it back."]);
+    expect(spoken.slice(1)).toEqual(["Milk is on the list.", "Done.", undo]);
     await act(async () => root.unmount());
     client.clear();
   });
@@ -985,7 +2073,7 @@ describe("the microphone and the speech service", () => {
     await pass(1500);
     expect(state()).toBe("off");
     expect(attempt().querySelectorAll("li").map((li) => li.textContent)).toEqual(["Understanding · 1.50 s · whisper-1, hears.example“The meeting is on Tuesday”"]);
-    expect(request.mock.calls.map(([path]) => path)).toEqual(["/voice/text"]);
+    expect(request.mock.calls.map(([path]) => path)).toEqual(["/voice/text?lang=en"]);
     expect(tracks[0]!.stop).toHaveBeenCalled();
 
     // Pressed again before anything was said: nothing is sent.
@@ -1038,7 +2126,7 @@ describe("the microphone and the speech service", () => {
     const onAsk = vi.fn(async () => true);
     const Both = () => {
       const [talking, setTalking] = React.useState(true);
-      const chat = { voice, request, describe: String, messages: [], asks: false, ready: () => true, onAsk, onStop: () => {}, onEnd: () => setTalking(false) };
+      const chat = { voice, request, describe: String, messages: [], ready: () => true, onAsk, onStop: () => {}, onEnd: () => setTalking(false) };
       return React.createElement(React.Fragment, null, talking && React.createElement(VoiceChat, chat), React.createElement(VoiceTry, { voice, request, unsaved: false, shown: true }));
     };
     await act(async () => (root.render(React.createElement(QueryClientProvider, { client }, React.createElement(Both))), await settle()));
@@ -1066,59 +2154,120 @@ describe("the microphone and the speech service", () => {
     client.clear();
   });
 
-  it("offers no press while a longer work goes on: no other question is taken until it is over", async () => {
-    const doc = page();
-    const { createRoot } = await import("react-dom/client");
-    const box = doc.body.appendChild(doc.createElement("div"));
-    const root = createRoot(box as unknown as Element);
-    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-    const run = (status: string) => client.setQueryData(aiRunKey("run-1"), { run: { id: "run-1", status, result: null }, proposals: [], runsOn: true });
-    run("running");
-    const stopped = vi.fn();
-    let messages: { role: "user" | "assistant"; content: string; runId?: string }[] = [];
-    const draw = () =>
-      act(async () => {
-        root.render(
-          React.createElement(
-            QueryClientProvider,
-            { client },
-            React.createElement(VoiceChat, {
-              voice: { listen: "service", speak: "device", host: "speech.example.org", seconds: 60 },
-              request: async () => new Response(JSON.stringify({ text: "Plan it" })),
-              describe: (e) => (e as Error).message,
-              messages,
-              asks: false,
-              ready: () => true,
-              onAsk: async (question) => {
-                messages = [{ role: "user", content: question }, { role: "assistant", content: "", runId: "run-1" }];
-                return true;
-              },
-              onStop: stopped,
-              onEnd: () => {},
-            }),
-          ),
-        );
-        await settle();
-      });
-    await draw();
-    const state = () => box.querySelector("[data-voice-chat]")!.getAttribute("data-voice-chat");
-    const large = () => box.querySelector("[data-voice-press]")!;
-    expect(state()).toBe("listening");
-    level = 0.2;
-    await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
-    await act(async () => void (pressNode(large()), await vi.advanceTimersByTimeAsync(10)));
-    await draw();
-    expect(state()).toBe("thinking");
-    expect([large().getAttribute("aria-disabled"), large().getAttribute("aria-label")]).toEqual(["true", "Talk"]);
-    await act(async () => void (pressNode(large()), await settle()));
-    expect(state()).toBe("thinking");
-    expect(stopped).not.toHaveBeenCalled();
-    // Stopped on its card: the button works again.
-    await act(async () => void (run("cancelled"), await settle()));
-    expect(state()).toBe("paused");
-    expect(large().getAttribute("aria-disabled")).toBeNull();
-    await act(async () => root.unmount());
-    client.clear();
+  it("says on its large button what a press does at each moment, and has nothing it can't stop", async () => {
+    const v = await talk();
+    const label = () => v.large().getAttribute("aria-label");
+    expect([v.state(), label()]).toEqual(["listening", "Send now"]);
+    v.c.onAsk = () => ((v.c.messages = [asks, pool({ pending: true })]), true);
+    await v.say("When does the pool open?");
+    expect([v.state(), label(), v.large().getAttribute("aria-disabled")]).toEqual(["thinking", "Stop the answer", null]);
+    v.c.slow = true;
+    await v.shows([asks, pool({ pending: true, content: "It opens at nine. It" })]);
+    expect([v.state(), label()]).toEqual(["speaking", "Stop reading"]);
+    // Only the voice stops: the answer is written to its end, and can still be stopped.
+    await act(async () => void (pressNode(v.large()), await settle()));
+    expect([v.state(), label(), v.c.stopped, v.c.cancelled]).toEqual(["thinking", "Stop the answer", 0, 1]);
+    await act(async () => void (pressNode(v.large()), await settle()));
+    expect([v.state(), label(), v.c.stopped]).toEqual(["listening", "Send now", 1]);
+    // Nobody speaks for two minutes: off, and on again at a press.
+    await v.pass(IDLE_MS + 1000);
+    expect([v.state(), label()]).toEqual(["paused", "Talk"]);
+    await act(async () => void (pressNode(v.large()), await settle()));
+    expect(v.state()).toBe("listening");
+    await v.leave();
+  });
+
+  it("says after a no that it doesn't look on the web, and reads the answer that goes on after a press on the card of a typed question", async () => {
+    const v = await talk();
+    await v.shows([asks, pool({ consent })]);
+    v.c.onAsk = () => ((v.c.messages = [asks, pool({ pending: true })]), true);
+    await v.say("No");
+    await v.pass(100);
+    expect(v.spoken).toEqual(["All right, not on the web."]);
+    await v.shows([asks, pool({ content: "Then I don't know." })]);
+    expect([v.spoken.slice(1), v.state()]).toEqual([["Then I don't know."], "listening"]);
+
+    // Another typed question waits, and its card is pressed while the person is listened to.
+    const before = [asks, pool({ content: "Then I don't know." }), { role: "user" as const, content: "And the prices?" }];
+    const prices = (over: Partial<VoiceMessage>): VoiceMessage => ({ role: "assistant", askId: "a2", content: "", ...over });
+    await v.shows([...before, prices({ consent })]);
+    expect(v.state()).toBe("listening");
+    await v.shows([...before, prices({ askId: "a9", pending: true })]);
+    expect([v.state(), v.spoken.length]).toEqual(["thinking", 2]);
+    await v.shows([...before, prices({ askId: "a9", content: "Five francs." })]);
+    expect([v.spoken.slice(2), v.state()]).toEqual([["Okay.", "Five francs."], "listening"]);
+    await v.leave();
+  });
+
+  it("goes on with an answer to its end when another language is chosen meanwhile, and then listens in that one", async () => {
+    speaks(["en"], { mediaDevices: { getUserMedia: async () => ({ getTracks: () => tracks, getAudioTracks: () => tracks }) } });
+    const lang: string[] = [];
+    let said = "";
+    const v = await talk({ request: async (path) => (lang.push(path), Response.json({ text: said })) });
+    const say = async (words: string) => ((said = words), await v.say(words));
+    // As the chat does: nothing is taken while an answer is written.
+    v.c.onAsk = (words) => {
+      if (v.c.messages.at(-1)?.pending) return false;
+      v.c.messages = [...v.c.messages, { role: "user", content: words }, { role: "assistant", askId: `a${v.c.messages.length}`, content: "", pending: true }];
+      return true;
+    };
+    const answers = (over: Partial<VoiceMessage>) => v.shows([...v.c.messages.slice(0, -1), { ...v.c.messages.at(-1)!, ...over }]);
+    await say("When does the pool open?");
+    await act(async () => void (setVoiceLanguage("de"), await settle()));
+    expect(v.state()).toBe("thinking");
+    v.c.slow = true;
+    await answers({ content: "The pool opens at nine. It" });
+    await act(async () => void (setVoiceLanguage("fr"), await settle()));
+    expect([v.state(), v.c.cancelled]).toEqual(["speaking", 0]);
+    v.c.slow = false;
+    await act(async () => void (v.c.read(), await settle()));
+    await answers({ content: "The pool opens at nine. It closes at eight.", pending: false });
+    expect([v.spoken, v.state()]).toEqual([["The pool opens at nine.", "It closes at eight."], "listening"]);
+    await say("Et demain ?");
+    expect([lang, v.state(), v.c.asked]).toEqual([["/voice/text?lang=en", "/voice/text?lang=fr"], "thinking", ["When does the pool open?", "Et demain ?"]]);
+    // The large button stops that answer, as always, and the next words are heard in the language chosen then.
+    await act(async () => void (setVoiceLanguage("it"), await settle()));
+    await act(async () => void (pressNode(v.large()), await settle()));
+    expect([v.c.stopped, v.state()]).toEqual([1, "listening"]);
+    await say("E domani?");
+    expect(lang.at(-1)).toBe("/voice/text?lang=it");
+    await v.leave();
+  });
+
+  it("keeps the screen on while somebody talks with it and not while the microphone rests, also over a change of the language", async () => {
+    const held: { released: number }[] = [];
+    const request = vi.fn(async (_type: string) => {
+      const one = { released: 0, release: async () => void one.released++ };
+      held.push(one);
+      return one;
+    });
+    speaks(["en"], { mediaDevices: { getUserMedia: async () => ({ getTracks: () => tracks, getAudioTracks: () => tracks }) }, wakeLock: { request } });
+    const v = await talk();
+    expect([request.mock.calls, held.map((one) => one.released), v.state()]).toEqual([[["screen"]], [0], "listening"]);
+    await act(async () => void (setVoiceLanguage("de"), await settle()));
+    expect([request.mock.calls.length, held.map((one) => one.released), v.state()]).toEqual([1, [0], "listening"]);
+    // Nobody speaks, and the microphone rests: so may the screen, until they go on.
+    await v.pass(IDLE_MS + 1000);
+    expect([v.state(), held.map((one) => one.released)]).toEqual(["paused", [1]]);
+    await act(async () => void (pressNode(v.large()), await settle()));
+    expect([v.state(), held.map((one) => one.released)]).toEqual(["listening", [1, 0]]);
+    // "End voice chat".
+    await act(async () => void (pressNode(v.box.querySelector("[data-voice-end]")!), await settle()));
+    expect(held.map((one) => one.released)).toEqual([1, 1]);
+    await v.leave();
+    expect(held.map((one) => one.released)).toEqual([1, 1]);
+  });
+
+  it("reads nothing of another conversation when the one it asked in is replaced, and lets go of the microphone", async () => {
+    const v = await talk();
+    v.c.onAsk = () => ((v.c.messages = [asks, pool({ pending: true })]), true);
+    await v.say("When does the pool open?");
+    await v.shows([asks, pool({ pending: true })]);
+    expect(v.state()).toBe("thinking");
+    await v.shows([{ role: "user", content: "What was on last week?" }, { role: "assistant", content: "The dentist, on Tuesday." }]);
+    expect([v.state(), v.spoken]).toEqual(["paused", []]);
+    expect(tracks[0]!.stop).toHaveBeenCalled();
+    await v.leave();
   });
 
   it("forgets the recording when it is closed, also while it is being understood", async () => {
@@ -1205,9 +2354,10 @@ describe("the browser's own recognition", () => {
     vi.stubGlobal("navigator", { userAgent, mediaDevices: { getUserMedia: () => {} } });
   };
 
-  it("shows what it understands as it goes, and ends the turn at the pause", async () => {
+  it("shows what it understands as it goes, in the language spoken, and ends the turn at the pause", async () => {
     browser();
-    locale = "fr";
+    // The interface is in English and the device speaks French: French is listened in, in two letters.
+    speaks(["fr-CA", "en"], { mediaDevices: { getUserMedia: () => {} } });
     const ear = recognitionEar({ seconds: 60 });
     await ear.open();
     const heard: string[] = [];
@@ -1224,7 +2374,21 @@ describe("the browser's own recognition", () => {
     await vi.advanceTimersByTimeAsync(PAUSE_MS + 10);
     expect(await turn.text).toBe("Que reste-t-il à faire");
     expect(heard).toEqual(["Que reste", "Que reste-t-il à faire"]);
-    ear.close();
+    // An ear is one of its language. Another one is chosen: the next ear hears in that one, and with the interface's where
+    // neither the person nor the device says anything.
+    setVoiceLanguage("de");
+    void ear.listen({});
+    expect(made.at(-1)!.lang).toBe("fr");
+    const voice = { listen: "browser", speak: "device", host: null, seconds: 60 } as const;
+    const other = makeEar(voice, async () => new Response("{}"));
+    void other.listen({});
+    expect(made.at(-1)!.lang).toBe("de");
+    speaks([], { mediaDevices: { getUserMedia: () => {} } });
+    locale = "es";
+    const plain = makeEar(voice, async () => new Response("{}"));
+    void plain.listen({});
+    expect(made.at(-1)!.lang).toBe("es");
+    for (const one of [ear, other, plain]) one.close();
   });
 
   it("gives up after two minutes without a word, however often the browser ends and is begun again", async () => {
@@ -1341,7 +2505,7 @@ describe("the voice", () => {
   };
   const told = () => {
     const log: string[] = [];
-    return { log, on: { onStart: () => log.push("start"), onDone: () => log.push("done"), onFallback: (e: unknown) => log.push(`fallback ${(e as Error).message}`), onSilent: (e?: unknown) => log.push(e ? `silent after ${(e as Error).message}` : "silent") } };
+    return { log, on: { onStart: () => log.push("start"), onQuiet: () => log.push("quiet"), onDone: () => log.push("done"), onFallback: (e: unknown) => log.push(`fallback ${(e as Error).message}`), onSilent: (e?: unknown) => log.push(e ? `silent after ${(e as Error).message}` : "silent") } };
   };
   /** Sounds that end when `next` is called. */
   const player = () => {
@@ -1360,10 +2524,25 @@ describe("the voice", () => {
     return { context: () => context, nodes, next: async () => (nodes.at(-1)!.onended!(), settle()) };
   };
 
-  it("of the device is one of the app's language that works without its maker's servers", async () => {
+  it("of the device is one of the language spoken that works without its maker's servers", async () => {
     expect(deviceVoice(voices, "en")?.name).toBe("A");
     expect(deviceVoice(voices, "de")?.name).toBe("B");
     expect(deviceVoice(voices, "fr")).toBeNull();
+
+    // German is spoken to an interface in English: a German voice reads, and the one named when the mouth is made.
+    device();
+    speaks(["de-DE"]);
+    const german = createMouth({ ...told().on, fetchSound: null, context: () => null as never });
+    german.add(["Eins."]);
+    await settle();
+    expect([spoken, (utterance as unknown as { voice: { name: string } }).voice.name]).toEqual([["Eins."], "B"]);
+    german.stop();
+    const named = createMouth({ ...told().on, language: "en", fetchSound: null, context: () => null as never });
+    named.add(["One."]);
+    await settle();
+    expect((utterance as unknown as { voice: { name: string } }).voice.name).toBe("A");
+    named.stop();
+    vi.stubGlobal("navigator", { userAgent: "" });
 
     device();
     const { log, on } = told();
@@ -1376,13 +2555,14 @@ describe("the voice", () => {
     utterance!.onend!();
     await settle();
     expect(spoken).toEqual(["One.", "Two."]);
-    expect(log).toEqual(["start"]);
+    // All that it was given is read: it says that it is quiet, and that it is heard again when more comes.
+    expect(log).toEqual(["start", "quiet"]);
     mouth.add(["Three."]);
     mouth.end();
     await settle();
     utterance!.onend!();
     await settle();
-    expect(log).toEqual(["start", "done"]);
+    expect(log).toEqual(["start", "quiet", "start", "done"]);
 
     // None for the language: the answer is only shown, and the chat goes on.
     locale = "fr";
@@ -1570,6 +2750,27 @@ describe("an answer read aloud at a press", () => {
     await act(async () => changed());
     expect(buttons()).toHaveLength(2);
     await leave();
+  });
+
+  it("is read in the language of the interface, whatever the device names first, unless one was chosen here", async () => {
+    const en = { ...de, lang: "en-US" };
+    voices = [en, de];
+    speaks(["en-US", "de-DE"]);
+    const { buttons, click, leave } = await answers();
+    const voice = () => (spoken.at(-1) as unknown as { voice: { lang: string } }).voice.lang;
+    await click(0);
+    expect(voice()).toBe("de-DE");
+    await click(0);
+    await act(async () => void setVoiceLanguage("en"));
+    await click(0);
+    expect(voice()).toBe("en-US");
+    await leave();
+    // The device's own language takes no button away.
+    speaks(["en-US", "de-DE"]);
+    voices = [de];
+    const again = await answers();
+    expect([buttons().length, again.buttons().length]).toEqual([0, 2]);
+    await again.leave();
   });
 
   it("says first that the service failed, and only then that the device has no voice", async () => {

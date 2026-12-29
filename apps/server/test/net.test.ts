@@ -23,6 +23,8 @@ describe("outbound requests", () => {
       "::ffff:127.0.0.1",
       "::ffff:7f00:1",
       "::ffff:c0a8:10a",
+      "::ffff:0:127.0.0.1",
+      "::ffff:0:a00:8",
       "::7f00:1",
       "64:ff9b::7f00:1",
       "64:ff9b:1::808:808",
@@ -32,7 +34,7 @@ describe("outbound requests", () => {
     ]) {
       expect(isPrivateAddress(ip), ip).toBe(true);
     }
-    for (const ip of ["8.8.8.8", "1.1.1.1", "172.32.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8", "::ffff:808:808", "64:ff9b::808:808", "2002:808:808::1"]) {
+    for (const ip of ["8.8.8.8", "1.1.1.1", "172.32.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8", "::ffff:808:808", "::ffff:0:8.8.8.8", "64:ff9b::808:808", "2002:808:808::1"]) {
       expect(isPrivateAddress(ip), ip).toBe(false);
     }
   });

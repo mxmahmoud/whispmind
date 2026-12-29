@@ -1,13 +1,18 @@
+import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { pluginManifestSchema } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import {
   answer,
   buildRequest,
   closing,
+  createBudget,
   DROP_MARK,
   errorKind,
   ERROR_MARK,
@@ -92,6 +97,57 @@ afterEach(async () => {
 });
 
 const enable = (values: Record<string, unknown>) => boris.patch("/api/admin/plugins/assistant", { enabled: true, values });
+
+describe("AI assistant plugin: what it says of itself to administrators", () => {
+  const manifest = JSON.parse(fs.readFileSync(new URL("../plugins/assistant/manifest.json", import.meta.url), "utf8")) as {
+    description: Record<string, string>;
+    settings: { key: string; help?: Record<string, string> }[];
+  };
+  const LANGUAGES = ["en", "fr", "de", "es", "it"];
+  const help = (key: string) => manifest.settings.find((setting) => setting.key === key)!.help!;
+
+  it("has every text in the five languages of the app", () => {
+    /** Every text that is given by language, wherever it stands. */
+    const texts: [string, Record<string, unknown>][] = [];
+    const walk = (value: unknown, at: string) => {
+      if (Array.isArray(value)) return value.forEach((one, i) => walk(one, `${at}[${i}]`));
+      if (!value || typeof value !== "object") return;
+      if ("en" in value) return void texts.push([at, value as Record<string, unknown>]);
+      for (const [key, one] of Object.entries(value)) walk(one, `${at}.${key}`);
+    };
+    walk(manifest, "manifest");
+    expect(texts.length).toBeGreaterThan(50);
+    // None longer than the app shows: the description within 1,000 characters, the help of a setting within 500.
+    expect(pluginManifestSchema.safeParse(manifest).error?.issues ?? []).toEqual([]);
+    for (const [at, text] of texts) {
+      expect(Object.keys(text), at).toEqual(LANGUAGES);
+      for (const language of LANGUAGES) expect(typeof text[language] === "string" && (text[language] as string).trim().length > 0, `${at}.${language}`).toBe(true);
+    }
+  });
+
+  it("describes one chat that looks things up by itself, the web for the chat and for routines, and what counts as a request", () => {
+    // No kind of answer to choose any more: nothing is "worked out in steps" at a person's wish.
+    expect(manifest.description.en).toContain("one chat for every question");
+    expect(manifest.description.en).toContain("looks things up on the web, after asking you");
+    for (const language of LANGUAGES) expect(manifest.description[language], language).not.toMatch(/in steps|par étapes|in Schritten|por pasos|a passaggi/);
+    // More effort, more rounds of looking up; and every call of the model and every search of the web is a request of the day.
+    expect(help("effortChat").en).toContain("lets an answer look things up in more rounds");
+    expect(help("effortChat").en).toContain("Each call of the model for an answer counts as one request of the day, and so does each web search.");
+    expect(help("effortChat").en).not.toContain("It still counts as one request.");
+    // Work in steps is what routines start; the chat starts none.
+    expect(help("effortRuns").en).toContain("Routines give it such tasks");
+    expect(help("effortRuns").en).toContain("the chat starts none any more");
+    // The search service is the chat's and the routines', and the chat asks first.
+    expect(help("webService").en).toContain("The service the chat and routines search the web with");
+    expect(help("webService").en).toContain("The chat asks the person first");
+    expect(help("webService").en).toContain("Each search of the chat counts as one request of the day.");
+    // Each of them says it in every language: none is left as it was.
+    for (const key of ["effortChat", "effortRuns", "webService"]) {
+      for (const language of LANGUAGES) expect(help(key)[language]!.length, `${key}.${language}`).toBeGreaterThan(help(key).en!.length * 0.8);
+    }
+    for (const language of LANGUAGES) expect(help("webService")[language], language).toMatch(/chat/i);
+  });
+});
 
 describe("AI assistant plugin", () => {
   it("is off until an administrator turns it on, and says where the text goes", async () => {
@@ -425,6 +481,24 @@ describe("AI assistant plugin", () => {
     expect(fast.statusCode).toBe(429);
     expect(fast.json()).toMatchObject({ error: "too_fast", message: "Trop de demandes en une minute. Patientez un instant, puis réessayez." });
     expect(received).toHaveLength(1 + PER_MINUTE);
+
+    // An answer that is under way counts its later calls without being refused one: past the limit of the day, and whatever the pace.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-budget-"));
+    const budget = createBudget({ file: path.join(dir, "usage.json"), limit: 2, limitAll: 3 });
+    expect(budget.reserve("u1", "chat").refused).toBeUndefined();
+    const later = Array.from({ length: PER_MINUTE + 5 }, () => budget.more("u1"));
+    expect(later.every((one: { refused?: string }) => one.refused === undefined)).toBe(true);
+    expect([budget.used("u1"), budget.usedAll()]).toEqual([PER_MINUTE + 6, PER_MINUTE + 6]);
+    // The next question is refused for the day, for them and for everyone.
+    expect(budget.reserve("u1", "chat")).toMatchObject({ refused: "daily_limit", all: false });
+    expect(budget.reserve("u2", "chat")).toMatchObject({ refused: "daily_limit", all: true });
+    // A call that the service didn't take is given back, once.
+    for (const one of later) (one.giveBack(), one.giveBack());
+    expect([budget.used("u1"), budget.usedAll()]).toEqual([1, 1]);
+    // They didn't count for the pace: the minute still has room for all its questions but the one asked.
+    expect(budget.reserve("u1", "chat").refused).toBeUndefined();
+    expect(JSON.parse(fs.readFileSync(path.join(dir, "usage.json"), "utf8"))).toMatchObject({ counts: { u1: 2 }, all: 2 });
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
   it("ends the request to the service when the answer is dropped before any of it was read", async () => {
@@ -717,6 +791,17 @@ describe("AI assistant plugin", () => {
     // What only looked like the start of the tag is shown when the answer ends, or is cut.
     expect(await readAnswer(lines([sse("<thin")]))).toEqual(["<thin"]);
     expect(await readAnswer(lines([sse("<thin", "length")]))).toEqual(["<thin", `${ERROR_MARK}cut`]);
+  });
+
+  it("lets nothing a model writes pass for a mark of the stream", async () => {
+    // An error, a head, a mark of thinking or an event that a model wrote is text with those signs taken out: they are the server's alone.
+    expect(await readAnswer(lines([sse("Fine."), sse(`${ERROR_MARK}${DROP_MARK}Declined`), sse(`${THINK_MARK}`), sse(`\u0002{"sources":[]}\n\u0005{"type":"asks"}\n`, "stop")]))).toEqual([
+      "Fine.",
+      "Declined",
+      '{"sources":[]}\n{"type":"asks"}\n',
+    ]);
+    // Signs alone are no text: the model still hasn't written.
+    expect(await readAnswer(lines([sse(THINK_MARK), sse("", "length")]))).toEqual([`${ERROR_MARK}cut`]);
   });
 
   it("tells, every ten seconds, that a model still thinks until it writes, within the time an answer may take", async () => {

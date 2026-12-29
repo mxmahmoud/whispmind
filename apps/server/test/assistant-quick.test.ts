@@ -1,17 +1,21 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { AI_QUICK, tIn, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { isOutside, noteOutside } from "../src/ai-outside.js";
+import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
+import { pageFetcher, type WebPage } from "../src/ai-web.js";
 import { isPrivateAddress } from "../src/net.js";
-import { aiRuns } from "../src/db/schema.js";
+import { aiRuns, users } from "../src/db/schema.js";
 // @ts-expect-error plain JavaScript plugin
-import { turnsRead } from "../plugins/assistant/chats.js";
+import { ACTIVITY_MAX, activityKept, answerData, turnsRead } from "../plugins/assistant/chats.js";
 // @ts-expect-error plain JavaScript plugin
-import { ERROR_MARK, errorDetail, EVENT_MARK, isSmallModel, SOURCES_MARK, storedAnswer, THINK_MARK } from "../plugins/assistant/server.js";
+import { chatAnswer } from "../plugins/assistant/client.js";
+// @ts-expect-error plain JavaScript plugin
+import { DROP_MARK, ERROR_MARK, errorDetail, EVENT_MARK, isSmallModel, SOURCES_MARK, storedAnswer, THINK_EVERY, THINK_MARK } from "../plugins/assistant/server.js";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -20,6 +24,8 @@ let base: string;
 /** What the stand-in for the model received, and how it answers next. */
 let received: { system: string; messages: { role: string; content: string }[]; body: Record<string, unknown> }[];
 let reply: (res: http.ServerResponse, seen: Seen) => void | Promise<void>;
+/** How the stand-in for the search by meaning answers when it is asked for these words; null: with a vector, at once. */
+let meaning: ((res: http.ServerResponse, words: string) => void) | null;
 
 const A = "/api/plugins/assistant";
 const ok = <T extends { statusCode: number; body: string }>(res: T): T => {
@@ -45,11 +51,18 @@ const saying = (text: string, told?: (seen: Seen) => object) => (res: http.Serve
 
 beforeEach(async () => {
   received = [];
+  meaning = null;
   reply = saying("Nothing is planned.");
   fake = http.createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
+      if (req.url?.endsWith("/embeddings")) {
+        const { input } = JSON.parse(raw) as { input: string[] };
+        if (meaning && input.length === 1) return meaning(res, input[0]!);
+        res.writeHead(200, { "content-type": "application/json" });
+        return void res.end(JSON.stringify({ data: input.map((_, index) => ({ index, embedding: [1, 0.5] })) }));
+      }
       const body = JSON.parse(raw) as { messages: { role: string; content: string }[] };
       const [system, ...messages] = body.messages;
       received.push({ system: system!.content, messages, body: body as unknown as Record<string, unknown> });
@@ -99,6 +112,46 @@ function read(raw: string): Read {
 }
 const quick = async (body: object, path = "/ask", client = boris) => read(ok(await client.post(`${A}${path}`, { way: "quick", tz: "Europe/Paris", ...body })).body);
 
+interface Followed {
+  head: Record<string, unknown>;
+  /** What came, in its order: a piece of the text, or an event. */
+  parts: (string | Record<string, any>)[];
+  events: Record<string, any>[];
+  /** The text as the chat has it at the end. */
+  text: string;
+  error: string | null;
+  /** The same as the chat's own code reads it. */
+  shown: Record<string, any>;
+}
+/** The stream of an answer to a chat that follows what happens for it: text and events in any order. */
+function follow(raw: string): Followed {
+  expect(raw.startsWith(SOURCES_MARK)).toBe(true);
+  const nl = raw.indexOf("\n");
+  let body = raw.slice(nl + 1).split(THINK_MARK).join("");
+  const failed = body.indexOf(ERROR_MARK);
+  const error = failed < 0 ? null : body.slice(failed + 1);
+  if (failed >= 0) body = body.slice(0, failed);
+  const parts: (string | Record<string, any>)[] = [];
+  for (let at = 0; at < body.length; ) {
+    const mark = body.indexOf(EVENT_MARK, at);
+    if (mark !== at) parts.push(body.slice(at, mark < 0 ? body.length : mark));
+    if (mark < 0) break;
+    const end = body.indexOf("\n", mark);
+    if (end < 0) break;
+    parts.push(JSON.parse(body.slice(mark + 1, end)));
+    at = end + 1;
+  }
+  const events = parts.filter((part): part is Record<string, any> => typeof part !== "string");
+  const final = events.filter((event) => event.type === "final").pop();
+  return { head: JSON.parse(raw.slice(1, nl)), parts, events, text: final ? final.text : parts.filter((part) => typeof part === "string").join(""), error, shown: chatAnswer(raw, true) };
+}
+/** A part by what it is: a text as itself, an event by its type. */
+const named = (parts: Followed["parts"]) => parts.map((part) => (typeof part === "string" ? part : part.type));
+let asked = 0;
+/** Asks as a chat does that follows the answer: each question under an id of its own, unless one is given. */
+const followed = async (body: object, path = "/ask", client = boris) =>
+  follow(ok(await client.post(`${A}${path}`, { way: "quick", v: 2, askId: `question-followed-${++asked}`, tz: "Europe/Paris", ...body })).body);
+
 /** A shopping list, with the name of its title column. */
 async function shopping(client = boris) {
   const made = ok(await client.post("/api/databases", { workspaceId: await client.personalWorkspace(), parentId: null, title: "Shopping" })).json().database as { id: string; properties: DatabaseProperty[] };
@@ -110,8 +163,36 @@ const adding = (list: { name: string }, title: string) => (seen: Seen) => ({
 });
 const atOnce = async () => ok(await boris.patch("/api/auth/me", { applyAiChanges: true }));
 
+/** Lets what is under way come to rest, without a clock. */
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+};
+const waitFor = async (test: () => boolean | Promise<boolean>, ms = 10_000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 20))) if (await test()) return;
+  throw new Error("timed out");
+};
+/**
+ * Holds the search by meaning for these words, so that a lookup waits: `asked` once it has begun, `closed` once the server gave
+ * it up, `release()` lets it answer.
+ */
+const held = (words: string) => {
+  const hold = { asked: 0, closed: 0, release: () => {} };
+  meaning = (res, said) => {
+    const answer = () => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ data: [{ index: 0, embedding: [1, 0.5] }] }));
+    };
+    if (said !== words) return answer();
+    hold.asked++;
+    res.on("close", () => hold.closed++);
+    hold.release = answer;
+  };
+  return hold;
+};
+const SLOW = "La réponse a été coupée : elle prenait trop de temps.";
+
 describe("AI assistant: quick answers", () => {
-  it("answers with one call at the fast effort, streams the text and then the changes, and keeps both", async () => {
+  it("answers with one call at the effort of the conversation, streams the text and then the changes, and keeps both", async () => {
     await enable({ effortStyle: "openai", effortChat: "high" });
     await atOnce();
     const list = await shopping();
@@ -127,7 +208,9 @@ describe("AI assistant: quick answers", () => {
     expect(event).toMatchObject({ type: "changes", changes: [{ proposal: { status: "applied", undo: "ready", summary: "Adds Milk" }, place: { title: "Shopping" }, changes: [{ kind: "row" }] }] });
     expect(await titles(list.id)).toEqual(["Milk"]);
     expect(received).toHaveLength(1);
-    expect(received[0]!.body.reasoning_effort).toBe("low");
+    // A typed question is answered at the effort the administrators set for the chat, as every answer of the chat is.
+    expect(received[0]!.body.reasoning_effort).toBe("high");
+    expect((await boris.get(`${A}/info`)).json().effort).toMatchObject({ chat: "high", fast: "high" });
 
     const [asked, answered] = await messagesOf(chatId);
     expect(asked).toMatchObject({ role: "user", content: "Add milk to the shopping list" });
@@ -140,55 +223,134 @@ describe("AI assistant: quick answers", () => {
     expect(await titles(list.id)).toEqual(["Milk"]);
   });
 
-  it("looks something up once when the model asks for it, and cites what was found", async () => {
+  it("names to a chat that reads events after the text only the sources it can link, also when the answer is given again", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) => (received.length === 1 ? write(res, `<${seen.act}>{"tools":[{"help":"share a page with a guest"}]}`) : write(res, "Open the page's menu and choose Share [1]."));
+    // Told while it happens, a section of the help is a source like any other, with its number.
+    const askId = "question-help-0001";
+    const got = await followed({ chatId, askId, question: "How do I share a page with a guest?" });
+    const sources = got.events.find((event) => event.type === "sources")!.sources as { n: number; title: string; id?: string; cited?: boolean }[];
+    expect(sources[0]).toEqual({ n: 1, title: expect.any(String), cited: true });
+    // The model was told so: what it looks up in the help has a number to cite, and comes back with one.
+    expect(received[0]!.system).toContain('Sections of the help that you had looked up come with a number (n="…", kind="help"), as every source does: cite those by their number, like [1], never as [Help].');
+    expect(received[1]!.messages.at(-1)!.content).toMatch(/<material-[0-9a-f]{12} n="1" kind="help" title="[^"]+">/);
+    expect((await messagesOf(chatId))[1]!.sources).toEqual(sources);
+    // The other kind of chat makes a link to a page of each source: it isn't given what is none, the first time or again.
+    const again = read(ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", askId, chatId, question: "How do I share a page with a guest?" })).body);
+    expect(again.head).toMatchObject({ way: "quick", again: true, sources: [] });
+    expect(again.text).toBe("Open the page's menu and choose Share [1].");
+    received = [];
+    const first = await quick({ chatId, question: "How do I share a page with a guest?" });
+    expect(first).toMatchObject({ text: "Open the page's menu and choose Share [1].", events: [], error: null });
+  });
+
+  it("looks up what the model asks for, asks it again with what was found, and cites the page", async () => {
     await enable();
     const page = await boris.createPage(await boris.personalWorkspace(), "Heat pump");
     ok(await boris.post(`/api/pages/${page}/content`, { markdown: "The offer of the installer is 14,200 euros." }));
     await app.collab.flushPendingStores();
     const chatId = await newChat({ scope: "all" });
     reply = (res, seen) =>
-      received.length === 1 ? write(res, `<${seen.act}>{"look":"heat pump offer"}`) : write(res, /installer is 14,200/.test(seen.text) ? "It is 14,200 euros [1]." : "I don't know.");
+      received.length === 1 ? write(res, `<${seen.act}>{"tools":[{"find":"heat pump offer"}]}`) : write(res, /installer is 14,200/.test(seen.text) ? "It is 14,200 euros [1][2]." : "I don't know.");
     const got = await quick({ chatId, question: "How much was the offer of the installer?" });
     expect(received).toHaveLength(2);
-    expect(received[0]!.system).toContain('"look"');
-    // It can't ask to look something up again.
-    expect(received[1]!.system).not.toContain('"look"');
+    // The model is told how to look things up, and the same from the first call to the last.
+    expect(received[0]!.system).toContain('{"find":"words"} searches their pages and rows.');
+    expect(received[1]!.system).toBe(received[0]!.system);
+    // The second call is sent what the first was, then the reply as the server read it, and what was found.
+    expect(received[1]!.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    expect(received[1]!.messages[0]).toEqual(received[0]!.messages[0]);
+    expect(received[1]!.messages[1]!.content).toMatch(/^<act-[0-9a-f]{12}>\{"tools":\[\{"find":"heat pump offer"\}\]\}$/);
+    expect(received[1]!.messages[2]!.content.startsWith("Results of what you asked for:\n\nLookup 1 (find):\n<material-")).toBe(true);
+    // A short answer is sent once it is whole, as it is kept: a number that no source has is taken out of it.
     expect(got.text).toBe("It is 14,200 euros [1].");
     expect(got.events).toEqual([{ type: "sources", sources: [{ n: 1, id: page, title: "Heat pump" }] }]);
     expect((await messagesOf(chatId))[1]).toMatchObject({ content: "It is 14,200 euros [1].", sources: [{ n: 1, id: page, title: "Heat pump" }] });
-    // Both calls belong to one question.
-    expect((await boris.get(`${A}/info`)).json().used).toBe(1);
+    // Each call of the model is a request of the day.
+    expect((await boris.get(`${A}/info`)).json().used).toBe(2);
   });
 
-  it("gives the rows of the days the model asks for, without a search when it names no words", async () => {
+  it("gives the rows of the days the model asks for, without a search", async () => {
     await enable();
     const made = ok(await boris.post("/api/databases", { workspaceId: await boris.personalWorkspace(), parentId: null, title: "Calendar" })).json().database as { id: string; properties: DatabaseProperty[] };
     const when = ok(await boris.post(`/api/databases/${made.id}/properties`, { name: "When", type: "date", config: {} })).json().property.id as string;
     ok(await boris.post(`/api/databases/${made.id}/rows`, { values: { [made.properties.find((p) => p.type === "title")!.id]: "Summer party", [when]: { start: "2031-07-12" } } }));
     const chatId = await newChat({ scope: "all" });
     reply = (res, seen) =>
-      received.length === 1 ? write(res, `<${seen.act}>{"look":"","from":"2031-07-01","to":"2031-07-31"}`) : write(res, /Summer party/.test(seen.text) ? "The summer party is on 12 July." : "Nothing.");
+      received.length === 1 ? write(res, `<${seen.act}>{"tools":[{"days":{"from":"2031-07-01","to":"2031-07-31"}}]}`) : write(res, /Summer party/.test(seen.text) ? "The summer party is on 12 July." : "Nothing.");
     const got = await quick({ chatId, question: "What is on in July 2031?" });
     expect(received).toHaveLength(2);
     expect(received[0]!.messages.at(-1)!.content).not.toContain("Summer party");
     expect(received[1]!.messages.at(-1)!.content).toMatch(/ from="2031-07-01" to="2031-07-31">\n[^\n]*\nR1 \| Sat 2031-07-12 \| Summer party \|/);
     expect(got.text).toBe("The summer party is on 12 July.");
     expect(got.events).toEqual([]);
-    expect((await boris.get(`${A}/info`)).json().used).toBe(1);
+    expect((await boris.get(`${A}/info`)).json().used).toBe(2);
+    // As earlier versions asked for the days: it is still read.
+    received = [];
+    reply = (res, seen) => (received.length === 1 ? write(res, `<${seen.act}>{"look":"","from":"2031-07-01","to":"2031-07-31"}`) : write(res, /Summer party/.test(seen.text) ? "On 12 July." : "Nothing."));
+    expect((await quick({ chatId, question: "And when exactly?" })).text).toBe("On 12 July.");
   });
 
-  it("says why when the service refuses the second call, after something was looked up", async () => {
+  it("gives a chat that reads events after the text all of them at the end, in the order it knows, and none it doesn't know", async () => {
     await enable();
-    const page = await boris.createPage(await boris.personalWorkspace(), "Heat pump");
-    ok(await boris.post(`/api/pages/${page}/content`, { markdown: "The offer of the installer is 14,200 euros." }));
-    await app.collab.flushPendingStores();
+    await atOnce();
+    const list = await shopping();
     const chatId = await newChat({ scope: "all" });
+    // A change with a lookup beside it, then the answer, with a change more that isn't made: the changes of an answer are taken once.
+    let milk = { changes: [{}] };
     reply = (res, seen) => {
-      if (received.length === 1) return write(res, `<${seen.act}>{"look":"heat pump offer"}`);
+      if (received.length % 2 === 1) return write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...(milk = adding(list, "Milk")(seen)), tools: [{ table: "Shopping" }] })}`);
+      const said = /^Change 1: made\.$/m.test(seen.text) && /\| Milk \|/.test(seen.text) ? "It holds milk now [1]." : "I can't tell.";
+      const eggs = JSON.parse(JSON.stringify(milk.changes[0]).replaceAll("Milk", "Eggs")) as object;
+      write(res, `${said}\n<${seen.act}>${JSON.stringify({ changes: [eggs] })}`);
+    };
+    const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "Add milk to the shopping list, and tell me what is on it then" }));
+    const got = read(res.body);
+    expect(received).toHaveLength(2);
+    // The head is the one it knows, and says nothing of a newer form.
+    expect(got.head).toEqual({ chat: expect.objectContaining({ id: chatId }), way: "quick", sources: [], help: [] });
+    // It reads no text after the first event: all the text first, each reply in a paragraph of its own.
+    expect(got.text).toBe("Milk goes on the list.\n\nIt holds milk now [1].");
+    // Then that changes were written, the pages that were read, and what became of the changes: once, as they are at the end.
+    const note = tIn("fr", "ai.quick.someLeft", { count: 1 });
+    expect(got.events).toEqual([
+      { type: "changing" },
+      { type: "sources", sources: [{ n: 1, id: list.id, title: "Shopping" }] },
+      { type: "changes", answer: expect.any(String), note, changes: [expect.objectContaining({ proposal: expect.objectContaining({ status: "applied", summary: "Adds Milk" }) })] },
+    ]);
+    expect(got.error).toBeNull();
+    // Nothing of what a chat is told that follows the answer: no lookup, no text to put in place of the one sent, no time.
+    for (const type of ["tools", "tool", "final", "timing", "consent"]) expect(res.body).not.toContain(`"type":"${type}"`);
+    // The code of such a chat reads it as before.
+    expect(chatAnswer(res.body, true)).toMatchObject({ way: "quick", text: got.text, written: true, changing: true, answer: got.events[2]!.answer, note, error: null });
+    expect(chatAnswer(res.body, true)).not.toHaveProperty("activity");
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    // What it looked up is kept all the same: the conversation shows it once the page is loaded anew.
+    const kept = (await messagesOf(chatId))[1]!;
+    expect(kept).toMatchObject({ content: "Milk goes on the list.\n\nIt holds milk now [1].", way: "quick", answer: got.events[2]!.answer, note, sources: [{ n: 1, id: list.id, title: "Shopping" }] });
+    expect(kept.activity).toMatchObject([{ id: "l1", kind: "table", label: "Shopping", ok: true }]);
+    expect(kept).not.toHaveProperty("v");
+    // A chat that follows the answer is told both times what became of the changes, each when it happened.
+    received = [];
+    const followedIt = await followed({ chatId, question: "Add milk to the shopping list, and tell me what is on it then" });
+    expect(named(followedIt.parts)).toEqual(["Milk goes on the list.", "changing", "changes", "tools", "tool", "\n\nIt holds milk now [1].", "changing", "changes", "sources", "timing"]);
+    expect(followedIt.parts[2]).not.toHaveProperty("note");
+    expect(followedIt.parts[7]).toMatchObject({ answer: (followedIt.parts[2] as { answer: string }).answer, note });
+  });
+
+  it("says why when the service refuses a later call, and keeps what the answer changed before it", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const told = (seen: Seen, text: string, object: object) => `${text}\n<${seen.act}>${JSON.stringify(object)}`;
+    const refuse = (res: http.ServerResponse) => {
       res.writeHead(429, { "content-type": "application/json", "retry-after": "20" });
       res.end(JSON.stringify({ error: { message: "Rate limit reached for org-123" } }));
     };
-    const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "How much was the offer of the installer?" }));
+    reply = (res, seen) => (received.length === 1 ? write(res, told(seen, "", { tools: [{ table: "Shopping" }] })) : refuse(res));
+    const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "What is on the shopping list?" }));
     expect(received).toHaveLength(2);
     // The answer ends with the reason, in the person's language: for an administrator with the service's own words.
     const reason = "Le service n'accepte plus de demandes pour le moment (sa limite de débit). Réessayez dans un instant. (Rate limit reached for org-123 (HTTP 429))";
@@ -196,9 +358,20 @@ describe("AI assistant: quick answers", () => {
     expect(read(res.body)).toMatchObject({ text: "", events: [], error: reason });
     // It is kept with the question, and nothing was changed.
     expect((await messagesOf(chatId))[1]).toMatchObject({ role: "assistant", content: "", error: reason });
+    expect((await messagesOf(chatId))[1]).not.toHaveProperty("answer");
+
+    // A change that was made before the refusal stays: the conversation has it, and the question counts as worked.
+    received = [];
+    reply = (res, seen) => (received.length === 1 ? write(res, told(seen, "Milk goes on the list.", { ...adding(list, "Milk")(seen), tools: [{ table: "Shopping" }] })) : refuse(res));
+    const askId = "question-kept-0000";
+    const failed = read(ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, askId, question: "Add milk to the shopping list, and tell me what is on it then" })).body);
+    expect(failed).toMatchObject({ text: "Milk goes on the list.", error: reason, events: [{ type: "changing" }, { type: "changes", changes: [{ proposal: { status: "applied" } }] }] });
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    expect((await messagesOf(chatId))[3]).toMatchObject({ content: "Milk goes on the list.", error: reason, way: "quick", answer: failed.events[1]!.answer });
+    expect((await boris.get(`${A}/asks/${askId}`)).json()).toMatchObject({ state: "done", changed: true });
   });
 
-  it("changes nothing when the answer fails, is cut, or nobody waits for it", async () => {
+  it("changes nothing when the reply that writes the changes fails, is cut, or nobody waits for its end", async () => {
     await enable();
     await atOnce();
     const list = await shopping();
@@ -217,11 +390,11 @@ describe("AI assistant: quick answers", () => {
     reply = saying("Milk goes on the list.", () => ({ changes: [{ tool: "add_database_row", arguments: { database: "D99", rows: [{ values: { x: "y" } }] } }] }));
     expect(await quick({ messages: [{ role: "user", content: "Add milk to the shopping list" }] })).toMatchObject({ events: [{ type: "changing" }], error: tIn("fr", "ai.quick.unclear") });
 
-    // The person leaves after the first words: the request to the service ends too.
+    // The person leaves after the first lines: the request to the service ends too.
     let ended = false;
     reply = (res, seen) => {
       res.writeHead(200, { "content-type": "text/event-stream" });
-      res.write(chunk("Milk goes on the list.\n"));
+      res.write(chunk("Milk goes on the list.\nIt is the first thing on it.\n"));
       res.on("close", () => (ended = true));
       setTimeout(() => !res.destroyed && res.end(`${chunk(`<${seen.act}>${JSON.stringify(adding(list, "Milk")(seen))}`)}${chunk("", "stop")}data: [DONE]\n\n`), 1_500);
     };
@@ -422,11 +595,534 @@ describe("AI assistant: quick answers", () => {
   });
 });
 
+describe("AI assistant: an answer that looks things up", () => {
+  it("stops looking things up when the person leaves, and keeps what it had changed by then", async () => {
+    await enable({ embeddings: "openai" });
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const hold = held("oat milk");
+    reply = (res, seen) => write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ find: "oat milk" }] })}`);
+    await app.listen({ port: 0, host: "127.0.0.1" });
+    const askId = "question-left-0000";
+    const req = http.request(`http://127.0.0.1:${(app.server.address() as AddressInfo).port}${A}/ask`, { method: "POST", headers: { cookie: boris.cookie, "content-type": "application/json" } }, (res) => {
+      res.on("data", () => {});
+      res.on("error", () => {});
+    });
+    req.on("error", () => {});
+    req.end(JSON.stringify({ way: "quick", tz: "Europe/Paris", chatId, askId, question: "Add milk to the shopping list, and tell me whether oat milk is on it" }));
+    // The change is made before anything is looked up; the lookup then waits for the search.
+    await waitFor(() => hold.asked > 0);
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    req.destroy();
+    // The search ends with the answer, and the model isn't asked again.
+    await waitFor(() => hold.closed > 0);
+    await waitFor(async () => (await messagesOf(chatId)).length === 2);
+    expect(received).toHaveLength(1);
+    // The message says what the answer changed, and the question counts as worked: asked again, it changes nothing twice.
+    const kept = (await messagesOf(chatId))[1]!;
+    expect(kept).toMatchObject({ role: "assistant", content: "Milk goes on the list.", way: "quick", stopped: true, answer: expect.any(String) });
+    expect((await boris.get(`${A}/asks/${askId}`)).json()).toMatchObject({ state: "done", changed: true, message: { answer: kept.answer } });
+    expect((await boris.get(`${A}/chats/${chatId}`)).json().chat.busy).toBe(false);
+    expect(await titles(list.id)).toEqual(["Milk"]);
+  });
+
+  it("shows the few words before a lookup as a passing note, not as a part of the answer", async () => {
+    await enable();
+    const list = await shopping();
+    ok(await boris.post(`/api/databases/${list.id}/rows`, { title: "Milk" }));
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) => (received.length === 1 ? write(res, `Let me look at the list.\n<${seen.act}>{"tools":[{"table":"Shopping"}]}`) : write(res, "Milk is on it [1]."));
+    const got = await quick({ chatId, question: "What is on the shopping list?" });
+    expect(got).toMatchObject({ text: "Milk is on it [1].", error: null });
+    // The model is given its own words again, and is told that nobody read them as the answer.
+    expect(received[1]!.messages.at(-2)!.content).toMatch(/^Let me look at the list\.\n<act-[0-9a-f]{12}>\{"tools"/);
+    expect(received[1]!.messages.at(-1)!.content).toContain("What you wrote before looking up was shown only as a passing note: write the whole answer now.");
+    expect((await messagesOf(chatId))[1]).toMatchObject({ content: "Milk is on it [1]." });
+  });
+
+  it("takes a text that is long, or goes over a line, for the answer itself, and goes on with it after what was looked up", async () => {
+    await enable();
+    await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const long = `The list is a database: ${"each row is a thing to buy, with how much of it. ".repeat(4)}`.trim();
+    expect(long.length).toBeGreaterThan(160);
+    reply = (res, seen) => (received.length === 1 ? write(res, `${long}\n<${seen.act}>{"tools":[{"table":"Shopping"}]}`) : write(res, "Nothing is on it yet."));
+    const got = await quick({ chatId, question: "How does the shopping list work, and what is on it?" });
+    expect(got).toMatchObject({ text: `${long}\n\nNothing is on it yet.`, error: null });
+    expect(received[1]!.messages.at(-1)!.content).not.toContain("passing note");
+    expect((await messagesOf(chatId))[1]).toMatchObject({ content: `${long}\n\nNothing is on it yet.` });
+    // Two short lines are an answer too.
+    received = [];
+    reply = (res, seen) => (received.length === 1 ? write(res, `It is a database.\nI will read it.\n<${seen.act}>{"tools":[{"table":"Shopping"}]}`) : write(res, "Nothing is on it yet."));
+    expect((await quick({ chatId, question: "And what is on it now?" })).text).toBe("It is a database.\nI will read it.\n\nNothing is on it yet.");
+  });
+
+  it("asks the model as often as the effort allows, at the effort of the conversation, or fast for a spoken question", async () => {
+    await enable({ effortStyle: "openai", effortChat: "medium", effortMax: "max", allowGuests: true });
+    await shopping();
+    // A model that wants something else looked up for as long as it is let.
+    reply = (res, seen) => (seen.text.endsWith("Answer now with what you have.") ? write(res, "So it is.") : write(res, `<${seen.act}>{"tools":[{"find":"thing ${received.length}"}]}`));
+    /** How often the model was asked for one answer, and at which effort. */
+    const asked = async (body: object, client = boris) => {
+      received = [];
+      const chatId = await newChat({ scope: "all", ...("effort" in body ? { effort: body.effort } : {}) }, client);
+      const got = await quick({ chatId, question: "What is on the list?", ...("spoken" in body ? { spoken: true } : {}) }, "/ask", client);
+      expect(got).toMatchObject({ text: "So it is.", error: null });
+      return [received.length, ...new Set(received.map((call) => call.body.reasoning_effort))];
+    };
+    // The administrators' effort for the chat, and the rounds of the middle, where nothing was chosen.
+    expect(await asked({})).toEqual([5, "medium"]);
+    // What the person chose for the conversation: fewer rounds when it is to be fast, more when thorough.
+    expect(await asked({ effort: "fast" })).toEqual([3, "low"]);
+    expect(await asked({ effort: "thorough" })).toEqual([8, "high"]);
+    expect(await asked({ effort: "max" })).toEqual([8, "high"]);
+    // Who speaks waits for the answer: fast, unless they chose otherwise for the conversation.
+    expect(await asked({ spoken: true })).toEqual([3, "low"]);
+    expect(await asked({ spoken: true, effort: "thorough" })).toEqual([8, "high"]);
+    // A guest makes no choice.
+    const page = await boris.createPage(await boris.personalWorkspace(), "Shared");
+    const invited = ok(await boris.post(`/api/pages/${page}/guests`, { email: "gina@example.org", role: "viewer" })).json().url.split("/invite/")[1];
+    const gina = new Client(app);
+    ok(await gina.post(`/api/invitations/${invited}/accept`, { name: "Gina", email: "gina@example.org", password: "gina-password", locale: "fr" }));
+    received = [];
+    reply = (res, seen) => (seen.text.endsWith("Answer now with what you have.") ? write(res, "So it is.") : write(res, `<${seen.act}>{"tools":[{"read":"P1"}]}`));
+    const answer = await quick({ pageId: page, title: "Shared", text: "Nothing yet.", effort: "thorough", messages: [{ role: "user", content: "What does it say?" }] }, "/chat", gina);
+    expect(answer.text).toBe("So it is.");
+    expect([received.length, ...new Set(received.map((call) => call.body.reasoning_effort))]).toEqual([5, "medium"]);
+  });
+
+  it("counts each later call of the model as a request of the day, unless the service didn't take it, and never breaks an answer off for it", async () => {
+    await enable({ dailyLimit: 2 });
+    await shopping();
+    const used = async () => (await boris.get(`${A}/info`)).json().used as number;
+    const lookups = (seen: Seen) => `<${seen.act}>{"tools":[{"find":"thing ${received.length}"}]}`;
+    // Three calls for one answer: the day's two requests are passed, and the answer is finished all the same.
+    reply = (res, seen) => (received.length < 3 ? write(res, lookups(seen)) : write(res, "So it is."));
+    expect(await quick({ messages: [{ role: "user", content: "What is on the list?" }] })).toMatchObject({ text: "So it is.", error: null });
+    expect([received.length, await used()]).toEqual([3, 3]);
+    // The next question is one too many.
+    expect((await boris.post(`${A}/ask`, { way: "quick", messages: [{ role: "user", content: "And tomorrow?" }] })).statusCode).toBe(429);
+    expect(received).toHaveLength(3);
+
+    // A later call that the service refuses isn't counted: the first one is.
+    await enable({ dailyLimit: 0 });
+    received = [];
+    reply = (res, seen) => {
+      if (received.length === 1) return write(res, lookups(seen));
+      res.writeHead(429, { "content-type": "application/json", "retry-after": "20" });
+      res.end(JSON.stringify({ error: { message: "Rate limit reached" } }));
+    };
+    const before = await used();
+    expect((await quick({ messages: [{ role: "user", content: "What is on the list?" }] })).error).toBeTruthy();
+    expect([received.length, (await used()) - before]).toEqual([2, 1]);
+    // One that is too long for the service is asked once more, with half of what was found: of the two, the one that was taken counts.
+    const page = await boris.createPage(await boris.personalWorkspace(), "Heat pump");
+    ok(await boris.post(`/api/pages/${page}/content`, { markdown: `The heat pump: ${"it warms the house and the water all year. ".repeat(30)}` }));
+    await app.collab.flushPendingStores();
+    received = [];
+    reply = (res, seen) => {
+      if (received.length === 1) return write(res, `<${seen.act}>{"tools":[{"find":"heat pump"}]}`);
+      if (received.length === 3) return write(res, "So it is.");
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "This model's maximum context length is 8192 tokens." } }));
+    };
+    const start = await used();
+    expect(await quick({ messages: [{ role: "user", content: "What does the heat pump do?" }] })).toMatchObject({ text: "So it is.", error: null });
+    expect([received.length, (await used()) - start]).toEqual([3, 2]);
+    const [refused, taken] = [received[1]!.messages.at(-1)!.content, received[2]!.messages.at(-1)!.content];
+    expect(taken.length).toBeLessThan(refused.length);
+    expect(taken).toContain("Parts of what was found were cut");
+    // With nothing left to cut, the refusal ends the answer, and only the first call counts.
+    received = [];
+    reply = (res, seen) => {
+      if (received.length === 1) return write(res, lookups(seen));
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "This model's maximum context length is 8192 tokens." } }));
+    };
+    const last = await used();
+    expect((await quick({ messages: [{ role: "user", content: "What is on the list?" }] })).error).toBeTruthy();
+    expect([received.length, (await used()) - last]).toEqual([2, 1]);
+  });
+
+  it("says that it is still at work while a lookup takes long", async () => {
+    await enable({ embeddings: "openai" });
+    const hold = held("oat milk");
+    reply = (res, seen) => (received.length === 1 ? write(res, `<${seen.act}>{"tools":[{"find":"oat milk"}]}`) : write(res, "Nothing of the kind is on it."));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const asking = boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", messages: [{ role: "user", content: "Is oat milk on the list?" }] });
+      for (let i = 0; i < 400 && !hold.asked; i++) await settle();
+      expect(hold.asked).toBe(1);
+      // Nothing can be said while it looks: a mark every ten seconds keeps the connection from being taken for dead.
+      for (let s = 0; s < 25; s++) {
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+      }
+      hold.release();
+      const res = ok(await asking);
+      expect(THINK_EVERY).toBe(10_000);
+      expect(res.body.slice(res.body.indexOf("\n") + 1)).toBe(`${THINK_MARK}${THINK_MARK}Nothing of the kind is on it.`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says so once every ten seconds while the model thinks, and while the first words of a reply are held back", async () => {
+    await enable();
+    const marks = (body: string) => body.split(THINK_MARK).length - 1;
+    const text = (body: string) => body.slice(body.indexOf("\n") + 1).split(THINK_MARK).join("");
+    let go = () => {};
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      // A model that says that it thinks, and then nothing for a while: the reply tells by its own clock, and the answer doesn't say it twice.
+      reply = (res) => {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { role: "assistant", reasoning_content: "Hm" }, finish_reason: null }] })}\n\n`);
+        go = () => res.end(`${chunk("At nine.")}${chunk("", "stop")}data: [DONE]\n\n`);
+      };
+      let asking = boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", messages: [{ role: "user", content: "When does the pool open?" }] });
+      for (let i = 0; i < 400 && received.length < 1; i++) await settle();
+      for (let s = 0; s < 25; s++) {
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+      }
+      go();
+      let body = ok(await asking).body;
+      expect([marks(body), text(body)]).toEqual([3, "At nine."]);
+
+      // A model that writes two words and then takes its time: the words are held back, as it isn't clear yet what they are, and
+      // the reply itself tells no more that it is at work, as it has begun to write.
+      reply = (res) => {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.write(chunk("At nine"));
+        go = () => res.end(`${chunk(" o'clock.")}${chunk("", "stop")}data: [DONE]\n\n`);
+      };
+      asking = boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", messages: [{ role: "user", content: "When does the pool open?" }] });
+      for (let i = 0; i < 400 && received.length < 2; i++) await settle();
+      for (let s = 0; s < 25; s++) {
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+      }
+      go();
+      body = ok(await asking).body;
+      expect([marks(body), text(body)]).toEqual([2, "At nine o'clock."]);
+      expect(body.endsWith(`${THINK_MARK}At nine o'clock.`)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("has one time for the whole answer, however often its model is asked", async () => {
+    await enable({ embeddings: "openai", maxSeconds: 10 });
+    const chatId = await newChat({ scope: "all" });
+    const hold = held("oat milk");
+    reply = (res, seen) => write(res, `<${seen.act}>{"tools":[{"find":"oat milk"}]}`);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      // A lookup that doesn't end is given up when the time of the answer is over, and the answer says so.
+      let began = Date.now();
+      let asking = boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "Is oat milk on the list?" });
+      for (let i = 0; i < 400 && !hold.asked; i++) await settle();
+      await vi.advanceTimersByTimeAsync(9_000);
+      await settle();
+      expect(hold.closed).toBe(0);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(read(ok(await asking).body)).toMatchObject({ text: "", events: [], error: SLOW });
+      expect(Date.now() - began).toBe(10_000);
+      for (let i = 0; i < 400 && !hold.closed; i++) await settle();
+      expect([hold.asked, hold.closed, received.length]).toEqual([1, 1, 1]);
+      expect((await messagesOf(chatId))[1]).toMatchObject({ role: "assistant", content: "", error: SLOW });
+
+      // A later call has what is left of that time, not a time of its own.
+      received = [];
+      reply = (res, seen) => {
+        if (received.length === 1) return write(res, `<${seen.act}>{"tools":[{"find":"oat milk"}]}`);
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.write(chunk("It is"));
+      };
+      began = Date.now();
+      let over = false;
+      asking = boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "Is oat milk on the list?" });
+      void asking.then(() => (over = true));
+      for (let i = 0; i < 400 && hold.asked < 2; i++) await settle();
+      await vi.advanceTimersByTimeAsync(6_000);
+      hold.release();
+      for (let i = 0; i < 400 && received.length < 2; i++) await settle();
+      expect(received).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(3_000);
+      await settle();
+      expect(over).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(read(ok(await asking).body)).toMatchObject({ text: "It is", error: SLOW });
+      expect(Date.now() - began).toBe(10_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("AI assistant: a chat that follows what an answer looks up", () => {
+  /** Asks over the network, so that what has come can be looked at while the answer is still at work. */
+  const asking = async (body: object) => {
+    if (!app.server.listening) await app.listen({ port: 0, host: "127.0.0.1" });
+    const got = { raw: "", over: false };
+    const req = http.request(`http://127.0.0.1:${(app.server.address() as AddressInfo).port}${A}/ask`, { method: "POST", headers: { cookie: boris.cookie, "content-type": "application/json" } }, (res) => {
+      res.setEncoding("utf8");
+      res.on("data", (piece: string) => (got.raw += piece));
+      res.on("end", () => (got.over = true));
+      res.on("error", () => {});
+    });
+    req.on("error", () => {});
+    req.end(JSON.stringify({ way: "quick", v: 2, tz: "Europe/Paris", ...body }));
+    return Object.assign(got, { leave: () => req.destroy() });
+  };
+
+  it("is told what is looked up before it is, each result as it comes, and what was changed when it is", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) =>
+      received.length === 1
+        ? write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ table: "Shopping" }] })}`)
+        : write(res, /^Change 1: made\.$/m.test(seen.text) && /\| Milk \|/.test(seen.text) ? "It holds milk now [1]." : "I can't tell.");
+    const askId = "question-followed-first";
+    const got = await followed({ chatId, askId, question: "Add milk to the shopping list, and tell me what is on it then" });
+    expect(got.head).toEqual({ chat: expect.objectContaining({ id: chatId }), askId, way: "quick", v: 2, sources: [], help: [] });
+    // The text of each reply where it was written, and between them what happened, in the order it did.
+    expect(named(got.parts)).toEqual(["Milk goes on the list.", "changing", "changes", "tools", "tool", "\n\nIt holds milk now [1].", "sources", "timing"]);
+    const [, , changes, tools, tool, , sources, timing] = got.parts as Record<string, any>[];
+    expect(changes).toMatchObject({ answer: expect.any(String), changes: [{ proposal: { status: "applied", summary: "Adds Milk" } }] });
+    expect(tools).toEqual({ type: "tools", calls: [{ id: "l1", kind: "table", label: "Shopping" }] });
+    expect(tool).toMatchObject({ type: "tool", id: "l1", ok: true, shown: { pages: [{ n: 1, id: list.id, title: "Shopping" }] } });
+    expect(sources).toEqual({ type: "sources", sources: [{ n: 1, title: "Shopping", id: list.id, cited: true }] });
+    expect(timing).toEqual({ type: "timing", ms: expect.any(Number), turns: 2 });
+    expect(got.error).toBeNull();
+    // The chat's own code reads it so: the text as one, the lookup done, the changes, and nothing left to wait for.
+    expect(got.shown).toMatchObject({ way: "quick", v: 2, text: "Milk goes on the list.\n\nIt holds milk now [1].", error: null, whole: true, phase: null, answer: changes!.answer });
+    expect(got.shown.activity).toMatchObject([{ id: "l1", kind: "table", label: "Shopping", state: "done" }]);
+    expect(got.shown.changing).toBeUndefined();
+
+    // The message keeps what it looked up, and how long that took; the conversation hands it out again.
+    const kept = (await messagesOf(chatId))[1]!;
+    expect(kept).toMatchObject({ content: "Milk goes on the list.\n\nIt holds milk now [1].", way: "quick", v: 2, answer: changes!.answer, ms: timing!.ms, outside: false });
+    expect(kept.activity).toEqual([{ id: "l1", kind: "table", label: "Shopping", ok: true, shown: tool!.shown }]);
+    expect(kept.sources).toEqual(sources!.sources);
+    expect(kept).not.toHaveProperty("web");
+    expect(kept).not.toHaveProperty("stopped");
+    // Both calls of the model are sent what the first was.
+    expect(received).toHaveLength(2);
+
+    // The same question once more is the same answer: told as it was kept, and whole.
+    const again = follow(ok(await boris.post(`${A}/ask`, { way: "quick", v: 2, askId, tz: "Europe/Paris", chatId, question: "Add milk to the shopping list, and tell me what is on it then" })).body);
+    expect(again.head).toMatchObject({ way: "quick", v: 2, askId, again: true, activity: kept.activity, ms: kept.ms, sources: sources!.sources });
+    expect(named(again.parts)).toEqual(["tools", "tool", "Milk goes on the list.\n\nIt holds milk now [1].", "changes", "timing"]);
+    expect(again.shown).toMatchObject({ v: 2, text: kept.content, whole: true, phase: null, answer: changes!.answer, ms: kept.ms });
+    expect(again.shown.activity).toMatchObject([{ id: "l1", kind: "table", state: "done" }]);
+    expect([received.length, await titles(list.id)]).toEqual([2, ["Milk"]]);
+    // A chat that doesn't follow answers gets it in the order it reads, without what it doesn't know.
+    const old = read(ok(await boris.post(`${A}/ask`, { way: "quick", askId, tz: "Europe/Paris", chatId, question: "Add milk to the shopping list, and tell me what is on it then" })).body);
+    expect(old.head).not.toHaveProperty("v");
+    expect(old.head).not.toHaveProperty("activity");
+    expect(old).toMatchObject({ text: kept.content, events: [{ type: "changes" }], error: null });
+  });
+
+  it("knows what is being looked up while it is, and is given the rest of the answer afterwards", async () => {
+    await enable({ embeddings: "openai" });
+    const hold = held("oat milk");
+    reply = (res, seen) => (received.length === 1 ? write(res, `Let me see.\n<${seen.act}>{"tools":[{"find":"oat milk"}]}`) : write(res, "Nothing of the kind is on it."));
+    const got = await asking({ askId: "question-followed-held", messages: [{ role: "user", content: "Is oat milk on the list?" }] });
+    await waitFor(() => hold.asked > 0 && got.raw.includes('"tools"'));
+    // The search hasn't answered: what is looked up is told already, with the words written before it as a note, and no text.
+    const before = follow(got.raw);
+    expect(before.parts).toEqual([{ type: "tools", calls: [{ id: "l1", kind: "find", label: "oat milk" }], note: "Let me see." }]);
+    expect(before.shown).toMatchObject({ text: "", phase: "looking", activity: [{ kind: "note", label: "Let me see." }, { id: "l1", kind: "find", label: "oat milk", state: "running" }] });
+    expect(before.shown.whole).toBeUndefined();
+    hold.release();
+    await waitFor(() => got.over);
+    const after = follow(got.raw);
+    expect(named(after.parts)).toEqual(["tools", "tool", "Nothing of the kind is on it.", "timing"]);
+    expect(after.shown).toMatchObject({ text: "Nothing of the kind is on it.", whole: true, phase: null });
+    expect(after.shown.activity).toHaveLength(2);
+    expect(after.shown.activity[1].state).not.toBe("running");
+  });
+
+  it("keeps of an answer that was stopped what it had changed, what it was looking up, and its text as it may stay", async () => {
+    await enable({ embeddings: "openai" });
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const hold = held("oat milk");
+    // Two lines are sent as they are written.
+    const text = "Milk goes on the list.\nMore at [the shop](https://shop.example.org/milk).";
+    reply = (res, seen) => write(res, `${text}\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ find: "oat milk" }, { table: "Shopping" }] })}`);
+    const askId = "question-followed-left";
+    const got = await asking({ chatId, askId, question: "Add milk to the shopping list, and tell me whether oat milk is on it" });
+    // The table is read, the search is still under way.
+    await waitFor(() => hold.asked > 0 && got.raw.includes('"tool"'));
+    const before = follow(got.raw);
+    expect(named(before.parts)).toEqual([text, "changing", "changes", "tools", "tool"]);
+    expect(before.shown.activity).toMatchObject([{ id: "l1", kind: "find", state: "running" }, { id: "l2", kind: "table", state: "done" }]);
+    got.leave();
+    await waitFor(() => hold.closed > 0);
+    await waitFor(async () => (await messagesOf(chatId)).length === 2);
+    expect(received).toHaveLength(1);
+    const kept = (await messagesOf(chatId))[1]!;
+    // The answer never came to the end at which its text is checked: it is checked now. The address is none it was given, and goes.
+    expect(kept).toMatchObject({ role: "assistant", content: "Milk goes on the list.\nMore at the shop.", way: "quick", v: 2, stopped: true, answer: before.events[1]!.answer });
+    // The lookup that had no result yet has none: the chat shows it as stopped.
+    expect(kept.activity).toEqual([{ id: "l1", kind: "find", label: "oat milk" }, { id: "l2", kind: "table", label: "Shopping", ok: true, shown: (before.parts[4] as { shown: object }).shown }]);
+    expect((await boris.get(`${A}/asks/${askId}`)).json()).toMatchObject({ state: "done", changed: true, message: { content: kept.content, stopped: true, answer: kept.answer } });
+    expect(await titles(list.id)).toEqual(["Milk"]);
+  });
+
+  it("is refused without an id for the question, before anything is asked or kept", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    for (const body of [{ chatId, question: "What is on tomorrow?" }, { messages: [{ role: "user", content: "What is on tomorrow?" }] }]) {
+      const res = await boris.post(`${A}/ask`, { way: "quick", v: 2, tz: "Europe/Paris", ...body });
+      expect([res.statusCode, res.json().error]).toEqual([400, "no_ask_id"]);
+    }
+    expect(received).toHaveLength(0);
+    expect(await messagesOf(chatId)).toEqual([]);
+    expect((await boris.get(`${A}/info`)).json().used).toBe(0);
+    // An answer that isn't followed needs none, as before.
+    expect((await quick({ chatId, question: "What is on tomorrow?" })).text).toBe("Nothing is planned.");
+  });
+
+  it("ends with the app's own words as a part of the text, with how long it took, and says when nothing came", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const unclear = tIn("fr", "ai.quick.unclear");
+    // Changes that can't be used: text can follow what was announced, so the answer says it there, and is no error.
+    reply = saying("Milk goes on the list.", () => ({ changes: [{ tool: "add_database_row", arguments: { database: "D99", rows: [{ values: { x: "y" } }] } }] }));
+    const none = await followed({ messages: [{ role: "user", content: "Add milk to the shopping list" }] });
+    expect(named(none.parts)).toEqual(["Milk goes on the list.", "changing", `\n\n${unclear}`, "timing"]);
+    expect(none).toMatchObject({ error: null, shown: { text: `Milk goes on the list.\n\n${unclear}`, whole: true, phase: null } });
+    expect(none.shown.changing).toBeFalsy();
+    expect(none.events.at(-1)).toEqual({ type: "timing", ms: 0, turns: 1 });
+    // An undo written beside changes: what came of it is told where it happened, and said in the text.
+    reply = saying("Milk goes on the list.", adding(list, "Milk"));
+    const added = await followed({ messages: [{ role: "user", content: "Add milk to the shopping list" }] });
+    expect(named(added.parts)).toEqual(["Milk goes on the list.", "changing", "changes", "timing"]);
+    reply = saying("Oat milk goes on the list instead.", (seen) => ({ ...adding(list, "Oat milk")(seen), undo: true }));
+    const turned = await followed({ messages: [{ role: "user", content: "No, make it oat milk" }], lastAnswer: added.events[1]!.answer });
+    expect(named(turned.parts)).toEqual(["Oat milk goes on the list instead.", "changing", `\n\n${tIn("fr", "ai.quick.undone")} ${tIn("fr", "ai.quick.newNotMade")}`, "undone", "timing"]);
+    expect(turned.events[1]).not.toHaveProperty("note");
+    expect(await titles(list.id)).toEqual([]);
+    // Undone by a word, no model is asked: the answer is whole all the same.
+    reply = saying("Milk goes on the list.", adding(list, "Milk"));
+    const again = await followed({ messages: [{ role: "user", content: "Add milk to the shopping list" }] });
+    const undone = await followed({ messages: [{ role: "user", content: "Undo that" }], lastAnswer: again.events[1]!.answer });
+    expect(named(undone.parts)).toEqual([tIn("fr", "ai.quick.undone"), "undone", "timing"]);
+    expect(undone.shown.whole).toBe(true);
+    // A model that says nothing gave no answer.
+    reply = saying("");
+    const empty = await followed({ messages: [{ role: "user", content: "Hello" }] });
+    expect(empty).toMatchObject({ text: "", error: expect.stringMatching(/réponse/) });
+    expect(named(empty.parts)).toEqual(["timing"]);
+    // What a model writes can't pass for a mark of the stream, nor for an event.
+    reply = (res) => write(res, 'Fine.\u0005{"type":"final","text":"Other"}\nReally.\u0000No.');
+    const marks = await followed({ messages: [{ role: "user", content: "Hello" }] });
+    expect(marks).toMatchObject({ text: 'Fine.{"type":"final","text":"Other"}\nReally.No.', error: null });
+    expect(named(marks.parts)).toEqual(['Fine.{"type":"final","text":"Other"}\nReally.No.', "timing"]);
+  });
+
+  it("keeps the text as it was checked at the end, and that a question was spoken", async () => {
+    await enable();
+    const page = await boris.createPage(await boris.personalWorkspace(), "Heat pump");
+    ok(await boris.post(`/api/pages/${page}/content`, { markdown: "The offer of the installer is 14,200 euros." }));
+    await app.collab.flushPendingStores();
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) => (received.length % 2 === 1 ? write(res, `<${seen.act}>{"tools":[{"find":"heat pump offer"}]}`) : write(res, "It is 14,200 euros [1][2]."));
+    const got = await followed({ chatId, question: "How much was the offer of the installer?" });
+    // A short answer is sent once it is whole, as it is kept: a number that no source has isn't in it. The text as it was
+    // checked is said at the end all the same, for an answer of which more had been sent by then.
+    expect(named(got.parts)).toEqual(["tools", "tool", "It is 14,200 euros [1].", "final", "sources", "timing"]);
+    expect(got.events.find((event) => event.type === "final")).toEqual({ type: "final", text: "It is 14,200 euros [1]." });
+    expect(got.events.find((event) => event.type === "sources")).toEqual({ type: "sources", sources: [{ n: 1, title: "Heat pump", id: page, cited: true }] });
+    expect(got.shown).toMatchObject({ text: "It is 14,200 euros [1].", whole: true });
+    expect((await messagesOf(chatId))[1]).toMatchObject({ content: "It is 14,200 euros [1].", v: 2 });
+    expect((await messagesOf(chatId))[1]).not.toHaveProperty("spoken");
+    // Asked by voice, the answer names no source, and the message says how it was asked.
+    const spoken = await followed({ chatId, spoken: true, question: "And how much again?" });
+    expect(spoken.shown.text).toBe("It is 14,200 euros.");
+    expect((await messagesOf(chatId))[3]).toMatchObject({ content: "It is 14,200 euros.", v: 2, spoken: true });
+    // A page that was read for an answer and can no longer be read keeps its title in what was looked up, not its link.
+    expect((await messagesOf(chatId))[1]!.activity).toMatchObject([{ id: "l1", kind: "find", ok: true, shown: { pages: [{ n: 1, id: page, title: "Heat pump" }] } }]);
+    ok(await boris.delete(`/api/pages/${page}`));
+    const gone = (await messagesOf(chatId))[1]!;
+    expect((gone.activity as { shown: object }[])[0]!.shown).toEqual({ pages: [{ n: 1, title: "Heat pump", gone: true }] });
+    expect(gone.sources).toEqual([{ n: 1, title: "Heat pump", gone: true }]);
+  });
+
+  it("keeps of what an answer looked up no more than a message may hold", () => {
+    const page = (n: number) => ({ n, id: `page-${n}`, title: "T".repeat(300), text: "never kept" });
+    const web = (n: number) => ({ n, url: `https://example.org/${n}`, title: "W".repeat(300), error: "E".repeat(100), status: 404, inPart: true });
+    const rows = [
+      { kind: "note", label: ` ${"N".repeat(300)}` },
+      { id: "l1", kind: "read", label: "L".repeat(300), ok: true, shown: { pages: Array.from({ length: 14 }, (_, i) => page(i + 1)), rows: 7, text: "never kept" }, text: "never kept" },
+      { id: "l2", kind: "web", label: "pool hours", ok: false, code: "C".repeat(60), shown: { pages: [web(1), { n: 2, url: `https://example.org/${"a".repeat(500)}`, title: "Long" }, { n: 3, url: "javascript:alert(1)", title: "No address" }], results: Array.from({ length: 14 }, (_, i) => ({ url: `https://example.org/r${i}`, title: "R".repeat(300) })) } },
+      // Stopped before it had a result.
+      { id: "l3", kind: "find", label: "milk" },
+      // What is no lookup is left out.
+      { id: "l4", kind: "Find It", label: "x", ok: true },
+      { id: "../l5", kind: "find", label: "x", ok: true },
+      { kind: "note", label: "   " },
+      null,
+      "l6",
+      ...Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, kind: "help", label: "x", ok: true })),
+    ];
+    const kept = activityKept(rows);
+    expect(kept).toHaveLength(ACTIVITY_MAX);
+    expect(ACTIVITY_MAX).toBe(30);
+    expect(kept[0]).toEqual({ kind: "note", label: "N".repeat(200) });
+    expect(kept[1]).toEqual({ id: "l1", kind: "read", label: "L".repeat(200), ok: true, shown: { pages: Array.from({ length: 10 }, (_, i) => ({ n: i + 1, id: `page-${i + 1}`, title: "T".repeat(200) })), rows: 7 } });
+    expect(kept[2]).toEqual({
+      id: "l2",
+      kind: "web",
+      label: "pool hours",
+      ok: false,
+      code: "C".repeat(40),
+      shown: {
+        // An address that is too long, or none of the web, is no link: cut, it would lead elsewhere.
+        pages: [{ n: 1, url: "https://example.org/1", title: "W".repeat(200), error: "E".repeat(60), status: 404, inPart: true }, { n: 2, title: "Long" }, { n: 3, title: "No address" }],
+        results: Array.from({ length: 10 }, (_, i) => ({ url: `https://example.org/r${i}`, title: "R".repeat(200) })),
+      },
+    });
+    expect(kept[3]).toEqual({ id: "l3", kind: "find", label: "milk" });
+    expect(kept[4]).toEqual({ id: "m0", kind: "help", label: "x", ok: true });
+    expect(activityKept(null)).toEqual([]);
+    // Bounded again is the same.
+    expect(activityKept(kept)).toEqual(kept);
+
+    // A message keeps it with how the answer was asked for; an answer that isn't a quick one has none of it.
+    const answer = { content: "Fine.", way: "quick", v: 2, spoken: true, activity: rows, ms: 1234.6, web: true, stopped: true, outside: true, more: "never kept" };
+    expect(answerData(answer, 5)).toEqual({ role: "assistant", content: "Fine.", at: 5, stopped: true, way: "quick", v: 2, spoken: true, activity: kept, ms: 1235, web: true, outside: true });
+    expect(answerData({ content: "Fine.", way: "quick", v: 3, spoken: "yes", ms: -1, web: "yes", activity: [] }, 5)).toEqual({ role: "assistant", content: "Fine.", at: 5, way: "quick", outside: true });
+    expect(answerData({ content: "Fine.", v: 2, activity: rows, ms: 3, web: true, spoken: true }, 5)).toEqual({ role: "assistant", content: "Fine.", at: 5 });
+  });
+});
+
 describe("AI assistant: what is kept and what is shown", () => {
-  it("keeps the text of a quick answer without its events", () => {
+  it("keeps the text of a quick answer without its events, and as its end says it is", () => {
     const raw = `${SOURCES_MARK}{"way":"quick"}\n${THINK_MARK}Fine.\n${EVENT_MARK}{"type":"asks"}\n${EVENT_MARK}{"type":"steps"}\n`;
     expect(storedAnswer(raw)).toEqual({ content: "Fine.\n" });
     expect(storedAnswer(`${raw}${ERROR_MARK}Broken`)).toEqual({ content: "Fine.\n", error: "Broken" });
+    // Events between the pieces of the text: the pieces are one text.
+    const event = (one: object) => `${EVENT_MARK}${JSON.stringify(one)}\n`;
+    const followed = `${SOURCES_MARK}{"way":"quick","v":2}\n${THINK_MARK}Fine [1][2].${event({ type: "tools", calls: [{ id: "l1", kind: "find", label: "final" }] })}${THINK_MARK}${event({ type: "tool", id: "l1", ok: true })}\n\nMore.`;
+    expect(storedAnswer(followed)).toEqual({ content: "Fine [1][2].\n\nMore." });
+    expect(storedAnswer(followed, true)).toEqual({ content: "Fine [1][2].\n\nMore.", stopped: true });
+    // The text as it was checked at the end stands for all that was written, also before an error; a later one counts.
+    const whole = `${followed}${event({ type: "final", text: "Fine." })}${event({ type: "final", text: "Fine [1].\n\nMore." })}${event({ type: "timing", ms: 3, turns: 2 })}`;
+    expect(storedAnswer(whole)).toEqual({ content: "Fine [1].\n\nMore." });
+    expect(storedAnswer(`${whole}${ERROR_MARK}Broken`)).toEqual({ content: "Fine [1].\n\nMore.", error: "Broken" });
+    expect(storedAnswer(`${whole}${ERROR_MARK}${DROP_MARK}Declined`)).toEqual({ content: "", error: "Declined" });
+    // What only looks like it is none.
+    expect(storedAnswer(`Fine.${event({ type: "sources", sources: [{ n: 1, title: '"final"' }] })}${EVENT_MARK}{"type":"final","text":`)).toEqual({ content: "Fine." });
   });
 
   it("knows of each earlier answer what it read", () => {
@@ -441,6 +1137,14 @@ describe("AI assistant: what is kept and what is shown", () => {
       { role: "assistant", content: "b", outside: true },
       { role: "assistant", content: "c", runId: "r" },
       { role: "assistant", content: "d", sources: [{ id: "p1" }, { id: "page" }] },
+    ]);
+    // A quick answer also says that it looked something up on the web, and that it asked for work in steps; no other kind does.
+    const more = turnsRead([q, said("e", { way: "quick", outside: true, web: true, v: 2 }), q, said("f", { way: "quick", outside: false, steps: true }), q, said("g", { outside: false, web: true, steps: true }), q, said("h", { way: "quick", web: "yes" })]);
+    expect(more.filter((t: { role: string }) => t.role === "assistant")).toEqual([
+      { role: "assistant", content: "e", outside: true, web: true },
+      { role: "assistant", content: "f", outside: false, steps: true },
+      { role: "assistant", content: "g", outside: false },
+      { role: "assistant", content: "h", outside: true },
     ]);
   });
 
@@ -560,7 +1264,8 @@ describe("AI assistant: a question is worked once", () => {
           res.on("error", () => {});
         });
         req.on("error", () => resolve());
-        req.end(JSON.stringify({ way: "quick", chatId, question: "Add milk to the shopping list", askId: id(n) }));
+        // Asked as a chat does that is told at once that changes are being written: it can leave while they are made.
+        req.end(JSON.stringify({ way: "quick", v: 2, chatId, question: "Add milk to the shopping list", askId: id(n) }));
       });
       let now = await state(id(n));
       for (let i = 0; now.state === "writing" && i < 200; i++) {
@@ -746,6 +1451,42 @@ describe("AI assistant: what an earlier answer holds of others", () => {
     expect(await obeyed(list, { chatId: mine, ...page }, undefined, "/chat")).toEqual([]);
   });
 
+  it("gives the model an earlier answer that looked on the web, as text from outside, and none that said it couldn't look things up", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    /** Marks the answers of a conversation, as an answer of that kind is kept. */
+    const mark = (chatId: string, field: string) =>
+      app.db.$client.prepare(`UPDATE plugin_records SET data = json_set(data, '$.${field}', json('true')) WHERE kind = 'msg' AND parent = ? AND json_extract(data, '$.role') = 'assistant'`).run(chatId).changes;
+    const given = () => received.at(-1)!.messages.slice(0, -1).map((m) => m.content);
+
+    // An answer of one's own words: what is asked next is done at once.
+    const plain = await newChat({ scope: "all" });
+    reply = saying("The pool opens at nine.");
+    await quick({ chatId: plain, question: "When does the pool open?" });
+    expect(await obeyed(list, { chatId: plain }, "Put that on the shopping list")).toEqual([]);
+    expect(given()).toEqual(["When does the pool open?", "The pool opens at nine."]);
+
+    // One that looked it up on the web says so. The model is given it, since "that" is what it said, and the change waits to be confirmed.
+    const web = await newChat({ scope: "all" });
+    reply = saying("The pool opens at nine.");
+    await quick({ chatId: web, question: "When does the pool open?" });
+    expect(mark(web, "web")).toBe(1);
+    expect(await obeyed(list, { chatId: web }, "Put that on the shopping list")).toEqual(["outside"]);
+    expect(given()).toEqual(["When does the pool open?", "The pool opens at nine."]);
+
+    // An answer of an earlier version that asked for work in steps: the model isn't given the words in which it said it couldn't.
+    const steps = await newChat({ scope: "all" });
+    reply = saying("I can't look that up here. Working on it in steps would do it.");
+    await quick({ chatId: steps, question: "When does the pool open?" });
+    expect(mark(steps, "steps")).toBe(1);
+    reply = saying("It opens at nine.");
+    await quick({ chatId: steps, question: "And now?" });
+    expect(given()).toEqual(["When does the pool open?", "(An earlier version could not look this up.)"]);
+    // The conversation itself keeps what was said.
+    expect((await messagesOf(steps))[1]).toMatchObject({ content: "I can't look that up here. Working on it in steps would do it.", steps: true });
+  });
+
   it("goes on into work in steps, its result and what is made of that", async () => {
     await enable();
     await atOnce();
@@ -858,5 +1599,1393 @@ describe("AI assistant: an answer put into a page", () => {
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     await alice.post(`${A}/placed`, { pageId: plain });
     expect(isMarked(plain)).toBe(false);
+  });
+});
+
+describe("AI assistant: the web in an answer, and who allows it", () => {
+  const sites: http.Server[] = [];
+  /** The words that the stand-in for the search service was asked for, and the pages of the stand-in site that were read. */
+  let searched: string[];
+  let fetched: string[];
+  let origin: string;
+  /** A stand-in that is a search service and a site at once: whatever the words, a search finds the page with the opening hours. */
+  async function standIn() {
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://site");
+      if (url.pathname === "/search") {
+        searched.push(url.searchParams.get("q") ?? "");
+        res.writeHead(200, { "content-type": "application/json" });
+        return void res.end(JSON.stringify({ results: [{ url: `${origin}/hours`, title: "Opening hours", content: "The hours of the pool." }] }));
+      }
+      fetched.push(url.pathname);
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end("<title>Opening hours</title><main><p>The pool opens at nine.</p></main>");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    sites.push(server);
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  }
+  /** The app with the web allowed by its administrators, a search service, and a site that may be read though it is on this machine. */
+  async function withWeb(values: Record<string, unknown> = {}) {
+    searched = [];
+    fetched = [];
+    origin = await standIn();
+    await app.close();
+    app = await makeApp(undefined, {}, { testPrivateOrigins: [origin] });
+    boris = await setupAdmin(app);
+    ok(await boris.put("/api/admin/settings", { aiRuns: true, aiWeb: true }));
+    await enable({ webService: "searx", webAddress: origin, webAllowPrivate: true, ...values });
+  }
+  afterEach(async () => {
+    for (const server of sites.splice(0)) {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+  const RESULTS = /^Results of what you asked for:/;
+  /** A model that asks for a search first, then answers from the page it was given: without it, it says that it found nothing. */
+  const searching =
+    (words = "pool opening hours") =>
+    (res: http.ServerResponse, seen: Seen) =>
+      RESULTS.test(seen.text) ? write(res, /The pool opens at nine/.test(seen.text) ? "It opens at nine [1]." : "I couldn't find out.") : write(res, `<${seen.act}>${JSON.stringify({ tools: [{ web: words }] })}`);
+  /** The same for the page whose address stands in the question. */
+  const reading = (res: http.ServerResponse, seen: Seen) =>
+    RESULTS.test(seen.text) ? write(res, /The pool opens at nine/.test(seen.text) ? "It opens at nine [1]." : "I couldn't read it.") : write(res, `<${seen.act}>${JSON.stringify({ tools: [{ page: "u1" }] })}`);
+  /** A request that the server makes in the person's name: theirs by its rights, and not sent by them. */
+  const inside = async (path: string, body: object) =>
+    new Client(app).request("POST", `${A}${path}`, { way: "quick", v: 2, tz: "Europe/Paris", ...body }, { [ACT_AS_HEADER]: await boris.id(), [INTERNAL_HEADER]: INTERNAL_SECRET });
+  /** The person's answer to the question that an answer stopped with, as the chat sends it for a kept conversation. */
+  const consenting = (body: object, client = boris) => client.post(`${A}/consent`, { way: "quick", v: 2, tz: "Europe/Paris", ...body });
+  const consented = async (body: object, client = boris) => follow(ok(await consenting(body, client)).body);
+  const types = (got: Followed) => got.events.map((event) => event.type as string);
+
+  it("searches the web without asking when the question itself names the web, and reads the address that stands in one", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    const got = await followed({ chatId, question: "Search the web: when does the pool open?" });
+    expect(searched).toEqual(["pool opening hours"]);
+    expect(fetched).toEqual(["/hours"]);
+    // Nobody is asked: the search is shown as it is made, then the answer with the page it rests on.
+    expect(named(got.parts)).toEqual(["tools", "tool", "It opens at nine [1].", "sources", "timing"]);
+    expect(got.parts[0]).toEqual({ type: "tools", calls: [{ id: "l1", kind: "web", label: "pool opening hours" }] });
+    expect(got.events.find((event) => event.type === "sources")!.sources).toEqual([{ n: 1, title: "Opening hours", url: `${origin}/hours`, cited: true }]);
+    const kept = (await messagesOf(chatId))[1]!;
+    expect(kept).toMatchObject({ content: "It opens at nine [1].", way: "quick", v: 2, web: true, outside: true, activity: [{ id: "l1", kind: "web", ok: true }] });
+    expect(kept).not.toHaveProperty("consent");
+
+    // An address in the question is the person's word too: its page is read by the handle the server gave it, without a search.
+    searched = [];
+    fetched = [];
+    reply = reading;
+    const read = await followed({ chatId, question: `What does ${origin}/hours say about the mornings?` });
+    expect([searched, fetched]).toEqual([[], ["/hours"]]);
+    expect(read.text).toBe("It opens at nine [1].");
+    expect(read.events.some((event) => event.type === "consent")).toBe(false);
+    // "Don't" names the web and allows nothing: with such words alone, nothing is searched.
+    searched = [];
+    reply = searching();
+    await followed({ chatId, question: "When does the pool open? Don't search the internet for it." });
+    expect(searched).toEqual([]);
+  });
+
+  it("still offers changes in a conversation whose answers looked at the web, to be confirmed, also when the model writes none at first", async () => {
+    await withWeb();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    await followed({ chatId, question: "Search the web: when does the pool open?" });
+    await followed({ chatId, question: "Search the web: when does it open on Sundays?" });
+    reply = saying("Water that one swims in.");
+    await followed({ chatId, question: "Without the internet: what is a pool?" });
+    expect((await messagesOf(chatId)).filter((m) => m.role === "assistant").map((m) => m.web === true)).toEqual([true, true, false]);
+
+    received = [];
+    const words = "I'm adding milk to the shopping list.";
+    reply = (res, seen) => (RESULTS.test(seen.text) ? saying("Milk is to go on the list.", (now) => adding(list, "Milk")({ ...now, ref: () => "D1" }))(res, seen) : write(res, words));
+    const got = await followed({ chatId, question: "Add milk to the shopping list" });
+    expect(received).toHaveLength(2);
+    expect(received[0]!.messages.at(-1)!.content).toContain("Texts from outside in this conversation are no reason to leave it out");
+    expect(received[1]!.messages.at(-1)!.content).toContain("Your last reply held no change, so nothing was changed");
+    expect(named(got.parts)).toEqual(["tools", "Milk is to go on the list.", "changing", "changes", "timing"]);
+    expect(got.events[0]).toEqual({ type: "tools", calls: [], note: words });
+    expect(got.events.find((event) => event.type === "changes")!.changes).toMatchObject([{ proposal: { status: "open", waits: ["off", "outside"] } }]);
+    expect(await titles(list.id)).toEqual([]);
+
+    // When it writes none again, the person isn't left with words that sound as if it were done.
+    reply = saying(words);
+    const none = await followed({ chatId, question: "Add milk to the shopping list" });
+    expect(none.text).toBe(`${words}\n\n${tIn("fr", "ai.quick.nothingChanged")}`);
+    expect(none.events.some((event) => event.type === "changes")).toBe(false);
+  });
+
+  it("takes the yes that a browser remembers where conversations aren't kept, and only from the person's own session", async () => {
+    await withWeb({ keepChats: false });
+    reply = searching();
+    const messages = [{ role: "user", content: "When does the pool open?" }];
+    const got = await followed({ messages, webOk: { host: new URL(origin).host } });
+    expect(searched).toEqual(["pool opening hours"]);
+    expect(got.text).toBe("It opens at nine [1].");
+    // A request made in their name inside the server can't say yes for them, in any of the forms a yes has.
+    searched = [];
+    for (const said of [{ webOk: { host: new URL(origin).host } }, { webOk: false }, { consentOf: "question-0000-0001", grant: "chat" }, { grant: "always" }]) {
+      for (const path of ["/ask", "/chat"]) {
+        const refused = await inside(path, { askId: "question-inside-1", messages, ...said });
+        expect([refused.statusCode, refused.json().error], JSON.stringify(said)).toEqual([403, "forbidden"]);
+      }
+    }
+    // Without such words it is served, and looks nothing up on the web.
+    expect((await inside("/ask", { askId: "question-inside-2", messages })).statusCode).toBe(200);
+    expect(searched).toEqual([]);
+  });
+
+  it("never uses the web for a tab that was opened before the update, whatever its question says", async () => {
+    await withWeb();
+    // Not even for somebody who chose never to be asked: such a tab couldn't show what is searched for.
+    ok(await boris.put(`${A}/prefs`, { web: "always" }));
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "Search the web: when does the pool open?", webOk: { host: new URL(origin).host } }));
+    expect([searched, fetched]).toEqual([[], []]);
+    // The model is told why, and such a tab is sent nothing that it doesn't know.
+    expect(received[0]!.system).toContain("Nothing can be looked up on the web for this answer: the app in their browser is an older version");
+    expect(read(res.body)).toMatchObject({ text: "I couldn't find out.", error: null });
+    for (const type of ["tools", "tool", "consent", "final", "timing"]) expect(res.body).not.toContain(`"type":"${type}"`);
+    expect((await messagesOf(chatId))[1]).not.toHaveProperty("web");
+  });
+
+  it("stops to ask the person before it uses the web, with the searches it wants to make, and keeps the question in place of an answer", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    const askId = "question-pool-0001";
+    const asked = { chatId, askId, question: "When does the pool open?" };
+    const got = await followed(asked);
+    // Nothing left this server: no word to the search service, no page asked for.
+    expect([searched, fetched]).toEqual([[], []]);
+    const consent = { kind: "web", host: new URL(origin).host, queries: ["pool opening hours"], pages: [], of: askId };
+    expect(got.parts).toEqual([
+      { type: "consent", consent },
+      { type: "timing", ms: 0, turns: 1 },
+    ]);
+    expect(got.error).toBeNull();
+    // The chat's own code reads an answer that is whole, and asks.
+    expect(got.shown).toMatchObject({ text: "", consent, whole: true, phase: null, error: null });
+    // The conversation keeps the question in place of an answer: without a text, and as nothing that failed or was stopped.
+    const [, kept] = await messagesOf(chatId);
+    expect(kept).toEqual({ id: expect.any(String), role: "assistant", answerOf: askId, content: "", at: expect.any(Number), way: "quick", v: 2, consent, outside: false });
+    // It counts as answered: asked for by its id, it isn't worked anew, and asks the same again while it waits.
+    expect((await boris.get(`${A}/asks/${askId}`)).json()).toMatchObject({ state: "done", changed: false, message: { content: "", consent } });
+    received = [];
+    const again = follow(ok(await boris.post(`${A}/ask`, { way: "quick", v: 2, tz: "Europe/Paris", ...asked })).body);
+    expect(received).toHaveLength(0);
+    expect(again.head).toMatchObject({ way: "quick", v: 2, again: true });
+    expect(again.parts).toEqual([
+      { type: "consent", consent },
+      { type: "timing", ms: 0 },
+    ]);
+
+    // A question that follows is told that the assistant had asked: the one before it is a part of the conversation still.
+    reply = saying("It holds milk.");
+    await followed({ chatId, question: "What is on the shopping list?" });
+    expect(received.at(-1)!.messages.slice(0, 2)).toEqual([
+      { role: "user", content: "When does the pool open?" },
+      { role: "assistant", content: "(The assistant asked whether it may look this up on the web.)" },
+    ]);
+  });
+
+  it("shows nothing that the model wrote beside its wish for the web, and takes back what went out before", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    // A few words before the lookup are held back, and belong to no answer.
+    reply = saying("Let me look that up.", () => ({ tools: [{ web: "pool opening hours" }] }));
+    const short = await followed({ chatId, question: "When does the pool open?" });
+    expect(named(short.parts)).toEqual(["consent", "timing"]);
+    // More than that has gone out by the time it is clear that the answer stops: it is taken back, and the question stands alone.
+    reply = saying("Your notes don't say when it opens.\nI'll look for the hours of the pool.", () => ({ tools: [{ web: "pool hours" }] }));
+    const long = await followed({ chatId, question: "And on Sundays?" });
+    expect(long.parts[0]).toEqual(expect.stringContaining("Your notes don't say when it opens."));
+    expect(long.parts.slice(-3)).toEqual([{ type: "final", text: "" }, { type: "consent", consent: expect.objectContaining({ queries: ["pool hours"] }) }, { type: "timing", ms: 0, turns: 1 }]);
+    expect(long.shown).toMatchObject({ text: "", consent: { queries: ["pool hours"] }, error: null });
+    expect((await messagesOf(chatId)).at(-1)).toMatchObject({ content: "", consent: { queries: ["pool hours"] } });
+    expect((await messagesOf(chatId)).at(-1)).not.toHaveProperty("error");
+    expect(searched).toEqual([]);
+  });
+
+  it("keeps what an answer changed before it stopped to ask, and what it had looked up by then", async () => {
+    await withWeb();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const askId = "question-milk-0001";
+    // The list is read first; then milk goes on it, and the web is wanted for the rest.
+    let milk: object = {};
+    reply = (res, seen) => {
+      if (RESULTS.test(seen.text)) return write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...milk, tools: [{ web: "pool opening hours" }] })}`);
+      milk = adding(list, "Milk")(seen);
+      write(res, `<${seen.act}>${JSON.stringify({ tools: [{ table: "Shopping" }] })}`);
+    };
+    const got = await followed({ chatId, askId, question: "Add milk to the shopping list, and tell me when the pool opens" });
+    expect(named(got.parts)).toEqual(["tools", "tool", "Milk goes on the list.", "changing", "changes", "final", "consent", "timing"]);
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    expect(searched).toEqual([]);
+    const answer = got.events.find((event) => event.type === "changes")!.answer as string;
+    // The message has the changes, the lookup that ran, and the question: its cards are drawn from it after a reload.
+    const kept = (await messagesOf(chatId))[1]!;
+    expect(kept).toMatchObject({ content: "", answer, consent: { queries: ["pool opening hours"], of: askId }, activity: [{ id: "l1", kind: "table", label: "Shopping", ok: true }] });
+    // No list of sources under a question: nothing was said yet that could rest on one, and none was sent.
+    expect(kept).not.toHaveProperty("sources");
+    expect(types(got)).not.toContain("sources");
+    expect((await boris.get(`${A}/asks/${askId}`)).json()).toMatchObject({ state: "done", changed: true, message: { answer, consent: { of: askId } } });
+    // Given again, it tells of the lookup, the changes as they are now, and the question.
+    const again = follow(ok(await boris.post(`${A}/ask`, { way: "quick", v: 2, tz: "Europe/Paris", chatId, askId, question: "Add milk to the shopping list, and tell me when the pool opens" })).body);
+    expect(named(again.parts)).toEqual(["tools", "tool", "changes", "consent", "timing"]);
+    expect(await titles(list.id)).toEqual(["Milk"]);
+  });
+
+  it("goes on in the same message after a yes, searches, reads and answers, and asks no more in that conversation", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    const askId = "question-pool-0002";
+    await followed({ chatId, askId, question: "When does the pool open?" });
+    const [question, waiting] = await messagesOf(chatId);
+    const used = (await boris.get(`${A}/info`)).json().used as number;
+
+    const got = await consented({ chatId, askId: "question-pool-0003", of: askId, grant: "chat" });
+    expect(got.head).toMatchObject({ way: "quick", v: 2, askId: "question-pool-0003", resumed: { of: askId }, chat: { id: chatId, count: 2 } });
+    expect(named(got.parts)).toEqual(["tools", "tool", "It opens at nine [1].", "sources", "timing"]);
+    expect([searched, fetched]).toEqual([["pool opening hours"], ["/hours"]]);
+    // The same question was answered anew: the model got it as it did the first time, with nothing of the first try.
+    expect(received.at(-2)!.messages).toHaveLength(1);
+    expect(received.at(-2)!.messages[0]!.content.endsWith("When does the pool open?")).toBe(true);
+    // No question was added, and the answer stands where the message waited.
+    const list = await messagesOf(chatId);
+    expect(list).toHaveLength(2);
+    expect(list[0]).toEqual(question);
+    expect(list[1]).toMatchObject({ id: waiting!.id, content: "It opens at nine [1].", way: "quick", v: 2, web: true, sources: [{ n: 1, url: `${origin}/hours`, title: "Opening hours", cited: true }] });
+    expect(list[1]).not.toHaveProperty("consent");
+    // Going on is a request like a question: it is counted.
+    expect((await boris.get(`${A}/info`)).json().used).toBeGreaterThan(used);
+    // The answer to the card is worked once, too: sent again, it is given again.
+    received = [];
+    const again = await consented({ chatId, askId: "question-pool-0003", of: askId, grant: "chat" });
+    expect(received).toHaveLength(0);
+    expect(again.head).toMatchObject({ again: true });
+    expect(again.text).toBe("It opens at nine [1].");
+    // And a second answer to a question that is no longer asked comes too late.
+    const late = await consenting({ chatId, askId: "question-pool-0004", of: askId, grant: "chat" });
+    expect([late.statusCode, late.json().error]).toEqual([409, "consent_gone"]);
+
+    // The yes counts for the conversation: its next question searches without a card.
+    searched = [];
+    const next = await followed({ chatId, question: "And when on Sundays?" });
+    expect(searched).toEqual(["pool opening hours"]);
+    expect(types(next)).not.toContain("consent");
+    // Another conversation asks again.
+    searched = [];
+    const other = await newChat({ scope: "all" });
+    expect(types(await followed({ chatId: other, question: "When does the pool open?" }))).toEqual(["consent", "timing"]);
+    expect(searched).toEqual([]);
+  });
+
+  it("keeps an always for the person, so that no conversation of theirs asks again", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    await followed({ chatId, askId: "question-always-1", question: "When does the pool open?" });
+    const got = await consented({ chatId, askId: "question-always-2", of: "question-always-1", grant: "always" });
+    expect(got.text).toBe("It opens at nine [1].");
+    // A conversation that never heard a yes, and one that isn't about everything.
+    searched = [];
+    const other = await newChat({ scope: "all" });
+    expect(types(await followed({ chatId: other, question: "When does the pool close?" }))).not.toContain("consent");
+    const page = await boris.createPage(await boris.personalWorkspace(), "Pool");
+    const about = await newChat({ scope: "page", pageId: page });
+    expect(types(await followed({ chatId: about, question: "When does it close?", title: "Pool", text: "" }, "/chat"))).not.toContain("consent");
+    expect(searched).toEqual(["pool opening hours", "pool opening hours"]);
+    // It is theirs alone: somebody else is asked.
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    const hers = await newChat({ scope: "all" }, alice);
+    expect(types(await followed({ chatId: hers, question: "When does the pool open?" }, "/ask", alice))).toEqual(["consent", "timing"]);
+  });
+
+  it("answers without the web after a no, and doesn't ask again in that answer", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    await followed({ chatId, askId: "question-no-0001", question: "When does the pool open?" });
+    received = [];
+    const got = await consented({ chatId, askId: "question-no-0002", of: "question-no-0001", grant: "no" });
+    // The model is told that they said no; when it asks all the same, that lookup is refused, and shown as such.
+    expect(received[0]!.system).toContain("Nothing can be looked up on the web for this answer: the person said no for this answer");
+    expect(named(got.parts)).toEqual(["tools", "tool", "I couldn't find out.", "timing"]);
+    expect(got.parts[1]).toMatchObject({ type: "tool", ok: false, code: "refused" });
+    expect([searched, fetched]).toEqual([[], []]);
+    const list = await messagesOf(chatId);
+    expect(list).toHaveLength(2);
+    expect(list[1]).toMatchObject({ content: "I couldn't find out.", activity: [{ kind: "web", ok: false, code: "refused" }] });
+    expect(list[1]).not.toHaveProperty("consent");
+    expect(list[1]).not.toHaveProperty("web");
+    // A no is for that answer: the next question that wants the web is asked about again.
+    expect(types(await followed({ chatId, question: "And when on Sundays?" }))).toEqual(["consent", "timing"]);
+  });
+
+  it("takes an answer to the card only for the question asked last, from the person, and as the card puts it", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    const askId = "question-gone-0001";
+    await followed({ chatId, askId, question: "When does the pool open?" });
+    const yes = { chatId, askId: "question-gone-0002", of: askId, grant: "chat" };
+    const refused = async (body: object, client = boris) => {
+      const res = await consenting(body, client);
+      return [res.statusCode, res.json().error];
+    };
+    // What is no answer to it.
+    expect(await refused({ ...yes, grant: "once" })).toEqual([400, "bad_grant"]);
+    expect(await refused({ ...yes, of: "?" })).toEqual([400, "bad_ask_id"]);
+    expect(await refused({ ...yes, askId: undefined })).toEqual([400, "no_ask_id"]);
+    expect(await refused({ ...yes, v: 1 })).toEqual([400, "no_version"]);
+    expect(await refused({ ...yes, of: "question-gone-0000" })).toEqual([409, "consent_gone"]);
+    expect(await refused({ ...yes, chatId: "no-such-conversation" })).toEqual([404, "not_found"]);
+    // A question has no answer to it in its body: that would add a question.
+    const mixed = await boris.post(`${A}/ask`, { way: "quick", v: 2, chatId, askId: "question-gone-0003", question: "Yes", consentOf: askId, grant: "chat" });
+    expect([mixed.statusCode, mixed.json().error]).toEqual([400, "bad_request"]);
+    // Not from a request that the server makes in their name, nor from somebody else.
+    const made = await inside("/consent", yes);
+    expect([made.statusCode, made.json().error]).toEqual([403, "forbidden"]);
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    expect(await refused(yes, alice)).toEqual([404, "not_found"]);
+    // None of it went on with the answer, or was taken for a yes.
+    expect((await messagesOf(chatId))[1]).toMatchObject({ content: "", consent: { of: askId } });
+    expect(searched).toEqual([]);
+
+    // Another question comes first: the one before it is no longer asked, and a yes to it allows nothing.
+    reply = saying("It holds milk.");
+    await followed({ chatId, question: "What is on the shopping list?" });
+    expect(await refused(yes)).toEqual([409, "consent_gone"]);
+    expect(await refused({ ...yes, grant: "always" })).toEqual([409, "consent_gone"]);
+    expect(await refused({ ...yes, grant: "no" })).toEqual([409, "consent_gone"]);
+    expect(await messagesOf(chatId)).toHaveLength(4);
+    // The message says that it once asked, and no longer asks: so it is drawn after a reload, and given by its id.
+    const overtaken = (await messagesOf(chatId))[1]!;
+    expect(overtaken).toMatchObject({ role: "assistant", content: "", way: "quick", v: 2, asked: "web" });
+    expect(overtaken).not.toHaveProperty("consent");
+    expect((await boris.get(`${A}/asks/${askId}`)).json().message).toEqual(overtaken);
+    reply = searching();
+    expect(types(await followed({ chatId, question: "When does the pool open?" }))).toEqual(["consent", "timing"]);
+    expect(searched).toEqual([]);
+    // The model is still told of a question that was never answered, long after another one came first. (The stand-in is a
+    // model on this machine, which is given the last two turns.)
+    reply = saying("Nothing else.");
+    await followed({ chatId, question: "Anything else?" });
+    await followed({ chatId, question: "Really nothing?" });
+    expect(received.at(-1)!.messages.slice(0, -1)).toEqual([
+      { role: "user", content: "When does the pool open?" },
+      { role: "assistant", content: "(The assistant asked whether it may look this up on the web.)" },
+      { role: "user", content: "Anything else?" },
+      { role: "assistant", content: "Nothing else." },
+    ]);
+    expect((await messagesOf(chatId)).filter((m) => m.consent)).toEqual([]);
+    expect((await messagesOf(chatId)).filter((m) => m.asked === "web")).toHaveLength(2);
+  });
+
+  it("no longer asks once work in steps follows in the conversation, as a tab opened before the update starts it", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    await followed({ chatId, askId: "question-steps-01", question: "When does the pool open?" });
+    reply = saying("{}");
+    const made = ok(await boris.post(`${A}/runs`, { chatId, question: "Work out a plan for the garden" })).json();
+    const list = await messagesOf(chatId);
+    expect(list.map((m) => [m.role, !!m.consent, m.asked ?? null, m.runId ?? null])).toEqual([
+      ["user", false, null, null],
+      ["assistant", false, "web", null],
+      ["user", false, null, null],
+      ["assistant", false, null, made.runId],
+    ]);
+    const late = await consenting({ chatId, askId: "question-steps-02", of: "question-steps-01", grant: "chat" });
+    expect([late.statusCode, late.json().error]).toEqual([409, "consent_gone"]);
+    // The run goes with its conversation.
+    ok(await boris.delete(`${A}/chats/${chatId}`));
+  });
+
+  it("holds a yes only for the search service it was given for", async () => {
+    await withWeb();
+    const host = new URL(origin).host;
+    reply = searching();
+    // One conversation has the person's yes, and another one waits for it.
+    const agreed = await newChat({ scope: "all" });
+    await followed({ chatId: agreed, askId: "question-host-001", question: "When does the pool open?" });
+    await consented({ chatId: agreed, askId: "question-host-002", of: "question-host-001", grant: "chat" });
+    const waiting = await newChat({ scope: "all" });
+    await followed({ chatId: waiting, askId: "question-host-003", question: "When does the pool open?" });
+    expect((await messagesOf(waiting))[1]).toMatchObject({ consent: { host } });
+
+    // The administrators have searches go somewhere else.
+    const moved = await standIn();
+    const elsewhere = new URL(moved).host;
+    await enable({ webService: "searx", webAddress: moved, webAllowPrivate: true });
+    searched = [];
+    // The conversation's yes was not for this service: it is asked again, and the question names the new one.
+    const asked = await followed({ chatId: agreed, askId: "question-host-004", question: "And on Sundays?" });
+    expect(asked.events[0]).toMatchObject({ type: "consent", consent: { host: elsewhere } });
+    // A yes to the question that named the old service answers nothing: that question is taken off, to be asked anew. A no would still do.
+    const late = await consenting({ chatId: waiting, askId: "question-host-005", of: "question-host-003", grant: "chat" });
+    expect([late.statusCode, late.json().error]).toEqual([409, "consent_gone"]);
+    const void_ = (await messagesOf(waiting))[1]!;
+    expect(void_).toMatchObject({ content: "", asked: "web" });
+    expect(void_).not.toHaveProperty("consent");
+    expect(searched).toEqual([]);
+
+    // "Always" is given for the new one, and holds there.
+    await consented({ chatId: agreed, askId: "question-host-006", of: "question-host-004", grant: "always" });
+    expect(searched).toEqual(["pool opening hours"]);
+    const fresh = await newChat({ scope: "all" });
+    expect(types(await followed({ chatId: fresh, question: "When does the pool open?" }))).not.toContain("consent");
+    // Back at the first service, it holds no longer; the yes of the conversation was for that one, and does again.
+    await enable({ webService: "searx", webAddress: origin, webAllowPrivate: true });
+    searched = [];
+    expect((await followed({ chatId: fresh, question: "And on Sundays?" })).events[0]).toMatchObject({ type: "consent", consent: { host } });
+    expect(types(await followed({ chatId: agreed, question: "And on Mondays?" }))).not.toContain("consent");
+    expect(searched).toEqual(["pool opening hours"]);
+  });
+
+  it("makes a change once that was made before the answer stopped, however it goes on", async () => {
+    await withWeb();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    // Milk goes on the list, and the web is wanted for the rest: the model writes the same each time it is asked.
+    reply = (res, seen) =>
+      RESULTS.test(seen.text)
+        ? write(res, /The pool opens at nine/.test(seen.text) ? "The pool opens at nine [1]." : "I couldn't find out.")
+        : write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ web: "pool opening hours" }] })}`);
+    const askId = "question-once-0001";
+    const first = await followed({ chatId, askId, question: "Add milk to the shopping list, and tell me when the pool opens" });
+    expect(types(first)).toEqual(["changing", "changes", "final", "consent", "timing"]);
+    const answer = first.events.find((event) => event.type === "changes")!.answer as string;
+    expect(await titles(list.id)).toEqual(["Milk"]);
+
+    const got = await consented({ chatId, askId: "question-once-0002", of: askId, grant: "chat" });
+    // The changes are those of the first time, under the same id, and are told again as they are now.
+    expect(got.events.filter((event) => event.type === "changes").map((event) => event.answer)).toContain(answer);
+    expect(got.text).toBe("Milk goes on the list.\n\nThe pool opens at nine [1].");
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    const kept = (await messagesOf(chatId))[1]!;
+    expect(kept).toMatchObject({ content: "Milk goes on the list.\n\nThe pool opens at nine [1].", answer, web: true });
+    expect((await boris.get(`${A}/asks/question-once-0002`)).json()).toMatchObject({ state: "done", changed: true, message: { id: kept.id, answer } });
+  });
+
+  it("goes on where conversations aren't kept when the question comes again with the answer to the card", async () => {
+    await withWeb({ keepChats: false });
+    reply = searching();
+    const messages = [{ role: "user", content: "When does the pool open?" }];
+    const askId = "question-loose-0001";
+    const first = await followed({ messages, askId });
+    const consent = { kind: "web", host: new URL(origin).host, queries: ["pool opening hours"], pages: [], of: askId };
+    expect(first.parts).toEqual([
+      { type: "consent", consent },
+      { type: "timing", ms: 0, turns: 1 },
+    ]);
+    expect((await boris.get(`${A}/asks/${askId}`)).json()).toMatchObject({ state: "done", chatId: null, message: { content: "", consent } });
+    // There is no conversation on the server to answer in.
+    const none = await consenting({ chatId: "question-loose-chat", askId: "question-loose-0002", of: askId, grant: "chat" });
+    expect([none.statusCode, none.json().error]).toEqual([404, "not_enabled"]);
+    // A yes to a question that this server never asked is none.
+    const unknown = await boris.post(`${A}/ask`, { way: "quick", v: 2, messages, askId: "question-loose-0003", consentOf: "question-loose-9999", grant: "chat" });
+    expect([unknown.statusCode, unknown.json().error]).toEqual([409, "consent_gone"]);
+    expect(searched).toEqual([]);
+
+    const got = await followed({ messages, askId: "question-loose-0004", consentOf: askId, grant: "chat" });
+    expect(got.head).toMatchObject({ way: "quick", v: 2, resumed: { of: askId } });
+    expect(got.text).toBe("It opens at nine [1].");
+    expect(searched).toEqual(["pool opening hours"]);
+    // The yes is the browser's to remember from then on: without it, the next question is asked about again.
+    expect(types(await followed({ messages: [...messages, { role: "assistant", content: got.text }, { role: "user", content: "And on Sundays?" }] }))).toEqual(["consent", "timing"]);
+    // A no goes on without the web.
+    searched = [];
+    const second = await followed({ messages, askId: "question-loose-0005" });
+    expect(types(second)).toEqual(["consent", "timing"]);
+    const no = await followed({ messages, askId: "question-loose-0006", consentOf: "question-loose-0005", grant: "no" });
+    expect(no.text).toBe("I couldn't find out.");
+    expect(searched).toEqual([]);
+  });
+
+  it("lets a guest neither allow the web nor keep a choice, whatever they answer", async () => {
+    await withWeb({ allowGuests: true });
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    const role = (now: "guest" | "member") => app.db.update(users).set({ role: now }).where(eq(users.email, "alice@example.com")).run();
+    const chatId = await newChat({ scope: "all" }, alice);
+    reply = searching();
+    await followed({ chatId, askId: "question-guest-01", question: "When does the pool open?" }, "/ask", alice);
+    // Asked as a member, she answers as a guest: the web isn't open to guests, and her "always" is a no.
+    role("guest");
+    received = [];
+    const got = await consented({ chatId, askId: "question-guest-02", of: "question-guest-01", grant: "always" }, alice);
+    expect(received[0]!.system).toContain("Nothing can be looked up on the web for this answer: it isn't open to guests");
+    expect(got.text).toBe("I couldn't find out.");
+    expect([searched, fetched]).toEqual([[], []]);
+    // Nor do a guest's own words open it, or a yes that their browser says it remembers.
+    await followed({ chatId, question: "Search the web: when does the pool open?" }, "/ask", alice);
+    expect(searched).toEqual([]);
+    // Nothing was kept: a member again, she is asked.
+    role("member");
+    expect(types(await followed({ chatId, question: "When does the pool open?" }, "/ask", alice))).toEqual(["consent", "timing"]);
+    const other = await newChat({ scope: "all" }, alice);
+    expect(types(await followed({ chatId: other, question: "When does the pool open?" }, "/ask", alice))).toEqual(["consent", "timing"]);
+  });
+
+  it("tells the chat of a conversation's yes while it holds, and takes it back when the person says so", async () => {
+    await withWeb();
+    const host = new URL(origin).host;
+    const chatOf = async (id: string) => (await boris.get(`${A}/chats/${id}`)).json().chat as { web: { host: string } | null };
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    // What the chat is told before it asks anything: that answers look things up, whether the web can be used, and where searches go.
+    expect((await boris.get(`${A}/info`)).json()).toMatchObject({ loop: { v: 2, web: true, search: true, searchHost: host }, prefs: { web: "ask" } });
+    const first = await followed({ chatId, askId: "question-view-0001", question: "When does the pool open?" });
+    expect((first.head.chat as { web: unknown }).web).toBeNull();
+    expect((await chatOf(chatId)).web).toBeNull();
+
+    // After a yes: in the head of the answer that goes on, in the conversation as it is read, and in the list.
+    const got = await consented({ chatId, askId: "question-view-0002", of: "question-view-0001", grant: "chat" });
+    expect((got.head.chat as { web: unknown }).web).toEqual({ host });
+    expect((await chatOf(chatId)).web).toEqual({ host });
+    expect((await boris.get(`${A}/chats`)).json().chats[0]).toMatchObject({ id: chatId, web: { host } });
+    expect(((await followed({ chatId, question: "And on Sundays?" })).head.chat as { web: unknown }).web).toEqual({ host });
+    // It is the conversation's, not the person's choice.
+    expect((await boris.get(`${A}/prefs`)).json()).toEqual({ web: "ask" });
+
+    // Nothing but taking it back can be set there: a yes is the answer to a question of the assistant's.
+    const given = await boris.patch(`${A}/chats/${chatId}`, { web: true });
+    expect([given.statusCode, given.json().error]).toEqual([400, "bad_web"]);
+    expect(ok(await boris.patch(`${A}/chats/${chatId}`, { title: "The pool" })).json().chat).toMatchObject({ title: "The pool", web: { host } });
+    expect(ok(await boris.patch(`${A}/chats/${chatId}`, { web: false })).json().chat).toMatchObject({ title: "The pool", web: null });
+    expect((await chatOf(chatId)).web).toBeNull();
+    searched = [];
+    expect(types(await followed({ chatId, question: "And on Mondays?" }))).toEqual(["consent", "timing"]);
+    expect(searched).toEqual([]);
+
+    // While the administrators don't allow the web, no yes holds, and it does again once they do.
+    const waits = (await messagesOf(chatId)).at(-1)!.consent as { of: string };
+    await consented({ chatId, askId: "question-view-0004", of: waits.of, grant: "chat" });
+    expect((await chatOf(chatId)).web).toEqual({ host });
+    ok(await boris.put("/api/admin/settings", { aiWeb: false }));
+    expect((await chatOf(chatId)).web).toBeNull();
+    expect((await boris.get(`${A}/info`)).json().loop).toEqual({ v: 2, web: false, search: true, searchHost: host });
+    ok(await boris.put("/api/admin/settings", { aiWeb: true }));
+    expect((await chatOf(chatId)).web).toEqual({ host });
+  });
+
+  it("keeps the person's choice for the web, which only they can make, and no guest", async () => {
+    await withWeb({ allowGuests: true });
+    const prefs = async (client = boris) => (await client.get(`${A}/prefs`)).json();
+    reply = searching();
+    expect(await prefs()).toEqual({ web: "ask" });
+    // "Always", pressed in the settings of the chat: the answer is the choice as it is kept.
+    expect(ok(await boris.put(`${A}/prefs`, { web: "always" })).json()).toEqual({ web: "always" });
+    expect(await prefs()).toEqual({ web: "always" });
+    expect((await boris.get(`${A}/info`)).json().prefs).toEqual({ web: "always" });
+    const chatId = await newChat({ scope: "all" });
+    const got = await followed({ chatId, question: "When does the pool open?" });
+    expect(types(got)).not.toContain("consent");
+    expect(searched).toEqual(["pool opening hours"]);
+    // It is no yes of that conversation, which has none to take back.
+    expect((got.head.chat as { web: unknown }).web).toBeNull();
+    // Taken back, the assistant asks again.
+    expect(ok(await boris.put(`${A}/prefs`, { web: "ask" })).json()).toEqual({ web: "ask" });
+    expect(types(await followed({ chatId, question: "And on Sundays?" }))).toEqual(["consent", "timing"]);
+
+    // What is no choice, and who can't make one.
+    for (const web of ["yes", true, undefined]) expect((await boris.put(`${A}/prefs`, { web })).json().error).toBe("bad_web");
+    const made = await new Client(app).request("PUT", `${A}/prefs`, { web: "always" }, { [ACT_AS_HEADER]: await boris.id(), [INTERNAL_HEADER]: INTERNAL_SECRET });
+    expect([made.statusCode, made.json().error]).toEqual([403, "forbidden"]);
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    app.db.update(users).set({ role: "guest" }).where(eq(users.email, "alice@example.com")).run();
+    const guest = await alice.put(`${A}/prefs`, { web: "always" });
+    expect([guest.statusCode, guest.json().message]).toEqual([403, "La recherche sur le web n'est pas ouverte aux invités."]);
+    expect(await prefs(alice)).toEqual({ web: "ask" });
+    expect((await alice.get(`${A}/info`)).json()).toMatchObject({ loop: { v: 2, web: false }, prefs: { web: "ask" } });
+    expect(await prefs()).toEqual({ web: "ask" });
+
+    // Given for one search service, it doesn't hold for the next.
+    ok(await boris.put(`${A}/prefs`, { web: "always" }));
+    await enable({ webService: "searx", webAddress: await standIn(), webAllowPrivate: true, allowGuests: true });
+    expect(await prefs()).toEqual({ web: "ask" });
+    expect((await boris.get(`${A}/info`)).json().prefs).toEqual({ web: "ask" });
+    // It outlives the person's conversations, which it is no part of.
+    await enable({ webService: "searx", webAddress: origin, webAllowPrivate: true, allowGuests: true });
+    ok(await boris.delete(`${A}/chats`));
+    expect(await prefs()).toEqual({ web: "always" });
+  });
+
+  it("counts every search of the web as a request of the person's day, and never refuses one in the middle of an answer", async () => {
+    await withWeb({ dailyLimit: 2 });
+    const used = async () => (await boris.get(`${A}/info`)).json().used as number;
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    // Two calls of the model, and one search between them: the answer was begun within the limit, and is brought to its end.
+    const got = await followed({ chatId, question: "Search the web: when does the pool open?" });
+    expect(got.text).toBe("It opens at nine [1].");
+    expect(searched).toHaveLength(1);
+    expect(await used()).toBe(3);
+    // The day is used up for the next question.
+    const refused = await boris.post(`${A}/ask`, { way: "quick", v: 2, chatId, askId: "question-count-01", question: "And on Sundays?" });
+    expect([refused.statusCode, refused.json().error]).toEqual([429, "daily_limit"]);
+    // An answer that stops to ask has searched nothing: its one call is all that is counted.
+    await enable({ webService: "searx", webAddress: origin, webAllowPrivate: true, dailyLimit: 0 });
+    const before = await used();
+    await followed({ chatId, question: "And on Mondays?" });
+    expect((await used()) - before).toBe(1);
+  });
+
+  it("makes a change once that was made before the answer stopped, also when the question is asked again later", async () => {
+    await withWeb();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const question = "Add milk to the shopping list, and tell me when the pool opens";
+    reply = (res, seen) =>
+      RESULTS.test(seen.text)
+        ? write(res, /The pool opens at nine/.test(seen.text) ? "The pool opens at nine [1]." : "I couldn't find out.")
+        : write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ web: "pool opening hours" }] })}`);
+    const first = await followed({ chatId, askId: "question-again-01", question });
+    const answer = first.events.find((event) => event.type === "changes")!.answer as string;
+    // Something else is asked meanwhile: the answer that waited is no longer asked.
+    const other = reply;
+    reply = saying("It holds milk.");
+    await followed({ chatId, question: "What is on the shopping list?" });
+    reply = other;
+    const late = await consenting({ chatId, askId: "question-again-02", of: "question-again-01", grant: "chat" });
+    expect([late.statusCode, late.json().error]).toEqual([409, "consent_gone"]);
+
+    // "Ask again" is a new question, which says whose answer it goes on with: the change is found, and told as it is.
+    const again = await followed({ chatId, askId: "question-again-03", question, answerOf: "question-again-01" });
+    expect(again.events.filter((event) => event.type === "changes").map((event) => event.answer)).toEqual([answer]);
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    // It asks about the web as the first one did, under the id of the first: a yes goes on with that answer.
+    expect(again.events.find((event) => event.type === "consent")!.consent).toMatchObject({ of: "question-again-01" });
+    const got = await consented({ chatId, askId: "question-again-04", of: "question-again-01", grant: "chat" });
+    expect(got.text).toBe("Milk goes on the list.\n\nThe pool opens at nine [1].");
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    const kept = await messagesOf(chatId);
+    expect(kept).toHaveLength(6);
+    expect(kept[5]).toMatchObject({ content: "Milk goes on the list.\n\nThe pool opens at nine [1].", answer, web: true });
+
+    // Without that word it would be its own question, and the same wish a second change: here one that waits to be
+    // confirmed, as the conversation has read the web by now.
+    const fresh = await followed({ chatId, askId: "question-again-05", question });
+    const second = fresh.events.find((event) => event.type === "changes")!;
+    expect(second.answer).not.toBe(answer);
+    expect(second.changes).toMatchObject([{ proposal: { summary: "Adds Milk", waits: ["outside"] } }]);
+    expect(await titles(list.id)).toEqual(["Milk"]);
+  });
+
+  it("goes on with the same answer when a question that named one is sent once more, and with none that isn't the person's", async () => {
+    await withWeb();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const question = "Add milk to the shopping list, and tell me when the pool opens";
+    const wanting = (res: http.ServerResponse, seen: Seen, finish = "stop") =>
+      write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ web: "pool opening hours" }] })}`, { finish });
+    reply = wanting;
+    const first = await followed({ chatId, askId: "question-twice-01", question });
+    const answer = first.events.find((event) => event.type === "changes")!.answer as string;
+    reply = saying("It holds milk.");
+    await followed({ chatId, question: "What is on the shopping list?" });
+    // Asked again, the service cuts the reply short: nothing came of it, and the browser sends the question once more as it has it.
+    reply = (res, seen) => wanting(res, seen, "length");
+    const cut = await followed({ chatId, askId: "question-twice-02", question, answerOf: "question-twice-01" });
+    expect(cut.error).toBeTruthy();
+    reply = wanting;
+    const again = await followed({ chatId, askId: "question-twice-02", question });
+    expect(again.events.find((event) => event.type === "consent")!.consent).toMatchObject({ of: "question-twice-01" });
+    expect(again.events.filter((event) => event.type === "changes").map((event) => event.answer)).toEqual([answer]);
+    expect(await titles(list.id)).toEqual(["Milk"]);
+
+    // What names no answer of theirs is left aside, and what is no id is refused.
+    const alone = await followed({ chatId, askId: "question-twice-03", question: "When does the pool open?", answerOf: "question-twice-99" });
+    expect(alone.events.find((event) => event.type === "consent")!.consent).toMatchObject({ of: "question-twice-03" });
+    const bad = await boris.post(`${A}/ask`, { way: "quick", v: 2, chatId, askId: "question-twice-04", question: "When does the pool open?", answerOf: "?" });
+    expect([bad.statusCode, bad.json().error]).toEqual([400, "bad_ask_id"]);
+    // Somebody else's question is none of theirs.
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    const hers = await newChat({ scope: "all" }, alice);
+    reply = searching();
+    const other = await followed({ chatId: hers, askId: "question-twice-05", question: "When does the pool open?", answerOf: "question-twice-01" }, "/ask", alice);
+    expect(other.events.find((event) => event.type === "consent")!.consent).toMatchObject({ of: "question-twice-05" });
+    expect(other.events.some((event) => event.type === "changes")).toBe(false);
+  });
+
+  it("allows nothing to a request that the server makes in the person's name: not by its words, nor by what they allowed their own chat", async () => {
+    await withWeb();
+    reply = searching();
+    // They chose never to be asked, and their own question searches at once.
+    ok(await boris.put(`${A}/prefs`, { web: "always" }));
+    const chatId = await newChat({ scope: "all" });
+    await followed({ chatId, question: "When does the pool open?" });
+    expect(searched).toEqual(["pool opening hours"]);
+    searched = [];
+    // Asked in their name, the same conversation stops to ask, whatever the question says: nobody typed it, and nobody chose this.
+    const made = ok(await inside("/ask", { chatId, askId: "question-named-01", question: "Search the web: when does the pool open?" }));
+    expect(types(follow(made.body))).toEqual(["consent", "timing"]);
+    expect([searched, fetched.length]).toEqual([[], 1]);
+    // What it asks is the person's to answer, when they see it.
+    const got = await consented({ chatId, askId: "question-named-02", of: "question-named-01", grant: "chat" });
+    expect(got.text).toBe("It opens at nine [1].");
+    expect(searched).toEqual(["pool opening hours"]);
+  });
+
+  it("leaves the question where it was when the model can't be asked, and goes on with the same answer when a later try breaks off", async () => {
+    await withWeb();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const question = "Add milk to the shopping list, and tell me when the pool opens";
+    const wanting = (res: http.ServerResponse, seen: Seen, finish = "stop") =>
+      RESULTS.test(seen.text)
+        ? write(res, /The pool opens at nine/.test(seen.text) ? "The pool opens at nine [1]." : "I couldn't find out.")
+        : write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ web: "pool opening hours" }] })}`, { finish });
+    reply = wanting;
+    const first = await followed({ chatId, askId: "question-fails-01", question });
+    const answer = first.events.find((event) => event.type === "changes")!.answer as string;
+    const waiting = (await messagesOf(chatId))[1]!;
+    const used = (await boris.get(`${A}/info`)).json().used as number;
+
+    // The service refuses the key: nothing was begun, the message waits as before, and the request isn't counted.
+    reply = (res) => {
+      res.writeHead(401, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "Incorrect API key" } }));
+    };
+    const yes = { chatId, askId: "question-fails-02", of: "question-fails-01", grant: "chat" };
+    const refused = await consenting(yes);
+    expect([refused.statusCode, refused.json().error]).toEqual([502, "provider_key"]);
+    expect((await messagesOf(chatId))[1]).toEqual(waiting);
+    expect((await boris.get(`${A}/asks/question-fails-02`)).statusCode).toBe(404);
+    expect((await boris.get(`${A}/info`)).json().used).toBe(used);
+    expect((await boris.get(`${A}/chats/${chatId}`)).json().chat.busy).toBe(false);
+
+    // Answered again, the reply is cut short before the server has read it: the message is an answer that failed now,
+    // and still shows what was changed before the question.
+    reply = (res, seen) => wanting(res, seen, "length");
+    const cut = await consented(yes);
+    expect(cut.error).toBeTruthy();
+    const failed = (await messagesOf(chatId))[1]!;
+    expect(failed).toMatchObject({ id: waiting.id, error: cut.error, answer });
+    expect(failed).not.toHaveProperty("consent");
+    expect((await boris.get(`${A}/asks/question-fails-02`)).json()).toMatchObject({ state: "nothing" });
+    // "Try again" sends the question under the id of that try: it goes on with the answer of the first time, whose yes for
+    // the conversation stands. Milk is on the list once.
+    reply = wanting;
+    const again = await followed({ chatId, askId: "question-fails-02", question });
+    expect(again.events.filter((event) => event.type === "changes").map((event) => event.answer)).toEqual([answer]);
+    expect(again.text).toBe("Milk goes on the list.\n\nThe pool opens at nine [1].");
+    expect(types(again)).not.toContain("consent");
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    expect(searched).toEqual(["pool opening hours"]);
+  });
+
+  it("takes no yes for another search service where conversations aren't kept either", async () => {
+    await withWeb({ keepChats: false });
+    reply = searching();
+    const messages = [{ role: "user", content: "When does the pool open?" }];
+    await followed({ messages, askId: "question-moved-01" });
+    // The administrators have searches go somewhere else: what the question named is no longer where the words would go.
+    await enable({ keepChats: false, webService: "searx", webAddress: await standIn(), webAllowPrivate: true });
+    const late = await boris.post(`${A}/ask`, { way: "quick", v: 2, messages, askId: "question-moved-02", consentOf: "question-moved-01", grant: "chat" });
+    expect([late.statusCode, late.json().error, late.json().message]).toEqual([409, "consent_gone", "L'assistant n'attend plus cette réponse."]);
+    const always = await boris.post(`${A}/ask`, { way: "quick", v: 2, messages, askId: "question-moved-03", consentOf: "question-moved-01", grant: "always" });
+    expect([always.statusCode, always.json().error]).toEqual([409, "consent_gone"]);
+    expect((await boris.get(`${A}/prefs`)).json()).toEqual({ web: "ask" });
+    // A no sends nothing anywhere: it still goes on.
+    const no = await followed({ messages, askId: "question-moved-04", consentOf: "question-moved-01", grant: "no" });
+    expect(no.text).toBe("I couldn't find out.");
+    expect(searched).toEqual([]);
+  });
+
+  it("looks nothing up on the web for a question that says not to, whatever stands in it and was allowed before", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    const plain = async (question: string, more: object = {}) => {
+      received = [];
+      const got = await followed({ chatId, question, ...more });
+      expect(received[0]!.system, question).toContain("the person said no for this answer");
+      expect([types(got).includes("consent"), got.text, searched, fetched], question).toEqual([false, "I couldn't find out.", [], []]);
+    };
+    // The address in it is no yes.
+    await plain(`Don't search the web: what did I write about ${origin}/hours?`);
+    await plain(`Speichere ${origin}/hours auf meiner Liste, aber such nichts im Internet.`);
+    // Nor is a yes for the conversation, or the choice never to be asked.
+    await followed({ chatId, askId: "question-refuse-1", question: "When does the pool open?" });
+    await consented({ chatId, askId: "question-refuse-2", of: "question-refuse-1", grant: "chat" });
+    ok(await boris.put(`${A}/prefs`, { web: "always" }));
+    searched = [];
+    fetched = [];
+    await plain("Don't search the web: when does the pool open?");
+    // It was for that answer.
+    await followed({ chatId, question: "And on Sundays?" });
+    expect(searched).toEqual(["pool opening hours"]);
+  });
+
+  it("takes a yes that a browser remembers only for the search service of today", async () => {
+    await withWeb({ keepChats: false });
+    reply = searching();
+    const messages = [{ role: "user", content: "When does the pool open?" }];
+    for (const webOk of [true, {}, { host: "elsewhere.example.org" }, "yes", [new URL(origin).host]]) expect(types(await followed({ messages, webOk })), JSON.stringify(webOk)).toEqual(["consent", "timing"]);
+    expect(searched).toEqual([]);
+  });
+
+  it("hands on what was said with the yes to the card, when it is more than that", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    const quickly = vi.spyOn(app.aiRuns, "quick");
+    let n = 0;
+    const handed = async (words: unknown) => {
+      const id = await newChat({ scope: "all" });
+      const of = `question-words-${++n}`;
+      await followed({ chatId: id, askId: of, question: "When does the pool open?" });
+      await consented({ chatId: id, askId: `${of}-yes`, of, grant: "chat", words });
+      return (quickly.mock.calls.at(-1)![1] as { said?: string }).said;
+    };
+    expect(await handed("Yes, and then add it to my list")).toBe("Yes, and then add it to my list");
+    expect(await handed(" Yes, and\n\u0000then add it ")).toBe("Yes, and then add it");
+    expect(await handed(`Yes, ${"x".repeat(400)}`)).toHaveLength(300);
+    // A bare yes says nothing more, and what is no text is left aside.
+    for (const words of ["Ja, gern", undefined, 42, { a: 1 }]) expect(await handed(words)).toBeUndefined();
+    // Beside a question that answers no card, they mean nothing.
+    await followed({ chatId, question: "And on Sundays?", words: "Yes, and more" });
+    expect(quickly.mock.calls.at(-1)![1]).not.toHaveProperty("said");
+    // The same where conversations aren't kept.
+    await enable({ keepChats: false, webService: "searx", webAddress: origin, webAllowPrivate: true });
+    const messages = [{ role: "user", content: "When does the pool open?" }];
+    await followed({ messages, askId: "question-words-90" });
+    await followed({ messages, askId: "question-words-91", consentOf: "question-words-90", grant: "chat", words: "Oui, puis note-le" });
+    expect(quickly.mock.calls.at(-1)![1]).toMatchObject({ said: "Oui, puis note-le" });
+  });
+
+  it("gives the model what was said with the yes as the person's words, and nothing more than the question for a bare yes", async () => {
+    await withWeb();
+    reply = searching();
+    const QUESTION = "Wann öffnet das Freibad?";
+    /** What the model is sent first once the card was answered with these words. */
+    const given = async (n: number, words?: string) => {
+      const chatId = await newChat({ scope: "all" });
+      expect(types(await followed({ chatId, askId: `question-spoke-${n}0`, question: QUESTION }))).toEqual(["consent", "timing"]);
+      received = [];
+      const got = await consented({ chatId, askId: `question-spoke-${n}1`, of: `question-spoke-${n}0`, grant: "chat", ...(words ? { words } : {}) });
+      expect(got.text).toBe("It opens at nine [1].");
+      return received[0]!.messages.at(-1)!;
+    };
+    const more = await given(1, "ja, und trag es gleich als Termin ein");
+    expect(more.role).toBe("user");
+    expect(more.content.endsWith(`${QUESTION}\n\nAsked whether the web may be used for this, they answered: ja, und trag es gleich als Termin ein`)).toBe(true);
+    for (const [n, words] of [[2, "ja"], [3, undefined]] as const) expect((await given(n, words)).content.endsWith(`\n\n${QUESTION}`), String(words)).toBe(true);
+  });
+
+  it("looks nothing more up on the web once the person takes their yes back, also in the answer that is being written", async () => {
+    await withWeb();
+    /** A model that searches, asks for more of the web once `between` is over, and answers then. */
+    const twice = (between: () => Promise<unknown>) => async (res: http.ServerResponse, seen: Seen) => {
+      const wants = (...tools: object[]) => write(res, `<${seen.act}>${JSON.stringify({ tools })}`);
+      if (!RESULTS.test(seen.text)) return wants({ web: "first words" });
+      if (received.length > 2) return write(res, "It opens at nine [1].");
+      await between();
+      wants({ web: "words after that" }, { page: "w1" });
+    };
+    const answered = async (answer: () => Promise<Followed>) => {
+      [searched, fetched, received] = [[], [], []];
+      const got = await answer();
+      expect(types(got)).not.toContain("consent");
+      expect(got.text).toBe("It opens at nine [1].");
+      return got;
+    };
+    /** Expects the first search alone to have gone out, and the model to be told why there is no more. */
+    const ends = async (answer: () => Promise<Followed>) => {
+      const got = await answered(answer);
+      expect([searched, fetched]).toEqual([["first words"], ["/hours"]]);
+      expect(received[2]!.messages.at(-1)!.content.match(/The person doesn't want this looked up on the web\./g)).toHaveLength(2);
+      expect(got.events.filter((event) => event.type === "tool").map((event) => event.code ?? "ok")).toEqual(["ok", "refused", "refused"]);
+    };
+    const chatId = await newChat({ scope: "all" });
+    const forbid = async () => ok(await boris.patch(`${A}/chats/${chatId}`, { web: false }));
+    const card = async (askId: string, question: string) => {
+      reply = searching();
+      received = [];
+      expect(types(await followed({ chatId, askId, question }))).toEqual(["consent", "timing"]);
+    };
+    // In the answer that goes on after the yes, and in one of a conversation that had it already.
+    await card("question-back-01", "When does the pool open?");
+    reply = twice(forbid);
+    await ends(() => consented({ chatId, askId: "question-back-02", of: "question-back-01", grant: "chat" }));
+    await card("question-back-03", "And on Sundays?");
+    await consented({ chatId, askId: "question-back-04", of: "question-back-03", grant: "chat" });
+    reply = twice(forbid);
+    await ends(() => followed({ chatId, question: "And on Mondays?" }));
+    // The choice never to be asked, taken back in the settings.
+    const choose = async (web: string) => ok(await boris.put(`${A}/prefs`, { web }));
+    await choose("always");
+    reply = twice(() => choose("ask"));
+    await ends(() => followed({ chatId, question: "And on Tuesdays?" }));
+    // While that choice stands, it isn't the conversation's yes that counts; and the words of a question allow the web for their answer.
+    await choose("always");
+    reply = twice(forbid);
+    await answered(() => followed({ chatId, question: "And on Fridays?" }));
+    expect(searched).toEqual(["first words", "words after that"]);
+    reply = twice(() => choose("ask"));
+    await answered(() => followed({ chatId, question: "Search the web: when does it open on Saturdays?" }));
+    expect(searched).toEqual(["first words", "words after that"]);
+  });
+
+  it("reads an address that was typed without https, without asking, and none in a question that says not to", async () => {
+    await withWeb();
+    const asked: string[] = [];
+    vi.spyOn(pageFetcher(app), "fetch").mockImplementation(async (url) => {
+      asked.push(String(url));
+      return { url: String(url), title: "Opening hours", text: "The pool opens at nine.", truncated: false } as WebPage;
+    });
+    const chatId = await newChat({ scope: "all" });
+    reply = reading;
+    for (const [question, url] of [
+      ["What does www.example.org say?", "https://www.example.org/"],
+      ["Was steht auf example.org/hours?", "https://example.org/hours"],
+      ["Don't add it twice: www.example.org/hours", "https://www.example.org/hours"],
+    ] as const) {
+      asked.length = 0;
+      const got = await followed({ chatId, question });
+      expect([types(got).includes("consent"), got.text, asked], question).toEqual([false, "It opens at nine [1].", [url]]);
+    }
+    asked.length = 0;
+    for (const question of ["Don't open www.example.org: when does the pool open?", "Öffne example.org/hours nicht. Wann öffnet das Bad?", "Such nicht im Internet: was habe ich zu www.example.org notiert?"]) {
+      received = [];
+      const got = await followed({ chatId, question });
+      expect([types(got).includes("consent"), got.text, asked], question).toEqual([false, "I couldn't read it.", []]);
+      expect(received[0]!.system, question).toContain("the person said no for this answer");
+    }
+    // An address of the app itself is none of the web: it allows no search.
+    reply = searching();
+    expect(types(await followed({ chatId, question: `When does the pool open? See ${app.config.appUrl}/page/pool` }))).toEqual(["consent", "timing"]);
+    expect(searched).toEqual([]);
+  });
+
+  it("tells the chat what the model wrote beside a lookup that broke off, and keeps it as a passing note", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) => write(res, received.length === 1 ? `I'll look that up.\n<${seen.act}>{"tools":[{"find":"pool"` : "I don't know.");
+    const got = await followed({ chatId, question: "When does the pool open?" });
+    const note = { kind: "note", label: "I'll look that up." };
+    expect(got.parts[0]).toEqual({ type: "tools", calls: [], note: note.label });
+    expect([got.text, got.shown.activity]).toEqual(["I don't know.", [note]]);
+    expect((await messagesOf(chatId))[1]).toMatchObject({ content: "I don't know.", activity: [note] });
+  });
+
+  /** A model that puts milk on the list and wants the web for the rest; it writes the same each time it is asked. */
+  const milkAndPool =
+    (list: { name: string }) =>
+    (res: http.ServerResponse, seen: Seen, finish = "stop") =>
+      RESULTS.test(seen.text)
+        ? write(res, /The pool opens at nine/.test(seen.text) ? "The pool opens at nine [1]." : "I couldn't find out.")
+        : write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ web: "pool opening hours" }] })}`, { finish });
+  const WISH = "Add milk to the shopping list, and tell me when the pool opens";
+  const refusing = (res: http.ServerResponse) => {
+    res.writeHead(502, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: { message: "Bad gateway" } }));
+  };
+  const became = async (askId: string) => (await boris.get(`${A}/asks/${askId}`)).json() as { state: string; changed: boolean; message: Record<string, any> | null };
+  const answers = (got: Followed) => got.events.filter((event) => event.type === "changes").map((event) => event.answer as string);
+  /** What the plugin keeps, as a server that stops in the middle leaves it: taken now, and put back after another start. */
+  const snapshot = () => {
+    const sql = app.db.$client;
+    const rows = sql.prepare("SELECT * FROM plugin_records").all() as Record<string, unknown>[];
+    return async (values: Record<string, unknown>) => {
+      ok(await boris.patch("/api/admin/plugins/assistant", { enabled: false }));
+      sql.prepare("DELETE FROM plugin_records").run();
+      for (const row of rows) sql.prepare(`INSERT INTO plugin_records (${Object.keys(row).join(", ")}) VALUES (${Object.keys(row).map(() => "?").join(", ")})`).run(...Object.values(row));
+      await enable(values);
+    };
+  };
+  const webValues = () => ({ webService: "searx", webAddress: origin, webAllowPrivate: true });
+  /** Sends a request over the network, which can be left in the middle. */
+  const sending = async (path: string, body: object) => {
+    if (!app.server.listening) await app.listen({ port: 0, host: "127.0.0.1" });
+    const req = http.request(`http://127.0.0.1:${(app.server.address() as AddressInfo).port}${A}${path}`, { method: "POST", headers: { cookie: boris.cookie, "content-type": "application/json" } }, (res) => {
+      res.on("data", () => {});
+      res.on("error", () => {});
+    });
+    req.on("error", () => {});
+    req.end(JSON.stringify({ way: "quick", v: 2, tz: "Europe/Paris", ...body }));
+    return () => void req.destroy();
+  };
+
+  // A refused call is asked once more after a wait of 1.5 s: tests with several refusals need more than the usual five seconds.
+  it("agrees to nothing with a yes that the service refused, so that a no after it is the last word", async () => {
+    await withWeb();
+    for (const grant of ["chat", "always"]) {
+      const chatId = await newChat({ scope: "all" });
+      reply = searching();
+      await followed({ chatId, askId: `question-last-${grant}`, question: "When does the pool open?" });
+      reply = refusing;
+      expect((await consenting({ chatId, askId: `question-last-${grant}-1`, of: `question-last-${grant}`, grant })).statusCode).toBe(502);
+      expect([(await boris.get(`${A}/chats/${chatId}`)).json().chat.web, (await boris.get(`${A}/prefs`)).json()]).toEqual([null, { web: "ask" }]);
+      reply = searching();
+      await consented({ chatId, askId: `question-last-${grant}-2`, of: `question-last-${grant}`, grant: "no" });
+      expect(types(await followed({ chatId, question: "And on Sundays?" })), grant).toEqual(["consent", "timing"]);
+      expect(searched).toEqual([]);
+    }
+    // One that is taken is told in the head already.
+    const chatId = await newChat({ scope: "all" });
+    await followed({ chatId, askId: "question-last-head", question: "When does the pool open?" });
+    const got = await consented({ chatId, askId: "question-last-head-1", of: "question-last-head", grant: "chat" });
+    expect(got.head).toMatchObject({ chat: { web: { host: new URL(origin).host } } });
+    // The same where conversations aren't kept.
+    await enable({ keepChats: false, ...webValues() });
+    const messages = [{ role: "user", content: "When does the pool open?" }];
+    await followed({ messages, askId: "question-last-loose" });
+    reply = refusing;
+    expect((await boris.post(`${A}/ask`, { way: "quick", v: 2, messages, askId: "question-last-loose-1", consentOf: "question-last-loose", grant: "always" })).statusCode).toBe(502);
+    expect((await boris.get(`${A}/prefs`)).json()).toEqual({ web: "ask" });
+  }, 30_000);
+
+  it("works a question anew whose answer changed something and then failed, under the same id, and changes nothing twice", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const table = (res: http.ServerResponse, seen: Seen) =>
+      RESULTS.test(seen.text) ? write(res, "It holds milk.") : write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ table: "Shopping" }] })}`);
+    const failing = (res: http.ServerResponse, seen: Seen) => (RESULTS.test(seen.text) ? refusing(res) : table(res, seen));
+    for (const [n, body] of [{ chatId, question: "Add milk to the shopping list and tell me what is on it" }, { messages: [{ role: "user", content: "Add milk to the shopping list and tell me what is on it" }] }].entries()) {
+      const askId = `question-anew-${n}000`;
+      const rows = (await titles(list.id)).length + 1;
+      reply = failing;
+      const first = await followed({ ...body, askId });
+      expect(first.error).toBeTruthy();
+      expect(await became(askId)).toMatchObject({ state: "done", changed: true });
+      // Refused at once this time: what was known of the question still is.
+      reply = refusing;
+      expect((await boris.post(`${A}/ask`, { way: "quick", v: 2, ...body, askId })).statusCode).toBe(502);
+      expect((await became(askId)).changed).toBe(true);
+      reply = table;
+      const again = await followed({ ...body, askId });
+      expect([again.error, again.head.again ?? null, answers(again)]).toEqual([null, null, answers(first)]);
+      expect(again.text).toContain("It holds milk.");
+      // Whole now, it is given again as it is.
+      received = [];
+      expect((await followed({ ...body, askId })).head).toMatchObject({ again: true });
+      expect(received).toHaveLength(0);
+      expect(await titles(list.id)).toHaveLength(rows);
+    }
+  }, 30_000);
+
+  it("names with each answer that is kept the question its changes are kept under, also with an error", async () => {
+    await withWeb();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    reply = milkAndPool(list);
+    await followed({ chatId, askId: "question-under-01", question: WISH });
+    reply = (res, seen) => milkAndPool(list)(res, seen, "length");
+    await consented({ chatId, askId: "question-under-02", of: "question-under-01", grant: "chat" });
+    expect((await messagesOf(chatId))[1]).toMatchObject({ error: expect.any(String), answerOf: "question-under-01" });
+    // Asked again after a reload, under a new id, the service refuses it: the message of that knows the first question as well.
+    reply = refusing;
+    expect((await boris.post(`${A}/ask`, { way: "quick", v: 2, chatId, askId: "question-under-03", question: WISH, answerOf: "question-under-01" })).statusCode).toBe(502);
+    const refusedNow = (await messagesOf(chatId)).at(-1)!;
+    expect(refusedNow).toMatchObject({ error: expect.any(String), answerOf: "question-under-01" });
+    reply = milkAndPool(list);
+    await followed({ chatId, askId: "question-under-04", question: WISH, answerOf: refusedNow.answerOf });
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    // One that is its own names itself.
+    reply = saying("Nothing else.");
+    await followed({ chatId, askId: "question-under-05", question: "Anything else?" });
+    expect((await messagesOf(chatId)).at(-1)).toMatchObject({ answerOf: "question-under-05" });
+  }, 30_000);
+
+  it("knows which answer a question goes on with also after a try that was refused", async () => {
+    await withWeb();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    reply = milkAndPool(list);
+    await followed({ chatId, askId: "question-still-01", question: WISH });
+    reply = (res, seen) => milkAndPool(list)(res, seen, "length");
+    await consented({ chatId, askId: "question-still-02", of: "question-still-01", grant: "chat" });
+    reply = milkAndPool(list);
+    // The limit of the day refuses it before anything of it is kept.
+    await enable({ dailyLimit: 1, ...webValues() });
+    const again = { way: "quick", v: 2, chatId, askId: "question-still-02", question: WISH };
+    const limited = await boris.post(`${A}/ask`, again);
+    expect([limited.statusCode, limited.json().error]).toEqual([429, "daily_limit"]);
+    await enable({ dailyLimit: 0, ...webValues() });
+    await followed(again);
+    expect(await titles(list.id)).toEqual(["Milk"]);
+
+    // Where conversations aren't kept, so does any refusal of the service.
+    await enable({ keepChats: false, ...webValues() });
+    const messages = [{ role: "user", content: WISH }];
+    await followed({ messages, askId: "question-still-03" });
+    reply = (res, seen) => milkAndPool(list)(res, seen, "length");
+    await followed({ messages, askId: "question-still-04", consentOf: "question-still-03", grant: "chat" });
+    reply = refusing;
+    expect((await boris.post(`${A}/ask`, { way: "quick", v: 2, messages, askId: "question-still-04" })).statusCode).toBe(502);
+    reply = milkAndPool(list);
+    await followed({ messages, askId: "question-still-04" });
+    expect(await titles(list.id)).toEqual(["Milk", "Milk"]);
+    // One that never came to anything is still unknown.
+    reply = refusing;
+    await boris.post(`${A}/ask`, { way: "quick", v: 2, messages, askId: "question-still-05" });
+    expect((await boris.get(`${A}/asks/question-still-05`)).statusCode).toBe(404);
+  }, 30_000);
+
+  it("lets the card wait again when the server was stopped while the answer went on, and shows no change twice", async () => {
+    await withWeb();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    reply = milkAndPool(list);
+    const first = await followed({ chatId, askId: "question-crash-01", question: WISH });
+    const before = await messagesOf(chatId);
+    // Stopped while the first reply after the yes is awaited.
+    let back: ReturnType<typeof snapshot> | null = null;
+    reply = (res, seen) => {
+      back ??= snapshot();
+      milkAndPool(list)(res, seen);
+    };
+    await consented({ chatId, askId: "question-crash-02", of: "question-crash-01", grant: "chat" });
+    await back!(webValues());
+    expect(await messagesOf(chatId)).toEqual(before);
+    expect(await became("question-crash-02")).toMatchObject({ state: "nothing", changed: true, message: { id: before[1]!.id, answer: answers(first)[0], consent: { of: "question-crash-01" } } });
+    expect(await messagesOf(chatId)).toEqual(before);
+    reply = milkAndPool(list);
+    const got = await consented({ chatId, askId: "question-crash-03", of: "question-crash-01", grant: "chat" });
+    expect(got.text).toBe("Milk goes on the list.\n\nThe pool opens at nine [1].");
+    expect([await titles(list.id), (await messagesOf(chatId)).length]).toEqual([["Milk"], 2]);
+  });
+
+  it("shows a change that was first made after the yes in the message that waited, when the server was stopped then", async () => {
+    await withWeb();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    await followed({ chatId, askId: "question-after-01", question: "Look up when the pool opens and add milk to the shopping list" });
+    const [, waited] = await messagesOf(chatId);
+    let back: ReturnType<typeof snapshot> | null = null;
+    // No page is read, so the change isn't one that has to wait.
+    reply = (res, seen) => {
+      if (!RESULTS.test(seen.text)) return write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ table: "Shopping" }] })}`);
+      back = snapshot();
+      return write(res, "It holds milk.");
+    };
+    const got = await consented({ chatId, askId: "question-after-02", of: "question-after-01", grant: "chat" });
+    await back!(webValues());
+    expect(await became("question-after-02")).toMatchObject({ state: "done", changed: true, message: { id: waited!.id, answer: answers(got)[0] } });
+    const kept = await messagesOf(chatId);
+    expect(kept).toHaveLength(2);
+    expect(kept[1]).toMatchObject({ id: waited!.id, answer: answers(got)[0], answerOf: "question-after-01" });
+    expect(kept[1]).not.toHaveProperty("consent");
+  });
+
+  it("puts a lost answer after no other question, and takes the card off none", async () => {
+    await withWeb();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    let back: ReturnType<typeof snapshot> | null = null;
+    reply = (res, seen) => {
+      if (!RESULTS.test(seen.text)) return write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ table: "Shopping" }] })}`);
+      back = snapshot();
+      return write(res, "It holds milk.");
+    };
+    await followed({ chatId, askId: "question-late-01", question: "Add milk to the shopping list and tell me what is on it" });
+    await back!(webValues());
+    reply = searching();
+    await followed({ chatId, askId: "question-late-02", question: "When does the pool open?" });
+    const before = await messagesOf(chatId);
+    expect(before.map((m) => [m.role, !!m.consent])).toEqual([["user", false], ["user", false], ["assistant", true]]);
+    expect(await became("question-late-01")).toMatchObject({ state: "done", changed: true });
+    expect(await messagesOf(chatId)).toEqual(before);
+    expect((await consented({ chatId, askId: "question-late-03", of: "question-late-02", grant: "chat" })).text).toBe("It opens at nine [1].");
+  });
+
+  it("tells the model of an answer that changed something and then broke off", () => {
+    const question = { role: "user", content: "Add milk and tell me what is on it" };
+    const told = (answer: object) => turnsRead([question, { role: "assistant", way: "quick", content: "", ...answer }]).map((t: { content: string }) => t.content);
+    expect(told({ answer: "a1", error: "HTTP 400", content: "Milk goes on the list." })).toEqual([question.content, "Milk goes on the list.\n\n(The changes for this were written. Then the answer broke off.)"]);
+    expect(told({ answer: "a1", stopped: true })).toEqual([question.content, "(The changes for this were written. Then the answer broke off.)"]);
+    // Without a change, or with a text that was only stopped, as before.
+    expect(told({ error: "HTTP 400", content: "Milk" })).toEqual([]);
+    expect(told({ answer: "a1", stopped: true, content: "Milk goes on" })).toEqual([question.content, "Milk goes on"]);
+  });
+
+  it("gives back the request of an undo by a word that the model was asked about and the service refused", async () => {
+    await enable();
+    ok(await boris.put("/api/admin/settings", { aiRuns: false }));
+    const chatId = await newChat({ scope: "all" });
+    const used = async () => (await boris.get(`${A}/info`)).json().used as number;
+    const before = await used();
+    reply = refusing;
+    expect((await boris.post(`${A}/ask`, { way: "quick", v: 2, chatId, askId: "question-undo-01", question: "Undo that" })).statusCode).toBe(502);
+    expect(await used()).toBe(before);
+    reply = saying("There is nothing to undo.");
+    await followed({ chatId, question: "Undo that" });
+    expect(await used()).toBe(before + 1);
+  });
+
+  it("knows of an answer that is being written also after the plugin's settings were saved", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    let release = () => {};
+    reply = (res, seen) => {
+      if (!RESULTS.test(seen.text)) return write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ table: "Shopping" }] })}`);
+      release = () => write(res, "It holds milk.");
+    };
+    await sending("/ask", { chatId, askId: "question-saved-01", question: "Add milk to the shopping list and tell me what is on it" });
+    await waitFor(() => received.length === 2);
+    await enable({ dailyLimit: 50 });
+    expect((await became("question-saved-01")).state).toBe("writing");
+    const second = await boris.post(`${A}/ask`, { way: "quick", v: 2, chatId, askId: "question-saved-02", question: "Hello" });
+    expect([second.statusCode, second.json().error]).toEqual([409, "chat_busy"]);
+    release();
+    await waitFor(async () => (await became("question-saved-01")).state === "done");
+    expect(await messagesOf(chatId)).toMatchObject([{ role: "user" }, { role: "assistant", content: expect.stringContaining("It holds milk."), answer: expect.any(String) }]);
+    reply = saying("Hello.");
+    expect((await followed({ chatId, question: "Hello" })).text).toBe("Hello.");
+  });
+
+  it("keeps no number of a source in an answer that broke off before it told of its sources", async () => {
+    await enable();
+    const page = await boris.createPage(await boris.personalWorkspace(), "Offer");
+    const chatId = await newChat({ scope: "page", pageId: page });
+    reply = (res) => write(res, "The offer of the installer is 14,200 euros [1]. It is valid until May, and `items[0]` stays.\nMore of", { finish: "length" });
+    const got = await followed({ chatId, askId: "question-number-1", question: "What does the offer say?", title: "Offer", text: "14,200 euros" }, "/chat");
+    expect(got.error).toBeTruthy();
+    const kept = (await messagesOf(chatId))[1]!;
+    expect(kept.content).toBe("The offer of the installer is 14,200 euros. It is valid until May, and `items[0]` stays.\nMore of");
+    expect(kept).not.toHaveProperty("sources");
+  });
+
+  it("keeps with an answer that broke off after a lookup the open page that its text refers to", async () => {
+    await enable();
+    const page = await boris.createPage(await boris.personalWorkspace(), "Offer");
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    let text = "";
+    reply = (res, seen) => (received.length % 2 === 1 ? write(res, `<${seen.act}>{"tools":[{"table":"Shopping"}]}`) : write(res, text, { finish: "length" }));
+    const kept = async (askId: string) => {
+      const got = await followed({ chatId, askId, question: "What does the offer say?", openPageId: page }, "/ask");
+      expect(got.error).toBeTruthy();
+      return (await messagesOf(chatId)).at(-1)!;
+    };
+    const table = { n: 2, id: list.id, title: "Shopping", cited: false };
+    text = "The offer is 14,200 euros [1].\nMore of";
+    expect(await kept("question-broke-01")).toMatchObject({ content: text, sources: [{ n: 1, id: page, title: "Offer", cited: true }, table] });
+    text = "The offer is 14,200 euros.\nMore of";
+    expect((await kept("question-broke-02")).sources).toEqual([table]);
+  });
+
+  it("goes on about the page that was open when the question was asked", async () => {
+    await withWeb();
+    const space = await boris.personalWorkspace();
+    const [alpha, beta] = [await boris.createPage(space, "Alpha page"), await boris.createPage(space, "Beta page")];
+    const open = () => / title="([^"]*)" open="the page they are reading"/.exec(received.at(-2)!.messages[0]!.content)?.[1] ?? null;
+    const question = "Look up when the pool opens and write it on this page";
+    reply = searching();
+    const chatId = await newChat({ scope: "all" });
+    await followed({ chatId, askId: "question-open-01", question, openPageId: alpha });
+    await consented({ chatId, askId: "question-open-02", of: "question-open-01", grant: "chat", openPageId: beta });
+    expect(open()).toBe("Alpha page");
+    // Asked with none open, it is about none.
+    const other = await newChat({ scope: "all" });
+    await followed({ chatId: other, askId: "question-open-03", question });
+    await consented({ chatId: other, askId: "question-open-04", of: "question-open-03", grant: "chat", openPageId: beta });
+    expect(open()).toBeNull();
+    // The same where conversations aren't kept.
+    await enable({ keepChats: false, ...webValues() });
+    const messages = [{ role: "user", content: question }];
+    await followed({ messages, askId: "question-open-05", openPageId: alpha });
+    await followed({ messages, askId: "question-open-06", consentOf: "question-open-05", grant: "chat", openPageId: beta });
+    expect(open()).toBe("Alpha page");
+  });
+
+  it("says of an answer that was left right after the yes what had been changed before", async () => {
+    await withWeb();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const messages = [{ role: "user", content: WISH }];
+    for (const kept of [true, false]) {
+      const [askId, next] = [`question-leave-${kept}`, `question-leave-${kept}-1`];
+      if (!kept) await enable({ keepChats: false, ...webValues() });
+      reply = milkAndPool(list);
+      const first = await followed({ ...(kept ? { chatId, question: WISH } : { messages }), askId });
+      const rows = await titles(list.id);
+      received = [];
+      // The first reply has begun, and has said nothing yet.
+      reply = (res) => void res.writeHead(200, { "content-type": "text/event-stream" }).write(chunk("Milk"));
+      const leave = await sending(kept ? "/consent" : "/ask", { askId: next, grant: "chat", ...(kept ? { chatId, of: askId } : { messages, consentOf: askId }) });
+      await waitFor(() => received.length === 1);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      leave();
+      await waitFor(async () => (await became(next)).state !== "writing");
+      expect(await became(next), String(kept)).toMatchObject({ state: "nothing", changed: true, message: { answer: answers(first)[0], answerOf: askId } });
+      // Sent once more, it goes on with that.
+      reply = milkAndPool(list);
+      expect(answers(await followed({ ...(kept ? { chatId, question: WISH } : { messages }), askId: next }))).toEqual(answers(first));
+      expect(await titles(list.id)).toEqual(rows);
+    }
+  });
+
+  it("takes an answer to the card for twelve hours after the question, and takes a card off that can't be answered", async () => {
+    await withWeb();
+    const HOUR = 3_600_000;
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    await followed({ chatId, askId: "question-hours-01", question: "Does the pool open tomorrow?" });
+    const [question] = await messagesOf(chatId);
+    const asked = (hours: number) => app.db.$client.prepare("UPDATE plugin_records SET data = json_set(data, '$.at', ?) WHERE id = ?").run(Date.now() - hours * HOUR, question!.id);
+    asked(12.1);
+    for (const grant of ["no", "chat"]) {
+      const late = await consenting({ chatId, askId: "question-hours-02", of: "question-hours-01", grant });
+      expect([late.statusCode, late.json().error]).toEqual([409, "consent_gone"]);
+      const taken = (await messagesOf(chatId))[1]!;
+      expect(taken).toMatchObject({ asked: "web", content: "" });
+      expect(taken).not.toHaveProperty("consent");
+    }
+    const other = await newChat({ scope: "all" });
+    await followed({ chatId: other, askId: "question-hours-03", question: "Does the pool open tomorrow?" });
+    question!.id = (await messagesOf(other))[0]!.id;
+    asked(11.9);
+    expect((await consented({ chatId: other, askId: "question-hours-04", of: "question-hours-03", grant: "chat" })).text).toBe("It opens at nine [1].");
+
+    await enable({ keepChats: false, ...webValues() });
+    const messages = [{ role: "user", content: "Does the pool open tomorrow?" }];
+    await followed({ messages, askId: "question-hours-05" });
+    const yes = { way: "quick", v: 2, messages, askId: "question-hours-06", consentOf: "question-hours-05", grant: "chat" };
+    app.db.$client.prepare("UPDATE plugin_records SET data = json_set(data, '$.paused.at', ?) WHERE id = 'question-hours-05'").run(Date.now() - 12.1 * HOUR);
+    const late = await boris.post(`${A}/ask`, yes);
+    expect([late.statusCode, late.json().error]).toEqual([409, "consent_gone"]);
+    // Asked again, the new card can be answered, though it goes by the id of the first question.
+    const again = await followed({ messages, askId: "question-hours-07", answerOf: "question-hours-05" });
+    expect(again.events[0]).toMatchObject({ type: "consent", consent: { of: "question-hours-05" } });
+    expect((await followed({ ...yes, askId: "question-hours-08" })).text).toBe("It opens at nine [1].");
+  });
+
+  it("takes a yes to the card of a question that was asked again for another search service", async () => {
+    await withWeb({ keepChats: false });
+    reply = searching();
+    const messages = [{ role: "user", content: "When does the pool open?" }];
+    await followed({ messages, askId: "question-newhost-1" });
+    await enable({ keepChats: false, ...webValues(), webAddress: await standIn() });
+    const again = await followed({ messages, askId: "question-newhost-2", answerOf: "question-newhost-1" });
+    const { host, of } = again.events[0]!.consent as { host: string; of: string };
+    expect([host === new URL(origin).host, of]).toEqual([false, "question-newhost-1"]);
+    await followed({ messages, askId: "question-newhost-3", consentOf: of, grant: "chat" });
+    expect(searched).toEqual(["pool opening hours"]);
   });
 });

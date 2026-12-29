@@ -3,6 +3,166 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
+## [6.3.6] - 2026-12-29
+
+Whispmind 6.3.6 gibt dem Assistenten einen einzigen Chat. Du wählst nicht mehr zwischen **Schnell**, **Direkte Antwort**
+und **In Schritten arbeiten**: Du fragst, und der Assistent entscheidet, was die Frage braucht. Er antwortet sofort,
+sieht in deinen Seiten und Datenbanken nach, sieht in der Hilfe nach, sieht etwas im Web nach oder nimmt die Änderung
+vor, um die du gebeten hast, und er zeigt dabei, was er gerade tut. Das Web braucht dein Ja: Vor der ersten Suche fragt
+eine Karte, und **Immer** beendet das Fragen. Der Sprachchat sagt, dass er etwas nachsieht, fragt laut nach diesem Ja
+und hört in der Sprache zu, die du sprichst. Einer Routine, die im Web sucht, kannst du Seiten nennen, die sie bei jedem
+Lauf liest.
+
+Was vor dem Update zu wissen ist: Lege eine Sicherung des Datenordners an. Migrationen gibt es keine: Deine Seiten,
+Datenbanken, Unterhaltungen und Einstellungen bleiben, wie sie sind, und niemand muss sich neu anmelden. Einiges verhält
+sich danach anders. Die drei Arten zu antworten gibt es nicht mehr, ebenso wenig den Schalter über dem Feld, die Tiefe,
+die Karte vor einem Lauf und die Schaltflächen, die das Arbeiten in Schritten anboten. Eine Art ersetzt sie: Sie sieht
+selbst nach, was eine Antwort braucht, mehreres zugleich und auch mehrmals. Was bisher in Schritten erarbeitet wurde,
+wird jetzt innerhalb der Antwort nachgesehen. Frühere Unterhaltungen bleiben lesbar, und eine Antwort, die in Schritten
+erarbeitet wurde, behält ihre Karte. Für Administratoren: Der Chat richtet sich jetzt nach den Schaltern unter
+**Administration › KI**, die bisher nur von Ausführungen sprachen. Wo **KI-Ausführungen erlauben** und der Schalter für
+das Web eingeschaltet sind und ein Suchdienst eingerichtet ist, durchsucht der Chat selbst das Web und liest Seiten, für
+Mitglieder und nie für Gäste; wo beide für das Arbeiten in Schritten eingeschaltet waren, gilt das ab dem Update. Jede
+Person wird zuerst gefragt, auf einer Karte mit **Ja**, **Immer** und **Nein**: Ja gilt für die Unterhaltung, Immer für
+alle, bis sie es in den Einstellungen des Chats zurücknimmt. Wo einer der Schalter aus ist, nutzt der Chat kein Web und
+sagt das, wenn er darum gebeten wird. Eine Websuche des Chats zählt als eine Anfrage des Tages, ebenso jedes weitere
+Mal, das das Modell für eine Antwort gefragt wird: Eine Antwort, die etwas nachsieht, zählte einmal und zählt jetzt
+zwei- oder dreimal, bei einer schwierigen Frage auch öfter, sodass ein niedriger Wert bei **Anfragen pro Person und
+Tag** früher erreicht ist. Eine Antwort macht höchstens 4 Websuchen, eine Person höchstens 60 in einer Stunde. Getippte
+Fragen werden mit dem Aufwand von **Denkaufwand: Chat** beantwortet oder mit dem, der für die Unterhaltung gewählt
+wurde; die schnelle Art nutzte Niedrig, solange keiner gewählt war. Steht diese Einstellung auf Hoch oder Maximal,
+beginnt eine Antwort später als bisher eine schnelle, vor allem auf eine schwierige Frage, und kostet mehr. Wähle in
+einer Unterhaltung **Schnell** oder senke die Einstellung, um die Antworten von vorher zu bekommen. Lade nach dem Update
+alle offenen Tabs neu: Ein älterer Tab behält bis dahin seine drei Arten, und seine schnellen Antworten sehen in deinen
+Seiten nach, aber nicht im Web. Die Android-App und die Desktop-App von 6.3.5 arbeiten mit dem neuen Server weiter. Für
+Plugins: Die Bausteine des Browsers für die drei Arten bleiben unverändert exportiert, das Argument des Handlers einer
+Route hat `session`, und ein Plugin, das selbst mit `whispmind.ai.quick` antwortet, muss dessen Runden folgen (siehe
+„Geändert“). Einer Routine, die im Web sucht, lassen sich bis zu fünf Webseiten nennen, die sie bei jedem Lauf liest;
+keine liest mehr als bisher, bis jemand welche nennt.
+
+Zu 6.3.5 zurückzukehren geht, und du brauchst diese Sicherung dafür nicht: Es lief keine Migration, und 6.3.5 startet
+mit dem Datenordner, wie er ist. Es zeigt die Antworten, die 6.3.6 geschrieben hat, mit ihrem Text, ohne die Zeile, die
+sagt, was nachgesehen wurde. Eine Antwort, die auf ihrer Karte noch auf ein Ja wartet, erscheint dort als leere Antwort:
+Stelle die Frage noch einmal. Was jemand für das Web gewählt hat, Immer oder das Ja einer Unterhaltung, wird dort nicht
+beachtet, ebenso wenig die Sprache, die für die Stimme gewählt wurde. Die Webseiten, die einer Routine genannt wurden,
+liest 6.3.5 nicht, und sie gehen verloren, wenn die Routine dort gespeichert wird.
+
+### Added
+
+- Assistent: Der Chat sieht selbst nach. Hat er für eine Antwort nicht genug bekommen, fordert das Modell an, was es
+  braucht, bis zu vier Dinge zugleich, und macht mit dem Gefundenen weiter: Abschnitte und Zeilen anhand von Wörtern,
+  eine Seite oder Zeile ganz, die Tabelle einer Datenbank, die Zeilen bestimmter Tage, einen Abschnitt der Hilfe. „Was
+  haben wir zur Heizung beschlossen, und steht der Installateur auf der Aufgabenliste?“ liest die Seite und die Tabelle
+  in einem Zug. Für eine Antwort wird das Modell bei **Schnell** bis zu 3-mal gefragt, bei **Standard** 5-mal und bei
+  **Gründlich** und **Maximal** 8-mal (docs/AI_ASSISTANT.md).
+- Assistent: Der Chat sieht im Web nach, wo Administratoren es erlauben und ein Suchdienst eingerichtet ist. „Wann
+  öffnet das Schwimmbad am Sonntag?“ sucht, liest die besten Seiten und antwortet mit ihren Nummern; die Seiten stehen
+  mit ihrer Website unter der Antwort und öffnen sich nach einer Rückfrage. Auch eine Adresse in deiner Frage wird
+  gelesen: „Fasse https://example.org/oeffnungszeiten zusammen“. Das Modell schreibt nie selbst eine Adresse: Gelesen
+  wird nur, was eine Suche dieser Antwort gefunden hat oder was du getippt hast (docs/AI_ASSISTANT.md).
+- Assistent: Vor der ersten Suche fragt eine Karte **Im Web nachsehen?**, mit den Wörtern, nach denen gesucht würde, und
+  dem Suchdienst, an den sie gehen, und mit **Ja**, **Immer** und **Nein**. Ja gilt für die Unterhaltung, Immer für
+  alle. Auch ein getipptes oder gesprochenes „Ja“ oder „Nein“ beantwortet die Karte, und was du über das Ja hinaus
+  sagst, geht mit: „Ja, und setz es dann auf meine Einkaufsliste“. Es kommt keine Karte, wenn deine Frage selbst das Web
+  nennt („such im Web nach …“, „google …“) oder die Adresse enthält, die gelesen werden soll. Unter **Einstellungen** im
+  Chat nimmt **Im Web nachsehen** ein Immer zurück und **Zurücknehmen** das Ja einer Unterhaltung, auch für die Antwort,
+  die gerade geschrieben wird. Ein Ja gilt für den Suchdienst, für den es gegeben wurde, und eine Karte lässt sich 12
+  Stunden lang beantworten (docs/AI_ASSISTANT.md).
+- Assistent: Eine Frage, die sagt, dass das Web nicht genutzt werden soll, wird ohne es beantwortet, was auch immer du
+  vorher erlaubt hast: „Such nicht im Web: Was steht in meinen Notizen über das Schwimmbad?“ (docs/AI_ASSISTANT.md).
+- Assistent: Eine Antwort zeigt, was sie gerade tut: eine Zeile für jedes Nachsehen, solange es läuft, etwa „Sucht im
+  Web: «Öffnungszeiten Schwimmbad»“, eine Uhr ab der ersten Sekunde und den Text, während er geschrieben wird. Ist die
+  Antwort da, falten sich die Zeilen zu einer zusammen, etwa „Im Web nachgesehen: example.org · 8 s“; aufgeklappt zeigt
+  sie die gelesenen Seiten und sagt, warum eine nicht gelesen wurde (docs/AI_ASSISTANT.md).
+- Sprachchat: Er hört in der Sprache zu, die du sprichst, und das muss nicht die Sprache der Oberfläche sein: die auf
+  dem Gerät gewählte, sonst die des Geräts. Wo Gerät und Oberfläche verschiedene Sprachen haben, fragt das Fenster
+  einmal **Welche Sprache sprichst du?** und hört zu, sobald du gewählt hast; es zeigt die Sprache und lässt sie dich
+  ändern. Die Stimme, die vorliest, und die eigenen Sätze der Stimme richten sich danach (docs/AI_ASSISTANT.md).
+- Sprachchat: Er sagt „Ich sehe im Web nach.“, wenn er das tut, und „Einen Moment noch.“, wenn es dauert. Vor der ersten
+  Suche fragt er laut, mit den Wörtern, wenn sie kurz sind: „Soll ich im Web nach «Öffnungszeiten Schwimmbad» suchen?
+  Sag Ja oder Nein. Ja gilt für diese Unterhaltung.“, und hört deine Antwort. Der Bildschirm bleibt nur an, solange der
+  Sprachchat aktiv ist, wo der Browser das kann: Ist das Mikrofon aus, geht er aus wie sonst (docs/AI_ASSISTANT.md).
+- Routinen: Einer Routine, die im Web sucht, lassen sich bis zu fünf Webseiten nennen, die sie bei jedem Lauf liest, was
+  auch immer die Suche findet, unter **Weitere Optionen**: **Diese Seiten immer lesen**. Kopien und Vorlagen kommen ohne
+  sie. Das Feld der Websites bleibt, was es war: Eine dort getippte Adresse begrenzt die Suche auf ihre Website und wird
+  deshalb nicht gelesen (docs/ROUTINES.md).
+- Plugins: Das Argument des Handlers einer Route hat `session`, wahr, wenn die Person selbst die Anfrage aus der App
+  geschickt hat. `whispmind.ai.lookLimits` gibt die Grenzen dessen, was eine Antwort nachsieht.
+  `whispmind.ai.namesTheWeb`, `refusesTheWeb` und `plainConsent` lesen, was jemand über das Web sagt. Im Browser liest
+  `ui.ai.consentWords(message)` ein kurzes Ja oder Nein, `ui.ai.plainConsent(message)` sagt, ob es nicht mehr war als
+  das, und `ChangeCards` nimmt `asking` (docs/PLUGINS.md).
+
+### Changed
+
+- Assistent: Der Chat hat eine Art zu antworten statt drei. Der Schalter **Schnell**, **Direkte Antwort**, **In
+  Schritten arbeiten** über dem Feld ist weg, ebenso die Tiefe eines Laufs, die Karte, die vor einem Lauf fragte, und
+  die Schaltflächen, die das Arbeiten in Schritten anboten. Die Tabs **Diese Seite** und **Alles** bleiben: Sie sagen,
+  wohin eine Unterhaltung gehört und was der Assistent zu Beginn bekommt. Frühere Unterhaltungen bleiben lesbar, und
+  eine Antwort, die in Schritten erarbeitet wurde, behält ihre Karte, ihre Schritte und ihre vorgeschlagenen Änderungen
+  (docs/AI_ASSISTANT.md).
+- Assistent: Eine getippte Frage wird mit dem Denkaufwand des Chats beantwortet, der Einstellung **Denkaufwand: Chat**
+  des Plugins oder dem in der Unterhaltung gewählten; eine schnelle Antwort nutzte Niedrig, solange keiner gewählt war.
+  Eine gesprochene Frage bleibt bei Schnell, solange keiner gewählt ist. Ein höherer Aufwand lässt den Assistenten auch
+  öfter und länger nachsehen: Alles Nachsehen einer Antwort hat 20 Sekunden, bei **Gründlich** und **Maximal** 45
+  (docs/AI_ASSISTANT.md).
+- Assistent: Jedes Mal, das das Modell gefragt wird, zählt als eine Anfrage des Tages, auch das zweite und dritte Mal
+  für eine Antwort, und ebenso jede Websuche des Chats. Eine Anfrage, die der Dienst nicht angenommen hat, wird
+  zurückgegeben. Das Modell kann höchstens 4 Dinge zugleich nachsehen lassen, eine Antwort macht höchstens 4 Websuchen
+  und liest höchstens 8 Webseiten, und eine Person löst höchstens 60 Websuchen in einer Stunde aus
+  (docs/AI_ASSISTANT.md).
+- Assistent: Die Änderungen einer Antwort werden vorgenommen, sobald das Modell sie schreibt, noch bevor nachgesehen
+  wird, was es daneben anfordert. „Setz Milch auf die Einkaufsliste und sag mir, was heute ansteht“ trägt zuerst die
+  Milch ein, sofort, wo du Änderungen sofort übernehmen lässt, und antwortet dann. Eine Änderung, die auf etwas im Web
+  Gelesenem beruht, wartet immer auf **Übernehmen**, ebenso eine, um die du nach einer solchen Antwort bittest, etwa mit
+  „schreib das auf“: Der Assistent bekommt diese Antwort wieder mit und weiß so, was „das“ ist (docs/AI_ASSISTANT.md).
+- Assistent: Eine Antwort ist so lang, wie die Frage es braucht: eine Tatsache kurz, mehr, wenn du mehr verlangst, eine
+  Zusammenfassung, einen Plan oder einen Entwurf. Nach einer Tatsache nennt sie die Nummer ihrer Quelle, etwa [1], auch
+  für die Seite, die offen ist.
+- Assistent: Eine Antwort, die gestoppt wird oder deren Verbindung abbricht, behält, was sie davor geändert hat. Der
+  Chat zeigt die Änderungen mit **Rückgängig machen** und sagt „Gestoppt. Was davor geändert wurde, bleibt und lässt
+  sich rückgängig machen.“ (docs/AI_ASSISTANT.md).
+- Assistent: **Erneut versuchen** nimmt keine Änderung zweimal vor. Hat eine Antwort Milch auf die Einkaufsliste gesetzt
+  und fiel dann der KI-Dienst aus, macht der neue Versuch mit dieser Antwort weiter: Die Milch steht nur einmal auf der
+  Liste, und der Rest der Antwort wird neu erarbeitet (docs/AI_ASSISTANT.md).
+- Administration: **Administration › KI** sagt, was ihre Schalter für den Chat öffnen. **Ausführungen dürfen das Web
+  durchsuchen und lesen** heißt jetzt **Chat und Routinen dürfen das Web durchsuchen und lesen**, **Gäste dürfen
+  Ausführungen starten** heißt **Der Chat darf auch für Gäste etwas ändern**, und die Hilfe unter **KI-Ausführungen
+  erlauben** und **Ausführungen pro Person und Tag** sagt, was sie für den Chat bedeuten, der keine Ausführung mehr
+  startet (docs/AI_ASSISTANT.md).
+- Sprachchat: Die große Schaltfläche stoppt jede Antwort, auch eine, die gerade etwas nachsieht. „Erledigt.“ wird
+  gesagt, sobald etwas geändert ist, und nicht erst am Ende der Antwort. Dort sagt die Stimme, wie du es zurücknimmst:
+  „Sag ‚rückgängig‘, um es zurückzunehmen.“ Per Stimme um das Arbeiten in Schritten zu bitten, entfällt mit den
+  Schritten (docs/AI_ASSISTANT.md).
+- Web: Der Server liest vier Webseiten gleichzeitig, bisher waren es zwei. Der Chat nimmt höchstens drei davon, damit
+  eine Routine immer an die Reihe kommt (docs/AI_ASSISTANT.md).
+- Plugins: `whispmind.ai.quick` arbeitet in Runden. Sein `look()` gibt es nicht mehr: Nach jeder Antwort des Modells
+  erledigt `next()`, was sie verlangt, und sagt, ob das Modell noch einmal aufgerufen wird. Die Frage nimmt `v`,
+  `turns`, `lookMs`, `web`, `answerOf` und `said`, und `help` sagt mit `on`, ob in der Hilfe nachgesehen werden kann.
+  Die Bausteine des Browsers für die drei Arten (`RunMode`, `StepsButton`, `RunOffer`, `looksComplex`, `needsConsent`,
+  `consentMemory`) bleiben unverändert exportiert, auch wenn der Chat des Assistenten sie nicht mehr nutzt
+  (docs/PLUGINS.md).
+
+### Fixed
+
+- Assistent: Sollte eine schnelle Antwort etwas im Web nachsehen, konnte sie nur sagen, dass das Schritte bräuchte. Der
+  Chat sieht es jetzt nach. Wo er das nicht kann, sagt er in einem Satz, warum: Es ist kein Suchdienst eingerichtet, die
+  Administratoren haben es nicht erlaubt, oder Gäste dürfen es nicht.
+- Assistent: Eine Nummer in Klammern, die keine Quelle hat, etwa [2] unter einer Antwort mit einer Quelle, wird
+  entfernt, bevor die Antwort aufbewahrt wird. Ebenso Links zu Adressen, die die Antwort nicht gelesen hat, Bilder und
+  die Kurznamen, die das Modell für Zeilen und Seiten verwendet. Code bleibt, wie er geschrieben ist, ebenso die
+  Adressen in deiner Frage und Zahlen, die keine Verweise sind, etwa `row[0]`. Dasselbe gilt für eine Antwort, die
+  gestoppt wurde, und für das, was **In die Seite einfügen** schreibt (docs/AI_ASSISTANT.md).
+- Sprachchat: Eine Änderung wird in der Sprache genannt, die du sprichst. Bei englischer Oberfläche und deutscher
+  Sprache sagte die Stimme „Added to Shopping: Milk.“ und dann „Erledigt.“; jetzt sagt sie beides auf Deutsch.
+- Sprachchat: Eine Antwort, die fehlschlägt, schneidet den Satz nicht mehr ab, der gerade gesagt wird. Er wird zu Ende
+  gesagt, dann ruht das Mikrofon.
+- Sprachchat: Eine gesprochene Frage leert das Textfeld nicht mehr. Was dort steht, bleibt, etwa eine Frage, die zuvor
+  abgelehnt wurde.
+- Assistent: Auf Spanisch sprechen dich die eigenen Texte des Chats durchgehend mit „tú“ an, wie der Rest der App.
+  Dreizehn davon sagten „usted“.
+- Sicherheit: Eine Adresse des lokalen Netzwerks wird auch in ihrer übersetzten IPv6-Form abgelehnt, etwa
+  `http://[::ffff:0:10.0.0.8]/`, überall, wo der Server eine Adresse öffnet, die jemand getippt hat.
+
 ## [6.3.5] - 2026-12-28
 
 Whispmind 6.3.5 verbessert die KI-Routinen und den Assistenten. Eine Routine, die nach Einträgen sucht, lässt aus, was

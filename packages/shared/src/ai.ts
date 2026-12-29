@@ -105,6 +105,101 @@ export const AI_QUICK_LIMITS = {
 } as const;
 
 /**
+ * What the assistant may look up by itself while it answers a question of the chat:
+ * - find: the person's pages and rows, by words;
+ * - read: one page or row in full;
+ * - table: the counts and rows of one database;
+ * - days: the rows of some days, in all their databases;
+ * - web: a search of the web, with the best pages read;
+ * - page: one more page of the web;
+ * - help: the app's own help.
+ */
+export const AI_LOOK_KINDS = ["find", "read", "table", "days", "web", "page", "help"] as const;
+export type AiLookKind = (typeof AI_LOOK_KINDS)[number];
+
+/** One lookup as an answer shows it while it runs. `label`: the words, a title, the days or a host, 200 characters at most. */
+export interface AiLookCall {
+  id: string;
+  kind: AiLookKind;
+  label: string;
+}
+
+/** What an answer may show of one lookup once it is over: where it looked, never the text of a page. */
+export interface AiLookShown {
+  /**
+   * The pages it read, 10 at most, each under the number the answer refers to it with: one of the person's by `id`, one of the web by
+   * `url` (500 characters at most). `title`: 200 characters at most. `error`: why it couldn't be read, with the `status` that the
+   * site answered with, where it did; such a page has a number only when what the search said of it was given in its place.
+   * `inPart`: only a part of it was read.
+   */
+  pages?: { n?: number; id?: string; url?: string; title: string; error?: string; status?: number; inPart?: true }[];
+  /** What a search of the web found, 10 at most. */
+  results?: { url: string; title: string }[];
+  /** How many rows it gave. */
+  rows?: number;
+}
+
+/**
+ * Why a lookup gave nothing:
+ * - web_off: the web may not be used here;
+ * - no_service: nothing is set up that could search;
+ * - failed: it didn't work;
+ * - nothing: there was nothing to find;
+ * - limit: a bound of the answer, or of the person, is reached;
+ * - refused: what it asks for may not be read;
+ * - unknown: it names nothing that is known.
+ */
+export const AI_LOOK_FAILURES = ["web_off", "no_service", "failed", "nothing", "limit", "refused", "unknown"] as const;
+export type AiLookFailure = (typeof AI_LOOK_FAILURES)[number];
+
+/**
+ * What an answer asks the person before it looks something up on the web: the searches it wants to make (`queries`, which go to the
+ * search service at `host`) and the hosts of the addresses it wants to read (`pages`). `of`: the id of the question that waits for it.
+ */
+export interface AiWebConsent {
+  kind: "web";
+  host: string | null;
+  queries: string[];
+  pages: string[];
+  of: string;
+}
+
+/** What the person answers: yes for this conversation, yes from now on, or no. */
+export type AiConsentGrant = "chat" | "always" | "no";
+
+/** The bounds of what one answer looks up. */
+export const AI_LOOK_LIMITS = {
+  /** Lookups that are run of one reply of the model. */
+  perTurn: 4,
+  /** Model calls of one answer, by the effort the person chose. */
+  turns: { fast: 3, default: 5, thorough: 8, max: 8 },
+  /** Searches of the web and web pages read in one answer; the pages that a search reads by itself count. */
+  searches: 4,
+  webPages: 8,
+  /** Characters that one lookup gives at most, by its kind; `webPage`: one page that a search reads. */
+  chars: { find: 14_000, read: 20_000, table: 10_000, days: 10_000, help: 8_000, webPage: 6_000, page: 8_000 },
+  /** Characters of all the results of an answer; for a small model, of what it is given at first and the results together. */
+  room: 40_000,
+  roomSmall: 16_000,
+  /** Characters kept of a reply that is given to the model again. */
+  reply: 4_000,
+  /** The time a search has to read its pages, and all the lookups of an answer together, in milliseconds. */
+  webMs: 9_000,
+  lookMs: { fast: 20_000, default: 20_000, thorough: 45_000, max: 45_000 },
+  /** Searches of the web a person may cause in an hour. */
+  searchesPerHour: 60,
+} as const;
+
+/**
+ * What an answer did before it was written, in its order: a lookup with what came of it, or a short note. An answer keeps
+ * AI_ACTIVITY_MAX of them at most.
+ */
+export type AiActivity =
+  | { id: string; kind: AiLookKind; label: string; ok: boolean; shown?: AiLookShown; code?: AiLookFailure }
+  | { kind: "note"; label: string };
+export const AI_ACTIVITY_MAX = 30;
+
+/**
  * Whether an applied change can be taken back:
  * - ready: it can;
  * - undone: it was, and can be made again;

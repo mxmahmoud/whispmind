@@ -23,6 +23,8 @@ const TITLE_MAX = 200;
 const DAY = 86_400_000;
 /** The most days the administrator may keep conversations for (about ten years). */
 const MAX_RETENTION = 3650;
+/** How long a question of the assistant's can be answered: "tomorrow" is another day by then, and the person elsewhere. */
+export const CONSENT_FOR = DAY / 2;
 /** Ids as made here (UUIDs): anything else in an address is no conversation. */
 const ID = /^[A-Za-z0-9-]{1,64}$/;
 
@@ -36,6 +38,7 @@ const TEXTS = {
     full: "This conversation is full ({max} messages). Start a new conversation to go on.",
     storageFull: "Your saved conversations take up all the room allowed. Delete some of them to go on.",
     tooMany: "You have {max} conversations, the most allowed. Delete some to start a new one.",
+    gone: "The assistant no longer waits for this answer.",
   },
   fr: {
     off: "Les conversations ne sont pas conservées sur ce serveur.",
@@ -46,6 +49,7 @@ const TEXTS = {
     full: "Cette conversation est pleine ({max} messages). Commencez une nouvelle conversation pour continuer.",
     storageFull: "Vos conversations enregistrées occupent toute la place permise. Supprimez-en quelques-unes pour continuer.",
     tooMany: "Vous avez {max} conversations, le maximum permis. Supprimez-en pour en commencer une nouvelle.",
+    gone: "L'assistant n'attend plus cette réponse.",
   },
   de: {
     off: "Unterhaltungen werden auf diesem Server nicht gespeichert.",
@@ -56,6 +60,7 @@ const TEXTS = {
     full: "Diese Unterhaltung ist voll ({max} Nachrichten). Beginne eine neue Unterhaltung, um weiterzumachen.",
     storageFull: "Deine gespeicherten Unterhaltungen belegen den ganzen erlaubten Platz. Lösche einige davon, um weiterzumachen.",
     tooMany: "Du hast {max} Unterhaltungen, mehr sind nicht erlaubt. Lösche einige, um eine neue zu beginnen.",
+    gone: "Der Assistent wartet nicht mehr auf diese Antwort.",
   },
   es: {
     off: "Las conversaciones no se guardan en este servidor.",
@@ -66,6 +71,7 @@ const TEXTS = {
     full: "Esta conversación está llena ({max} mensajes). Empiece una conversación nueva para continuar.",
     storageFull: "Sus conversaciones guardadas ocupan todo el espacio permitido. Elimine algunas para continuar.",
     tooMany: "Tiene {max} conversaciones, el máximo permitido. Elimine algunas para empezar una nueva.",
+    gone: "El asistente ya no espera esta respuesta.",
   },
   it: {
     off: "Le conversazioni non vengono conservate su questo server.",
@@ -76,6 +82,7 @@ const TEXTS = {
     full: "Questa conversazione è piena ({max} messaggi). Inizia una nuova conversazione per continuare.",
     storageFull: "Le tue conversazioni salvate occupano tutto lo spazio consentito. Eliminane alcune per continuare.",
     tooMany: "Hai {max} conversazioni, il massimo consentito. Eliminane alcune per iniziarne una nuova.",
+    gone: "L'assistente non aspetta più questa risposta.",
   },
 };
 
@@ -95,39 +102,207 @@ export function chatTitle(question) {
 }
 
 /**
- * The turns of a conversation the model is given again, from its messages in order: each question with its answer, left
- * out when the answer failed or is empty (a question asked again after an error is then sent once).
+ * What the model is given in place of an answer that stopped to ask the person whether it may look something up on the
+ * web: it has no text, and the question it was about is still a part of the conversation.
  */
-export function turns(messages) {
+export const ASKED_WEB = "(The assistant asked whether it may look this up on the web.)";
+
+/** What the model is given after the words of an answer that wrote changes and then failed or was stopped: they are there. */
+export const BROKE_OFF = "(The changes for this were written. Then the answer broke off.)";
+
+/**
+ * A set that outlasts the plugin's restart when its settings are saved: an answer that was being written by then goes on
+ * being written, and is counted in it until it is over. One for each server (its data folder) and `name`.
+ */
+export function lastingSet(whispmind, name) {
+  const all = (globalThis[Symbol.for("whispmind.assistant.sets")] ??= new Map());
+  const key = `${whispmind.dataDir} ${name}`;
+  if (!all.has(key)) all.set(key, new Set());
+  return all.get(key);
+}
+
+/**
+ * What a model is given of an answer: its text; nothing of one that failed or is empty, unless it had changed something by
+ * then (BROKE_OFF), or stopped to ask, whether it still waits for the person (`consent`) or another question came first
+ * (`asked`).
+ */
+function saidBy(answer) {
+  const text = typeof answer.content === "string" ? answer.content.trim() : "";
+  if (typeof answer.answer === "string" && (answer.error || (answer.stopped && !text))) return [text, BROKE_OFF].filter(Boolean).join("\n\n");
+  if (answer.error || typeof answer.content !== "string") return "";
+  return answer.content.trim() ? answer.content : answer.consent || answer.asked === "web" ? ASKED_WEB : "";
+}
+
+/** The questions of a conversation that were answered, each with the message of its answer and what that says (see `turns`). */
+function answered(messages) {
   const out = [];
   for (let i = 0; i < messages.length; i++) {
     const question = messages[i];
     const answer = messages[i + 1];
     if (question?.role !== "user" || answer?.role !== "assistant") continue;
-    if (answer.error || typeof answer.content !== "string" || !answer.content.trim()) continue;
-    out.push({ role: "user", content: String(question.content ?? "") }, { role: "assistant", content: answer.content });
+    const said = saidBy(answer);
+    if (!said) continue;
+    out.push({ question, answer, said });
     i++;
   }
   return out;
 }
 
 /**
+ * The turns of a conversation the model is given again, from its messages in order: each question with its answer, left
+ * out when the answer failed or is empty and changed nothing (a question asked again after an error is then sent once). An answer that
+ * stopped to ask the person something says that it did (ASKED_WEB).
+ */
+export function turns(messages) {
+  return answered(messages).flatMap(({ question, said }) => [
+    { role: "user", content: String(question.content ?? "") },
+    { role: "assistant", content: said },
+  ]);
+}
+
+/**
  * The same turns, each answer with what is known of what it was given to read: whether that held something from outside (`outside`) or
  * of spaces that others write in (`others`). Of one worked out in steps, its run; of one kept before that was noted, the pages it cites,
- * the page of the conversation (`pageId`) among them.
+ * the page of the conversation (`pageId`) among them. A quick answer also says whether it looked something up on the web (`web`), and
+ * one of an earlier version whether it said that it couldn't look things up without work in steps (`steps`).
  */
 export function turnsRead(messages, pageId = null) {
-  const answers = messages.filter((m) => m?.role === "assistant");
-  let next = 0;
-  return turns(messages).map((turn) => {
-    if (turn.role !== "assistant") return turn;
-    while (next < answers.length && answers[next].content !== turn.content) next++;
-    const m = answers[next++] ?? {};
-    if (m.way === "quick" || typeof m.outside === "boolean") return { ...turn, outside: m.outside !== false, ...(Array.isArray(m.others) ? { others: m.others } : {}) };
+  const read = (m, turn) => {
+    if (m.way === "quick" || typeof m.outside === "boolean") {
+      const said = m.way === "quick" ? { ...(m.web === true ? { web: true } : {}), ...(m.steps ? { steps: true } : {}) } : {};
+      return { ...turn, outside: m.outside !== false, ...(Array.isArray(m.others) ? { others: m.others } : {}), ...said };
+    }
     if (typeof m.runId === "string") return { ...turn, runId: m.runId };
     return { ...turn, sources: [...(Array.isArray(m.sources) ? m.sources.map((s) => ({ id: s?.id })) : []), ...(pageId ? [{ id: pageId }] : [])] };
-  });
+  };
+  return answered(messages).flatMap(({ question, answer, said }) => [{ role: "user", content: String(question.content ?? "") }, read(answer, { role: "assistant", content: said })]);
 }
+
+/**
+ * What a message keeps of what its answer looked up: ACTIVITY_MAX lookups at most. Of each, how it went (`ok`; none for one
+ * that was stopped before it had a result), and what it may show: SHOWN_MAX pages and as many results of a search, each with
+ * a title of at most 200 characters and, of the web, an address of at most 500 (a longer one is left out: cut, it would be
+ * another address). Never the text of anything that was read.
+ */
+export const ACTIVITY_MAX = 30;
+const SHOWN_MAX = 10;
+const cutText = (value, most) => (typeof value === "string" ? value.slice(0, most) : "");
+const webAddress = (url) => (typeof url === "string" && url.length <= 500 && /^https?:\/\/\S+$/i.test(url) ? url : null);
+function shownKept(shown) {
+  if (!shown || typeof shown !== "object") return null;
+  const some = (list) => (Array.isArray(list) ? list.filter((one) => one && typeof one === "object").slice(0, SHOWN_MAX) : []);
+  const pages = some(shown.pages).map((p) => ({
+    ...(Number.isInteger(p.n) ? { n: p.n } : {}),
+    ...(typeof p.id === "string" && ID.test(p.id) ? { id: p.id } : {}),
+    ...(webAddress(p.url) ? { url: p.url } : {}),
+    title: cutText(p.title, 200),
+    // Why it couldn't be read, and the number its site answered with.
+    ...(typeof p.error === "string" && p.error ? { error: p.error.slice(0, 60) } : {}),
+    ...(Number.isInteger(p.status) ? { status: p.status } : {}),
+    ...(p.inPart ? { inPart: true } : {}),
+    // The person can no longer read it (see withReadableSources): it is named, and not linked.
+    ...(p.gone ? { gone: true } : {}),
+  }));
+  const results = some(shown.results).flatMap((r) => (webAddress(r.url) ? [{ url: r.url, title: cutText(r.title, 200) }] : []));
+  const kept = { ...(pages.length ? { pages } : {}), ...(results.length ? { results } : {}), ...(Number.isInteger(shown.rows) && shown.rows >= 0 ? { rows: shown.rows } : {}) };
+  return Object.keys(kept).length ? kept : null;
+}
+export function activityKept(list) {
+  const out = [];
+  for (const row of Array.isArray(list) ? list : []) {
+    if (out.length >= ACTIVITY_MAX) break;
+    if (!row || typeof row !== "object") continue;
+    if (row.kind === "note") {
+      // What the assistant wrote before it looked something up, in passing.
+      const label = typeof row.label === "string" ? row.label.trim().slice(0, 200) : "";
+      if (label) out.push({ kind: "note", label });
+      continue;
+    }
+    if (typeof row.id !== "string" || !ID.test(row.id) || typeof row.kind !== "string" || !/^[a-z]{1,20}$/.test(row.kind)) continue;
+    const shown = shownKept(row.shown);
+    out.push({
+      id: row.id,
+      kind: row.kind,
+      label: cutText(row.label, 200),
+      ...(typeof row.ok === "boolean" ? { ok: row.ok } : {}),
+      ...(shown ? { shown } : {}),
+      ...(typeof row.code === "string" && row.code ? { code: row.code.slice(0, 40) } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * The question an answer stopped with, as a message keeps it while it waits for the person: whether it may look this up
+ * on the web. The searches it wants to make, each as it would be sent, with the service they would go to (`host`), the
+ * sites of the addresses it wants to read (`pages`), and the id of the question that it goes on with (`of`). Null for
+ * anything else.
+ */
+const CONSENT_MAX = 8;
+export function consentKept(consent) {
+  if (!consent || typeof consent !== "object" || consent.kind !== "web" || typeof consent.of !== "string" || !ID.test(consent.of)) return null;
+  const some = (list) => (Array.isArray(list) ? list.filter((one) => typeof one === "string" && one.trim()).slice(0, CONSENT_MAX).map((one) => one.slice(0, 200)) : []);
+  return { kind: "web", host: typeof consent.host === "string" && consent.host ? consent.host.slice(0, 200) : null, queries: some(consent.queries), pages: some(consent.pages), of: consent.of };
+}
+
+/**
+ * An answer as a message keeps it, from { content, error?, stopped?, sources?, help?, outside?, others? } and, of a quick one
+ * (`way`), what came of it. `at`: when it was written. One that stopped to ask the person something (`consent`) keeps no
+ * text: it is no answer yet.
+ */
+export function answerData(answer, at = Date.now()) {
+  const quick = answer?.way === "quick";
+  const activity = quick ? activityKept(answer.activity) : [];
+  const consent = quick ? consentKept(answer.consent) : null;
+  return {
+    role: "assistant",
+    content: !consent && typeof answer?.content === "string" ? answer.content : "",
+    at,
+    // What one that waits has read so far is cited by nothing yet: its lookups say what it looked into.
+    ...(!consent && Array.isArray(answer?.sources) && answer.sources.length ? { sources: answer.sources } : {}),
+    ...(Array.isArray(answer?.help) && answer.help.length ? { help: answer.help } : {}),
+    ...(answer?.error ? { error: String(answer.error).slice(0, 2000) } : {}),
+    ...(answer?.stopped ? { stopped: true } : {}),
+    // Of a quick answer: its changes (the id the core keeps them under), and what it said of itself.
+    ...(quick
+      ? {
+          way: "quick",
+          // Asked by a chat that shows what an answer looks up: it is drawn so again. `spoken`: it was asked by voice, and names no source in its text.
+          ...(answer.v === 2 ? { v: 2 } : {}),
+          ...(answer.spoken === true ? { spoken: true } : {}),
+          ...(typeof answer.answer === "string" ? { answer: answer.answer } : {}),
+          // The page that was open when it was asked: a yes or a no goes on about that one.
+          ...(consent && typeof answer.openPageId === "string" ? { openPageId: answer.openPageId } : {}),
+          // What the server says under its changes: that some were left out, or what an undo came to.
+          ...(typeof answer.note === "string" && answer.note ? { note: answer.note.slice(0, 2000) } : {}),
+          ...(answer.steps ? { steps: true } : {}),
+          ...(answer.asks ? { asks: true } : {}),
+          // What it looked up, how long that took (ms), and whether anything of it came from the web.
+          ...(activity.length ? { activity } : {}),
+          ...(Number.isFinite(answer.ms) && answer.ms >= 0 ? { ms: Math.round(answer.ms) } : {}),
+          ...(answer.web === true ? { web: true } : {}),
+          // While it waits for the person's yes or no.
+          ...(consent ? { consent } : {}),
+        }
+      : {}),
+    // The question under which its changes are kept: asked again, it goes on with that one, and makes no change twice.
+    ...(typeof answer?.answerOf === "string" && ID.test(answer.answerOf) ? { answerOf: answer.answerOf } : {}),
+    // What a quick one read is said by the core, as it goes. Of one that broke off before anything was said, the worst is taken.
+    ...(quick || typeof answer?.outside === "boolean" ? { outside: answer.outside !== false } : {}),
+    // The spaces that others write in and that it was given texts of: whether they are trusted is asked when it is read again.
+    ...(Array.isArray(answer?.others) && answer.others.length ? { others: answer.others } : {}),
+  };
+}
+
+/**
+ * The person's yes to the web for a conversation, from what its head keeps (`web`: { host, at }). It was given while the
+ * words of a search went to one service, and holds only while they still go there (`host`: where they go today, null
+ * without a search service). Gives { host } while it holds, else null.
+ */
+export const chatWeb = (data, host = null) => (data?.web && typeof data.web === "object" && (data.web.host ?? null) === (host ?? null) ? { host: host ?? null } : null);
+
+/** Whether a question of the assistant's, asked at this time (ms), can no longer be answered. */
+export const consentOver = (at, now = Date.now()) => now - (Number(at) || 0) > CONSENT_FOR;
 
 /** The days conversations are kept for (0: until their author deletes them). */
 export function retentionDays(value) {
@@ -154,12 +329,16 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
   };
   const fail = (status, code, key, vars) => new whispmind.HttpError(status, code, text(key, vars));
   const number = (n) => n.toLocaleString(whispmind.locale());
-  /** Conversations an answer is being written in, by person and conversation. */
-  const busy = new Set();
+  /** Conversations an answer is being written in, by person and conversation, also by the plugin as it was before its settings were saved. */
+  const busy = lastingSet(whispmind, "chats");
   const lock = (userId, id) => `${userId} ${id}`;
 
-  /** A head as the browser gets it. */
-  const view = (userId, r) => ({
+  /**
+   * A head as the browser gets it. `web`: the person's yes to the web in this conversation ({ host }), while it holds: the
+   * web can be used for them now (`can`, the core's answer to that), and the words of a search go where they went when
+   * the yes was given. Null otherwise.
+   */
+  const view = (userId, r, can = whispmind.ai.webGuard(userId)) => ({
     id: r.id,
     scope: r.data?.scope === "page" ? "page" : "all",
     pageId: r.data?.scope === "page" ? r.data.pageId : null,
@@ -170,6 +349,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     createdAt: r.createdAt,
     updatedAt: Number(r.data?.lastAt) || r.createdAt,
     busy: busy.has(lock(userId, r.id)),
+    web: can.web ? chatWeb(r.data, can.searchHost) : null,
   });
   const aboutPage = (r) => r.data?.scope === "page" && typeof r.data.pageId === "string";
   const pageOf = (r) => (aboutPage(r) ? r.data.pageId : null);
@@ -228,15 +408,27 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
       .map((r) => ({ id: r.id, ...(r.data && typeof r.data === "object" ? r.data : {}) }));
   }
 
-  /** Pages cited by earlier answers that the person may no longer read: their number and title stay, not the link. */
+  /**
+   * Pages cited by earlier answers, or read for them, that the person may no longer read: their number and title stay, not
+   * the link.
+   */
   function withReadableSources(userId, list) {
-    const ids = [...new Set(list.flatMap((m) => (Array.isArray(m.sources) ? m.sources.map((s) => s?.id).filter((x) => typeof x === "string") : [])))];
+    const cited = (m) => (Array.isArray(m.sources) ? m.sources : []);
+    const looked = (m) => (Array.isArray(m.activity) ? m.activity.flatMap((row) => (Array.isArray(row?.shown?.pages) ? row.shown.pages : [])) : []);
+    const ids = [...new Set(list.flatMap((m) => [...cited(m), ...looked(m)].map((s) => s?.id).filter((x) => typeof x === "string")))];
     const readable = new Set(ids.length ? pages.readable(userId, ids) : []);
-    return list.map((m) =>
-      Array.isArray(m.sources)
-        ? { ...m, sources: m.sources.map((s) => (s && typeof s.id === "string" && !readable.has(s.id) ? { n: s.n, title: s.title, gone: true } : s)) }
-        : m,
-    );
+    const gone = (s) => s && typeof s.id === "string" && !readable.has(s.id);
+    const titled = (s) => ({ ...(s.n === undefined ? {} : { n: s.n }), title: s.title, gone: true });
+    return list.map((m) => {
+      if (!Array.isArray(m.sources) && !Array.isArray(m.activity)) return m;
+      return {
+        ...m,
+        ...(Array.isArray(m.sources) ? { sources: m.sources.map((s) => (gone(s) ? titled(s) : s)) } : {}),
+        ...(Array.isArray(m.activity)
+          ? { activity: m.activity.map((row) => (Array.isArray(row?.shown?.pages) ? { ...row, shown: { ...row.shown, pages: row.shown.pages.map((p) => (gone(p) ? titled(p) : p)) } } : row)) }
+          : {}),
+      };
+    });
   }
 
   /** The messages with the text of the answers worked out in steps (the last turns: what a model is given). */
@@ -265,7 +457,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
   function open(userId, id, scope) {
     if (!keep) throw fail(404, "not_enabled", "off");
     const r = find(userId, id);
-    if (scope && view(userId, r).scope !== scope)
+    if (scope && (r.data?.scope === "page" ? "page" : "all") !== scope)
       throw new whispmind.HttpError(400, "wrong_scope", `This conversation is about ${r.data?.scope === "page" ? "a page" : "everything"}.`);
     return r;
   }
@@ -285,15 +477,19 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
    * Starts an answer: checks the conversation (see `check`), keeps the question, and marks the conversation busy until
    * `end(answer)` keeps the answer ({ content, error?, stopped?, sources?, help?, outside?, others? }, and of a quick one what came of it). Returns
    * the conversation before the question, for the model (`history`: see `turns`; `asked`: see `turnsRead`), the head as it is now
-   * (`chat`) and `end`, which never throws and gives the id of the answer's message (null: nothing was kept).
+   * (`chat`), the id of the question's message (`questionId`) and `end`, which never throws and gives the id of the answer's message (null: nothing was kept).
    */
   function begin(userId, chat, question, { pageTitle } = {}) {
     check(userId, chat);
     const key = lock(userId, chat.id);
     busy.add(key);
     try {
-      const earlier = withRunAnswers(userId, messages(userId, chat.id));
-      records.put(userId, "msg", randomUUID(), { role: "user", content: question, at: Date.now() }, { parent: chat.id });
+      const list = messages(userId, chat.id);
+      const earlier = withRunAnswers(userId, list);
+      const questionId = randomUUID();
+      records.put(userId, "msg", questionId, { role: "user", content: question, at: Date.now() }, { parent: chat.id });
+      // An answer that waited for a yes or a no is no longer asked, now that another question follows it.
+      unask(userId, list);
       const head = change(
         userId,
         chat.id,
@@ -325,7 +521,105 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
           busy.delete(key);
         }
       };
-      return { history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), chat: view(userId, head ?? chat), end };
+      return { history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), chat: view(userId, head ?? chat), questionId, end };
+    } catch (e) {
+      busy.delete(key);
+      throw e;
+    }
+  }
+
+  /** The answer to a question of the assistant's that is no longer asked. */
+  const gone = () => fail(409, "consent_gone", "gone");
+  /**
+   * Something follows an answer that stopped to ask the person whether it may look this up on the web, or what it asked
+   * no longer holds: it is no longer asked, and no yes can go on with it. Of `list`, the messages of a conversation, those
+   * that wait lose their question and keep that they once asked (`asked`): the conversation then says why there is no
+   * answer, also where the message shows what it had changed by then.
+   */
+  function unask(userId, list) {
+    for (const { id, consent, openPageId: _, ...data } of list) if (consent) records.put(userId, "msg", id, { ...data, asked: "web" });
+  }
+  /** Where the words of a web search go today, for this person: null without a search service. */
+  const searchHost = (userId) => whispmind.ai.webGuard(userId).searchHost ?? null;
+
+  /**
+   * Whether an answer of the conversation that stopped to ask the person something can go on now, once they have said yes
+   * or no (`grant`: "chat", "always" or "no"): gives the message that waits and the question before it, and changes
+   * nothing. The message (`of`: the id that its question goes on with) has to be the newest of the conversation: a yes
+   * is for what was asked last, not for a question that something else has followed since (409 `consent_gone`). It can be
+   * answered for CONSENT_FOR after the question was asked. A yes is also for the search service that the question named:
+   * when the words of a search go elsewhere today, it answers nothing. A question that can't be answered is taken off its
+   * message, the one thing this changes. Refused, too, while an answer is
+   * being written in the conversation, and when the person's records have no room for the longest answer.
+   */
+  function waits(userId, chat, of, grant) {
+    if (busy.has(lock(userId, chat.id))) throw fail(409, "chat_busy", "busy");
+    const list = messages(userId, chat.id);
+    const waiting = list.at(-1);
+    const question = list.at(-2);
+    const asks = waiting?.role === "assistant" && waiting.consent?.of === of && question?.role === "user";
+    // The question named where the words of a search would go: when that has changed, it is asked anew, not answered.
+    if (!asks || consentOver(question.at) || (grant !== "no" && (waiting.consent.host ?? null) !== searchHost(userId))) {
+      unask(
+        userId,
+        list.filter((m) => m.consent?.of === of),
+      );
+      throw gone();
+    }
+    const room = records.usage(userId);
+    if (room.bytes + ANSWER_ROOM > room.maxBytes) throw fail(409, "chat_storage_full", "storageFull");
+    return { list, waiting, question };
+  }
+
+  /**
+   * Goes on with an answer that stopped to ask the person something (see `waits`, which is asked again here), and marks
+   * the conversation busy until `end(answer)` keeps the answer. No question is kept and none is counted: the question is
+   * the one before the message that waits, and the answer is written over that message, in its place. What it changed
+   * before it stopped stays its own, also when the answer breaks off before it says so.
+   *
+   * A yes for the conversation (`grant` "chat") stands in the head that is returned, and is noted with the conversation, with
+   * the search service it was given for, by `agree()`: once the answer has begun. Until then the person can still say no.
+   *
+   * Returns the question (`question`), the page that was open when it was asked (`openPageId`), the conversation before it (`history`, `asked`: see `begin`), the head as it is now
+   * (`chat`), `agree`, `end`, which never throws and gives the id of the message, and `leave()`, for an answer that never began:
+   * the message then waits as before.
+   */
+  function resume(userId, chat, of, grant) {
+    const { list, waiting, question } = waits(userId, chat, of, grant);
+    const key = lock(userId, chat.id);
+    busy.add(key);
+    try {
+      const agreed = grant === "chat" ? { web: { host: searchHost(userId), at: Date.now() } } : null;
+      const agree = () => void (agreed && change(userId, chat.id, (data) => ({ ...data, ...agreed })));
+      const earlier = withRunAnswers(userId, list.slice(0, -2));
+      const before = { ...(typeof waiting.answer === "string" ? { answer: waiting.answer } : {}), ...(typeof waiting.note === "string" ? { note: waiting.note } : {}) };
+      let ended = false;
+      const end = (answer) => {
+        if (ended) return null;
+        ended = true;
+        try {
+          // Deleted meanwhile: the answer goes with it, as one to a question does.
+          if (!records.get(userId, "chat", chat.id)) {
+            if (answer?.answer) runs.delete(userId, { id: answer.answer });
+            return null;
+          }
+          const id = keepAnswer(userId, chat.id, { ...before, ...answer }, { id: waiting.id });
+          change(userId, chat.id, (data) => ({ ...data, lastAt: Date.now() }));
+          return id;
+        } catch (e) {
+          whispmind.log.warn(`answer not kept: ${e instanceof Error ? e.message : e}`);
+          return null;
+        } finally {
+          busy.delete(key);
+        }
+      };
+      const leave = () => {
+        if (ended) return;
+        ended = true;
+        busy.delete(key);
+      };
+      const head = view(userId, { ...chat, data: { ...chat.data, ...agreed } });
+      return { question: String(question.content ?? ""), openPageId: waiting.openPageId ?? null, history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), chat: head, agree, end, leave };
     } catch (e) {
       busy.delete(key);
       throw e;
@@ -347,7 +641,8 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     let runId;
     try {
       const messageId = askId ?? randomUUID();
-      const earlier = withRunAnswers(userId, messages(userId, chat.id));
+      const list = messages(userId, chat.id);
+      const earlier = withRunAnswers(userId, list);
       runId = await start(turns(earlier), messageId, turnsRead(earlier, pageOf(chat)));
       const questionId = randomUUID();
       try {
@@ -358,6 +653,8 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
         const answer = { role: "assistant", content: "", runId, at };
         records.put(userId, "msg", questionId, asked, { parent: chat.id });
         records.put(userId, "msg", messageId, answer, { parent: chat.id });
+        // An answer that waited for a yes or a no is no longer asked, now that this question follows it.
+        unask(userId, list);
         head = change(
           userId,
           chat.id,
@@ -392,6 +689,12 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     return withReadableSources(userId, [{ id: r.id, ...(r.data && typeof r.data === "object" ? r.data : {}) }])[0];
   }
 
+  /** The message of a conversation that waits for the person's yes or no to this question (`of`); null when none does. */
+  function waiting(userId, chatId, of) {
+    const last = messages(userId, find(userId, chatId).id).at(-1);
+    return last?.consent?.of === of ? withReadableSources(userId, [last])[0] : null;
+  }
+
   /** A conversation up to one of its answers, as `turnsRead` gives it, also when that one was cut; empty when it says nothing or is gone. */
   function upTo(userId, chatId, messageId) {
     const chat = find(userId, chatId);
@@ -402,49 +705,33 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
   }
 
   /**
-   * Keeps an answer of which the server was stopped before it could: all that is left of it is what it changed (`answer`, the id the core
-   * keeps that under) and, if some changes were left out, the `note` on that. Gives the id of its message; null when the conversation is gone.
+   * Keeps an answer of which the server was stopped before it could: all that is left of it (`left`) is what it changed (`answer`, the
+   * id the core keeps that under, and `answerOf`, the question) and, if some changes were left out, the `note` on that. It takes its
+   * place after its question (`questionId`), or in the message whose card it was the answer to (`of`). Gives the id of its message; null
+   * when the conversation is gone or has gone on since: it is no answer to what was asked last, and takes no card off that.
    */
-  function keepLost(userId, chatId, answer, note = null) {
+  function keepLost(userId, chatId, left, { questionId = null, of = null } = {}) {
     if (!records.get(userId, "chat", chatId)) return null;
-    const id = keepAnswer(userId, chatId, { content: "", way: "quick", answer, note });
+    const last = messages(userId, chatId).at(-1);
+    const data = { content: "", way: "quick", ...left };
+    if (of && last?.consent?.of === of) return keepAnswer(userId, chatId, data, { id: last.id });
+    if (last?.role !== "user" || (questionId && last.id !== questionId)) return null;
+    const id = keepAnswer(userId, chatId, data);
     change(userId, chatId, (data) => ({ ...data, count: (Number(data.count) || 0) + 1, lastAt: Date.now() }));
     return id;
   }
 
-  /** Keeps an answer and gives its id; one too large for a record (a text of characters that take four bytes each) is kept cut. */
-  function keepAnswer(userId, chatId, answer) {
-    const content = typeof answer?.content === "string" ? answer.content : "";
-    const data = {
-      role: "assistant",
-      content,
-      at: Date.now(),
-      ...(Array.isArray(answer?.sources) && answer.sources.length ? { sources: answer.sources } : {}),
-      ...(Array.isArray(answer?.help) && answer.help.length ? { help: answer.help } : {}),
-      ...(answer?.error ? { error: String(answer.error).slice(0, 2000) } : {}),
-      ...(answer?.stopped ? { stopped: true } : {}),
-      // Of a quick answer: its changes (the id the core keeps them under), and what it said of itself.
-      ...(answer?.way === "quick"
-        ? {
-            way: "quick",
-            ...(typeof answer.answer === "string" ? { answer: answer.answer } : {}),
-            // What the server says under its changes: that some were left out, or what an undo came to.
-            ...(typeof answer.note === "string" && answer.note ? { note: answer.note.slice(0, 2000) } : {}),
-            ...(answer.steps ? { steps: true } : {}),
-            ...(answer.asks ? { asks: true } : {}),
-          }
-        : {}),
-      // A quick one that was stopped didn't get to say what it had read.
-      ...(answer?.way === "quick" || typeof answer?.outside === "boolean" ? { outside: answer.outside !== false } : {}),
-      // The spaces that others write in and that it was given texts of: whether they are trusted is asked when it is read again.
-      ...(Array.isArray(answer?.others) && answer.others.length ? { others: answer.others } : {}),
-    };
-    const id = randomUUID();
+  /**
+   * Keeps an answer and gives its id; one too large for a record (a text of characters that take four bytes each) is kept cut.
+   * `id`: the message that it is written over, which keeps its place in the conversation.
+   */
+  function keepAnswer(userId, chatId, answer, { id = randomUUID() } = {}) {
+    const data = answerData(answer);
     try {
       records.put(userId, "msg", id, data, { parent: chatId });
     } catch (e) {
       if (e?.code !== "record_too_large") throw e;
-      records.put(userId, "msg", id, { ...data, content: content.slice(0, 50_000) }, { parent: chatId });
+      records.put(userId, "msg", id, { ...data, content: data.content.slice(0, 50_000) }, { parent: chatId });
     }
     return id;
   }
@@ -467,8 +754,10 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     guard(user);
     const scope = CHAT_SCOPES.includes(query?.scope) ? query.scope : null;
     const pageId = typeof query?.pageId === "string" && query.pageId ? query.pageId : null;
+    // Whether the web can be used for them is asked once for all of them.
+    const can = whispmind.ai.webGuard(user.id);
     const found = visible(user.id, heads(user.id))
-      .map((r) => ({ r, c: view(user.id, r) }))
+      .map((r) => ({ r, c: view(user.id, r, can) }))
       .filter(({ c }) => (!scope || c.scope === scope) && (!pageId || c.pageId === pageId))
       .sort((a, b) => b.c.updatedAt - a.c.updatedAt || b.c.createdAt - a.c.createdAt);
     // Which conversations have work in steps under way, or a new answer of it: asked for the most recent ones only.
@@ -502,7 +791,9 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     return { chat: view(user.id, r), messages: withReadableSources(user.id, messages(user.id, r.id)) };
   });
 
-  // A new title, or another effort for the conversation's next questions.
+  // A new title, or another effort for the conversation's next questions. `web: false` takes the person's yes to the web
+  // back for this conversation: the assistant asks again before it looks something up there. A yes is never given here: it
+  // is the answer to a question of the assistant's (see `resume`).
   whispmind.route("PATCH", "/chats/:chatId", ({ user, params, body }) => {
     guard(user);
     const r = find(user.id, params.chatId);
@@ -510,8 +801,14 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     if (b.effort !== undefined && !CHAT_EFFORTS.includes(b.effort))
       throw new whispmind.HttpError(400, "bad_effort", `The effort is one of ${CHAT_EFFORTS.join(", ")}.`);
     if (b.title !== undefined && typeof b.title !== "string") throw new whispmind.HttpError(400, "bad_title", "The title is text.");
+    if (b.web !== undefined && b.web !== false) throw new whispmind.HttpError(400, "bad_web", "Only false can be set for the web: it takes the yes of the conversation back.");
     const title = typeof b.title === "string" ? b.title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX) : undefined;
-    const kept = change(user.id, r.id, (data) => (b.effort === undefined ? data : { ...data, effort: b.effort }), title);
+    const kept = change(
+      user.id,
+      r.id,
+      ({ web, ...data }) => ({ ...data, ...(b.web === false || web === undefined ? {} : { web }), ...(b.effort === undefined ? {} : { effort: b.effort }) }),
+      title,
+    );
     return { chat: view(user.id, kept ?? r) };
   });
 
@@ -535,5 +832,8 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
   /** The head of a conversation the person may see. */
   const head = (userId, id) => view(userId, find(userId, id));
 
-  return { keep, open, check, begin, addRun, sweep, view, head, message, upTo, keepLost };
+  /** The person's yes to the web for a conversation as it is at this moment ({ host }), null when there is none: they can take it back at any time. */
+  const webOf = (userId, id) => chatWeb(records.get(userId, "chat", id)?.data, searchHost(userId));
+
+  return { keep, open, check, begin, waits, resume, gone, addRun, sweep, view, head, webOf, message, waiting, upTo, keepLost };
 }

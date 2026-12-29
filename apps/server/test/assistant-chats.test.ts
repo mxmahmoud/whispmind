@@ -7,7 +7,7 @@ import { pages } from "../src/db/schema.js";
 import { RECORDS_MAX_BYTES } from "../src/plugins.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 // @ts-expect-error plain JavaScript plugin
-import { ANSWER_ROOM, chatTitle, MAX_CHAT_MESSAGES, turns } from "../plugins/assistant/chats.js";
+import { ANSWER_ROOM, answerData, ASKED_WEB, chatTitle, consentKept, MAX_CHAT_MESSAGES, turns, turnsRead } from "../plugins/assistant/chats.js";
 // @ts-expect-error plain JavaScript plugin
 import { DROP_MARK, ERROR_MARK, recorded, SOURCES_MARK, storedAnswer, THINK_MARK } from "../plugins/assistant/server.js";
 
@@ -412,6 +412,10 @@ describe("AI assistant: what is kept of an answer", () => {
     expect(storedAnswer(`Début${ERROR_MARK}${DROP_MARK}Refusé`)).toEqual({ content: "", error: "Refusé" });
     expect(storedAnswer(`Début${ERROR_MARK}socket hang up`, true)).toEqual({ content: "Début", stopped: true });
     expect(storedAnswer(head.slice(0, 5), true)).toEqual({ content: "", stopped: true });
+    // An answer that says at its end what its text is keeps that one, whatever was written before.
+    const final = `\u0005${JSON.stringify({ type: "final", text: "Bonjour [1]." })}\n`;
+    expect(storedAnswer(`${head}Bonjour [1][7].${final}`)).toEqual({ content: "Bonjour [1]." });
+    expect(storedAnswer(`${head}Bonjour [1][7].${final}${ERROR_MARK}Trop long`)).toEqual({ content: "Bonjour [1].", error: "Trop long" });
   });
 
   it("keeps an answer once, when it ends, when the person leaves, even before it began", async () => {
@@ -477,5 +481,43 @@ describe("AI assistant: what is kept of an answer", () => {
       { role: "user", content: "3" },
       { role: "assistant", content: "trois en partie" },
     ]);
+  });
+
+  it("keeps the question an answer stopped with in place of its text, and tells the model that the assistant had asked", () => {
+    const consent = { kind: "web", host: "search.example.org", queries: ["pool opening hours"], pages: ["pool.example.org"], of: "question-0001" };
+    // No text beside it, whatever was written, and no sources: it is no answer yet.
+    expect(answerData({ content: "Let me look.", way: "quick", v: 2, consent, answer: "answer-1", sources: [{ n: 1, id: "page-1", title: "Pool" }] }, 5)).toEqual({
+      role: "assistant",
+      content: "",
+      at: 5,
+      way: "quick",
+      v: 2,
+      answer: "answer-1",
+      consent,
+      outside: true,
+    });
+    // Only of an answer that can stop, and only what a card shows: a few searches and sites, each of a line's length.
+    expect(answerData({ content: "Fine.", consent }, 5)).toEqual({ role: "assistant", content: "Fine.", at: 5 });
+    expect(consentKept({ ...consent, host: "", queries: [...Array(12).fill("w".repeat(300)), 7, " "], pages: "pool.example.org", more: true })).toEqual({
+      kind: "web",
+      host: null,
+      queries: Array(8).fill("w".repeat(200)),
+      pages: [],
+      of: "question-0001",
+    });
+    for (const none of [null, "web", { kind: "mail", of: "question-0001" }, { kind: "web" }, { kind: "web", of: "no id!" }]) expect(consentKept(none)).toBeNull();
+
+    const asked = { role: "user", content: "When does the pool open?" };
+    const waiting = { role: "assistant", content: "", way: "quick", v: 2, consent, outside: false };
+    const list = [asked, waiting, { role: "user", content: "And the list?" }, { role: "assistant", content: "Milk.", way: "quick", outside: false }];
+    expect(turns(list)).toEqual([asked, { role: "assistant", content: ASKED_WEB }, { role: "user", content: "And the list?" }, { role: "assistant", content: "Milk." }]);
+    // With what each had read, which is known of the one that asked too.
+    expect(turnsRead(list)).toEqual([asked, { role: "assistant", content: ASKED_WEB, outside: false }, { role: "user", content: "And the list?" }, { role: "assistant", content: "Milk.", outside: false }]);
+    // One that failed is left out, whatever it had asked.
+    expect(turns([asked, { ...waiting, error: "Refused" }])).toEqual([]);
+    // Once another question has followed, the message says only that it had asked: the model is told the same.
+    const { consent: _, ...once } = { ...waiting, asked: "web" };
+    expect(turns([asked, once, ...list.slice(2)])).toEqual(turns(list));
+    expect(turns([asked, { ...once, asked: "something" }])).toEqual([]);
   });
 });

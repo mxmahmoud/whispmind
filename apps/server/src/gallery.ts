@@ -481,7 +481,8 @@ export async function useTemplateFile(
             name: a.name,
             enabled,
             trigger,
-            // A file with chosen pages or databases is refused when read; nothing written here may hold them either.
+            // A file with chosen pages or databases, or with web pages named to be read, is refused when read; nothing written
+            // here may hold them either.
             steps: remap(a.steps.map(withoutChosenSources)),
             conditions: a.conditions.length ? remap(a.conditions) : null,
             access,

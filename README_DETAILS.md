@@ -330,12 +330,14 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
   - "Map": the rows of a database as pins on a map, places added by address or with a click, the nearest ones to
     you ([docs/MAP.md](docs/MAP.md));
   - "AI assistant" (off by default): summarise, translate, improve or continue a selection, or ask about it, chat about
-    a page or about everything one can read (the answer cites the pages, rights checked), with your own key (Anthropic,
-    OpenAI, Mistral) or a model on your network (Ollama). When an administrator allows it, the chat works longer
-    questions out in steps, and routines can give the AI a task. Under "About me" each person can write once what they
-    like, for the assistant to go by. Nothing is sent without a click, except by routines
-    that someone set up with the AI and by the search by meaning, which indexes the pages, once an administrator allows
-    them ([docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)).
+    a page or about everything one can read, with your own key (Anthropic, OpenAI, Mistral) or a model on your network
+    (Ollama). The chat has one way to ask: the assistant looks up what an answer needs by itself, in the pages and
+    databases one can read (the answer cites the pages, rights checked) and in the help of the app, and shows what it
+    looks up. When an administrator allows it, the chat also makes the changes one asks for, which wait for Apply or are
+    made at once with Undo, as each person chooses; it looks things up on the web, once the person has said yes; and
+    routines can give the AI a task. Under "About me" each person can write once what they like, for the assistant to go
+    by. Nothing is sent without a click, except by routines that someone set up with the AI and by the search by
+    meaning, which indexes the pages, once an administrator allows them ([docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)).
 
 ### Import, export and backups
 

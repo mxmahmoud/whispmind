@@ -228,7 +228,16 @@ function mp4Seconds(d) {
 
 const auth = (service) => (service.key ? { authorization: `Bearer ${service.key}` } : {});
 
-/** The request that turns a recording into text, in the language the person uses the app in. */
+/** The languages a recording may be said to be in: those the app speaks, in two letters. */
+const SPOKEN = /^(?:en|fr|de|es|it)$/;
+
+/**
+ * The language of a recording: the one the browser says is spoken (`said`, a value of the address), when that is one of the
+ * app's languages written exactly so, else `account`, the language of the person's account. Nothing else is handed on.
+ */
+export const languageOf = (said, account) => (typeof said === "string" && SPOKEN.test(said) ? said : account);
+
+/** The request that turns a recording into text, in the language the person speaks (see languageOf). */
 export function listenRequest(service, recording, data, language) {
   const mark = `whispmind-${randomBytes(12).toString("hex")}`;
   const field = (name, value) => `--${mark}\r\ncontent-disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;

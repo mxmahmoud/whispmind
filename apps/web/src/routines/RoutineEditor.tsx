@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMatch, useNavigate, useSearchParams } from "react-router-dom";
 import { t, usesAi, type Automation, type AutomationSaveInput, type DatabaseData, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
-import { unknownAiVariable } from "../buttons/aiStepForm";
+import { addressesProblem, unknownAiVariable } from "../buttons/aiStepForm";
 import { written as asWritten } from "../buttons/ButtonEditor";
 import { Button } from "../components/ui";
 import { canRunNow, hasRow, liveRun, takesOver } from "../database/automationForm";
@@ -26,6 +26,7 @@ import {
   newForm,
   ratedDatabaseOf,
   rowsFor,
+  sourcesOf,
   stepsOf,
   withoutDatabase,
   type LeftItem,
@@ -401,7 +402,9 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     const rows = rowsFor(of);
     const left = leftToDo(of, { database, target });
     const blank = refusedBlank(code, of, left);
-    let section = blank ? blank.section : refusalSection(code, of, left[0]?.section);
+    // One of the pages a step always reads: they are typed under "More options", not beside the instructions.
+    const page = error instanceof ApiError && code === "bad_step" && !!(error.details as { address?: string } | undefined)?.address;
+    let section = blank ? blank.section : page ? "more" : refusalSection(code, of, left[0]?.section);
     if (section && !rows.includes(section)) section = rows.includes("what") ? "what" : null;
     setRefusal({ section, text: blank ? t(blank.key) : routineErrorText(error) });
     if (section) {
@@ -427,10 +430,13 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     const next = { ...form, enabled: how === "on" || onAfter };
     // A value the AI step no longer gives would be written out as it stands: the server does not look for that.
     const unknown = form.kind === "steps" ? unknownAiVariable(form.steps) : null;
-    if (unknown) {
-      setRefusal({ section: "what", text: t("automation.aiUnknownVariable", unknown) });
+    // Nor is a list of pages to read sent that can't be kept as it was typed.
+    const pages = addressesProblem(sourcesOf(form));
+    if (unknown || pages) {
+      const section = unknown ? "what" : "more";
+      setRefusal({ section, text: unknown ? t("automation.aiUnknownVariable", unknown) : pages! });
       setTab("settings");
-      setOpen("what");
+      setOpen(section);
       return null;
     }
     setRefusal(null);

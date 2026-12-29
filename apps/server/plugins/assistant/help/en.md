@@ -401,23 +401,25 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
 
 - When an administrator turns it on, select text and open "✨ AI" to summarise, translate, improve or continue it, or
   ask about it; the answer goes into the page only with a click.
-- The round ✨ button opens a chat about the open page, or, with "Everything", about all you can read: pages, and the
-  rows of the databases a question is about ("Which payments are still open?"), with counts and sums. The answer names
-  the pages and databases it comes from. Questions about Whispmind itself are answered from this help.
-- A quick answer can also do what you ask for: add rows, change cells, write a page or add text to one, move something to the
-  trash. It shows each change to be applied with a click or, if you turn on that changes are made at once, makes the small ones
-  right away. Anything it changed can be undone for 30 days: press "Undo", or say or type "undo that".
+- The round ✨ button opens the chat, about the open page or, with "Everything", about all you can read. The assistant
+  looks into your pages and the rows of your databases by itself ("Which payments are still open?", with counts and
+  sums), and on the web once you say yes. The answer names its sources. Questions about Whispmind are answered from
+  this help.
+- It also does what you ask for: add rows, change cells, write a page or add text to one, move something to the trash.
+  It shows each change, to be applied with a click, or makes the small ones right away if you turn that on. Anything
+  it changed can be undone for 30 days: press "Undo", or say or type "undo that".
 - Nothing goes to the model without a click, or a routine someone set up. Pages and databases you can't read are never used
   for you.
-- "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud. "Voice
-  command" (the microphone) writes what you say in the field: press to speak and again to stop, or hold it down; look the
-  text over, then press "Send". Escape stops both. They are there once an administrator sets up a service that understands
-  speech, or allows the browser's or the device's speech recognition. They need HTTPS, but not in the Android app.
+- "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud, in the
+  language set under "Listening in". "Voice command" (the microphone) writes what you say in the field: press to
+  speak and again to stop, or hold it down; look the text over, then press "Send". Escape stops both. They are there
+  once an administrator sets up a service that understands speech, or allows the browser's or the device's speech
+  recognition. They need HTTPS, but not in the Android app.
 - The loudspeaker beside "Copy" reads any answer aloud, and stops it.
 - Administrators choose the service (Anthropic, OpenAI or a compatible server, Mistral, Ollama), the requests per day
   for each person and for the whole server, the thinking effort of each use, and whether guests may use it
   (Administration › Plugins › AI assistant). For the voice, one speech service can understand and another read aloud;
-  "Try the speech service" there shows how well and how fast.
+  "Try the speech service" there tests them.
 
 ## What the AI assistant changes at once
 
@@ -425,12 +427,14 @@ Titles: Ce que l'assistant IA modifie aussitôt | Was der KI-Assistent sofort ä
 Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, redo | aussitôt, tout de suite, appliquer, attend, confiance, espaces, annuler, rétablir | sofort, übernehmen, wartet, warten, vertrauen, Bereiche, rückgängig, wiederherstellen | al momento, enseguida, aplicar, espera, confiar, confianza, espacios, deshacer, rehacer | subito, applicare, attende, aspetta, fidarsi, fiducia, spazi, annullare, ripristinare
 
 - With "Apply the assistant's changes at once" (the settings button at the top of the chat, or My account › "AI"),
-  small changes you ask for in a quick answer are made without another click. It is off at first.
+  small changes you ask for in the chat are made without another click. It is off at first.
 - A change is made at once only where nobody but you can read it, or in a space you trust. It also waits when the assistant
   read something for it that others may have written elsewhere. Below the setting, tick the spaces you trust, such as the
   one of your household: everybody who writes there can then cause a change with what they write, and you can undo it.
 - What guests, public forms, calendars, imported files and the web say always makes changes wait. So do large changes, the
   trash, templates, and what others would be told of or see through a public link.
+- A change is made where the assistant writes it, before what it then looks up. An answer you stop may have changed
+  something before: the chat shows it, with "Undo".
 - An undo leaves what others changed since. A page or row they added to stays too, unless you choose "Move to the trash all
   the same".
 
@@ -442,8 +446,9 @@ Keywords: about me, myself, preferences, prefer, likes, dislikes, tastes, rememb
 - In My account › "AI", "About me" takes up to 2,000 characters on what you like, what you eat, whom you plan for and what
   should never be suggested. The settings of the chat lead there. The assistant goes by it in every chat, and a routine
   does when "Use what I wrote about me" is on under "What it may read".
-- It is sent to the AI service with these questions and runs, but never used for the words of a web search. In the app, only
-  you can read it: not administrators, other people, tokens or connected apps. Empty it to delete it.
+- It is sent to the AI service with these questions and runs. A routine words its web searches without it; in the chat,
+  the assistant knows it when it words one, and is told to put nothing private in a search. In the app, only you can read
+  it: not administrators, other people, tokens or connected apps. Empty it to delete it.
 
 ## Conversations and thinking effort
 
@@ -454,28 +459,34 @@ Keywords: conversation, conversations, chat, chats, effort, thinking, thorough, 
   the top of the chat lists them, on any device. Choose one to go on with it; "Rename", "Delete" and "Delete all" manage
   them, "New conversation" starts afresh. One holds 200 messages at most, and an administrator may have old ones deleted.
 - The thinking effort is chosen in the header of the chat: Standard (the administrator's), Fast, Thorough or Maximum, as
-  far as the service offers them. More effort gives better answers to hard questions, more slowly. A request counts as
-  one whatever its effort. Guests always get the administrator's.
+  far as the service offers them. It counts for every answer of the chat; a spoken question uses Fast unless you chose
+  one. More effort gives better answers to hard questions, more slowly, and more rounds of looking up: the model is
+  asked up to 3 times with Fast, 5 with Standard, 8 with Thorough or Maximum. Each time, and each web search, counts as
+  one request. Guests always get the administrator's.
 - The chat can be made wider or fill the window. An answer goes on being written when it is closed, and a dot on the ✨
   button tells when one has come.
 
-## Work in steps, web search and suggested changes
+## Looking things up, web search and suggested changes
 
-Titles: Travailler par étapes, recherche web et changements proposés | In Schritten arbeiten, Websuche und Änderungsvorschläge | Trabajar por pasos, búsqueda web y cambios sugeridos | Lavorare a passaggi, ricerca web e modifiche suggerite
+Titles: Ce que l'assistant consulte, recherche web et changements proposés | Nachschlagen, Websuche und Änderungsvorschläge | Lo que consulta el asistente, búsqueda web y cambios sugeridos | Ciò che l'assistente consulta, ricerca web e modifiche suggerite
 Keywords: assistant, AI, steps, step by step, web, web search, internet, online, research, suggest, suggests, suggested, suggestion, suggestions, proposal, searxng, brave, deepseek | assistant, IA, étapes, étape par étape, web, recherche web, chercher sur le web, internet, en ligne, proposer, propose, proposition, propositions, suggestion, suggestions | Assistent, KI, Schritt, Schritte, Schritten, schrittweise, Web, Websuche, im Web suchen, Internet, Internetsuche, online, Recherche, recherchieren, vorschlagen, Vorschlag, Vorschläge, Änderungsvorschläge | asistente, IA, pasos, paso a paso, web, búsqueda web, buscar en la web, internet, en línea, investigar, sugerir, sugiere, sugerencia, sugerencias, propuesta | assistente, IA, passaggi, passo per passo, web, ricerca web, cercare sul web, internet, online, suggerire, suggerisce, suggerimento, suggerimenti, proposta
 
-- "Work in steps" (above the question, or "Work this out in steps" under an answer) is for longer tasks: the assistant
-  plans, searches your pages, databases and the help, drafts, reviews and corrects. A card first shows its steps and what
-  may be read; choose Standard or Thorough. It runs on the server, also with the app closed, and a dot on the ✨ button
-  tells of the answer.
-- It can search the web and read public pages when an administrator set up a search service and allowed the web, and you
-  tick it for that run. Only a few search words leave the server. Never for guests.
-- It can suggest changes: a new page, text for a page, new or changed rows, a ready-made template, something for the trash. Each
-  one shows what it would change, is made only when you click "Apply", and can be undone for 30 days.
-- My account › "AI" lists your own runs, to stop or delete them.
-- An administrator allows runs, the web and AI in routines in Administration › AI; all are off at first. The search
-  service (SearXNG, Brave Search or DeepSeek Search) is set in Administration › Plugins › AI assistant. Conversations
-  have to be kept.
+- The assistant decides itself what a question needs. It can search your pages and rows, read a page or row in full,
+  read a database, the rows of certain days, and this help, several at once and again after that. The answer shows each
+  lookup in a line while it works. "Work in steps" of earlier versions is gone; its answers stay readable.
+- It can search the web and read public pages when an administrator set up a search service and allowed the web. The
+  first time, a card asks "Look this up on the web?": "Yes" counts for the conversation, "Always" for all, "No" for that
+  answer. Typing or saying yes or no works too. No card when your question names the web or holds the address; with
+  "don't search the web" in it, it is answered without. The chat's settings take back "Always" and a conversation's yes.
+  Never for guests.
+- The search service gets search words only, 120 characters at most, which the assistant words after reading what you
+  asked about: 4 searches an answer, 60 an hour. The server reads the pages found itself.
+- It changes or suggests: a new page, text for a page, new or changed rows, a ready-made template, something for the
+  trash. Each one shows what it changes, can be undone for 30 days, and waits for "Apply" unless small changes are made
+  at once. After something was read on the web, every change waits.
+- My account › "AI" lists the changes of the last 30 days and the AI runs of your routines.
+- An administrator allows AI runs, the web and AI in routines in Administration › AI; all are off at first. The search
+  service (SearXNG, Brave Search or DeepSeek Search) is set in Administration › Plugins › AI assistant.
 
 ## API, MCP and plugins
 

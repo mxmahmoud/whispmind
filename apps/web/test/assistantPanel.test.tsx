@@ -3,7 +3,7 @@ import { act } from "react";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CATALOGUES, LOCALES, setLocaleResolver, t, type MessageKey } from "@whispmind/shared";
+import { CATALOGUES, consentWords, LOCALES, plainConsent, setLocaleResolver, t, type MessageKey } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load; the assistant adds its styles to the page.
 const styles = vi.hoisted(() => {
@@ -16,7 +16,6 @@ const styles = vi.hoisted(() => {
 
 import { Markdown } from "../src/components/Markdown";
 import { FakeDocument, press as pressNode, propsOf } from "./fakeDom";
-import { turns } from "./settled";
 
 // The chat of the assistant plugin (plain JavaScript the server serves), drawn the way the app's panel host draws it.
 const CLIENT = pathToFileURL(fileURLToPath(new URL("../../server/plugins/assistant/client.js", import.meta.url))).href;
@@ -123,6 +122,13 @@ describe("the assistant's chat panel", () => {
     expect(html).toContain("Effort: High");
     const none = await load({ thinking: false, efforts: ["default"] });
     expect(draw(none.panel, pageCtx)).not.toContain("Effort:");
+    // An answer that looks things up is given the effort of the chat; the quick answer of an older server had one of its own.
+    const cards = { ChangeCards: () => null, watchRuns: () => () => {} };
+    const effort = { fast: "low", chat: "high", runs: "default" };
+    const loops = await load({ efforts: ["default"], effort, quick: { changes: false }, loop: { v: 2, web: false, search: false, searchHost: null } }, cards);
+    expect(draw(loops.panel, pageCtx)).toContain("Effort: High");
+    const older = await load({ efforts: ["default"], effort, quick: { changes: false } }, cards);
+    expect(draw(older.panel, pageCtx)).toContain("Effort: Low");
   });
 
   it("tells administrators once that the quick actions changed, and nobody else", async () => {
@@ -162,40 +168,32 @@ describe("the assistant's chat panel", () => {
     }
   });
 
-  it("offers work in steps where the app says it may be started, and shows a dot while a run works", async () => {
+  it("offers no choice of how to answer, and shows a dot while a run of an earlier conversation works", async () => {
     let watched = (_: { working: boolean; unseen: boolean }) => {};
-    let offered = true;
-    const stub = (name: string) => () => React.createElement("div", { "data-stub": name });
-    const ai = {
-      useAiInfo: () => ({ data: {} }),
-      runAvailability: () => ({ offered, blocked: null }),
-      looksComplex: () => false,
-      watchRuns: (listener: typeof watched) => ((watched = listener), () => {}),
-      consentMemory: { has: () => false, remember: () => {}, forget: () => {} },
-      needsConsent: () => true,
-      RunMode: stub("mode"),
-      RunOffer: stub("offer"),
-      RunCard: stub("card"),
-      StepsButton: stub("steps"),
+    // The pieces of work in steps are still the app's to hand out: the chat draws none of them, and asks nothing of them.
+    const gone = (name: string) => () => {
+      throw new Error(`the chat no longer uses ${name}`);
     };
-    const { panel } = await load({}, ai);
-    expect(draw(panel, pageCtx)).toContain('data-stub="mode"');
+    const ai = {
+      useAiInfo: gone("useAiInfo"),
+      runAvailability: gone("runAvailability"),
+      looksComplex: gone("looksComplex"),
+      needsConsent: gone("needsConsent"),
+      watchRuns: (listener: typeof watched) => ((watched = listener), () => {}),
+      RunMode: gone("RunMode"),
+      RunOffer: gone("RunOffer"),
+      StepsButton: gone("StepsButton"),
+      RunCard: () => null,
+      ChangeCards: () => null,
+    };
+    const { panel } = await load({ quick: { changes: true } }, ai);
+    expect(draw(panel, pageCtx)).toMatch(/<div class="ai-chat-foot"><form class="ai-chat-form">/);
     expect(panel.badge()).toBe(false);
     // Nothing to see yet: the button says that it is at work.
     watched({ working: true, unseen: false });
     expect(panel.badge()).toBe("working");
     watched({ working: false, unseen: false });
     expect(panel.badge()).toBe(false);
-
-    // Runs off, or a service that can't be used: no choice of how to answer.
-    offered = false;
-    expect(draw(panel, pageCtx)).not.toContain('data-stub="mode"');
-    // Nothing of a run could be kept where conversations aren't.
-    offered = true;
-    const unkept = await load({ chats: { keep: false, max: 500, maxMessages: 200, days: 0 } }, ai);
-    expect(draw(unkept.panel, pageCtx)).not.toContain('data-stub="mode"');
-    // An app without these pieces only answers directly.
-    expect(draw(loaded.panel, pageCtx)).not.toContain("data-stub");
   });
 
   it("shows a dot for a new answer only where its conversation can be opened", async () => {
@@ -228,68 +226,6 @@ describe("the assistant's chat panel", () => {
     }
   });
 
-  it("starts the next run at the depth and effort agreed with \"don't ask again\", and asks again after another effort", async () => {
-    // What was drawn last of each kind, to press what a person would press.
-    const drawn: Record<string, any> = {};
-    const spy = {
-      ...React,
-      createElement: (type: any, props: any, ...children: any[]) => {
-        const kind = typeof type === "string" ? (props?.className === "ai-chip" || type === "select" ? type : null) : type.kind;
-        if (kind && !(kind === "button" && drawn.button)) drawn[kind] = props;
-        return React.createElement(type, props, ...children);
-      },
-    };
-    const stub = (kind: string) => Object.assign(() => null, { kind });
-    const remembered = new Set<string>();
-    const ai = {
-      useAiInfo: () => ({ data: {} }),
-      runAvailability: () => ({ offered: true, blocked: null }),
-      looksComplex: () => false,
-      watchRuns: () => () => {},
-      consentMemory: { has: (id: string) => remembered.has(id), remember: (id: string) => void remembered.add(id), forget: (id: string) => void remembered.delete(id) },
-      needsConsent: (dontAsk: boolean) => !dontAsk,
-      RunMode: stub("mode"),
-      RunOffer: stub("offer"),
-      RunCard: stub("card"),
-      StepsButton: stub("steps"),
-    };
-    const sent: Record<string, unknown>[] = [];
-    const api = async (path: string, init?: { method?: string; body?: Record<string, unknown> }) => {
-      if (path === "/info") return info;
-      if (path === "/chats" && init?.method === "POST") return { chat: { id: "c1", title: "" } };
-      if (path === "/runs") {
-        sent.push(init!.body!);
-        return { chat: { id: "c1", title: "Plan" }, runId: `run-${sent.length}`, messages: [] };
-      }
-      return { chat: { id: "c1", title: "Plan" }, chats: [], keep: true };
-    };
-    const { panel } = await load({}, ai, { api, React: spy });
-    draw(panel, pageCtx);
-    drawn.mode.onChange({ mode: "steps", depth: "standard" });
-    delete drawn.button;
-    draw(panel, pageCtx);
-    // The first suggestion of an empty chat: it sends its words the way the composer says.
-    const suggestion = drawn.button.onClick;
-    suggestion();
-    expect(sent).toEqual([]);
-    draw(panel, pageCtx);
-    await drawn.offer.onStart({ depth: "standard", web: false, proposals: false, effort: "fast", dontAskAgain: true });
-    expect(sent).toHaveLength(1);
-
-    suggestion();
-    await vi.waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[1]).toMatchObject({ depth: "standard", effort: "fast", web: false });
-
-    // Another effort in the conversation's menu: the card again, not a run.
-    await turns();
-    draw(panel, pageCtx);
-    drawn.select.onChange({ target: { value: "thorough" } });
-    delete drawn.offer;
-    suggestion();
-    draw(panel, pageCtx);
-    expect(drawn.offer).toBeTruthy();
-    expect(sent).toHaveLength(2);
-  });
 
   /** A React that keeps the props of the buttons drawn since `clear`, by what they say, to press what a person would press. */
   function pressable() {
@@ -317,6 +253,14 @@ describe("the assistant's chat panel", () => {
     }),
   });
   const reply = (...parts: string[]) => replyUntil(null, ...parts);
+  /** An answer whose parts come when the test says so, until it ends it. */
+  const stepwise = () => {
+    let c!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start: (controller) => void (c = controller) });
+    return { body, say: (...parts: string[]) => parts.forEach((part) => c.enqueue(new TextEncoder().encode(part))), end: () => c.close() };
+  };
+  /** What an answer sends beside its text. */
+  const event = (more: Record<string, unknown>) => `\u0005${JSON.stringify(more)}\n`;
 
   it("says once that a conversation is full", async () => {
     const { spy, press } = pressable();
@@ -618,33 +562,22 @@ describe("the assistant's chat panel", () => {
     }
   });
 
-  it("asks for no spoken question while work in steps goes on, and keeps one that was refused in the field", async () => {
+  it("keeps every spoken question that was refused in the field", async () => {
     const drawn: Record<string, any> = {};
     const piece = (name: string) => (props: any) => ((drawn[name] = props), React.createElement("div", { [`data-stub-${name}`]: "" }));
     const voice = { listen: "service", speak: "device", host: "speech.example.org", seconds: 60 };
-    const remembered = new Set<string>();
     const ai = {
-      useAiInfo: () => ({ data: {}, refetch: () => {} }),
-      runAvailability: () => ({ offered: true, blocked: null }),
-      looksComplex: () => false,
       watchRuns: () => () => {},
-      consentMemory: { has: (id: string) => remembered.has(id), remember: (id: string) => void remembered.add(id), forget: (id: string) => void remembered.delete(id) },
-      needsConsent: (dontAsk: boolean) => !dontAsk,
-      RunMode: piece("mode"),
-      RunOffer: piece("offer"),
-      RunCard: piece("card"),
-      StepsButton: piece("steps"),
+      ChangeCards: piece("changes"),
       voice: { canVoice: () => true, whereTo: () => "", VoiceButton: piece("start"), DictateButton: piece("dictate"), VoiceChat: piece("chat") },
     };
-    let runs = 0;
-    const api = async (path: string, init?: { method?: string; body?: any }) => {
-      if (path === "/info") return { ...info, voice };
+    const api = async (path: string, init?: { method?: string }) => {
+      if (path === "/info") return { ...info, voice, quick: { changes: true } };
       if (path === "/chats" && init?.method === "POST") return { chat: { id: "c1", title: "" } };
-      if (path !== "/runs") return { chats: [], keep: true };
-      if (++runs > 1) throw refused("limit", "The requests of the day are used up.");
-      return { chat: { id: "c1", title: "Plan" }, messages: [{ role: "user", content: init!.body.question }, { role: "assistant", content: "", runId: "run-1" }] };
+      // Nothing was kept of a question that was refused.
+      return path === "/chats/c1" ? { chat: { id: "c1", title: "" }, messages: [] } : { chats: [], keep: true };
     };
-    const { panel } = await load({ voice }, ai, { api });
+    const { panel } = await load({ voice }, ai, { api, fetch: async () => Promise.reject(refused("limit", "The requests of the day are used up.")) });
     const doc = new FakeDocument();
     vi.stubGlobal("document", doc);
     vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc }));
@@ -654,32 +587,20 @@ describe("the assistant's chat panel", () => {
       const box = doc.body.appendChild(doc.createElement("div"));
       const root = createRoot(box as unknown as Element);
       await act(async () => root.render(panel.render(pageCtx)));
-      await act(async () => drawn.mode.onChange({ mode: "steps", depth: "standard" }));
       await act(async () => drawn.start.onStart());
+      // No card stands beside the conversation, and a question is always taken.
+      expect(drawn.chat).toMatchObject({ asks: false });
       expect(drawn.chat.ready()).toBe(true);
       const say = async (question: string) => {
         let taken: unknown;
         await act(async () => void (taken = await drawn.chat.onAsk(question)));
         return taken;
       };
-      expect(await say("Plan the move")).toBe(true);
-      await act(async () => drawn.offer.onStart({ depth: "standard", web: false, proposals: false, effort: "default", dontAskAgain: true }));
-      await act(async () => drawn.card.onWorking(true));
-
-      // The run is at work: no other question is taken, and it says so before anything is said.
-      let ready: unknown;
-      await act(async () => void (ready = drawn.chat.ready()));
-      expect(ready).toBe(false);
-      expect(box.textContent).toContain("A run is already at work in this conversation");
-      expect(await say("And on Friday?")).toBe(false);
-      await act(async () => drawn.card.onWorking(false));
-      expect(drawn.chat.ready()).toBe(true);
-      // Refused by the server, with the consent remembered.
-      expect(await say("Who helps?")).toBe(false);
+      expect(await say("Plan the move")).toBe(false);
       expect(box.textContent).toContain("The requests of the day are used up.");
       expect(await say("Who helps?")).toBe(false);
       await act(async () => drawn.chat.onEnd());
-      expect(drawn.dictate.value).toBe("And on Friday?\nWho helps?");
+      expect(drawn.dictate.value).toBe("Plan the move\nWho helps?");
       await act(async () => root.unmount());
     } finally {
       vi.unstubAllGlobals();
@@ -706,6 +627,8 @@ describe("the assistant's chat panel", () => {
       StepsButton: piece("steps"),
       ChangeCards: piece("changes"),
       ApplyAtOnce: piece("setting"),
+      consentWords,
+      plainConsent,
       voice: {
         canVoice: () => true,
         useCanRead: () => reads,
@@ -720,20 +643,46 @@ describe("the assistant's chat panel", () => {
     const sent: { path: string; body: any }[] = [];
     let answer = ["Done."];
     let until: Promise<unknown> | null = null;
-    const now = { ...info, voice, quick: { changes: true }, ...over };
+    /** An answer that the test writes piece by piece, in place of the parts above. */
+    let live: ReturnType<typeof stepwise> | null = null;
+    /** The conversation the server keeps, when the test gives it one, and what it says of it. */
+    let kept: { messages: unknown[]; chat: Record<string, unknown> } | null = null;
+    /** What the server refuses the next request with, once. */
+    let refusal: Error | null = null;
+    /** What was asked before an address was opened, what the person says to it, and what was opened. */
+    const asked: string[] = [];
+    let agrees = true;
+    const opened: unknown[][] = [];
+    // The React the plugin draws with: it keeps what the app's Markdown was given last.
+    const spy = {
+      ...React,
+      createElement: (type: any, props: any, ...children: any[]) => {
+        if (type === Markdown) drawn.markdown = props;
+        return React.createElement(type, props, ...children);
+      },
+    };
+    const now: Record<string, any> = { ...info, voice, quick: { changes: true }, ...over };
     /** What the server says of a question whose answer broke off; null: it can't be reached. */
     let state: unknown = null;
     let broken = false;
     const told: { path: string; body?: any }[] = [];
     const { panel } = await load({}, ai, {
+      React: spy,
+      ui: { Markdown, confirm: async (text: string) => (asked.push(text), agrees), alert: async () => {}, prompt: async () => null, ai },
       api: async (path: string, init?: { method?: string; body?: unknown }) => {
         told.push({ path, body: init?.body });
+        if (kept && path === "/chats" && !init?.method) return { chats: [{ id: "c1", scope: "page", pageId: "p1", pageTitle: "Notes", title: "Pool", count: kept.messages.length, updatedAt: 1, createdAt: 1 }], keep: true };
+        if (kept && path === "/chats/c1") return { chat: { id: "c1", title: "Pool", effort: "default", busy: false, ...kept.chat }, messages: kept.messages };
+        // The person's choice for the web, kept by the server.
+        if (path === "/prefs") return (now.prefs = { web: (init?.body as { web?: string } | undefined)?.web ?? "ask" });
         if (!path.startsWith("/asks/")) return path === "/info" ? now : chatApi(path, init);
         if (!state) throw Object.assign(new Error("You're offline."), { status: 0, code: "offline" });
         return state;
       },
       fetch: async (path: string, init: { body: unknown }) => {
         sent.push({ path, body: init.body });
+        if (refusal) throw [refusal, (refusal = null)][0];
+        if (live) return live;
         const res = replyUntil(until, ...answer);
         if (!broken) return res;
         const reader = res.body.getReader();
@@ -742,19 +691,44 @@ describe("the assistant's chat panel", () => {
     });
     const doc = new FakeDocument();
     vi.stubGlobal("document", doc);
-    vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc }));
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, location: { origin: "https://notes.example.org" }, open: (...how: unknown[]) => void opened.push(how) }));
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const { createRoot } = await import("react-dom/client");
     const box = doc.body.appendChild(doc.createElement("div"));
     const root = createRoot(box as unknown as Element);
     await act(async () => root.render(panel.render(ctx)));
     const field = () => box.querySelector("textarea")!;
+    const loopHead = (more: Record<string, unknown> = {}) => `\u0002${JSON.stringify({ way: "quick", v: 2, chat: { id: "c1", title: "Pool" }, sources: [], help: [], ...more })}\n`;
     return {
+      ai,
       drawn,
       box,
       doc,
       sent,
       field,
+      /** What the server answers from now on, in the form of an answer that looks things up by itself. */
+      loops: (...parts: string[]) => void (answer = [loopHead(), ...parts]),
+      loopHead,
+      /** The next answer comes as the test says it, piece by piece: `say` draws what came. */
+      writes: () => {
+        const mine = stepwise();
+        live = mine;
+        return {
+          say: (...parts: string[]) => act(async () => mine.say(...parts)),
+          end: () => act(async () => (mine.end(), void (live = null))),
+        };
+      },
+      /** The conversation the server keeps, which `opens` shows from the history. */
+      keeps: (messages: unknown[], chat: Record<string, unknown> = {}) => void (kept = { messages, chat }),
+      opens: async () => {
+        await act(async () => pressNode(box.querySelector("[data-assistant-history]")!));
+        await act(async () => pressNode(box.querySelector(".ai-hmain")!));
+      },
+      asked,
+      opened,
+      agrees: (is: boolean) => void (agrees = is),
+      refuses: (error: Error) => void (refusal = error),
+      texts: (selector: string) => box.querySelectorAll(selector).map((n) => n.textContent),
       has: (name: string) => !!box.querySelector(`[data-stub-${name}]`),
       type: (text: string) => act(async () => propsOf(field()).onChange({ target: { value: text } })),
       send: () => act(async () => propsOf(box.querySelector("form")!).onSubmit({ preventDefault: () => {} })),
@@ -774,10 +748,11 @@ describe("the assistant's chat panel", () => {
     };
   }
 
-  it("asks quickly unless the person chose another way, and the voice chat says that it asks by voice", async () => {
+  it("asks in the one way there is, and the voice chat says that it asks by voice", async () => {
     try {
       const p = await drawnPanel();
-      expect(p.drawn.mode).toMatchObject({ mode: "quick", quick: true, runs: true });
+      // Nothing to choose: no kind of answer, no depth, no hint, no card before the answer.
+      expect([p.has("mode"), p.has("steps"), p.has("offer")]).toEqual([false, false, false]);
       p.answers("Two tasks are left.");
       await p.type("What is left?");
       await p.send();
@@ -787,24 +762,23 @@ describe("the assistant's chat panel", () => {
       await act(async () => void (await p.drawn.chat.onAsk("Add milk")));
       expect(p.sent[1]!.body).toMatchObject({ question: "Add milk", way: "quick", spoken: true });
       await act(async () => p.drawn.chat.onEnd());
-
-      await act(async () => p.drawn.mode.onChange({ mode: "direct", depth: "standard" }));
-      expect(p.drawn.mode.mode).toBe("direct");
-      await p.type("And on Friday?");
-      await p.send();
-      expect(p.sent[2]!.body).not.toHaveProperty("way");
       await p.leave();
 
-      // About everything, the page that is open is named. Where runs are off, or the server is older, the switch follows.
+      // About everything, the page that is open is named.
       const all = await drawnPanel({}, databaseCtx);
-      all.runs({ offered: false, blocked: null });
       await all.type("Add a task");
-      expect(all.drawn.mode).toMatchObject({ mode: "quick", quick: true, runs: false });
       await all.send();
       expect(all.sent[0]).toMatchObject({ path: "/ask", body: { way: "quick", openPageId: "db1" } });
+      expect(all.sent[0]!.body).not.toHaveProperty("v");
       await all.leave();
+      // A server whose answers look things up by themselves is asked for that.
+      const loops = await drawnPanel(LOOP);
+      await loops.type("What is left?");
+      await loops.send();
+      expect(loops.sent[0]!.body).toMatchObject({ way: "quick", v: 2 });
+      await loops.leave();
+      // An older server, which knows no such answer, is asked for a direct one, which changes nothing.
       const older = await drawnPanel({ quick: undefined });
-      expect(older.drawn.mode).toMatchObject({ mode: "direct", quick: false });
       await older.type("What is left?");
       await older.send();
       expect(older.sent[0]!.body).not.toHaveProperty("way");
@@ -814,7 +788,7 @@ describe("the assistant's chat panel", () => {
     }
   });
 
-  it("shows what a quick answer changed, and the button for work in steps when it needs them", async () => {
+  it("shows what an answer changed, and offers no work in steps, also under an answer that says it needs them", async () => {
     try {
       const p = await drawnPanel();
       const changes = [{ proposal: { id: "p1", status: "applied" } }];
@@ -824,8 +798,8 @@ describe("the assistant's chat panel", () => {
       expect(p.drawn.changes).toEqual({ answer: "a1", changes });
       expect(p.box.textContent).toContain("Milk is on the list.");
       expect(p.box.textContent).not.toContain("\u0005");
-      expect(p.drawn.steps.kind).toBe("after");
       expect(p.box.querySelector("[data-assistant-note]")).toBeNull();
+      expect(p.texts(".ai-msg-tools").at(-1)).toBe("Insert in the pageCopy");
 
       // Some of the changes were left out: the server's note stands under the cards, as text.
       p.answers("Milk and bread are on the list.", `\u0005${JSON.stringify({ type: "changes", answer: "a2", changes, note: "1 more change was left out: <b>it</b> couldn't be used." })}\n`);
@@ -835,12 +809,13 @@ describe("the assistant's chat panel", () => {
       expect(p.box.querySelector("[data-assistant-note]")!.textContent).toBe("1 more change was left out: <b>it</b> couldn't be used.");
       expect(p.box.querySelector("[role='alert']")).toBeNull();
 
+      // What an older server says of an answer that needs steps: its text stands, and nothing is offered under it.
       p.answers("That takes longer.", '\u0005{"type":"steps"}\n');
       await p.type("Compare all plans of this year");
       await p.send();
-      expect(p.drawn.steps.kind).toBe("needed");
-      await act(async () => p.drawn.steps.onClick());
-      expect(p.drawn.offer.question).toBe("Compare all plans of this year");
+      expect(p.box.textContent).toContain("That takes longer.");
+      expect([p.has("steps"), p.has("offer")]).toEqual([false, false]);
+      expect(p.box.querySelector("[role='alert']")).toBeNull();
       await p.leave();
     } finally {
       vi.unstubAllGlobals();
@@ -1042,37 +1017,771 @@ describe("the assistant's chat panel", () => {
       await p.leave();
       const guest = await drawnPanel({ quick: { changes: false } });
       expect(guest.box.querySelector("[data-assistant-settings]")).toBeNull();
-      expect(guest.drawn.mode.mode).toBe("quick");
       await guest.leave();
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
-  it("moves what to ask about down to the field on a phone, beside how to answer", async () => {
-    const stub = (name: string) => () => React.createElement("div", { "data-stub": name });
-    const ai = {
-      useAiInfo: () => ({ data: {} }),
-      runAvailability: () => ({ offered: true, blocked: null }),
-      looksComplex: () => false,
-      watchRuns: () => () => {},
-      RunMode: stub("mode"),
-    };
-    const withRuns = await load({}, ai);
-    const desktop = draw(withRuns.panel, pageCtx);
+  const LOOP = { loop: { v: 2, web: true, search: true, searchHost: "search.example.org" }, prefs: { web: "ask" } };
+  const timing = event({ type: "timing", ms: 8200, turns: 2 });
+  const consent = { kind: "web", host: "search.example.org", queries: ["swimming pool opening hours"], pages: [], of: "q1" };
+
+  it("tells of the wait by its own clock from the first second, and again between the last lookup and the first word", async () => {
+    vi.useFakeTimers();
+    try {
+      const p = await drawnPanel(LOOP);
+      const answer = p.writes();
+      await p.type("When does the pool open?");
+      await p.send();
+      expect(p.sent[0]!.body).toMatchObject({ way: "quick", v: 2 });
+      // Nothing for a second: most answers begin within it.
+      expect(p.box.textContent).not.toContain("Thinking");
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(p.texts(".ai-state")).toEqual(["Thinking… 0:01Thinking…"]);
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(p.box.textContent).toContain("Thinking… 0:03");
+      // While it looks something up, the rows say so.
+      await answer.say(p.loopHead(), event({ type: "tools", calls: [{ id: "t1", kind: "web", label: "swimming pool opening hours" }] }));
+      expect(p.box.textContent).not.toContain("Thinking");
+      expect(p.texts("[data-look='web']")).toEqual(["●Searching the web: «swimming pool opening hours»"]);
+      await answer.say(event({ type: "tool", id: "t1", ok: true }));
+      await act(() => vi.advanceTimersByTimeAsync(6000));
+      expect(p.texts(".ai-state")).toEqual(["Writing the answer… 0:09Writing the answer…"]);
+      await answer.say("At nine.");
+      expect(p.box.textContent).not.toMatch(/Writing the answer|Thinking/);
+      expect(p.box.querySelector(".ai-cursor")).not.toBeNull();
+      // It looks once more: the wait is then told under what is written already, where the next words will come.
+      await answer.say(event({ type: "tools", calls: [{ id: "t2", kind: "page", label: "example.org" }] }), event({ type: "tool", id: "t2", ok: true }));
+      expect(p.box.querySelector(".ai-cursor")).toBeNull();
+      const order = p.box.all().flatMap((n) => (["ai-answer", "ai-state"].includes(n.getAttribute("class") ?? "") ? [n.getAttribute("class")] : []));
+      expect(order).toEqual(["ai-answer", "ai-state"]);
+      expect(p.texts(".ai-state")[0]).toMatch(/^Writing the answer… 0:\d\d/);
+      await answer.say(" On Sundays at ten.");
+      expect(p.box.textContent).not.toMatch(/Writing the answer|Thinking/);
+      await answer.say(timing);
+      await answer.end();
+      expect(p.box.querySelector(".ai-cursor")).toBeNull();
+      await p.leave();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("shows the two newest lookups while it works, then one line that opens them all, and keeps a failed one in sight", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const answer = p.writes();
+      await p.type("When does the pool open?");
+      await p.send();
+      const calls = [
+        { id: "t1", kind: "find", label: "swimming pool" },
+        { id: "t2", kind: "web", label: "swimming pool opening hours" },
+        { id: "t3", kind: "page", label: "example.edu" },
+      ];
+      await answer.say(p.loopHead(), event({ type: "tools", calls, note: "I'll look that up." }));
+      const working = p.box.querySelector("[data-assistant-looks='working']")!;
+      // Not read out row by row, as the list around it would.
+      expect(working.getAttribute("aria-live")).toBe("off");
+      expect(p.texts(".ai-look-text")).toEqual(["Searching the web: «swimming pool opening hours»", "Reading example.edu"]);
+      expect(p.texts(".ai-look-more")).toEqual(["+2"]);
+      const read = { pages: [{ n: 2, url: "https://example.org/pool", title: "Opening hours" }, { n: 3, url: "https://example.net/closed", title: "Other", error: "http_status", status: 403 }], results: [{ url: "https://example.org/pool", title: "Opening hours" }, { url: "https://example.com/more", title: "More" }] };
+      await answer.say(
+        event({ type: "tool", id: "t1", ok: true, shown: { pages: [{ n: 1, id: "p1", title: "Swimming" }] } }),
+        event({ type: "tool", id: "t2", ok: true, shown: read }),
+        event({ type: "tool", id: "t3", ok: false, code: "failed", shown: { pages: [{ url: "https://example.edu/a", title: "", error: "timeout" }] } }),
+        "At nine.",
+        timing,
+      );
+      await answer.end();
+      // Over: one line, tall enough for a finger, with what was read and how long it took. The assistant's passing sentence is gone.
+      const fold = () => p.box.querySelector(".ai-look-fold")!;
+      expect(fold().textContent).toBe("▸Looked into your pages: 1 read · Looked up on the web: example.org · 8 s");
+      expect(fold().getAttribute("aria-expanded")).toBe("false");
+      expect(styles[0]!.textContent).toMatch(/^\.ai-look-fold \{[^}]*min-height: 44px;/m);
+      expect(p.box.textContent).not.toContain("I'll look that up.");
+      expect(p.texts("[data-look-warning]")).toEqual(["!example.edu: took too long"]);
+      expect(p.box.querySelector(".ai-look-list")).toBeNull();
+
+      await act(async () => pressNode(fold()));
+      expect(fold().getAttribute("aria-expanded")).toBe("true");
+      expect(p.texts(".ai-look-text")).toEqual(["Looked into your pages: 1 read · Looked up on the web: example.org · 8 s", "Searching your pages: «swimming pool»", "Searching the web: «swimming pool opening hours»", "example.edu: took too long"]);
+      // Its own page opens inside the app; a page on the web names its site, and why one could not be read.
+      const list = p.box.querySelector(".ai-look-list")!;
+      expect(list.all().flatMap((n) => (n.nodeName === "A" ? [[n.textContent, propsOf(n).href]] : []))).toEqual([["Swimming", "/page/p1"]]);
+      expect(list.querySelectorAll(".ai-look-pages").map((n) => n.textContent)).toEqual(["Swimming", "Opening hours (example.org)Other (example.net) refused by the siteAlso found: example.com", "example.edu (example.edu) took too long"]);
+      // Opened after the app's question, which names the address in full.
+      const link = list.all().find((n) => n.nodeName === "BUTTON" && n.textContent === "Opening hours")!;
+      await act(async () => pressNode(link));
+      expect(p.asked).toEqual(["Open this address in a new tab?\n\nhttps://example.org/pool"]);
+      expect(p.opened).toEqual([["https://example.org/pool", "_blank", "noopener,noreferrer"]]);
+      await act(async () => pressNode(fold()));
+      expect(p.box.querySelector(".ai-look-list")).toBeNull();
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("draws a sentence without a lookup as a plain row, and a page without an address by its name alone", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const answer = p.writes();
+      await p.type("When does the pool open?");
+      await p.send();
+      await answer.say(p.loopHead(), event({ type: "tools", calls: [], note: "I'll look that up." }));
+      expect(p.texts("[data-look]")).toEqual(["I'll look that up."]);
+      const shown = { pages: [{ title: "Router", error: "private_address" }, { n: 1, title: "Opening hours" }], results: [{ url: "https://example.com/more", title: "More" }] };
+      await answer.say(event({ type: "tools", calls: [{ id: "t1", kind: "web", label: "pool" }] }), event({ type: "tool", id: "t1", ok: true, shown }), "At nine.", timing);
+      await answer.end();
+      const fold = p.box.querySelector(".ai-look-fold")!;
+      // The site of the page that was read isn't known: no other one is named in its place.
+      expect(fold.textContent).toBe("▸Looked up on the web · 8 s");
+      await act(async () => pressNode(fold));
+      const list = p.box.querySelector(".ai-look-pages")!;
+      expect(list.querySelectorAll("li").map((n) => n.textContent)).toEqual(["Router couldn't be read", "Opening hours", "Also found: example.com"]);
+      expect(list.all().flatMap((n) => (["A", "BUTTON"].includes(n.nodeName) ? [n.textContent] : []))).toEqual(["example.com"]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("links a source on the web so that it asks before it leaves: in the list, behind its number and in what goes into the page", async () => {
+    try {
+      const insert = vi.fn();
+      const p = await drawnPanel(LOOP, { ...pageCtx, insert });
+      const sources = [{ n: 1, id: "p1", title: "Swimming" }, { n: 2, url: "https://example.org/pool_(new)", title: "Opening [hours]" }, { n: 3, url: "javascript:alert(1)", title: "Odd" }];
+      p.loops("At nine [2], see [1] and [3].", event({ type: "sources", sources }), timing);
+      await p.type("When does the pool open?");
+      await p.send();
+      // The numbers in the text and the rows of the list (whose own numbers are no links).
+      const links = () => p.box.all().filter((n) => ["ai-cite", "ai-source"].includes(n.getAttribute("class") ?? "") && n.parentNode?.getAttribute("class") !== "ai-source");
+      expect(links().map((n) => [n.nodeName, n.getAttribute("class"), n.textContent, propsOf(n).href])).toEqual([
+        ["BUTTON", "ai-cite", "2", undefined],
+        ["A", "ai-cite", "1", "/page/p1"],
+        // Neither a page nor an address on the web: a number, and no link.
+        ["SPAN", "ai-cite", "3", undefined],
+        ["A", "ai-source", "1Swimming", "/page/p1"],
+        ["BUTTON", "ai-source", "2Opening [hours]example.org", undefined],
+        ["SPAN", "ai-source", "3Odd", undefined],
+      ]);
+      expect(links()[0]!.getAttribute("title")).toBe("Opening [hours] (example.org)");
+      // Not opened unless the person says so.
+      p.agrees(false);
+      await act(async () => pressNode(links()[4]));
+      expect(p.asked).toEqual(["Open this address in a new tab?\n\nhttps://example.org/pool_(new)"]);
+      expect(p.opened).toEqual([]);
+      p.agrees(true);
+      await act(async () => pressNode(links()[0]));
+      expect(p.opened).toEqual([["https://example.org/pool_(new)", "_blank", "noopener,noreferrer"]]);
+      // Into the page: real links, to the page of the app and to the one on the web; what has no address stays a number.
+      await act(async () => pressNode(p.button("Insert in the page")!));
+      expect(insert).toHaveBeenCalledWith("At nine [Opening hours](https://example.org/pool_%28new%29), see [Swimming](https://notes.example.org/page/p1) and [3].");
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("lists under an answer that was asked by voice only the pages of the web, also once the conversation is read again", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const sources = [{ n: 1, id: "p1", title: "Swimming" }, { n: 2, url: "https://example.org/pool", title: "Opening hours" }];
+      // Neither text names a source: the spoken one because it is read aloud, which the server keeps with it.
+      p.keeps([
+        { id: "m1", role: "user", content: "When does the pool open?" },
+        { id: "m2", role: "assistant", content: "At nine.", way: "quick", v: 2, spoken: true, sources },
+        { id: "m3", role: "user", content: "And in writing?" },
+        { id: "m4", role: "assistant", content: "At nine.", way: "quick", v: 2, sources },
+      ]);
+      await p.opens();
+      const rows = p.box.all().filter((n) => n.getAttribute("class") === "ai-source");
+      expect(rows.map((n) => n.textContent)).toEqual(["2Opening hoursexample.org", "1Swimming", "2Opening hoursexample.org"]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("lets nothing in an answer lead to another site while it is being written", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const answer = p.writes();
+      await p.type("When does the pool open?");
+      await p.send();
+      await answer.say(p.loopHead({ sources: [{ n: 1, url: "https://example.org/pool", title: "Opening hours" }] }), "See [the site](https://elsewhere.example/) [1].");
+      expect(typeof p.drawn.markdown.onExternalLink).toBe("function");
+      p.drawn.markdown.onExternalLink("https://elsewhere.example/");
+      const cite = () => p.box.all().find((n) => n.getAttribute("class") === "ai-cite")!;
+      expect(propsOf(cite()).disabled).toBe(true);
+      expect([p.asked, p.opened]).toEqual([[], []]);
+      // Once it is over, the app asks as it does for every link to another site.
+      await answer.say(timing);
+      await answer.end();
+      expect(p.drawn.markdown.onExternalLink).toBeUndefined();
+      expect(propsOf(cite()).disabled).toBe(false);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("asks before it looks on the web with a card, also from a kept message, and holds the other offers back meanwhile", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      p.keeps([
+        { id: "m1", role: "user", content: "Add milk, and when does the pool open?" },
+        { id: "m2", role: "assistant", content: "", way: "quick", v: 2, answer: "a1", consent },
+      ]);
+      await p.opens();
+      const card = () => p.box.querySelector("[data-assistant-consent]");
+      expect(propsOf(card()!)).toMatchObject({ role: "group", "aria-label": "Look this up on the web?" });
+      expect(card()!.children.map((n) => n.textContent)).toEqual([
+        "Look this up on the web?",
+        "Search for: «swimming pool opening hours»",
+        "These words go to the search service search.example.org. The assistant words its searches itself, after reading what you asked about.",
+        "YesAlwaysNo",
+        "Yes counts for this conversation. Always: for all; the chat's settings take it back.",
+      ]);
+      // One row of three, each tall enough for a finger.
+      expect(styles[0]!.textContent).toMatch(/^\.ai-consent-buttons \.ai-btn \{[^}]*flex: 1;[^}]*min-height: 44px;/m);
+      // What was changed before it asked is shown, without the offers under it: one question at a time.
+      expect(p.drawn.changes).toEqual({ answer: "a1", changes: undefined, asking: true });
+      expect(p.box.querySelector("[data-assistant-unasked]")).toBeNull();
+
+      p.loops(event({ type: "tools", calls: [{ id: "t1", kind: "web", label: "swimming pool opening hours" }] }), event({ type: "tool", id: "t1", ok: true }), "At nine.", timing);
+      await act(async () => pressNode(p.button("Always")!));
+      expect(p.sent).toEqual([{ path: "/consent", body: expect.objectContaining({ v: 2, chatId: "c1", of: "q1", grant: "always", title: "Notes", text: "Some text" }) }]);
+      expect(card()).toBeNull();
+      expect(p.box.textContent).toContain("At nine.");
+      expect(p.box.all().filter((n) => n.getAttribute("class") === "ai-msg-user")).toHaveLength(1);
+      expect(p.drawn.changes).toEqual({ answer: "a1", changes: undefined });
+      await p.leave();
+
+      // A no is an answer too: the assistant goes on without the web, and the row says why.
+      const no = await drawnPanel(LOOP);
+      no.loops(event({ type: "consent", consent }));
+      await no.type("When does the pool open?");
+      await no.send();
+      expect(no.box.querySelector("[data-assistant-consent]")).not.toBeNull();
+      expect(no.box.querySelector("[role='alert']")).toBeNull();
+      no.loops(event({ type: "tools", calls: [{ id: "t1", kind: "web", label: "swimming pool opening hours" }] }), event({ type: "tool", id: "t1", ok: false, code: "refused" }), "I can't say without looking it up.", timing);
+      await act(async () => pressNode(no.button("No")!));
+      expect(no.sent[1]).toMatchObject({ path: "/consent", body: { grant: "no", of: "q1" } });
+      expect(no.texts("[data-look-warning]")).toEqual(["!Not looked up on the web: you said no"]);
+      await no.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("no longer asks under a message that another question followed, and says that it was not looked up", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      p.keeps([
+        { id: "m1", role: "user", content: "When does the pool open?" },
+        { id: "m2", role: "assistant", content: "", way: "quick", v: 2, consent },
+        { id: "m3", role: "user", content: "What is left to do?" },
+        { id: "m4", role: "assistant", content: "Two tasks.", way: "quick", v: 2 },
+        { id: "m5", role: "user", content: "And the pool?" },
+        // Kept without the question it had asked.
+        { id: "m6", role: "assistant", content: "", way: "quick", v: 2 },
+        { id: "m7", role: "user", content: "Add milk" },
+        { id: "m8", role: "assistant", content: "", way: "quick", v: 2, answer: "a1" },
+        { id: "m9", role: "user", content: "Add milk, and tell me when the pool opens" },
+        // It had changed something before it asked: the server keeps that it asked, so that this one says so too.
+        { id: "m10", role: "assistant", content: "", way: "quick", v: 2, answer: "a2", asked: "web" },
+        { id: "m11", role: "user", content: "Thanks" },
+        { id: "m12", role: "assistant", content: "You're welcome.", way: "quick", v: 2 },
+      ]);
+      await p.opens();
+      expect(p.box.querySelector("[data-assistant-consent]")).toBeNull();
+      expect(p.texts("[data-assistant-unasked]")).toEqual(["Not looked up on the web.", "Not looked up on the web.", "Not looked up on the web."]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("says what stays of an answer that was stopped after it had changed something", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      p.keeps([
+        { id: "m1", role: "user", content: "Add milk, and when does the pool open?" },
+        { id: "m2", role: "assistant", content: "Milk is on the list.", way: "quick", v: 2, answer: "a1", stopped: true, activity: [{ id: "t1", kind: "web", label: "swimming pool opening hours" }] },
+        { id: "m3", role: "user", content: "When does the pool open?" },
+        { id: "m4", role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true },
+      ]);
+      await p.opens();
+      expect(p.texts(".ai-state")).toEqual(["Stopped. What was changed before stays, and can be undone.", "Stopped."]);
+      // The lookup that never ended says so, once the rows are opened.
+      await act(async () => pressNode(p.box.querySelector(".ai-look-fold")!));
+      expect(p.texts("[data-look-state='stopped']")).toEqual(["■Searching the web: «swimming pool opening hours» · stopped"]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("offers no text for a page that broke off and that the server could not hand over as it keeps it", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      p.loops("See [the plan](https://elsewhere.example/plan).", "\u0000The service stopped.");
+      await p.type("Where is the plan?");
+      await p.send();
+      expect(p.box.textContent).toContain("The service stopped.");
+      expect([!!p.button("Insert in the page"), !!p.button("Copy")]).toEqual([false, true]);
+      // Handed over, it is the kept text that stands there, and that goes into a page.
+      p.says({ state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "See the plan.", way: "quick", v: 2, error: "The service stopped." } });
+      await p.type("Where is the plan?");
+      await p.send();
+      expect(p.box.all().filter((n) => n.getAttribute("class") === "ai-answer").map((n) => n.textContent)).toEqual(["See the plan(elsewhere.example).", "See the plan."]);
+      expect(p.box.all().filter((n) => n.nodeName === "BUTTON" && n.textContent === "Insert in the page")).toHaveLength(1);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("takes a typed or spoken yes for the answer to the assistant's question, adds no message for it, and offers once to stop asking", async () => {
+    storage();
+    try {
+      const p = await drawnPanel(LOOP);
+      const questions = () => p.texts(".ai-msg-user");
+      const looked = [event({ type: "tools", calls: [{ id: "t1", kind: "web", label: "swimming pool opening hours" }] }), event({ type: "tool", id: "t1", ok: true }), "At nine.", timing];
+      p.loops(event({ type: "consent", consent }));
+      await p.type("When does the pool open?");
+      await p.send();
+      expect(p.box.querySelector("[data-assistant-consent]")).not.toBeNull();
+      // What a person really says: a whole sentence that begins with the yes, whatever the language of the interface.
+      p.loops(...looked);
+      await p.type("ja das würde ich eben gerne haben wollen dass du das nachschlägst bitte");
+      await p.send();
+      expect(p.sent[1]).toMatchObject({ path: "/consent", body: { v: 2, chatId: "c1", of: "q1", grant: "chat", title: "Notes" } });
+      expect(p.sent[1]!.body).not.toHaveProperty("question");
+      expect(questions()).toEqual(["When does the pool open?"]);
+      expect(propsOf(p.field()).value).toBe("");
+      expect(p.box.querySelector("[data-assistant-consent]")).toBeNull();
+      expect(p.box.textContent).toContain("At nine.");
+
+      // A word can't allow it for good: that is offered once, under the answer, and needs a press.
+      const offer = () => p.box.querySelector("[data-assistant-web-offer]");
+      expect(offer()!.textContent).toBe("Look things up on the web without asking from now on?AlwaysKeep asking");
+      await act(async () => pressNode(p.button("Keep asking")));
+      expect(offer()).toBeNull();
+      expect(p.told.some((c) => c.path === "/prefs")).toBe(false);
+
+      // A no is taken the same way; said aloud, the words are a spoken answer.
+      p.loops(event({ type: "consent", consent: { ...consent, of: "q2" } }));
+      await p.type("And on Sunday?");
+      await p.send();
+      p.loops("I can't say without looking it up.", timing);
+      await act(async () => p.drawn.start.onStart());
+      let taken: unknown;
+      await act(async () => void (taken = await p.drawn.chat.onAsk("Nein danke")));
+      expect(taken).toBe(true);
+      expect(p.sent[3]).toMatchObject({ path: "/consent", body: { of: "q2", grant: "no", spoken: true } });
+      await act(async () => p.drawn.chat.onEnd());
+      expect(questions()).toEqual(["When does the pool open?", "And on Sunday?"]);
+
+      // Answered once on this device, the offer does not come back after the next yes.
+      p.loops(event({ type: "consent", consent: { ...consent, of: "q3" } }));
+      await p.type("And on Monday?");
+      await p.send();
+      p.loops(...looked);
+      await p.type("ok");
+      await p.send();
+      expect(p.sent[5]).toMatchObject({ path: "/consent", body: { of: "q3", grant: "chat" } });
+      expect(offer()).toBeNull();
+
+      // Anything else is a new question: the assistant's own is then no longer asked, and says so.
+      p.loops(event({ type: "consent", consent: { ...consent, of: "q4" } }));
+      await p.type("And on Tuesday?");
+      await p.send();
+      p.loops("Two tasks.", timing);
+      await p.type("What is left to do?");
+      await p.send();
+      expect(p.sent[7]).toMatchObject({ path: "/chat", body: { question: "What is left to do?" } });
+      expect(p.box.querySelector("[data-assistant-consent]")).toBeNull();
+      expect(p.texts("[data-assistant-unasked]")).toEqual(["Not looked up on the web."]);
+      await p.leave();
+
+      // "Always" on the offer is kept for the person.
+      storage();
+      const always = await drawnPanel(LOOP);
+      always.loops(event({ type: "consent", consent }));
+      await always.type("When does the pool open?");
+      await always.send();
+      always.loops(...looked);
+      await always.type("Yes please");
+      await always.send();
+      await act(async () => pressNode(always.button("Always")));
+      expect(always.told.filter((c) => c.path === "/prefs")).toEqual([{ path: "/prefs", body: { web: "always" } }]);
+      expect(always.box.querySelector("[data-assistant-web-offer]")).toBeNull();
+      await always.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("offers to ask again when the assistant's question is no longer asked", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const question = { id: "m1", role: "user", content: "When does the pool open?" };
+      p.keeps([question, { id: "m2", role: "assistant", content: "", way: "quick", v: 2, consent }]);
+      await p.opens();
+      // Another window asked something else meanwhile.
+      p.keeps([question, { id: "m2", role: "assistant", content: "", way: "quick", v: 2 }, { id: "m3", role: "user", content: "What is left to do?" }, { id: "m4", role: "assistant", content: "Two tasks." }]);
+      p.refuses(Object.assign(new Error("This is no longer asked."), { status: 409, code: "consent_gone" }));
+      await act(async () => pressNode(p.button("Yes")));
+      expect(p.box.querySelector("[data-assistant-consent]")).toBeNull();
+      expect(p.box.textContent).toContain("Two tasks.");
+      expect(p.box.querySelector("[role='alert']")!.textContent).toBe("The assistant no longer waits for this answer.Ask again");
+      p.loops("At nine.", timing);
+      await act(async () => pressNode(p.box.querySelector("[data-assistant-again]")!));
+      // It goes on with the answer that had asked: what that one changed before is found again, not made twice.
+      expect(p.sent.at(-1)).toMatchObject({ path: "/chat", body: { chatId: "c1", question: "When does the pool open?", answerOf: "q1" } });
+      expect(p.box.querySelector("[role='alert']")).toBeNull();
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("tries an answer again that failed after it had changed something, so that nothing is changed twice", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const changed = event({ type: "changes", answer: "a1", changes: [] });
+      const failure = "\u0000The service stopped.";
+      const again = () => act(async () => pressNode(p.button("Try again")!));
+      p.loops("Milk goes on the list.", changed, failure);
+      await p.type("Add milk, and tell me what is on the list then");
+      await p.send();
+      const first = p.sent[0]!.body.askId;
+      expect(p.sent[0]!.body).not.toHaveProperty("answerOf");
+      // Under its own id the server would only give the failed answer again: it is a new question, which goes on with that one.
+      await again();
+      expect(p.sent[1]).toMatchObject({ path: "/chat", body: { question: "Add milk, and tell me what is on the list then", answerOf: first } });
+      expect(p.sent[1]!.body.askId).not.toBe(first);
+      // The changes stay under the id of the first one, however often it is tried.
+      p.loops(failure);
+      await again();
+      expect(p.sent[2]!.body.answerOf).toBe(first);
+      expect(p.sent[2]!.body.askId).not.toBe(p.sent[1]!.body.askId);
+      // One that came to nothing is asked again under its own id, and still names the first.
+      p.loops("Milk and bread.", timing);
+      await again();
+      expect(p.sent[3]!.body).toMatchObject({ askId: p.sent[2]!.body.askId, answerOf: first });
+      expect(p.button("Try again")).toBeUndefined();
+      await p.leave();
+
+      // An answer that stopped with a question, and failed once it went on.
+      const paused = await drawnPanel(LOOP);
+      paused.loops(changed, event({ type: "consent", consent }));
+      await paused.type("Add milk, and when does the pool open?");
+      await paused.send();
+      paused.loops(failure);
+      await act(async () => pressNode(paused.button("Yes")!));
+      expect(paused.box.textContent).toContain("The service stopped.");
+      await act(async () => pressNode(paused.button("Try again")!));
+      expect(paused.sent[2]).toMatchObject({ path: "/chat", body: { answerOf: "q1" } });
+      expect(paused.sent[2]!.body.askId).not.toBe(paused.sent[1]!.body.askId);
+      await paused.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("offers no second try where nobody knows any more under which question something was changed", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const messages = (more: object) => [{ id: "m1", role: "user", content: "Add milk, and what is on the list?" }, { id: "m2", role: "assistant", content: "Milk goes on the list.", way: "quick", v: 2, error: "The service stopped.", ...more }];
+      p.keeps(messages({ answer: "a1" }));
+      await p.opens();
+      expect(p.button("Try again")).toBeUndefined();
+      expect(p.texts("[data-assistant-changed-stays]")).toEqual(["What was changed stays. Ask again only for what is missing."]);
+      // Nothing was changed: it can be asked again.
+      p.keeps(messages({}));
+      await p.opens();
+      expect(p.button("Try again")).toBeDefined();
+      expect(p.texts("[data-assistant-changed-stays]")).toEqual([]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("tries a failed answer again after a reload as one that goes on with it, and shows its changes once", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const failed = { id: "m2", role: "assistant", content: "Milk goes on the list.", way: "quick", v: 2, error: "The service stopped.", answer: "a1", answerOf: "q1", note: "One was left out." };
+      const question = { role: "user", content: "Add milk, and what is on the list?" };
+      p.keeps([{ id: "m1", ...question }, failed]);
+      await p.opens();
+      expect(p.texts("[data-stub-changes]")).toHaveLength(1);
+      p.loops("It holds milk.", event({ type: "changes", answer: "a1", changes: [] }), timing);
+      await act(async () => pressNode(p.button("Try again")!));
+      expect(p.sent[0]!.body).toMatchObject({ question: question.content, answerOf: "q1" });
+      expect(p.sent[0]!.body.askId).not.toBe("q1");
+      // They are shown where they were told of last, with their note.
+      expect(p.texts("[data-stub-changes]")).toHaveLength(1);
+      expect(p.texts("[data-assistant-note]")).toEqual([]);
+      // Those of an answer that came to its end stay with it, also when a later one tells of them again.
+      p.keeps([{ id: "m1", ...question }, { ...failed, error: undefined }, { id: "m3", role: "user", content: "Undo that" }, { id: "m4", role: "assistant", content: "Undone.", way: "quick", answer: "a1" }]);
+      await p.opens();
+      expect(p.texts("[data-stub-changes]")).toHaveLength(2);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("says that the person said no only of a lookup on the web", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const calls = [{ id: "t1", kind: "read", label: "Budget 2027" }, { id: "t2", kind: "table", label: "Tasks" }, { id: "t3", kind: "page", label: "example.org" }];
+      p.loops(event({ type: "tools", calls }), ...calls.map(({ id }) => event({ type: "tool", id, ok: false, code: "refused" })), "I can't read that page.", timing);
+      await p.type("What is in the budget?");
+      await p.send();
+      expect(p.texts("[data-look-warning]")).toEqual(["!Reading «Budget 2027»: not within what may be read here", "!Reading the database «Tasks»: not within what may be read here", "!Not looked up on the web: you said no"]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("takes the answer to the assistant's question also in a conversation with no room for another question", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const full = [
+        ...Array.from({ length: 198 }, (_, i) => ({ id: `m${i}`, role: i % 2 ? "assistant" : "user", content: "x" })),
+        { id: "q", role: "user", content: "When does the pool open?" },
+        { id: "a", role: "assistant", content: "", way: "quick", v: 2, consent },
+      ];
+      p.keeps(full);
+      await p.opens();
+      expect(p.box.querySelector("[role='alert']")!.textContent).toContain("This conversation is full");
+      expect(["Yes", "Always", "No"].map((label) => !!propsOf(p.button(label)!).disabled)).toEqual([false, false, false]);
+      // Another question has no room, and stays in the field; the answer to that one adds none.
+      await p.type("What is left to do?");
+      expect(propsOf(p.sendButton()!).disabled).toBe(true);
+      await p.send();
+      expect(p.sent).toEqual([]);
+      expect(propsOf(p.field()).value).toBe("What is left to do?");
+      p.loops("At nine.", timing);
+      await p.type("yes");
+      expect(propsOf(p.sendButton()!).disabled).toBe(false);
+      await p.send();
+      expect(p.sent).toEqual([{ path: "/consent", body: expect.objectContaining({ grant: "chat", of: "q1" }) }]);
+      expect(propsOf(p.field()).value).toBe("");
+      expect(p.box.textContent).toContain("At nine.");
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("goes on as a spoken answer after a press on the card while the voice chat is open", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      p.loops(event({ type: "consent", consent }));
+      await p.type("When does the pool open?");
+      await p.send();
+      await act(async () => p.drawn.start.onStart());
+      p.loops(event({ type: "consent", consent: { ...consent, of: "q2" } }));
+      await act(async () => pressNode(p.button("Yes")!));
+      expect(p.sent[1]).toMatchObject({ path: "/consent", body: { of: "q1", grant: "chat", spoken: true } });
+      await act(async () => p.drawn.chat.onEnd());
+      await p.leave();
+
+      // Typed, and pressed without it: a written answer.
+      const typed = await drawnPanel(LOOP);
+      typed.loops(event({ type: "consent", consent }));
+      await typed.type("When does the pool open?");
+      await typed.send();
+      await act(async () => pressNode(typed.button("Yes")!));
+      expect(typed.sent[1]!.body).not.toHaveProperty("spoken");
+      await typed.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("hands on what was said with a yes or a no, unless it was nothing more than that", async () => {
+    storage();
+    try {
+      const p = await drawnPanel(LOOP);
+      // What the app makes of the words, whichever they are: the chat goes by that alone.
+      const ai = p.ai as { consentWords: (words: string) => "yes" | "no" | null; plainConsent?: (words: string) => boolean };
+      ai.consentWords = (words) => (words.startsWith("Yes") ? "yes" : words === "No" ? "no" : null);
+      const answersWith = async (words: string, spoken = false) => {
+        p.loops(event({ type: "consent", consent }));
+        await p.type("When does the pool open?");
+        await p.send();
+        p.loops("At nine.", timing);
+        if (spoken) {
+          await act(async () => p.drawn.start.onStart());
+          await act(async () => void (await p.drawn.chat.onAsk(words)));
+          await act(async () => p.drawn.chat.onEnd());
+        } else {
+          await p.type(words);
+          await p.send();
+        }
+        return p.sent.at(-1)!;
+      };
+      // An app that can't tell whether more was said: the words always go along.
+      ai.plainConsent = undefined;
+      expect(await answersWith("Yes")).toMatchObject({ path: "/consent", body: { grant: "chat", words: "Yes" } });
+      ai.plainConsent = (words) => words === "Yes" || words === "No";
+      expect((await answersWith("Yes")).body).not.toHaveProperty("words");
+      expect((await answersWith("No")).body).not.toHaveProperty("words");
+      expect(await answersWith(" Yes and then add it to my shopping list ")).toMatchObject({ path: "/consent", body: { grant: "chat", words: "Yes and then add it to my shopping list" } });
+      expect(await answersWith("Yes and then add it to my shopping list", true)).toMatchObject({ path: "/consent", body: { grant: "chat", spoken: true, words: "Yes and then add it to my shopping list" } });
+      expect((await answersWith(`Yes ${"x".repeat(400)}`)).body.words).toHaveLength(300);
+      // A press says nothing more, and what is neither is a question.
+      p.loops(event({ type: "consent", consent }));
+      await p.type("When does the pool open?");
+      await p.send();
+      p.loops("At nine.", timing);
+      await act(async () => pressNode(p.button("Yes")!));
+      expect(p.sent.at(-1)!.body).not.toHaveProperty("words");
+      const question = await answersWith("Okay, stop");
+      expect(question).toMatchObject({ path: "/chat", body: { question: "Okay, stop" } });
+      expect(question.body).not.toHaveProperty("words");
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("lets a screen reader say that a lookup failed, but not the lookups themselves", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      p.loops(event({ type: "tools", calls: [{ id: "t1", kind: "web", label: "swimming pool" }] }), event({ type: "tool", id: "t1", ok: false, code: "failed" }), "I couldn't find it.", timing);
+      await p.type("When does the pool open?");
+      await p.send();
+      expect(p.texts("[data-look-warning]")).toEqual(["!The web search didn't work: it didn't work"]);
+      const looks = p.box.querySelector("[data-assistant-looks='done']")!;
+      expect(looks.getAttribute("aria-live")).toBe("off");
+      expect(looks.textContent).not.toContain("didn't work");
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("still shows the answers of an earlier version: the card of a run, and one that said it needed steps", async () => {
+    try {
+      const insert = vi.fn();
+      const p = await drawnPanel(LOOP, { ...pageCtx, insert });
+      p.keeps([
+        { id: "m1", role: "user", content: "Compare all plans of this year" },
+        { id: "m2", role: "assistant", content: "That takes longer.", way: "quick", steps: true },
+        { id: "m3", role: "user", content: "Compare all plans of this year" },
+        { id: "m4", role: "assistant", content: "", runId: "r1" },
+        { id: "m5", role: "user", content: "Add milk" },
+        { id: "m6", role: "assistant", content: "Milk is on the list.", way: "quick", answer: "a1" },
+      ]);
+      await p.opens();
+      expect(p.box.textContent).toContain("That takes longer.");
+      // The run's card is the app's, as wide as the conversation; it can start nothing anew.
+      expect(p.box.querySelector(".ai-msg-run")!.getAttribute("aria-live")).toBe("off");
+      expect(p.drawn.card.runId).toBe("r1");
+      expect(p.drawn.card.onRetry).toBeUndefined();
+      // What it found can still go into the page, with its sources as links.
+      const [toPage] = p.drawn.card.actions({ text: "The plan [1].", sources: [{ n: 1, type: "page", id: "p9", title: "Plan" }] });
+      await act(async () => toPage.props.onClick());
+      expect(insert).toHaveBeenCalledWith("The plan [Plan](https://notes.example.org/page/p9).");
+      expect(p.drawn.changes).toEqual({ answer: "a1", changes: undefined });
+      // Nothing offers work in steps, and nothing says that an answer was not looked up.
+      expect([p.has("mode"), p.has("steps"), p.has("offer")]).toEqual([false, false, false]);
+      expect(p.box.querySelector("[data-assistant-unasked]")).toBeNull();
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("says that the assistant looks things up and where its searches go, and shows an example that asks for the web", async () => {
+    try {
+      const p = await drawnPanel(LOOP, databaseCtx);
+      expect(p.texts(".ai-hello")).toEqual(["Ask anything: the assistant looks into your pages and databases, and on the web when you allow it."]);
+      expect(p.texts(".ai-chip")).toEqual(["Which tasks are still open?", "What was decided at the last meetings?", "Which pages talk about the budget?", "Look up a pancake recipe on the web"]);
+      expect(p.texts(".ai-note")[0]).toContain("with each question. What it looks up for an answer (pages, rows, web pages) is sent too. Web searches go to search.example.org. 12 pages indexed");
+      await p.leave();
+      const page = await drawnPanel(LOOP);
+      expect(page.texts(".ai-chip").at(-1)).toBe("Look up a pancake recipe on the web");
+      expect(page.texts(".ai-note")[0]).toContain("This page is sent to Anthropic (model-1) with each question. What it looks up for an answer (pages, rows, web pages) is sent too. Web searches go to search.example.org.");
+      await page.leave();
+
+      // Where the web is not for this person, or no search service is set up, nothing promises it.
+      const none = await drawnPanel({ loop: { v: 2, web: false, search: false, searchHost: null } }, databaseCtx);
+      expect(none.texts(".ai-hello")).toEqual(["Ask anything: the assistant looks into your pages and databases."]);
+      expect(none.texts(".ai-chip")).toHaveLength(3);
+      expect(none.texts(".ai-note")[0]).toContain("What it looks up for an answer (pages and rows) is sent too. 12 pages indexed");
+      expect(none.box.textContent).not.toContain("Web searches go to");
+      await none.leave();
+      const pagesOnly = await drawnPanel({ loop: { v: 2, web: true, search: false, searchHost: null } }, databaseCtx);
+      expect(pagesOnly.texts(".ai-chip")).toHaveLength(3);
+      expect(pagesOnly.box.textContent).not.toContain("Web searches go to");
+      await pagesOnly.leave();
+      // An older server answers from the passages it finds, as it always did.
+      const older = await drawnPanel({}, databaseCtx);
+      expect(older.texts(".ai-hello")[0]).toContain("looks for the passages that answer it");
+      expect(older.box.textContent).not.toContain("What it looks up");
+      await older.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("lets the person choose whether the assistant asks before it looks on the web, and take back the yes of a conversation", async () => {
+    try {
+      const p = await drawnPanel({ ...LOOP, quick: { changes: false } });
+      p.keeps([{ id: "m1", role: "user", content: "When does the pool open?" }, { id: "m2", role: "assistant", content: "At nine.", way: "quick", v: 2, web: true }], { web: { host: "search.example.org", at: 1 } });
+      await p.opens();
+      const pressed = () => Object.fromEntries(p.box.querySelector("[data-assistant-web-setting]")!.all().flatMap((n) => (n.hasAttribute("aria-pressed") ? [[n.textContent, n.getAttribute("aria-pressed")]] : [])));
+      // Behind the settings of the chat, also for who may have nothing changed at once.
+      await act(async () => pressNode(p.box.querySelector("[data-assistant-settings]")!));
+      expect(p.has("setting")).toBe(false);
+      expect(p.box.querySelector("[data-assistant-web-setting]")!.textContent).toBe("Looking things up on the webAsk firstAlways allowAllowed in this conversationTake back");
+      expect(pressed()).toEqual({ "Ask first": "true", "Always allow": "false" });
+      await act(async () => pressNode(p.button("Always allow")));
+      expect(p.told.at(-1)).toEqual({ path: "/prefs", body: { web: "always" } });
+      expect(pressed()).toEqual({ "Ask first": "false", "Always allow": "true" });
+      await act(async () => pressNode(p.button("Ask first")));
+      expect(p.told.at(-1)).toEqual({ path: "/prefs", body: { web: "ask" } });
+      expect(pressed()).toEqual({ "Ask first": "true", "Always allow": "false" });
+      // The yes of this conversation: taken back on the server, and no longer said.
+      await act(async () => pressNode(p.button("Take back")));
+      expect(p.told.at(-1)).toEqual({ path: "/chats/c1", body: { web: false } });
+      expect(p.box.querySelector("[data-assistant-web-setting]")!.textContent).toBe("Looking things up on the webAsk firstAlways allow");
+      await p.leave();
+
+      // Nothing to set where the web is not for this person.
+      const guest = await drawnPanel({ loop: { ...LOOP.loop, web: false }, quick: { changes: false } });
+      expect(guest.box.querySelector("[data-assistant-settings]")).toBeNull();
+      await guest.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("moves what to ask about down to the field on a phone", async () => {
+    const desktop = draw(loaded.panel, pageCtx);
     expect(desktop).toMatch(/^<div class="ai-panel-wrap"><div class="ai-scope">/);
-    expect(desktop).not.toContain("ai-mode-row");
+    expect(desktop).not.toContain("ai-chat-scope");
 
     vi.stubGlobal("window", { matchMedia: (query: string) => ({ matches: query === "(max-width: 640px)", addEventListener: () => {}, removeEventListener: () => {} }) });
     try {
-      for (const { panel } of [withRuns, loaded]) {
-        const html = draw(panel, pageCtx);
-        expect(html).not.toMatch(/^<div class="ai-panel-wrap"><div class="ai-scope">/);
-        expect(html).toMatch(/<div class="ai-chat-mode"><div class="ai-mode-row"><div class="ai-scope">/);
-        // Once, not once above and once below.
-        expect(html.match(/data-assistant-scope="all"/g)).toHaveLength(1);
-      }
-      expect(draw(withRuns.panel, pageCtx)).toMatch(/data-assistant-scope="all"[\s\S]*data-stub="mode"[\s\S]*<form class="ai-chat-form">/);
+      const html = draw(loaded.panel, pageCtx);
+      expect(html).not.toMatch(/^<div class="ai-panel-wrap"><div class="ai-scope">/);
+      // Right above the field, and nothing else there.
+      expect(html).toMatch(/<div class="ai-chat-foot"><div class="ai-chat-scope"><div class="ai-scope">[\s\S]*?<\/div><\/div><\/div><form class="ai-chat-form">/);
+      // Once, not once above and once below.
+      expect(html.match(/data-assistant-scope="all"/g)).toHaveLength(1);
     } finally {
       vi.unstubAllGlobals();
     }

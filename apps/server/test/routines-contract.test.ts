@@ -399,6 +399,27 @@ describe("a routine in a copy or a template file", () => {
     expect(withoutChosenSources(ai({ ...rated, sources: { web: true, about: true } }))).toStrictEqual(rated);
   });
 
+  it("loses the web pages its owner named to be read at every run, and keeps the websites it is limited to", () => {
+    const sources = { web: true, domains: ["example.org"], addresses: ["https://example.org/pool/hours", "https://example.org/pool/prices"] };
+    const kept = portableAutomation({ name: "Pool", conditions: [], steps: [ai({ sources }), tell()] })!;
+    expect(kept.steps).toStrictEqual([ai({ sources: { web: true, domains: ["example.org"] } }), tell()]);
+    expect(JSON.stringify(kept)).not.toContain("/pool/");
+    // An empty list goes too, and one that was never there changes nothing.
+    expect(withoutChosenSources(ai({ sources: { web: true, addresses: [] } }))).toStrictEqual(ai({ sources: { web: true } }));
+    const plain = ai({ sources: { web: true, domains: ["example.org"] } });
+    expect(withoutChosenSources(plain)).toBe(plain);
+    // In its own place it is the task in words it was: the short form carries the list, and gives the same steps back.
+    const steps = [ai({ sources }), tell()];
+    expect(routineFormOf(steps)).toBe("task");
+    expect(taskSteps(taskOf(steps)!)).toStrictEqual(steps);
+    // The list has five places, and an address the length of one.
+    const five = Array.from({ length: 5 }, (_, i) => `https://example.org/${i}`);
+    expect(buttonStepSchema.safeParse(ai({ sources: { web: true, addresses: five } })).success).toBe(true);
+    expect(buttonStepSchema.safeParse(ai({ sources: { web: true, addresses: [...five, "https://example.org/5"] } })).success).toBe(false);
+    expect(buttonStepSchema.safeParse(ai({ sources: { web: true, addresses: [`https://example.org/${"a".repeat(2048)}`] } })).success).toBe(false);
+    expect((buttonStepSchema.parse(ai({ sources: { web: true } })) as AiStep).sources).not.toHaveProperty("addresses");
+  });
+
   it("is refused by a file that brings them", () => {
     const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
     const [database, status, notes] = [uuid(1), uuid(2), uuid(3)];
@@ -431,6 +452,10 @@ describe("a routine in a copy or a template file", () => {
     expect(problem({ steps: [ai({ sources: { databases: [{ id: database, viewId: null }] } }), tell()] })).toBe("Routine step not allowed in a file");
 
     expect(problem({ steps: [ai({ sources: { web: true, about: true } }), tell()] })).toBe("Routine step not allowed in a file");
+    // Nor an address to read at every run: a file never has the server of whoever uses it ask for a page.
+    const named = ai({ sources: { web: true, addresses: ["https://example.org/pool/hours"] } });
+    expect(problem({ steps: [named, tell()] })).toBe("Routine step not allowed in a file");
+    expect(problem({ steps: [ai({ sources: { web: true, domains: ["example.org"], addresses: [] } }), tell()] })).toBeNull();
 
     // The kinds that are looked for and the rating name columns, options and a view of the database the rows go to.
     const [kind, music, rating, day, best] = [uuid(4), uuid(5), uuid(6), uuid(8), uuid(10)];

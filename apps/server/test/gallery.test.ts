@@ -659,13 +659,24 @@ describe("automations in templates", () => {
     expect(await status({ ...tell, id: randomUUID() })).toBe(200);
   });
 
-  it("are written for the person using the file alone, with none of the pages or databases they read", async () => {
+  it("are written for the person using the file alone, with none of the pages, databases or web pages they read", async () => {
     const t = await makeTemplate(boris);
     const chosen = await boris.createPage(t.ws, "Source");
+    const named = ["https://example.org/pool/hours"];
     const step: AiStep = {
       type: "ai",
       instructions: "Sum up.",
-      sources: { row: false, rowUrl: null, viewId: null, workspace: false, web: false, domains: [], pages: [{ id: chosen, subpages: true }], databases: [{ id: t.database, viewId: null }] },
+      sources: {
+        row: false,
+        rowUrl: null,
+        viewId: null,
+        workspace: false,
+        web: true,
+        domains: ["example.org"],
+        pages: [{ id: chosen, subpages: true }],
+        databases: [{ id: t.database, viewId: null }],
+        addresses: named,
+      },
       depth: "quick",
       output: { kind: "text" },
     };
@@ -687,6 +698,10 @@ describe("automations in templates", () => {
     expect(carried).not.toHaveProperty("access");
     expect((carried!.steps[0] as AiStep).sources).not.toHaveProperty("pages");
     expect((carried!.steps[0] as AiStep).sources).not.toHaveProperty("databases");
+    // Nor the web pages named to be read at every run; the websites the search keeps to are only a limit, and stay.
+    expect((carried!.steps[0] as AiStep).sources).not.toHaveProperty("addresses");
+    expect((carried!.steps[0] as AiStep).sources).toMatchObject({ web: true, domains: ["example.org"] });
+    expect(JSON.stringify(file)).not.toContain("/pool/hours");
 
     const ws = await alice.personalWorkspace();
     const res = await upload(alice, "/api/gallery/import", file, { workspaceId: ws });
@@ -694,12 +709,28 @@ describe("automations in templates", () => {
     const [made] = automationsOf(databasesUnder(res.json().page.id).map((d) => d.id));
     expect(made).toMatchObject({ enabled: false, createdBy: await alice.id(), access: { edit: "owner", ask: false } });
     expect((made!.steps as AiStep[])[0]!.sources).not.toHaveProperty("pages");
+    expect((made!.steps as AiStep[])[0]!.sources).not.toHaveProperty("addresses");
 
     // A file that brings who may change it, or what to read, is turned away as a whole.
     const status = async (more: object) => (await upload(alice, "/api/gallery/import", { ...file, automations: [{ ...carried, ...more }] }, { workspaceId: ws })).statusCode;
     expect(await status({ access: { edit: "editors", ask: false } })).toBe(400);
     expect(await status({ steps: [step, carried!.steps[1]] })).toBe(400);
+    const withNamed = { ...carried!.steps[0], sources: { ...(carried!.steps[0] as AiStep).sources, addresses: named } };
+    expect(await status({ steps: [withNamed, carried!.steps[1]] })).toBe(400);
     expect(await status({})).toBe(200);
+
+    // A copy of the page and the template used in the app bring the routine in the same way: without what it was told to read.
+    const copy = (await boris.post(`/api/pages/${t.root}/duplicate`)).json().page.id as string;
+    const used = (await boris.post("/api/gallery/use", { id: t.root, workspaceId: t.ws })).json().pageId as string;
+    for (const root of [copy, used]) {
+      const [brought] = automationsOf(databasesUnder(root).map((d) => d.id));
+      expect(brought).toMatchObject({ enabled: false, name: "Summary" });
+      const { sources } = (brought!.steps as AiStep[])[0]!;
+      for (const key of ["pages", "databases", "addresses"]) expect(sources).not.toHaveProperty(key);
+      expect(sources).toMatchObject({ web: true, domains: ["example.org"] });
+    }
+    // The routine they came from keeps its own.
+    expect((automationsOf([t.database])[0]!.steps as AiStep[])[0]!.sources.addresses).toEqual(named);
   });
 
   it("come along paused when a page is copied, and stay behind for someone who can't edit the original", async () => {

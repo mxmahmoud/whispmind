@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { FastifyBaseLogger, FastifyReply, FastifyRequest } from "fastify";
 import { and, eq } from "drizzle-orm";
 import {
+  AI_LOOK_LIMITS,
   changedTies,
   inRange,
   numberFormat,
@@ -27,12 +28,16 @@ import {
   currentLocale,
   type Locale,
   atLeast,
+  namesTheWeb,
+  plainConsent,
+  refusesTheWeb,
 } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { attachments, pluginUserData, plugins } from "./db/schema.js";
 import { fileStore, streamToTemp } from "./files.js";
 import { HttpError, notFound, unauthorized } from "./http.js";
 import { guestPluginForbidden, isGuest } from "./guests.js";
+import { isInternal } from "./internal.js";
 import { getChain, getPageRole, isTrashed, requirePageRole } from "./permissions.js";
 import { idsBelow } from "./pages.js";
 import { parseMarkdown } from "./markdown-in.js";
@@ -43,6 +48,7 @@ import { databasesOn, readableDatabases, readDatabaseRows, type DatabaseNames, t
 import { aiFence, type AiFence } from "./ai-fence.js";
 import { isOutside, noteOutside, readsOutside } from "./ai-outside.js";
 import { noteKeptCalendars } from "./calendars-kept.js";
+import { holdsAddress, webGuard, withoutOwnAddresses } from "./ai-look.js";
 import { answerNote, type QuickHistory, type QuickQuestion, type QuickTurn } from "./ai-quick.js";
 import { aiRunsOf, type AiRuns } from "./ai-runs.js";
 import { undoWords } from "./ai-undo-words.js";
@@ -126,6 +132,12 @@ export interface PluginRequest {
   query: Record<string, string>;
   body: unknown;
   headers: Record<string, string | string[] | undefined>;
+  /**
+   * Whether the person themselves sent this from the app they are signed in to: with their session, not a request that the server
+   * makes in their name (`request` of a plugin, a routine). For what only they may decide: such a request has `user` too, and nobody
+   * pressed anything for it. An API token reaches no route of a plugin.
+   */
+  session: boolean;
 }
 
 /** Sends the browser to another address (e.g. a sign-in page of another service). */
@@ -321,12 +333,21 @@ export interface PluginAi {
     delete: (userId: string, by: { id: string } | { originId: string } | { all: true }) => number;
   };
   /**
-   * Prepares a quick answer to a question of the chat (ai-quick.ts), which may also change something: gives what to ask the
-   * model (`system`, `messages`), a `reader()` that tells the text to show from what is for the server, `look()` for what the
-   * model wants looked up first, and `finish()`, which makes or keeps the changes once the answer was written to its end. `said`
-   * is set when no model is needed. The plugin checks who may ask, and counts the request.
+   * Prepares a quick answer to a question of the chat (ai-quick.ts), which may also look things up and change something: gives
+   * what to ask the model (`system`, `messages`), a `reader()` for each reply that tells the text to show from what is for the
+   * server, `next()`, which does what a reply asks for and says whether the model is to be called again with `messages` as they
+   * are then, and `finish()`, which ends the answer. `said` is set when no model is needed. The plugin checks who may ask, and
+   * counts the requests.
    */
   quick: (userId: string, question: QuickQuestion) => Promise<QuickTurn>;
+  /** The bounds of what one answer of `quick` looks up: `turns` and `lookMs` are given to it by the effort the person chose. */
+  lookLimits: typeof AI_LOOK_LIMITS;
+  /**
+   * Whether the web can be used for a person now, as `quick` asks before it looks anything up there: `web` when the administrators
+   * allow it and they are no guest, `search` when a search service is set up, and `searchHost`, where the words of a search go. For
+   * what the plugin tells the browser. It says nothing of whether the person agreed, and nothing is allowed to a request with an API token.
+   */
+  webGuard: (userId: string) => { web: boolean; search: boolean; searchHost: string | null };
   /**
    * The end of the system text of a question of theirs that holds what the person wrote about themselves (About me, in their account):
    * for the plugin whose service answers, and "" for any other one, for a request with an API token, or when they wrote nothing.
@@ -339,6 +360,24 @@ export interface PluginAi {
   read: (userId: string, turns: readonly QuickHistory[]) => { outside: boolean; others: string[] };
   /** Whether a message only says, in plain words, that the last change is to be undone or redone: `quick` then needs no model. */
   isUndo: (message: string) => boolean;
+  /**
+   * Whether a question itself asks for the web, by naming it in plain words of the app's five languages ("search the web for…",
+   * "google…") or by an address that isn't this app's: the person then needs no further question before `quick` looks something up there. A sentence that names the web and
+   * holds a "not" counts for nothing.
+   */
+  namesTheWeb: (message: string) => boolean;
+  /**
+   * Whether a question says that the web is not to be used for it ("don't search the web", "ohne Internet"), in the same languages:
+   * that holds for its answer, whatever the person has allowed before.
+   */
+  refusesTheWeb: (message: string) => boolean;
+  /**
+   * Whether a question holds an address of the web that `quick` can read: http or https, or as people type it without one
+   * ("www.example.org", "example.org/hours"). An address of this app is none: its pages are read without the web.
+   */
+  holdsAddress: (message: string) => boolean;
+  /** Whether a message is a yes or a no to "Look this up on the web?" and nothing more: any other words of it are to be handed on. */
+  plainConsent: (message: string) => boolean;
   /** The id under which the changes are kept that a question caused, by the id the browser gave it (`askId`); null when it caused none. */
   asked: (userId: string, askId: string) => string | null;
   /** The changes of an answer as they are now, by that id; none for somebody else's. */
@@ -940,9 +979,19 @@ export class PluginManager {
           if (!engine) throw new HttpError(409, "ai_unavailable", t("error.aiUnavailable"));
           return engine.quick(userId, { ...question, about: aboutOf(userId) }, currentLocale());
         },
+        lookLimits: AI_LOOK_LIMITS,
+        webGuard: (userId) => {
+          const { web, search, searchHost } = webGuard(this.db, userId, aiRunsOf(this.db)?.provider() ?? null);
+          // Scripts and apps have their own model: they look nothing up with this one.
+          return { web: web && !currentTokenScope(), search, searchHost };
+        },
         about: (userId) => aboutPrompt(aboutOf(userId)),
         read: (userId, turns) => aiRunsOf(this.db)?.answerRead(userId, turns) ?? { outside: true, others: [] },
         isUndo: (message) => typeof message === "string" && undoWords(message) !== null,
+        namesTheWeb: (message) => typeof message === "string" && namesTheWeb(withoutOwnAddresses(message, this.opts.appUrl)),
+        refusesTheWeb: (message) => typeof message === "string" && refusesTheWeb(message),
+        holdsAddress: (message) => typeof message === "string" && holdsAddress(message, this.opts.appUrl),
+        plainConsent: (message) => typeof message === "string" && plainConsent(message),
         asked: (userId, askId) => aiRunsOf(this.db)?.asked(userId, askId) ?? null,
         changes: (userId, answer) => aiRunsOf(this.db)?.changes(userId, answer) ?? [],
         noteOf: (userId, answer) => answerNote(this.db, userId, answer),
@@ -1391,6 +1440,7 @@ export class PluginManager {
       query: (req.query ?? {}) as Record<string, string>,
       body: req.body,
       headers: req.headers,
+      session: !!req.sessionToken && !req.tokenScope && !isInternal(req.headers),
     });
     if (result instanceof PluginRedirect) return reply.redirect(result.url);
     if (result instanceof PluginStream) {

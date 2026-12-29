@@ -12,6 +12,152 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 only Whispmind's own changes, or holding a release of Nootion whose number Whispmind already used, takes the next free
 patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## [6.3.6] - 2026-12-29
+
+Whispmind 6.3.6 gives the assistant one chat. You no longer choose between **Quick**, **Direct answer** and **Work in
+steps**: you ask, and the assistant decides what the question needs. It answers at once, looks into your pages and
+databases, looks in the help, looks something up on the web or makes the change you asked for, and it shows what it is
+doing meanwhile. The web takes your yes: a card asks before the first search, and **Always** ends the asking. The voice
+chat says that it is looking something up, asks for that yes aloud, and listens in the language you speak. A routine
+that searches the web can be given pages that it reads at every run.
+
+What to know before upgrading: make a backup of the data folder. There are no migrations: your pages, databases,
+conversations and settings stay as they are, and nobody has to sign in again. Some things behave differently afterwards.
+The three kinds of answer are gone, with the switch above the field, the depth, the card before a run and the buttons
+that offered to work in steps. One kind replaces them: it looks up what an answer needs by itself, several things at a
+time and more than once, so what was worked out in steps is now looked up within the answer. Earlier conversations stay
+readable, and an answer that was worked out in steps keeps its card. For administrators: the chat now goes by the
+switches of **Administration › AI** that spoke of runs. Where **Allow AI runs** and the switch for the web are on and a
+search service is set up, the chat searches the web and reads pages by itself, for members and never for guests; where
+both were on for work in steps, this holds from the update on. Each person is asked first, on a card with **Yes**,
+**Always** and **No**: Yes counts for the conversation, Always for all, until they take it back in the chat's settings.
+Where one of the switches is off, the chat uses no web, and says so when it is asked to. A web search of the chat counts
+as one request of the day, and so does each further time the model is asked for one answer: an answer that looks
+something up counted once, and now counts two or three times, or more for a hard question, so a low **Requests per
+person per day** is reached sooner. One answer makes at most 4 web searches, and one person at most 60 an hour. Typed
+questions are answered with the effort of **Thinking effort: chat**, or the one chosen for the conversation, where the
+quick kind used Low unless one was chosen: with that setting at High or Maximum, an answer begins later than a quick
+answer did, above all to a hard question, and costs more. Choose **Fast** in a conversation, or lower the setting, for
+the answers of before. After the update, reload all open tabs: an older tab keeps its three kinds until then, and its
+quick answers look into your pages, but not on the web. The Android app and the desktop app of 6.3.5 go on working with
+the new server. For plugins: the pieces of the browser for the three kinds stay exported as they were, the argument of a
+route's handler has `session`, and a plugin that answers with `whispmind.ai.quick` itself has to follow its rounds (see
+Changed). A routine that searches the web can be given up to five web pages to read at every run; none reads more than
+before until somebody names some.
+
+Going back to 6.3.5 works, and you don't need that backup for it: no migration ran, and 6.3.5 starts on the data folder
+as it is. It shows the answers that 6.3.6 wrote with their text, without the line that says what was looked up. An
+answer that still waits for a yes on its card shows there as an empty answer: ask the question again. What people chose
+for the web, Always or the yes of a conversation, is ignored there, as is the language chosen for the voice. The web
+pages named for a routine aren't read by 6.3.5, and are lost when the routine is saved there.
+
+### Added
+
+- Assistant: the chat looks things up by itself. When it wasn't given enough for an answer, the model asks for what it
+  needs, up to four lookups at a time, and goes on with what was found: passages and rows by words, a page or a row in
+  full, the table of a database, the rows of some days, a section of the help. "What did we decide about the heating,
+  and is the plumber on the list of tasks?" reads the page and the table in one go. For one answer the model is asked up
+  to 3 times at **Fast**, 5 times at **Standard** and 8 times at **Thorough** and **Maximum** (docs/AI_ASSISTANT.md).
+- Assistant: the chat looks things up on the web, where administrators allow it and a search service is set up. "When
+  does the swimming pool open on Sunday?" searches, reads the best pages and answers with their numbers; the pages stand
+  under the answer with their site, and open after a question. An address in your question is read too: "Summarise
+  https://example.org/opening-hours". The model never writes an address itself: only what a search of this answer found,
+  or what you typed, is read (docs/AI_ASSISTANT.md).
+- Assistant: before the first search, a card asks **Look this up on the web?**, with the words it would search for and
+  the search service they go to, and **Yes**, **Always** and **No**. Yes counts for the conversation, Always for all. A
+  typed or spoken "yes" or "no" answers the card too, and what you say beyond the yes goes along: "Yes, and then add it
+  to my shopping list". No card comes when your question itself names the web ("search the web for…", "google…") or
+  holds the address to read. Under **Settings** in the chat, **Looking things up on the web** takes an Always back, and
+  **Take back** the yes of a conversation, also for the answer that is being written. A yes holds for the search service
+  it was given for, and a card can be answered for 12 hours (docs/AI_ASSISTANT.md).
+- Assistant: a question that says not to use the web is answered without it, whatever you allowed before: "Don't search
+  the web: what do my notes say about the pool?" (docs/AI_ASSISTANT.md).
+- Assistant: an answer shows what it is doing: a line for each lookup while it runs, such as "Searching the web: «pool
+  opening hours»", a clock from the first second, and the text as it is written. Once the answer is there, the lines
+  fold into one, such as "Looked up on the web: example.org · 8 s", which opens to the pages that were read and says why
+  one wasn't (docs/AI_ASSISTANT.md).
+- Voice chat: it listens in the language you speak, which need not be the language of the interface: the one chosen on
+  the device, else the device's own. Where the device and the interface differ, the window asks once **Which language do
+  you speak?** and listens once you have chosen; it shows the language and lets you change it. The voice that reads and
+  the voice's own sentences follow it (docs/AI_ASSISTANT.md).
+- Voice chat: it says "I'm looking it up on the web." when it does, and "One more moment." when that takes long. Before
+  the first search it asks aloud, with the words when they are short, "Shall I search the web for «pool opening hours»?
+  Say yes or no. Yes counts for this conversation.", and hears your answer. The screen stays on only while the voice
+  chat is active, where the browser can keep it on: while the microphone is off, it goes off as usual
+  (docs/AI_ASSISTANT.md).
+- Routines: a routine that searches the web can be given up to five web pages that it reads at every run, whatever the
+  search finds, under **More options**: **Always read these pages**. Copies and templates come without them. The box of
+  websites stays what it was: an address typed there limits the search to its site, and is not read because of that
+  (docs/ROUTINES.md).
+- Plugins: the argument of a route's handler has `session`, true when the person themselves sent the request from the
+  app. `whispmind.ai.lookLimits` gives the bounds of what an answer looks up. `whispmind.ai.namesTheWeb`,
+  `refusesTheWeb` and `plainConsent` read what a person says of the web. In the browser, `ui.ai.consentWords(message)`
+  reads a short yes or no, `ui.ai.plainConsent(message)` says whether it was nothing more, and `ChangeCards` takes
+  `asking` (docs/PLUGINS.md).
+
+### Changed
+
+- Assistant: the chat has one kind of answer in the place of three. The switch **Quick**, **Direct answer**, **Work in
+  steps** above the field is gone, with the depth of a run, the card that asked before a run and the buttons that
+  offered to work in steps. The tabs **This page** and **Everything** stay: they say where a conversation belongs and
+  what the assistant is given at first. Earlier conversations stay readable, and an answer that was worked out in steps
+  keeps its card, its steps and its suggested changes (docs/AI_ASSISTANT.md).
+- Assistant: a typed question is answered with the thinking effort of the chat, the plugin's setting **Thinking effort:
+  chat** or the one chosen in the conversation, where a quick answer used Low unless one was chosen. A spoken question
+  keeps Fast unless one was chosen. A higher effort also lets the assistant look things up more often and for longer:
+  all the lookups of an answer have 20 seconds, and 45 at **Thorough** and **Maximum** (docs/AI_ASSISTANT.md).
+- Assistant: each time the model is asked counts as one request of the day, also the second and third time for one
+  answer, and so does each web search of the chat. A request that the service didn't take is given back. The model can
+  have at most 4 things looked up at a time, one answer makes at most 4 web searches and reads at most 8 web pages, and
+  one person causes at most 60 web searches an hour (docs/AI_ASSISTANT.md).
+- Assistant: the changes of an answer are made as soon as the model writes them, before anything that it asks to be
+  looked up beside them. "Add milk to the shopping list, and tell me what is on today" adds the milk first, at once
+  where you have changes made at once, and then answers. A change that rests on something read on the web always waits
+  for **Apply**, and so does one you ask for after such an answer, as with "write that down": the assistant is given
+  that answer again, so it knows what "that" is (docs/AI_ASSISTANT.md).
+- Assistant: an answer is as long as the question needs: a fact briefly, more when you ask for more, a summary, a plan
+  or a draft. It gives the number of its source after a fact, like [1], also for the page that is open.
+- Assistant: an answer that is stopped, or whose connection breaks, keeps what it changed before. The chat shows the
+  changes with **Undo** and says "Stopped. What was changed before stays, and can be undone." (docs/AI_ASSISTANT.md).
+- Assistant: **Try again** never makes a change twice. When an answer put milk on the shopping list and the AI service
+  then failed, trying again goes on with that answer: the milk stays on the list once, and the rest of the answer is
+  worked out anew (docs/AI_ASSISTANT.md).
+- Administration: **Administration › AI** says what its switches open for the chat. **Let runs search and read the web**
+  is now **Let the chat and routines search and read the web**, **Let guests start runs** is **Let the chat make changes
+  for guests too**, and the help under **Allow AI runs** and **Runs per person a day** says what they mean for the chat,
+  which starts no run any more (docs/AI_ASSISTANT.md).
+- Voice chat: the large button stops every answer, also one that is looking something up. "Done." is said as soon as
+  something is changed, and no longer at the end of the answer. There the voice says how to take it back: "Say “undo” to
+  take it back." Asking by voice for work in steps is gone with the steps (docs/AI_ASSISTANT.md).
+- Web: the server reads four web pages at a time, where it read two. The chat takes at most three of them, so that a
+  routine always has a turn (docs/AI_ASSISTANT.md).
+- Plugins: `whispmind.ai.quick` works in rounds. Its `look()` is gone: after each reply, `next()` does what the reply
+  asks for and says whether the model is to be called again. The question takes `v`, `turns`, `lookMs`, `web`,
+  `answerOf` and `said`, and `help` says with `on` whether the help can be looked into. The pieces of the browser for
+  the three kinds (`RunMode`, `StepsButton`, `RunOffer`, `looksComplex`, `needsConsent`, `consentMemory`) stay exported
+  and unchanged, though the assistant's chat no longer uses them (docs/PLUGINS.md).
+
+### Fixed
+
+- Assistant: asked to look something up on the web, a quick answer could only say that this would need steps. The chat
+  now looks it up. Where it can't, it says why in one sentence: no search service is set up, the administrators haven't
+  allowed it, or guests may not.
+- Assistant: a number in brackets that no source has, such as [2] under an answer with one source, is taken out before
+  the answer is kept. So are links to addresses that the answer didn't read, images, and the short names the model uses
+  for rows and pages. Code stays as it is written, and so do the addresses in your question and numbers that are no
+  references, such as `row[0]`. The same holds for an answer that was stopped, and for what **Insert in the page**
+  writes (docs/AI_ASSISTANT.md).
+- Voice chat: a change is named in the language you speak. With an English interface and German speech, the voice said
+  "Added to Shopping: Milk." and then "Erledigt."; it now says both in German.
+- Voice chat: an answer that fails no longer cuts off the sentence that is being said. It is said to its end, then the
+  microphone rests.
+- Voice chat: a spoken question no longer empties the text field. What stands there stays, such as a question that was
+  refused before.
+- Assistant: in Spanish, the chat's own texts address you as "tú" throughout, as the rest of the app does. Thirteen of
+  them said "usted".
+- Security: an address of the local network is refused in its translated IPv6 form too, such as
+  `http://[::ffff:0:10.0.0.8]/`, wherever the server opens an address that somebody typed.
+
 ## [6.3.5] - 2026-12-28
 
 Whispmind 6.3.5 improves the AI routines and the assistant. A routine that looks for entries leaves out what you moved

@@ -4,6 +4,8 @@ import {
   AI_EFFORT_LEVELS,
   AI_RUN_DEPTHS,
   AI_RUN_NOTICES,
+  AI_STEP_ADDRESS_MAX,
+  AI_STEP_ADDRESSES_MAX,
   AI_STEP_DATABASES_MAX,
   AI_STEP_INSTRUCTIONS_MAX,
   AI_STEP_KINDS_MAX,
@@ -91,7 +93,7 @@ import { searchQuery, WEB_GATHER, webAddress, webDomain, WebFetchError, webFile,
 import type { ProseMirrorNode } from "./collab.js";
 import { pages } from "./db/schema.js";
 import { HttpError } from "./http.js";
-import { toMarkdown } from "./markdown.js";
+import { toModelMarkdown } from "./markdown.js";
 import { getPageRole } from "./permissions.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 
@@ -201,6 +203,11 @@ const taskRequest = z.object({
   /** Whether that column holds an address that may not be read: the result says that it was written without it. */
   rowUrlLeft: z.boolean().optional(),
   /**
+   * The addresses of the web pages the author named, to be read at every run: the step's own list as it was saved (ai-step.ts),
+   * given only while the step uses the web. Left out when there are none, so that a request from before is the same request.
+   */
+  addresses: z.array(z.string().max(AI_STEP_ADDRESS_MAX)).max(AI_STEP_ADDRESSES_MAX).optional(),
+  /**
    * The pages and databases the author chose, read by the run itself with their rights then: only ids are kept with the
    * run. A view chosen as a source isn't here, its rows are in `data`; `skipped` counts those that couldn't be read.
    */
@@ -298,6 +305,11 @@ const answerOf = (input: AiRunInput) => input.request as unknown as AnswerReques
 const taskOf = (input: AiRunInput) => input.request as unknown as TaskRequest;
 /** Whether an automation's author chose what to read. A run that was asked for before one could has no scope. */
 const hasScope = ({ scope }: TaskRequest) => !!scope && scope.pages.length + scope.databases.length + scope.skipped > 0;
+/**
+ * The web pages an automation's author named to be read at every run. None unless the step uses the web: its web switch is what the
+ * author turns off to keep the run off the web, whatever is still listed with it.
+ */
+const namedPages = (req: TaskRequest): readonly string[] => (req.web ? (req.addresses ?? []) : []);
 
 // --- What steps keep ---------------------------------------------------------------------------------------------------
 
@@ -828,7 +840,7 @@ function stopIfAborted(ctx: AiStepContext) {
 }
 
 /**
- * The page being read, as Markdown without its images and addresses, with the rights of the run's owner now; null when
+ * The page being read, as Markdown without its images, drawings and addresses, with the rights of the run's owner now; null when
  * they can't read it. With `only`, a synced block that lives outside of it isn't written out, and what a row's cells
  * lead to outside of it isn't named.
  */
@@ -849,9 +861,7 @@ function readPage(ctx: AiStepContext, id: string, only?: OnlyPages): { title: st
   if (!page) return null;
   const readable = canReadSynced(ctx.db, ctx.run.userId);
   const content = page.content ? inlineSyncedBlocks(ctx.db, page.content as ProseMirrorNode, (block) => (!only || only(block)) && readable(block)) : null;
-  const text = toMarkdown(content, { file: () => "", page: () => null })
-    .replace(/!\[([^\]\n]{0,300})\]\([^)\n]{0,2048}\)/g, "$1")
-    .trim();
+  const text = toModelMarkdown(content);
   // The values of a row as they are now: `cells` holds words for the search, without dates, checkboxes and relations.
   const cells = readRowCells(ctx.db, ctx.run.userId, id, only) ?? page.cells;
   return { title: page.title, text: [page.description, cells, text].filter(Boolean).join("\n\n"), updated: dayIn(page.updatedAt, serverZone()) };
@@ -1093,16 +1103,21 @@ async function searchWeb(ctx: AiStepContext, questions: Question[], wanted: bool
   return { output: { searches, ...(searches.every((s) => s.failed) ? { notices: ["web_failed"] } : {}) }, detail: JSON.stringify(snippets) };
 }
 
+/** The question that the pages an automation's author named answer: as the row's own link, they are for all of the task. */
+const NAMED = "named";
+
 /**
  * Reads the pages found: up to WEB_GATHER.pagesPerQuestion for each search, the next result when one can't be read; and
- * first the address the automation's author chose (`address`). Only addresses the search service gave are read.
+ * before them the address the automation's author chose (`address`) and the pages they named (`named`). Beside those, only
+ * addresses the search service gave are read: never one that a row, a form or a model wrote.
  */
 async function readWeb(
   ctx: AiStepContext,
   wanted: boolean,
-  opts: { address?: string | null; only?: readonly string[]; q?: string } = {},
+  opts: { address?: string | null; named?: readonly string[]; only?: readonly string[]; q?: string } = {},
 ): Promise<AiStepResult> {
-  if (!ctx.run.input.web || !(wanted || opts.address)) return { output: { sources: [], pages: [], notices: ["web_off"] }, skipped: true };
+  const named = (opts.named ?? []).flatMap((address) => webAddress(address) ?? []);
+  if (!ctx.run.input.web || !(wanted || opts.address || named.length)) return { output: { sources: [], pages: [], notices: ["web_off"] }, skipped: true };
   const rules = rulesOf(ctx, opts.only);
   const searches = outputOf<{ searches: WebSearch[] }>(ctx.steps, "search_web")?.searches ?? [];
   const snippets = detailOf<Record<string, string>>(ctx.steps, "search_web") ?? {};
@@ -1121,8 +1136,12 @@ async function readWeb(
   };
   // The author's column first. Whoever fills it in chooses the address, so the author's domains hold for it too.
   const own = opts.address ? webAddress(opts.address) : null;
+  // Then the pages the author named, each a job of its own: one that can't be read costs the others nothing, and none takes the
+  // place of a page that a search is to read. The reader's rules hold for them as for any page, the author's domains too.
+  const chosen = new Set([...(own ? [own.href] : []), ...named.map((url) => url.href)]);
   const jobs = [
     ...(own ? [{ ids: [opts.q ?? "row"], results: [{ url: own.href, title: own.hostname }] }] : []),
+    ...named.map((url) => ({ ids: [NAMED], results: [{ url: url.href, title: url.hostname }] })),
     ...(wanted ? searches.map((s) => ({ ids: [s.id, ...(s.also ?? [])], results: s.results })) : []),
   ];
   type Found = { url: string; from: string; title: string; text: string; error: string | null; status?: number; cut?: boolean };
@@ -1138,7 +1157,8 @@ async function readWeb(
       for (const result of job.results) {
         if (list.filter((p) => !p.error).length >= WEB_GATHER.pagesPerQuestion) break;
         // A file that a search found (a PDF, a picture) is known by its name: it isn't asked for, and the search's words on it are kept.
-        const page: Read = result.url !== own?.href && webFile(new URL(result.url)) ? { error: "unsupported_type" } : await read(result.url);
+        // An address the author chose is asked for whatever its name: what answers there says what it is.
+        const page: Read = !chosen.has(result.url) && webFile(new URL(result.url)) ? { error: "unsupported_type" } : await read(result.url);
         stopIfAborted(ctx);
         if ("error" in page) {
           list.push({ url: result.url, from: result.url, title: result.title, text: snippets[result.url] ?? "", error: page.error, status: page.status });
@@ -1194,8 +1214,9 @@ async function readWeb(
 }
 
 /**
- * Whether every search worked and none gave a page to read, and no page of a row's own column was tried either: there is
- * nothing for these words, or nothing on the author's websites. That isn't a search that didn't work, and is told apart.
+ * Whether every search worked and none gave a page to read, and no page of a row's own column or of those the author named was
+ * tried either: there is nothing for these words, or nothing on the author's websites. That isn't a search that didn't work, and
+ * is told apart.
  */
 function webFoundNothing(steps: readonly AiStepRecord[]): boolean {
   const searches = outputOf<{ searches: WebSearch[] }>(steps, "search_web")?.searches ?? [];
@@ -2197,7 +2218,11 @@ async function chooseQueries(ctx: AiStepContext): Promise<AiStepResult> {
 
 /** The questions of a kind: what is found for them says for which kinds it is (Passage.q). */
 const KIND_QUESTION = /^k(\d+)w\d+$/;
-const kindsFor = (p: Passage): number[] => p.q.flatMap((id) => KIND_QUESTION.exec(id)?.[1] ?? []).map(Number);
+/**
+ * The kinds a passage was looked for; none when it may hold any of them. That is so as soon as something else asked for it too: a
+ * page that the author named, or the one of the row's own link, isn't of one kind only because a search of that kind found it again.
+ */
+const kindsFor = (p: Passage): number[] => (p.q.every((id) => KIND_QUESTION.test(id)) ? p.q.map((id) => Number(KIND_QUESTION.exec(id)![1])) : []);
 
 const taskQuestions = (ctx: AiStepContext): Question[] => {
   const req = taskOf(ctx.run.input);
@@ -2241,7 +2266,7 @@ function unreadKinds(ctx: AiStepContext): Kind[] {
   if (!kinds.length || !fromWeb(ctx)) return [];
   const read = pagesRead(ctx.steps);
   const pages = passagesOf(ctx.steps).filter((p) => p.type === "web" && read.has(p.n));
-  // A page that wasn't looked for by kind, the one of the row's own link, may hold any of them.
+  // A page that wasn't looked for by kind may hold any of them: the one of the row's own link, and those the author named.
   return kinds.filter((kind) => !pages.some((p) => !kindsFor(p).length || kindsFor(p).includes(kind.n)));
 }
 
@@ -2823,11 +2848,14 @@ const taskRecipe: AiRecipe = {
   steps(input): AiStepPlan[] {
     const req = taskOf(input);
     const web = req.web && input.web;
+    // The address in the row and the pages the author named are read wherever the web is allowed: they need no search, and so no
+    // search service.
+    const given = input.web && (!!req.rowUrl || namedPages(req).length > 0);
     const before: AiRunStepKind[] = [
       ...(web ? (["queries"] as const) : []),
       ...(req.workspace ? (["search_workspace", "read_databases"] as const) : []),
       ...(web ? (["search_web"] as const) : []),
-      ...(web || (req.rowUrl && input.web) ? (["read_web"] as const) : []),
+      ...(web || given ? (["read_web"] as const) : []),
       // Also only to say how much of the row or of a view was left out.
       ...(hasScope(req) || req.scope?.leftOut ? (["read_sources"] as const) : []),
     ];
@@ -2852,7 +2880,7 @@ const taskRecipe: AiRecipe = {
       case "search_web":
         return searchWeb(ctx, taskQuestions(ctx), req.web, req.domains);
       case "read_web":
-        return readWeb(ctx, req.web, { address: req.rowUrl, only: req.domains });
+        return readWeb(ctx, req.web, { address: req.rowUrl, named: namedPages(req), only: req.domains });
       case "read_sources":
         return readSources(ctx);
       case "draft":

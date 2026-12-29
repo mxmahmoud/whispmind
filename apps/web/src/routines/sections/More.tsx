@@ -11,6 +11,7 @@ import {
   type ScheduleTrigger,
   type WeatherCondition,
 } from "@whispmind/shared";
+import { AddressesBox } from "../../buttons/AddressesBox";
 import { domainsFromText } from "../../buttons/aiStepForm";
 import { VariableFields, variableNames } from "../../buttons/InsertVariable";
 import { GROUND, HINT, LABEL } from "../../buttons/StepParts";
@@ -43,6 +44,15 @@ export function More(props: SectionProps) {
       <Zone {...props} />
       {result?.to === "rows" && result.databaseId && <FixedValues {...props} databaseId={result.databaseId} database={ctx.database} />}
       {sources?.web && <Websites {...props} />}
+      {sources && (
+        <AddressesBox
+          sources={sources}
+          onChange={(next) => props.set(withSources(form, next))}
+          rows={3}
+          classes={{ label: LABEL, input: `${input} w-full`, hint: HINT }}
+          data-routine-addresses
+        />
+      )}
     </div>
   );
 }

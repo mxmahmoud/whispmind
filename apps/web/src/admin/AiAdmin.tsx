@@ -1,7 +1,8 @@
 /**
- * "Administration › AI": whether the assistant may work in steps on the server (AI runs), for whom and how much, and
- * everyone's runs without their text. Which service answers, with which model, key, effort, search service and daily
- * request limits, is set on the AI assistant plugin's own settings.
+ * "Administration › AI": what the assistant may do beyond answering (change things in the chat, use the web, work for
+ * routines in steps on the server: AI runs), for whom and how much, and everyone's runs without their text. The chat
+ * goes by the same switches as routines do. Which service answers, with which model, key, effort, search service and
+ * daily request limits, is set on the AI assistant plugin's own settings.
  */
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";

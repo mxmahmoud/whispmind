@@ -282,6 +282,29 @@ describe("rows for each kind", () => {
     expect(outputOf()).not.toHaveProperty("unread");
   });
 
+  it("gives a page its author named to every kind, also when the search of one kind finds it too", async () => {
+    site1["/all"] = "ALL-EVENTS: jazz night, soup festival.";
+    site1["/food"] = "FOOD-ONLY: bread workshop.";
+    reply.queries = () => '{"searches":[{"kind":1,"queries":["Music Springfield"]},{"kind":2,"queries":["Food Springfield"]}]}';
+    const id = await routine({ each: eachOf(["Music", "Food"]) }, { sources: { web: true, addresses: [`${origin}/all`] } });
+    const shown = () => of("draft").map((call) => [call.kinds, call.text.includes("ALL-EVENTS"), call.text.includes("FOOD-ONLY")]);
+    results = (query) => (query.startsWith("Music") ? [{ url: `${origin}/all`, title: "All events" }] : []);
+    expect((await run(id)).note).toBe("The AI found nothing to add.");
+    expect(shown()).toEqual([
+      [[1], true, false],
+      [[2], true, false],
+    ]);
+    expect(outputOf()).not.toHaveProperty("unread");
+    // Nor is it kept from a kind that has a page of its own; that one stays with its kind.
+    calls = [];
+    results = (query) => [{ url: `${origin}${query.startsWith("Music") ? "/all#top" : "/food"}`, title: "Found" }];
+    await run(id);
+    expect(shown()).toEqual([
+      [[1], true, false],
+      [[2], true, true],
+    ]);
+  });
+
   it("writes nothing for a kind without a page, and says so", async () => {
     whatsOn(["Music", "Food"]);
     reply.queries = () => JSON.stringify({ searches: ["Music", "Food", "Theatre"].map((name, i) => ({ kind: i + 1, queries: [`${name} Springfield`] })) });

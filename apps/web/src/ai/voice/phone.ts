@@ -3,9 +3,9 @@
  * its web view has neither, and gives the microphone only to pages opened over HTTPS. The app answers the main page of a
  * server in its list and nobody else; in a browser, in an older app and in the apps for computers there is nothing to ask.
  */
-import { currentLocale } from "@whispmind/shared";
 import { speechPort, type AppPort } from "../../lib/whispmindApp";
 import { EarError, type EarTrouble, type Recognition, type Recognizer } from "./ear";
+import { voiceLanguage } from "./language";
 
 /** What the phone can do in one language. */
 export interface PhoneSpeech {
@@ -58,12 +58,11 @@ function ask(message: Record<string, unknown>, on: (answer: Answer) => void): nu
 
 const known = new Map<string, PhoneSpeech>();
 const watching = new Set<() => void>();
-/** The latest question about it: the app may answer it twice, as its voices take a moment to be known. */
-let looking: { id: number; lang: string } | null = null;
+/** The latest question about each language: the app may answer it twice, as its voices take a moment to be known. */
+const looking = new Map<string, number>();
 
-function look(how: "can" | "open", on?: (answer: Answer) => void) {
-  const lang = currentLocale();
-  if (looking) asked.delete(looking.id);
+function look(how: "can" | "open", lang: string, on?: (answer: Answer) => void) {
+  asked.delete(looking.get(lang) ?? 0);
   const id = ask({ do: how, lang }, (answer) => {
     if (answer.is === "can") {
       known.set(lang, { listen: answer.listen ?? null, read: answer.read === true });
@@ -71,14 +70,16 @@ function look(how: "can" | "open", on?: (answer: Answer) => void) {
     }
     on?.(answer);
   });
-  looking = { id, lang };
+  looking.set(lang, id);
 }
 
-/** What the phone can do in the language of the app; null where there is nothing to ask, and until it has answered. */
-export function phoneSpeech(): PhoneSpeech | null {
-  const lang = currentLocale();
+/**
+ * What the phone can do in a language, the one listened in unless another is named; null where there is nothing to ask, and
+ * until it has answered. It is asked once for each language: what is listened in and what is read may be two.
+ */
+export function phoneSpeech(lang: string = voiceLanguage()): PhoneSpeech | null {
   if (!connect()) return null;
-  if (!known.has(lang) && looking?.lang !== lang) look("can");
+  if (!known.has(lang) && !looking.has(lang)) look("can", lang);
   return known.get(lang) ?? null;
 }
 
@@ -87,6 +88,9 @@ export function onPhoneSpeech(listener: () => void): () => void {
   watching.add(listener);
   return () => void watching.delete(listener);
 }
+
+/** Whether the app has answered at all: it is there for this page, whatever it can do in one language or another. */
+export const phoneAnswers = () => !!connect() && known.size > 0;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Listening
@@ -121,7 +125,7 @@ class PhoneRecognition implements Recognition {
       if (answer.is === "end") this.result(answer.text ?? "", true);
       else if (answer.why !== "nothing") {
         // A language was taken off the phone, for example: the next press goes by what is there now, and it is told what that is.
-        if (answer.why === "absent") return look("can", (now) => this.onerror?.({ error: by === "device" && now.listen === "service" ? "changed" : "absent" }));
+        if (answer.why === "absent") return look("can", this.lang, (now) => this.onerror?.({ error: by === "device" && now.listen === "service" ? "changed" : "absent" }));
         return this.onerror?.({ error: answer.why ?? "" });
       }
       this.onend?.();
@@ -138,16 +142,16 @@ class PhoneRecognition implements Recognition {
 }
 
 /**
- * The phone as what hears; `agreed`: what the person knows to hear them, so that no other takes its place unsaid. When the phone
- * can't do it by itself any more, `tell` tells them of the service, and says whether they go on with it.
+ * The phone as what hears, in the language `lang`; `agreed`: what the person knows to hear them, so that no other takes its
+ * place unsaid. When the phone can't do it by itself, `tell` tells them of the service, and says whether they go on with it.
  */
-export function phoneRecognizer(agreed = phoneSpeech()?.listen, tell: () => Promise<boolean> = async () => false): Recognizer {
+export function phoneRecognizer(lang: string = voiceLanguage(), agreed = phoneSpeech(lang)?.listen, tell: () => Promise<boolean> = async () => false): Recognizer {
   return {
     make: () => new PhoneRecognition(agreed),
     open: () =>
       new Promise((resolve, reject) => {
         let telling = false;
-        look("open", ({ is, why, listen }) => {
+        look("open", lang, ({ is, why, listen }) => {
           // It answers once more when its voices are known.
           if (telling) return;
           if (is === "error") return reject(new EarError(trouble(why)));
@@ -178,16 +182,16 @@ const reading = new Map<number, () => void>();
  * Reads a text with the phone's own voice, after those before it. Settles once it is read, or can't be, or is stopped; false: the
  * phone has no such voice any more.
  */
-export const phoneRead = (text: string): Promise<boolean> =>
+export const phoneRead = (text: string, lang: string = voiceLanguage()): Promise<boolean> =>
   new Promise((resolve) => {
     const over = ({ id, why }: Pick<Answer, "id" | "why">) => {
       asked.delete(id);
       reading.delete(id);
       // What it can do now, for the buttons.
-      if (why === "absent") look("can");
+      if (why === "absent") look("can", lang);
       resolve(why !== "absent");
     };
-    const id = ask({ do: "read", lang: currentLocale(), text }, over);
+    const id = ask({ do: "read", lang, text }, over);
     reading.set(id, () => over({ id }));
   });
 

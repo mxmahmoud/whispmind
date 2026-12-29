@@ -262,7 +262,17 @@ describe("the reduced view", () => {
         {
           type: "ai",
           instructions: SECRET,
-          sources: { row: true, rowUrl: "url-column", viewId: "a-view", workspace: true, web: true, domains: ["secret.example"], pages: [{ id: "a-page", subpages: true }], databases: [{ id: "a-database", viewId: null }] },
+          sources: {
+            row: true,
+            rowUrl: "url-column",
+            viewId: "a-view",
+            workspace: true,
+            web: true,
+            domains: ["secret.example"],
+            pages: [{ id: "a-page", subpages: true }],
+            databases: [{ id: "a-database", viewId: null }],
+            addresses: ["https://always-read.example/prices"],
+          },
           depth: "checked",
           output: { kind: "rows", databaseId: "target", max: 3, values: { [title]: SECRET } },
         },
@@ -284,7 +294,8 @@ describe("the reduced view", () => {
         { id: "held", automationId: id, rowId: row, status: "held", held: { ai: SECRET, at: "2027-01-04" }, createdAt: new Date(3_000) },
       ])
       .run();
-    const hidden = [SECRET, "secret.example", "45.76", "max_above", "31.625", "Lisbon", "url-column", "a-view", "a-page", "a-database", "a-parent", "a-template", "target", "checked", title, ids.viewer, row];
+    const places = ["secret.example", "always-read.example", "url-column", "a-view", "a-page", "a-database", "a-parent", "a-template", "target"];
+    const hidden = [SECRET, ...places, "45.76", "max_above", "31.625", "Lisbon", "checked", title, ids.viewer, row];
     const answers = [
       await who.viewer.get(`/api/automations/${id}?runs=20`),
       await who.viewer.get(`/api/databases/${db}/automations?runs=20`),

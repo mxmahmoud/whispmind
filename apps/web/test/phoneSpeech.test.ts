@@ -34,8 +34,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 const settle = () => vi.advanceTimersByTimeAsync(0);
+/** The phone names these languages as its own, in this order. */
+const speaks = (languages: string[]) => vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Linux; Android 16; wv)", languages });
+/** The person was told that the maker of the phone's speech recognition may process what they say. */
+const toldOfService = () => void (storage["whispmind-voice-told-phone"] = JSON.stringify([""]));
 
-type Message = { id?: number; do: string; lang?: string; by?: string; text?: string };
+type Message ={ id?: number; do: string; lang?: string; by?: string; text?: string };
 
 /** The app: what it was asked, and what it answers. */
 function phone() {
@@ -56,6 +60,11 @@ function phone() {
     answer,
     /** Which messages came, without the numbers. */
     done: () => asked.map((m) => m.do),
+    /** Answers what was asked about this language, whatever was asked since. */
+    canIn: (lang: string, listen: "device" | "service" | null, read = false) => {
+      const { id } = asked.filter((m) => m.do === "can" && m.lang === lang).at(-1)!;
+      for (const l of listeners) l({ data: JSON.stringify({ id, is: "can", ...(listen ? { listen } : {}), read }) });
+    },
     can: (listen: "device" | "service" | null, read = false) => answer("can", "can", { ...(listen ? { listen } : {}), read }),
     opened: (listen: "device" | "service" | null, read = false) => answer("open", "can", { ...(listen ? { listen } : {}), read }),
   };
@@ -68,6 +77,7 @@ async function page() {
   shared.setLocaleResolver(() => locale);
   return {
     ...(await import("../src/ai/voice/ear")),
+    ...(await import("../src/ai/voice/language")),
     ...(await import("../src/ai/voice/means")),
     ...(await import("../src/ai/voice/mouth")),
     ...(await import("../src/ai/voice/phone")),
@@ -83,25 +93,57 @@ const nobody = async () => new Response("{}");
 const troubleOf = (e: unknown) => (e as EarError).trouble;
 
 describe("whether the phone is used", () => {
-  it("is known once the app has said what it can do, asked once for a language, and needs no HTTPS", async () => {
+  it("is known once the app has said what it can do in the language spoken, asked once for a language, and needs no HTTPS", async () => {
+    // The phone speaks German, and the interface is in English: it is asked about German, in two letters, as it adds the
+    // region itself.
+    speaks(["de-DE", "en-US"]);
     const app = phone();
-    const { canVoice, deviceCanRead } = await page();
+    const { canVoice, deviceCanRead, phoneSpeech } = await page();
     expect(canVoice(browser)).toBe(false);
     expect(canVoice(browser)).toBe(false);
-    expect(app.asked).toEqual([{ id: 1, do: "can", lang: "en" }]);
+    expect(app.asked).toEqual([{ id: 1, do: "can", lang: "de" }]);
     app.can("device");
+    // An answer is read in the language of the interface, unless one was chosen here: that is another question.
     expect([canVoice(browser), deviceCanRead()]).toEqual([true, false]);
-    // Its voices take a moment to be known: it answers once more.
-    app.can("device", true);
-    expect(deviceCanRead()).toBe(true);
-    locale = "de";
-    expect(canVoice(browser)).toBe(false);
-    expect(app.latest("can").lang).toBe("de");
+    expect(app.asked.slice(1)).toEqual([{ id: 2, do: "can", lang: "en" }]);
     app.can(null);
+    expect(deviceCanRead()).toBe(false);
+    // Its voices take a moment to be known: it answers once more about each of the two, and neither answer is lost.
+    app.canIn("en", null, true);
+    app.canIn("de", "device", true);
+    expect([deviceCanRead(), phoneSpeech("de")]).toEqual([true, { listen: "device", read: true }]);
+    // A phone in a language the app doesn't speak: it is the interface's then.
+    speaks(["pt-BR"]);
     expect(canVoice(browser)).toBe(false);
-    locale = "en";
+    expect(app.latest("can").lang).toBe("en");
+    locale = "de";
     expect(canVoice(browser)).toBe(true);
     expect(app.asked).toHaveLength(2);
+  });
+
+  it("stays offered when a language was chosen that the phone can't hear: what it opens says so, and is where another is chosen", async () => {
+    const app = phone();
+    const { canVoice, makeEar, setVoiceLanguage, voiceLanguage } = await page();
+    canVoice(browser);
+    app.can("device", true);
+    setVoiceLanguage("it");
+    expect([voiceLanguage(), storage["whispmind-voice-language"]]).toEqual(["it", "it"]);
+    // Neither while the app is asked about it, nor when it says that it can't.
+    expect(canVoice(browser)).toBe(true);
+    expect(app.latest("can").lang).toBe("it");
+    app.can(null);
+    expect(canVoice(browser)).toBe(true);
+    const opening = makeEar(browser, nobody).open();
+    expect(app.latest("open").lang).toBe("it");
+    app.opened(null);
+    await expect(opening).rejects.toMatchObject({ trouble: "phone", message: expect.stringContaining("in your language") });
+    setVoiceLanguage("en");
+    expect(canVoice(browser)).toBe(true);
+    expect(app.asked.filter((m) => m.do === "can")).toHaveLength(2);
+    // Chosen by nobody, a language the phone can't hear leaves nothing to offer, as before.
+    delete storage["whispmind-voice-language"];
+    locale = "it";
+    expect(canVoice(browser)).toBe(false);
   });
 
   it("is for the administrator to allow, by the switch for the browser's own recognition", async () => {
@@ -182,12 +224,13 @@ describe("what the person is told before the first use", () => {
 });
 
 describe("listening with the phone", () => {
-  /** An ear that was given the microphone. */
+  /** An ear that was given the microphone. Where the maker's service hears, the person was told of it before, as the buttons see to. */
   async function open(listen: "device" | "service" = "device", end = {}) {
     const app = phone();
     const web = await page();
     web.phoneSpeech();
     app.can(listen);
+    if (listen === "service") toldOfService();
     const ear = web.makeEar(browser, nobody, end);
     const opening = ear.open();
     app.opened(listen);
@@ -390,6 +433,41 @@ describe("listening with the phone", () => {
     vi.doUnmock("../src/lib/confirm");
   });
 
+  it("hears in the language chosen, and tells of the maker's service before that one hears a language the phone can't", async () => {
+    const app = phone();
+    const ask = vi.fn(async (..._: unknown[]) => false);
+    vi.doMock("../src/lib/confirm", () => ({ askConfirm: ask }));
+    const { makeEar, phoneSpeech, asksFirst, setVoiceLanguage } = await page();
+    phoneSpeech();
+    app.can("device");
+    expect(asksFirst(browser)).toBe(false);
+    // Chosen in an open voice chat: what the phone does in that language isn't known when the ear for it is made.
+    setVoiceLanguage("fr");
+    const ear = makeEar(browser, nobody);
+    const refused = ear.open();
+    expect(app.latest("open")).toMatchObject({ do: "open", lang: "fr" });
+    app.opened("service");
+    await expect(refused).rejects.toMatchObject({ trouble: "phoneChanged" });
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask.mock.calls[0]![0]).toMatch(/^Your device turns .* often Google, may process/);
+    expect(app.done()).not.toContain("listen");
+    ask.mockResolvedValue(true);
+    const opening = ear.open();
+    app.opened("service");
+    await opening;
+    void ear.listen({});
+    expect(app.latest("listen")).toEqual({ id: expect.any(Number), do: "listen", lang: "fr", by: "service" });
+    // Told once: the next ear goes on with it.
+    const next = makeEar(browser, nobody);
+    const again = next.open();
+    app.opened("service");
+    await again;
+    expect(ask).toHaveBeenCalledTimes(2);
+    ear.close();
+    next.close();
+    vi.doUnmock("../src/lib/confirm");
+  });
+
   it("goes by what the person knows also when the phone's answer changes between two turns", async () => {
     const { app, ear } = await open("device");
     app.can("service");
@@ -418,8 +496,9 @@ describe("reading aloud with the phone", () => {
     return { app, mouth, log, texts };
   }
 
-  it("reads one sentence after the other in the language of the app, and says when it is done", async () => {
-    locale = "it";
+  it("reads one sentence after the other in the language spoken, and says when it is done", async () => {
+    // Italian is spoken to an interface in English.
+    speaks(["it-IT", "en-GB"]);
     const { app, mouth, log, texts } = await reader();
     mouth.add(["Uno.", "Due."]);
     mouth.end();

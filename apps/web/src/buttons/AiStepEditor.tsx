@@ -21,6 +21,7 @@ import { aiInfoQuery } from "../ai/hooks";
 import { Button, Select } from "../components/ui";
 import { fieldToFill, FOCUS_RING, useNextFocus } from "../lib/nextFocus";
 import { ownColumns } from "../routines/rowsFound";
+import { AddressesBox } from "./AddressesBox";
 import { aiStepWarning, domainsFromText } from "./aiStepForm";
 import { RowsFound } from "./RowsFound";
 import { BehindInfo } from "./StepParts";
@@ -214,6 +215,17 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
                 {hint(t("automation.aiDomainsHint"))}
               </div>
             )}
+            <AddressesBox
+              sources={sources}
+              onChange={(next) => onChange({ ...step, sources: next })}
+              rows={2}
+              classes={{
+                label: "mb-0.5 block text-xs text-neutral-500 dark:text-neutral-400",
+                input: inputClass,
+                hint: "mt-1 text-xs text-neutral-500 dark:text-neutral-400",
+              }}
+              data-ai-addresses
+            />
           </fieldset>,
         )}
 

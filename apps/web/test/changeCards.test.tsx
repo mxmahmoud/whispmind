@@ -67,6 +67,15 @@ const moved = (over: Partial<AiRunProposalView> = {}, rest: Partial<AiProposalPr
 
 describe("the line of a change", () => {
   afterEach(() => void (locale = "en"));
+  /** The line as an interface in that language words it. */
+  const changeTextIn = (language: Locale, of: AiProposalPreview) => {
+    locale = language;
+    try {
+      return changeText(of);
+    } finally {
+      locale = "en";
+    }
+  };
   it("says what was done, or what would be, and links to the place or to what was made", () => {
     expect(changeLine(change("p1"))).toEqual({ before: "Added to ", link: "Shopping", href: "/page/d1", after: ": Milk, Bread" });
     expect(changeText(change("p1", { status: "open" }))).toBe("Add to Shopping: Milk, Bread");
@@ -92,6 +101,24 @@ describe("the line of a change", () => {
     expect(changeLine(moved({ status: "open" }, { place: { kind: "row", id: "r1", title: "Yoga", icon: null, date: "2030-01-17" } }))).toEqual({ before: "Change: ", link: "Yoga, Jan 17, 2030", href: "/page/r1", after: "" });
     locale = "de";
     expect(changeText(moved({}, { place: yoga("2030-01-17") }))).toBe("Geändert: Yoga, 17. Jan. 2030 (Classes)");
+  });
+
+  it("is worded in the language asked for, whatever the interface speaks", () => {
+    // Somebody reads English and speaks German: the voice names the change in German, the card beside it stays English.
+    expect(changeText(change("p1"), "de")).toBe("Zu Shopping hinzugefügt: Milk, Bread");
+    expect(changeText(change("p1"))).toBe("Added to Shopping: Milk, Bread");
+    expect(changeLine(change("p1", { status: "open" }), "fr")).toEqual({ before: "Ajouter à ", link: "Shopping", href: "/page/d1", after: "\u00a0: Milk, Bread" });
+    // The day of a row is written as that language writes it, and what has no title is named in it.
+    const yoga = { kind: "row", id: "r1", title: "Yoga", icon: null, database: "Classes", date: "2030-01-17" } as const;
+    expect(changeText(moved({}, { place: yoga }), "de")).toBe("Geändert: Yoga, 17. Jan. 2030 (Classes)");
+    expect(changeText(moved({}, { place: { ...yoga, title: "" } }), "de")).toBe("Geändert: Ohne Titel, 17. Jan. 2030 (Classes)");
+    expect(changeText(change("p1", {}, { changes: [row("")] }), "de")).toBe("Zu Shopping hinzugefügt: Ohne Titel");
+    // What only its kind is known of, and what is there already.
+    expect(changeText(change("p1", { tool: "paint_page", summary: "Paints it" }), "de")).toBe("Änderung: Paints it");
+    const same = [{ kind: "cells" as const, cells: [cell("Time", "text", "15:00", "15:00", "same")] }];
+    expect(changeText(moved({ status: "open" }, { changes: same }), "it")).toBe(changeTextIn("it", moved({ status: "open" }, { changes: same })));
+    // The language of the interface is the same as none.
+    expect(changeLine(change("p1"), "en")).toEqual(changeLine(change("p1")));
   });
 
   it("says of a change to values that are already there that it is so already", () => {

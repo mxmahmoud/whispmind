@@ -153,7 +153,7 @@ What `activate` receives:
 | `settings` | setting values (passwords decrypted). The plugin restarts when they change. |
 | `dataDir` | the plugin's own folder: `/data/plugin-data/<id>` |
 | `log.info / warn / error` | server log |
-| `route(method, path, handler, { public })` | route served under `/api/plugins/<id>/…` |
+| `route(method, path, handler, { public })` | route served under `/api/plugins/<id>/…`. The handler receives `{ user, params, query, body, headers, session }`: `user` is `{ id, name, email, role }`, or null on a public route that nobody signed in for. `session` is true only when the person themselves sent the request from the app, with their session: it is false for a request that the server makes in their name (a plugin's `request(userId, …)`), which has `user` as well. Ask for it before a route keeps something that only the person may decide, as the AI assistant does before it keeps that someone lets it look things up on the web without asking. It came with version 6.3.6: on an older server it is `undefined`, which such a route takes for a no. |
 | `every(ms, task)` | repeated task |
 | `formulaFunction(name, { min, max, help, run })` | formula function computed on the server. `run` receives the already evaluated arguments (numbers, texts, booleans, lists, dates). |
 | `pages.role(userId, pageId)` | a user's role on a page |
@@ -172,9 +172,15 @@ What `activate` receives:
 | `records.put / get / list / delete / deleteWhere / clear / count / usage / users` | small JSON records kept for each user in the database (a chat and its messages…), see [Records kept for each user](#records-kept-for-each-user) |
 | `ai.provide(provider)` | makes the plugin's AI service the one AI runs use, once the plugin has started. `provider` has `info()`, `budget(userId)` and `complete(request)`, and may have `retrieve(request)` and `search(request)` (types in `apps/server/src/ai-types.ts`). `budget` gives `{ limit, used, scope }`, with `scope` `server` when the figures are everyone's. There is one at a time: the last one given takes the place of the one before, and none is left once its plugin stops. Its model calls under way are then aborted (`request.signal`) and their runs wait for the next service. Nothing it returns or throws may hold the service's key. `retrieve` may also return `databases`, the ids of the databases whose rows may answer the question, best first: the run reads them itself with the person's rights. Without it, a run about everything reads no database. `info()` may give `lowestEffort`, the effort below which a lighter step of a run doesn't go. |
 | `ai.runs.start / get / cancel / delete` | the AI runs of a person's conversations, with their rights and limits. `start(userId, { originId, originKey, recipe, request })` resolves with `{ id, created }` at once and the run works on its own; the same `originId` and `originKey` give the same run. It throws an `HttpError` when a run can't start: runs off (404 `ai_runs_off`), a request made with an API token, a limit reached, no service. When the requests of the day are used up (`ai_daily_limit`), `details.scope` says whose: `person` or `server`. `get(userId, id)` returns the run or null, `cancel(userId, id)` whether it was stopped, and `delete(userId, { id })`, `{ originId }` or `{ all: true }` how many were deleted. Runs of routines are out of reach. |
-| `ai.quick(userId, question)` | prepares a quick answer to a question of a chat, which may also change something (`apps/server/src/ai-quick.ts`). Resolves with what to ask the model (`system`, `messages`), a `reader()` that tells the text to show from what is for the server, `look()` for what the model wants looked up first, and `finish()`, which makes or keeps the changes once the answer was written to its end. `said` is the whole answer when no model is needed. The plugin checks who may ask, and counts the request. |
+| `ai.quick(userId, question)` | prepares an answer of a chat, which may look things up and change something as the model asks (`apps/server/src/ai-quick.ts`; the name is from the time when this was the quick one of three kinds of answer). Resolves with what to ask the model (`system`, `messages`), a `reader()` for each reply that tells the text to show from what is for the server, `next(emit, signal, note)`, which does what a reply asks for and says whether the model is to be called again, and `finish()`, which ends the answer. `said` is the whole answer when no model is needed. The plugin checks who may ask, counts the requests, and says whether the person has allowed the web: see [Answers that look things up](#answers-that-look-things-up). |
+| `ai.lookLimits` | the bounds of what one answer of `ai.quick` looks up, which the core holds it to: `perTurn` (4 lookups of one reply), `searches` and `webPages` (4 searches of the web and 8 web pages in one answer), `searchesPerHour` (60 for one person), and the characters that a lookup of each kind and all of them together may give (`chars`, `room`). `turns` (how often the model may be called: 3, 5 or 8) and `lookMs` (the time of all lookups together: 20 or 45 seconds) go by effort, `fast`, `default`, `thorough` or `max`: the plugin gives `ai.quick` those of the effort the person chose. |
+| `ai.webGuard(userId)` | whether the web can be used for a person now, as `ai.quick` asks before each thing it looks up there: `web` (the administrators allow AI runs and the web, and the person is no guest), `search` (a search service is set up) and `searchHost` (where the words of a search go). It says nothing of whether the person agreed: that is the plugin's to ask and to keep, and to hand to `ai.quick` as `web`. |
 | `ai.about(userId)` | the end of a system text that says what the person wrote [about themselves](AI_ASSISTANT.md#about-me), for a request that answers a question of theirs; `ai.quick` has it in already. `""` when they wrote nothing, for a request with an API token, and for any plugin but the one whose service AI runs use at the moment. Ask for it at each request and don't keep it: it is the person's to change and to delete |
 | `ai.isUndo(message)` | whether a message says no more than that the last change is to be undone or redone, in plain words of the app's five languages |
+| `ai.namesTheWeb(message)` | whether a question itself asks for the web, by naming it in plain words of the app's five languages ("search the web for…", "google…") or by an address (`https://…`, `www.…`; an address of this app itself is passed over): the person then needs no further question before `ai.quick` looks something up there, and the plugin may hand it `web: { allowed: true }` for that one answer. A sentence that also holds a "not" or an "instead of" counts for nothing, and neither does a website, a web app or online banking |
+| `ai.holdsAddress(message)` | whether a question holds an address of the web that `ai.quick` can read: one with `http://` or `https://`, or one typed without it that starts with `www.` (`www.example.org`) or has a path after its host (`example.org/path`). An address of this app itself does not count: its pages are read without the web |
+| `ai.refusesTheWeb(message)` | whether a question says that the web is not to be used for it ("don't search the web", "ohne Internet"), in the same languages: hand `ai.quick` `web: { allowed: false, refused: true }` then, whatever the person allowed before. "Search the web for why it doesn't print" refuses nothing |
+| `ai.plainConsent(message)` | whether a message is a yes or a no to the assistant's question about the web and nothing more. Any other words that came with a yes are to be handed to `ai.quick` as `said` |
 | `ai.asked(userId, askId)` / `ai.changes(userId, answer)` | the id under which the changes are kept that a question caused, by the id given to `ai.quick` as `askId` (null when it caused none), and the changes of an answer as they are now. The same question asked twice under one `askId` changes something once. |
 | `ai.noteOf(userId, answer)` | the note that stood under the changes of an answer of `ai.quick`, by the id that `ai.asked` gives: the server's sentence that some of the changes the model wrote were left out, with their number, in the language of the request. Null when all were used, or for somebody else's answer. For a message that has to be made again from what it changed, as the server was stopped before it was kept. |
 | `ai.read(userId, turns)` | says what the last answer of a conversation was given that isn't the person's own words, for an answer that didn't come from `ai.quick`: `{ outside, others }`, to be kept with the answer and given to `ai.quick` in its `history` later. `turns` are those of the conversation up to this answer, which has the pages it was given in `sources`. |
@@ -192,6 +198,71 @@ What `activate` receives:
 | `markdown(text)` | page blocks, as the editor keeps them, from Markdown (headings, lists, to-dos, quotes, code, tables, links): to put text written elsewhere in a page. |
 
 A plugin must never send a user data they couldn't see themselves.
+
+### Answers that look things up
+
+`ai.quick` answers a question of a chat in rounds. The model writes text, and may end a reply by asking for lookups (in
+the person's pages and databases, in the app's help, on the web) or for changes. The core does what it asks for with the
+person's rights, adds the reply and what was found to `messages`, and the model is called again, until it answers
+without asking for more or a bound of `ai.lookLimits` is reached. The plugin calls the model and streams the text; the
+core decides everything else. The **AI assistant** plugin is the example:
+[`apps/server/plugins/assistant/server.js`](../apps/server/plugins/assistant/server.js).
+
+```js
+const turn = await whispmind.ai.quick(user.id, { question, history, askId, v: 2, turns, lookMs, web: { allowed } });
+let end = turn.said; // "undo that" needs no model
+while (!end) {
+  const reader = turn.reader(); // one for each reply
+  for await (const piece of callTheModel(turn.system, turn.messages)) send(reader.push(piece));
+  send(reader.end().text);
+  const { step, kept } = await turn.next(sendEvent, signal);
+  keep(kept); // before anything else: a change may be made already
+  if (step === "again") continue;
+  end = await turn.finish(); // after "end" and after "pause"
+}
+```
+
+- **The question.** Beside `question`, `history` and `askId`: `turns` and `lookMs` (from `ai.lookLimits`, 5 and 20,000
+  when left out), `help` (`{ on, system, text }`: whether the app's help can be looked into), `spoken` (the answer is
+  read aloud: short, no numbers of sources) and `v: 2`, which says that the browser shows lookups: the answer then names
+  all that it looked up, and of what came with the question (the open page, a table) only what its text refers to, with
+  `cited` on every source the text refers to, and how long the lookups took. `answerOf` names an earlier
+  `askId` whose changes are this answer's too: after a pause, or when a question whose answer changed something and then
+  failed is asked again. Without `v`, it names the person's own pages only, as a browser from before 6.3.6 expects.
+- **The web.** `web: { allowed: true }` lets the answer search the web and read pages; nothing else does. Only the
+  person can allow it: by a press in their own session (`session` of the route), by a short yes of their own, or by a
+  question that names the web or holds the address to read. Never set it from something a model or a page said. With
+  `allowed: true`, `web` may carry `still`, a function that returns whether the person's yes still holds: the core asks
+  it before every search and every web page of the answer, so a yes that is taken back while the answer is written stops
+  its further lookups on the web. `{ allowed: false, refused: true }` says that they said no for this answer. A question
+  that says not to use the web (`ai.refusesTheWeb`) is such a no as well, whatever the person allowed before. Without
+  either, an answer that wants the web stops, where the question has `v: 2` and an `askId` (else it uses none): `next`
+  hands `emit` a `consent` event with the searches it would make and resolves with `"pause"`, and `kept.consent` is what
+  to keep. To go on after a yes or a no, ask the same question again with `answerOf` set to the `askId` that paused: a
+  change that was made before the pause is then found again, and not made twice. What the person said beyond the yes or
+  the no goes along as `said` (300 characters at most), which the model is given in their own words: `ai.plainConsent`
+  tells whether there was more. Let a pause go stale after a while, as the assistant does after 12 hours, and take a yes
+  only while `ai.webGuard` names the host that the `consent` event did. The server's switches for AI runs and for the
+  web, the search service and the lists of allowed and refused websites are checked by the core before every search,
+  whatever the plugin says, and guests never use the web.
+- **`next(emit, signal, note)`** makes the changes of the reply at once, where the person's rules allow it, and then
+  runs its lookups, several at the same time. `emit` gets an event as each thing happens: `changes`, `tools` (the
+  lookups that start, each with an `id`, a `kind` and a `label` to show; none beside a `note` when the model is only
+  told that its reply couldn't be read), `tool` (one that ended, `ok` or with a `code` that says why not, and `shown`:
+  the pages it read, never their text) and `consent`. `signal` stops the lookups when the person leaves; the answer is
+  then over. `note` is the text of this reply when none of it was sent to the person yet: if the reply looks something
+  up, that text is a passing note (`tools.note`) and not a part of the answer.
+- **`kept`** is what the conversation must keep of the answer, whatever happens next: the id of its changes
+  (`answer`), its `sources`, what it looked up (`activity`), `web: true` once anything of the web was read, and what it
+  read that isn't the person's own (`outside`, `others`). Copy it after every `next`: an answer that fails or is left
+  later may have changed something by then. Give `web`, `outside` and `others` back with the answer in the `history` of
+  later questions: what is changed after an answer that read the web waits to be confirmed.
+- **`finish()`** resolves with `text` (a sentence of the server's that ends the answer, mostly empty), the `events` that
+  were not handed to `emit` (`sources`, `undone`, `asks`, `timing`, and `final` with the whole text when the core took
+  something out of it: a link to an address that is neither a source nor the person's own, an image, a number that
+  stands for a source there isn't; code stays as it is) and `kept`. `clean(text)` does the same cleaning for an answer
+  that broke off, `sources(text)` gives the sources to keep with that text, and `shrink()` halves what was
+  looked up last, for a service that refuses the next call as too long.
 
 ### Records kept for each user
 
@@ -475,19 +546,33 @@ dark themes included):
   the whole address) before it opens in a new tab. `cite(n, key)` draws a citation such as `[2]` or `[1, 3]` (return
   nothing for a number that is not a source, and it stays text); `onExternalLink(url)` replaces the question and the
   new tab, if the plugin wants to handle it itself.
-- `ui.ai`: the pieces that show AI runs (work done in steps on the server), for a plugin that starts them with
-  `whispmind.ai.runs.start` on its server side:
-  - `RunOffer`, the consent before a run: `{ question, page, scope, canEdit, initial, onStart, onCancel }`. It starts
-    nothing itself: `onStart` gets the person's choice (`depth`, `web`, `proposals`, `effort`, `dontAskAgain`).
-    `needsConsent` and `consentMemory` say when to show it.
-  - `RunCard`, `{ runId, onRetry, actions, onWorking }`: the steps of a run, then its answer, sources, notices and
-    suggested changes. `actions(result)` draws buttons under the answer. `onWorking(working)` is told whether the run is
-    at work, once that is known and each time it changes. Showing a finished run marks it seen.
-  - `ProposalList`, `EffortPicker`, `RunMode` (quick answer, direct answer or work in steps) and `StepsButton`.
-  - `ChangeCards` (what a quick answer changed or would change, with Undo, Apply and Dismiss) and `ApplyAtOnce` (the
-    person's setting to have changes made at once).
-  - `useAiInfo()` with `runAvailability(info)` (whether runs are offered, and why one can't start), `useRun(runId)`,
-    `looksComplex(request)` and `watchRuns(listener)` (for a dot on a round button; returns how to stop).
+- `ui.ai`: the pieces of the assistant's chat and of AI runs, for a plugin that draws a chat of its own:
+  - `ChangeCards`, `{ answer, changes, asking }`: what an answer of `whispmind.ai.quick` changed or would change, with
+    Undo, Apply and Dismiss. `asking: true` hides the offers under the cards (to have such changes made at once, to
+    trust a space) while the answer itself asks the person something, such as whether it may look on the web: one
+    question at a time. `ApplyAtOnce` is the person's setting to have changes made at once, and `AboutMeLink` the way to
+    what they wrote about themselves.
+  - `consentWords(message)`: `"yes"` or `"no"` when a message is made only of words that say so ("sure, go ahead",
+    "lieber nicht"), in any of the app's five languages, and `"yes"` also for a sentence of at most 100 characters that
+    begins with a plain yes and holds nothing that takes it back, limits it or asks ("yes, and then add it to my list").
+    Null for anything else: "yes, but not today", "yes?", "no, look in my notes". For the answer to a question that the
+    assistant asked, typed or said. It never stands for "always", which takes a press.
+  - `plainConsent(message)`: whether a message is a yes or a no and nothing more. Where `consentWords` says `"yes"` and
+    this is false, hand the person's words on with their yes (`said` of `whispmind.ai.quick`).
+  - `EffortPicker`, and `voice`: the voice chat, the voice command and reading aloud.
+  - `RunCard`, `{ runId, onRetry, actions, onWorking }`: the steps of an AI run (work done in steps on the server,
+    started with `whispmind.ai.runs.start` on the plugin's server side), then its answer, sources, notices and suggested
+    changes. `actions(result)` draws buttons under the answer. `onWorking(working)` is told whether the run is at work,
+    once that is known and each time it changes. Showing a finished run marks it seen. `ProposalList` shows the changes
+    a run suggests (`RunCard` has it already).
+  - `useAiInfo()` with `runAvailability(info)` (whether runs are offered, and why one can't start), `useRun(runId)` and
+    `watchRuns(listener)` (for a dot on a round button; returns how to stop).
+  - For a plugin that starts runs from a chat: `RunOffer`, the consent before a run, `{ question, page, scope, canEdit,
+    initial, onStart, onCancel }`, which starts nothing itself (`onStart` gets the person's choice: `depth`, `web`,
+    `proposals`, `effort`, `dontAskAgain`), with `needsConsent` and `consentMemory`, which say when to show it;
+    `RunMode` (quick answer, direct answer or work in steps), `StepsButton` and `looksComplex(request)`. The assistant's
+    own chat used them up to version 6.3.5. It has one kind of answer since, which starts no run, and shows `RunCard`
+    only for the answers of earlier conversations.
 
   These use the app's own data cache: draw them in a panel or a block, not in `ui.showDialog`.
 
@@ -496,7 +581,8 @@ it answers `false` or `null` at once. An alert shown meanwhile waits until the q
 asked while an alert is on screen opens once the alert is closed.
 
 Pieces are added over time: a plugin that is also meant for older versions of Whispmind asks first whether one is there
-(`whispmind.ui.focusOnOpen?.()`). `ui.focusOnOpen` and `ui.keepEditorUnfocused` came with version 6.3.4.
+(`whispmind.ui.focusOnOpen?.()`). `ui.focusOnOpen` and `ui.keepEditorUnfocused` came with version 6.3.4,
+`ui.ai.consentWords`, `ui.ai.plainConsent` and the `asking` of `ChangeCards` with 6.3.6.
 
 The **Nextcloud** plugin uses the first three: [`apps/server/plugins/nextcloud`](../apps/server/plugins/nextcloud). The
 **CalDAV calendar** plugin asks with `ui.confirm` before disconnecting: [`apps/server/plugins/caldav`](../apps/server/plugins/caldav).
