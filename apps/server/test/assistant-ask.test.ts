@@ -979,6 +979,12 @@ describe("AI assistant: help about the app itself", () => {
       ["Can new pages start at full width?", "pages-and-the-sidebar", ["account.fullWidthPages"]],
       ["Why was the time of my weekly routine missed?", "schedules-weekdays-and-times", ["automation.runAgain"], '"Missed"'],
       ["How long does a routine keep the runs that failed?", "routines", [], "failed ones for 7 days"],
+      ["Can the assistant set a reminder for me?", "reminders", ["ai.changes.undo"], "Ask the assistant for one"],
+      ["Can a routine collect its news in one notice?", "routines", ["routine.told.daily"]],
+      ["Can the AI step of a routine say nothing when there is nothing to report?", "ai-in-routines", ["routine.where.mayBeEmpty", "routine.find.rateThere", "routine.editor.section.more"]],
+      ["Why does the assistant wait to apply a row that is there already?", "what-the-ai-assistant-changes-at-once", ["ai.changes.addAgain"], '"Already in …"'],
+      ["Does the answer in a conversation go on when I lock my phone?", "conversations-and-thinking-effort", ["reminders.notifyOn"]],
+      ["Where do administrators see the usage of tokens?", "administration", ["ai.admin.usage"]],
     ];
     for (const [question, id, labels, said = ""] of table) {
       const section = (help.search(question) as { id: string; text: string }[]).slice(0, 2).find((s) => s.id === id);

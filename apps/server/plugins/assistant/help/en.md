@@ -85,7 +85,9 @@ Keywords: reminder, reminders, remind, snooze, alarm, deadline, reminded, due | 
 - Reminders of your own need no date in a page: Notifications › "New reminder", or "Remind me about this page…" in a
   page's menu or the command palette. Choose in 1 hour, tomorrow at 9:00, next week at 9:00, or "Pick a date and
   time…". One without a page puts a note with its text in your inbox. Quick capture (Ctrl+Alt+N) has "Remind me" too.
-- A reminder that is due has "Later": in 1 hour, tomorrow at 9:00, next week at 9:00, or any time up to a year ahead.
+- A reminder that is due has "Later": the same choices, up to a year ahead.
+- Ask the assistant for one: "Remind me tomorrow at 8 to call the plumber". It is set at once, by the clock of your
+  device; a day alone means 9:00. "Undo" takes it back. Guests can't ask for one.
 - Reminders arrive in Notifications, as notifications on phones and computers where they are turned on, and by e-mail
   as each person chose in My account.
 - For a date column of a database (a payment, a deadline, an appointment): "Remind before…" in the column's menu. Choose
@@ -222,21 +224,22 @@ Titles: Routines | Routinen | Rutinas | Routine
 Keywords: routine, automation, automatic, automatically, trigger, workflow, rule, condition, pause | routine, automatisation, automatiser, automatique, automatiquement, déclencheur, déclencher, règle, condition, pause | Routine, Automation, Automatisierung, automatisiert, automatisch, Auslöser, Regel, Bedingung, pausiert, angehalten | rutina, automatización, automatizar, automático, automáticamente, disparador, regla, condición, pausada | routine, automazione, automatizzare, automatico, automatiche, automaticamente, attivatore, regola, condizione, pausa
 
 - A routine is something Whispmind does by itself (formerly "automation"). "Routines" in the sidebar lists your own;
-  "Routines" above a database (on a phone under "More") lists that database's, for people who can edit it. "New routine"
-  offers ready-made starts.
+  "Routines" above a database (on a phone under "More") lists that database's, for its editors. "New routine" offers
+  ready-made starts.
 - "When": at set times, before or on a date, when something changes in a database (a row is added, changes or is
   removed, a column becomes a value), when certain weather is forecast, or only by hand. Under "More options": "Only if"
   (up to five conditions) and "Changes made by" (people, forms, connected services, agents).
 - "What it does": send a message with your text; a task in words for the AI, where it is allowed; or fixed steps: add or
-  change rows, create pages, add text to a page, notify people, call webhooks. For example: "Status becomes Paid → fill
-  in the payment date".
+  change rows, create pages, add text to a page, notify people, call webhooks ("Status becomes Paid → fill in the
+  payment date").
 - "Who is told": you, chosen people, or those of a person column. "Quietly" means in the notification list only.
-- A new routine is off until you turn its switch on, except a message to yourself. "Try it once" shows what a message or
-  a task would do; for a routine at set times or only by hand, "Run now" does it. "History" lists the last 20 runs,
-  failed ones for 7 days, and why one was skipped or failed. After five failures in a row over half an hour or more, or
-  twenty however soon, a routine is paused and its owner told.
-- It runs with its owner's rights, and only the owner turns it on and runs it. Whoever may change it and saves it takes
-  it over. Nobody else sees a routine without a database, administrators included.
+  "Collect the day's news in one notice" adds to an unread notice instead of replacing it.
+- A new routine is off until you turn it on, except a message to yourself. "Try it once" shows what a message or a task
+  would do; for a routine at set times or only by hand, "Run now" does it. "History" lists the last 20 runs, failed ones
+  for 7 days, and why one was skipped or failed. After five failures in a row over half an hour or more, or twenty
+  however soon, a routine is paused and its owner told.
+- It runs with its owner's rights, and only they turn it on and run it. Whoever else changes it takes it over. Nobody
+  else sees a routine without a database, administrators included.
 - Limits: 100 routines a person; 200 runs a day each, 60 an hour when changes set it off; 30 notices a person and hour.
   A routine can't change existing rows at set times, but for their rating, nor replace a page's text.
 - Copies and most templates add routines paused. Guests can set up fixed steps in a database they can edit, without
@@ -282,24 +285,24 @@ Titles: L'IA dans les routines | KI in Routinen | La IA en las rutinas | L'IA ne
 Keywords: AI step, ask the AI, instructions | étape IA, demander à l'IA, instructions | KI-Schritt, KI fragen, Anweisung, Anweisungen | paso de IA, preguntar a la IA, instrucciones | passaggio IA, chiedere all'IA, istruzioni
 
 - A routine (automation) can give the AI a task: under "What it does", "Describe a task in words". Fixed steps can begin
-  with "Ask the AI" too, whose result the steps after it use.
-- "What it may read": up to 5 pages, with their sub-pages if you like, up to 3 databases or a view of each, the row that
-  set it off, the web, or everything you can read. Web searches are made from your task's text only.
-- "Where the result goes": new rows in a database (10 at most; what is there already is left out, also under another
-  name), the end of a page, a new page each time, or only a message to you. What the AI wrote is sent to nobody else: others
-  are told where the result is.
-- For new rows, "Look for each kind in" takes a column with choices: the routine then looks for each choice by itself,
-  up to 10 rows of each and 30 in all. "Rate the entries" gives each entry a number from 0 to 100 by what you like, also
-  those there already; a number you type yourself stays. "Add columns that help" adds a date, a price, "Added on", a
-  rating, a reason, a column "Opinion" to mark what you liked, and a view "Best first". "New column with choices" makes a
-  column for the kinds right there.
-- "Ask me first" keeps the result in the routine's "History" until you press "Apply", for 14 days. It is needed when the
-  routine reads everything and the result goes to anyone or anywhere but you.
-- When a routine reads chosen pages, databases or everything, and its result goes anywhere but to you, the AI also
-  checks the result, which then waits if the check finds text meant for an AI, or can't be made. A routine that reads
-  only its row or the web isn't checked: turn on "Ask me first" to see its result before it is written.
-- It runs with the rights and the daily requests of its owner, at most 20 times a day. Guests and API tokens can't set
-  it up.
+  with "Ask the AI" too, and use its result.
+- "What it may read": up to 5 pages, with sub-pages if you like, up to 3 databases or a view of each, the row that set
+  it off, the web, or everything you can read. Web searches are made from your task's text only.
+- "Where the result goes": new rows in a database (10 at most; without what is there already, also under another name),
+  the end of a page, a new page each time, or only a message to you. Others are only told where the result is. For a
+  text there is "Say nothing when there is nothing to report".
+- For new rows, "Look for each kind in" takes a column with choices ("New column with choices" makes one): each is
+  looked for by itself, up to 10 rows each and 30 in all. "Rate the entries" gives each a number from 0 to 100 by what
+  you like, also those there already, or only those without a rating ("Entries already there"), which saves requests; a
+  number you type yourself stays. "Add columns that help" adds a date, a price, "Added on", a rating, a reason,
+  "Opinion" (what you liked) and a view "Best first". "More options" can leave out what doesn't begin within so many
+  days, and the same story from another website.
+- "Ask me first" keeps the result in the routine's "History" until you press "Apply", for 14 days. It is needed when it
+  reads everything and the result goes anywhere but to you.
+- When it reads pages, databases or everything, and the result goes anywhere but to you, the AI also checks the result,
+  which waits if that finds text meant for an AI, or can't be done. With only its row or the web to read, nothing is
+  checked: "Ask me first" shows you the result before it is written.
+- It uses its owner's rights and daily requests, at most 20 times a day. Guests and API tokens can't set it up.
 - An administrator has to allow AI runs and AI in routines (Administration › AI).
 
 ## Templates
@@ -438,7 +441,9 @@ Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, 
   trash, templates, and what others would be told of or see through a public link.
 - For files of your own, tick "I wrote this myself" at the import, or later "No longer count as from outside…" in the
   page's ⋯ menu.
-- An answer you stop may have changed something before: the chat shows it, with "Undo".
+- What is there already and not done isn't added a second time by itself: the card says "Already in …". Press "Add
+  again", or say "add it anyway". "Already so" means that nothing had to be changed.
+- "Stop" ends an answer; what it changed before stays, with "Undo".
 - An undo leaves what others changed since, and a page or row they added to, unless you choose "Move to the trash all the
   same".
 
@@ -467,8 +472,9 @@ Keywords: conversation, conversations, chat, chats, effort, thinking, thorough, 
   one. More effort gives better answers to hard questions, more slowly, and more rounds of looking up: the model is
   asked up to 3 times with Fast, 5 with Standard, 8 with Thorough or Maximum. Each time, and each web search, counts as
   one request. Guests always get the administrator's.
-- The chat can be made wider or fill the window. An answer goes on being written when it is closed, and a dot on the ✨
-  button tells when one has come.
+- The chat can be made wider or fill the window. An answer goes on when you close the chat or the app or lock the phone,
+  and is in the conversation when you come back. A dot on the ✨ button says so, and a notification in browsers where
+  "Get notifications on this device" is on.
 
 ## Looking things up, web search and suggested changes
 
@@ -482,12 +488,13 @@ Keywords: assistant, AI, web search, internet, online, research, suggest, propos
   first time, a card asks "Look this up on the web?": "Yes" counts for the conversation, "Always" for all, "No" for that
   answer. Typing or saying yes or no works too. No card when your question names the web or holds the address; with
   "don't search the web" in it, it is answered without. The chat's settings take back "Always" and a conversation's yes.
-  Never for guests.
+  Never for guests. "Look again" under an answer asks once more when a website was too slow or away.
 - The search service gets search words only, 120 characters at most, which the assistant words after reading what you
   asked about: 4 searches an answer, 60 an hour. The server reads the pages found itself.
 - A change it suggests (rows, pages, text, a ready-made template) waits for "Apply" unless small ones are made at once.
   After something was read on the web, every change waits.
-- My account › "AI" lists the changes of the last 30 days and the AI runs of your routines.
+- My account › "AI" lists the changes of the last 30 days, the AI runs of your routines, and your requests and tokens of
+  today and of 30 days.
 - An administrator allows AI runs, the web and AI in routines in Administration › AI; all are off at first. The search
   service (SearXNG, Brave Search or DeepSeek Search) is set in Administration › Plugins › AI assistant.
 
@@ -538,10 +545,13 @@ Keywords: account, security, profile, password, 2fa, factor, authentication, aut
 ## Administration
 
 Titles: Administration | Administration | Administración | Amministrazione
-Keywords: admin, administrator, administration, user, users, member, members, invitation, disable, activity, log, audit, branding, logo, sso, scim, smtp, settings, invite, admins | administrateur, utilisateur, utilisateurs, membre, membres, désactiver, activité, logo, paramètres, réglages, inviter, administrateurs | Administrator, Administratorin, Benutzer, Mitglied, Mitglieder, Einladung, deaktivieren, Protokoll, Einstellungen, Administratoren, Einladungen, Admin | administrador, usuario, usuarios, miembro, miembros, invitación, desactivar, registro, ajustes, configuración, administradores, invitar | amministratore, utente, utenti, membro, membri, invito, disattivare, registro, impostazioni, amministratori, invitare
+Keywords: admin, administrator, administration, user, users, member, members, invitation, disable, activity, log, audit, usage, branding, logo, sso, scim, smtp, settings, invite, admins | administrateur, utilisateur, utilisateurs, membre, membres, désactiver, activité, consommation, logo, paramètres, réglages, inviter, administrateurs | Administrator, Administratorin, Benutzer, Mitglied, Mitglieder, Einladung, deaktivieren, Protokoll, Verbrauch, Einstellungen, Administratoren, Einladungen, Admin | administrador, usuario, usuarios, miembro, miembros, invitación, desactivar, registro, consumo, ajustes, configuración, administradores, invitar | amministratore, utente, utenti, membro, membri, invito, disattivare, registro, consumo, impostazioni, amministratori, invitare
 
 - Administrators invite people by link (valid 7 days), make them administrators or members, disable accounts, and
   manage guests and groups.
 - The activity log lists sign-ins, shares, public links, exports, deletions, roles and settings.
+- Administration › AI › "Tokens" shows how many tokens (by which AI services bill) each person's questions and routines
+  took today, in 7 and in 30 days. Type your service's prices in Administration › Plugins › AI assistant, and it shows
+  about what 30 days cost.
 - Administration also holds e-mail (SMTP or Resend), sign-in (single sign-on with OpenID Connect providers, SCIM),
   branding (a name and logo), backups, security options, templates, forms, mini-sites, fonts and plugins.
