@@ -1009,7 +1009,7 @@ function buildServer(
     "delete_page_block",
     {
       title: "Delete one block of a page",
-      description: "Removes exactly one block of the page root or of a native column: a dashboard widget or linked database block (by blockId or linkId), or any other block such as text, a list or an image (by path from list_dashboard_layout). Needs a fresh expectedRevision and confirm: true; refused when the address is missing or ambiguous, the revision is stale or the page is locked. A column group is deleted only when its columns hold nothing but empty paragraphs, a single column or a database that is a page of its own is never deleted here, and a column or page left empty keeps one empty paragraph. The previous content is kept as a page version: undo with restore_page_version.",
+      description: "Removes exactly one block of the page root or of a native column: a dashboard widget or linked database block (by blockId or linkId), or any other block such as text, a list or an image (by path from list_dashboard_layout). Needs a fresh expectedRevision and confirm: true; refused when the address is missing or ambiguous, the revision is stale or the page is locked. A column group is deleted only when its columns hold nothing but empty paragraphs, and so is one column of a group of three, whose other two then share the row equally; a group keeps at least two columns. A database that is a page of its own is never deleted here, and a column or page left empty keeps one empty paragraph. The previous content is kept as a page version: undo with restore_page_version.",
       inputSchema: { pageId: id("page"), ...blockDelete.shape },
       annotations: { ...write, destructiveHint: true },
     },

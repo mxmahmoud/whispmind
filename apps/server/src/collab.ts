@@ -749,7 +749,8 @@ export async function insertPageBlock(collab: Collab, db: Db, pageId: string, no
  * ProseMirror children, so use their actual JSON lengths rather than assuming equal indices.
  * With a `node` instead of `attrs`, the element is replaced in place by another block, or removed when the node is
  * null, in the same transaction: only for a block of the root or of a native column, checked before the first write.
- * A root or column left empty keeps an empty paragraph, as the editor would.
+ * A root or column left empty keeps an empty paragraph, as the editor would. A column itself is only removed, out of a
+ * group of three: the two that stay share the row equally, as their widths no longer add up.
  */
 export async function updatePageBlockAttributes(collab: Collab, db: Db, pageId: string,
   resolve: (doc: ProseMirrorNode) => { path: number[]; attrs: Record<string, unknown> } | { path: number[]; node: ProseMirrorNode | null } | null) {
@@ -762,12 +763,14 @@ export async function updatePageBlockAttributes(collab: Collab, db: Db, pageId: 
       const parent = element.parent;
       const siblings = parent instanceof Y.XmlFragment ? parent.toArray() : [];
       const index = siblings.indexOf(element);
-      if (!(parent instanceof Y.XmlFragment) || (parent instanceof Y.XmlElement && parent.nodeName !== "column") ||
+      const third = !target.node && element.nodeName === "column" && parent instanceof Y.XmlElement && parent.nodeName === "columns" && siblings.length === 3;
+      if (!(parent instanceof Y.XmlFragment) || (parent instanceof Y.XmlElement && parent.nodeName !== "column" && !third) ||
           index < 0 || siblings.some(item => !(item instanceof Y.XmlElement))) {
         throw new HttpError(409, "conflict", "Only a block of the root or of a native column can be replaced or removed; list again.");
       }
       parent.delete(index, 1);
-      if (target.node) fillY(parent, [target.node], index);
+      if (third) for (const column of parent.toArray()) (column as Y.XmlElement).removeAttribute("width");
+      else if (target.node) fillY(parent, [target.node], index);
       else if (parent.length === 0) fillY(parent, [{ type: "paragraph" }], 0);
       return;
     }

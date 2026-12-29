@@ -85,6 +85,25 @@ describe("rewriting from Markdown", () => {
   });
 });
 
+describe("deleting a column", () => {
+  it("takes an empty one out of a group of three, and no other", async () => {
+    const page = await boris.createPage(space, "Board");
+    const column = (width: number | null, ...content: ProseMirrorNode[]): ProseMirrorNode => ({ type: "column", ...(width ? { attrs: { width, blockId: `c${width}` } } : {}), content });
+    await set(page, { type: "columns", content: [column(0.5, p("Left")), column(0.3, p(), p()), column(0.2, p("Right"))] }, p("Below"));
+    const tool = await agent(await token());
+    const remove = async (address: object) => JSON.parse(await tool("delete_page_block", { pageId: page, confirm: true, expectedRevision: parts(await tool("read_page", { pageId: page })).head.contentRevision, ...address }));
+    await expect(remove({ path: [0, 0] })).rejects.toThrow("holds content");
+    expect(await remove({ blockId: "c0.3" })).toMatchObject({ deleted: true, type: "column", path: [0, 1] });
+    const [group, below] = blocks(page);
+    expect(group!.content).toEqual([{ type: "column", attrs: { blockId: "c0.5" }, content: [p("Left")] }, { type: "column", attrs: { blockId: "c0.2" }, content: [p("Right")] }]);
+    expect(below).toEqual(p("Below"));
+    // Two stay two, also when one of them is empty.
+    await set(page, { type: "columns", content: [column(null, p("Left")), column(null, p())] });
+    await expect(remove({ path: [0, 1] })).rejects.toThrow("at least two");
+    expect(blocks(page)[0]!.content).toHaveLength(2);
+  });
+});
+
 describe("the editor's JSON", () => {
   it("is read and written by the tools beside Markdown", async () => {
     const tool = await agent(await token());

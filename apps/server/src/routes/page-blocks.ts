@@ -13,8 +13,9 @@ import { recordAgentVersion, recordSnapshot } from "../history.js";
 import { blockDelete } from "../block-delete-contract.js";
 import { pageBlocks, layoutColumn, samePath, contentRevision, conflict, invalid, type BlockAddress } from "../dashboard-blocks.js";
 
-/** A column group is removed only when it holds nothing but empty paragraphs: its content is never deleted with it. */
-const emptyGroup = (node: ProseMirrorNode) => (node.content ?? []).every(column => (column.content ?? []).every(b => b.type === "paragraph" && !b.content?.length));
+/** A column group, or a third column, is removed only when it holds nothing but empty paragraphs: its content is never deleted with it. */
+const emptyColumn = (column: ProseMirrorNode) => (column.content ?? []).every(b => b.type === "paragraph" && !b.content?.length);
+const emptyGroup = (node: ProseMirrorNode) => (node.content ?? []).every(emptyColumn);
 
 /** The blocks added, as they were, with their names, and where the first of them was among those of the page (AddedBlocks). */
 const block = z.looseObject({ type: z.string().min(1).max(64) });
@@ -53,9 +54,12 @@ export const pageBlockRoutes: FastifyPluginAsync = async (app) => {
       if (matches.length !== 1) throw conflict("Block address missing or ambiguous; list again.");
       const block = matches[0]!;
       const parent = block.path.slice(0, -1);
-      if (parent.length && !layoutColumn(doc, parent)) throw invalid("Only a block of the page root or of a native column can be deleted.");
       const { type, attrs } = block.node;
-      if (type === "column") throw invalid("A column cannot be deleted alone: it belongs to its group.");
+      if (type === "column") {
+        const group = blocks.find(b => samePath(b.path, parent))?.node;
+        if (!layoutColumn(doc, block.path) || group?.content?.length !== 3) throw invalid("A column cannot be deleted alone: it belongs to its group, which keeps at least two.");
+        if (!emptyColumn(block.node)) throw invalid("This column holds content: delete its blocks first.");
+      } else if (parent.length && !layoutColumn(doc, parent)) throw invalid("Only a block of the page root or of a native column can be deleted.");
       if (type === "columns" && !emptyGroup(block.node)) throw invalid("This column group holds content: delete its blocks first.");
       if (type === "databaseBlock" && attrs?.linked !== true) throw invalid("This database is a page of its own: use trash_page. Only linked database blocks are deleted here.");
       removed = { type, blockId: typeof attrs?.blockId === "string" ? attrs.blockId : null, linkId: typeof attrs?.linkId === "string" ? attrs.linkId : null, path: block.path };
