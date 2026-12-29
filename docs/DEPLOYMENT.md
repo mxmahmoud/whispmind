@@ -64,7 +64,7 @@ To connect Claude's connectors to Whispmind, that address must be reachable from
 Single-use upload addresses (`/api/uploads/<secret>`, issued by the MCP tool `create_upload_url`) hold their secret in the path, so a proxy or tunnel access log records it. It works once and expires within minutes; turn off path logging for `/api/uploads/` if that is not enough for you. Whispmind's own log hides it.
 
 The proxy must let **WebSockets** through on `/collab` (real-time collaborative editing): in Nginx Proxy Manager, tick *Websockets Support*.
-`/api/events` is a long-lived stream (server-sent events) that keeps the sidebar up to date when others add pages: Whispmind asks Nginx not to buffer it; other proxies may need buffering turned off for it.
+`/api/events` is a long-lived stream (server-sent events) that keeps the sidebar, and the title and icon of an open page, up to date when others change them: Whispmind asks Nginx not to buffer it; other proxies may need buffering turned off for it.
 Also check its upload size limit (`client_max_body_size` in Nginx) for attached files.
 
 Whispmind expects the path of each request in its first line, which is what reverse proxies such as Caddy and Nginx send. A request line that gives a full address (`GET http://…`, the form meant for forward proxies) is answered `400 bad_request_target`.
@@ -592,11 +592,14 @@ Pages and databases already opened on a device stay available without network, i
   the changes others made meanwhile, with no conflict (the editor is built on Yjs).
 - **Database cells, page titles and icons** changed offline wait in a queue and are sent in order when the connection
   comes back. If someone changed the same cell meanwhile, the last change sent wins. They also wait when the sign-in has
-  ended meanwhile, until the same person signs in again.
+  ended meanwhile, until the same person signs in again, and while a proxy in front of the server asks for a sign-in of
+  its own.
 - Creating or deleting pages and rows, and changing columns, views or sharing need the connection.
 - A badge shows when the app is offline, how many changes are waiting, and the changes the server refused
   (for example a row deleted meanwhile).
-- Signing out removes everything kept on the device for that account.
+- Signing out removes everything kept on the device for that account. Changes that still wait are sent first. Without a
+  connection you stay signed in, and they go on waiting. When they can't be sent for another reason, Whispmind asks before
+  it goes on.
 
 ### Notifications
 

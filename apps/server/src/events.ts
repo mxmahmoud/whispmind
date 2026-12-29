@@ -9,8 +9,9 @@ import { requireUser } from "./http.js";
  * What the open tabs are told, so that they refetch it:
  * - "pages": the page tree of a space changed (a page added, renamed, moved, trashed…);
  * - "access": the spaces or the pages shared with you changed;
- * - "page": a page was locked or unlocked, so that open tabs show it read-only (or editable) at once; also sent to the
- *   person who applied a change an AI run suggested, for the row or database changed (ai-proposals.ts);
+ * - "page": a page, a row or a database was given another title or icon, or was locked or unlocked, so that open tabs show
+ *   it as it is now; also sent to the person who applied a change an AI run suggested, for the row or database changed
+ *   (ai-proposals.ts);
  * - "ai_run": one of the person's AI runs moved on (a step, its status, the text being written), see ai-runs.ts.
  * Only the fact that something changed is sent, never what: the tab asks for it with its usual access checks.
  */
@@ -66,10 +67,14 @@ export function createLiveEvents(db: Db, log: { warn: (o: unknown, msg: string) 
     }
     for (const userId of changedUsers) send(userId, { type: "access" });
     const spaceOf = sqlite.prepare("SELECT workspace_id AS workspaceId FROM pages WHERE id = ?");
+    /** Asked once for each space: many rows may be given their titles together. */
+    const audiences = new Map<string, { userId: string }[]>();
     for (const pageId of changedPages) {
       const row = spaceOf.get(pageId) as { workspaceId: string } | undefined;
       if (!row) continue;
-      for (const { userId } of audience.all(row.workspaceId, row.workspaceId) as { userId: string }[]) send(userId, { type: "page", pageId });
+      const people = audiences.get(row.workspaceId) ?? (audience.all(row.workspaceId, row.workspaceId) as { userId: string }[]);
+      audiences.set(row.workspaceId, people);
+      for (const { userId } of people) send(userId, { type: "page", pageId });
     }
   }
 
@@ -92,6 +97,9 @@ export function createLiveEvents(db: Db, log: { warn: (o: unknown, msg: string) 
       BEGIN SELECT whispmind_changed('space', OLD.workspace_id), whispmind_changed('space', NEW.workspace_id); END;
     CREATE TEMP TRIGGER IF NOT EXISTS live_page_delete AFTER DELETE ON main.pages WHEN OLD.kind NOT IN ('row', 'block')
       BEGIN SELECT whispmind_changed('space', OLD.workspace_id); END;
+    CREATE TEMP TRIGGER IF NOT EXISTS live_page_rename AFTER UPDATE OF title, icon ON main.pages
+      WHEN NEW.kind <> 'block' AND (OLD.title IS NOT NEW.title OR OLD.icon IS NOT NEW.icon)
+      BEGIN SELECT whispmind_changed('page', NEW.id); END;
     CREATE TEMP TRIGGER IF NOT EXISTS live_page_lock AFTER UPDATE OF locked ON main.pages WHEN OLD.locked IS NOT NEW.locked
       BEGIN SELECT whispmind_changed('page', NEW.id); END;
     CREATE TEMP TRIGGER IF NOT EXISTS live_space_rename AFTER UPDATE OF name ON main.workspaces

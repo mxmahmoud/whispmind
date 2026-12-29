@@ -42,7 +42,63 @@ describe("live events", () => {
     await boris.patch(`/api/pages/${page}`, { title: "Vacances 2027" });
     await boris.delete(`/api/pages/${page}`);
     app.liveEvents.flush();
-    expect(aliceTab).toHaveLength(2);
+    expect(aliceTab.slice(1)).toEqual([
+      { type: "pages", workspaceId: space },
+      { type: "page", pageId: page },
+    ]);
+  });
+
+  it("tells who may have a page, a database or a row open that its title or its icon changed, and nothing else of it", async () => {
+    const db = (await boris.post("/api/databases", { workspaceId: space, parentId: null, title: "Shopping" })).json().database.id as string;
+    const row = (await boris.post(`/api/databases/${db}/rows`, { title: "Milk" })).json().row.id as string;
+    const page = await boris.createPage(space, "Pool");
+    app.liveEvents.flush();
+    const aliceTab = tab(await alice.id());
+    const eveTab = tab(await eve.id());
+    const told = () => {
+      app.liveEvents.flush();
+      return aliceTab.splice(0).filter((event) => (event as { type: string }).type === "page");
+    };
+    const renamed = (pageId: string) => [{ type: "page", pageId }];
+    await boris.patch(`/api/pages/${page}`, { title: "Swimming pool" });
+    expect(told()).toEqual(renamed(page));
+    await boris.patch(`/api/pages/${page}`, { icon: "🏊" });
+    expect(told()).toEqual(renamed(page));
+    await boris.patch(`/api/pages/${db}`, { title: "Shopping list" });
+    expect(told()).toEqual(renamed(db));
+    // A row's title, from its page and from its table.
+    await boris.patch(`/api/pages/${row}`, { title: "Oat milk" });
+    expect(told()).toEqual(renamed(row));
+    const title = (await boris.get(`/api/databases/${db}`)).json().database.properties.find((p: { type: string }) => p.type === "title").id as string;
+    expect((await boris.patch(`/api/databases/${db}/rows/${row}`, { values: { [title]: "Milk" } })).statusCode).toBe(200);
+    expect(told()).toEqual(renamed(row));
+    // The same title again, and a change of something else.
+    await boris.patch(`/api/pages/${page}`, { title: "Swimming pool" });
+    await boris.patch(`/api/pages/${page}`, { fullWidth: true });
+    expect(told()).toEqual([]);
+    expect(eveTab).toEqual([]);
+  });
+
+  it("asks once who may see a space, however many of its rows were given a title together", async () => {
+    const db = (await boris.post("/api/databases", { workspaceId: space, parentId: null, title: "Shopping" })).json().database.id as string;
+    const rows: string[] = [];
+    for (const title of ["Milk", "Bread", "Soap"]) rows.push((await boris.post(`/api/databases/${db}/rows`, { title })).json().row.id);
+    app.liveEvents.flush();
+    const aliceTab = tab(await alice.id());
+    app.db.$client.prepare("UPDATE pages SET title = title || '!' WHERE kind = 'row'").run();
+    const prepare = app.db.$client.prepare.bind(app.db.$client);
+    let asked = 0;
+    const spy = vi.spyOn(app.db.$client, "prepare").mockImplementation(((sql: string) => {
+      const statement = prepare(sql);
+      if (!sql.includes("effective_page_permissions")) return statement;
+      const all = statement.all.bind(statement);
+      return Object.assign(statement, { all: (...args: unknown[]) => (asked++, all(...args)) });
+    }) as typeof prepare);
+    app.liveEvents.flush();
+    spy.mockRestore();
+    expect(aliceTab).toHaveLength(3);
+    expect(aliceTab).toEqual(expect.arrayContaining(rows.map((pageId) => ({ type: "page", pageId }))));
+    expect(asked).toBe(1);
   });
 
   it("doesn't speak of database rows, and tells people of new access", async () => {

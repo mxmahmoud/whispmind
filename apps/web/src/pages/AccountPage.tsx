@@ -958,7 +958,8 @@ function DeleteSection() {
     setBusy(true);
     setDeleteError(null);
     try {
-      await signOut(() => api("/auth/me", { method: "DELETE", body: { password } }));
+      // Not deleted when the person would rather keep what hasn't reached the server yet.
+      if (!(await signOut(() => api("/auth/me", { method: "DELETE", body: { password } })))) setBusy(false);
     } catch (err) {
       setDeleteError(err);
       setBusy(false);

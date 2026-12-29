@@ -133,6 +133,8 @@ describe("an answer of something in between", () => {
     ["one that says so in capitals", () => page(200, "Text/HTML")],
     ["a page with another status of success", () => page(203)],
     ["a proxy's 502", () => page(502)],
+    // Cloudflare's own: the server, or the tunnel to it, can't be reached.
+    ...[521, 522, 523, 525, 526, 530].map((status): [string, () => Response] => [`a tunnel's ${status}`, () => page(status)]),
   ])("is no answer: %s", async (_, one) => {
     answer = one;
     const e = await failure(api("/databases/d1/rows/r1", { method: "PATCH", body: { values: {} } }));
@@ -147,7 +149,8 @@ describe("an answer of something in between", () => {
   });
 
   // Waited for as if the server were away, a change that something always refuses would hold up all others for ever.
-  it.each([413, 403, 401])("is a refusal when it says %i", async (status) => {
+  // With 520 and 524 the server may have had it.
+  it.each([413, 403, 401, 520, 524])("is a refusal when it says %i", async (status) => {
     answer = () => page(status);
     const e = await failure(api("/pages/p1", { method: "PATCH", body: { title: "Ideas" } }));
     expect(e).toMatchObject({ status, message: `Error ${status}` });
