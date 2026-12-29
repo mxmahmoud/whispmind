@@ -2896,7 +2896,7 @@ export const de: Catalogue = {
   "pdf.zoomOut": "Verkleinern",
   "plugins.blockCrashed": "Der Block „{block}“ ist abgestürzt: {error}",
   "plugins.blockDisabled": "Block „{block}“: Das Plugin „{plugin}“ ist ausgeschaltet.",
-  "plugins.blockMissing": "Block „{block}“: Das Plugin „{plugin}“ ist hier nicht installiert. Der Block bleibt auf der Seite, wie er ist. Wurde das Plugin gerade erst installiert, lade die Seite neu.",
+  "plugins.blockMissing": "Block „{block}“: Das Plugin „{plugin}“ ist hier nicht installiert. Der Block bleibt auf der Seite, wie er ist.",
   "plugins.broken": "Unlesbares Plugin in {dir}: {error}",
   "plugins.builtin": "integriert",
   "plugins.cellCrashed": "Das Plugin konnte diese Zelle nicht zeichnen.",
