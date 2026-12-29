@@ -7,7 +7,7 @@
  * (RunCard), and the pieces that offer and start one (RunOffer, RunMode, StepsButton, looksComplex, needsConsent,
  * consentMemory) stay for other plugins that were written with them.
  */
-import { consentWords } from "@whispmind/shared";
+import { consentWords, plainConsent } from "@whispmind/shared";
 import { AboutMeLink } from "./AboutMe";
 import { ApplyAtOnce } from "./ApplyAtOnce";
 import { consentMemory, needsConsent, runAvailability } from "./availability";
@@ -55,6 +55,8 @@ export const aiUi = {
    * web; null for anything else. Typed or said, in any of the app's languages.
    */
   consentWords,
+  /** Whether such a message is the yes or the no and nothing more: anything else in it has to go along with the answer. */
+  plainConsent,
   /** The voice chat, the voice command and reading aloud. */
   voice: voiceUi,
 };

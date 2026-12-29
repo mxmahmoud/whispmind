@@ -389,7 +389,7 @@ describe("whether a question names the web, for a plugin", () => {
     const dir = path.join(dataDir, "plugins", "webwords");
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ id: "webwords", name: "webwords", version: "1.0.0", server: "server.js" }));
-    fs.writeFileSync(path.join(dir, "server.js"), `export function activate(w) { w.route("POST", "/names", ({ body }) => ({ names: w.ai.namesTheWeb(body.message) })); }`);
+    fs.writeFileSync(path.join(dir, "server.js"), `export function activate(w) { w.route("POST", "/names", ({ body }) => ({ names: w.ai.namesTheWeb(body.message), refuses: w.ai.refusesTheWeb(body.message), plain: w.ai.plainConsent(body.message) })); }`);
     await app.plugins.rescan();
     await boris.patch("/api/admin/plugins/webwords", { enabled: true });
     const names = async (message: unknown) => (await alice.post("/api/plugins/webwords/names", { message })).json().names;
@@ -398,6 +398,11 @@ describe("whether a question names the web, for a plugin", () => {
     for (const message of ["When does the pool open?", "Don't search the internet for this", "Such nicht im Internet", "Join the webinar on Friday"]) expect(await names(message), message).toBe(false);
     // What is no text names nothing.
     for (const message of [null, 42, { web: true }]) expect(await names(message)).toBe(false);
+    // Whether it says not to, and whether an answer to the question about the web is that and nothing more.
+    const read = async (message: unknown) => (await alice.post("/api/plugins/webwords/names", { message })).json();
+    expect(await read("Such nicht im Internet")).toEqual({ names: false, refuses: true, plain: false });
+    expect(await read("Ja, gern")).toEqual({ names: false, refuses: false, plain: true });
+    for (const message of [null, 42]) expect(await read(message)).toEqual({ names: false, refuses: false, plain: false });
   });
 });
 

@@ -29,6 +29,8 @@ import {
   type Locale,
   atLeast,
   namesTheWeb,
+  plainConsent,
+  refusesTheWeb,
 } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { attachments, pluginUserData, plugins } from "./db/schema.js";
@@ -364,6 +366,13 @@ export interface PluginAi {
    * holds a "not" counts for nothing.
    */
   namesTheWeb: (message: string) => boolean;
+  /**
+   * Whether a question says that the web is not to be used for it ("don't search the web", "ohne Internet"), in the same languages:
+   * that holds for its answer, whatever the person has allowed before.
+   */
+  refusesTheWeb: (message: string) => boolean;
+  /** Whether a message is a yes or a no to "Look this up on the web?" and nothing more: any other words of it are to be handed on. */
+  plainConsent: (message: string) => boolean;
   /** The id under which the changes are kept that a question caused, by the id the browser gave it (`askId`); null when it caused none. */
   asked: (userId: string, askId: string) => string | null;
   /** The changes of an answer as they are now, by that id; none for somebody else's. */
@@ -975,6 +984,8 @@ export class PluginManager {
         read: (userId, turns) => aiRunsOf(this.db)?.answerRead(userId, turns) ?? { outside: true, others: [] },
         isUndo: (message) => typeof message === "string" && undoWords(message) !== null,
         namesTheWeb: (message) => typeof message === "string" && namesTheWeb(message),
+        refusesTheWeb: (message) => typeof message === "string" && refusesTheWeb(message),
+        plainConsent: (message) => typeof message === "string" && plainConsent(message),
         asked: (userId, askId) => aiRunsOf(this.db)?.asked(userId, askId) ?? null,
         changes: (userId, answer) => aiRunsOf(this.db)?.changes(userId, answer) ?? [],
         noteOf: (userId, answer) => answerNote(this.db, userId, answer),

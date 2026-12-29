@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createKnowledge, EMBEDDERS, MAX_DATABASES, MAX_SOURCES_CHUNKS } from "./knowledge.js";
 import { createAsks } from "./asks.js";
-import { chatWeb, createChats, MAX_CHAT_MESSAGES, MAX_CHATS, retentionDays } from "./chats.js";
+import { chatWeb, consentOver, createChats, MAX_CHAT_MESSAGES, MAX_CHATS, retentionDays } from "./chats.js";
 import { loadHelp } from "./help.js";
 import { createSearch } from "./web.js";
 import {
@@ -955,9 +955,10 @@ export function activate(whispmind) {
    * returns { stream, kept } (what to keep with the answer: sources, help) and, for a quick answer, `settle(said)`, which says
    * what is kept of what was streamed (see streamQuick). The answer is kept when its stream ends,
    * also when the person left before (stopped); an error before it began is kept as the answer, then thrown. `ask`: the question by its
-   * id, if it has one (asks.js), which is told what came of it.
+   * id, if it has one (asks.js), which is told what came of it; `answerOf`: the one under which what a quick answer changes is kept, which an error kept as the
+   * answer names, too.
    */
-  async function inChat(user, chat, question, use, { pageTitle, free = false, ask = null } = {}, answer) {
+  async function inChat(user, chat, question, use, { pageTitle, free = false, ask = null, answerOf = null } = {}, answer) {
     chats.check(user.id, chat);
     const giveBack = free ? () => {} : reserve(user.id, use);
     let turn;
@@ -967,6 +968,7 @@ export function activate(whispmind) {
       giveBack();
       throw e;
     }
+    ask?.keeps(turn.questionId);
     try {
       const { stream, kept, settle = (said) => said } = await answer(turn, giveBack);
       return whispmind.stream(
@@ -979,7 +981,7 @@ export function activate(whispmind) {
       );
     } catch (e) {
       giveBack();
-      const messageId = turn.end({ content: "", error: e instanceof Error ? e.message : String(e) });
+      const messageId = turn.end({ content: "", error: e instanceof Error ? e.message : String(e), ...(answerOf ? { answerOf } : {}) });
       ask?.end({ messageId });
       throw e;
     }
@@ -989,8 +991,9 @@ export function activate(whispmind) {
    * Goes on with an answer of a kept conversation that stopped to ask the person something, once the route has checked the
    * request: `resumed` is their answer to it ({ of, grant }, see `grantOf`). The request is counted as a question is, but
    * none is kept: `answer(turn, giveBack)` asks the model as for a question (see inChat), with the one that waited
-   * (`turn.question`), and what comes of it is written over the message that waited. Their choice for all conversations
-   * ("always") is kept once the request is taken. When the model can't be asked at all, the message waits as before.
+   * (`turn.question`) and the page that was open then (`turn.openPageId`), and what comes of it is written over the message that waited. Their yes for this
+   * conversation, or for all ("always"), is kept once the answer has begun. When the model can't be asked at all, the message
+   * waits as before, and nothing was agreed to: the next answer to it may be a no.
    */
   async function inPaused(user, chat, { of, grant }, ask, answer) {
     chats.waits(user.id, chat, of, grant);
@@ -1003,8 +1006,9 @@ export function activate(whispmind) {
       throw e;
     }
     try {
-      if (grant === "always") keepChoice(user, "always");
       const { stream, kept, settle = (said) => said } = await answer(turn, giveBack);
+      turn.agree();
+      if (grant === "always") keepChoice(user, "always");
       return whispmind.stream(
         recorded(stream, (raw, stopped) => {
           const said = settle(storedAnswer(raw, stopped));
@@ -1102,8 +1106,8 @@ export function activate(whispmind) {
    * Whether an answer may look things up on the web without the person being asked first. They said so with the words of
    * this very question, which name the web or hold the address to read: that covers this answer. Or they said yes for the
    * conversation (`chat`: its head), or chose "always" for all of them: both hold while the words of a search go where
-   * they went then. Where conversations aren't kept, their browser remembers the yes, and says so with each question
-   * (`webOk`). Never for a guest, and never for a chat that doesn't show what an answer looks up (no `v`): the searches
+   * they went then. Where conversations aren't kept, their browser remembers the yes, and says with each question which
+   * service it was given for (`webOk`: { host }). Never for a guest, and never for a chat that doesn't show what an answer looks up (no `v`): the searches
    * are to be seen as they are made. Nor for a request that the server makes in their name (`session` false): its words
    * are not theirs, and what they allowed their own chat is not allowed to it. Such an answer stops to ask, and the
    * person answers when they see it. Whether the web can be used at all is the core's to say, before each use.
@@ -1112,7 +1116,7 @@ export function activate(whispmind) {
     if (b.v !== 2 || !session || user.role === "guest") return false;
     if (whispmind.ai.namesTheWeb(question) || holdsAddress(question)) return true;
     const host = searchHostOf(user);
-    return (chat ? !!chatWeb(chat.data, host) : b.webOk === true) || webChoice(user, host) === "always";
+    return !!chatWeb(chat ? chat.data : { web: b.webOk }, host) || webChoice(user, host) === "always";
   };
   /** Keeps the person's choice for the web, with the search service of today: another one has to be agreed to anew. */
   const keepChoice = (user, level) => void whispmind.records.put(user.id, "pref", "web", { level, host: searchHostOf(user), at: Date.now() });
@@ -1133,6 +1137,18 @@ export function activate(whispmind) {
   };
   /** What their answer means for the answer that goes on: the web may be used, or they have said no for it and aren't asked again. */
   const webAfter = (grant) => (grant === "no" ? { allowed: false, refused: true } : { allowed: true });
+  /**
+   * Whether the answer to a question may use the web: see `webAllowed`. A question that says not to is a no for its answer,
+   * whatever the person allowed before, and whatever address stands in it.
+   */
+  const webFor = (user, b, question, asked) => (whispmind.ai.refusesTheWeb(question) ? webAfter("no") : { allowed: webAllowed(user, b, question, asked) });
+  /** Characters of what was said with a yes or a no that are taken. */
+  const MAX_WORDS = 300;
+  /** What the person said with their yes or no, for the model; null for nothing more than that. */
+  const wordsOf = (b) => {
+    const said = typeof b.words === "string" ? b.words.replace(/\p{Cc}+/gu, " ").trim().slice(0, MAX_WORDS) : "";
+    return said && !whispmind.ai.plainConsent(said) ? said : null;
+  };
   /**
    * The earlier question whose answer a new question goes on with (`answerOf` of a request): one of the person's that
    * stopped to ask them something, and is no longer asked. Asked again, it is a new question under a new id, while what
@@ -1554,11 +1570,17 @@ export function activate(whispmind) {
     };
     /**
      * The text that is kept is the one the core checked when the answer ended: links only to what it was given, no image, no
-     * number without a source. An answer that never came to its end (stopped, failed, cut) wasn't checked: what was written of
+     * number without a source. An answer that broke off in its first reply never came to tell of its sources: it is kept without
+     * the numbers that name them. An answer that never came to its end (stopped, failed, cut) wasn't checked: what was written of
      * it is, now, with what it had gathered by then. One that stopped to ask the person keeps no text, and is whole as it is:
      * neither stopped nor failed, whoever left when.
      */
-    const settle = (said) => (kept.consent ? { content: "" } : { ...said, content: state.done ? (state.final ?? said.content) : said.content && turn.clean(said.content) });
+    const settle = (said) => {
+      if (kept.consent) return { content: "" };
+      if (state.done) return { ...said, content: state.final ?? said.content };
+      const text = said.content && turn.clean(said.content);
+      return { ...said, content: text && !kept.sources ? withoutCitations(text) : text };
+    };
     return { stream, settle };
   }
 
@@ -1597,6 +1619,8 @@ export function activate(whispmind) {
     // How often the model may be asked for one answer, and how long its lookups may take: more at a higher effort.
     const preset = chose ? effort : spoken ? "fast" : "default";
     const { turns, lookMs } = whispmind.ai.lookLimits;
+    // "Yes, and then add it to my list": what was said beside the yes is a part of what is asked.
+    const said = going ? wordsOf(b) : null;
     const more = {
       page,
       spoken,
@@ -1608,15 +1632,26 @@ export function activate(whispmind) {
       lookMs: lookMs[preset],
       ...(v2 ? { v: 2 } : {}),
       ...(answerOf ? { answerOf } : {}),
+      ...(said ? { said } : {}),
     };
     const named = { ...(ask ? { askId: ask.id } : {}), ...(going ? { resumed: { of: going.of } } : {}) };
     /** What the answer says of itself, for the conversation: how it was asked for and, by and by, what came of it. */
-    const marked = (ready) => ({ way: "quick", ...(v2 ? { v: 2 } : {}), ...(spoken ? { spoken: true } : {}), help: ready.help });
+    const keptUnder = answerOf ?? ask?.id ?? null;
+    const marked = (ready, openPageId = more.openPageId) => ({
+      way: "quick",
+      ...(v2 ? { v: 2 } : {}),
+      ...(spoken ? { spoken: true } : {}),
+      ...(keptUnder ? { answerOf: keptUnder } : {}),
+      ...(openPageId ? { openPageId } : {}),
+      help: ready.help,
+    });
     if (chat && going) {
       return inPaused(user, chat, going, ask, async (turn, giveBack) => {
-        const ready = await prepareQuick(user, turn.question, turn.asked, { ...more, web: webAfter(going.grant), chatId: chat.id });
+        // It is about what the question was asked about, whichever page is open when the card is answered.
+        const { openPageId } = turn;
+        const ready = await prepareQuick(user, turn.question, turn.asked, { ...more, openPageId, web: webAfter(going.grant), chatId: chat.id });
         if (ready.turn.said) giveBack();
-        const kept = marked(ready);
+        const kept = marked(ready, openPageId);
         return { ...(await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept, v2 })), kept };
       });
     }
@@ -1624,30 +1659,37 @@ export function activate(whispmind) {
       const question = questionOf(b);
       // "Undo that" needs neither a model nor a request of the day.
       const free = whispmind.ai.isUndo(question);
-      const web = { allowed: webAllowed(user, b, question, { chat, session }) };
-      return inChat(user, chat, question, "chat", { pageTitle: page?.title, free, ask }, async (turn, giveBack) => {
+      const web = webFor(user, b, question, { chat, session });
+      return inChat(user, chat, question, "chat", { pageTitle: page?.title, free, ask, answerOf: keptUnder }, async (turn, giveBack) => {
         const ready = await prepareQuick(user, question, turn.asked, { ...more, web, chatId: chat.id });
         if (ready.turn.said) giveBack();
-        else if (free) reserve(user.id, "chat");
+        // The model is asked after all, where nothing may be changed: this request is given back here, as `inChat` knows of none.
+        const back = free && !ready.turn.said ? reserve(user.id, "chat") : () => {};
         const kept = marked(ready);
-        return { ...(await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept, v2 })), kept };
+        try {
+          return { ...(await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept, v2 })), kept };
+        } catch (e) {
+          back();
+          throw e;
+        }
       });
     }
     const messages = sentTurns(b);
     const question = messages.pop().content;
     if (going) {
-      // The question that waits is known by its id alone here: it has to be one of theirs that stopped to ask, and a yes
-      // is for the search service that it named.
+      // The question that waits is known by its id alone here: it has to be one of theirs that stopped to ask, not too long
+      // ago, and a yes is for the search service that it named.
       const waits = asks.paused(user.id, going.of);
-      if (!waits || (going.grant !== "no" && waits.host !== (searchHostOf(user) ?? null))) throw chats.gone();
-      if (going.grant === "always") keepChoice(user, "always");
+      if (!waits || consentOver(waits.at) || (going.grant !== "no" && waits.host !== (searchHostOf(user) ?? null))) throw chats.gone();
+      more.openPageId = waits.openPageId;
     }
-    const web = going ? webAfter(going.grant) : { allowed: webAllowed(user, b, question, { session }) };
+    const web = going ? webAfter(going.grant) : webFor(user, b, question, { session });
     const ready = await prepareQuick(user, question, messages, { ...more, web });
     const giveBack = ready.turn.said ? () => {} : reserve(user.id, "chat");
     try {
       const kept = marked(ready);
       const { stream, settle } = await streamQuick(user, ready, { level, head: named, kept, v2 });
+      if (going?.grant === "always") keepChoice(user, "always");
       return told(ask, stream, kept, null, settle);
     } catch (e) {
       giveBack();
@@ -1798,7 +1840,7 @@ export function activate(whispmind) {
 
   // The person's answer to the question that an answer of a kept conversation stopped with: whether it may look this up on
   // the web. `of` names the question that waits, `grant` is their answer, and the rest is what a question carries besides its
-  // words (how it was asked, the day it is there, the page it is about). The answer goes on in the message that waited, as
+  // words (how it was asked, the day it is there, the page it is about), and in `words` what they said with it. The answer goes on in the message that waited, as
   // the stream of an answer whose head says so (`resumed`). Only they can send it, from the app they are signed in to.
   whispmind.route("POST", "/consent", async ({ user, body, session }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");

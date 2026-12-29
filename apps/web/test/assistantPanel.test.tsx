@@ -3,7 +3,7 @@ import { act } from "react";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CATALOGUES, consentWords, LOCALES, setLocaleResolver, t, type MessageKey } from "@whispmind/shared";
+import { CATALOGUES, consentWords, LOCALES, plainConsent, setLocaleResolver, t, type MessageKey } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load; the assistant adds its styles to the page.
 const styles = vi.hoisted(() => {
@@ -628,6 +628,7 @@ describe("the assistant's chat panel", () => {
       ChangeCards: piece("changes"),
       ApplyAtOnce: piece("setting"),
       consentWords,
+      plainConsent,
       voice: {
         canVoice: () => true,
         useCanRead: () => reads,
@@ -1488,6 +1489,31 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("tries a failed answer again after a reload as one that goes on with it, and shows its changes once", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const failed = { id: "m2", role: "assistant", content: "Milk goes on the list.", way: "quick", v: 2, error: "The service stopped.", answer: "a1", answerOf: "q1", note: "One was left out." };
+      const question = { role: "user", content: "Add milk, and what is on the list?" };
+      p.keeps([{ id: "m1", ...question }, failed]);
+      await p.opens();
+      expect(p.texts("[data-stub-changes]")).toHaveLength(1);
+      p.loops("It holds milk.", event({ type: "changes", answer: "a1", changes: [] }), timing);
+      await act(async () => pressNode(p.button("Try again")!));
+      expect(p.sent[0]!.body).toMatchObject({ question: question.content, answerOf: "q1" });
+      expect(p.sent[0]!.body.askId).not.toBe("q1");
+      // They are shown where they were told of last, with their note.
+      expect(p.texts("[data-stub-changes]")).toHaveLength(1);
+      expect(p.texts("[data-assistant-note]")).toEqual([]);
+      // Those of an answer that came to its end stay with it, also when a later one tells of them again.
+      p.keeps([{ id: "m1", ...question }, { ...failed, error: undefined }, { id: "m3", role: "user", content: "Undo that" }, { id: "m4", role: "assistant", content: "Undone.", way: "quick", answer: "a1" }]);
+      await p.opens();
+      expect(p.texts("[data-stub-changes]")).toHaveLength(2);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("says that the person said no only of a lookup on the web", async () => {
     try {
       const p = await drawnPanel(LOOP);
@@ -1582,6 +1608,7 @@ describe("the assistant's chat panel", () => {
         return p.sent.at(-1)!;
       };
       // An app that can't tell whether more was said: the words always go along.
+      ai.plainConsent = undefined;
       expect(await answersWith("Yes")).toMatchObject({ path: "/consent", body: { grant: "chat", words: "Yes" } });
       ai.plainConsent = (words) => words === "Yes" || words === "No";
       expect((await answersWith("Yes")).body).not.toHaveProperty("words");

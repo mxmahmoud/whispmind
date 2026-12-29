@@ -5,7 +5,7 @@
  * voice is not always heard in the language that was set.
  *
  * Both err on the side of asking: what is not plainly a yes is none, and a sentence that names the web and holds a
- * "not" allows nothing.
+ * "not" allows nothing. Whether a question refuses the web is read as closely: only a sentence that says so counts.
  */
 
 /** The words of a text in small letters, accents kept, apostrophes closed ("don't" is "dont", "d'accord" is "daccord"). */
@@ -285,6 +285,113 @@ export function namesTheWeb(message: string): boolean {
     if (!ADDRESS.test(sentence) && !asksForTheWeb(words)) continue;
     const text = ` ${words.join(" ")} `;
     if (!words.some((word) => NOT_WORDS.has(word)) && !NOT_THERE.some((phrase) => text.includes(` ${phrase} `))) return true;
+  }
+  return false;
+}
+
+/** Stands for an address among the words of a sentence. */
+const AN_ADDRESS = "@";
+/** The web in one word, whatever stands before it. */
+const THE_WEB = new Set(list("web, internet, linternet, dinternet, sullinternet, dallinternet, nellinternet, google"));
+/** What names the web only after certain words: "im Netz", "en ligne", "in rete". */
+const WEB_AFTER = new Map([
+  ["netz", new Set(list("im, ins, dem, das, ubers"))],
+  ["ligne", new Set(["en"])],
+  ["linea", new Set(list("en, in"))],
+  ["red", new Set(["la"])],
+  ["rete", new Set(["in"])],
+]);
+/** A "not" that can turn something down. "Can't" and "didn't" tell how something is. */
+const REFUSES = new Set(
+  list(
+    "nicht, nichts, nie, niemals, kein, keine, keinen, keinesfalls",
+    "not, no, never, dont",
+    "pas, jamais, aucun, aucune",
+    "no, nunca, jamas, ningun, ninguna",
+    "non, mai, nessun, nessuna",
+  ),
+);
+const WITHOUT = new Set(list("ohne, without, sans, sin, senza"));
+/** What may stand between a "not" and the web where no other verb is needed: "nicht im Internet", "no web", "pas sur le web". */
+const LINKS = new Set(list("im, ins, in, das, aus, dem, uber, ubers, on, the, from, to, any, with, bei, sur, le, la, dans, de, en, el, por, con, su, sul, nel, dal, da, a, al"));
+/** What is done with the web or a page of it, beside the words of looking something up. */
+const USES = new Set(
+  list(
+    "geh, gehe, gehen, offne, offnen, lies, lesen, ruf, rufe, besuch, besuche, benutzen, verwenden, nutzen, googel, googele, googeln",
+    "go, going, open, opening, read, reading, visit, visiting, fetch, load, using, google, googling",
+    "va, vas, allez, aller, ouvre, ouvrez, ouvrir, lis, lisez, lire, visite, visitez, utilisez, utiliser, googler",
+    "vayas, ir, abras, abre, abrir, leas, lee, leer, visites, uses, utilices, usar, utilizar, busques, busque, mires, consultes, googlees, googlear",
+    "andare, aprire, apri, leggere, leggi, visitare, usare, utilizzare, googlare",
+  ),
+);
+/** Tells how something is, or asks: "the pool is not on the internet", "why don't you search the web?". */
+const DESCRIBES = new Set(
+  list(
+    "ist, sind, war, waren, gibt, steht, stehen, kann, kannst, konnte, konnen, habe, haben, hat, warum, wieso, weshalb, wir",
+    "is, are, was, were, can, could, have, has, had, why, we, if",
+    "est, sont, etait, ya, peux, peut, pouvez, avons, ai, pourquoi, nous, si",
+    "esta, estan, hay, puedo, puedes, puede, tengo, tenemos, porque",
+    "sono, puoi, posso, ce, abbiamo, ho, perche, se",
+    "wenn, falls",
+  ),
+);
+/** The person speaks of themselves, which is no request, unless it is of what they want. */
+const SPEAKER = new Set(list("i, ich, je, jai, yo, io"));
+const WANTS = new Set(list("want, wish, like, will, mochte, veux, voudrais, souhaite, quiero, voglio, vorrei"));
+/** "Don't forget to search the web" asks for it. */
+const REMINDS = new Set(list("forget, hesitate, vergiss, vergesst, vergessen, zoger, zogere, oublie, oubliez, hesite, hesitez, olvides, olvide, dudes, dimenticare, esitare"));
+/** Between a "not" and the web, they turn what follows the other way: "not only", "not in my notes but on the web". */
+const TURNS_ROUND = new Set(list("nur, bloss, sondern, aber, only, just, but, seulement, uniquement, mais, solo, solamente, sino, pero, soltanto, ma"));
+/** What works without the internet: "Which of our apps work without internet?" */
+const WORKS = new Set(list("funktioniert, funktionieren, lauft, laufen, geht, work, works, working, marche, marchent, fonctionne, fonctionnent, funciona, funcionan, funziona, funzionano"));
+
+/** The most words between a "not" and the web that it is about. */
+const REACH = 6;
+
+/** Whether a part of a sentence, given as its words, turns the web down. */
+function turnsDown(words: string[]): boolean {
+  const has = (some: Set<string>) => words.some((word) => some.has(word));
+  if (has(REMINDS)) return false;
+  const online = (at: number) => words[at] === "online";
+  const web = (at: number): boolean => {
+    const word = words[at]!;
+    if (word === AN_ADDRESS || WEB_SEARCH.has(word) || online(at)) return !OF_ANOTHER_NAME.has(words[at + 1] ?? "");
+    const named = THE_WEB.has(word) || !!WEB_AFTER.get(word)?.has(words[at - 1] ?? "");
+    return named && !OF_ANOTHER_NAME.has(words[at + 1] ?? "");
+  };
+  const speaks = has(SPEAKER) && !has(WANTS);
+  const describes = speaks || has(DESCRIBES);
+  const works = has(WORKS);
+  const does = words.some((word) => LOOKING.has(word) || SEARCHES.has(word) || USES.has(word));
+  return words.some((word, at) => {
+    const without = WITHOUT.has(word);
+    if (without ? speaks || works : !REFUSES.has(word) || describes) return false;
+    // "Such das bitte nicht": the web stands before a "not" that ends the sentence.
+    if (!without && does && at >= words.length - 2) for (let before = at - 1; before >= Math.max(0, at - 3); before--) if (web(before)) return true;
+    let linked = true;
+    for (let after = at + 1; after < words.length && after <= at + REACH; after++) {
+      if (TURNS_ROUND.has(words[after]!)) return false;
+      if (web(after) && (does || (linked && (without || !online(after))))) return true;
+      linked &&= LINKS.has(words[after]!);
+    }
+    return false;
+  });
+}
+
+/**
+ * Whether a message says that the web is not to be used for it: "don't search the web", "ohne Internet", "n'ouvre pas
+ * https://…". Read part by part, and only where the "not" is about the web or an address: "search the web for why it
+ * doesn't print" refuses nothing, nor does "I can't open https://…". What it misses is asked about, as any other question.
+ */
+export function refusesTheWeb(message: string): boolean {
+  for (const part of message.split(/[.!?…,;:](?=\s|$)|\n|\s[–—-]\s/)) {
+    const words = part
+      .replace(/(web|internet|online|google)-(?=\p{L})/giu, "$1")
+      // "N'oublie pas": the word is "oublie".
+      .replace(/(?<!\p{L})n['’](?=\p{L})/giu, "")
+      .split(/\s+/)
+      .flatMap((piece) => (ADDRESS.test(piece) ? [AN_ADDRESS] : isAddress(piece) ? [] : spelled(piece).map(plain)));
+    if (turnsDown(words)) return true;
   }
   return false;
 }

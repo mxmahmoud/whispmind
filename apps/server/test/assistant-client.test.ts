@@ -3,7 +3,7 @@ import { consentWords, namesTheWeb } from "@whispmind/shared";
 // @ts-expect-error plain JavaScript plugin
 import { besideChat, chatAnswer, createEngine, CSS, effortValue, failureKind, focusLost, groupChats, mapMessages, newsElsewhere, TEXTS, THINK_MARK, waitOf, waitText, whenText } from "../plugins/assistant/client.js";
 // @ts-expect-error plain JavaScript plugin
-import { ASKED_WEB } from "../plugins/assistant/chats.js";
+import { ASKED_WEB, BROKE_OFF } from "../plugins/assistant/chats.js";
 
 // The browser side of the assistant's chat, apart from the screen: what the server sends is read, and the conversations
 // are kept the way the server's routes (assistant-chats.test.ts) expect them.
@@ -58,7 +58,7 @@ function engineWith(opts: { info?: any; api?: (path: string, init: any) => any; 
     info: () => opts.info ?? KEPT_INFO,
     ...(opts.refresh ? { refresh: opts.refresh } : {}),
     ...(opts.describe ? { describe: opts.describe } : {}),
-    texts: { empty: "No answer.", nothingDone: "Broken off. Nothing was changed.", consentGone: "No longer asked." },
+    texts: { empty: "No answer.", nothingDone: "Broken off. Nothing was changed.", changesStay: "Broken off. What was changed stays.", consentGone: "No longer asked." },
     onEnd: (S: any) => ended.push(S),
     remember: (v: string) => remembered.push(v),
     wait: async () => {},
@@ -789,7 +789,7 @@ describe("a question whose answer looks things up by itself", () => {
     expect(S.messages.map((m: any) => m.content)).toEqual(["Where is the plan?", "It is in your notes.", "When does the pool open?", "At nine."]);
     // The browser is the one to remember the yes: said with each question from now on.
     await engine.send(S, "And on Sunday?", quick);
-    expect(streams[3]!.init.body.webOk).toBe(true);
+    expect(streams[3]!.init.body.webOk).toEqual({ host: LOOP_INFO.loop.searchHost });
     // Not for another search service than the one it was given for, and not once it is taken back.
     info.loop = { ...info.loop, searchHost: "other.example.org" };
     await engine.send(S, "And on Monday?", quick);
@@ -899,6 +899,89 @@ describe("a question whose answer looks things up by itself", () => {
     expect(S.messages).toHaveLength(2);
     expect(S.messages[1]).toMatchObject({ askId: paused.askId, consent, pending: false, error: "Broken off. Nothing was changed." });
     expect(S).toMatchObject({ busy: false, running: false, web: null });
+  });
+
+  /** An answer that had put milk on the list before it asked, whose card was pressed when the connection broke: `state` is what the server says then. */
+  async function brokeAfterYes(state: unknown, { info = LOOP_INFO, web = null as unknown } = {}) {
+    const api = (path: string, init: any) => {
+      if (init?.method === "POST") return made;
+      if (path.startsWith("/asks/")) {
+        if (state instanceof Error) throw state;
+        return state;
+      }
+      return { chat: { id: "c1", title: "Pool", web }, messages: [] };
+    };
+    const run = asked([[loop, event({ type: "changes", answer: "a1", changes }), asks], refused(0, "offline", "You're offline.")], { api, info });
+    const S = run.engine.session("page:p1", "page", "p1");
+    await run.engine.send(S, "Add milk, and when does the pool open?", quick);
+    await run.engine.consent(S, "chat", page);
+    return S;
+  }
+  const UNKEPT = { ...LOOP_INFO, chats: { ...LOOP_INFO.chats, keep: false } };
+
+  it("goes on showing what was changed before the card when the connection breaks after a yes, and never denies it", async () => {
+    const stays = { answer: "a1", changes, error: "Broken off. What was changed stays.", pending: false };
+    expect((await brokeAfterYes({ state: "nothing", changed: true, message: { id: "m2", role: "assistant", content: "", way: "quick", v: 2, answer: "a1", stopped: true } })).messages[1]).toMatchObject(stays);
+    // A server that knows nothing of it any more, and one that never got the yes.
+    expect((await brokeAfterYes({ state: "nothing", changed: false, message: null }, { info: UNKEPT })).messages[1]).toMatchObject({ ...stays, answerOf: "q1" });
+    expect((await brokeAfterYes(gone)).messages[1]).toMatchObject({ ...stays, consent });
+  });
+
+  it("shows the card again when it still waits after the connection broke", async () => {
+    const S = await brokeAfterYes({ state: "nothing", changed: true, message: { id: "m2", role: "assistant", content: "", way: "quick", v: 2, answer: "a1", consent } });
+    expect(S.messages[1]).toMatchObject({ id: "m2", consent, answer: "a1", changes, pending: false, error: "Broken off. What was changed stays." });
+    expect(S).toMatchObject({ busy: false, running: false });
+  });
+
+  it("knows of a yes that the server took though its answer never came", async () => {
+    const S = await brokeAfterYes({ state: "nothing", changed: false, message: null }, { web: { host: "search.example.org" } });
+    expect(S.web).toEqual({ host: "search.example.org" });
+  });
+
+  it("goes on showing that a yes was taken back while an answer is being written", async () => {
+    const steps = stepwise();
+    const web = { host: "search.example.org" };
+    const { engine, calls } = asked([steps]);
+    const S = engine.session("page:p1", "page", "p1");
+    const sent = engine.send(S, "When does the pool open?", quick);
+    steps.say(head({ way: "quick", v: 2, chat: { id: "c1", title: "Pool", web }, sources: [], help: [] }), "At ");
+    await vi.waitFor(() => expect(S.web).toEqual(web));
+    await engine.forbidWeb(S);
+    expect(calls.at(-1)).toMatchObject({ init: { method: "PATCH", body: { web: false } } });
+    steps.say("nine.", timing);
+    steps.end();
+    await sent;
+    expect(S.messages[1]).toMatchObject({ content: "At nine." });
+    expect(S.web).toBeNull();
+  });
+
+  it("takes a card off that can't be answered any more where conversations aren't kept, and offers to ask again", async () => {
+    const { engine } = asked([[loop, asks], refused(409, "consent_gone", "This is no longer asked.")], { info: UNKEPT });
+    const S = engine.session("page:p1", "page", "p1");
+    await engine.send(S, "When does the pool open?", quick);
+    expect(await engine.consent(S, "chat", page)).toEqual({ ok: false });
+    expect(S.messages).toHaveLength(2);
+    expect(S.messages[1]).toMatchObject({ unasked: true });
+    expect(S.messages[1]).not.toHaveProperty("consent");
+    expect(S.notice).toEqual({ kind: "again", text: "No longer asked.", question: "When does the pool open?", answerOf: "q1" });
+  });
+
+  it("tells the model where conversations aren't kept that an answer wrote changes before it broke off", async () => {
+    const failed = [loop, "Milk goes on the list.", event({ type: "changes", answer: "a1", changes }), `${ERROR_MARK}The service is down.`];
+    const { engine, streams } = asked([failed, [loop, "It holds milk.", timing]], { info: UNKEPT, api: () => ({ state: "done", message: null }) });
+    const S = engine.session("page:p1", "page", "p1");
+    await engine.send(S, "Add milk and tell me what is on it", quick);
+    await engine.send(S, "Please go on", quick);
+    expect(streams[1]!.init.body.messages).toEqual([
+      { role: "user", content: "Add milk and tell me what is on it" },
+      { role: "assistant", content: `Milk goes on the list.\n\n${BROKE_OFF}` },
+      { role: "user", content: "Please go on" },
+    ]);
+  });
+
+  it("knows after a reload under which question the changes of an answer are kept", () => {
+    expect(mapMessages([{ id: "m2", role: "assistant", content: "", way: "quick", v: 2, answer: "a1", answerOf: "q1", error: "Down." }])[0]).toMatchObject({ answer: "a1", answerOf: "q1" });
+    expect(mapMessages([{ id: "m2", role: "assistant", content: "", answerOf: 3 }])[0]).not.toHaveProperty("answerOf");
   });
 
   it("marks what was being looked up as stopped, and says what became of a change made before the stop", async () => {
