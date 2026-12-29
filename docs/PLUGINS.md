@@ -490,6 +490,9 @@ are open, in the same corner, the buttons are hidden, and the comments are in fr
 - `badge()` is read to show a dot on the round button. Return `true` for something that waits for the person, or
   `"working"` while something is at work and there is nothing to see yet: the name of the button says which. `visible()`
   and `badge()` are not watched: `registerPagePanel` returns `{ refresh }`, to call when what they read has changed.
+- `ready()` says whether the plugin knows by now if its panel is to be shown. While it returns false, as its server
+  hasn't answered yet, somebody who asked for the panel by an address is told that it can't be reached just now, and not
+  that it isn't set up.
 
 The bundled assistant is the model for a chat panel: it registers with `scope: "app"`, `resizable: true`, a `badge` and
 a `keepOpen`, keeps its conversations in a small store apart from React (`createEngine` in

@@ -1304,6 +1304,8 @@ const clock = (ms) => {
 };
 const SCOPE = "whispmind-assistant-scope";
 const LAST_LANGUAGE = "whispmind-assistant-language";
+/** The waits before the server is asked again what the assistant is here, while it has never said so (ms). */
+const INFO_AGAIN = [5000, 15_000, 60_000];
 /** The effort last chosen for a conversation, and whether the administrator has dismissed the note on the effort setting. */
 const EFFORT = "whispmind-assistant-effort";
 const HINT = "whispmind-assistant-effort-hint";
@@ -2471,11 +2473,27 @@ export async function activate(whispmind) {
   const ai = whispmind.ui?.ai ?? null;
   const T = TEXTS[whispmind.locale] ?? TEXTS.en;
   let info = null;
+  /**
+   * Asks the server what the assistant is here. While it has never answered, as the network was away for a moment when the app
+   * was opened, it is asked again (INFO_AGAIN, and once the browser is online or in sight): `known` is called at its first answer.
+   */
+  let known = () => {};
+  let failures = 0;
+  let nextTry;
   const refresh = () =>
     whispmind
       .api("/info")
-      .then((i) => (info = i))
-      .catch(() => {});
+      .then((i) => {
+        const first = !info;
+        info = i;
+        clearTimeout(nextTry);
+        if (first) known();
+      })
+      .catch(() => {
+        if (info || failures >= INFO_AGAIN.length) return;
+        clearTimeout(nextTry);
+        nextTry = setTimeout(() => void refresh(), INFO_AGAIN[failures++]);
+      });
   await refresh();
 
   if (!document.getElementById("whispmind-assistant-css")) {
@@ -4026,6 +4044,7 @@ export async function activate(whispmind) {
     scope: "app",
     resizable: true,
     visible: () => !!info?.available,
+    ready: () => !!info,
     // An answer that came while its conversation was not on screen, or a run with an answer not looked at, or at work.
     badge: () => engine.unseen().length > 0 || activity.unseen || (activity.working && "working"),
     // Questions on everything go on while one opens the pages cited, and a conversation chosen in the history goes to its page.
@@ -4034,7 +4053,7 @@ export async function activate(whispmind) {
   });
 
   // Runs go on while the chat is closed, and across visits.
-  if (ai && info?.available) {
+  const watchRuns = () => {
     let said = { working: false, unseen: false };
     let looks = 0;
     let timer;
@@ -4070,6 +4089,19 @@ export async function activate(whispmind) {
         if (said.unseen) timer = setTimeout(() => void look(), 200);
       });
     }
+  };
+  known = () => {
+    // The round button, and the entries of the menu.
+    panelHandle?.refresh();
+    if (ai && info?.available) watchRuns();
+  };
+  if (info) known();
+  if (typeof window !== "undefined") {
+    const back = () => {
+      if (!info) void refresh();
+    };
+    window.addEventListener("online", back);
+    if (typeof document.addEventListener === "function") document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && back());
   }
 
   const entry = (id, icon) => ({

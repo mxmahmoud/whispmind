@@ -2825,6 +2825,7 @@ export const en = {
   "palette.tabsHide": "Hide the tabs",
   "palette.tabsShow": "Show the tabs of open pages",
   "palette.theme": "Theme: {theme}",
+  "panel.assistantAway": "The assistant can't be reached just now.",
   "panel.full": "Full screen",
   "panel.news": "{label}: something new",
   "panel.noAssistant": "The assistant isn't set up on this server.",

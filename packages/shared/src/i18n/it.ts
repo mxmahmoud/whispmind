@@ -2843,6 +2843,7 @@ export const it: Catalogue = {
   "palette.tabsHide": "Nascondi le schede",
   "palette.tabsShow": "Mostra le schede delle pagine aperte",
   "palette.theme": "Tema: {theme}",
+  "panel.assistantAway": "L'assistente non è raggiungibile al momento.",
   "panel.full": "Schermo intero",
   "panel.news": "{label}: c'è qualcosa di nuovo",
   "panel.noAssistant": "L'assistente non è configurato su questo server.",

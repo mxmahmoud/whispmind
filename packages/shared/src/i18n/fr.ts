@@ -2846,6 +2846,7 @@ export const fr: Messages = {
   "palette.tabsHide": "Masquer les onglets",
   "palette.tabsShow": "Afficher les onglets des pages ouvertes",
   "palette.theme": "Thème : {theme}",
+  "panel.assistantAway": "L'assistant est injoignable pour le moment.",
   "panel.full": "Plein écran",
   "panel.news": "{label} : du nouveau",
   "panel.noAssistant": "L'assistant n'est pas configuré sur ce serveur.",

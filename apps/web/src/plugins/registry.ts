@@ -114,6 +114,11 @@ interface PanelBase {
   icon?: string;
   /** Hides the button while it returns false. */
   visible?: () => boolean;
+  /**
+   * Whether the plugin knows by now if the panel is to be shown. While it returns false (its server didn't answer), an address that asks
+   * for the panel is told that it can't be reached, not that there is none. Read again after `refresh()`.
+   */
+  ready?: () => boolean;
   /** Keeps the panel open when another page is opened, while it returns true (a chat about every page…). */
   keepOpen?: () => boolean;
   /**
@@ -277,6 +282,9 @@ export const onPagePanelsChange = (listener: () => void) => {
 /** Page panels of enabled plugins, those that want to be shown now. */
 export const pagePanels = () =>
   [...pagePanelList.entries()].filter(([id, p]) => enabled.has(id) && (p.visible?.() ?? true)).map(([id, panel]) => ({ id, panel }));
+
+/** Those of which nobody knows yet whether they are to be shown, as their server hasn't answered. */
+export const unknownPanels = () => [...pagePanelList.entries()].filter(([id, p]) => enabled.has(id) && p.ready?.() === false).map(([id]) => id);
 
 /** Selection menus of enabled plugins, those that want to be shown now. */
 export const selectionMenus = () =>

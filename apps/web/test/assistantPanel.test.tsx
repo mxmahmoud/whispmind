@@ -59,6 +59,9 @@ async function load(over: Record<string, unknown> = {}, ai?: unknown, app: Recor
   return { panel, menu };
 }
 
+/** The panel of a test that watches its handle too. */
+const found: { panel: any } = { panel: null };
+
 const pageCtx = { pageId: "p1", title: () => "Notes", text: () => "Some text", canEdit: true, insert: () => {}, close: () => {} };
 const databaseCtx = { pageId: "db1", title: () => "Tasks", text: null, canEdit: true, insert: null, close: () => {} };
 const noPageCtx = { pageId: null, title: () => "", text: null, canEdit: false, insert: null, close: () => {} };
@@ -886,6 +889,38 @@ describe("the assistant's chat panel", () => {
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();
+    }
+  });
+
+  it("is there once the server answers what it is, when that failed as the app was opened", async () => {
+    vi.useFakeTimers();
+    try {
+      let reached = false;
+      let asked = 0;
+      let watched = 0;
+      const refresh = vi.fn();
+      const { panel, menu } = await load({}, { watchRuns: () => void watched++ }, {
+        api: async (path: string) => {
+          if (path !== "/info") return { chats: [], keep: true };
+          asked++;
+          if (!reached) throw Object.assign(new Error("You're offline."), { status: 0, code: "offline" });
+          return info;
+        },
+        registerPagePanel: (p: unknown) => ((found.panel = p), { refresh }),
+      });
+      expect(panel).toBeNull();
+      const mine = found.panel;
+      expect([mine.visible(), mine.ready(), menu.visible(), watched]).toEqual([false, false, false, 0]);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(asked).toBe(2);
+      reached = true;
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect([asked, mine.visible(), mine.ready(), menu.visible(), watched]).toEqual([3, true, true, true, 1]);
+      expect(refresh).toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(asked).toBe(3);
+    } finally {
+      vi.useRealTimers();
     }
   });
 

@@ -2849,6 +2849,7 @@ export const de: Catalogue = {
   "palette.tabsHide": "Tabs ausblenden",
   "palette.tabsShow": "Tabs der geöffneten Seiten anzeigen",
   "palette.theme": "Design: {theme}",
+  "panel.assistantAway": "Der Assistent ist gerade nicht erreichbar.",
   "panel.full": "Vollbild",
   "panel.news": "{label}: etwas Neues",
   "panel.noAssistant": "Der Assistent ist auf diesem Server nicht eingerichtet.",
