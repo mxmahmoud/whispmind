@@ -422,6 +422,24 @@ describe("templates of the whole server", () => {
     expect((await list(alice)).templates.some((x) => x.id === id)).toBe(false);
   });
 
+  it("are listed without their data being read, and with the number of routines each has now", async () => {
+    const reading = { ...builtinTemplate("reading", "en"), automations: undefined };
+    const picture = { id: randomUUID(), pageId: reading.root, filename: "pool.png", mimeType: "image/png", data: "A".repeat(400_000) };
+    const plain = (await upload(boris, "/api/admin/gallery/import", { ...reading, files: [picture] })).json().template as GalleryTemplate;
+    const { root } = await automatedTemplate(boris);
+    const shared = (await boris.post("/api/admin/gallery/publish", { pageId: root })).json().template as GalleryTemplate;
+    expect([plain.automations, shared.automations]).toEqual([0, 4]);
+    app.db.delete(automations).where(eq(automations.name, "La veille")).run();
+    expect((await boris.post("/api/admin/gallery/publish", { pageId: root })).json().template.automations).toBe(3);
+
+    const parsed = vi.spyOn(JSON, "parse");
+    const lists = [await list(alice), (await boris.get("/api/admin/gallery")).json() as { templates: GalleryTemplate[] }];
+    const longest = Math.max(...parsed.mock.calls.map(([text]) => String(text).length));
+    parsed.mockRestore();
+    for (const { templates } of lists) expect([plain, shared].map(({ id }) => templates.find((one) => one.id === id)!.automations)).toEqual([0, 3]);
+    expect(longest).toBeLessThan(200_000);
+  });
+
   it("go away with the gallery, while the templates of the spaces stay", async () => {
     const t = await makeTemplate(boris);
     const shared = (await boris.post("/api/admin/gallery/publish", { pageId: t.root })).json().template;
