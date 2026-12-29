@@ -301,9 +301,11 @@ again**, which asks the same question anew without making a change twice that wa
 **When it doesn't ask.** No card comes when your own question names the web as the place to look ("search the web for…",
 "google…", "look it up online", "such im Internet…"), when it holds the address to read
 (`https://example.org/opening-hours`), when you said **Yes** earlier in the conversation, or when you chose **Always**.
-The words of your question cover that one answer only. A sentence that names the web and holds a "not" or an "instead
-of" ("search the web for why my printer doesn't print") isn't taken as a yes, so the assistant asks; and a website, a
-web app or online banking is no such name. Turkish and Arabic write a "not" into other words, so there only a plain
+The words of your question cover that one answer only. A sentence that names the web and holds a "not", an "instead of",
+a "maybe" or a price as a condition ("search the web for why my printer doesn't print", "search the web if it is free")
+isn't taken as a yes, so the assistant asks. Nor is an order that is only to be written down, stands in quotes or is for
+later: "Add a task: search the web for hotels", "remind me to search the web", 'What does "search the web" mean?'. And a
+website, a web app or online banking is no such name. Turkish and Arabic write a "not" into other words, so there only a plain
 order to look on the web counts ("internette otel ara", "ابحث في الإنترنت عن فندق"): with a doubt, a condition or your
 own pages in the sentence, the assistant asks.
 
@@ -317,14 +319,13 @@ that stands in the question.
 "nein", "lieber nicht", "non", "hayır", "لا" say no. That works typed and spoken, in English, French, German, Spanish,
 Italian, Turkish and Arabic at once, whatever language you use the app in, and also in a conversation that is full.
 
-- A message that is made only of such words, with a "please" or an "oh" around them, is the yes or the no.
-- A sentence of at most 100 characters that begins with a plain yes and goes on is a yes as well: "Yes, and then add it
-  to my shopping list". What you said beyond the yes, up to 300 characters, is given to the assistant with your
-  question. Not in Turkish and Arabic: there only a message as in the first point is a yes, and "evet, listeme ekle" is a
-  new question.
-- It is a new question when something takes the yes back, limits it or asks: "yes, but only this once", "ja, aber nicht
-  im Internet", "yes?", "ok, forget it". So is a no that goes on ("no, look in my notes"), and anything else. The card
-  then goes.
+- A message that is made only of such words, with a "please" or an "oh" around them, is the yes or the no. Beside a yes
+  may stand what says no more than that it is welcome, and to look on the web: "yes, that would be great, please look it
+  up online", "ja, kannst du gerne machen", "sí, búscalo en internet".
+- Anything else is a new question, and the card goes. Only you allow the web, so a yes with a condition, a doubt or
+  another place is none: "yes, if it is free", "ja, vielleicht", "ja, in meinen Notizen", "yes, but only this once",
+  "yes?", "ok, forget it". Nor is one that asks for more ("yes, and then add it to my list"): the assistant takes that
+  up, and asks again before it looks anything up. So is a no that goes on ("no, look in my notes").
 
 A yes in words counts for the conversation, never as **Always**, which takes a press. After such a yes, the finished
 answer offers once on that device: "Look things up on the web without asking from now on?", with **Always** and **Keep
@@ -339,7 +340,6 @@ a conversation that isn't kept on the server, the open app remembers your yes, u
 
 **What is sent, and where.**
 
-- What you say beyond a yes or a no to the card goes to the AI service, with the question it belongs to.
 - The words of a search go to the search service that administrators chose; the card and the note behind the **i**
   button name it. The assistant's model writes them, after it has read your question and what goes with it: the page you
   have open, rows of your databases, what it looked up before. It is told to put no name of a person and nothing private

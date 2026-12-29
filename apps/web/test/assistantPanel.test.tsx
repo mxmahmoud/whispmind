@@ -1555,9 +1555,9 @@ describe("the assistant's chat panel", () => {
       await p.type("When does the pool open?");
       await p.send();
       expect(p.box.querySelector("[data-assistant-consent]")).not.toBeNull();
-      // What a person really says: a whole sentence that begins with the yes, whatever the language of the interface.
+      // What a person really says: a whole sentence made of such words, whatever the language of the interface.
       p.loops(...looked);
-      await p.type("ja das würde ich eben gerne haben wollen dass du das nachschlägst bitte");
+      await p.type("ja das wäre gut schlag das bitte mal im Internet nach");
       await p.send();
       expect(p.sent[1]).toMatchObject({ path: "/consent", body: { v: 2, chatId: "c1", of: "q1", grant: "chat", title: "Notes" } });
       expect(p.sent[1]!.body).not.toHaveProperty("question");

@@ -177,7 +177,7 @@ What `activate` receives:
 | `ai.webGuard(userId)` | whether the web can be used for a person now, as `ai.quick` asks before each thing it looks up there: `web` (the administrators allow AI runs and the web, and the person is no guest), `search` (a search service is set up) and `searchHost` (where the words of a search go). It says nothing of whether the person agreed: that is the plugin's to ask and to keep, and to hand to `ai.quick` as `web`. |
 | `ai.about(userId)` | the end of a system text that says what the person wrote [about themselves](AI_ASSISTANT.md#about-me), for a request that answers a question of theirs; `ai.quick` has it in already. `""` when they wrote nothing, for a request with an API token, and for any plugin but the one whose service AI runs use at the moment. Ask for it at each request and don't keep it: it is the person's to change and to delete |
 | `ai.isUndo(message)` | whether a message says no more than that the last change is to be undone or redone, in plain words of the app's languages |
-| `ai.namesTheWeb(message)` | whether a question itself asks for the web, by naming it in plain words of the app's languages ("search the web for…", "google…") or by an address (`https://…`, `www.…`; an address of this app itself is passed over): the person then needs no further question before `ai.quick` looks something up there, and the plugin may hand it `web: { allowed: true }` for that one answer. A sentence that also holds a "not" or an "instead of" counts for nothing, and neither does a website, a web app or online banking |
+| `ai.namesTheWeb(message)` | whether a question itself asks for the web, by naming it in plain words of the app's languages ("search the web for…", "google…") or by an address (`https://…`, `www.…`; an address of this app itself is passed over): the person then needs no further question before `ai.quick` looks something up there, and the plugin may hand it `web: { allowed: true }` for that one answer. A sentence that also holds a "not", an "instead of" or a "maybe" counts for nothing. Neither does an order that is to be written down, stands in quotes or is for later ("remind me to search the web"), nor a website, a web app or online banking |
 | `ai.holdsAddress(message)` | whether a question holds an address of the web that `ai.quick` can read: one with `http://` or `https://`, or one typed without it that starts with `www.` (`www.example.org`) or has a path after its host (`example.org/path`). An address of this app itself does not count: its pages are read without the web |
 | `ai.refusesTheWeb(message)` | whether a question says that the web is not to be used for it ("don't search the web", "ohne Internet"), in the same languages: hand `ai.quick` `web: { allowed: false, refused: true }` then, whatever the person allowed before. "Search the web for why it doesn't print" refuses nothing |
 | `ai.plainConsent(message)` | whether a message is a yes or a no to the assistant's question about the web and nothing more. Any other words that came with a yes are to be handed to `ai.quick` as `said` |
@@ -565,13 +565,12 @@ dark themes included):
     question at a time. `ApplyAtOnce` is the person's setting to have changes made at once, and `AboutMeLink` the way to
     what they wrote about themselves.
   - `consentWords(message)`: `"yes"` or `"no"` when a message is made only of words that say so ("sure, go ahead",
-    "lieber nicht"), in any of the app's languages, and `"yes"` also for a sentence of at most 100 characters that
-    begins with a plain yes and holds nothing that takes it back, limits it or asks ("yes, and then add it to my list").
-    Not in Turkish and Arabic, which write a "not" into other words: there only a message made of such words is a yes.
-    Null for anything else: "yes, but not today", "yes?", "no, look in my notes". For the answer to a question that the
-    assistant asked, typed or said. It never stands for "always", which takes a press.
+    "ja, schau bitte im Internet nach", "lieber nicht"), in any of the app's languages. Null for anything else: "yes, but
+    not today", "yes, if it is free", "yes, in my notes", "yes?", "no, look in my notes", and also "yes, and then add it
+    to my list", which was a yes in versions 6.3.6 to 6.4.1. For the answer to a question that the assistant asked, typed
+    or said. It never stands for "always", which takes a press.
   - `plainConsent(message)`: whether a message is a yes or a no and nothing more. Where `consentWords` says `"yes"` and
-    this is false, hand the person's words on with their yes (`said` of `whispmind.ai.quick`).
+    this is false, as in those versions, hand the person's words on with their yes (`said` of `whispmind.ai.quick`).
   - `EffortPicker`, and `voice`: the voice chat, the voice command and reading aloud.
   - `RunCard`, `{ runId, onRetry, actions, onWorking }`: the steps of an AI run (work done in steps on the server,
     started with `whispmind.ai.runs.start` on the plugin's server side), then its answer, sources, notices and suggested

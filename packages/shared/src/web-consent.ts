@@ -1,5 +1,5 @@
 import { foldText } from "./fold.js";
-import { MORE_CONSENT, moreAsks, moreDoubt, moreLanguageOf, moreRefuses, surelyMeant, turnsBack } from "./web-consent-tr-ar.js";
+import { MORE_CONSENT, moreAsks, moreDoubt, moreLanguageOf, moreRefuses, surelyMeant } from "./web-consent-tr-ar.js";
 
 /**
  * A person's own words about looking something up on the web, read without a model: a short yes or no to the assistant's
@@ -24,39 +24,96 @@ const spelled = (text: string): string[] =>
 const plain = (word: string) => word.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/œ/g, "oe");
 
 const list = (...lines: string[]) => lines.flatMap((line) => line.split(",").map((entry) => entry.trim())).filter(Boolean);
+/** Each beginning with each end: "that would be great", "that would be nice". */
+const each = (beginnings: string, ends: string | string[]) => list(beginnings).flatMap((beginning) => [ends].flat().flatMap((some) => list(some)).map((end) => `${beginning} ${end}`));
 
 /** Politeness, or a sound: it goes with a yes as well as with a no, and is neither. */
 const FILLER = new Set(
   list(
     "bitte, bitte schon, danke, danke dir, danke schon, dankeschon, vielen dank, ach, ahm, also",
-    "please, pls, thanks, thx, thank you, thanks a lot, oh, ah, hm, hmm, um, uh, eh",
+    "please, pls, thanks, thx, thank you, thank you very much, thanks a lot, oh, ah, hm, hmm, um, uh, eh",
     "sil vous plait, sil te plait, svp, stp, merci, merci beaucoup, alors",
     "por favor, porfavor, porfa, gracias, muchas gracias, pues",
     "per favore, per piacere, per cortesia, grazie, grazie mille, mille grazie, allora",
   ),
 );
 
-/** Agrees where nothing but these and filler is said. Many of them also begin other sentences ("ok, forget it"). */
-const YES = new Set(
-  list(
+/** Agrees where nothing but these, filler and what goes with a yes is said. Many of them also begin other sentences ("ok, forget it"). */
+const YES = new Set([
+  ...list(
     // German
-    "ja, jaja, jo, joa, jap, jep, jup, jawohl, klar, na klar, logo, gern, gerne, sicher, na sicher, sicherlich, naturlich, unbedingt, doch, gut, na gut, in ordnung, einverstanden, passt, genau, perfekt, immer",
-    "aber ja, aber klar, aber sicher, aber gern, aber gerne, auf jeden fall, von mir aus, meinetwegen",
-    "mach, mach das, mach es, mach mal, mach das mal, mach ruhig, mach nur, tu das, tu es, nur zu, leg los, los, such, suche, such mal, such das, such es, such danach, schlag nach, schlag es nach, schlag das nach, schau nach, sieh nach",
+    "ja, jaja, jo, joa, jap, jep, jup, jawohl, klar, klar doch, na klar, logo, gern, gerne, sehr gern, sehr gerne, sicher, na sicher, sicherlich, naturlich, selbstverstandlich, unbedingt, definitiv, absolut, doch, gut, na gut, in ordnung, einverstanden, passt, genau, perfekt, alles klar, immer",
+    "aber ja, aber klar, aber sicher, aber gern, aber gerne, auf jeden fall, von mir aus, meinetwegen, gute idee, klingt gut, das klingt gut, ich bitte darum",
+    "mach, mach das, mach es, machs, mach mal, mach das mal, mach ruhig, mach nur, mach weiter, machen sie das, tu das, tu es, nur zu, leg los, los, such, suche, such mal, such das, such es, such danach, such mal danach, suche danach, suchen sie, schlag nach, schlag es nach, schlag das nach, schau nach, sieh nach",
+    "ja google, google das, google es, google mal, googel das, googel es, googel mal, google danach, recherchier das, recherchiere, finde es heraus, finde das heraus, mach eine suche, mach eine websuche, mach eine internetsuche",
     // English
-    "yes, yeah, yea, yep, yup, aye, sure, ok, okay, okey, alright, all right, fine, of course, certainly, absolutely, definitely, perfect, always",
-    "go ahead, go on, go for it, do it, do that, do so, please do, search, search it, search for it, look it up, look that up, look this up",
+    "yes, yeah, yea, yep, yup, aye, sure, sure thing, ok, okay, okey, alright, all right, fine, of course, certainly, absolutely, definitely, perfect, indeed, agreed, i agree, by all means, always",
+    "good idea, great idea, sounds good, sounds great, that sounds good, that sounds great, that would help, works for me, that works for me",
+    "yes go, yeah go, ok go, go ahead, just go ahead, go right ahead, go on, go on then, go for it, do it, just do it, lets do it, do that, just do that, lets do that, do so, please do, feel free, be my guest",
+    "search, just search, search it, search for it, search for that, search the web, search the internet, look it up, just look it up, look that up, look this up, have a look, take a look, check, check it, check that, check the web, check the internet, find it, find out, google it, google that, yes google, use the web, use the internet, try the web",
     // French
-    "oui, ouais, ouaip, mais oui, si, daccord, d accord, bien, bien sur, mais bien sur, volontiers, avec plaisir, entendu, parfait, ca marche, toujours",
-    "vas y, allez y, fais le, faites le, cherche, cherche le, cherche ca, cherchez, regarde",
+    "oui, ouais, ouaip, mais oui, si, daccord, d accord, je suis daccord, cest daccord, bien, tres bien, bien sur, mais bien sur, bien sur que oui, evidemment, naturellement, certainement, absolument, tout a fait, carrement, volontiers, avec plaisir, avec grand plaisir, je veux bien, bonne idee, cest une bonne idee, entendu, parfait, ca marche, ca me va, toujours",
+    "vas y, allez y, fais le, faites le, fais ca, faites ca, cherche, cherche le, cherche la, cherche ca, cherchez, cherchez le, cherchez ca, recherche, regarde, regarde ca, regardez, verifie, verifiez, trouve le, va voir, renseigne toi, fais une recherche, faites une recherche, lance la recherche, lance une recherche, va sur internet, utilise internet",
     // Spanish
-    "vale, claro, claro que si, pero claro, de acuerdo, por supuesto, bueno, perfecto, con gusto, siempre",
-    "adelante, hazlo, venga, dale, busca, buscalo",
+    "vale, claro, claro que si, pero claro, de acuerdo, estoy de acuerdo, por supuesto, desde luego, sin duda, seguro, bueno, esta bien, muy bien, me parece bien, buena idea, es buena idea, me parece buena idea, perfecto, exacto, correcto, asi es, con gusto, con mucho gusto, como no, siempre",
+    "adelante, hazlo, hazlo ya, hagalo, haz eso, venga, dale, busca, busca eso, buscalo, buscala, busque, busquelo, miralo, consultalo, investiga, investigalo, averigualo, compruebalo, googlealo, haz la busqueda, haz una busqueda, usa internet",
     // Italian
-    "va bene, certo, ma certo, ma si, certamente, daccordo, d accordo, volentieri, bene, perfetto, sempre",
-    "fallo, vai, vai pure, fai pure, vai avanti, procedi, cerca, cercalo",
+    "va bene, va benissimo, mi va bene, per me va bene, certo, certo che si, certo che puoi, ma certo, ma si, certamente, sicuro, sicuramente, ovvio, ovviamente, naturalmente, daccordo, d accordo, sono daccordo, volentieri, molto volentieri, con piacere, bene, molto bene, benissimo, buona idea, ottima idea, e una buona idea, perfetto, esatto, assolutamente si, sempre",
+    "fallo, fallo pure, vai, vai pure, fai pure, faccia pure, vai avanti, avanti, procedi, cerca, cerca pure, cercalo, cercalo pure, cercala, cerchi, cerchi pure, controlla, controllalo, verifica, trovalo, googlalo, fai una ricerca, faccia una ricerca, usa internet, usa il web",
   ),
-);
+  ...each("das ware", "toll, super, nett, gut, schon, prima, klasse, lieb, hilfreich, perfekt"),
+  ...each("that would be, thatd be", "great, nice, good, lovely, wonderful, helpful, perfect"),
+  ...each("ce serait, ca serait", "bien, tres bien, super, genial, gentil, sympa, parfait, utile"),
+  ...each("seria, estaria, eso seria, eso estaria", "bien, bueno, genial, estupendo, perfecto, util"),
+  ...each("sarebbe", "bello, utile, perfetto, ottimo, fantastico, gentile"),
+  // That there is nothing against it, right behind a yes. Alone, or behind an "ok", it may mean that there is no need: "ok, it's fine".
+  ...each("ja, klar, gern, gerne", "kein problem, das passt, geht klar, geht in ordnung, das geht in ordnung, ist ok, das ist ok, ist okay, das ist okay, ist in ordnung, das ist in ordnung"),
+  ...each("yes, yeah, yep, sure", ["no problem", ...each("thats, that is, its, it is", "fine, ok, okay, alright, all right")]),
+  ...each("oui, ouais, bien sur", "pas de probleme, aucun probleme, cest ok"),
+  ...each("si, claro", "sin problema, ningun problema, no hay problema"),
+  ...each("si, certo", "nessun problema, non ce problema"),
+]);
+
+/**
+ * What goes with a yes and says nothing against it, language by language: that it may be done, that it is welcome, now, and where to
+ * look, which is the web and nothing else. Alone it is no yes. Whatever isn't here may take the yes back, limit it, put it off or
+ * mean the person's own pages, and nothing could list all of that: "ja, in meinen Notizen", "yes, stay offline", "oui, si c'est
+ * gratuit". Nor is a word here that does so beside another: "ich" ("ich schau nach"), "for" ("for now"), "danach" ("ja, danach").
+ */
+const WITH_YES = [
+  list(
+    "mal, doch, ruhig, einfach, jetzt, sofort, schnell, das, es, dort, nach, schau, schaue, guck, gucke, sieh, schlag, schlage, schauen sie, sehen sie, suchen, danach suchen, nachsehen, nachschauen, nachgucken, nachschlagen, googeln, recherchieren, fur mich",
+    "im internet, im web, im netz, online, im internet danach, im web danach, bei google, mit google, eine suche, eine websuche, eine internetsuche, dann such, dann mach, dann mach das",
+    "kannst du, du kannst, darfst du, du darfst, konnen sie, sie konnen, durfen sie, sie durfen, machen, tun, das finde ich gut, das ist eine gute idee, warum nicht, super, prima, klasse, richtig, sehr gut",
+  ),
+  list(
+    "now, right now, right away, immediately, quickly, for me, with me, look, online, on the web, on the internet, on google, see what you can find, give it a try",
+    "you can, you may, youre allowed, can you, could you, would you, why not, lets, correct, exactly, that works, im fine with that, im ok with that, im okay with that",
+    "great, good, very good, nice, cool, super, excellent, wonderful, id like that, i would like that, id love that, i want that, i want you to, id like you to, i would like you to, ok then, okay then, alright then",
+  ),
+  list(
+    "maintenant, tout de suite, vite, pour moi, sur internet, sur le web, sur le net, sur google, en ligne, allez, donc, fais, faites, lance, jette un oeil, peux tu chercher",
+    "je tautorise, tu peux, vous pouvez, pourquoi pas, je ten prie, je vous en prie, super, genial, excellent",
+    "jaimerais bien, je voudrais bien, je voudrais, jaimerais, que tu cherches, que tu regardes, que vous cherchiez, que vous regardiez",
+  ).concat(each("tu peux, vous pouvez", "y aller, le faire, faire ca, chercher, regarder, verifier")),
+  list(
+    "ahora, ahora mismo, enseguida, rapido, para mi, mira, en internet, en la web, en la red, en linea, en google, por internet, echale un vistazo",
+    "te doy permiso, tienes permiso, te lo permito, lo autorizo, por que no, por mi",
+    "genial, estupendo, excelente, todo bien, me gustaria, me encantaria, quiero, eso quiero, que lo busques, que lo mires, puedes, puede",
+  ).concat(each("puedes, puede", "hacerlo, buscar, buscarlo, mirar, mirarlo")),
+  list(
+    "adesso, ora, subito, per me, guarda, su internet, in internet, sul web, in rete, online, su google, fai, dai, dai unocchiata",
+    "te lo permetto, hai il permesso, assolutamente, perche no, giusto, puoi, puo",
+    "ottimo, fantastico, mi piacerebbe, mi farebbe piacere, vorrei, lo vorrei, lo voglio",
+  ).concat(each("puoi, puo", "farlo, cercare, cercarlo, guardare, controllare")),
+].map((words) => new Set([...FILLER, ...words]));
+
+/** What says no more than that all is well: with a "thanks" it may just as well turn an offer down ("fine, thanks", "passt, danke"). */
+const ALL_WELL = new Set([
+  ...FILLER,
+  ...list("gut, na gut, passt, perfekt, alles klar, fine, alright, all right, perfect, bien, tres bien, parfait, entendu, ca marche, bueno, esta bien, muy bien, perfecto, bene, molto bene, benissimo, perfetto"),
+]);
+const THANKS = new Set([...FILLER].filter((words) => /dank|thank|thx|merci|gracias|grazie/.test(words)));
 
 /** Turns the question down where nothing but these and filler is said: "no, undo that" asks for something else. */
 const NO = new Set(
@@ -70,7 +127,7 @@ const NO = new Set(
 );
 
 /** The most words in one entry of the lists above, and of those for Turkish and Arabic. */
-const LONGEST_PHRASE = [FILLER, YES, NO, ...Object.values(MORE_CONSENT).flatMap((said) => Object.values(said))]
+const LONGEST_PHRASE = [FILLER, YES, NO, ...WITH_YES, ...Object.values(MORE_CONSENT).flatMap((said) => Object.values(said))]
   .flatMap((phrases) => [...phrases])
   .reduce((most, phrase) => Math.max(most, phrase.split(" ").length), 1);
 
@@ -90,11 +147,6 @@ function madeOf(words: string[], phrases: Set<string>, filler = FILLER): boolean
   return (reached[words.length]! & 2) !== 0;
 }
 
-/** What agrees whatever follows, unless something of the sentence takes it back. */
-const PLAIN_YES = new Set(list("ja, jo, jep, klar, gern, gerne, yes, yeah, yep, sure, oui, ouais, si"));
-/** Of these, the ones that only French has: "ma" is then a "my", and no Italian "but". */
-const FRENCH_YES = new Set(list("oui, ouais"));
-
 /** A "not", in any form. */
 const NOT = list(
   "nicht, nichts, nie, niemals, nein, nee, ne, kein, keine, keinen, keinem, keiner, keines, keinesfalls, ohne",
@@ -104,46 +156,23 @@ const NOT = list(
   "senza, nessun, nessuna, niente, neanche, nemmeno",
 );
 
-/** Takes a yes back, wherever it stands: a "not", a "but" or a limit, what calls it off or puts it off, and a word that asks. */
-const TAKES_BACK = new Set([
-  ...NOT,
-  ...list(
-    "mai",
-    // A contrast or a limit
-    "aber, jedoch, sondern, statt, anstatt, stattdessen, lieber, ausser, nur, bloss, diesmal",
-    "but, however, instead, rather, except, only, once",
-    "mais, sauf, plutot, seulement, uniquement, lieu, fois, bof",
-    "pero, sino, excepto, salvo, solo, solamente, unicamente, mejor, lugar, vez",
-    "ma, pero, tranne, eccetto, soltanto, invece, meglio, volta",
-    // Calling it off, putting it off, or doing it oneself
-    "vergiss, vergesst, lass, lasst, egal, stopp, halt, abbrechen, abbruch, ruckgangig, warte, moment, spater, selbst, selber",
-    "forget, stop, cancel, abort, skip, undo, revert, wait, hold, later, myself, nevermind",
-    "oublie, oubliez, laisse, laissez, annule, annuler, annulez, arrete, attends, attendez, tard",
-    "olvida, olvidalo, deja, dejalo, cancela, cancelalo, deshaz, deshazlo, espera, luego, tarde",
-    "lascia, lascialo, dimentica, dimenticalo, annulla, annullalo, ferma, fermati, aspetta, momento, tardi",
-    // Keeping off, or not being sure: "yes, leave it", "ja, das reicht", "sì, basta così"
-    "hor, spar, verzichte, unterlass, reicht, ungern, vielleicht, leave, drop, avoid, refrain, enough, offline, maybe",
-    "evite, evitez, suffit, renonce, evita, basta, quizas, forse",
-    // Asking
-    "wie, was, wann, wo, wohin, woher, wozu, warum, wieso, weshalb, wer, wen, wem, welche, welcher, welches, welchen, welchem",
-    "what, whats, when, where, why, who, whos, whose, how, hows, which",
-    "comment, quoi, quand, ou, pourquoi, qui, quel, quelle, quels, quelles, combien",
-    "cuando, donde, como, quien, quienes, cual, cuales, cuanto, cuanta, cuantos, cuantas",
-    "che, cosa, quando, dove, come, perche, chi, quale, quali, quanto, quanta, quanti, quante",
-  ),
-]);
+/** The longest message read as a yes or a no: a longer one says more than that. */
+const LONGEST = 200;
 
-/** The longest sentence read as a yes: a longer one says more than that. */
-const LONGEST = 100;
-
-/** A letter of a script that the lists don't know, or a sign that turns down: left out, "не ok" would read "ok". */
-const UNREAD = /[^\p{Script=Latin}\P{L}]|[👎❌🚫🙅]/u;
-const TURNS_DOWN = /[👎❌🚫🙅]/u;
+/** A letter of a script that the lists don't know: left out, "не ok" would read "ok". */
+const UNREAD = /[^\p{Script=Latin}\P{L}]/u;
+/** Beside a yes, a sign that turns down or doubts ("ja 🙄", "ok :/"): any but those that are surely glad. */
+const DOUBTS = /(?![👍👌🙏🙂😊😀😃😄😁✅✔🎉❤💪])\p{Extended_Pictographic}|[:;=]['-]?[/\\(|]/u;
 const ASKS = /[?¿？؟]/;
+/**
+ * What is read as another word without its accents or its mark. Without them "si" is an "if" before one of these: "si puedes", "si tu
+ * peux", "si está bien". "Schon" is an "already", which "schön" is not: "danke, schon gut". And "mach's gut" is a "take care".
+ */
+const MEANS_ELSE =
+  /(?<!\p{L})(?:si\s+(?:(?:puedes?|pu[oò]i?|quier[oe]s?|est[aá]|estoy|estar[ií]a|ser[ií]a|es|me|mi|lo|eso|te|tienes|no|as[ií]|[cç]a|ce|je|tu|vous)(?!\p{L})|[cj]['’])|schon(?!\p{L})|mach(?:['’]?s| es) gut)/iu;
 
 /** The yes or no of a message in Turkish or Arabic, made only of the few words that are one. */
 function onlyMoreWords(message: string): "yes" | "no" | null {
-  if (TURNS_DOWN.test(message) || ASKS.test(message)) return null;
   const written = spelled(message);
   if (!surelyMeant(written)) return null;
   const words = written.map(foldText);
@@ -151,47 +180,28 @@ function onlyMoreWords(message: string): "yes" | "no" | null {
   return said.some(({ yes, filler }) => madeOf(words, yes, filler)) ? "yes" : said.some(({ no, filler }) => madeOf(words, no, filler)) ? "no" : null;
 }
 
-/** The yes or no of a message that says nothing else. */
-function onlyWords(message: string): "yes" | "no" | null {
-  if (UNREAD.test(message) || ASKS.test(message)) return onlyMoreWords(message);
-  const words = spelled(message).map(plain);
-  return madeOf(words, YES) ? "yes" : madeOf(words, NO) ? "no" : onlyMoreWords(message);
-}
-
-/** Whether a sentence begins with a plain yes and holds nothing that takes it back. One that goes on in Turkish isn't read. */
-function sentenceAgrees(message: string): boolean {
-  const said = message.trim();
-  if (said.length > LONGEST || UNREAD.test(said) || ASKS.test(said)) return false;
-  const written = spelled(said);
-  const words = written.map(plain);
-  if (!words.length || !PLAIN_YES.has(words[0]!) || moreLanguageOf(written.slice(1)) || turnsBack(written)) return false;
-  // Without its accent and with no mark after it, "si" is an "if": "si puedes, mira en mis páginas".
-  if (written[0] === "si" && !/^[^\p{L}]*si\s*[,.!;:…–-]/iu.test(said)) return false;
-  // "Que" is a "that" in the middle of a yes ("sí, quiero que lo busques"); it asks with its accent, or after an "and".
-  if (written.includes("qué") || words.some((word, at) => word === "que" && (words[at - 1] === "y" || words[at - 1] === "por"))) return false;
-  return !words.some((word, at) => {
-    if (word === "ma" && FRENCH_YES.has(words[0]!)) return false;
-    // "Luego" alone puts it off; "y luego" is what comes after it.
-    if (word === "luego" && words[at - 1] === "y") return false;
-    return TAKES_BACK.has(word);
-  });
-}
+/** Whether a message in the five other languages is a yes, and holds nothing beside it that isn't known to go with one. */
+const agrees = (message: string, words: string[]): boolean =>
+  WITH_YES.some((beside) => madeOf(words, YES, beside)) && !madeOf(words, THANKS, ALL_WELL) && !MEANS_ELSE.test(message.normalize("NFC"));
 
 /**
- * Whether a message says yes or no to "Look this up on the web?". A yes is a message made only of words that agree, or a
- * short sentence that begins with a plain yes and holds nothing that takes it back, limits it or asks; in Turkish and Arabic
- * only the first. A no is a message made only of words that turn it down. Anything else is null: a new question.
+ * Whether a message says yes or no to "Look this up on the web?". Both are messages made wholly of words that say so: a yes with
+ * what is known to go with one ("yes, look it up online please"), a no with politeness. Anything else is null: a new question,
+ * after which the assistant asks again. Only the person allows the web, so what could be a doubt, a limit or a condition is no yes.
  */
 export function consentWords(message: string): "yes" | "no" | null {
-  return onlyWords(message) ?? (sentenceAgrees(message) ? "yes" : null);
+  if (message.length > LONGEST || ASKS.test(message)) return null;
+  const words = UNREAD.test(message) ? [] : spelled(message).map(plain);
+  const said = agrees(message, words) ? "yes" : madeOf(words, NO) ? "no" : onlyMoreWords(message);
+  return said === "yes" && DOUBTS.test(message) ? null : said;
 }
 
 /**
- * Whether a message is a yes or a no and nothing more. Where `consentWords` says "yes" and this is false, the person's
- * words hold more than the yes ("yes, and then add it to my list") and have to be handed on with it.
+ * Whether a message is a yes or a no and nothing more: what else the person's words hold has to be handed on with them. Since
+ * `consentWords` takes no other yes, this is the same for the app's own chat; an older one may still send more with a yes.
  */
 export function plainConsent(message: string): boolean {
-  return onlyWords(message) !== null;
+  return consentWords(message) !== null;
 }
 
 /** Looking something up, in the forms in which people ask for it: "online" asks for the web only beside one of these. */
@@ -228,8 +238,8 @@ const IN_THE_WEB = new Set(
   ),
 );
 /** Nets of other kinds have the same names ("das Netz ist langsam", "la rete di vendita"): these are the web. */
-const WEB_PHRASES = list("im netz, ins netz, aus dem netz, ubers netz, in rete, sullinternet, dallinternet, nellinternet");
-const ONLINE = list("online, en ligne, en linea, in linea, en la red");
+const WEB_PHRASES = new Set(list("im netz, ins netz, aus dem netz, ubers netz, in rete, sullinternet, dallinternet, nellinternet"));
+const ONLINE = new Set(list("online, en ligne, en linea, in linea, en la red"));
 
 /** Words that are a search of the web by themselves. */
 const WEB_SEARCH = new Set(
@@ -258,10 +268,48 @@ const OF_ANOTHER_NAME = new Set(
 );
 
 const NOT_WORDS = new Set(NOT);
+/** Not sure, which asks for nothing either: "maybe on the web". */
+const MAYBE = new Set(list("maybe, perhaps, vielleicht, eventuell, peut etre, eventuellement, quizas, quiza, tal vez, forse, magari"));
+const IFS = new Set(list("if, unless, provided, wenn, falls, sofern, solange, si, se, purche"));
+const COSTS = new Set(list("free, cost, costs, nothing, kostenlos, gratis, umsonst, kostet, kosten, gratuit, gratuite, coute, gratuito, cuesta, costa"));
+/** What limits an order that goes on from a yes: "yes, but search my notes before the web". */
+const LIMITS = new Set([...IFS, ...list("but, only, once, first, before, aber, nur, bloss, einmal, erst, zuerst, vorher, mais, seulement, dabord, avant, pero, solo, primero, antes, soltanto")]);
+const BEGINS_WITH_YES = new Set(list("ja, jo, jep, klar, gern, gerne, gut, ok, okay, yes, yeah, yep, sure, fine, oui, ouais, daccord, bien, si, vale, claro, certo, bene"));
+
+/**
+ * What is written down, remembered, told by somebody or explained: an order to look behind one of these is none to the assistant now
+ * ("add a task to search the web", "Aufgabe: such im Internet"), unless an "and" leads on to it ("read my note and search the web").
+ */
+const SPOKEN_OF = new Set(
+  list(
+    "task, todo, reminder, note, jot, remember, said, says, translate, you say",
+    "aufgabe, notiz, erinnerung, notier, notiere, merk, merke, vermerk, vermerke, aufschreiben, sagte, gesagt, meinte, ubersetz, ubersetze, bedeutet, heisst",
+    "tache, notez, rappel, a dit, traduis, traduisez, signifie, veut dire",
+    "tarea, nota, recordatorio, anota, apunta, dijo, traduce, significa, quiere decir",
+    "compito, promemoria, unattivita, annota, segna, appunta, ha detto, traduci, vuol dire",
+  ),
+);
+/** To be reminded is for later, with all that follows. */
+const REMINDS_ME = new Set(list("remind, erinner, erinnere, rappelle, rappelez, recuerda, recuerdame, recuerdeme, ricorda, ricordami"));
+const LEADS_ON = new Set(list("and, then, und, dann, danach, et, puis, ensuite, y, luego, despues, e, ed, poi"));
+/** Behind these, an order is a thing to put somewhere: "add search the web for hotels to my list". */
+const PUTS = new Set(list("add, put, write, setz, setze, schreib, schreibe, ajoute, ajoutez, mets, ecris, anade, agrega, pon, escribe, aggiungi, metti, scrivi"));
+const LATER = new Set(list("later, someday, some day, spater, irgendwann, plus tard, mas tarde, piu tardi"));
+const TOMORROW = new Set(list("tomorrow, morgen, ubermorgen, demain, manana, domani"));
+/** Before a "tomorrow" that is only what the search is about ("the weather for tomorrow"), and before the "morgen" and "mañana" that are a morning. */
+const ABOUT = new Set(list("for, of, until, guten, heute, fur, von, bis, pour, de, para, la, esta, per, di"));
+/** What may stand between an order to look and the day that puts it off: "look it up tomorrow". */
+const LITTLE = new Set(list("it, that, this, up, for, please, das, es, mal, bitte, mir, danach, nach, ca, le, lo, me, moi, mi"));
+
 /** Names the web as the place not to look. "Search the web instead" asks for it: only an "instead of" doesn't. */
 const NOT_THERE = list(
   "statt, anstatt, anstelle, ausser, als im, als das, als aus",
-  "instead of, rather than, than the, than on, except, off, avoid, stop",
+  "instead of, rather than, than the, than on, except, off, avoid, stop, away from the web, away from the internet",
+  "cancel the, skip the, forget the, drop the, kill the, end the, leave the",
+  "lass die, lass das, lass es, vergiss die, vergiss das, brich die, beende die, stopp, abbrechen, verzichte, spar dir",
+  "annule la, annuler la, annulez la, laisse la, laisse tomber, oublie la, arrete la, arretez la",
+  "cancela la, cancelar la, deja la, olvida la, deten la",
+  "annulla la, annullare la, lascia la, lascia perdere, lascia stare, dimentica la, ferma la, lontano dal web, lontano da internet",
   "au lieu, plutot que, sauf, que sur",
   "en lugar, en vez, excepto, salvo, que en",
   "invece di, invece che, invece del, anziche, piuttosto che, tranne, eccetto, che su",
@@ -289,18 +337,42 @@ const isBareAddress = (piece: string): boolean => {
   return host !== undefined && !namesFile(host);
 };
 
-/** Whether a sentence, given as its words, asks for the web by naming it. */
-function asksForTheWeb(words: string[]): boolean {
-  const text = ` ${words.join(" ")} `;
-  if (WEB_PHRASES.some((phrase) => text.includes(` ${phrase} `))) return true;
+/** Whether some words, or the two or three that end with the one at a place, are among phrases. */
+const endsAt = (phrases: Set<string>, words: string[], at: number): boolean =>
+  phrases.has(words[at]!) || (at > 0 && phrases.has(`${words[at - 1]} ${words[at]}`)) || (at > 1 && phrases.has(`${words[at - 2]} ${words[at - 1]} ${words[at]}`));
+
+/** Whether a "tomorrow" says when to look: "search tomorrow on the web", "look it up on the web tomorrow", "but only tomorrow". */
+function putsOff(words: string[], at: number): boolean {
+  if (LATER.has(words[at]!) || endsAt(LATER, words, at)) return true;
+  if (!TOMORROW.has(words[at]!) || ABOUT.has(words[at - 1] ?? "")) return false;
+  const order = (word = "") => LOOKING.has(word) || SEARCHES.has(word) || WEB.has(word);
+  const next = words[at + 1];
+  if (order(next) || (at === 0 && /^(?:im|on|sur|en|su|online)$/.test(next ?? "")) || LIMITS.has(words[at - 1] ?? "")) return true;
+  let before = at - 1;
+  while (at - before < 4 && LITTLE.has(words[before] ?? "")) before--;
+  return order(words[before]) || endsAt(ONLINE, words, before) || endsAt(WEB_PHRASES, words, before);
+}
+
+/** Whether a sentence, given as its words, asks for the web by naming it, now and of the assistant. */
+function asksForTheWeb(sentence: string[]): boolean {
+  const reminds = sentence.findIndex((word) => REMINDS_ME.has(word));
+  const words = reminds < 0 ? sentence : sentence.slice(0, reminds);
   const looks = words.some((word) => LOOKING.has(word));
+  if (words.some((_, at) => putsOff(words, at)) || (words[0] === "what" && words.at(-1) === "mean")) return false;
+  /** What stands behind this place is only spoken of. */
+  let spokenOf = false;
   return words.some((word, at) => {
-    if (WEB_SEARCH.has(word)) return true;
     const before = words[at - 1] ?? "";
     const twoBefore = `${words[at - 2] ?? ""} ${before}`;
     const after = words[at + 1] ?? "";
+    if (LEADS_ON.has(word)) spokenOf = false;
+    else if (endsAt(SPOKEN_OF, words, at) || (PUTS.has(word) && (LOOKING.has(after) || SEARCHES.has(after) || after === "google" || after === "im"))) spokenOf = true;
+    // "Schreib mir auf, dass …", "write this down"
+    else if ((word === "auf" || word === "down") && words.slice(Math.max(0, at - 3), at).some((said) => /^(?:schreibe?|write)$/.test(said))) spokenOf = true;
+    if (spokenOf) return false;
+    if (endsAt(WEB_PHRASES, words, at) || WEB_SEARCH.has(word)) return true;
     if (OF_ANOTHER_NAME.has(after)) return false;
-    if (looks && ONLINE.some((phrase) => phrase === word || phrase === `${before} ${word}` || phrase === `${twoBefore} ${word}`)) return true;
+    if (looks && endsAt(ONLINE, words, at)) return true;
     const google = word === "google";
     if (!google && !WEB.has(word)) return false;
     if (SEARCH.has(after) && (ONE.has(before) || at === 0)) return true;
@@ -322,33 +394,41 @@ const wordsBesideAddresses = (sentence: string): string[] =>
   );
 
 /** A line of a list: "- internette otel ara" is something to do some day. Read for Turkish and Arabic only. */
-const LIST_ITEM = /^[^\S\n]*(?:[-*•+–]|\d{1,2}[.)]|\[[ xX]?\]|☐)\s/m;
-/** A sentence up to its colon and without what stands in quotes: neither is an order, but what is to be written, found or explained. */
-const unquoted = (sentence: string): string => sentence.replace(/["“”„«][^"“”„«»]*["“”»]/g, " … ").split(/:(?!\d)/)[0]!;
+const LIST_ITEM = /^[^\S\n\r\u2028\u2029]*(?:[-*•+–]|\d{1,2}[.)]|\[[ xX]?\]|☐)\s/m;
+/** What stands in quotes is spoken of: 'What does "search the web" mean?' */
+const QUOTED = /["“”„«][^"“”„«»]*["“”»]|(?<![\p{L}\p{N}])['‘‚`][^'’‘‚`]*['’‘`](?![\p{L}\p{N}])/gu;
+/** A sentence up to its colon and without its quotes: neither is an order, but what is to be written, found or explained. */
+const unquoted = (sentence: string): string => sentence.replace(QUOTED, " … ").split(/:(?!\d)/)[0]!;
+/** Whether a sentence that names the web is unsure, sets a price or a limit, and so asks for nothing: "maybe on the web", "yes, if it is free". */
+const inDoubt = (words: string[]): boolean =>
+  words.some((_, at) => endsAt(MAYBE, words, at)) ||
+  (words.some((word) => IFS.has(word)) && words.some((word) => COSTS.has(word))) ||
+  (BEGINS_WITH_YES.has(words[0] ?? "") && words.some((word, at) => at > 0 && LIMITS.has(word)));
 
 /**
  * Whether a question itself asks for the web, by naming it as the place to look ("search the web for…", "google…", "im
  * Netz", "cherche en ligne") or by an address: the person then needs no further question before a lookup. A website, a
- * web app or online banking is something else. Read sentence by sentence; one that also holds a "not" or an "instead of"
- * counts for nothing, so that the assistant asks. In Turkish and Arabic such a sentence also takes back what was asked before it.
+ * web app or online banking is something else. Read sentence by sentence; one that also holds a "not", an "instead of" or a
+ * doubt counts for nothing, so that the assistant asks. Nor does what is to be written down, stands in quotes or is for later.
+ * In Turkish and Arabic such a sentence also takes back what was asked before it.
  */
 export function namesTheWeb(message: string): boolean {
   let asked = false;
-  /** Behind a Turkish or Arabic line that ends with a colon stands what is to be written down: "Listeme ekle:", and then the list. */
+  /** Behind a line that ends with a colon stands what is to be written down: "Shopping list:", and then the list. */
   let listed = LIST_ITEM.test(message);
   let headed = false;
   // An address keeps its dots: only a mark followed by a space, or the end, closes a sentence.
-  for (const sentence of message.split(/[.!?…;؛؟](?=\s|$)|\n/)) {
+  for (const sentence of message.replace(QUOTED, (quote) => quote.replace(/[.!?…;؛؟](?=\s)|\n/g, " ")).split(/[.!?…;؛؟](?=\s|$)|\n/)) {
     const written = wordsBesideAddresses(sentence);
     const more = moreLanguageOf(written);
     const inList = listed;
-    if (more && /:\s*$/.test(sentence)) listed = headed = true;
+    if (/:\s*$/.test(sentence)) listed = headed = true;
     if (more && moreDoubt(more, written)) {
       asked = false;
       continue;
     }
     const words = written.map(plain);
-    if (!ADDRESS.test(sentence) && !(more ? !inList && moreAsks(more, unquoted(sentence).split(/[,،]/).map(wordsBesideAddresses)) : !(inList && headed) && asksForTheWeb(words))) continue;
+    if (!ADDRESS.test(sentence) && !(more ? !inList && moreAsks(more, unquoted(sentence).split(/[,،]/).map(wordsBesideAddresses)) : !(inList && headed) && !inDoubt(words) && asksForTheWeb(wordsBesideAddresses(unquoted(sentence)).map(plain)))) continue;
     const text = ` ${words.join(" ")} `;
     if (words.some((word) => NOT_WORDS.has(word)) || NOT_THERE.some((phrase) => text.includes(` ${phrase} `))) continue;
     if (!more) return true;
