@@ -3386,7 +3386,7 @@ export const it: Catalogue = {
   "routine.line.choice.times": "A orari fissi",
   "routine.line.choice.weather": "Quando è previsto un certo tempo",
   "routine.line.createUnder": "Crea una pagina sotto {page}",
-  "routine.line.daily": "{line}, in un solo avviso al giorno",
+  "routine.line.daily": "{line}, raccolto nel corso della giornata",
   "routine.line.dismissed": "risultato ignorato",
   "routine.line.done": "completata",
   "routine.line.editorsChange": "La modifica chiunque possa modificare questo database",

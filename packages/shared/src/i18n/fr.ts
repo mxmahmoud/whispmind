@@ -3390,7 +3390,7 @@ export const fr: Messages = {
   "routine.line.choice.times": "À heures fixes",
   "routine.line.choice.weather": "Quand un certain temps est prévu",
   "routine.line.createUnder": "Créer une page sous {page}",
-  "routine.line.daily": "{line}, en un seul avis par jour",
+  "routine.line.daily": "{line}, réuni au fil de la journée",
   "routine.line.dismissed": "résultat ignoré",
   "routine.line.done": "terminée",
   "routine.line.editorsChange": "Toute personne pouvant modifier cette base de données la modifie",
