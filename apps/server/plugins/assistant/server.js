@@ -2105,7 +2105,8 @@ export function activate(whispmind) {
         if (!signal.aborted) giveBack();
         throw e;
       }
-      for await (const event of events(stream, format)) {
+      // Thoughts that a service writes into the answer are only told of, as in the chat: the progress of a run is shown.
+      for await (const event of withoutThoughts(events(stream, format))) {
         heard = true;
         if (event.thinking && !answered) onProgress({ thinking: true });
         if (event.text) {
