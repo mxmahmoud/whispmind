@@ -288,6 +288,23 @@ describe("what a quick question sends", () => {
     expect(seenIn(await quick("Put milk on the shopping list", { small: true })).text.length).toBeLessThan(text.length + 1);
   });
 
+  it("lists only the databases of the open page and those the question names where questions on everything are off", async () => {
+    const hub = await boris.createPage(space, "Swimming pool");
+    const made = ok(await boris.post("/api/databases", { workspaceId: space, parentId: hub, title: "Lanes" })).json().database as { id: string };
+    await database("Shopping", [["Shelf", "text"]]);
+    await database("Bills", [["Amount owed", "number"]]);
+    const listed = async (question: string, more: Partial<QuickQuestion>) => {
+      const { text } = seenIn(await quick(question, more));
+      expect(text.includes("Amount owed")).toBe(/title="Bills"/.test(text));
+      return [...text.matchAll(/ kind="database" title="([^"]*)"/g)].map((m) => m[1]).sort();
+    };
+    expect(await listed("Add a line for this", { openPageId: hub })).toEqual(["Bills", "Lanes", "Shopping"]);
+    expect(await listed("Add a line for this", { openPageId: hub, everything: false })).toEqual(["Lanes"]);
+    expect(await listed("Put milk into Shopping", { openPageId: hub, everything: false })).toEqual(["Lanes", "Shopping"]);
+    expect(await listed("Add a line for this", { openPageId: made.id, everything: false })).toEqual(["Lanes"]);
+    expect(await listed("Add a line for this", { everything: false })).toEqual([]);
+  });
+
   it("holds nothing the person can't read, and no ref for what they can only read", async () => {
     const base = await planner(team);
     await newRow(base, { title: "Secret meeting", When: { start: today() } });
@@ -1141,6 +1158,19 @@ describe("what an answer looks up", () => {
     expect(fenced(results(small), ' kind="page"')[0]!.head).toContain('given="in part"');
     expect(first + results(small).length).toBeLessThan(AI_LOOK_LIMITS.roomSmall + 1_000);
     expect(said(small).at(-1)).toBe(ANSWER_NOW);
+    // The replies that it is given again take their part of that room, too: without them, there was room for one lookup more.
+    const base = await planner();
+    const all = async (reply: string) => {
+      const turn = await quick("What is on?", { small: true, turns: 8 });
+      const look = (seen: Seen, act: string) => `${reply}\n<${act}>{"tools":[{"days":{"from":"${shiftDate(today(), turn.messages.length)}","to":"${shiftDate(today(), turn.messages.length)}"}}]}`;
+      await replying(turn, Array.from({ length: 7 }, () => look));
+      return { sent: turn.messages.reduce((n, m) => n + m.content.length, 0), calls: turn.messages.filter((m) => m.role === "assistant").length };
+    };
+    const [brief, wordy] = [await all("One look."), await all("Let me think about what is on. ".repeat(130))];
+    expect(base.id).toBeTruthy();
+    expect(brief.calls).toBe(7);
+    expect(wordy.calls).toBeLessThan(5);
+    for (const { sent } of [brief, wordy]) expect(sent).toBeLessThan(AI_LOOK_LIMITS.roomSmall + 5_000);
     // Otherwise one page is read up to its own bound, and there is room for more.
     const large = await talk("What did the committee say?", [(seen, act) => `<${act}>{"tools":[{"read":"${seen.ref("Committee minutes")}"}]}`]);
     expect(results(large.turn).length).toBeGreaterThan(AI_LOOK_LIMITS.roomSmall);
@@ -1167,6 +1197,31 @@ describe("what an answer looks up", () => {
     expect(calls).toBe(2);
     expect(ended(again.events).map((one) => [one.id, one.code])).toEqual([["l1", "failed"], ["l2", undefined], ["l3", "nothing"]]);
     expect(said(again.turn, 6).slice(1, 3)).toEqual(["Lookup 1 (find): You asked for this before, and there was nothing to have.", "Lookup 2 (table): You have this already."]);
+  });
+
+  it("stays within the context that administrators gave a model of their own, with all that is looked up", async () => {
+    const base = await planner();
+    for (let i = 0; i < 40; i++) await newRow(base, { title: `Task ${i} with a title that goes on for quite a while`, When: { start: today() }, State: "todo" });
+    const page = await note("Minutes", "The committee met. ".repeat(1_200));
+    const history = Array.from({ length: 8 }, (_, i) => ({ role: i % 2 ? ("assistant" as const) : ("user" as const), content: "We spoke of this. ".repeat(60), ...(i % 2 ? { outside: false } : {}) }));
+    const help = { on: true, system: "What the app can do. ".repeat(70), text: "A section of the help. ".repeat(60) };
+    const sent = (turn: QuickTurn) => turn.system.length + turn.messages.reduce((n, m) => n + m.content.length, 0);
+    for (const small of [true, false]) {
+      for (const callChars of [22_000, 30_000]) {
+        const turn = await quick("What is on, and what did the committee say?", { openPageId: page, history, help, about: "I like short answers.", small, callChars, turns: 8 });
+        expect(sent(turn), `${small} ${callChars}`).toBeLessThanOrEqual(callChars);
+        await replying(turn, Array.from({ length: 7 }, (_, i) => (_seen: Seen, act: string) => `${"Let me see. ".repeat(40)}\n<${act}>{"tools":[{"days":{"from":"${shiftDate(today(), -i)}","to":"${shiftDate(today(), i)}"}}]}`));
+        // What the app itself says between the lookups comes on top: a sentence or two.
+        expect(sent(turn), `${small} ${callChars}`).toBeLessThanOrEqual(callChars + 1_500);
+      }
+      // A context with room for all of it changes nothing.
+      const [usual, wide] = [await quick("What is on?", { openPageId: page, small }), await quick("What is on?", { openPageId: page, small, callChars: 200_000 })];
+      expect(wide.messages.at(-1)!.content.length).toBe(usual.messages.at(-1)!.content.length);
+    }
+    // One that has hardly any still gets the question, and a little of what goes with it.
+    const tiny = await quick("What is on?", { openPageId: page, small: true, callChars: 5_000 });
+    expect(tiny.messages.at(-1)!.content.endsWith("What is on?")).toBe(true);
+    expect(tiny.messages.at(-1)!.content.length).toBeLessThan(4_000);
   });
 
   it("speaks of looking things up nowhere when the first message fills the room", async () => {
@@ -1391,7 +1446,7 @@ describe("what an answer looks up on the web", () => {
   const ended = (events: QuickEvent[]) => events.filter((e): e is Extract<QuickEvent, { type: "tool" }> => e.type === "tool").sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
 
   it("searches with the model's words, reads the best pages, and gives it what was found between the tags of the answer", async () => {
-    const pool = await withWeb((_query, origin) => ["/hours", "/prices", "/lanes", "/sauna"].map((path) => ({ url: `${origin}${path}`, title: `About ${path.slice(1)}`, snippet: "Says the search." })));
+    const pool = await withWeb((_query, origin) => ["/hours", "/prices", "/lanes", "/sauna"].map((path) => ({ url: `${origin}${path}`, title: `About ${path.slice(1)}`, snippet: "Said of it." })));
     const question = "When does the swimming pool open?";
     const turn = await quick(question, allowed());
     expect(turn.system).toContain('  {"web":"search words"} searches the web');
@@ -1434,7 +1489,7 @@ describe("what an answer looks up on the web", () => {
       // Of a page that wasn't read, the model has what the search said.
       { n: 4, title: "About sauna", url: pool.at("/sauna"), cited: false },
     ]);
-    expect(fenced(found, ' n="4" kind="excerpt')[0]!.text).toBe("Says the search.");
+    expect(fenced(found, ' n="4" kind="excerpt')[0]!.text).toBe("Said of it.");
     expect(got.end.events.find((e) => e.type === "final")).toEqual({
       type: "final",
       text: `I'll look that up.\n\nIt opens at nine [1], and costs four euros [2]. See [its page](${pool.at("/hours")}), not this one.`,

@@ -323,7 +323,8 @@ conversations, which are still shown with their steps, and for a tab that was op
   among a model's thoughts is never taken for its answer, also when the service left out the tag before or after them.
   An answer that can't be read is asked for once more if a call can be spared. Without a plan, the request is worked on
   as one question; without a review, the draft is kept. The result then holds a notice (`AI_RUN_NOTICES`). A run whose
-  model gives nothing to use fails with `bad_answer`.
+  model gives nothing to use fails with `bad_answer`, or with `no_room` when its answer was cut before the first word:
+  a model's thinking counts in the length that administrators allow.
 - **Suggested changes.** `ai-changes.ts` lists what the person may change under short names (P1, D2). Databases come in
   this order: the one being read, those the request names, those found, then the last changed. A list too long for the
   service says less of each entry before any is left out. The model answers with these names, never with an id, and the
@@ -442,7 +443,10 @@ They must be on ports 80 or 443, with no user name or password. At most 3 redire
 each is checked again against the local network and the allowed and refused domains (a refused domain always wins; an IP
 address in these lists matches however it is typed). A page is read for at most 300 KB and 10 seconds, HTML and plain
 text only, and comes back as at most 8,000 characters of the text a visitor sees, without scripts, styles, hidden
-elements, images, link addresses or invisible characters. Turning a page into text runs on the server's main thread, so
+elements, images, link addresses or invisible characters. Of the attributes, two are read, and only as a strict date: the
+`datetime` of a `<time>` whose words leave out the year, and the `startDate` and `endDate` of an event in a `<meta>`. Of a
+page that marks its main part, that part is read, unless it has fewer than 200 characters and the whole page at least five
+times as many. Turning a page into text runs on the server's main thread, so
 it is kept to time in proportion to the page's size whatever its markup: elements left open keep their content as in a
 browser, and comments never closed are read as text without being searched again. That text is still untrusted and is
 fenced before a model reads it. The whole server reads 4 pages at a time, of which the chat takes at most 3, so that a

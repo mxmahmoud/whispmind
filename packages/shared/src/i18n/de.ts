@@ -499,6 +499,8 @@ export const de: Catalogue = {
   "ai.runError.interrupted": "Der Server wurde während der Ausführung mehrmals beendet.",
   "ai.runError.key": "Der KI-Dienst hat den Schlüssel abgelehnt. Ein Administrator muss ihn unter Administration › Plugins prüfen.",
   "ai.runError.model": "Der KI-Dienst kennt das Modell nicht. Ein Administrator muss es unter Administration › Plugins prüfen.",
+  "ai.runError.no_room":
+    "Das KI-Modell hat die Länge seiner Antwort aufgebraucht, bevor es ein Wort geschrieben hat: Sein Nachdenken zählt mit. Ein Administrator kann unter Administration › Plugins „Längste Antwort“ erhöhen oder den Denkaufwand der KI-Ausführungen senken.",
   "ai.runError.provider_unavailable": "Der KI-Dienst war zu lange nicht verfügbar.",
   "ai.runError.quota_exhausted": "Das Konto des KI-Dienstes hat kein Guthaben und kein Kontingent mehr. Ein Administrator muss es beim Dienst prüfen.",
   "ai.runError.rate_limited": "Der KI-Dienst nimmt gerade keine Anfragen mehr an. Versuche es gleich noch einmal.",

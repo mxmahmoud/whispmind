@@ -125,6 +125,8 @@ export function changeTargets(
     tools: readonly ChangeTool[];
     /** Whether the ready-made templates may be offered. */
     templates: boolean;
+    /** The databases listed after those that are read, named or found, where not all may be: absent, the ones changed last. */
+    others?: readonly string[];
     /** How many pages with rows, and databases, are listed at most. */
     most?: { pages: number; databases: number };
     /** Which pages, rows, databases and spaces may be listed. Absent: all of them. */
@@ -211,7 +213,7 @@ export function changeTargets(
         .map((d) => ({ id: d.id, name: fold(d.title) }))
         .filter((d) => d.name.length >= 3 && asked.includes(d.name))
         .sort((a, b) => b.name.length - a.name.length);
-      places.push(...(reading ? [reading] : []), ...named.map((d) => d.id), ...found, ...known.slice(0, DATABASES_SEEN).map((d) => d.id));
+      places.push(...(reading ? [reading] : []), ...named.map((d) => d.id), ...found, ...(opts.others ?? known.slice(0, DATABASES_SEEN).map((d) => d.id)));
     }
     const chosen = new Set<string>();
     for (const id of [...places, ...needed]) {

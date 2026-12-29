@@ -138,6 +138,26 @@
       }
     },
     {
+      "key": "contextTokens",
+      "label": {
+        "en": "Context window (tokens)",
+        "fr": "Fenêtre de contexte (jetons)",
+        "de": "Kontextfenster (Tokens)",
+        "es": "Ventana de contexto (tokens)",
+        "it": "Finestra di contesto (token)"
+      },
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "help": {
+        "en": "How much a model on your own server reads and writes at once. 0: nothing is said of it, and Ollama takes its own default, often a few thousand tokens, and leaves out the start of a longer message unsaid. With a number, Ollama is told to use it, and what the chat and the AI runs send stays within it. 16,000 or more is a good choice; more takes more memory. Not used for Anthropic, Mistral and OpenAI itself.",
+        "fr": "Ce qu'un modèle de votre propre serveur lit et écrit à la fois. 0 : rien n'est précisé, et Ollama prend sa valeur par défaut, souvent quelques milliers de jetons, et omet le début d'un message plus long sans le dire. Avec un nombre, Ollama l'utilise, et ce que le chat et les exécutions d'IA envoient y tient. 16 000 ou plus est un bon choix ; plus demande plus de mémoire. Sans effet pour Anthropic, Mistral et OpenAI lui-même.",
+        "de": "Wie viel ein Modell auf deinem eigenen Server auf einmal liest und schreibt. 0: Es wird nichts vorgegeben; Ollama nimmt seinen Standardwert, oft wenige tausend Tokens, und lässt den Anfang einer längeren Nachricht unbemerkt weg. Mit einer Zahl verwendet Ollama diese, und was Chat und KI-Ausführungen senden, bleibt darunter. 16.000 oder mehr ist eine gute Wahl; mehr braucht mehr Speicher. Gilt nicht für Anthropic, Mistral und OpenAI selbst.",
+        "es": "Cuánto lee y escribe a la vez un modelo de tu propio servidor. 0: no se indica nada, y Ollama toma su valor predeterminado, a menudo unos miles de tokens, y omite el principio de un mensaje más largo sin avisar. Con un número, Ollama lo usa, y lo que envían el chat y las ejecuciones de IA cabe en él. 16 000 o más es una buena elección; más requiere más memoria. No se usa con Anthropic, Mistral ni el propio OpenAI.",
+        "it": "Quanto un modello sul tuo server legge e scrive in una volta. 0: non viene indicato nulla, e Ollama usa il suo valore predefinito, spesso poche migliaia di token, e tralascia l'inizio di un messaggio più lungo senza dirlo. Con un numero, Ollama lo usa, e ciò che chat ed esecuzioni di IA inviano vi rientra. 16.000 o più è una buona scelta; di più richiede più memoria. Non vale per Anthropic, Mistral e OpenAI stesso."
+      }
+    },
+    {
       "key": "maxSeconds",
       "label": {
         "en": "Longest time for an answer (seconds)",

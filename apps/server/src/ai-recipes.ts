@@ -89,7 +89,7 @@ import {
   type AiStepRecord,
   type AiStepResult,
 } from "./ai-types.js";
-import { searchQuery, WEB_GATHER, webAddress, webDomain, WebFetchError, webFile, webHostAllowed, type WebHostRules } from "./ai-web.js";
+import { searchQuery, thinPage, WEB_GATHER, webAddress, webDomain, WebFetchError, webFile, webHostAllowed, type WebHostRules } from "./ai-web.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { pages } from "./db/schema.js";
 import { HttpError } from "./http.js";
@@ -471,7 +471,10 @@ function lighter(ctx: AiStepContext): AiEffortLevel {
 /** Room left in a call for the request to be asked again with the answer that couldn't be read. */
 const REPAIR_ROOM = 5_000;
 const REPAIR_SAID = 4_000;
-/** Material given in a call to Ollama: its models are often run with a small context, past which text is dropped unsaid. */
+/**
+ * Material given in a call to Ollama whose context nobody named: its models are often run with a small one, past which text is
+ * dropped unsaid.
+ */
 const OLLAMA_MATERIAL = 16_000;
 /** Longest texts asked for. */
 const MAX_DRAFT = 24_000;
@@ -485,11 +488,14 @@ const MAX_ROWS_JSON = 30_000;
 
 /** The characters of material a call has room for, beside its system text and the rest of its message (`others`, or their length). */
 function roomFor(ctx: AiStepContext, ...others: (string | number)[]): number {
-  const room = ctx.run.input.limits.charsPerCall - REPAIR_ROOM - others.reduce<number>((n, s) => n + (typeof s === "number" ? s : s.length), 0);
+  let most: number = ctx.run.input.limits.charsPerCall;
   let small = false;
   try {
-    small = ctx.provider.info().provider === "ollama";
+    const { provider, callChars } = ctx.provider.info();
+    if (callChars) most = Math.min(most, callChars);
+    else small = provider === "ollama";
   } catch {}
+  const room = most - REPAIR_ROOM - others.reduce<number>((n, s) => n + (typeof s === "number" ? s : s.length), 0);
   return Math.max(0, small ? Math.min(room, OLLAMA_MATERIAL) : room);
 }
 
@@ -1158,8 +1164,11 @@ async function readWeb(
         if (list.filter((p) => !p.error).length >= WEB_GATHER.pagesPerQuestion) break;
         // A file that a search found (a PDF, a picture) is known by its name: it isn't asked for, and the search's words on it are kept.
         // An address the author chose is asked for whatever its name: what answers there says what it is.
-        const page: Read = !chosen.has(result.url) && webFile(new URL(result.url)) ? { error: "unsupported_type" } : await read(result.url);
+        const bySearch = !chosen.has(result.url);
+        let page: Read = bySearch && webFile(new URL(result.url)) ? { error: "unsupported_type" } : await read(result.url);
         stopIfAborted(ctx);
+        // Nor does a page that is empty without its scripts take the place of one to read, or of what the search says of it.
+        if (bySearch && "text" in page && thinPage(page.text, snippets[result.url] ?? "")) page = { error: "unreadable" };
         if ("error" in page) {
           list.push({ url: result.url, from: result.url, title: result.title, text: snippets[result.url] ?? "", error: page.error, status: page.status });
         } else list.push({ url: page.url, from: result.url, title: titleOf(page.title, result.title), text: page.text, error: null, cut: page.cut });
@@ -1599,13 +1608,15 @@ async function draft(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
   if (job.read) {
     // What is whole of a draft that was cut off is kept where the job can read it, and the result says so, as of a text.
     let short = false;
+    let noRoom = false;
     const partial = (answer: string) => {
+      noRoom = !withoutThinking(answer);
       const part = job.partial?.(answer) ?? null;
       short ||= part !== null;
       return part;
     };
     const text = await askObject(ctx, { system, user, maxChars: job.maxChars }, job.read, partial);
-    if (text === null) throw new AiAnswerError();
+    if (text === null) throw new AiAnswerError(noRoom ? "no_room" : "bad_answer");
     if (short) notices.push("cut");
     return { output: { ...output(text), ...(short ? { rowsCut: true } : {}) }, detail: text };
   }
@@ -1615,7 +1626,7 @@ async function draft(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
   // was read and planned would be lost with the run otherwise. The call kept for the suggested changes isn't taken.
   if (answer.ended !== "declined" && !withoutThinking(answer.text) && callsLeft(ctx, ["propose"]) >= 1) answer = await ask();
   const text = withoutThinking(answer.text);
-  if (answer.ended === "declined" || !text) throw new AiAnswerError();
+  if (answer.ended === "declined" || !text) throw new AiAnswerError(answer.ended === "cut" ? "no_room" : "bad_answer");
   if (answer.ended === "cut") notices.push("cut");
   return { output: output(text), detail: text };
 }
@@ -2140,15 +2151,19 @@ function partsOf(input: AiRunInput): number {
   return Math.max(1, Math.min(kinds, Math.floor((input.limits.calls - queries - rate - 1) / (req.depth === "checked" ? 3 : 1))));
 }
 
-function estimateTask(input: AiRunInput): { minCalls: number; maxCalls: number } {
+function estimateTask(input: AiRunInput, search = true): { minCalls: number; maxCalls: number } {
   const req = taskOf(input);
-  const { queries, rate } = onceOf(input);
+  const once = onceOf(input);
+  const { rate } = once;
+  // What to search for is asked only where something can be searched: the pages that the author named are read without.
+  const queries = search ? once.queries : 0;
   const parts = partsOf(input);
   const checked = req.depth === "checked";
   // Whatever is asked for as JSON may have to be asked for again, once in a run.
   const again = queries || checked || req.output.kind !== "text" ? 1 : 0;
   const most = (calls: number) => (parts > 1 || rate ? Math.min(calls, input.limits.calls) : calls);
-  return { minCalls: most(queries + parts * (checked ? 2 : 1)), maxCalls: most(queries + parts * (checked ? 3 : 1) + rate + again) };
+  // Once the first part is written, the run goes on without another one that fails (`without`).
+  return { minCalls: queries + (checked ? 2 : 1), maxCalls: most(queries + parts * (checked ? 3 : 1) + rate + again) };
 }
 
 const kindsMaterial = (kinds: readonly Kind[]): Material => ({

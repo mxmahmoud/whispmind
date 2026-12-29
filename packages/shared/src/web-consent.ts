@@ -85,7 +85,9 @@ function madeOf(words: string[], phrases: Set<string>): boolean {
 }
 
 /** What agrees whatever follows, unless something of the sentence takes it back. */
-const PLAIN_YES = new Set(list("ja, jo, jep, klar, gern, gerne, yes, yeah, yep, sure, oui, si"));
+const PLAIN_YES = new Set(list("ja, jo, jep, klar, gern, gerne, yes, yeah, yep, sure, oui, ouais, si"));
+/** Of these, the ones that only French has: "ma" is then a "my", and no Italian "but". */
+const FRENCH_YES = new Set(list("oui, ouais"));
 
 /** A "not", in any form. */
 const NOT = list(
@@ -104,7 +106,7 @@ const TAKES_BACK = new Set([
     // A contrast or a limit
     "aber, jedoch, sondern, statt, anstatt, stattdessen, lieber, ausser, nur, bloss, diesmal",
     "but, however, instead, rather, except, only, once",
-    "mais, sauf, plutot, seulement, uniquement, lieu, fois",
+    "mais, sauf, plutot, seulement, uniquement, lieu, fois, bof",
     "pero, sino, excepto, salvo, solo, solamente, unicamente, mejor, lugar, vez",
     "ma, pero, tranne, eccetto, soltanto, invece, meglio, volta",
     // Calling it off, putting it off, or doing it oneself
@@ -147,7 +149,12 @@ function sentenceAgrees(message: string): boolean {
   if (written[0] === "si" && !/^[^\p{L}]*si\s*[,.!;:…–-]/iu.test(said)) return false;
   // "Que" is a "that" in the middle of a yes ("sí, quiero que lo busques"); it asks with its accent, or after an "and".
   if (written.includes("qué") || words.some((word, at) => word === "que" && (words[at - 1] === "y" || words[at - 1] === "por"))) return false;
-  return !words.some((word) => TAKES_BACK.has(word));
+  return !words.some((word, at) => {
+    if (word === "ma" && FRENCH_YES.has(words[0]!)) return false;
+    // "Luego" alone puts it off; "y luego" is what comes after it.
+    if (word === "luego" && words[at - 1] === "y") return false;
+    return TAKES_BACK.has(word);
+  });
 }
 
 /**
@@ -244,7 +251,23 @@ const ADDRESS = /(?:^|[^a-z0-9@./-])(?:https?:\/\/|www\.)[a-z0-9[]/i;
 /** A piece of a text that is an address, of a page or for mail: its parts are no words of the sentence. */
 const isAddress = (piece: string) => /[\p{L}\p{N}][.@][\p{L}\p{N}]|:\/\//u.test(piece);
 /** An address typed without its beginning, known by the path after it: "example.org/hours". */
-const BARE_ADDRESS = /^[^\p{L}\p{N}]*(?:[\p{L}\p{N}][\p{L}\p{N}-]*\.)+[a-z]{2,24}\//u;
+const BARE_ADDRESS = /^[^\p{L}\p{N}]*((?:[\p{L}\p{N}][\p{L}\p{N}-]*\.)+[a-z]{2,24})\//u;
+/** How the names of files end. A few of these are the ends of hosts, too: such a one has to be typed with its beginning. */
+const FILE_ENDINGS = new Set(
+  list(
+    "md, txt, log, csv, tsv, json, xml, yml, yaml, toml, ini, sql, html, htm, css, scss, js, jsx, mjs, cjs, ts, tsx, py, php, java, kt, cpp, exe",
+    "pdf, doc, docx, odt, ods, xls, xlsx, ppt, pptx, zip, gz, tar, ics, jpg, jpeg, png, gif, webp, svg, mp3, mp4, wav",
+  ),
+);
+/**
+ * Whether what stands before the first slash of an address typed without "https://" or "www." is rather the name of a file:
+ * "README.md/CHANGELOG.md" is two of them, and no page of the web that a person asked to have read.
+ */
+export const namesFile = (host: string): boolean => host.lastIndexOf(".") > 0 && FILE_ENDINGS.has(host.slice(host.lastIndexOf(".") + 1).toLowerCase());
+const isBareAddress = (piece: string): boolean => {
+  const host = BARE_ADDRESS.exec(piece)?.[1];
+  return host !== undefined && !namesFile(host);
+};
 
 /** Whether a sentence, given as its words, asks for the web by naming it. */
 function asksForTheWeb(words: string[]): boolean {
@@ -392,7 +415,7 @@ export function refusesTheWeb(message: string): boolean {
       // "N'oublie pas": the word is "oublie".
       .replace(/(?<!\p{L})n['’](?=\p{L})/giu, "")
       .split(/\s+/)
-      .flatMap((piece) => (ADDRESS.test(piece) || BARE_ADDRESS.test(piece) ? [AN_ADDRESS] : isAddress(piece) ? [] : spelled(piece).map(plain)));
+      .flatMap((piece) => (ADDRESS.test(piece) || isBareAddress(piece) ? [AN_ADDRESS] : isAddress(piece) ? [] : spelled(piece).map(plain)));
     if (turnsDown(words)) return true;
   }
   return false;

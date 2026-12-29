@@ -407,8 +407,8 @@ gathered or to your pages. In an address you write, a value from the AI is only 
 which other people see in their lists.
 
 **Requests.** The step uses the requests of the day of the person the routine runs as. A routine starts one AI run at a
-time, about a minute apart: rows added together take turns. When the requests or the runs of the day are used up, the
-service doesn't answer, or an administrator turned AI in routines off, the run is skipped, which never pauses the
+time, about a minute apart: rows added together take turns. When the requests or the runs of the day are used up
+(or fewer requests are left than the step needs), the service doesn't answer, or an administrator turned AI in routines off, the run is skipped, which never pauses the
 routine; the routine says beforehand when AI in routines is off. A run is also skipped when the step is to add rows from
 the web and no web page could be read: the AI isn't asked for any, nothing is added, the steps after it don't run, and
 the history says why. What the search service says of a page that couldn't be read isn't enough for rows; a text or

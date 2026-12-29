@@ -66,6 +66,14 @@ export const MAX_ANSWER = 200_000;
  */
 export const OLLAMA_TOKENS = 16_000;
 export const CLAUDE_TOKENS = 64_000;
+/**
+ * The context of a model on a server of one's own, when the administrator gave it: the least that is used, since the rules of an
+ * answer alone fill a smaller one; the part of it that is kept for the answer, if that may be so long; and how many characters a
+ * token stands for, counted low: dates, numbers and most languages take more tokens than English prose.
+ */
+const MIN_CONTEXT = 4_000;
+const ANSWER_PART = 1 / 3;
+const TOKEN_CHARS = 2.5;
 const CLAUDE_MAX_TOKENS = 128_000;
 /** Longest time for an answer (seconds), from the request to its last word: by default, and the bounds allowed. */
 export const DEFAULT_SECONDS = 300;
@@ -101,6 +109,7 @@ const TEXTS = {
     down: "The service is overloaded or unavailable at the moment. Try again later.",
     declined: "The model declined to answer this request.",
     cut: "The answer was cut: it is too long.",
+    noRoom: "The model used up the length of its answer before it wrote a word: its thinking counts in it. An administrator can raise “Longest answer” or lower the thinking effort in Administration › Plugins.",
     slow: "The answer was cut: it took too long.",
     unfinished: "The service stopped the answer before its end. Try again.",
     noAsk: "Questions on everything aren't turned on.",
@@ -141,6 +150,7 @@ const TEXTS = {
     down: "Le service est surchargé ou indisponible pour le moment. Réessayez plus tard.",
     declined: "Le modèle a refusé de répondre à cette demande.",
     cut: "La réponse a été coupée : elle est trop longue.",
+    noRoom: "Le modèle a épuisé la longueur de sa réponse avant d'écrire un mot : sa réflexion y compte. Un administrateur peut augmenter « Réponse la plus longue » ou réduire l'effort de réflexion dans Administration › Plugins.",
     slow: "La réponse a été coupée : elle prenait trop de temps.",
     unfinished: "Le service a arrêté la réponse avant sa fin. Réessayez.",
     noAsk: "Les questions sur tout l'espace ne sont pas activées.",
@@ -183,6 +193,7 @@ const TEXTS = {
     down: "Der Dienst ist gerade überlastet oder nicht verfügbar. Versuche es später erneut.",
     declined: "Das Modell hat diese Anfrage abgelehnt.",
     cut: "Die Antwort wurde abgeschnitten: Sie ist zu lang.",
+    noRoom: "Das Modell hat die Länge seiner Antwort aufgebraucht, bevor es ein Wort geschrieben hat: Sein Nachdenken zählt mit. Ein Administrator kann unter Administration › Plugins „Längste Antwort“ erhöhen oder den Denkaufwand senken.",
     slow: "Die Antwort wurde abgeschnitten: Sie hat zu lange gedauert.",
     unfinished: "Der Dienst hat die Antwort vor ihrem Ende angehalten. Versuche es erneut.",
     noAsk: "Fragen zu allem sind nicht eingeschaltet.",
@@ -223,6 +234,7 @@ const TEXTS = {
     down: "El servicio está sobrecargado o no está disponible en este momento. Vuelve a intentarlo más tarde.",
     declined: "El modelo se negó a responder a esta solicitud.",
     cut: "La respuesta se cortó: es demasiado larga.",
+    noRoom: "El modelo agotó la longitud de su respuesta antes de escribir una palabra: su razonamiento también cuenta. Un administrador puede aumentar «Respuesta más larga» o bajar el esfuerzo de razonamiento en Administración › Plugins.",
     slow: "La respuesta se cortó: tardaba demasiado.",
     unfinished: "El servicio detuvo la respuesta antes de terminarla. Vuelve a intentarlo.",
     noAsk: "Las preguntas sobre todo no están activadas.",
@@ -263,6 +275,7 @@ const TEXTS = {
     down: "Il servizio è sovraccarico o non disponibile in questo momento. Riprova più tardi.",
     declined: "Il modello ha rifiutato di rispondere a questa richiesta.",
     cut: "La risposta è stata troncata: è troppo lunga.",
+    noRoom: "Il modello ha esaurito la lunghezza della sua risposta prima di scrivere una parola: conta anche il suo ragionamento. Un amministratore può aumentare «Risposta più lunga» o ridurre l'impegno di ragionamento in Amministrazione › Plugin.",
     slow: "La risposta è stata troncata: richiedeva troppo tempo.",
     unfinished: "Il servizio ha interrotto la risposta prima della fine. Riprova.",
     noAsk: "Le domande su tutto non sono attivate.",
@@ -419,15 +432,16 @@ export function instructions(action, { language, question } = {}) {
 
 /**
  * The request asking the model: its address, headers and body. `service` is { provider, base, custom, apiKey, model,
- * tokens, style }: `custom` the address the administrator gave (a compatible server, a local Ollama), `tokens` the
- * most the model may write (0: the default), `style` how a compatible server is told the effort (see effort.js).
+ * tokens, context, style }: `custom` the address the administrator gave (a compatible server, a local Ollama), `tokens` the
+ * most the model may write (0: the default), `context` how much Ollama's model reads and writes at once (0: its own
+ * default), `style` how a compatible server is told the effort (see effort.js).
  * `level` is the effort asked for ("default": nothing is sent, the service decides); `plain` leaves the effort out
  * (the service refused it), `capped` keeps Claude's usual limit at the highest effort (the service refused the larger
  * one). Also returns the fields of the effort that were sent (`effort`, null for none), and whether the limit was
  * raised for the highest effort (`raised`).
  */
 export function buildRequest(service, system, messages, { level = "default", plain = false, capped = false } = {}) {
-  const { provider, base, custom, apiKey, model, tokens, style } = service;
+  const { provider, base, custom, apiKey, model, tokens, context = 0, style } = service;
   const dialect = dialectOf({ provider, custom, model, style });
   const fields = plain ? {} : effortFields(dialect, model, level);
   const effort = Object.keys(fields).length ? fields : null;
@@ -456,7 +470,15 @@ export function buildRequest(service, system, messages, { level = "default", pla
   const all = [{ role: "system", content: system }, ...messages];
   if (provider === "ollama") {
     // Ollama sets no limit of its own.
-    const payload = { model, stream: true, messages: all, options: { num_predict: tokens || OLLAMA_TOKENS }, ...fields };
+    const options = { num_predict: tokens || OLLAMA_TOKENS };
+    const payload = { model, stream: true, messages: all, options, ...fields };
+    if (context) {
+      options.num_ctx = context;
+      // A message that is longer all the same is refused, and an answer that fills it ends there: without this, the start of what
+      // was sent, the rules first, would be left out without a word.
+      payload.truncate = false;
+      payload.shift = false;
+    }
     return { url: `${base}/api/chat`, headers, payload, effort, raised: false };
   }
   if (apiKey) headers.authorization = `Bearer ${apiKey}`;
@@ -473,6 +495,17 @@ export function limits(settings) {
   const tokens = Math.max(0, Math.floor(Number(settings?.maxTokens) || 0));
   const seconds = Math.floor(Number(settings?.maxSeconds) || 0);
   return { tokens, ms: (seconds > 0 ? Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, seconds)) : DEFAULT_SECONDS) * 1000 };
+}
+
+/**
+ * The context of the model as the administrator gave it (`tokens`, 0 when they didn't), and the characters that one call may then
+ * hold (`chars`), beside the room for its answer: at most what the model may write (`answer` tokens).
+ */
+export function contextOf(settings, answer = 0) {
+  const asked = Math.max(0, Math.floor(Number(settings?.contextTokens) || 0));
+  if (!asked) return { tokens: 0, chars: 0 };
+  const tokens = Math.max(MIN_CONTEXT, asked);
+  return { tokens, chars: Math.floor((tokens - Math.min(answer || OLLAMA_TOKENS, Math.floor(tokens * ANSWER_PART))) * TOKEN_CHARS) };
 }
 
 /** The time the service has to begin its answer (ms); in a run, a model on a server of one's own has longer. */
@@ -642,9 +675,11 @@ export function activate(whispmind) {
   const limit = Math.max(0, Math.floor(Number(s.dailyLimit) || 0));
   const limitAll = Math.max(0, Math.floor(Number(s.dailyLimitAll) || 0));
   const { tokens, ms: longest } = limits(s);
+  // A known service has the context of its models, which is large: only a server of one's own is told of one, or kept to it.
+  const context = ownServer ? contextOf(s, tokens) : { tokens: 0, chars: 0 };
   // How much the model thinks, per use, and how it is told so.
   const efforts = effortSettings(s);
-  const endpoint = { provider: providerId, base, custom, apiKey, model, tokens, style: efforts.style };
+  const endpoint = { provider: providerId, base, custom, apiKey, model, tokens, context: context.tokens, style: efforts.style };
   const dialect = dialectOf(endpoint);
   const allowGuests = s.allowGuests === true;
   const configured = provider.key ? !!apiKey || !!custom : true;
@@ -1181,6 +1216,7 @@ export function activate(whispmind) {
       history: history.map(({ steps, ...m }) => (m.role === "assistant" ? { ...m, content: steps ? NO_LOOKUP : withoutCitations(m.content) } : m)),
       everything: !!knowledge,
       small,
+      ...(context.chars ? { callChars: context.chars } : {}),
       // Where the help is on, the model can look into it; the sections that are clearly about the question go with it at once.
       help: help ? { on: true, system: HELP_SYSTEM(tag, help.features, true), ...(found.length ? { text: helpPassages(found, tag) } : {}) } : null,
       // Whether the web may be used is for whoever asks to say (see `webAllowed`): without their word, nothing is looked up there.
@@ -2044,6 +2080,7 @@ export function activate(whispmind) {
     model,
     service: dialect === "deepseek" ? "deepseek" : providerId,
     guests: allowGuests,
+    ...(context.chars ? { callChars: context.chars } : {}),
     efforts: choices(dialect, model, efforts.most, refused),
     runEffort: usedLevel(efforts.run),
     ...(lowestEffort ? { lowestEffort } : {}),
@@ -2105,7 +2142,8 @@ export function activate(whispmind) {
         if (!signal.aborted) giveBack();
         throw e;
       }
-      for await (const event of events(stream, format)) {
+      // Thoughts that a service writes into the answer are only told of, as in the chat: the progress of a run is shown.
+      for await (const event of withoutThoughts(events(stream, format))) {
         heard = true;
         if (event.thinking && !answered) onProgress({ thinking: true });
         if (event.text) {
@@ -2202,6 +2240,7 @@ export function activate(whispmind) {
     const late = {
       declined: DROP_MARK + text("declined"),
       cut: text("cut"),
+      noRoom: text("noRoom"),
       slow: text("slow"),
       unfinished: text("unfinished"),
       broken: (detail) => detailed(unreachable, detail),
@@ -2298,7 +2337,7 @@ const BEAT = Symbol("beat");
 
 /**
  * The text of the answer, read from the service's stream; an error after it began is sent after ERROR_MARK, in the
- * words `late` gives (declined, cut, slow, unfinished, broken(detail), failed(detail)). The answer is cut past
+ * words `late` gives (declined, cut, noRoom, slow, unfinished, broken(detail), failed(detail)). The answer is cut past
  * MAX_ANSWER characters and at the deadline (a time in ms), whatever the service does. Until its first character,
  * THINK_MARK is sent at the first sign that the model thinks, and every THINK_EVERY.
  */
@@ -2367,7 +2406,8 @@ export async function* answer(stream, format, late, head, deadline) {
       }
       const end = event.stop && Object.hasOwn(ENDINGS, event.stop) ? ENDINGS[event.stop] : null;
       if (end) {
-        yield ERROR_MARK + late[end];
+        // Cut before its first word: the thoughts took all of its length, and nothing was too long that anybody saw.
+        yield ERROR_MARK + (end === "cut" && length === 0 ? late.noRoom : late[end]);
         return;
       }
     }

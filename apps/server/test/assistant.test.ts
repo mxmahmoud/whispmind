@@ -11,6 +11,7 @@ import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import {
   answer,
   buildRequest,
+  contextOf,
   closing,
   createBudget,
   DROP_MARK,
@@ -55,6 +56,7 @@ const claude = (model: string, tokens = 0) =>
 const late = {
   declined: `${DROP_MARK}declined`,
   cut: "cut",
+  noRoom: "no room",
   slow: "slow",
   unfinished: "unfinished",
   broken: (d: string) => `broken: ${d}`,
@@ -580,6 +582,11 @@ describe("AI assistant plugin", () => {
     expect(await readAnswer(lines([sse("Oui", "model_length")]))).toEqual(["Oui", `${ERROR_MARK}cut`]);
     expect(await readAnswer(lines([sse("Oui", "error")]))).toEqual(["Oui", `${ERROR_MARK}failed: finish_reason: error`]);
     expect(await readAnswer(lines([sse("Oui", "tool_calls")]))).toEqual(["Oui"]);
+    // The length was used up before the first word, by thoughts that count in it: nothing was too long there.
+    const thought = (reasoning_content: string) => `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content }, finish_reason: null }] })}\n\n`;
+    expect(await readAnswer(lines([thought("Let me see"), sse("", "length")]))).toEqual([THINK_MARK, `${ERROR_MARK}no room`]);
+    expect(await readAnswer(lines([sse("<think>Let me see"), sse("", "length")]))).toEqual([THINK_MARK, `${ERROR_MARK}no room`]);
+    expect(await readAnswer(lines([thought("Let me see"), sse("Oui", "length")]))).toEqual([THINK_MARK, "Oui", `${ERROR_MARK}cut`]);
     // The connection breaks while the answer is written.
     const broken = new Readable({
       read() {
@@ -616,6 +623,20 @@ describe("AI assistant plugin", () => {
     expect(ollama.payload.options).toEqual({ num_predict: 16_000 });
     expect(other("ollama", "http://nas.local:11434", 700).payload.options).toEqual({ num_predict: 700 });
 
+    // The context of a model at home, when the administrator gave it: Ollama is told, and leaves nothing out by itself.
+    const sized = buildRequest({ provider: "ollama", base: "http://nas.local:11434", custom: "http://nas.local:11434", apiKey: "", model: "m", tokens: 0, context: 16_000 }, "System", question);
+    expect(sized.payload).toMatchObject({ options: { num_predict: 16_000, num_ctx: 16_000 }, truncate: false, shift: false });
+    for (const key of ["truncate", "shift"]) expect(ollama.payload).not.toHaveProperty(key);
+    expect(JSON.stringify(buildRequest({ provider: "openai", base: lan, custom: lan, apiKey: "k", model: "m", tokens: 0, context: 16_000 }, "System", question).payload)).toBe(JSON.stringify(other("openai", lan).payload));
+    // A third of it is kept for the answer, or less when that may only be shorter; the rest holds what is sent.
+    expect(contextOf({})).toEqual({ tokens: 0, chars: 0 });
+    expect(contextOf({ contextTokens: 0 }, 2_000)).toEqual({ tokens: 0, chars: 0 });
+    expect(contextOf({ contextTokens: 24_000 })).toEqual({ tokens: 24_000, chars: 40_000 });
+    expect(contextOf({ contextTokens: 24_000.9 }, 2_000)).toEqual({ tokens: 24_000, chars: 55_000 });
+    expect(contextOf({ contextTokens: 200_000 })).toEqual({ tokens: 200_000, chars: 460_000 });
+    expect(contextOf({ contextTokens: 100 }).tokens).toBe(4_000);
+    for (const none of [-5, "x", null]) expect(contextOf({ contextTokens: none })).toEqual({ tokens: 0, chars: 0 });
+
     // The settings: 0 for the default number of tokens; the time between 10 s and an hour, 5 minutes by default.
     expect(limits({})).toEqual({ tokens: 0, ms: 300_000 });
     expect(limits({ maxTokens: 2500.7, maxSeconds: 90 })).toEqual({ tokens: 2500, ms: 90_000 });
@@ -634,6 +655,16 @@ describe("AI assistant plugin", () => {
     };
     expect((await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page })).body).toBe("Fin");
     expect(received[1]!.body.options).toEqual({ num_predict: 16_000 });
+    await enable({ provider: "ollama", address: base, contextTokens: 8192 });
+    expect((await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page })).body).toBe("Fin");
+    expect(received[2]!.body).toMatchObject({ options: { num_predict: 16_000, num_ctx: 8192 }, truncate: false, shift: false });
+    // Longer than that, the passage is refused, and the person is told what the matter is.
+    reply = (_req, res) => {
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "the input length exceeds the context length" }));
+    };
+    const long = await boris.post(`${A}/run`, { action: "summarize", text: "Texte", pageId: page });
+    expect([long.statusCode, long.json().error]).toEqual([502, "provider_too_large"]);
   });
 
   it("stops an answer that goes on too long, or for too long, whatever the service does", async () => {
@@ -781,7 +812,7 @@ describe("AI assistant plugin", () => {
     expect(await readAnswer(lines(pieces))).toEqual([THINK_MARK, "Oui, ", "bien sûr."]);
     // Thoughts that never end leave no text: the browser then says that the model gave no answer.
     expect(await readAnswer(lines([sse("<think>Secret plan"), sse(" goes on"), sse("", "stop")]))).toEqual([THINK_MARK]);
-    expect(await readAnswer(lines([sse("<think>Secret plan"), sse(" goes on", "length")]))).toEqual([THINK_MARK, `${ERROR_MARK}cut`]);
+    expect(await readAnswer(lines([sse("<think>Secret plan"), sse(" goes on", "length")]))).toEqual([THINK_MARK, `${ERROR_MARK}no room`]);
     // Any other start passes as it came, and an answer that names the tag later stays whole.
     const about = [sse("Write "), sse("<think> before "), sse("your thoughts and </think> after them.", "stop")];
     expect(await readAnswer(lines(about))).toEqual(["Write ", "<think> before ", "your thoughts and </think> after them."]);
@@ -801,7 +832,7 @@ describe("AI assistant plugin", () => {
       '{"sources":[]}\n{"type":"asks"}\n',
     ]);
     // Signs alone are no text: the model still hasn't written.
-    expect(await readAnswer(lines([sse(THINK_MARK), sse("", "length")]))).toEqual([`${ERROR_MARK}cut`]);
+    expect(await readAnswer(lines([sse(THINK_MARK), sse("", "length")]))).toEqual([`${ERROR_MARK}no room`]);
   });
 
   it("tells, every ten seconds, that a model still thinks until it writes, within the time an answer may take", async () => {

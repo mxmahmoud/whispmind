@@ -30,6 +30,11 @@ export interface AiProviderInfo {
   guests: boolean;
   /** The efforts people may choose, "default" first, as the plugin names them (fast, thorough, max: see its effort.js). */
   efforts: string[];
+  /**
+   * The characters that one call may hold, system text and messages together, with room left for its answer: set where the
+   * administrator said how much context the model has. Absent: the run's own bound, and little for Ollama.
+   */
+  callChars?: number;
   /** The effort runs use when the person chose none (the plugin's `effortRuns`). */
   runEffort?: AiEffortLevel;
   /** The lowest effort administrators chose for any use (none chosen: absent): a lighter step doesn't go below it. */
@@ -269,11 +274,13 @@ export class AiRunLimitError extends Error {
   }
 }
 
-/** The model gave nothing a step can use, and asking again didn't help: ends the run (AiRunError bad_answer). */
+/**
+ * The model gave nothing a step can use, and asking again didn't help: ends the run (AiRunError bad_answer, or no_room when the
+ * length of the answer was used up before its first word).
+ */
 export class AiAnswerError extends Error {
-  readonly code = "bad_answer";
-  constructor(message = "bad_answer") {
-    super(message);
+  constructor(readonly code: "bad_answer" | "no_room" = "bad_answer") {
+    super(code);
   }
 }
 
@@ -331,8 +338,11 @@ export interface AiRecipe {
   /** Checks and shapes the request when a run starts: throws (an HttpError 400) when it can't be used. */
   request(input: unknown): Record<string, unknown>;
   steps(input: AiRunInput): AiStepPlan[];
-  /** The fewest and most model calls a run may make, for the estimate shown before it starts. */
-  estimate(input: AiRunInput): { minCalls: number; maxCalls: number };
+  /**
+   * The fewest calls with which a run comes to a result, and the most it may make: for the estimate shown before it starts, and for a
+   * routine, which isn't started with fewer requests of the day left. `search`: whether there is a service that searches the web.
+   */
+  estimate(input: AiRunInput, search?: boolean): { minCalls: number; maxCalls: number };
   run(ctx: AiStepContext): Promise<AiStepResult>;
   /** The run's result from its steps, once they are all done. */
   result(steps: AiStepRecord[]): unknown;

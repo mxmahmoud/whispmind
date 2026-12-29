@@ -52,7 +52,7 @@ Keywords: editor, block, blocks, slash, heading, toggle, callout, table, code, e
 ## Sharing, spaces, guests and groups
 
 Titles: Partage, espaces, invités et groupes | Teilen, Bereiche, Gäste und Gruppen | Compartir, espacios, invitados y grupos | Condivisione, spazi, ospiti e gruppi
-Keywords: share, sharing, space, spaces, permission, access, role, owner, viewer, commenter, guest, guests, group, invite, public, password, mini-site, website, publish, shared, permissions, link | partager, partage, espace, espaces, permission, accès, rôle, propriétaire, lecteur, invité, invités, groupe, inviter, public, mini-site, publier, partagé, partagée, permissions, lien public | teilen, freigeben, Freigabe, Bereich, Bereiche, Berechtigung, Zugriff, Rolle, Besitzer, Gast, Gäste, Gruppe, einladen, öffentlich, Passwort, Mini-Site, Website, veröffentlichen, geteilt, geteilte, freigegeben, Berechtigungen, eingeladen | compartir, espacio, espacios, permiso, acceso, rol, propietario, invitado, invitados, grupo, invitar, público, contraseña, minisitio, publicar, compartido, compartida, compartes, permisos | condividere, spazio, spazi, permesso, accesso, ruolo, proprietario, ospite, ospiti, gruppo, invitare, pubblico, password, mini-sito, pubblicare, condiviso, condivisa, condivido, condivisione, permessi
+Keywords: share, space, permission, access, role, owner, viewer, commenter, guest, group, invite, public, password, mini-site, website, publish, link | partager, espace, permission, accès, rôle, propriétaire, lecteur, invité, groupe, mini-site, publier, lien public | teilen, freigeben, Freigabe, Bereich, Berechtigung, Zugriff, Rolle, Besitzer, Gast, Gruppe, einladen, öffentlich, Passwort, Mini-Site, Website, veröffentlichen, geteilt, freigegeben, eingeladen | compartir, espacio, permiso, acceso, rol, propietario, invitado, grupo, invitar, público, contraseña, minisitio, publicar, compartido, compartes | condividere, spazio, permesso, accesso, ruolo, proprietario, ospite, gruppo, invitare, pubblico, password, mini-sito, pubblicare, condiviso
 
 - Each person has a private personal space. Shared spaces have members with a role: owner, editor, commenter or viewer.
   A page moved into a shared space is seen by its members.
@@ -106,7 +106,6 @@ Keywords: notification, notifications, notify, notified, inbox, feed, unread, e-
   Notifications page; the Android app has it too, iPhone and iPad need Whispmind on the home screen), and e-mail when the
   server has e-mail set up. In My account, each person chooses the e-mails they get: reminders, mentions, replies,
   notices from routines and buttons.
-- Notes from quick capture, and reminders without a page, land in the inbox, to be filed later.
 - Read notices are removed after 90 days.
 
 ## Tasks and to-dos
@@ -213,7 +212,7 @@ Keywords: button, buttons, webhook, webhooks, variable, variables | bouton, bout
 ## Routines
 
 Titles: Routines | Routinen | Rutinas | Routine
-Keywords: routine, routines, automation, automations, automate, automated, automatic, automatically, trigger, triggers, workflow, rule, rules, condition, conditions, pause, paused | routine, routines, automatisation, automatisations, automatiser, automatique, automatiques, automatiquement, déclencheur, déclencher, règle, règles, condition, conditions, pause | Routine, Routinen, Automation, Automationen, Automatisierung, Automatisierungen, automatisieren, automatisiert, automatisch, automatische, Auslöser, auslösen, Regel, Regeln, Bedingung, Bedingungen, pausiert, angehalten | rutina, rutinas, automatización, automatizaciones, automatizar, automático, automática, automáticas, automáticamente, disparador, regla, reglas, condición, condiciones, pausada | routine, automazione, automazioni, automatizzare, automatico, automatica, automatiche, automaticamente, attivatore, regola, regole, condizione, condizioni, pausa
+Keywords: routine, automation, automatic, automatically, trigger, workflow, rule, condition, pause | routine, automatisation, automatiser, automatique, automatiquement, déclencheur, déclencher, règle, condition, pause | Routine, Automation, Automatisierung, automatisiert, automatisch, Auslöser, Regel, Bedingung, pausiert, angehalten | rutina, automatización, automatizar, automático, automáticamente, disparador, regla, condición, pausada | routine, automazione, automatizzare, automatico, automatiche, automaticamente, attivatore, regola, condizione, pausa
 
 - A routine is something Whispmind does by itself (formerly "automation"). "Routines" in the sidebar lists your own;
   "Routines" above a database (on a phone under "More") lists that database's, for people who can edit it. "New routine"
@@ -242,8 +241,7 @@ Keywords: schedule, schedules, scheduled, weekday, weekdays, weekly, monthly, qu
 
 - A routine (automation) "At set times" runs every day, every week on the weekdays you choose (Monday and Thursday, for
   example), monthly on a day, quarterly or yearly. Every 2 or more days, weeks or months, a first day and a last one are
-  under "More options". It acts on no row: it adds rows, creates pages, adds text to a page, notifies you or chosen
-  people, gives the AI a task or calls a webhook.
+  under "More options".
 - One routine can have up to 10 times: "Add another time" under "When". A further time is on the same days as the first,
   or on days of its own: every day at 08:00, 12:00 and 15:00, or every day at 08:00 and on Saturdays also at 12:00.
 - Times missed while the server was off run once, within a day: of several, only the last one.
@@ -252,7 +250,6 @@ Keywords: schedule, schedules, scheduled, weekday, weekdays, weekly, monthly, qu
   you choose (09:00 by default) for dates without a time.
 - Each routine has its own time zone, under "More options", which also decides what "today" is in its steps and
   conditions.
-- A template can repeat in the same way: a new page or row every few days, on some weekdays or on a day of the month.
 - Steps can write dates: {{today}}, {{now}}, or a formula such as {{= dateAdd(today(), 1, "weeks")}}.
 
 ## Weather conditions
@@ -269,7 +266,6 @@ Keywords: weather, forecast, rain, raining, rains, snow, storm, temperature, sun
   forecast is skipped, and says so.
 - The weather has to be turned on by an administrator (Administration › Security). Without it, "Add a weather condition"
   isn't shown.
-- The Weather widget shows the weather of a place on a page or on the home page.
 
 ## AI in routines
 
@@ -315,11 +311,10 @@ Keywords: template, templates, gallery, duplicate | modèle, modèles, galerie, 
 ## The planning hub: tasks, payments, appointments
 
 Titles: Le centre de planification : tâches, paiements, rendez-vous | Die Planungszentrale: Aufgaben, Zahlungen, Termine | El centro de planificación: tareas, pagos, citas | Il centro di pianificazione: attività, pagamenti, appuntamenti
-Keywords: planning, hub, payment, payments, bill, bills, invoice, invoices, appointment, appointments, household, subscription, subscriptions | planification, paiement, paiements, facture, factures, rendez-vous, abonnement, abonnements, échéances, foyer | Planungszentrale, Planung, Zahlung, Zahlungen, bezahlen, Rechnung, Rechnungen, Termin, Termine, Abonnement, Abonnements, Abos, Haushalt | planificación, pago, pagos, pagar, factura, facturas, cita, citas, suscripción, suscripciones, hogar | pianificazione, pagamento, pagamenti, pagare, fattura, fatture, bolletta, bollette, appuntamento, appuntamenti, abbonamento, abbonamenti
+Keywords: planning, hub, payment, bill, invoice, appointment, household, subscription | planification, paiement, facture, rendez-vous, abonnement, échéances, foyer | Planungszentrale, Planung, Zahlung, bezahlen, Rechnung, Termin, Abonnement, Abos, Haushalt | planificación, pago, pagar, factura, cita, suscripción, hogar | pianificazione, pagamento, pagare, fattura, bolletta, appuntamento, abbonamento
 
-- "Planning hub" is a ready-made template of the gallery ("More templates…" on an empty page, or "Template gallery" in
-  the command palette, under Work or Personal). It makes four linked databases (Tasks, Payments, Appointments, Ideas and
-  events), a dashboard of what is due and a "Getting started" page.
+- "Planning hub" is a ready-made template ("Template gallery" in the command palette). It makes four linked databases
+  (Tasks, Payments, Appointments, Ideas and events), a dashboard of what is due and a "Getting started" page.
 - Bills and other payments go in Payments: amount, due day, status (Open, Scheduled, Paid), category, person
   responsible, and whether it repeats monthly, quarterly or yearly. Marked Paid, a payment gets its payment date, and a
   repeating one makes the next.
@@ -390,8 +385,7 @@ Keywords: calendar, calendars, google, caldav, ics, ical, webcal, sync, synced, 
   become rows of a database, read again every 15 minutes; one removed there goes to the trash.
 - A calendar is a database for routines too: choose it under "When something changes in a database" to be told of new
   events.
-- A database's calendar view shows its dated rows; the "/calendar" block shows those of several databases, with a
-  private iCal link for phone and desktop calendars. Upcoming events show in a home page widget.
+- The "/calendar" block shows the dated rows of several databases, with a private iCal link for other calendars.
 - An administrator turns these plugins on; guests can't use them.
 
 ## The AI assistant
@@ -469,11 +463,11 @@ Keywords: conversation, conversations, chat, chats, effort, thinking, thorough, 
 ## Looking things up, web search and suggested changes
 
 Titles: Ce que l'assistant consulte, recherche web et changements proposés | Nachschlagen, Websuche und Änderungsvorschläge | Lo que consulta el asistente, búsqueda web y cambios sugeridos | Ciò che l'assistente consulta, ricerca web e modifiche suggerite
-Keywords: assistant, AI, steps, step by step, web, web search, internet, online, research, suggest, suggests, suggested, suggestion, suggestions, proposal, searxng, brave, deepseek | assistant, IA, étapes, étape par étape, web, recherche web, chercher sur le web, internet, en ligne, proposer, propose, proposition, propositions, suggestion, suggestions | Assistent, KI, Schritt, Schritte, Schritten, schrittweise, Web, Websuche, im Web suchen, Internet, Internetsuche, online, Recherche, recherchieren, vorschlagen, Vorschlag, Vorschläge, Änderungsvorschläge | asistente, IA, pasos, paso a paso, web, búsqueda web, buscar en la web, internet, en línea, investigar, sugerir, sugiere, sugerencia, sugerencias, propuesta | assistente, IA, passaggi, passo per passo, web, ricerca web, cercare sul web, internet, online, suggerire, suggerisce, suggerimento, suggerimenti, proposta
+Keywords: assistant, AI, web search, internet, online, research, suggest, proposal, searxng, brave, deepseek | assistant, IA, recherche web, chercher sur le web, internet, en ligne, proposer, proposition, suggestion | Assistent, KI, Websuche, im Web suchen, Internet, Internetsuche, online, Recherche, vorschlagen, Änderungsvorschläge | asistente, IA, búsqueda web, buscar en la web, internet, en línea, investigar, sugerir, sugiere, sugerencia, propuesta | assistente, IA, ricerca web, cercare sul web, internet, online, suggerire, suggerisce, suggerimento, proposta
 
 - The assistant decides itself what a question needs. It can search your pages and rows, read a page or row in full,
   read a database, the rows of certain days, and this help, several at once and again after that. The answer shows each
-  lookup in a line while it works. "Work in steps" of earlier versions is gone; its answers stay readable.
+  lookup in a line while it works.
 - It can search the web and read public pages when an administrator set up a search service and allowed the web. The
   first time, a card asks "Look this up on the web?": "Yes" counts for the conversation, "Always" for all, "No" for that
   answer. Typing or saying yes or no works too. No card when your question names the web or holds the address; with
@@ -481,9 +475,8 @@ Keywords: assistant, AI, steps, step by step, web, web search, internet, online,
   Never for guests.
 - The search service gets search words only, 120 characters at most, which the assistant words after reading what you
   asked about: 4 searches an answer, 60 an hour. The server reads the pages found itself.
-- It changes or suggests: a new page, text for a page, new or changed rows, a ready-made template, something for the
-  trash. Each one shows what it changes, can be undone for 30 days, and waits for "Apply" unless small changes are made
-  at once. After something was read on the web, every change waits.
+- A change it suggests (rows, pages, text, a ready-made template) waits for "Apply" unless small ones are made at once.
+  After something was read on the web, every change waits.
 - My account › "AI" lists the changes of the last 30 days and the AI runs of your routines.
 - An administrator allows AI runs, the web and AI in routines in Administration › AI; all are off at first. The search
   service (SearXNG, Brave Search or DeepSeek Search) is set in Administration › Plugins › AI assistant.
@@ -511,7 +504,6 @@ Keywords: phone, mobile, android, iphone, ipad, install, installed, offline, des
 - Offline, pages already opened stay readable and editable; changes sync when the connection comes back.
 - The desktop app (Windows, macOS, Linux) connects to one or more servers, or keeps a space on the computer with no
   server; spaces of a server can be synced to work without a connection.
-- Notifications on a phone or computer are turned on for each device.
 
 ## Your account, security and appearance
 

@@ -24,7 +24,8 @@ In **Administration › Plugins › AI assistant**:
 | API key | The service's key, kept encrypted on the server (with `APP_SECRET`) and never shown again. Changing the service or the address of the model deletes it, unless a new key is typed in the same save. Not needed for Ollama. |
 | Model | Empty for the default: `claude-opus-5-5` (Anthropic), `gpt-5-mini` (OpenAI), `mistral-small-latest` (Mistral), `llama3.2` (Ollama). Any model of the service can be typed. |
 | Address of the model | Ollama: its address, `http://localhost:11434` when empty (in Docker, the address of the machine running Ollama, e.g. `http://192.168.1.20:11434` or `http://host.docker.internal:11434`). OpenAI: the address of a compatible server (`http://192.168.1.20:1234/v1`), empty for OpenAI itself. |
-| Longest answer (tokens) | What the model may write for one answer, its reasoning included. 0 for the default: 64,000 with Anthropic (128,000 at the effort Maximum, for the Claude models that can write it), 16,000 with Ollama (which sets no limit of its own); OpenAI, Mistral and a server compatible with OpenAI's API keep their model's own limit unless a number is given. A service refuses a number higher than its model can write (4,096 for OpenAI's `gpt-4-turbo`), and a reasoning model counts its thinking in it. Sent as `max_tokens` (Anthropic, Mistral, a compatible server), `max_completion_tokens` (OpenAI) or `num_predict` (Ollama). |
+| Longest answer (tokens) | What the model may write for one answer, its reasoning included. 0 for the default: 64,000 with Anthropic (128,000 at the effort Maximum, for the Claude models that can write it), 16,000 with Ollama (which sets no limit of its own); OpenAI, Mistral and a server compatible with OpenAI's API keep their model's own limit unless a number is given. A service refuses a number higher than its model can write (4,096 for OpenAI's `gpt-4-turbo`), and a reasoning model counts its thinking in it: when that takes all of it, the answer or the run ends before its first word, and says that this number or the thinking effort is why. Sent as `max_tokens` (Anthropic, Mistral, a compatible server), `max_completion_tokens` (OpenAI) or `num_predict` (Ollama). |
+| Context window (tokens) | For a model on a server of your own (Ollama, or an address of the model): how much it reads and writes at once. 0 (the default): nothing is said of it. See [How much context a model of your own has](#how-much-context-a-model-of-your-own-has). |
 | Longest time for an answer (seconds) | 300 by default, between 10 and 3,600, from the request to the last word: past it, the answer stops where it is, and says so. Raise it for a slow model on your network. A higher effort gets more: 1.5 times at Medium, twice at High, 4 times at Maximum, an hour at most. |
 | Thinking effort: selection menu | How much the model thinks before it answers an entry of the menu of a selection. **Service default** (the default) sends nothing: the service decides. **Off** turns thinking off where the service has such a value, else asks for the least (with Claude, the effort Low: thinking is never turned off in so many words, as some models refuse it). Then **Low**, **Medium**, **High**, **Maximum**. With Claude, choose **Low** to keep the speed of earlier versions. See [Thinking effort](#thinking-effort). |
 | Thinking effort: chat | The same, for the answers of the chat, about a page or about everything. In a conversation, people may choose another level (see below); guests always get this one. A spoken question is answered at Fast unless a level was chosen. A person's choice also sets how many rounds of looking up an answer may take. |
@@ -69,6 +70,27 @@ Services whose API follows OpenAI's work with **OpenAI, or a compatible server**
 | LM Studio (on your network) | `http://192.168.1.20:1234/v1` | the model loaded |
 
 Changing a setting takes effect at once; pages already open pick up the menu's new note when reloaded.
+
+### How much context a model of your own has
+
+A model reads and writes within its context window: the rules of an answer, the question with what goes with it, what is
+looked up, and the answer itself. The services on the internet have room for all of it. A model at home has as much as
+its server gives it, and Ollama gives it a few thousand tokens unless told otherwise. What is longer loses its start
+without a word, and the rules stand at the start: the answer then ignores what was asked, or mixes things up.
+
+Set **Context window (tokens)** when that happens, or before you give routines to such a model:
+
+- **16,000** holds an answer of the chat with what usually goes with it. **32,000** leaves room for routines that read
+  long pages or tables. Under 8,000 little more than the rules fits; a number under 4,000 counts as 4,000.
+- Not more than the model was made for (`ollama show` names its "context length"), and not more than fits into memory:
+  twice the context takes about twice the memory beside the model itself. When an answer becomes much slower after the
+  change, the model no longer fits into the memory of the graphics card: take less.
+- For Ollama, the number is sent with every request (`num_ctx`). Another server (LM Studio, vLLM, llama.cpp) has a
+  setting of its own for it: type the same number here.
+
+A third of the window, or **Longest answer (tokens)** if that is less, is kept for the answer. The chat and the runs of
+routines keep what they send within the rest, counted as 2.5 characters for a token. A passage from the menu of a
+selection is sent whole: when it is too long, Ollama refuses it, and the assistant says that it is too much text.
 
 ### Thinking effort
 
@@ -241,7 +263,8 @@ conversation belongs to that page.
 About **Everything**, it belongs to no page, and the page you have open goes along as one thing among others. Neither
 limits what the assistant may look up: in both it can search all the pages and databases you may read, and the web
 after your yes. Only where an administrator turned off **Questions on everything one can read** are the lookups kept to
-the page that is open and to the databases under it or shown on it; **Everything** isn't offered then.
+the page that is open and to the databases under it or shown on it; **Everything** isn't offered then. Of other
+databases, the AI service is told the name, the columns and the choices only when your question names one.
 
 ### Looking things up on the web
 
@@ -557,7 +580,7 @@ One answer is bounded, so that neither a question nor a text that the assistant 
 | Requests to the AI service for one answer | 5; 3 when you chose the effort **Fast**, or asked by voice and chose none; 8 with **Thorough** or **Maximum** |
 | Lookups asked for at once | 4; what is asked for beyond that isn't run, and the assistant is told so |
 | Time for all the lookups of an answer | 20 seconds; 45 with **Thorough** or **Maximum** |
-| What all the lookups of an answer may bring | 40,000 characters; with Ollama or a model on your own network 16,000, what goes with the question included |
+| What all the lookups of an answer may bring | 40,000 characters; with Ollama or a model on your own network 16,000, what goes with the question included; less when the [context window](#how-much-context-a-model-of-your-own-has) that is set holds less |
 | What one lookup may bring | 14,000 characters for a search of your pages, 20,000 for a page or row, 10,000 for a database or for days, 8,000 for the help, 6,000 for each web page that a search reads, 8,000 for a web page read by itself. Of a page, row or web page read by itself, about 400 of these are the lines around its text |
 | Web searches | 4 |
 | Web pages read | 8, those that a search reads by itself included; a page counts once its site was asked for it |
@@ -1222,12 +1245,15 @@ In all cases:
   domains are set, since some will be left out.
 - Five results of a search are kept, out of ten asked for (twenty for a routine with lists of domains). A page counts
   once, however its address is spelled: with or without `www.`, with or without a last slash, with or without the part
-  that says where a visitor came from (`utm_source` and the like). A result whose address ends in `.pdf`, `.jpg`,
-  `.png`, `.zip`, `.ics` or `.docx` isn't asked for, as only web pages and plain text are read.
+  that says where a visitor came from (`utm_source` and the like). A result whose address ends like a file (`.pdf`,
+  `.jpg`, `.zip`, `.ics`, `.docx`, `.xlsx`, `.mp4` and the like) isn't asked for, as only web pages and plain text are
+  read.
 - **How a page is read.** By the server, as a cautious visitor would: over `http` or `https` on their usual ports,
   never this server's own network (checked as the connection is made, and again on each of at most 3 redirections),
   300 KB and 10 seconds at most, HTML and plain text only, without cookies, as `Whispmind`, with the language the
-  person reads. What comes back is plain text, without scripts, styles, hidden parts, pictures or addresses. The whole
+  person reads. What comes back is plain text, without scripts, styles, hidden parts, pictures or addresses: the part
+  that the page marks as its main one, or the whole page where that part holds next to nothing. A day written without its
+  year gets the full date that the page keeps for it, such as "Sat 14 March (2027-03-14 19:30)". The whole
   server reads 4 pages at a time, of which the answers of the chat take 3 at most, so that a routine never waits behind
   them for long.
 - Of a page with more than 8,000 characters of text, the beginning is read; in the chat, 6,000 characters of each page
@@ -1238,10 +1264,15 @@ In all cases:
   page of a search has 9 seconds from when it is its turn, and every result that isn't read is given as its excerpt,
   also the fourth and the fifth, as far as there is room. An address that leads into a local network or to another port
   gives neither.
+- Some pages are empty without their scripts, but for a line that asks to turn those on. A page that a search found and
+  that has less to say than the few lines of the service, and under 200 characters, counts as one that has no text: the
+  lines stand in for it, and a routine reads the next result.
 - **Which addresses are read.** Only those that a search service returned, those that a routine's owner named or chose
   the column of, and in the chat those in the person's own question, 5 at most, with or without `https://`
-  (`www.example.org`, `example.org/hours`). Never an address that a model wrote: in the chat the model names a result or
-  a typed address by a handle that the server made for this answer (`w1`, `u1`), and anything else is refused.
+  (`www.example.org`, `example.org/hours`). `README.md/CHANGELOG.md` is two files and no address: one whose first part
+  ends like a file is read only with `https://` or `www.` before it. Never an address that a model wrote: in the chat
+  the model names a result or a typed address by a handle that the server made for this answer (`w1`, `u1`), and
+  anything else is refused.
 - Redirections of the service aren't followed: give its final address.
 - A search that doesn't work doesn't stop the run or the answer: it is written without it, and says so. Only a routine
   that adds rows from the web adds none then (see [BUTTONS.md](BUTTONS.md#ai-step)). The reason is also in the server's
@@ -1303,7 +1334,8 @@ Other limits are fixed:
   20 finished runs are kept.
 - Deleting runs doesn't give any of these back.
 - A run isn't started once the person's requests of the day, or those of the whole server, are used up; the message says
-  which. Each model call is one request, whatever its effort, and is given back when the service refuses it. A call
+  which. The run of a routine isn't started either when fewer are left than it needs for a result: one to choose what to
+  search the web for, one to write, and one more when the result is checked. Each model call is one request, whatever its effort, and is given back when the service refuses it. A call
   stopped on the way counts.
 - One person's runs make at most 30 model calls a minute, counted apart from the menu and the chat.
 - The service has a minute to begin its answer to a call. With Ollama, or an address of your own, it has two minutes, 5
@@ -1352,7 +1384,8 @@ with rows was cut off, the rows that are whole are kept without another call, an
 calls run short, the rating goes first, then the corrections, then the review, and the result says so. Which routines
 are checked is said under [Routines](#routines).
 
-A model call is given at most 16,000 characters of material with Ollama, whose models often run with a small context.
+A model call is given at most 16,000 characters of material with Ollama, whose models often run with a small context,
+or what fits into the [context window](#how-much-context-a-model-of-your-own-has) when administrators set one.
 With the other services it gets what is left of 60,000 characters for the whole call. A page being read that is longer
 than that is given in part, with the passages found in it, and the result says so.
 
@@ -1772,7 +1805,8 @@ The plugin registers its service with `whispmind.ai.provide` when it starts. AI 
 chat use `retrieve` and `search` for what they look up, while the plugin asks the model for them itself:
 
 - `info()` says which service and model are set up, whether guests may use them and which efforts people may choose.
-  `lowestEffort` is the lowest one administrators chose for a use, when they chose any. It never holds the key.
+  `lowestEffort` is the lowest one administrators chose for a use, when they chose any, and `callChars` the characters
+  that one call may hold, when they set a context window. It never holds the key.
 - `budget(userId)` gives the person's requests of the day (`scope`: `person`), or everyone's once those of the whole
   server are used up (`scope`: `server`).
 - `complete(request)` asks the model and resolves with its whole answer and how it ended: `ok`, `cut` (at a limit of
