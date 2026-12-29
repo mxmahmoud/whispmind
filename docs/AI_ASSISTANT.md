@@ -253,6 +253,10 @@ the line is folded, with its reason: "The web search didn't work: too many looku
 web for «…»", "example.org: refused by the site". That your own pages hold nothing on some words is no failure, and is
 said in the opened list only. A line whose result never came, as the answer was stopped, says **stopped**.
 
+**Look again** stands under the newest answer when a lookup on the web failed only for the moment: the site was too slow
+or couldn't be reached, or the search didn't work. It asks the same question anew; what the first answer changed isn't
+changed twice. It isn't offered where a second look would find the same, as when the site refused it or the page is gone.
+
 The answer cites what it used with numbers, **[1]**, **[2]**, listed under it as **Sources**. A page, row or database
 of yours opens in the app, with the chat still open beside it; a row is listed with its database, a sub-page with the
 page it is under. A web page is listed with its title and its site, and opens in a new tab once the app has shown you
@@ -463,8 +467,20 @@ missing."
 
 **Stop** ends an answer where it is: the request to the AI service, and whatever is being looked up. What the answer
 changed before that stays, and the chat says so, "Stopped. What was changed before stays, and can be undone.", with
-the cards and **Undo**. When the answer was already over as Stop arrived, the chat says that Stop came too late. Closing
-the app, or a phone that locks its screen, ends an answer in the same way; closing only the chat doesn't.
+the cards and **Undo**. When the answer was already over as Stop arrived, the chat says that Stop came too late. An
+answer that another window or device of yours is writing in the conversation has **Stop** beside it, too.
+
+**Leaving is not stopping.** Close the chat or the app, or let the phone lock its screen: the server goes on with the
+answer and keeps it in the conversation, with its sources and changes. Back in the chat you read "Still working on the
+answer…" until it is there. Opened anew within an hour, on the same device, the app goes back to that conversation, and a
+dot on the round button says that the answer has come. If it ends while nobody looks for it, you get a notification on
+the browsers and installed web apps where **Get notifications on this device** is on: that your answer is ready, that
+something was changed or waits for you, that the assistant has a question (whether it may look something up on the web),
+or that it couldn't finish. It holds nothing of the text. The Android app doesn't show this one: the answer is in the
+conversation when you open it. Two answers of one person go on like this at the same time, and eight on the whole
+server; one more ends when you leave it. In a conversation that isn't kept there is nothing to come back to once the
+chat is closed for good. When the server itself was restarted in the middle of an answer, the chat says so, and whether
+something had been changed by then, and offers **Try again**.
 
 ### Talking with the assistant
 
@@ -498,8 +514,8 @@ pause. One turn lasts a minute at most. After two minutes without a word, or whe
 turned off, and the button turns it on again. When the connection breaks, the voice says so in a sentence, and later
 what came of your question. A question that was refused is in the field when the voice chat ends, to be sent again. The
 screen stays on while the voice chat listens, thinks, looks something up or speaks, where the browser can keep it on: a
-phone that turns its screen off hides the page, which ends the voice chat and stops what is being looked up. With the
-microphone off, the screen goes off as it always does.
+phone that turns its screen off hides the page, which ends the voice chat. The answer that was being worked on stands in
+the conversation afterwards, and isn't read aloud. With the microphone off, the screen goes off as it always does.
 
 Escape, **End voice chat**, closing the chat, opening the history, hiding the tab and signing out all stop the microphone
 and the voice at once. So does going to another page while you ask about **This page**, as the chat closes then. With
@@ -998,8 +1014,9 @@ What remains:
   misleading statements, and an answer that also draws on your own pages may repeat them. Look at the sources an answer
   names, and at each suggested change before you apply it.
 - **Stop** ends the request to the service at once, and what is being looked up, and so does closing the panel of the
-  selection menu. Closing the chat or opening another page doesn't: the answer goes on being written, unless you close
-  the app. What was already sent to the AI service or to the search service can't be taken back.
+  selection menu. Closing the chat or the app, or opening another page, doesn't: the answer goes on being written, and may
+  change what you asked for by the usual rules. What was already sent to the AI service or to the search service can't be
+  taken back.
 
 ## When the service refuses
 
@@ -1049,7 +1066,7 @@ only a tab opened before the update still reads), `efforts` (what a person may c
 menu), `thinking` (whether the service is told the effort), `quick` (`changes`: whether this person's answers may change
 something), and for the one chat:
 
-- `loop: { v: 2, web, search, searchHost }`: the answers of the chat look things up by themselves, and the server
+- `loop: { v: 2, stays, web, search, searchHost }`: the answers of the chat look things up by themselves, and the server
   speaks version 2 of the answer's stream. `web`: whether this person's answers may use the web at all (AI runs and the
   web are allowed, and they are no guest), whatever the search service; `search`: whether a search service is set up
   and can be used; `searchHost`: its host, or null.
@@ -1121,7 +1138,7 @@ are not reachable with API tokens):
   `web: false` takes the conversation's yes to the web back, also for an answer that is being written: it looks nothing
   more up on the web. `web` takes nothing else.
 - `DELETE /chats/:id` → `{ ok: true }`; `DELETE /chats` → `{ deleted }` (hidden conversations too). Their runs go with
-  them.
+  them, and an answer that goes on by itself in one of them (`stays`) is stopped.
 - `POST /chat { chatId, question, title, text, effort? }` and `POST /ask { chatId, question, effort? }` ask in a kept
   conversation. The answer starts with `\u0002` + JSON `{ chat, sources, help }` + a new line. Errors: 409
   `chat_busy`, `chat_full`, `chat_storage_full`; 404 `not_enabled` when conversations aren't kept.
@@ -1131,7 +1148,10 @@ are not reachable with API tokens):
   `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that") and, with `v: 2`,
   `answerOf`: the id of an earlier question of the person's whose answer stopped to ask, or changed something, and which
   is now asked again under a new `askId`. The new answer goes on with that one's changes, and makes none of them twice.
-  An id under which nothing was asked or changed is ignored.
+  An id under which nothing was asked or changed is ignored. With `v: 2`, `stays: true` says that the browser finds its
+  answer later: when the connection closes, the server goes on with the answer to its end and keeps it as it would have
+  been. Two answers of a person go on so at once, and eight on the whole server; one more ends with its connection, as
+  every answer without `stays` does. `/consent` takes it as well. `loop.stays` of `/info` says that the server knows it.
 - **The stream of version 2.** The head is `\u0002` + JSON with `way: "quick"` and `v: 2` + a new line. After it come,
   in any order, text of the answer, `\u0004` (the model thinks, or the server is at work) and events, each `\u0005` +
   JSON on one line + a new line. An error ends it: `\u0000` + its text, with `\u0003` between them when what was
@@ -1221,13 +1241,19 @@ are not reachable with API tokens):
   anew. So it is after one that had changed something and then failed: the new answer goes on with those changes. That
   holds after a restart, for two days. An answer that the server was stopped in the middle of comes back without its
   text: with what it changed and, when some of its changes were left out, the note on that.
-- `GET /asks/:askId` → `{ state, chatId, message, changed }`, for a browser whose connection broke, or that stopped an
+- `POST /stop { askId?, chatId? }` → `{ stopped }` ends the person's answer to this question, or every answer being
+  written in this conversation, whichever window or device asked, and says how many there were (0: none, or it was
+  stopped already). Closing the connection doesn't end an answer with `stays`: this does. The request to the AI service
+  ends at once, also while its first byte is waited for (the question is then answered with 409 `answer_stopped`), and
+  the answer is kept as stopped. 400 without either id.
+- `GET /asks/:askId` → `{ state, chatId, message, changed, interrupted?, left? }`, for a browser whose connection broke, or that stopped an
   answer: `writing`, `done` (also for an answer that waits for a yes, and for one that was stopped or failed after it
   had changed something) or `nothing` (it was stopped, it failed or the server was restarted, and nothing was changed).
   For an answer that went on after a yes or a no, `nothing` speaks of what came after it: `changed` is then true when
   something was changed before the card, and `message` is the one that waits for the card again when the server was
-  stopped in between. `message` is the answer as `GET /chats/:id` gives it. 404 when the question never came. The text
-  of an answer in a conversation that isn't kept is there for an hour, in memory.
+  stopped in between. `interrupted: true` says that the server was stopped before the answer was over, `left: true` that
+  the answer ended with its connection, without `POST /stop`. `message` is the answer as `GET /chats/:id` gives it. 404
+  when the question never came. The text of an answer in a conversation that isn't kept is there for an hour, in memory.
 - `POST /placed { pageId, chatId?, messageId?, runId?, askId? }` says that an answer was inserted in a page. When it had read something
   from outside, or texts of others in a space, the page is noted, so that its text causes no change at once later, or only once
   that space is trusted.

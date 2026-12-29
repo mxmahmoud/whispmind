@@ -48,7 +48,7 @@ describe("the round buttons of plugins", () => {
 
 describe("a panel that an address asks for", () => {
   /** Draws the panels there are at each moment, and lets time pass. */
-  async function shown(run: (at: { draw: (panels: typeof all, page: HostPage | null, complete?: boolean) => Promise<void>; wait: (ms: number) => Promise<void>; open: () => boolean }) => Promise<void>) {
+  async function shown(run: (at: { draw: (panels: typeof all, page: HostPage | null, complete?: boolean, unknown?: string[]) => Promise<void>; wait: (ms: number) => Promise<void>; open: () => boolean }) => Promise<void>) {
     const doc = new FakeDocument();
     vi.useFakeTimers();
     vi.stubGlobal("document", doc);
@@ -60,7 +60,7 @@ describe("a panel that an address asks for", () => {
     const root = createRoot(box as unknown as Element);
     try {
       await run({
-        draw: (panels, page, complete) => act(async () => root.render(<PagePanels all={panels} complete={complete} host={page} pages={page ? [page] : []} touch={false} />)),
+        draw: (panels, page, complete, unknown) => act(async () => root.render(<PagePanels all={panels} unknown={unknown} complete={complete} host={page} pages={page ? [page] : []} touch={false} />)),
         wait: (ms) => act(async () => void (await vi.advanceTimersByTimeAsync(ms))),
         open: () => !!box.querySelector("[data-panel-size]"),
       });
@@ -104,6 +104,14 @@ describe("a panel that an address asks for", () => {
       await draw([], host, true);
       await wait(1);
       expect([open(), alerts, askedPanel()]).toEqual([false, ["The assistant isn't set up on this server."], null]);
+    }));
+
+  it("says that the assistant can't be reached while its server hasn't said whether there is one", () =>
+    shown(async ({ draw, wait, open }) => {
+      askForPanel("assistant");
+      await draw([], host, true, ["assistant"]);
+      await wait(1);
+      expect([open(), alerts, askedPanel()]).toEqual([false, ["The assistant can't be reached just now."], null]);
     }));
 
   it("says so when there is no assistant, and nothing about any other", () =>

@@ -61,7 +61,7 @@ import { createAutomations, type Automations } from "./automations.js";
 import { proposalCheck } from "./ai-proposals.js";
 import { createAiRecipes } from "./ai-recipes.js";
 import { createAiRuns, type AiRuns } from "./ai-runs.js";
-import { watchAiRuns } from "./ai-run-log.js";
+import { tellAnswer, watchAiRuns } from "./ai-run-log.js";
 import { createRecurrences, type Recurrences } from "./recurrences.js";
 import { recurrenceRoutes } from "./routes/recurrences.js";
 import { createBackups, type Backups } from "./backups.js";
@@ -652,6 +652,7 @@ export async function buildApp(opts: {
     maxUploadMb: opts.config.maxUploadMb,
     appUrl: opts.config.appUrl,
     onAttachment: () => extractor.wake(),
+    tellAnswer: (userId, news) => tellAnswer(app, userId, news),
     allowInstall: opts.config.pluginInstall !== false,
     // What a plugin changes counts as an integration's change (automations may tell it apart from a person's).
     inject: async (userId, method, apiPath, body, pluginId) => {

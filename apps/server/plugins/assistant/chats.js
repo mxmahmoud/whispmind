@@ -114,10 +114,13 @@ export const BROKE_OFF = "(The changes for this were written. Then the answer br
  * A set that outlasts the plugin's restart when its settings are saved: an answer that was being written by then goes on
  * being written, and is counted in it until it is over. One for each server (its data folder) and `name`.
  */
-export function lastingSet(whispmind, name) {
+export const lastingSet = (whispmind, name) => lastingOne(whispmind, name, () => new Set());
+/** A map that does (see `lastingSet`), under a name of its own. */
+export const lastingMap = (whispmind, name) => lastingOne(whispmind, name, () => new Map());
+function lastingOne(whispmind, name, make) {
   const all = (globalThis[Symbol.for("whispmind.assistant.sets")] ??= new Map());
   const key = `${whispmind.dataDir} ${name}`;
-  if (!all.has(key)) all.set(key, new Set());
+  if (!all.has(key)) all.set(key, make());
   return all.get(key);
 }
 
@@ -318,9 +321,9 @@ const RUNS_SHOWN = 20;
  * can still be read and deleted); `days`: conversations nothing was written in for so long are deleted (0: never);
  * `everything`: questions on everything are turned on; `guard(user)` throws for those who may not use the assistant;
  * `answerOf(userId, runId)`: what a finished run answered, as the model is given it in a later question ("" when it has
- * no answer).
+ * no answer); `answers`: those being written (answers.js), which are told that somebody looks at a conversation, and that one is deleted.
  */
-export function createChats(whispmind, { keep = true, days = 0, everything = true, guard, answerOf = () => "" }) {
+export function createChats(whispmind, { keep = true, days = 0, everything = true, guard, answerOf = () => "", answers = { look() {}, drop() {} } }) {
   const { records, pages } = whispmind;
   const runs = whispmind.ai.runs;
   const text = (key, vars = {}) => {
@@ -580,7 +583,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
    * A yes for the conversation (`grant` "chat") stands in the head that is returned, and is noted with the conversation, with
    * the search service it was given for, by `agree()`: once the answer has begun. Until then the person can still say no.
    *
-   * Returns the question (`question`), the page that was open when it was asked (`openPageId`), the conversation before it (`history`, `asked`: see `begin`), the head as it is now
+   * Returns the question (`question`), when it was asked (`askedAt`, ms), the page that was open then (`openPageId`), the conversation before it (`history`, `asked`: see `begin`), the head as it is now
    * (`chat`), `agree`, `end`, which never throws and gives the id of the message, and `leave()`, for an answer that never began:
    * the message then waits as before.
    */
@@ -619,7 +622,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
         busy.delete(key);
       };
       const head = view(userId, { ...chat, data: { ...chat.data, ...agreed } });
-      return { question: String(question.content ?? ""), openPageId: waiting.openPageId ?? null, history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), chat: head, agree, end, leave };
+      return { question: String(question.content ?? ""), askedAt: Number(question.at) || Date.now(), openPageId: waiting.openPageId ?? null, history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), chat: head, agree, end, leave };
     } catch (e) {
       busy.delete(key);
       throw e;
@@ -788,6 +791,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
   whispmind.route("GET", "/chats/:chatId", ({ user, params }) => {
     guard(user);
     const r = find(user.id, params.chatId);
+    answers.look(user.id, { chatId: r.id });
     return { chat: view(user.id, r), messages: withReadableSources(user.id, messages(user.id, r.id)) };
   });
 
@@ -817,6 +821,8 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     guard(user);
     const id = typeof params.chatId === "string" && ID.test(params.chatId) ? params.chatId : null;
     if (!id || !remove(user.id, id)) throw fail(404, "not_found", "noChat");
+    // What is still being written in it would be kept nowhere, and could change something that nobody hears of.
+    answers.drop(user.id, id);
     return { ok: true };
   });
 
@@ -826,6 +832,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     const deleted = records.clear(user.id, "chat");
     records.clear(user.id, "msg");
     records.clear(user.id, "ask");
+    answers.drop(user.id);
     return { deleted };
   });
 

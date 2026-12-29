@@ -59,6 +59,9 @@ async function load(over: Record<string, unknown> = {}, ai?: unknown, app: Recor
   return { panel, menu };
 }
 
+/** The panel of a test that watches its handle too. */
+const found: { panel: any } = { panel: null };
+
 const pageCtx = { pageId: "p1", title: () => "Notes", text: () => "Some text", canEdit: true, insert: () => {}, close: () => {} };
 const databaseCtx = { pageId: "db1", title: () => "Tasks", text: null, canEdit: true, insert: null, close: () => {} };
 const noPageCtx = { pageId: null, title: () => "", text: null, canEdit: false, insert: null, close: () => {} };
@@ -885,6 +888,174 @@ describe("the assistant's chat panel", () => {
       await p.leave();
     } finally {
       vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("says that the answer is still being worked on where the server goes on with one that was left, and stops it there", async () => {
+    const stays = { v: 2, stays: true, web: true, search: true, searchHost: "search.example.org" };
+    try {
+      const p = await drawnPanel({ loop: stays });
+      p.breaks(true);
+      p.says({ state: "writing", chatId: "c1", message: null, changed: false });
+      p.loops("It opens ");
+      await p.type("When does the pool open?");
+      await p.send();
+      await vi.waitFor(() => expect(p.texts("[data-assistant-lost]")).toEqual(["Still working on the answer…"]));
+      expect(p.told.filter((t) => t.path === "/stop")).toEqual([]);
+      p.says({ state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true } });
+      await act(async () => pressNode(p.box.querySelector("[data-assistant-stop-there]")!));
+      await vi.waitFor(() => expect(p.box.querySelector("[data-assistant-stop-there]")).toBeNull());
+      expect(p.told.filter((t) => t.path === "/stop").map((t) => t.body)).toEqual([{ askId: p.sent[0]!.body.askId }]);
+      expect(p.box.textContent).toContain("Stopped.");
+      expect(p.box.all().some((n) => n.getAttribute("role") === "alert")).toBe(false);
+      await p.leave();
+
+      // One that another window writes in says so, and has its Stop beside it.
+      const other = await drawnPanel({ loop: stays });
+      other.keeps([{ id: "m1", role: "user", content: "When does the pool open?" }], { busy: true });
+      await other.opens();
+      expect(other.box.textContent).toContain("An answer is still being written in this conversation…");
+      await act(async () => pressNode(other.box.querySelector("[data-assistant-stop-there]")!));
+      expect(other.told.filter((t) => t.path === "/stop").map((t) => t.body)).toEqual([{ chatId: "c1" }]);
+      await other.leave();
+      // A server that knows no such request is sent none.
+      const old = await drawnPanel({ loop: { ...stays, stays: undefined } });
+      old.keeps([{ id: "m1", role: "user", content: "When does the pool open?" }], { busy: true });
+      await old.opens();
+      expect(old.box.textContent).toContain("An answer is still being written in this conversation…");
+      expect(old.box.querySelector("[data-assistant-stop-there]")).toBeNull();
+      await old.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("offers to look again under the newest answer where a page of the web failed only for the moment", async () => {
+    const page = (error: string, status?: number) => ({ pages: [{ title: "Pool", url: "https://pool.example.org/", error, ...(status ? { status } : {}) }] });
+    const row = (over: object) => ({ id: "l1", kind: "page", label: "pool.example.org", ok: false, code: "failed", ...over });
+    const answer = (activity: object[], over: object = {}) => ({ id: "m2", role: "assistant", content: "I couldn't read it.", way: "quick", v: 2, ms: 900, activity, ...over });
+    const asked = { id: "m1", role: "user", content: "When does the pool open?" };
+    const offered = async (messages: object[], chat = {}) => {
+      const p = await drawnPanel({ loop: { v: 2, stays: true, web: true, search: true, searchHost: "search.example.org" } });
+      p.keeps(messages, chat);
+      await p.opens();
+      const button = p.button("Look again");
+      return { p, button };
+    };
+    try {
+      for (const shown of [page("timeout"), page("busy"), page("unreachable"), page("http_status", 503), undefined]) {
+        const { p, button } = await offered([asked, answer([row({ shown })], { answerOf: "question-0001" })]);
+        expect(button, JSON.stringify(shown)).toBeTruthy();
+        // The same question anew, as one that goes on with what that answer changed.
+        p.loops("It opens at nine.", '\u0005{"type":"timing","ms":900,"turns":2}\n');
+        await act(async () => pressNode(button!));
+        await vi.waitFor(() => expect(p.sent).toHaveLength(1));
+        expect(p.sent[0]!.body).toMatchObject({ question: asked.content, answerOf: "question-0001", askId: expect.not.stringMatching("question-0001") });
+        await p.leave();
+      }
+      const fine = { id: "l2", kind: "web", label: "pool", ok: true, shown: { results: [{ url: "https://pool.example.org/", title: "Pool" }] } };
+      const none = [
+        // Refused by the site, not there, or no page that could be read: a second look finds the same.
+        [asked, answer([row({ shown: page("http_status", 403) })])],
+        [asked, answer([row({ shown: page("http_status", 429) })])],
+        [asked, answer([row({ shown: page("http_status", 404) })])],
+        [asked, answer([row({ shown: page("gone") })])],
+        [asked, answer([row({ shown: { pages: [...page("timeout").pages, ...page("unreadable").pages] } })])],
+        // The person's no, nothing found, the bound of one answer.
+        ...["refused", "nothing", "limit"].map((code) => [asked, answer([row({ kind: "web", code })])]),
+        // Of the person's own pages, or one that worked.
+        [asked, answer([row({ kind: "find" })])],
+        [asked, answer([fine])],
+        // Not the newest one; and one that failed has its own way to be tried again.
+        [asked, answer([row({ shown: page("timeout") })]), { id: "m3", role: "user", content: "And on Sundays?" }, answer([fine], { id: "m4" })],
+        [asked, answer([row({ shown: page("timeout") })], { error: "The service is overloaded." })],
+      ];
+      for (const messages of none) {
+        const { p, button } = await offered(messages);
+        expect(p.box.textContent).toContain("I couldn't read it.");
+        expect(button, JSON.stringify(messages)).toBeUndefined();
+        await p.leave();
+      }
+      const busy = await offered([asked, answer([row({ shown: page("timeout") })])], { busy: true });
+      expect(busy.button).toBeUndefined();
+      await busy.p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("goes back to the conversation that was being answered when the app was closed, and shows a dot for its answer", async () => {
+    const noted = { askId: "question-0001", chatId: "c1", key: "page:p1", scope: "page", pageId: "p1", at: Date.now() - 1000 };
+    const store = new Map([["whispmind-assistant-asking", JSON.stringify(noted)]]);
+    vi.stubGlobal("localStorage", { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value), removeItem: (key: string) => void store.delete(key) });
+    try {
+      const api = async (path: string) =>
+        path === "/info"
+          ? info
+          : path === "/chats/c1"
+            ? { chat: { id: "c1", title: "Pool", effort: "default", busy: false }, messages: [{ id: "m1", role: "user", content: "When does the pool open?" }, { id: "m2", role: "assistant", content: "It opens at nine." }] }
+            : { chats: [], keep: true };
+      const { panel } = await load({}, undefined, { api });
+      await vi.waitFor(() => expect(panel.badge()).toBe(true));
+      expect(store.has("whispmind-assistant-asking")).toBe(false);
+      expect(draw(panel, pageCtx)).toContain("It opens at nine.");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("is there once the server answers what it is, when that failed as the app was opened", async () => {
+    vi.useFakeTimers();
+    try {
+      let reached = false;
+      let asked = 0;
+      let watched = 0;
+      const refresh = vi.fn();
+      const { panel, menu } = await load({}, { watchRuns: () => void watched++ }, {
+        api: async (path: string) => {
+          if (path !== "/info") return { chats: [], keep: true };
+          asked++;
+          if (!reached) throw Object.assign(new Error("You're offline."), { status: 0, code: "offline" });
+          return info;
+        },
+        registerPagePanel: (p: unknown) => ((found.panel = p), { refresh }),
+      });
+      expect(panel).toBeNull();
+      const mine = found.panel;
+      expect([mine.visible(), mine.ready(), menu.visible(), watched]).toEqual([false, false, false, 0]);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(asked).toBe(2);
+      reached = true;
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect([asked, mine.visible(), mine.ready(), menu.visible(), watched]).toEqual([3, true, true, true, 1]);
+      expect(refresh).toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(asked).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("takes the page of a proxy for no text of the assistant in the menu of a selection", async () => {
+    const { menu } = await load({}, undefined, {
+      fetch: async () => new Response("<!doctype html><title>Sign in</title>", { headers: { "content-type": "text/html; charset=utf-8" } }),
+    });
+    const doc = new FakeDocument();
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, location: { origin: "https://notes.example.org" } }));
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    try {
+      const { createRoot } = await import("react-dom/client");
+      const box = doc.body.appendChild(doc.createElement("div"));
+      const root = createRoot(box as unknown as Element);
+      let drawn: any = null;
+      menu.actions[0].run({ text: "Some text", pageId: "p1", showPanel: (render: (panel: unknown) => unknown) => (drawn = render({ close: () => {}, replace: () => {}, insertBelow: () => {} })) });
+      await act(async () => root.render(drawn));
+      await vi.waitFor(() => expect(box.textContent).toContain("The connection broke."));
+      expect(box.textContent).not.toContain("Sign in");
+      await act(async () => root.unmount());
+    } finally {
       vi.unstubAllGlobals();
     }
   });
