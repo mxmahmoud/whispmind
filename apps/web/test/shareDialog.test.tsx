@@ -51,6 +51,15 @@ beforeEach(() => {
 });
 afterEach(teardown);
 
+it("gives the person to invite a line of their own on a phone", async () => {
+  await draw(<ShareDialog page={page} onClose={() => {}} />);
+  const form = one("[role='dialog']")!.all().find((n) => n.nodeName === "FORM")!;
+  const classes = (node: { getAttribute: (name: string) => string | null }) => node.getAttribute("class")!.split(" ");
+  expect(classes(form)).toContain("flex-wrap");
+  expect(classes(form.children[0]!)).toContain("max-sm:basis-full");
+  expect(form.children[0]!.options[0]!.textContent).toBe("Choose a person…");
+});
+
 describe("the texts of a public site", () => {
   it.each([
     ["title", "[data-site-title-input]"],
