@@ -903,7 +903,7 @@ export const en = {
   "automation.enabled": "On",
   "automation.skipped": "Nothing to run.",
   "automation.skip.ai_off": "Skipped: AI steps were off.",
-  "automation.skip.budget": "Skipped: the AI budget is used up.",
+  "automation.skip.budget": "Skipped: the AI budget is used up, or too little of it is left for this routine.",
   "automation.skip.busy": "Skipped: too many runs were waiting.",
   "automation.skip.changed": "Skipped: the routine was changed or turned off while its run was waiting or the AI was working.",
   "automation.skip.conditions": "Skipped: the conditions did not hold.",
@@ -3390,7 +3390,8 @@ export const en = {
   "routine.list.when.row_removed": "When a row is removed",
   "routine.list.when.schedule": "At set times",
   "routine.look.ai_off": "Its last runs were skipped because AI steps are turned off: ask an administrator to turn them on again, or turn this routine off.",
-  "routine.look.budget": "Its last runs were skipped because the AI budget is used up: let it run less often, or ask an administrator to raise the limit.",
+  "routine.look.budget":
+    "Its last runs were skipped because the AI budget is used up, or too little of it is left for this routine: let it run less often, or ask an administrator to raise the limit.",
   "routine.look.holds_full": "Its last runs were skipped because too many results wait for your OK: apply or dismiss them under History.",
   "routine.look.no_web":
     "Its last runs were skipped because no web page could be read: check the task and the websites it may search, or ask an administrator whether web search is set up.",

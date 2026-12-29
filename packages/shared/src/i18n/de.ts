@@ -907,7 +907,7 @@ export const de: Catalogue = {
   "automation.enabled": "Ein",
   "automation.skipped": "Nichts auszuführen.",
   "automation.skip.ai_off": "Übersprungen: KI-Schritte waren aus.",
-  "automation.skip.budget": "Übersprungen: Das KI-Budget ist aufgebraucht.",
+  "automation.skip.budget": "Übersprungen: Das KI-Budget ist aufgebraucht oder reicht für diese Routine nicht mehr.",
   "automation.skip.busy": "Übersprungen: Zu viele Ausführungen warteten.",
   "automation.skip.changed": "Übersprungen: Die Routine wurde geändert oder ausgeschaltet, während ihre Ausführung wartete oder die KI arbeitete.",
   "automation.skip.conditions": "Übersprungen: Die Bedingungen trafen nicht zu.",
@@ -3419,7 +3419,7 @@ export const de: Catalogue = {
   "routine.look.ai_off":
     "Die letzten Ausführungen wurden übersprungen, weil KI-Schritte ausgeschaltet sind: Bitte einen Administrator, sie wieder einzuschalten, oder schalte diese Routine aus.",
   "routine.look.budget":
-    "Die letzten Ausführungen wurden übersprungen, weil das KI-Budget aufgebraucht ist: Lass sie seltener laufen oder bitte einen Administrator, das Limit zu erhöhen.",
+    "Die letzten Ausführungen wurden übersprungen, weil das KI-Budget aufgebraucht ist oder für diese Routine nicht mehr reicht: Lass sie seltener laufen oder bitte einen Administrator, das Limit zu erhöhen.",
   "routine.look.holds_full": "Die letzten Ausführungen wurden übersprungen, weil zu viele Ergebnisse auf dein OK warten: Übernimm oder verwirf sie im Verlauf.",
   "routine.look.no_web":
     "Die letzten Ausführungen wurden übersprungen, weil keine Webseite gelesen werden konnte: Prüfe die Aufgabe und die Websites, die sie durchsuchen darf, oder frag einen Administrator, ob die Websuche eingerichtet ist.",

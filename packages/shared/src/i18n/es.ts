@@ -908,7 +908,7 @@ export const es: Catalogue = {
   "automation.enabled": "Activada",
   "automation.skipped": "Nada que ejecutar.",
   "automation.skip.ai_off": "Omitida: pasos de IA desactivados.",
-  "automation.skip.budget": "Omitida: el presupuesto de IA está agotado.",
+  "automation.skip.budget": "Omitida: el presupuesto de IA está agotado o queda demasiado poco para esta rutina.",
   "automation.skip.busy": "Omitida: había demasiadas ejecuciones en espera.",
   "automation.skip.changed": "Omitida: la rutina se cambió o se desactivó mientras su ejecución esperaba o la IA trabajaba.",
   "automation.skip.conditions": "Omitida: no se cumplieron las condiciones.",
@@ -3411,7 +3411,7 @@ export const es: Catalogue = {
   "routine.look.ai_off":
     "Sus últimas ejecuciones se omitieron porque los pasos de IA están desactivados: pide a un administrador que los vuelva a activar o desactiva esta rutina.",
   "routine.look.budget":
-    "Sus últimas ejecuciones se omitieron porque el presupuesto de IA está agotado: haz que se ejecute menos a menudo o pide a un administrador que suba el límite.",
+    "Sus últimas ejecuciones se omitieron porque el presupuesto de IA está agotado o queda demasiado poco para esta rutina: haz que se ejecute menos a menudo o pide a un administrador que suba el límite.",
   "routine.look.holds_full":
     "Sus últimas ejecuciones se omitieron porque hay demasiados resultados esperando tu visto bueno: aplícalos o descártalos en el historial.",
   "routine.look.no_web":

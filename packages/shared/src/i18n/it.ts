@@ -906,7 +906,7 @@ export const it: Catalogue = {
   "automation.enabled": "Attiva",
   "automation.skipped": "Niente da eseguire.",
   "automation.skip.ai_off": "Saltata: passaggi IA disattivati.",
-  "automation.skip.budget": "Saltata: il budget dell'IA è esaurito.",
+  "automation.skip.budget": "Saltata: il budget dell'IA è esaurito o ne resta troppo poco per questa routine.",
   "automation.skip.busy": "Saltata: c'erano troppe esecuzioni in attesa.",
   "automation.skip.changed": "Saltata: la routine è stata modificata o disattivata mentre la sua esecuzione era in attesa o l'IA lavorava.",
   "automation.skip.conditions": "Saltata: le condizioni non erano soddisfatte.",
@@ -3412,7 +3412,7 @@ export const it: Catalogue = {
   "routine.look.ai_off":
     "Le ultime esecuzioni sono state saltate perché i passaggi IA sono disattivati: chiedi a un amministratore di riattivarli o disattiva questa routine.",
   "routine.look.budget":
-    "Le ultime esecuzioni sono state saltate perché il budget dell'IA è esaurito: falla eseguire meno spesso o chiedi a un amministratore di alzare il limite.",
+    "Le ultime esecuzioni sono state saltate perché il budget dell'IA è esaurito o ne resta troppo poco per questa routine: falla eseguire meno spesso o chiedi a un amministratore di alzare il limite.",
   "routine.look.holds_full": "Le ultime esecuzioni sono state saltate perché troppi risultati attendono il tuo OK: applicali o ignorali nella cronologia.",
   "routine.look.no_web":
     "Le ultime esecuzioni sono state saltate perché non è stato possibile leggere nessuna pagina web: controlla l'attività e i siti in cui può cercare, o chiedi a un amministratore se la ricerca sul web è configurata.",

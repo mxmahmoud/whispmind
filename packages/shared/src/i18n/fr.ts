@@ -906,7 +906,7 @@ export const fr: Messages = {
   "automation.enabled": "Activée",
   "automation.skipped": "Rien à exécuter.",
   "automation.skip.ai_off": "Ignorée : étapes d'IA désactivées.",
-  "automation.skip.budget": "Ignorée : le budget d'IA est épuisé.",
+  "automation.skip.budget": "Ignorée : le budget d'IA est épuisé, ou il en reste trop peu pour cette routine.",
   "automation.skip.busy": "Ignorée : trop d'exécutions étaient en attente.",
   "automation.skip.changed": "Ignorée : la routine a été modifiée ou désactivée pendant que son exécution attendait ou que l'IA travaillait.",
   "automation.skip.conditions": "Ignorée : les conditions n'étaient pas remplies.",
@@ -3416,7 +3416,7 @@ export const fr: Messages = {
   "routine.look.ai_off":
     "Ses dernières exécutions ont été ignorées car les étapes d'IA sont désactivées : demandez à un administrateur de les réactiver, ou désactivez cette routine.",
   "routine.look.budget":
-    "Ses dernières exécutions ont été ignorées car le budget d'IA est épuisé : espacez-les, ou demandez à un administrateur d'augmenter la limite.",
+    "Ses dernières exécutions ont été ignorées car le budget d'IA est épuisé, ou il en reste trop peu pour cette routine : espacez-les, ou demandez à un administrateur d'augmenter la limite.",
   "routine.look.holds_full":
     "Ses dernières exécutions ont été ignorées car trop de résultats attendent votre accord : appliquez-les ou ignorez-les dans l'historique.",
   "routine.look.no_web":
