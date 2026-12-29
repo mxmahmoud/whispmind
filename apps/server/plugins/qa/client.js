@@ -2,7 +2,8 @@
 // (some suites, priorities and products), then shows the run as a grid: a line per case, a column per product, and in
 // each cell the result, changed with a click (or the keys 1 to 5).
 
-const TEXTS = {
+/** Where a number stands with its word, the wording fits any number ("Cases: 1"): these texts have no plural forms. */
+export const TEXTS = {
   en: {
     title: "Test run",
     intro: "Test cases, runs and results are kept in four databases: cases, products, runs and results. Create them once, then start as many runs as you like.",
@@ -23,8 +24,8 @@ const TEXTS = {
     products: "Products",
     all: "all: ∅",
     noProducts: "No product: one result per case. Add products (PC, Xbox…) to run the same cases on each.",
-    count: "{cases} cases × {products} = {results} results",
-    countPlain: "{cases} cases",
+    count: "Cases: {cases} × products: {products} = results: {results}",
+    countPlain: "Cases: {cases}",
     start: "Start the run",
     starting: "Creating the results…",
     noCases: "No test case yet: add some to the \"Test cases\" database, with their steps in the page of each case.",
@@ -41,7 +42,7 @@ const TEXTS = {
     reopenRun: "Open again",
     refresh: "Refresh",
     sync: "Add new cases",
-    synced: "{n} results added.",
+    synced: "Results added: {n}.",
     syncedNone: "No new case in this run's scope.",
     another: "Start another run here",
     confirmAnother: "Start another run in this block? This one stays in the \"Test runs\" database.",
@@ -88,8 +89,8 @@ const TEXTS = {
     products: "Produits",
     all: "toutes : ∅",
     noProducts: "Aucun produit : un résultat par cas. Ajoutez des produits (PC, Xbox…) pour dérouler les mêmes cas sur chacun.",
-    count: "{cases} cas × {products} = {results} résultats",
-    countPlain: "{cases} cas",
+    count: "Cas : {cases} × produits : {products} = résultats : {results}",
+    countPlain: "Cas : {cases}",
     start: "Lancer le run",
     starting: "Création des résultats…",
     noCases: "Pas encore de cas de test : ajoutez-en dans la base « Cas de test », avec les étapes dans la page de chaque cas.",
@@ -106,7 +107,7 @@ const TEXTS = {
     reopenRun: "Rouvrir",
     refresh: "Actualiser",
     sync: "Ajouter les nouveaux cas",
-    synced: "{n} résultats ajoutés.",
+    synced: "Résultats ajoutés : {n}.",
     syncedNone: "Aucun nouveau cas dans le périmètre de ce run.",
     another: "Lancer un autre run ici",
     confirmAnother: "Lancer un autre run dans ce bloc ? Celui-ci reste dans la base « Test runs ».",
@@ -154,7 +155,7 @@ const TEXTS = {
     products: "Produkte",
     all: "alle: ∅",
     noProducts: "Kein Produkt: ein Ergebnis pro Testfall. Füge Produkte hinzu (PC, Xbox…), um dieselben Testfälle auf jedem auszuführen.",
-    count: "{cases} Testfälle × {products} = {results} Ergebnisse",
+    count: "Testfälle: {cases} × Produkte: {products} = Ergebnisse: {results}",
     countPlain: "Testfälle: {cases}",
     start: "Testlauf starten",
     starting: "Ergebnisse werden erstellt…",
@@ -220,7 +221,7 @@ const TEXTS = {
     products: "Productos",
     all: "todos: ∅",
     noProducts: "Sin productos: un resultado por caso. Añade productos (PC, Xbox…) para ejecutar los mismos casos en cada uno.",
-    count: "{cases} casos × {products} = {results} resultados",
+    count: "Casos: {cases} × productos: {products} = resultados: {results}",
     countPlain: "Casos: {cases}",
     start: "Empezar la ronda",
     starting: "Creando los resultados…",
@@ -286,7 +287,7 @@ const TEXTS = {
     products: "Prodotti",
     all: "tutti: ∅",
     noProducts: "Nessun prodotto: un risultato per caso. Aggiungi prodotti (PC, Xbox…) per eseguire gli stessi casi su ciascuno.",
-    count: "{cases} casi × {products} = {results} risultati",
+    count: "Casi: {cases} × prodotti: {products} = risultati: {results}",
     countPlain: "Casi: {cases}",
     start: "Avvia la sessione",
     starting: "Creazione dei risultati…",
@@ -467,11 +468,11 @@ const TEXTS = {
 /** In the order of the keys 1 to 5. */
 const STATUS_KEYS = ["passed", "failed", "blocked", "skipped", "untested"];
 const STATUS_STYLE = {
-  untested: { color: "#6b7280", bg: "rgba(107,114,128,.14)", icon: "○" },
-  passed: { color: "#15803d", bg: "rgba(22,163,74,.16)", icon: "✓" },
-  failed: { color: "#b91c1c", bg: "rgba(220,38,38,.16)", icon: "✗" },
-  blocked: { color: "#c2410c", bg: "rgba(234,88,12,.16)", icon: "⊘" },
-  skipped: { color: "#78716c", bg: "rgba(120,113,108,.16)", icon: "↷" },
+  untested: { color: "var(--qa-untested)", bg: "rgba(107,114,128,.14)", icon: "○" },
+  passed: { color: "var(--qa-passed)", bg: "rgba(22,163,74,.16)", icon: "✓" },
+  failed: { color: "var(--qa-failed)", bg: "rgba(220,38,38,.16)", icon: "✗" },
+  blocked: { color: "var(--qa-blocked)", bg: "rgba(234,88,12,.16)", icon: "⊘" },
+  skipped: { color: "var(--qa-skipped)", bg: "rgba(120,113,108,.16)", icon: "↷" },
 };
 const BAR_COLORS = { passed: "#16a34a", failed: "#dc2626", blocked: "#ea580c", skipped: "#a8a29e", untested: "rgba(128,128,128,.22)" };
 const OPTION_COLORS = {
@@ -486,13 +487,16 @@ const OPTION_COLORS = {
   red: "rgba(220,38,38,.18)",
 };
 
-const CSS = `
+/** The colours of the statuses, light and dark: on their own tint, and on the page and the menu below it, a contrast of 4.5 to 1 at least. */
+export const CSS = `
+.qa-box, .qa-pop { --qa-untested: #565d69; --qa-passed: #166534; --qa-failed: #b91c1c; --qa-blocked: #b23a0a; --qa-skipped: #625c57; --qa-open: #1d4ed8; }
+.dark :is(.qa-box, .qa-pop) { --qa-untested: #a3aab6; --qa-passed: #4ade80; --qa-failed: #fca5a5; --qa-blocked: #fdba74; --qa-skipped: #b5aea8; --qa-open: #93c5fd; }
 .qa-box { border: 1px solid rgba(128,128,128,.3); border-radius: 8px; padding: 12px 14px; font-size: 14px; }
 .qa-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .qa-title { font-weight: 600; font-size: 15px; }
 .qa-sub { font-size: 12px; opacity: .65; }
-.qa-badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(37,99,235,.16); color: #2563eb; }
-.qa-badge.done { background: rgba(22,163,74,.16); color: #15803d; }
+.qa-badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(37,99,235,.16); color: var(--qa-open); }
+.qa-badge.done { background: rgba(22,163,74,.16); color: var(--qa-passed); }
 .qa-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 12px 0; }
 .qa-grid label, .qa-field { display: grid; gap: 4px; font-size: 12px; }
 .qa-input { width: 100%; box-sizing: border-box; border: 1px solid rgba(128,128,128,.4); border-radius: 6px; padding: 6px 8px; font-size: 14px; background: transparent; color: inherit; font-family: inherit; }
@@ -503,7 +507,7 @@ const CSS = `
 .qa-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .qa-link { background: none; border: 0; padding: 0; color: #3b82f6; cursor: pointer; font-size: 12px; text-decoration: none; }
 .qa-link:hover { text-decoration: underline; }
-.qa-error { color: #dc2626; font-size: 13px; margin-top: 8px; }
+.qa-error { color: var(--qa-failed); font-size: 13px; margin-top: 8px; }
 .qa-note { font-size: 13px; margin-top: 8px; opacity: .8; }
 .qa-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(128,128,128,.15); margin: 10px 0 4px; }
 .qa-stats { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; }
@@ -528,7 +532,7 @@ const CSS = `
 .qa-cell { display: inline-flex; white-space: nowrap; align-items: center; justify-content: center; gap: 4px; min-width: 84px; border: 0; border-radius: 5px; padding: 3px 6px; font-size: 12px; cursor: pointer; font-family: inherit; }
 .qa-cell:disabled { cursor: default; }
 .qa-dot { font-size: 11px; opacity: .85; }
-.qa-box a.qa-ticket { font-size: 11px; color: #b91c1c !important; margin-inline-start: 2px; white-space: nowrap; }
+.qa-box a.qa-ticket { font-size: 11px; color: var(--qa-failed) !important; margin-inline-start: 2px; white-space: nowrap; }
 .qa-pop { position: fixed; z-index: 60; width: 280px; background: var(--qa-pop-bg, #fff); color: #111; border: 1px solid rgba(128,128,128,.35); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 10px; font-size: 13px; }
 .dark .qa-pop { --qa-pop-bg: #262626; color: #eee; }
 .qa-pop .qa-cell { width: 100%; justify-content: flex-start; margin-bottom: 4px; font-size: 13px; padding: 5px 8px; }
