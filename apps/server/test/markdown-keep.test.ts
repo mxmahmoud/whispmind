@@ -190,6 +190,25 @@ describe("a page written back from its Markdown", () => {
     expect(blocks()[0]!.content![0]).toMatchObject({ type: "text", text: "Hot room", marks: [{ type: "link" }] });
   });
 
+  it("has a link to a page in the title of a toggle as a text with a link, as a title holds nothing else", async () => {
+    // As a block of its own in there, the editor would take out the whole toggle.
+    const link = (id: string): Node => ({ type: "pageLink", attrs: { pageId: id, title: "Hours" } });
+    const toggle = (title: Node[], inside: string): Node => ({ type: "details", content: [{ type: "detailsSummary", content: title }, { type: "detailsContent", content: [p(inside)] }] });
+    const hours = randomUUID();
+    await set(p([link(hours)]), p("End"));
+    const line = `[Hours](${URL_}/page/${hours})`;
+    ok(await change("End", `<details>\n<summary>${line}</summary>\n\nSee ${line}\n\n</details>`));
+    const [title, content] = blocks()[1]!.content!;
+    expect(title!.content).toEqual([text("Hours", { type: "link", attrs: expect.objectContaining({ href: `${URL_}/page/${hours}` }) })]);
+    expect(content!.content).toEqual([p([text("See "), link(hours)])]);
+
+    // One that an earlier import made stays as it is stored, like any block that comes back as it was read.
+    await set(p([link(hours)]), toggle([link(hours)], "Inside"), p("End"));
+    const [before, was] = [blocks(), names()];
+    ok(await change("End", "The end"));
+    expect([blocks().slice(0, 2), names().slice(0, 2)]).toEqual([before.slice(0, 2), was.slice(0, 2)]);
+  });
+
   it("leaves blocks without Markdown between their neighbours", async () => {
     const [a, b] = [chart("a"), chart("b")];
     const layout = () => blocks().map((n) => (n.type === "chart" ? String(n.attrs!.blockId) : (n.content?.[0]?.text ?? "")));

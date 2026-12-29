@@ -94,27 +94,27 @@ export function hiddenBlocks(content: ProseMirrorNode): HiddenBlock[] {
 
 /**
  * What was read from Markdown, as the page would have it: this server's files by their path, and a link to a page that the page
- * links to already, with that page's title, as that link again.
+ * links to already, with that page's title, as that link again. Not in the title of a toggle, which holds text alone.
  */
 function asStored(nodes: readonly ProseMirrorNode[], appUrl: string, pageLinks: ReadonlyMap<string, ProseMirrorNode>): ProseMirrorNode[] {
   const [files, pages] = [`${appUrl}/api/attachments/`, `${appUrl}/page/`];
   const own = (address: unknown) => (typeof address === "string" && address.startsWith(files) ? address.slice(appUrl.length) : address);
-  const adapt = (node: ProseMirrorNode): ProseMirrorNode => {
+  const adapt = (node: ProseMirrorNode, parent = ""): ProseMirrorNode => {
     if (node.type === "text") {
       const link = node.marks?.find((mark) => mark.type === "link");
       if (!link) return node;
       const href = String(link.attrs?.href);
-      const page = href.startsWith(pages) ? pageLinks.get(linkKey(href.slice(pages.length), node.text)) : undefined;
+      const page = parent !== "detailsSummary" && href.startsWith(pages) ? pageLinks.get(linkKey(href.slice(pages.length), node.text)) : undefined;
       if (page) return page;
       return { ...node, marks: node.marks!.map((mark) => (mark === link ? { ...link, attrs: { ...link.attrs, href: own(href) } } : mark)) };
     }
     return {
       ...node,
       ...(node.type === "image" ? { attrs: { ...node.attrs, src: own(node.attrs?.src) } } : {}),
-      ...(node.content ? { content: node.content.map(adapt) } : {}),
+      ...(node.content ? { content: node.content.map((child) => adapt(child, node.type)) } : {}),
     };
   };
-  return nodes.map(adapt);
+  return nodes.map((node) => adapt(node));
 }
 
 const linkKey = (pageId: string, title: unknown) => `${pageId} ${String(title || t("common.untitled"))}`;
