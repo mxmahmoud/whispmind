@@ -36,6 +36,7 @@ export const TEXTS = {
     close: "Close",
     stopped: "Stopped.",
     stopping: "Stopping…",
+    stoppingLater: "Stopping as soon as the connection is back…",
     stoppedLate: "Stop came too late: the answer was already finished.",
     empty: "The model gave no answer.",
     escape: "Esc to close",
@@ -250,6 +251,7 @@ export const TEXTS = {
     close: "Fermer",
     stopped: "Arrêté.",
     stopping: "Arrêt en cours…",
+    stoppingLater: "Arrêt dès que la connexion sera rétablie…",
     stoppedLate: "L'arrêt est arrivé trop tard : la réponse était déjà terminée.",
     empty: "Le modèle n'a rien répondu.",
     escape: "Échap pour fermer",
@@ -464,6 +466,7 @@ export const TEXTS = {
     close: "Schließen",
     stopped: "Gestoppt.",
     stopping: "Wird gestoppt…",
+    stoppingLater: "Wird gestoppt, sobald die Verbindung wieder da ist…",
     stoppedLate: "Stopp kam zu spät: Die Antwort war schon fertig.",
     empty: "Das Modell hat nichts geantwortet.",
     escape: "Esc zum Schließen",
@@ -678,6 +681,7 @@ export const TEXTS = {
     close: "Cerrar",
     stopped: "Detenido.",
     stopping: "Deteniendo…",
+    stoppingLater: "Se detendrá en cuanto vuelva la conexión…",
     stoppedLate: "Se pulsó Detener demasiado tarde: la respuesta ya estaba terminada.",
     empty: "El modelo no respondió nada.",
     escape: "Esc para cerrar",
@@ -892,6 +896,7 @@ export const TEXTS = {
     close: "Chiudi",
     stopped: "Interrotto.",
     stopping: "Interruzione in corso…",
+    stoppingLater: "Interruzione appena torna la connessione…",
     stoppedLate: "Interrotto troppo tardi: la risposta era già terminata.",
     empty: "Il modello non ha risposto nulla.",
     escape: "Esc per chiudere",
@@ -1899,7 +1904,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * takes no other question. Where the server goes on with an answer that was left, it is `lost` for as long as that is written,
    * and `there` while the server says so: only then is it known to be worked on.
    * `stop`: the person stopped it, which may have come too late: the message is `stopping` until that is known, and what was
-   * made is shown. They may do so while it is looked for as well (`S.halt`): it is a stop like any other from then on.
+   * made is shown. They may do so while it is looked for as well (`S.halt`): it is a stop like any other from then on. While the
+   * server can't be reached it is `away`: it is told of the stop as soon as it can.
    * `instead`: the message to show again when the server never got the request (the one that waits for a
    * yes or a no, for a request that answered it). `before`: the messages to show again then, when the question came after
    * one that waits so: on the server that one still waits.
@@ -1933,7 +1939,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     S.halt = () => {
       stop = true;
       looks = 0;
-      put({ stopping: true, lost: false, there: false, broke: false });
+      put({ stopping: true, away: false, lost: false, there: false, broke: false });
       // Between two networks it doesn't arrive: said again before each look.
       void halt({ askId }).then(wakeAll);
     };
@@ -1972,7 +1978,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           break;
         }
         // Reached again: it is being written, which the conversation says.
-        put({ lost: !stop && stays(), there: true, ...(stop ? { stopping: true } : {}) });
+        put({ lost: !stop && stays(), there: true, ...(stop ? { stopping: true, away: false } : {}) });
       } catch (e) {
         if (e?.status === 404 && !notThere(e) && ++missing > 1) {
           // What it had changed shows that it did reach the server, and was deleted there with its conversation since.
@@ -1988,8 +1994,9 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           else put({ ...shown, pending: false, lost: false, ...(had ? {} : { unsent: true }), error: hadMade ? texts.changesStay : texts.nothingDone }, { anew: true });
           break;
         }
-        // While it is only asked once more, a stop goes on being one.
-        if (!stop || brokeOff(e) || notThere(e)) put({ lost: true, there: false, stopping: false });
+        // A stop goes on being one, also while nobody hears of it; where leaving the answer was the stop, nobody knows what became of it.
+        if (stop && stays()) put({ stopping: true, away: brokeOff(e) || notThere(e) });
+        else if (!stop || brokeOff(e) || notThere(e)) put({ lost: true, there: false, stopping: false });
       }
       const waits = stop ? LOOKS_STOPPED : LOOKS;
       if (await rest(waits[Math.min(looks, waits.length - 1)])) looks = 0;
@@ -3181,7 +3188,7 @@ export async function activate(whispmind) {
   };
   const WEB_LOOKS = ["web", "page"];
   const OWN_LOOKS = ["find", "read", "table", "days"];
-  /** Why a lookup failed, in a line that stands by itself. */
+  /** Why a lookup failed, in a line that stands by itself. Where nothing more is known than that it did, that is said once. */
   const failText = (row) => {
     // On the web it is the person's own no; anywhere else, what the server lets nobody read here.
     if (row.code === "refused" && WEB_LOOKS.includes(row.kind)) return T.lookRefused;
@@ -3501,7 +3508,7 @@ export async function activate(whispmind) {
         ),
       !!m.content && waiting,
       m.lost && h("div", { className: "ai-state", role: "status", "data-assistant-lost": "" }, m.there ? T.stillWriting : T.connectionLost),
-      m.stopping && h("div", { className: "ai-state", role: "status", "data-assistant-stopping": "" }, T.stopping),
+      m.stopping && h("div", { className: "ai-state", role: "status", "data-assistant-stopping": "" }, m.away ? T.stoppingLater : T.stopping),
       m.pending && m.changing && !quiet && (m.v === 2 || (!m.changes && !m.steps && !m.asks)) && h("div", { className: "ai-state" }, T.changing),
       // While the assistant asks something itself, the cards ask nothing beside it: one question at a time.
       m.answer && !moved && ai?.ChangeCards && h(ai.ChangeCards, { answer: m.answer, changes: m.changes, ...(asks ? { asking: true } : {}) }),

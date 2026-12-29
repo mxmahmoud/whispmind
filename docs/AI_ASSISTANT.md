@@ -485,7 +485,8 @@ missing."
 **Stop** ends an answer where it is: the request to the AI service, and whatever is being looked up. What the answer
 changed before that stays, and the chat says so, "Stopped. What was changed before stays, and can be undone.", with
 the cards and **Undo**. A change that still waits for your press has changed nothing: the chat then says "Stopped."
-alone, and the card goes on waiting. When the answer was already over as Stop arrived, the chat says that Stop came too late. An
+alone, and the card goes on waiting. Pressed while the connection is gone, Stop is remembered and carried out as soon as
+it is back, and the chat says that. When the answer was already over as Stop arrived, the chat says that Stop came too late. An
 answer that another window or device of yours is writing in the conversation has **Stop** beside it, too.
 
 **Leaving is not stopping.** Close the chat or the app, or let the phone lock its screen: the server goes on with the

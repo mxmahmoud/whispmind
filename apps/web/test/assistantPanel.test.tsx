@@ -906,9 +906,12 @@ describe("the assistant's chat panel", () => {
       // Nobody knows while the server can't be reached.
       p.says(null);
       await vi.waitFor(() => expect(p.texts("[data-assistant-lost]")).toEqual(["The connection broke. Checking whether it was done…"]), { timeout: 3000 });
-      p.says({ state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true } });
+      // Pressed then, Stop is remembered, and says so for as long as it takes.
       await act(async () => pressNode(p.box.querySelector("[data-assistant-stop-there]")!));
-      await vi.waitFor(() => expect(p.box.querySelector("[data-assistant-stop-there]")).toBeNull());
+      await vi.waitFor(() => expect(p.texts("[data-assistant-stopping]")).toEqual(["Stopping as soon as the connection is back…"]));
+      expect([p.box.querySelector("[data-assistant-stop-there]"), p.texts("[data-assistant-lost]")]).toEqual([null, []]);
+      p.says({ state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true } });
+      await vi.waitFor(() => expect(p.texts("[data-assistant-stopping]")).toEqual([]), { timeout: 3000 });
       const stops = p.told.filter((t) => t.path === "/stop").map((t) => t.body.askId);
       expect(new Set(stops)).toEqual(new Set([p.sent[0]!.body.askId]));
       expect(p.box.textContent).toContain("Stopped.");

@@ -1563,13 +1563,14 @@ describe("an answer that goes on when it is left", () => {
     expect(S.messages[1]).toMatchObject({ content: "It opens ", stopping: true, lost: false });
     await vi.waitFor(() => expect(waits).toHaveLength(2));
     expect(S).toMatchObject({ busy: true, notice: null });
-    expect(S.messages[1]).toMatchObject({ stopping: false, lost: true, there: false });
+    // It is still a stop, which the server hears of later.
+    expect(S.messages[1]).toMatchObject({ stopping: true, away: true, lost: false });
     online = true;
     const before = made.stops().length;
     made.engine.wake();
     await vi.waitFor(() => expect(waits).toHaveLength(3));
     expect(made.stops()).toHaveLength(before + 1);
-    expect(S.messages[1]).toMatchObject({ stopping: true, lost: false });
+    expect(S.messages[1]).toMatchObject({ stopping: true, away: false, lost: false });
     made.engine.wake();
     expect(await sent).toEqual({ ok: true });
     expect(new Set(made.stops().map((which) => which.askId))).toEqual(new Set([made.streams[0]!.init.body.askId]));
