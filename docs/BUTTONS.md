@@ -298,8 +298,9 @@ field has that name.
 A tab that has been open for long, or a desktop app that wasn't updated, can be older than the app that somebody else sets
 buttons up with. It then says so, rather than saving over what it doesn't know:
 
-- When it can't read a button's settings, such as a kind of step that is new, the button keeps its name, can't be pressed
-  and says **Reload, or update the app**.
+- When it can't read a button's settings, such as a kind of step or of question that is new, the button keeps its name,
+  can't be pressed and says **Reload, or update the app**. An app up to 6.4.1 does so with a question for [photos and
+  files](#photos-and-files).
 - When it can read them, but would drop a part of them on saving, the button works as usual.
 
 In both cases its settings open only after a question. **Edit anyway** goes on with what can be read; the rest is lost for
@@ -459,9 +460,9 @@ and other routines use the server's. A new routine starts in the time zone of th
 
 ## Forms
 
-Fields are text, long text, number, date, choice, checkbox or person, each possibly required. The form opens when the
-button is clicked; its answers then fill the steps' `{{form.<field>}}`. A date can start with today, the day it is for
-whoever opens the form.
+Fields are text, long text, number, date, choice, checkbox, person or [photo or file](#photos-and-files), each possibly
+required. The form opens when the button is clicked; its answers then fill the steps' `{{form.<field>}}`. A date can
+start with today, the day it is for whoever opens the form.
 
 ### Choices from a column
 
@@ -494,6 +495,29 @@ choice ticked (not for rows, and not with more than 100). A step uses the answer
 - A webhook without a body of its own gets the names as a list.
 
 A single choice fills a relation in the same way, when the choices are rows of the database it leads to.
+
+### Photos and files
+
+A field of the type **Photo or file** takes photos and files, for a receipt or the photo of a repair. On a phone or a
+tablet, **Take a photo** opens the camera; **Choose files** offers what the device has. The [Android
+app](DESKTOP.md#android) opens the camera from the version after 6.4.1 on; an older one offers the list of files instead.
+
+- **Where they go.** Into a **Files** column of the row that a step **Add a row to a database** adds. The step shows
+  these columns as soon as the form has such a field: choose the field there. A button whose files no step takes can't be
+  saved. If the column is deleted or gets another type later, the button says so when it is pressed, and nothing is done.
+- **How many.** At most 10 files at once, all fields of the form together, each up to the server's upload limit
+  (`MAX_UPLOAD_MB`, see [DEPLOYMENT.md](DEPLOYMENT.md)).
+- **In which order.** The steps run first, then the form sends the files to the new row and says how far it is. So a
+  routine that runs when a row is added runs before they are there. They count as a change by the person who pressed the
+  button, as when a file is added in the row by hand. A step with **Open it afterwards** opens the row once the files are
+  sent.
+- **When a file can't be sent**, because it is too large or the connection dropped, the row and the other files stay.
+  The form names the file and offers **Send again**, which sends only what is missing: the button doesn't run a second
+  time. After **Close**, files can still be added in the row itself. When a later step of the button fails, the rows that
+  were added before it stay too, but without the files.
+- **In a text**, `{{form.<field>}}` gives the names of the files. A webhook without a body of its own gets the names as a
+  list, and never the files.
+- "Change this row" takes no files, and a [public form](#public-link) doesn't ask for any.
 
 ### Public link
 
@@ -528,6 +552,9 @@ called nor its rows. They are read with the rights of the person who published t
 option added later is offered as well. The rows of a relation are never shown: a form that asks for them can't be
 published. A public form closes once its column is gone, leads to rows, or can't be opened any more by the person who
 published it. Its settings then say that it is closed.
+
+**Photos and files.** Visitors aren't asked for files: such a question stays out of the public form and counts as not
+answered, also when it is required.
 
 **People.** Visitors aren't asked questions about people, as they may not see who has an account: such a question stays
 out of the public form and counts as not answered, also when it is required. A name or an email that a visitor types can

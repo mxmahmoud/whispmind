@@ -530,9 +530,9 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   [Servers.kt](../apps/desktop/android/Servers.kt) and the six files of the widgets beside it), the resources of the
   widgets and of the icon's shortcuts ([res/](../apps/desktop/android/res)), the network settings
   ([network_security_config.xml](../apps/desktop/android/network_security_config.xml)) and the manifest, which gets the
-  permissions for the local network, the microphone and notifications, says that the app looks for speech recognition and
-  voices, and names what Android starts without the app's window (`NoticesReceiver`, `NoticesJob`, the widgets, what
-  takes their presses, and `WidgetSetup`, the setup of a list).
+  permissions for the local network, the microphone and notifications, says that the app looks for speech recognition,
+  voices and a camera app, and names what Android starts without the app's window (`NoticesReceiver`, `NoticesJob`, the
+  widgets, what takes their presses, and `WidgetSetup`, the setup of a list).
   The script checks each place before it replaces anything, and the build stops with a message when Tauri's template
   changed.
 - Gradle, run by `tauri android build`, is the version Tauri's project template names, checked against the
@@ -567,17 +567,22 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   app's manifest names two permissions for it: `RECORD_AUDIO`, the one that is asked for, and `MODIFY_AUDIO_SETTINGS`,
   which the web view needs to record and which Android grants without a question. It also says that the app runs without
   a microphone, so that a store doesn't keep it from devices without one.
+- **Photos.** **Take a photo** in the form of a button ([BUTTONS.md](BUTTONS.md#photos-and-files)) opens the phone's own
+  camera app, and the photo goes into the form. So the app needs no permission for the camera, and its manifest names
+  none: named there, the web view would ask for it. The app up to 6.4.1 offers the list of files instead, and so does this
+  one on a device without a camera app.
 - **Network settings.** One file allows plain HTTP for every address, as described above, and makes the app trust the
   certificate authorities that the device's owner added, besides the system's (what that means: "Certificates of your
   own authority", above).
-- **What the app looks for.** The manifest says that the app looks for speech recognition and for voices (`<queries>`):
-  from Android 11 on, an app is told that there are none otherwise. It is no permission.
+- **What the app looks for.** The manifest says that the app looks for speech recognition, for voices and for a camera app
+  (`<queries>`): from Android 11 on, an app is told that there are none otherwise. It is no permission.
 - **Checks of the build.** The workflow stops when the runner's newest NDK is older than r28, the first that prepares
   native libraries for devices with 16 KB memory pages. The finished .apk is checked before it is kept: its package,
   Android levels, permissions (the internet, the local network, the two for the microphone, the five for notifications
-  and one that AndroidX adds for its own use; any other stops the build), that it looks for speech recognition and
-  voices, the parts for notifications and widgets, that other apps can start none of its parts but the window, that the
-  widgets are kept off the lock screen, network settings, processors, and the alignment of its libraries.
+  and one that AndroidX adds for its own use; any other stops the build), that it looks for speech recognition, voices and
+  a camera app, the file provider of Tauri's template that gives the camera app a place for a photo, the parts for
+  notifications and widgets, that other apps can start none of its parts but the window, that the widgets are kept off
+  the lock screen, network settings, processors, and the alignment of its libraries.
   [check-android-apk.sh](../apps/desktop/scripts/check-android-apk.sh) does this, and also runs on a downloaded file. The
   workflow also runs the tests in [android/test](../apps/desktop/android/test): what a widget shows in which case,
   what is kept for it and when it goes, which networks count as the same, and which addresses a link may open.
