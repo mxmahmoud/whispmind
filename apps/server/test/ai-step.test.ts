@@ -15,7 +15,7 @@ import {
 import { isOutside, noteOutside } from "../src/ai-outside.js";
 import { createAiRuns } from "../src/ai-runs.js";
 import { linkKey } from "../src/ai-links.js";
-import { aiAddress, aiMarkdown, aiUrlCell, lacksWeb, onlyLinkLeft, plainText, saysNothing } from "../src/ai-step.js";
+import { aiAddress, aiMarkdown, aiUrlCell, lacksWeb, onlyLinkLeft, plainText, whyQuiet } from "../src/ai-step.js";
 import { AiProviderError, type AiProvider } from "../src/ai-types.js";
 import { createAutomations, PAUSE_TIME } from "../src/automations.js";
 import { aiRuns, automationRuns, automations, carriedWords, pages, pastPageWriters } from "../src/db/schema.js";
@@ -1370,15 +1370,21 @@ describe("rows an AI step adds", () => {
     expect([none, failed, extracts, left].map((r) => lacksWeb(textStep, r))).toEqual([false, false, false, false]);
   });
 
-  it("knows a text that says nothing, and whether the web it was to look at was there", () => {
+  it("knows why a text says nothing: only when all was read is there nothing to report", () => {
     const quiet = buttonStepSchema.parse(step({ sources: { web: true }, output: { kind: "text", mayBeEmpty: true } }));
     const said = (text: string, notices: string[] = [], webRead = false) => ({ web: webRead, webRead, notices, output: { kind: "text", text } });
-    expect([said(""), said(" \n"), said("Two shows."), null].map((r) => saysNothing(quiet, r))).toEqual([true, true, false, false]);
-    expect(saysNothing(buttonStepSchema.parse(step({ ...rows() })), { output: { kind: "rows", rows: [] } })).toBe(false);
-    expect(saysNothing({ type: "update_row", values: {} }, said(""))).toBe(false);
+    expect([said(""), said(" \n"), said("Two shows."), null].map((r) => whyQuiet(quiet, r))).toEqual(["nothing_to_say", "nothing_to_say", null, null]);
+    expect(whyQuiet(buttonStepSchema.parse(step({ ...rows() })), { output: { kind: "rows", rows: [] } })).toBeNull();
+    expect(whyQuiet({ type: "update_row", values: {} }, said(""))).toBeNull();
     // Nobody knows whether there was something when the web failed or was off. A search that found nothing is an answer.
-    const silent = [said("", ["web_failed"]), said("", ["web_off"]), said("", ["web_nothing"]), said("", ["web_failed"], true), said("Two shows.", ["web_failed"])];
-    expect(silent.map((r) => lacksWeb(quiet, r))).toEqual([true, true, false, false, false]);
+    const silent = [said("", ["web_failed"]), said("", ["web_off"]), said("", ["web_nothing"]), said("Two shows.", ["web_failed"])];
+    expect(silent.map((r) => whyQuiet(quiet, r))).toEqual(["no_web", "no_web", "nothing_to_say", null]);
+    // Nor when something else was missing: with a page of the web read, that is what is said.
+    const missed = [said("", ["sources_missing"]), said("", ["sources_missing", "web_failed"], true), said("", ["sources_missing", "web_off"])];
+    expect(missed.map((r) => whyQuiet(quiet, r))).toEqual(["sources_missing", "sources_missing", "no_web"]);
+    // The address in the row that is never opened is a rule, whatever else was read.
+    expect([said("", ["link_not_read"]), said("", ["link_not_read"], true)].map((r) => whyQuiet(quiet, r))).toEqual(["link_not_read", "link_not_read"]);
+    expect(whyQuiet(quiet, said("", ["instructions_in_sources", "sources_missing"]))).toBe("instructions");
   });
 
   it("leaves out a row that a unique column refuses, and adds none without the right to", async () => {

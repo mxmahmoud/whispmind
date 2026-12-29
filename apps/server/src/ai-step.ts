@@ -16,6 +16,7 @@ import {
   t,
   usesAi,
   VALUELESS_OPERATORS,
+  type AiRunNotice,
   type AiRunSource,
   type AiStep,
   type AiStepEach,
@@ -612,6 +613,7 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
   // Told with what the run read of the chosen sources, and what it didn't: counts, for its owner alone. The row and the views
   // go with the request, so that the run doesn't read them itself.
   let read = (own ? 1 : 0) + (view && !view.none ? 1 : 0);
+  let withheld = view?.none ? 1 : 0;
   let columnsLeft = (own?.columns ?? 0) + (view?.leftOut() ?? 0);
   // The chosen pages and databases go as ids: the run reads them itself. Only a view needs its author to be asked for.
   const scope = {
@@ -628,7 +630,8 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
         data.push({ title: "Rows of a view", text: rows.text, chosen: rows.whole ? "whole" : "part" });
         // `chosen` speaks of the rows only: a view can be given whole, without all of its columns.
         columnsLeft += rows.leftOut();
-        if (!rows.none) read++;
+        if (rows.none) withheld++;
+        else read++;
       } else scope.skipped++;
     }
   }
@@ -668,7 +671,13 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
     // There is an address, which may not be read: the run says that it went without it. An empty cell holds nothing to miss.
     ...(written && !rowUrl ? { rowUrlLeft: true } : {}),
     ...(addresses.length ? { addresses } : {}),
-    scope: { ...scope, ...(read ? { given: read } : {}), ...(leftOut ? { leftOut } : {}), ...(columnsLeft ? { columns: columnsLeft } : {}) },
+    scope: {
+      ...scope,
+      ...(read ? { given: read } : {}),
+      ...(leftOut ? { leftOut } : {}),
+      ...(columnsLeft ? { columns: columnsLeft } : {}),
+      ...(withheld ? { withheld } : {}),
+    },
     workspace: sources.workspace,
     web: sources.web,
     domains: sources.domains,
@@ -738,11 +747,21 @@ export function proposedCells(
     });
 }
 
-/** Whether an AI step had nothing to report, and is to say nothing then: the steps after it have nothing to write or to tell. */
-export function saysNothing(step: ButtonStep | undefined, result: unknown): boolean {
-  if (step?.type !== "ai" || step.output.kind !== "text") return false;
-  const { output } = (result ?? {}) as Partial<AiTaskResult>;
-  return output?.kind === "text" && !output.text.trim();
+/**
+ * Why a run ends without a word when its AI step had nothing to report and is to say nothing then: the steps after it have nothing to
+ * write or to tell. Null when it has something. "nothing_to_say" only when all that it was to read was there: it is a run that went
+ * well. With any other reason nobody knows whether there was something, and its owner has to hear of what stays away.
+ */
+export function whyQuiet(step: ButtonStep | undefined, result: unknown): AutomationSkipReason | null {
+  if (step?.type !== "ai" || step.output.kind !== "text") return null;
+  const { output, notices, webRead } = (result ?? {}) as Partial<AiTaskResult>;
+  if (output?.kind !== "text" || output.text.trim()) return null;
+  const told = (...some: AiRunNotice[]) => Array.isArray(notices) && some.some((notice) => notices.includes(notice));
+  // Words in a source that are addressed to an AI may be why nothing is left.
+  if (told("instructions_in_sources")) return "instructions";
+  if (webRead !== true && told("web_failed", "web_off")) return "no_web";
+  if (told("sources_missing")) return "sources_missing";
+  return told("link_not_read") ? "link_not_read" : "nothing_to_say";
 }
 
 /**
@@ -750,16 +769,12 @@ export function saysNothing(step: ButtonStep | undefined, result: unknown): bool
  * be read, those its author named included. What it worked out all the same would come from the model's memory, or from the
  * few words the search service says of a page, which are enough for an answer that names its sources but not for rows added
  * unseen. Not when it rated the rows there already, for which it needs no page: there are no new ones in its result then.
- *
- * So it is when it had nothing to say (saysNothing) while the web failed or was off: nobody knows then whether there was something,
- * and its owner has to hear of a search that stays away. A search that worked and found nothing is an answer.
  */
 export function lacksWeb(step: ButtonStep | undefined, result: unknown): boolean {
-  if (step?.type !== "ai") return false;
+  if (step?.type !== "ai" || step.output.kind !== "rows") return false;
   const { webRead, notices, output } = (result ?? {}) as Partial<AiTaskResult>;
   // The address of the row's own column is only missed when there was one to read, or one that might not be.
   const missed = Array.isArray(notices) && (notices.includes("web_failed") || notices.includes("web_off") || notices.includes("link_not_read"));
-  if (step.output.kind !== "rows") return webRead !== true && missed && saysNothing(step, result);
   if (output?.kind === "rows" && !output.rows.length && output.rated?.length) return false;
   return webRead !== true && (step.sources.web || missed);
 }

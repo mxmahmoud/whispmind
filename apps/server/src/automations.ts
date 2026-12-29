@@ -42,6 +42,7 @@ import {
   weatherHolds,
   zonedMinute,
   type AiStep,
+  type AiTaskResult,
   type Automation,
   type AutomationAccess,
   type AutomationPausedReason,
@@ -81,7 +82,7 @@ import { rowOf } from "./pages.js";
 import { actingAs, caller, cellText, countsOf, nothingDone, peopleNames, publicFormFills, runButton, type StepsDone } from "./buttons.js";
 import type { AiRuns } from "./ai-runs.js";
 import type { AiRunRecord } from "./ai-types.js";
-import { AI_STEP_PROBLEMS, aiFailure, aiOutcome, aiStepRequest, aiStepsAllowed, lacksWeb, onlyLinkLeft, saysNothing, type AiOutcome } from "./ai-step.js";
+import { AI_STEP_PROBLEMS, aiFailure, aiOutcome, aiStepRequest, aiStepsAllowed, lacksWeb, onlyLinkLeft, whyQuiet, type AiOutcome } from "./ai-step.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { HttpError } from "./http.js";
 import { withLocale } from "./i18n.js";
@@ -141,7 +142,8 @@ export const PAUSE_TIME = 30 * 60_000;
 export const PAUSE_AT_ONCE = 20;
 /**
  * What the owner is told when its latest runs were skipped for one of these reasons: somebody has to act for it to run again.
- * Not for an address in the row that may not be opened (link_not_read): that is a rule, and nothing is to be set right.
+ * Not for an address in the row that may not be opened (link_not_read): that is a rule, and nothing is to be set right. Nor for words
+ * addressed to an AI (instructions): the owner is told of these at once (resume).
  */
 const LOOKS: Partial<Record<AutomationSkipReason, MessageKey>> = {
   budget: "routine.look.budget",
@@ -150,7 +152,10 @@ const LOOKS: Partial<Record<AutomationSkipReason, MessageKey>> = {
   provider_unavailable: "routine.look.provider_unavailable",
   holds_full: "routine.look.holds_full",
   no_web: "routine.look.no_web",
+  sources_missing: "routine.look.sources_missing",
 };
+/** Reasons that count as one in a row of skips: what couldn't be read is one page today and all of them tomorrow. */
+const UNREAD: readonly (string | null)[] = ["no_web", "sources_missing"] satisfies AutomationSkipReason[];
 /** At most this many of those with the full role on its database are told that it was paused, when its owner can't run it. */
 const HOLDERS_TOLD_MAX = 20;
 /**
@@ -879,7 +884,8 @@ export function createAutomations(app: FastifyInstance) {
    * Writes how a run ended on its line. `counts` false: an error that is no fault of the automation (a stop of the
    * server, a person who stopped its AI run); it has no duration and isn't counted among its failures in a row. Nor is a
    * trial, which somebody starts to see what comes of it: it isn't counted as a run that went well either.
-   * `outcome`: what it did, unless it was skipped; in counts only, as everyone who reads the database sees them.
+   * `outcome`: what it did, or what it couldn't read when it was skipped for that; in counts only, as everyone who reads the
+   * database sees them.
    * `keep`: the older runs past those kept stay until the next one ends, as this one may be among them.
    * Someone may have taken the automation over while it ran: they are not told why it failed (forgetRunTexts), and it says
    * nothing of the automation as they saved it.
@@ -1216,6 +1222,7 @@ export function createAutomations(app: FastifyInstance) {
     let note: string | null = null;
     let reason: AutomationSkipReason | null = null;
     let ai: AiOutcome | null = null;
+    let quiet: AutomationSkipReason | null = null;
     const done = nothingDone();
     try {
       const author = authorOf(a);
@@ -1223,7 +1230,7 @@ export function createAutomations(app: FastifyInstance) {
       if ((!a.enabled && !opts.manual) || author.id !== run.userId || !readable(a)) reason = "changed";
       else if (isGuest(author)) throw guestForbidden();
       else if (lacksWeb(stepsOf(a)[0], run.result)) reason = onlyLinkLeft(stepsOf(a)[0], run.result) ? "link_not_read" : "no_web";
-      else if (saysNothing(stepsOf(a)[0], run.result)) reason = "nothing_to_say";
+      else if ((quiet = whyQuiet(stepsOf(a)[0], run.result))) reason = quiet;
       else {
         const at = opts.at ?? new Date();
         const result = (ai = aiOutcome(run.result, app.config.appUrl));
@@ -1245,11 +1252,14 @@ export function createAutomations(app: FastifyInstance) {
       error = err instanceof Error ? err.message : String(err);
       app.log.warn({ err, automation: a.id }, "An automation failed after its AI step");
     }
-    const unread = ai?.result.unread;
-    const outcome = reason ? undefined : { ...countsOf(done), ...(unread ? { unread } : {}), ...(trial ? { trial } : {}) };
+    // Also of a run that ends without a word: how many of the chosen sources weren't there is said as for any other.
+    const unread = quiet ? (run.result as Partial<AiTaskResult>).unread : ai?.result.unread;
+    const outcome = reason && !(quiet && unread) ? undefined : { ...countsOf(done), ...(unread ? { unread } : {}), ...(trial ? { trial } : {}) };
     if (error && stopped) end(a, job.lineId, 0, { error: interrupted(a.id), counts: false, outcome });
     else end(a, job.lineId, Date.now() - run.createdAt.getTime(), { error, reason, note, outcome });
     if (trial && (reason || (error && !stopped))) trialEnded(a, lineId, { reason, error });
+    // Told as a result that waits for such words is, though there is none to look at. One entry, whichever run it was.
+    else if (reason === "instructions") tellAuthor(a, `instructions:${a.id}`, (l) => lookTitle(a, l), (l) => tIn(l, "routine.look.instructions"));
   }
 
   /**
@@ -1641,7 +1651,8 @@ export function createAutomations(app: FastifyInstance) {
     const advice = LOOKS[reason];
     if (!advice) return;
     const latest = latestRuns(db, a.id, ROUTINE_LIMITS.looksAfterSkips, inArray(automationRuns.status, ["ok", "error", "skipped"]));
-    if (latest.length < ROUTINE_LIMITS.looksAfterSkips || latest.some((r) => r.status !== "skipped" || r.error !== reason)) return;
+    const alike = (one: string | null) => one === reason || (UNREAD.includes(one) && UNREAD.includes(reason));
+    if (latest.length < ROUTINE_LIMITS.looksAfterSkips || latest.some((r) => r.status !== "skipped" || !alike(r.error))) return;
     const key = `look:${a.id}`;
     const told = db
       .select({ at: automationNotices.createdAt })
@@ -1658,13 +1669,10 @@ export function createAutomations(app: FastifyInstance) {
         .get();
     // Said while the clock was ahead, what went well since can't be told by its time: once more, then.
     if (told && told.at <= until && !wellSince(told.at)) return;
-    tellAuthor(
-      a,
-      key,
-      (l) => tIn(l, "routine.look.title", { name: a.name || tIn(l, "routine.list.untitled") }),
-      (l) => tIn(l, advice),
-    );
+    tellAuthor(a, key, (l) => lookTitle(a, l), (l) => tIn(l, advice));
   }
+
+  const lookTitle = (a: AutomationRow, l: Locale) => tIn(l, "routine.look.title", { name: a.name || tIn(l, "routine.list.untitled") });
 
   const failedTitle = (a: AutomationRow, l: Locale) =>
     a.name ? tIn(l, "automation.notice.failed", { name: a.name }) : tIn(l, "automation.notice.failedUnnamed");

@@ -484,6 +484,7 @@ export const fr: Messages = {
   "ai.notice.page_in_part": "Seules des parties ont été lues : il y a trop à lire pour tout prendre.",
   "ai.notice.plan_simplified": "Aucun plan n'a pu être établi : la demande a été traitée comme une seule question.",
   "ai.notice.references_removed": "Des renvois vers des sources qui n'existent pas ont été retirés.",
+  "ai.notice.sources_missing": "Tout ce qui était à lire n'a pas pu être lu : il y a peut-être quand même quelque chose à signaler.",
   "ai.notice.suggestions": { one: "L'assistant IA suggère {count} modification", other: "L'assistant IA suggère {count} modifications" },
   "ai.notice.suggestionsBody": "Votre réponse est prête. Rien ne change tant que vous n'appliquez rien.",
   "ai.notice.suggestions_failed": "Aucune modification utilisable n'a pu être suggérée.",
@@ -951,6 +952,7 @@ export const fr: Messages = {
   "automation.skip.expired": "Résultat expiré : il n'a pas été appliqué à temps.",
   "automation.skip.holds_full": "Ignorée : trop de résultats attendaient un accord.",
   "automation.skip.hourly_limit": "Ignorée : limite horaire atteinte.",
+  "automation.skip.instructions": "Ignorée : une source contenait un texte destiné à une IA et, après la vérification, il ne restait rien à signaler.",
   "automation.skip.link_not_read":
     "Ignorée : l'adresse web de la ligne n'est pas lue lorsqu'un formulaire ou un service connecté a pu l'écrire, ni lors d'un essai ; rien n'a donc été ajouté.",
   "automation.skip.loop_guard": "Ignorée : elle s'est déjà exécutée trop souvent pour cette ligne.",
@@ -958,6 +960,7 @@ export const fr: Messages = {
   "automation.skip.no_web": "Ignorée : aucune page web n'a pu être lue, rien n'a donc été ajouté.",
   "automation.skip.nothing_to_say": "Ignorée : il n'y avait rien à signaler.",
   "automation.skip.provider_unavailable": "Ignorée : le service d'IA n'était pas disponible.",
+  "automation.skip.sources_missing": "Ignorée : il n'y avait rien à signaler dans ce qui a pu être lu, mais tout n'a pas pu être lu.",
   "automation.skip.weather_unavailable": "Ignorée : aucune prévision n'était disponible.",
   "automation.state.held": "En attente d'un accord.",
   "automation.state.queued": "En attente de son tour.",
@@ -3471,6 +3474,8 @@ export const fr: Messages = {
     "Ses dernières exécutions ont été ignorées car le budget d'IA est épuisé, ou il en reste trop peu pour cette routine : espacez-les, ou demandez à un administrateur d'augmenter la limite.",
   "routine.look.holds_full":
     "Ses dernières exécutions ont été ignorées car trop de résultats attendent votre accord : appliquez-les ou ignorez-les dans l'historique.",
+  "routine.look.instructions":
+    "Une source contenait un texte destiné à une IA et, après la vérification, il ne restait rien à signaler. Ouvrez l'exécution dans l'historique pour voir ce qu'elle a lu, et examinez ces sources.",
   "routine.look.no_web":
     "Ses dernières exécutions ont été ignorées car aucune page web n'a pu être lue : vérifiez la tâche et les sites qu'elle peut consulter, ou demandez à un administrateur si la recherche sur le web est configurée.",
   "routine.look.owner": "La personne au nom de laquelle elle s'exécute ne peut plus l'exécuter : enregistrez-la vous-même pour la reprendre, ou supprimez-la.",
@@ -3478,6 +3483,8 @@ export const fr: Messages = {
     "La personne au nom de laquelle elle s'exécute ne peut plus l'exécuter, et personne d'autre ne peut la modifier : supprimez-la, puis recréez-la si vous en avez encore besoin.",
   "routine.look.provider_unavailable":
     "Ses dernières exécutions ont été ignorées car le service d'IA n'a pas répondu ou était trop sollicité : demandez à un administrateur de vérifier ses réglages.",
+  "routine.look.sources_missing":
+    "Ses dernières exécutions n'avaient rien à signaler, mais n'ont pas pu lire tout ce qu'elles devaient lire. Vérifiez les pages, les bases de données et les sites choisis pour elle ; dans l'historique, une exécution montre ce qu'elle a lu.",
   "routine.look.title": "« {name} » demande votre attention",
   "routine.look.weather_unavailable":
     "Ses dernières exécutions ont été ignorées faute de prévisions météo : demandez à un administrateur si la météo est toujours activée.",

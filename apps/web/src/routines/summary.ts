@@ -572,6 +572,8 @@ export function outcomeText(run: Run, refs?: RoutineRefs): string {
   else if (run.status === "error") text = t("routine.line.failed");
   else text = countTexts(run, refs).join(", ") || t("routine.line.done");
   text = capital(text);
+  // Beside why nothing came of it, how much of what it was to read wasn't there.
+  if (run.status === "skipped" && run.outcome?.unread) text += ` · ${t("routine.line.unread", { count: run.outcome.unread })}`;
   return run.outcome?.trial ? t("routine.line.trial", { result: text }) : text;
 }
 

@@ -485,6 +485,7 @@ export const de: Catalogue = {
   "ai.notice.page_in_part": "Es wurden nur Teile gelesen: Es ist zu viel, um alles zu lesen.",
   "ai.notice.plan_simplified": "Es konnte kein Plan erstellt werden: Die Anfrage wurde als eine einzige Frage bearbeitet.",
   "ai.notice.references_removed": "Verweise auf Quellen, die es nicht gibt, wurden entfernt.",
+  "ai.notice.sources_missing": "Nicht alles, was zu lesen war, konnte gelesen werden: Vielleicht gibt es doch etwas zu berichten.",
   "ai.notice.suggestions": { one: "Der KI-Assistent schlägt {count} Änderung vor", other: "Der KI-Assistent schlägt {count} Änderungen vor" },
   "ai.notice.suggestionsBody": "Deine Antwort ist fertig. Nichts ändert sich, bevor du es übernimmst.",
   "ai.notice.suggestions_failed": "Es konnte keine brauchbare Änderung vorgeschlagen werden.",
@@ -952,6 +953,7 @@ export const de: Catalogue = {
   "automation.skip.expired": "Ergebnis abgelaufen: Es wurde nicht rechtzeitig übernommen.",
   "automation.skip.holds_full": "Übersprungen: Zu viele Ergebnisse warteten auf ein OK.",
   "automation.skip.hourly_limit": "Übersprungen: Stundenlimit erreicht.",
+  "automation.skip.instructions": "Übersprungen: Eine Quelle enthielt Text, der sich an eine KI richtet, und nach der Prüfung blieb nichts zu berichten.",
   "automation.skip.link_not_read":
     "Übersprungen: Die Webadresse in der Zeile wird nicht gelesen, wenn ein Formular oder ein verbundener Dienst sie geschrieben haben könnte, und auch nicht in einem Probelauf; daher wurde nichts hinzugefügt.",
   "automation.skip.loop_guard": "Übersprungen: Sie lief für diese Zeile schon zu oft.",
@@ -959,6 +961,7 @@ export const de: Catalogue = {
   "automation.skip.no_web": "Übersprungen: Keine Webseite konnte gelesen werden, daher wurde nichts hinzugefügt.",
   "automation.skip.nothing_to_say": "Übersprungen: Es gab nichts zu berichten.",
   "automation.skip.provider_unavailable": "Übersprungen: Der KI-Dienst war nicht erreichbar.",
+  "automation.skip.sources_missing": "Übersprungen: Im Gelesenen gab es nichts zu berichten, aber nicht alles konnte gelesen werden.",
   "automation.skip.weather_unavailable": "Übersprungen: Es lag keine Vorhersage vor.",
   "automation.state.held": "Wartet auf ein OK.",
   "automation.state.queued": "Wartet, bis sie an der Reihe ist.",
@@ -3473,6 +3476,8 @@ export const de: Catalogue = {
   "routine.look.budget":
     "Die letzten Ausführungen wurden übersprungen, weil das KI-Budget aufgebraucht ist oder für diese Routine nicht mehr reicht: Lass sie seltener laufen oder bitte einen Administrator, das Limit zu erhöhen.",
   "routine.look.holds_full": "Die letzten Ausführungen wurden übersprungen, weil zu viele Ergebnisse auf dein OK warten: Übernimm oder verwirf sie im Verlauf.",
+  "routine.look.instructions":
+    "Eine Quelle enthielt Text, der sich an eine KI richtet, und nach der Prüfung blieb nichts zu berichten. Öffne die Ausführung im Verlauf, um zu sehen, was sie gelesen hat, und sieh dir diese Quellen an.",
   "routine.look.no_web":
     "Die letzten Ausführungen wurden übersprungen, weil keine Webseite gelesen werden konnte: Prüfe die Aufgabe und die Websites, die sie durchsuchen darf, oder frag einen Administrator, ob die Websuche eingerichtet ist.",
   "routine.look.owner": "Die Person, als die sie läuft, kann sie nicht mehr ausführen: Speichere sie selbst, um sie zu übernehmen, oder lösche sie.",
@@ -3480,6 +3485,8 @@ export const de: Catalogue = {
     "Die Person, als die sie läuft, kann sie nicht mehr ausführen, und niemand sonst kann sie ändern: Lösche sie und richte sie neu ein, falls du sie noch brauchst.",
   "routine.look.provider_unavailable":
     "Die letzten Ausführungen wurden übersprungen, weil der KI-Dienst nicht geantwortet hat oder überlastet war: Bitte einen Administrator, seine Einstellungen zu prüfen.",
+  "routine.look.sources_missing":
+    "Die letzten Ausführungen hatten nichts zu berichten, konnten aber nicht alles lesen, was sie lesen sollten. Prüfe die dafür gewählten Seiten, Datenbanken und Websites; im Verlauf zeigt eine Ausführung, was sie gelesen hat.",
   "routine.look.title": "„{name}“ braucht deine Aufmerksamkeit",
   "routine.look.weather_unavailable":
     "Die letzten Ausführungen wurden übersprungen, weil keine Wettervorhersage vorlag: Frag einen Administrator, ob das Wetter noch eingeschaltet ist.",

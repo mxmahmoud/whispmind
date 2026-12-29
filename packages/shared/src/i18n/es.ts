@@ -485,6 +485,7 @@ export const es: Catalogue = {
   "ai.notice.page_in_part": "Solo se leyeron algunas partes: hay demasiado para leerlo todo.",
   "ai.notice.plan_simplified": "No se pudo preparar un plan: la solicitud se trató como una sola pregunta.",
   "ai.notice.references_removed": "Se quitaron referencias a fuentes que no existen.",
+  "ai.notice.sources_missing": "No se pudo leer todo lo que había que leer: puede que sí haya algo que contar.",
   "ai.notice.suggestions": { one: "El asistente de IA sugiere {count} cambio", other: "El asistente de IA sugiere {count} cambios" },
   "ai.notice.suggestionsBody": "Tu respuesta está lista. Nada cambia hasta que lo apliques.",
   "ai.notice.suggestions_failed": "No se pudo sugerir ningún cambio utilizable.",
@@ -953,6 +954,7 @@ export const es: Catalogue = {
   "automation.skip.expired": "Resultado caducado: no se aplicó a tiempo.",
   "automation.skip.holds_full": "Omitida: había demasiados resultados esperando el visto bueno.",
   "automation.skip.hourly_limit": "Omitida: límite por hora alcanzado.",
+  "automation.skip.instructions": "Omitida: una fuente contenía texto dirigido a una IA y, tras la revisión, no quedó nada que contar.",
   "automation.skip.link_not_read":
     "Omitida: la dirección web de la fila no se lee cuando un formulario o un servicio conectado ha podido escribirla, ni en una prueba, así que no se añadió nada.",
   "automation.skip.loop_guard": "Omitida: ya se ejecutó demasiadas veces para esta fila.",
@@ -960,6 +962,7 @@ export const es: Catalogue = {
   "automation.skip.no_web": "Omitida: no se pudo leer ninguna página web, así que no se añadió nada.",
   "automation.skip.nothing_to_say": "Omitida: no había nada que contar.",
   "automation.skip.provider_unavailable": "Omitida: el servicio de IA no estaba disponible.",
+  "automation.skip.sources_missing": "Omitida: no había nada que contar en lo que se pudo leer, pero no se pudo leer todo.",
   "automation.skip.weather_unavailable": "Omitida: no había ninguna previsión disponible.",
   "automation.state.held": "Esperando el visto bueno.",
   "automation.state.queued": "Esperando su turno.",
@@ -3466,6 +3469,8 @@ export const es: Catalogue = {
     "Sus últimas ejecuciones se omitieron porque el presupuesto de IA está agotado o queda demasiado poco para esta rutina: haz que se ejecute menos a menudo o pide a un administrador que suba el límite.",
   "routine.look.holds_full":
     "Sus últimas ejecuciones se omitieron porque hay demasiados resultados esperando tu visto bueno: aplícalos o descártalos en el historial.",
+  "routine.look.instructions":
+    "Una fuente contenía texto dirigido a una IA y, tras la revisión, no quedó nada que contar. Abre la ejecución en el historial para ver qué leyó y revisa esas fuentes.",
   "routine.look.no_web":
     "Sus últimas ejecuciones se omitieron porque no se pudo leer ninguna página web: revisa la tarea y los sitios web en los que puede buscar, o pregunta a un administrador si la búsqueda en la web está configurada.",
   "routine.look.owner": "La persona en cuyo nombre se ejecuta ya no puede ejecutarla: guárdala tú para hacerte cargo de ella o elimínala.",
@@ -3473,6 +3478,8 @@ export const es: Catalogue = {
     "La persona en cuyo nombre se ejecuta ya no puede ejecutarla y nadie más puede cambiarla: elimínala y vuelve a crearla si todavía la necesitas.",
   "routine.look.provider_unavailable":
     "Sus últimas ejecuciones se omitieron porque el servicio de IA no respondió o estaba demasiado ocupado: pide a un administrador que revise su configuración.",
+  "routine.look.sources_missing":
+    "Sus últimas ejecuciones no tenían nada que contar, pero no pudieron leer todo lo que debían leer. Revisa las páginas, las bases de datos y los sitios web elegidos para ella; en el historial, cada ejecución muestra lo que leyó.",
   "routine.look.title": "«{name}» necesita tu atención",
   "routine.look.weather_unavailable":
     "Sus últimas ejecuciones se omitieron porque no había previsión del tiempo: pregunta a un administrador si el tiempo sigue activado.",

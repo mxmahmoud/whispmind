@@ -629,6 +629,11 @@ describe("a run of History", () => {
     }
     expect(run("skipped", null, "daily_limit")).toBe("Skipped: daily limit reached");
     expect(run("skipped", null, "nothing_to_say")).toBe("Skipped: there was nothing to report");
+    // With how much of what it was to read wasn't there.
+    const missing = "Skipped: there was nothing to report in what could be read, but not everything could be read";
+    expect(run("skipped", null, "sources_missing")).toBe(missing);
+    expect(run("skipped", { unread: 1 }, "sources_missing")).toBe(`${missing} · 1 source not read`);
+    expect(run("skipped", { unread: 2, trial: true }, "no_web")).toBe("Trial: Skipped: no web page could be read, so nothing was added · 2 sources not read");
   });
 
   it("says a failure and a result that waits", () => {
