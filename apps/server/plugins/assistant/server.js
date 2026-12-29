@@ -1566,11 +1566,17 @@ export function activate(whispmind) {
     };
     /**
      * The text that is kept is the one the core checked when the answer ended: links only to what it was given, no image, no
-     * number without a source. An answer that never came to its end (stopped, failed, cut) wasn't checked: what was written of
+     * number without a source. An answer that broke off in its first reply never came to tell of its sources: it is kept without
+     * the numbers that name them. An answer that never came to its end (stopped, failed, cut) wasn't checked: what was written of
      * it is, now, with what it had gathered by then. One that stopped to ask the person keeps no text, and is whole as it is:
      * neither stopped nor failed, whoever left when.
      */
-    const settle = (said) => (kept.consent ? { content: "" } : { ...said, content: state.done ? (state.final ?? said.content) : said.content && turn.clean(said.content) });
+    const settle = (said) => {
+      if (kept.consent) return { content: "" };
+      if (state.done) return { ...said, content: state.final ?? said.content };
+      const text = said.content && turn.clean(said.content);
+      return { ...said, content: text && !kept.sources ? withoutCitations(text) : text };
+    };
     return { stream, settle };
   }
 

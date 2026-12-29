@@ -2505,4 +2505,16 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     reply = saying("Hello.");
     expect((await followed({ chatId, question: "Hello" })).text).toBe("Hello.");
   });
+
+  it("keeps no number of a source in an answer that broke off before it told of its sources", async () => {
+    await enable();
+    const page = await boris.createPage(await boris.personalWorkspace(), "Offer");
+    const chatId = await newChat({ scope: "page", pageId: page });
+    reply = (res) => write(res, "The offer of the installer is 14,200 euros [1]. It is valid until May, and `items[0]` stays.\nMore of", { finish: "length" });
+    const got = await followed({ chatId, askId: "question-number-1", question: "What does the offer say?", title: "Offer", text: "14,200 euros" }, "/chat");
+    expect(got.error).toBeTruthy();
+    const kept = (await messagesOf(chatId))[1]!;
+    expect(kept.content).toBe("The offer of the installer is 14,200 euros. It is valid until May, and `items[0]` stays.\nMore of");
+    expect(kept).not.toHaveProperty("sources");
+  });
 });
