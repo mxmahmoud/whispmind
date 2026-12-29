@@ -97,6 +97,7 @@ token is read-only." }` (the message is in your interface language):
 | 400 | `invalid_input`, `bad_content`, `unknown_property`… | The request is wrong; the message says what. |
 | 400 | `bad_request_target` | The request line gives a full address (`GET http://…`) instead of a path. |
 | 401 | `bad_token` | Unknown, revoked or expired token. |
+| 401 | `unauthorized` | No sign-in and no token. Without one, a body of more than 256 KB isn't read at all (a public form answers it with 413). |
 | 403 | `token_not_allowed` | Tokens can't make this request (see above). |
 | 403 | `token_read_only` | Writing with a read-only token. |
 | 404 | `not_found` | It doesn't exist, or the token can't reach it (they are not told apart). |
