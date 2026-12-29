@@ -1790,6 +1790,14 @@ body.nt-dragging-over-link .nt-dropcursor {
     position: static !important;
   }
 
+  /* Nor is code: its long lines are wrapped. Both rules of the screen are named, the first of which says more. */
+  .whispmind-content .code-block pre,
+  .whispmind-content pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow: visible;
+  }
+
   /* Where links lead, after them (not for links inside the workspace, nor mentions). */
   html[data-print-links] .whispmind-content a[href^="http"]::after {
     content: " (" attr(href) ")";

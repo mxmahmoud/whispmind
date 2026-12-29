@@ -815,6 +815,7 @@ printed: no sidebar, buttons or handles, on white even with the dark theme.
 
 - Toggles are printed open, and databases print all their rows (not only the first ones loaded), in the view shown.
 - Rows and blocks are not cut across two sheets.
+- Long lines of code are wrapped.
 - **New sheet before**: nothing, each heading 1, or each heading 1 and 2.
 - **Write the address of links**: the address is printed after each link, for a paper copy.
 
