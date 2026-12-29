@@ -1,5 +1,5 @@
 import { foldText } from "./fold.js";
-import { MORE_CONSENT, moreAsks, moreDoubt, moreLanguageOf, moreRefuses, surelyMeant } from "./web-consent-tr-ar.js";
+import { MORE_CONSENT, moreAsks, moreDoubt, moreLanguageOf, moreRefuses, surelyMeant, turnsBack } from "./web-consent-tr-ar.js";
 
 /**
  * A person's own words about looking something up on the web, read without a model: a short yes or no to the assistant's
@@ -161,7 +161,7 @@ function sentenceAgrees(message: string): boolean {
   if (said.length > LONGEST || UNREAD.test(said) || ASKS.test(said)) return false;
   const written = spelled(said);
   const words = written.map(plain);
-  if (!words.length || !PLAIN_YES.has(words[0]!) || moreLanguageOf(written.slice(1))) return false;
+  if (!words.length || !PLAIN_YES.has(words[0]!) || moreLanguageOf(written.slice(1)) || turnsBack(written)) return false;
   // Without its accent and with no mark after it, "si" is an "if": "si puedes, mira en mis páginas".
   if (written[0] === "si" && !/^[^\p{L}]*si\s*[,.!;:…–-]/iu.test(said)) return false;
   // "Que" is a "that" in the middle of a yes ("sí, quiero que lo busques"); it asks with its accent, or after an "and".
@@ -318,6 +318,11 @@ const wordsBesideAddresses = (sentence: string): string[] =>
       .replace(/(web|internet|online|google)-(?=\p{L})/giu, "$1"),
   );
 
+/** A line of a list: "- internette otel ara" is something to do some day. Read for Turkish and Arabic only. */
+const LIST_ITEM = /^[^\S\n]*(?:[-*•+–]|\d{1,2}[.)]|\[[ xX]?\]|☐)\s/m;
+/** A sentence up to its colon and without what stands in quotes: neither is an order, but what is to be written, found or explained. */
+const unquoted = (sentence: string): string => sentence.replace(/["“”„«][^"“”„«»]*["“”»]/g, " … ").split(/:(?!\d)/)[0]!;
+
 /**
  * Whether a question itself asks for the web, by naming it as the place to look ("search the web for…", "google…", "im
  * Netz", "cherche en ligne") or by an address: the person then needs no further question before a lookup. A website, a
@@ -326,16 +331,21 @@ const wordsBesideAddresses = (sentence: string): string[] =>
  */
 export function namesTheWeb(message: string): boolean {
   let asked = false;
+  /** Behind a Turkish or Arabic line that ends with a colon stands what is to be written down: "Listeme ekle:", and then the list. */
+  let listed = LIST_ITEM.test(message);
+  let headed = false;
   // An address keeps its dots: only a mark followed by a space, or the end, closes a sentence.
   for (const sentence of message.split(/[.!?…;؛؟](?=\s|$)|\n/)) {
     const written = wordsBesideAddresses(sentence);
     const more = moreLanguageOf(written);
+    const inList = listed;
+    if (more && /:\s*$/.test(sentence)) listed = headed = true;
     if (more && moreDoubt(more, written)) {
       asked = false;
       continue;
     }
     const words = written.map(plain);
-    if (!ADDRESS.test(sentence) && !(more ? sentence.split(/[,:،]/).some((part) => moreAsks(more, wordsBesideAddresses(part))) : asksForTheWeb(words))) continue;
+    if (!ADDRESS.test(sentence) && !(more ? !inList && moreAsks(more, unquoted(sentence).split(/[,،]/).map(wordsBesideAddresses)) : !(inList && headed) && asksForTheWeb(words))) continue;
     const text = ` ${words.join(" ")} `;
     if (words.some((word) => NOT_WORDS.has(word)) || NOT_THERE.some((phrase) => text.includes(` ${phrase} `))) continue;
     if (!more) return true;
