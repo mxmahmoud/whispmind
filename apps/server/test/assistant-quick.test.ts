@@ -2473,6 +2473,34 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     return () => void req.destroy();
   };
 
+  it("agrees to nothing with a yes that the service refused, so that a no after it is the last word", async () => {
+    await withWeb();
+    for (const grant of ["chat", "always"]) {
+      const chatId = await newChat({ scope: "all" });
+      reply = searching();
+      await followed({ chatId, askId: `question-last-${grant}`, question: "When does the pool open?" });
+      reply = refusing;
+      expect((await consenting({ chatId, askId: `question-last-${grant}-1`, of: `question-last-${grant}`, grant })).statusCode).toBe(502);
+      expect([(await boris.get(`${A}/chats/${chatId}`)).json().chat.web, (await boris.get(`${A}/prefs`)).json()]).toEqual([null, { web: "ask" }]);
+      reply = searching();
+      await consented({ chatId, askId: `question-last-${grant}-2`, of: `question-last-${grant}`, grant: "no" });
+      expect(types(await followed({ chatId, question: "And on Sundays?" })), grant).toEqual(["consent", "timing"]);
+      expect(searched).toEqual([]);
+    }
+    // One that is taken is told in the head already.
+    const chatId = await newChat({ scope: "all" });
+    await followed({ chatId, askId: "question-last-head", question: "When does the pool open?" });
+    const got = await consented({ chatId, askId: "question-last-head-1", of: "question-last-head", grant: "chat" });
+    expect(got.head).toMatchObject({ chat: { web: { host: new URL(origin).host } } });
+    // The same where conversations aren't kept.
+    await enable({ keepChats: false, ...webValues() });
+    const messages = [{ role: "user", content: "When does the pool open?" }];
+    await followed({ messages, askId: "question-last-loose" });
+    reply = refusing;
+    expect((await boris.post(`${A}/ask`, { way: "quick", v: 2, messages, askId: "question-last-loose-1", consentOf: "question-last-loose", grant: "always" })).statusCode).toBe(502);
+    expect((await boris.get(`${A}/prefs`)).json()).toEqual({ web: "ask" });
+  });
+
   it("works a question anew whose answer changed something and then failed, under the same id, and changes nothing twice", async () => {
     await enable();
     await atOnce();
@@ -2694,6 +2722,30 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     expect(kept).not.toHaveProperty("sources");
   });
 
+  it("goes on about the page that was open when the question was asked", async () => {
+    await withWeb();
+    const space = await boris.personalWorkspace();
+    const [alpha, beta] = [await boris.createPage(space, "Alpha page"), await boris.createPage(space, "Beta page")];
+    const open = () => / title="([^"]*)" open="the page they are reading"/.exec(received.at(-2)!.messages[0]!.content)?.[1] ?? null;
+    const question = "Look up when the pool opens and write it on this page";
+    reply = searching();
+    const chatId = await newChat({ scope: "all" });
+    await followed({ chatId, askId: "question-open-01", question, openPageId: alpha });
+    await consented({ chatId, askId: "question-open-02", of: "question-open-01", grant: "chat", openPageId: beta });
+    expect(open()).toBe("Alpha page");
+    // Asked with none open, it is about none.
+    const other = await newChat({ scope: "all" });
+    await followed({ chatId: other, askId: "question-open-03", question });
+    await consented({ chatId: other, askId: "question-open-04", of: "question-open-03", grant: "chat", openPageId: beta });
+    expect(open()).toBeNull();
+    // The same where conversations aren't kept.
+    await enable({ keepChats: false, ...webValues() });
+    const messages = [{ role: "user", content: question }];
+    await followed({ messages, askId: "question-open-05", openPageId: alpha });
+    await followed({ messages, askId: "question-open-06", consentOf: "question-open-05", grant: "chat", openPageId: beta });
+    expect(open()).toBe("Alpha page");
+  });
+
   it("says of an answer that was left right after the yes what had been changed before", async () => {
     await withWeb();
     await atOnce();
@@ -2720,5 +2772,53 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
       expect(answers(await followed({ ...(kept ? { chatId, question: WISH } : { messages }), askId: next }))).toEqual(answers(first));
       expect(await titles(list.id)).toEqual(rows);
     }
+  });
+
+  it("takes an answer to the card for twelve hours after the question, and takes a card off that can't be answered", async () => {
+    await withWeb();
+    const HOUR = 3_600_000;
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    await followed({ chatId, askId: "question-hours-01", question: "Does the pool open tomorrow?" });
+    const [question] = await messagesOf(chatId);
+    const asked = (hours: number) => app.db.$client.prepare("UPDATE plugin_records SET data = json_set(data, '$.at', ?) WHERE id = ?").run(Date.now() - hours * HOUR, question!.id);
+    asked(12.1);
+    for (const grant of ["no", "chat"]) {
+      const late = await consenting({ chatId, askId: "question-hours-02", of: "question-hours-01", grant });
+      expect([late.statusCode, late.json().error]).toEqual([409, "consent_gone"]);
+      const taken = (await messagesOf(chatId))[1]!;
+      expect(taken).toMatchObject({ asked: "web", content: "" });
+      expect(taken).not.toHaveProperty("consent");
+    }
+    const other = await newChat({ scope: "all" });
+    await followed({ chatId: other, askId: "question-hours-03", question: "Does the pool open tomorrow?" });
+    question!.id = (await messagesOf(other))[0]!.id;
+    asked(11.9);
+    expect((await consented({ chatId: other, askId: "question-hours-04", of: "question-hours-03", grant: "chat" })).text).toBe("It opens at nine [1].");
+
+    await enable({ keepChats: false, ...webValues() });
+    const messages = [{ role: "user", content: "Does the pool open tomorrow?" }];
+    await followed({ messages, askId: "question-hours-05" });
+    const yes = { way: "quick", v: 2, messages, askId: "question-hours-06", consentOf: "question-hours-05", grant: "chat" };
+    app.db.$client.prepare("UPDATE plugin_records SET data = json_set(data, '$.paused.at', ?) WHERE id = 'question-hours-05'").run(Date.now() - 12.1 * HOUR);
+    const late = await boris.post(`${A}/ask`, yes);
+    expect([late.statusCode, late.json().error]).toEqual([409, "consent_gone"]);
+    // Asked again, the new card can be answered, though it goes by the id of the first question.
+    const again = await followed({ messages, askId: "question-hours-07", answerOf: "question-hours-05" });
+    expect(again.events[0]).toMatchObject({ type: "consent", consent: { of: "question-hours-05" } });
+    expect((await followed({ ...yes, askId: "question-hours-08" })).text).toBe("It opens at nine [1].");
+  });
+
+  it("takes a yes to the card of a question that was asked again for another search service", async () => {
+    await withWeb({ keepChats: false });
+    reply = searching();
+    const messages = [{ role: "user", content: "When does the pool open?" }];
+    await followed({ messages, askId: "question-newhost-1" });
+    await enable({ keepChats: false, ...webValues(), webAddress: await standIn() });
+    const again = await followed({ messages, askId: "question-newhost-2", answerOf: "question-newhost-1" });
+    const { host, of } = again.events[0]!.consent as { host: string; of: string };
+    expect([host === new URL(origin).host, of]).toEqual([false, "question-newhost-1"]);
+    await followed({ messages, askId: "question-newhost-3", consentOf: of, grant: "chat" });
+    expect(searched).toEqual(["pool opening hours"]);
   });
 });

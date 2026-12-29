@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createKnowledge, EMBEDDERS, MAX_DATABASES, MAX_SOURCES_CHUNKS } from "./knowledge.js";
 import { createAsks } from "./asks.js";
-import { chatWeb, createChats, MAX_CHAT_MESSAGES, MAX_CHATS, retentionDays } from "./chats.js";
+import { chatWeb, consentOver, createChats, MAX_CHAT_MESSAGES, MAX_CHATS, retentionDays } from "./chats.js";
 import { loadHelp } from "./help.js";
 import { createSearch } from "./web.js";
 import {
@@ -991,8 +991,9 @@ export function activate(whispmind) {
    * Goes on with an answer of a kept conversation that stopped to ask the person something, once the route has checked the
    * request: `resumed` is their answer to it ({ of, grant }, see `grantOf`). The request is counted as a question is, but
    * none is kept: `answer(turn, giveBack)` asks the model as for a question (see inChat), with the one that waited
-   * (`turn.question`), and what comes of it is written over the message that waited. Their choice for all conversations
-   * ("always") is kept once the request is taken. When the model can't be asked at all, the message waits as before.
+   * (`turn.question`) and the page that was open then (`turn.openPageId`), and what comes of it is written over the message that waited. Their yes for this
+   * conversation, or for all ("always"), is kept once the answer has begun. When the model can't be asked at all, the message
+   * waits as before, and nothing was agreed to: the next answer to it may be a no.
    */
   async function inPaused(user, chat, { of, grant }, ask, answer) {
     chats.waits(user.id, chat, of, grant);
@@ -1005,8 +1006,9 @@ export function activate(whispmind) {
       throw e;
     }
     try {
-      if (grant === "always") keepChoice(user, "always");
       const { stream, kept, settle = (said) => said } = await answer(turn, giveBack);
+      turn.agree();
+      if (grant === "always") keepChoice(user, "always");
       return whispmind.stream(
         recorded(stream, (raw, stopped) => {
           const said = settle(storedAnswer(raw, stopped));
@@ -1645,9 +1647,11 @@ export function activate(whispmind) {
     });
     if (chat && going) {
       return inPaused(user, chat, going, ask, async (turn, giveBack) => {
-        const ready = await prepareQuick(user, turn.question, turn.asked, { ...more, web: webAfter(going.grant), chatId: chat.id });
+        // It is about what the question was asked about, whichever page is open when the card is answered.
+        const { openPageId } = turn;
+        const ready = await prepareQuick(user, turn.question, turn.asked, { ...more, openPageId, web: webAfter(going.grant), chatId: chat.id });
         if (ready.turn.said) giveBack();
-        const kept = marked(ready);
+        const kept = marked(ready, openPageId);
         return { ...(await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept, v2 })), kept };
       });
     }
@@ -1673,11 +1677,11 @@ export function activate(whispmind) {
     const messages = sentTurns(b);
     const question = messages.pop().content;
     if (going) {
-      // The question that waits is known by its id alone here: it has to be one of theirs that stopped to ask, and a yes
-      // is for the search service that it named.
+      // The question that waits is known by its id alone here: it has to be one of theirs that stopped to ask, not too long
+      // ago, and a yes is for the search service that it named.
       const waits = asks.paused(user.id, going.of);
-      if (!waits || (going.grant !== "no" && waits.host !== (searchHostOf(user) ?? null))) throw chats.gone();
-      if (going.grant === "always") keepChoice(user, "always");
+      if (!waits || consentOver(waits.at) || (going.grant !== "no" && waits.host !== (searchHostOf(user) ?? null))) throw chats.gone();
+      more.openPageId = waits.openPageId;
     }
     const web = going ? webAfter(going.grant) : webFor(user, b, question, { session });
     const ready = await prepareQuick(user, question, messages, { ...more, web });
@@ -1685,6 +1689,7 @@ export function activate(whispmind) {
     try {
       const kept = marked(ready);
       const { stream, settle } = await streamQuick(user, ready, { level, head: named, kept, v2 });
+      if (going?.grant === "always") keepChoice(user, "always");
       return told(ask, stream, kept, null, settle);
     } catch (e) {
       giveBack();

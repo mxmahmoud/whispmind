@@ -23,6 +23,8 @@ const TITLE_MAX = 200;
 const DAY = 86_400_000;
 /** The most days the administrator may keep conversations for (about ten years). */
 const MAX_RETENTION = 3650;
+/** How long a question of the assistant's can be answered: "tomorrow" is another day by then, and the person elsewhere. */
+export const CONSENT_FOR = DAY / 2;
 /** Ids as made here (UUIDs): anything else in an address is no conversation. */
 const ID = /^[A-Za-z0-9-]{1,64}$/;
 
@@ -269,6 +271,8 @@ export function answerData(answer, at = Date.now()) {
           ...(answer.v === 2 ? { v: 2 } : {}),
           ...(answer.spoken === true ? { spoken: true } : {}),
           ...(typeof answer.answer === "string" ? { answer: answer.answer } : {}),
+          // The page that was open when it was asked: a yes or a no goes on about that one.
+          ...(consent && typeof answer.openPageId === "string" ? { openPageId: answer.openPageId } : {}),
           // What the server says under its changes: that some were left out, or what an undo came to.
           ...(typeof answer.note === "string" && answer.note ? { note: answer.note.slice(0, 2000) } : {}),
           ...(answer.steps ? { steps: true } : {}),
@@ -296,6 +300,9 @@ export function answerData(answer, at = Date.now()) {
  * without a search service). Gives { host } while it holds, else null.
  */
 export const chatWeb = (data, host = null) => (data?.web && typeof data.web === "object" && (data.web.host ?? null) === (host ?? null) ? { host: host ?? null } : null);
+
+/** Whether a question of the assistant's, asked at this time (ms), can no longer be answered. */
+export const consentOver = (at, now = Date.now()) => now - (Number(at) || 0) > CONSENT_FOR;
 
 /** The days conversations are kept for (0: until their author deletes them). */
 export function retentionDays(value) {
@@ -530,7 +537,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
    * answer, also where the message shows what it had changed by then.
    */
   function unask(userId, list) {
-    for (const { id, consent, ...data } of list) if (consent) records.put(userId, "msg", id, { ...data, asked: "web" });
+    for (const { id, consent, openPageId: _, ...data } of list) if (consent) records.put(userId, "msg", id, { ...data, asked: "web" });
   }
   /** Where the words of a web search go today, for this person: null without a search service. */
   const searchHost = (userId) => whispmind.ai.webGuard(userId).searchHost ?? null;
@@ -539,9 +546,10 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
    * Whether an answer of the conversation that stopped to ask the person something can go on now, once they have said yes
    * or no (`grant`: "chat", "always" or "no"): gives the message that waits and the question before it, and changes
    * nothing. The message (`of`: the id that its question goes on with) has to be the newest of the conversation: a yes
-   * is for what was asked last, not for a question that something else has followed since (409 `consent_gone`). A yes is
-   * also for the search service that the question named: when the words of a search go elsewhere today, it answers
-   * nothing, and the question is taken off the message, the one thing this changes. Refused, too, while an answer is
+   * is for what was asked last, not for a question that something else has followed since (409 `consent_gone`). It can be
+   * answered for CONSENT_FOR after the question was asked. A yes is also for the search service that the question named:
+   * when the words of a search go elsewhere today, it answers nothing. A question that can't be answered is taken off its
+   * message, the one thing this changes. Refused, too, while an answer is
    * being written in the conversation, and when the person's records have no room for the longest answer.
    */
   function waits(userId, chat, of, grant) {
@@ -549,10 +557,13 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     const list = messages(userId, chat.id);
     const waiting = list.at(-1);
     const question = list.at(-2);
-    if (waiting?.role !== "assistant" || !waiting.consent || waiting.consent.of !== of || question?.role !== "user") throw gone();
-    // The question named where the words of a search would go, and that has changed: it is asked anew, not answered.
-    if (grant !== "no" && (waiting.consent.host ?? null) !== searchHost(userId)) {
-      unask(userId, [waiting]);
+    const asks = waiting?.role === "assistant" && waiting.consent?.of === of && question?.role === "user";
+    // The question named where the words of a search would go: when that has changed, it is asked anew, not answered.
+    if (!asks || consentOver(question.at) || (grant !== "no" && (waiting.consent.host ?? null) !== searchHost(userId))) {
+      unask(
+        userId,
+        list.filter((m) => m.consent?.of === of),
+      );
       throw gone();
     }
     const room = records.usage(userId);
@@ -564,11 +575,13 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
    * Goes on with an answer that stopped to ask the person something (see `waits`, which is asked again here), and marks
    * the conversation busy until `end(answer)` keeps the answer. No question is kept and none is counted: the question is
    * the one before the message that waits, and the answer is written over that message, in its place. What it changed
-   * before it stopped stays its own, also when the answer breaks off before it says so. A yes for the conversation
-   * (`grant` "chat") is noted with its head, with the search service it was given for.
+   * before it stopped stays its own, also when the answer breaks off before it says so.
    *
-   * Returns the question (`question`), the conversation before it (`history`, `asked`: see `begin`), the head as it is now
-   * (`chat`), `end`, which never throws and gives the id of the message, and `leave()`, for an answer that never began:
+   * A yes for the conversation (`grant` "chat") stands in the head that is returned, and is noted with the conversation, with
+   * the search service it was given for, by `agree()`: once the answer has begun. Until then the person can still say no.
+   *
+   * Returns the question (`question`), the page that was open when it was asked (`openPageId`), the conversation before it (`history`, `asked`: see `begin`), the head as it is now
+   * (`chat`), `agree`, `end`, which never throws and gives the id of the message, and `leave()`, for an answer that never began:
    * the message then waits as before.
    */
   function resume(userId, chat, of, grant) {
@@ -576,7 +589,8 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     const key = lock(userId, chat.id);
     busy.add(key);
     try {
-      const head = grant === "chat" ? change(userId, chat.id, (data) => ({ ...data, web: { host: searchHost(userId), at: Date.now() } })) : null;
+      const agreed = grant === "chat" ? { web: { host: searchHost(userId), at: Date.now() } } : null;
+      const agree = () => void (agreed && change(userId, chat.id, (data) => ({ ...data, ...agreed })));
       const earlier = withRunAnswers(userId, list.slice(0, -2));
       const before = { ...(typeof waiting.answer === "string" ? { answer: waiting.answer } : {}), ...(typeof waiting.note === "string" ? { note: waiting.note } : {}) };
       let ended = false;
@@ -604,7 +618,8 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
         ended = true;
         busy.delete(key);
       };
-      return { question: String(question.content ?? ""), history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), chat: view(userId, head ?? chat), end, leave };
+      const head = view(userId, { ...chat, data: { ...chat.data, ...agreed } });
+      return { question: String(question.content ?? ""), openPageId: waiting.openPageId ?? null, history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), chat: head, agree, end, leave };
     } catch (e) {
       busy.delete(key);
       throw e;

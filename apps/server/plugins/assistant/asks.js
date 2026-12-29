@@ -231,13 +231,14 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
   }
 
   /**
-   * Whether the answer to a question stopped to ask the person something, by the id that the question goes on with: { host }, where
-   * the words of a search would have gone; null when no such answer is known. For a conversation that isn't kept, where nothing else
+   * Whether the answer to a question stopped to ask the person something, by the id that the question goes on with: { host, at,
+   * openPageId }, where the words of a search would have gone, when it was asked, and which page was open then; null when no such
+   * answer is known. For a conversation that isn't kept, where nothing else
    * says that the assistant had asked.
    */
   function paused(userId, of) {
     const noted = typeof of === "string" && ID.test(of) ? records.get(userId, "ask", of)?.data?.paused : null;
-    return noted?.of === of ? { host: noted.host ?? null } : null;
+    return noted?.of === of ? { host: noted.host ?? null, at: Number(noted.at) || 0, openPageId: noted.openPageId ?? null } : null;
   }
 
   /** What the answer to a question had read, for whispmind.ai.placed: { outside }; null when nothing is known of it. */

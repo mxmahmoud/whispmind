@@ -955,6 +955,17 @@ describe("a question whose answer looks things up by itself", () => {
     expect(S.web).toBeNull();
   });
 
+  it("takes a card off that can't be answered any more where conversations aren't kept, and offers to ask again", async () => {
+    const { engine } = asked([[loop, asks], refused(409, "consent_gone", "This is no longer asked.")], { info: UNKEPT });
+    const S = engine.session("page:p1", "page", "p1");
+    await engine.send(S, "When does the pool open?", quick);
+    expect(await engine.consent(S, "chat", page)).toEqual({ ok: false });
+    expect(S.messages).toHaveLength(2);
+    expect(S.messages[1]).toMatchObject({ unasked: true });
+    expect(S.messages[1]).not.toHaveProperty("consent");
+    expect(S.notice).toEqual({ kind: "again", text: "No longer asked.", question: "When does the pool open?", answerOf: "q1" });
+  });
+
   it("tells the model where conversations aren't kept that an answer wrote changes before it broke off", async () => {
     const failed = [loop, "Milk goes on the list.", event({ type: "changes", answer: "a1", changes }), `${ERROR_MARK}The service is down.`];
     const { engine, streams } = asked([failed, [loop, "It holds milk.", timing]], { info: UNKEPT, api: () => ({ state: "done", message: null }) });

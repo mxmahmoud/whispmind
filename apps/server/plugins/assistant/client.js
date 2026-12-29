@@ -1592,6 +1592,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   /** What a message that stopped with a question does not take along when its answer goes on: that comes anew. What it changed before stays. */
   const ANEW = ["consent", "error", "stopped", "late", "loose", "written", "ms", "sources", "help", "broke", "lost", "unsent", "unasked", "byWords", "spoken"];
   const goingOn = (paused, fields) => ({ ...Object.fromEntries(Object.entries(paused).filter(([name]) => !ANEW.includes(name))), ...fields, activity: [] });
+  /** A message whose question to the person is no longer asked. */
+  const unasked = ({ consent: _, ...m }) => ({ ...m, unasked: true });
   /** A message whose answer is over: a lookup whose result never came was stopped. */
   const still = (m) => (m.activity?.some(isRunning) ? { ...m, activity: m.activity.map((row) => (isRunning(row) ? { ...row, state: "stopped" } : row)) } : m);
 
@@ -2067,12 +2069,11 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     const c = new AbortController();
     S.controller = c;
     const history = [...answered(before), { role: "user", content: q }];
-    // Another question follows the one an answer stopped with: that one is no longer asked, and says so.
-    const unasked = ({ consent: _, ...m }) => ({ ...m, unasked: true });
     // The time the question was sent is the browser's own: the wait is told from the first second, whatever the server
     // tells of it. `spoken`: answered without numbers, so that its sources are found another way. `answerOf`: the question
     // under which what the answer changes is kept, when that is another than its own.
     const pending = { role: "assistant", askId, content: "", pending: true, phase: "thinking", thinking: Date.now(), ...(data.spoken ? { spoken: true } : {}), ...(answerOf ? { answerOf } : {}) };
+    // Another question follows the one an answer stopped with: that one is no longer asked, and says so.
     S.messages = [...before.map((m) => (m.consent ? unasked(m) : m)), { role: "user", content: q }, pending];
     bump();
     return follow(S, c, {
@@ -2163,6 +2164,12 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           S.title = "";
         }
         S.notice = noticeOf(e);
+        const again = { kind: "again", text: texts.consentGone ?? describe(e), question: question?.content, answerOf: asked.of };
+        // Not kept on the server, the conversation is here alone: the card can't be answered any more, and is taken off.
+        if (!kept && e?.code === "consent_gone") {
+          S.messages = [...before.slice(0, -1), unasked(paused)];
+          S.notice = again;
+        }
         if (gone || !kept) return { ok: false };
         // What the conversation holds now is read from the server: another window may have answered meanwhile, or have
         // asked something else, and an error may be kept as the answer.
@@ -2181,7 +2188,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
             if (now?.error) now.answerOf = asked.of;
           } else if (done) S.notice = null;
           // No longer asked: the question can be asked again, as one that goes on with the answer that had asked.
-          else if (question?.role === "user") S.notice = { kind: "again", text: texts.consentGone ?? describe(e), question: question.content, answerOf: asked.of };
+          else if (question?.role === "user") S.notice = again;
         } catch {
           // Not reachable now: as it was, with the server's words.
         }
