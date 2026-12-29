@@ -10,7 +10,6 @@ import { Button } from "../components/ui";
 import { pageIcon } from "../lib/icons";
 import { askConfirm } from "../lib/confirm";
 
-
 export function TrashPage() {
   const workspaces = useWorkspaces();
   const refresh = useRefreshPages();

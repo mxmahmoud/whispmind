@@ -3947,7 +3947,7 @@ export const de: Catalogue = {
     "Verbindung zu deinem {service}-Konto trennen? Whispmind vergisst das Konto, und alles, was es nutzt, funktioniert dann nicht mehr.",
   "services.disconnect": "Trennen",
   "services.help": "Deine Konten bei anderen Diensten, die von Plugins genutzt werden (Nextcloud-Dateien, Google Kalender…). Nur du kannst sie verwenden.",
-  "services.notConnected": "Nicht verbunden: Verbinde im Plugin-Block einer Seite.",
+  "services.notConnected": "Nicht verbunden: Verbinde dich im Block des Plugins auf einer Seite.",
   "services.title": "Verbundene Dienste",
   "setup.submit": "Konto erstellen",
   "setup.subtitle": "Erstelle das Administratorkonto dieses Servers.",

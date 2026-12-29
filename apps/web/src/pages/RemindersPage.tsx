@@ -14,7 +14,6 @@ import { LaterMenu, ReminderDialog } from "../components/ReminderDialog";
 import { showAlert } from "../lib/confirm";
 import { dirFor } from "../lib/direction";
 
-
 /** The grey of the small lines and headings: in the dark the lighter one, as the other can't be read well there. */
 const GREY = "text-neutral-500 dark:text-neutral-400";
 
