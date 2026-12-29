@@ -1,11 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getSchema } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import type { Node } from "@tiptap/pm/model";
-import { EditorState, NodeSelection } from "@tiptap/pm/state";
+import { EditorState, NodeSelection, type Plugin, type Transaction } from "@tiptap/pm/state";
 import {
   BlockRangeSelection,
+  BlockSelection,
   blockRange,
   blocksIn,
   deleteRange,
@@ -130,5 +131,92 @@ describe("block selection", () => {
     const between = state.apply(dropGroup(state.tr, r, at(d, 2)));
     expect(texts(between.doc)).toEqual(["[z]", "a", "[xy]", "[m]"]);
     expect(blocksIn(between.doc, blockRange(between.selection)!).map((b) => b.node.textContent)).toEqual(["x", "y"]);
+  });
+});
+
+describe("the rectangle drawn from the margin", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** An element, with what the rectangle asks of it. */
+  class Box {
+    style: Record<string, string> = {};
+    classList = { add: () => {}, remove: () => {} };
+    scrollTop = 1000;
+    scrollHeight = 9000;
+    clientHeight = 800;
+    asked: ScrollToOptions[] = [];
+    constructor(
+      readonly parentElement: Box | null,
+      private place: () => { left: number; right: number; top: number; bottom: number },
+    ) {}
+    getBoundingClientRect() {
+      const { left, right, top, bottom } = this.place();
+      return { left, right, top, bottom, height: bottom - top };
+    }
+    scrollBy(to: ScrollToOptions) {
+      this.asked.push(to);
+      this.scrollTop += to.top!;
+    }
+    contains = () => true;
+    setAttribute() {}
+    append() {}
+    remove() {}
+  }
+
+  it("scrolls the page near its lower end, as fast at 60 as at 120 pictures a second, and takes the blocks it reaches", () => {
+    const way = (hz: number) => {
+      const scroller = new Box(null, () => ({ left: 0, right: 1000, top: 0, bottom: 800 }));
+      // Forty blocks of 100 pixels each, the first at the top of what is seen.
+      const d = doc(...Array.from({ length: 40 }, (_, i) => p(`${i}`)));
+      const top = (pos: number) => 1000 - scroller.scrollTop + 100 * d.resolve(pos).index(0);
+      const dom = Object.assign(new Box(scroller, () => ({ left: 100, right: 900, top: top(0), bottom: top(0) + 4000 })), { blur: () => {} });
+      const heard: Record<string, (e: object) => void> = {};
+      let frame: FrameRequestCallback | null = null;
+      vi.stubGlobal("HTMLElement", Box);
+      vi.stubGlobal("window", { innerHeight: 800, getSelection: () => null, addEventListener: () => {}, setTimeout: () => 0 });
+      vi.stubGlobal("document", {
+        scrollingElement: null,
+        body: scroller,
+        createElement: () => new Box(null, () => ({ left: 0, right: 0, top: 0, bottom: 0 })),
+        addEventListener: (name: string, fn: (e: object) => void) => void (heard[name] = fn),
+        removeEventListener: () => {},
+      });
+      vi.stubGlobal("getComputedStyle", (el: Box) => ({ overflowY: el === scroller ? "auto" : "visible", paddingLeft: "50px", paddingRight: "50px" }));
+      vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => ((frame = fn), 1));
+      vi.stubGlobal("cancelAnimationFrame", () => (frame = null));
+
+      const [plugin] = BlockSelection.config.addProseMirrorPlugins!.call({ editor: { isEditable: true } } as never) as Plugin[];
+      const view = {
+        dom,
+        isDestroyed: false,
+        state: EditorState.create({ doc: d, schema }),
+        dispatch(tr: Transaction) {
+          this.state = this.state.apply(tr);
+        },
+        nodeDOM: (pos: number) => new Box(null, () => ({ left: 150, right: 850, top: top(pos), bottom: top(pos) + 100 })),
+        hasFocus: () => true,
+        focus: () => {},
+      };
+      plugin!.spec.view!(view as never);
+      const mouse = (x: number, y: number) => ({ button: 0, target: dom, clientX: x, clientY: y, preventDefault: () => {} });
+      heard.mousedown!(mouse(110, 350));
+      heard.mousemove!(mouse(300, 790));
+      for (let i = 0; i <= hz; i++) {
+        const run = frame as FrameRequestCallback | null;
+        frame = null;
+        run?.((i * 1000) / hz);
+      }
+      // At once each time: <main> scrolls softly, and would begin another glide with every picture.
+      expect(scroller.asked.length).toBeGreaterThan(20);
+      expect(new Set(scroller.asked.map((to) => to.behavior))).toEqual(new Set(["instant"]));
+      const taken = blocksIn(view.state.doc, blockRange(view.state.selection)!).map((b) => Number(b.node.textContent));
+      const scrolled = scroller.scrollTop - 1000;
+      expect([taken[0], taken.at(-1)]).toEqual([3, Math.floor((789 + scrolled) / 100)]);
+      heard.mouseup!(mouse(300, 790));
+      return scrolled;
+    };
+    const [at60, at120] = [way(60), way(120)];
+    expect(at60).toBeGreaterThan(500);
+    expect(Math.abs(at60 - at120)).toBeLessThanOrEqual(1);
   });
 });

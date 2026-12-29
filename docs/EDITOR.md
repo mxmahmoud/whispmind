@@ -75,6 +75,9 @@ quote, or beside the title of a toggle, it is the handle of the whole block, wit
 line that others are indented under. The blocks after that line have handles of their own, to move them within the block
 or out of it.
 
+Held near the top or the bottom of the page, a dragged block scrolls it, faster the nearer it is to the edge. So do a dragged
+row, a card and an entry of a calendar. A file dragged in from outside does not.
+
 A column goes away when its last block is dragged out, and the other columns share its room. With a single one left, its
 blocks stay where they are, over the whole width; Backspace at the start of its first line takes them out of the column.
 A column whose text you delete stays, to write in it again.
