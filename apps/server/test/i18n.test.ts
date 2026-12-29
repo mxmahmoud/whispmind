@@ -4,6 +4,7 @@ import { completion, dateTimeFormat, foldText, intlLocale, localeLabel, LOCALES,
 import { CATALOGUES } from "../../../packages/shared/src/i18n/index.js";
 import { en } from "../../../packages/shared/src/i18n/en.js";
 import { fr } from "../../../packages/shared/src/i18n/fr.js";
+import { BUILTIN_TEXT } from "../src/gallery-builtins-text.js";
 import { Client, makeApp } from "./helpers.js";
 
 const ACCOUNT = { name: "Ada", email: "ada@example.com", password: "a-long-password" };
@@ -27,12 +28,40 @@ describe("languages", () => {
     }
   });
 
-  it("never begins a line of French with a colon, a question mark or a closing quote", () => {
+  describe("never begins a line of French with a colon, a question mark or a closing quote", () => {
     // Between a word and the mark stands a space that no line breaks at (U+00A0).
-    const breaks = / (?=[:;!?»](?:[\s".,)<]|$))|« /;
-    const texts = Object.entries(fr).flatMap(([key, m]) => (typeof m === "string" ? [m] : Object.values(m)).map((text) => [key, text] as const));
-    // The operators of formulas are typed as they stand there.
-    expect(texts.filter(([key, text]) => breaks.test(text) && key !== "formula.operators")).toEqual([]);
+    const breaks = (text: string) => / (?=[:;!?»%](?:[\s".,)<]|$))|« /.test(text);
+    /** The texts between quotes in a piece of source. */
+    const quoted = (source: string) => [...source.matchAll(/"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)].map((m) => m[1] ?? m[2]!);
+    const textsIn = (value: unknown): string[] => (typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(textsIn) : []);
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r/g, "");
+
+    it("in the interface", () => {
+      const texts = Object.entries(fr).flatMap(([key, m]) => (typeof m === "string" ? [m] : Object.values(m)).map((text) => [key, text] as const));
+      // The operators of formulas are typed as they stand there.
+      expect(texts.filter(([key, text]) => breaks(text) && key !== "formula.operators")).toEqual([]);
+    });
+
+    it("in the ready-made templates and the demo page", () => {
+      const templates = textsIn(BUILTIN_TEXT.fr);
+      // French is the first of the two texts of each L("français", "English"), English has no such space.
+      const demo = quoted(read("../src/demo.ts"));
+      expect([templates.length > 300, demo.length > 200]).toEqual([true, true]);
+      expect([...templates, ...demo].filter(breaks)).toEqual([]);
+    });
+
+    it("in the built-in plugins", () => {
+      const plugins = new URL("../plugins/", import.meta.url);
+      const files = readdirSync(plugins, { recursive: true }).map(String).filter((file) => /\.js(?:on)?$/.test(file));
+      const texts = files.flatMap((file) => {
+        const source = read(`../plugins/${file.replaceAll("\\", "/")}`);
+        // `fr: {` up to the bracket that stands under it, or all of it on one line, also in a manifest ("fr": "…").
+        const french = [...source.matchAll(/^( *)fr: \{\n[\s\S]*?^\1\}/gm), ...source.matchAll(/\bfr"?: (?:\{.*|"(?:[^"\\\n]|\\.)*")/g)];
+        return french.flatMap(([piece]) => quoted(piece)).map((text) => [file, text] as const);
+      });
+      expect(texts.length).toBeGreaterThan(700);
+      expect(texts.filter(([, text]) => breaks(text))).toEqual([]);
+    });
   });
 
   it("has every text of a routine in every language", () => {

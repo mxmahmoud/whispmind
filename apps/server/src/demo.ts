@@ -268,7 +268,7 @@ export async function createDemo(db: Db, dataDir: string, userId: string): Promi
                 content: [
                   p(
                     L(
-                      "Chaque ligne est aussi une page : on peut y écrire comme partout ailleurs.",
+                      "Chaque ligne est aussi une page : on peut y écrire comme partout ailleurs.",
                       "Each row is also a page: you can write in it like anywhere else.",
                     ),
                   ),
@@ -315,9 +315,9 @@ export async function createDemo(db: Db, dataDir: string, userId: string): Promi
           callout(
             "👋",
             p(
-              text(L("Bienvenue ! ", "Welcome! "), "bold"),
+              text(L("Bienvenue ! ", "Welcome! "), "bold"),
               L(
-                "Cette page montre ce que Whispmind sait faire, avec des données inventées. Modifiez-la, cassez-la, puis supprimez-la quand vous voulez : clic droit dessus dans la barre latérale, puis « Mettre à la corbeille ».",
+                "Cette page montre ce que Whispmind sait faire, avec des données inventées. Modifiez-la, cassez-la, puis supprimez-la quand vous voulez : clic droit dessus dans la barre latérale, puis « Mettre à la corbeille ».",
                 "This page shows what Whispmind can do, with made-up data. Change it, break it, then delete it whenever you like: right-click it in the sidebar, then “Move to trash”.",
               ),
             ),
@@ -338,7 +338,7 @@ export async function createDemo(db: Db, dataDir: string, userId: string): Promi
             L(" ou avec un ", " or with a "),
             text(L("lien", "link"), link("https://example.com")),
             L(
-              ". Tapez « / » pour insérer un bloc, ou sélectionnez du texte pour le mettre en forme.",
+              ". Tapez « / » pour insérer un bloc, ou sélectionnez du texte pour le mettre en forme.",
               ". Type “/” to insert a block, or select text to format it.",
             ),
           ),
@@ -347,7 +347,7 @@ export async function createDemo(db: Db, dataDir: string, userId: string): Promi
             { type: "dateMention", attrs: { id: randomUUID(), date: day(3) } },
             L(", une personne, ", ", a person, "),
             { type: "userMention", attrs: { id: randomUUID(), userId, name: user.name, by: null } },
-            L(", ou une page : ", ", or a page: "),
+            L(", ou une page : ", ", or a page: "),
             { type: "pageLink", attrs: { pageId: notesId, title: notesTitle } },
             ".",
           ),
@@ -375,7 +375,7 @@ export async function createDemo(db: Db, dataDir: string, userId: string): Promi
             ),
           ),
           toggle(
-            L("Un bloc dépliable : cliquez sur la flèche", "A toggle: click the arrow"),
+            L("Un bloc dépliable : cliquez sur la flèche", "A toggle: click the arrow"),
             p(L("Le contenu caché apparaît ici. Pratique pour une FAQ ou des détails.", "The hidden content shows here. Handy for a FAQ or details.")),
           ),
           table([
@@ -413,7 +413,7 @@ export async function createDemo(db: Db, dataDir: string, userId: string): Promi
           h(2, L("Bases de données", "Databases")),
           p(
             L(
-              "Une base est un tableau dont chaque ligne est une page. La même base s'affiche en tableau, kanban, calendrier, chronologie, galerie ou liste : changez de vue avec les onglets.",
+              "Une base est un tableau dont chaque ligne est une page. La même base s'affiche en tableau, kanban, calendrier, chronologie, galerie ou liste : changez de vue avec les onglets.",
               "A database is a table whose rows are pages. The same database shows as a table, board, calendar, timeline, gallery or list: switch views with the tabs.",
             ),
           ),

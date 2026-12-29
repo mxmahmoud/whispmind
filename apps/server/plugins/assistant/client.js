@@ -3772,7 +3772,7 @@ export async function activate(whispmind) {
   }
 
   /** Words to search for, in the quotation marks of the language. */
-  const QUOTED = { fr: "« {words} »", de: "„{words}“", tr: "“{words}”" };
+  const QUOTED = { fr: "« {words} »", de: "„{words}“", tr: "“{words}”" };
 
   /**
    * The question an answer stopped with: whether the assistant may look this up on the web. It shows the words of the

@@ -176,7 +176,7 @@ describe("caldav plugin", () => {
     expect(raw).toContain("DTEND:20261105T093000Z");
     // The row tag keeps its name from Nootion: events already in calendars carry it.
     expect(raw).toContain(`X-NOOTION-ROW:${dentist}`);
-    expect(raw.replace(/\r\n /g, "")).toContain(`DESCRIPTION:Ouvrir dans Whispmind : http://localhost:3000/page/${dentist}`);
+    expect(raw.replace(/\r\n /g, "")).toContain(`DESCRIPTION:Ouvrir dans Whispmind : http://localhost:3000/page/${dentist}`);
     expect(await rawEvent("Vacances")).toContain("DTEND;VALUE=DATE:20261225");
     // …and events became rows.
     expect(await rows()).toEqual({

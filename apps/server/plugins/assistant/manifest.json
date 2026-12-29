@@ -9,7 +9,7 @@
     "tr": "Yapay zekâ asistanı",
     "ar": "مساعد الذكاء الاصطناعي"
   },
-  "version": "1.18.0",
+  "version": "1.18.1",
   "description": {
     "en": "Summarise, translate, improve or continue a passage, or ask a question about it, from the menu of a selection. With your own key (Anthropic, OpenAI, Mistral) or a model on your network (Ollama). A ✨ button at the bottom right of pages opens the chat: one chat for every question, about the page or about everything you can read. The assistant sees for itself what a question needs: it answers at once, or first looks into your pages, your databases and the help, and names what it read. When an administrator allows it, it also makes the changes you ask for, which you can undo or have to confirm, and looks things up on the web, after asking you. Nothing is sent without a click, except by routines that someone set up with the AI, and the menu says where the text goes.",
     "fr": "Résumer, traduire, améliorer ou continuer un passage, ou poser une question à son sujet, depuis le menu d'une sélection. Avec votre propre clé (Anthropic, OpenAI, Mistral) ou un modèle de votre réseau (Ollama). Un bouton ✨ en bas à droite des pages ouvre le chat : un seul chat pour toutes les questions, sur la page ou sur tout ce que vous pouvez lire. L'assistant voit lui-même ce qu'une question demande : il répond tout de suite, ou consulte d'abord vos pages, vos bases de données et l'aide, et cite ce qu'il a lu. Si un administrateur l'autorise, il fait aussi les modifications que vous demandez, que vous pouvez annuler ou devez confirmer, et cherche sur le web, après vous avoir posé la question. Rien n'est envoyé sans un clic, sauf par les routines que quelqu'un a mises en place avec l'IA, et le menu dit où part le texte.",

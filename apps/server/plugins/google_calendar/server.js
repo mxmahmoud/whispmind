@@ -86,7 +86,7 @@ export const TEXTS = {
     alreadySynced: "{name} synchronise déjà cette colonne avec cet agenda.",
     revoked: "Le compte Google de {name} n'est plus connecté : il faut le reconnecter.",
     failed: "La synchronisation a échoué : {error}",
-    link: "Ouvrir dans Whispmind : {url}",
+    link: "Ouvrir dans Whispmind : {url}",
     adminClient: "L'administrateur a configuré Google Agenda : tout le monde utilise son client OAuth.",
     badClient: "Collez l'ID client et le code secret d'un client OAuth Google.",
   },

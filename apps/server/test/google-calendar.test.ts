@@ -141,7 +141,7 @@ describe("google calendar plugin", () => {
       end: { dateTime: "2026-11-05T10:30:00", timeZone: "Europe/Paris" },
       // The tag keeps its name from Nootion: events already in Google calendars carry it.
       extendedProperties: { private: { nootionRow: dentist } },
-      description: `Ouvrir dans Whispmind : http://localhost:3000/page/${dentist}`,
+      description: `Ouvrir dans Whispmind : http://localhost:3000/page/${dentist}`,
     });
     expect(eventNamed("Vacances")).toMatchObject({ start: { date: "2026-12-20" }, end: { date: "2026-12-25" } });
     // …and events became rows.
@@ -424,7 +424,7 @@ describe("google calendar plugin", () => {
     expect(sync).toMatchObject({ error: null, locationName: "Lieu", descriptionName: "Notes", events: 2 });
     expect(eventNamed("Dentiste")).toMatchObject({
       location: "Cabinet du Dr Martin",
-      description: `Apporter la carte\net l'ordonnance\n\nOuvrir dans Whispmind : http://localhost:3000/page/${dentist}`,
+      description: `Apporter la carte\net l'ordonnance\n\nOuvrir dans Whispmind : http://localhost:3000/page/${dentist}`,
     });
     expect((await rowNamed("Réunion"))!.values).toMatchObject({ [place]: "Salle A", [notes]: "Ordre du jour :\n1. Budget & planning\n2. Divers" });
 
@@ -435,7 +435,7 @@ describe("google calendar plugin", () => {
     expect((await rowNamed("Dentiste"))!.values[notes]).toBe("Apporter la carte\r\net l'ordonnance");
 
     // Changed in Google: the row follows, without the link back to it.
-    g.put({ id: eventNamed("Dentiste")!.id, location: "Nouveau cabinet", description: `Apporter la radio\n\nOuvrir dans Whispmind : http://localhost:3000/page/${dentist}` });
+    g.put({ id: eventNamed("Dentiste")!.id, location: "Nouveau cabinet", description: `Apporter la radio\n\nOuvrir dans Whispmind : http://localhost:3000/page/${dentist}` });
     await runSync(sync.id);
     expect((await rowNamed("Dentiste"))!.values).toMatchObject({ [place]: "Nouveau cabinet", [notes]: "Apporter la radio" });
     // Changed in Whispmind: the event follows, and keeps its link.
@@ -443,7 +443,7 @@ describe("google calendar plugin", () => {
     await runSync(sync.id);
     const event = eventNamed("Dentiste")!;
     expect(event.location).toBe("");
-    expect(event.description).toBe(`Rien à apporter\n\nOuvrir dans Whispmind : http://localhost:3000/page/${dentist}`);
+    expect(event.description).toBe(`Rien à apporter\n\nOuvrir dans Whispmind : http://localhost:3000/page/${dentist}`);
     let n = g.calls.length;
     await runSync(sync.id);
     expect(written(n)).toEqual([]);
@@ -464,7 +464,7 @@ describe("google calendar plugin", () => {
     await boris.patch(`/api/databases/${db}/rows/${dentist}`, { values: { [place]: "12 rue des Lilas\n75000 Paris", [notes]: long } });
     await runSync(sync.id);
     expect(g.events.get(event.id)!.location).toBe("12 rue des Lilas 75000 Paris");
-    expect(g.events.get(event.id)!.description).toBe(`${long.slice(0, 8000).trim()}\n\nOuvrir dans Whispmind : http://localhost:3000/page/${dentist}`);
+    expect(g.events.get(event.id)!.description).toBe(`${long.slice(0, 8000).trim()}\n\nOuvrir dans Whispmind : http://localhost:3000/page/${dentist}`);
     g.put({ id: event.id, start: { dateTime: "2026-11-05T11:00:00+01:00" }, end: { dateTime: "2026-11-05T12:00:00+01:00" } });
     expect(await runSync(sync.id)).toMatchObject({ error: null, result: { received: 1, sent: 0, failed: 0 } });
     expect((await rowNamed("Dentiste (contrôle)"))!.values).toMatchObject({
