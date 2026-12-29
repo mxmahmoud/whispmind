@@ -1227,7 +1227,9 @@ In all cases:
 - **How a page is read.** By the server, as a cautious visitor would: over `http` or `https` on their usual ports,
   never this server's own network (checked as the connection is made, and again on each of at most 3 redirections),
   300 KB and 10 seconds at most, HTML and plain text only, without cookies, as `Whispmind`, with the language the
-  person reads. What comes back is plain text, without scripts, styles, hidden parts, pictures or addresses. The whole
+  person reads. What comes back is plain text, without scripts, styles, hidden parts, pictures or addresses: the part
+  that the page marks as its main one, or the whole page where that part holds next to nothing. A day written without its
+  year gets the full date that the page keeps for it, such as "Sat 14 March (2027-03-14 19:30)". The whole
   server reads 4 pages at a time, of which the answers of the chat take 3 at most, so that a routine never waits behind
   them for long.
 - Of a page with more than 8,000 characters of text, the beginning is read; in the chat, 6,000 characters of each page

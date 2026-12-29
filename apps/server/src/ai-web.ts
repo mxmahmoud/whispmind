@@ -1,5 +1,6 @@
 import net from "node:net";
 import type { FastifyInstance } from "fastify";
+import { isCalendarDay } from "@whispmind/shared";
 import { parse, HTMLElement, TextNode, type Node } from "node-html-parser";
 import { AddressNotAllowedError, isPrivateAddress, outboundRequest, PrivateAddressError, type OutboundResponse } from "./net.js";
 
@@ -351,7 +352,7 @@ function textOf(el: HTMLElement): string {
   return tidy(text).replace(/\s+/g, " ").trim().slice(0, TITLE_MAX);
 }
 
-/** The page's title, its main part (<main>, or its only <article>), its body and its first heading. */
+/** The page's title (or its first heading), its main part (<main>, or its only <article>; null without one) and its body. */
 function landmarks(doc: HTMLElement) {
   let title = "";
   let main: HTMLElement | null = null;
@@ -374,8 +375,26 @@ function landmarks(doc: HTMLElement) {
     else if (tag === "h1") h1 ??= node;
     for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push(node.childNodes[i]!);
   }
-  return { title: title || (h1 ? textOf(h1) : ""), content: main ?? (articles.length === 1 ? articles[0]! : null) ?? body ?? doc };
+  return { title: title || (h1 ? textOf(h1) : ""), main: main ?? (articles.length === 1 ? articles[0]! : null), body: body ?? doc };
 }
+
+/** The longest value read as a date and time; a longer one is none. */
+const DATE_MAX = 40;
+const DATE_TIME = /^(\d{4}-\d{2}-\d{2})(?:[T ]((?:[01]\d|2[0-3]):[0-5]\d)(?::[0-5]\d(?:\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})?)?$/i;
+
+/**
+ * A date of a page's markup as text ("2027-03-14 19:30"), or null for anything that isn't strictly one: whoever wrote the page
+ * can bring in no other word this way. The time is the one of the place, as sites write it; one in world time says so.
+ * Midnight is how a day without a time is often written.
+ */
+function dateOf(value: string | undefined): string | null {
+  const [, day, time, zone] = (value && value.length <= DATE_MAX && DATE_TIME.exec(value.trim())) || [];
+  if (!day || !isCalendarDay(day)) return null;
+  if (!time || time === "00:00") return day;
+  return `${day} ${time}${zone && /^(?:Z|[+-]00:?00)$/i.test(zone) ? " UTC" : ""}`;
+}
+/** Where an event begins and ends, in the fields that pages mark for search engines: read of a <meta>, which shows nothing itself. */
+const EVENT_DATES = new Map([["startDate", ""], ["endDate", "until "]]);
 
 /** Lines of text as a page shows them: blocks on lines of their own, paragraphs apart, a prefix for list items and headings. */
 class TextWriter {
@@ -481,12 +500,21 @@ export function unclosedAsText(html: string): string {
   return html;
 }
 
+/** A text shorter than this says little of a page. */
+const THIN_TEXT = 200;
+/** How many times more the whole page has to say than its main part, for that to be passed over. */
+const MUCH_MORE = 5;
+
 /**
  * A page's HTML as plain text, at most `maxChars` characters: its main part when it marks one, without what a visitor
  * doesn't see (scripts, styles, hidden elements), around the content (navigation, a site's header and footer), uses
  * rather than reads (the fields and buttons of a form; a button in a heading is read, as the title of the part it
  * opens) or can't read as text (images, media). Links keep their text, never their address. Throws on HTML it can't
  * read.
+ *
+ * Some pages mark a line or a teaser as their main part, and their list stands beside it: where the whole page has much more
+ * to say, it is read instead, by the same rules. The one thing read of what isn't shown is a date (see `dateOf`): the full
+ * one of a <time> whose words leave out the year, and those between which an event takes place.
  *
  * Pages come from anywhere, and the server answers nothing else while one is read: reading takes time in proportion to
  * the page's size, whatever its markup (see "markup made to slow a parser down" in test/ai-web.test.ts).
@@ -505,13 +533,26 @@ export function htmlToText(html: string, maxChars: number = WEB_FETCH.maxChars):
     // number.
     parseNoneClosedTags: true,
   });
-  const { title, content } = landmarks(doc);
+  const { title, main, body } = landmarks(doc);
+  let read = partText(main ?? body, maxChars);
+  if (main && read.text.length < THIN_TEXT) {
+    const whole = partText(body, maxChars);
+    // Only when it holds the main part as well: a long menu before that may have filled it.
+    if (whole.text.length >= Math.max(THIN_TEXT, read.text.length * MUCH_MORE) && whole.text.includes(read.text)) read = whole;
+  }
+  return { title, text: read.text, truncated: long || read.cut };
+}
+
+/** The text of a part of a page, at most `maxChars` characters, and whether there was more. */
+function partText(content: HTMLElement, maxChars: number): { text: string; cut: boolean } {
   const out = new TextWriter(maxChars);
   /** Inside <main> or an <article>: their header and footer are part of the content. */
   let inContent = 0;
   let inPre = 0;
   /** Inside a heading: a button there is the title of a part that it opens and closes, as accordions are built. */
   let inHeading = 0;
+  /** The <time> being read: its full date, and its words so far. */
+  let time: { date: string; words: string } | null = null;
   /** Lists being read, innermost last: null for bullets, else the next item's number. */
   const lists: (number | null)[] = [];
   const stack: (Node | (() => void))[] = [content];
@@ -522,12 +563,19 @@ export function htmlToText(html: string, maxChars: number = WEB_FETCH.maxChars):
       continue;
     }
     if (item instanceof TextNode) {
+      if (time && time.words.length < TITLE_MAX) time.words += item.text.slice(0, TITLE_MAX);
       if (inPre) out.pre(item.text);
       else out.inline(item.text);
       continue;
     }
     if (!(item instanceof HTMLElement)) continue;
     const tag = tagOf(item);
+    if (tag === "meta") {
+      const before = EVENT_DATES.get(item.getAttribute("itemprop") ?? "");
+      const date = before === undefined ? null : dateOf(item.getAttribute("content"));
+      if (date) out.inline(` (${before}${date}) `);
+      continue;
+    }
     if ((DROPPED.has(tag) && !(tag === "button" && inHeading)) || hidden(item, tag)) continue;
     const role = roleOf(item);
     if (DROPPED_ROLES.has(role)) continue;
@@ -537,6 +585,14 @@ export function htmlToText(html: string, maxChars: number = WEB_FETCH.maxChars):
     if (tag === "main" || tag === "article" || role === "main") {
       inContent++;
       after.push(() => inContent--);
+    }
+    const date = tag === "time" && !time ? dateOf(item.getAttribute("datetime")) : null;
+    if (date) {
+      const own = (time = { date, words: "" });
+      after.push(() => {
+        time = null;
+        if (!own.words.includes(date.slice(0, 4))) out.inline(` (${date})`);
+      });
     }
     if (tag === "pre" || tag === "listing" || tag === "plaintext") {
       inPre++;
@@ -577,7 +633,7 @@ export function htmlToText(html: string, maxChars: number = WEB_FETCH.maxChars):
     for (let i = item.childNodes.length - 1; i >= 0; i--) stack.push(item.childNodes[i]!);
   }
   const read = cutAtWord(out.finish(), maxChars);
-  return { title, text: read.text, truncated: long || read.cut || stack.length > 0 };
+  return { text: read.text, cut: read.cut || stack.length > 0 };
 }
 
 /** Plain text as served, at most `maxChars` characters: visible characters only, at most one blank line in a row. */
