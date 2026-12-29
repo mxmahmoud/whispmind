@@ -115,9 +115,11 @@ background (`src/local.rs`):
   (`local/server.log`) and its settings (`local/settings.json`: the port, and the `APP_SECRET` drawn at the first
   launch).
 - Signing in needs no password: at each launch the app gives the server a random token (`WHISPMIND_DESKTOP_TOKEN`),
-  asks it for a one-time ticket with that token, then opens `/api/desktop/session?ticket=…`, which signs in to the
-  computer's account (created at the first launch). See `apps/server/src/routes/desktop.ts`. The token never reaches
-  the web view; a server started without it has none of these routes.
+  asks it for a ticket with that token, then opens `/api/desktop/session?ticket=…`, which signs in to the computer's
+  account (created at the first launch) and ends the sign-ins of earlier launches. A ticket is good for a minute. Once
+  used, it gives the same sign-in for 15 more seconds, as a web view may open the address twice (that of macOS does).
+  See `apps/server/src/routes/desktop.ts`. The token never reaches the web view; a server started without it has none of
+  these routes.
 - Plugins are read from `local/data/plugins`, as from `/data/plugins` on a server: install them from
   Administration › Plugins (a .zip), or copy their folder there and click "Look for new plugins". The menu
   **Whispmind › Open plugins folder** (`src/menu.rs`) creates the folder if needed and opens it in the system's file
