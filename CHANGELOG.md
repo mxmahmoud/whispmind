@@ -55,7 +55,7 @@ stored, as long as nobody saves over the button there, and count again after the
 - Editor: the page scrolls while a block, a row, a card, a calendar entry or selected text is dragged near its top or
   bottom, faster the nearer it is to the edge (docs/EDITOR.md).
 - Editor: when you select text with the mouse and hold it at an edge or past it, the page scrolls up or down, and a code
-  block with long lines sideways. The selection goes on to what comes into view.
+  block with long lines sideways. The selection goes on to what comes into view (docs/EDITOR.md).
 - API and MCP: `PUT /api/pages/:id/content` and `replace_page_content` take `expectedRevision`, and refuse when the page
   changed since it was read. The answer gives the `revision` for the next change (docs/API.md, docs/MCP.md).
 - MCP: `upload_attachment` takes AVIF pictures and Markdown, CSV and JSON files, and base64 with line breaks or a
@@ -86,7 +86,9 @@ stored, as long as nobody saves over the button there, and count again after the
   line for each row. The names of the columns stand on every sheet, and each sum under its column (docs/EDITOR.md).
 - Printing: a board with many columns goes on below instead of being cut off, and a card of a gallery, a line of a list
   and a day of a calendar aren't split between two sheets. A timeline is still cut off at the side.
-- Printing: a view that shows only its first rows says how many there are.
+- Printing: in recent versions of Firefox, blocks with columns side by side go on over two sheets. Before, they began on
+  a new sheet, and the last line of a sheet was often cut through its middle.
+- Printing: a view that shows only its first rows says how many there are (docs/EDITOR.md).
 - Printing: long lines of code wrap instead of being cut off (docs/EDITOR.md).
 - Printing: the margins of the sheet stay white with the dark theme.
 - Assistant: a yes with a condition, a doubt or another place no longer allows a search of the web: "yes, if it is
