@@ -23,6 +23,9 @@ vi.mock("../src/lib/api", async (original) => ({
     fonts: { default: "sans", fonts: [{ id: "f1", name: "Harbour", url: null }] },
     settings: { templateGallery: true, builtinTemplates: true },
     templates: [{ id: "t1", source: "server", name: "Garden", description: "Beds and seeds", icon: null, category: null, contents: [], sourcePageId: null }],
+    passkeys: [{ id: "k1", name: "Phone", createdAt: "2030-01-02T10:00:00.000Z", lastUsedAt: null, backedUp: false }],
+    plugins: ["Maps", "Calendar"].map((name) => ({ id: name, name, description: "", version: "1.0.0", builtin: true, enabled: true, settings: [], values: {} })),
+    broken: [],
   }),
 }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
@@ -36,14 +39,17 @@ import type { Editor } from "@tiptap/core";
 import { ValueList } from "../src/buttons/ValueList";
 import { Composer } from "../src/comments/CommentsPanel";
 import { PageTree } from "../src/components/PageTree";
+import { PasskeysPanel } from "../src/components/Passkeys";
 import { submitOnEnter } from "../src/components/QuickCapture";
 import { RowPeek } from "../src/components/RowPeek";
 import { MenuButton, SidebarLayout } from "../src/components/SidebarLayout";
 import { AddFilterMenu } from "../src/database/Filters";
 import { RowMenu } from "../src/database/RowMenu";
+import { DrawingBlockView } from "../src/editor/DrawingBlockView";
 import { openSelectionPanel } from "../src/editor/selectionPanel";
 import { FontsAdmin } from "../src/pages/FontsAdmin";
 import { GalleryAdmin } from "../src/pages/GalleryAdmin";
+import { PluginsAdmin } from "../src/pages/PluginsAdmin";
 import { FileNameInput } from "../src/pdf/RenameFile";
 import { PagePanels } from "../src/plugins/PagePanels";
 import { FakeNode, propsOf } from "./fakeDom";
@@ -232,6 +238,35 @@ describe("the Escape of an input method", () => {
         await click(all(".qa-cell")[0]);
       },
       () => !one("textarea"),
+    ],
+    [
+      "the name of a passkey",
+      async () => {
+        await draw(<PasskeysPanel />);
+        await click(all("button").find((b) => b.getAttribute("aria-label") === t("passkeys.rename")));
+      },
+      () => !field(),
+    ],
+    [
+      "the search of the plugins",
+      async () => {
+        await draw(<PluginsAdmin />);
+        await type(field(), "maps");
+      },
+      () => field().value === "",
+    ],
+    [
+      "a text in a drawing",
+      async () => {
+        const matrix = { a: 1, d: 1, e: 0, f: 0, inverse: () => matrix };
+        vi.stubGlobal("DOMPoint", class { constructor(public x: number, public y: number) {} matrixTransform = () => this; });
+        Object.assign(FakeNode.prototype, { getScreenCTM: () => matrix, getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }), setPointerCapture: nothing });
+        await draw(<DrawingBlockView {...({ node: { attrs: {} }, updateAttributes: nothing, editor: { isEditable: true } } as unknown as Parameters<typeof DrawingBlockView>[0])} />);
+        await click(all("button").find((b) => b.getAttribute("aria-label") === t("drawing.text")));
+        const board = one(".drawing-canvas");
+        await does(() => propsOf(board).onPointerDown({ button: 0, pointerId: 1, pointerType: "mouse", clientX: 20, clientY: 20, preventDefault: nothing, currentTarget: board }));
+      },
+      () => !field(),
     ],
   ])("leaves %s open, and the one after it closes it", async (_, open, closed) => {
     await open();
