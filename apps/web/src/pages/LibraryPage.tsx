@@ -78,7 +78,7 @@ export function LibraryPage() {
         <table className="w-full text-sm" data-library>
           <thead className="bg-neutral-50 text-start text-xs text-neutral-500 dark:bg-neutral-900">
             <tr>
-              <th className="w-[45%] px-3 py-2 font-medium">{t("library.name")}</th>
+              <th className="w-full px-3 py-2 font-medium sm:w-[45%]">{t("library.name")}</th>
               <th className="hidden w-[22%] px-3 py-2 font-medium md:table-cell">{t("library.where")}</th>
               <th className="hidden px-3 py-2 font-medium sm:table-cell">{t("library.createdBy")}</th>
               <th className="px-3 py-2 text-end font-medium whitespace-nowrap">{sort === "created" ? t("library.created") : t("library.updated")}</th>

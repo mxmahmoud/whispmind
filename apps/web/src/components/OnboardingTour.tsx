@@ -323,7 +323,7 @@ function CollabArt() {
       <div className={`${card} p-3 text-sm`}>
         <span className="rounded bg-amber-100 px-0.5 dark:bg-amber-500/30">{t("tour.art.commented")}</span>
         <div className="mt-2 rounded-md bg-neutral-50 p-2 text-xs dark:bg-neutral-800">
-          <span className="font-semibold">Alice</span> · <span className="text-blue-600 dark:text-blue-400">@Marc</span> {t("tour.art.comment")}
+          <bdi className="font-semibold">Alice</bdi> · <bdi className="text-blue-600 dark:text-blue-400">@Marc</bdi> {t("tour.art.comment")}
         </div>
       </div>
     </div>
