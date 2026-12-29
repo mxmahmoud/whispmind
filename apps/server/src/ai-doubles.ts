@@ -416,7 +416,7 @@ export function settle<T>(found: readonly Found<T>[], known: readonly Compared[]
     const there = known.filter((one) => !before?.has(one) && group.some((member) => verdict(member.thing, one, how) !== "no"));
     const isOver = (one: Compared) => overOn(one, today);
     const links = group.flatMap(({ thing }) => thing.links ?? []);
-    const elsewhere = !stories && links.length > 0 && !there.some((one) => one.links?.some((link) => links.includes(link)));
+    const elsewhere = links.length > 0 && !there.some((one) => one.links?.some((link) => stories || links.includes(link)));
     const back = ahead.filter((span) => dated || elsewhere || span.start.slice(0, 10) > today);
     if (there.length && !(there.every(isOver) && back.length)) {
       // The days on which it isn't there.

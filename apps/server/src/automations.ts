@@ -1505,9 +1505,9 @@ export function createAutomations(app: FastifyInstance) {
 
   /**
    * Counts a run that went well or failed (a skip counts for nothing: no work to do, no forecast, too busy, the loop
-   * guard; but for one that had nothing to report, which went well; nor does a trial, see end). The first failure after a good run tells the author; too many in a row (PAUSE_AFTER)
-   * pause the automation, tell them and go into the activity log. Counting starts again after each pause, and after each
-   * change to it. `lineId`: the run's line.
+   * guard; but one that had nothing to report went well; nor does a trial count, see end). The first failure after a good
+   * run tells the author; too many in a row (PAUSE_AFTER) pause the automation, tell them and go into the activity log.
+   * Counting starts again after each pause, and after each change to it. `lineId`: the run's line.
    */
   function afterRun(a: AutomationRow, lineId: string, error: string | null) {
     const since = a.updatedAt?.getTime() ?? 0;

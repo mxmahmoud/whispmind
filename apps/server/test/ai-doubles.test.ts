@@ -225,6 +225,9 @@ describe("one story on two websites, for a routine that goes by pages and wants 
     expect(settle(found(today), known, { today, byPage: true }).kept).toHaveLength(1);
     expect(settle(found(today), known, { today, ...once })).toEqual({ kept: [], doubles: [{ title: known[0]!.title }] });
     expect(settle(found("2027-05-01"), known, { today, ...once }).kept).toHaveLength(1);
+    // An entry of no page says nothing of websites: the next issue is added as before.
+    const typed = [e(known[0]!.title, "2027-03-07")];
+    expect(settle(found(today), typed, { today, ...once })).toEqual(settle(found(today), typed, { today, byPage: true }));
     // A routine that doesn't go by pages compares as it did.
     expect(settle(found(today), known, { today, acrossSites: true })).toEqual(settle(found(today), known, { today }));
   });
