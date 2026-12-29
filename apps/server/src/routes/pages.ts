@@ -65,7 +65,7 @@ import { editContent, hasLinkLine, yDocToProsemirrorJSON, linkChildPage, unlinkC
 import { toMarkdown } from "../markdown.js";
 import { fromAutomation, removedRows, rowSnapshot } from "../automations.js";
 import { changeOrigin } from "../origin.js";
-import { checkContent, parseSentMarkdown } from "../markdown-in.js";
+import { parseSentMarkdown, readSentContent } from "../markdown-in.js";
 import { buttonsIn, checkButtons } from "../step-targets.js";
 import { assertUnlocked, lockedError } from "../locks.js";
 import { appendDocToPage } from "../attachments.js";
@@ -132,13 +132,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
   const contentInput = (raw: unknown, userId: string, optional = false): ProseMirrorNode | null => {
     const input = parseBody(contentBody, raw ?? {});
     if (input.markdown !== undefined) return parseSentMarkdown(input.markdown);
-    if (input.content !== undefined) {
-      try {
-        return checkContent(input.content, userId);
-      } catch (e) {
-        throw new HttpError(400, "bad_content", t("error.badContent", { reason: (e as Error).message }));
-      }
-    }
+    if (input.content !== undefined) return readSentContent(input.content, userId);
     if (optional) return null;
     throw new HttpError(400, "invalid_input", t("error.contentMissing"));
   };

@@ -753,6 +753,15 @@ export function checkContent(json: unknown, userId: string, maxNodes = 20_000): 
   return doc;
 }
 
+/** The editor's JSON as it was sent in a request, checked; refused with what is wrong with it. */
+export function readSentContent(content: unknown, userId: string): ProseMirrorNode {
+  try {
+    return checkContent(content, userId);
+  } catch (e) {
+    throw new HttpError(400, "bad_content", t("error.badContent", { reason: (e as Error).message }));
+  }
+}
+
 /** Lines of text: they may be empty. Any other block that holds something isn't one the editor takes when it holds nothing. */
 const MAY_BE_EMPTY = new Set(["doc", "paragraph", "heading", "codeBlock", "detailsSummary"]);
 

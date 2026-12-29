@@ -125,6 +125,10 @@ describe("the tools of suggested changes", () => {
       ["create_page", { spaceId: space, title: "Beds", public: true }],
       ["create_page", { spaceId: space, title: "x".repeat(501) }],
       ["append_to_page", { pageId: "p", markdown: 3 }],
+      // The editor's JSON would pass by the cleaner of texts.
+      ["append_to_page", { pageId: "p", content: { type: "doc", content: [] } }],
+      ["create_page", { spaceId: space, title: "Beds", content: { type: "doc", content: [] } }],
+      ["add_database_row", { databaseId: "d", rows: [{ values: { a: 1 }, content: { type: "doc", content: [] } }] }],
       ["add_database_row", { databaseId: "d", rows: [] }],
       ["add_database_row", { databaseId: "d", rows: Array.from({ length: 21 }, () => ({ values: { a: 1 } })) }],
       ["add_database_row", { databaseId: "d", values: { a: 1 } }],

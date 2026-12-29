@@ -213,6 +213,20 @@ const id = (what: string) => z.string().min(1).describe(`The ${what}'s id.`);
 /** A calendar day as the person sees it; the request behind the tool refuses a day that does not exist. */
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const markdown = z.string().max(2_000_000).describe("Content in Markdown: headings, lists, to-dos (- [ ]), quotes, code, tables, links, images, callouts (> 💡 text, or > [!note]), toggles (<details><summary>Title</summary>, the content, then </details> on a line of its own), <u>underline</u> and ==highlight== around whole words (\\= writes the sign itself).");
+/** The editor's JSON instead of Markdown: for what Markdown can't say. The routes check it (checkContent). */
+const editorContent = z
+  .record(z.string(), z.unknown())
+  .describe(
+    'Instead of `markdown`: the content as the editor\'s JSON, `{"type": "doc", "content": [ …blocks ]}`, as read_page returns it with format json. For what Markdown can\'t say: columns, colors, charts, linked databases. A reminder stays only when it is yours. A call may hold 30,000 list entries and object members, about 5,000 plain paragraphs: longer content in parts with append_to_page.',
+  );
+/** The content given for a page, one way or the other; `required` also when there is none. */
+function sentContent({ markdown: md, content }: { markdown?: string; content?: Record<string, unknown> }, required = false) {
+  if ((md !== undefined && content !== undefined) || (required && md === undefined && content === undefined)) {
+    throw new ApiError("Give the content either as `markdown` or as `content` (the editor's JSON).");
+  }
+  // Nothing to put into something new is no content; over something that is there, it empties it.
+  return { ...(md || (required && md !== undefined) ? { markdown: md } : {}), ...(content !== undefined ? { content } : {}) };
+}
 const cellValues = z
   .record(z.string(), z.unknown())
   .describe(
@@ -494,11 +508,16 @@ function buildServer(
     {
       title: "Read a page",
       description:
-        "A page's title, place and content as Markdown. For a database row, also its cell values and how its properties are listed (propertiesDisplay). For a database, use get_database and query_database.",
-      inputSchema: { pageId: id("page"), includeFileProperties, includeRowRevision },
+        "A page's title, place and content as Markdown: a JSON object about the page, an empty line, then the content. For a database row, also its cell values and how its properties are listed (propertiesDisplay). For a database, use get_database and query_database.",
+      inputSchema: {
+        pageId: id("page"),
+        format: z.enum(["markdown", "json"]).optional().describe("The content as Markdown (default), or as the editor's JSON, with everything Markdown can't say; a synced block is only its reference there. The tools that write content take it back as `content`."),
+        includeFileProperties,
+        includeRowRevision,
+      },
       annotations: read,
     },
-    async ({ pageId, includeFileProperties: files, includeRowRevision: revision }) => {
+    async ({ pageId, format, includeFileProperties: files, includeRowRevision: revision }) => {
       const pid = encodeURIComponent(pageId);
       const { page } = await call<{
         page: { id: string; kind: string; title: string; parentId: string | null; breadcrumb: { title: string }[]; updatedAt: string; template: boolean; icon?: string | null; cover?: string | null; coverPosition?: number; font?: string | null; propertiesDisplay?: string | null };
@@ -531,7 +550,7 @@ function buildServer(
           if (revision && db.revision) head.revision = db.revision;
         }
       }
-      return text(`${JSON.stringify(head, null, 1)}\n\n${content.markdown}`);
+      return text(`${JSON.stringify(head, null, 1)}\n\n${format === "json" ? JSON.stringify(content.content) : content.markdown}`);
     },
   );
 
@@ -1172,23 +1191,24 @@ function buildServer(
     "create_page",
     {
       title: "Create a page",
-      description: "Creates a page at the root of a space or inside another page, with its content in Markdown.",
+      description: "Creates a page at the root of a space or inside another page, with its content in Markdown or as the editor's JSON.",
       inputSchema: {
         spaceId: id("space"),
         parentId: z.string().nullable().optional().describe("The parent page's id; none for the root of the space."),
         title: z.string().max(500),
         icon: z.string().max(16).optional().describe("An emoji."),
         markdown: markdown.optional(),
+        content: editorContent.optional(),
       },
       annotations: write,
     },
-    async ({ spaceId, parentId, title, icon, markdown: md }) => {
+    async ({ spaceId, parentId, title, icon, ...content }) => {
       const { page } = await call<{ page: { id: string } }>("POST", "/pages", {
         workspaceId: spaceId,
         parentId: parentId ?? null,
         title,
         ...(icon ? { icon } : {}),
-        ...(md ? { markdown: md } : {}),
+        ...sentContent(content),
       });
       return json({ id: page.id, created: true });
     },
@@ -1261,12 +1281,12 @@ function buildServer(
     "append_to_page",
     {
       title: "Add to a page",
-      description: "Adds Markdown at the end of a page or database row.",
-      inputSchema: { pageId: id("page"), markdown },
+      description: "Adds content at the end of a page or database row: `markdown`, or `content` as the editor's JSON.",
+      inputSchema: { pageId: id("page"), markdown: markdown.optional(), content: editorContent.optional() },
       annotations: write,
     },
-    async ({ pageId, markdown: md }) => {
-      await call("POST", `/pages/${encodeURIComponent(pageId)}/content`, { markdown: md });
+    async ({ pageId, ...content }) => {
+      await call("POST", `/pages/${encodeURIComponent(pageId)}/content`, sentContent(content, true));
       return json({ ok: true });
     },
   );
@@ -1275,12 +1295,12 @@ function buildServer(
     "replace_page_content",
     {
       title: "Rewrite a page",
-      description: "Replaces all of a page's content with this Markdown. The previous content stays in the page's history. Read the page first.",
-      inputSchema: { pageId: id("page"), markdown },
+      description: "Replaces all of a page's content, with `markdown` or with `content` as the editor's JSON. The previous content stays in the page's history. Read the page first.",
+      inputSchema: { pageId: id("page"), markdown: markdown.optional(), content: editorContent.optional() },
       annotations: { ...write, destructiveHint: true, idempotentHint: true },
     },
-    async ({ pageId, markdown: md }) => {
-      await call("PUT", `/pages/${encodeURIComponent(pageId)}/content`, { markdown: md });
+    async ({ pageId, ...content }) => {
+      await call("PUT", `/pages/${encodeURIComponent(pageId)}/content`, sentContent(content, true));
       return json({ ok: true });
     },
   );
@@ -1605,14 +1625,14 @@ function buildServer(
     "add_database_row",
     {
       title: "Add a row",
-      description: "Adds a row to a database, with its cell values by column name and, optionally, page content in Markdown.",
-      inputSchema: { databaseId: id("database"), values: cellValues, markdown: markdown.optional() },
+      description: "Adds a row to a database, with its cell values by column name and, optionally, page content in Markdown or as the editor's JSON.",
+      inputSchema: { databaseId: id("database"), values: cellValues, markdown: markdown.optional(), content: editorContent.optional() },
       annotations: write,
     },
-    async ({ databaseId, values, markdown: md }) => {
+    async ({ databaseId, values, ...content }) => {
       const { row, templateLeftOut } = await call<{ row: { id: string }; templateLeftOut?: boolean }>("POST", `/databases/${encodeURIComponent(databaseId)}/rows`, {
         values,
-        ...(md ? { markdown: md } : {}),
+        ...sentContent(content),
       });
       return json({ id: row.id, created: true, ...(templateLeftOut ? { templateLeftOut } : {}) });
     },

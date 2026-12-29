@@ -80,8 +80,8 @@ import { fileGallery, galleryPreviewManifest, selectGalleryPreview } from "../ga
 import { sendGalleryPreview } from "../attachments.js";
 import { recordAgentVersion } from "../history.js";
 import { canReadSynced, inlineSyncedBlocks } from "../synced-blocks.js";
-import { parseSentMarkdown } from "../markdown-in.js";
-import { checkButtons, sameSteps } from "../step-targets.js";
+import { parseSentMarkdown, readSentContent } from "../markdown-in.js";
+import { buttonsIn, checkButtons, sameSteps } from "../step-targets.js";
 import {
   collectPeople,
   readFileProperties,
@@ -1212,7 +1212,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const bulk = bulkRequest(req, "create");
     const { page: database } = requireDatabase(db, user.id, req.params.id, "editor");
     const properties = listProperties(db, database.id);
-    const md = (req.body as { markdown?: unknown } | null)?.markdown;
+    const { markdown: md, content: json } = (req.body ?? {}) as { markdown?: unknown; content?: unknown };
+    if (md !== undefined && json !== undefined) throw new HttpError(400, "invalid_input", t("error.contentMissing"));
     const key: ReceiptKey | undefined = bulk && { userId: user.id, databaseId: database.id, operationId: bulk.operationId };
     // The caller's day is no part of what the row is: the same item sent again another day is the same operation.
     const { today: _today, ...asked } = input;
@@ -1252,8 +1253,10 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       }
       assertUnique(db, database.id, null, base, null, visibleRow(user.id, database.id));
     }
-    // The row's page content, given at once through the API. Read before the row is made: refused, it leaves none.
-    const content = typeof md === "string" && md.trim() ? parseSentMarkdown(md.slice(0, 2_000_000)) : null;
+    // The row's page content, given at once through the API, as Markdown or as the editor's JSON. Read before the row is made:
+    // refused, it leaves none. Buttons come with JSON only, and stay in the token's spaces as on any page.
+    const content = json !== undefined ? readSentContent(json, user.id) : typeof md === "string" && md.trim() ? parseSentMarkdown(md.slice(0, 2_000_000)) : null;
+    if (content && json !== undefined) checkButtons(db, user.id, buttonsIn(content), { databaseId: database.id });
     let id: string = randomUUID();
     const check = writeCheck(req.headers);
     /** Links the row on the other side too, as its cells say; gives the ids of the other rows written. */

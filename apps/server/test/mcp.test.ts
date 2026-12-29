@@ -1489,7 +1489,7 @@ describe("MCP server", () => {
     const host = await invoke("create_database", { spaceId: personal, title: "Synthetic hosts", columns: [] });
     const link = (await boris.post(`/api/databases/${months.id}/properties`, { name: "Host", type: "relation", config: { databaseId: host.id } })).json().property;
     const col = (name: string) => months.columns.find((c: { name: string }) => c.name === name).id;
-    const page = await invoke("create_page", { spaceId: personal, title: "Synthetic report", content: "# Top\n\nIntro\n\n# Bottom" });
+    const page = await invoke("create_page", { spaceId: personal, title: "Synthetic report", markdown: "# Top\n\nIntro\n\n# Bottom" });
 
     // Legacy append keeps its defaults and now returns the block ID.
     const appended = await invoke("append_database_chart", { pageId: page.id, databaseId: months.id, kind: "line", groupBy: col("Month"), measure: col("Amount"), sort: "axisAsc", valueLabels: "vertical", valueAxis: false, fromZero: false, chartTitle: "Monthly amount - synthetic" });
@@ -1533,7 +1533,7 @@ describe("MCP server", () => {
     const col = (name: string) => sales.columns.find((c: { name: string }) => c.name === name).id;
     const row = await invoke("add_database_row", { databaseId: sales.id, values: { Amount: 3 } });
     const foreign = await invoke("add_database_row", { databaseId: other.id, values: {} });
-    const page = await invoke("create_page", { spaceId: personal, title: "Synthetic value page", content: "Intro" });
+    const page = await invoke("create_page", { spaceId: personal, title: "Synthetic value page", markdown: "Intro" });
     let layout = await invoke("list_dashboard_widgets", { pageId: page.id });
 
     // Chart options: defaults keep the previous behavior, then each is set and refused when invalid.

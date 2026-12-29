@@ -59,7 +59,7 @@ Agents that only know OAuth connect as Claude does above.
 | --- | --- |
 | `search` | Searches titles, content, values of database rows and attached files (PDFs, scans); filters: space, kind, database, author, edited since. |
 | `list_spaces`, `list_pages` | The spaces it can reach, and the tree of pages and databases of one. |
-| `read_page` | A page as Markdown, with its place in the tree and its `font` (when it chose one); for a database row, its cell values and its `icon` (when it has one) too. |
+| `read_page` | A page as Markdown (or as the editor's JSON, with `format: "json"`), with its place in the tree and its `font` (when it chose one); for a database row, its cell values and its `icon` (when it has one) too. |
 | `list_databases`, `get_database` | Databases and a database's columns, select options and views. Use list_databases for fresh bulk contract discovery. |
 | `issue_bulk_operation_ids` | Issue bounded, nonrenewable V2 operation identities for newly intended bulk writes. |
 | `get_bulk_receipts` | Read-only status of your own bulk operations by identity, without reserving them. |
@@ -84,9 +84,9 @@ Agents that only know OAuth connect as Claude does above.
 | `append_database_chart` | Appends a native dynamic chart to an authorized page. |
 | `query_database` | Rows filtered and sorted, optionally only those that hold the words of `search`, with their values by column name (and `icon` for rows that have one). |
 | `aggregate_database` | Counts matching rows per value of one property, with optional measures (sum, average, min, max, count of empty cells…) per group and in total; `search` narrows what is counted. |
-| `create_page` | A new page, with its content in Markdown (callouts, toggles, highlighted and underlined text included; see [API.md](API.md#page-content)). |
+| `create_page` | A new page, with its content in Markdown or as the editor's JSON (Markdown with callouts, toggles, highlighted and underlined text included; see [API.md](API.md#page-content)). |
 | `capture_to_inbox` | Drops a quick note in your inbox, to file later. |
-| `append_to_page`, `replace_page_content` | Adds to a page, or rewrites it (the previous content stays in its history). |
+| `append_to_page`, `replace_page_content` | Adds to a page, or rewrites it, with Markdown or with the editor's JSON (the previous content stays in its history). |
 | `replace_page_section` | Rewrites the blocks under one top-level heading, keeping every other block. |
 | `list_daily_notes`, `open_daily_note` | Lists the daily notes between two days (available to read-only tokens), or opens the note of a day, made if it does not exist yet. |
 | `list_templates`, `use_template` | Lists the templates a page can start from (available to read-only tokens), or starts a page from one. |
@@ -102,7 +102,7 @@ Agents that only know OAuth connect as Claude does above.
 | `create_database_automation`, `update_database_automation`, `delete_database_automation` | Creates, edits, pauses or resumes, and deletes automations: row added, removed or changed, column changed, date reached, a schedule with one or several times, or only by hand, with conditions and a time zone. Webhook, open-link, notify, add-to-page and AI steps cannot be written. |
 | `create_database_export` | A short-lived, single-use download URL for a lossless export of one database (schema, views, constraints, rows, relations by id, file references). Available to read-only tokens. |
 | `import_database` | Imports such an export, uploaded with `create_upload_url`, as a new database; `dryRun` only reports. |
-| `add_database_row`, `update_database_row` | Adds a row (with its page content), or changes cells. |
+| `add_database_row`, `update_database_row` | Adds a row (with its page content, as Markdown or as the editor's JSON), or changes cells. |
 | `add_database_rows`, `update_database_rows` | Bounded sequential creation or guarded patch of rows in one database; durable operation receipts. |
 | `upsert_database_rows` | Creates or updates up to 100 rows matched on one unique constraint; per item `created`, `updated`, `unchanged` or `rejected`. |
 
@@ -116,6 +116,8 @@ The runtime tool catalogue (`tools/list`) and its input schemas are the authorit
 ### Page content and history
 
 `read_page` returns `contentRevision`, a hash of the page's current content. `replace_page_section` replaces the blocks under one unique top-level heading, up to the next heading of the same or a higher level, with parsed Markdown; the heading and every other block (charts, widgets, linked views, columns) keep their identity. The heading is matched on its plain text (without Markdown marks; headings holding mentions cannot be addressed). Headings in the new body that are of the same or a higher level start new sections. Pass `expectedRevision` to refuse when the page changed since it was read; missing or duplicated headings and locked pages are refused. The content before and after is kept as versions.
+
+With `format: "json"`, `read_page` gives the content as the editor's JSON: the object about the page comes first, then an empty line, then the JSON. `create_page`, `append_to_page`, `replace_page_content` and `add_database_row` take it back as `content`, in the place of `markdown` (both, or neither where one is needed, is an error). That is the way to change a page with columns, colours, charts, buttons or linked databases without taking them apart. A synced block is only its reference in it. As over REST, the mentions in it become the token's user's, a reminder stays only when it is theirs, and a button may only use what the token reaches. `replace_page_section` and `add_database_rows` take Markdown only.
 
 `replace_page_content` rewrites the whole page from Markdown; prefer the section tool on pages with blocks Markdown does not express. `restore_page_version` puts a listed version back; the current content is kept as a version first, so a restore can be undone. Read-only tokens can list and read versions.
 
@@ -276,7 +278,9 @@ connection. The registration is kept for at least a day more; after that `/oauth
 `client_id`, and the client registers again.
 
 One request may hold at most 5 MiB and at most 30,000 list entries and object members, counted over the whole message
-(a page's Markdown is one, whatever its length). Nothing is done for a request above either: send less at once, in
+(a page's Markdown is one, whatever its length). In the editor's JSON (`content`) every block counts: about 5,000 plain
+paragraphs or 3,300 list items reach the limit, so send a longer page as Markdown, or in parts with `append_to_page`.
+Nothing is done for a request above either: send less at once, in
 several calls. Too many entries in a tool call answer with a tool error (`isError: true`) whose `structuredContent` is
 `{ "error": "too_many_elements", "maxElements": 30000 }`; in any other message, and in a list of messages, with `400` and
 a JSON-RPC error whose `data` holds the same. Too many bytes answer `413` with a JSON-RPC error whose `data` is
