@@ -686,6 +686,15 @@ describe("a quick question", () => {
     await engine.send(S, "Undo that", { way: "quick", title: "List", text: "" });
     expect(streams[1]!.init.body.lastAnswer).toBe("a1");
   });
+
+  it("says there whether that answer is the newest one: 'add it anyway' is about no other", async () => {
+    const answers = [event({ type: "changes", answer: "a1", changes }), `${ERROR_MARK}The service is down.`, "Nothing is on tomorrow. Shall I list Friday too?", "Fine."];
+    const { engine, streams } = engineWith({ info: { ...KEPT_INFO, chats: { ...KEPT_INFO.chats, keep: false } }, stream: () => made(answers.shift()!) });
+    const S = engine.session("page:p1", "page", "p1");
+    // One that failed and changed nothing leaves the one before it as the newest.
+    for (const question of ["Add milk", "Add it anyway", "What is on tomorrow?", "Yes, please"]) await engine.send(S, question, { way: "quick", title: "List", text: "" });
+    expect(streams.map(({ init }) => [init.body.lastAnswer, init.body.newestAnswer])).toEqual([[undefined, undefined], ["a1", "a1"], ["a1", "a1"], ["a1", undefined]]);
+  });
 });
 
 describe("a question whose answer looks things up by itself", () => {

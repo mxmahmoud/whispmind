@@ -50,6 +50,9 @@ export function searchWords(consent: NonNullable<VoiceMessage["consent"]>): stri
 /** Whether a change was made and can be taken back; one that "undo that" has just taken back is applied too. */
 const canBeUndone = (c: AiProposalPreview) => c.proposal.status === "applied" && c.proposal.undo === "ready";
 
+/** Whether a change is open and can't be made as things are, such as a reminder for a time that is over: a press on "Apply" doesn't make it either. */
+const cantBeMade = (c: AiProposalPreview) => c.proposal.status === "open" && !!c.problem;
+
 /** The most changes named one by one, when the answer says nothing itself. */
 const NAMED = 3;
 
@@ -69,8 +72,10 @@ export function ofChanges({ content, changes = [], note }: VoiceMessage, languag
     // The text may speak of more changes than were made: the line under the cards says so, and is read like them.
     ...(note?.trim() ? [note.trim()] : []),
     // What is there already is asked for once more by a word as well: the line before says what it is.
-    ...(changes.some((c) => addsAgain(c.proposal)) ? [spoken("ai.voice.there", undefined, language)] : []),
-    ...(changes.some((c) => c.proposal.status === "failed") ? [spoken("ai.voice.notMade", undefined, language)] : []),
+    ...(changes.some((c) => addsAgain(c.proposal) && !cantBeMade(c)) ? [spoken("ai.voice.there", undefined, language)] : []),
+    // A reminder that can't be set is named with its time as well: nobody is to rely on it, and that time is what is wrong with it.
+    ...changes.filter((c) => c.proposal.tool === "add_reminder" && cantBeMade(c)).map((c) => `${changeText(c, language)}.`),
+    ...(changes.some((c) => c.proposal.status === "failed" || cantBeMade(c)) ? [spoken("ai.voice.notMade", undefined, language)] : []),
   ];
 }
 
@@ -101,8 +106,8 @@ function useAnswer(m: VoiceMessage | undefined, language: Locale | undefined): V
   const read = useQuery({ queryKey: changesKey(without ?? ""), queryFn: () => aiRunsApi.changes(without!), enabled: !!without });
   if (!m) return null;
   const whole = without && read.data ? { ...m, changes: read.data } : m;
-  // Those that would add something a second time are told of by themselves (ofChanges).
-  const waiting = whole.changes?.filter((c) => c.proposal.status === "open" && !addsAgain(c.proposal)).length ?? 0;
+  // Those that would add something a second time, and those that can't be made, are told of by themselves (ofChanges).
+  const waiting = whole.changes?.filter((c) => c.proposal.status === "open" && !addsAgain(c.proposal) && !cantBeMade(c)).length ?? 0;
   const running = (m.activity ?? []).filter((row) => row.state === "running");
   return {
     text: m.content,

@@ -400,16 +400,17 @@ are only alike ("milk 2 l") are different ones. Ask for "another milk", or say "
 other row.
 
 **Reminders.** "Remind me on Friday at 8 to call the plumber" sets a reminder for you, and for nobody else. The app adds
-a note with these words to your inbox and reminds you of it at that time, on the devices that get your notifications;
-it stands with your other reminders under **Notifications**. The time is that of the device you ask on, also when the
+a note with these words to your inbox and reminds you of it at that time, on the devices that get your notifications; it
+stands with your other reminders under **Notifications**. The time is that of the device you ask on, also when the
 server is in another time zone, and a day without a time means 9:00. When you are asked something first, about the web
-say, and answer on another day, "tomorrow" is still the day after your question. The card names the day and the time, and
-the voice chat says them aloud, so that you notice a time that was understood wrongly. A reminder is set at once, also
-where your other changes wait for your press: only you see it. It waits all the same when something from outside, or the
-words of others in a space you don't trust, were read for it, or when others can read your inbox. A time that is over
-can't be used: the card says so, and nothing is set. **Undo** moves the note to the trash, and the reminder goes with it;
-**Redo** brings both back, but a reminder whose time has passed meanwhile doesn't go off any more. To change one, open
-**Notifications**. Guests have no inbox, so the assistant sets none for them; routines and work in steps set none either.
+say, and answer on another day, "tomorrow" is still the day after your question. The card names the day and the time,
+and the voice chat says them aloud, so that you notice a time that was understood wrongly. A reminder is set at once,
+also where your other changes wait for your press: only you see it. It waits all the same when something from outside,
+or the words of others in a space you don't trust, were read for it, or when others can read your inbox. A time that is
+over can't be used: the card says so, the voice names that time and says that it couldn't be done, and nothing is set.
+**Undo** moves the note to the trash, and the reminder goes with it; **Redo** brings both back, but a reminder whose
+time has passed meanwhile doesn't go off any more. To change one, open **Notifications**. Guests have no inbox, so the
+assistant sets none for them; routines and work in steps set none either.
 
 At first every change but a reminder waits for your press. With **Apply the assistant's changes at once**, what you ask
 for in the chat is done without it, but only where nobody but you can read it, or in a space you trust. Turn it on under
@@ -1148,7 +1149,8 @@ are not reachable with API tokens):
 - With `way: "quick"`, both give an answer as [How the chat answers](#how-the-chat-answers) describes, also without a
   `chatId`. They then take `v: 2` (the browser reads the stream of version 2: `askId` is then required), `spoken` (asked
   by voice: a short answer without lists), `tz` (the time zone of the device), `openPageId` (for `/ask`: the open page),
-  `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that") and, with `v: 2`,
+  `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that"; the same again as
+  `newestAnswer` when no answer came after it, for "add it anyway") and, with `v: 2`,
   `answerOf`: the id of an earlier question of the person's whose answer stopped to ask, or changed something, and which
   is now asked again under a new `askId`. The new answer goes on with that one's changes, and makes none of them twice.
   An id under which nothing was asked or changed is ignored. With `v: 2`, `stays: true` says that the browser finds its

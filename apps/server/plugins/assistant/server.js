@@ -1757,6 +1757,7 @@ export function activate(whispmind) {
       tz: short(b.tz),
       openPageId: short(b.openPageId),
       lastAnswer: short(b.lastAnswer),
+      newestAnswer: short(b.newestAnswer),
       askId: ask?.id ?? null,
       turns: turns[preset],
       lookMs: lookMs[preset],
@@ -1782,7 +1783,7 @@ export function activate(whispmind) {
         const { openPageId, askedAt } = turn;
         // The yes is kept by the time anything is looked up (see `inPaused`).
         const web = webAfter(going.grant, () => webAllowed(user, b, turn.question, { chat, session }));
-        const ready = await prepareQuick(user, turn.question, turn.asked, { ...more, openPageId, askedAt, web, chatId: chat.id });
+        const ready = await prepareQuick(user, turn.question, turn.asked, { ...more, openPageId, askedAt, web, chatId: chat.id, newestAnswer: turn.newest });
         if (ready.turn.said) giveBack();
         const kept = marked(ready, openPageId);
         return { ...(await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept, one, v2, signal })), kept };
@@ -1794,7 +1795,7 @@ export function activate(whispmind) {
       const free = whispmind.ai.isUndo(question);
       const web = webFor(user, b, question, { chat, session });
       return inChat(user, chat, question, "chat", { pageTitle: page?.title, free, ask, answerOf: keptUnder, stays }, async (turn, giveBack, one) => {
-        const ready = await prepareQuick(user, question, turn.asked, { ...more, web, chatId: chat.id });
+        const ready = await prepareQuick(user, question, turn.asked, { ...more, web, chatId: chat.id, newestAnswer: turn.newest });
         if (ready.turn.said) giveBack();
         // The model is asked after all, where nothing may be changed: this request is given back here, as `inChat` knows of none.
         const back = free && !ready.turn.said ? reserve(user.id, "chat") : () => {};

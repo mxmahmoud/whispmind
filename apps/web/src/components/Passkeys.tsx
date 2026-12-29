@@ -6,6 +6,7 @@ import { intlLocale, t, type PasskeyInfo, type PasskeysStatus } from "@whispmind
 import { api } from "../lib/api";
 import { Button, ErrorText, Field } from "./ui";
 import { askConfirm } from "../lib/confirm";
+import { forInputMethod } from "../lib/focus";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(intlLocale(), { dateStyle: "medium" });
 
@@ -157,7 +158,7 @@ function PasskeyRow({ passkey, onChange }: { passkey: PasskeyInfo; onChange: () 
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+              onKeyDown={(e) => e.key === "Escape" && !forInputMethod(e.nativeEvent) && setEditing(false)}
               aria-label={t("passkeys.name")}
               maxLength={100}
               autoFocus

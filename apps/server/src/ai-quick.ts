@@ -207,6 +207,8 @@ export interface QuickQuestion {
   /** The conversation, when it is kept; else the last answer of it that had changes. */
   chatId?: string | null;
   lastAnswer?: string | null;
+  /** The newest answer of the conversation, by the id its changes are kept under (`answer` of QuickKept), where it has any: "add it anyway" is said to that one. */
+  newestAnswer?: string | null;
   /** Names the question: what is changed for it is changed once, however often it is asked. */
   askId?: string | null;
   /** Ollama, or a model on this machine or the local network (the plugin tells): it is sent less. */
@@ -699,7 +701,8 @@ const TELL_ME = new RegExp(
  * A verb before its subject asks a question in English, German and French, also without the mark, which a question said aloud doesn't
  * have. Not in Spanish or Italian, where a statement starts the same way ("tengo", "devo").
  */
-const VERB_FIRST = /^(?:do i|did i|am i|have i|is there|are there|habe? ich|bin ich|muss ich|gibt es|ai-je|suis-je|dois-je|est-ce que?|y a[ -]t[ -]il)(?=[\s'’]|$)/;
+const VERBS_FIRST = "do i|did i|am i|have i|is there|are there|habe? ich|bin ich|muss ich|gibt es|ai-je|suis-je|dois-je|est-ce que?|y a[ -]t[ -]il";
+const VERB_FIRST = new RegExp(`^(?:${VERBS_FIRST})(?=[\\s'’]|$)`);
 
 /** Whether somebody asks to be told something, rather than for something to be done. In doubt they don't. */
 export function asksToKnow(question: string): boolean {
@@ -743,16 +746,42 @@ const REMIND_ME =
   "remind (?:me|us)|(?:set|make|create|add|put)(?: me)? (?:a|another) reminder|" +
   "(?<!ich )erinnere? (?:mich|uns)|erinnerst du (?:mich|uns)|erinnern sie (?:mich|uns)|" +
   "(?:^|(?:kannst|konntest|wurdest|magst|bitte|du|sie) )(?:mich|uns) (?:[^?!]{0,200} )?erinnern|(?:stell|setz|mach|leg|erstell)e?(?: mir)?(?: bitte)?(?: noch)? eine erinnerung|" +
-  "rappel(?:le|ez)[ -](?:moi|nous)|(?:tu|vous|peux|pourrais|pouvez|pourriez) (?:me|nous) rappeler|fai(?:s|tes)[ -](?:moi|nous) penser|(?:mets|mettez|cree[rz]?|ajoute[rz]?)(?:[ -]moi)? un (?:autre )?rappel|" +
+  "rappel(?:le|ez)[ -](?:moi|nous)|(?:tu|vous|peux|pourrais|pouvez|pourriez) (?:me|nous) rappeler|fai(?:s|tes)[ -](?:moi|nous) penser|(?<!(?:^|[ '’-])(?:ai|as|a|avons|avez|ont) )(?:mets|mettez|cree[rz]?|ajoute[rz]?)(?:[ -]moi)? un (?:autre )?rappel|" +
   "recuerd[ae](?:me|nos)|(?:puedes|podrias|puede|podria|quieres) recordar(?:me|nos)|(?:me|nos) (?:recuerdas|(?:puedes|podrias|puede|podria) recordar)|(?:pon|ponga|crea|cree|anade|anada)(?:me)? (?:un|otro) recordatorio|" +
   "ricorda(?:mi|ci)|(?:puoi|potresti|puo|potrebbe|vuoi) ricordar(?:mi|ci)|(?:mi|ci) (?:ricordi|(?:puoi|potresti|puo|potrebbe) ricordare)|(?:metti|crea|imposta|aggiungi)(?:mi)? un (?:altro )?promemoria";
 /** What follows such words when they ask to be told something again: "remind me what is on tomorrow", "remind me of the password". */
 const REMIND_WHAT =
-  "of|what|when|where|who|which|why|how|was|wann|wo|wer|wen|wem|wie|welche[rsnm]?|warum|ce qu|quand|ou|qui|quel(?:le)?s?|comment|combien|pourquoi|cuando|donde|quien|cual|cuant[oa]s?|cosa|quando|dove|chi|quale|quali|quant[oaie]";
-const REMINDER_ASKED = new RegExp(`(?<![\\p{L}\\p{N}])(?:${REMIND_ME})(?![\\p{L}\\p{N}])(?![ ,:]+(?:${REMIND_WHAT})(?![\\p{L}\\p{N}]))`, "u");
+  "of|what|when|where|who|whom|which|why|how|whether|was|wann|wo|wer|wen|wem|welche[rsnm]?|warum|ob|ce (?:qu[ei]?|dont)|quand|ou|qui|quoi|quel(?:le)?s?|comment|combien|pourquoi|" +
+  "cuando|donde|quien|cual|cuant[oa]s?|che cosa|che ora|cosa?|quando|dove?|chi|qual[ei]?|quant[oaie]|com|" +
+  // Not "as always" and "as yesterday", which say how to be reminded.
+  `(?:wie|como|come)(?! (?:immer|ublich|gewohnt|gestern|siempre|ayer|sempre|ieri|al solito))|${VERBS_FIRST}`;
+/** What may stand between the two: "remind me again what …", "erinnere mich bitte daran, was …", "rappelle-moi à quelle heure …". */
+const REMIND_MORE = "again|please|bitte|noch ?(?:ein)?mal|nochmals|mal|kurz|daran|encore(?: une fois)?|s['’]il (?:te|vous) plait|otra vez|por favor|di nuovo|ancora|per favore";
+const REMIND_AT = "at|in|on|for|with|by|um|mit|fur|bis|zu|a|avec|pour|de|dans|con|para|per|di|da";
+const REMINDER_ASKED = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:${REMIND_ME})(?![\\p{L}\\p{N}])(?![ ,:]+(?:(?:${REMIND_MORE})[ ,:]+){0,3}(?:(?:${REMIND_AT}) )?(?:${REMIND_WHAT})(?![\\p{L}\\p{N}]))`,
+  "gu",
+);
+/** What begins a question about reminders, beside the question words: whether one was set, or can be ("did you set a reminder …?"). */
+const REMINDER_KNOWN =
+  /^(?:did|has|had|(?:do|have) (?:you|i|we)|(?:can|could|should) (?:i|we)(?! (?:ask|get|have))|hast du|haben sie|habe? ich|as-tu|avez-vous|ai-je|puis-je|peut-on|(?:est-ce que )?(?:je peux|on peut|qu['’]on peut))(?![\p{L}\p{N}])/u;
+/** A word that joins a request to a question before it: "what is on tomorrow and remind me at eight". */
+const JOINED = new RegExp(`(?:^| )(?:${LEAD}) $`);
 
-/** Whether the words of a request ask to be reminded of something at some time, rather than to be told it now. */
-export const asksForReminder = (question: string): boolean => REMINDER_ASKED.test(fold(question));
+/**
+ * Whether the words of a request ask to be reminded of something at some time, rather than to be told it now, or whether there is a
+ * reminder ("what did I ask you to remind me about?").
+ */
+export function asksForReminder(question: string): boolean {
+  // "Recuérdame qué …" asks to be told and "recuérdame que …" to be reminded. Only the accent tells, which goes: "cuál" asks as well.
+  const text = fold(question.normalize("NFC").replace(/(?<!\p{L})qué(?!\p{L})/giu, "cuál"));
+  return [...text.matchAll(REMINDER_ASKED)].some(({ index }) => {
+    const before = text.slice(0, index).split(/[.,;:!?]/).at(-1)!;
+    if (JOINED.test(before)) return true;
+    const clause = text.slice(index - before.length).replace(/^[^\p{L}]+/u, "");
+    return !ASKING.test(clause) && !REMINDER_KNOWN.test(clause);
+  });
+}
 
 /** Days ahead that are named with their weekday: models count weekdays badly. */
 const DAYS_NAMED = 13;
@@ -1127,9 +1156,11 @@ interface Apart {
  * done, or of one that this answer adds before them, and both are on the same day, or one of them has none. Two on different days are two:
  * a log holds many of the same name. These rows stand in a change of their own behind the one they were written in, for the person to be
  * asked about, unless the model says that they asked for one more (`again`).
+ * The rows of this answer count among each other only when they are made without a press (`atOnce`): of two that wait, neither is there,
+ * and the person sees both before they press.
  * Only rows that the person can read are compared: no other holds one back, nor is one hinted at by that.
  */
-function withoutThere(db: Db, userId: string, zone: string, drafts: readonly ChangeDraft[]): Apart {
+function withoutThere(db: Db, userId: string, zone: string, drafts: readonly ChangeDraft[], atOnce: boolean): Apart {
   const add = (days: Map<string, (string | null)[]>, title: string, day: string | null) => {
     const there = days.get(title);
     if (there) there.push(day);
@@ -1164,7 +1195,7 @@ function withoutThere(db: Db, userId: string, zone: string, drafts: readonly Cha
         titles.push(cut(title, NAMED_THERE.characters));
         return true;
       }
-      add(held.days, fold(title), day);
+      if (atOnce) add(held.days, fold(title), day);
       return false;
     });
     const made = rows.filter((_, i) => !isThere[i]);
@@ -1200,7 +1231,9 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
   // What it wrote and isn't among them: a place that isn't listed, values that fit no column, or more changes than an answer may have.
   // Of a change written twice, the second one isn't missing.
   const leftOut = read.became.filter((one) => one === "unusable" || one === "many").length;
-  const { drafts, at: place, there, titles } = withoutThere(db, userId, zone, read.drafts);
+  const settings = rules();
+  const pressed = !settings.applies || given.outside || untrusted(given.others, settings.trusted).length > 0;
+  const { drafts, at: place, there, titles } = withoutThere(db, userId, zone, read.drafts, !pressed);
   const became = read.became.map((one) => (typeof one === "number" ? place[one]! : one));
 
   const looks: CurrentChange[] = drafts.map((draft) => currentChange(app, userId, run, draft));
@@ -1377,6 +1410,8 @@ function changeState(change: AiProposalPreview | undefined): string {
   if (status === "applied") return isSoAlready(change.changes) ? "nothing to do, it is so already" : "made";
   if (status === "failed") return "could not be made (the app refused it as things are)";
   if (status === "dismissed") return "left out (the person dismissed it)";
+  // A press doesn't make it either.
+  if (change.problem) return "not made, and it can't be made as things are";
   if (waits.includes("there")) return "not made yet: it is there already and not done, the person is asked whether to add it once more";
   return `not made yet, it waits for the person's confirmation (${waits.length ? WAITS_SAID[waits[0]!] : "the person decides"})`;
 }
@@ -1967,8 +2002,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         ]
       : [];
     // "Add it anyway", "yes, one more": what the last answer found there already, and left for them to say. The conversation holds its
-    // text alone, which tells neither that nor which of its rows it was. It is given by the rule of that answer's text (below).
-    const read = last && !done.length && question.length < FOLLOW_UP.characters ? resultOf(db, userId, last) : null;
+    // text alone, which tells neither that nor which of its rows it was. It is given by the rule of that answer's text (below). Only
+    // right after that answer: a "yes" that comes later is said to something else.
+    const read = last && input.newestAnswer === last && !done.length && question.length < FOLLOW_UP.characters ? resultOf(db, userId, last) : null;
     const isGiven = !!read && (all || (!read.outside && (wide || !untrusted(read.others ?? [], trusted).length)));
     const waiting = isGiven ? answerChanges(app, userId, last!).filter((change) => change.proposal.status === "open" && change.proposal.waits.includes("there")) : [];
     if (waiting.length) giveAll(given, read!);

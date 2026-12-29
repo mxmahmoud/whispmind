@@ -232,6 +232,8 @@ while (!end) {
   failed is asked again. `askedAt` (a time in milliseconds) says when the question was asked, for one that is asked again
   later: "today" and "tomorrow" in it are then those of that day, in the person's time zone. It came with version 6.4.0.
   Without `v`, it names the person's own pages only, as a browser from before 6.3.6 expects.
+`newestAnswer` is the `answer` of `kept` (below) of the newest answer of the conversation, where that has one: "add it
+  anyway" is then understood right after an answer that asked about a row that is there already.
 - **The web.** `web: { allowed: true }` lets the answer search the web and read pages; nothing else does. Only the
   person can allow it: by a press in their own session (`session` of the route), by a short yes of their own, or by a
   question that names the web or holds the address to read. Never set it from something a model or a page said. With

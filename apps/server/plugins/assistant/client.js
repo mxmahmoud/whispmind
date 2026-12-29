@@ -2022,7 +2022,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * and not made twice.
    */
   function quickBody(S, { spoken, openPageId, answerOf }, kept) {
-    const last = kept ? null : [...S.messages].reverse().find((m) => m.answer);
+    const answers = kept ? [] : S.messages.filter((m) => m.role === "assistant").reverse();
+    const last = answers.find((m) => m.answer);
+    // "Add it anyway" is about the newest one alone: the server is told whether that is the same.
+    const newest = answers.find((m) => m.answer || !unanswered(m));
     return {
       way: "quick",
       ...(loops() ? { v: 2, stays: true } : {}),
@@ -2030,6 +2033,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       ...(spoken ? { spoken: true } : {}),
       ...(S.scope === "all" && openPageId ? { openPageId } : {}),
       ...(last ? { lastAnswer: last.answer } : {}),
+      ...(newest?.answer ? { newestAnswer: newest.answer } : {}),
       ...(loops() && typeof answerOf === "string" && answerOf ? { answerOf } : {}),
       // Where conversations aren't kept, the browser is the one to remember the person's yes to the web, and for which
       // search service it was: the server knows the one of today.
@@ -2076,12 +2080,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * error or a stop is sent once). An answer that stopped with a question has no text: that it asked is said in its place. One
    * that had changed something and then broke off says so: what follows may go on from there.
    */
-  const answered = (list) => {
-    const cutShort = (m) => !!m.answer && (!!m.error || (!!m.stopped && !m.content.trim()));
-    const said = (m) => (cutShort(m) ? { ...m, content: [m.content.trim(), BROKE_OFF].filter(Boolean).join("\n\n") } : m.content.trim() || !(m.consent || m.unasked) ? m : { ...m, content: ASKED_WEB });
-    const unanswered = (m) => m?.role === "assistant" && ((m.error && !cutShort(m)) || !said(m).content.trim());
-    return list.filter((m, i) => !unanswered(m) && !unanswered(list[i + 1])).map(said);
-  };
+  const answered = (list) => list.filter((m, i) => !unanswered(m) && !unanswered(list[i + 1])).map(said);
+  const cutShort = (m) => !!m.answer && (!!m.error || (!!m.stopped && !m.content.trim()));
+  const said = (m) => (cutShort(m) ? { ...m, content: [m.content.trim(), BROKE_OFF].filter(Boolean).join("\n\n") } : m.content.trim() || !(m.consent || m.unasked) ? m : { ...m, content: ASKED_WEB });
+  const unanswered = (m) => m?.role === "assistant" && ((m.error && !cutShort(m)) || !said(m).content.trim());
 
   /**
    * Sends a request whose answer comes as it is written, and reads it into the newest message of the session (`askId`:
