@@ -1,5 +1,5 @@
 __d(function(g,r,i,a,m,e,d){"use strict";r(d[0])},0,[1]);
-__d(function(g,r,i,a,m,e,d){"use strict";r(d[0]);var t=r(d[1]);r(d[2]);var s=r(d[3]),n=r(d[4]);const o={en:()=>r(d[6])(d[5],d.paths),de:()=>r(d[6])(d[7],d.paths),smoke:()=>r(d[6])(d[8],d.paths)},p=document.getElementById('page'),h=o[p?.dataset.page??''];p&&h&&h().then(({default:o})=>{(0,t.hydrateRoot)(p,(0,n.jsx)(o,{})),(0,s.pressAgain)()})},1,{"0":2,"1":5,"2":13,"3":14,"4":15,"5":19,"6":17,"7":20,"8":21,"paths":{"19":"/whispmind/_expo/static/js/web/index-eabe37ed5dd313b862c2bba6c54f9191.js","20":"/whispmind/_expo/static/js/web/de-6ef3468483e20508b732bf789f892a3e.js","21":"/whispmind/_expo/static/js/web/smoke-276b82e2ac28ccbbd82c19246b83231c.js"}});
+__d(function(g,r,i,a,m,e,d){"use strict";r(d[0]);var t=r(d[1]);r(d[2]);var s=r(d[3]),n=r(d[4]);const o={en:()=>r(d[6])(d[5],d.paths),de:()=>r(d[6])(d[7],d.paths),smoke:()=>r(d[6])(d[8],d.paths)},p=document.getElementById('page'),h=o[p?.dataset.page??''];p&&h&&h().then(({default:o})=>{(0,t.hydrateRoot)(p,(0,n.jsx)(o,{})),(0,s.pressAgain)()})},1,{"0":2,"1":5,"2":13,"3":14,"4":15,"5":19,"6":17,"7":20,"8":21,"paths":{"19":"/whispmind/_expo/static/js/web/index-eabe37ed5dd313b862c2bba6c54f9191.js","20":"/whispmind/_expo/static/js/web/de-6ef3468483e20508b732bf789f892a3e.js","21":"/whispmind/_expo/static/js/web/smoke-7ac65deddd7dac6812c336b6bc073659.js"}});
 __d(function(g,r,i,a,m,e,d){"use strict";r(d[0]),r(d[1])},2,[3,4]);
 __d(function(g,r,i,a,m,e,d){},3,[]);
 __d(function(g,r,i,a,m,e,d){const _='undefined'==typeof window;globalThis.__webpack_chunk_load__=_=>g[`${__METRO_GLOBAL_PREFIX__}__loadBundleAsync`](_),globalThis.__webpack_require__=o=>{const t=ErrorUtils.reportFatalError;_&&(ErrorUtils.reportFatalError=_=>{throw _});try{const _=g[`${__METRO_GLOBAL_PREFIX__}__r`](o),t=g[`${__METRO_GLOBAL_PREFIX__}__resolveModuleExports`];return t?t(o,_):_}finally{_&&(ErrorUtils.reportFatalError=t)}}},4,[]);
@@ -53,31 +53,35 @@ __d(function(g,r,_i,_a,m,e,d){
 "use strict";var t=r(d[0]);function i(t){var i="https://react.dev/errors/"+t;if(1<arguments.length){i+="?args[]="+encodeURIComponent(arguments[1]);for(var n=2;n<arguments.length;n++)i+="&args[]="+encodeURIComponent(arguments[n])}return"Minified React error #"+t+"; visit "+i+" for the full message or use the non-minified dev environment for full errors and additional helpful warnings."}function n(){}var o={d:{f:n,r:function(){throw Error(i(522))},D:n,C:n,L:n,m:n,X:n,S:n,M:n},p:0,findDOMNode:null},s=Symbol.for("react.portal"),f=Symbol.for("react.recoverable"),c=Symbol.for("react.optimistic_key");function y(t,i,n){var o=3<arguments.length&&void 0!==arguments[3]?arguments[3]:null;return{$$typeof:s,key:null==o?null:o===c?c:""+o,children:t,containerInfo:i,implementation:n}}var a=t.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;function p(t,i){return"font"===t?"":"string"==typeof i?"use-credentials"===i?i:"":void 0}e.__DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE=o,e.browser=function(t){return{$$typeof:f,_reason:t}},e.createPortal=function(t,n){var o=2<arguments.length&&void 0!==arguments[2]?arguments[2]:null;if(!n||1!==n.nodeType&&9!==n.nodeType&&11!==n.nodeType)throw Error(i(299));return y(t,n,null,o)},e.flushSync=function(t){var i=a.T,n=o.p;try{if(a.T=null,o.p=2,t)return t()}finally{a.T=i,o.p=n,o.d.f()}},e.preconnect=function(t,i){"string"==typeof t&&(i?i="string"==typeof(i=i.crossOrigin)?"use-credentials"===i?i:"":void 0:i=null,o.d.C(t,i))},e.prefetchDNS=function(t){"string"==typeof t&&o.d.D(t)},e.preinit=function(t,i){if("string"==typeof t&&i&&"string"==typeof i.as){var n=i.as,s=p(n,i.crossOrigin),f="string"==typeof i.integrity?i.integrity:void 0,c="string"==typeof i.fetchPriority?i.fetchPriority:void 0;"style"===n?o.d.S(t,"string"==typeof i.precedence?i.precedence:void 0,{crossOrigin:s,integrity:f,fetchPriority:c}):"script"===n&&o.d.X(t,{crossOrigin:s,integrity:f,fetchPriority:c,nonce:"string"==typeof i.nonce?i.nonce:void 0})}},e.preinitModule=function(t,i){if("string"==typeof t)if("object"==typeof i&&null!==i){if(null==i.as||"script"===i.as){var n=p(i.as,i.crossOrigin);o.d.M(t,{crossOrigin:n,integrity:"string"==typeof i.integrity?i.integrity:void 0,nonce:"string"==typeof i.nonce?i.nonce:void 0,fetchPriority:"string"==typeof i.fetchPriority?i.fetchPriority:void 0})}}else null==i&&o.d.M(t)},e.preload=function(t,i){if("string"==typeof t&&"object"==typeof i&&null!==i&&"string"==typeof i.as){var n=i.as,s=p(n,i.crossOrigin);o.d.L(t,n,{crossOrigin:s,integrity:"string"==typeof i.integrity?i.integrity:void 0,nonce:"string"==typeof i.nonce?i.nonce:void 0,type:"string"==typeof i.type?i.type:void 0,fetchPriority:"string"==typeof i.fetchPriority?i.fetchPriority:void 0,referrerPolicy:"string"==typeof i.referrerPolicy?i.referrerPolicy:void 0,imageSrcSet:"string"==typeof i.imageSrcSet?i.imageSrcSet:void 0,imageSizes:"string"==typeof i.imageSizes?i.imageSizes:void 0,media:"string"==typeof i.media?i.media:void 0})}},e.preloadModule=function(t,i){if("string"==typeof t)if(i){var n=p(i.as,i.crossOrigin);o.d.m(t,{as:"string"==typeof i.as&&"script"!==i.as?i.as:void 0,crossOrigin:n,integrity:"string"==typeof i.integrity?i.integrity:void 0,nonce:"string"==typeof i.nonce?i.nonce:void 0,fetchPriority:"string"==typeof i.fetchPriority?i.fetchPriority:void 0})}else o.d.m(t)},e.requestFormReset=function(t){o.d.r(t)},e.unstable_batchedUpdates=function(t,i){return t(i)},e.useFormState=function(t,i,n){return a.H.useFormState(t,i,n)},e.useFormStatus=function(){return a.H.useHostTransitionStatus()},e.version="19.3.0"},12,[9]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "title": "HJX_Uq_title",
-    "words": "HJX_Uq_words",
+    "brand": "HJX_Uq_brand",
     "mia": "HJX_Uq_mia",
-    "page": "HJX_Uq_page",
+    "words": "HJX_Uq_words",
+    "title": "HJX_Uq_title",
+    "column": "HJX_Uq_column",
     "logo": "HJX_Uq_logo",
     "says": "HJX_Uq_says",
-    "brand": "HJX_Uq_brand",
-    "column": "HJX_Uq_column"
+    "page": "HJX_Uq_page"
   }, {
     unstable_styles: {
-      "title": {
+      "brand": {
         "$$css": true,
-        "_": "HJX_Uq_title"
-      },
-      "words": {
-        "$$css": true,
-        "_": "HJX_Uq_words"
+        "_": "HJX_Uq_brand"
       },
       "mia": {
         "$$css": true,
         "_": "HJX_Uq_mia"
       },
-      "page": {
+      "words": {
         "$$css": true,
-        "_": "HJX_Uq_page"
+        "_": "HJX_Uq_words"
+      },
+      "title": {
+        "$$css": true,
+        "_": "HJX_Uq_title"
+      },
+      "column": {
+        "$$css": true,
+        "_": "HJX_Uq_column"
       },
       "logo": {
         "$$css": true,
@@ -87,13 +91,9 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
         "$$css": true,
         "_": "HJX_Uq_says"
       },
-      "brand": {
+      "page": {
         "$$css": true,
-        "_": "HJX_Uq_brand"
-      },
-      "column": {
-        "$$css": true,
-        "_": "HJX_Uq_column"
+        "_": "HJX_Uq_page"
       }
     }
   }, {});
