@@ -8,6 +8,7 @@ import {
   AI_LOOK_LIMITS,
   AI_QUICK,
   AI_QUICK_LIMITS,
+  dayIn,
   isTimeZone,
   LOCALES,
   shiftDate,
@@ -211,6 +212,8 @@ export interface QuickQuestion {
    * with the question at once, between the tag they are in (`text`).
    */
   help?: { on: boolean; system?: string; text?: string } | null;
+  /** When it was asked, where that was before now (ms): it is answered once the person has said yes or no to something, maybe on another day. */
+  askedAt?: number;
   /** Sent by a browser that shows what an answer looks up as it does: it is told of every source, and how long the lookups took. */
   v?: 2;
   /** How often the model may be called for this answer, and the time all its lookups may take together, in milliseconds: by the effort the person chose (AI_LOOK_LIMITS). */
@@ -734,6 +737,13 @@ export function clock(now: Date, zone: string): string {
   const days = Array.from({ length: DAYS_NAMED }, (_, i) => shiftDate(today, i + 1)).map((day, i) => `${weekday(day, "short")} ${day}${i === 0 ? " (tomorrow)" : ""}`);
   const yesterday = shiftDate(today, -1);
   return `Now it is ${weekday(today, "long")}, ${today}, ${at.slice(11)} (${zone}). Yesterday was ${weekday(yesterday, "short")} ${yesterday}. The days ahead: ${days.join(", ")}.`;
+}
+
+/** On which day and at what time a question was asked, for a model that answers it on another day. */
+export function askedOnDay(at: Date, zone: string): string {
+  const day = zonedMinute(at, zone).slice(0, 10);
+  const named = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
+  return `They asked this on ${weekday(day, "long")} ${named} (${day}) at ${zonedMinute(at, zone).slice(11)}: today and tomorrow in it are meant from then.`;
 }
 
 /** The letters that stand apart from the next word, and the digits: Chinese, Japanese or Thai put nothing between two words. */
@@ -1520,6 +1530,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const tools: readonly ChangeTool[] = !acts
     ? []
     : ["create_page", "append_to_page", "add_database_row", "update_database_row", "trash_row", ...(TEMPLATE_WORDS.test(askedFor) ? (["use_template"] as const) : [])];
+  /** When the question was asked: now, or before the person was asked something themselves. */
+  const askedAt = typeof input.askedAt === "number" && input.askedAt > 0 && input.askedAt < now.getTime() ? new Date(input.askedAt) : now;
   const helpOn = input.help?.on === true;
   // Only a browser that shows what an answer looks up is told of the web: the searches are shown as they are made.
   // It is the person's to say: nothing that is looked up can change it. A yes of theirs can only be taken back meanwhile (`still`).
@@ -1606,6 +1618,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const note = answerNote(db, userId, madeBefore);
     emit({ type: "changes", answer: madeBefore, changes: answerChanges(app, userId, madeBefore), ...(note ? { note } : {}) });
   };
+
+  /** Said once it is another day than the one the question was asked on: "tomorrow" in it would be read as a day later. */
+  const askedOn = (at: Date): string[] => (dayIn(askedAt, zone) === dayIn(at, zone) ? [] : [askedOnDay(askedAt, zone)]);
 
   /** Gathers the material, and writes the first message with it. */
   const compose = (): Pick<QuickTurn, "system" | "messages"> => {
@@ -1799,7 +1814,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         : [];
     const asked = `${question}${answered ? `\n\nAsked whether the web may be used for this, they answered: ${answered}` : ""}`;
     const written = (look: boolean, handles: readonly string[] = []) =>
-      [...parts.flatMap((part) => (typeof part === "string" ? [part] : part(look))), ...handles, ...(input.help?.text ? [input.help.text] : []), ...already, ...textsAlone, clock(now, zone), asked].join("\n\n");
+      [...parts.flatMap((part) => (typeof part === "string" ? [part] : part(look))), ...handles, ...(input.help?.text ? [input.help.text] : []), ...already, ...textsAlone, clock(now, zone), ...askedOn(now), asked].join("\n\n");
     const mayLook = callsMost > 1 && lookMost > 0;
     let message = written(mayLook);
     // A small model reads slowly: what it is given at first and what is looked up for it share one room.
@@ -2218,7 +2233,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       ...came,
       ...(passing ? ["What you wrote before looking up was shown only as a passing note: write the whole answer now."] : []),
       // Only when the day has changed since the first message, which holds the time.
-      ...(day !== today ? [clock(new Date(), zone)] : []),
+      ...(day !== today ? [clock(new Date(), zone), ...askedOn(new Date())] : []),
       `Their question was: ${cut(question, QUESTION_AGAIN)}`,
       // Told only to answer, a model may still ask for what it lacks: it has to know that this is no longer looked up.
       lastCall ? "Nothing more can be looked up for this answer: where something is still missing, say so. Answer now with what you have." : "Go on: answer now, or look up what is still missing.",

@@ -1120,6 +1120,23 @@ describe("what an answer looks up", () => {
     expect(await titles(list)).toEqual(["Milk"]);
   });
 
+  it("tells the model on which day a question was asked that is answered on another one", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-12T07:00:00Z") });
+    try {
+      const line = "They asked this on Monday 11 January (2027-01-11) at 23:30: today and tomorrow in it are meant from then.";
+      const askedAt = Date.parse("2027-01-11T22:30:00Z");
+      const text = seenIn(await quick("Remind me tomorrow", { askedAt })).text;
+      expect(text).toMatch(/Now it is Tuesday, 2027-01-12, 08:00 [^\n]*\n\nThey asked this on Monday/);
+      expect(text.endsWith(`${line}\n\nRemind me tomorrow`)).toBe(true);
+      // By the clock of the person: in Honolulu it is still the day they asked on.
+      expect(seenIn(await quick("Remind me tomorrow", { askedAt, tz: "Pacific/Honolulu" })).text).not.toContain("They asked this");
+      expect(seenIn(await quick("Remind me tomorrow", { askedAt, tz: "America/New_York" })).text).toContain("They asked this on Monday 11 January (2027-01-11) at 17:30");
+      for (const at of [undefined, Date.parse("2027-01-12T06:00:00Z"), Date.parse("2027-01-14T06:00:00Z"), Number.NaN, 0]) expect(seenIn(await quick("Remind me tomorrow", { askedAt: at })).text).not.toContain("They asked this");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("gives the model no word of an earlier answer that came to nothing: asked again, it would say the same", async () => {
     await planner();
     const asked = { role: "user" as const, content: "When does the pool open?" };
@@ -1314,6 +1331,8 @@ describe("what an answer looks up", () => {
       const next = shiftDate(day, 1);
       await replying(turn, [looking({ days: { from: next, to: next } })]);
       expect(said(turn)[2]).toMatch(new RegExp(`^Now it is \\w+, ${next}, 00:00 \\(${ZONE}\\)\\. Yesterday was \\w+ ${day}\\.`));
+      // "Tomorrow" in the question is still that day.
+      expect(said(turn)[3]).toMatch(new RegExp(`^They asked this on \\w+ [\\w ]+ \\(${day}\\) at 23:59: `));
       expect(turn.messages[0]!.content).toContain(`${day}, 23:59`);
     } finally {
       vi.useRealTimers();
