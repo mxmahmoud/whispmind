@@ -207,7 +207,7 @@ function PeekContent({ page }: { page: PageDetail }) {
   }, [page.id]);
 
   async function save(patch: { title?: string; icon?: string | null } & CoverPatch) {
-    await sendOrQueue(`/pages/${page.id}`, patch);
+    await sendOrQueue(`/pages/${page.id}`, { ...patch });
     pageSaved(qc, page, patch);
   }
 
