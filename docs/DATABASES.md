@@ -365,7 +365,9 @@ leads to, as the linked rows there would change too.
 Defaults apply to rows added in the app, by a public form (a question left unanswered takes the default, but a checkbox
 of the form is ticked only when the visitor ticked it; the row is added as the form's author), by a button or a
 [routine](ROUTINES.md) (as the person it runs as), by a recurring template, through the API or MCP, and by plugins.
-Importing a CSV file or a Notion workspace, and the desktop sync, write their rows as they are, without defaults.
+Importing a CSV file or a Notion workspace, and the desktop sync, write their rows as they are, without defaults. Before a
+CSV file is imported, a dialog asks whether you wrote it yourself, for the
+[AI assistant](AI_ASSISTANT.md#texts-of-your-own-that-count-as-from-outside).
 
 "Today" is the day of whoever adds the row: the browser's in the app, the visitor's for a form, the routine's time zone
 for a routine, and the rule's time zone for a recurring template. When no day is given, or one more than a day away from

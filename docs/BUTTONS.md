@@ -83,7 +83,8 @@ can hold a whole address.
 Whoever sends you an invitation chooses the words of its event. So once a plugin has added or changed a row of a database,
 such as a [Google calendar](GOOGLE_CALENDAR.md) or a [CalDAV or .ics calendar](CALDAV.md), all columns of that database
 count, for every row, also after the calendar is no longer synced. A webhook that takes its whole address from a column
-there fails and says why: write the server in the webhook's step, or keep the addresses in a database of your own.
+there fails and says why: write the server in the webhook's step, or keep the addresses in a database of your own. The
+[map](MAP.md) and [test management](QA.md) don't count: they write in a row only when somebody presses a button there.
 
 The server doesn't keep where a stored value came from. A value from the AI, or a copy of an answer in another column,
 that an **earlier** run stored in a cell or that a duplicated column brought along goes into the address like your own,
@@ -495,14 +496,17 @@ In a page's button with a form, **Create a public link** gives an address (`/f/â
 for instance to collect expenses or ideas from family members. Their answers run the button's **Add a row** and
 **Call a webhook** steps with the rights of the person who published the form (the other steps don't run, and `{{user}}`
 and `{{me}}` are empty). Answers are limited to 10 a minute from one address. Remove the link to close the form. So does
-taking the button out of the page, or all its questions.
+taking the button out of the page, or all its questions. A removed link stays removed: whoever still has the button's
+settings open and changes its password or its end, or publishes the form, makes no new one by it. Only **Create a public
+link** does, with another address.
 
 **What visitors get is what was published.** Making the link publishes the button's questions and steps as you see them,
 and so does saving the button later, as long as the form is yours and nobody else changed the button before. When
 somebody else changes it, visitors notice nothing: the form goes on as you published it. The button's settings then say
 that it was changed. Look through the questions and steps, and press **Publish this version with my rights** to have the
 form use them. The same button takes over a form that somebody else published, at the same address: its answers then run
-with your rights. Saving never does that. Only the person who published a form changes its password and its end.
+with your rights, and whoever had published it before gets a notice. Saving never does that. Only the person who published
+a form changes its password and its end.
 
 A form runs only while the person who published it may edit the page. Guests can't publish a form, neither of a button
 nor [of a database](DATABASES.md#public-forms).

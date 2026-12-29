@@ -74,6 +74,15 @@ export interface AiSpaceTrust extends AiTrustSpace {
   trusted: boolean;
 }
 
+/** GET /api/pages/:id/outside: how many pages, rows and databases from this one down are marked as holding text from outside, in a way a person may take off. */
+export interface OutsideMarks {
+  marks: number;
+}
+/** DELETE /api/pages/:id/outside: how many it was taken off, and whether the page counts as from outside all the same, by what stands above it say. */
+export interface OutsideMarksTaken extends OutsideMarks {
+  still: boolean;
+}
+
 /** What somebody else did to a page or row that the assistant made, or added to it. */
 export const AI_ADDED_KINDS = ["cells", "text", "comments", "files", "pages"] as const;
 export type AiAddedKind = (typeof AI_ADDED_KINDS)[number];

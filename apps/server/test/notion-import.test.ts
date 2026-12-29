@@ -6,7 +6,7 @@ import { createImportNoteRecorder } from "../src/notion/importer.js";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { eq } from "drizzle-orm";
-import { attachments, auditEvents, databaseProperties, notionLinks, notionPropertyLinks, notionViewLinks, pages } from "../src/db/schema.js";
+import { attachments, auditEvents, databaseProperties, notionLinks, notionPropertyLinks, notionViewLinks, outsidePages, pages } from "../src/db/schema.js";
 import { buildApp } from "../src/app.js";
 import { openDb } from "../src/db/index.js";
 import { editContent, setProsemirrorJSON, type ProseMirrorNode } from "../src/collab.js";
@@ -591,6 +591,19 @@ describe("Notion import", () => {
     expect((await getDb(tasks.id)).rows.find((r) => r.title === "Buy paint")!.values[prop(tasks, "Price").id]).toBe(140);
     const row = tasks.rows.find((r) => r.title === "Buy paint")!;
     expect(app.db.select().from(notionLinks).where(eq(notionLinks.pageId, row.id)).get()!.provenance!.cells!.status).toBe("pending");
+  });
+
+  it("counts what it brings as from outside, unless the person says that they wrote it, and later what it changes", async () => {
+    await runImport({ token: "secret_good_token", own: true });
+    const marked = () => app.db.select({ title: pages.title, way: outsidePages.way }).from(outsidePages).innerJoin(pages, eq(pages.id, outsidePages.pageId)).all().map((o) => [o.title, o.way]);
+    expect((await tree()).length).toBeGreaterThan(1);
+    expect(marked()).toEqual([]);
+    // Again, and nobody says so of what is new or changed since.
+    notion.editNotes("Second notes.", "Renamed remotely");
+    notion.addPage();
+    notion.editPrice(140);
+    await runImport({});
+    expect(marked().sort()).toEqual([["Buy paint", "import"], ["Incremental page", "import"], ["Renamed remotely", "import"]]);
   });
 
   it("allocates unique IDs only for valid explicit nulls and retries incomplete source values", async () => {

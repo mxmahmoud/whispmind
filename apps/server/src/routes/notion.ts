@@ -10,6 +10,7 @@ import { decryptSecret, encryptSecret, secretKey } from "../secrets.js";
 import { requestLocale, withLocale } from "../i18n.js";
 import { NotionClient, NotionError } from "../notion/api.js";
 import { runNotionImport, type ImportJob } from "../notion/importer.js";
+import { importTarget, noteOwnImport, saysOwn } from "./own-words.js";
 import { countOrphanedBindings, releaseOrphanedBindings } from "../notion/orphans.js";
 
 // Notion's file storage: files elsewhere are never downloaded by the server, they stay links.
@@ -46,6 +47,7 @@ export const notionRoutes: FastifyPluginAsync = async (app) => {
   app.post("/", async (req) => {
     const user = requireUser(req);
     const input = parseBody(notionImportInput, req.body);
+    const own = saysOwn(req, input.own);
     requireWorkspaceRole(db, user.id, input.workspaceId, CAN_CREATE_ROOT_PAGES);
     if (input.parentId) {
       const { page } = requirePageRole(db, user.id, input.parentId, "editor");
@@ -92,6 +94,7 @@ export const notionRoutes: FastifyPluginAsync = async (app) => {
       startedAt: Date.now(),
     };
     jobs.set(input.workspaceId, job);
+    if (own) noteOwnImport(req, importTarget(db, input.workspaceId, input.parentId));
     // Pages get their default names in the language of the person importing.
     void withLocale(requestLocale(req), () =>
       runNotionImport({
@@ -105,6 +108,7 @@ export const notionRoutes: FastifyPluginAsync = async (app) => {
         parentId: input.parentId ?? null,
         refresh: input.refresh ?? false,
         userId: user.id,
+        own,
         job,
         log: (message, data) => req.log.info({ workspaceId: input.workspaceId, ...data }, message),
       }),

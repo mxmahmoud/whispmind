@@ -421,16 +421,17 @@ Titles: Ce que l'assistant IA modifie aussitôt | Was der KI-Assistent sofort ä
 Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, redo | aussitôt, tout de suite, appliquer, attend, confiance, espaces, annuler, rétablir | sofort, übernehmen, wartet, warten, vertrauen, Bereiche, rückgängig, wiederherstellen | al momento, enseguida, aplicar, espera, confiar, confianza, espacios, deshacer, rehacer | subito, applicare, attende, aspetta, fidarsi, fiducia, spazi, annullare, ripristinare
 
 - With "Apply the assistant's changes at once" (the settings button at the top of the chat, or My account › "AI"),
-  small changes you ask for in the chat are made without another click. It is off at first.
+  small changes you ask for in the chat need no other click. It is off at first.
 - A change is made at once only where nobody but you can read it, or in a space you trust. It also waits when the assistant
-  read something for it that others may have written elsewhere. Below the setting, tick the spaces you trust, such as the
-  one of your household: everybody who writes there can then cause a change with what they write, and you can undo it.
+  read something that others may have written elsewhere. Below the setting, tick the spaces you trust, such as your
+  household's: whoever writes there can then cause a change, which you can undo.
 - What guests, public forms, calendars, imported files and the web say always makes changes wait. So do large changes, the
   trash, templates, and what others would be told of or see through a public link.
-- A change is made where the assistant writes it, before what it then looks up. An answer you stop may have changed
-  something before: the chat shows it, with "Undo".
-- An undo leaves what others changed since. A page or row they added to stays too, unless you choose "Move to the trash all
-  the same".
+- For files of your own, tick "I wrote this myself" at the import, or later "No longer count as from outside…" in the
+  page's ⋯ menu.
+- An answer you stop may have changed something before: the chat shows it, with "Undo".
+- An undo leaves what others changed since, and a page or row they added to, unless you choose "Move to the trash all the
+  same".
 
 ## About me: what the assistant knows about you
 

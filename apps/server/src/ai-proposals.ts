@@ -31,7 +31,7 @@ import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
 import { noteOutside, readsOutside } from "./ai-outside.js";
 import { databaseOfRow, heldView, trash, trashAllTheSame, undoChange, undoView, watchChange, writtenCells, type Coming } from "./ai-undo.js";
 import type { Waits } from "./ai-waits.js";
-import { spacesNamed, trustedSpaces, untrusted } from "./ai-words.js";
+import { noteRead, spacesNamed, trustedSpaces, untrusted } from "./ai-words.js";
 import { aiRunTarget, audit } from "./audit.js";
 import { prosemirrorToText, readContent } from "./collab.js";
 import { listProperties, toRow } from "./databases.js";
@@ -510,8 +510,13 @@ export async function applyProposal(
     db.update(aiRunProposals).set({ status: "open" }).where(eq(aiRunProposals.id, proposal.id)).run();
     return proposal;
   }
-  // What was read for it from outside may stand there now, also after a look: it causes no change without one later either.
-  if (applied.wrote.length && readsOutside(db, resultOf(db, proposal.runId))) noteOutside(db, applied.wrote, "answer");
+  // What was read for it from outside, or of the words of others, may stand there now, also after a look or while their space was
+  // trusted: it causes no change without one later either, as long as that isn't trusted.
+  if (applied.wrote.length) {
+    const read = resultOf(db, proposal.runId);
+    if (readsOutside(db, read)) noteOutside(db, applied.wrote, "answer");
+    for (const id of applied.wrote) noteRead(db, user.id, id, waitsIn(read).others);
+  }
   const error = applied.error === null ? null : applied.done ? t("error.aiProposalPartly", { done: applied.done, total: applied.total, reason: applied.error }) : applied.error;
   const outcome = {
     status: error === null ? ("applied" as const) : ("failed" as const),

@@ -59,6 +59,7 @@ import { NewPropertyPicker, PropertySettings, settingsWidth } from "./PropertySe
 import { placeCopy } from "./columnWidth";
 import { TemplatesMenu } from "./TemplatesMenu";
 import { FormDialog } from "./FormDialog";
+import { CsvImportDialog, pickCsv } from "./CsvImport";
 import { PropertyIcon } from "./icons";
 import { AddFilterMenu, FilterBar, newFilter, type FilterFocus } from "./Filters";
 import { FormatRulesEditor } from "./FormatRules";
@@ -66,8 +67,7 @@ import { appendNode, editableTree, treePatch } from "./filterTree";
 import { hideInAllViews } from "./DatabaseTable";
 import { boardGroupProp } from "./BoardView";
 import type { useDatabaseActions } from "./hooks";
-import { api } from "../lib/api";
-import { askConfirm, forInputMethod, showAlert } from "../lib/confirm";
+import { askConfirm, forInputMethod } from "../lib/confirm";
 import { menuField, useIsMobile } from "../lib/mobile";
 import { useSession } from "../lib/session";
 
@@ -148,6 +148,8 @@ export function ViewBar({
   onSearch?: (query: string) => void;
 }) {
   const [menu, setMenu] = useState<{ kind: PopoverKind; anchor: HTMLElement } | null>(null);
+  /** The file whose rows are to be added. */
+  const [csv, setCsv] = useState<File | null>(null);
   const close = () => setMenu(null);
   const [automations, setAutomations] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -371,9 +373,7 @@ export function ViewBar({
               className={moreItem}
               onClick={() => {
                 close();
-                void importCsv(data.id).then((done) => {
-                  if (done) void actions.refresh();
-                });
+                void pickCsv().then(setCsv);
               }}
             >
               <Upload size={14} /> {t("view.importCsv")}
@@ -381,6 +381,8 @@ export function ViewBar({
           )}
         </Popover>
       )}
+
+      {csv && <CsvImportDialog databaseId={data.id} file={csv} onImported={() => void actions?.refresh()} onClose={() => setCsv(null)} />}
 
       {menu?.kind === "view" && actions && (
         <Popover anchor={menu.anchor} onClose={close} width={240}>
@@ -941,34 +943,6 @@ function SortEditor({ properties, sorts, onChange }: { properties: DatabasePrope
       )}
     </div>
   );
-}
-
-/** Asks for a CSV file and adds its rows to the database. */
-function importCsv(databaseId: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".csv,text/csv,text/plain";
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return resolve(false);
-      try {
-        const res = await api<{ imported: number; createdColumns: string[]; ignoredColumns: string[] }>(`/databases/${databaseId}/import`, {
-          method: "POST",
-          body: { csv: await file.text() },
-        });
-        const lines = [t("import.done", { count: res.imported })];
-        if (res.createdColumns.length) lines.push(t("import.created", { names: res.createdColumns.join(", ") }));
-        if (res.ignoredColumns.length) lines.push(t("import.ignored", { names: res.ignoredColumns.join(", ") }));
-        void showAlert(lines.join("\n"));
-        resolve(true);
-      } catch (e) {
-        void showAlert(e instanceof Error ? e.message : String(e));
-        resolve(false);
-      }
-    };
-    input.click();
-  });
 }
 
 /** Sub-items and dependencies, turned on or off for the whole database (they add or remove two columns). */

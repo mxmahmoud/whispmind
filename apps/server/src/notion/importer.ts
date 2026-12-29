@@ -65,6 +65,8 @@ export interface ImportOptions {
   /** Where top-level Notion pages go: a page of the space, or its root. */
   parentId: string | null;
   userId: string;
+  /** Whether that person says they wrote it themselves: else what is made or changed is noted as from outside (ai-outside.ts). */
+  own?: boolean;
   job: ImportJob;
   /** Reconsider source units without replacing local edits or existing collaborative content. */
   refresh?: boolean;
@@ -240,7 +242,12 @@ export async function runNotionImport(o: ImportOptions): Promise<void> {
   const { db, client, job } = o;
   const report = job.report;
   const guard = new ImportGuard(db, o.collab, o.workspaceId, o.userId, !!o.refresh);
+  /** The pages that were there already and changed, by their key. The mark of one may have been taken off since the last import. */
   const touched = new Set<string>();
+  const touch = (key: string) => {
+    touched.add(key);
+    if (!o.own) noteOutside(db, [target.get(key)?.id], "import");
+  };
   const note = createImportNoteRecorder(report);
   const log = o.log ?? (() => {});
   const step = (phase: string, total: number) => {
@@ -449,7 +456,7 @@ export async function runNotionImport(o: ImportOptions): Promise<void> {
         }
         db.insert(notionLinks).values({ workspaceId: o.workspaceId, notionId: id, pageId,
           provenance: { ...guard.initial(guard.page(pageId)!), ...(dataSourceId ? { dataSourceId } : {}) } }).run();
-        noteOutside(db, [pageId], "import");
+        if (!o.own) noteOutside(db, [pageId], "import");
       });
       target.set(id, { key: id, id: pageId, title, parentId, kind: item.kind, isNew: true });
       report[item.kind === "database" ? "databases" : item.kind === "row" ? "rows" : "pages"]++;
@@ -561,7 +568,7 @@ export async function runNotionImport(o: ImportOptions): Promise<void> {
           .where(eq(notionPropertyLinks.propertyId, current.id)).run();
       });
       if (dual) pendingTwins.set(current.id, { owner, revision });
-      if (propertyFingerprint(next) !== propertyFingerprint(current)) touched.add(owner.key);
+      if (propertyFingerprint(next) !== propertyFingerprint(current)) touch(owner.key);
       return next;
     }
     if (reason || !guard.link(owner.key)?.provenance) {
@@ -581,7 +588,7 @@ export async function runNotionImport(o: ImportOptions): Promise<void> {
       db.insert(notionPropertyLinks).values({ propertyId: id, databaseId: dbId, notionPropertyId: source.id, provenance: dual ? { status: "pending", baseline } : complete(baseline, revision) }).run();
     });
     if (dual) pendingTwins.set(id, { owner, revision });
-    touched.add(owner.key);
+    touch(owner.key);
     return next;
   };
   const putColumn = (cols: Map<string, DatabaseProperty>, dbId: string, p: NotionPropertySchema, type: PropertyType, config: PropertyConfig) => {
@@ -853,7 +860,7 @@ export async function runNotionImport(o: ImportOptions): Promise<void> {
         }
         if (importFingerprint(guard.page(row.id)!.props ?? {}) !== importFingerprint(values)) db.update(pages).set({ props: values }).where(eq(pages.id, row.id)).run();
       }, finished);
-      if (changed) touched.add(id);
+      if (changed) touch(id);
     } catch (error) {
       onConflict(row, "cells", error);
     }
@@ -893,6 +900,8 @@ export async function runNotionImport(o: ImportOptions): Promise<void> {
       // A missing identity is an unresolved observation, not an association with another view.
       const identity = ["view", workspaceId, kind, scopeId ?? "", sourceId, ...(sourceId === "unresolved" ? [index] : [])];
       const item = prefix + (index + 1) + (name ? ": " + name : "");
+      // One that was written: its name counts among those of the database.
+      if (!o.own && ["imported", "converted", "degraded"].includes(diagnostic.outcome)) noteOutside(db, [scope.database.id], "import");
       note(diagnostic.outcome, at(scope.host?.key ?? scope.database.key, { item, info: diagnostic.code },
         scope.host ? scope.containerId : undefined), identity);
     });
@@ -1071,7 +1080,7 @@ export async function runNotionImport(o: ImportOptions): Promise<void> {
         if (title !== current.title || (icon !== undefined && icon !== current.icon) || (description !== undefined && description !== current.description) || (cover !== undefined && cover !== current.cover)) {
           db.update(pages).set({ title, icon, description, cover }).where(eq(pages.id, page.id)).run();
         }
-      }, finished)) touched.add(id);
+      }, finished)) touch(id);
     } catch (error) {
       onConflict(page, "metadata", error);
     }
@@ -1275,7 +1284,7 @@ export async function runNotionImport(o: ImportOptions): Promise<void> {
         synced: syncedFor(page, revision),
       });
       await guard.initializeContent(page, revision, doc, () => validateContent(doc, page.id));
-      touched.add(id);
+      touch(id);
     } catch (error) {
       onConflict(page, "content", error);
     }

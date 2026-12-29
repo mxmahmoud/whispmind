@@ -19,6 +19,8 @@ import { drawApp, find, pass, says, setup, teardown } from "./liveStandIn";
 
 /** What comes back for the upload: a status, a type and a text, or nothing at all. */
 let answer: { status: number; type?: string; text?: string } | null;
+/** The fields of each upload, in order. */
+const sent: string[][][] = [];
 class FakeUpload {
   status = 0;
   responseText = "";
@@ -26,7 +28,8 @@ class FakeUpload {
   onload = () => {};
   onerror = () => {};
   open() {}
-  send() {
+  send(form: FormData) {
+    sent.push([...form.entries()].map(([k, v]) => [k, typeof v === "string" ? v : v.name]));
     setTimeout(() => {
       if (!answer) return this.onerror();
       this.status = answer.status;
@@ -84,4 +87,18 @@ describe("an import from files whose upload fails", () => {
     expect(said).toContain(why);
     expect(said).not.toContain(AWAY);
   });
+});
+
+it("says of the files whose they are, before them, only once the person has", async () => {
+  answer = { status: 400, type: JSON_TYPE, text: '{"error":"invalid_input","message":"Nothing to import"}' };
+  sent.length = 0;
+  await importFile();
+  const tick = find("div")!.querySelectorAll("[data-own-words]")[0]!.all().find((n) => n.nodeName === "INPUT")!;
+  act(() => void propsOf(tick).onChange({ target: { checked: true } }));
+  act(() => press(startButton()));
+  await pass(100);
+  expect(sent).toEqual([
+    [["workspaceId", "w1"], ["files", "ideas.md"]],
+    [["workspaceId", "w1"], ["own", "true"], ["files", "ideas.md"]],
+  ]);
 });

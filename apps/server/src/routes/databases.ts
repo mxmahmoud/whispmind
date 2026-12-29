@@ -120,6 +120,7 @@ import { noteOrigin, noteOutside } from "../ai-outside.js";
 import { cellsChanged, expectedCells } from "../ai-undo.js";
 import { fromAutomation, removedRows, rowSnapshot, serverTimeZone } from "../automations.js";
 import { changeOrigin } from "../origin.js";
+import { noteOwnImport, saysOwn } from "./own-words.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "../column-rules.js";
 import { assertUnlocked } from "../locks.js";
@@ -228,6 +229,19 @@ function checkRollupConfig(db: Db, properties: DatabaseProperty[], config: Prope
     };
     config.rollupFilter = isFilterGroup(config.rollupFilter) ? mapFilterGroup(config.rollupFilter, named) : named(config.rollupFilter);
   }
+}
+
+/** What cells are expected to hold (expectedCells), with columns and options by id. Only of columns that hold a value of their own. */
+function expectedByIds(properties: DatabaseProperty[], expected: NonNullable<z.infer<typeof expectedCells>>): typeof expected {
+  return Object.fromEntries(
+    Object.entries(expected).map(([key, was]) => {
+      const [[id, value]] = Object.entries(valuesByIds(properties, { [key]: was.value })) as [[string, unknown]];
+      const prop = properties.find((p) => p.id === id);
+      if (!prop) throw new HttpError(400, "unknown_property", t("error.unknownProperty"));
+      if (COMPUTED_TYPES.includes(prop.type)) throw new HttpError(400, "computed_property", t("error.computedProperty", { name: prop.name }));
+      return [id, { ...was, value }];
+    }),
+  );
 }
 
 /** Cell values keyed by column names and with option names, as scripts write them, turned into ids. */
@@ -1321,7 +1335,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // could be hundreds of messages. There the people it mentions are told when somebody changes the row, as in a copied page.
       if (template && !unattended) tellMentioned(db, app.collab, [id, ...listDescendants(db, id, { keptRows: true }).map((p) => p.id)], user.id);
       // What a routine writes is noted where it writes it (buttons.ts): most of its rows hold nothing of a stranger's.
-      if (!fromAutomation(req)) noteOrigin(db, database.id, changeOrigin(req).origin);
+      if (!fromAutomation(req)) noteOrigin(db, database.id, id, changeOrigin(req));
       let ran = false;
       if (!fromAutomation(req)) {
         const after = rowSnapshot(db, database.id, id);
@@ -1426,6 +1440,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     assertUnlocked(row);
     const { values, title } = validateValues(db, properties, req.params.rowId, input.values);
     checkRoleLinks(db, req.params.id, properties, req.params.rowId, values);
+    // What the cells must still hold: how the server gives them back what they held before (ai-undo.ts), and how a widget of the
+    // Android app changes a status that it showed a while ago (device-lists.ts).
+    const { expected: said } = parseBody(z.object({ expected: expectedCells }), req.body);
+    if (said) assertUnambiguousValues(properties, said);
+    const expected = said && expectedByIds(properties, said);
     {
       // Values declared unique: checked with the row as it will be, before a receipt is reserved. Nothing awaits between
       // this check and the write, so no other writer can get in between.
@@ -1441,9 +1460,6 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const reservation = reserveReceipt(db, { ...key, kind: "update", rowId: req.params.rowId, digest: fingerprint! }, lifecycle());
       if (!reservation.fresh) return bulkResponse(priorResult(reservation.receipt, fingerprint!, receiptVisibility(user.id, req.params.id, reservation.receipt.rowId)));
     }
-    // What the cells must still hold: how the server gives them back what they held before (ai-undo.ts), and how a widget of the
-    // Android app changes a status that it showed a while ago (device-lists.ts).
-    const { expected } = parseBody(z.object({ expected: expectedCells }), req.body);
     try {
       const applied = db.transaction((tx) => {
         // Read as they are written, so that an edit of this very moment is never written over.
@@ -1459,7 +1475,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         return true;
       });
       if (!applied) return bulkResponse({ status: "conflict", code: "stale_revision" });
-      if (!fromAutomation(req)) noteOrigin(db, req.params.id, changeOrigin(req).origin);
+      if (!fromAutomation(req)) noteOrigin(db, req.params.id, req.params.rowId, changeOrigin(req));
       const after = rowSnapshot(db, req.params.id, req.params.rowId);
       const ran =
         !!snapshot &&
@@ -1725,7 +1741,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
 
   app.post<{ Params: { id: string } }>("/:id/import", async (req) => {
     const user = requireUser(req);
-    const input = parseBody(z.object({ csv: z.string().min(1), createColumns: z.boolean().default(true) }), req.body);
+    const input = parseBody(z.object({ csv: z.string().min(1), createColumns: z.boolean().default(true), own: z.boolean().optional() }), req.body);
+    const own = saysOwn(req, input.own);
     // An import may add columns and options: not into a locked database.
     const { page: database } = requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
     const csv = parseCsv(input.csv);
@@ -1774,10 +1791,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // Unique constraints, as for rows added one by one: a repeated value refuses the whole import.
       // Read through `db`: the same connection, so it sees the rows just written in this transaction.
       assertUniqueAfterImport(db, database.id, added, visibleRow(user.id, database.id));
-      // The file may be anybody's; so are the names of its columns and options.
-      noteOutside(db, plan.newColumns.length || plan.options.size ? [database.id] : added, "import");
+      // The file may be anybody's, unless the person says it is theirs; so are the names of its columns and options.
+      if (!own) noteOutside(db, plan.newColumns.length || plan.options.size ? [database.id] : added, "import");
     });
     assignUniqueIds(db, database.id);
+    if (own) noteOwnImport(req, { type: "page", id: database.id, label: database.title });
     return { imported: plan.rows.length, createdColumns: plan.newColumns.map((c) => c.name), ignoredColumns: plan.ignored };
   });
 };

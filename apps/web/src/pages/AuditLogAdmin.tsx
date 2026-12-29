@@ -120,6 +120,9 @@ export function auditDetails(e: AuditEvent, databases?: ReadonlyMap<string, stri
     out.push(t("audit.detail.keys", { value: keys.join(", ") }));
   }
   if (d.removed) out.push(t("audit.detail.removed"));
+  // Of a public link: whose rights it goes by, and what a button's form runs.
+  if (d.published) out.push(t("audit.detail.published"));
+  if (d.takenOver) out.push(t("audit.detail.takenOver"));
   if (typeof d.pages === "number" && d.pages > 1) out.push(t("audit.detail.pages", { count: d.pages }));
   if (typeof d.bindings === "number") out.push(t("audit.detail.bindings", { count: d.bindings }));
   if (d.password) out.push(t("audit.detail.password"));

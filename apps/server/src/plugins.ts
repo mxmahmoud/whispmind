@@ -47,6 +47,7 @@ import { unpackPluginArchive } from "./plugin-install.js";
 import { databasesOn, readableDatabases, readDatabaseRows, type DatabaseNames, type DatabaseText } from "./ai-databases.js";
 import { aiFence, type AiFence } from "./ai-fence.js";
 import { isOutside, noteOutside, readsOutside } from "./ai-outside.js";
+import { noteRead } from "./ai-words.js";
 import { noteKeptCalendars } from "./calendars-kept.js";
 import { holdsAddress, webGuard, withoutOwnAddresses } from "./ai-look.js";
 import { answerNote, type QuickHistory, type QuickQuestion, type QuickTurn } from "./ai-quick.js";
@@ -388,10 +389,11 @@ export interface PluginAi {
    */
   noteOf: (userId: string, answer: string) => string | null;
   /**
-   * An answer was put into a page by hand: `read` says what it had read (`web`, `outside`, or its `sources`). When something of it came from
-   * outside, the page is noted, and what stands there causes no change at once later. Nothing for a page that the person can't edit.
+   * An answer was put into a page by hand: `read` says what it had read (`web`, `outside`, or its `sources`, and `others`: the spaces whose
+   * others may have written some of it). When something of it came from outside, the page is noted, and what stands there causes no change at
+   * once later; words of others go on counting as theirs. Nothing for a page that the person can't edit.
    */
-  placed: (userId: string, pageId: string, read: { web?: boolean; outside?: boolean; sources?: unknown[] }) => void;
+  placed: (userId: string, pageId: string, read: { web?: boolean; outside?: boolean; sources?: unknown[]; others?: unknown }) => void;
 }
 
 /** A page as `content.changed` gives it. */
@@ -996,7 +998,9 @@ export class PluginManager {
         changes: (userId, answer) => aiRunsOf(this.db)?.changes(userId, answer) ?? [],
         noteOf: (userId, answer) => answerNote(this.db, userId, answer),
         placed: (userId, pageId, read) => {
-          if (atLeast(getPageRole(this.db, userId, pageId), "editor") && !isOutside(this.db, pageId) && readsOutside(this.db, read)) noteOutside(this.db, [pageId], "answer");
+          if (!atLeast(getPageRole(this.db, userId, pageId), "editor")) return;
+          if (!isOutside(this.db, pageId) && readsOutside(this.db, read)) noteOutside(this.db, [pageId], "answer");
+          noteRead(this.db, userId, pageId, Array.isArray(read?.others) ? read.others.filter((id): id is string => typeof id === "string") : []);
         },
       },
     };

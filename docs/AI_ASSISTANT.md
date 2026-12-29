@@ -393,6 +393,18 @@ change for which something from outside was read (the web, a calendar, the answe
 imported file). Rows that came from a calendar you had stopped following before the update to 6.2.3 count as your own,
 as nothing tells any more where they came from.
 
+<a id="texts-of-your-own-that-count-as-from-outside"></a>
+
+**What you wrote yourself, elsewhere.** An imported file may be anybody's, so its pages count as from outside, also when
+they are your own notes from another tool. Say so at the import with **I wrote this myself**: the tick is there for files,
+for a CSV file and for the import from Notion, and is off at first. For what is there already, the menu of a page, a row or
+a table has **No longer count as from outside…**, for whoever has full access to it, as long as something of it is marked.
+It takes the mark off the page and everything below it that isn't in the trash: what was imported or copied, what a
+routine or the assistant wrote there from outside, and what somebody left behind who was a guest there. A question says
+first what that means, as the mark can't be put back. What a calendar or a public form fills stays marked, and so does what
+a guest can write in now. Do this only when you know what the texts say: they can then lead to changes that are made at
+once, also for others who can read them. The activity log of administrators has a line for each time.
+
 **A change is made where the assistant writes it**, before anything that it looks up in the same breath. "Add milk to
 the shopping list, and when does the swimming pool open?" adds the milk first: its card is there while the answer goes
 on to look up the opening hours. Whether such a change is made at once goes by what the assistant had read until then,
@@ -885,16 +897,19 @@ text can be read without your having chosen it. This is what stands between it a
   has your notes copied to a place its writer reads gets nowhere.
 - What counts as somebody else's goes by the place, not by who wrote a line: whatever stands in a space, or below a
   page, where another member may write, or once could: what they wrote is still there after they have left or may only
-  read, and after the page has been moved out from there. What a routine of yours, or a copy, brings from there to a page
-  of your own goes on counting as theirs, also what a formula, a rollup or a column of people took from there. You can
-  trust such a space, with one tick. Everybody who writes there can then cause a change with what they write, and you
-  can undo it. In a household that is one tick for the space you share.
+  read, and after the page has been moved out from there. What a routine of yours, a copy, or the assistant itself brings
+  from there to a page of your own goes on counting as theirs, also what a formula, a rollup or a column of people took
+  from there. So does what a button writes there when you press it, if the button stands in a place of others: whoever may
+  edit it chose its text. You can trust such a space, with one tick. Everybody who writes there can then cause a change with
+  what they write, and you can undo it. In a household that is one tick for the space you share.
 - What comes from outside makes changes wait whatever you trust: a page a guest may write in or once could, the answers
   of a public form, a calendar kept in step or followed by its address, an imported file, the web, and what a routine or
   the assistant itself copied from one of these. The titles of such pages, the path to them and the names of guests
   count as well. So does the title that a link still shows of a page deleted for good, and the name in a mention whose
   account was deleted, your own pages included: nobody can tell any more who wrote them. When you ask for something to be
-  done, the first request of an answer isn't given these titles and names, and the change doesn't wait for them.
+  done, the first request of an answer isn't given these titles and names, and the change doesn't wait for them. Only a
+  person can say that such a text is their own (see
+  [What you wrote yourself, elsewhere](#texts-of-your-own-that-count-as-from-outside)).
 - In the desktop app, a space synced from a server counts as one that others read and write in, also when it is yours
   alone there: who does isn't known on your computer, nor what guests, calendars, forms and imports brought in. So once
   you trust such a space, these texts count as trusted there, too. What stands in it goes on counting as theirs after
@@ -928,11 +943,8 @@ What remains:
   read that page for this answer without a card, and the site learns that it was read.
 - It doesn't look at what a text says. A change can still be wrong because the model misread your own notes, and a
   member of a space you trust can bring one about on purpose. What a script writes with your API token counts as
-  yours, and so do pages that were imported before version 6.2.3. So does the text that a button writes into your own pages
-  when you press it: whoever may edit the page or table the button stands in, a guest too, can have changed that text. And
-  so does a member's text that the assistant copied there, once you have pressed **Apply** for it or while you trusted that
-  space. **Redo** makes a change again as you saw it, also where somebody else can read by now. The other rules are under
-  [Changes that are made at once](#changes-that-are-made-at-once).
+  yours, and so do pages that were imported before version 6.2.3. **Redo** makes a change again as you saw it, also where
+  somebody else can read by now. The other rules are under [Changes that are made at once](#changes-that-are-made-at-once).
 - Text can still influence what an answer says. A page, a web page or a row that others can edit may hold wrong or
   misleading statements, and an answer that also draws on your own pages may repeat them. Look at the sources an answer
   names, and at each suggested change before you apply it.
@@ -1161,7 +1173,8 @@ are not reachable with API tokens):
   stopped in between. `message` is the answer as `GET /chats/:id` gives it. 404 when the question never came. The text
   of an answer in a conversation that isn't kept is there for an hour, in memory.
 - `POST /placed { pageId, chatId?, messageId?, runId?, askId? }` says that an answer was inserted in a page. When it had read something
-  from outside, the page is noted, so that its text causes no change at once later.
+  from outside, or texts of others in a space, the page is noted, so that its text causes no change at once later, or only once
+  that space is trusted.
 - `POST /runs { chatId, question, depth?, web?, proposals?, effort?, pageTitle? }` works a question of a kept
   conversation out in steps, as earlier versions did. The chat no longer calls it; a tab that was opened before the
   update still can. It starts an AI run with the last 10 messages of the conversation (8,000 characters each)
@@ -1655,13 +1668,26 @@ could, not by guessing at authors:
   a page or row. It counts as theirs until the person trusts that space, also once the space is gone. What a cell of the
   person's own row shows of others counts as well: the rows that a formula, a rollup or a relation leads to, and the names in
   columns of people.
+- **What a button writes** is the text of whoever may edit the page or the table it stands in, not of the person who presses it:
+  a page or row it writes in is noted like that, or as from outside when a guest may edit the button. Not for a step that only
+  puts in the day, the person pressing or a link, nor for a routine, whose steps are its owner's own.
+- **What the assistant wrote itself**, by a change that was applied or by an answer that was inserted, is noted with every space
+  of others that it had read of, whether it was looked at or made at once because the person trusted that space. In a place where
+  others write too, a space that the person trusts is left out: the text counts as that place's there.
 - **Trusted spaces** are each person's own list (`GET` and `PUT /api/ai/spaces`), empty at first. Neither an API token nor a plugin
   can change it. Leaving a space, by whatever way one was in it, drops it from the list.
 - **Noted as from outside** (`ai-outside.ts`, table `outside_pages`): databases a calendar plugin or a public form writes rows into,
   also once that is over; pages, databases and rows made by an import (files, CSV, Notion, a database or template file); copies of all
-  these; pages and rows that a routine wrote text of these into, or what its AI step worked out of them or of the web; and pages and
-  rows into which a change or an inserted answer wrote a text after something from outside was read for it. A CSV file that brings
-  new columns or options into a database marks the whole database. The note stays, and nothing in the app takes it off.
+  these; pages and rows that a routine or a button wrote text of these into, or what a routine's AI step worked out of them or of the
+  web; and pages and rows into which a change or an inserted answer wrote a text after something from outside was read for it. A CSV
+  file that brings new columns or options into a database marks the whole database. Of what the map and test management write, which
+  they do only when somebody presses a button there, just the row is noted: the name of a place may come from the web.
+- **Not noted, or no longer**: an import that the person says they wrote themselves (`own`), and a page with all below it whose note
+  a person with full access takes off (`DELETE /api/pages/:id/outside`; the way must not be `synced` or `form`), which also forgets
+  the guests who could once write there. Only the person themselves can do either, in the app: no API token, no plugin and nothing the
+  server does for them, as a text from outside could be behind it; and no guest. Each is a line `ai.own_words` in the activity log.
+  The next text from outside that comes into such a page has it noted again; so does a new import from Notion without the tick, for
+  the pages that it changes. Nothing else takes a note off.
 
 #### Undoing
 
@@ -1782,6 +1808,8 @@ the chat are kept like those of a run, under the `answer` of its message: its id
 | `GET /api/ai/changes` | the owner | The changes applied in the last 30 days, latest first (`limit` up to 200): `{ answer, via, question, proposal }`, `via` being `quick` (an answer of the chat) or `steps` (an answer worked out in steps). |
 | `GET /api/ai/spaces` | the person | Their spaces in which others can read or write, or once could write: `{ spaces: [{ id, name, people, readers, guests, trusted }] }`, also while `aiRuns` is off. `people`: how many others may write now; `readers`: how many can only read; both 0 also for a space kept in step with a server, where nobody else is known. `guests`: a guest may write somewhere in it. |
 | `PUT /api/ai/spaces/:id` | the person, in the app | Trusts a space, or no longer: `{ trusted }`. Answers with the list. |
+| `GET /api/pages/:id/outside` | whoever has full access to the page, in the app | How many pages, rows and databases from this one down are noted as from outside in a way that can be taken off: `{ marks }`. |
+| `DELETE /api/pages/:id/outside` | the same | Takes these notes off: `{ marks, still }`. `still`: the page counts as from outside all the same, by a page above it, a calendar, a form or a guest. |
 | `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or routine, status, model calls and time worked. No text of the run (`open`, `limit`). |
 | `POST /api/admin/ai/runs/:id/cancel` | administrators | Stops anyone's run. The activity log names the administrator. |
 

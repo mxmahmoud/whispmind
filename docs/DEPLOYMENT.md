@@ -396,7 +396,8 @@ slow services that one person's routines call can delay other people's. The othe
   model calls; the time they worked is in the line's details, in the CSV. A run stopped by an administrator has a line
   of its own that names the administrator. A suggested change that its owner applied has a line that says what it did (a
   new page, rows added…), and so has a routine's result that waited and was applied, without what it says. What was
-  asked, read, answered or written is never logged.
+  asked, read, answered or written is never logged. *Texts no longer count as from outside* names who said of an import, or
+  of a page with all below it, that the assistant may treat it as their own words, and of how many pages.
 
 A line for something Whispmind did by itself, such as pausing a routine or deleting a file that nothing shows any more,
 says **Automatically** in place of a person. Each line has the person (their name is kept after their account is
@@ -650,8 +651,10 @@ another tool), can be imported as pages. Open the import from:
 - the import button next to a space's name in the sidebar;
 - a page's menu in the sidebar (**…** › *Import files*): what is imported goes under that page.
 
-Drop the files or the .zip, or choose them, then *Import*. The import runs on the server with its progress: you can
-leave the page, it carries on.
+Drop the files or the .zip, or choose them, then *Import*. Tick *I wrote this myself* when all of it is yours: else the
+AI assistant treats it as a text from outside, and its changes wait for you once it has read it (see
+[AI_ASSISTANT.md](AI_ASSISTANT.md#texts-of-your-own-that-count-as-from-outside)). The import runs on the server with its
+progress: you can leave the page, it carries on.
 
 How files become pages:
 
@@ -696,7 +699,8 @@ access to the tool's API and to its file storage.
 2. On each top-level page to import, add the integration from the page's connections menu: its subpages and
    databases follow.
 3. Copy the integration's secret, paste it on the import screen and start the import. It runs on the server:
-   the screen can be closed meanwhile.
+   the screen can be closed meanwhile. *I wrote this myself* means the same as for an import from files, and is asked
+   anew each time.
 
 What is imported:
 

@@ -40,6 +40,8 @@ const linkInput = blockInput.extend({
    * where there is none any more.
    */
   after: buttonConfigSchema.optional(),
+  /** The link the person sees. Sent, only that one is changed: none is made in its place once somebody has taken it away. */
+  token: z.string().min(1).max(100).optional(),
 });
 
 type FormLink = typeof publicForms.$inferSelect;
@@ -164,7 +166,7 @@ export const buttonRoutes: FastifyPluginAsync = async (app) => {
    */
   app.put("/public-link", async (req) => {
     const user = requireUser(req);
-    const { pageId, blockId, config, after, ...input } = parseBody(linkInput, req.body);
+    const { pageId, blockId, config, after, token, ...input } = parseBody(linkInput, req.body);
     const { page } = requirePageRole(db, user.id, pageId, "editor");
     const button = findButtonBlock(app.collab, db, pageId, blockId);
     if (!button) throw notFound();
@@ -176,6 +178,7 @@ export const buttonRoutes: FastifyPluginAsync = async (app) => {
     const existing = findLink(pageId, blockId);
     const target = { type: "form" as const, id: pageId, label: page.title };
     const facts = (l: FormLink) => ({ blockId, password: !!l.passwordHash, expiresAt: l.expiresAt?.toISOString() ?? null });
+    if (token !== undefined && existing?.token !== token) return linkInfo(user, existing, seen);
     if (existing) {
       const mine = existing.userId === user.id;
       const publishes = !!config && !(mine && sameButton(approvedButton(existing), config));
@@ -190,7 +193,20 @@ export const buttonRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(publicForms.token, existing.token))
         .returning()
         .get();
-      audit(db, req, { action: "form.public_link_changed", target, details: { ...facts(changed), ...(publishes ? { published: true } : {}) } });
+      audit(db, req, { action: "form.public_link_changed", target, details: { ...facts(changed), ...(publishes ? { published: true, ...(mine ? {} : { takenOver: true }) } : {}) } });
+      // The answers no longer come in with the rights of whoever published it before, who may be counting on them.
+      if (publishes && !mine) {
+        const title = seen.form.title || seen.label || page.title;
+        void addNotification(app, {
+          userId: existing.userId,
+          pageId,
+          key: `form:${existing.token}`,
+          kind: "system",
+          actorId: user.id,
+          title: (locale) => tIn(locale, "button.formTakenTitle", { name: user.name, title: title || tIn(locale, "common.untitled") }),
+          body: (locale) => tIn(locale, "button.formTakenText", { name: user.name }),
+        }).catch((err) => app.log.warn({ err }, "Couldn't tell the author of a public form that somebody took it over"));
+      }
       return linkInfo(user, changed, seen);
     }
     // Whoever took the link away closed the form: saving the button doesn't open it again.

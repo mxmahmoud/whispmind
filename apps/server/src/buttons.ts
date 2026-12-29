@@ -778,7 +778,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
   /**
    * Whose words these texts of a step may hold, asked before it writes, which can change what its cells lead to: those of the row the
    * steps run on, or of a form's answer, when a text takes something of them; those of the rows and people that a formula, a rollup, a
-   * relation or a person column takes from; and what came with the title of something made before, or with an AI's answer.
+   * relation or a person column takes from; and what came with the title of something made before, or with an AI's answer. What a button
+   * writes itself is the text of whoever may edit the page or the table it stands in, and not of who presses it. A routine's steps are
+   * its owner's own, and those of a public form, which has no `place`, are what its author published.
    */
   const wordsIn = (own: readonly (string | undefined)[]): GivenWords => {
     const given = nothingGiven();
@@ -786,9 +788,12 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
     const taken = texts
       .flatMap((text) => variablesIn(text).map((name) => name.toLowerCase()))
       .filter((name) => !/^(?:(?:today|now|user|me)\b|weather\.|page\.(?:id|url)$|row\.(?:id|url)$)/.test(name));
+    const button = ctx.routine ? null : ctx.place;
+    if (!taken.length && !(button && texts.some((text) => text.replace(/\{\{[^{}]+\}\}/g, "").trim()))) return given;
+    const places = placesOf(db, user.id);
+    if (button) giveWords(given, places.names(button));
     if (!taken.length) return given;
     if (anonymous && Object.keys(form).length) given.outside = true;
-    const places = placesOf(db, user.id);
     const from = takenFrom();
     if (from) giveWords(given, places.page(from));
     // As they are written, in upper and lower case.

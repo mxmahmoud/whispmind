@@ -49,6 +49,7 @@ import { adminRoutes } from "./routes/admin.js";
 import { invitationRoutes } from "./routes/invitations.js";
 import { workspaceRoutes } from "./routes/workspaces.js";
 import { pageRoutes } from "./routes/pages.js";
+import { ownWordsRoutes } from "./routes/own-words.js";
 import { linkedDatabaseViewRoutes } from "./routes/linked-database-views.js";
 import { dashboardWidgetRoutes } from "./routes/dashboard-widgets.js";
 import { dashboardLayoutRoutes } from "./routes/dashboard-layout.js";
@@ -578,6 +579,7 @@ export async function buildApp(opts: {
   await app.register(invitationRoutes, { prefix: "/api/invitations" });
   await app.register(workspaceRoutes, { prefix: "/api/workspaces" });
   await app.register(pageRoutes, { prefix: "/api/pages" });
+  await app.register(ownWordsRoutes, { prefix: "/api/pages" });
   await app.register(linkedDatabaseViewRoutes, { prefix: "/api/pages" });
   await app.register(dashboardWidgetRoutes, { prefix: "/api/pages" });
   await app.register(dashboardLayoutRoutes, { prefix: "/api/pages" });

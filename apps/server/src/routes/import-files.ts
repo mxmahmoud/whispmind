@@ -8,6 +8,7 @@ import { guestForbidden, isGuest } from "../guests.js";
 import { HttpError, notFound, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { requestLocale, withLocale } from "../i18n.js";
+import { importTarget, noteOwnImport, saysOwn } from "./own-words.js";
 import { ImportLimitError, runFileImport, undoFileImport, type FileImportServerJob } from "../import-files.js";
 
 const MAX_UPLOADS = 1000;
@@ -41,7 +42,7 @@ export const fileImportRoutes: FastifyPluginAsync = async (app) => {
     return { job: publicJob(jobs.get(jobKey(workspaceId, user.id))) };
   });
 
-  // The files come as a form: "workspaceId" and "parentId" first, then the files.
+  // The files come as a form: "workspaceId", "parentId" and "own" (whether the person wrote them themselves) first, then the files.
   app.post("/", async (req) => {
     const user = requireUser(req);
     if (isGuest(user)) throw guestForbidden();
@@ -52,6 +53,7 @@ export const fileImportRoutes: FastifyPluginAsync = async (app) => {
     const uploads: { name: string; disk: string; size: number }[] = [];
     let workspaceId = "";
     let parentId: string | null = null;
+    let own = false;
     let total = 0;
     let started = false;
     try {
@@ -59,6 +61,7 @@ export const fileImportRoutes: FastifyPluginAsync = async (app) => {
         if (part.type === "field") {
           if (part.fieldname === "workspaceId") workspaceId = String(part.value);
           if (part.fieldname === "parentId" && part.value) parentId = String(part.value);
+          if (part.fieldname === "own") own = saysOwn(req, part.value === "true");
           continue;
         }
         if (!uploads.length) {
@@ -95,6 +98,7 @@ export const fileImportRoutes: FastifyPluginAsync = async (app) => {
       };
       jobs.set(jobKey(workspaceId, user.id), job);
       started = true;
+      if (own) noteOwnImport(req, importTarget(db, workspaceId, parentId));
       // Pages get their default names in the language of the person importing.
       void withLocale(requestLocale(req), () =>
         runFileImport({
@@ -107,6 +111,7 @@ export const fileImportRoutes: FastifyPluginAsync = async (app) => {
           workspaceId,
           parentId,
           userId: user.id,
+          own,
           job,
           log: (message, data) => req.log.info({ workspaceId, ...data }, message),
         }),
