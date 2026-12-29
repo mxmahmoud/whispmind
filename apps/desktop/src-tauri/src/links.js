@@ -10,34 +10,37 @@
   // A web view that is too old for it: links open in the window, as before.
   if (!app) return;
 
-  /** What the app may open: the address of another website, or of a mail. Else nothing. */
+  /** An address that the window has nothing for: another website, a mail, a phone number. */
   const outside = (address) => {
     try {
       const url = new URL(address, document.baseURI);
-      return ["http:", "https:", "mailto:"].includes(url.protocol) && url.origin !== location.origin ? url.href : "";
+      return url.origin === location.origin || ["about:", "blob:", "data:", "javascript:"].includes(url.protocol) ? null : url;
     } catch {
-      return "";
+      return null;
     }
   };
+  const isWebsite = (url) => /^https?:$/.test(url.protocol);
+  // The app opens nothing else, so the rest isn't sent there.
+  const hand = (url) => void ((isWebsite(url) || url.protocol === "mailto:") && app.postMessage(url.href));
   const isNewTab = (name) => String(name || "").toLowerCase() === "_blank";
   const linkOf = (event) => event.composedPath().find((node) => node.localName === "a" && node.href && typeof node.href === "string");
 
   function follow(event, link) {
     // The page did something else with it, or it is text that is being edited, where a link isn't followed.
     if (event.defaultPrevented || link.isContentEditable) return;
-    const address = outside(link.href);
-    // The web view itself can do nothing with the address of a mail, wherever it would open.
-    if (!address || !(isNewTab(link.target) || address.startsWith("mailto:"))) return;
+    const url = outside(link.href);
+    // For anything but a website, the web view has only an error page, which would take the place of this one.
+    if (!url || (isWebsite(url) && !isNewTab(link.target))) return;
     event.preventDefault();
-    app.postMessage(address);
+    hand(url);
   }
 
   function begin() {
     const open = window.open;
     window.open = function (address = "", name = "_blank", ...rest) {
       if (!isNewTab(name || "_blank")) return open.call(window, address, name, ...rest);
-      const away = outside(address);
-      if (away) app.postMessage(away);
+      const url = outside(address);
+      if (url) hand(url);
       // An empty tab, to be led somewhere later: there is none, as in a browser that blocks it.
       else if (address && String(address) !== "about:blank") return open.call(window, address, name, ...rest);
       return null;

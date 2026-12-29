@@ -503,9 +503,9 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
 - **Links to other websites** open in the phone's browser, and mail addresses in its mail app: the app's window has no
   tabs and no address bar. That holds for links that open a new tab, in a page as in an answer of the assistant. What
   goes elsewhere in the same tab stays in the window, so signing in with SSO or connecting a Google account works there
-  from the first step to the last. Pages and files of the server open in the window, too. A web view that is too old for
-  it (Android System WebView: update it) opens everything in the window, as versions up to 6.3.6 of the app do; the
-  back button leads back from there.
+  from the first step to the last. Pages and files of the server open in the window, too. A link to anything else, such
+  as a phone number (`tel:`), does nothing in the app. A web view that is too old for all this (Android System WebView:
+  update it) opens links in the window, as versions up to 6.3.6 of the app do; the back button leads back from there.
 - The Android project (`src-tauri/gen/android`) isn't in the repository: the workflow generates it with
   `tauri android init`, with the icon that [icon.json](../apps/desktop/android/icon/icon.json) names. What differs
   from the desktop build is in

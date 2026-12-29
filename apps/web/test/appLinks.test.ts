@@ -103,11 +103,20 @@ describe("links to other websites in the Android app", () => {
       { href: "https://login.example.com/authorize" },
       { href: "https://login.example.com/authorize", target: "_self" },
       { href: "javascript:void 0", target: "_blank" },
-      { href: "intent://pool.example/#Intent;end", target: "_blank" },
+      { href: `blob:${HOME}/1`, target: "_blank" },
     ];
     for (const link of stay) await page.press(link);
     expect(page.handed()).toEqual([]);
     expect(page.went).toEqual(stay.map((link) => link.href));
+  });
+
+  it("do nothing when they are neither: the web view would show an error page in the place of the page", async () => {
+    const page = openServer();
+    for (const href of ["tel:123", "intent://pool.example/#Intent;end", "file:///sdcard/list.txt"]) {
+      for (const target of ["", "_blank"]) await page.press({ href, target });
+      expect(page.window.open(href, "_blank")).toBeNull();
+    }
+    expect([page.handed(), page.went]).toEqual([[], []]);
   });
 
   it("open once where the page keeps the press to itself, as in a table, and also when it does so twice", async () => {
@@ -151,9 +160,9 @@ describe("a new tab that the page asks for", () => {
     expect(page.native).not.toHaveBeenCalled();
   });
 
-  it("is the window itself for a page of the server, and for what the app doesn't open", () => {
+  it("is the window itself for a page of the server, and where the page asks for the window", () => {
     const page = openServer();
-    for (const args of [["/page/2", "_blank", "noopener"], [POOL, "_self"], ["https://login.example.com/", "_top"], ["blob:https://notes.example.org/1", "_blank"], ["intent://x#Intent;end", "_blank"], ["https://", "_blank"]]) {
+    for (const args of [["/page/2", "_blank", "noopener"], [POOL, "_self"], ["https://login.example.com/", "_top"], ["blob:https://notes.example.org/1", "_blank"], ["https://", "_blank"]]) {
       page.window.open(...args);
       expect(page.native).toHaveBeenLastCalledWith(...args);
     }
