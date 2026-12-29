@@ -119,10 +119,10 @@ export function ButtonAction({
   /** Sends the files to the rows that the steps added. These are done, and don't run again for a file that isn't sent. */
   async function send(res: RunButtonResult, cells: CellToFill[]) {
     const count = cells.reduce((sum, { files }) => sum + files.length, 0);
-    let done = 0;
+    let turn = 0;
     setLeft(null);
-    setSending({ done, count });
-    const notSent = await fillCells(cells, () => setSending({ done: ++done, count }));
+    setSending({ done: turn, count });
+    const notSent = await fillCells(cells, () => setSending({ done: ++turn, count }));
     setSending(null);
     if (notSent && here.current && closeForm.current) {
       void qc.invalidateQueries();
