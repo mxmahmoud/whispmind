@@ -3,6 +3,75 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
+## [6.5.0] - 2026-12-29
+
+Whispmind 6.5.0 spricht Türkisch und Arabisch: in der ganzen Oberfläche, in seinen E-Mails und in den Apps für Computer
+und Handys. Ein Datum kannst du als „yarın 9'da“ oder „غدًا الساعة 9“ eintippen, die Suche findet Wörter so, wie man sie
+tippt, und der Assistent versteht kurze Befehle in beiden Sprachen. Auf Arabisch läuft alles von rechts nach links. In
+jeder Sprache beginnt jeder Block einer Seite jetzt auf der Seite seines ersten Buchstabens. Rund 2.450 Texte auf
+Deutsch, Französisch, Spanisch und Italienisch wurden noch einmal gelesen und verständlicher gemacht. Und es gibt eine
+App für iPhone und iPad, die du mit deinem eigenen Apple-Account signierst; für die meisten ist Whispmind auf dem
+Home-Bildschirm dort der bessere Weg. Diese Version enthält nur eigene Änderungen von Whispmind: Die Nummer 6.5.0 ist
+seine eigene, und die neueste Nootion-Version darin ist weiterhin 6.4.0.
+
+Was vor dem Update zu wissen ist: Lege eine Sicherung des Datenordners an, wie vor jedem Update. Es gibt keine
+Migrationen, und der Suchindex wird nicht neu aufgebaut: Deine Seiten, Datenbanken, Unterhaltungen und Einstellungen
+bleiben, wie sie sind, und niemand muss sich neu anmelden. Alle behalten ihre Sprache; Türkisch und Arabisch wählt man
+unter **Mein Konto › Sprache**. Nur wer nicht angemeldet ist, etwa beim Besuch einer öffentlichen Seite, bekommt sie
+vielleicht ohne eigene Wahl zu sehen, wenn der Browser danach fragt. Lade nach dem Update alle offenen Tabs neu: Ein
+älterer Tab kennt die neuen Sprachen nicht und kann mit einem Fehler stehen bleiben, wenn du in einem anderen Fenster
+eine davon wählst. Auf Deutsch, Französisch, Spanisch und Italienisch heißen manche Buttons und Einstellungen anders als
+vorher. Ein arabischer oder hebräischer Absatz auf einer deutschen Seite steht jetzt rechts; das betrifft nur die
+Anzeige, an der Seite selbst ändert sich nichts. Die mitgelieferten Plugins werden mit dem Server aktualisiert, auch
+wenn ihre Versionsnummern gleich bleiben. Die Android-App und die Desktop-App von 6.4.0 arbeiten mit dem neuen Server
+weiter; aktualisiere sie, wenn auch ihre eigenen Texte, etwa die Liste der Server, die Menüs und die Widgets, auf
+Türkisch oder Arabisch sein sollen.
+
+Zu 6.4.0 zurückzukehren geht, und du brauchst diese Sicherung dafür nicht. Wer Türkisch oder Arabisch benutzt, sollte
+vorher eine andere Sprache wählen: 6.4.0 kennt diese beiden nicht. Bis eine andere gewählt ist, zeigt es diesen Personen
+die App auf Englisch, schickt ihnen keine E-Mails und sagt ihnen nicht Bescheid, wenn jemand sie erwähnt. Lade nach der
+Rückkehr alle offenen Tabs neu.
+
+### Added
+
+- Sprachen: Türkisch und Arabisch, für die Oberfläche, den Assistenten, das Karten-Plugin und die Kalender-Plugins, die
+  E-Mails, die mitgelieferten Vorlagen, die Demoseite und die Apps für Computer, Android, iPhone und iPad. Die Namen der
+  Emojis und vier kleine Plugins (Embeds, Nextcloud, Ratings, Test management) bleiben dort auf Englisch. Die
+  Versionshinweise sind ab dieser Version übersetzt (docs/TRANSLATING.md).
+- Arabisch: Die ganze Oberfläche läuft von rechts nach links, mit der Seitenleiste rechts, ebenso Tabellen, Kalender,
+  Zeitleisten und E-Mails. Code, Formeln und Webadressen laufen weiter von links nach rechts. Datum und Zahlen verwenden
+  die Ziffern 0 bis 9 und den gregorianischen Kalender; in Zahlenzellen werden auch die Ziffern einer arabischen
+  Tastatur gelesen (docs/TRANSLATING.md, docs/DATABASES.md).
+- Datum in Worten: „yarın 9'da“, „3 gün sonra“, „غدًا الساعة 9“ und „بعد يومين“ werden überall verstanden, wo sich ein
+  Datum in Worten eintippen lässt, egal in welcher Sprache du die App benutzt (docs/TRANSLATING.md).
+- Assistent: Die Worte, die er erkennt, ohne den KI-Dienst zu fragen, etwa Ja und Nein, „mach das rückgängig“ („geri
+  al“, „تراجع“) und „erinnere mich“ („hatırlat“, „ذكرني“), wirken auch auf Türkisch und Arabisch, getippt oder
+  gesprochen. Der Sprachchat kann in beiden Sprachen zuhören. Wie gut er sie versteht, hängt vom Sprachdienst, vom
+  Browser oder vom Handy ab (docs/AI_ASSISTANT.md).
+- App für iPhone und iPad: Zur Version gehört eine unsignierte Datei, `Whispmind_6.5.0_ios-unsigned.ipa`. Ein Programm
+  auf deinem Computer signiert sie mit deinem eigenen Apple-Account; mit einem kostenlosen Account läuft die App 7 Tage
+  und muss dann neu signiert werden. Sie hat eine Liste der Server wie die Android-App, aber keine Benachrichtigungen,
+  und ohne Verbindung öffnet sie keine Seiten. Für die meisten ist der Home-Bildschirm der bessere Weg: in Safari
+  **Teilen**, dann **Zum Home-Bildschirm**. Das kostet nichts, bleibt und ist der einzige Weg mit Benachrichtigungen.
+  Die App wird auf GitHub gebaut und geprüft, wurde aber noch auf keinem Gerät ausprobiert: Bitte melde, was nicht geht
+  (docs/DESKTOP.md).
+- README: zwei neue Clips. Im einen nennt der Assistent jede Zeile, die er löschen würde, und wartet auf **Übernehmen**;
+  im anderen spricht jemand im Sprachchat mit ihm.
+
+### Changed
+
+- Seiten: Jeder Block beginnt auf der Seite seines ersten Buchstabens, in jeder Sprache: ein arabischer Absatz auf einer
+  deutschen Seite rechts, ein deutscher auf einer arabischen Seite links. Die Punkte, Kästchen und Pfeile von Listen
+  gehen mit. Titel, Kommentare, Zellen und die Antworten des Assistenten folgen derselben Regel, und ein Textfeld auch,
+  während du tippst.
+- Formulierungen: Rund 2.450 Texte auf Deutsch, Französisch, Spanisch und Italienisch sind verständlicher oder nennen
+  eine Sache überall gleich. Manche Buttons und Einstellungen haben neue Namen: Auf Deutsch heißt zum Beispiel der
+  Abschnitt „Branding“ unter **Administration** jetzt **Name und Logo**, auf Französisch und Italienisch entsprechend.
+- Suche: Buchstaben, die beim Tippen oft füreinander stehen, zählen als gleich. „ışık“ findet auch „isik“, und wo die
+  App auf Türkisch ist, findet „isik“ auch „ışık“. „احمد“ findet „أحمد“, und „مدرسة“ findet „المدرسة“. In einer
+  Datenbank nehmen auch das Suchfeld und die Filter solche Buchstaben als gleich, aber nicht ein Wort mit und ohne den
+  arabischen Artikel. Ein Textfilter kann deshalb ein paar Zeilen mehr zeigen als vorher (docs/DATABASES.md).
+
 ## [6.4.0] - 2026-12-29
 
 Whispmind 6.4.0 lässt den Assistenten zu Ende bringen, worum du gebeten hast, auch wenn du weg bist: Sperre das Handy

@@ -12,6 +12,69 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 only Whispmind's own changes, or holding a release of Nootion whose number Whispmind already used, takes the next free
 patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## [6.5.0] - 2026-12-29
+
+Whispmind 6.5.0 speaks Turkish and Arabic: in the whole interface, in its e-mails, and in the apps for computers and
+phones. Dates can be typed as "yarın 9'da" or "غدًا الساعة 9", the search finds words as people type them, and the
+assistant understands short commands in both languages. For Arabic, everything runs from right to left. In every
+language, each block of a page now starts on the side of its first letter. About 2,450 texts in German, French,
+Spanish and Italian were read again and made plainer. And there is an app for iPhone and iPad, which you sign with
+your own Apple account; for most people, Whispmind on the home screen is the better way there. This version holds only
+Whispmind's own changes: the number 6.5.0 is its own, and the latest release of Nootion in it is still 6.4.0.
+
+What to know before upgrading: make a backup of the data folder, as before every update. There are no migrations, and
+the search index isn't built anew: your pages, databases, conversations and settings stay as they are, and nobody has
+to sign in again. Everybody keeps their language; Turkish and Arabic are chosen under **My account › Language**. Only
+somebody who isn't signed in, such as a visitor of a public page, may see them without choosing, when the browser asks
+for them. After the update, reload all open tabs: an older tab doesn't know the new languages, and can stop with an
+error when you choose one of them in another window. In German, French, Spanish and Italian, some buttons and settings
+have another name than before. A paragraph in Arabic or Hebrew on an English page now stands on the right; that is
+only how it is shown, and nothing in the page is changed. The built-in plugins are updated with the server, though
+their version numbers stay the same. The Android app and the desktop app of 6.4.0 go on working with the new server;
+update them to have their own texts, such as the list of servers, the menus and the widgets, in Turkish or Arabic.
+
+Going back to 6.4.0 works, and you don't need that backup for it. Before that, whoever uses Turkish or Arabic should
+choose another language: 6.4.0 doesn't know these two. Until another one is chosen, it shows these people the app in
+English, sends them no e-mails, and doesn't tell them when somebody mentions them. Reload all open tabs then.
+
+### Added
+
+- Languages: Turkish and Arabic, for the interface, the assistant, the map and the calendar plugins, the e-mails, the
+  ready-made templates, the demo page, and the apps for computers, Android, iPhone and iPad. The names of emojis and
+  four small plugins (Embeds, Nextcloud, Ratings, Test management) stay in English there. The release notes are
+  translated from this version on (docs/TRANSLATING.md).
+- Arabic: the whole interface runs from right to left, with the sidebar on the right, and so do tables, calendars,
+  timelines and e-mails. Code, formulas and web addresses still run from left to right. Dates and numbers use the
+  digits 0 to 9 and the Gregorian calendar; in number cells, the digits of an Arabic keyboard are read too
+  (docs/TRANSLATING.md, docs/DATABASES.md).
+- Dates in words: "yarın 9'da", "3 gün sonra", "غدًا الساعة 9" and "بعد يومين" are understood wherever a date can be
+  typed in words, whichever language you use the app in (docs/TRANSLATING.md).
+- Assistant: the words that it recognises without asking the AI service, such as yes and no, "undo that" ("geri al",
+  "تراجع") and "remind me" ("hatırlat", "ذكرني"), work in Turkish and Arabic too, typed or spoken. The voice chat can
+  listen in both languages. How well it hears them depends on the speech service, the browser or the phone
+  (docs/AI_ASSISTANT.md).
+- App for iPhone and iPad: the release holds an unsigned file, `Whispmind_6.5.0_ios-unsigned.ipa`. A tool on your
+  computer signs it with your own Apple account; with a free account, the app runs for 7 days and then has to be
+  signed again. It has a list of servers, as the Android app does, but no notifications, and it opens no pages without
+  a connection. For most people the home screen is the better way: in Safari, **Share**, then **Add to Home Screen**.
+  That costs nothing, stays, and is the only way with notifications. The app is built and checked on GitHub, but it
+  hasn't been tried on a device yet: please report what doesn't work (docs/DESKTOP.md).
+- README: two new clips. In one, the assistant names each row that it would delete and waits for **Apply**; in the
+  other, somebody talks with it in the voice chat.
+
+### Changed
+
+- Pages: each block starts on the side of its first letter, in every language: an Arabic paragraph on an English page
+  on the right, an English one on an Arabic page on the left. The bullets, boxes and arrows of lists go with it.
+  Titles, comments, cells and the assistant's answers follow the same rule, and so does a text field while you type.
+- Wording: about 2,450 texts in German, French, Spanish and Italian are plainer, or call a thing by the same name
+  everywhere. Some buttons and settings have new names: in German, French and Italian, for example, the section
+  **Branding** under **Administration** is now called "name and logo".
+- Search: letters that people type for one another count as the same. "ışık" also finds "isik", and where the app is
+  in Turkish, "isik" finds "ışık" as well. "احمد" finds "أحمد", and "مدرسة" finds "المدرسة". In a database, the search
+  box and the filters take such letters as the same too, but not a word with and without its Arabic article. A text
+  filter may therefore show some rows more than before (docs/DATABASES.md).
+
 ## [6.4.0] - 2026-12-29
 
 Whispmind 6.4.0 lets the assistant finish what you asked for while you are away: lock the phone or close the app, and

@@ -3,6 +3,77 @@
 Traduction des notes de version de [CHANGELOG.md](../CHANGELOG.md), affichée dans la fenêtre « Quoi de neuf dans
 Whispmind » après une mise à jour. Une version absente de ce fichier s'affiche en anglais.
 
+## [6.5.0] - 2026-12-29
+
+Whispmind 6.5.0 parle turc et arabe : dans toute l'interface, dans ses e-mails et dans les applications pour ordinateur
+et téléphone. Une date peut s'écrire « yarın 9'da » ou « غدًا الساعة 9 », la recherche trouve les mots comme on les
+tape, et l'assistant comprend de courtes commandes dans les deux langues. En arabe, tout va de droite à gauche. Dans
+toutes les langues, chaque bloc d'une page commence maintenant du côté de sa première lettre. Environ 2 450 textes en
+allemand, en français, en espagnol et en italien ont été relus et rendus plus clairs. Et il y a une application pour
+iPhone et iPad, que vous signez avec votre propre compte Apple ; pour la plupart des gens, Whispmind sur l'écran
+d'accueil y reste la meilleure solution. Cette version ne contient que des modifications propres à Whispmind : le numéro
+6.5.0 est le sien, et la dernière version de Nootion qu'elle contient reste la 6.4.0.
+
+À savoir avant la mise à jour : faites une sauvegarde du dossier de données, comme avant chaque mise à jour. Il n'y a
+pas de migration, et l'index de recherche n'est pas reconstruit : vos pages, vos bases de données, vos conversations et
+vos réglages restent tels quels, et personne n'a besoin de se reconnecter. Chacun garde sa langue ; le turc et l'arabe
+se choisissent sous **Mon compte › Langue**. Seule une personne qui n'est pas connectée, par exemple sur une page
+publique, peut les voir sans les avoir choisis, quand son navigateur les demande. Après la mise à jour, rechargez tous
+les onglets ouverts : un onglet plus ancien ne connaît pas les nouvelles langues, et peut s'arrêter sur une erreur si
+vous en choisissez une dans une autre fenêtre. En allemand, en français, en espagnol et en italien, certains boutons et
+réglages ont changé de nom. Un paragraphe en arabe ou en hébreu sur une page en français se trouve maintenant à droite ;
+seul l'affichage change, rien n'est modifié dans la page. Les plugins fournis sont mis à jour avec le serveur, même si
+leurs numéros de version restent les mêmes. L'application Android et l'application de bureau de la 6.4.0 continuent de
+fonctionner avec le nouveau serveur ; mettez-les à jour pour que leurs propres textes, comme la liste des serveurs, les
+menus et les widgets, soient eux aussi en turc ou en arabe.
+
+Revenir à la 6.4.0 est possible, et cette sauvegarde n'est pas nécessaire pour cela. Avant, les personnes qui utilisent
+le turc ou l'arabe devraient choisir une autre langue : la 6.4.0 ne connaît pas ces deux-là. Tant qu'elles n'en ont pas
+choisi une autre, elle leur affiche l'application en anglais, ne leur envoie aucun e-mail et ne les prévient pas quand
+quelqu'un les mentionne. Rechargez alors tous les onglets ouverts.
+
+### Added
+
+- Langues : le turc et l'arabe, pour l'interface, l'assistant, le plugin de carte et ceux d'agenda, les e-mails, les
+  modèles prêts à l'emploi, la page de démo et les applications pour ordinateur, Android, iPhone et iPad. Dans ces deux
+  langues, les noms des emojis et quatre petits plugins (Embeds, Nextcloud, Ratings, Test management) restent en
+  anglais. Les notes de version y sont traduites à partir de cette version (docs/TRANSLATING.md).
+- Arabe : toute l'interface va de droite à gauche, avec la barre latérale à droite, tout comme les tableaux, les
+  calendriers, les chronologies et les e-mails. Le code, les formules et les adresses web vont toujours de gauche à
+  droite. Les dates et les nombres utilisent les chiffres 0 à 9 et le calendrier grégorien ; dans les cellules de
+  nombre, les chiffres d'un clavier arabe sont lus aussi (docs/TRANSLATING.md, docs/DATABASES.md).
+- Dates en toutes lettres : « yarın 9'da », « 3 gün sonra », « غدًا الساعة 9 » et « بعد يومين » sont compris partout où
+  une date peut s'écrire avec des mots, quelle que soit la langue de votre application (docs/TRANSLATING.md).
+- Assistant : les mots qu'il reconnaît sans interroger le service d'IA, comme oui et non, « annule ça » (« geri al »,
+  « تراجع ») et « rappelle-moi » (« hatırlat », « ذكرني »), fonctionnent aussi en turc et en arabe, tapés ou dits à voix
+  haute. Le chat vocal peut écouter dans les deux langues. La qualité de la reconnaissance dépend du service vocal, du
+  navigateur ou du téléphone (docs/AI_ASSISTANT.md).
+- Application pour iPhone et iPad : la version contient un fichier non signé, `Whispmind_6.5.0_ios-unsigned.ipa`. Un
+  outil sur votre ordinateur le signe avec votre propre compte Apple ; avec un compte gratuit, l'application fonctionne
+  7 jours, puis il faut la signer de nouveau. Elle a une liste de serveurs, comme l'application Android, mais pas de
+  notifications, et elle n'ouvre aucune page sans connexion. Pour la plupart des gens, l'écran d'accueil est la
+  meilleure solution : dans Safari, **Partager**, puis **Sur l'écran d'accueil**. Cela ne coûte rien, cela reste, et
+  c'est la seule solution avec des notifications. L'application est construite et vérifiée sur GitHub, mais elle n'a
+  encore été essayée sur aucun appareil : merci de signaler ce qui ne marche pas (docs/DESKTOP.md).
+- README : deux nouveaux clips. Dans l'un, l'assistant nomme chaque ligne qu'il supprimerait et attend **Appliquer** ;
+  dans l'autre, quelqu'un lui parle dans le chat vocal.
+
+### Changed
+
+- Pages : chaque bloc commence du côté de sa première lettre, dans toutes les langues : un paragraphe en arabe à droite
+  sur une page en français, un paragraphe en français à gauche sur une page en arabe. Les puces, les cases et les
+  flèches des listes suivent. Les titres, les commentaires, les cellules et les réponses de l'assistant obéissent à la
+  même règle, tout comme un champ de texte pendant que vous tapez.
+- Formulations : environ 2 450 textes en allemand, en français, en espagnol et en italien sont plus clairs, ou nomment
+  une même chose partout de la même façon. Certains boutons et réglages ont un nouveau nom : en français, par exemple,
+  la section « Marque » sous **Administration** s'appelle maintenant **Nom et logo**, et elle a changé de même en
+  allemand et en italien.
+- Recherche : les lettres que l'on tape souvent l'une pour l'autre comptent comme une seule. « ışık » trouve aussi
+  « isik », et là où l'application est en turc, « isik » trouve aussi « ışık ». « احمد » trouve « أحمد », et « مدرسة »
+  trouve « المدرسة ». Dans une base de données, le champ de recherche et les filtres confondent eux aussi ces lettres,
+  mais pas un mot avec et sans l'article arabe. Un filtre sur du texte peut donc afficher quelques lignes de plus
+  qu'avant (docs/DATABASES.md).
+
 ## [6.4.0] - 2026-12-29
 
 Whispmind 6.4.0 laisse l'assistant finir ce que vous avez demandé pendant que vous êtes ailleurs : verrouillez le
