@@ -71,6 +71,7 @@ let under: Box | null;
 let main: Box;
 let text: Box;
 let stop = () => {};
+let scrolls = () => false;
 
 beforeEach(() => {
   clock = 1000;
@@ -130,7 +131,7 @@ function open(content: Node, around: Box = main, inCode?: Box) {
 const tell = (name: string, e: object = {}) => void win.dispatchEvent(Object.assign(new Event(name), e));
 /** Presses in the text, and moves there: what the editor's library selects by then is `from` … `to`. */
 function press(view: EditorView, from: number, to: number, target: Box = text) {
-  stop = followSelection(view, { target: target as unknown as EventTarget, clientX: 400, clientY: 400 });
+  ({ stop, scrolls } = followSelection(view, { target: target as unknown as EventTarget, clientX: 400, clientY: 400 }));
   view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)));
 }
 const move = (x: number, y: number, buttons = 1) => tell("pointermove", { clientX: x, clientY: y, buttons });
@@ -321,6 +322,47 @@ describe("a selection that goes on to another place", () => {
     expect([before.anchor, before.head]).toEqual([2, at("After").pos]);
     // Between two blocks: the text next to it.
     expect(selectionTo(TextSelection.create(page, 2), page.resolve(0))!.head).toBe(1);
+  });
+});
+
+describe("the place that the editor's library would scroll to with each movement of the mouse", () => {
+  it("is left alone where the page scrolls here, only while the mouse is on its way with the button held", () => {
+    const view = open(doc(...LINES));
+    press(view, 6, 60);
+    // Pressed, and nothing more: a line that is seen in part may come into view whole.
+    expect(scrolls()).toBe(false);
+    for (const [y, here] of [[835, true], [860, true], [820, false], [95, true], [110, false], [835, true]] as const) {
+      move(600, y);
+      expect([y, scrolls()]).toEqual([y, here]);
+    }
+    tell("pointerup");
+    expect(scrolls()).toBe(false);
+  });
+
+  it("is left alone beside the lines of the code", () => {
+    const pre = new Box(null, "pre", () => ({ left: 300, right: 900, top: 103, bottom: 130 }));
+    Object.assign(pre, { clientWidth: 600, scrollWidth: 3000 });
+    const view = open(doc(schema.node("codeBlock", null, [schema.text("abcdefghij".repeat(30))])), main, pre);
+    press(view, 11, 20, pre);
+    move(600, 106);
+    expect(scrolls()).toBe(false);
+    move(930, 106);
+    expect(scrolls()).toBe(true);
+  });
+
+  it("is told to the library", () => {
+    const [plugin] = SelectionScroll.config.addProseMirrorPlugins!.call({} as never) as Plugin[];
+    const { handleDOMEvents: on, handleScrollToSelection } = plugin!.props as unknown as { handleDOMEvents: Record<string, (view: EditorView, e: object) => boolean>; handleScrollToSelection: () => boolean };
+    const view = open(doc(...LINES));
+    const e = { pointerType: "mouse", button: 0, target: text, clientX: 400, clientY: 835 };
+    expect(handleScrollToSelection()).toBe(false);
+    on.pointerdown!(view, e);
+    on.mousedown!(view, e);
+    expect(handleScrollToSelection()).toBe(false);
+    move(400, 836);
+    expect(handleScrollToSelection()).toBe(true);
+    tell("pointerup");
+    expect(handleScrollToSelection()).toBe(false);
   });
 });
 
