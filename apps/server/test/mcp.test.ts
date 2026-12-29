@@ -69,6 +69,20 @@ describe("MCP server", () => {
     const toolCall = (name: string, args: unknown) => ({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name, arguments: args } });
     const many = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, 0]));
 
+    it("takes no more bytes at once however large the files are that a server takes", async () => {
+      const large = await makeApp(undefined, { MAX_UPLOAD_MB: "50" });
+      try {
+        const owner = await setupAdmin(large);
+        const bearer = (await owner.post("/api/tokens", { name: "Claude", workspaceIds: [await owner.personalWorkspace()], readOnly: false, expiresInDays: null })).json().token as string;
+        const payload = JSON.stringify(toolCall("upload_attachment", { pageId: "x", filename: "a.png", mimeType: "image/png", data: "A".repeat(MCP_MAX_BYTES) }));
+        const res = await large.inject({ method: "POST", url: "/mcp", payload, headers: { "content-type": "application/json", authorization: `Bearer ${bearer}` } });
+        expect(res.statusCode).toBe(413);
+        expect(res.json().error.message).toContain("create_upload_url");
+      } finally {
+        await large.close();
+      }
+    });
+
     it("answers a call with too many entries as a refusal that says the limit", async () => {
       const bearer = await token([personal], false);
       const res = await overHttp(bearer, toolCall("convert_database_property", { databaseId: "x", propertyId: "y", type: "select", mapping: many(MCP_MAX_ELEMENTS) }));
@@ -1413,6 +1427,62 @@ describe("MCP server", () => {
     expect(partial).toMatchObject({ data: bytes.subarray(2, 7).toString("base64"), nextOffset: 7 });
     const queried = (await call(read, "query_database", { databaseId: db.id })).json();
     expect(queried.rows[0].values.Image).toEqual(["pixel.png"]);
+  });
+
+  it("takes files as agents write them, and says why it refuses one", async () => {
+    const client = await connect(await token([personal], false));
+    const { id: pageId } = (await call(client, "create_page", { spaceId: personal, title: "Files" })).json();
+    const upload = (filename: string, mimeType: string, data: string) => call(client, "upload_attachment", { pageId, filename, mimeType, data });
+    const avif = Buffer.concat([Buffer.from([0, 0, 0, 32]), Buffer.from("ftypavif\0\0\0\0mif1avif")]);
+    for (const [name, type, bytes] of [
+      ["photo.avif", "image/avif", avif],
+      ["notes.md", "text/markdown", Buffer.from("# Zimmer für zwei")],
+      ["rooms.csv", "text/csv", Buffer.from("\ufeffroom;price\n1;80 €\n")],
+      ["rooms.json", "application/json", Buffer.from('{"room": 1}')],
+    ] as const) {
+      const res = await upload(name, type, bytes.toString("base64"));
+      expect(res.error, res.text).toBe(false);
+      expect(res.json()).toMatchObject({ filename: name, mimeType: type, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
+    }
+
+    // Bytes whose base64 needs padding and both signs that are others in addresses.
+    const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from([0, 0xfb, 0xef, 0xbe, 0xff, 0xff, 0xff, 1])]);
+    const usual = png.toString("base64");
+    expect(usual).toMatch(/\+.*\/.*==$/);
+    for (const data of [usual.replace(/(.{7})/g, "$1\r\n"), `data:image/png;base64,${usual}`, `data:image/PNG;name=a.png;base64,\n${usual}`, usual.replace(/=+$/, ""), png.toString("base64url")]) {
+      const res = await upload("a.png", "image/png", data);
+      expect(res.error, `${data} ${res.text}`).toBe(false);
+      expect(res.json().size).toBe(png.length);
+    }
+
+    const MiB = 1024 * 1024;
+    const text = (size: number) => Buffer.alloc(size, "a").toString("base64");
+    expect((await upload("full.txt", "text/plain", text(MiB))).json().size).toBe(MiB);
+    const NOT_BASE64 = "data is not base64. Send the file's bytes in base64; line breaks and a data: prefix are fine.";
+    const LARGE = "The file is larger than 1 MiB, the most upload_attachment takes. Use create_upload_url for it.";
+    const before = (await boris.get(`/api/pages/${pageId}/attachments`)).json().attachments.length;
+    for (const [type, data, said] of [
+      ["image/jpeg", `data:image/png;base64,${usual}`, "The data: prefix names another type than mimeType."],
+      ["image/png", avif.toString("base64"), "Attachment bytes do not match the declared file type."],
+      ["image/avif", usual, "Attachment bytes do not match the declared file type."],
+      ["text/csv", Buffer.from([0x61, 0]).toString("base64"), "Attachment bytes do not match the declared file type."],
+      ["text/markdown", Buffer.from([0xff, 0xfe]).toString("base64"), "Attachment bytes do not match the declared file type."],
+      ["text/plain", text(MiB + 1), LARGE],
+      ["text/plain", text(2 * MiB), LARGE],
+      ["text/plain", "Hello, world!", NOT_BASE64],
+      ["text/plain", "QUJDR", NOT_BASE64],
+      ["text/plain", "data:text/plain,Hello", NOT_BASE64],
+      ["text/plain", "data:text/plain;base64", NOT_BASE64],
+      ["text/plain", "", "The attachment is empty."],
+      ["text/plain", " \n", "The attachment is empty."],
+      ["text/plain", "data:text/plain;base64,", "The attachment is empty."],
+    ] as const) {
+      const res = await upload("a", type, data);
+      expect([res.error, res.text], `${type} ${data.slice(0, 40)}`).toEqual([true, expect.stringContaining(said)]);
+    }
+    // Types that a browser would run, and those that no first bytes tell apart.
+    for (const type of ["image/svg+xml", "text/html", "video/mp4", "application/zip"]) expect((await upload("a", type, usual)).error, type).toBe(true);
+    expect((await boris.get(`/api/pages/${pageId}/attachments`)).json().attachments).toHaveLength(before);
   });
 
   it("sets and removes a page cover, and deletes an attachment only once nothing uses it", async () => {

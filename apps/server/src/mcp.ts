@@ -24,8 +24,9 @@ import type { ProseMirrorNode } from "./collab.js";
 import { contentRevision } from "./dashboard-blocks.js";
 import { toMarkdown } from "./markdown.js";
 import { hiddenBlocks, type HiddenBlock } from "./markdown-keep.js";
+import { avifExtension } from "./images.js";
 
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 
 const MAP_NODE = pluginNodeName("map", "map");
 
@@ -54,7 +55,8 @@ A page can be a plain page, a database (a table whose rows are pages with cell v
 whoami tells who you act as: your user id fills a person column or the author filter of search.
 Find things with search or list_pages, read pages as Markdown with read_page, and query databases with query_database.
 Columns and select options are named by their names. Changes show at once to people who have the page open, and each version you write is kept in the page's history, marked with your name.
-Prefer append_to_page to add to a page and replace_page_section to change one part; replace_page_content rewrites all of it.`;
+Prefer append_to_page to add to a page and replace_page_section to change one part; replace_page_content rewrites all of it.
+upload_attachment adds a file of up to 1 MiB to a page, create_upload_url a larger one; with insertIntoPage it shows at the end of the page.`;
 
 /** An error to show the agent: what the API answered. */
 export class ApiError extends Error {
@@ -253,6 +255,9 @@ function sentContent({ markdown: md, content }: { markdown?: string; content?: R
 /** What a rewrite from Markdown does with what Markdown can't say (markdown-keep.ts), for the tools that do one. */
 const KEEPS =
   "a block whose Markdown comes back as it was read stays as it is stored (colors, columns, files, mentions…). Changing or leaving out one that holds what Markdown can't say is refused and named, unless confirmLoss. Blocks without any Markdown (hiddenBlocks: charts, widgets, buttons…) at the root of the page stay between their neighbours, and the answer names them; those within another block (columns, a callout, a list) stay as long as it does and are deleted with it. delete_page_block removes one.";
+/** What `insertIntoPage` adds (fileBlock in markdown-in.ts), and what that means for a rewrite. */
+const INSERTS =
+  "an image block for an image, a player for a video or a sound, a file block otherwise. The Markdown line of a player or a file block must come back unchanged in a later rewrite, or the rewrite is refused until confirmLoss. Default false.";
 const confirmLoss = z.boolean().optional().describe("Accept that the blocks a refusal named lose what Markdown can't say, and that the charts, buttons and other blocks without Markdown within them are deleted. Default false.");
 const cellValues = z
   .record(z.string(), z.unknown())
@@ -363,15 +368,37 @@ const MAX_ATTACHMENT_UPLOAD = 1024 * 1024;
 const MAX_ATTACHMENT_CHUNK = 256 * 1024;
 // One name for each kind of sound, the one the server keeps it under (AUDIO_EXTENSIONS in attachments.ts).
 const attachmentMimeTypes = [
-  "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/plain",
+  "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "application/pdf",
+  "text/plain", "text/markdown", "text/csv", "application/json",
   "audio/mpeg", "audio/mp4", "audio/aac", "audio/ogg", "audio/wav", "audio/webm", "audio/flac",
 ] as const;
 type AttachmentMime = (typeof attachmentMimeTypes)[number];
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
-function decodeAttachment(data: string, mimeType: AttachmentMime) {
+const NOT_BASE64 = "data is not base64. Send the file's bytes in base64; line breaks and a data: prefix are fine.";
+/**
+ * The base64 of a file as the usual one: agents also send it with line breaks, as a data: address, without its padding, or in the
+ * alphabet made for addresses.
+ */
+function usualBase64(sent: string, mimeType: AttachmentMime): string {
+  let data = sent.replace(/\s+/g, "");
+  if (/^data:/i.test(data)) {
+    const comma = data.indexOf(",");
+    const [type, ...more] = data.slice("data:".length, Math.max(comma, 0)).toLowerCase().split(";");
+    if (more.at(-1) !== "base64") throw new ApiError(NOT_BASE64);
+    if (type !== mimeType) throw new ApiError("The data: prefix names another type than mimeType.");
+    data = data.slice(comma + 1);
+  }
+  data = data.replaceAll("-", "+").replaceAll("_", "/");
+  return data.endsWith("=") ? data : data + "=".repeat((4 - (data.length % 4)) % 4);
+}
+function decodeAttachment(sent: string, mimeType: AttachmentMime) {
+  const data = usualBase64(sent, mimeType);
+  if (!data) throw new ApiError("The attachment is empty.");
+  if ((data.length / 4) * 3 - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0) > MAX_ATTACHMENT_UPLOAD)
+    throw new ApiError("The file is larger than 1 MiB, the most upload_attachment takes. Use create_upload_url for it.");
   const bytes = Buffer.from(data, "base64");
-  if (!bytes.length || bytes.length > MAX_ATTACHMENT_UPLOAD || bytes.toString("base64") !== data) throw new ApiError("Invalid or oversized base64 attachment.");
+  if (bytes.toString("base64") !== data) throw new ApiError(NOT_BASE64);
   const starts = (hex: string) => bytes.subarray(0, hex.length / 2).equals(Buffer.from(hex, "hex"));
   const holds = (at: number, text: string) => bytes.subarray(at, at + text.length).toString("latin1") === text;
   // MP3 and AAC frames both start with a run of set bits; two bits of the second byte (the layer) tell them apart.
@@ -380,6 +407,7 @@ function decodeAttachment(data: string, mimeType: AttachmentMime) {
     : mimeType === "image/jpeg" ? starts("ffd8ff")
     : mimeType === "image/gif" ? starts("474946383761") || starts("474946383961")
     : mimeType === "image/webp" ? starts("52494646") && bytes.subarray(8, 12).toString("ascii") === "WEBP"
+    : mimeType === "image/avif" ? !!avifExtension(bytes)
     : mimeType === "application/pdf" ? starts("255044462d")
     : mimeType === "audio/mpeg" ? holds(0, "ID3") || frame(0xe6, 0xe2)
     : mimeType === "audio/aac" ? frame(0xf6, 0xf0)
@@ -405,8 +433,11 @@ function attachmentTransfer(app: FastifyInstance, req: FastifyRequest) {
       Buffer.from("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + name + "\"\r\nContent-Type: " + mimeType + "\r\n\r\n"),
       bytes, Buffer.from("\r\n--" + boundary + "--\r\n"),
     ]);
-    const res = await app.inject({ method: "POST", url: "/api/pages/" + encodeURIComponent(pageId) + "/attachments" + (insert ? "?insert=true" : ""), headers: { authorization, "content-type": "multipart/form-data; boundary=" + boundary }, payload });
-    if (res.statusCode !== 200) throw new ApiError("Attachment upload refused (HTTP " + res.statusCode + (res.json()?.error ? ": " + res.json().error : "") + ").");
+    const res = await app.inject({ method: "POST", url: "/api/pages/" + encodeURIComponent(pageId) + "/attachments" + (insert ? "?insert=true" : ""), headers: { authorization, ...englishErrorsHeader, "content-type": "multipart/form-data; boundary=" + boundary }, payload });
+    if (res.statusCode !== 200) {
+      const { message, error } = res.json<{ message?: string; error?: string }>();
+      throw new ApiError(`Attachment upload refused (HTTP ${res.statusCode}): ${message ?? error}`, res.statusCode, error);
+    }
     return { ...res.json().attachment, sha256: sha256(bytes) };
   }
   async function download(attachmentId: string, offset: number, length: number) {
@@ -1192,8 +1223,8 @@ function buildServer(
     "upload_attachment",
     {
       title: "Upload an attachment",
-      description: "Attaches up to 1 MiB of base64-encoded file bytes to a page or database row: PNG, JPEG, GIF, WebP, PDF, plain text or a sound (MP3, M4A, AAC, Ogg, WAV, WebM, FLAC), told by its first bytes. Returns the attachment ID and SHA-256. No URL or local path input. Use update_database_row to associate the ID with a file property. A file that nothing shows (not in the content, a cover or icon, or a file cell) is deleted on its own about 7 days later, unless an administrator turned that off: pass insertIntoPage, or place it in a file cell (update_database_row), as a cover (update_page) or in the content.",
-      inputSchema: { pageId: id("page"), filename: z.string().min(1).max(255), mimeType: z.enum(attachmentMimeTypes), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page: an image block for an image, an audio block that plays a sound, a link otherwise. Rewriting the page from Markdown later turns the audio block into a link. Default false."), data: z.string().min(4).max(4 * Math.ceil(MAX_ATTACHMENT_UPLOAD / 3)) },
+      description: "Attaches up to 1 MiB of base64-encoded file bytes to a page or database row: PNG, JPEG, GIF, WebP, AVIF, PDF, plain text, Markdown, CSV, JSON or a sound (MP3, M4A, AAC, Ogg, WAV, WebM, FLAC), told by its bytes. Any other or larger file: create_upload_url. Returns the attachment ID and SHA-256. No URL or local path input. Use update_database_row to associate the ID with a file property. A file that nothing shows (not in the content, a cover or icon, or a file cell) is deleted on its own about 7 days later, unless an administrator turned that off: pass insertIntoPage, or place it in a file cell (update_database_row), as a cover (update_page) or in the content.",
+      inputSchema: { pageId: id("page"), filename: z.string().min(1).max(255), mimeType: z.enum(attachmentMimeTypes), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page: " + INSERTS), data: z.string().max(4 * 1024 * 1024).describe("The file's bytes in base64. Line breaks and a data: prefix are fine.") },
       annotations: write,
     },
     async ({ pageId, filename, mimeType, data, insertIntoPage }) => json(await transfer.upload(pageId, filename, mimeType, data, insertIntoPage)),
@@ -1204,7 +1235,7 @@ function buildServer(
     {
       title: "Create a single-use upload URL",
       description: "Returns a short-lived, single-use URL for sending one file of up to the server's upload limit to a page or database row, for files too large for upload_attachment. The caller sends it from where the file is: curl -F file=@PATH URL. The response holds the attachment and its SHA-256; a failed or repeated attempt needs a new URL. Treat the URL as a secret. As with upload_attachment, a file that nothing shows is deleted on its own about 7 days later, unless an administrator turned that off: pass insertIntoPage, or place it in a file cell, a cover or the content.",
-      inputSchema: { pageId: id("page"), expiresInSeconds: z.number().int().min(30).max(900).optional().describe("Default 300."), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page once uploaded: an image block for an image, an audio block for a sound, a link otherwise. Default false.") },
+      inputSchema: { pageId: id("page"), expiresInSeconds: z.number().int().min(30).max(900).optional().describe("Default 300."), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page once uploaded: " + INSERTS) },
       annotations: write,
     },
     async ({ pageId, expiresInSeconds, insertIntoPage }) => json(await call("POST", "/pages/" + encodeURIComponent(pageId) + "/upload-urls", { ...(expiresInSeconds ? { expiresInSeconds } : {}), ...(insertIntoPage ? { insertIntoPage } : {}) })),
