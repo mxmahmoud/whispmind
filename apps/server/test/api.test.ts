@@ -181,6 +181,16 @@ describe("personal API tokens", () => {
     expect((await client.get("/api/inbox")).json().pageId).toBe(inbox);
   });
 
+  it("list the pages of a space with their settings", async () => {
+    const plain = await boris.createPage(team, "Shopping list");
+    const database = (await boris.post("/api/databases", { workspaceId: team, title: "Swimming pools" })).json().database.id;
+    expect((await boris.patch(`/api/pages/${database}`, { fullWidth: true, compact: true, font: "serif", description: "With the opening hours", locked: true })).statusCode).toBe(200);
+    const list = (await (await makeToken([team], true)).client.get(`/api/workspaces/${team}/pages`)).json().pages as { id: string }[];
+    const settings = { fullWidth: false, compact: false, locked: false, font: null, description: "" };
+    expect(list.find((p) => p.id === plain)).toMatchObject({ title: "Shopping list", ...settings });
+    expect(list.find((p) => p.id === database)).toMatchObject({ fullWidth: true, compact: true, locked: true, font: "serif", description: "With the opening hours" });
+  });
+
   it("refuse unknown, expired tokens and disabled users", async () => {
     expect((await new TokenClient(app, "nt_nope").get("/api/auth/me")).statusCode).toBe(401);
     const { client, apiToken } = await makeToken([personal], true);

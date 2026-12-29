@@ -278,7 +278,12 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
     requireWorkspaceRole(db, user.id, req.params.id, ANY_ROLE);
     // The home page is reached from "Home", not from the tree.
     const home = homePageOf(db, user.id);
-    return { pages: listWorkspacePages(db, req.params.id).filter((p) => p.id !== home).map(toSummary) };
+    // With the settings of each page, for a script that looks after a whole space: it needn't read the pages one by one.
+    return {
+      pages: listWorkspacePages(db, req.params.id)
+        .filter((p) => p.id !== home)
+        .map((p) => ({ ...toSummary(p), fullWidth: p.fullWidth, compact: p.compact, locked: p.locked, font: p.font ?? null, description: p.description })),
+    };
   });
 
   // Pages put in the trash in this workspace that the user is allowed to restore or delete.
