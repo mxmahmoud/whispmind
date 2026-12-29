@@ -1953,16 +1953,17 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         put({ lost: !stop && stays(), there: true, ...(stop ? { stopping: true } : {}) });
       } catch (e) {
         if (e?.status === 404 && !notThere(e) && ++missing > 1) {
-          if (before) {
+          // What it had changed shows that it did reach the server, and was deleted there with its conversation since.
+          if (before && !had) {
             S.messages = before;
             S.busy = false;
             S.halt = null;
             S.notice = stop ? null : { kind: "error", text: texts.nothingDone };
             return { ok: false, restore: true };
           }
-          if (instead) put({ ...instead, pending: false, lost: false, stopping: false, ...(stop ? {} : { error: had ? texts.changesStay : texts.nothingDone }) }, { anew: true });
+          if (instead) put({ ...instead, ...shown, pending: false, lost: false, stopping: false, ...(stop ? {} : { error: had ? texts.changesStay : texts.nothingDone }) }, { anew: true });
           else if (stop) stopped();
-          else put({ pending: false, lost: false, unsent: true, error: texts.nothingDone }, { anew: true });
+          else put({ ...shown, pending: false, lost: false, ...(had ? {} : { unsent: true }), error: had ? texts.changesStay : texts.nothingDone }, { anew: true });
           break;
         }
         // While it is only asked once more, a stop goes on being one.

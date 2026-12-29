@@ -1594,6 +1594,37 @@ describe("an answer that goes on when it is left", () => {
     expect(T.messages[1]).not.toHaveProperty("late");
   });
 
+  it("never denies what it had changed when its conversation is deleted in another window", async () => {
+    const gone = refused(404, "not_found", "This question didn't reach the server.");
+    const changes = [{ proposal: { id: "p1", status: "applied", undo: "ready" } }];
+    const changing = `${begun}${event({ type: "changes", answer: "a1", changes })}`;
+    const cutAfter = (text: string) => {
+      let fail = (_e: unknown) => {};
+      const body = new ReadableStream({ start: (c) => (c.enqueue(enc.encode(text)), void (fail = (e) => c.error(e))) });
+      return { body, breaks: () => fail(new TypeError("network error")) };
+    };
+    const consent = { kind: "web", of: "question-0001", host: "search.example.org", queries: ["pool"], pages: [] };
+    const waiting = { id: "m2", role: "assistant", content: "", way: "quick", v: 2, consent };
+    const lost = { answer: "a1", changes, error: "Broken off. What was changed stays.", pending: false, lost: false };
+    // A question of its own; one after a card; and the answer to the card itself.
+    for (const [messages, asks] of [
+      [[], (engine: any, S: any) => engine.send(S, "Add milk, and look up when the pool opens", quick)],
+      [[question, waiting], (engine: any, S: any) => engine.send(S, "Add milk", quick)],
+      [[question, waiting], (engine: any, S: any) => engine.consent(S, "chat")],
+    ] as const) {
+      const one = cutAfter(changing);
+      const made = going([gone], { stream: () => one, chat: () => ({ chat: { id: "c1", title: "Pool", busy: false }, messages }) });
+      const S: any = await made.engine.open("all", "all", null, "c1");
+      const sent = asks(made.engine, S);
+      await vi.waitFor(() => expect(S.messages.at(-1).answer).toBe("a1"));
+      one.breaks();
+      expect(await sent).toEqual({ ok: true });
+      expect(S.messages.at(-1)).toMatchObject(lost);
+      expect(S.messages.at(-1)).not.toHaveProperty("unsent");
+      expect(S.notice).toBeNull();
+    }
+  });
+
   it("says that the connection broke where the answer ended with it, as when too many go on already", async () => {
     const made = going([{ state: "nothing", chatId: "c1", changed: false, left: true, message: { role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true } }]);
     const S: any = made.engine.session("all", "all", null);
