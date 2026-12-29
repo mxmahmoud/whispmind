@@ -1934,6 +1934,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       const decoder = new TextDecoder();
       let raw = "";
       let placed = inPlace;
+      /** Whether the head of the answer was read: what it says of the yes to the web is of then, and may be taken back since. */
+      let headed = false;
       /** What came besides the text. */
       const beside = (now) => {
         const fields = {};
@@ -1947,7 +1949,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       };
       const show = (now) => {
         if (now.chat?.title) S.title = now.chat.title;
-        hearWeb(S, now.chat);
+        if (!headed && now.chat) {
+          headed = true;
+          hearWeb(S, now.chat);
+        }
         // The server took the words for the answer to what an earlier message asked: that one goes on, and the question
         // and the answer added for the words go, as they are not kept either.
         if (now.resumed && !placed) {

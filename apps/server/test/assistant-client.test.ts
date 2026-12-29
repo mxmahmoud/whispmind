@@ -919,6 +919,23 @@ describe("a question whose answer looks things up by itself", () => {
   }
   const UNKEPT = { ...LOOP_INFO, chats: { ...LOOP_INFO.chats, keep: false } };
 
+  it("goes on showing that a yes was taken back while an answer is being written", async () => {
+    const steps = stepwise();
+    const web = { host: "search.example.org" };
+    const { engine, calls } = asked([steps]);
+    const S = engine.session("page:p1", "page", "p1");
+    const sent = engine.send(S, "When does the pool open?", quick);
+    steps.say(head({ way: "quick", v: 2, chat: { id: "c1", title: "Pool", web }, sources: [], help: [] }), "At ");
+    await vi.waitFor(() => expect(S.web).toEqual(web));
+    await engine.forbidWeb(S);
+    expect(calls.at(-1)).toMatchObject({ init: { method: "PATCH", body: { web: false } } });
+    steps.say("nine.", timing);
+    steps.end();
+    await sent;
+    expect(S.messages[1]).toMatchObject({ content: "At nine." });
+    expect(S.web).toBeNull();
+  });
+
   it("tells the model where conversations aren't kept that an answer wrote changes before it broke off", async () => {
     const failed = [loop, "Milk goes on the list.", event({ type: "changes", answer: "a1", changes }), `${ERROR_MARK}The service is down.`];
     const { engine, streams } = asked([failed, [loop, "It holds milk.", timing]], { info: UNKEPT, api: () => ({ state: "done", message: null }) });
