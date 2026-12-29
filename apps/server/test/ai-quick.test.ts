@@ -2899,6 +2899,14 @@ describe("changes of an answer that looks things up", () => {
     expect(await titles(list)).toEqual([]);
   });
 
+  it("are read where one stands without the list around it, and said to be lost where several do", async () => {
+    await atOnce(false);
+    const one = await talk("Put milk and eggs on the shopping list", [(seen, act) => `Milk and eggs go on it.\n<${act}>${JSON.stringify(both(seen).changes[0])}`]);
+    expect(one.changes.map((c) => c.proposal.status)).toEqual(["open"]);
+    const two = await talk("Put milk and eggs on the shopping list", [(seen, act) => `Milk and eggs go on it.\n<${act}>${JSON.stringify([add("Milk")(seen), add("Eggs")(seen)])}`]);
+    expect([two.changes, two.steps, two.end.text]).toEqual([[], ["end"], tIn("en", "ai.quick.unclear")]);
+  });
+
   it("come after asking back and after an undo, which is read of the first reply of an answer only", async () => {
     const milk = await answer("Add milk to the shopping list", (seen) => ({ changes: [add("Milk")(seen)] }));
     // Asking back: nothing is made, and nothing looked up.

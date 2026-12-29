@@ -501,9 +501,13 @@ export function quickReader(tag: string): QuickReader & {
       let text = "";
       if (after !== null) {
         told = firstObject(after);
+        // One change alone, without the list around it, is as good. Of several, the others would be lost without a word: none is taken.
+        const bare = !!told && !KEYS.some((key) => key in told!) && typeof told.tool === "string" && isObject(told.arguments);
+        const several = bare && (after.match(/"tool"\s*:/g)?.length ?? 0) > 1;
+        if (bare) told = several ? null : { changes: [told] };
         object = told ?? {};
         // What breaks off or can't be read is said to be lost only where it meant to change something, or else to look something up.
-        broken = !told && LOST_CHANGE.test(after);
+        broken = several || (!told && LOST_CHANGE.test(after));
         unasked = !told && !broken && LOST_LOOKUP.test(after);
       } else if (waiting) {
         const value = started ? null : firstObject(waiting);
