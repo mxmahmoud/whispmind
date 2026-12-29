@@ -30,6 +30,7 @@ vi.mock("../src/lib/api", async (original) => {
         if (!server.aiRuns) throw new real.ApiError(404, "ai_runs_off", "AI runs are off");
         return { runs: [] };
       }
+      if (path === "/plugins/assistant/usage/all") return { people: [], kept: 35, today: "2027-03-10", price: null };
       return { configured: true, web: null };
     },
   };

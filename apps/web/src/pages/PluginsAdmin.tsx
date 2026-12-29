@@ -448,6 +448,8 @@ export function SettingField({
           type={s.type === "password" ? "password" : s.type === "number" ? "number" : "text"}
           min={s.min}
           max={s.max}
+          // A price has decimals: without this, the form refuses them.
+          step={s.type === "number" ? "any" : undefined}
           value={String(shown)}
           placeholder={passwordSet ? `•••••••• (${t("plugins.passwordKept")})` : undefined}
           autoComplete={s.type === "password" ? "new-password" : undefined}

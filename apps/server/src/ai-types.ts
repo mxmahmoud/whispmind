@@ -76,6 +76,7 @@ export interface AiCompleteResult {
   text: string;
   /** ok: the model finished; cut: it stopped at a limit (length, time); declined: it refused to answer. */
   ended: "ok" | "cut" | "declined";
+  /** The tokens the service said it read and wrote for the call, as far as it gave them: never an estimate. */
   usage?: { inputTokens?: number; outputTokens?: number };
 }
 

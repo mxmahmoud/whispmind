@@ -213,6 +213,17 @@ afterEach(async () => {
 });
 
 describe("AI runs", () => {
+  it("adds up the tokens that the service counted over the calls of a run, and keeps none where it counted none", async () => {
+    const counted = (usage?: unknown): Script => () => ({ text: "Fine.", ended: "ok", ...(usage ? { usage: usage as object } : {}) });
+    fake.queue.push(counted({ inputTokens: 1200, outputTokens: 30 }), counted(), counted({ inputTokens: 300 }), counted({ inputTokens: -1, outputTokens: "12" }), counted({ inputTokens: 0, outputTokens: 7 }));
+    const run = await engine.start(aliceId, ask({ calls: 4 }));
+    await engine.idle();
+    expect(row(run.id)).toMatchObject({ status: "done", calls: 5, tokensIn: 1500, tokensOut: 37 });
+    const silent = await engine.start(aliceId, ask());
+    await engine.idle();
+    expect(row(silent.id)).toMatchObject({ status: "done", calls: 2, tokensIn: null, tokensOut: null });
+  });
+
   it("works through a recipe's steps, and shows the run to its owner only", async () => {
     const aliceTab = tab(aliceId);
     const borisTab = tab(borisId);

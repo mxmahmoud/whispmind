@@ -1182,6 +1182,9 @@ export const aiRuns = sqliteTable(
     calls: integer("calls").notNull().default(0),
     charsIn: integer("chars_in").notNull().default(0),
     charsOut: integer("chars_out").notNull().default(0),
+    // The tokens the service said it read and wrote, over all calls that it counted; null while it counted none.
+    tokensIn: integer("tokens_in"),
+    tokensOut: integer("tokens_out"),
     result: text("result", { mode: "json" }).$type<unknown>(),
     error: text("error"),
     cancelRequested: integer("cancel_requested", { mode: "boolean" }).notNull().default(false),

@@ -495,7 +495,7 @@ describe("everyone's runs, for administrators", () => {
   it("lists whose runs there are and how they go, without a word of them", async () => {
     await settings({ aiAutomations: true });
     const done = await ran(aliceId, {}, 1);
-    app.db.update(aiRuns).set({ createdAt: new Date(Date.now() - 60_000) }).where(eq(aiRuns.id, done)).run();
+    app.db.update(aiRuns).set({ createdAt: new Date(Date.now() - 60_000), tokensIn: 1200, tokensOut: 90 }).where(eq(aiRuns.id, done)).run();
     const own = await automation(borisId, "Hidden name");
     const open = await atWork(borisId, { origin: "automation", originId: own, recipe: "task" });
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -513,6 +513,8 @@ describe("everyone's runs, for administrators", () => {
         cancelRequested: false,
         calls: 1,
         maxCalls: 12,
+        tokensIn: null,
+        tokensOut: null,
         durationMs: expect.any(Number),
         createdAt: expect.any(String),
         startedAt: expect.any(String),
@@ -527,6 +529,8 @@ describe("everyone's runs, for administrators", () => {
         cancelRequested: false,
         calls: 1,
         maxCalls: 12,
+        tokensIn: 1200,
+        tokensOut: 90,
         durationMs: expect.any(Number),
         createdAt: expect.any(String),
         startedAt: expect.any(String),

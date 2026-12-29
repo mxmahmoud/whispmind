@@ -8,6 +8,7 @@ import { createKnowledge, EMBEDDERS, MAX_DATABASES, MAX_SOURCES_CHUNKS } from ".
 import { createAsks } from "./asks.js";
 import { chatWeb, consentOver, createChats, MAX_CHAT_MESSAGES, MAX_CHATS, retentionDays } from "./chats.js";
 import { loadHelp } from "./help.js";
+import { createMeter, KEPT_DAYS, priceOf, today } from "./usage.js";
 import { createSearch } from "./web.js";
 import {
   heardText,
@@ -487,6 +488,9 @@ export function buildRequest(service, system, messages, { level = "default", pla
   // Mistral and compatible servers max_tokens. DeepSeek, too, keeps its own limit.
   if (tokens && provider === "openai" && !custom) payload.max_completion_tokens = tokens;
   else if (tokens) payload.max_tokens = tokens;
+  // OpenAI counts the tokens of an answer that is streamed only when it is asked to. Mistral and DeepSeek do so by themselves,
+  // and an address somebody typed is sent nothing new: an older server may refuse the field.
+  if (provider === "openai" && !custom) payload.stream_options = { include_usage: true };
   return { url: `${base}/chat/completions`, headers, payload, effort, raised: false };
 }
 
@@ -526,12 +530,6 @@ export const VOICE_PER_MINUTE = 40;
 /** Characters read aloud by the speech service that count as one request of the day. */
 export const SPEECH_PER_REQUEST = 4000;
 const PACE = { chat: PER_MINUTE, run: RUN_PER_MINUTE, voice: VOICE_PER_MINUTE };
-
-/** Today, in the server's time: the counts of the day start again at its midnight. */
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 
 /**
  * The requests of the day, per person and for the whole server, kept in `file` so that a restart doesn't give
@@ -773,6 +771,7 @@ export function activate(whispmind) {
     try {
       chats.sweep();
       asks.sweep();
+      meter.sweep();
     } catch (e) {
       whispmind.log.warn(`conversations: ${e instanceof Error ? e.message : e}`);
     }
@@ -797,6 +796,9 @@ export function activate(whispmind) {
   // Requests of the day, per person and for everyone (kept in a file), and of the last minute.
   const budget = createBudget({ file: path.join(whispmind.dataDir, "usage.json"), limit, limitAll, warn: (m) => whispmind.log.warn(m) });
   whispmind.every(600_000, () => budget.sweep());
+  // The tokens that the service counted, per person and day, and what they cost if the administrator said so.
+  const meter = createMeter(whispmind);
+  const price = priceOf(s);
   /** Counts a request before it is sent; throws when the day's requests are used up or they come too fast. */
   const reserve = (userId, use) => granted(budget.reserve(userId, use));
   const granted = (r) => {
@@ -943,6 +945,14 @@ export function activate(whispmind) {
     if (web !== "ask" && web !== "always") throw new whispmind.HttpError(400, "bad_web", 'The choice for the web is "ask" or "always".');
     keepChoice(user, web);
     return { web: webChoice(user) };
+  });
+
+  // What the AI was asked, in the tokens the service counted: everyone their own, and administrators everyone's, with the price they
+  // typed. `today`: the day of the server, which the counts go by. Numbers only: nothing of what was asked, or on which page.
+  whispmind.route("GET", "/usage", ({ user }) => ({ days: meter.of(user.id), kept: KEPT_DAYS, today: today() }));
+  whispmind.route("GET", "/usage/all", ({ user }) => {
+    if (user.role !== "admin") throw fail(403, "forbidden", "admins");
+    return { people: meter.all(), kept: KEPT_DAYS, today: today(), price };
   });
 
   whispmind.route("POST", "/run", async ({ user, body }) => {
@@ -2103,9 +2113,9 @@ export function activate(whispmind) {
 
   /**
    * Asks the model for a step of a run and gives its whole answer: { text, ended }, `ended` telling whether it finished
-   * ("ok"), stopped at a limit ("cut": its length, the time) or declined. Counted as a request of the person's day,
-   * unless the service didn't take it; one stopped on the way counts, since the service was asked. A refusal is thrown
-   * with its `kind`, in words that say nothing only administrators should read.
+   * ("ok"), stopped at a limit ("cut": its length, the time) or declined, with the tokens the service counted (`usage`), if
+   * it did. Counted as a request of the person's day, unless the service didn't take it; one stopped on the way counts, since
+   * the service was asked. A refusal is thrown with its `kind`, in words that say nothing only administrators should read.
    */
   async function complete({ userId, system, messages, effort, signal: asked, deadlineMs, maxChars, onProgress = () => {} }) {
     if (!configured) throw typed(409, "not_configured", text("notConfigured"), "key");
@@ -2131,6 +2141,10 @@ export function activate(whispmind) {
     let answered = "";
     /** Whether the service sent anything at all: an answer without a word of any kind isn't one. */
     let heard = false;
+    /** What the service counted so far, and whether it took the request at all. */
+    let usage = null;
+    let taken = true;
+    const ends = (said, ended) => ({ text: said, ended, ...(usage ? { usage: { inputTokens: usage.in, outputTokens: usage.out } } : {}) });
     let stream = null;
     try {
       let format;
@@ -2139,30 +2153,35 @@ export function activate(whispmind) {
         // long requests of a run, that may take minutes. The call ends at its own time all the same.
         ({ stream, format } = await open(system, messages, { role: "member" }, { level, firstMs: ownServer ? idleMs : FIRST_MS, idleMs, signal }));
       } catch (e) {
-        if (!signal.aborted) giveBack();
+        if (!signal.aborted) {
+          giveBack();
+          taken = false;
+        }
         throw e;
       }
       // Thoughts that a service writes into the answer are only told of, as in the chat: the progress of a run is shown.
-      for await (const event of withoutThoughts(events(stream, format))) {
-        heard = true;
+      for await (const { usage: counted, ...event } of withoutThoughts(events(stream, format))) {
+        if (counted) usage = { ...usage, ...counted };
+        // A count alone is nothing of an answer.
+        if (Object.keys(event).length) heard = true;
         if (event.thinking && !answered) onProgress({ thinking: true });
         if (event.text) {
           const piece = event.text.slice(0, maxChars - answered.length);
           answered += piece;
           if (piece) onProgress({ text: piece });
-          if (piece.length < event.text.length) return { text: answered, ended: "cut" };
+          if (piece.length < event.text.length) return ends(answered, "cut");
         }
         if (event.error) throw typed(502, "provider_down", text("down"), "down");
         const end = event.stop && Object.hasOwn(ENDINGS, event.stop) ? ENDINGS[event.stop] : null;
         // What came of an answer the model then declined is dropped, as in the chat.
-        if (end) return end === "declined" ? { text: "", ended: "declined" } : { text: answered, ended: "cut" };
+        if (end) return end === "declined" ? ends("", "declined") : ends(answered, "cut");
       }
       if (signal.aborted) throw signal.reason;
       if (!heard) throw typed(502, "provider_down", text("down"), "down");
-      return { text: answered, ended: "ok" };
+      return ends(answered, "ok");
     } catch (e) {
       if (overtime) {
-        if (answered) return { text: answered, ended: "cut" };
+        if (answered) return ends(answered, "cut");
         throw tooSlow();
       }
       if (signal.aborted) throw signal.reason;
@@ -2175,6 +2194,7 @@ export function activate(whispmind) {
       asked.removeEventListener("abort", stopped);
       calls.delete(call);
       stream?.destroy();
+      if (taken) meter.add(userId, "runs", usage);
     }
   }
 
@@ -2252,8 +2272,25 @@ export function activate(whispmind) {
     const deadline = over ?? Date.now() + ms;
     const left = deadline - Date.now();
     if (!(left > 0)) throw typed(504, "provider_slow", text("slow"), "timeout");
-    const { stream, format } = await open(system, messages, user, { level, firstMs: Math.min(FIRST_MS, left), idleMs, signal, again: true });
-    return closing(answer(stream, format, late, head, deadline), stream);
+    /** Adds the call to the person's tokens, once. */
+    let counted = false;
+    const count = (usage) => {
+      if (!counted) meter.add(user.id, "chat", usage);
+      counted = true;
+    };
+    let reply;
+    try {
+      reply = await open(system, messages, user, { level, firstMs: Math.min(FIRST_MS, left), idleMs, signal, again: true });
+    } catch (e) {
+      // Stopped on its way: the service was asked all the same, as for the requests of the day.
+      if (signal?.aborted) count(null);
+      throw e;
+    }
+    const { stream, format } = reply;
+    const said = closing(answer(stream, format, late, head, deadline, count), stream);
+    /** Left before anything of it was read, the answer never ran, and told nothing. */
+    const leaving = (end) => end.finally(() => count(null));
+    return { ...said, return: (value) => leaving(said.return(value)), throw: (error) => leaving(said.throw(error)) };
   }
 
   /**
@@ -2339,10 +2376,12 @@ const BEAT = Symbol("beat");
  * The text of the answer, read from the service's stream; an error after it began is sent after ERROR_MARK, in the
  * words `late` gives (declined, cut, noRoom, slow, unfinished, broken(detail), failed(detail)). The answer is cut past
  * MAX_ANSWER characters and at the deadline (a time in ms), whatever the service does. Until its first character,
- * THINK_MARK is sent at the first sign that the model thinks, and every THINK_EVERY.
+ * THINK_MARK is sent at the first sign that the model thinks, and every THINK_EVERY. `onUsage` is told once, when the answer
+ * ends in whatever way, what tokens the service counted ({ in, out, cached }, as far as it said), or null.
  */
-export async function* answer(stream, format, late, head, deadline) {
+export async function* answer(stream, format, late, head, deadline, onUsage = () => {}) {
   let length = 0;
+  let usage = null;
   let overtime = false;
   // A service that writes on and on, or slowly, is stopped where it is: the stream ends, and its reading with it.
   const timer = setTimeout(
@@ -2384,6 +2423,7 @@ export async function* answer(stream, format, late, head, deadline) {
       next = null;
       if (got.done) break;
       const event = got.value;
+      if (event.usage) usage = { ...usage, ...event.usage };
       if (event.thinking && length === 0 && !marked) {
         marked = Date.now();
         yield THINK_MARK;
@@ -2419,6 +2459,7 @@ export async function* answer(stream, format, late, head, deadline) {
     clearTimeout(beat);
     // A read still waited for ends with the stream.
     stream.destroy();
+    onUsage(usage);
   }
 }
 
@@ -2737,9 +2778,9 @@ const THINKING_BLOCKS = new Set(["thinking", "redacted_thinking"]);
 const THINKING_DELTAS = new Set(["thinking_delta", "signature_delta"]);
 
 /**
- * The events of a service's stream, as { text } (a piece of the answer), { stop } (why it ended), { error }, or
- * { thinking: true } (the model thinks: only that, never what it thinks): server-sent events for Anthropic and
- * OpenAI-like services, one JSON object per line for Ollama.
+ * The events of a service's stream, as { text } (a piece of the answer), { stop } (why it ended), { error },
+ * { thinking: true } (the model thinks: only that, never what it thinks), or { usage } (the tokens the service counted, alone or
+ * beside the others, see `usageOf`): server-sent events for Anthropic and OpenAI-like services, one JSON object per line for Ollama.
  */
 export async function* events(stream, format) {
   const decoder = new TextDecoder();
@@ -2753,10 +2794,34 @@ export async function* events(stream, format) {
       const event = parseLine(line, format);
       if (event === "done") return;
       if (event) yield event;
+      // Ollama counts in the line that ends the answer: nothing is waited for after it.
+      if (event?.usage && format === "ollama") return;
     }
   }
   const last = parseLine(buffer.trim(), format);
   if (last && last !== "done") yield last;
+}
+
+/** The most tokens of one call that are believed. */
+const MOST_TOKENS = 100_000_000;
+const whole = (n) => (Number.isInteger(n) && n >= 0 && n <= MOST_TOKENS ? n : undefined);
+
+/**
+ * What a service counted for a call, as { usage: { in, out, cached } }: the tokens it read, those it wrote (the model's
+ * thinking included), and how many of those read it had kept ready from before. Only the numbers it gave, and nothing at all
+ * when there is none: nothing is estimated. A service may count more than once while it answers: the last number is the one that holds.
+ */
+function usageOf(counts) {
+  const usage = Object.fromEntries(Object.entries(counts).filter(([, n]) => n !== undefined));
+  return Object.keys(usage).length ? { usage } : {};
+}
+
+/** Anthropic's count: what it had kept ready, and what it keeps from now on, are read too, and counted beside the rest. */
+function anthropicUsage(usage) {
+  const read = whole(usage?.input_tokens);
+  const cached = whole(usage?.cache_read_input_tokens);
+  const all = read === undefined ? undefined : whole(read + (cached ?? 0) + (whole(usage.cache_creation_input_tokens) ?? 0));
+  return { in: all, out: whole(usage?.output_tokens), cached };
 }
 
 function parseLine(line, format) {
@@ -2775,6 +2840,11 @@ function parseLine(line, format) {
   }
   if (format === "anthropic") {
     switch (json.type) {
+      // What was read is known from the start. The tokens written so far are no count of the answer: that comes at its end.
+      case "message_start": {
+        const start = usageOf({ ...anthropicUsage(json.message?.usage), out: undefined });
+        return start.usage ? start : null;
+      }
       // A thinking block (its text may be empty: the models that hide their thinking send only its signature), or a
       // part of the thinking kept from view.
       case "content_block_start":
@@ -2782,8 +2852,10 @@ function parseLine(line, format) {
       case "content_block_delta":
         if (THINKING_DELTAS.has(json.delta?.type)) return { thinking: true };
         return json.delta?.type === "text_delta" ? { text: json.delta.text } : null;
-      case "message_delta":
-        return json.delta?.stop_reason ? { stop: json.delta.stop_reason } : null;
+      case "message_delta": {
+        const event = { ...(json.delta?.stop_reason ? { stop: json.delta.stop_reason } : {}), ...usageOf(anthropicUsage(json.usage)) };
+        return event.stop || event.usage ? event : null;
+      }
       case "message_stop":
         return "done";
       case "error":
@@ -2798,12 +2870,19 @@ function parseLine(line, format) {
     if (json.message?.content) event.text = json.message.content;
     else if (json.message?.thinking) event.thinking = true;
     if (json.done && json.done_reason === "length") event.stop = "length";
-    return event.text || event.stop || event.thinking ? event : json.done ? "done" : null;
+    if (json.done) Object.assign(event, usageOf({ in: whole(json.prompt_eval_count), out: whole(json.eval_count) }));
+    return event.text || event.stop || event.thinking || event.usage ? event : json.done ? "done" : null;
   }
   if (json.error) return { error: String(json.error.message ?? json.error) };
+  // OpenAI's count comes in a last event of its own, without a choice; that of others beside the reason of the end.
+  const { usage } = json;
+  const event = usageOf({
+    in: whole(usage?.prompt_tokens),
+    out: whole(usage?.completion_tokens),
+    cached: whole(usage?.prompt_tokens_details?.cached_tokens ?? usage?.prompt_cache_hit_tokens),
+  });
   const choice = json.choices?.[0];
-  if (!choice) return null;
-  const event = {};
+  if (!choice) return event.usage ? event : null;
   const content = choice.delta?.content;
   if (typeof content === "string" && content) event.text = content;
   // Mistral's reasoning models send pieces: the thinking ({ type: "thinking" }), then the answer ({ type: "text" }).
@@ -2817,5 +2896,5 @@ function parseLine(line, format) {
   // Mistral ends an answer that failed on its side with the reason "error".
   if (choice.finish_reason === "error") event.error = "finish_reason: error";
   else if (choice.finish_reason) event.stop = choice.finish_reason;
-  return event.text || event.stop || event.error || event.thinking ? event : null;
+  return event.text || event.stop || event.error || event.thinking || event.usage ? event : null;
 }

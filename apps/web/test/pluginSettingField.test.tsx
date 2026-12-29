@@ -23,6 +23,11 @@ describe("a number among a plugin's settings", () => {
     expect(draw(null)).toContain('value=""');
   });
 
+  it("takes decimals, as a price has them", () => {
+    expect(draw(0.25)).toContain('value="0.25"');
+    expect(draw(0.25)).toContain('step="any"');
+  });
+
   it("tells the browser the smallest and the largest value, and breaks a long address in the help", () => {
     const out = draw(undefined);
     expect(out).toContain('min="10"');

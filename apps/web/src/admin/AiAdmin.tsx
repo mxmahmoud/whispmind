@@ -27,6 +27,7 @@ import { canStopRun, entryOf, originText, runDate, runProblemText, runStatusText
 import { isRunsOff } from "../ai/api";
 import { AI_INFO_KEY } from "../ai/hooks";
 import { formatElapsed } from "../ai/runState";
+import { AiUsage } from "./AiUsage";
 
 const settingsKey = ["admin", "settings"];
 /** What the assistant plugin says of itself. It changes with the plugin, so a change of plugins reads it again. */
@@ -350,6 +351,9 @@ export function AiAdmin() {
         <SaveResult outcome={outcome} part="limits" />
       </form>
 
+      {/* Also with runs off: the questions of the chat take tokens too. */}
+      <AiUsage />
+
       {/* With runs off the routes of runs answer 404. */}
       {s.aiRuns && <AiAdminRuns />}
     </section>
@@ -402,6 +406,7 @@ export function AiAdminRuns() {
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
                   {originText(run.origin)} · {runStatusText(run)} · {runDate(run.createdAt)} · {t("ai.activity.calls", { calls: run.calls, max: run.maxCalls })} ·{" "}
                   {t("ai.admin.worked", { time: formatElapsed(run.durationMs) })}
+                  {run.tokensIn !== null && run.tokensOut !== null && ` · ${t("ai.admin.usageRun", { in: run.tokensIn, out: run.tokensOut })}`}
                 </p>
                 {problem && <p className="text-xs break-words text-neutral-500 dark:text-neutral-400">{problem}</p>}
               </div>
