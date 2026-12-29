@@ -156,8 +156,8 @@ Pages and database rows have content. It is read and written as **Markdown**, or
 | `PATCH /api/pages/:id/dashboard-widgets` | Patch one typed widget: blockId, expectedRevision, partial config, optional legacyPath for explicit adoption. A `config.kind` of another kind in the same family changes the widget's kind (the answer adds `kindChange`; settings that cannot be carried need `confirmDrop: true`). |
 | `POST /api/pages/:id/blocks/delete` | Remove one block of the root or of a native column: exactly one of blockId, linkId or path, with expectedRevision and `confirm: true`. The previous content is kept as a page version. |
 | `GET /api/pages/:id/dashboard-layout` | Read authorized physical structural descriptors and canonical page revision without mutation. |
-| `POST /api/pages/:id/dashboard-layout` | Create a native column group: blockId, columnIds (2–3 UUIDs), expectedRevision, optional widths and root placement. |
-| `PATCH /api/pages/:id/dashboard-layout` | Resize an existing native group: blockId, complete ordered columnIds (2–3), expectedRevision, required widths (fractions or null reset). |
+| `POST /api/pages/:id/dashboard-layout` | Create a native column group: blockId, columnIds (2–3 UUIDs), expectedRevision, optional widths, keepRow (side by side on a phone too) and root placement. |
+| `PATCH /api/pages/:id/dashboard-layout` | Resize an existing native group: blockId, complete ordered columnIds (2–3), expectedRevision, and widths (fractions or null reset), keepRow or both; what is left out stays. |
 
 Changes show at once to people who have the page open.
 

@@ -18,6 +18,9 @@ function width(node: ProseMirrorNode): number | null {
   return Number.isFinite(value) && value > 0 && value <= 1 ? value : null;
 }
 
+/** Whether a group's columns stay side by side on a phone. Only true is written: without it they don't. */
+const keepsRow = (group: ProseMirrorNode): boolean => group.attrs?.keepRow === true;
+
 function uniqueId(blocks: BlockAddress[], node: ProseMirrorNode): string | null {
   const id = node.attrs?.blockId;
   return typeof id === "string" && id.length > 0 && id.length <= 100 && blocks.filter(b => b.node.attrs?.blockId === id).length === 1 ? id : null;
@@ -74,6 +77,7 @@ export const dashboardLayoutRoutes: FastifyPluginAsync = async app => {
         const blockId = uniqueId(blocks, node);
         return [{ kind: node.type, blockId, path, parentPath: path.slice(0, -1),
           targetable: blockId !== null && (isColumn || (direct && node.type !== "column")),
+          ...(node.type === "columns" ? { keepRow: keepsRow(node) } : {}),
           ...(isColumn ? { width: width(node), childCount: node.content?.length ?? 0 } : {}) }];
       }),
     };
@@ -88,7 +92,7 @@ export const dashboardLayoutRoutes: FastifyPluginAsync = async app => {
     if (new Set(ids).size !== ids.length) throw invalid("Group and column IDs must be distinct.");
     const widths = validatedWidths(input.columnIds, input.widths);
     if (input.placement?.expectedRevision !== undefined && input.placement.expectedRevision !== input.expectedRevision) throw invalid("Placement and page revisions differ.");
-    const node: ProseMirrorNode = { type: "columns", attrs: { blockId: input.blockId }, content: input.columnIds.map((id, i) => ({
+    const node: ProseMirrorNode = { type: "columns", attrs: { blockId: input.blockId, ...(input.keepRow ? { keepRow: true } : {}) }, content: input.columnIds.map((id, i) => ({
       type: "column", attrs: { blockId: id, width: widths[i] }, content: [{ type: "paragraph" }],
     })) };
     const result = () => {
@@ -98,7 +102,7 @@ export const dashboardLayoutRoutes: FastifyPluginAsync = async app => {
       const group = blocks.find(b => b.node.attrs?.blockId === input.blockId);
       if (!group || group.path.length !== 1 || group.node.type !== "columns" || uniqueId(blocks, group.node) !== input.blockId ||
           group.node.content?.length !== input.columnIds.length || group.node.content.some((c, i) => c.type !== "column" || uniqueId(blocks, c) !== input.columnIds[i])) throw conflict("Column group changed; list and reconcile.");
-      return { blockId: input.blockId, path: group.path, revision: contentRevision(doc),
+      return { blockId: input.blockId, path: group.path, revision: contentRevision(doc), keepRow: keepsRow(group.node),
         columns: group.node.content.map((c, i) => ({ blockId: input.columnIds[i], path: [...group.path, i], width: width(c) })) };
     };
     let inserted = false;
@@ -114,7 +118,7 @@ export const dashboardLayoutRoutes: FastifyPluginAsync = async app => {
       if (matches.length) {
         const group = matches.find(b => b.node.attrs?.blockId === input.blockId);
         if (matches.length !== ids.length || !group || group.path.length !== 1 || group.node.type !== "columns" ||
-          uniqueId(blocks, group.node) !== input.blockId || group.node.content?.length !== input.columnIds.length ||
+          uniqueId(blocks, group.node) !== input.blockId || keepsRow(group.node) !== !!input.keepRow || group.node.content?.length !== input.columnIds.length ||
           group.node.content.some((c, i) => c.type !== "column" || uniqueId(blocks, c) !== input.columnIds[i] || (widths[i] === null ? c.attrs?.width != null : width(c) !== widths[i]) || !c.content?.length)) throw conflict("Column group identity already in use or changed; list and reconcile.");
         if (input.placement) {
           const target = placementTarget(doc, { ...input.placement, expectedRevision: contentRevision(doc) });
@@ -143,12 +147,13 @@ export const dashboardLayoutRoutes: FastifyPluginAsync = async app => {
     if (new Set([input.blockId, ...input.columnIds]).size !== input.columnIds.length + 1) {
       throw invalid("Group and column IDs must be distinct.");
     }
-    const widths = validatedWidths(input.columnIds, input.widths);
+    if (input.widths === undefined && input.keepRow === undefined) throw invalid("Give widths, keepRow or both.");
+    const widths = input.widths === undefined ? null : validatedWidths(input.columnIds, input.widths);
     const changed = await resizePageColumns(app.collab, db, pageId, doc => {
       host(user.id, pageId, true);
       if (input.expectedRevision !== contentRevision(doc)) throw conflict("Page content changed; list again before resizing.");
       const group = resizeGroup(doc, input.blockId, input.columnIds);
-      return { path: group.path, blockId: input.blockId, columnIds: input.columnIds, widths };
+      return { path: group.path, blockId: input.blockId, columnIds: input.columnIds, widths, keepRow: input.keepRow };
     });
     host(user.id, pageId, true);
     const doc = readContent(app.collab, db, pageId);
@@ -157,7 +162,7 @@ export const dashboardLayoutRoutes: FastifyPluginAsync = async app => {
       db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, pageId)).run();
     }
     const group = resizeGroup(doc, input.blockId, input.columnIds);
-    return { blockId: input.blockId, path: group.path, revision: contentRevision(doc),
+    return { blockId: input.blockId, path: group.path, revision: contentRevision(doc), keepRow: keepsRow(group.node),
       columns: group.node.content!.map((c, i) => ({ blockId: input.columnIds[i], path: [...group.path, i], width: width(c) })) };
   });
 };

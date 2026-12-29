@@ -344,6 +344,24 @@ describe("MCP server", () => {
       expect(persisted()).toEqual(identities);
       expect((await invoke("list_linked_database_views", { pageId })).blocks).toEqual(linkedBefore);
       expect((await invoke("list_dashboard_widgets", { pageId })).blocks).toEqual(widgetsBefore);
+      // Side by side on a phone too: set and taken back alone, without a word about the widths or anything written anew.
+      const { widths: _widths, ...same } = resize;
+      const wide = await invoke("resize_dashboard_column_group", { ...resize, expectedRevision: reset.revision });
+      expect(wide.keepRow).toBe(false);
+      expect((await call(client, "resize_dashboard_column_group", { ...same, expectedRevision: wide.revision })).error).toBe(true);
+      const kept = await invoke("resize_dashboard_column_group", { ...same, keepRow: true, expectedRevision: wide.revision });
+      expect(kept).toEqual({ ...wide, keepRow: true, revision: kept.revision });
+      expect(kept.revision).not.toBe(wide.revision);
+      expect(await invoke("resize_dashboard_column_group", { ...same, keepRow: true, expectedRevision: kept.revision })).toEqual(kept);
+      expect((await list()).blocks.filter((b: { kind: string }) => b.kind === "columns").map((b: { keepRow: boolean }) => b.keepRow)).toEqual([true, false]);
+      expect((await call(client, "create_dashboard_column_group", { ...args, widths: resize.widths, placement: undefined })).error).toBe(true);
+      expect((await invoke("resize_dashboard_column_group", { ...same, keepRow: false, widths: null, expectedRevision: kept.revision })).revision).toBe(reset.revision);
+      expect(persisted()).toEqual(identities);
+      const beside = await boris.createPage(personal, "Synthetic tiles");
+      const tiles = { pageId: beside, blockId: randomUUID(), columnIds: [randomUUID(), randomUUID()], keepRow: true, expectedRevision: (await invoke("list_dashboard_layout", { pageId: beside })).revision };
+      const made = await invoke("create_dashboard_column_group", tiles);
+      expect(made.keepRow).toBe(true);
+      expect(await invoke("create_dashboard_column_group", tiles)).toEqual(made);
       const final = await list();
       const locked = await boris.patch("/api/pages/" + pageId, { locked: true });
       expect(locked.statusCode).toBe(200);
