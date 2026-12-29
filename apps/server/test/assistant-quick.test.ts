@@ -2895,7 +2895,9 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     };
     const got = await consented({ chatId, askId: "question-after-02", of: "question-after-01", grant: "chat" });
     await back!(webValues());
-    expect(await became("question-after-02")).toMatchObject({ state: "done", changed: true, message: { id: waited!.id, answer: answers(got)[0] } });
+    // Opened from the history before anything else: the card is gone there, too.
+    expect((await messagesOf(chatId))[1]).toMatchObject({ id: waited!.id, cut: true, made: true });
+    expect(await became("question-after-02")).toMatchObject({ state: "done", changed: true, message: { id: waited!.id, answer: answers(got)[0], cut: true, made: true } });
     const kept = await messagesOf(chatId);
     expect(kept).toHaveLength(2);
     expect(kept[1]).toMatchObject({ id: waited!.id, answer: answers(got)[0], answerOf: "question-after-01" });
@@ -3576,11 +3578,96 @@ describe("AI assistant: an answer that goes on without its reader", () => {
     expect(await became(askId)).not.toHaveProperty("interrupted");
     app.db.$client.prepare("UPDATE plugin_records SET data = json_remove(json_set(data, '$.state', 'writing'), '$.messageId') WHERE kind = 'ask' AND id = ?").run(askId);
     app.db.$client.prepare("DELETE FROM plugin_records WHERE kind = 'msg' AND json_extract(data, '$.role') = 'assistant'").run();
-    for (let i = 0; i < 2; i++) expect(await became(askId)).toEqual({ state: "nothing", chatId, message: null, changed: false, interrupted: true });
+    const message = expect.objectContaining({ role: "assistant", content: "", cut: true, made: false });
+    for (let i = 0; i < 2; i++) expect(await became(askId)).toEqual({ state: "nothing", chatId, message, changed: false, interrupted: true });
     // Asked again under the same id, it is answered, and whole.
     await followed({ chatId, askId, question: "What is planned?" });
     expect(await became(askId)).toMatchObject({ state: "done", message: { content: "Nothing is planned." } });
     expect(await became(askId)).not.toHaveProperty("interrupted");
+    // The two questions have the reason between them.
+    expect((await chatOf(chatId)).messages.map((m) => m.cut ?? m.content)).toEqual(["What is planned?", true, "What is planned?", "Nothing is planned."]);
+  });
+
+  /** As the server finds an answer that was being written when it was stopped. */
+  const cutOff = (askId: string, ago = 0) => {
+    const sql = app.db.$client;
+    const { messageId } = JSON.parse((sql.prepare("SELECT data FROM plugin_records WHERE kind = 'ask' AND id = ?").get(askId) as { data: string }).data) as { messageId: string };
+    sql.prepare("DELETE FROM plugin_records WHERE kind = 'msg' AND id = ?").run(messageId);
+    sql.prepare("UPDATE plugin_records SET data = json_remove(json_set(data, '$.state', 'writing'), '$.messageId'), updated_at = updated_at - ? WHERE kind = 'ask' AND id = ?").run(ago, askId);
+    sql.prepare("UPDATE plugin_records SET data = json_set(data, '$.count', json_extract(data, '$.count') - 1) WHERE kind = 'chat'").run();
+  };
+
+  it("keeps in the conversation that the server was stopped in the middle of an answer, whoever looks at it first", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    reply = saying("Nothing is planned.");
+    const askId = newId();
+    await followed({ chatId, askId, question: "What is planned?" });
+    const before = (await chatOf(chatId)).chat;
+    cutOff(askId);
+    // Opened from the history, without asking for the question: the same each time, and by its question.
+    const first = await chatOf(chatId);
+    expect(first.messages).toEqual([expect.objectContaining({ role: "user" }), expect.objectContaining({ role: "assistant", content: "", cut: true, made: false, answerOf: askId })]);
+    // Nothing was written in it now: it keeps its place in the history.
+    expect(first.chat).toEqual(before);
+    expect(await chatOf(chatId)).toEqual(first);
+    expect((await became(askId)).message).toEqual(first.messages[1]);
+    // The model isn't told of it, and is asked the question once.
+    received = [];
+    await followed({ chatId, askId: newId(), question: "What is planned?", answerOf: askId });
+    expect(received[0]!.messages.filter((m) => m.role !== "system" && m.content.includes("What is planned?"))).toHaveLength(1);
+    expect((await chatOf(chatId)).messages.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
+  });
+
+  it("keeps it also once the question is forgotten, though nobody has looked", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    reply = saying("Nothing is planned.");
+    const askId = newId();
+    await followed({ chatId, askId, question: "What is planned?" });
+    cutOff(askId, 49 * 3_600_000);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await enable({ dailyLimit: 50 });
+      vi.advanceTimersByTime(6000);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect((await boris.get(`${A}/asks/${askId}`)).statusCode).toBe(404);
+    expect((await chatOf(chatId)).messages[1]).toMatchObject({ cut: true, made: false });
+  });
+
+  it("takes no answer for cut off that is still being written when the plugin's settings are saved", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    const at = slowly();
+    const askId = newId();
+    const got = await leaving({ chatId, askId, question: "What is planned?" });
+    await waitFor(() => got.raw.includes("first line"));
+    await enable({ dailyLimit: 50 });
+    for (let i = 0; i < 2; i++) expect(await chatOf(chatId)).toMatchObject({ chat: { busy: true }, messages: [{ role: "user" }] });
+    at.finish[0]!();
+    await waitFor(async () => (await became(askId)).state === "done");
+    const { messages } = await chatOf(chatId);
+    expect(messages).toHaveLength(2);
+    expect(messages[1]).not.toHaveProperty("cut");
+  });
+
+  it("puts an answer in the place of the word that it was cut off, when a server that was just started had said so too early", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    const at = slowly();
+    const got = await leaving({ chatId, askId: newId(), question: "What is planned?" });
+    await waitFor(() => got.raw.includes("first line"));
+    // Another server knows nothing of what this one is writing.
+    const sets = (globalThis as Record<symbol, unknown>)[Symbol.for("whispmind.assistant.sets")] as Map<string, Set<string> | Map<string, unknown>>;
+    for (const [key, set] of sets) if (key.startsWith(app.config.dataDir) && / (asks|chats)$/.test(key)) set.clear();
+    expect((await chatOf(chatId)).messages[1]).toMatchObject({ cut: true });
+    at.finish[0]!();
+    await waitFor(async () => !(await chatOf(chatId)).messages[1]!.cut);
+    const { chat, messages } = (await chatOf(chatId)) as { chat: { count?: number }; messages: Record<string, unknown>[] };
+    expect(messages.map((m) => m.content)).toEqual(["What is planned?", "The first line is written.\nAnd the second."]);
+    expect(chat.count).toBe(2);
   });
 });
 

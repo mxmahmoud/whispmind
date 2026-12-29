@@ -773,6 +773,7 @@ export function activate(whispmind) {
       return typeof said === "string" ? withoutCitations(said) : "";
     },
     answers,
+    settle: (userId, chatId) => asks.settle(userId, chatId),
   });
   /** The questions by the ids the browser gave them: each is worked once. */
   const asks = createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_MARK, storedAnswer });

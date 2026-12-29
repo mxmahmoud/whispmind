@@ -1466,8 +1466,8 @@ export const someMade = (changes) => changes.some(({ proposal }) => proposal.und
 /** The same of a message: by its changes where they came with it, else as the server said when the message was read (`made`). */
 const hasMade = (m) => (m.changes ? someMade(m.changes) : m.made === true);
 
-/** The messages of a conversation as the chat shows them. */
-export const mapMessages = (list) =>
+/** The messages of a conversation as the chat shows them. `texts`: what to say of an answer that the server was stopped in the middle of (see `createEngine`). */
+export const mapMessages = (list, texts = null) =>
   (Array.isArray(list) ? list : [])
     .filter((m) => m && (m.role === "user" || m.role === "assistant"))
     .map((m) => ({
@@ -1476,7 +1476,7 @@ export const mapMessages = (list) =>
       content: typeof m.content === "string" ? m.content : "",
       ...(Array.isArray(m.sources) && m.sources.length ? { sources: m.sources } : {}),
       ...(Array.isArray(m.help) && m.help.length ? { help: m.help } : {}),
-      ...(typeof m.error === "string" && m.error ? { error: m.error } : {}),
+      ...(typeof m.error === "string" && m.error ? { error: m.error } : m.cut && texts ? { error: m.made ? texts.restartedChanged : texts.restarted } : {}),
       ...(m.stopped ? { stopped: true } : {}),
       // An answer worked out in steps: its text, steps and changes are the run's.
       ...(typeof m.runId === "string" && m.runId ? { runId: m.runId } : {}),
@@ -1744,7 +1744,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       S.chatId = r.chat.id;
       S.title = r.chat.title || "";
       S.effort = effortValue(info()?.efforts, r.chat.effort);
-      S.messages = mapMessages(r.messages);
+      S.messages = mapMessages(r.messages, texts);
       hearWeb(S, r.chat);
       S.busy = !!r.chat.busy;
       if (S.busy) watch(S, 0);
@@ -1769,7 +1769,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       try {
         const r = await api(`/chats/${encodeURIComponent(S.chatId)}`);
         if (over()) return;
-        S.messages = mapMessages(r.messages);
+        S.messages = mapMessages(r.messages, texts);
         S.title = r.chat.title || S.title;
         hearWeb(S, r.chat);
         S.busy = !!r.chat.busy;
@@ -1942,6 +1942,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       try {
         const is = await api(`/asks/${encodeURIComponent(askId)}`);
         if (is.state !== "writing") {
+          // Why it was cut short is said below.
           const [answer] = mapMessages([is.message]);
           const { stopped: cut, error, ...rest } = answer ?? {};
           const told = rest.answer ? { ...rest, made: !!is.changed } : rest;
@@ -2269,7 +2270,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           try {
             const r = await api(`/chats/${encodeURIComponent(S.chatId)}`);
             if (r.messages.length > before.length) {
-              S.messages = mapMessages(r.messages);
+              S.messages = mapMessages(r.messages, texts);
               // The time to wait is in the error only: the answer kept has the server's words.
               const last = S.messages[S.messages.length - 1];
               if (last.error && waitOf(e)) last.error = describe(e);
@@ -2357,7 +2358,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         try {
           const r = await api(`/chats/${encodeURIComponent(S.chatId)}`);
           if (!Array.isArray(r?.messages)) return { ok: false };
-          S.messages = mapMessages(r.messages);
+          S.messages = mapMessages(r.messages, texts);
           S.title = r.chat?.title || S.title;
           hearWeb(S, r.chat);
           const now = S.messages[before.length - 1];

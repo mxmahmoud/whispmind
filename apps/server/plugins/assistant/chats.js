@@ -278,6 +278,8 @@ export function answerData(answer, at = Date.now()) {
     ...(Array.isArray(answer?.help) && answer.help.length ? { help: answer.help } : {}),
     ...(answer?.error ? { error: String(answer.error).slice(0, 2000) } : {}),
     ...(answer?.stopped ? { stopped: true } : {}),
+    // The server was stopped in the middle of it, and whether something had been changed by then: the reason is told in the words of whoever reads it.
+    ...(answer?.cut ? { cut: true, made: answer.made === true } : {}),
     // Of a quick answer: its changes (the id the core keeps them under), and what it said of itself.
     ...(quick
       ? {
@@ -333,9 +335,10 @@ const RUNS_SHOWN = 20;
  * can still be read and deleted); `days`: conversations nothing was written in for so long are deleted (0: never);
  * `everything`: questions on everything are turned on; `guard(user)` throws for those who may not use the assistant;
  * `answerOf(userId, runId)`: what a finished run answered, as the model is given it in a later question ("" when it has
- * no answer); `answers`: those being written (answers.js), which are told that somebody looks at a conversation, and that one is deleted.
+ * no answer); `answers`: those being written (answers.js), which are told that somebody looks at a conversation, and that one is deleted;
+ * `settle(userId, chatId)` keeps what is left of an answer in a conversation that the server was stopped in the middle of (asks.js).
  */
-export function createChats(whispmind, { keep = true, days = 0, everything = true, guard, answerOf = () => "", answers = { look() {}, drop() {} } }) {
+export function createChats(whispmind, { keep = true, days = 0, everything = true, guard, answerOf = () => "", answers = { look() {}, drop() {} }, settle = () => {} }) {
   const { records, pages } = whispmind;
   const runs = whispmind.ai.runs;
   const text = (key, vars = {}) => {
@@ -448,10 +451,10 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
 
   /**
    * The messages as the browser is given them (see withReadableSources). One that broke off, or waits for a yes, says whether something
-   * it changed is there now (`made`): what the chat says of it goes by that.
+   * it changed is there now (`made`): what the chat says of it goes by that. One that the server was stopped in keeps what was so then.
    */
   const given = (userId, list) =>
-    withReadableSources(userId, list).map((m) => (m.answer && (m.stopped || m.error || m.consent) ? { ...m, made: someMade(whispmind.ai.changes(userId, m.answer)) } : m));
+    withReadableSources(userId, list).map((m) => (m.answer && !m.cut && (m.stopped || m.error || m.consent) ? { ...m, made: someMade(whispmind.ai.changes(userId, m.answer)) } : m));
 
   /** The messages with the text of the answers worked out in steps (the last turns: what a model is given). */
   const withRunAnswers = (userId, list) =>
@@ -533,8 +536,11 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
             if (answer?.answer) runs.delete(userId, { id: answer.answer });
             return null;
           }
-          const id = keepAnswer(userId, chat.id, answer);
-          change(userId, chat.id, (data) => ({ ...data, count: (Number(data.count) || 0) + 1, lastAt: Date.now() }));
+          // Taken for cut off by a server that was started while this one is still ending, as the desktop app may do: this is the answer.
+          const last = messages(userId, chat.id).at(-1);
+          const cut = last?.cut ? last.id : undefined;
+          const id = keepAnswer(userId, chat.id, answer, { id: cut });
+          change(userId, chat.id, (data) => ({ ...data, count: (Number(data.count) || 0) + (cut ? 0 : 1), lastAt: Date.now() }));
           return id;
         } catch (e) {
           whispmind.log.warn(`answer not kept: ${e instanceof Error ? e.message : e}`);
@@ -727,20 +733,27 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
   }
 
   /**
-   * Keeps an answer of which the server was stopped before it could: all that is left of it (`left`) is what it changed (`answer`, the
-   * id the core keeps that under, and `answerOf`, the question) and, if some changes were left out, the `note` on that. It takes its
-   * place after its question (`questionId`), or in the message whose card it was the answer to (`of`). Gives the id of its message; null
-   * when the conversation is gone or has gone on since: it is no answer to what was asked last, and takes no card off that.
+   * Keeps an answer of which the server was stopped before it could, with that as its reason (`cut`): all that is left of it (`left`) is
+   * the question its changes are kept under (`answerOf`) and, where there are any, their id (`answer`) and the `note` on some that were
+   * left out. It takes its place after its question (`questionId`), or, where it `did` something itself, in the message whose card it was
+   * the answer to (`of`): that card waits on else. Gives the id of its message; null when nothing is kept, also as the conversation is
+   * gone or has gone on since: it is no answer to what was asked last, and takes no card off that.
    */
-  function keepLost(userId, chatId, left, { questionId = null, of = null } = {}) {
-    if (!records.get(userId, "chat", chatId)) return null;
-    const last = messages(userId, chatId).at(-1);
-    const data = { content: "", way: "quick", ...left };
-    if (of && last?.consent?.of === of) return keepAnswer(userId, chatId, data, { id: last.id });
-    if (last?.role !== "user" || (questionId && last.id !== questionId)) return null;
-    const id = keepAnswer(userId, chatId, data);
-    change(userId, chatId, (data) => ({ ...data, count: (Number(data.count) || 0) + 1, lastAt: Date.now() }));
-    return id;
+  function keepLost(userId, chatId, left, { questionId = null, of = null, did = false } = {}) {
+    try {
+      if (!records.get(userId, "chat", chatId)) return null;
+      const last = messages(userId, chatId).at(-1);
+      const data = { content: "", way: "quick", ...left, cut: true, made: !!left.answer && someMade(whispmind.ai.changes(userId, left.answer)) };
+      if (of && last?.consent?.of === of) return did ? keepAnswer(userId, chatId, data, { id: last.id }) : null;
+      if (last?.role !== "user" || (questionId ? last.id !== questionId : !did)) return null;
+      const id = keepAnswer(userId, chatId, data);
+      // It is as old as its question: that somebody looks at it now doesn't make the conversation a newer one.
+      change(userId, chatId, (data) => ({ ...data, count: (Number(data.count) || 0) + 1 }));
+      return id;
+    } catch (e) {
+      whispmind.log.warn(`answer not kept: ${e instanceof Error ? e.message : e}`);
+      return null;
+    }
   }
 
   /**
@@ -809,9 +822,16 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
 
   whispmind.route("GET", "/chats/:chatId", ({ user, params }) => {
     guard(user);
-    const r = find(user.id, params.chatId);
+    let r = find(user.id, params.chatId);
     answers.look(user.id, { chatId: r.id });
-    return { chat: view(user.id, r), messages: given(user.id, messages(user.id, r.id)) };
+    let list = messages(user.id, r.id);
+    // The last question has no answer, or its card is still there, and nobody is writing: the server may have been stopped meanwhile.
+    if (!busy.has(lock(user.id, r.id)) && (list.at(-1)?.role === "user" || list.at(-1)?.consent)) {
+      settle(user.id, r.id);
+      list = messages(user.id, r.id);
+      r = records.get(user.id, "chat", r.id) ?? r;
+    }
+    return { chat: view(user.id, r), messages: given(user.id, list) };
   });
 
   // A new title, or another effort for the conversation's next questions. `web: false` takes the person's yes to the web

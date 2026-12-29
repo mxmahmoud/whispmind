@@ -1691,6 +1691,29 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("says in a conversation from the history that a restart cut its answer off, and asks the question again", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const alerts = () => p.box.all().flatMap((n) => (n.getAttribute("role") === "alert" ? [n.textContent] : []));
+      const messages = (more: object) => [{ id: "m1", role: "user", content: "Add milk, and what is on the list?" }, { id: "m2", role: "assistant", content: "", way: "quick", cut: true, answerOf: "question-0001", ...more }];
+      p.keeps(messages({ answer: "a1", made: true }));
+      await p.opens();
+      expect(alerts()).toEqual(["The server was restarted before the answer was finished. What was changed before that stays."]);
+      expect(p.button("Try again")).toBeDefined();
+      p.keeps(messages({ made: false }));
+      // Opened twice, it says the same.
+      for (let i = 0; i < 2; i++) {
+        await p.opens();
+        expect(alerts()).toEqual(["The server was restarted before the answer was finished. Nothing was changed."]);
+      }
+      await act(async () => pressNode(p.button("Try again")!));
+      expect(p.sent.at(-1)!.body).toMatchObject({ question: "Add milk, and what is on the list?", answerOf: "question-0001" });
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("offers no second try where nobody knows any more under which question something was changed", async () => {
     try {
       const p = await drawnPanel(LOOP);
