@@ -1351,7 +1351,7 @@ function buildServer(
         compact: z.boolean().optional().describe("Whether its icon and title share one line, with less space and denser widgets."),
         description: z.string().max(DESCRIPTION_MAX).optional().describe("Databases only: the few lines under the title. An empty text removes them."),
         template: z.boolean().optional().describe("Plain pages only: whether it is offered as a template (list_templates, use_template)."),
-        locked: z.literal(true).optional().describe("Locks the page: its title, icon, cover and content (a database: its description, columns and views) can't be changed any more, by you either. Only a person unlocks it, in the app."),
+        locked: z.literal(true).optional().describe("Locks the page: its title, icon, cover and content (a database: its description, columns and views) can't be changed any more, by you either. No tool unlocks it: a person does, in the app."),
         propertiesDisplay: propertiesDisplaySchema
           .nullable()
           .optional()
