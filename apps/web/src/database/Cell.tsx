@@ -16,8 +16,8 @@ import {
   type SelectOption,
 } from "@whispmind/shared";
 import { useUserDirectory } from "../lib/queries";
-import { uploadFile } from "../editor/upload";
 import { deleteFile } from "../lib/deleteFile";
+import { filesInCell, sendFiles } from "../lib/sendFiles";
 import { useSession } from "../lib/session";
 import { pickFiles } from "../editor/upload";
 import { fileSources } from "../plugins/registry";
@@ -867,8 +867,10 @@ export function PersonPicker({ label, selected, onChange }: { label: string; sel
   );
 }
 
-function FileEditor({ prop, value, rowId, onChange }: CellProps) {
+function FileEditor({ prop, value, rowId, databaseId, onChange }: CellProps) {
   const files = (value as FileValue[] | null) ?? [];
+  const now = useRef(files);
+  now.current = files;
   const [busy, setBusy] = useState(false);
   // Guests can't delete a file for good: the server refuses them.
   const canDelete = useSession().user?.role !== "guest";
@@ -916,14 +918,15 @@ function FileEditor({ prop, value, rowId, onChange }: CellProps) {
           const picked = await pickFiles("*/*");
           if (!picked.length) return;
           setBusy(true);
-          try {
-            const uploaded = await Promise.all(picked.map((f) => uploadFile(rowId, f)));
-            onChange([...files, ...uploaded.map((u) => ({ id: u.id, name: u.filename }))]);
-          } catch (err) {
-            void showAlert(err instanceof Error ? err.message : String(err));
-          } finally {
-            setBusy(false);
+          const { sent, failed } = await sendFiles(rowId, picked);
+          if (sent.length) {
+            // Beside what the cell holds by now. This menu may be closed since, and hears no more of that: the server is asked.
+            const there = databaseId ? await filesInCell(databaseId, rowId, prop.id).catch(() => now.current) : now.current;
+            onChange([...there, ...sent]);
           }
+          setBusy(false);
+          const said = failed.map(({ file, error }) => t("cell.fileNotAdded", { name: file.name, reason: error instanceof Error ? error.message : String(error) }));
+          if (said.length) void showAlert(said.join("\n"));
         }}
         className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800 ${FOCUS}`}
       >
