@@ -187,6 +187,17 @@ export function noteWords(db: Db, userId: string, to: string, words: GivenWords)
 }
 
 /**
+ * Notes in a page that a text of an answer came into it which had read words of others in these spaces (`others`), by a change that was
+ * applied or by hand. Where others write as well, a space that the person trusts is left out: the text counts as that place's there, and who
+ * else writes in it may not be in the space it came from, which they could then never trust.
+ */
+export function noteRead(db: Db, userId: string, to: string, others: readonly string[]) {
+  if (!others.length) return;
+  const shared = placesOf(db, userId).page(to).others.length > 0;
+  noteWords(db, userId, to, { outside: false, others: new Set(shared ? untrusted(others, trustedSpaces(db, userId)) : others) });
+}
+
+/**
  * Adds whose words rows hold, those that the condition on `p` picks. There may be many: what stands above them says it for all but those that
  * something is noted of, or that are shared by themselves.
  */

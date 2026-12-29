@@ -862,10 +862,11 @@ text can be read without your having chosen it. This is what stands between it a
   has your notes copied to a place its writer reads gets nowhere.
 - What counts as somebody else's goes by the place, not by who wrote a line: whatever stands in a space, or below a
   page, where another member may write, or once could: what they wrote is still there after they have left or may only
-  read, and after the page has been moved out from there. What a routine of yours, or a copy, brings from there to a page
-  of your own goes on counting as theirs, also what a formula, a rollup or a column of people took from there. You can
-  trust such a space, with one tick. Everybody who writes there can then cause a change with what they write, and you
-  can undo it. In a household that is one tick for the space you share.
+  read, and after the page has been moved out from there. What a routine of yours, a copy, or the assistant itself brings
+  from there to a page of your own goes on counting as theirs, also what a formula, a rollup or a column of people took
+  from there. So does what a button writes there when you press it, if the button stands in a place of others: whoever may
+  edit it chose its text. You can trust such a space, with one tick. Everybody who writes there can then cause a change with
+  what they write, and you can undo it. In a household that is one tick for the space you share.
 - What comes from outside makes changes wait whatever you trust: a page a guest may write in or once could, the answers
   of a public form, a calendar kept in step or followed by its address, an imported file, the web, and what a routine or
   the assistant itself copied from one of these. The titles of such pages, the path to them and the names of guests
@@ -905,11 +906,8 @@ What remains:
   read that page for this answer without a card, and the site learns that it was read.
 - It doesn't look at what a text says. A change can still be wrong because the model misread your own notes, and a
   member of a space you trust can bring one about on purpose. What a script writes with your API token counts as
-  yours, and so do pages that were imported before version 6.2.3. So does the text that a button writes into your own pages
-  when you press it: whoever may edit the page or table the button stands in, a guest too, can have changed that text. And
-  so does a member's text that the assistant copied there, once you have pressed **Apply** for it or while you trusted that
-  space. **Redo** makes a change again as you saw it, also where somebody else can read by now. The other rules are under
-  [Changes that are made at once](#changes-that-are-made-at-once).
+  yours, and so do pages that were imported before version 6.2.3. **Redo** makes a change again as you saw it, also where
+  somebody else can read by now. The other rules are under [Changes that are made at once](#changes-that-are-made-at-once).
 - Text can still influence what an answer says. A page, a web page or a row that others can edit may hold wrong or
   misleading statements, and an answer that also draws on your own pages may repeat them. Look at the sources an answer
   names, and at each suggested change before you apply it.
@@ -1138,7 +1136,8 @@ are not reachable with API tokens):
   stopped in between. `message` is the answer as `GET /chats/:id` gives it. 404 when the question never came. The text
   of an answer in a conversation that isn't kept is there for an hour, in memory.
 - `POST /placed { pageId, chatId?, messageId?, runId?, askId? }` says that an answer was inserted in a page. When it had read something
-  from outside, the page is noted, so that its text causes no change at once later.
+  from outside, or texts of others in a space, the page is noted, so that its text causes no change at once later, or only once
+  that space is trusted.
 - `POST /runs { chatId, question, depth?, web?, proposals?, effort?, pageTitle? }` works a question of a kept
   conversation out in steps, as earlier versions did. The chat no longer calls it; a tab that was opened before the
   update still can. It starts an AI run with the last 10 messages of the conversation (8,000 characters each)
@@ -1622,13 +1621,19 @@ could, not by guessing at authors:
   a page or row. It counts as theirs until the person trusts that space, also once the space is gone. What a cell of the
   person's own row shows of others counts as well: the rows that a formula, a rollup or a relation leads to, and the names in
   columns of people.
+- **What a button writes** is the text of whoever may edit the page or the table it stands in, not of the person who presses it:
+  a page or row it writes in is noted like that, or as from outside when a guest may edit the button. Not for a step that only
+  puts in the day, the person pressing or a link, nor for a routine, whose steps are its owner's own.
+- **What the assistant wrote itself**, by a change that was applied or by an answer that was inserted, is noted with every space
+  of others that it had read of, whether it was looked at or made at once because the person trusted that space. In a place where
+  others write too, a space that the person trusts is left out: the text counts as that place's there.
 - **Trusted spaces** are each person's own list (`GET` and `PUT /api/ai/spaces`), empty at first. Neither an API token nor a plugin
   can change it. Leaving a space, by whatever way one was in it, drops it from the list.
 - **Noted as from outside** (`ai-outside.ts`, table `outside_pages`): databases a calendar plugin or a public form writes rows into,
   also once that is over; pages, databases and rows made by an import (files, CSV, Notion, a database or template file); copies of all
-  these; pages and rows that a routine wrote text of these into, or what its AI step worked out of them or of the web; and pages and
-  rows into which a change or an inserted answer wrote a text after something from outside was read for it. A CSV file that brings
-  new columns or options into a database marks the whole database. The note stays, and nothing in the app takes it off.
+  these; pages and rows that a routine or a button wrote text of these into, or what a routine's AI step worked out of them or of the
+  web; and pages and rows into which a change or an inserted answer wrote a text after something from outside was read for it. A CSV
+  file that brings new columns or options into a database marks the whole database. The note stays, and nothing in the app takes it off.
 
 #### Undoing
 

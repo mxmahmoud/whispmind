@@ -9,7 +9,7 @@ import { isOutside, noteOutside } from "../src/ai-outside.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { pageFetcher, type WebPage } from "../src/ai-web.js";
 import { isPrivateAddress } from "../src/net.js";
-import { aiRuns, users } from "../src/db/schema.js";
+import { aiRuns, carriedWords, users } from "../src/db/schema.js";
 // @ts-expect-error plain JavaScript plugin
 import { ACTIVITY_MAX, activityKept, answerData, turnsRead } from "../plugins/assistant/chats.js";
 // @ts-expect-error plain JavaScript plugin
@@ -1599,6 +1599,26 @@ describe("AI assistant: an answer put into a page", () => {
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     await alice.post(`${A}/placed`, { pageId: plain });
     expect(isMarked(plain)).toBe(false);
+  });
+
+  it("keeps the words of other members in it theirs, in a conversation that is kept and in one that isn't", async () => {
+    await enable();
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    const team = ok(await boris.post("/api/workspaces", { name: "Garden" })).json().workspace.id as string;
+    ok(await boris.put(`/api/workspaces/${team}/members`, { userId: await alice.id(), role: "editor" }));
+    const theirs = await alice.createPage(team, "Hedges");
+    const own = await boris.personalWorkspace();
+    const [kept, loose, beside] = [await boris.createPage(own, "A"), await boris.createPage(own, "B"), await boris.createPage(team, "C")];
+    reply = saying("Cut them in autumn.");
+    const about = { title: "Hedges", text: "Cut them in autumn." };
+    const chatId = await newChat({ scope: "page", pageId: theirs });
+    await quick({ chatId, question: "What does it say?", ...about }, "/chat");
+    ok(await boris.post(`${A}/placed`, { pageId: kept, chatId, messageId: (await messagesOf(chatId)).at(-1)!.id }));
+    await quick({ messages: [{ role: "user", content: "What does it say?" }], pageId: theirs, ...about, askId: "asked-0001" }, "/chat");
+    for (const pageId of [loose, beside]) ok(await boris.post(`${A}/placed`, { pageId, askId: "asked-0001" }));
+    // Among their own there is nothing to note.
+    expect(app.db.select().from(carriedWords).all().sort((a, b) => (a.pageId < b.pageId ? -1 : 1))).toEqual([kept, loose].sort().map((pageId) => ({ pageId, workspaceId: team })));
+    expect([kept, loose, beside].some((page) => isOutside(app.db, page))).toBe(false);
   });
 });
 

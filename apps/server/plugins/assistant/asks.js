@@ -186,7 +186,7 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
         const did = !!runId || (!!kept.answer && !(had && broke && !said.content.trim())) || turned?.type === "undone" || turned?.type === "redone";
         // One that stopped to ask the person something is answered for now: the question is not worked anew under this id.
         const answered = !said.error && !said.stopped && (!!said.content.trim() || kept.steps || kept.asks || !!kept.consent);
-        const data = { ...asked, state: did || answered ? "done" : "nothing", read: { outside: kept.outside !== false } };
+        const data = { ...asked, state: did || answered ? "done" : "nothing", read: { outside: kept.outside !== false, ...(Array.isArray(kept.others) && kept.others.length ? { others: kept.others } : {}) } };
         if (messageId) data.messageId = messageId;
         else if (raw) {
           texts.set(key, { raw, at: Date.now(), message: answerData({ ...said, ...changed }) });
@@ -241,7 +241,7 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     return noted?.of === of ? { host: noted.host ?? null, at: Number(noted.at) || 0, openPageId: noted.openPageId ?? null } : null;
   }
 
-  /** What the answer to a question had read, for whispmind.ai.placed: { outside }; null when nothing is known of it. */
+  /** What the answer to a question had read, for whispmind.ai.placed: { outside, others }; null when nothing is known of it. */
   const readBy = (userId, id) => (typeof id === "string" && ID.test(id) ? (records.get(userId, "ask", id)?.data?.read ?? null) : null);
 
   /** Forgets old questions. */
