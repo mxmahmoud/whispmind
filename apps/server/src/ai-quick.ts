@@ -202,7 +202,7 @@ export interface QuickQuestion {
   askId?: string | null;
   /** Ollama, or a model on this machine or the local network (the plugin tells): it is sent less. */
   small?: boolean;
-  /** The characters that one call may hold in all, where the administrator said how much context the model has: nothing goes over it. */
+  /** The characters that one call may hold in all, where the administrator said how much context the model has: what goes with the question, and what is looked up, is kept to it. */
   callChars?: number;
   /** What the person wrote about themselves (about-me.ts): put in by the core for the plugin that brings the service, whatever a plugin says. */
   about?: string;

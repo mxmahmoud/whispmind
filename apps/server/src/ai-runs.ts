@@ -1214,8 +1214,8 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
    * HttpError: 400 for a bad request, 404 ai_runs_off with runs off, 404 not_found with AI automations off (for an
    * automation) or for an unknown or disabled person, 403 guest_forbidden, 409 ai_unavailable (no AI service), 429
    * ai_run_limit (details.limit: per_day, per_hour, open, automation_day, cool_down) or ai_daily_limit (the requests of
-   * the day are used up, or too few are left for an automation: details.scope person or server, for everyone's), 409 ai_run_busy (the conversation has a run
-   * at work).
+   * the day are used up, or too few are left for an automation: details.scope person or server, for everyone's), 409
+   * ai_run_busy (the conversation has a run at work).
    */
   async function start(userId: string, raw: AiRunStart): Promise<{ id: string; created: boolean }> {
     if (stopped) throw new HttpError(409, "ai_unavailable", t("error.aiUnavailable"));

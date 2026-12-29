@@ -1805,7 +1805,8 @@ The plugin registers its service with `whispmind.ai.provide` when it starts. AI 
 chat use `retrieve` and `search` for what they look up, while the plugin asks the model for them itself:
 
 - `info()` says which service and model are set up, whether guests may use them and which efforts people may choose.
-  `lowestEffort` is the lowest one administrators chose for a use, when they chose any. It never holds the key.
+  `lowestEffort` is the lowest one administrators chose for a use, when they chose any, and `callChars` the characters
+  that one call may hold, when they set a context window. It never holds the key.
 - `budget(userId)` gives the person's requests of the day (`scope`: `person`), or everyone's once those of the whole
   server are used up (`scope`: `server`).
 - `complete(request)` asks the model and resolves with its whole answer and how it ended: `ok`, `cut` (at a limit of

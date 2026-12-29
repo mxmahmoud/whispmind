@@ -1446,7 +1446,7 @@ describe("what an answer looks up on the web", () => {
   const ended = (events: QuickEvent[]) => events.filter((e): e is Extract<QuickEvent, { type: "tool" }> => e.type === "tool").sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
 
   it("searches with the model's words, reads the best pages, and gives it what was found between the tags of the answer", async () => {
-    const pool = await withWeb((_query, origin) => ["/hours", "/prices", "/lanes", "/sauna"].map((path) => ({ url: `${origin}${path}`, title: `About ${path.slice(1)}`, snippet: "Says the search." })));
+    const pool = await withWeb((_query, origin) => ["/hours", "/prices", "/lanes", "/sauna"].map((path) => ({ url: `${origin}${path}`, title: `About ${path.slice(1)}`, snippet: "Said of it." })));
     const question = "When does the swimming pool open?";
     const turn = await quick(question, allowed());
     expect(turn.system).toContain('  {"web":"search words"} searches the web');
@@ -1489,7 +1489,7 @@ describe("what an answer looks up on the web", () => {
       // Of a page that wasn't read, the model has what the search said.
       { n: 4, title: "About sauna", url: pool.at("/sauna"), cited: false },
     ]);
-    expect(fenced(found, ' n="4" kind="excerpt')[0]!.text).toBe("Says the search.");
+    expect(fenced(found, ' n="4" kind="excerpt')[0]!.text).toBe("Said of it.");
     expect(got.end.events.find((e) => e.type === "final")).toEqual({
       type: "final",
       text: `I'll look that up.\n\nIt opens at nine [1], and costs four euros [2]. See [its page](${pool.at("/hours")}), not this one.`,
