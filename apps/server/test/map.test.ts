@@ -2,6 +2,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { isOutside, isSynced } from "../src/ai-outside.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -62,6 +63,16 @@ describe("map plugin", () => {
     expect(database.properties.map((p: { name: string }) => p.name)).toEqual(expect.arrayContaining(names));
     const added = await eva.post(`${M}/places`, { db, title: "Colosseo", lat: 41.89, lng: 12.4922, address: "Piazza del Colosseo", country: "Italia", status: "todo" });
     expect(added.json().place).toMatchObject({ lat: 41.89, lng: 12.4922, address: "Piazza del Colosseo", country: "Italia", status: "todo" });
+  });
+
+  it("has a place count as from the web, and not its database as filled by a calendar", async () => {
+    const db = (await boris.post(`${M}/databases`, { pageId: page })).json().databaseId as string;
+    const mine = (await boris.post(`/api/databases/${db}/rows`, { title: "Swimming pool" })).json().row.id as string;
+    const moved = (await boris.post(`/api/databases/${db}/rows`, { title: "Library" })).json().row.id as string;
+    const added = (await boris.post(`${M}/places`, { db, title: "Colosseo", lat: 41.89, lng: 12.4922 })).json().place.id as string;
+    expect((await boris.patch(`${M}/places/${moved}`, { db, lat: 45.76, lng: 4.83 })).statusCode).toBe(200);
+    expect([added, moved, mine, db].map((id) => isOutside(app.db, id))).toEqual([true, true, false, false]);
+    expect(isSynced(app.db, db)).toBe(false);
   });
 
   it("creates a database of places, adds and moves places, and lists them", async () => {

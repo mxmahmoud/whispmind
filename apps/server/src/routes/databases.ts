@@ -1317,7 +1317,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // could be hundreds of messages. There the people it mentions are told when somebody changes the row, as in a copied page.
       if (template && !unattended) tellMentioned(db, app.collab, [id, ...listDescendants(db, id, { keptRows: true }).map((p) => p.id)], user.id);
       // What a routine writes is noted where it writes it (buttons.ts): most of its rows hold nothing of a stranger's.
-      if (!fromAutomation(req)) noteOrigin(db, database.id, changeOrigin(req).origin);
+      if (!fromAutomation(req)) noteOrigin(db, database.id, id, changeOrigin(req));
       let ran = false;
       if (!fromAutomation(req)) {
         const after = rowSnapshot(db, database.id, id);
@@ -1471,7 +1471,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         return true;
       });
       if (!applied) return bulkResponse({ status: "conflict", code: "stale_revision" });
-      if (!fromAutomation(req)) noteOrigin(db, req.params.id, changeOrigin(req).origin);
+      if (!fromAutomation(req)) noteOrigin(db, req.params.id, req.params.rowId, changeOrigin(req));
       const after = rowSnapshot(db, req.params.id, req.params.rowId);
       const ran =
         !!snapshot &&

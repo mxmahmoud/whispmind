@@ -1633,7 +1633,8 @@ could, not by guessing at authors:
   also once that is over; pages, databases and rows made by an import (files, CSV, Notion, a database or template file); copies of all
   these; pages and rows that a routine or a button wrote text of these into, or what a routine's AI step worked out of them or of the
   web; and pages and rows into which a change or an inserted answer wrote a text after something from outside was read for it. A CSV
-  file that brings new columns or options into a database marks the whole database. The note stays, and nothing in the app takes it off.
+  file that brings new columns or options into a database marks the whole database. Of what the map and test management write, which
+  they do only when somebody presses a button there, just the row is noted: the name of a place may come from the web. The note stays, and nothing in the app takes it off.
 
 #### Undoing
 

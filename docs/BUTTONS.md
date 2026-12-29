@@ -81,7 +81,8 @@ can hold a whole address.
 Whoever sends you an invitation chooses the words of its event. So once a plugin has added or changed a row of a database,
 such as a [Google calendar](GOOGLE_CALENDAR.md) or a [CalDAV or .ics calendar](CALDAV.md), all columns of that database
 count, for every row, also after the calendar is no longer synced. A webhook that takes its whole address from a column
-there fails and says why: write the server in the webhook's step, or keep the addresses in a database of your own.
+there fails and says why: write the server in the webhook's step, or keep the addresses in a database of your own. The
+[map](MAP.md) and [test management](QA.md) don't count: they write in a row only when somebody presses a button there.
 
 The server doesn't keep where a stored value came from. A value from the AI, or a copy of an answer in another column,
 that an **earlier** run stored in a cell or that a duplicated column brought along goes into the address like your own,

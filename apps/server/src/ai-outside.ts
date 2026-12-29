@@ -1,9 +1,10 @@
 import { eq, sql } from "drizzle-orm";
-import type { AiRunSource, ChangeOrigin } from "@whispmind/shared";
+import type { AiRunSource } from "@whispmind/shared";
 import { approvedButton } from "./buttons.js";
 import type { ProseMirrorNode } from "./collab.js";
 import type { Db } from "./db/index.js";
 import { outsidePages, pages, publicForms } from "./db/schema.js";
+import type { Origin } from "./origin.js";
 import { getChain, type ChainEntry } from "./permissions.js";
 
 /**
@@ -37,9 +38,16 @@ export function noteOutside(db: Db, pageIds: Iterable<unknown>, way: OutsideWay 
   }
 }
 
-/** Notes a database when a change to one of its rows came from a plugin or a form. */
-export function noteOrigin(db: Db, databaseId: string, origin: ChangeOrigin) {
-  if (origin === "integration") noteOutside(db, [databaseId]);
+/** Plugins that write a row only when a person presses something in them. */
+const PRESSED: ReadonlySet<string | null> = new Set(["map", "qa"]);
+
+/**
+ * Notes a database when a change to one of its rows came from a plugin or a form: more may come. A plugin that writes only what a person
+ * asks it for fills none: of what it wrote, the name of a place that was looked up say, only the row is noted.
+ */
+export function noteOrigin(db: Db, databaseId: string, rowId: string, { origin, pluginId }: Pick<Origin, "origin" | "pluginId">) {
+  if (origin === "integration" && PRESSED.has(pluginId)) noteOutside(db, [rowId], "web");
+  else if (origin === "integration") noteOutside(db, [databaseId]);
   if (origin === "form") noteOutside(db, [databaseId], "form");
 }
 

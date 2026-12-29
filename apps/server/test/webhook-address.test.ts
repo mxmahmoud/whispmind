@@ -258,6 +258,17 @@ describe("a webhook set off from outside", () => {
       expect(seen).toEqual(escaped);
     });
 
+    it("but not where a person adds the rows by hand in a plugin, on the map say", async () => {
+      const db = await makeDb("Places");
+      await routine(db.id, [{ type: "webhook", url: "{{row.title}}" }]);
+      const headers = { [ACT_AS_HEADER]: await boris.id(), [INTERNAL_HEADER]: INTERNAL_SECRET, ...originHeader("integration", "map") };
+      ok(await app.inject({ method: "POST", url: `/api/databases/${db.id}/rows`, headers, payload: { title: "Colosseo", values: {} } }));
+      await app.automations.idle();
+      seen.splice(0);
+      await addRow(db.id, `${base}/api/own/a/b`);
+      expect(seen).toEqual(["/api/own/a/b"]);
+    });
+
     it("also in a formula of a row that is linked to an event", async () => {
       const db = await makeDb("Calendar");
       const notes = await makeDb("Notes");
