@@ -3,7 +3,7 @@ import { consentWords, namesTheWeb } from "@whispmind/shared";
 // @ts-expect-error plain JavaScript plugin
 import { besideChat, chatAnswer, createEngine, CSS, effortValue, failureKind, focusLost, groupChats, mapMessages, newsElsewhere, TEXTS, THINK_MARK, waitOf, waitText, whenText } from "../plugins/assistant/client.js";
 // @ts-expect-error plain JavaScript plugin
-import { ASKED_WEB, BROKE_OFF } from "../plugins/assistant/chats.js";
+import { answerData, ASKED_WEB, BROKE_OFF } from "../plugins/assistant/chats.js";
 
 // The browser side of the assistant's chat, apart from the screen: what the server sends is read, and the conversations
 // are kept the way the server's routes (assistant-chats.test.ts) expect them.
@@ -222,6 +222,24 @@ describe("the answer of a chat that looks things up by itself", () => {
     expect(chatAnswer(`${loop}Half${tools}${ERROR_MARK}\u0003Declined.`, true)).toMatchObject({ text: "", error: "Declined.", activity: [{ kind: "note" }, { id: "t1" }, { id: "t2" }] });
     expect(chatAnswer(`${head({ way: "quick", v: 2, resumed: { of: "q1" }, sources: [], help: [] })}Now `, true)).toMatchObject({ resumed: "q1", text: "Now ", phase: null });
     expect(chatAnswer(`${loop}Now `, true)).not.toHaveProperty("resumed");
+  });
+
+  it("reads a round that only says something in passing, and a page of a search that has no address, live and as they are kept", () => {
+    // The model wrote a form that the app doesn't read: it is asked again, and only its sentence is told.
+    const note = { kind: "note", label: "I'll look that up." };
+    const passing = `${loop}${event({ type: "tools", calls: [], note: note.label })}`;
+    expect(chatAnswer(passing, true)).toMatchObject({ text: "", activity: [note], phase: "writing" });
+    expect(chatAnswer(`${passing}At nine.${event({ type: "timing", ms: 900, turns: 2 })}`, true)).toMatchObject({ text: "At nine.", activity: [note], phase: null });
+    // Without a sentence there is nothing to show.
+    expect(chatAnswer(`${loop}${event({ type: "tools", calls: [] })}`, true).activity).toEqual([]);
+    // A result that leads into the local network is named, and is nothing to open.
+    const shown = { pages: [{ title: "Router", error: "private_address" }, { n: 1, title: "Long address" }] };
+    const row = { id: "t2", kind: "web", label: calls[1]!.label };
+    const live = chatAnswer(`${passing}${event({ type: "tools", calls: [calls[1]] })}${event({ type: "tool", id: "t2", ok: true, shown })}`, true).activity;
+    expect(live).toEqual([note, { ...row, state: "done", shown }]);
+    // The server keeps the same, and the chat reads it back so.
+    const kept = answerData({ content: "At nine.", way: "quick", v: 2, activity: [note, { ...row, ok: true, shown }] });
+    expect(mapMessages([kept])[0].activity).toEqual(live);
   });
 
   it("reads an answer the old way unless its head says otherwise, whatever was asked for", () => {

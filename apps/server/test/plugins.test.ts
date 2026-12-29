@@ -389,7 +389,7 @@ describe("whether a question names the web, for a plugin", () => {
     const dir = path.join(dataDir, "plugins", "webwords");
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ id: "webwords", name: "webwords", version: "1.0.0", server: "server.js" }));
-    fs.writeFileSync(path.join(dir, "server.js"), `export function activate(w) { w.route("POST", "/names", ({ body }) => ({ names: w.ai.namesTheWeb(body.message), refuses: w.ai.refusesTheWeb(body.message), plain: w.ai.plainConsent(body.message) })); }`);
+    fs.writeFileSync(path.join(dir, "server.js"), `export function activate(w) { w.route("POST", "/names", ({ body }) => ({ names: w.ai.namesTheWeb(body.message), refuses: w.ai.refusesTheWeb(body.message), plain: w.ai.plainConsent(body.message), address: w.ai.holdsAddress(body.message) })); }`);
     await app.plugins.rescan();
     await boris.patch("/api/admin/plugins/webwords", { enabled: true });
     const names = async (message: unknown) => (await alice.post("/api/plugins/webwords/names", { message })).json().names;
@@ -400,9 +400,12 @@ describe("whether a question names the web, for a plugin", () => {
     for (const message of [null, 42, { web: true }]) expect(await names(message)).toBe(false);
     // Whether it says not to, and whether an answer to the question about the web is that and nothing more.
     const read = async (message: unknown) => (await alice.post("/api/plugins/webwords/names", { message })).json();
-    expect(await read("Such nicht im Internet")).toEqual({ names: false, refuses: true, plain: false });
-    expect(await read("Ja, gern")).toEqual({ names: false, refuses: false, plain: true });
-    for (const message of [null, 42]) expect(await read(message)).toEqual({ names: false, refuses: false, plain: false });
+    expect(await read("Such nicht im Internet")).toEqual({ names: false, refuses: true, plain: false, address: false });
+    expect(await read("Ja, gern")).toEqual({ names: false, refuses: false, plain: true, address: false });
+    for (const message of [null, 42]) expect(await read(message)).toEqual({ names: false, refuses: false, plain: false, address: false });
+    // An address, also as people type one, and none that leads to the app itself, for mail, or that nobody could read.
+    for (const message of ["Read https://example.org/hours", "What does www.example.org say?", "example.org/hours"]) expect((await read(message)).address, message).toBe(true);
+    for (const message of [`See ${app.config.appUrl}/page/pool`, "Write to max@example.org", "Add milk/eggs", "https://"]) expect(await read(message), message).toEqual({ names: false, refuses: false, plain: false, address: false });
   });
 });
 

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, drawingText, isCalendarDay, shiftDate, type AiLookFailure, type AiLookShown, type AiRunSource, type AiWebConsent, type Locale } from "@whispmind/shared";
+import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, isCalendarDay, shiftDate, type AiLookFailure, type AiLookShown, type AiRunSource, type AiWebConsent, type Locale } from "@whispmind/shared";
 import { changeTargets, describeTargets, fold, type ChangeTarget, type ChangeTool } from "./ai-changes.js";
 import { above, databasesOn, isSample, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, type DatabaseNames, type NearLeft, type NearRow } from "./ai-databases.js";
 import { aiFence } from "./ai-fence.js";
@@ -11,11 +11,11 @@ import { databaseOfRow } from "./ai-undo.js";
 import { pageFetcher, searchQuery, webAddress, WebFetchError, webFile, webHostAllowed, webLine, type WebHostRules, type WebPage } from "./ai-web.js";
 import { askingWords, giveText, giveWords, nothingGiven, spacesNamed, withoutNames, type GivenWords, type Places } from "./ai-words.js";
 import { peopleNames } from "./buttons.js";
-import { prosemirrorToText, readContent, type ProseMirrorNode } from "./collab.js";
+import { prosemirrorToText, readContent } from "./collab.js";
 import { listProperties } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { pages, users } from "./db/schema.js";
-import { toMarkdown } from "./markdown.js";
+import { toModelMarkdown } from "./markdown.js";
 import { getChain, isTrashed, pageReader, roleFromChain } from "./permissions.js";
 import { refreshCellsText, rowCellsText } from "./search-index.js";
 import { getInstanceSettings } from "./settings.js";
@@ -289,6 +289,16 @@ export function addressesWritten(text: string): string[] {
 /** Whether an address is one of this app's own (`appUrl`: where it is reached): its pages are read with the person's rights, never as pages of the web. */
 const isOwnAddress = (url: string, appUrl: string): boolean => URL.canParse(appUrl) && new URL(url).origin === new URL(appUrl).origin;
 
+/** Whether a text holds an address of the web that would get a handle as one of a question (see `addressesAsked`). */
+export const holdsAddress = (text: string, appUrl: string): boolean => addressesIn(text).some((url) => !isOwnAddress(url, appUrl));
+
+/** A text without the addresses of this app that stand in it: what is left of it says whether it speaks of the web. */
+export const withoutOwnAddresses = (text: string, appUrl: string): string =>
+  addressesWritten(text)
+    .filter((address) => isOwnAddress(address, appUrl))
+    // As it is written: it may stand there without its beginning.
+    .reduce((left, address) => left.replaceAll(address, " ").replaceAll(address.replace(/^https?:\/\//i, ""), " "), text);
+
 /** The ids of the pages of this app that the addresses in a text lead to, each once. */
 export const pagesLinked = (text: string, appUrl: string): string[] => [
   ...new Set(addressesIn(text).flatMap((url) => (isOwnAddress(url, appUrl) ? (/^\/page\/([A-Za-z0-9_-]{1,64})\/?$/.exec(new URL(url).pathname)?.[1] ?? []) : []))),
@@ -495,9 +505,9 @@ export interface LookContext {
   provider(): AiProvider | null;
   /**
    * What the person said of the web for this answer: that it may be looked into, or that it may not. It is theirs to say, and
-   * nothing that is looked up changes it. Left out, nothing of the web is used.
+   * nothing that is looked up changes it. Left out, nothing of the web is used. `still`: whether their yes holds at that moment.
    */
-  web?: { allowed: boolean; refused?: boolean };
+  web?: { allowed: boolean; refused?: boolean; still?: () => boolean };
 }
 
 /** What came of a lookup. */
@@ -733,15 +743,6 @@ export async function find(ctx: LookContext, words: string): Promise<LookResult>
   return text ? gave(text, shown) : failed("limit", SAID.noRoom);
 }
 
-/** A content with the words that were typed into its drawings in place of these: as Markdown, a drawing is a picture, all in signs that say nothing. */
-function withoutDrawings(node: ProseMirrorNode): ProseMirrorNode {
-  if (node.type === "drawing") {
-    const text = drawingText(node.attrs?.strokes).trim();
-    return { type: "paragraph", ...(text ? { content: [{ type: "text", text }] } : {}) };
-  }
-  return node.content ? { ...node, content: node.content.map(withoutDrawings) } : node;
-}
-
 /**
  * Reads one page or row in full, as it is at this moment: by the ref it has in this answer, or by the number of the source it was
  * given as. A database is read as its table. A page of the web is never read here: its number names an address, and the reader of
@@ -776,10 +777,7 @@ export function read(ctx: LookContext, asked: { ref: string } | { n: number }): 
   const content = inlineSyncedBlocks(db, readContent(app.collab, db, id), (block) => readable(block) && noted(block));
   giveText(ctx.places, state.given, id, content);
   for (const one of peopleIn(db, id)) giveWords(state.given, ctx.places.mentioned(one, id));
-  const body = toMarkdown(withoutDrawings(content), { file: () => "", page: () => null })
-    // Of a picture, its description. One that stands in the page itself has an address as long as the picture is large.
-    .replace(/!\[([^\]\n]{0,300})\]\((?:data:[^)\n]*|[^)\n]{0,2048})\)/g, "$1")
-    .trim();
+  const body = toModelMarkdown(content);
   // The values of a row as they are now: `cells` holds words for the search, without dates, checkboxes and relations.
   const cells = readRowCells(db, userId, id, noted) ?? page.cells;
   const whole = [page.description, cells, body].filter(Boolean).join("\n\n");
@@ -1037,15 +1035,26 @@ const stopped = (signal: AbortSignal) =>
   });
 const wait = (ms: number, signal: AbortSignal) => Promise.race([new Promise<void>((resolve) => setTimeout(resolve, ms)), stopped(signal)]);
 
+/** Whether the person took their yes back since the answer began. When that can't be told, they did. */
+function takenBack(web: LookContext["web"]): boolean {
+  if (!web?.allowed || !web.still) return false;
+  try {
+    return web.still() !== true;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Why the web is closed to this lookup, or null when it isn't: asked before every search and every page, by the settings and the
- * account as they are at that moment, and by the person's no.
+ * account as they are at that moment, and by the person's no, which may come while the answer is written.
  */
 function webClosed(ctx: LookContext, kind: "web" | "page"): LookResult | null {
   const guard = webGuard(ctx.app.db, ctx.userId, ctx.provider());
   if (!guard.web) return failed("web_off", SAID.noWeb);
   if (ctx.web?.refused) return failed("refused", SAID.saidNo);
-  return kind === "web" && !guard.search ? failed("no_service", SAID.noWebSearch) : null;
+  if (kind === "web" && !guard.search) return failed("no_service", SAID.noWebSearch);
+  return takenBack(ctx.web) ? failed("refused", SAID.saidNo) : null;
 }
 /**
  * Without the person's yes, nothing of the web is used. A caller that can ask them does so before it comes to this (webAsked): here
@@ -1132,6 +1141,9 @@ export async function web(ctx: LookContext, words: string): Promise<LookResult> 
   let results: Awaited<ReturnType<typeof searched>>;
   try {
     await Promise.race([before, stopped(ctx.signal)]);
+    // It may have waited for a while: whether the web may be used is asked again before the words are sent.
+    const meanwhile = webClosed(ctx, "web");
+    if (meanwhile) return meanwhile;
     // Counted once it is its turn, with the searches before it: and before it is sent, as it costs whatever comes back.
     if (known.searches >= AI_LOOK_LIMITS.searches) return failed("limit", SAID.searchesUsed);
     if (!countSearch(db, ctx.userId)) return failed("limit", SAID.searchesOfHour);

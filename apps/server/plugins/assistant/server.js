@@ -1091,21 +1091,10 @@ export function activate(whispmind) {
     const kept = user.role === "guest" ? null : whispmind.records.get(user.id, "pref", "web")?.data;
     return kept?.level === "always" && (kept.host ?? null) === (host ?? null) ? "always" : "ask";
   };
-  /** An address of the web in a question, as the core takes the ones that it reads by a handle: http or https, a host, no password. */
-  const ADDRESS = /\bhttps?:\/\/[^\s<>"`]+/gi;
-  const holdsAddress = (question) =>
-    [...question.matchAll(ADDRESS)].some(([written]) => {
-      try {
-        const url = new URL(written);
-        return !!url.hostname && !url.username && !url.password;
-      } catch {
-        return false;
-      }
-    });
   /**
    * Whether an answer may look things up on the web without the person being asked first. They said so with the words of
    * this very question, which name the web or hold the address to read: that covers this answer. Or they said yes for the
-   * conversation (`chat`: its head), or chose "always" for all of them: both hold while the words of a search go where
+   * conversation (`chat`), or chose "always" for all of them: both hold while the words of a search go where
    * they went then. Where conversations aren't kept, their browser remembers the yes, and says with each question which
    * service it was given for (`webOk`: { host }). Never for a guest, and never for a chat that doesn't show what an answer looks up (no `v`): the searches
    * are to be seen as they are made. Nor for a request that the server makes in their name (`session` false): its words
@@ -1114,9 +1103,9 @@ export function activate(whispmind) {
    */
   const webAllowed = (user, b, question, { chat = null, session = false } = {}) => {
     if (b.v !== 2 || !session || user.role === "guest") return false;
-    if (whispmind.ai.namesTheWeb(question) || holdsAddress(question)) return true;
+    if (whispmind.ai.namesTheWeb(question) || whispmind.ai.holdsAddress(question)) return true;
     const host = searchHostOf(user);
-    return !!chatWeb(chat ? chat.data : { web: b.webOk }, host) || webChoice(user, host) === "always";
+    return !!(chat ? chats.webOf(user.id, chat.id) : chatWeb({ web: b.webOk }, host)) || webChoice(user, host) === "always";
   };
   /** Keeps the person's choice for the web, with the search service of today: another one has to be agreed to anew. */
   const keepChoice = (user, level) => void whispmind.records.put(user.id, "pref", "web", { level, host: searchHostOf(user), at: Date.now() });
@@ -1135,13 +1124,21 @@ export function activate(whispmind) {
     if (!GRANTS.includes(b.grant)) throw new whispmind.HttpError(400, "bad_grant", 'The answer to the question of the assistant is "chat", "always" or "no".');
     return { of, grant: user.role === "guest" ? "no" : b.grant };
   };
-  /** What their answer means for the answer that goes on: the web may be used, or they have said no for it and aren't asked again. */
-  const webAfter = (grant) => (grant === "no" ? { allowed: false, refused: true } : { allowed: true });
+  /**
+   * What their answer means for the answer that goes on: the web may be used, or they have said no for it and aren't asked again.
+   * `still`: whether that yes holds, asked by the core before each search and each page. Both kinds of yes can be taken back while
+   * the answer is written. One that only their browser remembers can't be asked about here.
+   */
+  const webAfter = (grant, still) => (grant === "no" ? { allowed: false, refused: true } : { allowed: true, ...(still ? { still } : {}) });
   /**
    * Whether the answer to a question may use the web: see `webAllowed`. A question that says not to is a no for its answer,
    * whatever the person allowed before, and whatever address stands in it.
    */
-  const webFor = (user, b, question, asked) => (whispmind.ai.refusesTheWeb(question) ? webAfter("no") : { allowed: webAllowed(user, b, question, asked) });
+  const webFor = (user, b, question, asked) => {
+    if (whispmind.ai.refusesTheWeb(question)) return webAfter("no");
+    const still = () => webAllowed(user, b, question, asked);
+    return { allowed: still(), still };
+  };
   /** Characters of what was said with a yes or a no that are taken. */
   const MAX_WORDS = 300;
   /** What the person said with their yes or no, for the model; null for nothing more than that. */
@@ -1649,7 +1646,9 @@ export function activate(whispmind) {
       return inPaused(user, chat, going, ask, async (turn, giveBack) => {
         // It is about what the question was asked about, whichever page is open when the card is answered.
         const { openPageId } = turn;
-        const ready = await prepareQuick(user, turn.question, turn.asked, { ...more, openPageId, web: webAfter(going.grant), chatId: chat.id });
+        // The yes is kept by the time anything is looked up (see `inPaused`).
+        const web = webAfter(going.grant, () => webAllowed(user, b, turn.question, { chat, session }));
+        const ready = await prepareQuick(user, turn.question, turn.asked, { ...more, openPageId, web, chatId: chat.id });
         if (ready.turn.said) giveBack();
         const kept = marked(ready, openPageId);
         return { ...(await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept, v2 })), kept };
@@ -1683,7 +1682,7 @@ export function activate(whispmind) {
       if (!waits || consentOver(waits.at) || (going.grant !== "no" && waits.host !== (searchHostOf(user) ?? null))) throw chats.gone();
       more.openPageId = waits.openPageId;
     }
-    const web = going ? webAfter(going.grant) : webFor(user, b, question, { session });
+    const web = going ? webAfter(going.grant, going.grant === "always" ? () => webChoice(user) === "always" : null) : webFor(user, b, question, { session });
     const ready = await prepareQuick(user, question, messages, { ...more, web });
     const giveBack = ready.turn.said ? () => {} : reserve(user.id, "chat");
     try {

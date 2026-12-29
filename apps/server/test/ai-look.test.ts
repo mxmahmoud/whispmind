@@ -1500,6 +1500,38 @@ describe("the web, looked into for an answer", () => {
       expect(pool.seen).toEqual(["/hours"]);
     });
 
+    it("is asked again before every search and every page: a yes that was taken back meanwhile counts as a no", async () => {
+      const pool = await pagesOf();
+      await start(pool.origin);
+      const saidNo = { ok: false, code: "refused", text: "The person doesn't want this looked up on the web.", shown: {}, chars: 50 };
+      let holds = true;
+      const found = service([{ url: `${pool.origin}/hours`, title: "Hours" }, { url: `${pool.origin}/prices`, title: "Prices" }]);
+      const web1 = { allowed: true, still: () => holds };
+      const ctx = looking(found.provider, { web: web1 });
+      addressesAsked(ctx.state.web, `${pool.origin}/lanes`);
+      expect((await web(ctx, "pool hours")).ok).toBe(true);
+      holds = false;
+      pool.seen.length = 0;
+      expect(await web(ctx, "pool prices")).toEqual(saidNo);
+      expect(await page(ctx, "u1")).toEqual(saidNo);
+      expect([found.queries(), pool.seen]).toEqual([["pool hours"], []]);
+
+      // Taken back while a search is under way: none of its results is read, and the one that waits for it isn't sent.
+      holds = true;
+      const slow = service(() => ((holds = false), [{ url: `${pool.origin}/hours`, title: "Hours" }]));
+      const other = looking(slow.provider, { web: web1 });
+      expect(await Promise.all([web(other, "first"), web(other, "second")])).toEqual([saidNo, saidNo]);
+      expect([slow.queries(), pool.seen]).toEqual([["first"], []]);
+
+      // When it can't be told, nothing is looked up. And what holds is no yes by itself.
+      const broken = () => {
+        throw new Error("The plugin is restarting");
+      };
+      expect(await web(looking(found.provider, { web: { allowed: true, still: broken } }), "pool")).toEqual(saidNo);
+      expect(await web(looking(found.provider, { web: { allowed: false, still: () => true } }), "pool")).toMatchObject({ ok: false, code: "web_off" });
+      expect(found.queries()).toEqual(["pool hours"]);
+    });
+
     it("is asked again once the search has come back: turned off meanwhile, no page is read and nothing is given", async () => {
       const pool = await pagesOf();
       await start(pool.origin);

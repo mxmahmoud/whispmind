@@ -7,6 +7,7 @@ import { AI_QUICK, tIn, type AiProposalPreview, type DatabaseProperty } from "@w
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { isOutside, noteOutside } from "../src/ai-outside.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
+import { pageFetcher, type WebPage } from "../src/ai-web.js";
 import { isPrivateAddress } from "../src/net.js";
 import { aiRuns, users } from "../src/db/schema.js";
 // @ts-expect-error plain JavaScript plugin
@@ -301,7 +302,8 @@ describe("AI assistant: quick answers", () => {
     reply = (res, seen) => {
       if (received.length % 2 === 1) return write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...(milk = adding(list, "Milk")(seen)), tools: [{ table: "Shopping" }] })}`);
       const said = /^Change 1: made\.$/m.test(seen.text) && /\| Milk \|/.test(seen.text) ? "It holds milk now [1]." : "I can't tell.";
-      write(res, `${said}\n<${seen.act}>${JSON.stringify({ changes: [{ ...milk.changes[0], summary: "Adds more milk" }] })}`);
+      const eggs = JSON.parse(JSON.stringify(milk.changes[0]).replaceAll("Milk", "Eggs")) as object;
+      write(res, `${said}\n<${seen.act}>${JSON.stringify({ changes: [eggs] })}`);
     };
     const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "Add milk to the shopping list, and tell me what is on it then" }));
     const got = read(res.body);
@@ -2463,6 +2465,121 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     await followed({ messages, askId: "question-words-90" });
     await followed({ messages, askId: "question-words-91", consentOf: "question-words-90", grant: "chat", words: "Oui, puis note-le" });
     expect(quickly.mock.calls.at(-1)![1]).toMatchObject({ said: "Oui, puis note-le" });
+  });
+
+  it("gives the model what was said with the yes as the person's words, and nothing more than the question for a bare yes", async () => {
+    await withWeb();
+    reply = searching();
+    const QUESTION = "Wann öffnet das Freibad?";
+    /** What the model is sent first once the card was answered with these words. */
+    const given = async (n: number, words?: string) => {
+      const chatId = await newChat({ scope: "all" });
+      expect(types(await followed({ chatId, askId: `question-spoke-${n}0`, question: QUESTION }))).toEqual(["consent", "timing"]);
+      received = [];
+      const got = await consented({ chatId, askId: `question-spoke-${n}1`, of: `question-spoke-${n}0`, grant: "chat", ...(words ? { words } : {}) });
+      expect(got.text).toBe("It opens at nine [1].");
+      return received[0]!.messages.at(-1)!;
+    };
+    const more = await given(1, "ja, und trag es gleich als Termin ein");
+    expect(more.role).toBe("user");
+    expect(more.content.endsWith(`${QUESTION}\n\nAsked whether the web may be used for this, they answered: ja, und trag es gleich als Termin ein`)).toBe(true);
+    for (const [n, words] of [[2, "ja"], [3, undefined]] as const) expect((await given(n, words)).content.endsWith(`\n\n${QUESTION}`), String(words)).toBe(true);
+  });
+
+  it("looks nothing more up on the web once the person takes their yes back, also in the answer that is being written", async () => {
+    await withWeb();
+    /** A model that searches, asks for more of the web once `between` is over, and answers then. */
+    const twice = (between: () => Promise<unknown>) => async (res: http.ServerResponse, seen: Seen) => {
+      const wants = (...tools: object[]) => write(res, `<${seen.act}>${JSON.stringify({ tools })}`);
+      if (!RESULTS.test(seen.text)) return wants({ web: "first words" });
+      if (received.length > 2) return write(res, "It opens at nine [1].");
+      await between();
+      wants({ web: "words after that" }, { page: "w1" });
+    };
+    const answered = async (answer: () => Promise<Followed>) => {
+      [searched, fetched, received] = [[], [], []];
+      const got = await answer();
+      expect(types(got)).not.toContain("consent");
+      expect(got.text).toBe("It opens at nine [1].");
+      return got;
+    };
+    /** Expects the first search alone to have gone out, and the model to be told why there is no more. */
+    const ends = async (answer: () => Promise<Followed>) => {
+      const got = await answered(answer);
+      expect([searched, fetched]).toEqual([["first words"], ["/hours"]]);
+      expect(received[2]!.messages.at(-1)!.content.match(/The person doesn't want this looked up on the web\./g)).toHaveLength(2);
+      expect(got.events.filter((event) => event.type === "tool").map((event) => event.code ?? "ok")).toEqual(["ok", "refused", "refused"]);
+    };
+    const chatId = await newChat({ scope: "all" });
+    const forbid = async () => ok(await boris.patch(`${A}/chats/${chatId}`, { web: false }));
+    const card = async (askId: string, question: string) => {
+      reply = searching();
+      received = [];
+      expect(types(await followed({ chatId, askId, question }))).toEqual(["consent", "timing"]);
+    };
+    // In the answer that goes on after the yes, and in one of a conversation that had it already.
+    await card("question-back-01", "When does the pool open?");
+    reply = twice(forbid);
+    await ends(() => consented({ chatId, askId: "question-back-02", of: "question-back-01", grant: "chat" }));
+    await card("question-back-03", "And on Sundays?");
+    await consented({ chatId, askId: "question-back-04", of: "question-back-03", grant: "chat" });
+    reply = twice(forbid);
+    await ends(() => followed({ chatId, question: "And on Mondays?" }));
+    // The choice never to be asked, taken back in the settings.
+    const choose = async (web: string) => ok(await boris.put(`${A}/prefs`, { web }));
+    await choose("always");
+    reply = twice(() => choose("ask"));
+    await ends(() => followed({ chatId, question: "And on Tuesdays?" }));
+    // While that choice stands, it isn't the conversation's yes that counts; and the words of a question allow the web for their answer.
+    await choose("always");
+    reply = twice(forbid);
+    await answered(() => followed({ chatId, question: "And on Fridays?" }));
+    expect(searched).toEqual(["first words", "words after that"]);
+    reply = twice(() => choose("ask"));
+    await answered(() => followed({ chatId, question: "Search the web: when does it open on Saturdays?" }));
+    expect(searched).toEqual(["first words", "words after that"]);
+  });
+
+  it("reads an address that was typed without https, without asking, and none in a question that says not to", async () => {
+    await withWeb();
+    const asked: string[] = [];
+    vi.spyOn(pageFetcher(app), "fetch").mockImplementation(async (url) => {
+      asked.push(String(url));
+      return { url: String(url), title: "Opening hours", text: "The pool opens at nine.", truncated: false } as WebPage;
+    });
+    const chatId = await newChat({ scope: "all" });
+    reply = reading;
+    for (const [question, url] of [
+      ["What does www.example.org say?", "https://www.example.org/"],
+      ["Was steht auf example.org/hours?", "https://example.org/hours"],
+      ["Don't add it twice: www.example.org/hours", "https://www.example.org/hours"],
+    ] as const) {
+      asked.length = 0;
+      const got = await followed({ chatId, question });
+      expect([types(got).includes("consent"), got.text, asked], question).toEqual([false, "It opens at nine [1].", [url]]);
+    }
+    asked.length = 0;
+    for (const question of ["Don't open www.example.org: when does the pool open?", "Öffne example.org/hours nicht. Wann öffnet das Bad?", "Such nicht im Internet: was habe ich zu www.example.org notiert?"]) {
+      received = [];
+      const got = await followed({ chatId, question });
+      expect([types(got).includes("consent"), got.text, asked], question).toEqual([false, "I couldn't read it.", []]);
+      expect(received[0]!.system, question).toContain("the person said no for this answer");
+    }
+    // An address of the app itself is none of the web: it allows no search.
+    reply = searching();
+    expect(types(await followed({ chatId, question: `When does the pool open? See ${app.config.appUrl}/page/pool` }))).toEqual(["consent", "timing"]);
+    expect(searched).toEqual([]);
+  });
+
+  it("tells the chat what the model wrote beside a lookup that broke off, and keeps it as a passing note", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) => write(res, received.length === 1 ? `I'll look that up.\n<${seen.act}>{"tools":[{"find":"pool"` : "I don't know.");
+    const got = await followed({ chatId, question: "When does the pool open?" });
+    const note = { kind: "note", label: "I'll look that up." };
+    expect(got.parts[0]).toEqual({ type: "tools", calls: [], note: note.label });
+    expect([got.text, got.shown.activity]).toEqual(["I don't know.", [note]]);
+    expect((await messagesOf(chatId))[1]).toMatchObject({ content: "I don't know.", activity: [note] });
   });
 
   /** A model that puts milk on the list and wants the web for the rest; it writes the same each time it is asked. */
