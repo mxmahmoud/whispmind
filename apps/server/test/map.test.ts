@@ -215,9 +215,9 @@ describe("map plugin", () => {
       expect(seen[0]).toContain("email=me%40example.org");
       expect(seen[0]).toContain("accept-language=fr");
 
-      const t0 = Date.now();
+      const t0 = performance.now();
       const rev = (await boris.get(`${M}/reverse?lat=48.869&lng=2.331`)).json().result;
-      expect(Date.now() - t0).toBeGreaterThanOrEqual(900);
+      expect(performance.now() - t0).toBeGreaterThanOrEqual(900);
       expect(rev).toMatchObject({ name: "Rue de la Paix", label: "12, Rue de la Paix, Paris, France", lat: 48.869, lng: 2.331, country: "France" });
 
       await boris.get(`${M}/search?q=${encodeURIComponent("tour eiffel")}`);
