@@ -440,8 +440,20 @@ missing."
 
 **Stop** ends an answer where it is: the request to the AI service, and whatever is being looked up. What the answer
 changed before that stays, and the chat says so, "Stopped. What was changed before stays, and can be undone.", with
-the cards and **Undo**. When the answer was already over as Stop arrived, the chat says that Stop came too late. Closing
-the app, or a phone that locks its screen, ends an answer in the same way; closing only the chat doesn't.
+the cards and **Undo**. When the answer was already over as Stop arrived, the chat says that Stop came too late. An
+answer that another window or device of yours is writing in the conversation has **Stop** beside it, too.
+
+**Leaving is not stopping.** Close the chat or the app, or let the phone lock its screen: the server goes on with the
+answer and keeps it in the conversation, with its sources and changes. Back in the chat you read "Still working on the
+answer…" until it is there. Opened anew within an hour, on the same device, the app goes back to that conversation, and a
+dot on the round button says that the answer has come. If it ends while nobody looks for it, you get a notification on
+the browsers and installed web apps where **Get notifications on this device** is on: that your answer is ready, that
+something was changed or waits for you, that the assistant has a question (whether it may look something up on the web),
+or that it couldn't finish. It holds nothing of the text. The Android app doesn't show this one: the answer is in the
+conversation when you open it. Two answers of one person go on like this at the same time, and eight on the whole
+server; one more ends when you leave it. In a conversation that isn't kept there is nothing to come back to once the
+chat is closed for good. When the server itself was restarted in the middle of an answer, the chat says so, and whether
+something had been changed by then, and offers **Try again**.
 
 ### Talking with the assistant
 
@@ -475,8 +487,8 @@ pause. One turn lasts a minute at most. After two minutes without a word, or whe
 turned off, and the button turns it on again. When the connection breaks, the voice says so in a sentence, and later
 what came of your question. A question that was refused is in the field when the voice chat ends, to be sent again. The
 screen stays on while the voice chat listens, thinks, looks something up or speaks, where the browser can keep it on: a
-phone that turns its screen off hides the page, which ends the voice chat and stops what is being looked up. With the
-microphone off, the screen goes off as it always does.
+phone that turns its screen off hides the page, which ends the voice chat. The answer that was being worked on stands in
+the conversation afterwards, and isn't read aloud. With the microphone off, the screen goes off as it always does.
 
 Escape, **End voice chat**, closing the chat, opening the history, hiding the tab and signing out all stop the microphone
 and the voice at once. So does going to another page while you ask about **This page**, as the chat closes then. With
@@ -949,8 +961,9 @@ What remains:
   misleading statements, and an answer that also draws on your own pages may repeat them. Look at the sources an answer
   names, and at each suggested change before you apply it.
 - **Stop** ends the request to the service at once, and what is being looked up, and so does closing the panel of the
-  selection menu. Closing the chat or opening another page doesn't: the answer goes on being written, unless you close
-  the app. What was already sent to the AI service or to the search service can't be taken back.
+  selection menu. Closing the chat or the app, or opening another page, doesn't: the answer goes on being written, and may
+  change what you asked for by the usual rules. What was already sent to the AI service or to the search service can't be
+  taken back.
 
 ## When the service refuses
 

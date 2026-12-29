@@ -892,6 +892,65 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("says that the answer is still being worked on where the server goes on with one that was left, and stops it there", async () => {
+    const stays = { v: 2, stays: true, web: true, search: true, searchHost: "search.example.org" };
+    try {
+      const p = await drawnPanel({ loop: stays });
+      p.breaks(true);
+      p.says({ state: "writing", chatId: "c1", message: null, changed: false });
+      p.loops("It opens ");
+      await p.type("When does the pool open?");
+      await p.send();
+      await vi.waitFor(() => expect(p.texts("[data-assistant-lost]")).toEqual(["Still working on the answer…"]));
+      expect(p.told.filter((t) => t.path === "/stop")).toEqual([]);
+      p.says({ state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "It opens", way: "quick", v: 2, stopped: true } });
+      await act(async () => pressNode(p.box.querySelector("[data-assistant-stop-there]")!));
+      await vi.waitFor(() => expect(p.box.querySelector("[data-assistant-stop-there]")).toBeNull());
+      expect(p.told.filter((t) => t.path === "/stop").map((t) => t.body)).toEqual([{ askId: p.sent[0]!.body.askId }]);
+      expect(p.box.textContent).toContain("Stopped.");
+      expect(p.box.all().some((n) => n.getAttribute("role") === "alert")).toBe(false);
+      await p.leave();
+
+      // One that another window writes in says so, and has its Stop beside it.
+      const other = await drawnPanel({ loop: stays });
+      other.keeps([{ id: "m1", role: "user", content: "When does the pool open?" }], { busy: true });
+      await other.opens();
+      expect(other.box.textContent).toContain("An answer is still being written in this conversation…");
+      await act(async () => pressNode(other.box.querySelector("[data-assistant-stop-there]")!));
+      expect(other.told.filter((t) => t.path === "/stop").map((t) => t.body)).toEqual([{ chatId: "c1" }]);
+      await other.leave();
+      // A server that knows no such request is sent none.
+      const old = await drawnPanel({ loop: { ...stays, stays: undefined } });
+      old.keeps([{ id: "m1", role: "user", content: "When does the pool open?" }], { busy: true });
+      await old.opens();
+      expect(old.box.textContent).toContain("An answer is still being written in this conversation…");
+      expect(old.box.querySelector("[data-assistant-stop-there]")).toBeNull();
+      await old.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("goes back to the conversation that was being answered when the app was closed, and shows a dot for its answer", async () => {
+    const noted = { askId: "question-0001", chatId: "c1", key: "page:p1", scope: "page", pageId: "p1", at: Date.now() - 1000 };
+    const store = new Map([["whispmind-assistant-asking", JSON.stringify(noted)]]);
+    vi.stubGlobal("localStorage", { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value), removeItem: (key: string) => void store.delete(key) });
+    try {
+      const api = async (path: string) =>
+        path === "/info"
+          ? info
+          : path === "/chats/c1"
+            ? { chat: { id: "c1", title: "Pool", effort: "default", busy: false }, messages: [{ id: "m1", role: "user", content: "When does the pool open?" }, { id: "m2", role: "assistant", content: "It opens at nine." }] }
+            : { chats: [], keep: true };
+      const { panel } = await load({}, undefined, { api });
+      await vi.waitFor(() => expect(panel.badge()).toBe(true));
+      expect(store.has("whispmind-assistant-asking")).toBe(false);
+      expect(draw(panel, pageCtx)).toContain("It opens at nine.");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("is there once the server answers what it is, when that failed as the app was opened", async () => {
     vi.useFakeTimers();
     try {
