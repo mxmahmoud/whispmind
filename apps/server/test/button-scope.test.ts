@@ -154,7 +154,30 @@ describe("a button written with a token", () => {
     await refused(write, { type: "ai", instructions: "Look", output: { kind: "rows", databaseId: customers.id } }, "of routines");
     await refused(write, null, "nothing");
     // Without steps, there is nothing to hold.
-    for (const config of [null, undefined, "x", {}, { steps: "x" }]) ok(await script("POST", `/api/pages/${page}/content`, { content: docOf(buttonNode(config)) }));
+    for (const config of [null, undefined, {}]) ok(await script("POST", `/api/pages/${page}/content`, { content: docOf(buttonNode(config)) }));
+  });
+
+  it("is refused with the place of what no app could read in its settings", async () => {
+    const question = (more: object) => button([], { label: "Book", form: { title: "", fields: [{ id: "f1", label: "Nights", type: "number", ...more }] } });
+    const wrong: [unknown, string][] = [
+      [question({ type: "telepathy" }), 'button "Book": form.fields.0.type: '],
+      [question({ label: "" }), 'button "Book": form.fields.0.label: '],
+      [question({ label: undefined }), 'button "Book": form.fields.0.label: '],
+      [button([], { color: "beige" }), 'button "Go": color: '],
+      [{ steps: "x" }, "button: steps: "],
+      ["x", "button: "],
+    ];
+    const before = [await contentOf(page), historyOf(page), allPages()];
+    for (const [config, place] of wrong) {
+      const content = docOf({ type: "callout", attrs: { emoji: "x" }, content: [buttonNode(config)] });
+      for (const [method, url, more] of [["PUT", `/api/pages/${page}/content`, {}], ["POST", `/api/pages/${page}/content`, {}], ["POST", "/api/pages", { workspaceId: team, parentId: null, title: "New" }]] as const) {
+        const res = await script(method, url, { ...more, content });
+        expect([res.statusCode, res.json().error], place).toEqual([400, "bad_content"]);
+        expect(res.json().message).toContain(`Content refused: ${place}`);
+      }
+    }
+    expect([await contentOf(page), historyOf(page), allPages()]).toEqual(before);
+    for (const config of [question({}), null]) ok(await script("POST", `/api/pages/${page}/content`, { content: docOf(buttonNode(config)) }));
   });
 
   it.each(WITH_ROW)("reads nothing outside its spaces by a formula, in %s", async (_, write) => {
@@ -262,6 +285,36 @@ describe("a button that a person set up", () => {
     // Another page has none of it.
     expect((await put(docOf(buttonNode(button(theirs()), "b1")), page)).json()).toEqual(REFUSAL);
     expect((await script("POST", "/api/pages", { workspaceId: team, parentId: id, title: "Copy", content: await read() })).json()).toEqual(REFUSAL);
+  });
+
+  it("may be written back also when no app can read it, but is nothing to make another of", async () => {
+    const id = await alex.createPage(team, "Later");
+    const unread = (label: string) => button([], { label, form: { title: "", fields: [{ id: "f1", label: "Who", type: "telepathy" }] } });
+    // Nobody is in the way of a person in the app: blocks that are moved to another page come this way.
+    ok(await alex.put(`/api/pages/${id}/content`, { content: docOf(buttonNode(unread("Ask"), "b1"), { type: "paragraph" }) }));
+    const { content } = ok(await script("GET", `/api/pages/${id}/content`)).json().content;
+    const put = (...blocks: object[]) => script("PUT", `/api/pages/${id}/content`, { content: docOf(...blocks) });
+    ok(await put({ type: "paragraph", content: [{ type: "text", text: "New" }] }, ...content));
+    ok(await put({ type: "callout", attrs: { emoji: "x" }, content: [content[0]] }));
+    expect(await contentOf(id)).toContain("telepathy");
+    const now = await contentOf(id);
+    expect((await put(buttonNode(unread("Ask them"), "b1"))).json()).toMatchObject({ error: "bad_content" });
+    expect((await script("PUT", `/api/pages/${page}/content`, { content: docOf(content[0]) })).json()).toMatchObject({ error: "bad_content" });
+    expect(await contentOf(id)).toBe(now);
+  });
+
+  it("stays out of reach in a block that was moved into a column with other steps", async () => {
+    const id = await alex.createPage(team, "Moved");
+    ok(await alex.put(`/api/pages/${id}/content`, { content: docOf(buttonNode(button(theirs(), { form }), "b1")) }));
+    const { content } = ok(await script("GET", `/api/pages/${id}/content`)).json().content;
+    const inColumns = (block: object) => script("PUT", `/api/pages/${id}/content`, { content: docOf({ type: "columns", content: [{ type: "column", content: [block] }, { type: "column", content: [{ type: "paragraph" }] }] }) });
+    const before = [await contentOf(id), historyOf(id)];
+    const { attrs } = content[0];
+    const res = await inColumns({ type: "buttonBlock", attrs: { ...attrs, config: { ...attrs.config, steps: [...attrs.config.steps, appendTo(diary)] } } });
+    expect([res.statusCode, res.json()]).toEqual([403, REFUSAL]);
+    expect([await contentOf(id), historyOf(id)]).toEqual(before);
+    ok(await inColumns(content[0]));
+    expect(await contentOf(id)).toContain('"column"');
   });
 
   it("may be written back with the column it is", async () => {
