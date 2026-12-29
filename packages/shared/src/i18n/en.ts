@@ -511,6 +511,7 @@ export const en = {
   "ai.quick.unclear": "I couldn't make a change out of that, so nothing was changed. Say it in other words, with the name of the entry or of the database.",
   "ai.quick.undone": "Undone.",
   "ai.quick.undoneLeft": "Undone, except for what was changed since: {what}.",
+  "ai.quick.waiting": { one: "{items} was already waiting for your press under another answer, so it wasn't suggested a second time.", other: "{items} were already waiting for your press under another answer, so they weren't suggested a second time." },
   "ai.runError.bad_answer": "The AI model gave no answer that could be used. Try again, or word the request differently.",
   "ai.runError.call_limit": "The run reached the most model calls a run may make.",
   "ai.runError.cancelled": "The run was stopped.",

@@ -867,6 +867,14 @@ export interface OpenTitles {
   rows: { title: string; day: string | null }[];
 }
 
+/** What two rows of a database are compared by, without its rows (see OpenTitles). */
+export function titleKeys(db: Db, userId: string, databaseId: string, zone: string): Omit<OpenTitles, "rows"> {
+  const properties = listProperties(db, databaseId);
+  const { date } = nearKeys(db, databaseId, properties);
+  const given = date && (columnDefaultCell(date, { userId, today: dayIn(new Date(), zone) }) as DateValue | undefined);
+  return { title: properties.find((p) => p.type === "title")?.id ?? "", date: date?.id ?? null, day: given?.start ?? null };
+}
+
 /**
  * The rows of a database that aren't done, by title and day (`zone`: the person's), as far as this person can read them: one that they
  * can't must neither hold a new row back nor be hinted at. Without those in the trash and the templates. A database that doesn't tell
@@ -894,11 +902,8 @@ export function openTitles(db: Db, userId: string, databaseId: string, zone: str
     if (open.length >= COMPARED) break;
   }
   const readable = readableChildren(db, userId, databaseId, open.map((row) => row.id));
-  const given = date && (columnDefaultCell(date, { userId, today: dayIn(new Date(), zone) }) as DateValue | undefined);
   return {
-    title: properties.find((p) => p.type === "title")?.id ?? "",
-    date: date?.id ?? null,
-    day: given?.start ?? null,
+    ...titleKeys(db, userId, databaseId, zone),
     rows: open.filter((row) => readable.has(row.id)).map(({ title, day }) => ({ title, day })),
   };
 }

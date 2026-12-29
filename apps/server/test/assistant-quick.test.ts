@@ -588,6 +588,51 @@ describe("AI assistant: quick answers", () => {
     expect(told()).toBe(false);
   });
 
+  it("puts on a new card only what no open one of the conversation holds, kept or not, and says so where nothing is left", async () => {
+    await enable();
+    const list = await shopping();
+    const rows = (...names: string[]) => (seen: Seen) => ({ changes: [{ tool: "add_database_row", arguments: { database: seen.ref("Shopping"), rows: names.map((title) => ({ values: { [list.name]: title } })) }, summary: "Adds them" }] });
+    const added = (got: Read) => (got.events.find((event) => event.type === "changes")?.changes as AiProposalPreview[] | undefined)?.flatMap((one) => one.changes.flatMap((row) => (row.kind === "row" ? row.cells.map((cell) => cell.proposed) : [])));
+    const waits = (count: number, items: string) => tIn("fr", "ai.quick.waiting", { count, items });
+    const chatId = await newChat({ scope: "all" });
+    reply = saying("Bread and tomatoes go on the list.", rows("Bread", "Tomatoes"));
+    expect(added(await quick({ chatId, question: "Put bread and tomatoes on the shopping list" }))).toEqual(["Bread", "Tomatoes"]);
+    reply = saying("Cheese goes on the list, too.", rows("Bread", "Tomatoes", "Cheese"));
+    const second = await quick({ chatId, question: "And cheese, too" });
+    expect([added(second), second.events.at(-1)!.note]).toEqual([["Cheese"], waits(2, "Bread, Tomatoes")]);
+    expect(received.at(-1)!.messages.at(-1)!.content).toContain('- new rows: "Bread", "Tomatoes" in "Shopping"');
+    reply = saying("Bread and cheese go on the list.", rows("Bread", "Cheese"));
+    const third = await followed({ chatId, question: "Bread and cheese, please" });
+    expect([named(third.parts), third.error, third.text]).toEqual([["Bread and cheese go on the list.", "changing", `\n\n${waits(2, "Bread, Cheese")}`, "timing"], null, `Bread and cheese go on the list.\n\n${waits(2, "Bread, Cheese")}`]);
+    // Whole, for the chat: it waits for no card.
+    expect(third.shown).toMatchObject({ whole: true, error: null, text: third.text });
+    expect(third.shown).not.toHaveProperty("changing");
+    const kept = (await messagesOf(chatId)).at(-1)!;
+    expect(kept.content).toBe(third.text);
+    expect(kept).not.toHaveProperty("answer");
+    // Where conversations aren't kept, by the last answer that the browser names.
+    const messages = (question: string) => [{ role: "user", content: "Hello" }, { role: "assistant", content: "Hello!" }, { role: "user", content: question }];
+    reply = saying("Bread goes on the list.", rows("Bread"));
+    const one = await quick({ messages: messages("Put bread on the shopping list") });
+    expect(added(one)).toEqual(["Bread"]);
+    reply = saying("Rice goes on the list, too.", rows("Bread", "Rice"));
+    expect(added(await quick({ messages: messages("And rice"), lastAnswer: one.events.at(-1)!.answer }))).toEqual(["Rice"]);
+  });
+
+  it("knows the reminder it has set when it is asked for it, and cites its note", async () => {
+    await enable();
+    const chatId = await newChat({ scope: "all" });
+    const day = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    reply = saying("I'll remind you.", () => ({ changes: [{ tool: "add_reminder", arguments: { text: "Call the plumber", at: `${day}T08:00` }, summary: "Reminds" }] }));
+    const set = await quick({ chatId, question: "Remind me in two days at 8 to call the plumber" });
+    expect(set.events.at(-1)!.changes[0].proposal.status).toBe("applied");
+    received = [];
+    reply = (res, seen) => write(res, /\[1\] \w{3} [\d-]+ 08:00 \| Call the plumber/.test(seen.text) ? "To call the plumber [1]." : "I can't see your reminders.");
+    const got = await followed({ chatId, question: "What did I want to be reminded of?" });
+    expect([got.text, received.length]).toEqual(["To call the plumber [1].", 1]);
+    expect(got.events.find((event) => event.type === "sources")!.sources).toEqual([{ n: 1, id: set.events.at(-1)!.changes[0].proposal.appliedRef, title: "Call the plumber", cited: true }]);
+  });
+
   it("keeps the changes of a conversation that isn't kept too, and says when the model gave nothing", async () => {
     await enable({ keepChats: false });
     await atOnce();

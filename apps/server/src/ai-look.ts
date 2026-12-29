@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, isCalendarDay, namesFile, shiftDate, type AiLookFailure, type AiLookShown, type AiRunSource, type AiWebConsent, type Locale } from "@whispmind/shared";
+import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, isCalendarDay, namesFile, shiftDate, zonedMinute, type AiLookFailure, type AiLookShown, type AiRunSource, type AiWebConsent, type Locale } from "@whispmind/shared";
 import { changeTargets, describeTargets, fold, type ChangeTarget, type ChangeTool } from "./ai-changes.js";
 import { above, databasesOn, isSample, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, type DatabaseNames, type NearLeft, type NearRow } from "./ai-databases.js";
 import { aiFence } from "./ai-fence.js";
@@ -9,7 +9,7 @@ import type { QuickLookup } from "./ai-quick.js";
 import { AI_PASSING_ERRORS, providerErrorOf, type AiPassage, type AiProvider } from "./ai-types.js";
 import { databaseOfRow } from "./ai-undo.js";
 import { pageFetcher, searchQuery, thinPage, webAddress, WebFetchError, webFile, webHostAllowed, webLine, type WebHostRules, type WebPage } from "./ai-web.js";
-import { askingWords, giveText, giveWords, nothingGiven, spacesNamed, withoutNames, type GivenWords, type Places } from "./ai-words.js";
+import { askingWords, giveText, giveWords, nothingGiven, spacesNamed, withoutNames, type GivenWords, type Places, type Words } from "./ai-words.js";
 import { peopleNames } from "./buttons.js";
 import { prosemirrorToText, readContent } from "./collab.js";
 import { listProperties } from "./databases.js";
@@ -17,6 +17,7 @@ import type { Db } from "./db/index.js";
 import { pages, users } from "./db/schema.js";
 import { toModelMarkdown } from "./markdown.js";
 import { getChain, isTrashed, pageReader, roleFromChain, spacesReadBy } from "./permissions.js";
+import { listReminders } from "./reminders.js";
 import { refreshCellsText, rowCellsText } from "./search-index.js";
 import { matchesMoreThan, openMatches, pageMatches, readBy } from "./search-matches.js";
 import { getInstanceSettings } from "./settings.js";
@@ -485,6 +486,67 @@ export function passageWithout({ db, collab }: FastifyInstance, { id, text }: Ai
   return lines.join("\n");
 }
 
+/** Reminders given at once, and the characters of what one is of and of the title of its page, at most. */
+const REMINDERS = { most: 20, text: 160, page: 80 };
+
+/**
+ * The person's own open reminders, as the app lists them (listReminders): a line each, the soonest first, with the time on their clock,
+ * what it is of, and what else tells it apart. Where there are more than fit, those to come have the room before those that went off
+ * and were never marked as done, and the last line says how many aren't listed.
+ *
+ * What a reminder is of may be a line of a page that others write in, and may name one: `give` is asked of all that it shows, and notes
+ * what is given. Those that it refuses are left out and counted. `days`: only those that go off then. `page`: only those of this page.
+ * `number`: gives the page of each its number as a source.
+ */
+export function reminderLines(
+  app: FastifyInstance,
+  userId: string,
+  opts: { places: Places; give(words: Words): boolean; zone: string; now: Date; room: number; days?: { from: string; to: string }; page?: string; number?(page: { id: string; title: string }): number },
+): { text: string; refused: number } {
+  const { places, give, zone, now, days } = opts;
+  const plain = (text: string) => text.replace(/\|/g, "/").replace(/\s+/g, " ").trim();
+  const open = listReminders(app.db, userId, now).flatMap((r) => {
+    const at = zonedMinute(new Date(Math.max(Date.parse(r.remindAt), Date.parse(r.snoozedUntil ?? r.remindAt))), zone).replace("T", " ");
+    const day = at.slice(0, 10);
+    return (opts.page === undefined || r.pageId === opts.page) && (!days || (day >= days.from && day <= days.to)) ? [{ ...r, at }] : [];
+  });
+  const inTurn = [...open.filter((r) => !r.due), ...open.filter((r) => r.due).reverse()];
+  const listed: { at: string; id: string; title: string; line: string }[] = [];
+  let refused = 0;
+  let length = 0;
+  let next = 0;
+  for (; next < inTurn.length && listed.length < REMINDERS.most; next++) {
+    const r = inTurn[next]!;
+    const may = askingWords(places, give, r.pageId);
+    // What they wrote themselves names nobody; the line of a page may hold the title of another one, or somebody's name.
+    const text = may(r.pageId) ? (r.source === "custom" ? r.text : passageWithout(app, { id: r.pageId, title: "", text: r.text }, may)) : null;
+    if (text === null) {
+      refused++;
+      continue;
+    }
+    const title = plain(r.pageTitle);
+    const of = plain(text) || title || "Untitled";
+    // The date in the page may be another moment: a reminder can come a day before it, or be put off.
+    const date = r.date.replace("T", " ");
+    const line = [
+      withWeekday(r.at),
+      cut(of, REMINDERS.text),
+      ...(r.due ? ["went off, not marked as done"] : []),
+      ...(r.at.startsWith(date) ? [] : [`for ${withWeekday(date)}`]),
+      ...(title && fold(title) !== fold(of) ? [`on "${cut(title, REMINDERS.page)}"`] : []),
+    ].join(" | ");
+    // With its number.
+    if (length + line.length + 6 > opts.room) break;
+    length += line.length + 6;
+    listed.push({ at: r.at, id: r.pageId, title: r.pageTitle, line });
+  }
+  const left = inTurn.slice(next);
+  const [later, over] = [left.filter((r) => !r.due).length, left.filter((r) => r.due).length];
+  const lines = listed.sort((a, b) => a.at.localeCompare(b.at)).map(({ id, title, line }) => `${opts.number ? `[${opts.number({ id, title })}] ` : ""}${line}`);
+  const more = [...(later ? [`${later} that ${later === 1 ? "comes" : "come"} later`] : []), ...(over ? [`${over} that went off longer ago`] : [])];
+  return { text: [...lines, ...(more.length ? [`Not listed: ${more.join(", ")}.`] : [])].join("\n"), refused };
+}
+
 // --- Looking something up ---------------------------------------------------------------------------------------------------------------
 
 /** What a lookup works with. All of it is the server's: nothing in it comes from a model. */
@@ -941,7 +1003,7 @@ function daysOf(first: unknown, last: unknown): { from: string; to: string } | n
   return { from, to: days[1]! < most ? days[1]! : most };
 }
 
-/** The rows of some days in all the databases the person may read: what is on then, whatever is near today. */
+/** The rows of some days in all the databases the person may read: what is on then, whatever is near today, with their own reminders of those days. */
 export function days(ctx: LookContext, asked: { from: string; to: string }): LookResult {
   const { db } = ctx.app;
   if (!ctx.everything) return failed("refused", SAID.onlyOpen);
@@ -953,8 +1015,15 @@ export function days(ctx: LookContext, asked: { from: string; to: string }): Loo
   // Those that the open page shows first, then the ones changed last.
   const onPage = ctx.open ? databasesOn(db, ctx.userId, [ctx.open]) : [];
   const inOrder = [...new Map([...onPage.flatMap((id) => all.find((d) => d.id === id) ?? []), ...all].map((d) => [d.id, { id: d.id, title: d.title }])).values()];
-  const rows = rowsOfDays(ctx, inOrder.slice(0, DATABASES), span, room, inOrder.slice(DATABASES));
-  return rows.text ? gave(rows.text, { rows: rows.listed }) : failed("limit", SAID.noRoom);
+  const give = (words: Words) => {
+    giveWords(ctx.state.given, words);
+    return true;
+  };
+  const { text } = reminderLines(ctx.app, ctx.userId, { places: ctx.places, give, zone: ctx.zone, now: ctx.now, room: Math.floor(room / 5), days: span });
+  // Said also when there are none: a model that isn't told goes on searching for them.
+  const reminders = aiFence.block(ctx.tag, text || "(none)", { kind: "their open reminders of these days", from: span.from, to: span.to });
+  const rows = rowsOfDays(ctx, inOrder.slice(0, DATABASES), span, room - reminders.length - 2, inOrder.slice(DATABASES));
+  return rows.text ? gave(`${rows.text}\n\n${reminders}`, { rows: rows.listed }) : failed("limit", SAID.noRoom);
 }
 
 /** Sections of the app's help on some words, each under a number. They are the app's own text, and nobody else's words. */

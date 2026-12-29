@@ -512,6 +512,7 @@ export const fr: Messages = {
   "ai.quick.unclear": "Je n'ai pas pu en faire une modification, rien n'a donc été modifié. Dites-le autrement, avec le nom de l'entrée ou de la base de données.",
   "ai.quick.undone": "C'est annulé.",
   "ai.quick.undoneLeft": "C'est annulé, sauf pour ce qui a changé depuis : {what}.",
+  "ai.quick.waiting": { one: "{items} attendait déjà votre appui sous une autre réponse : rien n'a été proposé une seconde fois.", other: "{items} attendaient déjà votre appui sous une autre réponse : rien n'a été proposé une seconde fois." },
   "ai.runError.bad_answer": "Le modèle d'IA n'a donné aucune réponse utilisable. Réessayez ou formulez la demande autrement.",
   "ai.runError.call_limit": "L'exécution a atteint le nombre maximal d'appels au modèle.",
   "ai.runError.cancelled": "L'exécution a été arrêtée.",
