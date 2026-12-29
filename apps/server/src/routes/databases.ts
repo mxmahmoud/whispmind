@@ -510,6 +510,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       ...input,
       position: nextPosition(db, input.workspaceId, input.parentId),
       userId: user.id,
+      fullWidth: user.fullWidthPages,
     });
     const { page, role } = requireDatabase(db, user.id, id, "viewer");
     // Rows added another way (synced from a device, moved in…) get their number when the database is read.
@@ -1299,6 +1300,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
             title: title ?? input.title ?? "",
             icon: input.icon ?? null,
             props: values,
+            fullWidth: user.fullWidthPages,
             position,
             createdBy: user.id,
           })
@@ -1350,7 +1352,18 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const { page: database } = requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
     const id = randomUUID();
     db.insert(pages)
-      .values({ id, kind: "row", template: true, workspaceId: database.workspaceId, parentId: database.id, title: "", props: {}, createdBy: user.id })
+      .values({
+        id,
+        kind: "row",
+        template: true,
+        workspaceId: database.workspaceId,
+        parentId: database.id,
+        title: "",
+        props: {},
+        // Rows made from it take its width.
+        fullWidth: user.fullWidthPages,
+        createdBy: user.id,
+      })
       .run();
     return { template: { id, title: "", icon: null } };
   });

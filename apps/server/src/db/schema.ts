@@ -46,6 +46,8 @@ export const users = sqliteTable(
     pdfPreview: integer("pdf_preview", { mode: "boolean" }).notNull().default(true),
     // A page this person creates opens with the cursor in its title, ready to be named; on until they turn it off.
     nameNewPages: integer("name_new_pages", { mode: "boolean" }).notNull().default(true),
+    // The pages, databases and rows this person creates start full width; off until they turn it on.
+    fullWidthPages: integer("full_width_pages", { mode: "boolean" }).notNull().default(false),
     // What this person asks the assistant to change is changed at once, where ai-waits.ts allows it; off until they turn it on.
     applyAiChanges: integer("apply_ai_changes", { mode: "boolean" }).notNull().default(false),
     // How the properties of database rows opened as pages show for this person, unless a page chooses for everyone.

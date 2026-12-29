@@ -18,6 +18,19 @@ It is a personal setting, on by default: **My account › Appearance › Name a 
 offered on the "Pages made of blocks" step of the guided tour. Turned off, "/page" only adds the link and stays on the
 page.
 
+## Starting new pages full width
+
+A page starts as a centered column, and **Full width** in its **⋯** menu lets it use the whole width of the window. With
+**My account › Appearance › Start new pages full width**, off by default, the pages you create start that way: pages,
+databases, rows and row templates, notes in the inbox and daily notes. Each of them can still change it in its menu.
+
+- What is made from a template or as a copy keeps the width of the template or the original, a daily note with a
+  template too. Pages that an import makes, and those Whispmind makes itself (your home, the inbox, the journal), stay a
+  centered column.
+- The setting counts for whoever creates the page, and the page then looks the same for everyone. Rows and pages added by
+  a routine, a button, a public form or an API token follow the setting of the person they are added for.
+- It belongs to your account on one server: the space on your computer, in the desktop app, has its own.
+
 ## Selecting several blocks
 
 Several blocks can be selected at once, to copy, cut, delete, duplicate or move them together. Selected blocks are

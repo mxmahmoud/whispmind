@@ -66,6 +66,8 @@ export const fr: Messages = {
   "account.nav.twoFactor": "Double facteur",
   "account.nameNewPages": "Nommer une page dès sa création",
   "account.nameNewPagesHelp": "Une nouvelle page s'ouvre aussitôt, le curseur dans son titre et son texte sélectionné : il suffit de taper son nom. La commande /page ouvre aussi la sous-page qu'elle crée.",
+  "account.fullWidthPages": "Créer les nouvelles pages en pleine largeur",
+  "account.fullWidthPagesHelp": "Les pages, bases de données et lignes que vous créez occupent toute la largeur de la fenêtre. Celles créées à partir d'un modèle gardent la largeur de celui-ci. Chaque page reste réglable avec Pleine largeur dans son menu.",
   "account.newPassword": "Nouveau mot de passe",
   "account.otherDevices": "Les autres appareils connectés à ce compte seront déconnectés.",
   "account.pageProperties": "Propriétés des pages de base de données",

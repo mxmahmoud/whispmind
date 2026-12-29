@@ -121,6 +121,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     if (input.pdfPreview !== undefined) set.pdfPreview = input.pdfPreview;
     if (input.pageProperties !== undefined) set.pageProperties = input.pageProperties;
     if (input.nameNewPages !== undefined) set.nameNewPages = input.nameNewPages;
+    if (input.fullWidthPages !== undefined) set.fullWidthPages = input.fullWidthPages;
     if (input.applyAiChanges !== undefined) set.applyAiChanges = input.applyAiChanges;
     if (changesEmail) set.email = input.email;
     if (input.newPassword) set.passwordHash = await hashPassword(input.newPassword);

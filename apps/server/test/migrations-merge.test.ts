@@ -60,6 +60,10 @@ const UPSTREAM_UNUSED = {
 
 // The original's release 6.3.0 writes the search text of pages again. This fork ships the same file as 0085_search_nested_blocks.
 const UPSTREAM_SEARCH = { tag: "0064_search_nested_blocks", when: 1798112767607, hash: "cc679b3d666e64c2e5bb439c33c766e56bf2434cfbfbe5c4805e87e5659f4de7" };
+// One more of its 6.3.0, for a column that this fork doesn't have.
+const UPSTREAM_CONFIG_HASH = { tag: "0065_public_form_config_hash", when: 1798112767608, sql: "ALTER TABLE `public_forms` ADD `config_hash` text;" };
+// The original's release 6.4.0 adds a personal setting. This fork ships the same file, with the same date, as 0090_full_width_pages.
+const UPSTREAM_FULL_WIDTH = { tag: "0066_full_width_pages", when: 1798406793315, hash: "88bbd1d68c1c7f83d5da0f6e727a28b038f3d2f3857558cbf12584260a34f746" };
 
 const dirs: string[] = [];
 const dbs: Database.Database[] = [];
@@ -436,6 +440,40 @@ it("doesn't run the original's 6.3.0 migration of the search text a second time,
   expect(recorded(db.$client).map((r) => r.hash).sort()).toEqual([...hashes, UPSTREAM_EQUIVALENTS[UPSTREAM_COVER.fork][0]].sort());
   expect(structure(db.$client)).toEqual(structure(fresh()));
   expect(db.$client.prepare("SELECT count(*) AS n FROM content_text_stale").get()).toEqual({ n: 0 });
+  expect(db.$client.pragma("foreign_key_check")).toEqual([]);
+});
+
+it("upgrades a data folder of the original's 6.4.0, whose setting for new pages it already has", () => {
+  const tag = forkTag("full_width_pages");
+  expect(hashOf(tag)).toBe(UPSTREAM_FULL_WIDTH.hash);
+  expect(entries[position(tag)].when).toBe(UPSTREAM_FULL_WIDTH.when);
+  const dir = upstreamDevelopFolder(true);
+  const journalFile = path.join(dir, "meta/_journal.json");
+  const upstream = JSON.parse(fs.readFileSync(journalFile, "utf8"));
+  for (const { tag, when } of [UPSTREAM_UNUSED, UPSTREAM_SEARCH, UPSTREAM_CONFIG_HASH, UPSTREAM_FULL_WIDTH])
+    upstream.entries.push({ idx: upstream.entries.length, version: "6", when, tag, breakpoints: true });
+  fs.writeFileSync(journalFile, JSON.stringify(upstream));
+  fs.copyFileSync(UPSTREAM_UNUSED.file, path.join(dir, `${UPSTREAM_UNUSED.tag}.sql`));
+  fs.copyFileSync(path.join(migrations, `${forkTag("search_nested_blocks")}.sql`), path.join(dir, `${UPSTREAM_SEARCH.tag}.sql`));
+  fs.writeFileSync(path.join(dir, `${UPSTREAM_CONFIG_HASH.tag}.sql`), UPSTREAM_CONFIG_HASH.sql);
+  fs.copyFileSync(path.join(migrations, `${tag}.sql`), path.join(dir, `${UPSTREAM_FULL_WIDTH.tag}.sql`));
+  const db = open();
+  migrate(db, { migrationsFolder: dir });
+  db.$client.exec(`
+    INSERT INTO users (id, email, name, password_hash, full_width_pages) VALUES ('on', 'on@example.org', 'Synthetic', 'x', 1);
+    INSERT INTO users (id, email, name, password_hash) VALUES ('off', 'off@example.org', 'Synthetic', 'x');
+  `);
+
+  applyMigrations(db, migrations);
+
+  expect(recorded(db.$client).filter((r) => r.hash === UPSTREAM_FULL_WIDTH.hash)).toHaveLength(1);
+  expect(db.$client.prepare("SELECT id, full_width_pages AS wide FROM users ORDER BY id").all()).toEqual([
+    { id: "off", wide: 0 },
+    { id: "on", wide: 1 },
+  ]);
+  // The schema of a fresh database, but for the column that only the original has.
+  db.$client.exec("ALTER TABLE public_forms DROP COLUMN config_hash");
+  expect(structure(db.$client)).toEqual(structure(fresh()));
   expect(db.$client.pragma("foreign_key_check")).toEqual([]);
 });
 

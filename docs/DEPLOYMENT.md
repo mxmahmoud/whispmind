@@ -161,10 +161,10 @@ the code, publish your version and set `SOURCE_CODE_URL` in `packages/shared/src
 ## Upgrading from Nootion
 
 Whispmind continues Nootion (see [PROVENANCE.md](project/PROVENANCE.md)) and starts on a data folder used by
-Nootion, up to the version recorded there, or by the borotj fork of it: the database and the files are used as they
-are, and migrations that both projects ship under different numbers are recorded, not run twice. The database keeps
-its file name, `nootion.db`, for compatibility. Moving from a newer Nootion release, or back to Nootion afterwards,
-is not supported: restore a backup instead. Back up the data folder before switching.
+Nootion, up to its release 6.4.0, or by the borotj fork of it, up to the version recorded there: the database and the
+files are used as they are, and migrations that both projects ship under different numbers are recorded, not run twice.
+The database keeps its file name, `nootion.db`, for compatibility. Moving from a newer Nootion release, or back to
+Nootion afterwards, is not supported: restore a backup instead. Back up the data folder before switching.
 
 Nootion 6.3.0 can indent blocks under another block. Whispmind keeps them and shows them indented, but can't make or
 fold them yet ([EDITOR.md](EDITOR.md#blocks-indented-under-another-block)). Whispmind 6.2.4 and 6.2.5 don't start on a

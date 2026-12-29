@@ -9,6 +9,7 @@ import { currentTokenScope, scopeAllows, withoutTokenScope } from "./api-tokens.
 import { notFound } from "./http.js";
 import { copyTree } from "./templates.js";
 import { childOf, toSummary } from "./pages.js";
+import { startsFullWidth } from "./users.js";
 
 /**
  * Daily notes: one page per day, under a "Journal" page at the top of the person's personal space. A note is found by
@@ -123,7 +124,17 @@ export async function openDailyNote(db: Db, collab: Collab, dataDir: string, use
   const title = journalTitle(date);
   const page = db
     .insert(pages)
-    .values({ id: randomUUID(), workspaceId: journal.workspaceId, parentId: journalId, title, icon: "🗓️", position, createdBy: userId, journalDate: date })
+    .values({
+      id: randomUUID(),
+      workspaceId: journal.workspaceId,
+      parentId: journalId,
+      title,
+      icon: "🗓️",
+      fullWidth: startsFullWidth(db, userId),
+      position,
+      createdBy: userId,
+      journalDate: date,
+    })
     .returning()
     .get();
   if (templateId) {

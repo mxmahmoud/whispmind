@@ -4,9 +4,14 @@ import { createSession, LEGACY_SESSION_COOKIE, noteOpening, prolongSession, SESS
 
 /** Signs a person in on the device that asks; returns the token of the sign-in. */
 export function startSession(app: FastifyInstance, reply: FastifyReply, userId: string, ttlMs?: number): string {
-  const { token, expiresAt } = createSession(app.db, userId, ttlMs, deviceAsking(app, reply));
+  const { token, expiresAt } = newSession(app, reply, userId, ttlMs);
   setSessionCookie(app, reply, token, expiresAt);
   return token;
+}
+
+/** The same without the cookie, for a sign-in that more than one answer hands out (routes/desktop.ts). */
+export function newSession(app: FastifyInstance, reply: FastifyReply, userId: string, ttlMs?: number): { token: string; expiresAt: Date } {
+  return createSession(app.db, userId, ttlMs, deviceAsking(app, reply));
 }
 
 /** The kind of device a request comes from. On somebody's own computer, only the app opens Whispmind. */
@@ -37,7 +42,7 @@ export function keepSignedIn(app: FastifyInstance, reply: FastifyReply, token: s
   }
 }
 
-function setSessionCookie(app: FastifyInstance, reply: FastifyReply, token: string, expiresAt: Date): void {
+export function setSessionCookie(app: FastifyInstance, reply: FastifyReply, token: string, expiresAt: Date): void {
   reply.setCookie(SESSION_COOKIE, token, {
     path: "/",
     httpOnly: true,

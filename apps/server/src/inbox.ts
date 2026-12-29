@@ -9,6 +9,7 @@ import { getPageRole } from "./permissions.js";
 import { currentTokenScope, scopeAllows, withoutTokenScope } from "./api-tokens.js";
 import { notFound } from "./http.js";
 import { childOf, nextPosition, toSummary } from "./pages.js";
+import { startsFullWidth } from "./users.js";
 
 const TITLE_MAX = 200;
 
@@ -97,6 +98,7 @@ export async function capture(db: Db, collab: Collab, userId: string, input: Cap
       workspaceId: inbox.workspaceId,
       parentId: inboxId,
       title,
+      fullWidth: startsFullWidth(db, userId),
       position: nextPosition(db, inbox.workspaceId, inboxId),
       createdBy: userId,
     })

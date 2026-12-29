@@ -32,6 +32,8 @@ struct Running {
 #[derive(Default)]
 pub struct Local {
     running: Mutex<Option<Running>>,
+    /// Held while the server is started, so that two calls at once don't start two on the same data.
+    starting: Mutex<()>,
 }
 
 fn random_hex(bytes: usize) -> String {
@@ -131,11 +133,15 @@ fn user_name() -> String {
 
 impl Local {
     /// Starts the server if it isn't running, waits until it answers, and returns its port and token.
+    /// A second call while the server is still starting (a web view can send a command twice) waits for the same server.
     pub async fn ensure_started(&self, app: &AppHandle) -> Result<(u16, String), String> {
-        if let Some((port, token)) = self.alive() {
-            return Ok((port, token));
-        }
-        let (port, token) = self.spawn(app)?;
+        let (port, token) = {
+            let _starting = self.starting.lock().unwrap();
+            match self.alive() {
+                Some(running) => running,
+                None => self.spawn(app)?,
+            }
+        };
         wait_until_ready(port).await?;
         Ok((port, token))
     }
@@ -242,7 +248,8 @@ async fn wait_until_ready(port: u16) -> Result<(), String> {
     Err("start_timeout".into())
 }
 
-/// A one-time address that signs the user in and lands on their home page.
+/// An address that signs the user in and lands on their home page. It works for a minute, and from its first use on for
+/// some seconds.
 pub async fn sign_in_url(port: u16, token: &str) -> Result<String, String> {
     #[derive(Deserialize)]
     struct Ticket {
