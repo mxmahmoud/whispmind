@@ -601,7 +601,7 @@ describe("the activity log", () => {
   });
 
   it("names its lines in all five languages", () => {
-    expect([...AUDIT_CATEGORIES.ai]).toEqual(["ai.run_started", "ai.run_finished", "ai.run_stopped", "ai.proposal_applied", "ai.proposal_undone"]);
+    expect([...AUDIT_CATEGORIES.ai]).toEqual(["ai.run_started", "ai.run_finished", "ai.run_stopped", "ai.proposal_applied", "ai.proposal_undone", "ai.own_words"]);
     for (const locale of LOCALES) {
       const texts = [...AUDIT_CATEGORIES.ai.map((a) => `audit.action.${a}`), "audit.category.ai", "audit.via.chat", "audit.via.automation"].map((key) => tIn(locale, key as MessageKey));
       expect(texts.filter((text) => text.startsWith("audit."))).toEqual([]);

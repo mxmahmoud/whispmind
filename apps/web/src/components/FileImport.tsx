@@ -7,6 +7,7 @@ import { useRefreshPages, useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { pageTitle } from "../lib/tree";
 import { formatSize } from "../editor/nodes";
+import { OwnWordsTick } from "./OwnWords";
 import { Button, ErrorText, Modal, Select } from "./ui";
 import { askConfirm } from "../lib/confirm";
 
@@ -57,6 +58,7 @@ export function FileImport({ workspaceId: fixedSpace, parentId, parentTitle }: {
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
+  const [own, setOwn] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const qc = useQueryClient();
   const refreshPages = useRefreshPages();
@@ -77,9 +79,11 @@ export function FileImport({ workspaceId: fixedSpace, parentId, parentTitle }: {
   }, [job?.status, job?.id, job?.undone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = useMutation({
-    mutationFn: () => upload({ workspaceId, ...(parentId ? { parentId } : {}) }, files, setProgress),
+    mutationFn: () => upload({ workspaceId, ...(parentId ? { parentId } : {}), ...(own ? { own: "true" } : {}) }, files, setProgress),
     onSuccess: ({ job }) => {
       setFiles([]);
+      // Said of these files, not of the next ones.
+      setOwn(false);
       qc.setQueryData<FileImportStatus>(key, { job });
       return qc.invalidateQueries({ queryKey: key });
     },
@@ -176,6 +180,8 @@ export function FileImport({ workspaceId: fixedSpace, parentId, parentTitle }: {
           </ul>
         </div>
       )}
+
+      <OwnWordsTick checked={own} onChange={setOwn} disabled={start.isPending} />
 
       <div className="flex items-center gap-3">
         <Button onClick={() => start.mutate()} disabled={!files.length || running || start.isPending || !workspaceId}>

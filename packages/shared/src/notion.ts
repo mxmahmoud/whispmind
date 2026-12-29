@@ -9,6 +9,8 @@ export const notionImportInput = z.object({
   parentId: z.string().min(1).nullable().optional(),
   /** Reconsider unchanged source units, without replacing local edits or existing collaborative content. */
   refresh: z.boolean().optional(),
+  /** The person says that they wrote it themselves: it isn't noted as from outside. */
+  own: z.boolean().optional(),
 });
 export type NotionImportInput = z.infer<typeof notionImportInput>;
 

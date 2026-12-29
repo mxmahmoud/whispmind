@@ -374,7 +374,7 @@ conversations, which are still shown with their steps, and for a tab that was op
     reply run: what was read up to then decides whether they are made at once or wait (`ai-waits.ts`, `ai-words.ts`),
     and the model is told what became of each. They are made or kept with the functions of `ai-proposals.ts`. An answer
     with changes is a row of `ai_runs` that is done from the start (recipe `quick`): lists, limits and the worker leave
-    it out. `ai-outside.ts` says which databases hold texts from outside (a row of `instance_settings`).
+    it out. `ai-outside.ts` says which pages and databases hold texts from outside (table `outside_pages`).
   - *The web.* A search and its pages go through `ai-web.ts`, like those of a run. A model never hands over an address:
     it names a page by a handle that the server made for this answer, `w…` for a result of one of its searches and
     `u…` for an address that the person typed into the question. The server's switches (`aiRuns`, `aiWeb`), the search

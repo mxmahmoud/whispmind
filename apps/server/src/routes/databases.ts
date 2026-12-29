@@ -116,6 +116,7 @@ import { noteOrigin, noteOutside } from "../ai-outside.js";
 import { cellsChanged, expectedCells } from "../ai-undo.js";
 import { fromAutomation, removedRows, rowSnapshot, serverTimeZone } from "../automations.js";
 import { changeOrigin } from "../origin.js";
+import { noteOwnImport, saysOwn } from "./own-words.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "../column-rules.js";
 import { assertUnlocked } from "../locks.js";
@@ -1706,7 +1707,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
 
   app.post<{ Params: { id: string } }>("/:id/import", async (req) => {
     const user = requireUser(req);
-    const input = parseBody(z.object({ csv: z.string().min(1), createColumns: z.boolean().default(true) }), req.body);
+    const input = parseBody(z.object({ csv: z.string().min(1), createColumns: z.boolean().default(true), own: z.boolean().optional() }), req.body);
+    const own = saysOwn(req, input.own);
     // An import may add columns and options: not into a locked database.
     const { page: database } = requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
     const csv = parseCsv(input.csv);
@@ -1755,10 +1757,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // Unique constraints, as for rows added one by one: a repeated value refuses the whole import.
       // Read through `db`: the same connection, so it sees the rows just written in this transaction.
       assertUniqueAfterImport(db, database.id, added, visibleRow(user.id, database.id));
-      // The file may be anybody's; so are the names of its columns and options.
-      noteOutside(db, plan.newColumns.length || plan.options.size ? [database.id] : added, "import");
+      // The file may be anybody's, unless the person says it is theirs; so are the names of its columns and options.
+      if (!own) noteOutside(db, plan.newColumns.length || plan.options.size ? [database.id] : added, "import");
     });
     assignUniqueIds(db, database.id);
+    if (own) noteOwnImport(req, { type: "page", id: database.id, label: database.title });
     return { imported: plan.rows.length, createdColumns: plan.newColumns.map((c) => c.name), ignoredColumns: plan.ignored };
   });
 };

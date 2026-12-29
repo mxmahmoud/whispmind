@@ -56,6 +56,7 @@ import { usePageActions } from "../lib/pageActions";
 import { CompactPage, pageBox } from "../lib/compact";
 import { useStartPage } from "../lib/home";
 import { MoveDialog } from "../components/PageMenu";
+import { OwnWordsItem } from "../components/OwnWords";
 import { pageRoleLabel } from "../lib/labels";
 import { blockHostLocation, pageTitle } from "../lib/tree";
 import { Button } from "../components/ui";
@@ -576,6 +577,7 @@ function PageView({ page }: { page: PageDetail }) {
               <Home size={15} className="text-neutral-500" /> {start.isStart ? t("home.backToPersonal") : t("home.useAsStart")}
             </button>
           )}
+          {canManage && <OwnWordsItem page={page} onClose={() => setMenu(null)} />}
         </Popover>
       )}
       {adding?.what === "icon" && (

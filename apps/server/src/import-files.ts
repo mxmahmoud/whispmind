@@ -49,6 +49,8 @@ export interface FileImportOptions {
   workspaceId: string;
   parentId: string | null;
   userId: string;
+  /** Whether that person says they wrote it themselves: else it is noted as from outside (ai-outside.ts). */
+  own: boolean;
   job: FileImportServerJob;
   log?: (message: string, data?: Record<string, unknown>) => void;
 }
@@ -548,7 +550,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
         props: kind === "row" ? (props ?? {}) : null,
       })
       .run();
-    noteOutside(db, [id], "import");
+    if (!o.own) noteOutside(db, [id], "import");
     n.pageId = id;
     n.title = (n.rowValues?.title ?? title).slice(0, 500);
     if (!parentId || parentId === o.parentId) job.created.push(id);
@@ -577,7 +579,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
     db.insert(databaseViews)
       .values({ id: randomUUID(), databaseId: id, name: t("view.defaultTable"), type: "table", position: 0 })
       .run();
-    noteOutside(db, [id], "import");
+    if (!o.own) noteOutside(db, [id], "import");
     n.pageId = id;
     n.title = n.name;
     if (!parentId || parentId === o.parentId) job.created.push(id);

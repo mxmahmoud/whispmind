@@ -16,6 +16,7 @@ import { pageTitle } from "../lib/tree";
 import { Popover } from "../database/Popover";
 import { Modal, Select } from "./ui";
 import { canOrganise, moveToSpace, SpaceMoveConfirm } from "./SpaceMove";
+import { OwnWordsItem } from "./OwnWords";
 import { ReminderDialog } from "./ReminderDialog";
 import { pageIcon } from "../lib/icons";
 import { showAlert } from "../lib/confirm";
@@ -129,6 +130,7 @@ export function PageMenu({
                 {t("fileImport.menu")}
               </Item>
             )}
+            <OwnWordsItem page={page} onClose={onClose} />
             <Item icon={<Trash2 size={15} />} onClick={run(trash)} danger>
               {t("page.trash")}
             </Item>

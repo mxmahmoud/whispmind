@@ -13,6 +13,7 @@ import { api } from "../lib/api";
 import { useRefreshPages, useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { IMPORT_COUNTS, importCompletion, importPhase, importOutcome, importDetail, importDetails, importReportCsv } from "../lib/notion-report";
+import { OwnWordsTick } from "./OwnWords";
 import { Button, ErrorText, Field, Rich, Select } from "./ui";
 import { askConfirm } from "../lib/confirm";
 
@@ -25,6 +26,7 @@ export function NotionImport() {
   const [token, setToken] = useState("");
   const [newToken, setNewToken] = useState(false);
   const [refresh, setRefresh] = useState(false);
+  const [own, setOwn] = useState(false);
   const qc = useQueryClient();
   const refreshPages = useRefreshPages();
 
@@ -47,12 +49,13 @@ export function NotionImport() {
     mutationFn: (withToken: boolean) =>
       api<{ job: NotionImportJob }>(`/import/notion`, {
         method: "POST",
-        body: { workspaceId, ...(withToken ? { token: token.trim() } : {}), ...(refresh && !withToken ? { refresh: true } : {}) },
+        body: { workspaceId, ...(withToken ? { token: token.trim() } : {}), ...(refresh && !withToken ? { refresh: true } : {}), ...(own ? { own } : {}) },
       }),
     onSuccess: ({ job }) => {
       setToken("");
       setNewToken(false);
       setRefresh(false);
+      setOwn(false);
       // The new job shows at once, in place of the last one.
       qc.setQueryData<NotionImportStatus>(["notion-import", workspaceId], (old) => ({ connected: true, lastImportAt: old?.lastImportAt ?? null, job, releasable: old?.releasable ?? null }));
       return qc.invalidateQueries({ queryKey: ["notion-import", workspaceId] });
@@ -133,6 +136,7 @@ export function NotionImport() {
                   onChange={(e) => setToken(e.target.value)}
                 />
                 <p className="text-xs text-neutral-500">{t("notion.tokenHelp")}</p>
+                <OwnWordsTick checked={own} onChange={setOwn} disabled={running} />
                 <div className="flex gap-2">
                   <Button type="submit" disabled={running || start.isPending || token.trim().length < 10}>
                     {t("notion.start")}
@@ -167,6 +171,7 @@ export function NotionImport() {
                     <span className="block text-xs text-neutral-500">{t("notion.refreshHelp")}</span>
                   </span>
                 </label>
+                <OwnWordsTick checked={own} onChange={setOwn} disabled={running} />
                 <div className="flex flex-wrap gap-2">
                   <Button onClick={() => start.mutate(false)} disabled={running || start.isPending}>
                     {t("notion.again")}

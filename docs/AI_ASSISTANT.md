@@ -370,6 +370,18 @@ change for which something from outside was read (the web, a calendar, the answe
 imported file). Rows that came from a calendar you had stopped following before the update to 6.2.3 count as your own,
 as nothing tells any more where they came from.
 
+<a id="texts-of-your-own-that-count-as-from-outside"></a>
+
+**What you wrote yourself, elsewhere.** An imported file may be anybody's, so its pages count as from outside, also when
+they are your own notes from another tool. Say so at the import with **I wrote this myself**: the tick is there for files,
+for a CSV file and for the import from Notion, and is off at first. For what is there already, the menu of a page, a row or
+a table has **No longer count as from outside…**, for whoever has full access to it, as long as something of it is marked.
+It takes the mark off the page and everything below it that isn't in the trash: what was imported or copied, what a
+routine or the assistant wrote there from outside, and what somebody left behind who was a guest there. A question says
+first what that means, as the mark can't be put back. What a calendar or a public form fills stays marked, and so does what
+a guest can write in now. Do this only when you know what the texts say: they can then lead to changes that are made at
+once, also for others who can read them. The activity log of administrators has a line for each time.
+
 **A change is made where the assistant writes it**, before anything that it looks up in the same breath. "Add milk to
 the shopping list, and when does the swimming pool open?" adds the milk first: its card is there while the answer goes
 on to look up the opening hours. Whether such a change is made at once goes by what the assistant had read until then,
@@ -872,7 +884,9 @@ text can be read without your having chosen it. This is what stands between it a
   the assistant itself copied from one of these. The titles of such pages, the path to them and the names of guests
   count as well. So does the title that a link still shows of a page deleted for good, and the name in a mention whose
   account was deleted, your own pages included: nobody can tell any more who wrote them. When you ask for something to be
-  done, the first request of an answer isn't given these titles and names, and the change doesn't wait for them.
+  done, the first request of an answer isn't given these titles and names, and the change doesn't wait for them. Only a
+  person can say that such a text is their own (see
+  [What you wrote yourself, elsewhere](#texts-of-your-own-that-count-as-from-outside)).
 - In the desktop app, a space synced from a server counts as one that others read and write in, also when it is yours
   alone there: who does isn't known on your computer, nor what guests, calendars, forms and imports brought in. So once
   you trust such a space, these texts count as trusted there, too. What stands in it goes on counting as theirs after
@@ -1634,7 +1648,13 @@ could, not by guessing at authors:
   these; pages and rows that a routine or a button wrote text of these into, or what a routine's AI step worked out of them or of the
   web; and pages and rows into which a change or an inserted answer wrote a text after something from outside was read for it. A CSV
   file that brings new columns or options into a database marks the whole database. Of what the map and test management write, which
-  they do only when somebody presses a button there, just the row is noted: the name of a place may come from the web. The note stays, and nothing in the app takes it off.
+  they do only when somebody presses a button there, just the row is noted: the name of a place may come from the web.
+- **Not noted, or no longer**: an import that the person says they wrote themselves (`own`), and a page with all below it whose note
+  a person with full access takes off (`DELETE /api/pages/:id/outside`; the way must not be `synced` or `form`), which also forgets
+  the guests who could once write there. Only the person themselves can do either, in the app: no API token, no plugin and nothing the
+  server does for them, as a text from outside could be behind it; and no guest. Each is a line `ai.own_words` in the activity log.
+  The next text from outside that comes into such a page has it noted again; so does a new import from Notion without the tick, for
+  the pages that it changes. Nothing else takes a note off.
 
 #### Undoing
 
@@ -1755,6 +1775,8 @@ the chat are kept like those of a run, under the `answer` of its message: its id
 | `GET /api/ai/changes` | the owner | The changes applied in the last 30 days, latest first (`limit` up to 200): `{ answer, via, question, proposal }`, `via` being `quick` (an answer of the chat) or `steps` (an answer worked out in steps). |
 | `GET /api/ai/spaces` | the person | Their spaces in which others can read or write, or once could write: `{ spaces: [{ id, name, people, readers, guests, trusted }] }`, also while `aiRuns` is off. `people`: how many others may write now; `readers`: how many can only read; both 0 also for a space kept in step with a server, where nobody else is known. `guests`: a guest may write somewhere in it. |
 | `PUT /api/ai/spaces/:id` | the person, in the app | Trusts a space, or no longer: `{ trusted }`. Answers with the list. |
+| `GET /api/pages/:id/outside` | whoever has full access to the page, in the app | How many pages, rows and databases from this one down are noted as from outside in a way that can be taken off: `{ marks }`. |
+| `DELETE /api/pages/:id/outside` | the same | Takes these notes off: `{ marks, still }`. `still`: the page counts as from outside all the same, by a page above it, a calendar, a form or a guest. |
 | `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or routine, status, model calls and time worked. No text of the run (`open`, `limit`). |
 | `POST /api/admin/ai/runs/:id/cancel` | administrators | Stops anyone's run. The activity log names the administrator. |
 
