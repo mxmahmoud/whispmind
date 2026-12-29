@@ -6,7 +6,7 @@ import { Bot, Check, History, RotateCcw, X } from "lucide-react";
 import {
   atLeast,
   diffBlocks,
-  intlLocale,
+  formatMoment,
   listText,
   t,
   type BlockChange,
@@ -33,7 +33,7 @@ interface Node {
   content?: Node[];
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
+const when = (iso: string) => formatMoment(iso);
 
 /** Lines of text of a document, one per block, with list and heading markers: what the history compares. */
 function textLines(node: Node | null | undefined, prefix = ""): string[] {

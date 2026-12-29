@@ -1,5 +1,5 @@
 import { useQueries } from "@tanstack/react-query";
-import { intlLocale, t, type TrashedPage } from "@whispmind/shared";
+import { formatMoment, t, type TrashedPage } from "@whispmind/shared";
 import { workspaceName } from "../lib/labels";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
@@ -9,7 +9,6 @@ import { Button } from "../components/ui";
 import { pageIcon } from "../lib/icons";
 import { askConfirm } from "../lib/confirm";
 
-const dateFmt = () => new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
 
 export function TrashPage() {
   const workspaces = useWorkspaces();
@@ -49,7 +48,7 @@ export function TrashPage() {
                   </span>{" "}
                   <span className="text-neutral-400 max-sm:block max-sm:text-xs">
                     <span className="max-sm:hidden">· </span>
-                    {t("trash.deletedOn", { date: dateFmt().format(new Date(p.deletedAt)) })}
+                    {t("trash.deletedOn", { date: formatMoment(p.deletedAt) })}
                   </span>
                 </span>
                 <span className="flex shrink-0 gap-1">

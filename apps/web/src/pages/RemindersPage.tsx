@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { AtSign, Bell, BellOff, BellPlus, Check, Clock, MessageSquare, Pencil, Plus, Trash2 } from "lucide-react";
-import { intlLocale, REMINDER_TEXT_MAX, t, type CommentNotification, type Reminder } from "@whispmind/shared";
+import { formatMoment, REMINDER_TEXT_MAX, t, type CommentNotification, type Reminder } from "@whispmind/shared";
 import { commentNotificationsKey, useCommentNotifications } from "../comments/queries";
 import { hasAppNotices, openAppSettings } from "../lib/appNotices";
 import { api } from "../lib/api";
@@ -14,7 +14,6 @@ import { LaterMenu, ReminderDialog } from "../components/ReminderDialog";
 import { showAlert } from "../lib/confirm";
 import { dirFor } from "../lib/direction";
 
-const formatWhen = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
 
 /** The grey of the small lines and headings: in the dark the lighter one, as the other can't be read well there. */
 const GREY = "text-neutral-500 dark:text-neutral-400";
@@ -80,7 +79,7 @@ export function FeedEntry({
         <span className={`block text-neutral-600 dark:text-neutral-300 ${notice ? "line-clamp-3 whitespace-pre-line" : "truncate"}`}>{n.excerpt}</span>
         <span className={`block truncate text-xs ${GREY}`}>
           {about && `${about} · `}
-          {formatWhen(n.createdAt)}
+          {formatMoment(n.createdAt)}
         </span>
       </span>
     </>
@@ -221,7 +220,7 @@ export function ReminderItem({
         {!custom && r.text && <span dir={dirFor(r.text)} className="block truncate text-neutral-600 dark:text-neutral-300">{r.text}</span>}
         {/* The time first: a long page title is what is cut off. */}
         <span className={`block truncate text-xs ${GREY}`} data-reminder-when>
-          {r.snoozedUntil ? t("reminders.snoozedTo", { when: formatWhen(goesOffAt(r)) }) : t("reminders.at", { when: formatWhen(r.remindAt) })}
+          {r.snoozedUntil ? t("reminders.snoozedTo", { when: formatMoment(goesOffAt(r)) }) : t("reminders.at", { when: formatMoment(r.remindAt) })}
           {(!custom || (r.text && r.text !== pageTitle(r.pageTitle))) && ` · ${r.pageIcon ?? "📄"} ${pageTitle(r.pageTitle)}`}
         </span>
       </Link>

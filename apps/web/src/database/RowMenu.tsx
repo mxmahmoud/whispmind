@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Copy, CornerDownRight, ExternalLink, Link2, Maximize2, Pencil, SmilePlus, Star, Trash2 } from "lucide-react";
-import { foldText, intlLocale, subItemProps, t, type DatabaseData, type DatabaseRow } from "@whispmind/shared";
+import { foldText, formatMoment, subItemProps, t, type DatabaseData, type DatabaseRow } from "@whispmind/shared";
 import { addSubItem } from "./subItems";
 import { api } from "../lib/api";
 import { copyText } from "../lib/browser";
@@ -163,7 +163,7 @@ export function RowMenu({
     );
   }
 
-  const when = (iso: string) => new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  const when = (iso: string) => formatMoment(iso);
   const author = row?.createdBy ? data.people[row.createdBy] : undefined;
 
   return (

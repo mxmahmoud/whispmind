@@ -29,6 +29,17 @@ export function formatDateString(iso: string, locale?: string): string {
 /** "8:58 AM" or "08:58", as the reader's language has it; nothing for a time that can't be read ("25:70", from a script). */
 export const formatTime = (d: Date): string => (Number.isNaN(d.getTime()) ? "" : dateTimeFormat(timeOptions()).format(d));
 
+/**
+ * A moment with its time, its date as long as asked: "Dec 30, 2026, 9:00 AM" or "30.12.2026, 09:00". On a 24-hour clock the hour has
+ * two digits as everywhere in the app, also in Spanish, which leaves the zero out of such a date (see timeOptions).
+ */
+export function formatMoment(at: Date | string, dateStyle: "medium" | "long" | "full" = "medium"): string {
+  const format = dateTimeFormat({ dateStyle, timeStyle: "short" });
+  const twoDigits = !format.resolvedOptions().hour12;
+  const parts = format.formatToParts(typeof at === "string" ? new Date(at) : at);
+  return parts.map(({ type, value }) => (twoDigits && type === "hour" ? value.padStart(2, "0") : value)).join("");
+}
+
 export function formatDate(v: DateValue): string {
   if (!v.end) return formatDateString(v.start);
   const arrow = arrowOnward(directionOf(currentLocale()));

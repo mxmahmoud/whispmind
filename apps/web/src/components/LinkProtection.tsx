@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CalendarClock, KeyRound } from "lucide-react";
-import { currentLocale, PUBLIC_LINK_PASSWORD_MIN, t, type PublicLinkProtectionInput } from "@whispmind/shared";
+import { formatMoment, PUBLIC_LINK_PASSWORD_MIN, t, type PublicLinkProtectionInput } from "@whispmind/shared";
 import { Button, ErrorText, Select } from "./ui";
 
 const DAY = 86_400_000;
@@ -11,7 +11,7 @@ interface Protection {
   expired: boolean;
 }
 
-const formatEnd = (iso: string) => new Date(iso).toLocaleString(currentLocale(), { dateStyle: "long", timeStyle: "short" });
+const formatEnd = (iso: string) => formatMoment(iso, "long");
 
 /** The end of a day picked in a date field, in the visitor's own time zone. */
 const endOfDay = (date: string) => new Date(`${date}T23:59:59`).toISOString();

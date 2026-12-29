@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { dateTimeFormat, intlLocale, numberFormat, t, type AutomationHold, type AutomationHoldPreview, type RoutineRefs } from "@whispmind/shared";
+import { dateTimeFormat, formatMoment, intlLocale, numberFormat, t, type AutomationHold, type AutomationHoldPreview, type RoutineRefs } from "@whispmind/shared";
 import { Button } from "../components/ui";
 import { AiRunLine } from "./AiRunLine";
 
@@ -9,7 +9,7 @@ import { AiRunLine } from "./AiRunLine";
  */
 
 /** A moment as History writes it: "Dec 22, 2026, 8:00 AM". */
-export const momentText = (at: string) => dateTimeFormat({ dateStyle: "medium", timeStyle: "short" }).format(new Date(at));
+export const momentText = (at: string) => formatMoment(at);
 
 /** What would be written where, in one line. `proposed`: the rows there are, as the run counted them. */
 function holdTitle(preview: AutomationHoldPreview, proposed: number | undefined, refs: RoutineRefs): string {

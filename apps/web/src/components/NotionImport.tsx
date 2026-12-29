@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, ExternalLink } from "lucide-react";
 import {
-  intlLocale,
+  formatMoment,
   t,
   type NotionImportDetail,
   type NotionImportJob,
@@ -154,7 +154,7 @@ export function NotionImport() {
                   {t("notion.connected")}{" "}
                   {status.data?.lastImportAt &&
                     t("notion.lastImport", {
-                      date: new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(status.data.lastImportAt)),
+                      date: formatMoment(status.data.lastImportAt),
                     })}
                 </p>
                 <p className="text-sm text-neutral-500">{t("notion.againHelp")}</p>

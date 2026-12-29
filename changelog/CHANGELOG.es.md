@@ -62,8 +62,8 @@ le avisa cuando alguien le menciona. Recarga entonces todas las pestañas abiert
   flechas de las listas van con él. Los títulos, los comentarios, las celdas y las respuestas del asistente siguen la
   misma regla, y también un campo de texto mientras escribes.
 - Redacción: unos 2450 textos en alemán, francés, español e italiano son más claros o llaman a cada cosa igual en todas
-  partes. Algunos botones y ajustes tienen un nombre nuevo: en alemán, francés e italiano, por ejemplo, la sección de la
-  marca en la administración se llama ahora «nombre y logotipo».
+  partes. Algunos botones y ajustes tienen un nombre nuevo: en español, por ejemplo, la sección «Marca» de
+  **Administración** se llama ahora **Nombre y logotipo**, igual que en alemán, francés e italiano.
 - Búsqueda: las letras que la gente teclea unas por otras cuentan como iguales. «ışık» encuentra también «isik», y donde
   la aplicación está en turco, «isik» encuentra también «ışık». «احمد» encuentra «أحمد», y «مدرسة» encuentra «المدرسة».
   En una base de datos, el cuadro de búsqueda y los filtros también toman esas letras por iguales, pero no una palabra

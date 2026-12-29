@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Repeat } from "lucide-react";
-import { intlLocale, t, type MessageKey, type PageDetail, type Recurrence, type RecurrenceRule } from "@whispmind/shared";
+import { formatMoment, t, type MessageKey, type PageDetail, type Recurrence, type RecurrenceRule } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { weekdayName } from "../lib/weekdays";
 import { useDatabase } from "../database/hooks";
@@ -31,7 +31,7 @@ export function useRecurrence(templateId: string) {
 
 export const nextRunText = (r: Recurrence) =>
   r.enabled && r.nextRunAt
-    ? t("recurrence.next", { when: new Date(r.nextRunAt).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" }) })
+    ? t("recurrence.next", { when: formatMoment(r.nextRunAt) })
     : t("recurrence.paused");
 
 const today = () => {

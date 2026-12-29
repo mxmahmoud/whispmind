@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper } from "@tiptap/react";
 import { Clock3, Gauge, Hourglass, Minus, Pause, Play, Plus, RotateCcw, SkipForward, Timer } from "lucide-react";
-import { intlLocale, isProgressCalculation, numberFormat, t, timeOptions, visualNumericProperty, visualProgress, visualRollupKind, type ProgressCalculation } from "@whispmind/shared";
+import { formatMoment, intlLocale, isProgressCalculation, numberFormat, t, timeOptions, visualNumericProperty, visualProgress, visualRollupKind, type ProgressCalculation } from "@whispmind/shared";
 import { hasNotifications } from "../../lib/reminders";
 import { Widget, empty, isPublic } from "../HomeWidgets";
 import { DatabaseFields, Field, field, useNow, useSettings, useViewRows } from "./shared";
@@ -237,7 +237,9 @@ export function CountdownView({ node, updateAttributes, editor, extension }: Nod
   ] as const;
   const when = Number.isNaN(target)
     ? ""
-    : new Date(target).toLocaleString(intlLocale(), { dateStyle: "full", ...(a.target.length > 10 ? { timeStyle: "short" } : {}) });
+    : a.target.length > 10
+      ? formatMoment(new Date(target), "full")
+      : new Date(target).toLocaleDateString(intlLocale(), { dateStyle: "full" });
 
   return (
     <Widget name="countdown" icon={<Hourglass size={14} />} title={a.label || t("widget.countdown")} tools={editable && settings.button}>

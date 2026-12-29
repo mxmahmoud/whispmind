@@ -6,7 +6,7 @@
 import { useId, useRef, type MouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { AI_UNDO_DAYS, aiRunErrorKey, intlLocale, isOpenAiRun, t, type AiChangeEntry, type AiOwnRun, type AiRunOrigin, type AiRunStatus, type AiRunUsage } from "@whispmind/shared";
+import { AI_UNDO_DAYS, aiRunErrorKey, formatMoment, isOpenAiRun, t, type AiChangeEntry, type AiOwnRun, type AiRunOrigin, type AiRunStatus, type AiRunUsage } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { AI_RUNS_KEY } from "../lib/live";
 import { askConfirm } from "../lib/confirm";
@@ -46,7 +46,7 @@ export const originText = (origin: AiRunOrigin) => t(`ai.origin.${origin}`);
 export const canStopRun = (run: { status: AiRunStatus; cancelRequested: boolean }) =>
   isOpenAiRun(run.status) && run.status !== "delivering" && !run.cancelRequested;
 
-export const runDate = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
+export const runDate = (iso: string) => formatMoment(iso);
 
 /** The entry of a list a button is in. It takes the focus of a button that goes away once pressed (Stop, Delete). */
 export const entryOf = (button: Element) => button.closest<HTMLElement>("li");

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { intlLocale, listText, t, type AgentActivity, type ApiToken } from "@whispmind/shared";
+import { formatMoment, intlLocale, listText, t, type AgentActivity, type ApiToken } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
@@ -247,7 +247,7 @@ export function McpConnect() {
 /** What apps and agents changed with the user's tokens, latest first. */
 export function AgentActivityList() {
   const activity = useQuery({ queryKey: ["agent-activity"], queryFn: async () => (await api<{ activity: AgentActivity[] }>("/tokens/activity")).activity });
-  const when = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
+  const when = (iso: string) => formatMoment(iso);
   return (
     <div data-agent-activity>
       <h3 className="mb-2 text-sm font-medium">{t("activity.title")}</h3>
