@@ -201,6 +201,15 @@ describe("a change made while the one before it is being sent", () => {
   });
 });
 
+/** How something in between asks for a sign-in of its own. */
+const WANTS_SIGN_IN: [string, () => Response][] = [
+  ["a page", () => new Response("<h1>Sign in to the proxy</h1>", { status: 401, headers: { "content-type": "text/html" } })],
+  ["nothing more", () => new Response(null, { status: 401 })],
+  ["a message of its own", () => json({ message: "Sign in to the proxy" }, 401)],
+  ["a code of its own", () => json({ error: "invalid_token", error_description: "Sign in to the proxy" }, 401)],
+  ["an error in a form of its own", () => json({ error: { code: 401, message: "Sign in to the proxy" } }, 401)],
+];
+
 describe("a change that waits for the server", () => {
   it("goes on waiting when something in between answers with a page of its own", async () => {
     const { flush } = await tabWith([PAGE, { title: "alpha" }]);
@@ -221,6 +230,50 @@ describe("a change that waits for the server", () => {
     server.answers = null;
     await flush();
     expect(keptQueue()).toEqual([]);
+  });
+
+  it.each(WANTS_SIGN_IN)("is made of one for which something in between wants a sign-in of its own (401 with %s)", async (_, answer) => {
+    const { claimOfflineData, sendOrQueue, flush, says } = await tab();
+    await claimOfflineData("alex");
+    server.answers = answer;
+    expect(await sendOrQueue(ROW, { values: { p_note: "alpha" } })).toBeNull();
+    await turns();
+    expect(keptQueue()).toEqual([change(ROW, { values: { p_note: "alpha" } })]);
+    expect(says()).toBe("Syncing…");
+    server.answers = null;
+    server.sent = [];
+    await flush();
+    expect(sent()).toEqual([{ path: ROW, body: { values: { p_note: "alpha" } } }]);
+    expect(keptQueue()).toEqual([]);
+  });
+
+  it.each(["unauthorized", "password_required"])("is not made of one that the server itself refuses (401 with %s)", async (error) => {
+    const { claimOfflineData, sendOrQueue } = await tab();
+    await claimOfflineData("alex");
+    server.answers = () => json({ error, message: "Refused" }, 401);
+    await expect(sendOrQueue(PAGE, { title: "alpha" })).rejects.toMatchObject({ status: 401, code: error });
+    expect(keptQueue()).toEqual([]);
+  });
+
+  it.each<[string, () => Response]>([
+    ["wants a sign-in", WANTS_SIGN_IN[0]![1]],
+    ["says that the server is away", () => new Response("Bad Gateway", { status: 502 })],
+  ])("is not made of one whose person has gone, and another come, by the time something in between %s", async (_, answer) => {
+    const { claimOfflineData, sendOrQueue, personLeft, flush } = await tab();
+    await claimOfflineData("alex");
+    server.answers = answer;
+    const go = hold();
+    const save = sendOrQueue(PAGE, { title: "alpha" });
+    await turns();
+    personLeft();
+    server.signedIn = "robin";
+    await claimOfflineData("robin");
+    Object.assign(server, { answers: null, sent: [] });
+    go();
+    expect(await save).toBeNull();
+    await flush();
+    expect(keptQueue()).toEqual([]);
+    expect(server.sent).toEqual([]);
   });
 
   it.each([403, 404, 413])("is dropped, and the person is told, when the server refuses it (%i)", async (status) => {
@@ -249,13 +302,7 @@ describe("a change that waits for the server", () => {
     expect(says()).toBe("Offline, 1 change waiting");
   });
 
-  it.each<[string, () => Response]>([
-    ["a page", () => new Response("<h1>Sign in to the proxy</h1>", { status: 401, headers: { "content-type": "text/html" } })],
-    ["nothing more", () => new Response(null, { status: 401 })],
-    ["a message of its own", () => json({ message: "Sign in to the proxy" }, 401)],
-    ["a code of its own", () => json({ error: "invalid_token", error_description: "Sign in to the proxy" }, 401)],
-    ["an error in a form of its own", () => json({ error: { code: 401, message: "Sign in to the proxy" } }, 401)],
-  ])("goes on waiting, with those after it, when something in between wants a sign-in of its own (401 with %s)", async (_, answer) => {
+  it.each(WANTS_SIGN_IN)("goes on waiting, with those after it, when something in between wants a sign-in of its own (401 with %s)", async (_, answer) => {
     const { flush, says, keptFor } = await tabWith([PAGE, { title: "alpha" }], [ROW, { values: { p_note: "alpha" } }]);
     server.answers = answer;
     await flush();

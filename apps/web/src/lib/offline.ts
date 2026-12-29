@@ -134,7 +134,14 @@ function enqueue(change: QueuedChange) {
 }
 
 /**
- * Sends a change, or keeps it for later when the server can't be reached.
+ * A 401 says that a sign-in is missing, and nothing about this change: the server's own ("unauthorized"), or that of a proxy
+ * in front of it, which has no code of the server's. Only the question for a page's password is about the change itself.
+ */
+const needsSignIn = (e: unknown): e is ApiError => e instanceof ApiError && e.status === 401 && e.code !== "password_required";
+
+/**
+ * Sends a change, or keeps it for later when the server can't be reached, also when that is because a proxy in front of it
+ * wants a sign-in of its own first. That the server itself knows nobody any more is a refusal.
  * Returns the server's answer, or null when the change was queued, or belongs to nobody who is signed in here any more.
  */
 export async function sendOrQueue<T>(path: string, body: Record<string, unknown>): Promise<T | null> {
@@ -146,10 +153,13 @@ export async function sendOrQueue<T>(path: string, body: Record<string, unknown>
     void flush();
     return null;
   }
+  const whose = held;
   try {
     return await api<T>(path, { method: "PATCH", body });
   } catch (e) {
-    if (!isOfflineError(e)) throw e;
+    if (!isOfflineError(e) && !(needsSignIn(e) && e.code !== "unauthorized")) throw e;
+    // The answer took so long that somebody else is signed in here by now: it would wait, and be sent, as theirs.
+    if (held !== whose) return null;
     enqueue({ path, method: "PATCH", body });
     return null;
   }
@@ -162,12 +172,6 @@ let onFlushed: () => void = () => {};
 export function setFlushedHandler(fn: () => void) {
   onFlushed = fn;
 }
-
-/**
- * A 401 says that a sign-in is missing, and nothing about this change: the server's own ("unauthorized"), or that of a proxy
- * in front of it, which has no code of the server's. Only the question for a page's password is about the change itself.
- */
-const needsSignIn = (e: unknown) => e instanceof ApiError && e.status === 401 && e.code !== "password_required";
 
 /**
  * Sends the queued changes in order. Stops at the first one that can't reach the server, or needs a sign-in first.
