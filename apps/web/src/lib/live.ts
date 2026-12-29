@@ -110,7 +110,8 @@ export function useLiveEvents(signedIn: boolean) {
     const onMessage = (e: MessageEvent<string>) => {
       const event = JSON.parse(e.data) as LiveEvent;
       if (event.type === "pages") void refreshTree(qc, event.workspaceId);
-      // Locked or unlocked elsewhere, or a suggested change applied: the page, row or database is shown as it is now.
+      // Given another title or icon, locked or unlocked elsewhere, or a suggested change applied: the page, row or database is
+      // shown as it is now. A title that is being typed here stays (pageText.ts).
       else if (event.type === "page") void refreshPage(qc, event.pageId);
       // An AI run moved on: what shows it reads it again.
       else if (event.type === "ai_run") {

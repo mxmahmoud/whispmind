@@ -887,7 +887,10 @@ describe("a synced block in a page", () => {
 });
 
 describe("news about the access of the person", () => {
-  it("reads the open page again", async () => {
+  it.each([
+    ["it", { type: "access" }],
+    ["the page itself", { type: "page", pageId: "p1" }],
+  ])("reads the open page again when there are any of %s", async (_, news) => {
     let tell: (event: object) => void = () => {};
     vi.stubGlobal(
       "EventSource",
@@ -905,7 +908,7 @@ describe("news about the access of the person", () => {
     }
     await draw(<Listening />);
     server.role = "viewer";
-    act(() => tell({ type: "access" }));
+    act(() => tell(news));
     await pass(100);
     expect(takesInput()).toBe(false);
   });
