@@ -18,10 +18,11 @@ vi.hoisted(() => {
 });
 
 import type { DraftAnchor } from "../src/comments/CommentsPanel";
+import { selectText } from "../src/editor/blockActions";
 import { baseExtensions } from "../src/editor/extensions";
 import { startComment } from "../src/editor/PageEditor";
 
-function open(select: (state: EditorState) => Selection) {
+function open(select: (state: EditorState) => Selection, menu?: (editor: Editor) => void) {
   const editor = new Editor({
     element: null,
     content: { type: "doc", content: [{ type: "paragraph" }] },
@@ -32,6 +33,7 @@ function open(select: (state: EditorState) => Selection) {
   const page = {
     state: EditorState.create({ schema: editor.schema, plugins }),
     hasFocus: () => false,
+    focus: vi.fn(),
     dispatch: (tr: Transaction) => {
       const before = page.state;
       page.state = page.state.apply(tr);
@@ -43,8 +45,15 @@ function open(select: (state: EditorState) => Selection) {
   page.dispatch(page.state.tr.insertText("The fair opens at ten."));
   page.dispatch(page.state.tr.setSelection(select(page.state)));
   const drafts: DraftAnchor[] = [];
-  startComment({ view: page, state: page.state } as unknown as Editor, { onComment: (draft) => void drafts.push(draft) });
-  return { quotes: drafts.map((d) => d.quote), selection: page.state.selection };
+  const shownEditor = {
+    view: page,
+    get state() {
+      return page.state;
+    },
+  } as unknown as Editor;
+  menu?.(shownEditor);
+  startComment(shownEditor, { onComment: (draft) => void drafts.push(draft) });
+  return { quotes: drafts.map((d) => d.quote), selection: page.state.selection, focus: page.focus };
 }
 
 it.each<[string, (state: EditorState) => Selection, string]>([
@@ -54,6 +63,18 @@ it.each<[string, (state: EditorState) => Selection, string]>([
   const { quotes, selection } = open(select);
   expect(quotes.map((q) => q.trim())).toEqual([quote]);
   expect(selection.empty).toBe(true);
+});
+
+it("takes the whole block from the block's menu, and leaves the focus to the comment's field", async () => {
+  const { quotes, selection, focus } = open(
+    ({ doc }) => TextSelection.create(doc, 5),
+    (editor) => selectText(editor, { node: editor.state.doc.firstChild!, pos: 0 }),
+  );
+  expect(quotes).toEqual(["The fair opens at ten."]);
+  expect(selection.empty).toBe(true);
+  // Nor a moment later, when the field has it.
+  await new Promise((done) => setTimeout(done, 30));
+  expect(focus).not.toHaveBeenCalled();
 });
 
 it("is none where nothing is selected", () => {

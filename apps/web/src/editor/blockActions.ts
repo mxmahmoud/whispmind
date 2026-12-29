@@ -18,6 +18,15 @@ export function stillThere(editor: Editor, b: Block): boolean {
   return editor.state.doc.nodeAt(b.pos) === b.node;
 }
 
+/**
+ * Selects a block's text, as if by hand, and leaves the focus where it is: the editor's own `focus` comes a frame later, and
+ * would take the cursor out of the field that opens for the selection (a comment).
+ */
+export function selectText(editor: Editor, { node, pos }: Block) {
+  const { tr } = editor.state;
+  editor.view.dispatch(tr.setSelection(TextSelection.between(tr.doc.resolve(pos + 1), tr.doc.resolve(pos + node.nodeSize - 1))));
+}
+
 /** Blocks made of text (or of lists and quotes of text) can be turned into another kind. */
 export function canTurnInto(b: Block): boolean {
   if (b.node.isTextblock) return true;
