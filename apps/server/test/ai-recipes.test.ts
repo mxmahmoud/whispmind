@@ -9,6 +9,7 @@ import {
   AI_RUN_STEP_KINDS,
   AI_STEP_INSTRUCTIONS_MAX,
   aiNoticeKey,
+  aiRunErrorKey,
   aiStepKey,
   t,
   type AiAnswerResult,
@@ -968,6 +969,19 @@ describe("questions, worked out in steps", () => {
     expect((await answer()).result).toMatchObject({ text: "In March [1].", notices: [] });
     fake.replies.revise = [{ text: "In Mar", ended: "cut" }];
     expect((await answer()).result).toMatchObject({ text: "In March [1], and then", notices: ["cut", "not_revised"] });
+  });
+
+  it("says so when the length of the answer was used up before its first word", async () => {
+    // Asked once more, as for any empty answer, and no more often than that.
+    fake.replies.draft = [{ text: "<think>Hm", ended: "cut" }, { text: "", ended: "cut" }];
+    expect(await run(question())).toMatchObject({ status: "failed", error: "no_room", result: null });
+    expect(fake.calls.map((c) => c.stage)).toEqual(["plan", "draft", "draft"]);
+    // So does a routine that wants values or rows, and one whose answer was only unusable says that.
+    const values = { output: { kind: "fields", fields: [{ name: "Summary", type: "text" }] } };
+    expect(await task(values)).toMatchObject({ status: "failed", error: "no_room" });
+    fake.replies.draft = [{ text: "I would say that", ended: "cut" }];
+    expect(await task(values)).toMatchObject({ status: "failed", error: "bad_answer" });
+    expect(t(aiRunErrorKey("no_room"))).toContain("“Longest answer”");
   });
 
   it("asks once more for an answer that came back empty, when a call can be spared", async () => {

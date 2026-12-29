@@ -303,6 +303,7 @@ export function aiRunMs(minutes: number, effort: AiEffortLevel): number {
  * - call_limit, time_limit: the run's bounds (time_limit also for a run cut off that couldn't go on within
  *   AI_RUN_LIMITS.startWithinMs); too_late: it couldn't start in that time; too_long: a step sent too much text;
  * - bad_answer: the model gave nothing to use (no text, no values that could be read, or it declined to answer);
+ * - no_room: its answer was cut before the first word (a model's thinking counts in the length an answer may have);
  * - runs_off: administrators turned runs off; forbidden: its owner may no longer start runs (disabled, or a guest);
  * - gone: what it was for (its automation) no longer exists;
  * - cancelled: stopped by its owner or an administrator; error: anything else.
@@ -326,6 +327,7 @@ export const AI_RUN_ERRORS = [
   "too_late",
   "too_long",
   "bad_answer",
+  "no_room",
   "runs_off",
   "forbidden",
   "gone",

@@ -269,11 +269,13 @@ export class AiRunLimitError extends Error {
   }
 }
 
-/** The model gave nothing a step can use, and asking again didn't help: ends the run (AiRunError bad_answer). */
+/**
+ * The model gave nothing a step can use, and asking again didn't help: ends the run (AiRunError bad_answer, or no_room when the
+ * length of the answer was used up before its first word).
+ */
 export class AiAnswerError extends Error {
-  readonly code = "bad_answer";
-  constructor(message = "bad_answer") {
-    super(message);
+  constructor(readonly code: "bad_answer" | "no_room" = "bad_answer") {
+    super(code);
   }
 }
 

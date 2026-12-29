@@ -55,6 +55,7 @@ const claude = (model: string, tokens = 0) =>
 const late = {
   declined: `${DROP_MARK}declined`,
   cut: "cut",
+  noRoom: "no room",
   slow: "slow",
   unfinished: "unfinished",
   broken: (d: string) => `broken: ${d}`,
@@ -580,6 +581,11 @@ describe("AI assistant plugin", () => {
     expect(await readAnswer(lines([sse("Oui", "model_length")]))).toEqual(["Oui", `${ERROR_MARK}cut`]);
     expect(await readAnswer(lines([sse("Oui", "error")]))).toEqual(["Oui", `${ERROR_MARK}failed: finish_reason: error`]);
     expect(await readAnswer(lines([sse("Oui", "tool_calls")]))).toEqual(["Oui"]);
+    // The length was used up before the first word, by thoughts that count in it: nothing was too long there.
+    const thought = (reasoning_content: string) => `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content }, finish_reason: null }] })}\n\n`;
+    expect(await readAnswer(lines([thought("Let me see"), sse("", "length")]))).toEqual([THINK_MARK, `${ERROR_MARK}no room`]);
+    expect(await readAnswer(lines([sse("<think>Let me see"), sse("", "length")]))).toEqual([THINK_MARK, `${ERROR_MARK}no room`]);
+    expect(await readAnswer(lines([thought("Let me see"), sse("Oui", "length")]))).toEqual([THINK_MARK, "Oui", `${ERROR_MARK}cut`]);
     // The connection breaks while the answer is written.
     const broken = new Readable({
       read() {
@@ -781,7 +787,7 @@ describe("AI assistant plugin", () => {
     expect(await readAnswer(lines(pieces))).toEqual([THINK_MARK, "Oui, ", "bien sûr."]);
     // Thoughts that never end leave no text: the browser then says that the model gave no answer.
     expect(await readAnswer(lines([sse("<think>Secret plan"), sse(" goes on"), sse("", "stop")]))).toEqual([THINK_MARK]);
-    expect(await readAnswer(lines([sse("<think>Secret plan"), sse(" goes on", "length")]))).toEqual([THINK_MARK, `${ERROR_MARK}cut`]);
+    expect(await readAnswer(lines([sse("<think>Secret plan"), sse(" goes on", "length")]))).toEqual([THINK_MARK, `${ERROR_MARK}no room`]);
     // Any other start passes as it came, and an answer that names the tag later stays whole.
     const about = [sse("Write "), sse("<think> before "), sse("your thoughts and </think> after them.", "stop")];
     expect(await readAnswer(lines(about))).toEqual(["Write ", "<think> before ", "your thoughts and </think> after them."]);
@@ -801,7 +807,7 @@ describe("AI assistant plugin", () => {
       '{"sources":[]}\n{"type":"asks"}\n',
     ]);
     // Signs alone are no text: the model still hasn't written.
-    expect(await readAnswer(lines([sse(THINK_MARK), sse("", "length")]))).toEqual([`${ERROR_MARK}cut`]);
+    expect(await readAnswer(lines([sse(THINK_MARK), sse("", "length")]))).toEqual([`${ERROR_MARK}no room`]);
   });
 
   it("tells, every ten seconds, that a model still thinks until it writes, within the time an answer may take", async () => {

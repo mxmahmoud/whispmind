@@ -1602,13 +1602,15 @@ async function draft(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
   if (job.read) {
     // What is whole of a draft that was cut off is kept where the job can read it, and the result says so, as of a text.
     let short = false;
+    let noRoom = false;
     const partial = (answer: string) => {
+      noRoom = !withoutThinking(answer);
       const part = job.partial?.(answer) ?? null;
       short ||= part !== null;
       return part;
     };
     const text = await askObject(ctx, { system, user, maxChars: job.maxChars }, job.read, partial);
-    if (text === null) throw new AiAnswerError();
+    if (text === null) throw new AiAnswerError(noRoom ? "no_room" : "bad_answer");
     if (short) notices.push("cut");
     return { output: { ...output(text), ...(short ? { rowsCut: true } : {}) }, detail: text };
   }
@@ -1618,7 +1620,7 @@ async function draft(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
   // was read and planned would be lost with the run otherwise. The call kept for the suggested changes isn't taken.
   if (answer.ended !== "declined" && !withoutThinking(answer.text) && callsLeft(ctx, ["propose"]) >= 1) answer = await ask();
   const text = withoutThinking(answer.text);
-  if (answer.ended === "declined" || !text) throw new AiAnswerError();
+  if (answer.ended === "declined" || !text) throw new AiAnswerError(answer.ended === "cut" ? "no_room" : "bad_answer");
   if (answer.ended === "cut") notices.push("cut");
   return { output: output(text), detail: text };
 }

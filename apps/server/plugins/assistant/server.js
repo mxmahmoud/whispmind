@@ -101,6 +101,7 @@ const TEXTS = {
     down: "The service is overloaded or unavailable at the moment. Try again later.",
     declined: "The model declined to answer this request.",
     cut: "The answer was cut: it is too long.",
+    noRoom: "The model used up the length of its answer before it wrote a word: its thinking counts in it. An administrator can raise “Longest answer” or lower the thinking effort in Administration › Plugins.",
     slow: "The answer was cut: it took too long.",
     unfinished: "The service stopped the answer before its end. Try again.",
     noAsk: "Questions on everything aren't turned on.",
@@ -141,6 +142,7 @@ const TEXTS = {
     down: "Le service est surchargé ou indisponible pour le moment. Réessayez plus tard.",
     declined: "Le modèle a refusé de répondre à cette demande.",
     cut: "La réponse a été coupée : elle est trop longue.",
+    noRoom: "Le modèle a épuisé la longueur de sa réponse avant d'écrire un mot : sa réflexion y compte. Un administrateur peut augmenter « Réponse la plus longue » ou réduire l'effort de réflexion dans Administration › Plugins.",
     slow: "La réponse a été coupée : elle prenait trop de temps.",
     unfinished: "Le service a arrêté la réponse avant sa fin. Réessayez.",
     noAsk: "Les questions sur tout l'espace ne sont pas activées.",
@@ -183,6 +185,7 @@ const TEXTS = {
     down: "Der Dienst ist gerade überlastet oder nicht verfügbar. Versuche es später erneut.",
     declined: "Das Modell hat diese Anfrage abgelehnt.",
     cut: "Die Antwort wurde abgeschnitten: Sie ist zu lang.",
+    noRoom: "Das Modell hat die Länge seiner Antwort aufgebraucht, bevor es ein Wort geschrieben hat: Sein Nachdenken zählt mit. Ein Administrator kann unter Administration › Plugins „Längste Antwort“ erhöhen oder den Denkaufwand senken.",
     slow: "Die Antwort wurde abgeschnitten: Sie hat zu lange gedauert.",
     unfinished: "Der Dienst hat die Antwort vor ihrem Ende angehalten. Versuche es erneut.",
     noAsk: "Fragen zu allem sind nicht eingeschaltet.",
@@ -223,6 +226,7 @@ const TEXTS = {
     down: "El servicio está sobrecargado o no está disponible en este momento. Vuelva a intentarlo más tarde.",
     declined: "El modelo se negó a responder a esta solicitud.",
     cut: "La respuesta se cortó: es demasiado larga.",
+    noRoom: "El modelo agotó la longitud de su respuesta antes de escribir una palabra: su razonamiento también cuenta. Un administrador puede aumentar «Respuesta más larga» o bajar el esfuerzo de razonamiento en Administración › Plugins.",
     slow: "La respuesta se cortó: tardaba demasiado.",
     unfinished: "El servicio detuvo la respuesta antes de terminarla. Vuelva a intentarlo.",
     noAsk: "Las preguntas sobre todo no están activadas.",
@@ -263,6 +267,7 @@ const TEXTS = {
     down: "Il servizio è sovraccarico o non disponibile in questo momento. Riprova più tardi.",
     declined: "Il modello ha rifiutato di rispondere a questa richiesta.",
     cut: "La risposta è stata troncata: è troppo lunga.",
+    noRoom: "Il modello ha esaurito la lunghezza della sua risposta prima di scrivere una parola: conta anche il suo ragionamento. Un amministratore può aumentare «Risposta più lunga» o ridurre l'impegno di ragionamento in Amministrazione › Plugin.",
     slow: "La risposta è stata troncata: richiedeva troppo tempo.",
     unfinished: "Il servizio ha interrotto la risposta prima della fine. Riprova.",
     noAsk: "Le domande su tutto non sono attivate.",
@@ -2203,6 +2208,7 @@ export function activate(whispmind) {
     const late = {
       declined: DROP_MARK + text("declined"),
       cut: text("cut"),
+      noRoom: text("noRoom"),
       slow: text("slow"),
       unfinished: text("unfinished"),
       broken: (detail) => detailed(unreachable, detail),
@@ -2299,7 +2305,7 @@ const BEAT = Symbol("beat");
 
 /**
  * The text of the answer, read from the service's stream; an error after it began is sent after ERROR_MARK, in the
- * words `late` gives (declined, cut, slow, unfinished, broken(detail), failed(detail)). The answer is cut past
+ * words `late` gives (declined, cut, noRoom, slow, unfinished, broken(detail), failed(detail)). The answer is cut past
  * MAX_ANSWER characters and at the deadline (a time in ms), whatever the service does. Until its first character,
  * THINK_MARK is sent at the first sign that the model thinks, and every THINK_EVERY.
  */
@@ -2368,7 +2374,8 @@ export async function* answer(stream, format, late, head, deadline) {
       }
       const end = event.stop && Object.hasOwn(ENDINGS, event.stop) ? ENDINGS[event.stop] : null;
       if (end) {
-        yield ERROR_MARK + late[end];
+        // Cut before its first word: the thoughts took all of its length, and nothing was too long that anybody saw.
+        yield ERROR_MARK + (end === "cut" && length === 0 ? late.noRoom : late[end]);
         return;
       }
     }
