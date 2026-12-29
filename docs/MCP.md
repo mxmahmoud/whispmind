@@ -58,9 +58,10 @@ Agents that only know OAuth connect as Claude does above.
 | Tool | What it does |
 | --- | --- |
 | `search` | Searches titles, content, values of database rows and attached files (PDFs, scans); filters: space, kind, database, author, edited since. |
-| `list_spaces`, `list_pages` | The spaces it can reach, and the tree of pages and databases of one. |
-| `read_page` | A page as Markdown (or as the editor's JSON, with `format: "json"`), with its place in the tree, its `font` (when it chose one) and the blocks its Markdown says nothing of (`hiddenBlocks`); for a database row, its cell values and its `icon` (when it has one) too. |
-| `list_databases`, `get_database` | Databases and a database's columns, select options and views. Use list_databases for fresh bulk contract discovery. |
+| `whoami` | The user it acts as (id, name, role), the spaces it reaches and whether it may only read. The id fills a person column or the author filter of `search`; the e-mail address is not told. |
+| `list_spaces`, `list_pages` | The spaces it can reach, and the tree of pages and databases of one, with `fullWidth`, `compact` and `locked` where a page has them. |
+| `read_page` | A page as Markdown (or as the editor's JSON, with `format: "json"`), with its place in the tree, its `font` (when it chose one), its settings where they are on (`fullWidth`, `compact`, `locked`, `template`) and the blocks its Markdown says nothing of (`hiddenBlocks`); for a database row, its cell values and its `icon` (when it has one) too. |
+| `list_databases`, `get_database` | Databases and a database's columns, select options, views, description and page settings. Use list_databases for fresh bulk contract discovery. |
 | `issue_bulk_operation_ids` | Issue bounded, nonrenewable V2 operation identities for newly intended bulk writes. |
 | `get_bulk_receipts` | Read-only status of your own bulk operations by identity, without reserving them. |
 | `get_database_schema` | Property IDs, types, positions and native configuration, without row values. |
@@ -84,14 +85,14 @@ Agents that only know OAuth connect as Claude does above.
 | `append_database_chart` | Appends a native dynamic chart to an authorized page. |
 | `query_database` | Rows filtered and sorted, optionally only those that hold the words of `search`, with their values by column name (and `icon` for rows that have one). |
 | `aggregate_database` | Counts matching rows per value of one property, with optional measures (sum, average, min, max, count of empty cells…) per group and in total; `search` narrows what is counted. |
-| `create_page` | A new page, with its content in Markdown or as the editor's JSON (Markdown with callouts, toggles, highlighted and underlined text included; see [API.md](API.md#page-content)). |
+| `create_page` | A new page, with its content in Markdown or as the editor's JSON (Markdown with callouts, toggles, highlighted and underlined text included; see [API.md](API.md#page-content)). `fullWidth` sets its width; without it, the user's own setting counts (**My account › Appearance**). |
 | `capture_to_inbox` | Drops a quick note in your inbox, to file later. |
 | `append_to_page`, `replace_page_content` | Adds to a page, or rewrites it, with Markdown or with the editor's JSON (the previous content stays in its history). |
 | `replace_page_section` | Rewrites the blocks under one top-level heading, keeping every other block. Like `replace_page_content`, it refuses to take blocks apart that Markdown can't say in full, unless told so. |
 | `list_daily_notes`, `open_daily_note` | Lists the daily notes between two days (available to read-only tokens), or opens the note of a day, made if it does not exist yet. |
 | `list_templates`, `use_template` | Lists the templates a page can start from (available to read-only tokens), or starts a page from one. |
 | `list_page_versions`, `read_page_version`, `restore_page_version` | Lists, reads and restores versions from a page's history. |
-| `update_page`, `move_page`, `trash_page` | Changes the title, icon, cover or font (`font`: `sans`, `serif`, `mono`, the id of a font that administrators added, or null for the server's default), and for a database row how its properties are listed (`propertiesDisplay`); moves; or moves to the trash (from which you can restore it). |
+| `update_page`, `move_page`, `trash_page` | Changes the title, icon, cover or font (`font`: `sans`, `serif`, `mono`, the id of a font that administrators added, or null for the server's default), its settings (`fullWidth`, `compact`, `template`, `locked: true`), the `description` of a database, and for a database row how its properties are listed (`propertiesDisplay`); moves; or moves to the trash (from which you can restore it). |
 | `create_database` | A new database with the columns asked for. |
 | `create_database_property`, `update_database_property` | Creates typed properties, including two-way relations, rollups and formulas; renames or updates safe settings and select options, where a property shows when a row is opened as a page (`config.pageVisibility`) and what it is for (`config.description`, any type). |
 | `delete_database_property` | Deletes a property no formula or rollup depends on; erasing values needs explicit confirmation. |
@@ -127,7 +128,7 @@ With `format: "json"`, `read_page` gives the content as the editor's JSON: the o
 
 `list_templates` returns the ready-made templates, those administrators shared with the whole server, and the template pages of the spaces the token reaches (`galleryEnabled` says whether the gallery is on; template pages of spaces are listed either way). `use_template` makes a new page at the top of a space (`spaceId`), or fills an existing page (`pageId`) that is empty, unlocked and not a template; the server refuses a page that shows anything (text, an image, a divider, a database…), so nothing is overwritten. It answers `{ pageId, created, automations: { added, paused, left } }`: the automations a template brings come paused, run as the token's user, who alone may change them, and have none of the pages and databases an AI step was told to read. Of a template page of a space, only those the token's user may change come along (`left` says how many stayed behind); its button columns come without steps that notify people. Sharing a page as a server template, template files (import and export) and the gallery's administration are not available to tokens.
 
-`update_page` `font` takes `sans`, `serif`, `mono`, `null` (the server's default) or the id of a font added in the administration; an id the server does not have is refused with the list of the available ones. Changing a font is allowed on a locked page, as in the app. The fonts themselves (adding, removing, the default) stay with administrators.
+`update_page` `font` takes `sans`, `serif`, `mono`, `null` (the server's default) or the id of a font added in the administration; an id the server does not have is refused with the list of the available ones. Changing a font is allowed on a locked page, as in the app. So are `fullWidth`, `compact` and `template`; the `description` of a locked database isn't. `locked: true` locks a page or a database, also against the agent itself: people use the lock to keep agents out, so only a person can take it off, in the app. The fonts themselves (adding, removing, the default) stay with administrators.
 
 ### Database properties and queries
 

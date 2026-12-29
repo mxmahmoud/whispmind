@@ -4,7 +4,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { allViewFilters, describeFormatRules, COVER_GRADIENTS, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES, isOnlyDots, plainFileName } from "@whispmind/shared";
+import { allViewFilters, describeFormatRules, COVER_GRADIENTS, DESCRIPTION_MAX, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES, isOnlyDots, plainFileName } from "@whispmind/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
 import { holdsMoreThan } from "./input-size.js";
 import { withCallerSignal } from "./internal.js";
@@ -24,7 +24,7 @@ import { contentRevision } from "./dashboard-blocks.js";
 import { toMarkdown } from "./markdown.js";
 import { hiddenBlocks } from "./markdown-keep.js";
 
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 
 /**
  * The largest request taken at once, as for the REST API (bodyLimit in app.ts). A page or section is at most 2,000,000
@@ -48,6 +48,7 @@ export const MCP_MAX_MESSAGES = 10;
 
 const INSTRUCTIONS = `Whispmind is a self-hosted notes and databases app. Content is organised in spaces; a space holds a tree of pages.
 A page can be a plain page, a database (a table whose rows are pages with cell values) or a database row.
+whoami tells who you act as: your user id fills a person column or the author filter of search.
 Find things with search or list_pages, read pages as Markdown with read_page, and query databases with query_database.
 Columns and select options are named by their names. Changes show at once to people who have the page open, and each version you write is kept in the page's history, marked with your name.
 Prefer append_to_page to add to a page and replace_page_section to change one part; replace_page_content rewrites all of it.`;
@@ -210,6 +211,12 @@ function automationAnswer(a: Automation) {
     latestRunFailed: a.runs[0]?.status === "error",
   };
 }
+
+/** The settings of a page that are on, for an agent: most pages have none. */
+interface PageFlags { fullWidth?: boolean; compact?: boolean; locked?: boolean; template?: boolean }
+const flags = ({ fullWidth, compact, locked, template }: PageFlags): PageFlags => ({
+  ...(fullWidth ? { fullWidth } : {}), ...(compact ? { compact } : {}), ...(locked ? { locked } : {}), ...(template ? { template } : {}),
+});
 
 const id = (what: string) => z.string().min(1).describe(`The ${what}'s id.`);
 /** A calendar day as the person sees it; the request behind the tool refuses a day that does not exist. */
@@ -465,7 +472,7 @@ function buildServer(
         space_id: z.string().optional().describe("Only in this space (see list_spaces)."),
         kind: z.enum(SEARCH_KINDS).optional().describe("Only pages, databases, database rows or attached files."),
         database_id: z.string().optional().describe("Only rows of this database."),
-        author_id: z.string().optional().describe("Only pages created (files: added) by this person."),
+        author_id: z.string().optional().describe("Only pages created (files: added) by this person: a user id (yours: see whoami)."),
         edited_since: z
           .string()
           .regex(/^(\d{1,4}d|\d{4}-\d{2}-\d{2})$/)
@@ -483,29 +490,47 @@ function buildServer(
     },
   );
 
+  /** The spaces in reach, as they are named to an agent. */
+  const spaces = async () => {
+    const { workspaces } = await call<{ workspaces: WorkspaceSummary[] }>("GET", "/workspaces");
+    return workspaces.map((w) => ({ id: w.id, name: w.kind === "personal" ? "Personal space" : w.name, kind: w.kind, role: w.role }));
+  };
+
+  tool(
+    "whoami",
+    {
+      title: "Who am I",
+      description:
+        "The user this connection acts as (what it writes is marked with their name): id, name and role, and what the connection reaches: its spaces with your role in each, and whether it may only read. The role is the person's in the app: a connection never gets administrator requests. The id fills a person column or the author filter of search.",
+      inputSchema: {},
+      annotations: read,
+    },
+    async () => {
+      const { user } = await call<{ user: { id: string; name: string; role: string } }>("GET", "/auth/me");
+      return json({ id: user.id, name: user.name, role: user.role, connection: { name: scope.name, readOnly: scope.readOnly, spaces: (await spaces()).map(({ kind: _, ...space }) => space) } });
+    },
+  );
+
   tool(
     "list_spaces",
     { title: "List spaces", description: "The spaces this connection can reach, with your role in each.", inputSchema: {}, annotations: read },
-    async () => {
-      const { workspaces } = await call<{ workspaces: WorkspaceSummary[] }>("GET", "/workspaces");
-      return json(workspaces.map((w) => ({ id: w.id, name: w.kind === "personal" ? "Personal space" : w.name, kind: w.kind, role: w.role })));
-    },
+    async () => json(await spaces()),
   );
 
   tool(
     "list_pages",
     {
       title: "List pages",
-      description: "Every page and database of a space, as a tree (parentId null at the root). Database rows are not listed: use query_database.",
+      description: "Every page and database of a space, as a tree (parentId null at the root), with fullWidth, compact and locked where a page has them. Database rows are not listed: use query_database.",
       inputSchema: { spaceId: id("space") },
       annotations: read,
     },
     async ({ spaceId }) => {
-      const { pages } = await call<{ pages: { id: string; parentId: string | null; kind: string; title: string; icon: string | null }[] }>(
+      const { pages } = await call<{ pages: ({ id: string; parentId: string | null; kind: string; title: string; icon: string | null } & PageFlags)[] }>(
         "GET",
         `/workspaces/${encodeURIComponent(spaceId)}/pages`,
       );
-      return json(pages.map((p) => ({ id: p.id, parentId: p.parentId, kind: p.kind, title: p.title, ...(p.icon ? { icon: p.icon } : {}) })));
+      return json(pages.map((p) => ({ id: p.id, parentId: p.parentId, kind: p.kind, title: p.title, ...(p.icon ? { icon: p.icon } : {}), ...flags(p) })));
     },
   );
 
@@ -526,7 +551,7 @@ function buildServer(
     async ({ pageId, format, includeFileProperties: files, includeRowRevision: revision }) => {
       const pid = encodeURIComponent(pageId);
       const { page } = await call<{
-        page: { id: string; kind: string; title: string; parentId: string | null; breadcrumb: { title: string }[]; updatedAt: string; template: boolean; icon?: string | null; cover?: string | null; coverPosition?: number; font?: string | null; propertiesDisplay?: string | null };
+        page: PageFlags & { id: string; kind: string; title: string; parentId: string | null; breadcrumb: { title: string }[]; updatedAt: string; icon?: string | null; cover?: string | null; coverPosition?: number; font?: string | null; propertiesDisplay?: string | null };
       }>("GET", `/pages/${pid}`);
       if (page.kind === "database") return text(`"${page.title}" is a database: use get_database and query_database with id ${page.id}.`);
       const content = await call<{ markdown: string; content: ProseMirrorNode }>("GET", `/pages/${pid}/content`);
@@ -544,6 +569,7 @@ function buildServer(
         ...(page.kind === "row" ? { propertiesDisplay: page.propertiesDisplay ?? null } : {}),
         ...(page.cover ? { cover: page.cover, coverPosition: page.coverPosition } : {}),
         ...(page.font ? { font: page.font } : {}),
+        ...flags(page),
         ...(pageFiles.length ? { attachments: pageFiles } : {}),
         ...(hidden.length ? { hiddenBlocks: hidden } : {}),
       };
@@ -571,15 +597,18 @@ function buildServer(
     "get_database",
     {
       title: "Get a database",
-      description: "A database's columns (name, type, select options) and views, and how many rows it has.",
+      description: "A database's columns (name, type, select options) and views, how many rows it has, its description, and fullWidth, compact and locked where it has them.",
       inputSchema: { databaseId: id("database") },
       annotations: read,
     },
     async ({ databaseId }) => {
       const { database } = await call<DatabaseAnswer>("GET", `/databases/${encodeURIComponent(databaseId)}`);
+      const { page } = await call<{ page: PageFlags & { description: string } }>("GET", `/pages/${encodeURIComponent(databaseId)}`);
       return json({
         id: database.id,
         title: database.title,
+        ...(page.description ? { description: page.description } : {}),
+        ...flags(page),
         columns: columns(database.properties),
         views: database.views.map((v) => ({ id: v.id, name: v.name, type: v.type,
           ...(v.config.formatRules?.length ? { formatRules: describeFormatRules(v.config.formatRules, database.properties) } : {}) })),
@@ -1205,17 +1234,19 @@ function buildServer(
         parentId: z.string().nullable().optional().describe("The parent page's id; none for the root of the space."),
         title: z.string().max(500),
         icon: z.string().max(16).optional().describe("An emoji."),
+        fullWidth: z.boolean().optional().describe("Uses the whole width of the window. By default as you chose in My account › Appearance."),
         markdown: markdown.optional(),
         content: editorContent.optional(),
       },
       annotations: write,
     },
-    async ({ spaceId, parentId, title, icon, ...content }) => {
+    async ({ spaceId, parentId, title, icon, fullWidth, ...content }) => {
       const { page } = await call<{ page: { id: string } }>("POST", "/pages", {
         workspaceId: spaceId,
         parentId: parentId ?? null,
         title,
         ...(icon ? { icon } : {}),
+        ...(fullWidth !== undefined ? { fullWidth } : {}),
         ...sentContent(content),
       });
       return json({ id: page.id, created: true });
@@ -1246,7 +1277,7 @@ function buildServer(
     {
       title: "Update a page",
       description:
-        "Changes a page's title, icon, cover or font, and for a database row how its properties are listed above its content. A cover is an image attachment of this page (upload it first with upload_attachment or create_upload_url) or a built-in gradient; null removes it and keeps the file among the page's files (delete_attachment deletes it; unused files are deleted on their own 7 days later, unless an administrator turned that off).",
+        "Changes a page's title, icon, cover or font, its width and density, whether it is a template or locked, a database's description, and for a database row how its properties are listed above its content. A cover is an image attachment of this page (upload it first with upload_attachment or create_upload_url) or a built-in gradient; null removes it and keeps the file among the page's files (delete_attachment deletes it; unused files are deleted on their own 7 days later, unless an administrator turned that off).",
       inputSchema: {
         pageId: id("page"),
         title: z.string().max(500).optional(),
@@ -1258,6 +1289,11 @@ function buildServer(
           .describe("The banner at the top of the page; null removes it."),
         coverPosition: z.number().int().min(0).max(100).optional().describe("Part of the cover image shown, from 0 (top) to 100 (bottom). Default 50 when the cover changes."),
         font: pageFontSchema.optional().describe("The page's own font: sans, serif, mono, or the id of a font that administrators added (an unknown id is refused with the list of those available). Null follows the server's default."),
+        fullWidth: z.boolean().optional().describe("Whether the page uses the whole width of the window."),
+        compact: z.boolean().optional().describe("Whether its icon and title share one line, with less space and denser widgets."),
+        description: z.string().max(DESCRIPTION_MAX).optional().describe("Databases only: the few lines under the title. An empty text removes them."),
+        template: z.boolean().optional().describe("Plain pages only: whether it is offered as a template (list_templates, use_template)."),
+        locked: z.literal(true).optional().describe("Locks the page: its title, icon, cover and content (a database: its description, columns and views) can't be changed any more, by you either. Only a person unlocks it, in the app."),
         propertiesDisplay: propertiesDisplaySchema
           .nullable()
           .optional()
@@ -1265,7 +1301,7 @@ function buildServer(
       },
       annotations: { ...write, idempotentHint: true },
     },
-    async ({ pageId, title, icon, cover, coverPosition, font, propertiesDisplay }) => {
+    async ({ pageId, title, icon, cover, coverPosition, font, fullWidth, compact, description, template, locked, propertiesDisplay }) => {
       if (font?.startsWith("font-")) {
         const { fonts } = await call<{ fonts: { fonts: { id: string; name: string }[] } }>("GET", "/fonts");
         if (!fonts.fonts.some((f) => f.id === font)) throw new ApiError(`Unknown font. Available: sans, serif, mono${fonts.fonts.map((f) => `, ${f.id} (${f.name})`).join("")}.`);
@@ -1274,6 +1310,11 @@ function buildServer(
         ...(title !== undefined ? { title } : {}),
         ...(icon !== undefined ? { icon } : {}),
         ...(font !== undefined ? { font } : {}),
+        ...(fullWidth !== undefined ? { fullWidth } : {}),
+        ...(compact !== undefined ? { compact } : {}),
+        ...(description !== undefined ? { description } : {}),
+        ...(template !== undefined ? { template } : {}),
+        ...(locked ? { locked } : {}),
         ...(propertiesDisplay !== undefined ? { propertiesDisplay } : {}),
       };
       if (cover !== undefined) {

@@ -115,6 +115,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
           parentId: input.parentId,
           title: input.title,
           icon: input.icon ?? null,
+          fullWidth: input.fullWidth ?? false,
           position: nextPosition(db, input.workspaceId, input.parentId),
           createdBy: user.id,
         })
