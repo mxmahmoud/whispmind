@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import type { AiAnswerResult } from "@whispmind/shared";
+import { LOCALES, type AiAnswerResult } from "@whispmind/shared";
 import { aiRunsOf } from "../src/ai-runs.js";
 import { providerErrorOf, type AiProvider, type AiSearchRequest } from "../src/ai-types.js";
 import { users } from "../src/db/schema.js";
@@ -339,6 +339,12 @@ describe("web search: Brave Search", () => {
     expect(await service.search(wanted({ max: 50, language: "xx" }))).toEqual({ results: [] });
     expect(received[1]!.query).toMatchObject({ count: "20" });
     expect(received[1]!.query).not.toHaveProperty("search_lang");
+
+    // Each language of the app is asked for.
+    for (const language of LOCALES) {
+      await service.search(wanted({ language }));
+      expect(received.at(-1)!.query).toMatchObject({ search_lang: language });
+    }
   });
 
   it("tells a wrong key, a spent plan and too many searches at once apart", async () => {

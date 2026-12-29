@@ -81,6 +81,19 @@ describe("what the map reads", () => {
     expect(takes(name, "date")).toMatchObject({ place: null, sources: [] });
   });
 
+  it("knows the columns of the database it makes itself, in every language", () => {
+    for (const [language, said] of Object.entries(SERVER_TEXTS as Record<string, Record<string, string>>)) {
+      const columns = [
+        { id: "o", name: "Priority", type: "select", config: { options: [] } },
+        { id: "s", name: said.status, type: "select", config: { options: [] } },
+        { id: "p", name: said.place, type: "plugin", config: { plugin: { id: "map", type: "place" } } },
+        { id: "a", name: said.address, type: "text" },
+        { id: "c", name: said.country, type: "text" },
+      ];
+      expect(detectColumns(columns), language).toMatchObject({ status: "s", place: "p", address: "a", country: "c" });
+    }
+  });
+
   it.each(["Place of birth", "WorkPlace", "Position in list", "Location type", "Exact", "Karte 1", "Job position", "Workplace", "Placeholder", "Coordinator", "Coordination", "Birthplace", "Meeting place", "Latest long text", "Adresse du lieu", "Ort", "Notes"])(
     "leaves a text column named %s alone",
     (name) => {

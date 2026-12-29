@@ -74,7 +74,7 @@ export function detectColumns(properties, pluginId = "map") {
     ...(pair ? [pair] : []),
   ];
   const address = pick((p) => isText(p) && p.id !== place && namesAddress(p.name) && !namesEmail(p.name));
-  const country = pick((p) => (isText(p) || p.type === "select") && /^(?:pays|country)\b|^(?:land|pais|paese)$/.test(words(p.name)));
-  const status = pick((p) => p.type === "select" && named(p, /statu|etat|state|estado|stato/), (p) => p.type === "select" && p.id !== country);
+  const country = pick((p) => (isText(p) || p.type === "select") && /^(?:pays|country)\b|^(?:land|pais|paese|ulke|(?:ال)?(?:بلد|دولة))$/.test(words(p.name)));
+  const status = pick((p) => p.type === "select" && named(p, /statu|etat|state|estado|stato|durum|حالة/), (p) => p.type === "select" && p.id !== country);
   return { title, place, lat: place ? null : (pair?.lat ?? null), lng: place ? null : (pair?.lng ?? null), address, country, status, sources };
 }
