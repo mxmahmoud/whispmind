@@ -255,7 +255,10 @@ while (!end) {
   runs its lookups, several at the same time. `emit` gets an event as each thing happens: `changes`, `tools` (the
   lookups that start, each with an `id`, a `kind` and a `label` to show; none beside a `note` when the model is only
   told that its reply couldn't be read), `tool` (one that ended, `ok` or with a `code` that says why not, and `shown`:
-  the pages it read, never their text) and `consent`. `signal` stops the lookups when the person leaves; the answer is
+  the pages it read, never their text), `consent` and `unsaid` (nothing came of the changes of this reply, so its text
+  is taken back: `text` is what stands of the answer without it, and what you hold back of the reply is sent to nobody).
+  `unsure` of what `ai.quick` resolves with says that this may happen: read nothing aloud of a reply that writes changes
+  until `next` has come back. `signal` stops the lookups when the person leaves; the answer is
   then over. `note` is the text of this reply when none of it was sent to the person yet: if the reply looks something
   up, that text is a passing note (`tools.note`) and not a part of the answer.
 - **`kept`** is what the conversation must keep of the answer, whatever happens next: the id of its changes

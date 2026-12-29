@@ -17,7 +17,7 @@ import type { Db } from "./db/index.js";
 import { pages, users } from "./db/schema.js";
 import { toModelMarkdown } from "./markdown.js";
 import { getChain, isTrashed, pageReader, roleFromChain, spacesReadBy } from "./permissions.js";
-import { listReminders } from "./reminders.js";
+import { goesOff, listReminders } from "./reminders.js";
 import { refreshCellsText, rowCellsText } from "./search-index.js";
 import { matchesMoreThan, openMatches, pageMatches, readBy } from "./search-matches.js";
 import { getInstanceSettings } from "./settings.js";
@@ -506,7 +506,7 @@ export function reminderLines(
   const { places, give, zone, now, days } = opts;
   const plain = (text: string) => text.replace(/\|/g, "/").replace(/\s+/g, " ").trim();
   const open = listReminders(app.db, userId, now).flatMap((r) => {
-    const at = zonedMinute(new Date(Math.max(Date.parse(r.remindAt), Date.parse(r.snoozedUntil ?? r.remindAt))), zone).replace("T", " ");
+    const at = zonedMinute(new Date(goesOff(r)), zone).replace("T", " ");
     const day = at.slice(0, 10);
     return (opts.page === undefined || r.pageId === opts.page) && (!days || (day >= days.from && day <= days.to)) ? [{ ...r, at }] : [];
   });

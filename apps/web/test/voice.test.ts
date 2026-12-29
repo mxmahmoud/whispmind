@@ -948,7 +948,10 @@ describe("the voice chat", () => {
     // What is there already is asked for by a word, too, after the line that says what that is; and it isn't said to wait for "Apply".
     const twice = { ...change("open"), proposal: { ...change("open").proposal, waits: ["there"] } } as ReturnType<typeof change>;
     const there = "Milk was there already and wasn't marked as done, so it wasn't added a second time without asking you.";
-    expect(said({ content: "Milk and bread go on the list.", changes: [change("applied", "Bread"), twice], note: there })).toEqual(["Done.", there, "Say “add it anyway” if you want it twice."]);
+    expect(said({ content: "Milk and bread go on the list.", changes: [change("applied", "Bread"), twice] })).toEqual(["Done.", there, "Say “add it anyway” if you want it twice."]);
+    // By what the cards hold: the line under them says other things, and one that was pressed since is no question any more.
+    expect(said({ content: "Milk goes on the list.", changes: [twice], note })).toEqual([note, there, "Say “add it anyway” if you want it twice."]);
+    expect(said({ content: "Milk goes on the list.", changes: [change("applied")] })).toEqual(["Done."]);
     // A reminder is always said with its day and its time: one that was heard wrongly is caught by ear.
     const reminder = { ...change("applied"), place: null, changes: [{ kind: "reminder", text: "Call the plumber", date: "2030-01-08T08:00" }] } as unknown as ReturnType<typeof change>;
     Object.assign(reminder.proposal, { tool: "add_reminder" });
@@ -1839,6 +1842,37 @@ describe("the microphone and the speech service", () => {
     await v.shows([asks, pool({ content: "The pool opens at nine. It closes at eight.", activity: [{ kind: "web", state: "done" }] })]);
     expect(v.spoken.slice(1)).toEqual(["Okay.", "I'm looking it up on the web.", "The pool opens at nine.", "It closes at eight."]);
     expect([v.state(), hint()]).toEqual(["listening", "Say something. It is sent when you pause."]);
+    await v.leave();
+  });
+
+  it("waits with words that may be taken back until it is known what became of the changes, and with no others", async () => {
+    const v = await talk();
+    // Each question has an answer of its own.
+    let n = 0;
+    const answers = (over: Partial<VoiceMessage>) => pool({ askId: `q${n}`, ...over });
+    v.c.onAsk = (said) => (n++, (v.c.messages = [{ role: "user", content: said }, answers({ pending: true })]), true);
+    const words = "I tick off the apples. You can close the card before.";
+    await v.say("Tick off the apples");
+    // Nothing speaks against it: what is to change is read while the changes are being written.
+    await v.shows([asks, answers({ pending: true, written: true, changing: true, content: words })]);
+    expect(v.spoken).toEqual(["I tick off the apples.", "You can close the card before."]);
+    await v.shows([asks, answers({ written: true, content: words, changes: [] })]);
+    v.spoken.length = 0;
+
+    // They may come to nothing, and they do: only what the app says is heard.
+    await v.say("Tick off the apples");
+    await v.shows([asks, answers({ pending: true, written: true, changing: true, unsure: true, content: words })]);
+    expect(v.spoken).toEqual([]);
+    await v.shows([asks, answers({ pending: true, written: true, unsure: true, content: "" })]);
+    await v.shows([asks, answers({ written: true, unsure: true, content: "The apples were already waiting for your press." })]);
+    expect(v.spoken).toEqual(["The apples were already waiting for your press."]);
+    v.spoken.length = 0;
+
+    // They stand after all: read to the end as soon as that is known.
+    await v.say("Tick off the apples");
+    await v.shows([asks, answers({ pending: true, written: true, changing: true, unsure: true, content: words })]);
+    await v.shows([asks, answers({ pending: true, written: true, unsure: true, content: words, changes: [], answer: "c1" })]);
+    expect(v.spoken).toEqual(["I tick off the apples.", "You can close the card before."]);
     await v.leave();
   });
 

@@ -53,8 +53,8 @@ export function ChangeCards({ answer, changes: given, asking = false }: ChangeCa
  * Why a change waits, in words. That the person wants to be asked first is no news to them, and whom they trust makes no
  * difference then; a problem has its own words.
  */
-const waitText = (why: AiWaitReason, all: readonly AiWaitReason[]) =>
-  why === "off" || why === "problem" || (why === "untrusted" && all.includes("off")) ? null : t(`ai.waits.${why}`, { rows: AI_QUICK_LIMITS.rows, changes: AI_QUICK_LIMITS.changes });
+const waitText = (why: AiWaitReason, { waits: all, onlyRead }: AiProposalPreview["proposal"]) =>
+  why === "off" || why === "problem" || (why === "untrusted" && all.includes("off")) ? null : t(why === "untrusted" && onlyRead ? "ai.waits.untrustedRead" : `ai.waits.${why}`, { rows: AI_QUICK_LIMITS.rows, changes: AI_QUICK_LIMITS.changes });
 
 /** The change in one line, with a link to its place or to what was made. */
 function Line({ change }: { change: AiProposalPreview }) {
@@ -142,7 +142,7 @@ function ChangeCard({ answer, change }: { answer: string; change: AiProposalPrev
   };
   const open = status === "open";
   const gone = open && !change.place && proposal.targetId !== null;
-  const reasons = open ? proposal.waits.flatMap((w) => waitText(w, proposal.waits) ?? []) : [];
+  const reasons = open ? proposal.waits.flatMap((w) => waitText(w, proposal) ?? []) : [];
   const rows = change.changes.filter((c) => c.kind === "row");
   const only = change.changes.length === 1 ? change.changes[0]! : null;
   /** The line and the cells don't say all of it. */

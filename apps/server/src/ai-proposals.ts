@@ -116,7 +116,7 @@ function callsOf(change: Change): Record<string, unknown>[] {
 }
 
 /** When a reminder goes off: at its time in that zone; for a day alone, at the hour of the app's own reminders. */
-function remindsAt(date: string, zone: string): Date {
+export function remindsAt(date: string, zone: string): Date {
   const [day = "", time = `${DAY_REMINDER_HOUR}:00`] = date.split("T");
   const [y, m, d] = day.split("-").map(Number) as [number, number, number];
   const [hh, mm] = time.split(":").map(Number) as [number, number];
@@ -643,11 +643,13 @@ export function waitsIn(result: unknown): Waiting {
 }
 
 /** Why an open change waits, as things are now: a space trusted since is no reason any more. */
-function waitingNow(db: Db, userId: string, p: { id: string; status: string }, { why, others, places }: Waiting): Pick<AiRunProposalView, "waits" | "trust"> {
+function waitingNow(db: Db, userId: string, p: { id: string; status: string }, { why, others, places }: Waiting): Pick<AiRunProposalView, "waits" | "trust" | "onlyRead"> {
   const waits = p.status === "open" ? (why[p.id] ?? []) : [];
   if (!waits.includes("untrusted")) return { waits, trust: [] };
-  const left = untrusted([...others, ...(places[p.id] ?? [])], trustedSpaces(db, userId));
-  return left.length ? { waits, trust: spacesNamed(db, userId, left) } : { waits: waits.filter((reason) => reason !== "untrusted"), trust: [] };
+  const trusted = trustedSpaces(db, userId);
+  const readers = untrusted(places[p.id] ?? [], trusted);
+  const left = [...new Set([...untrusted(others, trusted), ...readers])];
+  return left.length ? { waits, trust: spacesNamed(db, userId, left), ...(readers.length ? {} : { onlyRead: true as const }) } : { waits: waits.filter((reason) => reason !== "untrusted"), trust: [] };
 }
 
 /** What of a run, or of a quick answer, its suggestions depend on, from its result. */

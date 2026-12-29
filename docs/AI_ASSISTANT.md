@@ -392,7 +392,7 @@ Under the answer stands a short card for each change:
 
 **What is there already isn't added a second time by itself.** Ask for milk and bread while milk is on the list and not
 ticked off, and the bread is added; for the milk, a card says **Already in Shopping: Milk**, with **Add again** if you
-want it twice, and the line under the cards names it. The app compares this itself, by the titles of the rows, whatever
+want it twice. The app compares this itself, by the titles of the rows, whatever
 their case and accents: only with rows of that same database that you can read, that aren't done (by its first status
 column, else its first checkbox), and that aren't in the trash. In a database with a date, the day counts as well: a
 coffee yesterday and one today are two entries, while one without a day may be either and is asked about. Titles that
@@ -408,6 +408,10 @@ and the day. A row that says more than the one that waits, a time or an amount, 
 have put something right: dismiss the older one then. So does one you want once more ("another bread"), and one whose
 card you have dismissed. A change of cells is left out when the last card that waits for that row holds the same.
 
+When nothing at all comes of a message, as everything waits already, is set already or was so already, the few words that
+the assistant wrote before it are taken back. Only what the app says stays in the chat, and the voice says nothing else:
+"I tick off the apples" would sound as if it were done. Where a part was made, the assistant's words stay.
+
 **Reminders.** "Remind me on Friday at 8 to call the plumber" sets a reminder for you, and for nobody else. The app adds
 a note with these words to your inbox and reminds you of it at that time, on the devices that get your notifications; it
 stands with your other reminders under **Notifications**. The time is that of the device you ask on, also when the
@@ -420,6 +424,10 @@ over can't be used: the card says so, the voice names that time and says that it
 **Undo** moves the note to the trash, and the reminder goes with it; **Redo** brings both back, but a reminder whose
 time has passed meanwhile doesn't go off any more. To change one, open **Notifications**. Guests have no inbox, so the
 assistant sets none for them; routines and work in steps set none either.
+
+A reminder is set once. When you have one of the same words for the same moment, whoever set it, it isn't set a second
+time, and the line under the cards, or the answer, says that there was one already. The same words at another time are
+another reminder.
 
 "What did I want to be reminded of?" is answered from the same list: your own reminders that are still open, whether the
 assistant set them, you did, or they stand on a date in a page, with the time on your clock. "What is on tomorrow?"
@@ -546,8 +554,8 @@ Everything you say is an ordinary question of the conversation, and counts as on
 three sentences, and offers to go on when there is more to say. It is worked out at the effort **Fast**, unless you
 chose an effort for the conversation. What you ask for is changed as it would be if you had typed it: the voice says
 "Done." as soon as the change is made, and how to take it back, "Say “undo” to take it back.", once the answer is over.
-It also reads the line under the cards that says when some changes were left out, or when something is there already:
-say "add it anyway" if you want it twice. "Undo that" and its like, in English, French, German, Spanish and Italian,
+It also reads the line under the cards that says when some changes were left out, and names what is there already: say
+"add it anyway" if you want it twice. "Undo that" and its like, in English, French, German, Spanish and Italian,
 undo what the last answer changed. A change that waits still waits for **Apply**: no word presses that button, and the
 voice tells you so.
 
@@ -1183,10 +1191,10 @@ are not reachable with API tokens):
   in any order, text of the answer, `\u0004` (the model thinks, or the server is at work) and events, each `\u0005` +
   JSON on one line + a new line. An error ends it: `\u0000` + its text, with `\u0003` between them when what was
   written is to be dropped. The server takes these six characters out of whatever a model wrote. The text between the
-  events is one text that only grows; where an answer goes on after a lookup, the server puts a blank line between the
-  parts. A short sentence that the model writes before it asks for lookups isn't sent as text: the server holds the
-  text of a reply back until the reply ends, is longer than 160 characters or holds a line break, and what was held back
-  of a reply that ends in lookups travels as the `note` of `tools`. The events:
+  events is one text that only grows, but for `unsaid` and `final`; where an answer goes on after a lookup, the server
+  puts a blank line between the parts. A short sentence that the model writes before it asks for lookups isn't sent as
+  text: the server holds the text of a reply back until the reply ends, is longer than 160 characters or holds a line
+  break, and what was held back of a reply that ends in lookups travels as the `note` of `tools`. The events:
   - `tools { calls: [{ id, kind, label }], note? }`: lookups begin. `kind` is `find`, `read`, `table`, `days`, `web`,
     `page` or `help`; `label` is the words, a title, the days (`2027-07-01 – 2027-07-31`) or a host, 200 characters at
     most. It is sent before they run. `calls` may be empty beside a `note`: nothing of that reply was looked up, and the
@@ -1200,7 +1208,10 @@ are not reachable with API tokens):
     asked for, and of which only what the search said was given, is among the `sources` and `results`, not among the
     `pages`. `code` says why a lookup gave nothing: `web_off`, `no_service`, `failed`, `nothing`, `limit`, `refused` or
     `unknown`.
-  - `changing`: the reply being read is writing changes; `changes` ends that. `changes { answer, changes, note? }`:
+  - `changing { unsure? }`: the reply being read is writing changes; `changes` ends that. `unsure`: something like them
+    waits, is set or is so already, so the text before them may be taken back: the voice chat waits with it until then.
+    `unsaid { text }`: it is taken back, as nothing came of these changes. `text` is what stands of the answer without it,
+    and what is written afterwards goes on from there. `changes { answer, changes, note? }`:
     the changes of the answer, made or kept to be confirmed, sent as soon as they are, which may be long before the
     answer ends; `changes` as the preview of a suggested change gives them, `note` when the model wrote more changes
     than could be used (a sentence of the server's with their number, to show under them). It can come once more, with
@@ -1669,8 +1680,17 @@ result, the lines around the texts included:
   conversation that a press can still make (30 at most): one that was applied in part, refused or dismissed doesn't count.
   It is left out only where the new one would wait for a press, too: with changes made at once by now, "add them" adds
   them. The titles are kept with the answer (`waiting` in its result) and named in its note. An answer of which nothing is
-  left keeps no changes, and ends with that sentence. In a conversation that isn't kept, each answer notes the one before it
+  left keeps no changes, and ends with that sentence. The last 5 changes that were made, and weren't undone, are told as
+  well when the message isn't a question, so that they aren't written again. In a conversation that isn't kept, each answer notes the one before it
   that had changes (`after`), and so they are found from the `lastAnswer` that the browser sends.
+- **A reminder that is set already is left out**: one that is open and still to come, with the same text (whatever the case
+  and the accents) for the same minute, or a second one in the same answer. So is one that waits on an open card of the
+  conversation. Their texts are kept with the answer (`set` in its result) and named in its note.
+- **Words of changes that came to nothing are taken back.** When every change of a reply was left out for these reasons,
+  or wrote only what was there, the text before them, 300 characters at most, is no part of the answer: "I tick off the
+  apples, you can close the older card" would have the only card dismissed. The core sends `unsaid`, tells the model so
+  where the answer goes on after a lookup, and ends it with its own sentence. A text stays when it is longer, or when the
+  message also asks to be told something, as it may hold the answer to that.
 - **Reminders** go with a question that names them, or that asks about a day (`asksOfReminders` and `asksOfDays`, in the
   app's five languages), and with the lookup `days`: those that `GET /api/reminders` lists, each under the number of its
   page. Asked about them, the model is also told when there are none. Where questions on everything are off, only those of
@@ -1732,7 +1752,8 @@ cells of a row, a new page, and text at the end of a page. A change waits for a 
   something there;
 - it can't be made as things are.
 
-`waits` of the change says which of these hold, and `trust` which spaces the person could trust. All of it is looked at again
+`waits` of the change says which of these hold, and `trust` which spaces the person could trust. With `untrusted`, `onlyRead` says
+that nobody else can read what the change writes: the card then speaks only of what was read. All of it is looked at again
 right before each change is made, as writing an answer can take minutes, and once more in the transaction that writes it: if it
 has to wait after all, nothing is written and the change is open again. Runs of routines never make changes this way.
 
@@ -1780,6 +1801,10 @@ could, not by guessing at authors:
   person's own fits it (a database it names, a row or a page whose title holds its words) and it names no place of others. Rows
   of calendars and forms are always left out at first. The model is told that something was left out and can look it up. So a
   calendar somebody follows, or a busy space, doesn't hold up "add milk to the shopping list".
+- The name of a space is a text of whoever may write there, and counts like any other once it is given. When something is to be
+  done, it is given only of a space that the message names, that holds the open page, or of which something else is given: the
+  spaces of others are else left out of the list of places, also where nothing of the person's own fits the message, and the
+  model is told to ask for the name. So "milk on the list" doesn't wait because of the mere name of a club's space.
 - A title or a name that is left out of the first call stands as "…" in the text of the page that shows it. What is looked up
   leaves none out: such a title or name is given, and counts. When it can't be told where a passage stands in its page,
   because the page has changed meanwhile, say, it counts as outside.

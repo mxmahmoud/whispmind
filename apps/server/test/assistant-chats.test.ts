@@ -451,6 +451,10 @@ describe("AI assistant: what is kept of an answer", () => {
     const final = `\u0005${JSON.stringify({ type: "final", text: "Bonjour [1]." })}\n`;
     expect(storedAnswer(`${head}Bonjour [1][7].${final}`)).toEqual({ content: "Bonjour [1]." });
     expect(storedAnswer(`${head}Bonjour [1][7].${final}${ERROR_MARK}Trop long`)).toEqual({ content: "Bonjour [1].", error: "Trop long" });
+    // Words that were taken back on the way aren't kept either, also when the answer never came to its end.
+    const unsaid = (text: string) => `\u0005${JSON.stringify({ type: "unsaid", text })}\n`;
+    expect(storedAnswer(`${head}Je coche.${unsaid("")}Voici la liste.${ERROR_MARK}Trop long`)).toEqual({ content: "Voici la liste.", error: "Trop long" });
+    expect(storedAnswer(`${head}Voici.\n\nJe coche.${unsaid("Voici.")}\n\nEt`, true)).toEqual({ content: "Voici.\n\nEt", stopped: true });
   });
 
   it("keeps an answer once, when it ends, when the person leaves, even before it began", async () => {

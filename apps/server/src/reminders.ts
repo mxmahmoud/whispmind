@@ -118,6 +118,9 @@ type ReminderRow = typeof reminders.$inferSelect;
 export const goesOffAt = (r: Pick<ReminderRow, "remindAt" | "snoozedUntil">): number =>
   Math.max(r.remindAt.getTime(), r.snoozedUntil?.getTime() ?? 0);
 
+/** The same of a reminder as its user sees it. */
+export const goesOff = (r: Pick<Reminder, "remindAt" | "snoozedUntil">): number => Math.max(Date.parse(r.remindAt), Date.parse(r.snoozedUntil ?? r.remindAt));
+
 /** Reminders to send at this time: neither sent nor done (the partial index reminders_pending_idx), and not put off. */
 const pendingAt = (now: Date) =>
   and(
