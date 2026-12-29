@@ -473,7 +473,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       reply.header("Cache-Control", "no-store");
       return { databases: list, bulkContract: app.bulkLifecycle?.contract() ?? receiptContract("closed") };
     }
-    return { databases: list };
+    // Whether columns for a place can be made, for who wants to know before making a database with one.
+    return { databases: list, placeColumns: !!app.plugins.propertyType("map", "place") };
   });
 
   app.post<{ Params: { id: string } }>("/:id/bulk-operation-ids", async (req) => {

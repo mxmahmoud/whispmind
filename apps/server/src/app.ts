@@ -51,6 +51,7 @@ import { workspaceRoutes } from "./routes/workspaces.js";
 import { pageRoutes } from "./routes/pages.js";
 import { linkedDatabaseViewRoutes } from "./routes/linked-database-views.js";
 import { dashboardWidgetRoutes } from "./routes/dashboard-widgets.js";
+import { mapBlockRoutes } from "./routes/map-blocks.js";
 import { dashboardLayoutRoutes } from "./routes/dashboard-layout.js";
 import { commentRoutes } from "./routes/comments.js";
 import { syncedBlockRoutes } from "./routes/synced-blocks.js";
@@ -580,6 +581,7 @@ export async function buildApp(opts: {
   await app.register(pageRoutes, { prefix: "/api/pages" });
   await app.register(linkedDatabaseViewRoutes, { prefix: "/api/pages" });
   await app.register(dashboardWidgetRoutes, { prefix: "/api/pages" });
+  await app.register(mapBlockRoutes, { prefix: "/api/pages" });
   await app.register(dashboardLayoutRoutes, { prefix: "/api/pages" });
   await app.register(pageSectionRoutes, { prefix: "/api/pages" });
   await app.register(pageBlockRoutes, { prefix: "/api/pages" });

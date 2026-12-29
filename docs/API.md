@@ -157,7 +157,10 @@ Pages and database rows have content. It is read and written as **Markdown**, or
 | `GET /api/pages/:id/dashboard-widgets` | Discover authorized physical native database-backed widgets, including legacy paths and page revision. |
 | `POST /api/pages/:id/dashboard-widgets` | Insert a typed widget: blockId, expectedRevision, config, optional placement. |
 | `PATCH /api/pages/:id/dashboard-widgets` | Patch one typed widget: blockId, expectedRevision, partial config, optional legacyPath for explicit adoption. A `config.kind` of another kind in the same family changes the widget's kind (the answer adds `kindChange`; settings that cannot be carried need `confirmDrop: true`). |
-| `POST /api/pages/:id/blocks/delete` | Remove one block of the root or of a native column: exactly one of blockId, linkId or path, with expectedRevision and `confirm: true`. The previous content is kept as a page version. |
+| `GET /api/pages/:id/map-blocks` | The maps on a page (Map plugin): `{ "revision", "blocks": [{ "blockId", "path", "databaseId", "radius" }] }`. `databaseId` is null for one you can't open. |
+| `POST /api/pages/:id/map-blocks` | Adds one: blockId, expectedRevision, databaseId, optional radius (0, 5, 20, 50, 100, 300) and placement. `409 plugin_disabled` while the plugin is off. |
+| `PATCH /api/pages/:id/map-blocks` | Changes one: blockId, expectedRevision, databaseId and/or radius, and path for a map without an ID. |
+| `POST /api/pages/:id/blocks/delete` | Remove one block of the root or of a native column (or an empty column of a group of three): exactly one of blockId, linkId or path, with expectedRevision and `confirm: true`. The previous content is kept as a page version. |
 | `GET /api/pages/:id/dashboard-layout` | Read authorized physical structural descriptors and canonical page revision without mutation. |
 | `POST /api/pages/:id/dashboard-layout` | Create a native column group: blockId, columnIds (2–3 UUIDs), expectedRevision, optional widths and root placement. |
 | `PATCH /api/pages/:id/dashboard-layout` | Resize an existing native group: blockId, complete ordered columnIds (2–3), expectedRevision, required widths (fractions or null reset). |
@@ -231,7 +234,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/databases` | Databases you can read. |
+| `GET /api/databases` | Databases you can read, and `placeColumns`: whether columns for a place can be made (`{ "type": "plugin", "config": { "plugin": { "id": "map", "type": "place" } } }`, with the Map plugin on). |
 | `GET /api/databases/:id` | Its columns (`properties`: `id`, `name`, `type`, `config` with select options, and, for those who may edit the database, `formerNames` where a column was renamed: its last names, the latest first), views, and all rows. |
 | `GET /api/databases/:id?page=…&block=…` | The same database as shown in a linked view: `views` are those of the block `block` (its `linkId`) in the page `page`, made from the database's first view the first time. With `view` (a view ID, or empty for the first one), optional `shown` (1–500, default the view's `rowLimit`) and `tz` (the reader's IANA time zone), a table, list or gallery view with a `rowLimit` and no sub-items is answered as a slice: `rows` are its first `shown` rows after its filters and sorts (in a grouped table, the first `shown` of each group), `related` only what they link to, and `slice` gives `viewId`, `shown`, `total` (rows the view shows), `rowCount` (readable rows), `calcs` (its column calculations over all `total` rows) and, grouped, `groups` (by group key: `count` and `calcs`). A view whose filters, sorts or grouping read dates is sliced only when `tz` is the server's time zone. Other views get every row. |
 | `POST /api/databases/:id/query` | Rows filtered and sorted, a page at a time (below). |

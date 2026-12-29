@@ -96,7 +96,8 @@ Agents that only know OAuth connect as Claude does above.
 | `move_page` | Moves a page or database under another one or to the root, to a place among its siblings, or with `confirm: true` to another space. |
 | `duplicate_page` | Copies a page or database with all that is under it, right after it. |
 | `trash_page`, `list_trash`, `restore_from_trash` | Moves a page, database or row to the trash, lists what is in the trash of a space, and brings it back. |
-| `create_database` | A new database with the columns asked for. |
+| `create_map_block`, `update_map_block` | Puts a [map](#maps) of a database on a page, or changes which database it shows and how far its list reaches. |
+| `create_database` | A new database with the columns asked for, among them `place` for coordinates (see [Maps](#maps)). |
 | `create_database_property`, `update_database_property` | Creates typed properties, including two-way relations, rollups and formulas; renames or updates safe settings and select options, where a property shows when a row is opened as a page (`config.pageVisibility`) and what it is for (`config.description`, any type). |
 | `delete_database_property` | Deletes a property no formula or rollup depends on; erasing values needs explicit confirmation. |
 | `convert_database_property`, `restore_database_property_snapshot` | Converts a property's type with a mapping, a dry run and unmatched-value handling; restores the last conversion's type, options and cells. |
@@ -133,6 +134,16 @@ With `format: "json"`, `read_page` gives the content as the editor's JSON: the o
 `duplicate_page` copies a page or database with its subpages, databases (columns, views, rows, row templates), content and files, right after the original. Of the database automations come those the token's user may change, paused, and `automations` counts them as `use_template` does; unique constraints, forms, public links, shares, comments, history, recurrences and reminders don't come along, and nobody mentioned in the copy is told. Buttons come without the steps that lead outside the token's spaces, and button properties without those that notify people: `leftOut` gives the number of the former and the names of the properties. It makes one copy at a time. `duplicate_database_row` does the same for a row; its `leftOut.links` names the relation columns whose links lead to a database the user can't edit.
 
 `move_page` takes `index`, the place among the pages under the new parent (the one it has, to only change the order), and `spaceId` for another space. That changes who sees the page, so it needs `confirm: true`, and the right to organise both spaces. When a public link leads to the page at its new place, the answer says `public: true`. `list_trash` gives the latest 200 pages, databases and rows of a space that the user may restore, and `total` how many there are; what is under one of them comes back with it. Deleting for good stays in the app.
+
+### Maps
+
+While an administrator has the [Map plugin](MAP.md) on, an agent can set up a map:
+
+1. A column of the type `place`, with `create_database` or `create_database_property`. In `get_database_schema` it is a `plugin` property of the plugin `map`. `create_database` makes nothing when the plugin is off.
+2. Rows with coordinates as text in it, such as `48.85837, 2.29448`. The tools don't look up addresses.
+3. `create_map_block` with a new UUID as `blockId`, the current `expectedRevision`, the `databaseId`, and optionally `radius` (how far the list of the nearest places reaches: 5, 20, 50, 100 or 300 km, or 0 for anywhere) and a `placement` as for [widgets](#dashboard-layout). The same call again adds nothing.
+
+It takes the right to edit the page and to read the database, which needs a column for coordinates: a `place`, or one of the others that the [map reads](MAP.md#the-block). `read_page` lists the maps of a page among its `hiddenBlocks`, with `blockId`, `path`, `databaseId` (`null` when the user can't open it) and `radius`. `update_map_block` changes the database or the radius and leaves the rest. A map that a person added has no ID: give its `path` and a new UUID. `delete_page_block` removes a map. While the plugin is off, on a locked page and with a read-only token, both tools are refused.
 
 ### Daily notes, templates and fonts
 

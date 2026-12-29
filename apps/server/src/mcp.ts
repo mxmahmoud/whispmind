@@ -4,7 +4,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { allViewFilters, describeFormatRules, COVER_GRADIENTS, DESCRIPTION_MAX, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES, isOnlyDots, plainFileName } from "@whispmind/shared";
+import { allViewFilters, describeFormatRules, COVER_GRADIENTS, DESCRIPTION_MAX, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, pluginNodeName, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES, isOnlyDots, plainFileName } from "@whispmind/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
 import { holdsMoreThan } from "./input-size.js";
 import { withCallerSignal } from "./internal.js";
@@ -16,15 +16,18 @@ import { viewSettings, viewSettingsError } from "./view-settings.js";
 import { linkedCreate, linkedAdd, linkedUpdate } from "./linked-view-contract.js";
 import { chartDisplayConfig, widgetCreate, widgetUpdate } from "./dashboard-widget-contract.js";
 import { blockDelete } from "./block-delete-contract.js";
+import { mapBlockCreate, mapBlockUpdate } from "./map-block-contract.js";
 
 import { columnGroupCreate, columnGroupResize } from "./dashboard-layout-contract.js";
 import { bulkId, bulkIcon, bulkValues, operationId as bulkOperationId, bulkCreateItem, bulkUpdateItem, conflictPolicy, bytes, itemLimitError, issuanceTargets, normalizeOperationId, identityStop, nonRetryableTail, BULK_BUDGET_MS, MAX_BULK_BYTES, MAX_BULK_ROWS, type BulkResult } from "./bulk-row-contract.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { contentRevision } from "./dashboard-blocks.js";
 import { toMarkdown } from "./markdown.js";
-import { hiddenBlocks } from "./markdown-keep.js";
+import { hiddenBlocks, type HiddenBlock } from "./markdown-keep.js";
 
 const VERSION = "1.4.0";
+
+const MAP_NODE = pluginNodeName("map", "map");
 
 /**
  * The largest request taken at once, as for the REST API (bodyLimit in app.ts). A page or section is at most 2,000,000
@@ -150,8 +153,13 @@ function readable(properties: DatabaseProperty[], values: Record<string, CellVal
   return out;
 }
 
+/** The column of the Map plugin for a place, by the name an agent knows it by, and as the API takes it. */
+const PLACE = "place";
+const PLACE_COLUMN = { type: "plugin", config: { plugin: { id: "map", type: "place" } } } as const;
+const isPlace = ({ type, config }: DatabaseProperty) => type === "plugin" && config.plugin?.id === "map" && config.plugin.type === "place";
+
 const columns = (properties: DatabaseProperty[]) =>
-  properties.map((p) => ({ id: p.id, name: p.name, type: p.type, ...(p.config.options ? { options: p.config.options.map((o) => o.name) } : {}), ...(p.config.description ? { description: p.config.description } : {}) }));
+  properties.map((p) => ({ id: p.id, name: p.name, type: isPlace(p) ? PLACE : p.type, ...(p.config.options ? { options: p.config.options.map((o) => o.name) } : {}), ...(p.config.description ? { description: p.config.description } : {}) }));
 
 interface DatabaseAnswer {
   database: { id: string; title: string; properties: DatabaseProperty[]; views: DatabaseViewInfo[]; rows: DatabaseRow[]; uniqueConstraints?: UniqueConstraint[] };
@@ -249,7 +257,7 @@ const confirmLoss = z.boolean().optional().describe("Accept that the blocks a re
 const cellValues = z
   .record(z.string(), z.unknown())
   .describe(
-    'Cell values by column name: text, number, true/false, a date as {"start": "2026-11-15"} or {"start": "2026-11-15T09:00"}, an option name for a select or a status, a list of names for a multi-select, user ids for a person, row ids for a relation, attachment ids of the row (from upload_attachment) for a file column; null empties a cell.',
+    'Cell values by column name: text, number, true/false, a date as {"start": "2026-11-15"} or {"start": "2026-11-15T09:00"}, an option name for a select or a status, a list of names for a multi-select, user ids for a person, row ids for a relation, attachment ids of the row (from upload_attachment) for a file column, coordinates as text ("48.85837, 2.29448") for a place; null empties a cell.',
   );
 const filterSchema = z.object({
   column: z.string().describe("Column name."),
@@ -267,7 +275,7 @@ const filterSchema = z.object({
 });
 
 // Only settings for ordinary columns and native calculated properties are exposed here.
-const schemaPropertyTypes = ["text", "number", "currency", "percent", "date", "select", "multi_select", "status", "checkbox", "url", "email", "phone", "person", "file", "created_time", "last_edited_time", "created_by", "last_edited_by", "unique_id", "relation", "rollup", "formula"] as const;
+const schemaPropertyTypes = ["text", "number", "currency", "percent", "date", "select", "multi_select", "status", "checkbox", "url", "email", "phone", "person", "file", "created_time", "last_edited_time", "created_by", "last_edited_by", "unique_id", "relation", "rollup", "formula", PLACE] as const;
 const schemaConfig = propertyConfigSchema.pick({
   options: true, currency: true, decimals: true, includeTime: true, showAs: true,
   databaseId: true, relationPropertyId: true, targetPropertyId: true, rollupFunction: true, rollupFilter: true, rollupDateProperty: true,
@@ -324,6 +332,14 @@ function validateSchemaConfig(type: PropertyType, config: PropertyConfig, existi
 function describeViews<T extends { config: DatabaseViewInfo["config"] }>(views: T[], properties: Pick<DatabaseProperty, "id">[]): T[] {
   return views.map(view => view.config.formatRules === undefined ? view
     : { ...view, config: { ...view.config, formatRules: describeFormatRules(view.config.formatRules, properties) } });
+}
+
+/** The blocks that a page's Markdown says nothing of. A map comes with its settings, which no other tool tells. */
+async function hiddenIn(call: Call, pageId: string, blocks: HiddenBlock[]) {
+  if (!blocks.some(({ type }) => type === MAP_NODE)) return blocks;
+  const maps = await call<{ blocks: { path: number[] }[] }>("GET", `/pages/${encodeURIComponent(pageId)}/map-blocks`);
+  const settings = new Map(maps.blocks.map((map) => [map.path.join("."), map]));
+  return blocks.map((block) => ({ ...block, ...settings.get(block.path.join(".")) }));
 }
 
 async function readSchema(call: Call, databaseId: string) {
@@ -545,7 +561,7 @@ function buildServer(
     {
       title: "Read a page",
       description:
-        "A page's title, place and content as Markdown: a JSON object about the page, an empty line, then the content. hiddenBlocks names the blocks the Markdown says nothing of (charts, widgets, buttons…), with their path in the page. For a database row, also its cell values and how its properties are listed (propertiesDisplay). For a database, use get_database and query_database.",
+        "A page's title, place and content as Markdown: a JSON object about the page, an empty line, then the content. hiddenBlocks names the blocks the Markdown says nothing of (charts, widgets, buttons…), with their path in the page; a map also with what update_map_block takes. For a database row, also its cell values and how its properties are listed (propertiesDisplay). For a database, use get_database and query_database.",
       inputSchema: {
         pageId: id("page"),
         format: z.enum(["markdown", "json"]).optional().describe("The content as Markdown (default), or as the editor's JSON, with everything Markdown can't say; a synced block is only its reference there. The tools that write content take it back as `content`."),
@@ -562,7 +578,7 @@ function buildServer(
       if (page.kind === "database") return text(`"${page.title}" is a database: use get_database and query_database with id ${page.id}.`);
       const content = await call<{ markdown: string; content: ProseMirrorNode }>("GET", `/pages/${pid}/content`);
       const { attachments: pageFiles } = await call<{ attachments: unknown[] }>("GET", `/pages/${pid}/attachments`);
-      const hidden = format === "json" ? [] : hiddenBlocks(content.content);
+      const hidden = await hiddenIn(call, pageId, format === "json" ? [] : hiddenBlocks(content.content));
       const head: Record<string, unknown> = {
         id: page.id,
         title: page.title,
@@ -1003,6 +1019,28 @@ function buildServer(
       annotations: write,
     },
     async ({ pageId, ...body }) => json(await call("PATCH", "/pages/" + encodeURIComponent(pageId) + "/dashboard-widgets", body)),
+  );
+
+  tool(
+    "create_map_block",
+    {
+      title: "Put a map on a page",
+      description: "Adds a map of the Map plugin that shows the rows of a database as pins, by their coordinates. Omit placement to append. Repeating the same call with the same blockId adds nothing. read_page lists the maps of a page in hiddenBlocks; delete_page_block removes one. Refused while the plugin is off.",
+      inputSchema: { pageId: id("host page"), ...mapBlockCreate.shape },
+      annotations: write,
+    },
+    async ({ pageId, ...body }) => json(await call("POST", "/pages/" + encodeURIComponent(pageId) + "/map-blocks", body)),
+  );
+
+  tool(
+    "update_map_block",
+    {
+      title: "Change a map on a page",
+      description: "Changes the database that a map shows, or how far its list of the nearest places reaches; what you leave out stays. A map that a person added has no blockId (null in read_page): give its path, and a new UUID as blockId.",
+      inputSchema: { pageId: id("host page"), ...mapBlockUpdate.shape },
+      annotations: { ...write, idempotentHint: true },
+    },
+    async ({ pageId, ...body }) => json(await call("PATCH", "/pages/" + encodeURIComponent(pageId) + "/map-blocks", body)),
   );
 
   tool(
@@ -1499,7 +1537,7 @@ function buildServer(
           .array(
             z.object({
               name: z.string().min(1).max(100),
-              type: z.enum(["text", "number", "currency", "percent", "checkbox", "date", "select", "multi_select", "status", "person", "url", "email", "phone", "file"]),
+              type: z.enum(["text", "number", "currency", "percent", "checkbox", "date", "select", "multi_select", "status", "person", "url", "email", "phone", "file", PLACE]).describe("place: where something is, as coordinates, for a map; needs the Map plugin."),
               options: z
                 .array(z.string().min(1).max(100))
                 .max(100)
@@ -1513,12 +1551,14 @@ function buildServer(
       annotations: write,
     },
     async ({ spaceId, parentId, title, columns: cols }) => {
+      // Asked first: refused halfway, it would leave a database with some of its columns.
+      if (cols?.some((c) => c.type === PLACE) && !(await call<{ placeColumns: boolean }>("GET", "/databases")).placeColumns) throw new ApiError("Columns of the type place need the Map plugin, which is off: an administrator can turn it on. Nothing was made.");
       const { database } = await call<DatabaseAnswer>("POST", "/databases", { workspaceId: spaceId, parentId: parentId ?? null, title });
       // The columns a new database starts with, besides its title, give way to the ones asked for.
       if (cols?.length) for (const p of database.properties) if (p.type !== "title") await call("DELETE", `/databases/${database.id}/properties/${p.id}`);
       for (const c of cols ?? []) {
         const options = c.type === "status" ? undefined : c.options?.map((name, i) => ({ id: randomUUID().slice(0, 8), name, color: OPTION_COLORS[(i + 1) % OPTION_COLORS.length] }));
-        await call("POST", `/databases/${database.id}/properties`, { name: c.name, type: c.type, config: options ? { options } : {} });
+        await call("POST", `/databases/${database.id}/properties`, { name: c.name, ...(c.type === PLACE ? PLACE_COLUMN : { type: c.type, config: options ? { options } : {} }) });
       }
       const { database: done } = await call<DatabaseAnswer>("GET", `/databases/${database.id}`);
       return json({ id: done.id, columns: columns(done.properties) });
@@ -1529,7 +1569,7 @@ function buildServer(
     "create_database_property",
     {
       title: "Create database property",
-      description: "Creates a typed property. Use databaseId in relation config, relationPropertyId/targetPropertyId/rollupFunction for rollups (optional rollupFilter: a view-style filter on the related rows, naming select options by name or ID, an unknown option is refused; rollupDateProperty for latest_value/earliest_value; a target may be another rollup, loops are refused), and expression for formulas (formulaFormat percent_ratio shows 0.25 as 25 %). Two-way relations create a reciprocal property. config.pageVisibility (any type) sets where it shows when a row is opened as a page. config.description (any type) says what it is for. config.default sets what a new row holds when it is added without a value for it (see its description). Do not blindly retry creation.",
+      description: "Creates a typed property. The type place holds where something is, as coordinates in a text, for a map (create_map_block); it needs the Map plugin, and get_database_schema shows it as a plugin property. Use databaseId in relation config, relationPropertyId/targetPropertyId/rollupFunction for rollups (optional rollupFilter: a view-style filter on the related rows, naming select options by name or ID, an unknown option is refused; rollupDateProperty for latest_value/earliest_value; a target may be another rollup, loops are refused), and expression for formulas (formulaFormat percent_ratio shows 0.25 as 25 %). Two-way relations create a reciprocal property. config.pageVisibility (any type) sets where it shows when a row is opened as a page. config.description (any type) says what it is for. config.default sets what a new row holds when it is added without a value for it (see its description). Do not blindly retry creation.",
       inputSchema: { databaseId: id("database"), name: z.string().trim().min(1).max(100), type: z.enum(schemaPropertyTypes), config: schemaConfig.optional(), twoWay: z.boolean().optional() },
       annotations: write,
     },
@@ -1537,11 +1577,12 @@ function buildServer(
       const database = await readSchema(call, databaseId);
       if (database.properties.some((p) => p.name.toLowerCase() === name.toLowerCase())) throw new ApiError("A property with this name already exists; read the schema before retrying.");
       if (twoWay !== undefined && type !== "relation") throw new ApiError("twoWay is only valid for relations.");
-      const { config: validated, pageVisibility, description } = validateSchemaConfig(type, config ?? {});
-      await checkSchemaTarget(call, type, validated, database.properties);
+      const native = type === PLACE ? PLACE_COLUMN.type : type;
+      const { config: validated, pageVisibility, description } = validateSchemaConfig(native, config ?? {});
+      await checkSchemaTarget(call, native, validated, database.properties);
       // "always" is the default: stored as no setting, as the app does.
-      const settings = { ...validated, ...(pageVisibility && pageVisibility !== "always" ? { pageVisibility } : {}), ...(description ? { description } : {}) };
-      const { property } = await call<{ property: DatabaseProperty }>("POST", `/databases/${encodeURIComponent(databaseId)}/properties`, { name, type, config: settings, ...(twoWay !== undefined ? { twoWay } : {}) });
+      const settings = { ...validated, ...(type === PLACE ? PLACE_COLUMN.config : {}), ...(pageVisibility && pageVisibility !== "always" ? { pageVisibility } : {}), ...(description ? { description } : {}) };
+      const { property } = await call<{ property: DatabaseProperty }>("POST", `/databases/${encodeURIComponent(databaseId)}/properties`, { name, type: native, config: settings, ...(twoWay !== undefined ? { twoWay } : {}) });
       return json(property);
     },
   );
