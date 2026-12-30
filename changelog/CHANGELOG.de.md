@@ -3,6 +3,165 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
+## [6.4.2] - 2026-12-30
+
+Whispmind 6.4.2 nimmt Fotos und Dateien im Formular eines Buttons an: Fotografiere eine Quittung mit dem Handy, und sie
+landet in der neuen Zeile. Eine Karte kann nur die Zeilen einer Ansicht ihrer Datenbank zeigen, etwa die Orte einer
+einzigen Reise aus einer langen Liste. Die Seite scrollt mit, wenn du etwas an ihren Rand ziehst oder Text über den Rand
+hinaus markierst. Und eine Datenbank wird mit allen Zeilen und Spalten gedruckt: Bisher standen auf einem Blatt im
+Hochformat oft nur die ersten paar Zeilen. Neben eigenen Änderungen enthält diese Version zum Teil, was Nootion nach
+seiner Version 6.4.0 gemacht hat, neu geschrieben: die Zeile neben der Seite, die wieder die Stelle zeigt, an der du
+warst, die Beschriftung des Buttons, der Codezeilen umbricht, das Mitscrollen beim Ziehen und Markieren, und wie Dateien
+aussehen, die KI-Agenten in eine Seite einfügen (Nootions Commits 7befff287b8f, 9f937d5bb09f, d82c42dd3ee1 und
+e3e1da1e13c4). Aus dem [Nootion-Fork von borotj](https://github.com/borotj/Nootion) kommen, ebenfalls zum Teil und neu
+geschrieben, die Dateien in Formularen, die Karte mit nur einer Ansicht, die Prüfung von Buttons, die ein Skript
+schreibt, und Seiten, von denen nur die geänderten Blöcke geschrieben werden (7bccc16ada97, 9aa7e6cd7cb0, 020f0a4e04d3
+und affa464c5082). Die Nummer 6.4.2 ist Whispminds eigene: Die neueste Nootion-Version darin ist weiterhin 6.4.0.
+
+Was vor dem Update zu wissen ist: Lege eine Sicherung des Datenordners an, wie vor jedem Update. Es gibt keine
+Migrationen, und der Suchindex wird nicht neu aufgebaut: Deine Seiten, Datenbanken, Unterhaltungen und Einstellungen
+bleiben, wie sie sind, und niemand muss sich neu anmelden. Die mitgelieferten Plugins werden mit dem Server
+aktualisiert. Lade nach dem Update alle offenen Tabs neu. Ein Button, dessen Formular nach Fotos oder Dateien fragt,
+lässt sich in einer älteren App oder einem noch offenen Tab von vorher nicht drücken: Dort steht „Seite neu laden oder
+App aktualisieren“, und bevor jemand darüber speichert, kommt eine Rückfrage. Apps vor 6.3.4 fragen nicht: Sie zeigen
+einen solchen Button ohne seine Einstellungen, und wer dort speichert, verliert sie. Aktualisiere diese Apps also
+zuerst. Um in der Android-App ein Foto aufzunehmen, brauchst du die App dieser Version; eine ältere bietet stattdessen
+die Liste der Dateien an, alles andere geht auch mit ihr. Wo Gäste ausgeschaltet sind, laufen ihre Routinen nicht mehr
+und sie bekommen keine E-Mails, bis Gäste wieder erlaubt sind.
+
+Wenn du Plugins schreibst: `ui.ai.consentWords` antwortet nur noch dann mit „yes“, wenn eine Nachricht ganz aus
+zustimmenden Worten besteht. „Ja, und setz es dann auf meine Liste“ galt dort seit 6.3.6 als Ja, jetzt nicht mehr. Und
+eine Route, die alle aufrufen dürfen (`{ public: true }`), bekommt von Personen, die nicht angemeldet sind, höchstens
+256 KB (docs/PLUGINS.md). Wenn du Skripte oder KI-Agenten verwendest: Eine Seite, die als JSON des Editors kommt, wird
+abgelehnt, wenn ein Block an einer Stelle steht, an der ihn der Editor nicht haben kann, oder wenn ein `content` keine
+Liste ist. Ein Button, der mit einem API-Token geschrieben wird, wird abgelehnt, wenn sich seine Einstellungen nicht
+lesen lassen. Und eine Datei, die mit `?insert=true` oder `insertIntoPage` dazukommt, ist jetzt ein Dateiblock oder ein
+Player, wo sie bisher ein Link war (docs/API.md, docs/MCP.md).
+
+Zu 6.4.1 zurückzukehren geht, und du brauchst diese Sicherung dafür nicht. Ein Button, dessen Formular nach Fotos oder
+Dateien fragt, lässt sich dort nicht drücken, und sein öffentliches Formular lässt sich nicht öffnen; eine Karte, die
+eine Ansicht zeigt, zeigt dort alle Orte. Beide Einstellungen bleiben gespeichert, solange dort niemand über den Button
+speichert, und gelten nach dem nächsten Update wieder. Lade nach der Rückkehr alle offenen Tabs neu.
+
+### Added
+
+- Buttons: Eine Frage im Formular kann nach Fotos oder Dateien fragen, bis zu 10 auf einmal. Sie kommen in eine Spalte
+  für Dateien in der Zeile, die der Button hinzufügt, und auf dem Handy lässt sich gleich dort ein Foto aufnehmen. Eine
+  Datei, die sich nicht senden ließ, wird genannt und kann noch einmal gesendet werden, ohne dass der Button ein zweites
+  Mal läuft. Ein öffentliches Formular fragt nicht nach Dateien (docs/BUTTONS.md).
+- Karte: Eine Karte kann die Zeilen einer Ansicht ihrer Datenbank zeigen, mit den Filtern dieser Ansicht. Wer die Seite
+  bearbeiten darf, wählt sie unter der Karte bei **Zeigt** (docs/MAP.md).
+- Editor: Die Seite scrollt mit, wenn du einen Block, eine Zeile, eine Karte, einen Kalendereintrag oder markierten Text
+  in die Nähe des oberen oder unteren Rands ziehst, und zwar umso schneller, je näher du dem Rand kommst
+  (docs/EDITOR.md).
+- Editor: Wenn du Text mit der Maus markierst und sie am Rand oder dahinter hältst, scrollt die Seite nach oben oder
+  unten, und ein Codeblock mit langen Zeilen scrollt seitlich. Die Markierung geht dabei weiter, auch auf Seiten, die du
+  nur lesen kannst (docs/EDITOR.md).
+- API und MCP: `PUT /api/pages/:id/content` und `replace_page_content` nehmen `expectedRevision` an und lehnen ab, wenn
+  sich die Seite seit dem Lesen geändert hat. Die Antwort nennt die `revision` für die nächste Änderung (docs/API.md,
+  docs/MCP.md).
+- MCP: `upload_attachment` nimmt AVIF-Bilder sowie Markdown-, CSV- und JSON-Dateien an, und Base64 mit Zeilenumbrüchen
+  oder dem Anfang `data:`. Wird etwas abgelehnt, steht dabei, was zu tun ist (docs/MCP.md).
+
+### Changed
+
+- Zeile neben der Seite: Kommst du mit Zurück, Vorwärts oder über einen Tab wieder zu ihr, zeigt sie die Stelle, an der
+  du warst (docs/DATABASES.md).
+- Assistent: Wenn er „Im Web nachsehen?“ fragt, zählt nur ein klares Ja. „Ja, und setz es dann auf meine Liste“ nimmt er
+  als neue Frage und fragt noch einmal, bevor er etwas nachschlägt (docs/AI_ASSISTANT.md).
+- Codeblöcke: Der Button, der lange Zeilen umbricht, ist mit **Zeilen umbrechen** beschriftet, wo der Block breit genug
+  ist.
+- Seitenverlauf: Wenn du eine frühere Version wiederherstellst, werden nur die Blöcke geschrieben, die sich
+  unterscheiden. Kommentare zu den anderen behalten so ihren Platz, und die Cursor und Erinnerungen anderer Personen
+  bleiben.
+- API und MCP: Auch eine Seite, die als JSON des Editors zurückkommt, schreibt nur die Blöcke, die sich unterscheiden.
+  Erwähnungen und Erinnerungen in den anderen gehören weiter denselben Personen, und derselbe Inhalt noch einmal
+  geschickt ändert nichts (docs/API.md, docs/MCP.md).
+- API und MCP: Eine Datei, die mit `?insert=true` oder `insertIntoPage` in eine Seite kommt, sieht aus, als hättest du
+  sie dort abgelegt: ein Bild als Bild, Video und Ton in einem Player, alles andere als Dateiblock, ein PDF mit seinen
+  Seiten. Bisher wurde alles außer Bildern und Tönen zu einem Link. Wird die Seite aus Markdown neu geschrieben, bleibt
+  ein solcher Block erhalten; würde er dabei verändert oder ginge er verloren, wird das abgelehnt (docs/API.md,
+  docs/MCP.md).
+- Import: Ein SVG-Bild einer importierten Seite ist jetzt ein Dateiblock, denn das Bild selbst wurde nie angezeigt, und
+  ein Video aus einem Markdown-Import bekommt einen Player.
+
+### Fixed
+
+- Drucken: Eine Datenbank kommt mit allen Zeilen und Spalten aufs Papier. Im Hochformat wurden oft nur die ersten paar
+  Zeilen gedruckt, als Karten, und im Querformat waren die letzten Spalten abgeschnitten. Eine breite Tabelle bekommt
+  jetzt kleinere Schrift, und wenn das nicht reicht, geht jede Zeile in einer zweiten weiter. Die Namen der Spalten
+  stehen auf jedem Blatt und jede Summe unter ihrer Spalte (docs/EDITOR.md).
+- Drucken: Ein Board mit vielen Spalten geht darunter weiter, statt abgeschnitten zu werden, und Karten einer Galerie,
+  Zeilen einer Liste und Tage eines Kalenders werden nicht mehr auf zwei Blätter verteilt. Eine Zeitleiste ist an der
+  Seite weiterhin abgeschnitten.
+- Drucken: In neueren Versionen von Firefox beginnen nebeneinanderstehende Spalten dort, wo auf dem Blatt Platz ist, und
+  gehen auf dem nächsten nebeneinander weiter. Bisher begannen sie auf einem neuen Blatt, und an dessen Ende war oft
+  eine Zeile mitten durchgeschnitten.
+- Drucken: Bei einer Ansicht, die nur ihre ersten Zeilen zeigt, steht dabei, wie viele es insgesamt sind
+  (docs/EDITOR.md).
+- Drucken: Lange Codezeilen werden umbrochen statt abgeschnitten (docs/EDITOR.md).
+- Drucken: Ein Codeblock bleibt mit der Leiste zusammen, die seine Sprache nennt. Bisher stand sie oft allein am Ende
+  eines Blatts, und der Code begann auf dem nächsten.
+- Drucken: Mit dem dunklen Design bleiben die Ränder des Blatts weiß.
+- Assistent: Ein Ja mit einer Bedingung, einem Zweifel oder einem anderen Ort erlaubt keine Suche im Web mehr: „ja, wenn
+  es gratis ist“, „ja, möglicherweise“, „ja, in meinen Notizen“. Er fragt dann noch einmal (docs/AI_ASSISTANT.md).
+- Assistent: Ein Satz, in dem das Web nur vorkommt, zählt nicht mehr als Bitte, dort zu suchen: „Neue Aufgabe: such im
+  Internet nach Hotels“, „erinnere mich daran, im Internet zu suchen“, „ja, schalt die Websuche aus“, „ich suche selbst
+  im Internet“, „frag mich, bevor du im Internet suchst“ (docs/AI_ASSISTANT.md).
+- Assistent: „Rückgängig?“ als Frage, „no undo“ und „non annuler“ machen nichts mehr rückgängig.
+- Zeile neben der Seite: War eine offen und du hast schnell auf eine Seite in der Seitenleiste, einen anderen Tab oder
+  einen Link neben der Zeile geklickt, ging es dorthin und sofort wieder zurück. Jetzt bleibst du dort, und in dem Tab,
+  den du verlassen hast, ist die Zeile noch offen.
+- Spalte für Dateien: Wenn du mehrere Dateien auf einmal auswählst und eine davon nicht gesendet werden kann, bleiben
+  die übrigen erhalten, und die Meldung nennt die, die fehlt.
+- Gäste: Sobald Administratoren Gäste ausschalten, bekommen diese keine Nachrichten mehr, weder E-Mails zu Erwähnungen,
+  Antworten, Erinnerungen und Hinweisen noch einen Link für ein neues Passwort. Was inzwischen an Erwähnungen, Antworten
+  und Erinnerungen kommt, steht in ihren Listen, sobald Gäste wieder erlaubt sind, und wird nicht nachträglich
+  verschickt (docs/DEPLOYMENT.md).
+- Gäste: Solange Gäste ausgeschaltet sind, wird eine Routine, die im Namen eines Gastes läuft, übersprungen, und eine
+  KI-Ausführung, die ein Gast gestartet hat, wird gestoppt. Im Verlauf der Routine steht der Grund. Sie bleibt
+  eingeschaltet und läuft zu ihrer nächsten Zeit weiter, sobald Gäste wieder erlaubt sind (docs/ROUTINES.md).
+- Gäste: Auch die Upload-Adressen, die Adressen von Datenbank-Exporten und die Kalenderlinks, die Gäste erstellt haben,
+  gelten nicht, solange Gäste ausgeschaltet sind.
+- Karte: Das kleine Fenster zu einem Ort bleibt offen, solange sich nichts ändert, und eine Stecknadel, die sich nicht
+  verschieben ließ, kehrt an ihren Platz zurück.
+- Karte: Die Suche unter deinen Orten macht im Türkischen keinen Unterschied mehr zwischen dem i mit und dem ohne Punkt,
+  im Arabischen keinen zwischen Buchstaben mit und ohne Hamza.
+- Editor: Das Mausrad zu drehen, während du Text markierst, beendet die Markierung nicht mehr.
+- Editor: Das Menü zum Formatieren bleibt zu sehen, wenn der markierte Text das ganze Fenster füllt, und liegt nicht
+  mehr über der Seitenleiste, wenn du eine lange Codezeile markierst.
+- Editor: Ziehst du einen Rahmen auf, um Blöcke auszuwählen, scrollt die Seite nahe am oberen und unteren Rand
+  gleichmäßig.
+- Aufklappbare Blöcke: Einer, in dessen Titel ein Link zu einer Seite oder eine Gleichung steht, fällt bei Importen und
+  in Markdown von Skripten nicht mehr auseinander. Im Titel stehen Link und Gleichung dann als Text.
+- Sicherheit: Viele sehr große Anfragen auf einmal, von jemandem ohne Konto, konnten den Arbeitsspeicher eines kleinen
+  Servers füllen und ihn zum Absturz bringen. Von einer Anfrage ohne Anmeldung oder API-Token liest der Server jetzt
+  höchstens 256 KB; für hochgeladene Dateien ändert sich nichts (docs/API.md).
+- API: Inhalt, der als JSON kommt, wird abgelehnt, wenn ein Block an einer Stelle steht, an der ihn der Editor nicht
+  haben kann, etwa eine Spalte außerhalb ihrer Gruppe oder Text außerhalb einer Zeile. Bisher wurde er gespeichert, und
+  die Seite ließ sich dann nicht mehr ändern oder verlor Blöcke, sobald sie jemand öffnete (docs/API.md).
+- API: Inhalt, der als JSON kommt, wird auch abgelehnt, wenn der `content` eines Blocks oder der Seite keine Liste ist.
+  Ein Text an dieser Stelle fiel bisher ohne ein Wort weg, und stand er anstelle der Liste der ganzen Seite, war die
+  Seite danach leer (docs/API.md).
+- API-Tokens: Ein als JSON geschriebener Button, dessen Einstellungen sich nicht lesen lassen, wird abgelehnt. Bisher
+  wurde er gespeichert, und niemand konnte ihn drücken (docs/API.md).
+- API: Ein Button, den ein Skript oder das Verschieben von Blöcken in eine Seite kopiert, in der schon das Original
+  steht, führt seine eigenen Schritte aus.
+- API und MCP: Kommt eine Datei ohne Typ an, wie `curl` WebP-, AVIF-, MP4- und WebM-Dateien und Pythons `requests` alle
+  Dateien schickt, zählt die Endung ihres Namens. Mit `?insert=true` oder `insertIntoPage` erscheint sie als Bild oder
+  in einem Player, wo sie bisher nur ein Link war, und ein PDF wird als PDF gespeichert statt als Text (docs/API.md).
+- API: Hatte ein Skript einen Text, eine Beschriftung oder einen Namen geschickt, der mitten in einem Emoji
+  abgeschnitten war, wurden spätere Änderungen mit `expectedRevision` abgelehnt. Jetzt werden sie angenommen.
+- API: Ein Abschnitt einer Seite, der mit `keep` unverändert zurückkommt, lässt „Zuletzt bearbeitet“, wie es ist, auch
+  wenn jemand die Seite gerade offen hat.
+- Sicherungen: Eine Datei, die sich nicht in eine Seite einfügen ließ, kann eine laufende Sicherung nicht mehr scheitern
+  lassen.
+- Testläufe: „Testfälle: 1“ statt „1 Testfälle“, und die Ergebnisse sind auch im dunklen Design gut zu lesen.
+- Sprachen: Auf Französisch beginnt in den mitgelieferten Vorlagen und auf der Demoseite keine Zeile mehr mit einem
+  Doppelpunkt, einem Fragezeichen oder einem schließenden Anführungszeichen.
+- Sprachen: Auf Arabisch sagt eine Tabelle, wie viele Spalten ausgeblendet sind, nicht mehr wie viele Zeilen, und die
+  Zeile über der Liste einer Karte hat das arabische Komma.
+
 ## [6.4.1] - 2026-12-29
 
 Whispmind 6.4.1 spricht Türkisch und Arabisch: in der ganzen Oberfläche, in seinen E-Mails und in den Apps für Computer
