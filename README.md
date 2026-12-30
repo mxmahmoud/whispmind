@@ -173,11 +173,24 @@ Bug reports, ideas, translations and code are welcome: see [CONTRIBUTING.md](CON
 [SECURITY.md](SECURITY.md). To build on Whispmind, there are an [API](docs/API.md), [plugins](docs/PLUGINS.md) and
 [access for AI agents](docs/MCP.md).
 
-## Credits
+## Credits & Acknowledgements
 
-Whispmind builds on [Nootion](https://github.com/btronquo/Nootion), by btronquo and its contributors, and on
-[a fork of it](https://github.com/borotj/Nootion) by borotj, both under the AGPL-3.0.
-[docs/project/PROVENANCE.md](docs/project/PROVENANCE.md) records the imported code and how the two were combined.
+Whispmind builds on [Nootion](https://github.com/btronquo/Nootion),
+by btronquo and its contributors, and on
+[a fork of it](https://github.com/borotj/Nootion) by borotj,
+both under the AGPL-3.0.
+
+[docs/project/PROVENANCE.md](docs/project/PROVENANCE.md) records
+the imported code and how the two were combined.
+
+We would also like to acknowledge
+[Morrow](https://github.com/Aarav2709/Morrow) by Aarav2709,
+a fellow open-source project that shares many of the ideas and
+design concepts explored in this ecosystem.
+
+We appreciate the work of all the developers and contributors
+helping to build open-source alternatives to proprietary
+productivity tools.
 
 The clips show the real app with a made-up hotel. What the AI and the web search answer in them is scripted, and waiting
 is cut out: [scripts/demos](scripts/demos/README.md) says how they are filmed.
