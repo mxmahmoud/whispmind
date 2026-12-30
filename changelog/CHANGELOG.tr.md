@@ -131,6 +131,8 @@ döndükten sonra açık olan tüm sekmeleri yeniden yükleyin.
 - Güvenlik: Hesabı olmayan birinin aynı anda gönderdiği çok sayıda çok büyük istek, küçük bir sunucunun belleğini
   doldurup onu durdurabiliyordu. Sunucu artık oturum açılmadan ve API jetonu olmadan gelen bir isteğin en çok 256 KB'ını
   okuyor; yüklenen dosyalar için bir şey değişmedi (docs/API.md).
+- Linux'ta masaüstü uygulaması: Aynı bilgisayardaki başka bir programın özel olarak hazırladığı bir mesaj, uygulamanın
+  masaüstüyle bağlantısını kesebiliyor veya çok fazla bellek kullanmasına yol açabiliyordu (RUSTSEC-2026-0740).
 - API: JSON olarak gönderilen içerik, bir blok düzenleyicinin kabul edemeyeceği bir yerdeyse reddediliyor; örneğin
   grubunun dışında bir sütun veya satır dışında bir metin. Önceden kaydediliyordu; ardından sayfa düzenlenemiyor veya
   biri onu açtığında blokları kayboluyordu (docs/API.md).

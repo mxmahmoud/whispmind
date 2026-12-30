@@ -134,6 +134,8 @@ l'aggiornamento successivo. Ricarica allora tutte le schede aperte del browser.
 - Sicurezza: una raffica di richieste molto grandi da parte di qualcuno senza account poteva riempire la memoria di un
   piccolo server e bloccarlo. Di una richiesta senza accesso né token API, il server ora legge al massimo 256 KB; per i
   file caricati non cambia nulla (docs/API.md).
+- App desktop su Linux: un messaggio preparato ad arte da un altro programma dello stesso computer poteva tagliare fuori
+  l'app dal desktop o farle occupare molta memoria (RUSTSEC-2026-0740).
 - API: il contenuto inviato come JSON viene rifiutato quando un blocco sta dove l'editor non può averlo, come una
   colonna fuori dal suo gruppo o del testo fuori da una riga. Prima veniva salvato, e la pagina poi non si poteva più
   modificare, o perdeva dei blocchi quando qualcuno la apriva (docs/API.md).

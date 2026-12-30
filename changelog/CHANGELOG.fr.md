@@ -139,6 +139,8 @@ ouverts.
 - Sécurité : une rafale de très grosses requêtes, envoyée par une personne sans compte, pouvait remplir la mémoire d'un
   petit serveur et le faire s'arrêter. D'une requête sans connexion ni jeton d'API, le serveur ne lit plus que 256 Ko au
   maximum ; rien ne change pour les fichiers envoyés (docs/API.md).
+- Application de bureau sous Linux : un message conçu pour cela par un autre programme du même ordinateur pouvait couper
+  l'application du bureau ou lui faire occuper beaucoup de mémoire (RUSTSEC-2026-0740).
 - API : un contenu envoyé en JSON est refusé quand un bloc se trouve là où l'éditeur ne peut pas l'avoir, comme une
   colonne hors de son groupe ou du texte hors d'une ligne. Il était enregistré jusqu'ici, et la page ne pouvait alors
   plus être modifiée, ou perdait des blocs dès que quelqu'un l'ouvrait (docs/API.md).

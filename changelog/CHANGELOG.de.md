@@ -137,6 +137,8 @@ speichert, und gelten nach dem nächsten Update wieder. Lade nach der Rückkehr 
 - Sicherheit: Viele sehr große Anfragen auf einmal, von jemandem ohne Konto, konnten den Arbeitsspeicher eines kleinen
   Servers füllen und ihn zum Absturz bringen. Von einer Anfrage ohne Anmeldung oder API-Token liest der Server jetzt
   höchstens 256 KB; für hochgeladene Dateien ändert sich nichts (docs/API.md).
+- Desktop-App unter Linux: Eine präparierte Nachricht eines anderen Programms auf demselben Computer konnte die App vom
+  Desktop abschneiden oder sie sehr viel Arbeitsspeicher belegen lassen (RUSTSEC-2026-0740).
 - API: Inhalt, der als JSON kommt, wird abgelehnt, wenn ein Block an einer Stelle steht, an der ihn der Editor nicht
   haben kann, etwa eine Spalte außerhalb ihrer Gruppe oder Text außerhalb einer Zeile. Bisher wurde er gespeichert, und
   die Seite ließ sich dann nicht mehr ändern oder verlor Blöcke, sobald sie jemand öffnete (docs/API.md).

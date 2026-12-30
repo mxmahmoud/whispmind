@@ -124,6 +124,8 @@ stored, as long as nobody saves over the button there, and count again after the
 - Security: a burst of very large requests from somebody without an account could fill the memory of a small server and
   stop it. The server now reads at most 256 KB of a request that comes without a sign-in or an API token; uploaded files
   are as before (docs/API.md).
+- Desktop app on Linux: a crafted message from another program on the same computer could cut the app off from the
+  desktop or make it use a lot of memory (RUSTSEC-2026-0740).
 - API: content sent as JSON is refused when a block stands where the editor can't have it, such as a column outside its
   group or text outside a line. It used to be stored, and the page was then closed for changes, or lost blocks when
   somebody opened it (docs/API.md).

@@ -134,6 +134,8 @@ siguiente actualización. Recarga entonces todas las pestañas abiertas.
 - Seguridad: una ráfaga de solicitudes muy grandes de alguien sin cuenta podía llenar la memoria de un servidor pequeño
   y hacer que se detuviera. De una solicitud que llega sin inicio de sesión ni token de API, el servidor lee ahora 256
   KB como máximo; para los archivos subidos no cambia nada (docs/API.md).
+- Aplicación de escritorio en Linux: un mensaje preparado para ello por otro programa del mismo ordenador podía dejar la
+  aplicación aislada del escritorio o hacer que ocupara mucha memoria (RUSTSEC-2026-0740).
 - API: el contenido enviado como JSON se rechaza cuando un bloque está donde el editor no puede tenerlo, como una
   columna fuera de su grupo o texto fuera de una línea. Antes se guardaba, y la página ya no se podía editar o perdía
   bloques cuando alguien la abría (docs/API.md).
