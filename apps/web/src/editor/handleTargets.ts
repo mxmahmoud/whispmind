@@ -55,6 +55,7 @@ export const HandleTargets = Extension.create<object, HandleTargetsStorage>({
           // it was, beside another block. On scroll it is hidden, then placed again by the block under the pointer.
           let frame = 0;
           let dragging = false;
+          let pressed = false;
           const onScroll = () => {
             if (dragging || frame || !pointer || !view.editable) return;
             frame = requestAnimationFrame(() => {
@@ -62,15 +63,20 @@ export const HandleTargets = Extension.create<object, HandleTargetsStorage>({
               if (view.isDestroyed || !pointer) return;
               view.dispatch(view.state.tr.setMeta("hideDragHandle", true).setMeta("addToHistory", false));
               const r = view.dom.getBoundingClientRect();
-              if (pointer.y >= r.top && pointer.y <= r.bottom)
+              // Not while text is selected with the mouse: a movement without a button would end that.
+              if (!pressed && pointer.y >= r.top && pointer.y <= r.bottom)
                 view.dom.dispatchEvent(new MouseEvent("mousemove", { clientX: pointer.x, clientY: pointer.y, bubbles: true }));
             });
           };
           const onDrag = (e: DragEvent) => (dragging = e.type === "dragstart");
+          const onPress = (e: Event) => (pressed = e.type === "mousedown");
+          // What is dragged isn't let go by a mouseup.
+          const presses = ["mousedown", "mouseup", "dragend"];
           const onLeave = () => (pointer = null);
           document.addEventListener("scroll", onScroll, { capture: true, passive: true });
           document.addEventListener("dragstart", onDrag, true);
           document.addEventListener("dragend", onDrag, true);
+          for (const type of presses) document.addEventListener(type, onPress, true);
           view.dom.addEventListener("mouseleave", onLeave);
           return {
             destroy() {
@@ -78,6 +84,7 @@ export const HandleTargets = Extension.create<object, HandleTargetsStorage>({
               document.removeEventListener("scroll", onScroll, { capture: true });
               document.removeEventListener("dragstart", onDrag, true);
               document.removeEventListener("dragend", onDrag, true);
+              for (const type of presses) document.removeEventListener(type, onPress, true);
               view.dom.removeEventListener("mouseleave", onLeave);
             },
           };

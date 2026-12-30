@@ -4,6 +4,7 @@ import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, ne, type SQL 
 import { atLeast, iconText, tIn, type Locale, type NoticeKind } from "@whispmind/shared";
 import type { Db, DbLike } from "./db/index.js";
 import { automationNotices, pageMentions, pages, syncState, users } from "./db/schema.js";
+import { mayStillEnter } from "./guests.js";
 import { getPageRole } from "./permissions.js";
 
 /**
@@ -159,14 +160,15 @@ export function countTold(app: FastifyInstance, userId: string, now: number) {
 
 /**
  * Adds a notice to someone's feed and, unless it is `quiet`, sends it to their devices and, unless they turned it off, by
- * e-mail. Nothing is written, and null is returned, when the recipient is disabled, unknown or can't read the page (in the
- * trash, the page can't be read). Returns the id of the entry, the same one when it replaced an older notice.
+ * e-mail. Nothing is written, and null is returned, when the recipient is unknown, may not use the server now (guests.ts) or
+ * can't read the page (in the trash, the page can't be read). Returns the id of the entry, the same one when it replaced an
+ * older notice.
  */
 export async function addNotification(app: FastifyInstance, notice: Notice): Promise<string | null> {
   const { db } = app;
   checkNoticeKey(notice.key);
-  const target = db.select({ locale: users.locale, disabled: users.disabled }).from(users).where(eq(users.id, notice.userId)).get();
-  if (!target || target.disabled || !atLeast(getPageRole(db, notice.userId, notice.pageId), "viewer")) return null;
+  const target = db.select({ locale: users.locale, role: users.role, disabled: users.disabled }).from(users).where(eq(users.id, notice.userId)).get();
+  if (!mayStillEnter(db, target) || !atLeast(getPageRole(db, notice.userId, notice.pageId), "viewer")) return null;
   const page = db.select({ title: pages.title, icon: pages.icon }).from(pages).where(eq(pages.id, notice.pageId)).get();
   if (!page) return null;
   const locale = target.locale as Locale;

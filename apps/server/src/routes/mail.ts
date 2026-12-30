@@ -6,6 +6,7 @@ import { hashPassword } from "../auth/password.js";
 import { deleteUserSessions } from "../auth/sessions.js";
 import { hashToken, newToken } from "../auth/tokens.js";
 import { passwordResets, users } from "../db/schema.js";
+import { mayStillEnter } from "../guests.js";
 import { HttpError, parseBody, requireAdmin, requireUser } from "../http.js";
 import { passwordAllowed } from "./sso.js";
 import { audit, changedKeys, settingsTarget } from "../audit.js";
@@ -78,7 +79,7 @@ export const passwordResetRoutes: FastifyPluginAsync = async (app) => {
     if (!mailer.enabled()) throw new HttpError(400, "mail_off", t("mail.notConfigured"));
     const user = db.select().from(users).where(eq(users.email, email.toLowerCase())).get() ?? db.select().from(users).where(eq(users.email, email)).get();
     // Accounts that sign in through SSO get nothing: their password isn't used.
-    if (user && !user.disabled && passwordAllowed(app, user.role)) {
+    if (mayStillEnter(db, user) && passwordAllowed(app, user.role)) {
       const token = newToken();
       db.insert(passwordResets)
         .values({ tokenHash: hashToken(token), userId: user.id, expiresAt: new Date(Date.now() + RESET_TTL_MS) })
@@ -99,12 +100,16 @@ export const passwordResetRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
-  const valid = (token: string) =>
-    db
+  /** The link of somebody who may use the server now: with it, no sign-in is needed. */
+  const valid = (token: string) => {
+    const reset = db
       .select()
       .from(passwordResets)
       .where(and(eq(passwordResets.tokenHash, hashToken(token)), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, new Date())))
       .get();
+    const user = reset && db.select().from(users).where(eq(users.id, reset.userId)).get();
+    return mayStillEnter(db, user) ? reset : undefined;
+  };
 
   app.get<{ Params: { token: string } }>("/reset/:token", async (req) => {
     const r = valid(req.params.token);

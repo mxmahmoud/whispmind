@@ -57,6 +57,7 @@ const ADDED = [
   "    <queries>",
   '        <intent><action android:name="android.speech.RecognitionService" /></intent>',
   '        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>',
+  '        <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>',
   "    </queries>",
 ];
 const APPLICATION_END = "    </application>\n";
@@ -337,6 +338,11 @@ describe("the files of the Android app", () => {
     // The insets used are passed on as zero, the way Google advises for web views.
     expect(text).toContain("setInsets(around, Insets.NONE)");
     expect(text).not.toContain("CONSUMED");
+  });
+
+  // The web view asks for the permission as soon as the manifest names it, and takes no photo without it.
+  it("takes photos for a form without a permission for the camera", () => {
+    expect(fs.readFileSync(script, "utf8") + fs.readFileSync(apkScript, "utf8")).not.toContain("permission.CAMERA");
   });
 
   it("asks for the permission the script adds", () => {
@@ -671,6 +677,7 @@ END
 "dump xmltree --file AndroidManifest.xml "*) echo 'A: android:networkSecurityConfig(0x01010527)=@0x7f0f0002'
 echo 'A: android:name(0x01010003)="android.speech.RecognitionService" (Raw: "android.speech.RecognitionService")'
 echo 'A: android:name(0x01010003)="android.intent.action.TTS_SERVICE" (Raw: "android.intent.action.TTS_SERVICE")'
+echo 'A: android:name(0x01010003)="android.media.action.IMAGE_CAPTURE" (Raw: "android.media.action.IMAGE_CAPTURE")'
 cat << 'END'
       E: activity (line=55)
         A: android:name(0x01010003)="app.whispmind.android.MainActivity" (Raw: "app.whispmind.android.MainActivity")
@@ -684,6 +691,10 @@ ${["receiver NoticesReceiver", "service NoticesJob", "receiver WidgetPress", "se
       E: receiver (line=163)
         A: android:name(0x01010003)="androidx.profileinstaller.ProfileInstallReceiver" (Raw: "androidx.profileinstaller.ProfileInstallReceiver")
         A: android:exported(0x01010010)=true
+      E: provider (line=170)
+        A: android:name(0x01010003)="androidx.core.content.FileProvider" (Raw: "androidx.core.content.FileProvider")
+        A: android:exported(0x01010010)=false
+        A: android:authorities(0x01010018)="app.whispmind.android.fileprovider" (Raw: "app.whispmind.android.fileprovider")
 END
 ;;
 "dump resources "*) cat << 'END'
@@ -838,7 +849,12 @@ describe("the check of a finished .apk", () => {
       () => instead("aapt2", "uses-feature-not-required: name='android.hardware.microphone'", "uses-feature: name='android.hardware.microphone'"),
       ["it does not say that it runs without a microphone."],
     ],
-    ...["android.speech.RecognitionService", "android.intent.action.TTS_SERVICE"].map((name): [string, () => Partial<Record<Tool, string>>, string[]] => [
+    [
+      "no place for a photo",
+      () => instead("aapt2", '="app.whispmind.android.fileprovider"', '="app.whispmind.android.other"'),
+      ["its manifest has no file provider for photos (app.whispmind.android.fileprovider)."],
+    ],
+    ...["android.speech.RecognitionService", "android.intent.action.TTS_SERVICE", "android.media.action.IMAGE_CAPTURE"].map((name): [string, () => Partial<Record<Tool, string>>, string[]] => [
       `no word that it looks for ${name}`,
       () => instead("aapt2", `="${name}" (Raw: "${name}")`, '="other"'),
       [`its manifest does not say that it looks for ${name}.`],

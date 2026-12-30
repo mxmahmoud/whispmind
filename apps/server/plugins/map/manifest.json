@@ -1,7 +1,7 @@
 {
   "id": "map",
   "name": { "en": "Map", "fr": "Carte", "de": "Karte", "es": "Mapa", "it": "Mappa", "tr": "Harita", "ar": "خريطة" },
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": {
     "en": "Shows the rows of a database as pins on a map (OpenStreetMap), from their coordinates: places to visit, addresses, trips… Add a place by searching an address or by clicking on the map, and see what is near you or near a town. Command \"/map\", and a \"Place\" column type.",
     "fr": "Affiche les lignes d'une base comme des épingles sur une carte (OpenStreetMap), d'après leurs coordonnées : lieux à visiter, adresses, voyages… Ajoutez un lieu en cherchant une adresse ou d'un clic sur la carte, et voyez ce qui est proche de vous ou d'une ville. Commande « /carte », et un type de colonne « Lieu ».",

@@ -208,7 +208,7 @@ export function CalendarGrid({
               }}
               onDragLeave={() => setOver((o) => (o === day ? null : o))}
               onDrop={(e) => drop(e, day)}
-              className={`group relative flex min-w-0 flex-col gap-0.5 border-b border-e border-neutral-200 p-0.5 sm:p-1 dark:border-neutral-800 ${mode === "week" ? "min-h-48" : "min-h-20 sm:min-h-24"} ${over === day ? "bg-blue-50 dark:bg-blue-950/40" : outside ? "bg-neutral-50/70 dark:bg-neutral-900/50" : ""}`}
+              className={`group relative flex min-w-0 break-inside-avoid flex-col gap-0.5 border-b border-e border-neutral-200 p-0.5 sm:p-1 dark:border-neutral-800 ${mode === "week" ? "min-h-48" : "min-h-20 sm:min-h-24"} ${over === day ? "bg-blue-50 dark:bg-blue-950/40" : outside ? "bg-neutral-50/70 dark:bg-neutral-900/50" : ""}`}
             >
               <div className="flex items-center justify-between">
                 <span

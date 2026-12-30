@@ -199,19 +199,19 @@ export function activate(whispmind) {
   const api = (user, method, path, body) => whispmind.request(user.id, method, path, body);
   const setting = (key, fallback) => String(whispmind.settings[key] ?? "").trim() || fallback;
 
-  /** Every row of a database (the API gives them a thousand at a time). */
-  async function allRows(user, databaseId) {
-    const rows = [];
+  /** The rows that a view keeps, by id: its filters are worked out by the API, for the person looking, a thousand at a time. */
+  async function keptBy(user, databaseId, viewId, columns) {
+    const kept = new Set();
     let cursor;
-    for (;;) {
-      const page = await api(user, "POST", `/databases/${databaseId}/query`, { limit: 1000, ...(cursor ? { cursor } : {}) });
-      rows.push(...page.rows);
-      if (!page.nextCursor) return { rows, properties: page.properties };
+    do {
+      const page = await api(user, "POST", `/databases/${databaseId}/query`, { viewId, limit: 1000, columns, ...(cursor ? { cursor } : {}) });
+      for (const row of page.rows) kept.add(row.id);
       cursor = page.nextCursor;
-    }
+    } while (cursor);
+    return kept;
   }
 
-  /** The database's details, or a 404 the user can read. */
+  /** The database's details, all its rows and views among them, or a 404 the user can read. */
   async function database(user, databaseId) {
     if (typeof databaseId !== "string" || !whispmind.pages.role(user.id, databaseId)) throw fail(404, "map_no_database", "noDatabase");
     const { database: db } = await api(user, "GET", `/databases/${databaseId}`).catch(() => {
@@ -339,14 +339,17 @@ export function activate(whispmind) {
   // Creates a "Places to visit" database under the page.
   whispmind.route("POST", "/databases", async ({ user, body }) => ({ databaseId: await createDatabase(user, body?.pageId) }));
 
-  // The places of a database: rows with coordinates.
+  // The places of a database: rows with coordinates, all of them or those that one of its views keeps.
   whispmind.route("GET", "/places", async ({ user, query }) => {
     const db = await database(user, query.db);
-    const { rows, properties } = await allRows(user, db.id);
+    const { properties } = db;
     const columns = detectColumns(properties, whispmind.id);
+    const view = query.view && db.views.find((v) => v.id === query.view);
+    const kept = view && (await keptBy(user, db.id, view.id, [columns.title]));
     const places = [];
     let unplaced = 0;
-    for (const row of rows) {
+    for (const row of db.rows) {
+      if (kept && !kept.has(row.id)) continue;
       const place = toPlace(row, columns, properties);
       if (place) places.push(place);
       else unplaced++;
@@ -355,6 +358,10 @@ export function activate(whispmind) {
       database: { id: db.id, title: db.title, icon: db.icon, canEdit: db.role === "editor" || db.role === "full" },
       columns,
       statuses: statusesOf(properties, columns),
+      views: db.views.map((v) => ({ id: v.id, name: v.name })),
+      viewId: view?.id ?? null,
+      // The view was deleted since it was chosen: every place is shown, and the map says so.
+      ...(query.view && !view ? { viewGone: true } : {}),
       places,
       unplaced,
     };

@@ -5,6 +5,7 @@ import { bulkReceiptAdminRoutes } from "./routes/bulk-receipts.js";
 import { createSearchIndexer } from "./search-index.js";
 import fs from "node:fs";
 import path from "node:path";
+import { Transform } from "node:stream";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
@@ -26,7 +27,7 @@ import { configureFileStore, fileStore } from "./files.js";
 import { DEFAULT_TRUST_PROXY, type Config } from "./config.js";
 import type { Db } from "./db/index.js";
 import { findSessionUser, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
-import { HttpError, notFound, routedPath } from "./http.js";
+import { HttpError, notFound, routedPath, unauthorized } from "./http.js";
 import { guestForbidden, guestPluginForbidden, guestRefused, guestsAllowed, isGuest } from "./guests.js";
 import { withRequestLocale } from "./i18n.js";
 import { t } from "@whispmind/shared";
@@ -183,6 +184,14 @@ export const CONTENT_SECURITY_POLICY = [
   "base-uri 'self'",
   "form-action 'self'",
 ];
+
+/**
+ * The longest body that is read of somebody who isn't signed in. It is read as a whole before a route asks who sent it: a hundred of
+ * 5 MB at once would take all the memory of a small server.
+ */
+const STRANGERS_BODY = 256 * 1024;
+/** Where strangers may send something of their own, which may just be too long: public forms, and the public routes of plugins. */
+const OPEN_TO_STRANGERS = /^\/api\/(forms|database-forms|plugins)\//;
 
 /** The AI assistant, as the logs name it to this user, on a change it suggested (internal.ts); null on any other request. */
 const assistantName = (req: FastifyRequest): string | null =>
@@ -447,6 +456,29 @@ export async function buildApp(opts: {
       });
       if (refused) throw refused;
     }
+  });
+  app.addHook("preParsing", async (req, _reply, body) => {
+    // An uploaded file is no body in memory.
+    if (req.user || /^multipart\/form-data\b/i.test(req.headers["content-type"] ?? "")) return body;
+    const routed = routedPath(req.url);
+    // These have asked for a token of their own by now (mcp.ts, routes/scim.ts).
+    if (!req.is404 && (routed === "/mcp" || routed.startsWith(SCIM_PATH))) return body;
+    const refusal = () =>
+      OPEN_TO_STRANGERS.test(routed) ? Object.assign(new Error("Request body is too large"), { statusCode: 413 }) : withRequestLocale(req, unauthorized);
+    if (Number(req.headers["content-length"]) > STRANGERS_BODY) throw refusal();
+    if (req.headers["transfer-encoding"] === undefined) return body;
+    // Sent without its length: counted as it comes.
+    let length = 0;
+    const counter = new Transform({
+      transform(part: Buffer, _encoding, done) {
+        length += part.length;
+        if (length > STRANGERS_BODY) done(refusal());
+        else done(null, part);
+      },
+    });
+    // Whoever goes away in the middle ends the reading, too.
+    body.on("error", (err) => counter.destroy(err));
+    return body.pipe(counter);
   });
   // From here on (the body is parsed), t() speaks the user's language until the response is sent,
   // and permission checks stay within the token's scope for requests made with one.

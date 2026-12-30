@@ -275,6 +275,21 @@ describe("mentions and reminders in a page that several people edit", { timeout:
     expect(reminded()).toEqual([]);
   });
 
+  it("stays the one of a block that a restored version leaves as it is, and is whoever restores it for one that it brings back", async () => {
+    // Alice, who reads the version's names as they are, puts back a page where Boris has gone on.
+    const b = await open(boris!);
+    fillY(b, [line(words("Call "), date("d1", borisId!), mention("m1", eveId!, borisId!)), line(words("Pay "), date("d2", borisId!))]);
+    await stored("Pay");
+    await closed();
+    expect([reminded(), await tellers()]).toEqual([[borisId, borisId], ["Boris"]]);
+    expect((await boris!.put(`/api/pages/${page}/content`, { content: { type: "doc", content: [(await boris!.get(`/api/pages/${page}/content`)).json().content.content[0], line(words("Paid"))] } })).statusCode).toBe(200);
+    expect(reminded()).toEqual([borisId]);
+    await restore(alice!, '"d2"');
+    expect(text()).toContain("Pay");
+    expect(app.db.select().from(reminders).all().map((r) => [r.mentionId, r.userId])).toEqual([["d1", borisId]]);
+    expect(await tellers()).toEqual(["Boris"]);
+  });
+
   it("says that someone wrote a mention nobody was told of, when it isn't known any more who", async () => {
     await alice!.patch(`/api/pages/${page}`, { template: true });
     const a = await open(alice!);

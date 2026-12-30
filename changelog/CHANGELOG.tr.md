@@ -3,6 +3,161 @@
 [CHANGELOG.md](../CHANGELOG.md) dosyasındaki sürüm notlarının çevirisi; güncellemeden sonra “Whispmind'daki yenilikler”
 penceresinde gösterilir. Bu dosyada bulunmayan bir sürüm İngilizce gösterilir.
 
+## [6.4.2] - 2026-12-30
+
+Whispmind 6.4.2 bir düğmenin formunda fotoğraf ve dosya alabiliyor: Telefonunuzla bir fişin fotoğrafını çekin, fotoğraf
+yeni satıra eklensin. Bir harita artık veritabanının yalnızca bir görünümündeki satırları gösterebiliyor; örneğin uzun
+bir listeden tek bir gezinin yerlerini. Bir şeyi sayfanın kenarına sürüklediğinizde veya kenarın ötesine doğru metin
+seçtiğinizde sayfa kayıyor. Veritabanları da tüm satırları ve sütunlarıyla yazdırılıyor: Önceden dikey bir kâğıtta çoğu
+zaman yalnızca ilk birkaç satır çıkıyordu. Bu sürümde, kendi değişikliklerinin yanında, Nootion'ın 6.4.0 sürümünden
+sonra yaptıklarının bir bölümü de var, hepsi yeniden yazılmış olarak: sayfanın yanında açılan satırın bıraktığınız
+yerden devam etmesi, uzun kod satırlarını alta kaydıran düğmenin üzerindeki yazı, bir şey sürüklenirken veya metin
+seçilirken sayfanın kayması ve yapay zekâ ajanlarının bir sayfaya koyduğu dosyaların nasıl gösterildiği (Nootion'daki
+7befff287b8f, 9f937d5bb09f, d82c42dd3ee1 ve e3e1da1e13c4 commit'leri). [borotj'un Nootion
+çatalından](https://github.com/borotj/Nootion) da, yine bir bölümü ve yeniden yazılmış olarak, şunlar geliyor:
+formlardaki dosyalar, tek bir görünümü gösteren harita, bir betiğin yazdığı düğmelerin denetlenmesi ve yalnızca değişen
+blokları yazılan sayfalar (7bccc16ada97, 9aa7e6cd7cb0, 020f0a4e04d3 ve affa464c5082). 6.4.2 numarası Whispmind'ın
+kendisine ait; içerdiği en yeni Nootion sürümü hâlâ 6.4.0.
+
+Güncellemeden önce bilinmesi gerekenler: Her güncellemeden önce olduğu gibi veri klasörünü yedekleyin. Bu sürümde
+veritabanı geçişi yok ve arama dizini yeniden oluşturulmuyor: Sayfalarınız, veritabanlarınız, sohbetleriniz ve
+ayarlarınız olduğu gibi kalır, kimsenin yeniden oturum açması gerekmez. Birlikte gelen eklentiler sunucuyla birlikte
+güncellenir. Güncellemeden sonra açık olan tüm sekmeleri yeniden yükleyin. Formu fotoğraf veya dosya isteyen bir
+düğmeye, bu sürümden eski bir uygulamada veya önceden açık kalmış bir sekmede basılamaz: Orada “Yeniden yükleyin veya
+uygulamayı güncelleyin” yazar ve üzerine kaydetmeden önce onayınız istenir. 6.3.4 sürümünden eski uygulamalar bunu
+sormaz: Böyle bir düğmeyi ayarları olmadan gösterirler ve orada kaydederseniz ayarlar kaybolur; bu yüzden önce onları
+güncelleyin. Android uygulamasında fotoğraf çekmek için uygulamanın bu sürümü gerekir; daha eskisi bunun yerine dosya
+listesini açar, geri kalan her şey çalışır. Misafirlerin kapalı olduğu yerlerde, misafirlere yeniden izin verilene kadar
+rutinleri çalışmaz ve kendilerine e-posta gitmez.
+
+Eklenti yazıyorsanız: `ui.ai.consentWords` artık yalnızca tamamı onay sözlerinden oluşan bir mesaja “yes” yanıtını
+verir. İngilizce “Yes, and then add it to my list” (evet, sonra da listeme ekle) 6.3.6 sürümünden beri evet sayılıyordu,
+artık sayılmıyor. Herkese açık bir uç nokta (`{ public: true }`) da oturum açmamış birinden en çok 256 KB kabul eder
+(docs/PLUGINS.md). Betik veya yapay zekâ ajanı kullanıyorsanız: Düzenleyicinin JSON'u olarak gönderilen bir sayfa, bir
+blok düzenleyicinin kabul edemeyeceği bir yerdeyse veya bir `content` liste değilse reddedilir. API jetonuyla yazılan
+bir düğme, ayarları okunamıyorsa reddedilir. `?insert=true` veya `insertIntoPage` ile eklenen bir dosya da, eskiden
+bağlantı olduğu yerde artık bir dosya bloğu veya oynatıcıdır (docs/API.md, docs/MCP.md).
+
+6.4.1 sürümüne geri dönebilirsiniz, bunun için o yedek gerekmez. Orada, formu fotoğraf veya dosya isteyen bir düğmeye
+basılamaz ve herkese açık formu açılamaz; tek bir görünümü gösteren harita da tüm yerleri gösterir. Orada kimse düğmenin
+üzerine kaydetmediği sürece iki ayar da saklı kalır ve bir sonraki güncellemeden sonra yeniden geçerli olur. Geri
+döndükten sonra açık olan tüm sekmeleri yeniden yükleyin.
+
+### Added
+
+- Düğmeler: Bir formdaki soru, bir seferde en çok 10 olmak üzere fotoğraf veya dosya isteyebilir. Bunlar düğmenin
+  eklediği satırın dosya sütununa konur; telefonda fotoğraf hemen orada çekilebilir. Gönderilemeyen bir dosyanın adı
+  gösterilir ve düğme ikinci kez çalışmadan yeniden gönderilebilir. Herkese açık bir form dosya istemez
+  (docs/BUTTONS.md).
+- Harita: Bir harita, veritabanının bir görünümündeki satırları o görünümün filtreleriyle gösterebilir. Sayfayı
+  düzenleyebilen herkes bu görünümü haritanın altında, **Gösterilen** yazısının yanında seçer (docs/MAP.md).
+- Düzenleyici: Bir bloğu, satırı, kartı, takvim kaydını veya seçili metni sayfanın üst veya alt kenarının yakınına
+  sürüklediğinizde sayfa kayar; kenara ne kadar yakınsanız o kadar hızlı (docs/EDITOR.md).
+- Düzenleyici: Fareyle metin seçip fareyi kenarda veya kenarın ötesinde tuttuğunuzda sayfa yukarı veya aşağı, uzun
+  satırlı bir kod bloğu ise yana kayar. Seçim, görünen yeni yerlerde devam eder; yalnızca okuyabildiğiniz sayfalarda da
+  öyle (docs/EDITOR.md).
+- API ve MCP: `PUT /api/pages/:id/content` ve `replace_page_content` artık `expectedRevision` alıyor ve sayfa
+  okunduğundan beri değiştiyse isteği reddediyor. Yanıt, bir sonraki değişiklik için `revision` değerini verir
+  (docs/API.md, docs/MCP.md).
+- MCP: `upload_attachment` artık AVIF görsellerini, Markdown, CSV ve JSON dosyalarını, satır sonları veya `data:` ön eki
+  içeren base64'ü de alıyor. Bir şeyi reddettiğinde ne yapılması gerektiğini söylüyor (docs/MCP.md).
+
+### Changed
+
+- Yan panel: Sayfasının yanında açılan bir satıra Geri, İleri veya bir sekme üzerinden döndüğünüzde onu bıraktığınız
+  yerde bulursunuz (docs/DATABASES.md).
+- Asistan: “Buna webde bakılsın mı?” diye sorduğunda artık her dilde yalnızca açık bir evet geçerli. “Evet, sonra da
+  listeme ekle” yeni bir soru sayılır ve asistan bir şeye bakmadan önce yeniden sorar (docs/AI_ASSISTANT.md).
+- Kod blokları: Uzun satırları alta kaydıran düğmenin üzerinde, blok yeterince genişse **Satırları kaydır** yazar.
+- Sayfa geçmişi: Eski bir sürümü geri yüklemek yalnızca farklı olan blokları yazar. Böylece diğer bloklardaki yorumlar
+  yerinde, başkalarının imleçleri ve hatırlatıcıları da olduğu gibi kalır.
+- API ve MCP: Düzenleyicinin JSON'u olarak geri gönderilen bir sayfa da yalnızca farklı olan blokları yazar. Diğer
+  bloklardaki bahsetmeler ve hatırlatıcılar eskiden kime aitse ona ait kalır; aynı içeriği geri göndermek hiçbir şeyi
+  değiştirmez (docs/API.md, docs/MCP.md).
+- API ve MCP: `?insert=true` veya `insertIntoPage` ile bir sayfaya eklenen dosya, onu oraya kendiniz bırakmışsınız gibi
+  görünür: görsel görsel olarak, video veya ses bir oynatıcıda, geri kalan her şey dosya bloğu olarak, PDF ise
+  sayfalarıyla. Önceden görsel ve ses dışındaki her şey bağlantı oluyordu. Sayfa Markdown'dan yeniden yazılırsa böyle
+  bir blok korunur; yazma işlemi onu değiştirecek veya silecekse reddedilir (docs/API.md, docs/MCP.md).
+- İçe aktarma: İçe aktarılan bir sayfadaki SVG görseli artık bir dosya bloğu, çünkü görselin kendisi hiç
+  gösterilmiyordu; Markdown'dan içe aktarılan bir videonun da oynatıcısı var.
+
+### Fixed
+
+- Yazdırma: Bir veritabanı artık tüm satırları ve sütunlarıyla yazdırılıyor. Dikey kâğıtta çoğu zaman yalnızca ilk
+  birkaç satır, kartlar halinde çıkıyordu; yatay kâğıtta ise son sütunlar kesiliyordu. Geniş bir tablo artık daha küçük
+  harflerle basılıyor, bu yetmezse her satır ikinci bir satırda devam ediyor. Sütun adları her kâğıtta, her toplam da
+  kendi sütununun altında duruyor (docs/EDITOR.md).
+- Yazdırma: Çok sütunlu bir pano artık kesilmek yerine aşağıda devam ediyor; bir galerinin kartı, bir listenin satırı ve
+  bir takvimin günü iki kâğıda bölünmüyor. Zaman çizelgesi yandan hâlâ kesiliyor.
+- Yazdırma: Firefox'un yeni sürümlerinde yan yana duran sütunlar kâğıtta yer olan noktada başlıyor ve bir sonraki
+  kâğıtta yine yan yana devam ediyor. Önceden yeni bir kâğıtta başlıyorlardı ve o kâğıdın sonunda bir satır çoğu zaman
+  ortasından kesiliyordu.
+- Yazdırma: Yalnızca ilk satırlarını gösteren bir görünüm, toplam kaç satır olduğunu söylüyor (docs/EDITOR.md).
+- Yazdırma: Uzun kod satırları artık kesilmiyor, alt satırda devam ediyor (docs/EDITOR.md).
+- Yazdırma: Kod bloğu, dilini gösteren çubukla birlikte kalıyor. Önceden bu çubuk çoğu zaman bir kâğıdın sonunda tek
+  başına kalıyor, kod bir sonraki kâğıtta başlıyordu.
+- Yazdırma: Koyu temada kâğıdın kenar boşlukları beyaz kalıyor.
+- Asistan: Koşul, kuşku veya başka bir yer içeren bir evet artık hiçbir dilde webde aramaya izin vermiyor; örneğin
+  İngilizce “yes, if it is free” (evet, ücretsizse) veya Almanca “ja, in meinen Notizen” (evet, notlarımda). Asistan
+  yeniden soruyor (docs/AI_ASSISTANT.md).
+- Asistan: Webden yalnızca söz eden bir cümle artık orada arama isteği sayılmıyor; örneğin İngilizce “Add a task: search
+  the web for hotels” (görev ekle: webde otel ara), “remind me to search the web” (webde aramamı hatırlat), “yes,
+  disable the web search” (evet, web aramasını kapat), “I'll search the web myself” (webde kendim ararım) ve “ask me
+  before you search the web” (webde aramadan önce bana sor) (docs/AI_ASSISTANT.md).
+- Asistan: İngilizce “no undo”, Fransızca “non annuler” (ikisi de “geri alma” demek) ve soru olarak yazılan “undo?”
+  (geri al?) artık hiçbir şeyi geri almıyor.
+- Yan panel: Sayfasının yanında bir satır açıkken kenar çubuğundaki bir sayfaya, başka bir sekmeye veya satırın
+  yanındaki bir bağlantıya hızlıca tıklamak sizi oraya götürüp hemen geri getiriyordu. Artık orada kalıyorsunuz, satır
+  da ayrıldığınız sekmede açık duruyor.
+- Dosya sütunu: Bir seferde birkaç dosya seçtiğinizde biri gönderilemezse gönderilebilenler korunuyor, mesaj da
+  gönderilemeyenin adını veriyor.
+- Misafirler: Yöneticiler misafirleri kapattığı anda misafirlere artık hiçbir mesaj gitmiyor; ne bahsetmeler, yanıtlar,
+  hatırlatıcılar ve duyurular için e-posta ne de yeni parola bağlantısı. Bu arada gelen bir bahsetme, yanıt veya
+  hatırlatıcı, misafirlere yeniden izin verildiğinde listelerinde durur ve sonradan ayrıca gönderilmez
+  (docs/DEPLOYMENT.md).
+- Misafirler: Misafirler kapalıyken bir misafir adına çalışan rutin atlanıyor, bir misafirin başlattığı yapay zekâ
+  çalıştırması da durduruluyor. Nedeni rutinin geçmişinde yazıyor. Rutin açık kalıyor ve misafirlere yeniden izin
+  verildiğinde bir sonraki zamanında devam ediyor (docs/ROUTINES.md).
+- Misafirler: Misafirlerin oluşturduğu yükleme adresleri, veritabanı dışa aktarma adresleri ve takvim bağlantıları da
+  misafirler kapalıyken çalışmıyor.
+- Harita: Bir yerin açık kartı, bir şey değişmedikçe açık kalıyor; taşınamayan bir iğne de eski yerine dönüyor.
+- Harita: Yerleriniz arasında arama yaparken artık “ı” ile “i” ve Arapçada hemzeli ile hemzesiz harfler aynı sayılıyor.
+- Düzenleyici: Metin seçerken fare tekerleğini çevirmek artık seçimi sonlandırmıyor.
+- Düzenleyici: Biçimlendirme menüsü, seçili metin pencerenin tamamını kapladığında da görünür kalıyor ve uzun bir kod
+  satırı seçtiğinizde artık kenar çubuğunun üzerine gelmiyor.
+- Düzenleyici: Blokları seçen dikdörtgen, sayfayı üst ve alt kenarın yakınında eşit hızla kaydırıyor.
+- Açılır bölümler: Başlığında bir sayfa bağlantısı veya denklem olan bir bölüm, içe aktarmalarda ve betiklerin
+  gönderdiği Markdown'da artık dağılmıyor. Başlık bunları metin olarak koruyor.
+- Güvenlik: Hesabı olmayan birinin aynı anda gönderdiği çok sayıda çok büyük istek, küçük bir sunucunun belleğini
+  doldurup onu durdurabiliyordu. Sunucu artık oturum açılmadan ve API jetonu olmadan gelen bir isteğin en çok 256 KB'ını
+  okuyor; yüklenen dosyalar için bir şey değişmedi (docs/API.md).
+- Linux'ta masaüstü uygulaması: Aynı bilgisayardaki başka bir programın özel olarak hazırladığı bir mesaj, uygulamanın
+  masaüstüyle bağlantısını kesebiliyor veya çok fazla bellek kullanmasına yol açabiliyordu (RUSTSEC-2026-0740).
+- API: JSON olarak gönderilen içerik, bir blok düzenleyicinin kabul edemeyeceği bir yerdeyse reddediliyor; örneğin
+  grubunun dışında bir sütun veya satır dışında bir metin. Önceden kaydediliyordu; ardından sayfa düzenlenemiyor veya
+  biri onu açtığında blokları kayboluyordu (docs/API.md).
+- API: JSON olarak gönderilen içerik, bir bloğun veya sayfanın `content` değeri liste değilse de reddediliyor. Önceden
+  oradaki bir metin hiç haber verilmeden atlanıyordu; sayfanın kendi listesinin yerindeyse sayfayı boşaltıyordu
+  (docs/API.md).
+- API jetonları: JSON olarak yazılan ve ayarları okunamayan bir düğme reddediliyor. Önceden, kimsenin basamadığı bir
+  düğme olarak kaydediliyordu (docs/API.md).
+- API: Bir betikle veya blokları taşıyarak, aslının zaten bulunduğu bir sayfaya kopyalanan düğme kendi adımlarını
+  çalıştırıyor.
+- API ve MCP: Türü belirtilmeden gönderilen bir dosya, adının sonundan tanınıyor; `curl` WebP, AVIF, MP4 ve WebM
+  dosyalarını, Python'daki `requests` ise tüm dosyaları böyle gönderir. `?insert=true` veya `insertIntoPage` ile
+  eklendiğinde, eskiden yalnızca bir bağlantıyken artık görsel olarak veya bir oynatıcıda görünüyor; PDF de metin olarak
+  değil, PDF olarak saklanıyor (docs/API.md).
+- API: Bir betik, bir emojinin ortasından kesilmiş bir metin, etiket, altyazı veya ad gönderdiğinde, `expectedRevision`
+  içeren sonraki değişiklikler reddediliyordu. Artık kabul ediliyor.
+- API: Bir sayfanın `keep` ile değiştirilmeden geri gönderilen bölümü, sayfa o sırada birinde açık olsa bile “Son
+  düzenleme” bilgisini değiştirmiyor.
+- Yedekler: Bir sayfaya eklenemeyen bir dosya artık süren bir yedeklemeyi başarısız kılamıyor.
+- Test turları: İngilizcede “1 cases” yerine “Cases: 1” yazıyor, durumlar da koyu temada okunabiliyor.
+- Diller: Fransızcada hazır şablonların ve demo sayfasının hiçbir satırı artık iki nokta, soru işareti veya kapanış
+  tırnağıyla başlamıyor.
+- Diller: Arapçada bir tablo artık kaç satırın değil, kaç sütunun gizli olduğunu söylüyor; haritanın listesinin
+  üzerindeki satırda da Arapça virgül var.
+
 ## [6.4.1] - 2026-12-29
 
 Whispmind 6.4.1 Türkçe ve Arapça konuşuyor: arayüzün tamamında, e-postalarında, bilgisayar ve telefon uygulamalarında.

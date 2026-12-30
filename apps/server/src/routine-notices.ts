@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { NOTIFY_PER_HOUR, tIn, type CommentNotification, type Locale, type NoticeKind, type UserRole } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { automationNotices, automations, users } from "./db/schema.js";
-import { isGuest } from "./guests.js";
+import { isGuest, mayStillEnter } from "./guests.js";
 import { checkNoticeKey, countTold, noteQuiet, noticeTexts, NOTICE_TITLE_MAX, pruneNotices, toldLately, type NoticeText } from "./notifications.js";
 
 /**
@@ -58,16 +58,16 @@ const routineOf = (db: Db, automationId: string) =>
 
 /**
  * Adds a routine's notice to someone's feed and, unless it is `quiet`, sends it to their devices and, unless they turned
- * it off, by e-mail. Nothing is written, and null is returned, when the recipient is unknown or disabled, the routine is
- * gone, or the person was told NOTIFY_PER_HOUR things in the past hour already. Returns the id of the entry, the same one
- * when it replaced an older notice.
+ * it off, by e-mail. Nothing is written, and null is returned, when the recipient is unknown or may not use the server now
+ * (guests.ts), the routine is gone, or the person was told NOTIFY_PER_HOUR things in the past hour already. Returns the id of
+ * the entry, the same one when it replaced an older notice.
  */
 export async function addRoutineNotice(app: FastifyInstance, notice: RoutineNotice): Promise<string | null> {
   const { db } = app;
   checkNoticeKey(notice.key);
   const target = db.select({ locale: users.locale, disabled: users.disabled, role: users.role }).from(users).where(eq(users.id, notice.userId)).get();
   const routine = routineOf(db, notice.automationId);
-  if (!target || target.disabled || !routine) return null;
+  if (!mayStillEnter(db, target) || !routine) return null;
   const now = new Date();
   if (toldLately(app, notice.userId, now.getTime()).length >= NOTIFY_PER_HOUR) return null;
   const locale = target.locale as Locale;

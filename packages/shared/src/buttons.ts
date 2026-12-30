@@ -268,8 +268,11 @@ export function aiStepProblem(steps: readonly ButtonStep[]): "place" | "variable
   return null;
 }
 
-export const FORM_FIELD_TYPES = ["text", "long_text", "number", "date", "select", "checkbox", "person"] as const;
+export const FORM_FIELD_TYPES = ["text", "long_text", "number", "date", "select", "checkbox", "person", "file"] as const;
 export type FormFieldType = (typeof FORM_FIELD_TYPES)[number];
+
+/** The files that go with one answer to a form, all its questions together, at most. */
+export const FORM_FILES_MAX = 10;
 
 /** The characters of a choice typed in a question, and how many of them there are; and the choices that one answer holds, at most. */
 const FORM_OPTION_MAX = 100;
@@ -397,6 +400,11 @@ export interface RunButtonResult {
   created: { id: string; title: string }[];
   /** What went differently without failing (e.g. people not notified, over the hourly limit); absent when nothing did. */
   notes?: string[];
+  /**
+   * Where the files of the form go: for each question that asked for some, the Files columns of the rows the steps added. The answer to
+   * such a question holds the names alone. Whoever asked sends the files themselves, as to any row. Absent when there are none.
+   */
+  files?: { fieldId: string; rowId: string; databaseId: string; propertyId: string }[];
 }
 
 /** The variables an AI step gives the steps after it; `ai.field.` is followed by a value's name. */
@@ -436,6 +444,9 @@ export const textsOf = (value: unknown): string[] =>
 
 /** {{= formula}} in a step's text: computed on the row the step runs for (its columns read with prop("…")). */
 export const FORMULA_TEMPLATE = /\{\{\s*=([^{}]*?)\}\}/g;
+
+/** The variable that a text is, with nothing beside it, by its name; null for any other text. */
+export const variableAlone = (text: string): string | null => /^\{\{([^{}]+)\}\}$/.exec(text.trim())?.[1]!.trim() ?? null;
 
 /** Replaces {{variables}} in a text; unknown ones become empty. `escape` adapts values (e.g. to sit inside JSON). */
 export function fillTemplate(text: string, vars: Record<string, string>, escape: (v: string) => string = (v) => v): string {

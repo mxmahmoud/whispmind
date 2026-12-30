@@ -9,7 +9,7 @@
 #   - our network settings (android/network_security_config.xml) take the place of the manifest's switch for plain HTTP, and
 #     beside them it says that the app's own views, such as the widgets, run from right to left where the language does;
 #   - the manifest names the permissions for the local network, for the microphone and for notifications, says that the app
-#     also runs without a microphone, and that it looks for the phone's speech recognition and its voices, and names what
+#     also runs without a microphone, and that it looks for the phone's speech recognition, its voices and its camera app, and names what
 #     Android may start of the app without its window: for a reminder, after a restart, to ask the servers what is new, and
 #     for a widget, one of which has a setup (WidgetSetup). The activity names what holding the app's icon offers (android/res/xml/shortcuts.xml).
 #
@@ -56,11 +56,13 @@ notices_lines=(
   '    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />'
   '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />'
 )
-# From Android 11 on, an app is told that there is no speech recognition and no voice unless it names what it looks for.
+# From Android 11 on, an app is told that there is no speech recognition, no voice and no camera app unless it names what it looks for.
+# The camera app takes the photo for a form, so the app needs no permission for the camera: named here, the web view would ask for it.
 queries_lines=(
   '    <queries>'
   '        <intent><action android:name="android.speech.RecognitionService" /></intent>'
   '        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>'
+  '        <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>'
   '    </queries>'
 )
 added_lines=("$network_line" "$record_line" "$audio_line" "$microphone_line" "${notices_lines[@]}" "${queries_lines[@]}")

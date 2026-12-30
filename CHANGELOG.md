@@ -12,6 +12,143 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 only Whispmind's own changes, or holding a release of Nootion whose number Whispmind already used, takes the next free
 patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## [6.4.2] - 2026-12-30
+
+Whispmind 6.4.2 takes photos and files in the form of a button: photograph a receipt on your phone, and it goes into the
+new row. A map can show the rows of one view of its database, such as the places of one trip out of a long list. The
+page scrolls while you drag something to its edge or select text beyond it. And a database is printed with all its rows
+and columns: before, an upright sheet often held only the first few rows. Beside its own changes, this version holds in
+part what Nootion made after its release 6.4.0, written anew: the row beside its page that comes back where you left it,
+the words on the button that wraps lines of code, scrolling while something is dragged or text is selected, and how
+files that AI agents put into a page are shown (its commits 7befff287b8f, 9f937d5bb09f, d82c42dd3ee1 and e3e1da1e13c4).
+From the [borotj fork of Nootion](https://github.com/borotj/Nootion), also in part and written anew, come the files in
+forms, the map of one view, the check of buttons that a script writes, and pages of which only the changed blocks are
+written (7bccc16ada97, 9aa7e6cd7cb0, 020f0a4e04d3 and affa464c5082). The number 6.4.2 is Whispmind's own: the latest
+release of Nootion in it is still 6.4.0.
+
+What to know before upgrading: make a backup of the data folder, as before every update. There are no migrations, and
+the search index isn't built anew: your pages, databases, conversations and settings stay as they are, and nobody has to
+sign in again. The built-in plugins are updated with the server. After the update, reload all open tabs. A button whose
+form asks for photos or files can't be pressed in an app or an open tab from before this version: it says "Reload, or
+update the app", and saving over it asks first. Apps older than 6.3.4 don't ask: they show such a button without its
+settings, and saving there would lose them, so update them first. Taking a photo in the Android app needs the app of
+this version; an older one offers the list of files instead, and everything else works. Where guests are turned off,
+their routines no longer run, and they get no e-mails, until guests are allowed again.
+
+If you write plugins: `ui.ai.consentWords` answers "yes" only for a message made wholly of words that say so. "Yes, and
+then add it to my list" was a yes for it since 6.3.6 and is none now. And a route that everybody may call (`{ public:
+true }`) gets 256 KB at most from somebody who isn't signed in (docs/PLUGINS.md). If you use scripts or AI agents: a
+page sent as the editor's JSON is refused when a block stands where the editor can't have it or a `content` isn't a
+list, a button written with an API token when its settings can't be read, and a file added with `?insert=true` or
+`insertIntoPage` is a file block or a player where it was a link (docs/API.md, docs/MCP.md).
+
+Going back to 6.4.1 works, and you don't need that backup for it. There, a button whose form asks for photos or files
+can't be pressed, and its public form can't be opened; a map that shows one view shows all places. Both settings stay
+stored, as long as nobody saves over the button there, and count again after the next update. Reload all open tabs then.
+
+### Added
+
+- Buttons: a question of a form can ask for photos or files, up to 10 at once. They go into a Files column of the row
+  that the button adds, and on a phone a photo can be taken right there. A file that couldn't be sent is named and can
+  be sent again, without the button running twice. A public form doesn't ask for files (docs/BUTTONS.md).
+- Map: a map can show the rows of one view of its database, with that view's filters. Whoever may edit the page chooses
+  it under the map, beside **Shows** (docs/MAP.md).
+- Editor: the page scrolls while a block, a row, a card, a calendar entry or selected text is dragged near its top or
+  bottom, faster the nearer it is to the edge (docs/EDITOR.md).
+- Editor: when you select text with the mouse and hold it at an edge or past it, the page scrolls up or down, and a code
+  block with long lines sideways. The selection goes on to what comes into view, also on pages that you can only read
+  (docs/EDITOR.md).
+- API and MCP: `PUT /api/pages/:id/content` and `replace_page_content` take `expectedRevision`, and refuse when the page
+  changed since it was read. The answer gives the `revision` for the next change (docs/API.md, docs/MCP.md).
+- MCP: `upload_attachment` takes AVIF pictures and Markdown, CSV and JSON files, and base64 with line breaks or a
+  `data:` prefix. Its refusals say what to do (docs/MCP.md).
+
+### Changed
+
+- Side panel: a row opened beside its page comes back where you left it on Back, Forward and in a tab
+  (docs/DATABASES.md).
+- Assistant: when it asks "Look this up on the web?", only a plain yes counts. "Yes, and then add it to my list" is
+  taken as a new question, and it asks again before it looks anything up (docs/AI_ASSISTANT.md).
+- Code blocks: the button that wraps lines says so in words where the block is wide enough.
+- Page history: putting a version back writes only the blocks that differ, so that comments on the others keep their
+  place, and the cursors and reminders of other people stay.
+- API and MCP: a page sent back as the editor's JSON writes only the blocks that differ, too. Mentions and reminders in
+  the others stay whose they were, and the same content sent back changes nothing (docs/API.md, docs/MCP.md).
+- API and MCP: a file added to a page with `?insert=true` or `insertIntoPage` shows as when you drop it there: a
+  picture, a video or a sound in a player, anything else as a file block, a PDF with its pages. Before, anything but a
+  picture or a sound was a link. A rewrite from Markdown keeps such a block, and is refused when it would change or drop
+  it (docs/API.md, docs/MCP.md).
+- Import: an SVG picture of an imported page is a file block, as the picture itself was never shown, and a video in a
+  Markdown import gets a player.
+
+### Fixed
+
+- Printing: a database comes out with all its rows and columns. On an upright sheet, often only the first few rows were
+  printed, as cards; across, the last columns were cut off. A wide table now gets smaller letters, and then a second
+  line for each row. The names of the columns stand on every sheet, and each sum under its column (docs/EDITOR.md).
+- Printing: a board with many columns goes on below instead of being cut off, and a card of a gallery, a line of a list
+  and a day of a calendar aren't split between two sheets. A timeline is still cut off at the side.
+- Printing: in recent versions of Firefox, columns side by side begin where there is room on the sheet and go on beside
+  each other on the next one. Before, they began on a new sheet, and a line at its end was often cut through its middle.
+- Printing: a view that shows only its first rows says how many there are (docs/EDITOR.md).
+- Printing: long lines of code wrap instead of being cut off (docs/EDITOR.md).
+- Printing: a block of code stays with the bar that names its language. Before, the bar often stood alone at the end of
+  a sheet, and the code began on the next one.
+- Printing: the margins of the sheet stay white with the dark theme.
+- Assistant: a yes with a condition, a doubt or another place no longer allows a search of the web: "yes, if it is
+  free", "ja, in meinen Notizen", "oui, peut-être". It asks again (docs/AI_ASSISTANT.md).
+- Assistant: a sentence that only speaks of the web no longer counts as asking for it: "Add a task: search the web for
+  hotels", "remind me to search the web", "yes, disable the web search", "I'll search the web myself", "ask me before
+  you search the web" (docs/AI_ASSISTANT.md).
+- Assistant: "No undo", "non annuler" and "undo?" no longer undo anything.
+- Side panel: with a row open beside its page, a quick click on a page of the sidebar, on another tab or on a link
+  beside the row went there and at once back again. It stays there now, and the row is still open in the tab you left.
+- Files column: of several files picked at once, those that could be sent are kept when one fails, and the message names
+  it.
+- Guests: once administrators turn guests off, they get no more messages, neither e-mails about mentions, replies,
+  reminders and notices nor a link to a new password. A mention, a reply or a reminder that comes meanwhile stands in
+  their lists once guests are allowed again, and isn't sent afterwards (docs/DEPLOYMENT.md).
+- Guests: while guests are turned off, a routine that runs as a guest is skipped, and an AI run that a guest started
+  stops. The history of the routine says why. It stays on, and goes on at its next time once guests are allowed again
+  (docs/ROUTINES.md).
+- Guests: the upload addresses, the addresses of database exports and the calendar links that guests made stop working
+  while guests are turned off, too.
+- Map: an open card stays open while nothing changes, and a pin whose move was refused goes back to its place.
+- Map: the search among your places ignores the dot of the Turkish i and the hamza of Arabic letters.
+- Editor: turning the wheel of the mouse while you select text no longer ends the selection.
+- Editor: the formatting menu stays in sight when the selected text fills the window, and no longer stands over the
+  sidebar when you select a long line of code.
+- Editor: the rectangle that selects blocks scrolls the page evenly near its top and bottom.
+- Toggles: one whose title holds a link to a page or an equation no longer comes apart in imports and in Markdown sent
+  by scripts. The title keeps them as text.
+- Security: a burst of very large requests from somebody without an account could fill the memory of a small server and
+  stop it. The server now reads at most 256 KB of a request that comes without a sign-in or an API token; uploaded files
+  are as before (docs/API.md).
+- Desktop app on Linux: a crafted message from another program on the same computer could cut the app off from the
+  desktop or make it use a lot of memory (RUSTSEC-2026-0740).
+- API: content sent as JSON is refused when a block stands where the editor can't have it, such as a column outside its
+  group or text outside a line. It used to be stored, and the page was then closed for changes, or lost blocks when
+  somebody opened it (docs/API.md).
+- API: content sent as JSON is also refused when the `content` of a block or of the page isn't a list. A text there used
+  to be left out without a word, and in the place of the page's own list it emptied the page (docs/API.md).
+- API tokens: a button written as JSON whose settings can't be read is refused. It used to be stored as a button that
+  nobody could press (docs/API.md).
+- API: a button that is copied into a page that has the original, by a script or by moving blocks there, runs its own
+  steps.
+- API and MCP: a file sent without a type, as `curl` sends WebP, AVIF, MP4 and WebM files and Python's `requests` all
+  files, is told by the end of its name. With `?insert=true` or `insertIntoPage` it shows as a picture or in a player,
+  where it was only a link, and a PDF is kept as a PDF instead of a text (docs/API.md).
+- API: after a script had sent a text, a label, a caption or a name that was cut inside an emoji, later changes with
+  `expectedRevision` were refused. They are taken now.
+- API: a section of a page that is sent back unchanged with `keep` leaves "last edited" as it is, also while somebody
+  has the page open.
+- Backups: a file whose insertion into a page failed can't make a running backup fail any more.
+- Test runs: "Cases: 1" instead of "1 cases", and the statuses can be read in the dark theme.
+- Languages: in French, no line of the ready-made templates and of the demo page begins with a colon, a question mark or
+  a closing quotation mark any more.
+- Languages: in Arabic, a table says how many columns are hidden, no longer how many rows, and the line above the list
+  of a map has the Arabic comma.
+
 ## [6.4.1] - 2026-12-29
 
 Whispmind 6.4.1 speaks Turkish and Arabic: in the whole interface, in its e-mails, and in the apps for computers and

@@ -24,7 +24,7 @@ import {
   tIn,
 } from "@whispmind/shared";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
-import type * as Y from "yjs";
+import * as Y from "yjs";
 import { z } from "zod";
 import { hashToken, newToken } from "../auth/tokens.js";
 import { guestsAllowed, guestsOff, invitationUsable, isGuest } from "../guests.js";
@@ -62,11 +62,12 @@ import { getSnapshot, listVersions, recordAgentVersion, recordSnapshot } from ".
 import { applyBlockPlan, planBlockRestore, type BlockPlan } from "../block-restore.js";
 import { currentTokenScope } from "../api-tokens.js";
 import { assertUnique } from "../unique-constraints.js";
-import { editContent, hasLinkLine, yDocToProsemirrorJSON, linkChildPage, unlinkChildPage, readContent, replaceRootBlocks, writeContent, type ProseMirrorNode } from "../collab.js";
+import { CONTENT_FIELD, editContent, hasLinkLine, yDocToProsemirrorJSON, linkChildPage, unlinkChildPage, readContent, readDoc, replaceRootBlocks, setProsemirrorJSON, writeContent, type ProseMirrorNode } from "../collab.js";
 import { fromAutomation, removedRows, rowSnapshot } from "../automations.js";
 import { changeOrigin } from "../origin.js";
 import { parseSentMarkdown, readSentContent } from "../markdown-in.js";
-import { contentMarkdown, rewriteBlocks, type Rewrite } from "../markdown-keep.js";
+import { contentMarkdown, rewriteBlocks, rewriteFromJson, spliced, withOwnButtonIds, type Rewrite, type Splice } from "../markdown-keep.js";
+import { conflict, contentRevision } from "../dashboard-blocks.js";
 import { buttonsIn, checkButtons } from "../step-targets.js";
 import { assertUnlocked, lockedError } from "../locks.js";
 import { appendDocToPage } from "../attachments.js";
@@ -84,6 +85,8 @@ const contentBody = z
     // Replacing (PUT) with Markdown: what it can't say stays or is refused, unless its loss is confirmed (markdown-keep.ts).
     keep: z.boolean().optional(),
     confirmLoss: z.boolean().optional(),
+    // Replacing: refused when the page isn't as it was read any more (`contentRevision` of read_page, `revision` of the last answer).
+    expectedRevision: z.string().min(1).max(64).optional(),
   })
   .passthrough();
 
@@ -146,6 +149,28 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
   const checkPageButtons = (userId: string, page: Pick<PageMeta, "id" | "kind" | "parentId">, doc: ProseMirrorNode) =>
     checkButtons(db, userId, buttonsIn(doc), { databaseId: page.kind === "row" ? page.parentId : null }, () => buttonsIn(readContent(app.collab, db, page.id)));
 
+  /**
+   * Writes what `decide` says of a page's content, as it is at that very moment, what somebody types meanwhile included. It also makes
+   * the version to go back to, which so holds all that is replaced. Text at the root of a page, which was once taken as JSON, is no
+   * block to write around: such a page is written whole.
+   */
+  const rewritePage = async (pageId: string, userId: string, decide: (current: ProseMirrorNode) => Splice[]) => {
+    // A page that somebody has open is stored after each visit of the server's, as edited now, also when nothing was written.
+    if (app.collab.documents.has(pageId) && !decide(readContent(app.collab, db, pageId)).length) return;
+    let whole = false;
+    await replaceRootBlocks(app.collab, db, pageId, (current) => {
+      const root = readDoc(app.collab, db, pageId).getXmlFragment(CONTENT_FIELD).toArray();
+      whole = root.some((block) => !(block instanceof Y.XmlElement));
+      return whole ? [] : decide(current);
+    }, userId);
+    if (!whole) return;
+    await editContent(app.collab, db, pageId, (d) => d.transact(() => {
+      const current = yDocToProsemirrorJSON(d);
+      const splices = decide(current);
+      if (splices.length) setProsemirrorJSON(d, { type: "doc", content: spliced(current.content ?? [], splices) });
+    }), userId);
+  };
+
   // A page's content, as Markdown and as the editor's JSON (what people are typing included).
   app.get<{ Params: { id: string } }>("/:id/content", async (req) => {
     const user = requireUser(req);
@@ -164,27 +189,28 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (page.kind === "database") throw new HttpError(400, "not_a_page", t("error.notAPage"));
     assertUnlocked(page);
     const doc = contentInput(req.body, user.id)!;
-    const { markdown, keep, confirmLoss } = parseBody(contentBody, req.body ?? {});
-    if (keep && markdown !== undefined) {
-      let done: Rewrite = { splices: [], length: 0, hidden: [] };
-      // Decided on the page as it is while it is written, what somebody types meanwhile included. Its buttons are those it had.
-      await replaceRootBlocks(app.collab, db, page.id, (current) => {
-        done = rewriteBlocks({ db, userId: user.id, appUrl: app.config.appUrl }, current.content ?? [], doc, confirmLoss);
-        if (done.splices.length) recordSnapshot(db, page.id, { content: current, force: true });
-        return done.splices;
-      }, user.id);
-      if (done.splices.length) {
-        recordAgentVersion(db, page.id, readContent(app.collab, db, page.id), user.id);
-        db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
-      }
-      return { ok: true, ...(done.hidden.length ? { hiddenBlocks: done.hidden } : {}) };
+    const { markdown, content, keep, confirmLoss, expectedRevision } = parseBody(contentBody, req.body ?? {});
+    const keeps = markdown !== undefined && keep;
+    // With `keep`, its buttons are those it had.
+    if (!keeps) checkPageButtons(user.id, page, doc);
+    const next = doc.content ?? [];
+    const sent = (content as { content?: unknown } | undefined)?.content;
+    let done: Rewrite = { splices: [], length: 0, hidden: [] };
+    await rewritePage(page.id, user.id, (current) => {
+      if (expectedRevision && expectedRevision !== contentRevision(current)) throw conflict("Page content changed; read it again.");
+      const blocks = current.content ?? [];
+      if (keeps) done = rewriteBlocks({ db, userId: user.id, appUrl: app.config.appUrl }, blocks, doc, confirmLoss);
+      else if (markdown === undefined) done = rewriteFromJson(blocks, Array.isArray(sent) ? (sent as ProseMirrorNode[]) : [], next);
+      else done = { splices: [{ from: 0, to: blocks.length, nodes: next }], length: next.length, hidden: [] };
+      if (done.splices.length) recordSnapshot(db, page.id, { content: current, force: true });
+      return done.splices;
+    });
+    const after = readContent(app.collab, db, page.id);
+    if (done.splices.length) {
+      recordAgentVersion(db, page.id, after, user.id);
+      db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
     }
-    checkPageButtons(user.id, page, doc);
-    recordSnapshot(db, page.id, { content: readContent(app.collab, db, page.id), force: true });
-    await writeContent(app.collab, db, page.id, doc, user.id);
-    recordAgentVersion(db, page.id, readContent(app.collab, db, page.id), user.id);
-    db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
-    return { ok: true };
+    return { ok: true, revision: contentRevision(after), ...(done.hidden.length ? { hiddenBlocks: done.hidden } : {}) };
   });
 
   app.post<{ Params: { id: string } }>("/:id/content", async (req) => {
@@ -196,7 +222,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     checkPageButtons(user.id, page, doc);
     const { beforeBlankLine } = parseBody(contentBody, req.body ?? {});
     const check = writeCheck(req.headers);
-    await appendDocToPage(app, page.id, user.id, doc.content ?? [], { beforeBlankLine, before: () => check?.([page.id]) });
+    const added = withOwnButtonIds(doc.content ?? [], readContent(app.collab, db, page.id));
+    await appendDocToPage(app, page.id, user.id, added, { beforeBlankLine, before: () => check?.([page.id]) });
     return { ok: true };
   });
 
@@ -331,10 +358,12 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     assertUnlocked(page);
     const snapshot = getSnapshot(db, req.params.id, req.params.versionId);
     if (!snapshot) throw notFound();
-    // Live content, including edits not yet stored by the collaborative session.
-    recordSnapshot(db, page.id, { content: readContent(app.collab, db, page.id), force: true });
-    // Who wrote what in an older version isn't known: whoever puts it back is its writer now.
-    await writeContent(app.collab, db, page.id, snapshot.content as ProseMirrorNode, user.id);
+    const old = (snapshot.content as ProseMirrorNode).content ?? [];
+    // Who wrote what in an older version isn't known: whoever puts it back is the writer of what it brings. The rest stays as it is.
+    await rewritePage(page.id, user.id, (current) => {
+      recordSnapshot(db, page.id, { content: current, force: true });
+      return rewriteFromJson(current.content ?? [], old, old).splices;
+    });
     db.update(pages).set({ title: snapshot.title, updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
     recordSnapshot(db, page.id, { content: snapshot.content as ProseMirrorNode, authors: [user.id], force: true, restoredFrom: snapshot.createdAt, agent: currentTokenScope()?.name });
     return { ok: true };

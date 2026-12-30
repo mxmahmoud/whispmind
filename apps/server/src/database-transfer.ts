@@ -25,6 +25,7 @@ import { currentTokenScope } from "./api-tokens.js";
 import { audit } from "./audit.js";
 import { canReadAs, type CanRead, isFile, isText, listOf, listProperties, listRowPages, listUniqueConstraints, listViews } from "./databases.js";
 import { fileStore, isFileId } from "./files.js";
+import { mayStillEnter } from "./guests.js";
 import { attachmentHeader, HttpError, notFound, parseBody, requireUser } from "./http.js";
 import { nextPosition, rowOf } from "./pages.js";
 import { noteOutside } from "./ai-outside.js";
@@ -720,7 +721,7 @@ export const databaseTransferRoutes: FastifyPluginAsync = async (app) => {
       .get();
     if (!ticket) throw notFound();
     const issuer = db.select().from(users).where(eq(users.id, ticket.userId)).get();
-    if (!issuer || issuer.disabled) throw notFound();
+    if (!mayStillEnter(db, issuer)) throw notFound();
     // The issuer's rights now, not when the address was made.
     requirePageRole(db, ticket.userId, ticket.databaseId, "viewer");
     audit(db, null, {

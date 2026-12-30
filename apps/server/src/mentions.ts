@@ -5,6 +5,8 @@ import { atLeast, iconText, tIn, type CommentNotification, type Locale } from "@
 import { groups, pageMentions, pages, users } from "./db/schema.js";
 import { groupMemberIds } from "./groups.js";
 import type { Db } from "./db/index.js";
+import { mayStillEnter } from "./guests.js";
+import { noteQuiet } from "./notifications.js";
 import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
 import { once } from "./once.js";
 import { getPageRole } from "./permissions.js";
@@ -88,10 +90,13 @@ export function syncMentions(app: FastifyInstance, pageId: string, content: Pros
     const group = db.select({ name: groups.name }).from(groups).where(eq(groups.id, id)).get();
     return group && { ...group, members: groupMemberIds(db, id) };
   });
-  /** The language of somebody who can be told; null when their account is gone or disabled, or they can't read the page. */
-  const readerLocale = once((id: string) => {
-    const user = db.select({ locale: users.locale, disabled: users.disabled }).from(users).where(eq(users.id, id)).get();
-    return user && !user.disabled && atLeast(getPageRole(db, id, pageId), "viewer") ? (user.locale as Locale) : null;
+  /**
+   * Somebody who can be told; null when their account is gone or disabled, or they can't read the page. A guest while guests are off
+   * is not told (`here`): the mention is only listed, or a later save would tell them of it once guests are allowed again.
+   */
+  const readerOf = once((id: string) => {
+    const user = db.select({ locale: users.locale, role: users.role, disabled: users.disabled }).from(users).where(eq(users.id, id)).get();
+    return user && !user.disabled && atLeast(getPageRole(db, id, pageId), "viewer") ? { locale: user.locale as Locale, here: mayStillEnter(db, user) } : null;
   });
   const nameOf = once((id: string) => db.select({ name: users.name }).from(users).where(eq(users.id, id)).get()?.name);
   const told: { userId: string; title: string; body: string; tag: string }[] = [];
@@ -110,8 +115,9 @@ export function syncMentions(app: FastifyInstance, pageId: string, content: Pros
       if (f.groupId && !group) continue;
       const targets = f.userId ? [f.userId] : group!.members;
       for (const userId of targets) {
-        const locale = own === userId ? null : readerLocale(userId);
-        if (!locale) continue;
+        const reader = own === userId ? null : readerOf(userId);
+        if (!reader) continue;
+        const { locale } = reader;
         const inserted = tx
           .insert(pageMentions)
           .values({ id: randomUUID(), pageId, mentionId: f.mentionId, userId, actorId, excerpt: f.excerpt })
@@ -119,6 +125,10 @@ export function syncMentions(app: FastifyInstance, pageId: string, content: Pros
           .returning({ id: pageMentions.id })
           .get();
         if (!inserted) continue;
+        if (!reader.here) {
+          noteQuiet(tx, inserted.id, true, new Date());
+          continue;
+        }
         const times = (timesTold.get(userId) ?? 0) + 1;
         timesTold.set(userId, times);
         if (times > NOTIFIED_PER_SAVE) continue;

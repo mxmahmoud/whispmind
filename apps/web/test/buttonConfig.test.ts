@@ -13,6 +13,8 @@ const reading = (value: unknown) => readButtonConfig(value).reading;
 describe("settings that this version knows", () => {
   it("are read as they are", () => {
     expect(readButtonConfig(known)).toEqual({ config: known, reading: "fine" });
+    const files = { ...known, form: { title: "", fields: [{ ...ask, type: "file" }] } };
+    expect(readButtonConfig(files)).toEqual({ config: files, reading: "fine" });
     for (const layout of ["line", "inline", "tile"]) expect(readButtonConfig({ ...known, layout })).toEqual({ config: { ...known, layout }, reading: "fine" });
   });
 
@@ -55,8 +57,8 @@ describe("settings that this version would drop", () => {
 describe("settings that this version can't read", () => {
   it.each([
     ["a step of an unknown kind", { ...known, steps: [open, { type: "hologram" }] }, { steps: [open] }],
-    ["a question of an unknown kind", { ...known, form: { title: "New", fields: [ask, { ...ask, id: "b", type: "file" }] } }, {}],
-    ["only questions of an unknown kind", { ...known, form: { title: "New", fields: [{ ...ask, type: "file" }] } }, { form: null }],
+    ["a question of an unknown kind", { ...known, form: { title: "New", fields: [ask, { ...ask, id: "b", type: "scent" }] } }, {}],
+    ["only questions of an unknown kind", { ...known, form: { title: "New", fields: [{ ...ask, type: "scent" }] } }, { form: null }],
     ["an unknown color", { ...known, color: "gold" }, { color: "default" }],
     ["a step that was never finished", { ...known, steps: [{ type: "notify", to: [] }, open] }, {}],
     ["a step for routines only", { ...known, steps: [{ type: "ai", instructions: "Sum up" }, open] }, {}],

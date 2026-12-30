@@ -48,7 +48,7 @@ can bring along crates further down that were published days ago. Before merging
 the lockfile with their publication dates (crates.io) and hold any younger than 7 days at their previous
 release with `cargo update -p <crate> --precise <version>`, run in a container. The exception is a release that corrects
 a vulnerability: compare the published crate with its repository's tag, read what changed, and say so in the pull request.
-zbus 6.9.0 came in like this a day after its release (RUSTSEC-2026-0724).
+zbus 6.10.0 and 5.19.2 came in like this a day after their release (RUSTSEC-2026-0740).
 
 `Cargo.lock` lists the crates of every system at once, also those that no build of the app contains. zbus 5 and what
 belongs to it (`zbus_names`, `zvariant`) are such a case: `tauri-plugin-opener` and `tauri-plugin-single-instance` use

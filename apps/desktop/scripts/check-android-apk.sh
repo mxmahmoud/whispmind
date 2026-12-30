@@ -153,10 +153,13 @@ while IFS= read -r other; do
 done < "$work/others"
 # Else a store offers it only to devices that have one.
 grep -qx " *uses-feature-not-required: name='android.hardware.microphone'" "$work/badging" || wrong "it does not say that it runs without a microphone."
-# Else Android tells it that the phone has no speech recognition and no voice.
-for service in android.speech.RecognitionService android.intent.action.TTS_SERVICE; do
+# Else Android tells it that the phone has no speech recognition, no voice and no camera app.
+for service in android.speech.RecognitionService android.intent.action.TTS_SERVICE android.media.action.IMAGE_CAPTURE; do
   has manifest "=\"$service\"" || wrong "its manifest does not say that it looks for $service."
 done
+# What hands the camera app the place for a photo, by the name that the web view calls it by. Tauri's template brings it. Without it,
+# "Take a photo" in a form opens the list of files.
+has manifest '="app.whispmind.android.fileprovider"' || wrong "its manifest has no file provider for photos (app.whispmind.android.fileprovider)."
 # Else no reminder comes with the app closed, and no widget is there. The build may shorten names, but not those the manifest has.
 for part in NoticesReceiver NoticesJob WidgetPress WidgetRowsService WidgetSetup TodayWidget TasksWidget QuickWidget ListWidget; do
   has manifest "=\"app.whispmind.android.$part\"" || wrong "its manifest does not name $part."

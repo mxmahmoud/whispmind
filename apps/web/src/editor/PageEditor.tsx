@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import Collaboration from "@tiptap/extension-collaboration";
@@ -23,6 +23,7 @@ import type { ClientPluginInfo } from "@whispmind/shared";
 import { intlLocale, t } from "@whispmind/shared";
 import { MobileToolbar } from "./MobileToolbar";
 import { SelectionPanels } from "./selectionPanel";
+import { menuPlaceIn } from "./selectionMenuPlace";
 import { PluginSelectionButtons } from "../plugins/SelectionMenus";
 import { EditorPanelSource } from "../plugins/PanelHost";
 import { TextColorButton } from "./TextColorMenu";
@@ -401,10 +402,12 @@ const bubbleShown = ({ editor: e, from, to }: { editor: Editor; from: number; to
 
 // The menus at a selection stand over the page's header (z-30): next to the first line below it, there is no other place.
 function CommentMenu({ editor, onComment }: { editor: Editor; onComment: () => void }) {
+  const place = useCallback(() => menuPlaceIn(editor), [editor]);
   return (
     <BubbleMenu
       editor={editor}
       shouldShow={bubbleShown}
+      getReferencedVirtualElement={place}
       className="nt-pop-up z-[35] flex items-center rounded-lg border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
     >
       <button
@@ -430,11 +433,13 @@ function FormatMenu({ editor, pageId, onComment }: { editor: Editor; pageId: str
       link: e.isActive("link"),
     }),
   });
+  const place = useCallback(() => menuPlaceIn(editor), [editor]);
   const btn = (active: boolean) => `rounded p-1.5 ${active ? "bg-neutral-200 dark:bg-neutral-700" : "hover:bg-neutral-100 dark:hover:bg-neutral-800"}`;
   return (
     <BubbleMenu
       editor={editor}
       shouldShow={bubbleShown}
+      getReferencedVirtualElement={place}
       className="nt-pop-up z-[35] flex items-center gap-0.5 rounded-lg border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
     >
       <button className={btn(state.bold)} onClick={() => editor.chain().focus().toggleBold().run()} title={t("editor.bold")}>

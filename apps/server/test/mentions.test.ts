@@ -57,7 +57,7 @@ describe("mentions of people in pages", () => {
   });
 
   it("shows as @name in Markdown and search, and tells nobody from a template", async () => {
-    await write(mention("m1", aliceId, "Alice"), { type: "tableOfContents" });
+    await write(mention("m1", aliceId, "Alice"));
     expect((await boris.get(`/api/pages/${page}/content`)).json().markdown).toContain("Voir avec @Alice");
     const tpl = await boris.createPage(ws, "Modèle");
     await boris.patch(`/api/pages/${tpl}`, { template: true });

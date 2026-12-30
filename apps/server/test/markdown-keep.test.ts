@@ -140,7 +140,7 @@ describe("a page written back from its Markdown", () => {
     expect((await put("Only this")).json().details.blocks.map((b: { type: string }) => b.type)).toEqual(["paragraph", "columns"]);
     expect(blocks()).toEqual(before);
     // The chart isn't among them, as it stays.
-    expect(ok(await put("Only this", { confirmLoss: true }))).toEqual({ ok: true, hiddenBlocks: [{ type: "chart", path: [1] }] });
+    expect(ok(await put("Only this", { confirmLoss: true }))).toMatchObject({ ok: true, hiddenBlocks: [{ type: "chart", path: [1] }] });
     expect(blocks()).toEqual([p("Only this"), chart()]);
   });
 
@@ -188,6 +188,29 @@ describe("a page written back from its Markdown", () => {
     // Under another name it is a link like any other.
     ok(await put(`[Hot room](${URL_}/page/${other})`));
     expect(blocks()[0]!.content![0]).toMatchObject({ type: "text", text: "Hot room", marks: [{ type: "link" }] });
+  });
+
+  it("has a link to a page in the title of a toggle as a text with a link, as a title holds nothing else", async () => {
+    // As a block of its own in there, the editor would take out the whole toggle.
+    const link = (id: string): Node => ({ type: "pageLink", attrs: { pageId: id, title: "Hours" } });
+    const toggle = (title: Node[], inside: string): Node => ({ type: "details", content: [{ type: "detailsSummary", content: title }, { type: "detailsContent", content: [p(inside)] }] });
+    const hours = randomUUID();
+    await set(p([link(hours)]), p("End"));
+    const line = `[Hours](${URL_}/page/${hours})`;
+    ok(await change("End", `<details>\n<summary>${line}</summary>\n\nSee ${line}\n\n</details>`));
+    const [title, content] = blocks()[1]!.content!;
+    expect(title!.content).toEqual([text("Hours", { type: "link", attrs: expect.objectContaining({ href: `${URL_}/page/${hours}` }) })]);
+    expect(content!.content).toEqual([p([text("See "), link(hours)])]);
+
+    // One that an earlier import made stays as it is stored, like any block that comes back as it was read.
+    await set(p([link(hours)]), toggle([link(hours)], "Inside"), p("End"));
+    const [before, was] = [blocks(), names()];
+    ok(await change("End", "The end"));
+    expect([blocks().slice(0, 2), names().slice(0, 2)]).toEqual([before.slice(0, 2), was.slice(0, 2)]);
+    // Changed, it loses that block: refused first, and right once that is confirmed.
+    expect(code(await change("Inside", "Inside it"))).toEqual([409, "content_loss"]);
+    ok(await change("Inside", "Inside it", { confirmLoss: true }));
+    expect(blocks()[1]!.content![0]!.content).toMatchObject([{ type: "text", text: "Hours" }]);
   });
 
   it("leaves blocks without Markdown between their neighbours", async () => {
@@ -335,6 +358,20 @@ describe("a page written back from its Markdown", () => {
     expect(ok(await section("Nine\n\nEleven"))).toMatchObject({ replacedBlocks: 3, insertedBlocks: 3, hiddenBlocks: [{ type: "chart", path: [3] }] });
     expect(blocks().slice(2, 5)).toEqual([p("Nine", { color: "blue" }), chart(), p("Eleven")]);
     expect(names().filter((name) => was.includes(name))).toHaveLength(6);
+    // The same section sent back changes nothing, also not when the page was edited last while somebody has it open.
+    const edited = () => app.db.select({ at: pages.updatedAt, by: pages.updatedBy }).from(pages).where(eq(pages.id, page)).get();
+    const [before, now] = [blocks(), edited()];
+    const open = await app.collab.openDirectConnection(page);
+    try {
+      const answer = ok(await section("Nine\n\nEleven"));
+      expect(answer).toMatchObject({ replacedBlocks: 3, insertedBlocks: 3, hiddenBlocks: [{ type: "chart", path: [3] }] });
+      expect([blocks(), edited()]).toEqual([before, now]);
+      expect(code(await section("Nine\n\nEleven", { expectedRevision: "another" }))).toEqual([409, "conflict"]);
+      ok(await section("Nine\n\nTwelve", { expectedRevision: answer.revision }));
+      expect(blocks()[4]).toEqual(p("Twelve"));
+    } finally {
+      await open.disconnect();
+    }
     // Without it, and for a whole page, as before.
     expect(ok(await boris.put(`/api/pages/${page}/section`, { heading: "Hours", markdown: "New" }))).toMatchObject({ replacedBlocks: 3, insertedBlocks: 1 });
     ok(await boris.put(`/api/pages/${page}/content`, { markdown: "New" }));

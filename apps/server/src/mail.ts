@@ -15,6 +15,7 @@ import {
 } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { mailSettings, users } from "./db/schema.js";
+import { mayStillEnter } from "./guests.js";
 import { HttpError } from "./http.js";
 import { decryptSecret, encryptSecret, secretKey } from "./secrets.js";
 import { getInstanceSettings } from "./settings.js";
@@ -182,11 +183,11 @@ export function createMailer(opts: { db: Db; appSecret: string; appUrl: string; 
   }
   const idle = () => Promise.all([...pending]).then(() => undefined);
 
-  /** E-mails a notification (reminder, mention, reply, notice) unless the user turned that kind off. Never throws. */
+  /** E-mails a notification (reminder, mention, reply, notice) to somebody who may use the server now, unless they turned that kind off. Never throws. */
   async function notify(userId: string, kind: EmailKind, n: { title: string; body: string; url: string }) {
     if (!enabled()) return;
-    const u = db.select({ email: users.email, locale: users.locale, disabled: users.disabled }).from(users).where(eq(users.id, userId)).get();
-    if (!u || u.disabled || !prefs(userId)[kind]) return;
+    const u = db.select({ email: users.email, locale: users.locale, role: users.role, disabled: users.disabled }).from(users).where(eq(users.id, userId)).get();
+    if (!mayStillEnter(db, u) || !prefs(userId)[kind]) return;
     const locale = u.locale as Locale;
     try {
       await send({

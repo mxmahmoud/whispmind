@@ -49,7 +49,12 @@ The block then shows:
   **Try again**, or add the place without it;
 - **the nearest places**, to your position once located, otherwise to the middle of the map, within 5 to 300 km or
   anywhere. To see what is near a town you're going to, search the town: the list follows the map;
-- the chips **All / To see / Seen** to show only some statuses, **⤢** to show every place, and **⛶** for full screen.
+- the chips **All / To see / Seen** to show only some statuses, **⤢** to show every place, and **⛶** for full screen;
+- **Shows**: all places of the database, or the rows of one of its views, with that view's filters. So a page about one
+  trip can show the places of that trip out of one long list. Whoever may edit the page chooses it under the map; everybody
+  else reads the view's name there. A filter for *me* means the person looking. When the view is deleted, the map shows all
+  places again and says so. A place added on the map that the view leaves out is added to the database, and a line says that
+  it isn't shown here.
 
 People who can only read the database see the map and the places, but can't add or move them.
 
@@ -83,6 +88,8 @@ tiles.
 - **The Nominatim server**: the text of an address search, or the point clicked to add a place, together with the
   language and the contact email, if set. The request comes from your server, so it doesn't learn whose it is.
 - **Google Maps**: only when somebody opens **Directions**; the place they want to go to.
+
+A view only chooses what this map shows. It hides nothing: whoever can open the database sees all its rows there.
 
 **Near me** itself sends your position nowhere. It is saved only where you ask for it: when you add a place there, or
 with **Use my position** in a cell. The browser keeps no copy of the addresses searched, neither for offline use nor in its

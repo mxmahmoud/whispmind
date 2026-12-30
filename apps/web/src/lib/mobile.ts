@@ -1,13 +1,27 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { isPrinting, onPrinting } from "./print";
 
+/**
+ * Whether the screen matches a query. While the page is printed the browser gives the size of the paper instead, and an upright
+ * sheet is as narrow as a phone. By then it has counted the sheets: what is drawn anew would be cut off after the last of them. So
+ * the answer stays the one from before until the printing is over.
+ */
 function useMedia(query: string): boolean {
   const media = window.matchMedia(query);
+  const screen = useRef(media.matches);
   return useSyncExternalStore(
     (onChange) => {
+      const offPrinting = onPrinting(onChange);
       media.addEventListener("change", onChange);
-      return () => media.removeEventListener("change", onChange);
+      return () => {
+        offPrinting();
+        media.removeEventListener("change", onChange);
+      };
     },
-    () => media.matches,
+    () => {
+      if (!isPrinting()) screen.current = media.matches;
+      return screen.current;
+    },
   );
 }
 

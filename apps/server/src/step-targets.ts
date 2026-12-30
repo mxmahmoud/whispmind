@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import {
   atLeast,
+  buttonConfigSchema,
   buttonStepSchema,
   calcVariables,
   choiceKindOf,
@@ -153,13 +154,30 @@ export function sourceInReach(db: Db, userId: string, source: unknown, made?: { 
  * presses them. The same goes for the columns that their questions take choices from. One answer, whether what they name is elsewhere
  * or nowhere. A step that can't be read is refused with it, since a later version may be able to. `stored`: the buttons that the same
  * page or column has already. Their steps may be written back as they are, so that a script can still change the rest of a page in
- * which a person set up a button; and with the same steps, the questions of the same name with the choices they had.
+ * which a person set up a button; and with the same steps, the questions of the same name with the choices they had. Settings that no
+ * app could read are refused too, unless they are stored there already: people would get a button that they can't press.
  */
 export function checkButtons(db: Db, userId: string, written: readonly unknown[], home: Pick<StepsHome, "databaseId">, stored: () => readonly unknown[] = () => []) {
   if (!currentTokenScope()) return;
+  // One without settings isn't set up yet.
+  const set = written.filter((button) => button !== null && button !== undefined);
+  if (!set.length) return;
+  const before = stored();
+  checkReach(db, userId, set, home, before);
+  const known = new Set(before.map((button) => canonical(button)));
+  for (const button of set) {
+    const { error } = known.has(canonical(button)) ? {} : buttonConfigSchema.safeParse(button);
+    if (!error) continue;
+    const { path, message } = error.issues[0]!;
+    const { label } = button as { label?: unknown };
+    const name = typeof label === "string" ? `button "${label.slice(0, 100)}"` : "button";
+    throw new HttpError(400, "bad_content", t("error.badContent", { reason: [name, path.join("."), message].filter(Boolean).join(": ") }));
+  }
+}
+
+function checkReach(db: Db, userId: string, written: readonly unknown[], home: Pick<StepsHome, "databaseId">, before: readonly unknown[]) {
   const buttons = written.filter((button) => stepsIn(button).length || sourcesIn(button).length);
   if (!buttons.length) return;
-  const before = stored();
   const had = new Set(before.map(keyOf));
   const steps = buttons.filter((one) => !had.has(keyOf(one))).flatMap((one) => stepsIn(one).map(readStep));
   const readable = steps.filter((step) => step !== null);

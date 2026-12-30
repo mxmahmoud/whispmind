@@ -1257,6 +1257,9 @@ body.nt-dragging-column * {
     @apply gap-y-1;
     grid-auto-flow: row;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    /* The same for Firefox on paper, where they are no grid (see Printing): half the width, without half of the gap. */
+    flex-wrap: wrap;
+    --nt-column: calc(50% - 0.625rem);
   }
   [data-compact] .whispmind-content .columns:not([data-keep-row]) > .column:last-child:nth-child(odd),
   [data-compact] .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(4)) > .column:last-child:nth-child(odd) {
@@ -1724,6 +1727,10 @@ body.nt-dragging-over-link .nt-dropcursor {
     height: auto !important;
     overflow: visible !important;
   }
+  html {
+    /* The margins of the sheet are the root's, and the dark theme says there that it is dark (lib/theme.ts). */
+    color-scheme: light !important;
+  }
   body {
     background: white !important;
     color: black !important;
@@ -1756,8 +1763,10 @@ body.nt-dragging-over-link .nt-dropcursor {
     rotate: calc(90deg * var(--nt-dir));
   }
 
-  /* Blocks that make no sense split across two sheets. */
-  .whispmind-content pre,
+  /* Blocks that make no sense split across two sheets. Code with the bar above it, that names its language: were the code alone kept
+     whole, the bar would often stay behind at the end of a sheet. */
+  .whispmind-content .code-block,
+  .whispmind-content pre:not(.code-block pre),
   .whispmind-content blockquote,
   .whispmind-content .callout,
   .whispmind-content img,
@@ -1780,7 +1789,71 @@ body.nt-dragging-over-link .nt-dropcursor {
     max-width: 100% !important;
   }
 
-  /* Wide things (tables, boards, timelines) are not scrolled on paper: shown as far as the sheet goes. */
+  /* A table of a database is as wide as the sheet, upright or across, whatever its columns have on the screen. Its letters get smaller
+     until the columns fit, but not below 7.5 pt, which can still be read. Past that a row goes on in a second line, and so does the row of
+     the names above, in the same places: nothing is cut off, and nobody has to turn the sheet. (`--nt-paper`: see paperWidth.) A block,
+     not an inline one, which would begin on a new sheet if it is higher than what is left of this one. */
+  .nt-table {
+    display: table;
+    table-layout: fixed;
+    width: 100%;
+    font-size: clamp(7.5pt, 99cqw / var(--nt-paper-all), 0.875rem);
+  }
+  .nt-table .nt-table-column {
+    flex: var(--nt-paper) 0 calc(var(--nt-paper) * 1em);
+    width: auto !important;
+    min-width: 0;
+    font-size: inherit;
+    overflow-wrap: anywhere;
+  }
+  /* Not a column itself, such as one of the sums: its room is counted in its letters, and the row would break at another place. */
+  .nt-table .text-xs:not(.nt-table-column) {
+    font-size: 0.9em;
+  }
+  /* A sum that has no room beside its name stands below it, whole. No flex box that wraps: with one, Chromium begins the table on a new
+     sheet, however much room there is on this one. */
+  .nt-table button.nt-table-column {
+    display: block;
+    padding: 0.4em;
+    text-align: end;
+  }
+  .nt-table button.nt-table-column > span {
+    display: inline-block;
+    max-width: 100%;
+    margin-inline-start: 0.3em;
+  }
+  .nt-table [role="gridcell"] {
+    min-height: 0;
+    padding: 0.4em;
+  }
+
+  /* Columns side by side: Firefox doesn't split a grid between two sheets. It began on a new one, and was cut through a line at its end.
+     What it does split is a flexible box, whose columns are as wide as on the screen (data-width; equally wide without one). A Firefox that
+     can't read their widths there keeps the grid, as other browsers do, which split it well. Not where they stand one under the other. */
+  @supports (-moz-appearance: none) and (flex-grow: attr(data-width type(<number>), 1)) {
+    @media (min-width: 640px) {
+      .whispmind-content .columns {
+        display: flex;
+      }
+      .whispmind-content .columns > .column {
+        flex: calc(100 * attr(data-width type(<number>), 0.5)) 1 var(--nt-column, 0px);
+        min-width: 0;
+      }
+    }
+  }
+
+  /* No value ends in "…" there: it can't be opened to read the rest. */
+  [data-database-view] :is(.truncate, .line-clamp-2) {
+    overflow: visible;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    -webkit-line-clamp: none;
+  }
+  [data-database-view] [role="gridcell"] > .flex {
+    flex-wrap: wrap;
+  }
+
+  /* Other wide things (boards, timelines) are not scrolled on paper: shown as far as the sheet goes. */
   main .overflow-x-auto,
   main .overflow-auto,
   main .overflow-y-auto {
@@ -1790,8 +1863,16 @@ body.nt-dragging-over-link .nt-dropcursor {
     position: static !important;
   }
 
+  /* Nor is code: its long lines are wrapped. Both rules of the screen are named, the first of which says more. */
+  .whispmind-content .code-block pre,
+  .whispmind-content pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow: visible;
+  }
+
   /* Where links lead, after them (not for links inside the workspace, nor mentions). */
-  html[data-print-links] .whispmind-content a[href^="http"]::after {
+  html[data-print-links] .whispmind-content a[href^="http"]:not([data-database-view] a)::after {
     content: " (" attr(href) ")";
     font-size: 0.8em;
     color: #525252;

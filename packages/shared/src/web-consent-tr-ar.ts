@@ -53,22 +53,6 @@ const PUTS_OFF = /ج[\u064b-\u0650]*\u0651/;
 /** Whether a message made only of the words above is surely meant in their language. */
 export const surelyMeant = (written: string[]): boolean => written.some((word) => !UNSURE.has(foldText(word))) && !written.some((word) => PUTS_OFF.test(word));
 
-/**
- * What takes back a yes of another language, where nothing else tells that the message goes on in Turkish or in Arabic, also as it is
- * typed in Latin letters: "yes gerek yok", "ja kalsın", "yes ba3den". They count right behind the yes, or behind a word that leads
- * to them: "Oui, cherche Yok" holds a name.
- */
-const TURNS_BACK = setOf(
-  "gerek, gerekmez, gerekmiyor, yok, kalsın, boşver, olmaz, istemez, arama, aramayın, bakma, bakmayın, yapma, yapmayın, vazgeçtik, bırak, kapat, unut, lazım, birazdan, yarın",
-  "balash, khalas, khallas, lazem, msh, mafi, la2, hala2, ba3den, ba3dein, delwa2ti, dilwa2ti, bukra",
-);
-const LEADS_BACK = setOf("ama, artık, hiç, ya, ok, okay, okey, da, bir, daha, çok, bas, bes, mish, mush, mesh, mo, mu, mub, ma, la");
-export function turnsBack(written: string[]): boolean {
-  const words = folded(written).slice(1);
-  const first = words.findIndex((word) => !LEADS_BACK.has(word));
-  return first >= 0 && TURNS_BACK.has(words[first]!);
-}
-
 const folded = (written: string[]) => written.map(foldText);
 
 const ARABIC_LETTER = /\p{Script=Arabic}/u;

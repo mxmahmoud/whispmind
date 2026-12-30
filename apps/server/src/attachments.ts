@@ -11,9 +11,9 @@ import { attachments, pages } from "./db/schema.js";
 import { appendContent, readContent, type AppendOptions, type Collab, type ProseMirrorNode } from "./collab.js";
 import { attachmentUses } from "./attachment-uses.js";
 import { recordAgentVersion } from "./history.js";
-import { parseMarkdown } from "./markdown-in.js";
+import { fileBlock } from "./markdown-in.js";
 import { assertUnlocked, assertUnlockedId } from "./locks.js";
-import { attachmentIdFromUrl, cutFileName, isPlayableAudio, plainFileName, t } from "@whispmind/shared";
+import { attachmentIdFromUrl, cutFileName, plainFileName, t } from "@whispmind/shared";
 import { fileStore, isFileBusy, removeStoredFile, streamToTemp } from "./files.js";
 import { countNotRemoved, isAheadFile, notAllRemoved, type NotRemoved } from "./files-ahead.js";
 
@@ -53,8 +53,17 @@ const INLINE_TYPES = new Set([
   "text/plain",
 ]);
 
-/** Sound files by the end of their name, for those a browser sends without a type ("application/octet-stream"). */
-const AUDIO_EXTENSIONS: Record<string, string> = {
+/** What a page shows, by the end of its name: for files that are sent without a type, as curl sends most and scripts often all. */
+const SHOWN_EXTENSIONS: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  pdf: "application/pdf",
+  mp4: "video/mp4",
+  webm: "video/webm",
   mp3: "audio/mpeg",
   m4a: "audio/mp4",
   aac: "audio/aac",
@@ -66,18 +75,19 @@ const AUDIO_EXTENSIONS: Record<string, string> = {
   flac: "audio/flac",
 };
 
-/** The type an uploaded file is kept under: the browser's, or a sound's own when the browser gave none. */
+/** The type an uploaded file is kept under: the one it came with, or what its name says when it came with none. */
 export function uploadedMimeType(mimeType: string | undefined, filename: string): string {
   const given = (mimeType ?? "").trim();
-  if (given && given !== "application/octet-stream") return given;
+  // "text/plain" is what the reader of uploads (busboy) gives a file that names no type.
+  if (given && given !== "application/octet-stream" && given !== "text/plain") return given;
   const ext = /\.([a-z0-9]+)$/i.exec(filename)?.[1]?.toLowerCase();
-  return (ext && Object.hasOwn(AUDIO_EXTENSIONS, ext) && AUDIO_EXTENSIONS[ext]) || "application/octet-stream";
+  return (ext && Object.hasOwn(SHOWN_EXTENSIONS, ext) && SHOWN_EXTENSIONS[ext]) || given || "application/octet-stream";
 }
 
 /**
  * The type a file is shown under by the browser, or null when it is only ever downloaded. Read as isPlayableAudio
- * reads it (in lower case, without parameters such as "; codecs=opus"); a file kept without a type, as sounds were
- * before uploads got one from their name, is served under the type its name tells, when that is a sound's.
+ * reads it (in lower case, without parameters such as "; codecs=opus"); a file kept without a type, as they were
+ * before uploads got one from their name, is served under the type its name tells, when that is one of them.
  */
 export function inlineType(file: Pick<AttachmentRow, "mimeType" | "filename">): string | null {
   const type = uploadedMimeType(file.mimeType.toLowerCase().split(";")[0], file.filename);
@@ -327,11 +337,11 @@ export async function storeAttachment(
     // Stored and shown, or neither: a failed insertion (or a lock set meanwhile) leaves no orphan to retry around.
     try {
       assertUnlockedId(app.db, pageId);
-      if (isPlayableAudio(row.mimeType, row.filename)) await appendDocToPage(app, pageId, userId, [attachmentAudio(row)]);
-      else await appendToPage(app, pageId, userId, attachmentMarkdown(row));
+      await appendDocToPage(app, pageId, userId, [attachmentBlock(row)]);
     } catch (error) {
       app.db.delete(attachments).where(eq(attachments.id, id)).run();
-      await store.remove(id).catch(() => undefined);
+      // Not before a backup that has just listed the files is done with them.
+      await removeDeletedFile(app.db, app.config.dataDir, id).catch(() => undefined);
       throw error;
     }
   }
@@ -341,21 +351,10 @@ export async function storeAttachment(
   };
 }
 
-/** The Markdown that shows an attachment: an image block for an image, a link for any other file (a sound: attachmentAudio). */
-export function attachmentMarkdown(file: { id: string; filename: string; mimeType: string }) {
-  // Plain text only: control and bidirectional characters go, Markdown syntax is escaped, and an empty name falls back.
-  const name = plainFileName(file.filename).replace(/[\\[\]()*_`<>!~|]/g, "\\$&");
-  return `${file.mimeType.startsWith("image/") ? "!" : ""}[${name}](/api/attachments/${file.id})`;
-}
-
-/** The audio block that plays an attached sound, which Markdown has no way to write. Its name is plain text, as above. */
-export function attachmentAudio(file: { id: string; filename: string }): ProseMirrorNode {
-  return { type: "audio", attrs: { src: `/api/attachments/${file.id}`, name: plainFileName(file.filename) } };
-}
-
-/** Adds Markdown to the end of a page's content, as a change made by `userId`. */
-export async function appendToPage(app: FastifyInstance, pageId: string, userId: string, markdown: string) {
-  await appendDocToPage(app, pageId, userId, parseMarkdown(markdown).content ?? []);
+/** The block that shows an attached file. Its name is plain text: control characters and marks that reorder text go, and an empty one is "file". */
+export function attachmentBlock({ id, filename, size, mimeType }: Pick<AttachmentRow, "id" | "filename" | "size" | "mimeType">): ProseMirrorNode {
+  const name = plainFileName(filename);
+  return fileBlock({ url: `/api/attachments/${id}`, name, size, mimeType }, name);
 }
 
 /**

@@ -3,6 +3,163 @@
 Traduzione delle note di versione di [CHANGELOG.md](../CHANGELOG.md), mostrata nella finestra «Novità di Whispmind»
 dopo un aggiornamento. Una versione assente da questo file viene mostrata in inglese.
 
+## [6.4.2] - 2026-12-30
+
+Whispmind 6.4.2 accetta foto e file nel modulo di un pulsante: fotografa una ricevuta con il telefono, e finisce nella
+nuova riga. Una mappa può mostrare solo le righe di una vista del suo database, per esempio i luoghi di un solo viaggio
+presi da un lungo elenco. La pagina scorre quando trascini qualcosa verso il suo bordo o selezioni del testo oltre il
+bordo. E un database viene stampato con tutte le sue righe e colonne: prima, su un foglio verticale c'erano spesso solo
+le prime righe. Oltre alle proprie modifiche, questa versione contiene in parte, riscritto da capo, ciò che Nootion ha
+fatto dopo la sua versione 6.4.0: la riga accanto alla pagina che si ritrova nel punto in cui l'avevi lasciata, il testo
+sul pulsante che manda a capo le righe di codice, lo scorrimento mentre si trascina qualcosa o si seleziona del testo, e
+il modo in cui appaiono i file che gli agenti IA mettono in una pagina (i suoi commit 7befff287b8f, 9f937d5bb09f,
+d82c42dd3ee1 e e3e1da1e13c4). Dal [fork di Nootion di borotj](https://github.com/borotj/Nootion) vengono, anche questi
+in parte e riscritti da capo, i file nei moduli, la mappa di una sola vista, il controllo dei pulsanti scritti da uno
+script, e le pagine di cui si scrivono solo i blocchi modificati (7bccc16ada97, 9aa7e6cd7cb0, 020f0a4e04d3 e
+affa464c5082). Il numero 6.4.2 è proprio di Whispmind: l'ultima versione di Nootion che contiene resta la 6.4.0.
+
+Da sapere prima dell'aggiornamento: fai un backup della cartella dei dati, come prima di ogni aggiornamento. Non ci sono
+migrazioni, e l'indice di ricerca non viene ricostruito: le tue pagine, i database, le conversazioni e le impostazioni
+restano come sono, e nessuno deve accedere di nuovo. I plugin inclusi si aggiornano con il server. Dopo l'aggiornamento,
+ricarica tutte le schede aperte del browser. Un pulsante il cui modulo chiede foto o file non si può premere in un'app o
+in una scheda aperta di prima di questa versione: lì c'è scritto «Ricarica o aggiorna l'app», e prima di salvarci sopra
+viene chiesta una conferma. Le app più vecchie della 6.3.4 non la chiedono: mostrano un pulsante del genere senza le sue
+impostazioni, e salvando lì andrebbero perse, quindi aggiornale prima. Per scattare una foto nell'app Android serve
+l'app di questa versione; una più vecchia propone invece l'elenco dei file, e tutto il resto funziona. Dove gli ospiti
+sono disattivati, le loro routine non vengono più eseguite e loro non ricevono e-mail, finché gli ospiti non sono di
+nuovo consentiti.
+
+Se scrivi plugin: `ui.ai.consentWords` risponde «yes» solo per un messaggio fatto interamente di parole che dicono di
+sì. «Sì, e poi aggiungilo alla mia lista» lì contava come un sì dalla 6.3.6, e ora non più. E una route che chiunque può
+chiamare (`{ public: true }`) riceve al massimo 256 KB da chi non ha effettuato l'accesso (docs/PLUGINS.md). Se usi
+script o agenti IA: una pagina inviata come JSON dell'editor viene rifiutata quando un blocco sta dove l'editor non può
+averlo o quando un `content` non è un elenco; un pulsante scritto con un token API, quando non si riescono a leggere le
+sue impostazioni; e un file aggiunto con `?insert=true` o `insertIntoPage` è un blocco di file o un lettore, dove prima
+era un link (docs/API.md, docs/MCP.md).
+
+Tornare alla 6.4.1 funziona, e per farlo quel backup non serve. Lì un pulsante il cui modulo chiede foto o file non si
+può premere, e il suo modulo pubblico non si può aprire; una mappa che mostra una vista lì mostra tutti i luoghi.
+Entrambe le impostazioni restano salvate, purché lì nessuno salvi sopra il pulsante, e valgono di nuovo dopo
+l'aggiornamento successivo. Ricarica allora tutte le schede aperte del browser.
+
+### Added
+
+- Pulsanti: una domanda di un modulo può chiedere foto o file, fino a 10 alla volta. Finiscono in una colonna dei file
+  della riga che il pulsante aggiunge, e su un telefono si può scattare una foto sul posto. Un file che non è stato
+  possibile inviare viene nominato e si può inviare di nuovo, senza che il pulsante venga eseguito due volte. Un modulo
+  pubblico non chiede file (docs/BUTTONS.md).
+- Mappa: una mappa può mostrare le righe di una vista del suo database, con i filtri di quella vista. Chi può modificare
+  la pagina la sceglie sotto la mappa, accanto a **Mostra** (docs/MAP.md).
+- Editor: la pagina scorre quando trascini un blocco, una riga, una scheda, una voce del calendario o del testo
+  selezionato vicino al suo bordo superiore o inferiore, tanto più veloce quanto più sei vicino al bordo
+  (docs/EDITOR.md).
+- Editor: quando selezioni del testo con il mouse e lo tieni su un bordo o oltre, la pagina scorre in su o in giù, e un
+  blocco di codice con righe lunghe scorre di lato. La selezione prosegue su ciò che compare, anche nelle pagine che
+  puoi solo leggere (docs/EDITOR.md).
+- API e MCP: `PUT /api/pages/:id/content` e `replace_page_content` accettano `expectedRevision`, e rifiutano quando la
+  pagina è cambiata da quando è stata letta. La risposta dà la `revision` per la modifica successiva (docs/API.md,
+  docs/MCP.md).
+- MCP: `upload_attachment` accetta immagini AVIF e file Markdown, CSV e JSON, e base64 con interruzioni di riga o con il
+  prefisso `data:`. Quando rifiuta qualcosa, dice che cosa fare (docs/MCP.md).
+
+### Changed
+
+- Riga accanto alla pagina: quando ci torni con Indietro, Avanti o da una scheda del browser, la ritrovi nel punto in
+  cui l'avevi lasciata (docs/DATABASES.md).
+- Assistente: quando chiede «Cercare sul web?», conta solo un sì chiaro. «Sì, e poi aggiungilo alla mia lista» viene
+  preso come una nuova domanda, e chiede ancora prima di cercare qualcosa (docs/AI_ASSISTANT.md).
+- Blocchi di codice: il pulsante che manda a capo le righe porta la scritta **A capo automatico** dove il blocco è
+  abbastanza largo.
+- Cronologia della pagina: ripristinare una versione scrive solo i blocchi che sono diversi. Così i commenti agli altri
+  blocchi mantengono il loro posto, e i cursori e i promemoria delle altre persone restano.
+- API e MCP: anche una pagina rimandata come JSON dell'editor scrive solo i blocchi che sono diversi. Negli altri,
+  menzioni e promemoria restano di chi erano, e rimandare lo stesso contenuto non cambia nulla (docs/API.md,
+  docs/MCP.md).
+- API e MCP: un file aggiunto a una pagina con `?insert=true` o `insertIntoPage` appare come quando ce lo trascini tu:
+  un'immagine come immagine, un video o un suono in un lettore, tutto il resto come blocco di file, e un PDF con le sue
+  pagine. Prima, tutto ciò che non era un'immagine o un suono era un link. Se la pagina viene riscritta dal Markdown, un
+  blocco del genere resta, e la riscrittura viene rifiutata quando lo cambierebbe o lo perderebbe (docs/API.md,
+  docs/MCP.md).
+- Importazione: un'immagine SVG di una pagina importata è un blocco di file, perché l'immagine stessa non veniva mai
+  mostrata, e un video di un'importazione Markdown ha un lettore.
+
+### Fixed
+
+- Stampa: un database viene stampato con tutte le sue righe e colonne. Su un foglio verticale venivano spesso stampate
+  solo le prime righe, come schede; in orizzontale le ultime colonne erano tagliate. Una tabella larga ora ha caratteri
+  più piccoli e, se non basta, ogni riga continua su una seconda. I nomi delle colonne stanno su ogni foglio, e ogni
+  somma sotto la sua colonna (docs/EDITOR.md).
+- Stampa: una bacheca con molte colonne continua più in basso invece di essere tagliata, e una scheda di una galleria,
+  una riga di un elenco o un giorno di un calendario non vengono più divisi tra due fogli. Una timeline è ancora
+  tagliata di lato.
+- Stampa: nelle versioni recenti di Firefox, le colonne affiancate iniziano dove c'è posto sul foglio e continuano
+  affiancate su quello successivo. Prima iniziavano su un nuovo foglio, e in fondo a questo una riga era spesso tagliata
+  a metà.
+- Stampa: una vista che mostra solo le prime righe dice quante sono in tutto (docs/EDITOR.md).
+- Stampa: le righe lunghe di codice vanno a capo invece di essere tagliate (docs/EDITOR.md).
+- Stampa: un blocco di codice resta insieme alla barra che indica il suo linguaggio. Prima quella barra restava spesso
+  da sola in fondo a un foglio, e il codice iniziava su quello successivo.
+- Stampa: con il tema scuro i margini del foglio restano bianchi.
+- Assistente: un sì con una condizione, un dubbio o un altro posto non permette più una ricerca sul web: «sì, se è
+  gratis», «sì, può darsi», «sì, nelle mie note». L'assistente chiede di nuovo (docs/AI_ASSISTANT.md).
+- Assistente: una frase che parla soltanto del web non conta più come una richiesta di cercarvi: «Aggiungi un'attività:
+  cercare hotel su internet», «ricordami di cercare su internet», «sì, disattiva la ricerca web», «cerco io su
+  internet», «chiedimi prima di cercare su internet» (docs/AI_ASSISTANT.md).
+- Assistente: «annulla?», «non annulla» e «no undo» non annullano più nulla.
+- Riga accanto alla pagina: con una riga aperta così, un clic veloce su una pagina della barra laterale, su un'altra
+  scheda del browser o su un link accanto alla riga ti portava lì e subito di nuovo indietro. Ora resti lì, e la riga è
+  ancora aperta nella scheda che hai lasciato.
+- Colonna dei file: se scegli più file insieme e uno non può essere inviato, gli altri restano, e il messaggio nomina
+  quello che manca.
+- Ospiti: appena gli amministratori disattivano gli ospiti, questi non ricevono più messaggi: né e-mail per menzioni,
+  risposte, promemoria e avvisi, né un link per una nuova password. Una menzione, una risposta o un promemoria che
+  arriva nel frattempo compare nei loro elenchi quando gli ospiti sono di nuovo consentiti, e non viene inviato in
+  seguito (docs/DEPLOYMENT.md).
+- Ospiti: finché gli ospiti sono disattivati, una routine che viene eseguita a nome di un ospite viene saltata, e
+  un'esecuzione di IA avviata da un ospite si ferma. La cronologia della routine dice perché. La routine resta attiva, e
+  riprende alla sua prossima ora quando gli ospiti sono di nuovo consentiti (docs/ROUTINES.md).
+- Ospiti: anche gli indirizzi di caricamento, gli indirizzi di esportazione dei database e i link ai calendari creati
+  dagli ospiti non funzionano finché gli ospiti sono disattivati.
+- Mappa: la scheda aperta di un luogo resta aperta finché non cambia nulla, e una puntina che non è stato possibile
+  spostare torna al suo posto.
+- Mappa: la ricerca tra i tuoi luoghi non distingue più tra la i turca con e senza punto, né tra lettere arabe con e
+  senza hamza.
+- Editor: girare la rotella del mouse mentre selezioni del testo non termina più la selezione.
+- Editor: il menu di formattazione resta in vista quando il testo selezionato riempie la finestra, e non sta più sopra
+  la barra laterale quando selezioni una riga lunga di codice.
+- Editor: il rettangolo che seleziona i blocchi fa scorrere la pagina in modo uniforme vicino al margine superiore e a
+  quello inferiore.
+- Elenchi a scomparsa: uno il cui titolo contiene un link a una pagina o un'equazione non si scompone più nelle
+  importazioni e nel Markdown inviato dagli script. Il titolo li mantiene come testo.
+- Sicurezza: una raffica di richieste molto grandi da parte di qualcuno senza account poteva riempire la memoria di un
+  piccolo server e bloccarlo. Di una richiesta senza accesso né token API, il server ora legge al massimo 256 KB; per i
+  file caricati non cambia nulla (docs/API.md).
+- App desktop su Linux: un messaggio preparato ad arte da un altro programma dello stesso computer poteva tagliare fuori
+  l'app dal desktop o farle occupare molta memoria (RUSTSEC-2026-0740).
+- API: il contenuto inviato come JSON viene rifiutato quando un blocco sta dove l'editor non può averlo, come una
+  colonna fuori dal suo gruppo o del testo fuori da una riga. Prima veniva salvato, e la pagina poi non si poteva più
+  modificare, o perdeva dei blocchi quando qualcuno la apriva (docs/API.md).
+- API: il contenuto inviato come JSON viene rifiutato anche quando il `content` di un blocco o della pagina non è un
+  elenco. Prima un testo in quel punto veniva tralasciato senza una parola, e al posto dell'elenco della pagina stessa
+  la svuotava (docs/API.md).
+- Token API: un pulsante scritto come JSON le cui impostazioni non si riescono a leggere viene rifiutato. Prima veniva
+  salvato come un pulsante che nessuno poteva premere (docs/API.md).
+- API: un pulsante copiato in una pagina che contiene già l'originale, da uno script o spostandovi dei blocchi, esegue i
+  propri passaggi.
+- API e MCP: un file inviato senza tipo, come `curl` invia i file WebP, AVIF, MP4 e WebM e `requests` di Python tutti i
+  file, viene riconosciuto dalla fine del suo nome. Con `?insert=true` o `insertIntoPage` appare come immagine o in un
+  lettore, dove prima era solo un link, e un PDF viene conservato come PDF e non come testo (docs/API.md).
+- API: quando uno script aveva inviato un testo, un'etichetta, una didascalia o un nome tagliato a metà di un'emoji, le
+  modifiche successive con `expectedRevision` venivano rifiutate. Ora vengono accettate.
+- API: una sezione di una pagina rimandata senza modifiche con `keep` lascia l'«Ultima modifica» com'è, anche mentre
+  qualcuno ha la pagina aperta.
+- Backup: un file che non è stato possibile inserire in una pagina non può più far fallire un backup in corso.
+- Sessioni di test: «Casi: 1» invece di «1 casi», e gli stati si leggono bene anche con il tema scuro.
+- Lingue: in francese nessuna riga dei modelli pronti e della pagina demo inizia più con i due punti, un punto
+  interrogativo o le virgolette di chiusura.
+- Lingue: in arabo una tabella dice quante colonne sono nascoste, non più quante righe, e la riga sopra l'elenco di una
+  mappa ha la virgola araba.
+
 ## [6.4.1] - 2026-12-29
 
 Whispmind 6.4.1 parla turco e arabo: in tutta l'interfaccia, nelle sue e-mail e nelle app per computer e telefoni. Una

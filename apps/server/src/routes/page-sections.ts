@@ -47,7 +47,7 @@ export const pageSectionRoutes: FastifyPluginAsync = async (app) => {
     const text = parseSentMarkdown(input.markdown);
     let replaced = 0;
     let done: Rewrite = { splices: [], length: 0, hidden: [] };
-    await replaceRootBlocks(app.collab, db, page.id, (doc) => {
+    const decide = (doc: ProseMirrorNode) => {
       if (input.expectedRevision && input.expectedRevision !== contentRevision(doc)) throw conflict("Page content changed; read it again.");
       const range = sectionRange(doc, input.heading);
       replaced = range.to - range.from;
@@ -58,7 +58,10 @@ export const pageSectionRoutes: FastifyPluginAsync = async (app) => {
       if (done.splices.length) recordSnapshot(db, page.id, { content: doc, force: true });
       done.hidden = done.hidden.map(({ type, path }) => ({ type, path: [range.from + path[0]!] }));
       return done.splices.map(({ from, to, nodes }) => ({ from: range.from + from, to: range.from + to, nodes }));
-    }, user.id);
+    };
+    // A page that somebody has open is stored after each visit of the server's, as edited now, also when nothing was written
+    // (as for a whole page, routes/pages.ts).
+    if (!app.collab.documents.has(page.id) || decide(readContent(app.collab, db, page.id)).length) await replaceRootBlocks(app.collab, db, page.id, decide, user.id);
     const after = readContent(app.collab, db, page.id);
     if (done.splices.length) {
       recordAgentVersion(db, page.id, after, user.id);

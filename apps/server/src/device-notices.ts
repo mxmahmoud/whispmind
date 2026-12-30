@@ -6,7 +6,7 @@ import { isGuest } from "./guests.js";
 import { listPageMentions } from "./mentions.js";
 import { NEWS_DAYS, quietEntries } from "./notifications.js";
 import { pageReader } from "./permissions.js";
-import { goesOffAt, reminderNotice } from "./reminders.js";
+import { goesOffAt, reminderNotice, wentQuietly } from "./reminders.js";
 import { FEED, listRoutineNotices } from "./routine-notices.js";
 import { listNotifications } from "./routes/comments.js";
 
@@ -41,7 +41,7 @@ export interface DeviceNotices {
   /** What is older than this isn't listed, whatever became of it (ms): a device leaves it as it is. */
   remindersFrom: number;
   newsFrom: number;
-  /** Those of the past day that are not done, and those of the days ahead, soonest first. */
+  /** Those of the past day that are not done, and those of the days ahead, soonest first; without those that went off while the person was kept out. */
   reminders: DeviceNotice[];
   /** Unread mentions, replies and messages of routines and buttons, newest first, without those sent quietly. */
   news: DeviceNotice[];
@@ -68,6 +68,7 @@ export function deviceNotices(db: Db, user: typeof users.$inferSelect, now = Dat
   const locale = user.locale as Locale;
   const guest = isGuest(user);
   const reader = pageReader(db, user.id);
+  const quiet = quietEntries(db);
   // As goesOffAt has it.
   const goesOff = sql<number>`max(${reminders.remindAt}, coalesce(${reminders.snoozedUntil}, 0))`;
   const next = db
@@ -77,9 +78,8 @@ export function deviceNotices(db: Db, user: typeof users.$inferSelect, now = Dat
     .where(and(eq(reminders.userId, user.id), isNull(reminders.dismissedAt), sql`${goesOff} BETWEEN ${now - DAY} AND ${now + AHEAD_DAYS * DAY}`))
     .orderBy(goesOff)
     .all()
-    .filter(({ r }) => atLeast(reader.role(r.pageId), "viewer"))
+    .filter(({ r }) => !wentQuietly(r, quiet) && atLeast(reader.role(r.pageId), "viewer"))
     .slice(0, REMINDERS_MAX);
-  const quiet = quietEntries(db);
   const news = [...listNotifications(db, user.id), ...listPageMentions(db, user.id, locale), ...listRoutineNotices(db, user.id)]
     .filter((n) => !n.read && !quiet.has(n.id) && Date.parse(n.createdAt) > now - NEWS_DAYS * DAY)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))

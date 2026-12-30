@@ -133,6 +133,10 @@ describe("reminders shown as notifications", () => {
     expect(freshReminders([postponed], [], new Date("2026-11-16T09:00:00.000Z").getTime())).toEqual([postponed]);
   });
 
+  it("does not show one that came while the person was kept out", () => {
+    expect(freshReminders([reminder({ quiet: true })], [], nowMs)).toEqual([]);
+  });
+
   it("counts a remembered bare id (from before Later) as shown for a reminder not postponed only", () => {
     expect(freshReminders([reminder()], ["r1"], nowMs)).toEqual([]);
     const postponed = reminder({ snoozedUntil: "2026-11-15T08:20:00.000Z" });

@@ -6,7 +6,7 @@ import { pluginNodeName, type DatabaseProperty } from "@whispmind/shared";
 import { insertPageBlock, readContent, updatePageBlockAttributes, type ProseMirrorNode } from "../collab.js";
 import { checkNestedRetry, conflict, contentRevision, invalid, pageBlocks, placementTarget, samePath, type BlockAddress } from "../dashboard-blocks.js";
 import { visibleLayoutBlock } from "../dashboard-layout-access.js";
-import { listProperties } from "../databases.js";
+import { listProperties, listViews } from "../databases.js";
 import { pages } from "../db/schema.js";
 import { recordAgentVersion, recordSnapshot } from "../history.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
@@ -49,6 +49,11 @@ export const mapBlockRoutes: FastifyPluginAsync = async (app) => {
     if (!detectColumns(listProperties(db, databaseId)).sources.length)
       throw invalid("This database has no column for coordinates: add one of the type place, or two number columns named Latitude and Longitude.");
   };
+  /** Whether a map can show the rows of a view: one of the database's own, not one of a linked view elsewhere. */
+  const hasView = (databaseId: string, viewId: unknown) => listViews(db, databaseId).some((view) => view.id === viewId);
+  const checkView = (userId: string, databaseId: unknown, viewId: string) => {
+    if (typeof databaseId !== "string" || !requirePageRole(db, userId, databaseId, "viewer") || !hasView(databaseId, viewId)) throw invalid("This database has no such view.");
+  };
 
   const list = (userId: string, pageId: string) => {
     const doc = readContent(app.collab, db, pageId);
@@ -56,12 +61,15 @@ export const mapBlockRoutes: FastifyPluginAsync = async (app) => {
     return {
       revision: contentRevision(doc),
       blocks: maps.map(({ node, path }) => {
-        const { databaseId, radius } = mapData(node);
+        const { databaseId, viewId, radius } = mapData(node);
+        const open = typeof databaseId === "string" && !!getPageRole(db, userId, databaseId);
         return {
           blockId: nativeId(node),
           path,
           // Null for a map that isn't set up, and for a database that this person can't open.
-          databaseId: typeof databaseId === "string" && getPageRole(db, userId, databaseId) ? databaseId : null,
+          databaseId: open ? databaseId : null,
+          // Null when it shows every row, as it does once the view is gone.
+          viewId: open && viewId !== undefined && hasView(databaseId, viewId) ? viewId : null,
           radius: typeof radius === "number" ? radius : MAP_RADIUS,
         };
       }),
@@ -88,6 +96,7 @@ export const mapBlockRoutes: FastifyPluginAsync = async (app) => {
     const { blockId, expectedRevision, placement, ...data } = parseBody(mapBlockCreate, req.body);
     host(user.id, pageId, true);
     await checkSource(user.id, data.databaseId);
+    if (data.viewId !== undefined) checkView(user.id, data.databaseId, data.viewId);
     if (placement?.expectedRevision !== undefined && placement.expectedRevision !== expectedRevision) throw invalid("Placement and page revisions differ.");
     const at = placement && { ...placement, expectedRevision };
     let inserted = false;
@@ -100,7 +109,7 @@ export const mapBlockRoutes: FastifyPluginAsync = async (app) => {
       const [existing, ...others] = blocks.filter((b) => b.node.attrs?.blockId === blockId);
       if (existing) {
         const now = mapData(existing.node);
-        if (others.length || existing.node.type !== MAP_NODE || now.databaseId !== data.databaseId || now.radius !== data.radius)
+        if (others.length || existing.node.type !== MAP_NODE || now.databaseId !== data.databaseId || now.viewId !== data.viewId || now.radius !== data.radius)
           throw conflict("This block ID is used already, for something else: read the page and reconcile.");
         checkNestedRetry(doc, existing.path, at, canAnchor);
         return null;
@@ -118,8 +127,8 @@ export const mapBlockRoutes: FastifyPluginAsync = async (app) => {
   app.patch<{ Params: { id: string } }>("/:id/map-blocks", async (req) => {
     const user = requireUser(req);
     const pageId = req.params.id;
-    const { blockId, expectedRevision, path: at, ...changes } = parseBody(mapBlockUpdate, req.body);
-    if (changes.databaseId === undefined && changes.radius === undefined) throw invalid("Give databaseId, radius or both.");
+    const { blockId, expectedRevision, path: at, viewId, ...changes } = parseBody(mapBlockUpdate, req.body);
+    if (changes.databaseId === undefined && changes.radius === undefined && viewId === undefined) throw invalid("Give databaseId, radius or viewId.");
     if (at && !mapBlockCreate.shape.blockId.safeParse(blockId).success) throw invalid("A map without an ID takes a new UUID.");
     host(user.id, pageId, true);
     if (changes.databaseId !== undefined) await checkSource(user.id, changes.databaseId);
@@ -135,8 +144,12 @@ export const mapBlockRoutes: FastifyPluginAsync = async (app) => {
       if (at && (named.length || nativeId(block.node) !== null)) throw conflict("This map has an ID already, or the new one is in use.");
       const before = mapData(block.node);
       // What the plugin keeps besides stays as it is.
-      const data = { ...before, ...changes };
-      changed = !!at || data.databaseId !== before.databaseId || data.radius !== before.radius;
+      const data: Record<string, unknown> = { ...before, ...changes };
+      if (viewId) {
+        checkView(user.id, data.databaseId, viewId);
+        data.viewId = viewId;
+      } else if (viewId === null || data.databaseId !== before.databaseId) delete data.viewId;
+      changed = !!at || (["databaseId", "viewId", "radius"] as const).some((key) => data[key] !== before[key]);
       if (!changed) return null;
       recordSnapshot(db, pageId, { content: doc, force: true });
       return { path: block.path, attrs: { data: JSON.stringify(data), blockId } };

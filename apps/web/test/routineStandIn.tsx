@@ -219,7 +219,7 @@ export function setup({ small = false }: { small?: boolean } = {}) {
   vi.stubGlobal(
     "window",
     Object.defineProperties(Object.assign(new EventTarget(), { document: doc, history, matchMedia: media, innerWidth: 1280, innerHeight: 800 }), {
-      location: { get: () => ({ href: history.href }) },
+      location: { get: () => new URL(history.href) },
     }),
   );
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

@@ -1,4 +1,4 @@
-import { act, Fragment, StrictMode, useLayoutEffect, useRef, type ReactNode } from "react";
+import { act, Fragment, StrictMode, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, MemoryRouter, parsePath, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,8 +6,8 @@ import { FakeDocument, FakeNode } from "./fakeDom";
 import { settled } from "./settled";
 
 // How a page comes back where it was left, with an element that scrolls, a history and a clock that are stand-ins: the
-// test says how high the page is, when the browser draws the next picture and what the person does. The last part draws
-// the two places of the app that use it.
+// test says how high the page is, when the browser draws the next picture and what the person does. The same for a row
+// opened beside its page, which scrolls in a box of its own. The last part draws the places of the app that use it.
 
 vi.hoisted(() => {
   // The shared UI components read the page as they load.
@@ -21,14 +21,18 @@ vi.mock("../src/lib/api", async (original) => ({
   api: async (path: string) => {
     const page = (id: string) => ({ id, title: id, kind: "page", icon: null, parentId: null, cover: null, coverPosition: 50, content: null, row: null, fullWidth: false });
     if (path === "/fonts") return { fonts: { default: "sans", fonts: [] } };
+    // A row beside its page is still on its way.
+    if (path.startsWith("/pages/")) return new Promise(() => {});
     const [, id] = /^\/public\/\w+\/pages\/(\w+)$/.exec(path) ?? [];
     return id ? { page: page(id) } : { root: page("root"), pages: [], site: null };
   },
 }));
+vi.mock("../src/lib/session", async (original) => ({ ...(await original<object>()), useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 
 import { goToPage } from "../src/ai/links";
+import { RowPeek } from "../src/components/RowPeek";
 import { SidebarLayout } from "../src/components/SidebarLayout";
-import { TAKE_OVER, useScrollMemory, wasPutBack } from "../src/lib/scrollMemory";
+import { forgetPlaces, TAKE_OVER, useRowScrollMemory, useScrollMemory, wasPutBack } from "../src/lib/scrollMemory";
 import { PublicPage } from "../src/pages/PublicPage";
 
 /** Something that is listened to, and knows by whom. */
@@ -115,6 +119,8 @@ class FakeHistory {
 let doc: FakeDocument;
 let root: { unmount: () => void } | null = null;
 let scroller: Scroller;
+/** The box of the row beside the page, the last one drawn. */
+let panel: Scroller | null;
 let page: Listened;
 let clock: number;
 let frames: Map<number, FrameRequestCallback>;
@@ -123,6 +129,7 @@ let visits = 0;
 beforeEach(() => {
   doc = new FakeDocument();
   scroller = new Scroller();
+  panel = null;
   page = new Listened();
   clock = 1000;
   frames = new Map();
@@ -148,6 +155,7 @@ function pictures(count = 1, ms = 16) {
   for (let i = 0; i < count; i++) {
     clock += ms;
     scroller.tell();
+    panel?.tell();
     const due = [...frames.values()];
     frames.clear();
     for (const run of due) run(clock);
@@ -210,12 +218,12 @@ const open = (at: string, node: ReactNode = <Frame />, Around: typeof Fragment |
     </Around>,
   );
 /** The same with the app's own kind of router, on the stand-in history. */
-async function openInBrowser(at: string, state: unknown = { usr: null, key: `visit-${++visits}`, idx: 0 }) {
+async function openInBrowser(at: string, state: unknown = { usr: null, key: `visit-${++visits}`, idx: 0 }, node: ReactNode = <Frame />) {
   const history = new FakeHistory(at, state);
   Object.defineProperties(page, { history: { value: history }, location: { get: () => new URL(history.href) } });
   await render(
     <BrowserRouter window={window}>
-      <Frame />
+      {node}
       <Where />
     </BrowserRouter>,
   );
@@ -515,6 +523,201 @@ describe("a page that comes back in pieces", () => {
   });
 });
 
+describe("a row opened beside its page", () => {
+  /** How high each row is as it is first drawn; 3000 where nothing is said. */
+  let rows: Record<string, number>;
+  beforeEach(() => void (rows = {}));
+  function Panel({ id }: { id: string }) {
+    const [box] = useState(() => new Scroller());
+    useLayoutEffect(() => {
+      box.scrollHeight = rows[id] ?? 3000;
+      panel = box;
+    }, [box, id]);
+    useRowScrollMemory(useRef(box as unknown as HTMLElement));
+    return null;
+  }
+  /** Drawn anew for each row, as RowPeek does. */
+  function Beside() {
+    const id = new URLSearchParams(useLocation().search).get("peek");
+    return id ? <Panel key={id} id={id} /> : null;
+  }
+  const app = (
+    <>
+      <Frame />
+      <Beside />
+    </>
+  );
+  /** The person scrolls the row. */
+  const scrollRow = (to: number) => {
+    window.dispatchEvent(new Event("wheel"));
+    panel!.scrollTop = to;
+    pictures();
+  };
+  const at = () => [address, panel!.scrollTop];
+
+  it("starts at the top, and is where it was left on the way back from its own page", async () => {
+    await open("/page/db", app);
+    scroll(500);
+    await follow("/page/db?peek=a");
+    expect(at()).toEqual(["/page/db?peek=a", 0]);
+    scrollRow(800);
+    await follow("/page/a");
+    expect(scroller.scrollTop).toBe(0);
+    await back();
+    expect(at()).toEqual(["/page/db?peek=a", 800]);
+    // The page beside is at its own place.
+    expect(scroller.scrollTop).toBe(500);
+    await forward();
+    await back();
+    expect(at()).toEqual(["/page/db?peek=a", 800]);
+    // Opened once more from its database, it starts at the top.
+    await follow("/page/db");
+    await follow("/page/db?peek=a");
+    expect(at()).toEqual(["/page/db?peek=a", 0]);
+  });
+
+  it("is where it was left on the way back from another row, which had started at the top", async () => {
+    await open("/page/db?peek=a", app);
+    scrollRow(800);
+    await follow("/page/db?peek=b");
+    expect(at()).toEqual(["/page/db?peek=b", 0]);
+    scrollRow(300);
+    await back();
+    expect(at()).toEqual(["/page/db?peek=a", 800]);
+    await forward();
+    expect(at()).toEqual(["/page/db?peek=b", 300]);
+  });
+
+  it("stays put while something else in the address changes, and goes to the place of an earlier entry", async () => {
+    await open("/page/db?peek=a", app);
+    scrollRow(800);
+    const box = panel!;
+    box.jumps.length = 0;
+    await follow("/page/db?peek=a&view=v2");
+    await follow("/page/db?peek=a&view=v3", true);
+    await follow("/page/db?peek=a&view=v3#block-x1", true);
+    expect(panel).toBe(box);
+    expect(box.jumps).toEqual([]);
+    expect(box.scrollTop).toBe(800);
+    scrollRow(1200);
+    await back();
+    expect(panel).toBe(box);
+    expect(at()).toEqual(["/page/db?peek=a", 800]);
+    // The address names a block of the page beside: that one is the editor's, the row is not.
+    await forward();
+    expect(at()).toEqual(["/page/db?peek=a&view=v3#block-x1", 1200]);
+  });
+
+  it("is held at its place while it comes in pieces, until the person takes over", async () => {
+    await open("/page/db?peek=a", app);
+    scrollRow(800);
+    await follow("/page/a");
+    // The skeleton first.
+    rows.a = 600;
+    await back();
+    expect(panel!.scrollTop).toBe(0);
+    pictures(60);
+    const seen: number[] = [];
+    for (const height of [900, 1200, 3000]) {
+      panel!.scrollHeight = height;
+      pictures(10);
+      seen.push(panel!.scrollTop);
+    }
+    expect(seen).toEqual([300, 600, 800]);
+    // Left again while it is held: nothing of that is remembered.
+    rows.a = 1000;
+    await follow("/page/a");
+    await back();
+    expect(panel!.scrollTop).toBe(400);
+    await follow("/page/a");
+    rows.a = 3000;
+    await back();
+    expect(panel!.scrollTop).toBe(800);
+    scrollRow(100);
+    pictures(3);
+    expect(panel!.scrollTop).toBe(100);
+  });
+
+  it.each([["the place it was left at", { leftAs: "" }, 800], ["no place", null, 300]])("shows the same row on another page with %s given", async (_name, state, top) => {
+    await open("/page/one?peek=a", app);
+    scrollRow(800);
+    if (state) state.leftAs = key;
+    await follow("/page/db");
+    await follow("/page/two?peek=a");
+    scrollRow(300);
+    const box = panel;
+    await does(() => void go("/page/one?peek=a", { state }));
+    expect(panel).toBe(box);
+    expect(at()).toEqual(["/page/one?peek=a", top]);
+  });
+
+  it("says nothing about the page beside, which is put back as without it", async () => {
+    const walk = async (node: ReactNode) => {
+      await open("/page/db?peek=a", node);
+      const seen: unknown[] = [];
+      const see = () => seen.push([address, scroller.scrollTop, wasPutBack(key)]);
+      scroll(500);
+      if (panel) scrollRow(800);
+      for (const step of [() => follow("/page/db?peek=b"), () => follow("/page/b"), back, back, forward, () => follow("/page/db", true)]) {
+        await step();
+        see();
+      }
+      await leave();
+      return seen;
+    };
+    const alone = await walk(<Frame />);
+    expect(panel).toBeNull();
+    expect(await walk(app)).toEqual(alone);
+    expect(panel).not.toBeNull();
+    expect(alone.map((one) => (one as unknown[])[2])).toEqual([false, false, true, true, true, false]);
+  });
+
+  it("is forgotten with the rest, and never stored on the device", async () => {
+    const touched = vi.fn();
+    const store = new Proxy({}, { get: () => touched });
+    vi.stubGlobal("localStorage", store);
+    vi.stubGlobal("sessionStorage", store);
+    await open("/page/db?peek=a", app);
+    scrollRow(800);
+    await follow("/page/a");
+    await back();
+    expect(panel!.scrollTop).toBe(800);
+    await follow("/page/a");
+    forgetPlaces();
+    await back();
+    expect(at()).toEqual(["/page/db?peek=a", 0]);
+    expect(touched).not.toHaveBeenCalled();
+  });
+
+  it("decides an arrival once, and leaves no listener and no picture behind", async () => {
+    await open("/page/db?peek=a", app, StrictMode);
+    // Strict mode runs the effect twice: by then a place is known for the entry, and it must not count.
+    expect(panel!.jumps).toEqual([0, 0]);
+    scrollRow(800);
+    await follow("/page/a");
+    await back();
+    expect(panel!.jumps).toEqual([800, 800]);
+    const box = panel!;
+    expect(box.heard).toEqual(["scroll"]);
+    expect(page.heard).toEqual([...TAKE_OVER]);
+    expect(frames.size).toBe(1);
+    // The panel closes, the page beside stays.
+    await follow("/page/db", true);
+    expect(box.heard).toEqual([]);
+    expect(page.heard).toEqual([]);
+    expect(frames.size).toBe(0);
+    // Held again, and everything goes.
+    await follow("/page/db?peek=a");
+    scrollRow(500);
+    await follow("/page/a");
+    await back();
+    expect(frames.size).toBe(1);
+    await leave();
+    expect([...panel!.heard, ...scroller.heard, ...page.heard]).toEqual([]);
+    expect(frames.size).toBe(0);
+  });
+});
+
 describe("where the app uses it", () => {
   /** The <main> that was drawn, able to scroll and to say so. */
   const main = () => {
@@ -522,6 +725,8 @@ describe("where the app uses it", () => {
     if (!found) throw new Error("there is no <main>");
     return found;
   };
+  /** The box a row beside its page scrolls in. */
+  const beside = () => doc.body.all().find((node) => /\bnt-smooth-scroll\b/.test(node.getAttribute("class") ?? ""))!;
   const listeners = new Map<FakeNode, Set<() => void>>();
   const { scrollTo, addEventListener, removeEventListener } = FakeNode.prototype;
   beforeEach(() => {
@@ -531,7 +736,7 @@ describe("where the app uses it", () => {
         this.scrollTop = top;
       },
       addEventListener(this: FakeNode, name: string, fn: () => void) {
-        if (name === "scroll" && this.nodeName === "MAIN") listeners.set(this, (listeners.get(this) ?? new Set()).add(fn));
+        if (name === "scroll") listeners.set(this, (listeners.get(this) ?? new Set()).add(fn));
       },
       removeEventListener(this: FakeNode, name: string, fn: () => void) {
         if (name === "scroll") listeners.get(this)?.delete(fn);
@@ -539,10 +744,11 @@ describe("where the app uses it", () => {
     });
   });
   afterEach(() => void Object.assign(FakeNode.prototype, { scrollTo, addEventListener, removeEventListener }));
-  const scrollMain = (to: number) => {
-    main().scrollTop = to;
-    listeners.get(main())?.forEach((fn) => fn());
+  const scrollIn = (node: FakeNode, to: number) => {
+    node.scrollTop = to;
+    listeners.get(node)?.forEach((fn) => fn());
   };
+  const scrollMain = (to: number) => scrollIn(main(), to);
 
   it("puts a page of the app back where it was left, and opens a followed link at the top", async () => {
     await open("/page/ideas", <SidebarLayout sidebar={null}>page</SidebarLayout>);
@@ -574,6 +780,63 @@ describe("where the app uses it", () => {
     expect(main().scrollTop).toBe(0);
     await back();
     expect(main().scrollTop).toBe(800);
+    client.clear();
+  });
+
+  it("puts a row beside its page back where it was left", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await open(
+      "/page/db?peek=row",
+      <QueryClientProvider client={client}>
+        <SidebarLayout sidebar={null}>
+          <RowPeek />
+        </SidebarLayout>
+      </QueryClientProvider>,
+    );
+    scrollIn(beside(), 800);
+    await follow("/page/row");
+    expect(beside()).toBeUndefined();
+    await back();
+    expect(beside().scrollTop).toBe(800);
+    expect(main().scrollTop).toBe(0);
+    client.clear();
+  });
+
+  it("doesn't come back from a link beside a row by the closing of the row, and leaves the row open in its tab", async () => {
+    // The panel takes a moment to slide out.
+    Object.assign(page, { matchMedia: () => ({ matches: false }) });
+    const pressed = new Set<(e: object) => void>();
+    doc.addEventListener = ((name: string, fn: () => void) => void (name === "mousedown" && pressed.add(fn))) as typeof doc.addEventListener;
+    doc.removeEventListener = ((_: string, fn: () => void) => void pressed.delete(fn)) as typeof doc.removeEventListener;
+    const press = (what: string) => does(() => pressed.forEach((fn) => fn({ target: doc.body.querySelector(what) })));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await openInBrowser(
+      "/page/db?peek=row",
+      undefined,
+      <QueryClientProvider client={client}>
+        <SidebarLayout sidebar={<a href="/page/b">b</a>} top={<div data-tab-bar />}>
+          <RowPeek />
+        </SidebarLayout>
+      </QueryClientProvider>,
+    );
+    scrollIn(beside(), 800);
+    // A link of the sidebar, clicked faster than the panel is gone.
+    await press("a");
+    await follow("/page/b");
+    await settled(250);
+    expect(address).toBe("/page/b");
+    await back();
+    expect(address).toBe("/page/db?peek=row");
+    expect(beside().scrollTop).toBe(800);
+    // A tab, pressed for longer than that.
+    await press("[data-tab-bar]");
+    await settled(250);
+    expect(address).toBe("/page/db?peek=row");
+    // Anywhere else on the page beside closes it.
+    await press("main");
+    await settled(250);
+    expect(address).toBe("/page/db");
+    expect(beside()).toBeUndefined();
     client.clear();
   });
 });

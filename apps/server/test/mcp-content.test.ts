@@ -64,7 +64,7 @@ describe("rewriting from Markdown", () => {
     expect(head.hiddenBlocks).toEqual([{ type: "chart", path: [1] }, { type: "chart", path: [3, 1, 1] }]);
     expect(parts(await tool("read_page", { pageId: page, format: "json" })).head).not.toHaveProperty("hiddenBlocks");
 
-    expect(JSON.parse(await tool("replace_page_content", { pageId: page, markdown: content.replace("Plain", "Plainer") }))).toEqual({ ok: true, hiddenBlocks: [{ type: "chart", path: [1] }] });
+    expect(JSON.parse(await tool("replace_page_content", { pageId: page, markdown: content.replace("Plain", "Plainer") }))).toEqual({ ok: true, revision: expect.any(String), hiddenBlocks: [{ type: "chart", path: [1] }] });
     expect(blocks(page)).toEqual([p("Red", { color: "red" }), chart, expect.objectContaining({ type: "heading" }), columns, p("Plainer")]);
     const before = blocks(page);
     // Unlike the chart of the page itself, the one in the columns goes with them: the refusal says so.

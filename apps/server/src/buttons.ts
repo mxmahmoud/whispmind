@@ -7,9 +7,11 @@ import {
   CALC_FUNCTIONS,
   calcVariables,
   cellFromText,
+  cutFileName,
   dateTimeFormat,
   DEFAULT_LOCALE,
   fillTemplate,
+  FORM_FILES_MAX,
   FormulaError,
   intlLocale,
   isCalendarDay,
@@ -25,6 +27,7 @@ import {
   parseCalcVariable,
   PEOPLE_TYPES,
   PERSON_CELL_MAX,
+  plainFileName,
   RESULT_VARIABLE,
   shiftDate,
   staysWithRunner,
@@ -38,6 +41,7 @@ import {
   t,
   textsOf,
   tIn,
+  variableAlone,
   type ButtonConfig,
   type ChangeOrigin,
   type ButtonStep,
@@ -286,10 +290,21 @@ export function resolveButton(app: FastifyInstance, user: UserRow, source: RunBu
   };
 }
 
-/** Whether a public form asks this: people are chosen from a directory that nobody without an account may see. */
-export const askedInPublic = (field: FormField) => field.type !== "person";
+/**
+ * Whether a public form asks this: people are chosen from a directory that nobody without an account may see, and files are sent to the
+ * row by whoever may edit it.
+ */
+export const askedInPublic = (field: FormField) => field.type !== "person" && field.type !== "file";
 
-/** A form answer as text, checked against its field; that of a question with choices is worked out in runButton (pickedIn). */
+/** The names of the files that answer a question. The files themselves follow once there is a row for them, and get their names there. */
+function fileNames(field: FormField, value: unknown): string[] {
+  const names = value === null || value === undefined || value === "" ? [] : value;
+  if (!Array.isArray(names) || !names.every((name) => typeof name === "string")) throw new HttpError(400, "form_invalid", t("button.fieldInvalid", { name: field.label }));
+  if (field.required && !names.length) throw new HttpError(400, "form_required", t("button.fieldRequired", { name: field.label }));
+  return names.map((name) => cutFileName(plainFileName(name)));
+}
+
+/** A form answer as text, checked against its field; those of questions with choices or for files are worked out in runButton. */
 function answerText(field: FormField, value: unknown): string {
   if (value === null || value === undefined || value === "" || (Array.isArray(value) && !value.length)) {
     if (field.required) throw new HttpError(400, "form_required", t("button.fieldRequired", { name: field.label }));
@@ -476,13 +491,18 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
   const form: Record<string, string> = {};
   /** The answers of questions with choices, by their variables. */
   const picked = new Map<string, Picked>();
-  /** The same answers for a program, which can't tell a comma in the name of a choice from one between two of them. */
+  /** The same answers for a program, which can't tell a comma in the name of a choice or a file from one between two of them. */
   const lists: Record<string, string[]> = {};
+  /** The questions that got files, by their variables, and all of them: of two with one name, the variable holds the last. */
+  const withFiles = new Map<string, FormField>();
+  const allWithFiles: FormField[] = [];
+  let fileCount = 0;
   for (const field of config.form?.fields ?? []) {
     const { label } = field;
     const answer = input.form[field.id];
     const variable = `form.${label}`;
     picked.delete(variable);
+    withFiles.delete(variable);
     delete lists[label];
     if (field.type === "select") {
       const one = pickedIn(db, user.id, field, answer);
@@ -491,18 +511,36 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
       form[label] = names.join(", ");
       picked.set(variable, one);
       if (field.multiple) lists[label] = names;
+    } else if (field.type === "file") {
+      const names = anonymous ? [] : fileNames(field, answer);
+      form[label] = names.join(", ");
+      lists[label] = names;
+      fileCount += names.length;
+      if (names.length) {
+        withFiles.set(variable, field);
+        allWithFiles.push(field);
+      }
     }
     // Nobody without an account is asked about people (askedInPublic): such a question counts as not answered.
     else form[label] = anonymous && !askedInPublic(field) ? "" : answerText(field, answer);
     vars[variable] = form[label]!;
   }
-  /** The answer with choices that a variable holds, whose name is read as fillTemplate reads it. */
-  const pickedAs = (name: string) => picked.get(Object.keys(vars).find((key) => key.toLowerCase() === name.toLowerCase()) ?? "");
+  if (fileCount > FORM_FILES_MAX) throw new HttpError(400, "form_invalid", t("button.fileMax", { max: FORM_FILES_MAX }));
+  /** What `answers` has for a variable, whose name is read as fillTemplate reads it. */
+  const answerAs = <A>(answers: ReadonlyMap<string, A>, name: string) => answers.get(Object.keys(vars).find((key) => key.toLowerCase() === name.toLowerCase()) ?? "");
+  /** The answer with choices that a variable holds. */
+  const pickedAs = (name: string) => answerAs(picked, name);
   /** The answer with choices that a text is, with nothing beside it. */
-  const pickedAlone = (text: string) => {
-    const [, name] = /^\{\{([^{}]+)\}\}$/.exec(text.trim()) ?? [];
-    return name === undefined ? undefined : pickedAs(name.trim());
-  };
+  const pickedAlone = (text: string) => pickedAs(variableAlone(text) ?? "");
+  /** The question whose files a text is, with nothing beside it. */
+  const filesAlone = (text: string) => answerAs(withFiles, variableAlone(text) ?? "");
+  // Asked before any step runs: there would be a row by then, and the files would be nowhere.
+  for (const field of allWithFiles) {
+    const taken = config.steps.some(
+      (step) => step.type === "add_row" && listProperties(db, step.databaseId).some((p) => p.type === "file" && filesAlone(step.values[p.id] ?? "") === field),
+    );
+    if (!taken) throw new HttpError(400, "form_file_nowhere", t("button.fileNowhere", { name: field.label }));
+  }
   // The variables that hold the title of a page or a row: a notice says "Untitled" for one that is empty.
   const titleVars = new Set(["page.title", "row.title", CREATED_TITLE]);
   let rowValues: Record<string, string> = {};
@@ -909,8 +947,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
     return single ? values[0] : values;
   };
 
-  /** Cell values from a step's texts, by column id; people may be named by name or email. */
-  const cells = (databaseId: string, values: Record<string, string>) => {
+  /**
+   * Cell values from a step's texts, by column id; people may be named by name or email. `takesFiles` is told the columns for files whose
+   * text is the answer to a question for some: there is nothing to write in them yet.
+   */
+  const cells = (databaseId: string, values: Record<string, string>, takesFiles?: (field: FormField, propertyId: string) => void) => {
     const properties = listProperties(db, databaseId);
     const out: Record<string, unknown> = {};
     for (const [key, text] of Object.entries(values)) {
@@ -920,6 +961,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
         // An address the AI's run didn't gather, on a server the author didn't write, stays out.
         const address = aiUrlCell(formulas(text), vars, ctx.ai.scope);
         if (address) out[key] = address;
+        continue;
+      }
+      const asked = prop.type === "file" ? filesAlone(text) : undefined;
+      if (asked) {
+        takesFiles?.(asked, key);
         continue;
       }
       let value: unknown;
@@ -1167,8 +1213,10 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
         const title = listProperties(db, step.databaseId).find((p) => p.type === "title");
         const byModel = !!title && holdsModelText(step.values[title.id]);
         const words = wordsIn([...Object.values(step.values), step.content]);
-        const values = cells(step.databaseId, step.values);
+        const filled: { fieldId: string; propertyId: string }[] = [];
+        const values = cells(step.databaseId, step.values, (field, propertyId) => filled.push({ fieldId: field.id, propertyId }));
         const row = await addRow(step.databaseId, values, byModel, step.content ? markdown(step.content) : "");
+        for (const { fieldId, propertyId } of filled) (result.files ??= []).push({ fieldId, rowId: row.id, databaseId: step.databaseId, propertyId });
         for (const id of Object.keys(values)) noteMade(id, chosenIn(step.values[id]));
         noteWords(db, user.id, row.id, words);
         titleWords = words;

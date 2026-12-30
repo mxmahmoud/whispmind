@@ -64,7 +64,7 @@ function guarded(target: El, guard = keepEditorUnfocused): boolean {
 }
 
 /** The device, as its media queries tell it. */
-const device = (...holds: string[]) => vi.stubGlobal("window", { matchMedia: (query: string) => ({ matches: holds.includes(query) }) });
+const device = (...holds: string[]) => vi.stubGlobal("window", Object.assign(new EventTarget(), { matchMedia: (query: string) => ({ matches: holds.includes(query) }) }));
 const TABLET = ["(hover: none)", "(pointer: coarse)", "(hover: none) and (pointer: coarse)"];
 const LAPTOP = ["(hover: hover)", "(pointer: fine)"];
 

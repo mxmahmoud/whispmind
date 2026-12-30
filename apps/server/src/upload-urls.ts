@@ -5,6 +5,7 @@ import { z } from "zod";
 import { t } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { uploadTickets, users } from "./db/schema.js";
+import { mayStillEnter } from "./guests.js";
 import { HttpError, notFound, parseBody, requireUser } from "./http.js";
 import { requirePageRole } from "./permissions.js";
 import { storeAttachment } from "./attachments.js";
@@ -93,7 +94,7 @@ export const uploadRoutes: FastifyPluginAsync = async (app) => {
       .get();
     if (!ticket) throw notFound();
     const issuer = db.select().from(users).where(eq(users.id, ticket.userId)).get();
-    if (!issuer || issuer.disabled) throw notFound();
+    if (!mayStillEnter(db, issuer)) throw notFound();
     requirePageRole(db, ticket.userId, ticket.pageId, "editor");
     const file = await req.file();
     if (!file) throw new HttpError(400, "no_file", t("error.noFile"));

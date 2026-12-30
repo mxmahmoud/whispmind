@@ -3,7 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import yauzl from "yauzl";
-import { cutFileName, FILE_IMPORT_DETAILS_MAX, isPlayableAudio, t, type CellValue, type FileImportJob, type NotionImportDetail } from "@whispmind/shared";
+import { cutFileName, FILE_IMPORT_DETAILS_MAX, t, type CellValue, type FileImportJob, type NotionImportDetail } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { attachments, databaseProperties, databaseViews, pages } from "./db/schema.js";
 import { fileStore } from "./files.js";
@@ -11,7 +11,7 @@ import { appendContent, editContent, writeInParts, type Collab, type ProseMirror
 import { assignUniqueIds } from "./databases.js";
 import { letGoOfOtherSpaces, nextPosition } from "./pages.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "./import.js";
-import { checkContent, firstNodes, headingText, parseMarkdown, splitFrontMatter, type ImportedFile, type MarkdownLinks } from "./markdown-in.js";
+import { checkContent, fileBlock, firstNodes, headingText, parseMarkdown, splitFrontMatter, type ImportedFile, type MarkdownLinks } from "./markdown-in.js";
 import { htmlTree, parseHtml } from "./html-in.js";
 import { docxToHtml } from "./docx-in.js";
 import { noteOutside } from "./ai-outside.js";
@@ -846,15 +846,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
       }
       used.add(f.path);
       const file = saveFile(n.pageId!, path.basename(f.path), mimeOf(f.path), null, f.disk)!;
-      blocks.push(
-        /^image\/(png|jpeg|gif|webp|avif)$/.test(file.mimeType)
-          ? { type: "image", attrs: { src: file.url, alt: file.name } }
-          : /^video\/(mp4|webm)$/.test(file.mimeType)
-            ? { type: "video", attrs: { src: file.url } }
-            : isPlayableAudio(file.mimeType, file.name)
-              ? { type: "audio", attrs: { src: file.url, name: file.name } }
-              : { type: "fileAttachment", attrs: { url: file.url, name: file.name, size: file.size, mimeType: file.mimeType } },
-      );
+      blocks.push(fileBlock(file, file.name));
     }
     await storeFiles();
     if (blocks.length) await appendContent(o.collab, db, n.pageId!, blocks, o.userId);
@@ -912,7 +904,7 @@ function textDoc(src: string, onCut: () => void): ProseMirrorNode {
   return { type: "doc", content: out };
 }
 
-/** The content as the editor takes it: known blocks, safe addresses; when too large, its beginning. */
+/** The content as the editor takes it: known blocks, safe addresses; when too large, its beginning, and without a block that a page can't have. */
 function safeDoc(doc: ProseMirrorNode, userId: string, onCut: () => void): ProseMirrorNode {
   const first = firstNodes(doc, MAX_NODES);
   if (first !== doc) onCut();
@@ -920,15 +912,14 @@ function safeDoc(doc: ProseMirrorNode, userId: string, onCut: () => void): Prose
     return checkContent(first, userId, MAX_NODES);
   } catch {
     onCut();
-    const content = first.content ?? [];
-    for (let n = Math.min(content.length, 2000); n > 0; n = Math.floor(n / 2)) {
+    const alone = (block: ProseMirrorNode): ProseMirrorNode[] => {
       try {
-        return checkContent({ type: "doc", content: content.slice(0, n) }, userId, MAX_NODES);
+        return checkContent({ type: "doc", content: [block] }, userId, MAX_NODES).content ?? [];
       } catch {
-        // Fewer blocks.
+        return [];
       }
-    }
-    return { type: "doc", content: [] };
+    };
+    return { type: "doc", content: (first.content ?? []).flatMap(alone) };
   }
 }
 

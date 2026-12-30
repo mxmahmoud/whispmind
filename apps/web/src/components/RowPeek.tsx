@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronsRight, ExternalLink, Maximize2 } from "lucide-react";
 import { atLeast, t, TITLE_MAX, type PageDetail } from "@whispmind/shared";
@@ -8,6 +8,7 @@ import { failureText, saysGone, useAskAgain } from "../lib/liveDocument";
 import { sendOrQueue } from "../lib/offline";
 import { pageSaved, usePageText } from "../lib/pageText";
 import { keys, usePage } from "../lib/queries";
+import { useRowScrollMemory } from "../lib/scrollMemory";
 import { pageTitle } from "../lib/tree";
 import { usePageFontFamily } from "../lib/fonts";
 import { PageGlyph } from "../lib/icons";
@@ -57,24 +58,27 @@ export function useOpenRow() {
 /** The row named in the address, in a panel on the right, over the page. */
 export function RowPeek() {
   const [search, setSearch] = useSearchParams();
+  const { pathname } = useLocation();
   const id = search.get(PARAM);
   // Keyed by the row: another row opened while one is shown slides in afresh.
   return id ? (
     <PeekPanel
       key={id}
       id={id}
-      onClose={() =>
-        // Only if it is still the one shown: another row may have been opened while this one slid out.
+      onClose={() => {
+        // Only if the address still names it on this page: while it slid out another row may have been opened, or the link
+        // beside it that was clicked was followed. The browser is asked, as the page that was left may be drawn still.
+        const now = window.location;
+        if (now.pathname !== pathname || new URLSearchParams(now.search).get(PARAM) !== id) return;
         setSearch(
           (p) => {
-            if (p.get(PARAM) !== id) return p;
             const next = new URLSearchParams(p);
             next.delete(PARAM);
             return next;
           },
           { replace: true },
-        )
-      }
+        );
+      }}
     />
   ) : null;
 }
@@ -83,6 +87,8 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const { closing, close } = useClosing(onClose, 200);
   const page = usePage(id);
   const ref = useRef<HTMLElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  useRowScrollMemory(scroller);
 
   useEffect(() => {
     // Escape closes, unless a menu, a popover or a dialog takes it first.
@@ -92,11 +98,11 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
       close();
     };
     // A click on the page beside closes it, as long as it isn't in a menu or a dialog over everything,
-    // or on a row being opened (that one takes its place).
+    // or on a row being opened (that one takes its place), or on a tab: the row stays open in the one that is left.
     const onDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target || !target.isConnected || ref.current?.contains(target)) return;
-      if (target.closest(".nt-pop, [role='dialog'], .tippy-box, [data-row-open], [data-peek-keep]")) return;
+      if (target.closest(".nt-pop, [role='dialog'], .tippy-box, [data-row-open], [data-peek-keep], [data-tab-bar]")) return;
       close();
     };
     document.addEventListener("keydown", onKey);
@@ -163,7 +169,7 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
         )}
       </header>
       {/* The header of the page beside doesn't lie over this one (lib/pageHeader.ts). */}
-      <div className="nt-smooth-scroll min-h-0 flex-1 overflow-y-auto [--page-header-h:0px]">
+      <div ref={scroller} className="nt-smooth-scroll min-h-0 flex-1 overflow-y-auto [--page-header-h:0px]">
         {page.isLoading ? (
           <div className="nt-skeleton space-y-3 px-10 pt-10" role="status" aria-label={t("common.loading")}>
             <div className="nt-skeleton-bar h-8 w-2/3 rounded" />

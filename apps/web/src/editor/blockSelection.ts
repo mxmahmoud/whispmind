@@ -5,6 +5,7 @@ import { NodeSelection, Plugin, PluginKey, SelectionRange, TextSelection, type E
 import type { Mappable, Mapping } from "@tiptap/pm/transform";
 import { dropPoint, insertPoint } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { edgeSpeed, steadyScroll } from "../lib/dragScroll";
 
 /**
  * Several blocks selected at once: a rectangle drawn from the margin, Shift+click, Escape, Shift+↑/↓
@@ -549,6 +550,7 @@ function startMarquee(view: EditorView, editable: () => boolean): () => void {
   let box: HTMLDivElement | null = null;
   let last = { x: 0, y: 0 };
   let frame = 0;
+  const scroll = steadyScroll();
 
   const rectNow = () => {
     if (!start) return null;
@@ -576,15 +578,14 @@ function startMarquee(view: EditorView, editable: () => boolean): () => void {
   };
 
   // Near the top or bottom of the window, the page scrolls, and the rectangle with it.
-  const tick = () => {
+  const tick = (now: number) => {
     frame = 0;
     if (!start || !box) return;
     const { scroller } = start;
     const view_ = scroller === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect();
-    const speed =
-      last.y < view_.top + SCROLL_EDGE ? -(view_.top + SCROLL_EDGE - last.y) : last.y > view_.bottom - SCROLL_EDGE ? last.y - (view_.bottom - SCROLL_EDGE) : 0;
+    const speed = edgeSpeed(last.y, view_.top, view_.bottom, SCROLL_EDGE);
     if (speed) {
-      scroller.scrollTop += Math.max(-24, Math.min(24, speed / 2));
+      scroll(scroller, speed, now);
       update();
       frame = requestAnimationFrame(tick);
     }

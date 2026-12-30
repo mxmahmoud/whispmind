@@ -42,11 +42,12 @@ tauri-plugin-single-instance = "2"
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2 = "0.6"
 
-# On Linux, these two plugins bring zbus 5, which one message can cut off from D-Bus (RUSTSEC-2026-0724); only zbus 6 has
-# the correction. src/single_instance.rs does the work of one of them there, and src/opener.rs calls what the other calls.
+# On Linux, these two plugins bring zbus 5, with crates that nobody maintains any more (docs/project/SUPPLY-CHAIN.md). The
+# app uses zbus 6: src/single_instance.rs does the work of one of them there, and src/opener.rs calls what the other calls.
+# 6.10 is the first in which one message can neither cut the app off from D-Bus nor fill its memory (RUSTSEC-2026-0740).
 [target.'cfg(target_os = "linux")'.dependencies]
 open = "5"
-zbus = { version = "6.9", default-features = false, features = ["service", "tokio"] }
+zbus = { version = "6.10", default-features = false, features = ["service", "tokio"] }
 
 [dev-dependencies]
 # "test": a mock runtime, to check in tests which pages may call the commands.

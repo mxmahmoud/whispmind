@@ -8,6 +8,7 @@ import {
   buttonConfigSchema,
   FORM_FIELD_TYPES,
   t,
+  variableAlone,
   type ButtonConfig,
   type ButtonLayout,
   type ButtonStep,
@@ -112,6 +113,7 @@ export function ButtonEditor({
   });
   const fields = config.form?.fields ?? [];
   const sources = useSourceKinds(fields);
+  const fileQuestions = fields.filter((f) => f.type === "file" && f.label.trim() && !/[{}]/.test(f.label) && answeredBy(fields, f.label) === f).map((f) => f.label.trim());
   const names = variableNames({
     steps,
     hasRow: !!rowDatabaseId,
@@ -294,7 +296,7 @@ export function ButtonEditor({
                     <Plus size={14} /> {t("button.addField")}
                   </Button>
                   {publicSource && fields.length > 0 && (
-                    <PublicLink source={publicSource} saved={!!asOpened.form} opened={asOpened} publish={publish} asksPeople={fields.some((f) => f.type === "person")} chooses={sources} />
+                    <PublicLink source={publicSource} saved={!!asOpened.form} opened={asOpened} publish={publish} asks={fields.map((f) => f.type)} chooses={sources} />
                   )}
                 </section>
               </>
@@ -311,6 +313,7 @@ export function ButtonEditor({
                 hasRow={!!rowDatabaseId}
                 pageId={pageId}
                 databaseId={automation?.databaseId ?? rowDatabaseId}
+                fileQuestions={fileQuestions}
               />
             </section>
           </div>
@@ -338,10 +341,21 @@ function withoutEmptyTargets(config: ButtonConfig): ButtonConfig {
   };
 }
 
+/** The place among the fields of the first question for files that is no column's value in a step that adds a row; -1 when there is none. */
+function untakenFiles({ form, steps }: ButtonConfig): number {
+  const fields = form?.fields ?? [];
+  const texts = steps.flatMap((s) => (s.type === "add_row" ? Object.values(s.values) : []));
+  const taken = texts.map((text) => /^form\.(.+)$/is.exec(variableAlone(text) ?? "")?.[1]).map((name) => name && answeredBy(fields, name));
+  return fields.findIndex((f) => f.type === "file" && !taken.includes(f));
+}
+
 /** What a button still lacks, such as somebody to notify: stored without it, it couldn't be read again and would look empty. */
 function unfinished(config: ButtonConfig): string | null {
   const issue = buttonConfigSchema.safeParse(config).error?.issues[0];
-  if (!issue) return null;
+  if (!issue) {
+    const lost = untakenFiles(config);
+    return lost < 0 ? null : t("button.unfinishedFile", { number: lost + 1 });
+  }
   const [part, at, of] = issue.path;
   const step = part === "steps" && typeof at === "number" ? config.steps[at] : undefined;
   if (step) return t("button.unfinishedStep", { number: Number(at) + 1, name: t(`button.step.${step.type}` as MessageKey) });
@@ -443,22 +457,23 @@ async function publishOwn(qc: QueryClient, source: PublicSource, config: ButtonC
 
 /**
  * The public link of a button's form: made, copied, protected and removed here, and published again once the button changed.
- * `opened`: the button as it was when its settings were opened. `publish` has the form run the button as it is written here. `asksPeople`:
- * it has a question about a person, which only people with an account are asked. `chooses`: what its questions take from columns.
+ * `opened`: the button as it was when its settings were opened. `publish` has the form run the button as it is written here. `asks`: the
+ * kinds of its questions, of which only people with an account are asked those about a person and those for files. `chooses`: what its
+ * questions take from columns.
  */
 function PublicLink({
   source,
   saved,
   opened,
   publish,
-  asksPeople,
+  asks,
   chooses,
 }: {
   source: PublicSource;
   saved: boolean;
   opened: ButtonConfig;
   publish: () => Promise<void>;
-  asksPeople: boolean;
+  asks: FormField["type"][];
   chooses: { options: boolean; rows: boolean };
 }) {
   const qc = useQueryClient();
@@ -489,9 +504,14 @@ function PublicLink({
     <div className="mt-2 space-y-1.5 rounded-lg bg-neutral-50 p-2 text-sm dark:bg-neutral-800/50" data-public-form>
       <div className="font-medium">{t("button.publicLink")}</div>
       <p className="text-xs text-neutral-500">{mine || closed ? t("button.publicLinkHint") : t("button.publicRunsAs", { name: author ?? "" })}</p>
-      {asksPeople && (
+      {asks.includes("person") && (
         <p className="text-xs text-neutral-500" data-public-form-people>
           {t("button.publicNoPeople")}
+        </p>
+      )}
+      {asks.includes("file") && (
+        <p className="text-xs text-neutral-500" data-public-form-files>
+          {t("button.publicNoFiles")}
         </p>
       )}
       {chooses.options && <p className="text-xs text-neutral-500">{t("button.publicLiveChoices")}</p>}

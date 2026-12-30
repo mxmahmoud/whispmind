@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
+import { attachments, pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -239,5 +241,39 @@ describe("administrators and guests", () => {
     // Turned on again, the guest's session works as before.
     await boris.put("/api/admin/settings", { allowGuests: true });
     expect((await gina.get("/api/auth/me")).json().user.role).toBe("guest");
+  });
+
+  it("stops the addresses that a guest made and that need no session, while guests are off", async () => {
+    const { page, ws } = await team();
+    const { gina } = await inviteGuest(page);
+    const base = (await boris.post("/api/databases", { workspaceId: ws, parentId: page, title: "Rooms" })).json().database;
+    const content = [{ type: "calendarBlock", attrs: { id: "cal1", sources: [{ databaseId: base.id, propertyId: null, color: "green" }] } }];
+    app.db.update(pages).set({ contentJson: { type: "doc", content } }).where(eq(pages.id, page)).run();
+    const made = async (path: string, address: (body: any) => string) => {
+      const res = await gina.post(path, {});
+      expect(res.statusCode, res.body).toBe(200);
+      return new URL(address(res.json())).pathname;
+    };
+    /** What the addresses answer to somebody without a session: an upload, the calendar for a calendar app, the export of a database. */
+    const answers = async () => {
+      const upload = await made(`/api/pages/${page}/upload-urls`, (b) => b.url);
+      const feed = await made(`/api/calendar-feeds/${page}/cal1`, (b) => b.feed.url);
+      const download = await made(`/api/databases/${base.id}/export-urls`, (b) => b.url);
+      return async () => {
+        const payload = '--b\r\nContent-Disposition: form-data; name="file"; filename="note.txt"\r\nContent-Type: text/plain\r\n\r\nhello\r\n--b--\r\n';
+        const sent = await app.inject({ method: "POST", url: upload, payload, headers: { "content-type": "multipart/form-data; boundary=b" } });
+        return [sent.statusCode, (await app.inject({ url: feed })).statusCode, (await app.inject({ url: download })).statusCode];
+      };
+    };
+    expect(await (await answers())()).toEqual([200, 200, 200]);
+
+    const later = await answers();
+    await boris.put("/api/admin/settings", { allowGuests: false });
+    expect(await later()).toEqual([404, 404, 404]);
+    expect(app.db.select().from(attachments).where(eq(attachments.pageId, page)).all()).toHaveLength(1);
+
+    // On again, the calendar goes on; what was good for one use is used up.
+    await boris.put("/api/admin/settings", { allowGuests: true });
+    expect(await later()).toEqual([404, 200, 404]);
   });
 });

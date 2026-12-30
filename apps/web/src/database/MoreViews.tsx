@@ -140,13 +140,13 @@ function LineView(props: MoreViewProps) {
             {...formatAttrs(formats.get(row.id)?.row)}
             onClick={(e) => !(e.target as HTMLElement).closest("a") && openRow(rowHref(row))}
             aria-label={row.title || t("common.untitled")}
-            className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-0.5 rounded px-2 py-1.5 hover:bg-neutral-50 dark:hover:bg-neutral-800/60"
+            className="flex cursor-pointer break-inside-avoid flex-wrap items-center gap-x-3 gap-y-0.5 rounded px-2 py-1.5 hover:bg-neutral-50 dark:hover:bg-neutral-800/60"
           >
             <span className="flex min-w-0 flex-1 font-medium [&>bdi]:truncate">
               <RowTitle row={row} />
             </span>
             <span className="flex max-w-full flex-wrap items-center justify-end gap-x-3 text-neutral-500">
-              <RowValues {...props} row={row} line className="max-w-56 truncate" />
+              <RowValues {...props} row={row} line className="max-w-56 truncate print:max-w-full" />
             </span>
             {excerpt && <RowBody rowId={row.id} body={body(row.id)} excerpt className="row-body-clamp basis-full text-neutral-600 dark:text-neutral-400" />}
           </li>
@@ -155,7 +155,7 @@ function LineView(props: MoreViewProps) {
       <ShowMoreRows shown={Math.min(limit, rows.length)} total={rows.length} onMore={more} paging={paging} />
       {!rows.length && <p className="px-2 py-3 text-neutral-400">{t("view.noRows")}</p>}
       {editable && (
-        <button onClick={() => add()} className={`${newButton} mt-1`}>
+        <button data-print-hide onClick={() => add()} className={`${newButton} mt-1`}>
           <Plus size={14} /> {t("board.new")}
         </button>
       )}
@@ -205,7 +205,7 @@ function ReadingView(props: MoreViewProps) {
       <ShowMoreRows shown={Math.min(limit, rows.length)} total={rows.length} onMore={more} paging={paging} />
       {!rows.length && <p className="px-2 py-3 text-neutral-400">{t("view.noRows")}</p>}
       {editable && (
-        <button onClick={() => add()} className={`${newButton} mt-1`}>
+        <button data-print-hide onClick={() => add()} className={`${newButton} mt-1`}>
           <Plus size={14} /> {t("board.new")}
         </button>
       )}
@@ -304,7 +304,7 @@ export function GalleryView(props: MoreViewProps) {
           {...formatAttrs(formats.get(row.id)?.row)}
           onClick={(e) => !(e.target as HTMLElement).closest("a") && openRow(rowHref(row))}
           aria-label={row.title || t("common.untitled")}
-          className={`${card} flex cursor-pointer flex-col hover:bg-neutral-50 dark:hover:bg-neutral-700/60`}
+          className={`${card} flex cursor-pointer flex-col break-inside-avoid hover:bg-neutral-50 dark:hover:bg-neutral-700/60`}
         >
           {preview && (
             <div className={`${coverBox} w-full shrink-0 overflow-hidden border-b border-neutral-100 bg-neutral-50 dark:border-neutral-700/60 dark:bg-neutral-900/40`} data-preview>
@@ -339,6 +339,7 @@ export function GalleryView(props: MoreViewProps) {
       <ShowMoreRows shown={Math.min(limit, rows.length)} total={rows.length} onMore={more} className="col-span-full justify-self-start" paging={paging} />
       {editable && (
         <button
+          data-print-hide
           onClick={() => add()}
           className={`${card} group relative flex min-h-20 flex-col text-neutral-400 opacity-70 hover:bg-neutral-50 hover:text-neutral-700 hover:opacity-100 dark:hover:bg-neutral-700/60 dark:hover:text-neutral-200`}
         >

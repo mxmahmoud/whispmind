@@ -4188,9 +4188,11 @@ describe("undoing by a word", () => {
       expect(undoWords(tIn(locale, "ai.changes.redo")), locale).toBe("redo");
     }
     for (const said of ["Undo the plan for Monday and write a new one", "How do I undo something?", "Annule le rendez-vous chez le dentiste", "", "Move that back to Friday"]) expect(undoWords(said), said).toBeNull();
-    // "Don't undo", as Italian and Spanish say it; with a mark behind the "no" it is an "undo".
-    for (const said of ["Non annullare", "non ripristinare!", "Per favore non annullare", "No deshacer", "no rehacer"]) expect(undoWords(said), said).toBeNull();
-    for (const said of ["No, annulla", "No, deshazlo", "No. Deshacer"]) expect(undoWords(said), said).toBe("undo");
+    // A "no" right before it is a "don't" in every language; with a mark behind the "no" it is an "undo".
+    for (const said of ["No undo", "no undo please", "Please no undo", "no redo", "non annuler", "Non rétablir", "nein rückgängig machen", "Non annullare", "non ripristinare!", "Per favore non annullare", "No deshacer", "no rehacer"]) expect(undoWords(said), said).toBeNull();
+    for (const said of ["No, undo", "No - undo that", "Nein. Mach das rückgängig", "Non, annule", "No, annulla", "No, deshazlo", "No. Deshacer", "Oops, undo", "ok undo"]) expect(undoWords(said), said).toBe("undo");
+    // With a question mark it asks whether to.
+    for (const said of ["Undo?", "undo that?", "Rückgängig machen?", "Annuler ?", "¿Deshacer?", "Annullare?", "Redo?"]) expect(undoWords(said), said).toBeNull();
   });
 
   it("undoes nothing in Turkish or Arabic for a no, a question or a sentence about undoing", () => {

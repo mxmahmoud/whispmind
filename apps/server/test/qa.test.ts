@@ -2,6 +2,8 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+// @ts-expect-error plain JavaScript plugin
+import { CSS, TEXTS } from "../plugins/qa/client.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -199,5 +201,37 @@ describe("qa plugin", () => {
     } finally {
       fake.close();
     }
+  });
+});
+
+describe("the test-run block", () => {
+  it("words its counts so that they are right for one, too", () => {
+    for (const [language, texts] of Object.entries(TEXTS as Record<string, Record<string, string>>)) {
+      // A number right before its word asks for a plural form, except in Turkish, where the word doesn't change.
+      const bound = [texts.count!, texts.countPlain!, texts.synced!].filter((text) => /\{\w+\} \p{L}/u.test(text));
+      expect([language, language === "tr" ? [] : bound]).toEqual([language, []]);
+    }
+  });
+
+  it("writes a status in a colour that can be read, in the light and in the dark theme", () => {
+    const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const light = (c: number[]) => {
+      const [r, g, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+    };
+    const contrast = (a: number[], b: number[]) => Math.max(light(a) / light(b), light(b) / light(a));
+    /** The tints that the letters stand on (STATUS_STYLE and the badge), over a page or a menu. */
+    const tints: Record<string, [number[], number]> = { untested: [[107, 114, 128], 0.14], passed: [[22, 163, 74], 0.16], failed: [[220, 38, 38], 0.16], blocked: [[234, 88, 12], 0.16], skipped: [[120, 113, 108], 0.16], open: [[37, 99, 235], 0.16] };
+    const rules = (CSS as string).split("\n").filter((line) => line.includes("--qa-passed:"));
+    expect(rules.map((rule) => rule.startsWith(".dark"))).toEqual([false, true]);
+    const low = rules.flatMap((rule, dark) =>
+      Object.entries(tints).flatMap(([name, [tint, share]]) =>
+        (dark ? ["#171717", "#262626"] : ["#ffffff"]).flatMap((page) => {
+          const colour = rgb(new RegExp(`--qa-${name}: (#[0-9a-f]{6})`).exec(rule)![1]!);
+          return [rgb(page), tint.map((v, i) => v * share + rgb(page)[i]! * (1 - share))].filter((ground) => contrast(colour, ground) < 4.5).map(() => `${name} on ${page}`);
+        }),
+      ),
+    );
+    expect(low).toEqual([]);
   });
 });

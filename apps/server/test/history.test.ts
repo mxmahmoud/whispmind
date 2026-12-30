@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import { pages, pageSnapshots } from "../src/db/schema.js";
 import { pruneSnapshots, recordSnapshot } from "../src/history.js";
+import { blockNames, readContent, readDoc, writeContent } from "../src/collab.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -121,6 +122,49 @@ describe("page history", { timeout: 20000 }, () => {
     const after = await versions(page);
     expect(after[0]).toMatchObject({ title: "Recette", restoredFrom: old.createdAt, authors: [{ name: "Boris" }] });
     expect(after.some((v: { title: string }) => v.title === "Recette v2")).toBe(true);
+  });
+
+  it("writes only the blocks that differ when a version is put back", async () => {
+    const page = await boris.createPage(await boris.personalWorkspace(), "Season");
+    const line = (text: string) => paragraph(text).content[0]!;
+    const older = { type: "doc", content: [line("Opening"), line("Pool until six"), line("Closing")] };
+    const newer = { type: "doc", content: [line("Opening"), line("Pool until eight"), line("Closing"), line("Winter")] };
+    recordSnapshot(app.db, page, { content: older, now: new Date(Date.now() - 3600_000) });
+    await writeContent(app.collab, app.db, page, newer, null);
+    await boris.patch(`/api/pages/${page}`, { title: "Season 2027" });
+    const names = () => blockNames(readDoc(app.collab, app.db, page));
+    const was = names();
+    const old = (await versions(page))[0];
+    const restore = async (id: string) => expect((await boris.post(`/api/pages/${page}/history/${id}/restore`)).statusCode).toBe(200);
+    await restore(old.id);
+    expect(readContent(app.collab, app.db, page)).toEqual(older);
+    const now = names();
+    expect([now[0], now[2]]).toEqual([was[0], was[2]]);
+    expect(was).not.toContain(now[1]);
+    const [made, before] = await versions(page);
+    expect(made).toMatchObject({ title: "Season", restoredFrom: old.createdAt, authors: [{ name: "Boris" }] });
+    expect(before).toMatchObject({ title: "Season 2027", restoredFrom: null });
+    expect((await boris.get(`/api/pages/${page}/history/${before.id}`)).json().content).toEqual(newer);
+    expect((await boris.get(`/api/pages/${page}`)).json().page.title).toBe("Season");
+
+    // The same one again changes no block, and is an entry all the same.
+    await restore(old.id);
+    expect(names()).toEqual(now);
+    expect((await versions(page))[0]).toMatchObject({ restoredFrom: old.createdAt });
+    expect(await versions(page)).toHaveLength(4);
+  });
+
+  it("puts a version back over a page with text at its root, and one that has some", async () => {
+    const page = await boris.createPage(await boris.personalWorkspace(), "Loose");
+    const loose = { type: "doc", content: [{ type: "text", text: "Loose" }, paragraph("Kept").content[0]!] };
+    recordSnapshot(app.db, page, { content: paragraph("Kept"), now: new Date(Date.now() - 3600_000) });
+    await writeContent(app.collab, app.db, page, loose, null);
+    const newest = async () => (await versions(page))[0].id as string;
+    const restore = async (id: string) => expect((await boris.post(`/api/pages/${page}/history/${id}/restore`)).statusCode).toBe(200);
+    await restore(await newest());
+    expect(readContent(app.collab, app.db, page)).toEqual(paragraph("Kept"));
+    await restore((await versions(page))[1].id);
+    expect(readContent(app.collab, app.db, page)).toEqual(loose);
   });
 
   it("needs access to the page, and edit rights to restore", async () => {

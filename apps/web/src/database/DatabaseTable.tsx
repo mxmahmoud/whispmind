@@ -58,6 +58,7 @@ import { GalleryView, ListView } from "./MoreViews";
 import { CalendarView } from "./Calendar";
 import { TimelineView } from "./TimelineView";
 import { useIsMobile } from "../lib/mobile";
+import { usePrinting } from "../lib/print";
 import { OptionChip } from "./OptionPicker";
 import { useSession } from "../lib/session";
 import { ApiError, isOfflineError, useOnline } from "../lib/api";
@@ -73,7 +74,7 @@ import { askConfirm } from "../lib/confirm";
 import { forInputMethod } from "../lib/focus";
 import { focusCell, GridNavContext, gridTarget, useKeptFocus } from "./gridNav";
 import { moveVisibleColumn, shiftOf, slotOffset, trackColumnDrag } from "./columnDrag";
-import { columnWidth, draggedWidth, isNarrow, placeBeside, placeCopy } from "./columnWidth";
+import { columnWidth, draggedWidth, isNarrow, paperWidth, placeBeside, placeCopy } from "./columnWidth";
 import { useColumnNote } from "./ColumnNote";
 import { onRefused } from "./optionOrder";
 import { dirFor, inlineSign } from "../lib/direction";
@@ -354,7 +355,9 @@ export function TableView({
   const colPress = useRef<{ track?: ReturnType<typeof trackColumnDrag>; lifted: boolean; glide?: ReturnType<typeof setTimeout> }>({ lifted: false });
   const headerPress = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const mobile = useIsMobile();
+  // On paper it is a table from a phone, too: a card for each row would take a sheet for every few of them.
+  const printing = usePrinting();
+  const mobile = useIsMobile() && !printing;
   const [rowMenu, setRowMenu] = useState<{ rowId: string; anchor: MenuAnchor } | null>(null);
   const rowDrag = useRef<string | null>(null);
   const [dropAt, setDropAt] = useState<{ rowId: string; before: boolean } | null>(null);
@@ -652,7 +655,9 @@ export function TableView({
 
   const menuProp = menu && data.properties.find((p) => p.id === menu.propId);
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
-  const gutter = editable ? "w-8 shrink-0" : "w-0 shrink-0";
+  const gutter = editable ? "w-8 shrink-0 print:hidden" : "w-0 shrink-0 print:hidden";
+  /** The room of a column on the screen, and on paper. */
+  const roomOf = (type: PropertyType, width: number) => ({ width, "--nt-paper": paperWidth(type) }) as React.CSSProperties;
 
   /** Before a title, in a tree: the indent, and the arrow that folds the sub-items with their progress. */
   const treeLead = (node: TreeRow) => {
@@ -708,7 +713,7 @@ export function TableView({
                 dropRow(row, e.clientY < r.top + r.height / 2);
               }}
               title={node?.context ? t("subItems.context") : undefined}
-              className={`group relative flex border-b border-neutral-200 dark:border-neutral-800 ${menuTargets?.has(row.id) ? "bg-blue-50/60 dark:bg-blue-950/30" : ""} ${node?.context ? "text-neutral-400 dark:text-neutral-500" : ""}`}
+              className={`group relative flex border-b border-neutral-200 print:flex-wrap dark:border-neutral-800 ${menuTargets?.has(row.id) ? "bg-blue-50/60 dark:bg-blue-950/30" : ""} ${node?.context ? "text-neutral-400 dark:text-neutral-500" : ""}`}
             >
               {dropAt?.rowId === row.id && <div className={`pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-blue-500 ${dropAt.before ? "-top-px" : "-bottom-px"}`} />}
               {actions && (
@@ -772,7 +777,7 @@ export function TableView({
                 const motion = columnMotion(i, c.prop.id);
                 const width = widthOf(c);
                 return (
-                <div key={c.prop.id} style={{ width, ...motion.style }} className={`relative shrink-0 border-e border-neutral-200 dark:border-neutral-800 ${isNarrow(width) ? NARROW_CELL : ""} ${motion.className}`} data-nav-col={c.prop.id} {...formatAttrs(fmt?.cells[c.prop.id])}>
+                <div key={c.prop.id} style={{ ...roomOf(c.prop.type, width), ...motion.style }} className={`nt-table-column relative shrink-0 border-e border-neutral-200 dark:border-neutral-800 ${isNarrow(width) ? NARROW_CELL : ""} ${motion.className}`} data-nav-col={c.prop.id} {...formatAttrs(fmt?.cells[c.prop.id])}>
                   <WithBadges badges={c.prop.type === "title" ? titleBadges(fmt, c.prop.id) : [fmt?.cells[c.prop.id]?.badge]}>
                   {c.prop.type === "title" && (row.icon || node) ? (
                     // The row's page icon, before its title (after the indent of a sub-item).
@@ -848,7 +853,7 @@ export function TableView({
   const sliceCalcs = (groupKey?: string) => (groupKey === undefined ? data.slice?.calcs : data.slice?.groups?.[groupKey]?.calcs);
   const renderCalcs = (calcRows: DatabaseRow[], groupKey?: string) =>
     (structure || Object.keys(view?.config.calculations ?? {}).length > 0) && (
-            <div role="row" aria-label={t("table.calculations")} className="group/calc flex">
+            <div role="row" aria-label={t("table.calculations")} data-print-hide={Object.keys(view?.config.calculations ?? {}).length ? undefined : ""} className="group/calc flex print:flex-wrap">
               <div className={gutter} />
               {visible.map((c, i) => {
                 const fn = view?.config.calculations?.[c.prop.id];
@@ -860,11 +865,11 @@ export function TableView({
                 return (
                   <button
                     key={c.prop.id}
-                    style={{ width, ...motion.style }}
+                    style={{ ...roomOf(c.prop.type, width), ...motion.style }}
                     disabled={!structure}
                     aria-label={t("table.calcOf", { name: c.prop.name })}
                     onClick={(e) => setCalcMenu({ propId: c.prop.id, anchor: e.currentTarget })}
-                    className={`flex shrink-0 items-center justify-end gap-1 truncate py-1.5 text-xs text-neutral-500 enabled:hover:bg-neutral-100 dark:enabled:hover:bg-neutral-800 ${isNarrow(width) ? "px-0.5" : "px-2"} ${motion.className}`}
+                    className={`nt-table-column flex shrink-0 items-center justify-end gap-1 truncate py-1.5 text-xs text-neutral-500 enabled:hover:bg-neutral-100 dark:enabled:hover:bg-neutral-800 ${isNarrow(width) ? "px-0.5" : "px-2"} ${motion.className}`}
                   >
                     {fn ? (
                       <>
@@ -931,11 +936,20 @@ export function TableView({
         </div>
       )}
       {/* The rows' + and ⋮⋮ buttons sit in the margin on the left. On paper there is neither: what sticks out would shift the sheet. */}
-      <div ref={scrollRef} className={`thin-scroll overflow-x-auto ${actions ? "-ms-12 ps-12 print:ms-0 print:ps-0" : ""} ${compact ? "" : "pb-2"}`}>
+      <div ref={scrollRef} className={`thin-scroll overflow-x-auto print:@container ${actions ? "-ms-12 ps-12 print:ms-0 print:ps-0" : ""} ${compact ? "" : "pb-2"}`}>
         <GridNavContext.Provider value={true}>
-        <div ref={gridRef} role="grid" aria-label={data.title || t("common.database")} onKeyDown={onGridKeyDown} {...keptFocus} className="inline-block min-w-full align-top">
-          {/* Header */}
-          <div role="row" className="flex border-b border-neutral-200 text-neutral-500 dark:border-neutral-800">
+        <div
+          ref={gridRef}
+          role="grid"
+          aria-label={data.title || t("common.database")}
+          onKeyDown={onGridKeyDown}
+          {...keptFocus}
+          className="nt-table inline-block min-w-full align-top"
+          style={{ "--nt-paper-all": visible.reduce((sum, c) => sum + paperWidth(c.prop.type), 0) } as React.CSSProperties}
+        >
+          {/* Header: on paper it is repeated on every sheet that the rows go on to. */}
+          <div className="break-inside-avoid print:table-header-group">
+          <div role="row" className="flex border-b border-neutral-200 text-neutral-500 print:flex-wrap dark:border-neutral-800">
             <div className={`${gutter} flex items-center justify-center`}>
               {editable && (
                 <input
@@ -957,7 +971,7 @@ export function TableView({
               <div
                 key={c.prop.id}
                 role="columnheader"
-                style={{ width, ...motion.style }}
+                style={{ ...roomOf(c.prop.type, width), ...motion.style }}
                 {...about.on(c.prop)}
                 draggable={structure && c.prop.type !== "title"}
                 // Noted before the grip that resizes the column stops the event.
@@ -981,8 +995,12 @@ export function TableView({
                 onDragOver={(e) => structure && drag.current && c.prop.type !== "title" && e.preventDefault()}
                 onDrop={() => drag.current && move(drag.current, c.prop.id)}
                 onDragEnd={() => (drag.current = null)}
-                className={`relative shrink-0 select-none border-e border-neutral-200 dark:border-neutral-800 ${motion.className}`}
+                className={`nt-table-column relative shrink-0 select-none border-e border-neutral-200 dark:border-neutral-800 ${motion.className}`}
               >
+                {printing ? (
+                  // The name alone, also of a narrow column. No button: Chromium leaves its text out of the row it repeats on the next sheets.
+                  <div className="p-[0.4em]"><bdi>{c.prop.name}</bdi></div>
+                ) : (
                 <button
                   // Without a menu to open, it says what the column is for.
                   disabled={!structure && !description}
@@ -1000,6 +1018,7 @@ export function TableView({
                   )}
                   {!narrow && description && <Info size={12} aria-hidden className="shrink-0 text-neutral-400" data-column-described />}
                 </button>
+                )}
                 {structure && (
                   <div
                     onPointerDown={(e) => startResize(e, c.prop, width)}
@@ -1015,10 +1034,11 @@ export function TableView({
               </button>
             )}
             {hidden.length > 0 && (
-              <button onClick={(e) => setShowHidden(e.currentTarget)} className="shrink-0 px-2 text-xs hover:text-neutral-800 dark:hover:text-neutral-200">
+              <button data-print-hide onClick={(e) => setShowHidden(e.currentTarget)} className="shrink-0 px-2 text-xs hover:text-neutral-800 dark:hover:text-neutral-200">
                 {t("table.hidden", { count: hidden.length })}
               </button>
             )}
+          </div>
           </div>
 
           {groups ? (

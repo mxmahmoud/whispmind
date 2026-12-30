@@ -14,6 +14,7 @@ import "./index.css";
 
 import { initTheme } from "./lib/theme";
 import { installDragGuard } from "./lib/dragGuard";
+import { installDragScroll } from "./lib/dragScroll";
 import { watchPresses } from "./lib/mobile";
 import { watchFields } from "./lib/direction";
 import { watchHistory } from "./lib/leaving";
@@ -24,6 +25,8 @@ import { provideView } from "./buttons/valueMode";
 initTheme();
 // A link of the app dropped where nothing takes it must not make the browser load it (and reload the app).
 installDragGuard();
+// What is dragged near the top or bottom of a page scrolls it.
+installDragScroll();
 // Notes whether a finger, a mouse or a key was pressed last: after a tap, a menu or a block must not bring up the keyboard.
 watchPresses();
 // Fields take the direction of what is typed in them.

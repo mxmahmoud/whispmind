@@ -1670,7 +1670,7 @@ describe("AI assistant: what an earlier answer holds of others", () => {
     };
     const about = { chatId, question: "What does it say?", title: "Beds", text: "Beds" };
     expect(await asked(about, "/chat")).toEqual({ outside: false, others: undefined });
-    const content = { type: "doc", content: [{ type: "pageLink", attrs: { pageId: theirs, title: "Hedges" } }] };
+    const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "pageLink", attrs: { pageId: theirs, title: "Hedges" } }] }] };
     ok(await boris.put(`/api/pages/${beds}/content`, { content }));
     expect(await asked(about, "/chat")).toEqual({ outside: false, others: [team] });
 

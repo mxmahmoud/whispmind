@@ -1139,7 +1139,7 @@ describe("the planning hub", () => {
     expect(await told(alice)).toEqual([]);
     await app.automations.tick(new Date("2030-06-09T09:05:00Z"));
     await app.automations.idle();
-    expect(await told(alice)).toMatchObject([{ title: "Pour demain : Déclarer", pageId: task.id }]);
+    expect(await told(alice)).toMatchObject([{ title: "Pour demain : Déclarer", pageId: task.id }]);
 
     // A finished task is not reminded of.
     const status = column(hub.tasks, text("common.status"));
@@ -1150,7 +1150,7 @@ describe("the planning hub", () => {
     });
     await app.automations.tick(new Date("2030-07-09T09:05:00Z"));
     await app.automations.idle();
-    expect((await told(alice)).map((n) => n.title)).toEqual(["Pour demain : Déclarer"]);
+    expect((await told(alice)).map((n) => n.title)).toEqual(["Pour demain : Déclarer"]);
   });
 
   it("tells a person a task was given to them, but not the person who gave it to themselves", async () => {
@@ -1161,7 +1161,7 @@ describe("the planning hub", () => {
     const row = await addRow(alice, hub.tasks, { [titleOf(hub.tasks)]: "Réserver" });
     expect((await alice.patch(`/api/databases/${hub.tasks}/rows/${row.id}`, { values: { [assignee]: [borisId] } })).statusCode).toBe(200);
     await app.automations.idle();
-    expect(await told(boris)).toMatchObject([{ title: "Une tâche vous a été confiée : Réserver", pageId: row.id }]);
+    expect(await told(boris)).toMatchObject([{ title: "Une tâche vous a été confiée : Réserver", pageId: row.id }]);
     expect(await told(alice)).toEqual([]);
     // Taking it back to themselves tells nobody.
     expect((await alice.patch(`/api/databases/${hub.tasks}/rows/${row.id}`, { values: { [assignee]: [await alice.id()] } })).statusCode).toBe(200);

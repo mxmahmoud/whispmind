@@ -137,6 +137,29 @@ describe("import from files", () => {
     expect(find(contentOf(byTitle("attachments").id), "fileAttachment")[0]!.attrs!.name).toBe("unused.pdf");
   });
 
+  it("shows a video in a player, and an SVG as a file: the server only ever sends it as a download", async () => {
+    const files = { "Hotel/tour.mp4": "video", "Hotel/logo.svg": "<svg/>" };
+    await runImport([
+      { name: "Hotel.zip", data: await zip({ ...files, "Hotel/Rooms.md": "![The tour](tour.mp4)\n\n![Logo](logo.svg)\n\n![Lobby](lobby.png)", "Hotel/lobby.png": PNG, "Hotel/Pool.html": '<p>Pool</p><video src="tour.mp4"></video><img src="logo.svg" alt="Logo">', "Hotel/more/unused.svg": "<svg/>" }) },
+    ]);
+    const kinds = (title: string) => contentOf(byTitle(title).id).content!.map((n) => n.type).filter((type) => type !== "paragraph" && type !== "pageLink");
+    expect(kinds("Rooms")).toEqual(["video", "fileAttachment", "image"]);
+    expect(kinds("Pool")).toEqual(["video", "fileAttachment"]);
+    expect(kinds("more")).toEqual(["fileAttachment"]);
+    const [video, logo, lobby] = contentOf(byTitle("Rooms").id).content!;
+    expect(video!.attrs).toEqual({ src: expect.stringMatching(/^\/api\/attachments\//) });
+    expect(logo!.attrs).toEqual({ url: expect.stringMatching(/^\/api\/attachments\//), name: "logo.svg", size: 6, mimeType: "image/svg+xml" });
+    expect(lobby!.attrs).toMatchObject({ alt: "Lobby" });
+  });
+
+  it("leaves out only the block that no page can hold, and says so", async () => {
+    // Nested deeper than content may be.
+    const deep = `${"<blockquote>".repeat(60)}deep${"</blockquote>".repeat(60)}`;
+    const job = await runImport([{ name: "Deep.html", data: `<title>Deep</title><p>Before</p>${deep}<p>After</p>` }]);
+    expect(contentOf(byTitle("Deep").id).content!.map((n) => n.content?.[0]?.text)).toEqual(["Before", "After"]);
+    expect(job.report.notes).not.toEqual({});
+  });
+
   it("turns a CSV beside a folder into a database whose rows get their pages", async () => {
     const id = "0123456789abcdef0123456789abcdef";
     const exp = await zip({

@@ -385,6 +385,7 @@ const SKIP_TEXTS: Record<AutomationSkipReason, MessageKey> = {
   dismissed: "automation.skip.dismissed",
   expired: "automation.skip.expired",
   missed: "automation.skip.missed",
+  guests_off: "automation.skip.guests_off",
 };
 
 /** What a run's state adds to its line: where it stands, or why it was skipped. Null for a run that went through or failed. */

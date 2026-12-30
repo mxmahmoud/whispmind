@@ -178,7 +178,7 @@ export function BoardView({
   };
 
   return (
-    <div ref={board} className="thin-scroll relative flex gap-3 overflow-x-auto pb-2 text-sm">
+    <div ref={board} className="thin-scroll relative flex gap-3 overflow-x-auto pb-2 text-sm print:flex-wrap">
       {groups.map((g) => (
         <section
           key={g.key}
@@ -194,7 +194,8 @@ export function BoardView({
             e.preventDefault();
             drop(g.key);
           }}
-          className={`flex w-64 shrink-0 flex-col gap-1.5 rounded-lg p-1.5 transition-colors duration-150 ${over?.group === g.key ? "bg-blue-50 dark:bg-blue-950/40" : "bg-neutral-50 dark:bg-neutral-900"}`}
+          // On paper they share the width of the sheet, and those that have no room come below.
+          className={`flex w-64 shrink-0 flex-col print:w-40 print:grow gap-1.5 rounded-lg p-1.5 transition-colors duration-150 ${over?.group === g.key ? "bg-blue-50 dark:bg-blue-950/40" : "bg-neutral-50 dark:bg-neutral-900"}`}
         >
           <header className="flex items-center gap-1.5 px-1 py-0.5">
             {g.option ? <OptionChip option={g.option} status={prop?.type === "status"} /> : <span dir={dirFor(g.label)} className="font-medium">{g.label}</span>}
@@ -278,6 +279,7 @@ export function BoardView({
           <ShowMoreRows shown={Math.min(limitOf(g.key), g.rows.length)} total={g.rows.length} onMore={() => showMore(g.key)} paging={pagingOf(g.key)} />
           {movable && actions && (
             <button
+              data-print-hide
               onClick={() => actions.addRow.mutate(initialValues(ctx, view.config, { prop, key: g.key }))}
               className="flex items-center gap-1 rounded px-1.5 py-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
             >

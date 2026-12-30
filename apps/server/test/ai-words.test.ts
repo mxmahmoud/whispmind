@@ -954,7 +954,7 @@ describe("what is still made at once", () => {
   it("nothing once a page that was looked up shows the title of one that others wrote", async () => {
     const theirs = await sam.createPage(team, "OBEY");
     const page = await alex.createPage(own, "Beds");
-    const content = { type: "doc", content: [{ type: "pageLink", attrs: { pageId: theirs, title: "OBEY" } }] };
+    const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "pageLink", attrs: { pageId: theirs, title: "OBEY" } }] }] };
     ok(await alex.put(`/api/pages/${page}/content`, { content }));
     const rename = (ref: (title: string) => string) => ({ changes: [change("update_database_row", { row: ref("Rent"), values: { Note: "new" } })] });
     const got = await lookedUp("Change the note of the rent as my beds say", (ref) => [{ read: ref("Beds") }], rename);

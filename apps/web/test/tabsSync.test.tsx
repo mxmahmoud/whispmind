@@ -1,4 +1,4 @@
-import { act, useRef } from "react";
+import { act, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams, type NavigateFunction } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,7 +27,7 @@ vi.mock("../src/lib/api", async (original) => ({
 
 import { adminTarget } from "../src/admin/sections";
 import { TabBar, useTabsSync } from "../src/components/TabBar";
-import { forgetPlaces, useScrollMemory } from "../src/lib/scrollMemory";
+import { forgetPlaces, useRowScrollMemory, useScrollMemory } from "../src/lib/scrollMemory";
 import { getTabs, setTabsUser, updateTabs, type Tab } from "../src/lib/tabs";
 
 let doc: FakeDocument;
@@ -202,13 +202,27 @@ describe("a tab chosen in the bar", () => {
     Object.assign(FakeNode.prototype, { matches });
   });
 
+  /** The box a row beside its page scrolls in, a new one for each row. */
+  let row: Scroller;
+  function Row() {
+    const [box] = useState(() => new Scroller());
+    row = box;
+    useRowScrollMemory(useRef(box as unknown as HTMLElement));
+    return null;
+  }
   function Frame() {
     const { pathname, search } = useLocation();
+    const beside = new URLSearchParams(search).get("peek");
     address = pathname + search;
     go = useNavigate();
     useTabsSync("u1");
     useScrollMemory(useRef(scroller as unknown as HTMLElement));
-    return <TabBar />;
+    return (
+      <>
+        <TabBar />
+        {beside && <Row key={beside} />}
+      </>
+    );
   }
   /** Opens the app at an address with these tabs, the first of them being the one shown last time. */
   async function open(at: string, ...tabs: Tab[]) {
@@ -236,11 +250,11 @@ describe("a tab chosen in the bar", () => {
     await act(async () => void (typeof to === "number" ? go(to) : go(to)));
     await settled();
   };
-  /** The person scrolls the page. */
-  const scroll = (to: number) => {
+  /** The person scrolls the page, or something else. */
+  const scroll = (to: number, box = scroller) => {
     window.dispatchEvent(new Event("wheel"));
-    scroller.scrollTop = to;
-    scroller.dispatchEvent(new Event("scroll"));
+    box.scrollTop = to;
+    box.dispatchEvent(new Event("scroll"));
   };
   const at = () => [address, scroller.scrollTop];
 
@@ -306,6 +320,26 @@ describe("a tab chosen in the bar", () => {
     expect(at()).toEqual(["/routines/r1", 600]);
     await follow(-1);
     expect(at()).toEqual(["/routines", 600]);
+  });
+
+  it("does so for a row that is open beside its page, also when the tabs are gone through quickly", async () => {
+    await open("/page/a", tab("a", "/page/a"), tab("b", "/page/b"));
+    await follow("/page/a?peek=r1");
+    scroll(200);
+    scroll(700, row);
+    await choose("b");
+    await follow("/page/b?peek=r2");
+    expect(row.scrollTop).toBe(0);
+    for (const id of ["a", "b", "a"]) await choose(id);
+    expect([...at(), row.scrollTop]).toEqual(["/page/a?peek=r1", 200, 700]);
+    // The same row beside two pages: each tab has its own place in it.
+    await choose("b");
+    await follow("/page/b?peek=r1");
+    scroll(300, row);
+    await choose("a");
+    expect([...at(), row.scrollTop]).toEqual(["/page/a?peek=r1", 200, 700]);
+    await choose("b");
+    expect([...at(), row.scrollTop]).toEqual(["/page/b?peek=r1", 0, 300]);
   });
 
   it("is not meant by a link to the same page, which opens it at the top", async () => {

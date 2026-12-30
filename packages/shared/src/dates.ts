@@ -314,6 +314,8 @@ export interface Reminder {
   snoozedUntil: string | null;
   /** Its time has come (that of "Later", when it was postponed). */
   due: boolean;
+  /** It came while the person was kept out (a guest while guests were off): it is listed, and shown by no device afterwards. */
+  quiet?: true;
 }
 
 /** Longest text of a reminder; the line a date is in is cut there too. */

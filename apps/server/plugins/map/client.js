@@ -52,6 +52,10 @@ export const TEXTS = {
     fit: "Show every place",
     openDb: "Open the database",
     otherDb: "Show another database",
+    shows: "Shows",
+    allPlaces: "All places",
+    viewGone: "The view this map showed isn't there any more. The map now shows all places.",
+    addedLeftOut: "Added. The view shown here leaves it out.",
     unplaced: "{n} rows without coordinates aren't on the map.",
     insecure: "Your position needs a secure (https) connection to Whispmind.",
     denied: "Your position wasn't given (check the browser's permission).",
@@ -116,6 +120,10 @@ export const TEXTS = {
     fit: "Voir tous les lieux",
     openDb: "Ouvrir la base",
     otherDb: "Afficher une autre base",
+    shows: "Affiche",
+    allPlaces: "Tous les lieux",
+    viewGone: "La vue que cette carte affichait n'existe plus. La carte affiche maintenant tous les lieux.",
+    addedLeftOut: "Ajouté. La vue affichée ici ne le retient pas.",
     unplaced: "{n} lignes sans coordonnées ne sont pas sur la carte.",
     insecure: "Votre position demande une connexion sécurisée (https) à Whispmind.",
     denied: "Votre position n'a pas été communiquée (vérifiez l'autorisation du navigateur).",
@@ -180,6 +188,10 @@ export const TEXTS = {
     fit: "Alle Orte anzeigen",
     openDb: "Datenbank öffnen",
     otherDb: "Andere Datenbank anzeigen",
+    shows: "Zeigt",
+    allPlaces: "Alle Orte",
+    viewGone: "Die Ansicht, die diese Karte gezeigt hat, gibt es nicht mehr. Die Karte zeigt jetzt alle Orte.",
+    addedLeftOut: "Hinzugefügt. Die Ansicht, die hier gezeigt wird, lässt den Ort aus.",
     unplaced: "{n} Zeilen ohne Koordinaten sind nicht auf der Karte.",
     insecure: "Für deinen Standort braucht es eine sichere Verbindung (https) zu Whispmind.",
     denied: "Dein Standort wurde nicht freigegeben (prüfe die Berechtigung im Browser).",
@@ -244,6 +256,10 @@ export const TEXTS = {
     fit: "Mostrar todos los lugares",
     openDb: "Abrir la base de datos",
     otherDb: "Mostrar otra base de datos",
+    shows: "Muestra",
+    allPlaces: "Todos los lugares",
+    viewGone: "La vista que mostraba este mapa ya no existe. El mapa muestra ahora todos los lugares.",
+    addedLeftOut: "Añadido. La vista que se muestra aquí lo deja fuera.",
     unplaced: "{n} filas sin coordenadas no están en el mapa.",
     insecure: "Tu ubicación necesita una conexión segura (https) con Whispmind.",
     denied: "No se ha compartido tu ubicación (revisa el permiso del navegador).",
@@ -308,6 +324,10 @@ export const TEXTS = {
     fit: "Mostra tutti i luoghi",
     openDb: "Apri il database",
     otherDb: "Mostra un altro database",
+    shows: "Mostra",
+    allPlaces: "Tutti i luoghi",
+    viewGone: "La vista che questa mappa mostrava non c'è più. La mappa mostra ora tutti i luoghi.",
+    addedLeftOut: "Aggiunto. La vista mostrata qui lo lascia fuori.",
     unplaced: "{n} righe senza coordinate non sono sulla mappa.",
     insecure: "La tua posizione richiede una connessione sicura (https) a Whispmind.",
     denied: "La tua posizione non è stata condivisa (controlla l'autorizzazione del browser).",
@@ -372,6 +392,10 @@ export const TEXTS = {
     fit: "Tüm yerleri göster",
     openDb: "Veritabanını aç",
     otherDb: "Başka bir veritabanı göster",
+    shows: "Gösterilen",
+    allPlaces: "Tüm yerler",
+    viewGone: "Bu haritanın gösterdiği görünüm artık yok. Harita şimdi tüm yerleri gösteriyor.",
+    addedLeftOut: "Eklendi. Burada gösterilen görünüm bu yeri dışarıda bırakıyor.",
     unplaced: "Koordinatı olmayan {n} satır haritada yok.",
     insecure: "Konumunuz için Whispmind'a güvenli (https) bir bağlantı gerekiyor.",
     denied: "Konumunuz alınamadı (tarayıcının iznini kontrol edin).",
@@ -436,6 +460,10 @@ export const TEXTS = {
     fit: "إظهار كل الأماكن",
     openDb: "فتح قاعدة البيانات",
     otherDb: "إظهار قاعدة بيانات أخرى",
+    shows: "المعروض",
+    allPlaces: "كل الأماكن",
+    viewGone: "طريقة العرض التي كانت هذه الخريطة تعرضها لم تعد موجودة. تعرض الخريطة الآن كل الأماكن.",
+    addedLeftOut: "تمت الإضافة. طريقة العرض المعروضة هنا لا تشمل هذا المكان.",
     unplaced: "صفوف بلا إحداثيات ليست على الخريطة: {n}.",
     insecure: "يتطلب موقعك اتصالًا آمنًا (https) مع Whispmind.",
     denied: "لم يُتح موقعك (تحقق من إذن المتصفح).",
@@ -510,11 +538,13 @@ const CSS = `
 .mp-item { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; color: inherit; text-align: start; padding: 5px 4px; border-radius: 6px; cursor: pointer; font-family: inherit; font-size: 13px; }
 @media (hover: hover) { .mp-item:hover { background: rgba(128,128,128,.1); } }
 .mp-item .mp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mp-item .mp-name small { opacity: .6; margin-inline-start: 6px; }
+.mp-item .mp-name small { display: inline-block; opacity: .6; margin-inline-start: 6px; }
 .mp-item .mp-dist { font-size: 12px; opacity: .7; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mp-link { background: none; border: 0; padding: 0; color: #3b82f6 !important; cursor: pointer; font-size: 12px; text-decoration: none !important; font-family: inherit; }
 @media (hover: hover) { .mp-link:hover { text-decoration: underline !important; } }
-.mp-foot { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: 12px; }
+.mp-foot { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: 12px; }
+.mp-foot label { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.mp-foot .mp-input { padding: 2px 6px; font-size: 12px; }
 .mp-full { position: fixed !important; inset: 0; z-index: 70; background: #fff; border-radius: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .dark .mp-full { background: #191919; }
 .mp-full .mp-map { height: 70vh; flex: none; }
@@ -593,11 +623,13 @@ const isLink = (text) => /^\s*https?:\/\//i.test(text);
 
 const formatCoords = (lat, lng) => `${+lat.toFixed(5)}, ${+lng.toFixed(5)}`;
 
+/** A text to search in, as the server's part compares names (columns.js). */
 const norm = (s) =>
   String(s ?? "")
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
+    .replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, "")
+    .toLowerCase()
+    .replace(/ı/g, "i");
 
 /**
  * Whether a key is the input method's: the Enter that ends a word typed in Japanese or Chinese, the Escape that drops it.
@@ -901,8 +933,9 @@ export function activate(whispmind) {
     const layer = useRef(null);
     const markers = useRef(new Map());
     const draftMarker = useRef(null);
-    const fitted = useRef(false);
-    const modeRef = useRef({ adding: false, canAdd: false });
+    const fitted = useRef(null); // the view that the map was last set to show whole; "": all places
+    const modeRef = useRef({ adding: false, canAdd: false, busy: false });
+    const readings = useRef(0);
 
     const [ready, setReady] = useState(false);
     const [info, setInfo] = useState(null);
@@ -918,6 +951,7 @@ export function activate(whispmind) {
     const [draft, setDraft] = useState(null);
     const [full, setFull] = useState(false);
     const [moving, setMoving] = useState(null);
+    const [added, setAdded] = useState(null); // the place added last, if the view left it out
     useIsolated(mapEl);
     // A press anywhere in the block (but on its handle) mustn't select the whole block in the editor. Presses only:
     // React's click handlers below still get their clicks.
@@ -937,24 +971,41 @@ export function activate(whispmind) {
     }, []);
 
     const canAdd = editable && !!info?.database.canEdit && !!(info.columns.place || info.columns.lat);
-    modeRef.current = { adding, canAdd };
+    modeRef.current = { adding, canAdd, busy: adding || !!draft || !!moving };
 
-    const load = useCallback(async () => {
-      try {
-        const r = await whispmind.api(`/places?db=${encodeURIComponent(data.databaseId)}`);
-        setInfo(r);
-        setError(null);
-      } catch (e) {
-        if (e?.status === 401) setSignIn(true);
-        else setError(message(e));
-      }
-    }, [data.databaseId]);
+    /** Reads the places, and gives the answer. `unasked`: nobody waits for it, so it leaves alone who is moving a pin or adding a place. */
+    const load = useCallback(
+      async (unasked) => {
+        const inTheWay = () => unasked && modeRef.current.busy;
+        if (inTheWay()) return;
+        // The answer for a view that was left meanwhile no longer counts.
+        const mine = unasked ? readings.current : ++readings.current;
+        const counts = () => mine === readings.current && !inTheWay();
+        try {
+          const r = await whispmind.api(`/places?db=${encodeURIComponent(data.databaseId)}${data.viewId ? `&view=${encodeURIComponent(data.viewId)}` : ""}`);
+          if (counts()) {
+            // The same again changes nothing: the pins would be made anew, and an open card would close.
+            setInfo((before) => (JSON.stringify(before) === JSON.stringify(r) ? before : r));
+            setError(null);
+          }
+          return r;
+        } catch (e) {
+          if (!counts()) return;
+          if (e?.status === 401) setSignIn(true);
+          else setError(message(e));
+        }
+      },
+      [data.databaseId, data.viewId],
+    );
+    // For what was saved: the map may show another view by then.
+    const loadRef = useRef(load);
+    loadRef.current = load;
 
     useEffect(() => {
       load();
       // Rows change elsewhere (the database's table, another person): read them again when coming back to the page,
       // and every minute while it is shown.
-      const again = () => document.visibilityState === "visible" && load();
+      const again = () => document.visibilityState === "visible" && load(true);
       document.addEventListener("visibilitychange", again);
       window.addEventListener("focus", again);
       const timer = setInterval(again, 60 * 1000);
@@ -1017,14 +1068,18 @@ export function activate(whispmind) {
       const lib = L.current;
       layer.current.clearLayers();
       markers.current.clear();
+      // The pin that was to be moved went with the others.
+      setMoving(null);
       for (const p of visible) {
         const marker = lib.marker([p.lat, p.lng], { icon: pinIcon(lib, statusOf(p.status)?.color, p.icon), title: p.title, riseOnHover: true });
         marker.bindPopup(() => popupFor(p, marker), { maxWidth: 260 });
         marker.addTo(layer.current);
         markers.current.set(p.id, marker);
       }
-      if (!fitted.current) {
-        fitted.current = true;
+      // Not when rows change: the map stays where the person took it.
+      const view = info.viewId ?? "";
+      if (fitted.current !== view) {
+        fitted.current = view;
         fitAll(visible, false);
       }
     }, [ready, info, visible]);
@@ -1083,8 +1138,9 @@ export function activate(whispmind) {
             const { lat, lng } = marker.getLatLng();
             try {
               await whispmind.api(`/places/${p.id}`, { method: "PATCH", body: { db: data.databaseId, lat, lng } });
-              await load();
+              await loadRef.current();
             } catch (e) {
+              marker.setLatLng([p.lat, p.lng]);
               setError(message(e));
             }
             setMoving(null);
@@ -1104,6 +1160,7 @@ export function activate(whispmind) {
     // The place being added: a dashed pin that can be dragged, and a card to name it. `typesOn`: the name takes the focus.
     function startDraft(at, found, typesOn = focusOnOpen()) {
       setAdding(false);
+      setAdded(null);
       setDraft({ lat: at.lat, lng: at.lng, title: found?.name ?? "", address: found?.label ?? "", country: found?.country ?? null, status: defaultStatus(), typesOn, looking: false, refused: null, busy: false, error: null });
       if (!found) lookUp(at);
     }
@@ -1139,12 +1196,14 @@ export function activate(whispmind) {
     const saveDraft = async () => {
       setDraft((d) => ({ ...d, busy: true, error: null }));
       try {
-        await whispmind.api("/places", {
+        const { place } = await whispmind.api("/places", {
           method: "POST",
           body: { db: data.databaseId, title: draft.title.trim(), lat: draft.lat, lng: draft.lng, address: draft.address || null, country: draft.country, status: draft.status },
         });
         setDraft(null);
-        await load();
+        // Said only of a place that is left out from the beginning: one that leaves the view later is no news of the adding.
+        const now = await loadRef.current();
+        if (now?.viewId && !now.places.some((p) => p.id === place.id)) setAdded(place.id);
       } catch (e) {
         setDraft((d) => ({ ...d, busy: false, error: message(e) }));
       }
@@ -1219,6 +1278,14 @@ export function activate(whispmind) {
     };
 
     if (signIn) return h("div", { className: "mp-box mp-pad" }, h("div", { className: "mp-head" }, "🗺️ ", T.title), h("div", { className: "mp-note" }, T.signIn));
+
+    const view = info?.views?.find((v) => v.id === info.viewId);
+    const leftOut = !!view && !!added && !info.places.some((p) => p.id === added);
+    const showView = (id) => {
+      const { viewId: _, ...rest } = data;
+      setAdded(null);
+      setData(id ? { ...rest, viewId: id } : rest);
+    };
 
     const btn = (props, ...children) => h("button", { type: "button", className: "mp-btn", ...props }, ...children);
 
@@ -1309,6 +1376,7 @@ export function activate(whispmind) {
           ),
       ),
       error && h("div", { className: "mp-error mp-pad", role: "alert", style: { paddingTop: 6, paddingBottom: 0 } }, error),
+      h("div", { role: "status" }, (leftOut || info?.viewGone) && h("div", { className: "mp-note", style: { padding: "2px 12px 0" } }, leftOut ? T.addedLeftOut : T.viewGone)),
       h(
         "div",
         { className: "mp-list" },
@@ -1316,7 +1384,7 @@ export function activate(whispmind) {
           "div",
           { className: "mp-list-head" },
           h("b", null, T.nearby),
-          h("span", { className: "mp-sub" }, me ? T.aroundMe : T.aroundCenter, ", ", T.within),
+          h("span", { className: "mp-sub" }, me ? T.aroundMe : T.aroundCenter, whispmind.locale === "ar" ? "، " : ", ", T.within),
           h(
             "select",
             {
@@ -1358,6 +1426,21 @@ export function activate(whispmind) {
         h(
           "div",
           { className: "mp-foot" },
+          editable && info?.views
+            ? h(
+                "label",
+                null,
+                h("span", { className: "mp-sub" }, T.shows),
+                h(
+                  "select",
+                  { className: "mp-input", value: data.viewId ?? "", onChange: (e) => showView(e.target.value) },
+                  // Of a view that is gone: all places are shown, and choosing them ends the notice about it.
+                  data.viewId && !info.views.some((v) => v.id === data.viewId) && h("option", { value: data.viewId, hidden: true }, T.allPlaces),
+                  h("option", { value: "" }, T.allPlaces),
+                  info.views.map((v) => h("option", { key: v.id, value: v.id }, v.name || "—")),
+                ),
+              )
+            : view && h("span", { className: "mp-sub" }, `${T.shows}${whispmind.locale === "fr" ? "\u00a0" : ""}: ${view.name || "—"}`),
           info && h("a", { className: "mp-link", href: pageUrl(info.database.id) }, `${isEmoji(info.database.icon) ? info.database.icon : "🗂️"} ${T.openDb}`),
           editable && h("button", { type: "button", className: "mp-link", onClick: () => setData({}) }, T.otherDb),
           info?.unplaced > 0 && h("span", { className: "mp-sub" }, fmt(T.unplaced, { n: info.unplaced })),

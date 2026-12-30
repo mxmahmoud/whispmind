@@ -95,7 +95,7 @@ export const TEXTS = {
     columnGone: "La colonne date de cette synchronisation n'existe plus.",
     revoked: "Le serveur CalDAV refuse la connexion de {name} : il faut reconnecter le compte.",
     failed: "La synchronisation a échoué : {error}",
-    link: "Ouvrir dans Whispmind : {url}",
+    link: "Ouvrir dans Whispmind : {url}",
     badFeedUrl: "Indiquez l'adresse de l'agenda, qui commence par https:// ou webcal://.",
     feedNotCalendar: "Cette adresse ne donne pas un agenda (un fichier .ics).",
     feedTooBig: "Ce fichier d'agenda est trop gros (plus de 2 Mo).",

@@ -1,8 +1,8 @@
 import { act, type ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { emptyButtonConfig, t, type AiOwnRun, type ButtonConfig, type DatabaseProperty, type PropertyConfig, type RunButtonResult } from "@whispmind/shared";
+import { emptyButtonConfig, listText, t, type AiOwnRun, type ButtonConfig, type ButtonStep, type CellValue, type DatabaseProperty, type FileValue, type FormField, type PropertyConfig, type RunButtonResult } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 import { settled } from "./settled";
 
@@ -24,19 +24,43 @@ let ownRuns: AiOwnRun[] = [];
 let ran: RunButtonResult = { open: null, created: [] };
 /** The column of a button as the server has it; null: the server can't be reached. */
 let columnThere: DatabaseProperty | null = null;
+/** The rows that files are sent to: what was asked, what their cells hold, the files that are refused, and what sending one waits for. */
+const rows = { asked: [] as string[], cells: {} as Record<string, FileValue[]>, refused: [] as string[], ready: Promise.resolve() as Promise<void> };
+/** Answers for a file, a row, and the database that has a column for files. */
+async function rowsAnswer(path: string, init: { method?: string; body?: unknown } = {}): Promise<unknown> {
+  const [, kind, at, part, row] = path.split("/");
+  if (kind === "pages" && part === "attachments") {
+    const { name } = (init.body as FormData).get("file") as File;
+    rows.asked.push(`${name} to ${at}`);
+    await rows.ready;
+    if (rows.refused.includes(name)) throw new Error(`${name} is too large.`);
+    return { attachment: { id: `id-${name}`, filename: name } };
+  }
+  if (kind !== "databases" || !at) return undefined;
+  if (part !== "rows") return { database: { id: at, properties: [["p_title", "Name", "title"], ["p_files", "Files", "file"], ["p_note", "Note", "text"]].map(([id, name, type], position) => ({ id, name, type, config: {}, position })) } };
+  if (init.method === "PATCH") rows.cells[row!] = (init.body as { values: { p_files: FileValue[] } }).values.p_files;
+  return { row: { values: { p_files: rows.cells[row!] ?? null } } };
+}
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
   apiIfChanged: async () => {
     if (!columnThere) throw new Error("offline");
     return { data: { database: { properties: [columnThere] } }, etag: null, fromOffline: false, nativeGeneration: 1 };
   },
-  api: async (path: string) => (path === "/buttons/run" ? ran : path.startsWith("/ai/runs") ? { runs: ownRuns, deleted: 1 } : { users: [], pages: [], results: [], databases: [] }),
+  api: async (path: string, init?: { method?: string; body?: unknown }) => {
+    if (path === "/buttons/run") return rows.asked.push(`run ${JSON.stringify((init!.body as { form: unknown }).form)}`), ran;
+    if (path.startsWith("/ai/runs")) return { runs: ownRuns, deleted: 1 };
+    return (await rowsAnswer(path, init)) ?? { users: [], pages: [], results: [], databases: [] };
+  },
 }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 vi.mock("../src/lib/confirm", () => ({
   askConfirm: async (message: string, options?: unknown) => (questions.asked.push({ message, options }), questions.answer),
   showAlert: async (message: string) => void questions.told.push(message),
 }));
+/** The files chosen on the device for a cell. */
+let onDevice: File[] = [];
+vi.mock("../src/editor/upload", async (original) => ({ ...(await original<object>()), pickFiles: async () => onDevice }));
 // There is no layout here to place it by.
 vi.mock("../src/database/Popover", () => ({ Popover: ({ children }: { children: ReactNode }) => children }));
 
@@ -53,7 +77,7 @@ beforeEach(() => {
   questions.asked.length = 0;
   questions.answer = true;
   vi.stubGlobal("document", doc.page);
-  vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc.page, matchMedia: () => ({ matches: true }) }));
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc.page, matchMedia: () => ({ matches: true }), setTimeout, clearTimeout }));
   vi.stubGlobal("requestAnimationFrame", (fn: () => void) => setTimeout(fn, 0));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 });
@@ -512,6 +536,317 @@ describe("a button that was pressed", () => {
     const page = await go();
     await page.press("Go");
     expect([said(), questions.told]).toEqual([[], ["One."]]);
+  });
+});
+
+const picture = (name: string) => new File(["x"], name, { type: "image/png" });
+const question = (more: Partial<FormField> = {}): FormField => ({ id: "q", label: "Photo", type: "file", required: false, ...more });
+const adding = (values: Record<string, string>): ButtonStep => ({ type: "add_row", databaseId: "d", values, open: false });
+
+describe("a form that asks for files", () => {
+  beforeEach(() => {
+    Object.assign(rows, { asked: [], cells: {}, refused: [], ready: Promise.resolve() });
+    questions.told.length = 0;
+    ran = { open: null, created: [], files: [{ fieldId: "q", rowId: "r1", databaseId: "d", propertyId: "p_files" }] };
+  });
+
+  const Where = () => <p data-where>{useLocation().pathname}</p>;
+  const at = () => doc.page.body.querySelector("[data-where]")!.textContent;
+  const button = (fields: FormField[]) => (
+    <>
+      <ButtonAction config={{ label: "Receipt", color: "default", steps: [adding({ p_files: "{{form.Photo}}" })], form: { title: "", fields } }} label="" source={{ kind: "block", pageId: "p", blockId: "b" }} />
+      <Where />
+    </>
+  );
+  const dialog = () => doc.page.body.querySelectorAll("[role='dialog']")[0];
+  const inDialog = (what: string) => dialog()!.querySelectorAll(what);
+  const named = (name: string) => inDialog("button").find((n) => n.textContent.trim() === name || n.getAttribute("aria-label") === name);
+  /** What holds the questions, and turns all of them off at once. */
+  const questionsOf = () => inDialog("fieldset")[0]!;
+  const inputs = () => inDialog("input").filter((n) => propsOf(n).type === "file");
+  /** Files picked in the list of files, or a photo with the camera. */
+  const pick = (files: string[], field = 0) => does(() => propsOf(inputs()[field * 2 + 1]).onChange({ target: { files: files.map(picture), value: "x" } }));
+  const picked = () => inDialog("[data-file-picked]").map((n) => n.textContent);
+  const submit = () => does(() => propsOf(inDialog("form")[0]).onSubmit({ preventDefault: () => {} }));
+  const escape = () => does(() => void window.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" })));
+  async function opened(fields = [question()]) {
+    const page = await draw(button(fields));
+    await page.press("Receipt");
+    return page;
+  }
+
+  it("has one way to the camera and one to the files, and says so when more are picked than it takes", async () => {
+    await opened([question(), question({ id: "q2", label: "Invoice" })]);
+    const [camera, files] = inputs().map(propsOf);
+    expect([camera!.capture, camera!.accept, camera!.multiple]).toEqual(["environment", "image/*", undefined]);
+    expect([files!.capture, files!.accept, files!.multiple]).toEqual([undefined, undefined, true]);
+    // Only where a finger is the pointer.
+    expect(named(t("button.fileTake"))!.parentNode!.getAttribute("class")).toBe("hidden pointer-coarse:contents");
+    await does(() => propsOf(inputs()[0]).onChange({ target: { files: [picture("photo.jpg")], value: "x" } }));
+    await pick(["a", "b"]);
+    await pick(["c"], 1);
+    expect(picked()).toEqual(["photo.jpg", "a", "b", "c"]);
+    // Ten of all questions together.
+    await pick(["1", "2", "3", "4", "5", "6", "7"], 1);
+    expect(picked()).toEqual(["photo.jpg", "a", "b", "c", "1", "2", "3", "4", "5", "6"]);
+    expect(dialog()!.textContent).toContain(t("button.fileMax", { max: 10 }));
+    await does(() => press(named(t("button.fileRemove", { name: "a" }))));
+    expect([picked().length, dialog()!.textContent.includes(t("button.fileMax", { max: 10 }))]).toEqual([9, false]);
+    expect(focused()).toBe(named(t("button.fileChoose")));
+  });
+
+  it("isn't sent without the files that it requires", async () => {
+    await opened([question({ required: true })]);
+    await submit();
+    expect(rows.asked).toEqual([]);
+    expect(dialog()!.textContent).toContain(t("button.fieldRequired", { name: "Photo" }));
+    await pick(["a"]);
+    expect(dialog()!.textContent).not.toContain(t("button.fieldRequired", { name: "Photo" }));
+    await submit();
+    expect(rows.asked).toEqual(['run {"q":["a"]}', "a to r1"]);
+  });
+
+  it("puts them in the cell of the new row, beside what it holds, and only then closes and opens the row", async () => {
+    rows.cells.r1 = [{ id: "t", name: "template.pdf" }];
+    ran = { ...ran, open: "/page/r1" };
+    let store = () => {};
+    rows.ready = new Promise((done) => (store = done));
+    await opened();
+    await pick(["a", "b"]);
+    await submit();
+    // On its way: it says so, and stays whatever is pressed.
+    expect(inDialog("[data-form-sending]").map((n) => n.textContent)).toEqual([t("button.fileSending", { done: 1, count: 2 })]);
+    expect([named(t("button.submit")), named(t("common.cancel")), questionsOf()].map((n) => n!.isOff)).toEqual([true, true, true]);
+    await escape();
+    await does(() => {
+      const backdrop = { clientWidth: 800 };
+      propsOf(dialog()!.parentNode!).onMouseDown({ target: backdrop, currentTarget: backdrop, clientX: 10, preventDefault: () => {} });
+    });
+    expect([!!dialog(), at()]).toEqual([true, "/"]);
+    await does(store);
+    expect(rows.asked).toEqual(['run {"q":["a","b"]}', "a to r1", "b to r1"]);
+    expect(rows.cells.r1.map(({ name }) => name)).toEqual(["template.pdf", "a", "b"]);
+    expect([dialog(), at(), questions.told]).toEqual([undefined, "/page/r1", []]);
+  });
+
+  it("names those that weren't sent, and sends them alone, without the button running again", async () => {
+    rows.refused = ["b"];
+    ran = { ...ran, open: "/page/r1" };
+    await opened();
+    await pick(["a", "b", "c"]);
+    await submit();
+    expect(rows.cells.r1!.map(({ name }) => name)).toEqual(["a", "c"]);
+    const said = inDialog("[data-form-not-sent]")[0]!.textContent;
+    for (const text of [t("button.fileNotSent", { names: "b" }), "b is too large.", t("button.fileAddInRow")]) expect(said).toContain(text);
+    // The steps are done: what they were given can't be changed any more.
+    expect([questionsOf().isOff, named(t("button.submit")), at()]).toEqual([true, undefined, "/"]);
+    rows.asked.length = 0;
+    await submit();
+    expect(rows.asked).toEqual(["b to r1"]);
+    rows.refused = [];
+    await submit();
+    expect(rows.asked).toEqual(["b to r1", "b to r1"]);
+    expect(rows.cells.r1!.map(({ name }) => name)).toEqual(["a", "c", "b"]);
+    expect([dialog(), at()]).toEqual([undefined, "/page/r1"]);
+  });
+
+  it("can be closed once some weren't sent, and does what is left of the steps", async () => {
+    rows.refused = ["a"];
+    ran = { ...ran, notes: ["One."] };
+    const page = await opened();
+    await pick(["a"]);
+    await submit();
+    expect(doc.page.body.querySelectorAll("[data-button-notes]")).toEqual([]);
+    await does(() => press(named(t("common.close"))));
+    expect([dialog(), doc.page.body.querySelectorAll("[data-button-notes]").map((n) => n.textContent)]).toEqual([undefined, ["One."]]);
+    // Opened again, it is a new form.
+    await page.press("Receipt");
+    expect([picked(), !!named(t("button.submit"))]).toEqual([[], true]);
+  });
+
+  it.each([
+    ["its row left the view", (page: Awaited<ReturnType<typeof draw>>) => page.show(<Where />)],
+    ["the form was closed while the steps ran", () => escape()],
+  ])("goes on when %s, and tells of a file that wasn't sent in a message", async (_why, leave) => {
+    let answer = () => {};
+    const { files } = ran;
+    ran = new Promise<RunButtonResult>((done) => (answer = () => done({ open: "/page/r1", created: [], files }))) as unknown as RunButtonResult;
+    rows.refused = ["b"];
+    const page = await opened();
+    await pick(["a", "b"]);
+    await submit();
+    await leave(page);
+    expect(dialog()).toBeUndefined();
+    await does(answer);
+    expect(rows.cells.r1!.map(({ name }) => name)).toEqual(["a"]);
+    expect(questions.told).toEqual([`${t("button.fileNotSent", { names: "b" })}\n${t("button.fileAddInRow")}`]);
+    expect(at()).toBe("/page/r1");
+  });
+
+  it("tells of those files in a message when the button goes while the form names them, and does what is left of the steps", async () => {
+    rows.refused = ["b"];
+    ran = { ...ran, open: "/page/r1", notes: ["One."] };
+    const page = await opened();
+    await pick(["a", "b"]);
+    await submit();
+    expect([inDialog("[data-form-not-sent]").length, questions.told, at()]).toEqual([1, [], "/"]);
+    await page.show(<Where />);
+    expect(questions.told).toEqual([`${t("button.fileNotSent", { names: "b" })}\n${t("button.fileAddInRow")}`, "One."]);
+    expect(at()).toBe("/page/r1");
+  });
+
+  it("stays with the files that are left while the steps have taken its row out of the view, which is read anew after it", async () => {
+    let inView = true;
+    const View = () => (useQuery({ queryKey: ["view"], queryFn: async () => inView }).data ? button([question()]) : <Where />);
+    rows.refused = ["a"];
+    const page = await draw(<View />);
+    await page.press("Receipt");
+    await pick(["a"]);
+    inView = false;
+    await submit();
+    expect(inDialog("[data-form-not-sent]")).toHaveLength(1);
+    rows.refused = [];
+    await submit();
+    expect([rows.cells.r1!.map(({ name }) => name), dialog(), page.find("Receipt"), questions.told]).toEqual([["a"], undefined, undefined, []]);
+  });
+
+  it("says nothing more once it was closed without them, though its row leaves the view then", async () => {
+    let inView = true;
+    const View = () => (useQuery({ queryKey: ["view"], queryFn: async () => inView }).data ? button([question()]) : <Where />);
+    rows.refused = ["a"];
+    ran = { ...ran, open: "/page/r1" };
+    const page = await draw(<View />);
+    await page.press("Receipt");
+    await pick(["a"]);
+    inView = false;
+    await submit();
+    await does(() => press(named(t("common.close"))));
+    await settled(200);
+    expect([dialog(), page.find("Receipt"), questions.told, at()]).toEqual([undefined, undefined, [], "/page/r1"]);
+  });
+
+  it("names the files of a question that was taken away before it was sent: they have no place any more", async () => {
+    delete ran.files;
+    await opened();
+    await pick(["a", "b"]);
+    await submit();
+    expect(rows.asked).toHaveLength(1);
+    expect([dialog(), questions.told]).toEqual([undefined, [`${t("button.fileNotSent", { names: listText(["a", "b"]) })}\n${t("button.fileAddInRow")}`]]);
+  });
+
+  it("asks before it opens an outside address when the press was too long ago for the browser", async () => {
+    const windows: string[] = [];
+    Object.assign(window, { open: (url: string) => void windows.push(url) });
+    const activation = { isActive: true };
+    vi.stubGlobal("navigator", { userActivation: activation, onLine: true });
+    ran = { ...ran, open: "https://example.com/done" };
+    const page = await opened();
+    await pick(["a"]);
+    await submit();
+    expect([windows, questions.asked]).toEqual([["https://example.com/done"], []]);
+    activation.isActive = false;
+    await page.press("Receipt");
+    await pick(["b"]);
+    await submit();
+    expect(questions.asked.map(({ message }) => message)).toEqual([t("markdown.openExternal", { url: "https://example.com/done" })]);
+    expect(windows).toHaveLength(2);
+  });
+
+  it("goes to every row that a step added for it", async () => {
+    ran = { ...ran, files: ["r1", "r2"].map((rowId) => ({ ...ran.files![0]!, rowId })) };
+    await opened();
+    await pick(["a"]);
+    await submit();
+    expect([rows.asked.slice(1), Object.keys(rows.cells), dialog()]).toEqual([["a to r1", "a to r2"], ["r1", "r2"], undefined]);
+  });
+});
+
+describe("the settings of a button that asks for files", () => {
+  async function settings(config: Partial<ButtonConfig>) {
+    questions.told.length = 0;
+    const onSave = vi.fn<(config: ButtonConfig) => void>();
+    const page = await draw(
+      <ButtonEditor
+        initial={{ label: "Go", color: "default", steps: [], form: null, ...config }}
+        rowDatabaseId="d"
+        pageId="p"
+        defaultLabel=""
+        publicSource={{ pageId: "p", blockId: "b" }}
+        onSave={onSave}
+        onClose={() => {}}
+      />,
+    );
+    const selects = () => page.box.querySelectorAll("[data-files-from]");
+    const save = async () => (await page.press(t("common.save")), { saved: onSave.mock.calls.map(([saved]) => saved.steps), told: [...questions.told] });
+    const put = async () => (await does(() => root!.unmount()), void (page.box.textContent = ""));
+    return { ...page, selects, save, put };
+  }
+  const form = (...fields: FormField[]) => ({ title: "", fields });
+  const options = (select: FakeNode) => select.options.map((o) => [propsOf(o).value, o.textContent]);
+
+  it("have a column for files take those of a question, in a step that adds a row", async () => {
+    const page = await settings({ form: form(question(), question({ id: "n", label: "Note", type: "text" })), steps: [adding({}), { type: "update_row", values: {} }] });
+    expect(page.selects()).toHaveLength(1);
+    expect(options(page.selects()[0]!)).toEqual([["", "—"], ["{{form.Photo}}", "Photo"]]);
+    expect(await page.save()).toEqual({ saved: [], told: [t("button.unfinishedFile", { number: 1 })] });
+    await does(() => propsOf(page.selects()[0]).onChange({ target: { value: "{{form.Photo}}" } }));
+    expect((await page.save()).saved).toEqual([[adding({ p_files: "{{form.Photo}}" }), { type: "update_row", values: {} }]]);
+    // Visitors of its public form aren't asked.
+    expect(page.box.querySelectorAll("[data-public-form-files]").map((n) => n.textContent)).toEqual([t("button.publicNoFiles")]);
+  });
+
+  it("follow the question to its new name", async () => {
+    const page = await settings({ form: form(question()), steps: [adding({ p_files: "{{ form.photo }}" })] });
+    expect(propsOf(page.selects()[0]).value).toBe("{{form.Photo}}");
+    const label = () => page.box.all().find((n) => n.getAttribute("aria-label") === t("button.fieldLabel"));
+    await does(() => propsOf(label()).onChange({ target: { value: "Picture" } }));
+    // While it is typed, the step still has the old one, and shows it.
+    expect(options(page.selects()[0]!)).toContainEqual(["{{ form.photo }}", "photo"]);
+    await does(() => propsOf(label()).onBlur());
+    expect(propsOf(page.selects()[0]).value).toBe("{{form.Picture}}");
+    expect((await page.save()).saved).toEqual([[adding({ p_files: "{{form.Picture}}" })]]);
+  });
+
+  it("show no column for files without such a question, unless a step has something in it", async () => {
+    const without = await settings({ form: form(question({ type: "text" })), steps: [adding({})] });
+    expect([without.selects().length, without.box.querySelectorAll("[data-public-form-files]").length]).toEqual([0, 0]);
+    expect((await without.save()).told).toEqual([]);
+    await without.put();
+    const left = await settings({ steps: [adding({ p_files: "{{form.Photo}}" })] });
+    expect(options(left.selects()[0]!)).toEqual([["", "—"], ["{{form.Photo}}", "Photo"]]);
+    await does(() => propsOf(left.selects()[0]).onChange({ target: { value: "" } }));
+    expect((await left.save()).saved).toEqual([[adding({})]]);
+  });
+
+  it("aren't finished while a question for files is in a text, in no step, or called as another one", async () => {
+    const wrong: [FormField[], ButtonStep[], number][] = [
+      [[question()], [adding({ p_files: "Photo: {{form.Photo}}" })], 1],
+      [[question()], [{ type: "update_row", values: { p_files: "{{form.Photo}}" } }], 1],
+      [[question(), question({ id: "q2", label: "Invoice" })], [adding({ p_files: "{{form.Photo}}" })], 2],
+      // The steps mean the last one of two with one name.
+      [[question(), question({ id: "q2" })], [adding({ p_files: "{{form.Photo}}" })], 1],
+    ];
+    for (const [fields, steps, number] of wrong) {
+      const page = await settings({ form: form(...fields), steps });
+      expect(await page.save(), JSON.stringify(steps)).toEqual({ saved: [], told: [t("button.unfinishedFile", { number })] });
+      await page.put();
+    }
+  });
+});
+
+describe("several files picked for a cell", () => {
+  it("are all kept but the one that fails, beside what the cell holds by then, and that one is named", async () => {
+    Object.assign(rows, { asked: [], cells: { r1: [{ id: "x", name: "old" }, { id: "y", name: "added meanwhile" }] }, refused: ["c"] });
+    questions.told.length = 0;
+    onDevice = ["a", "b", "c", "d", "e"].map(picture);
+    const saved: CellValue[] = [];
+    const prop = { id: "p_files", name: "Files", type: "file", config: {}, position: 1 } as DatabaseProperty;
+    const page = await draw(<Cell prop={prop} value={[{ id: "x", name: "old" }]} rowId="r1" databaseId="d" people={{}} related={{}} editable onChange={(v) => saved.push(v)} />);
+    await does(() => press(page.box.all().find((n) => propsOf(n).onClick)));
+    await does(() => press(doc.page.body.all().find((n) => n.nodeName === "BUTTON" && n.textContent.trim() === t("cell.addFile"))));
+    expect(rows.asked).toEqual(["a to r1", "b to r1", "c to r1", "d to r1", "e to r1"]);
+    expect(saved.map((value) => (value as FileValue[]).map(({ name }) => name))).toEqual([["old", "added meanwhile", "a", "b", "d", "e"]]);
+    expect(questions.told).toEqual([t("cell.fileNotAdded", { name: "c", reason: "c is too large." })]);
   });
 });
 

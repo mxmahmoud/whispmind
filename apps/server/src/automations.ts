@@ -83,7 +83,7 @@ import { actingAs, caller, cellText, countsOf, nothingDone, peopleNames, publicF
 import type { AiRuns } from "./ai-runs.js";
 import type { AiRunRecord } from "./ai-types.js";
 import { AI_STEP_PROBLEMS, aiFailure, aiOutcome, aiStepRequest, aiStepsAllowed, lacksWeb, onlyLinkLeft, whyQuiet, type AiOutcome } from "./ai-step.js";
-import { guestForbidden, isGuest } from "./guests.js";
+import { guestForbidden, isGuest, mayStillEnter } from "./guests.js";
 import { HttpError } from "./http.js";
 import { withLocale } from "./i18n.js";
 import { withinSpaces, withoutTokenScope } from "./api-tokens.js";
@@ -801,6 +801,12 @@ export function createAutomations(app: FastifyInstance) {
     return author;
   }
 
+  /** Whether the person an automation runs as is a guest while administrators have turned guests off. A disabled account is a failure (authorOf). */
+  function keptOut(a: AutomationRow): boolean {
+    const author = db.select({ role: users.role, disabled: users.disabled }).from(users).where(eq(users.id, a.createdBy)).get();
+    return !!author && !author.disabled && !mayStillEnter(db, author);
+  }
+
   /** Whether this version knows the automation's trigger. One it can't read is shown as off (toAutomation) and never runs. */
   const readable = (a: AutomationRow) => automationTriggerSchema.safeParse(a.trigger).success;
 
@@ -938,6 +944,9 @@ export function createAutomations(app: FastifyInstance) {
     if (opts.trial && !canTry(a)) return end(a, lineId, 0, { reason: "changed" });
     // Put off after an outage, and a later time of its schedule has come since: that one runs, and this one never did.
     if (opts.putOffFor && overtaken(a.id, lineId)) return end(a, lineId, 0, { reason: opts.putOffFor });
+    // Nor in the name of a guest while guests are off, which is no failure. The line keeps the key of its date or time: what came
+    // meanwhile isn't made up for once guests are allowed again.
+    if (keptOut(a)) return end(a, lineId, 0, { reason: "guests_off" });
     try {
       const author = authorOf(a);
       const zone = zoneOf(a);

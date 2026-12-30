@@ -6,9 +6,10 @@ import { useLocation, useNavigationType, type Location } from "react-router-dom"
 // number for each entry of the history, in memory, for as long as the app stays open and the same person is signed in.
 // Nothing is stored on the device, and nothing here says which page a number belongs to. The words searched in a view of
 // a database (database/viewSearch.ts) are kept beside the number, under the same rule: without them, the page would come
-// back with all its rows, at the place it had with those found.
+// back with all its rows, at the place it had with those found. So is the number of a row opened beside its page
+// (RowPeek.tsx), which scrolls in a panel of its own.
 
-/** How far down the page of each entry was left, by the key the router gives the entry. */
+/** How far down the page of each entry was left, by the key the router gives the entry, and the row beside it (`rowAt`). */
 const leftAt = new Map<string, number>();
 /** Whether the page was put back there when the entry was last arrived at. */
 const putBack = new Map<string, boolean>();
@@ -32,6 +33,7 @@ export interface LeftAs {
 const leftAsOf = (state: unknown): string => (state as Partial<LeftAs> | null)?.leftAs ?? "";
 
 const viewAt = (key: string, view: string) => `${key} ${view}`;
+const rowAt = (key: string) => `${key} peek`;
 
 /** The words that were searched in a view as the page of an entry was left; none is "". */
 export const keptWords = ({ key, state }: Pick<Location, "key" | "state">, view: string): string =>
@@ -66,6 +68,16 @@ interface Arrival {
   saved: number | undefined;
 }
 
+/** What is known of an entry (`at` in `leftAt`) as it is arrived at; `as`: the earlier entry it is opened as. */
+function knownOf(at: string, as: string, type: Arrival["type"]): Pick<Arrival, "type" | "saved"> {
+  const own = leftAt.get(at);
+  const earlier = own === undefined ? leftAt.get(as) : undefined;
+  // The entry's own from now on: going through the tabs quickly, a page is left while it is still held.
+  if (earlier !== undefined) leftAt.set(at, earlier);
+  // Opened as an earlier entry left it, it counts as a way back.
+  return { type: earlier === undefined ? type : "POP", saved: own ?? earlier };
+}
+
 /** Where the page was left, when this arrival goes back there. */
 function wayBack({ type, hash, saved }: Arrival): number | undefined {
   // A link to a block or a to-do goes to it, also when coming back: the editor scrolls there by itself.
@@ -84,6 +96,56 @@ export function whereToArrive(arrival: Arrival): number | null {
  */
 export function wasPutBack(key: string): boolean {
   return putBack.get(key) ?? false;
+}
+
+/**
+ * Puts what `el` scrolls at `target` (null: it stays where it is) and holds it there while it comes in pieces, until the
+ * person takes over. Remembers from then on, under `at`, how far down it is. Returns what ends all that.
+ */
+function holdAt(el: HTMLElement, target: number | null, at: string): () => void {
+  // The next picture that was asked for, while the page is held.
+  let frame = 0;
+  // What moves the page while it is held is not the person, and is not where they left it.
+  const remember = () => {
+    if (!frame) leftAt.set(at, el.scrollTop);
+  };
+  const letGo = () => {
+    if (!frame) return;
+    cancelAnimationFrame(frame);
+    frame = 0;
+    for (const e of TAKE_OVER) window.removeEventListener(e, letGo, true);
+  };
+  if (target !== null) {
+    const place = target;
+    // At once: what pages scroll in scrolls smoothly (index.css), and the page would be seen running there.
+    const jump = () => el.scrollTo({ top: place, behavior: "instant" });
+    const isThere = () => Math.abs(el.scrollTop - place) <= 1;
+    jump();
+    if (place > 0) {
+      let start: number | undefined;
+      let calmSince = 0;
+      let height = el.scrollHeight;
+      const hold = (now: number) => {
+        if (start === undefined) start = calmSince = now;
+        if (el.scrollHeight !== height) {
+          height = el.scrollHeight;
+          calmSince = now;
+        }
+        if (!isThere()) jump();
+        if (now - start >= HOLD_MS || (isThere() && now - calmSince >= CALM_MS)) return letGo();
+        frame = requestAnimationFrame(hold);
+      };
+      frame = requestAnimationFrame(hold);
+      for (const e of TAKE_OVER) window.addEventListener(e, letGo, { capture: true, passive: true });
+    }
+  }
+  // Also known when the page is never scrolled. Nothing yet while it is held.
+  remember();
+  el.addEventListener("scroll", remember, { passive: true });
+  return () => {
+    letGo();
+    el.removeEventListener("scroll", remember);
+  };
 }
 
 /**
@@ -114,59 +176,39 @@ export function useScrollMemory(scroller: RefObject<HTMLElement | null>): void {
     if (before && before.key === key && before.pathname === pathname && before.hash === hash) target = before.target;
     else {
       const samePlace = !!before && scrollPlace(before.pathname) === scrollPlace(pathname);
-      const own = leftAt.get(key);
-      const earlier = own === undefined ? leftAt.get(leftAs.current) : undefined;
-      // The entry's own from now on: going through the tabs quickly, a page is left while it is still held.
-      if (earlier !== undefined) leftAt.set(key, earlier);
-      // Opened as an earlier entry left it, it counts as a way back.
-      const arrival: Arrival = { type: earlier === undefined ? type.current : "POP", samePlace, hash, saved: own ?? earlier };
+      const arrival: Arrival = { ...knownOf(key, leftAs.current, type.current), samePlace, hash };
       target = whereToArrive(arrival);
       putBack.set(key, wayBack(arrival) !== undefined);
       last.current = { key, pathname, hash, target };
     }
 
-    // The next picture that was asked for, while the page is held.
-    let frame = 0;
-    // What moves the page while it is held is not the person, and is not where they left it.
-    const remember = () => {
-      if (!frame) leftAt.set(key, el.scrollTop);
-    };
-    const letGo = () => {
-      if (!frame) return;
-      cancelAnimationFrame(frame);
-      frame = 0;
-      for (const e of TAKE_OVER) window.removeEventListener(e, letGo, true);
-    };
-    if (target !== null) {
-      const place = target;
-      // At once: <main> scrolls smoothly (index.css), and the page would be seen running there.
-      const jump = () => el.scrollTo({ top: place, behavior: "instant" });
-      const isThere = () => Math.abs(el.scrollTop - place) <= 1;
-      jump();
-      if (place > 0) {
-        let start: number | undefined;
-        let calmSince = 0;
-        let height = el.scrollHeight;
-        const hold = (now: number) => {
-          if (start === undefined) start = calmSince = now;
-          if (el.scrollHeight !== height) {
-            height = el.scrollHeight;
-            calmSince = now;
-          }
-          if (!isThere()) jump();
-          if (now - start >= HOLD_MS || (isThere() && now - calmSince >= CALM_MS)) return letGo();
-          frame = requestAnimationFrame(hold);
-        };
-        frame = requestAnimationFrame(hold);
-        for (const e of TAKE_OVER) window.addEventListener(e, letGo, { capture: true, passive: true });
-      }
-    }
-    // Also known when the page is never scrolled. Nothing yet while it is held.
-    remember();
-    el.addEventListener("scroll", remember, { passive: true });
-    return () => {
-      letGo();
-      el.removeEventListener("scroll", remember);
-    };
+    return holdAt(el, target, key);
   }, [scroller, key, pathname, hash]);
+}
+
+/**
+ * The same for the box in which a row opened beside its page scrolls, while the panel shows that row. The page has its own
+ * place at the same entry of the history: neither moves the other, and `wasPutBack` speaks of the page alone.
+ */
+export function useRowScrollMemory(scroller: RefObject<HTMLElement | null>): void {
+  const { key, state } = useLocation();
+  // As for the page, neither is a reason to run the effect.
+  const navigation = useNavigationType();
+  const type = useRef(navigation);
+  type.current = navigation;
+  const leftAs = useRef("");
+  leftAs.current = leftAsOf(state);
+  /** The last arrival and what was decided for it, once (see useScrollMemory). */
+  const last = useRef<{ key: string; target: number | null } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    if (last.current?.key !== key) {
+      // A panel that is there already shows the same row. What the address names after # is on the page beside.
+      const arrival: Arrival = { ...knownOf(rowAt(key), rowAt(leftAs.current), type.current), samePlace: !!last.current, hash: "" };
+      last.current = { key, target: whereToArrive(arrival) };
+    }
+    return holdAt(el, last.current.target, rowAt(key));
+  }, [scroller, key]);
 }

@@ -97,6 +97,7 @@ token is read-only." }` (the message is in your interface language):
 | 400 | `invalid_input`, `bad_content`, `unknown_property`… | The request is wrong; the message says what. |
 | 400 | `bad_request_target` | The request line gives a full address (`GET http://…`) instead of a path. |
 | 401 | `bad_token` | Unknown, revoked or expired token. |
+| 401 | `unauthorized` | No sign-in and no token. Without one, a body of more than 256 KB isn't read at all (a public form answers it with 413). |
 | 403 | `token_not_allowed` | Tokens can't make this request (see above). |
 | 403 | `token_read_only` | Writing with a read-only token. |
 | 404 | `not_found` | It doesn't exist, or the token can't reach it (they are not told apart). |
@@ -126,7 +127,7 @@ Ids are UUIDs except opaque server-issued bulk operation identities. Dates are I
 | `GET /api/pages/all` | Every page and database you can read, with its space, `path`, author and dates. |
 | `GET /api/pages/graph` | The same pages as `nodes`, and `links` between them: `child` (a subpage) or `link` (a link or mention in the content). With `?rows=1`, database rows are there too (`kind: "row"`), each a `child` of its database, with a `link` for each row a relation cell holds, and its `tags` (`"columnId:optionId"` of its select and multi-select cells). `tags` lists those columns and their options, to filter by. |
 | `GET /api/pages/:id/history` | Its versions; `GET /api/pages/:id/history/:versionId` reads one. |
-| `POST /api/pages/:id/history/:versionId/restore` | Restores an authorized version. |
+| `POST /api/pages/:id/history/:versionId/restore` | Restores an authorized version: its title, and of its content the blocks that differ. The others stay as they are, with their mentions and reminders. |
 | `POST /api/pages/:id/history/:versionId/restore-block` (native session) | Puts one block of that version back, leaving the rest of the page as it is: `{ "path": [index] }` for a block at the top of the page, `[list, item]` for an item of a list. With `"replaces": { "versionId", "path" }` (the block it became in a later version), it takes that block's place when it is still in the page; otherwise it goes back next to the nearest block around it that is still there. Answers `{ "result": "inserted" \| "replaced" \| "already" }`. The page as it was before is kept in its history. |
 | `GET /api/home` (native session) | `{ pageId, personalPageId, custom }`: `pageId` is the page that opens at start, the page or database you chose while you can still open it, otherwise your personal home page (`personalPageId`, made on the first visit). `custom` is true when the chosen page is in effect. `PUT /api/home` with `{ "pageId": "<id>" }` chooses the page or database that opens at start, `{ "pageId": null }` goes back to the personal home. The page must be one you can read, out of the trash, a page or a database and not a template (404 if you can't read it, 400 `not_a_start_page` otherwise). Guests can't use these routes. |
 | `GET /api/inbox` | Your inbox (`pageId`, made on first use in your personal space) and the notes still in it (`items`, newest first). With a token, an account that has no inbox yet answers `404 no_inbox` instead of making it (`POST /api/inbox` makes it). |
@@ -148,7 +149,7 @@ Pages and database rows have content. It is read and written as **Markdown**, or
 | Request | What it does |
 | --- | --- |
 | `GET /api/pages/:id/content` | `{ "id", "title", "markdown", "content" }`. Includes what people are typing right now. |
-| `PUT /api/pages/:id/content` | Replaces the content: `{ "markdown": "…" }` or `{ "content": { "type": "doc", … } }`. The previous content stays in the page's history. For the buttons in it, see [Buttons written with a token](#buttons-written-with-a-token). With `"keep": true`, see [Rewriting without losing blocks](#rewriting-without-losing-blocks). |
+| `PUT /api/pages/:id/content` | Replaces the content: `{ "markdown": "…" }` or `{ "content": { "type": "doc", … } }`. The previous content stays in the page's history. As JSON, only the blocks that differ are written; the same content sent back changes nothing, `updatedAt` included. With `"expectedRevision"`, it answers `409 conflict` and writes nothing when the page isn't what it was then. Answers `{ "ok": true, "revision", "hiddenBlocks"? }`: `revision` is that of the content as it is now. For the buttons in it, see [Buttons written with a token](#buttons-written-with-a-token). With `"keep": true`, see [Rewriting without losing blocks](#rewriting-without-losing-blocks). |
 | `PUT /api/pages/:id/section` | Replaces the blocks under one top-level heading, up to the next of the same or a higher level: `{ "heading", "markdown", "expectedRevision"?, "keep"?, "confirmLoss"? }`. Every other block stays. |
 | `POST /api/pages/:id/content` | Adds at the end of the page, same body. With `"beforeBlankLine": true`, before the empty line kept at the end of the page (and in place of the only line of an empty page). |
 | `GET /api/pages/:id/linked-database-views` | Read authorized linked blocks, local views and content revision without initializing views. |
@@ -158,9 +159,9 @@ Pages and database rows have content. It is read and written as **Markdown**, or
 | `GET /api/pages/:id/dashboard-widgets` | Discover authorized physical native database-backed widgets, including legacy paths and page revision. |
 | `POST /api/pages/:id/dashboard-widgets` | Insert a typed widget: blockId, expectedRevision, config, optional placement. |
 | `PATCH /api/pages/:id/dashboard-widgets` | Patch one typed widget: blockId, expectedRevision, partial config, optional legacyPath for explicit adoption. A `config.kind` of another kind in the same family changes the widget's kind (the answer adds `kindChange`; settings that cannot be carried need `confirmDrop: true`). |
-| `GET /api/pages/:id/map-blocks` | The maps on a page (Map plugin): `{ "revision", "blocks": [{ "blockId", "path", "databaseId", "radius" }] }`. `databaseId` is null for one you can't open. A synced block's page answers too, but takes no maps this way. |
-| `POST /api/pages/:id/map-blocks` | Adds one: blockId, expectedRevision, databaseId, optional radius (0, 5, 20, 50, 100, 300) and placement. `409 plugin_disabled` while the plugin is off. |
-| `PATCH /api/pages/:id/map-blocks` | Changes one: blockId, expectedRevision, databaseId and/or radius, and path for a map without an ID. |
+| `GET /api/pages/:id/map-blocks` | The maps on a page (Map plugin): `{ "revision", "blocks": [{ "blockId", "path", "databaseId", "radius", "viewId" }] }`. `databaseId` is null for one you can't open, `viewId` for all rows. A synced block's page answers too, but takes no maps this way. |
+| `POST /api/pages/:id/map-blocks` | Adds one: blockId, expectedRevision, databaseId, optional radius (0, 5, 20, 50, 100, 300), viewId (a view of that database: the map then shows only the rows the view keeps) and placement. `409 plugin_disabled` while the plugin is off. |
+| `PATCH /api/pages/:id/map-blocks` | Changes one: blockId, expectedRevision, databaseId, radius and/or viewId, and path for a map without an ID. `"viewId": null` shows all rows again, and a new databaseId without one clears it. |
 | `POST /api/pages/:id/blocks/delete` | Remove one block of the root or of a native column (or an empty column of a group of three): exactly one of blockId, linkId or path, with expectedRevision and `confirm: true`. The previous content is kept as a page version. |
 | `GET /api/pages/:id/dashboard-layout` | Read authorized physical structural descriptors and canonical page revision without mutation. |
 | `POST /api/pages/:id/dashboard-layout` | Create a native column group: blockId, columnIds (2–3 UUIDs), expectedRevision, optional widths, keepRow (side by side on a phone too) and root placement. |
@@ -205,16 +206,31 @@ read as:
 
 Only what differs is written, so people who have the page open keep their cursor. Some words of the Markdown ("Database",
 "Drawing") are in the language of the request: read the page and send it back in the same language. Without `keep`, the content
-becomes what the Markdown says and nothing else. For the content as JSON, `keep` changes nothing.
+becomes what the Markdown says and nothing else.
+
+The content as JSON says all that a block holds, so nothing is lost by it and `keep` changes nothing: the page becomes what
+was sent. Of that, too, only what differs is written. A block that comes back as it was read stays as it is stored, with its
+mentions, its reminders and the comments on it; one that is moved is written anew as it was, and comments on it lose their
+place. A block that is left out is deleted. What somebody wrote in the page since it was read is replaced as well, and stays
+in the history. To be refused instead, send as `expectedRevision` the `revision` of the last answer, or that of
+`GET …/dashboard-layout` asked for before the content (`contentRevision` in the MCP server's `read_page`).
 
 ### The editor's JSON
 
 The JSON form takes the editor's blocks only (toggles, callouts, columns, dates, links to pages…); read a page's
 `content` to see how they are written. Blocks indented under another one are a `nestedBlock` whose first block is that one;
-a browser tab or a desktop app from before version 6.3.0 can't open a page that has some. A date with a reminder keeps it only if the reminder is yours. A person is
+a browser tab or a desktop app from before version 6.3.0 can't open a page that has some. Each block has to stand where the
+editor can have it, or the content is refused with 400 `bad_content` and the reason: text, mentions and links to pages in a
+line of text and never at the root, a `column` in `columns`, an item of a list in its list and with a paragraph first, a
+`detailsSummary` of plain text and then a `detailsContent` in `details`, and at least one block, which may be an empty
+paragraph, in a column, a cell, a quote or a callout. A `content` that isn't a list, such as a text, is refused, too: words
+are `{ "type": "text", "text": "…" }` in a paragraph.
+
+A date with a reminder keeps it only if the reminder is yours, except in a block that is
+[sent back as it was read](#rewriting-without-losing-blocks). A person is
 `{ "type": "userMention", "attrs": { "id", "userId", "name" } }`: they are told once per `id`, the mention being yours.
-Restoring a version works the same way: its mentions that nobody was told of are yours, and it brings back no reminder
-of somebody else.
+Restoring a version works the same way in the blocks that it brings back: their mentions that nobody was told of are yours,
+and no reminder of somebody else comes back with them.
 
 A synced block is `{ "type": "syncedBlock", "attrs": { "sourceId" } }`: the same blocks shown in several pages. Its
 content lives in a hidden page of its own (kind `block`, under the page where it was made), read and written like any
@@ -423,8 +439,8 @@ Additive migrations 0051/0052 preserve legacy receipts. New absent UUIDs are irr
 | Request | What it does |
 | --- | --- |
 | `GET /api/pages/:id/attachments` | Lists the page's attachments, oldest first: `{ "attachments": [{ "id", "filename", "mimeType", "size", "url", "createdAt" }] }`. Needs read access. |
-| `POST /api/pages/:id/attachments` | Uploads a file (`multipart/form-data`, field `file`): `{ "attachment": { "id", "filename", "url" }, "sha256" }`. The name is kept without a folder path, control characters or the marks that change the reading order of text, and the answer gives it as kept; a name with nothing left becomes `file`. It is not shown in the page until its `url` is put in the content (`![photo](/api/attachments/…)`), a cover or a file column; `?insert=true` appends it to the end of the page instead: an image as an image block, a sound as an audio block (told by its type or, sent without one, by the end of its name), any other file as a link (not for databases, 400). A file that nothing shows is deleted on its own about 7 days after it was uploaded, unless an administrator turned that off (see [EDITOR.md](EDITOR.md#deleting-a-file)); until then it is listed among the page's attachments. A locked page refuses it (423). |
-| `POST /api/pages/:id/upload-urls` | Issues a single-use upload address for an editor of the page (optional `expiresInSeconds`, 30–900, default 300; optional `insertIntoPage`, fixed at issuance, appends the uploaded file to the end of the page, as `?insert=true` does): `{ "url", "method", "field", "maxBytes", "expiresAt" }`. `POST` one file to `url` (`multipart/form-data`, field `file`) with no other credential: the answer is the same, and so is the rule above for a file that nothing shows. The address works once, and the server accepts 30 uploads a minute per client address (`UPLOAD_RATE_LIMIT`); each person may hold 20 unused addresses (`UPLOAD_URLS_MAX`); unknown, expired and used addresses, and ones whose issuer lost edit access, all answer 404. It is meant for command-line clients: a cross-origin browser request is refused. Read-only tokens cannot issue one. |
+| `POST /api/pages/:id/attachments` | Uploads a file (`multipart/form-data`, field `file`): `{ "attachment": { "id", "filename", "url" }, "sha256" }`. The name is kept without a folder path, control characters or the marks that change the reading order of text, and the answer gives it as kept; a name with nothing left becomes `file`. It is not shown in the page until its `url` is put in the content (`![photo](/api/attachments/…)`), a cover or a file column; `?insert=true` appends it to the end of the page instead: an image (PNG, JPEG, GIF, WebP, AVIF) as an image block, a video (MP4, WebM) or a sound in a player, any other file as a file block (not for databases, 400). A file is told by its type or, sent without one, as `curl -F` sends most and Python's `requests` all, by the end of its name. A file that nothing shows is deleted on its own about 7 days after it was uploaded, unless an administrator turned that off (see [EDITOR.md](EDITOR.md#deleting-a-file)); until then it is listed among the page's attachments. A locked page refuses it (423). |
+| `POST /api/pages/:id/upload-urls` | Issues a single-use upload address for an editor of the page (optional `expiresInSeconds`, 30–900, default 300; optional `insertIntoPage`, fixed at issuance, appends the uploaded file to the end of the page in the same block as `?insert=true` does): `{ "url", "method", "field", "maxBytes", "expiresAt" }`. `POST` one file to `url` (`multipart/form-data`, field `file`) with no other credential: the answer is the same, and so is the rule above for a file that nothing shows. The address works once, and the server accepts 30 uploads a minute per client address (`UPLOAD_RATE_LIMIT`); each person may hold 20 unused addresses (`UPLOAD_URLS_MAX`); unknown, expired and used addresses, and ones whose issuer lost edit access, all answer 404. It is meant for command-line clients: a cross-origin browser request is refused. Read-only tokens cannot issue one. |
 | `GET /api/attachments/:id` | Downloads it (`?download` to save it under its name). With `FILES_S3_REDIRECT`, the answer is a redirect to the bucket, unless `?noredirect` asks Whispmind to send the file itself, as the PDF viewer does. |
 | `DELETE /api/pages/:id/attachments/:attachmentId` | Deletes an attachment of the page for good, with its file: `{ "ok": true, "deleted": { "id", "filename" } }`. Needs edit access; a locked page refuses it (423). While anything still uses it, it answers `409 attachment_in_use`: a page, trashed ones included (its cover or icon, its content, what is being typed right now included, a file cell), a mini-site, a template, a comment…, naming the pages you can see. Saved versions are not checked. In the desktop app, a space kept in sync with a server refuses it (`409 file_space_synced`). Guests are refused (403). 30 a minute per token, or per person in the app (`429`). |
 | `DELETE /api/attachments/:id` | What **Delete file** does in the app: deletes the file for good, its row (with its PDF highlights) and stored file (an editor of its page; `423` while the page is locked). `?page=<id>`: the page you delete it from (an editor of it too, unlocked), whose blocks and file cells showing it go with it. Answers `{ "deleted": true, "blocks", "cells" }`, or `409 file_in_use` while anything else still shows it, with `"pages": [{ "id", "title", "trashed" }]` (those you can see) and `"elsewhere"` (other uses, counted). Older versions of pages don't count. Refused to guests (403) and to API tokens (403 `token_not_allowed`: use the request above); `409 file_space_synced` as above; 30 a minute per person. When a row's file cell loses the file, its automations run as for any change of the cell. Files nothing has shown for 7 days are deleted on their own, unless an administrator turned that off (see [EDITOR.md](EDITOR.md#deleting-a-file)). |
@@ -487,7 +503,10 @@ of an automation: its steps only name, calculate over and link to what is in the
 page with `content`, for `PUT` and `POST /api/pages/:id/content`, and when a button column is added or its settings are
 changed. Anything else is answered with 403 `button_out_of_scope`, and nothing is written. The answer is the same whether
 what a step names is outside the token's spaces or doesn't exist, and also for a step in a page's content that the server
-can't read. A `{{= formula}}` reads the columns of a row only in a button column and in the page of a row. The same goes
+can't read. Any other setting of a button that can't be read (an unknown kind of question, a question without a name) is
+refused with 400 `bad_content`, and the message names its place (`button "Book": form.fields.0.type`), unless the page has
+that very button already. A button sent without an `id`, or with the one of another button, is given its own. A
+`{{= formula}}` reads the columns of a row only in a button column and in the page of a row. The same goes
 for a question of the button's form that takes its
 [choices from a column](BUTTONS.md#choices-from-a-column) (`source`: `{ "databaseId", "propertyId" }`): the column is in
 the token's spaces, and so are the rows that a relation leads to.
@@ -594,6 +613,7 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   | `holds_full` | 20 of its results were waiting for an OK already. No AI run was started. |
   | `dismissed`, `expired` | Its result waited for an OK, and was dismissed or not applied within 14 days. |
   | `missed` | Its set time had passed by more than a day when the server was on again. `at` is that time. |
+  | `guests_off` | It runs as a guest, and administrators had turned guests off. Its date or time doesn't come again. |
 
 - `error` (null when it went well) and `note` (null except for a run that went well but differently, for example people not
   notified because of the hourly limit). Both may name what only the owner can read, so they are for the owner alone: `null`
@@ -860,7 +880,8 @@ when it says that a run failed), or `null` when it is not a link.
 
 Reminders belong to each person and need a native session; a token doesn't reach them. `GET /api/reminders` lists
 those not done yet, soonest first. Each one has `source` (`mention` for a date in a page, `custom` for one the person
-added), `snoozedUntil` and `due`. `POST /api/reminders` `{ "text", "date", "remindAt", "pageId"? }` adds one about a
+added), `snoozedUntil` and `due`, and `quiet: true` when it went off while the person was a guest and guests were turned
+off: no device shows it afterwards. `POST /api/reminders` `{ "text", "date", "remindAt", "pageId"? }` adds one about a
 page you can read; without `pageId` it adds a note with the text to your inbox and the reminder is about that note
 (guests must give a page). You can have 500 not done yet and add 30 a minute. `PATCH` and `DELETE /api/reminders/:id`
 change or delete a reminder you added; a reminder set on a date in a page answers `409 reminder_follows_page`, so
@@ -869,11 +890,11 @@ in the future, at most a year ahead, even one that was sent or done. `POST /api/
 
 `GET /api/reminders/device` is what the Android app asks every quarter of an hour, in place of a push service. It needs a
 native session too, changes nothing and marks nothing as read. The answer has `user` (whose it is), `now` (the server's
-time), `reminders`, the reminders of the past 24 hours and the next 14 days that are not done (at most 100, soonest
-first), and `news`, the unread mentions, replies and notices of the past 7 days that were not sent quietly (at most 20,
-newest first). Each is `{ "id", "at", "title", "body", "url" }`, with the words of the push and the place in the app it
-opens; `at` is when it goes off or was made. All times are in milliseconds. An entry with an `id` known already and
-another `at` is to be told anew. `remindersFrom` and `newsFrom` say how far back each list goes: what is older isn't
+time), `reminders`, the reminders of the past 24 hours and the next 14 days that are not done, without the `quiet` ones
+(at most 100, soonest first), and `news`, the unread mentions, replies and notices of the past 7 days that were not sent
+quietly (at most 20, newest first). Each is `{ "id", "at", "title", "body", "url" }`, with the words of the push and the
+place in the app it opens; `at` is when it goes off or was made. All times are in milliseconds. An entry with an `id`
+known already and another `at` is to be told anew. `remindersFrom` and `newsFrom` say how far back each list goes: what is older isn't
 listed, whatever became of it.
 
 `POST /api/device/widgets` `{ "tz": "Europe/Berlin", "widgets": [{ "id": "1", "kind": "today" }] }` is what the widgets of

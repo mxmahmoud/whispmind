@@ -531,6 +531,7 @@ for a skipped run:
 - it was to add rows from the web address in its row, which is [not opened](BUTTONS.md#ai-step) when a form or a
   connected service may have written it, nor in a trial;
 - it was changed or turned off while the AI worked, or while it waited for another try (see below);
+- it runs as a guest, and an administrator had turned guests off: what came meanwhile isn't made up for;
 - it was missed: its time had passed by more than a day when the server was on again (see [Order, restarts and missed
   times](#order-restarts-and-missed-times)).
 
