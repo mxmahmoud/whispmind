@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import yazl from "yazl";
@@ -35,9 +36,10 @@ const PNG = Buffer.from(
   "hex",
 );
 
-function zip(entries: Record<string, string | Buffer>): Promise<Buffer> {
+/** An archive of these files; those that `stored` names stand in it as they are, uncompressed. */
+function zip(entries: Record<string, string | Buffer>, stored: string[] = []): Promise<Buffer> {
   const z = new yazl.ZipFile();
-  for (const [name, data] of Object.entries(entries)) z.addBuffer(Buffer.isBuffer(data) ? data : Buffer.from(data), name);
+  for (const [name, data] of Object.entries(entries)) z.addBuffer(Buffer.isBuffer(data) ? data : Buffer.from(data), name, { compress: !stored.includes(name) });
   z.end();
   return new Promise((resolve) => {
     const chunks: Buffer[] = [];
@@ -266,6 +268,90 @@ describe("import from files", () => {
     expect(live().length).toBeLessThan(before);
     expect(live().some((p) => p.title === "x")).toBe(false);
     expect(live().some((p) => p.title === "a")).toBe(true);
+  });
+
+  it("takes an export in parts that are larger than an attached file may be, and leaves out only the files that are", async () => {
+    await app.close();
+    app = await makeApp(undefined, { MAX_UPLOAD_MB: "1" });
+    boris = await setupAdmin(app);
+    ws = await boris.personalWorkspace();
+    const photo = () => Buffer.concat([PNG, randomBytes(700_000)]);
+    const part = await zip({ "Trip.md": "![One](one.png)\n\n![Two](two.png)\n\n![Film](film.mp4)", "one.png": photo(), "two.png": photo(), "film.mp4": randomBytes(1_200_000) });
+    expect(part.length).toBeGreaterThan(1024 * 1024);
+    const job = await runImport([{ name: "Export.zip", data: await zip({ "Export-Part-1.zip": part, "Export-Part-2.zip": await zip({ "Plan.md": "[Trip](Trip.md)" }) }) }]);
+    expect(job.report).toMatchObject({ pages: expect.any(Number), files: 2, links: 1, notes: { fileTooLarge: 1 } });
+    expect(job.report.details.fileTooLarge).toEqual([expect.objectContaining({ where: "film.mp4" })]);
+    expect(find(contentOf(byTitle("Trip").id), "image")).toHaveLength(2);
+    expect(byTitle("Plan")).toBeTruthy();
+    // Nothing stays behind of what was unpacked.
+    expect(fs.readdirSync(path.join(app.config.dataDir, "tmp")).filter((name) => name.startsWith("import-"))).toEqual([]);
+  });
+
+  it("stops at an archive that grows beyond what may be sent, and says so", async () => {
+    await boris.put("/api/admin/settings", { importMaxMb: 1 });
+    const job = await runImport([{ name: "grows.zip", data: await zip({ "a.md": "A", "zeros.bin": Buffer.alloc(5 * 1024 * 1024) }) }], {}, boris, "failed");
+    expect(job.error).toBe("Une fois décompressés, les fichiers dépassent 4 Mo.");
+    // The same within the last piece of a file that stands in the archive as it is.
+    const stored = await zip({ "zeros.bin": Buffer.alloc(4 * 1024 * 1024 - 290_000), "last.bin": Buffer.alloc(300_000) }, ["last.bin"]);
+    expect((await runImport([{ name: "stored.zip", data: stored }], {}, boris, "failed")).error).toBe(job.error);
+    expect((await runImport([{ name: "fits.zip", data: await zip({ "a.md": "A", "last.bin": Buffer.alloc(300_000) }, ["last.bin"]) }])).report.files).toBe(1);
+    // Another import can start.
+    await runImport([{ name: "b.md", data: "B" }]);
+  });
+
+  it("unpacks any number of parts, and takes an archive that belongs to a page for a file", async () => {
+    const page = (n: number) => zip({ [`Page ${n}.md`]: `# Page ${n}` });
+    const parts = await Promise.all(Array.from({ length: 24 }, async (_, i) => [`Export-Part-${i + 1}.zip`, await page(i + 1)] as const));
+    const many = await runImport([{ name: "Export.zip", data: await zip(Object.fromEntries(parts)) }]);
+    expect(many.report).toMatchObject({ files: 0, notes: {} });
+    expect(live().filter((p) => /^Page \d+$/.test(p.title))).toHaveLength(24);
+
+    await app.close();
+    app = await makeApp(undefined, { MAX_UPLOAD_MB: "1" });
+    boris = await setupAdmin(app);
+    ws = await boris.personalWorkspace();
+    const large = await zip({ "inside.bin": randomBytes(1_200_000) });
+    const job = await runImport([{ name: "Export.zip", data: await zip({ "Trip.md": "[Backup](Trip/backup.zip)", "Trip/backup.zip": large, "Trip/Photos-Part-1.zip": await zip({ "In a part.md": "Text", "big.bin": randomBytes(1_200_000) }) }) }]);
+    expect(job.report.details.fileTooLarge.map((d: { where: string }) => d.where).sort()).toEqual(["Trip/backup.zip", "Trip/big.bin"]);
+    expect(byTitle("In a part")).toBeTruthy();
+    expect(live().some((p) => p.title === "inside")).toBe(false);
+  });
+
+  it("deletes at the start what an import left behind that the server's end cut short", async () => {
+    let left = "";
+    let other = "";
+    await app.close();
+    app = await makeApp((dataDir) => {
+      left = path.join(dataDir, "tmp", "import-0b8f3a52-1111-4222-8333-444455556666");
+      other = path.join(dataDir, "tmp", "something-else");
+      for (const dir of [left, other]) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(left, "u0"), "x");
+    });
+    expect(fs.existsSync(left)).toBe(false);
+    expect(fs.existsSync(other)).toBe(true);
+  });
+
+  it("takes as much as administrators allow, from the next import on", async () => {
+    const maxMb = async () => (await boris.get(`/api/import/files?workspaceId=${ws}`)).json().maxMb;
+    const send = (size: number) => {
+      const { body, headers } = form({ workspaceId: ws }, [{ name: "a.txt", data: Buffer.alloc(size, "a") }]);
+      return boris.request("POST", "/api/import/files", body, headers);
+    };
+    expect(await maxMb()).toBe(500);
+    expect((await boris.get("/api/admin/settings")).json()).toMatchObject({ settings: { importMaxMb: null }, defaults: { importMaxMb: 500 } });
+    expect((await boris.put("/api/admin/settings", { importMaxMb: 1 })).statusCode).toBe(200);
+    expect(await maxMb()).toBe(1);
+    const refused = await send(1024 * 1024 + 1);
+    expect(refused.statusCode).toBe(413);
+    expect(refused.json()).toMatchObject({ error: "too_large", message: "Les fichiers envoyés dépassent 1 Mo." });
+    for (const importMaxMb of [0, -1, 1.5, 50_001, "2"]) expect((await boris.put("/api/admin/settings", { importMaxMb })).statusCode, String(importMaxMb)).toBe(400);
+    expect((await boris.put("/api/admin/settings", { importMaxMb: 2 })).statusCode).toBe(200);
+    expect((await send(1024 * 1024 + 1)).statusCode).toBe(200);
+    // Another setting saved leaves it alone; emptied, the server's own holds again.
+    await boris.put("/api/admin/settings", { weather: true });
+    expect(await maxMb()).toBe(2);
+    await boris.put("/api/admin/settings", { importMaxMb: null });
+    expect(await maxMb()).toBe(500);
   });
 
   it("doesn't hold up the server on a link made of the signs its address is cut at", async () => {

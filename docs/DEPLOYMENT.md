@@ -49,7 +49,7 @@ Coming from Nootion? Whispmind starts on its data folder as it is: see [Upgradin
 | `TZ` | no | Time zone (e.g. `Europe/Paris`). |
 | `PORT` | no | Port the server listens on inside the container (default `3000`). To change the port on the host, change `ports:` instead. |
 | `MAX_UPLOAD_MB` | no | Maximum size of an attached file, in MB (default `50`). |
-| `IMPORT_MAX_MB` | no | Maximum size of an import from files (all the files sent at once, archives included), in MB (default `500`). Once uncompressed, archives may hold up to four times as much. |
+| `IMPORT_MAX_MB` | no | Maximum size of an import from files (all the files sent at once, archives included), in MB (default `500`), as long as administrators set none in Administration › Security. Once uncompressed, archives may hold up to four times as much. |
 | `DEMO_PAGE` | no | `false` to stop giving new users a demo page on their first visit (default: given). |
 | `UPDATE_CHECK_URL` | no | Where to look for new releases, as an address that answers like GitHub's latest-release API, e.g. `https://api.github.com/repos/mxmahmoud/whispmind/releases/latest`. Empty by default: the server then looks for nothing and contacts no one. Once set, the server asks it at startup and twice a day, sending nothing about your server, and tells administrators when a newer release is out. |
 | `UPDATE_CHECK` | no | `false` to stop looking for new releases even when `UPDATE_CHECK_URL` is set. |
@@ -275,7 +275,7 @@ server {
     listen 443 ssl;
     server_name notes.example.com;
     # ssl_certificate and ssl_certificate_key here
-    client_max_body_size 500m;                 # IMPORT_MAX_MB (attached files: MAX_UPLOAD_MB)
+    client_max_body_size 500m;                 # the largest import (attached files: MAX_UPLOAD_MB)
 
     location / {
         proxy_pass http://127.0.0.1:3000;
@@ -694,9 +694,22 @@ differently** (embedded content kept as a link, forms or navigation menus left o
 to see the files concerned. **Undo the import** moves everything it made to the trash, from where it can still be
 restored.
 
-Limits: `IMPORT_MAX_MB` (500 MB by default) for the files sent at once; once uncompressed, archives may hold up to
-four times as much. Paths leaving the archive are refused. Views, comments and history of other tools are not
-imported. Behind a reverse proxy, raise its body size limit to `IMPORT_MAX_MB` (see the Nginx example above).
+Limits: 500 MB for the files sent at once. Administrators change this in Administration › Security (*Largest import from
+files, in MB*, up to 50,000), from the next import on and without a restart; while the field is empty, `IMPORT_MAX_MB`
+counts. Once uncompressed, archives may hold up to four times as much, and 20,000 files, or more in proportion when more
+than 500 MB are allowed. Paths leaving the archive are refused. Views, comments and history of other tools are not
+imported.
+
+For a large import, such as the export of a whole workspace:
+
+- An export that comes as an archive of several archives can be sent as it is: its parts are unpacked together.
+- The server needs free space of several times the size of the export while it runs. When its disk is full, the import
+  stops and says so. What it had unpacked is deleted; pages that it had made stay until you undo the import.
+- A file larger than an attached file may be (`MAX_UPLOAD_MB`, 50 MB by default), such as a video or an archive attached
+  to a page, is left out, and the report names it. Raise that variable first if you want such files.
+- Raise the limit of a reverse proxy, too (`client_max_body_size` in the Nginx example above). A tunnel or another service
+  in front of the server may have a limit that can't be raised: then import from your own network, at the server's own
+  address.
 
 One page takes the first 5 MB of a Markdown, HTML or text file, and at most 100,000 blocks and pieces of text. HTML is
 read up to about 128,000 elements, and Word documents up to about 160,000 elements and 10 MB of text with its markup; a

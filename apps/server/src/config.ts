@@ -92,7 +92,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     webDir: env.WEB_DIR ? path.resolve(env.WEB_DIR) : null,
     isProduction,
     maxUploadMb: Number(env.MAX_UPLOAD_MB ?? 50),
-    importMaxMb: Number(env.IMPORT_MAX_MB ?? 500),
+    importMaxMb: importMaxMb(env.IMPORT_MAX_MB),
     notionRequestInterval: Number(env.NOTION_REQUEST_INTERVAL ?? 340),
     demoPage: env.DEMO_PAGE !== "false",
     updateCheck: !!updateCheckUrl && env.UPDATE_CHECK !== "false",
@@ -108,6 +108,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     bulkRetentionDays: Number(env.BULK_RECEIPT_RETENTION_DAYS ?? 90),
     bulkMaintenance: env.BULK_RECEIPT_MAINTENANCE === "true",
   };
+}
+
+/** IMPORT_MAX_MB in megabytes. What is no number ("500m") counts as unset: compared with it, every import would be too large. */
+function importMaxMb(raw: string | undefined): number {
+  const mb = raw?.trim() ? Number(raw) : NaN;
+  return Number.isFinite(mb) && mb >= 0 ? mb : 500;
 }
 
 /** A whole number from 1 to `max`; the default when unset. A wrong value stops the start rather than being ignored. */

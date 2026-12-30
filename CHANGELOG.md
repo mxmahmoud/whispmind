@@ -12,6 +12,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 only Whispmind's own changes, or holding a release of Nootion whose number Whispmind already used, takes the next free
 patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## [6.4.3] - 2026-12-30
+
+Whispmind 6.4.3 takes large imports. Administrators choose how much people may send at once, and the export of a large
+workspace that comes as an archive of several archives arrives whole: before, its large parts were left out, and little
+or nothing was imported. The number 6.4.3 is Whispmind's own: the latest release of Nootion in it is still 6.4.0.
+
+What to know before upgrading: make a backup of the data folder, as before every update. There are no migrations, and
+nobody has to sign in again. After the update, reload all open tabs. Going back to 6.4.2 works: there, only
+`IMPORT_MAX_MB` counts again.
+
+### Added
+
+- Import from files: administrators set how much may be sent at once, up to 50,000 MB, in Administration › Security.
+  While the field is empty, `IMPORT_MAX_MB` counts, or 500 MB (docs/DEPLOYMENT.md,
+  [#61](https://github.com/mxmahmoud/whispmind/issues/61)).
+- Import from files: when the files chosen are too large together, the import says so before it sends them.
+
+### Changed
+
+- Import from files: where more than 500 MB are allowed, an archive may hold more than 20,000 files, in proportion.
+- Dependencies: minimatch 11.0.25, for GHSA-p9q2-3w37-w9wr. Nothing from outside reached it here.
+
+### Fixed
+
+- Import from files: an export that is an archive of several archives is imported whole. Parts larger than an attached
+  file may be (`MAX_UPLOAD_MB`, 50 MB by default) were left out.
+- Import from files: when the server's disk is full, the import stops and says so. Before, the whole server could stop.
+- Import from files: what an import had unpacked when the server was stopped in the middle of it is deleted at the next
+  start. It used to stay on the disk for good.
+
 ## [6.4.2] - 2026-12-30
 
 Whispmind 6.4.2 takes photos and files in the form of a button: photograph a receipt on your phone, and it goes into the

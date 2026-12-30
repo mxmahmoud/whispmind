@@ -163,6 +163,9 @@ export const fr: Messages = {
   "admin.imageImportHosts": "Hôtes d'où les images peuvent venir",
   "admin.imageImportHostsHelp":
     "Un nom d'hôte par ligne ; un nom autorise aussi ses sous-domaines (example.org autorise images.example.org). Vide : tout hôte public.",
+  "admin.importMax": "Taille maximale d'un import de fichiers, en Mo",
+  "admin.importMaxHelp":
+    "Ce que l'on peut envoyer en une fois en important des fichiers, par exemple l'export d'un autre outil. Vide : {max} Mo. Pendant l'import, il faut sur le serveur un espace libre de plusieurs fois cette taille. Un proxy placé devant le serveur a sa propre limite, qui doit être au moins aussi élevée.",
   "admin.deleteUnusedFiles": "Supprimer les fichiers joints que plus rien n'utilise",
   "admin.deleteUnusedFilesHelp":
     "Activé : le serveur cherche toutes les 6 heures les fichiers joints que plus rien n'affiche (blocs supprimés, cellules vidées, couvertures remplacées, images déposées sans être placées) et supprime ceux toujours inutilisés 7 jours plus tard, sauf si une ancienne version d'une page, une page de la corbeille, un modèle ou un commentaire les affiche encore. Désactivé : ils restent jusqu'à ce que quelqu'un choisisse Supprimer le fichier.",
@@ -2239,6 +2242,7 @@ export const fr: Messages = {
   "fileImport.details.help": "Ouvrez une ligne pour voir les fichiers concernés.",
   "fileImport.done": "Import terminé.",
   "fileImport.drop": "Déposez des fichiers ou un .zip ici, ou {choose}.",
+  "fileImport.error.diskFull": "Il n'y a plus de place sur le serveur pour ces fichiers.",
   "fileImport.error.noFiles": "Aucun fichier n'a été envoyé.",
   "fileImport.error.tooLarge": "Une fois décompressés, les fichiers dépassent {max} Mo.",
   "fileImport.error.tooManyFiles": "L'archive contient plus de {max} fichiers.",
@@ -2248,6 +2252,7 @@ export const fr: Messages = {
   "fileImport.intro":
     "Des fichiers Markdown (.md), HTML, Word (.docx), texte et CSV, ou un .zip qui les contient : un dossier de notes, ou l'export d'un autre outil. Les dossiers deviennent des pages avec leurs sous-pages, un CSV devient une base, les images et fichiers sont copiés, et les liens entre fichiers relient les pages.",
   "fileImport.into": "Sous « {title} »",
+  "fileImport.limitHelp": "Les administrateurs peuvent augmenter cette limite dans Administration › Sécurité.",
   "fileImport.limits": "Les fichiers de plus de {max} Mo sont ignorés. Les vues, commentaires et historiques des autres outils ne sont pas importés.",
   "fileImport.menu": "Importer des fichiers",
   "fileImport.note.columnIgnored": "Colonnes de CSV ignorées",
@@ -2273,6 +2278,7 @@ export const fr: Messages = {
   "fileImport.space": "Dans l'espace",
   "fileImport.start": "Importer",
   "fileImport.title": "Importer des fichiers",
+  "fileImport.tooLarge": "Ensemble, ces fichiers dépassent les {max} Mo que l'on peut envoyer en une fois.",
   "fileImport.undo": "Annuler l'import",
   "fileImport.undone": "Import annulé : ses pages sont dans la corbeille.",
   "fileImport.uploading": "Envoi des fichiers… {percent} %",
