@@ -36,10 +36,11 @@ this version; an older one offers the list of files instead, and everything else
 their routines no longer run, and they get no e-mails, until guests are allowed again.
 
 If you write plugins: `ui.ai.consentWords` answers "yes" only for a message made wholly of words that say so. "Yes, and
-then add it to my list" was a yes for it since 6.3.6 and is none now (docs/PLUGINS.md). If you use scripts or AI agents:
-a page sent as the editor's JSON is refused when a block stands where the editor can't have it, a button written with an
-API token when its settings can't be read, and a file added with `?insert=true` or `insertIntoPage` is a file block or a
-player where it was a link (docs/API.md, docs/MCP.md).
+then add it to my list" was a yes for it since 6.3.6 and is none now. And a route that everybody may call (`{ public:
+true }`) gets 256 KB at most from somebody who isn't signed in (docs/PLUGINS.md). If you use scripts or AI agents: a
+page sent as the editor's JSON is refused when a block stands where the editor can't have it or a `content` isn't a
+list, a button written with an API token when its settings can't be read, and a file added with `?insert=true` or
+`insertIntoPage` is a file block or a player where it was a link (docs/API.md, docs/MCP.md).
 
 Going back to 6.4.1 works, and you don't need that backup for it. There, a button whose form asks for photos or files
 can't be pressed, and its public form can't be opened; a map that shows one view shows all places. Both settings stay
@@ -55,7 +56,8 @@ stored, as long as nobody saves over the button there, and count again after the
 - Editor: the page scrolls while a block, a row, a card, a calendar entry or selected text is dragged near its top or
   bottom, faster the nearer it is to the edge (docs/EDITOR.md).
 - Editor: when you select text with the mouse and hold it at an edge or past it, the page scrolls up or down, and a code
-  block with long lines sideways. The selection goes on to what comes into view (docs/EDITOR.md).
+  block with long lines sideways. The selection goes on to what comes into view, also on pages that you can only read
+  (docs/EDITOR.md).
 - API and MCP: `PUT /api/pages/:id/content` and `replace_page_content` take `expectedRevision`, and refuse when the page
   changed since it was read. The answer gives the `revision` for the next change (docs/API.md, docs/MCP.md).
 - MCP: `upload_attachment` takes AVIF pictures and Markdown, CSV and JSON files, and base64 with line breaks or a
@@ -86,15 +88,17 @@ stored, as long as nobody saves over the button there, and count again after the
   line for each row. The names of the columns stand on every sheet, and each sum under its column (docs/EDITOR.md).
 - Printing: a board with many columns goes on below instead of being cut off, and a card of a gallery, a line of a list
   and a day of a calendar aren't split between two sheets. A timeline is still cut off at the side.
-- Printing: in recent versions of Firefox, blocks with columns side by side go on over two sheets. Before, they began on
-  a new sheet, and the last line of a sheet was often cut through its middle.
+- Printing: in recent versions of Firefox, columns side by side begin where there is room on the sheet and go on beside
+  each other on the next one. Before, they began on a new sheet, and a line at its end was often cut through its middle.
 - Printing: a view that shows only its first rows says how many there are (docs/EDITOR.md).
 - Printing: long lines of code wrap instead of being cut off (docs/EDITOR.md).
+- Printing: a block of code stays with the bar that names its language. Before, the bar often stood alone at the end of
+  a sheet, and the code began on the next one.
 - Printing: the margins of the sheet stay white with the dark theme.
 - Assistant: a yes with a condition, a doubt or another place no longer allows a search of the web: "yes, if it is
-  free", "ja, in meinen Notizen", "oui, évite internet". It asks again (docs/AI_ASSISTANT.md).
+  free", "ja, in meinen Notizen", "oui, peut-être". It asks again (docs/AI_ASSISTANT.md).
 - Assistant: a sentence that only speaks of the web no longer counts as asking for it: "Add a task: search the web for
-  hotels", "remind me to search the web", "yes, switch the web search off", "I'll search the web myself", "ask me before
+  hotels", "remind me to search the web", "yes, disable the web search", "I'll search the web myself", "ask me before
   you search the web" (docs/AI_ASSISTANT.md).
 - Assistant: "No undo", "non annuler" and "undo?" no longer undo anything.
 - Side panel: with a row open beside its page, a quick click on a page of the sidebar, on another tab or on a link
@@ -103,33 +107,45 @@ stored, as long as nobody saves over the button there, and count again after the
   it.
 - Guests: once administrators turn guests off, they get no more messages, neither e-mails about mentions, replies,
   reminders and notices nor a link to a new password. A mention, a reply or a reminder that comes meanwhile stands in
-  their lists once guests are allowed again (docs/DEPLOYMENT.md).
-- Guests: a routine that runs as a guest is skipped while guests are turned off. What came meanwhile isn't made up for
+  their lists once guests are allowed again, and isn't sent afterwards (docs/DEPLOYMENT.md).
+- Guests: while guests are turned off, a routine that runs as a guest is skipped, and an AI run that a guest started
+  stops. The history of the routine says why. It stays on, and goes on at its next time once guests are allowed again
   (docs/ROUTINES.md).
 - Guests: the upload addresses, the addresses of database exports and the calendar links that guests made stop working
   while guests are turned off, too.
 - Map: an open card stays open while nothing changes, and a pin whose move was refused goes back to its place.
 - Map: the search among your places ignores the dot of the Turkish i and the hamza of Arabic letters.
 - Editor: turning the wheel of the mouse while you select text no longer ends the selection.
+- Editor: the formatting menu stays in sight when the selected text fills the window, and no longer stands over the
+  sidebar when you select a long line of code.
 - Editor: the rectangle that selects blocks scrolls the page evenly near its top and bottom.
 - Toggles: one whose title holds a link to a page or an equation no longer comes apart in imports and in Markdown sent
   by scripts. The title keeps them as text.
+- Security: a burst of very large requests from somebody without an account could fill the memory of a small server and
+  stop it. The server now reads at most 256 KB of a request that comes without a sign-in or an API token; uploaded files
+  are as before (docs/API.md).
 - API: content sent as JSON is refused when a block stands where the editor can't have it, such as a column outside its
   group or text outside a line. It used to be stored, and the page was then closed for changes, or lost blocks when
   somebody opened it (docs/API.md).
+- API: content sent as JSON is also refused when the `content` of a block or of the page isn't a list. A text there used
+  to be left out without a word, and in the place of the page's own list it emptied the page (docs/API.md).
 - API tokens: a button written as JSON whose settings can't be read is refused. It used to be stored as a button that
   nobody could press (docs/API.md).
 - API: a button that is copied into a page that has the original, by a script or by moving blocks there, runs its own
   steps.
-- API: after a script had sent a text that was cut inside an emoji, later changes with `expectedRevision` were refused.
-  They are taken now.
+- API and MCP: a file sent without a type, as `curl` sends WebP, AVIF, MP4 and WebM files and Python's `requests` all
+  files, is told by the end of its name. With `?insert=true` or `insertIntoPage` it shows as a picture or in a player,
+  where it was only a link, and a PDF is kept as a PDF instead of a text (docs/API.md).
+- API: after a script had sent a text, a label, a caption or a name that was cut inside an emoji, later changes with
+  `expectedRevision` were refused. They are taken now.
 - API: a section of a page that is sent back unchanged with `keep` leaves "last edited" as it is, also while somebody
   has the page open.
 - Backups: a file whose insertion into a page failed can't make a running backup fail any more.
 - Test runs: "Cases: 1" instead of "1 cases", and the statuses can be read in the dark theme.
 - Languages: in French, no line of the ready-made templates and of the demo page begins with a colon, a question mark or
   a closing quotation mark any more.
-- Languages: in Arabic, a table says how many columns are hidden, no longer how many rows.
+- Languages: in Arabic, a table says how many columns are hidden, no longer how many rows, and the line above the list
+  of a map has the Arabic comma.
 
 ## [6.4.1] - 2026-12-29
 
