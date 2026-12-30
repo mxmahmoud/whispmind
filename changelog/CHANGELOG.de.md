@@ -3,6 +3,39 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
+## [6.4.3] - 2026-12-30
+
+Whispmind 6.4.3 nimmt große Importe an. Administratoren legen fest, wie viel man auf einmal senden darf, und der Export
+eines großen Workspace, der als Archiv aus mehreren Archiven kommt, wird vollständig importiert: Bisher wurden seine
+großen Teile ausgelassen, und es kam wenig oder nichts an. Die Nummer 6.4.3 ist Whispminds eigene: Die neueste
+Nootion-Version darin ist weiterhin 6.4.0.
+
+Vor dem Update zu wissen: Sichere den Datenordner, wie vor jedem Update. Es gibt keine Migrationen, und niemand muss
+sich neu anmelden. Lade nach dem Update alle offenen Tabs neu. Zurück zu 6.4.2 geht: Dort zählt wieder nur
+`IMPORT_MAX_MB`.
+
+### Added
+
+- Import aus Dateien: Administratoren legen unter Administration › Sicherheit fest, wie viel man auf einmal senden darf,
+  bis zu 50.000 MB. Solange das Feld leer ist, gilt `IMPORT_MAX_MB` oder 500 MB (docs/DEPLOYMENT.md,
+  [#61](https://github.com/mxmahmoud/whispmind/issues/61)).
+- Import aus Dateien: Sind die gewählten Dateien zusammen zu groß, sagt der Import das, bevor er sie sendet.
+
+### Changed
+
+- Import aus Dateien: Wo mehr als 500 MB erlaubt sind, darf ein Archiv im gleichen Verhältnis mehr als 20.000 Dateien
+  enthalten.
+- Abhängigkeiten: minimatch 11.0.25, wegen GHSA-p9q2-3w37-w9wr. Hier kam nichts von außen dorthin.
+
+### Fixed
+
+- Import aus Dateien: Ein Export, der ein Archiv aus mehreren Archiven ist, wird vollständig importiert. Teile, die
+  größer waren, als eine angehängte Datei sein darf (`MAX_UPLOAD_MB`, standardmäßig 50 MB), wurden ausgelassen.
+- Import aus Dateien: Ist der Speicherplatz des Servers voll, bricht der Import ab und sagt es. Bisher konnte der ganze
+  Server ausfallen.
+- Import aus Dateien: Was ein Import schon entpackt hatte, als der Server mittendrin angehalten wurde, wird beim
+  nächsten Start gelöscht. Bisher blieb es für immer auf der Festplatte.
+
 ## [6.4.2] - 2026-12-30
 
 Whispmind 6.4.2 nimmt Fotos und Dateien im Formular eines Buttons an: Fotografiere eine Quittung mit dem Handy, und sie

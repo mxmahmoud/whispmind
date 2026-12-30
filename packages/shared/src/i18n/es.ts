@@ -163,6 +163,9 @@ export const es: Catalogue = {
   "admin.imageImportHosts": "Hosts de los que pueden venir las imágenes",
   "admin.imageImportHostsHelp":
     "Un nombre de host por línea; un nombre también permite sus subdominios (example.org permite images.example.org). Vacío: cualquier host público.",
+  "admin.importMax": "Tamaño máximo de una importación de archivos, en MB",
+  "admin.importMaxHelp":
+    "Cuánto se puede enviar de una vez al importar archivos, por ejemplo la exportación de otra herramienta. Vacío: {max} MB. Mientras dura, una importación necesita en el servidor un espacio libre de varias veces su tamaño. Un proxy situado delante del servidor tiene su propio límite, que debe ser al menos igual de alto.",
   "admin.deleteUnusedFiles": "Eliminar los archivos adjuntos que ya nada usa",
   "admin.deleteUnusedFilesHelp":
     "Activado, el servidor busca cada 6 horas los archivos adjuntos que ya nada muestra (bloques eliminados, celdas vaciadas, portadas sustituidas, imágenes soltadas sin colocarlas) y elimina los que siguen sin usarse 7 días después, salvo si una versión anterior de una página, una página de la papelera, una plantilla o un comentario aún los muestra. Desactivado, se quedan hasta que alguien elija Eliminar archivo.",
@@ -2217,6 +2220,7 @@ export const es: Catalogue = {
   "fileImport.details.help": "Abre una línea para ver los archivos afectados.",
   "fileImport.done": "Importación terminada.",
   "fileImport.drop": "Suelta aquí archivos o un .zip, o {choose}.",
+  "fileImport.error.diskFull": "No queda espacio en el servidor para estos archivos.",
   "fileImport.error.noFiles": "No se envió ningún archivo.",
   "fileImport.error.tooLarge": "Una vez descomprimidos, los archivos ocupan más de {max} MB.",
   "fileImport.error.tooManyFiles": "El archivo comprimido contiene más de {max} archivos.",
@@ -2226,6 +2230,7 @@ export const es: Catalogue = {
   "fileImport.intro":
     "Archivos Markdown (.md), HTML, Word (.docx), de texto y CSV, o un .zip que los contenga: una carpeta de notas o una exportación de otra herramienta. Las carpetas se convierten en páginas con sus subpáginas, un CSV se convierte en una base de datos, las imágenes y archivos se copian y los enlaces entre archivos enlazan las páginas.",
   "fileImport.into": "Dentro de «{title}»",
+  "fileImport.limitHelp": "Los administradores pueden aumentar este límite en Administración › Seguridad.",
   "fileImport.limits": "Los archivos de más de {max} MB se omiten. Las vistas, los comentarios y el historial de otras herramientas no se importan.",
   "fileImport.menu": "Importar archivos",
   "fileImport.note.columnIgnored": "Columnas CSV omitidas",
@@ -2251,6 +2256,7 @@ export const es: Catalogue = {
   "fileImport.space": "En el espacio",
   "fileImport.start": "Importar",
   "fileImport.title": "Importar archivos",
+  "fileImport.tooLarge": "En conjunto, estos archivos ocupan más de los {max} MB que se pueden enviar de una vez.",
   "fileImport.undo": "Deshacer la importación",
   "fileImport.undone": "Importación deshecha: sus páginas están en la papelera.",
   "fileImport.uploading": "Enviando los archivos… {percent} %",

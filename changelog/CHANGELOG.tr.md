@@ -3,6 +3,39 @@
 [CHANGELOG.md](../CHANGELOG.md) dosyasındaki sürüm notlarının çevirisi; güncellemeden sonra “Whispmind'daki yenilikler”
 penceresinde gösterilir. Bu dosyada bulunmayan bir sürüm İngilizce gösterilir.
 
+## [6.4.3] - 2026-12-30
+
+Whispmind 6.4.3 büyük içe aktarmaları kabul ediyor. Bir seferde ne kadar gönderilebileceğini yöneticiler seçiyor; büyük
+bir çalışma alanının, birden çok arşiv içeren bir arşiv olarak gelen dışa aktarımı da artık eksiksiz aktarılıyor:
+Önceden büyük parçaları dışarıda kalıyor, neredeyse hiçbir şey aktarılmıyordu. 6.4.3 numarası Whispmind'ın kendisine
+ait: İçindeki en yeni Nootion sürümü hâlâ 6.4.0.
+
+Güncellemeden önce bilinmesi gerekenler: Her güncellemeden önce olduğu gibi veri klasörünü yedekleyin. Veritabanı geçişi
+yok ve kimsenin yeniden oturum açması gerekmiyor. Güncellemeden sonra açık olan tüm sekmeleri yenileyin. 6.4.2'ye dönmek
+mümkün: Orada yine yalnızca `IMPORT_MAX_MB` geçerli.
+
+### Added
+
+- Dosyalardan içe aktarma: Yöneticiler bir seferde ne kadar gönderilebileceğini Yönetim › Güvenlik bölümünden, en çok
+  50.000 MB olarak belirliyor. Alan boşken `IMPORT_MAX_MB` ya da 500 MB geçerli (docs/DEPLOYMENT.md,
+  [#61](https://github.com/mxmahmoud/whispmind/issues/61)).
+- Dosyalardan içe aktarma: Seçilen dosyalar birlikte çok büyükse, içe aktarma bunu göndermeden önce söylüyor.
+
+### Changed
+
+- Dosyalardan içe aktarma: 500 MB'tan fazlasına izin verilen yerlerde bir arşiv, aynı oranda 20.000'den çok dosya
+  içerebiliyor.
+- Bağımlılıklar: GHSA-p9q2-3w37-w9wr için minimatch 11.0.25. Burada dışarıdan ona ulaşan bir şey yoktu.
+
+### Fixed
+
+- Dosyalardan içe aktarma: Birden çok arşiv içeren bir arşiv olan dışa aktarım eksiksiz aktarılıyor. Ekli bir dosyanın
+  olabileceğinden (`MAX_UPLOAD_MB`, varsayılan 50 MB) büyük parçalar dışarıda kalıyordu.
+- Dosyalardan içe aktarma: Sunucunun diski dolduğunda içe aktarma duruyor ve bunu söylüyor. Önceden tüm sunucu
+  durabiliyordu.
+- Dosyalardan içe aktarma: Sunucu içe aktarmanın ortasında durdurulduysa, o ana kadar açılmış dosyalar bir sonraki
+  başlatmada siliniyor. Önceden kalıcı olarak diskte kalıyordu.
+
 ## [6.4.2] - 2026-12-30
 
 Whispmind 6.4.2 bir düğmenin formunda fotoğraf ve dosya alabiliyor: Telefonunuzla bir fişin fotoğrafını çekin, fotoğraf

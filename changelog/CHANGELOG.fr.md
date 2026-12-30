@@ -3,6 +3,39 @@
 Traduction des notes de version de [CHANGELOG.md](../CHANGELOG.md), affichée dans la fenêtre « Quoi de neuf dans
 Whispmind » après une mise à jour. Une version absente de ce fichier s'affiche en anglais.
 
+## [6.4.3] - 2026-12-30
+
+Whispmind 6.4.3 accepte les imports volumineux. Les administrateurs choisissent ce que l'on peut envoyer en une fois, et
+l'export d'un grand espace de travail, livré sous forme d'une archive de plusieurs archives, arrive en entier : avant,
+ses grosses parties étaient laissées de côté, et presque rien n'était importé. Le numéro 6.4.3 est propre à Whispmind :
+la dernière version de Nootion qu'il contient reste la 6.4.0.
+
+À savoir avant la mise à jour : sauvegardez le dossier de données, comme avant chaque mise à jour. Il n'y a pas de
+migration, et personne n'a besoin de se reconnecter. Après la mise à jour, rechargez tous les onglets ouverts. Le retour
+à la 6.4.2 fonctionne : seul `IMPORT_MAX_MB` y compte de nouveau.
+
+### Added
+
+- Import de fichiers : les administrateurs fixent ce que l'on peut envoyer en une fois, jusqu'à 50 000 Mo, dans
+  Administration › Sécurité. Tant que le champ est vide, `IMPORT_MAX_MB` compte, ou 500 Mo (docs/DEPLOYMENT.md,
+  [#61](https://github.com/mxmahmoud/whispmind/issues/61)).
+- Import de fichiers : quand les fichiers choisis sont trop volumineux ensemble, l'import le dit avant de les envoyer.
+
+### Changed
+
+- Import de fichiers : là où plus de 500 Mo sont autorisés, une archive peut contenir plus de 20 000 fichiers, en
+  proportion.
+- Dépendances : minimatch 11.0.25, pour GHSA-p9q2-3w37-w9wr. Rien ne l'atteignait ici de l'extérieur.
+
+### Fixed
+
+- Import de fichiers : un export qui est une archive de plusieurs archives est importé en entier. Les parties plus
+  grosses que ce que peut être un fichier joint (`MAX_UPLOAD_MB`, 50 Mo par défaut) étaient laissées de côté.
+- Import de fichiers : quand le disque du serveur est plein, l'import s'arrête et le dit. Avant, tout le serveur pouvait
+  s'arrêter.
+- Import de fichiers : ce qu'un import avait décompressé quand le serveur a été arrêté en plein milieu est supprimé au
+  démarrage suivant. Avant, cela restait sur le disque pour toujours.
+
 ## [6.4.2] - 2026-12-30
 
 Whispmind 6.4.2 accepte des photos et des fichiers dans le formulaire d'un bouton : photographiez un reçu avec votre

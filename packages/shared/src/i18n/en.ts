@@ -161,6 +161,9 @@ export const en = {
     "On, the server downloads the images whose address editors, their API tokens or agents connected over MCP give, and attaches them to database rows, in their files or as their covers (up to 100 at a time; public addresses on the usual ports only, as for a cover copied from a link). Anyone who can edit a database can then make the server fetch addresses: leave it off if people you don't fully trust have an account. Off, the server refuses and downloads nothing.",
   "admin.imageImportHosts": "Hosts images may come from",
   "admin.imageImportHostsHelp": "One host name per line; a name also allows its subdomains (example.org allows images.example.org). Empty: any public host.",
+  "admin.importMax": "Largest import from files, in MB",
+  "admin.importMaxHelp":
+    "How much people may send at once when they import files, such as the export of another tool. Empty: {max} MB. While it runs, an import needs several times its size as free space on the server. A proxy in front of the server has a limit of its own, which has to be at least as high.",
   "admin.deleteUnusedFiles": "Delete attached files nothing uses any more",
   "admin.deleteUnusedFilesHelp":
     "On, the server looks every 6 hours for attached files that nothing shows any more (blocks deleted, cells emptied, covers replaced, images dropped before they were placed) and deletes those still unused 7 days later, unless an older version of a page, a page in the trash, a template or a comment still shows them. Off, they stay until someone chooses Delete file.",
@@ -2180,6 +2183,7 @@ export const en = {
   "fileImport.details.help": "Open a line to see the files concerned.",
   "fileImport.done": "Import finished.",
   "fileImport.drop": "Drop files or a .zip here, or {choose}.",
+  "fileImport.error.diskFull": "There is no space left on the server for these files.",
   "fileImport.error.noFiles": "No file was sent.",
   "fileImport.error.tooLarge": "Once uncompressed, the files are larger than {max} MB.",
   "fileImport.error.tooManyFiles": "The archive holds more than {max} files.",
@@ -2189,6 +2193,7 @@ export const en = {
   "fileImport.intro":
     "Markdown (.md), HTML, Word (.docx), text and CSV files, or a .zip holding them: a folder of notes, or an export from another tool. Folders become pages with their subpages, a CSV becomes a database, images and files are copied, and links between the files link the pages.",
   "fileImport.into": "Under “{title}”",
+  "fileImport.limitHelp": "Administrators can raise this under Administration › Security.",
   "fileImport.limits": "Files larger than {max} MB are left out. Views, comments and history of other tools aren't imported.",
   "fileImport.menu": "Import files",
   "fileImport.note.columnIgnored": "CSV columns left out",
@@ -2214,6 +2219,7 @@ export const en = {
   "fileImport.space": "Into the space",
   "fileImport.start": "Import",
   "fileImport.title": "Import files",
+  "fileImport.tooLarge": "Together, these files are larger than the {max} MB that may be sent at once.",
   "fileImport.undo": "Undo the import",
   "fileImport.undone": "Import undone: its pages are in the trash.",
   "fileImport.uploading": "Sending the files… {percent} %",

@@ -166,6 +166,9 @@ export const de: Catalogue = {
   "admin.imageImportHosts": "Erlaubte Hosts für Bilder",
   "admin.imageImportHostsHelp":
     "Ein Hostname pro Zeile; ein Name erlaubt auch seine Subdomains (example.org erlaubt images.example.org). Leer: jeder öffentliche Host.",
+  "admin.importMax": "Größter Import aus Dateien, in MB",
+  "admin.importMaxHelp":
+    "So viel darf man auf einmal senden, wenn man Dateien importiert, zum Beispiel den Export aus einer anderen App. Leer: {max} MB. Während des Imports braucht der Server ein Mehrfaches davon an freiem Speicherplatz. Ein Proxy vor dem Server hat eine eigene Grenze, die mindestens so hoch sein muss.",
   "admin.deleteUnusedFiles": "Nicht mehr verwendete Dateien löschen",
   "admin.deleteUnusedFilesHelp":
     "Ein: Der Server sucht alle 6 Stunden nach angehängten Dateien, die nirgends mehr vorkommen (gelöschte Blöcke, geleerte Zellen, ersetzte Titelbilder, hochgeladene, aber nie eingefügte Bilder). Werden sie nach 7 Tagen immer noch nicht verwendet, löscht er sie. Dateien, die noch in einer älteren Version einer Seite, im Papierkorb, in einer Vorlage oder in einem Kommentar vorkommen, bleiben. Aus: Dateien bleiben, bis jemand „Datei löschen“ wählt.",
@@ -2270,6 +2273,7 @@ export const de: Catalogue = {
   "fileImport.details.help": "Klicke auf eine Zeile, um die betroffenen Dateien zu sehen.",
   "fileImport.done": "Import abgeschlossen.",
   "fileImport.drop": "Zieh Dateien oder eine ZIP-Datei hierher oder {choose}.",
+  "fileImport.error.diskFull": "Auf dem Server ist kein Platz mehr für diese Dateien.",
   "fileImport.error.noFiles": "Es wurde keine Datei gesendet.",
   "fileImport.error.tooLarge": "Entpackt sind die Dateien größer als {max} MB.",
   "fileImport.error.tooManyFiles": "Das Archiv enthält mehr als {max} Dateien.",
@@ -2279,6 +2283,7 @@ export const de: Catalogue = {
   "fileImport.intro":
     "Markdown- (.md), HTML-, Word- (.docx), Text- und CSV-Dateien oder eine ZIP-Datei damit, zum Beispiel ein Ordner mit Notizen oder ein Export aus einer anderen App. Aus Ordnern werden Seiten mit Unterseiten, aus CSV-Dateien Datenbanken. Bilder und Dateien werden kopiert, und Links zwischen den Dateien werden zu Links zwischen den Seiten.",
   "fileImport.into": "Unter „{title}“",
+  "fileImport.limitHelp": "Administratoren können diese Grenze unter Administration › Sicherheit erhöhen.",
   "fileImport.limits": "Dateien über {max} MB werden ausgelassen. Ansichten, Kommentare und Verlauf aus anderen Apps werden nicht importiert.",
   "fileImport.menu": "Dateien importieren",
   "fileImport.note.columnIgnored": "Ausgelassene CSV-Spalten",
@@ -2304,6 +2309,7 @@ export const de: Catalogue = {
   "fileImport.space": "In den Bereich",
   "fileImport.start": "Importieren",
   "fileImport.title": "Dateien importieren",
+  "fileImport.tooLarge": "Zusammen sind diese Dateien größer als die {max} MB, die man auf einmal senden darf.",
   "fileImport.undo": "Import rückgängig machen",
   "fileImport.undone": "Import rückgängig gemacht: Die Seiten sind im Papierkorb.",
   "fileImport.uploading": "Dateien werden gesendet… {percent} %",

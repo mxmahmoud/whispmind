@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { APP_NAME_MAX } from "./branding.js";
+import { FILE_IMPORT_MB_MAX } from "./import-files.js";
 import { CUSTOM_FONTS_MAX, customFontSchema, fontIdSchema } from "./fonts.js";
 
 /** Entries of the AI web domain lists (aiWebAllow, aiWebDeny), and how long each may be. */
@@ -36,6 +37,8 @@ export const instanceSettingsInput = z.object({
    * placed) are deleted on their own (attachment-uses.ts). Off: files stay until someone deletes them.
    */
   deleteUnusedFiles: z.boolean().default(true),
+  /** Megabytes that people may send at once in an import from files. Null: what the server was started with (IMPORT_MAX_MB, 500). */
+  importMaxMb: z.number().int().min(1).max(FILE_IMPORT_MB_MAX).nullable().default(null),
   /** People outside the team can be invited on a page as guests. Off: no new guests, and guests can't sign in. */
   allowGuests: z.boolean().default(true),
   /** How many days the activity log keeps its lines; 0 keeps them for ever. */

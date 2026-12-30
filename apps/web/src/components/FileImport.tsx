@@ -65,12 +65,18 @@ export function FileImport({ workspaceId: fixedSpace, parentId, parentTitle }: {
   const refreshPages = useRefreshPages();
   const key = ["file-import", workspaceId];
 
+  const total = files.reduce((s, f) => s + f.size, 0);
+  const isTooLarge = (maxMb: number | undefined) => maxMb !== undefined && total > maxMb * 1024 * 1024;
   const status = useQuery({
     queryKey: key,
     queryFn: () => api<FileImportStatus>(`/import/files?workspaceId=${workspaceId}`),
     enabled: !!workspaceId,
-    refetchInterval: (q) => (q.state.data?.job?.status === "running" ? 1000 : false),
+    // While the files are too large, an administrator may be raising the limit in another tab.
+    refetchInterval: (q) => (q.state.data?.job?.status === "running" ? 1000 : isTooLarge(q.state.data?.maxMb) ? 5000 : false),
   });
+  // Said before anything is sent: a large export takes minutes to arrive.
+  const maxMb = status.data?.maxMb;
+  const tooLarge = isTooLarge(maxMb);
   const job = status.data?.job ?? null;
   const running = job?.status === "running";
 
@@ -85,14 +91,14 @@ export function FileImport({ workspaceId: fixedSpace, parentId, parentTitle }: {
       setFiles([]);
       // Said of these files, not of the next ones.
       setOwn(false);
-      qc.setQueryData<FileImportStatus>(key, { job });
+      qc.setQueryData<FileImportStatus>(key, (old) => old && { ...old, job });
       return qc.invalidateQueries({ queryKey: key });
     },
     onSettled: () => setProgress(null),
   });
   const undo = useMutation({
     mutationFn: (id: string) => api<{ job: FileImportJob }>(`/import/files/${id}/undo`, { method: "POST" }),
-    onSuccess: ({ job }) => qc.setQueryData<FileImportStatus>(key, { job }),
+    onSuccess: ({ job }) => qc.setQueryData<FileImportStatus>(key, (old) => old && { ...old, job }),
   });
 
   if (workspaces.isLoading) return null;
@@ -103,7 +109,6 @@ export function FileImport({ workspaceId: fixedSpace, parentId, parentTitle }: {
     const names = new Set(files.map((f) => f.name + f.size));
     setFiles([...files, ...Array.from(list).filter((f) => !names.has(f.name + f.size))]);
   };
-  const total = files.reduce((s, f) => s + f.size, 0);
   const [before, after] = t("fileImport.drop", { choose: "\u0000" }).split("\u0000");
 
   return (
@@ -179,13 +184,18 @@ export function FileImport({ workspaceId: fixedSpace, parentId, parentTitle }: {
               </li>
             ))}
           </ul>
+          {tooLarge && (
+            <p className="text-sm text-red-600 dark:text-red-400" role="alert" data-import-too-large>
+              {t("fileImport.tooLarge", { max: maxMb! })} {t("fileImport.limitHelp")}
+            </p>
+          )}
         </div>
       )}
 
       <OwnWordsTick checked={own} onChange={setOwn} disabled={start.isPending} />
 
       <div className="flex items-center gap-3">
-        <Button onClick={() => start.mutate()} disabled={!files.length || running || start.isPending || !workspaceId}>
+        <Button onClick={() => start.mutate()} disabled={!files.length || tooLarge || running || start.isPending || !workspaceId}>
           {t("fileImport.start")}
         </Button>
         {progress !== null && <span className="text-sm text-neutral-500">{t("fileImport.uploading", { percent: progress })}</span>}

@@ -3,6 +3,40 @@
 Traduzione delle note di versione di [CHANGELOG.md](../CHANGELOG.md), mostrata nella finestra «Novità di Whispmind»
 dopo un aggiornamento. Una versione assente da questo file viene mostrata in inglese.
 
+## [6.4.3] - 2026-12-30
+
+Whispmind 6.4.3 accetta importazioni grandi. Gli amministratori scelgono quanto si può inviare in una volta, e
+l'esportazione di un grande spazio di lavoro che arriva come archivio di più archivi viene importata per intero: prima
+le sue parti grandi venivano tralasciate e non si importava quasi nulla. Il numero 6.4.3 è proprio di Whispmind:
+l'ultima versione di Nootion che contiene resta la 6.4.0.
+
+Da sapere prima di aggiornare: fai un backup della cartella dei dati, come prima di ogni aggiornamento. Non ci sono
+migrazioni e nessuno deve accedere di nuovo. Dopo l'aggiornamento, ricarica tutte le schede aperte. Tornare alla 6.4.2
+funziona: lì conta di nuovo solo `IMPORT_MAX_MB`.
+
+### Added
+
+- Importazione da file: gli amministratori stabiliscono in Amministrazione › Sicurezza quanto si può inviare in una
+  volta, fino a 50.000 MB. Finché il campo è vuoto conta `IMPORT_MAX_MB`, oppure 500 MB (docs/DEPLOYMENT.md,
+  [#61](https://github.com/mxmahmoud/whispmind/issues/61)).
+- Importazione da file: quando i file scelti sono troppo grandi nel loro insieme, l'importazione lo dice prima di
+  inviarli.
+
+### Changed
+
+- Importazione da file: dove sono consentiti più di 500 MB, un archivio può contenere più di 20.000 file, in
+  proporzione.
+- Dipendenze: minimatch 11.0.25, per GHSA-p9q2-3w37-w9wr. Qui nulla dall'esterno lo raggiungeva.
+
+### Fixed
+
+- Importazione da file: un'esportazione che è un archivio di più archivi viene importata per intero. Le parti più grandi
+  di quanto può essere un file allegato (`MAX_UPLOAD_MB`, 50 MB per impostazione predefinita) venivano tralasciate.
+- Importazione da file: quando il disco del server è pieno, l'importazione si ferma e lo dice. Prima poteva fermarsi
+  l'intero server.
+- Importazione da file: ciò che un'importazione aveva già estratto quando il server è stato fermato a metà viene
+  eliminato all'avvio successivo. Prima restava sul disco per sempre.
+
 ## [6.4.2] - 2026-12-30
 
 Whispmind 6.4.2 accetta foto e file nel modulo di un pulsante: fotografa una ricevuta con il telefono, e finisce nella

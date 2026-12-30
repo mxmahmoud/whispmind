@@ -14,7 +14,8 @@ export const settingsRoutes: FastifyPluginAsync = async (app) => {
 
   app.get("/admin/settings", async (req) => {
     requireAdmin(req);
-    return { settings: getInstanceSettings(db) };
+    // `defaults`: what holds where a setting is null.
+    return { settings: getInstanceSettings(db), defaults: { importMaxMb: app.config.importMaxMb } };
   });
 
   app.put("/admin/settings", async (req) => {

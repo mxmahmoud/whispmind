@@ -8,8 +8,9 @@ import { guestForbidden, isGuest } from "../guests.js";
 import { HttpError, notFound, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { requestLocale, withLocale } from "../i18n.js";
+import { getInstanceSettings } from "../settings.js";
 import { importTarget, noteOwnImport, saysOwn } from "./own-words.js";
-import { ImportLimitError, runFileImport, undoFileImport, type FileImportServerJob } from "../import-files.js";
+import { ImportLimitError, isDiskFull, removeUnpacked, runFileImport, undoFileImport, type FileImportServerJob } from "../import-files.js";
 
 const MAX_UPLOADS = 1000;
 
@@ -19,7 +20,11 @@ export const fileImportRoutes: FastifyPluginAsync = async (app) => {
   // Latest job of each person in each space. Kept in memory: a restart forgets the progress and the undo, not what was imported.
   const jobs = new Map<string, FileImportServerJob>();
   const jobKey = (workspaceId: string, userId: string) => `${workspaceId}\n${userId}`;
-  const maxBytes = app.config.importMaxMb * 1024 * 1024;
+  const tmp = path.join(app.config.dataDir, "tmp");
+  // What an import left behind that the server's end cut short: its files may be many gigabytes, and no import goes on after a start.
+  for (const name of fs.existsSync(tmp) ? fs.readdirSync(tmp) : []) if (/^import-[0-9a-f-]{36}$/.test(name)) removeUnpacked(path.join(tmp, name));
+  /** What administrators allow now, in megabytes. */
+  const maxMb = () => getInstanceSettings(db).importMaxMb ?? app.config.importMaxMb;
 
   const publicJob = (job: FileImportServerJob | undefined): FileImportJob | null => {
     if (!job) return null;
@@ -39,7 +44,7 @@ export const fileImportRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const workspaceId = req.query.workspaceId ?? "";
     // Only the person's own import is shown.
-    return { job: publicJob(jobs.get(jobKey(workspaceId, user.id))) };
+    return { job: publicJob(jobs.get(jobKey(workspaceId, user.id))), maxMb: maxMb() };
   });
 
   // The files come as a form: "workspaceId", "parentId" and "own" (whether the person wrote them themselves) first, then the files.
@@ -47,8 +52,10 @@ export const fileImportRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     if (isGuest(user)) throw guestForbidden();
     if (!req.isMultipart()) throw new HttpError(400, "no_file", t("fileImport.error.noFiles"));
+    const max = maxMb();
+    const maxBytes = max * 1024 * 1024;
     const id = randomUUID();
-    const workDir = path.join(app.config.dataDir, "tmp", `import-${id}`);
+    const workDir = path.join(tmp, `import-${id}`);
     fs.mkdirSync(workDir, { recursive: true });
     const uploads: { name: string; disk: string; size: number }[] = [];
     let workspaceId = "";
@@ -71,11 +78,13 @@ export const fileImportRoutes: FastifyPluginAsync = async (app) => {
             throw new HttpError(409, "import_running", t("error.importRunning"));
         }
         const disk = path.join(workDir, `u${uploads.length}`);
-        await pipeline(part.file, fs.createWriteStream(disk));
+        await pipeline(part.file, fs.createWriteStream(disk)).catch((e: unknown) => {
+          throw isDiskFull(e) ? new HttpError(507, "disk_full", t("fileImport.error.diskFull")) : e;
+        });
         const size = fs.statSync(disk).size;
         total += size;
         if (part.file.truncated || total > maxBytes)
-          throw new HttpError(413, "too_large", t("fileImport.error.uploadTooLarge", { max: app.config.importMaxMb }));
+          throw new HttpError(413, "too_large", t("fileImport.error.uploadTooLarge", { max }));
         uploads.push({ name: cutFileName(part.filename || "file"), disk, size });
       }
       if (!uploads.length) throw new HttpError(400, "no_file", t("fileImport.error.noFiles"));
@@ -107,7 +116,7 @@ export const fileImportRoutes: FastifyPluginAsync = async (app) => {
           dataDir: app.config.dataDir,
           uploads,
           workDir,
-          limits: { maxFileBytes: app.config.maxUploadMb * 1024 * 1024, maxTotalBytes: maxBytes * 4, maxEntries: 20_000 },
+          limits: { maxFileBytes: app.config.maxUploadMb * 1024 * 1024, maxTotalBytes: maxBytes * 4, maxEntries: Math.max(20_000, max * 40) },
           workspaceId,
           parentId,
           userId: user.id,
@@ -126,12 +135,12 @@ export const fileImportRoutes: FastifyPluginAsync = async (app) => {
           job.error = e instanceof Error ? e.message : String(e);
         })
         .finally(() => {
-          fs.rmSync(workDir, { recursive: true, force: true });
+          removeUnpacked(workDir);
           app.extractor.wake();
         });
       return { job: publicJob(job) };
     } finally {
-      if (!started) fs.rmSync(workDir, { recursive: true, force: true });
+      if (!started) removeUnpacked(workDir);
     }
   });
 

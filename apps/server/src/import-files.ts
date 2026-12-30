@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { eq } from "drizzle-orm";
 import yauzl from "yauzl";
 import { cutFileName, FILE_IMPORT_DETAILS_MAX, t, type CellValue, type FileImportJob, type NotionImportDetail } from "@whispmind/shared";
@@ -29,7 +31,7 @@ export interface SourceFile {
 }
 
 export interface ImportLimits {
-  /** Largest file taken from an archive (the limit of attached files). */
+  /** Largest file taken from an archive (the limit of attached files). An archive in it is no file to keep: only maxTotalBytes counts. */
   maxFileBytes: number;
   /** All the files of the archives together, once uncompressed: stops archives that grow beyond reason. */
   maxTotalBytes: number;
@@ -140,7 +142,8 @@ const decodeName = (raw: Buffer, utf8: boolean) => {
 
 /**
  * Unpacks an archive into `workDir`, entry by entry, counting the bytes really written: an archive cannot claim
- * small sizes and grow beyond the limits. Entries are stored under numbered names, never under their own path.
+ * small sizes and grow beyond the limits. Entries are stored under numbered names, never under their own path. The
+ * archive itself is deleted once it is read.
  */
 async function unzip(
   file: string,
@@ -149,6 +152,7 @@ async function unzip(
   limits: ImportLimits,
   state: { total: number; entries: number; nested: number },
   note: (what: string, detail: NotionImportDetail) => void,
+  inside = false,
 ): Promise<SourceFile[]> {
   const zip = await new Promise<yauzl.ZipFile>((resolve, reject) =>
     yauzl.open(file, { lazyEntries: true, decodeStrings: false, autoClose: true, strictFileNames: false, validateEntrySizes: true }, (err, z) =>
@@ -177,7 +181,11 @@ async function unzip(
         reject(new ImportLimitError(t("fileImport.error.tooManyFiles", { max: limits.maxEntries })));
         return;
       }
-      if (entry.uncompressedSize > limits.maxFileBytes) {
+      // Exports split in parts are archives inside the archive: their files go in the same folder. The parts may have any size and
+      // number; any other archive, such as one attached to a page, is one of the files.
+      const part = !inside && /\.zip$/i.test(name) && (!name.includes("/") || NAMED_PART.test(name));
+      const unpack = part || (/\.zip$/i.test(name) && state.nested < 20);
+      if (!part && entry.uncompressedSize > limits.maxFileBytes) {
         note("fileTooLarge", { where: full });
         zip.readEntry();
         return;
@@ -189,42 +197,39 @@ async function unzip(
           return;
         }
         const disk = path.join(workDir, `e${state.entries}`);
-        const sink = fs.createWriteStream(disk);
         let size = 0;
-        let failed: Error | null = null;
-        stream.on("data", (chunk: Buffer) => {
-          size += chunk.length;
-          state.total += chunk.length;
-          if (state.total > limits.maxTotalBytes) {
-            failed = new ImportLimitError(t("fileImport.error.tooLarge", { max: Math.round(limits.maxTotalBytes / 1024 / 1024) }));
-            stream.destroy();
-          }
+        const counted = new Transform({
+          transform(chunk: Buffer, _encoding, next) {
+            size += chunk.length;
+            state.total += chunk.length;
+            if (state.total <= limits.maxTotalBytes) next(null, chunk);
+            else next(new ImportLimitError(t("fileImport.error.tooLarge", { max: Math.round(limits.maxTotalBytes / 1024 / 1024) })));
+          },
         });
-        stream.on("error", (e) => {
-          failed ??= e;
-          sink.destroy();
-        });
-        stream.pipe(sink);
-        const done = () => {
-          if (failed instanceof ImportLimitError) return reject(failed);
-          if (failed) {
+        pipeline(stream, counted, fs.createWriteStream(disk)).then(
+          () => {
+            if (unpack) {
+              if (!part) state.nested++;
+              nested.push({ disk, path: full.split("/").slice(0, -1).join("/") });
+            } else out.push({ path: full, size, disk });
+            zip.readEntry();
+          },
+          (e: unknown) => {
+            if (e instanceof ImportLimitError || isDiskFull(e)) return reject(e instanceof ImportLimitError ? e : diskFull());
             note("unreadable", { where: full });
-            fs.rmSync(disk, { force: true });
-          } else if (/\.zip$/i.test(full) && state.nested < 20) {
-            // Exports split in parts are archives inside the archive: their files go in the same folder.
-            state.nested++;
-            nested.push({ disk, path: full.split("/").slice(0, -1).join("/") });
-          } else out.push({ path: full, size, disk });
-          zip.readEntry();
-        };
-        sink.on("close", done);
+            removeUnpacked(disk);
+            zip.readEntry();
+          },
+        );
       });
     });
     zip.readEntry();
-  });
+  }).finally(() => zip.close());
+  // Its files stand beside it now: with its parts unpacked too, a large import would need the room three times.
+  removeUnpacked(file);
   for (const n of nested) {
     try {
-      out.push(...(await unzip(n.disk, n.path, workDir, limits, state, note)));
+      for (const file of await unzip(n.disk, n.path, workDir, limits, state, note, true)) out.push(file);
     } catch (e) {
       if (e instanceof ImportLimitError) throw e;
       note("unreadable", { where: n.path || path.basename(n.disk) });
@@ -234,6 +239,22 @@ async function unzip(
 }
 
 export class ImportLimitError extends Error {}
+
+/** Whether an error says that the disk has no room left, or no more for this server: what comes next wouldn't fit either. */
+export const isDiskFull = (e: unknown): boolean => ["ENOSPC", "EDQUOT", "SQLITE_FULL"].includes((e as NodeJS.ErrnoException | null)?.code ?? "");
+const diskFull = () => new ImportLimitError(t("fileImport.error.diskFull"));
+
+/** Deletes what the import no longer needs. A file that can't be deleted now (held by a virus scanner, say) is no reason to lose the import. */
+export function removeUnpacked(file: string): void {
+  try {
+    fs.rmSync(file, { recursive: true, force: true });
+  } catch {
+    // Deleted with the rest of the folder, or at the next start.
+  }
+}
+
+/** The parts of a large export, as some tools name them: "Export-Part-1.zip". */
+const NAMED_PART = /(^|[-_ ])part[-_ ]?\d+\.zip$/i;
 
 /** A page, database or folder of the import, as the tree of pages it becomes. */
 interface ImportNode {
@@ -687,8 +708,13 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
       try {
         if (f.disk) {
           const tmp = store.tempPath();
-          await fs.promises.copyFile(f.disk, tmp);
-          await store.putFile(f.id, tmp, f.mimeType);
+          try {
+            await fs.promises.copyFile(f.disk, tmp);
+            await store.putFile(f.id, tmp, f.mimeType);
+          } catch (e) {
+            removeUnpacked(tmp);
+            throw e;
+          }
         } else await store.putBuffer(f.id, f.data!, f.mimeType);
       } catch (e) {
         for (const g of batch.slice(i)) db.delete(attachments).where(eq(attachments.id, g.id)).run();
@@ -829,6 +855,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
       doc = safeDoc(doc, o.userId, onCut);
       if (n.file) await editContent(o.collab, db, n.pageId!, (y) => writeInParts(y, doc.content ?? []), o.userId);
     } catch (e) {
+      if (isDiskFull(e)) throw diskFull();
       log("File import: a file couldn't be read", { file: n.file?.path, error: e instanceof Error ? e.message : String(e) });
       note("unreadable", { where: n.file?.path ?? n.name, info: e instanceof Error ? e.message.slice(0, 200) : undefined });
     }
@@ -848,7 +875,9 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
       const file = saveFile(n.pageId!, path.basename(f.path), mimeOf(f.path), null, f.disk)!;
       blocks.push(fileBlock(file, file.name));
     }
-    await storeFiles();
+    await storeFiles().catch((e: unknown) => {
+      throw isDiskFull(e) ? diskFull() : e;
+    });
     if (blocks.length) await appendContent(o.collab, db, n.pageId!, blocks, o.userId);
   }
   for (const f of allFiles) if (!used.has(f.path) && !placeAt(places, f.path).target?.node) note("fileUnused", { where: f.path });

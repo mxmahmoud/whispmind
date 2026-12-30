@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { t, type InstanceSettings } from "@whispmind/shared";
+import { FILE_IMPORT_MB_MAX, t, type InstanceSettings } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { Button, ErrorText } from "../components/ui";
 import { hostList, imageImportsChange } from "../lib/imageImportHosts";
@@ -16,6 +16,10 @@ export function SecurityAdmin() {
   const [saved, setSaved] = useState(false);
   // The hosts being typed; null while they are those saved.
   const [hosts, setHosts] = useState<string | null>(null);
+  // What holds while the size of imports is left empty.
+  const defaults = useQuery({ queryKey: ["admin", "settings-defaults"], queryFn: async () => (await api<{ defaults: { importMaxMb: number } }>("/admin/settings")).defaults });
+  /** The size being typed; null while it is the one saved. */
+  const [importMax, setImportMax] = useState<string | null>(null);
   const s = settings.data;
   if (!s) return null;
 
@@ -121,6 +125,33 @@ export function SecurityAdmin() {
           <span className="block text-neutral-500">{t("admin.deleteUnusedFilesHelp")}</span>
         </span>
       </label>
+      <form
+        className="mt-4 text-sm"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (importMax === null) return;
+          void save({ importMaxMb: importMax.trim() ? Number(importMax) : null }).then((ok) => ok && setImportMax(null));
+        }}
+        data-import-max-setting
+      >
+        <label className="block">
+          <span className="block font-medium">{t("admin.importMax")}</span>
+          <span className="mb-1 block text-neutral-500">{t("admin.importMaxHelp", { max: defaults.data?.importMaxMb ?? 500 })}</span>
+          <input
+            type="number"
+            min={1}
+            max={FILE_IMPORT_MB_MAX}
+            step={1}
+            className="w-32 rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-800"
+            placeholder={String(defaults.data?.importMaxMb ?? 500)}
+            value={importMax ?? s.importMaxMb ?? ""}
+            onChange={(e) => setImportMax(e.target.value)}
+          />
+        </label>
+        <Button type="submit" className="mt-1" disabled={importMax === null}>
+          {t("common.save")}
+        </Button>
+      </form>
       {saved && (
         <p className="mt-2 flex items-center gap-1 text-sm text-green-600">
           <Check size={14} /> {t("admin.securitySaved")}

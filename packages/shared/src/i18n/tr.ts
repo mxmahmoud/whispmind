@@ -166,6 +166,9 @@ export const tr: Catalogue = {
   "admin.imageImportHosts": "Görsel alınabilecek sunucular",
   "admin.imageImportHostsHelp":
     "Her satıra bir sunucu adı; bir ad alt alan adlarını da kapsar (example.org, images.example.org adresine de izin verir). Boşsa herkese açık her sunucu.",
+  "admin.importMax": "Dosyalardan içe aktarma için en büyük boyut (MB)",
+  "admin.importMaxHelp":
+    "Dosya içe aktarırken (örneğin başka bir araçtan alınan dışa aktarımı) bir seferde ne kadar gönderilebileceği. Boş: {max} MB. İçe aktarma sürerken sunucuda bunun birkaç katı boş alan gerekir. Sunucunun önündeki bir proxy'nin kendi sınırı vardır; o da en az bu kadar yüksek olmalıdır.",
   "admin.deleteUnusedFiles": "Artık kullanılmayan ekli dosyaları sil",
   "admin.deleteUnusedFilesHelp":
     "Açıkken sunucu 6 saatte bir, artık hiçbir yerde gösterilmeyen ekli dosyaları arar (silinen bloklar, boşaltılan hücreler, değiştirilen kapaklar, sayfaya yerleştirilmeden kalan görseller) ve 7 gün sonra hâlâ kullanılmayanları siler; bir sayfanın eski sürümünde, çöp kutusundaki bir sayfada, bir şablonda veya bir yorumda hâlâ görünen dosyalar silinmez. Kapalıyken dosyalar, biri “Dosyayı sil” komutunu kullanana kadar kalır.",
@@ -2274,6 +2277,7 @@ export const tr: Catalogue = {
   "fileImport.details.help": "İlgili dosyaları görmek için bir satırı açın.",
   "fileImport.done": "İçe aktarma tamamlandı.",
   "fileImport.drop": "Dosyaları veya bir .zip dosyasını buraya bırakın ya da {choose}.",
+  "fileImport.error.diskFull": "Sunucuda bu dosyalar için yer kalmadı.",
   "fileImport.error.noFiles": "Hiçbir dosya gönderilmedi.",
   "fileImport.error.tooLarge": "Dosyalar açıldığında {max} MB sınırını aşıyor.",
   "fileImport.error.tooManyFiles": "Arşivde {max} adetten fazla dosya var.",
@@ -2283,6 +2287,7 @@ export const tr: Catalogue = {
   "fileImport.intro":
     "Markdown (.md), HTML, Word (.docx), metin ve CSV dosyaları ya da bunları içeren bir .zip: bir not klasörü veya başka bir araçtan dışa aktarım. Klasörler alt sayfaları olan sayfalara, CSV veritabanına dönüşür; görseller ve dosyalar kopyalanır, dosyalar arasındaki bağlantılar sayfaları birbirine bağlar.",
   "fileImport.into": "“{title}” sayfasının altına",
+  "fileImport.limitHelp": "Yöneticiler bu sınırı Yönetim › Güvenlik bölümünden yükseltebilir.",
   "fileImport.limits": "{max} MB üzerindeki dosyalar dışarıda bırakılır. Başka araçlardaki görünümler, yorumlar ve geçmiş içe aktarılmaz.",
   "fileImport.menu": "Dosyaları içe aktar",
   "fileImport.note.columnIgnored": "Dışarıda bırakılan CSV sütunları",
@@ -2308,6 +2313,7 @@ export const tr: Catalogue = {
   "fileImport.space": "Hedef alan",
   "fileImport.start": "İçe aktar",
   "fileImport.title": "Dosyaları içe aktar",
+  "fileImport.tooLarge": "Bu dosyalar birlikte, bir seferde gönderilebilecek {max} MB sınırını aşıyor.",
   "fileImport.undo": "İçe aktarmayı geri al",
   "fileImport.undone": "İçe aktarma geri alındı: sayfaları çöp kutusunda.",
   "fileImport.uploading": "Dosyalar gönderiliyor… %{percent}",
