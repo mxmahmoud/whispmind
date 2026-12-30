@@ -10,6 +10,12 @@ packages:
 # than taking a younger one.
 minimumReleaseAge: 10080
 minimumReleaseAgeStrict: true
+# Taken five days after their release, as they correct GHSA-p9q2-3w37-w9wr. ESLint uses them, and @fastify/static once at
+# the start, with a fixed pattern: nothing from outside reaches them. Read before: the source is that of the signed tags,
+# and the shipped code reaches nothing outside itself. This can go from 2027-01-02 on.
+minimumReleaseAgeExclude:
+  - minimatch@11.0.25
+  - "@isaacs/nonrecursive-glob-match@1.1.13"
 
 # A version published with less evidence of where it was built than an earlier release of the same package (without
 # the trusted publishing or provenance the earlier one had) is refused, also on every install: a stolen publishing
