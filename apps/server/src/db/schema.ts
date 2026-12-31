@@ -999,6 +999,8 @@ export const comments = sqliteTable(
       .references(() => users.id, { onDelete: "cascade" }),
     // Plain text; `<@userId>` mentions someone.
     body: text("body").notNull(),
+    // The name of the token the text was written with; null in the app.
+    agent: text("agent"),
     editedAt: integer("edited_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
     // When it last changed, for the sync (sync.ts).

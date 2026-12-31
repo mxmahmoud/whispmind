@@ -83,6 +83,8 @@ export interface PageDetail extends PageSummary {
   public?: true;
   /** The pages that link to it: only when they are asked for (`backlinks=true`). */
   backlinks?: Backlink[];
+  /** How many comment threads on it aren't resolved: only when that is asked for (`comments=true`). */
+  openComments?: number;
 }
 
 /**

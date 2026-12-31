@@ -1836,6 +1836,7 @@ export const en = {
   "command.audio": "Audio player: voice note, interview, recording",
   "command.weather": "Weather",
   "comments.addPlaceholder": "Add a comment…",
+  "comments.agentHint": "Written by an app or AI agent",
   "comments.comment": "Comment",
   "comments.confirmDelete": "Delete this comment?",
   "comments.delete": "Delete",

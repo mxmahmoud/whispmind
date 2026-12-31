@@ -1915,6 +1915,7 @@ export const de: Catalogue = {
   "command.audio": "Sprachnotiz, Interview, Aufnahme",
   "command.weather": "Wetter",
   "comments.addPlaceholder": "Kommentar hinzufügen…",
+  "comments.agentHint": "Von einer App oder einem KI-Agenten geschrieben",
   "comments.comment": "Kommentieren",
   "comments.confirmDelete": "Diesen Kommentar löschen?",
   "comments.delete": "Löschen",

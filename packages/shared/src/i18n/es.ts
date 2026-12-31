@@ -1870,6 +1870,7 @@ export const es: Catalogue = {
   "command.audio": "Nota de voz, entrevista, grabación",
   "command.weather": "El tiempo",
   "comments.addPlaceholder": "Añadir un comentario…",
+  "comments.agentHint": "Escrito por una aplicación o un agente de IA",
   "comments.comment": "Comentar",
   "comments.confirmDelete": "¿Eliminar este comentario?",
   "comments.delete": "Eliminar",

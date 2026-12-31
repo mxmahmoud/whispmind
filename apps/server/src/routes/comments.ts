@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { FastifyPluginAsync } from "fastify";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
+import { and, asc, count, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import {
   atLeast,
@@ -16,6 +16,7 @@ import {
   type CommentThread,
   type Locale,
 } from "@whispmind/shared";
+import { currentTokenScope } from "../api-tokens.js";
 import { attachments, commentNotifications, comments, commentThreads, pageMentions, pages, pdfHighlights, users } from "../db/schema.js";
 import { pdfHomePage, pdfRefsForThreads } from "./pdf.js";
 import { listPageMentions } from "../mentions.js";
@@ -24,11 +25,17 @@ import { mayStillEnter } from "../guests.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { noteQuiet } from "../notifications.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
+import { rateLimiter } from "../rate-limiter.js";
 import { blockOf } from "../pages.js";
-import { avatarUrl } from "../users.js";
+import { avatarUrl, knownUserIds } from "../users.js";
 import type { Db, DbLike } from "../db/index.js";
 
 const EXCERPT = 200;
+
+/** Comments and answers that an app or agent writes in a minute, at most: an answer tells everybody in the thread. */
+const AGENT_COMMENTS = 20;
+/** Whose text a comment is, beside its author's: the app or agent it was written with. */
+const writtenWith = () => ({ agent: currentTokenScope()?.name ?? null });
 
 /** Comment threads on pages, their replies, and the notifications they send to the people concerned. */
 export const commentRoutes: FastifyPluginAsync = async (app) => {
@@ -48,16 +55,36 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
     return thread;
   }
 
+  const agentComments = rateLimiter(AGENT_COMMENTS);
+  /** Refuses a comment beyond those that a token may write in a minute. People aren't counted. */
+  function pace(req: FastifyRequest, reply: FastifyReply) {
+    const allowed = req.tokenScope ? agentComments(req.tokenScope.tokenId) : true;
+    if (allowed === true) return;
+    reply.header("retry-after", String(allowed));
+    throw new HttpError(429, "too_many_requests", t("error.tooManyRequests"));
+  }
+
+  /** The names of the people whom comments mention, by their id, as far as the reader knows them. */
+  function mentionedIn(threads: CommentThread[], reader: Parameters<typeof knownUserIds>[1]): Record<string, string> {
+    const ids = [...new Set(threads.flatMap((th) => th.comments.flatMap((c) => commentMentions(c.body))))];
+    if (!ids.length) return {};
+    const known = knownUserIds(db, reader);
+    const names = userNames(db);
+    return Object.fromEntries(ids.flatMap((id) => (names.has(id) && (!known || known.has(id)) ? [[id, names.get(id)!.name]] : [])));
+  }
+
   app.get<{ Params: { pageId: string } }>("/pages/:pageId/comments", async (req) => {
     const user = requireUser(req);
     pageAccess(user.id, req.params.pageId, false);
-    return { threads: listThreads(db, req.params.pageId) };
+    const threads = listThreads(db, req.params.pageId);
+    return { threads, people: mentionedIn(threads, user) };
   });
 
-  app.post<{ Params: { pageId: string } }>("/pages/:pageId/comments", async (req) => {
+  app.post<{ Params: { pageId: string } }>("/pages/:pageId/comments", async (req, reply) => {
     const user = requireUser(req);
     const { page } = pageAccess(user.id, req.params.pageId, true);
     const input = parseBody(createThreadInput, req.body);
+    pace(req, reply);
     // A thread is about a passage of the page or about a highlight in one of its PDFs, not both.
     if (input.anchor && input.pdfHighlight) throw new HttpError(400, "invalid_input", t("error.invalidInput"));
     // Highlights belong to the web interface (routes/pdf.ts): a personal token doesn't start a thread on one.
@@ -89,11 +116,12 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
     return { thread: listThreads(db, page.id, id)[0] };
   });
 
-  app.post<{ Params: { threadId: string } }>("/comments/threads/:threadId/replies", async (req) => {
+  app.post<{ Params: { threadId: string } }>("/comments/threads/:threadId/replies", async (req, reply) => {
     const user = requireUser(req);
     const thread = threadOf(req.params.threadId);
     pageAccess(user.id, thread.pageId, true);
     const { body } = parseBody(commentBodyInput, req.body);
+    pace(req, reply);
     // Answering a resolved thread opens it again.
     if (thread.resolvedAt) db.update(commentThreads).set({ resolvedAt: null, resolvedBy: null }).where(eq(commentThreads.id, thread.id)).run();
     await addComment(thread.id, user.id, body);
@@ -127,7 +155,7 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
     const { comment, thread } = ownComment(user.id, req.params.id);
     req.changedPage = thread.pageId;
     const { body } = parseBody(commentBodyInput, req.body);
-    db.update(comments).set({ body, editedAt: new Date() }).where(eq(comments.id, comment.id)).run();
+    db.update(comments).set({ body, editedAt: new Date(), ...writtenWith() }).where(eq(comments.id, comment.id)).run();
     // Only the people newly mentioned hear about it.
     await notify(comment.id, user.id, body, thread.id, { reply: false, skip: commentMentions(comment.body) });
     return { thread: listThreads(db, thread.pageId, thread.id)[0] };
@@ -226,7 +254,7 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
 
 function insertComment(db: DbLike, threadId: string, authorId: string, body: string): string {
   const id = randomUUID();
-  db.insert(comments).values({ id, threadId, authorId, body }).run();
+  db.insert(comments).values({ id, threadId, authorId, body, ...writtenWith() }).run();
   return id;
 }
 
@@ -241,18 +269,26 @@ function userNames(db: Db) {
 }
 
 /**
- * A page's threads (or one of them), the open ones first, each with its comments in order. Those kept on the hidden page
- * of a synced block made in it are listed too: that page never shows by itself (earlier versions put the threads on
- * the PDFs of a synced block there).
+ * The threads of a page. Those kept on the hidden page of a synced block made in it are among them: that page never shows by
+ * itself (earlier versions put the threads on the PDFs of a synced block there).
  */
-export function listThreads(db: Db, pageId: string, onlyThread?: string): CommentThread[] {
+function threadsOn(db: Db, pageId: string) {
   const blocks = db
     .select({ id: pages.id })
     .from(pages)
     .where(and(blockOf(pageId), eq(pages.kind, "block"), isNull(pages.deletedAt)))
     .all()
     .map((p) => p.id);
-  const onPage = blocks.length ? inArray(commentThreads.pageId, [pageId, ...blocks]) : eq(commentThreads.pageId, pageId);
+  return blocks.length ? inArray(commentThreads.pageId, [pageId, ...blocks]) : eq(commentThreads.pageId, pageId);
+}
+
+/** How many threads of a page aren't resolved. */
+export const openThreads = (db: Db, pageId: string): number =>
+  db.select({ n: count() }).from(commentThreads).where(and(threadsOn(db, pageId), isNull(commentThreads.resolvedAt))).get()!.n;
+
+/** A page's threads (or one of them), the open ones first, each with its comments in order. */
+export function listThreads(db: Db, pageId: string, onlyThread?: string): CommentThread[] {
+  const onPage = threadsOn(db, pageId);
   const threads = db
     .select()
     .from(commentThreads)
@@ -297,6 +333,7 @@ export function listThreads(db: Db, pageId: string, onlyThread?: string): Commen
             body: c.body,
             createdAt: c.createdAt.toISOString(),
             editedAt: c.editedAt?.toISOString() ?? null,
+            agent: c.agent,
           };
         }),
     }))

@@ -93,6 +93,8 @@ const comment = z.object({
   threadId: id,
   authorId: id,
   body: z.string().min(1).max(10_000),
+  // The app or agent that wrote it. Absent from older peers.
+  agent: z.string().max(200).nullable().optional(),
   editedAt: ms.nullable(),
   createdAt: ms,
   syncClock: ms,

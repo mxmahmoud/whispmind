@@ -161,6 +161,8 @@ export interface SyncComment {
   threadId: string;
   authorId: string;
   body: string;
+  /** The app or agent that wrote the text. Absent from older peers. */
+  agent?: string | null;
   editedAt: number | null;
   createdAt: number;
   syncClock: number;
@@ -302,6 +304,7 @@ const toSyncComment = (r: typeof comments.$inferSelect): SyncComment => ({
   threadId: r.threadId,
   authorId: r.authorId,
   body: r.body,
+  agent: r.agent,
   editedAt: ms(r.editedAt),
   createdAt: r.createdAt.getTime(),
   syncClock: r.syncClock,
@@ -1159,6 +1162,7 @@ export async function applyChanges(
                   threadId: cm.threadId,
                   authorId: cm.authorId,
                   body: cm.body,
+                  agent: cm.agent ?? null,
                   editedAt: date(cm.editedAt),
                   createdAt: time(cm.createdAt),
                   syncClock: cm.syncClock,
@@ -1166,7 +1170,7 @@ export async function applyChanges(
                 .run();
             } else if (cm.syncClock > row.syncClock) {
               tx.update(comments)
-                .set({ body: cm.body, editedAt: date(cm.editedAt), syncClock: cm.syncClock })
+                .set({ body: cm.body, agent: cm.agent ?? null, editedAt: date(cm.editedAt), syncClock: cm.syncClock })
                 .where(eq(comments.id, cm.id))
                 .run();
             } else continue;

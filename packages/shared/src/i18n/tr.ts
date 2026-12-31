@@ -1923,6 +1923,7 @@ export const tr: Catalogue = {
   "command.audio": "Sesli not, söyleşi, kayıt",
   "command.weather": "Hava durumu",
   "comments.addPlaceholder": "Yorum ekle…",
+  "comments.agentHint": "Bir uygulama veya yapay zekâ ajanı tarafından yazıldı",
   "comments.comment": "Yorum yap",
   "comments.confirmDelete": "Bu yorum silinsin mi?",
   "comments.delete": "Sil",

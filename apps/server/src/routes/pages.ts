@@ -58,6 +58,7 @@ import { isSyncedSpace, moveSubtreeToSpace, subtreeIds } from "../spaces-move.js
 import { deleteForGood, restoreFromTrash, unlinkDeleted } from "../trash.js";
 import { syncReminders } from "../reminders.js";
 import { listBacklinks } from "../backlinks.js";
+import { openThreads } from "./comments.js";
 import { getSnapshot, listVersions, recordAgentVersion, recordSnapshot } from "../history.js";
 import { applyBlockPlan, planBlockRestore, type BlockPlan } from "../block-restore.js";
 import { currentTokenScope } from "../api-tokens.js";
@@ -405,7 +406,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
   });
 
   // With `backlinks=true`, also the pages that link to it, as GET /:id/backlinks gives them.
-  app.get<{ Params: { id: string }; Querystring: { visit?: string; backlinks?: string } }>("/:id", async (req) => {
+  app.get<{ Params: { id: string }; Querystring: { visit?: string; backlinks?: string; comments?: string } }>("/:id", async (req) => {
     const user = requireUser(req);
     const { page, chain, role } = requirePageRole(db, user.id, req.params.id, "viewer", { shownTo: req });
     const isMember = getWorkspaceRole(db, user.id, page.workspaceId) !== null;
@@ -439,6 +440,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
         ...toDetail(page, role, breadcrumb, homePageOf(db, user.id) === page.id, journal),
         ...(isPublic(db, chain) ? { public: true } : {}),
         ...(req.query.backlinks === "true" ? { backlinks: listBacklinks(db, user.id, page.id) } : {}),
+        ...(req.query.comments === "true" ? { openComments: openThreads(db, page.id) } : {}),
       },
     };
   });

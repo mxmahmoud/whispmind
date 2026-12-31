@@ -2184,6 +2184,7 @@ export const ar: Catalogue = {
   "command.audio": "مشغّل صوت: ملاحظة صوتية، مقابلة، تسجيل",
   "command.weather": "الطقس",
   "comments.addPlaceholder": "إضافة تعليق…",
+  "comments.agentHint": "كتبه تطبيق أو وكيل ذكاء اصطناعي",
   "comments.comment": "تعليق",
   "comments.confirmDelete": "هل تريد حذف هذا التعليق؟",
   "comments.delete": "حذف",
