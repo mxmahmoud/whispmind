@@ -157,22 +157,22 @@
       },
       "type": "text",
       "help": {
-        "en": "Empty: OpenAI itself, or Ollama at http://localhost:11434. An address is only for Ollama and for a server compatible with OpenAI. It may be on your local network.",
-        "fr": "Vide : OpenAI lui-même, ou Ollama sur http://localhost:11434. Une adresse ne sert que pour Ollama et pour un serveur compatible avec OpenAI. Elle peut être sur votre réseau local.",
-        "de": "Leer: OpenAI selbst oder Ollama unter http://localhost:11434. Eine Adresse gibt es nur für Ollama und für einen Server, der mit OpenAI kompatibel ist. Sie darf in deinem lokalen Netzwerk liegen.",
-        "es": "Vacío: el propio OpenAI, u Ollama en http://localhost:11434. La dirección solo sirve para Ollama y para un servidor compatible con OpenAI. Puede estar en tu red local.",
-        "it": "Vuoto: OpenAI stesso, oppure Ollama su http://localhost:11434. Un indirizzo serve solo per Ollama e per un server compatibile con OpenAI. Può trovarsi nella tua rete locale.",
-        "tr": "Boş: OpenAI'ın kendisi veya http://localhost:11434 adresindeki Ollama. Adres yalnızca Ollama ve OpenAI ile uyumlu bir sunucu için kullanılır. Bu adres yerel ağınızda olabilir.",
-        "ar": "فارغ: OpenAI نفسها، أو Ollama على http://localhost:11434. لا يُستخدم العنوان إلا مع Ollama ومع خادم متوافق مع OpenAI. يمكن أن يكون على شبكتك المحلية."
+        "en": "Only for Ollama (empty: http://localhost:11434) and for \"OpenAI, or a compatible server\" (empty: OpenAI itself).",
+        "fr": "Seulement pour Ollama (vide : http://localhost:11434) et pour « OpenAI, ou un serveur compatible » (vide : OpenAI lui-même).",
+        "de": "Nur für Ollama (leer: http://localhost:11434) und für „OpenAI oder ein kompatibler Server“ (leer: OpenAI selbst).",
+        "es": "Solo para Ollama (vacío: http://localhost:11434) y para «OpenAI, o un servidor compatible» (vacío: el propio OpenAI).",
+        "it": "Solo per Ollama (vuoto: http://localhost:11434) e per «OpenAI, o un server compatibile» (vuoto: OpenAI stesso).",
+        "tr": "Yalnızca Ollama (boş: http://localhost:11434) ve “OpenAI veya uyumlu bir sunucu” (boş: OpenAI'ın kendisi) için.",
+        "ar": "فقط مع Ollama (فارغ: http://localhost:11434) ومع «OpenAI، أو خادم متوافق» (فارغ: OpenAI نفسها)."
       },
       "notice": {
-        "en": "Otherwise for example http://nas.local:11434 (Ollama) or http://192.168.1.20:1234/v1 (LM Studio, vLLM…).",
-        "fr": "Sinon, par exemple http://nas.local:11434 (Ollama) ou http://192.168.1.20:1234/v1 (LM Studio, vLLM…).",
-        "de": "Sonst zum Beispiel http://nas.local:11434 (Ollama) oder http://192.168.1.20:1234/v1 (LM Studio, vLLM…).",
-        "es": "Si no, por ejemplo http://nas.local:11434 (Ollama) o http://192.168.1.20:1234/v1 (LM Studio, vLLM…).",
-        "it": "Altrimenti, per esempio http://nas.local:11434 (Ollama) o http://192.168.1.20:1234/v1 (LM Studio, vLLM…).",
-        "tr": "Değilse örneğin http://nas.local:11434 (Ollama) veya http://192.168.1.20:1234/v1 (LM Studio, vLLM…).",
-        "ar": "وإلا فمثلًا http://nas.local:11434 (مع Ollama) أو http://192.168.1.20:1234/v1 (مع LM Studio أو vLLM…)."
+        "en": "For example http://nas.local:11434 (Ollama) or http://192.168.1.20:1234/v1 (LM Studio, vLLM…). It may be on your local network.",
+        "fr": "Par exemple http://nas.local:11434 (Ollama) ou http://192.168.1.20:1234/v1 (LM Studio, vLLM…). Elle peut être sur votre réseau local.",
+        "de": "Zum Beispiel http://nas.local:11434 (Ollama) oder http://192.168.1.20:1234/v1 (LM Studio, vLLM…). Sie darf in deinem lokalen Netzwerk liegen.",
+        "es": "Por ejemplo http://nas.local:11434 (Ollama) o http://192.168.1.20:1234/v1 (LM Studio, vLLM…). Puede estar en tu red local.",
+        "it": "Per esempio http://nas.local:11434 (Ollama) o http://192.168.1.20:1234/v1 (LM Studio, vLLM…). Può trovarsi nella tua rete locale.",
+        "tr": "Örneğin http://nas.local:11434 (Ollama) veya http://192.168.1.20:1234/v1 (LM Studio, vLLM…). Adres yerel ağınızda olabilir.",
+        "ar": "مثلًا http://nas.local:11434 (مع Ollama) أو http://192.168.1.20:1234/v1 (مع LM Studio أو vLLM…). يمكن أن يكون على شبكتك المحلية."
       }
     },
     {
@@ -229,6 +229,15 @@
         "it": "0: nessun limite. Il conteggio riparte a mezzanotte (ora del server).",
         "tr": "0: sınır yok. Sayım gece yarısı yeniden başlar (sunucunun saatine göre).",
         "ar": "0: بلا حد. يبدأ العدّ من جديد عند منتصف الليل (بتوقيت الخادم)."
+      },
+      "notice": {
+        "en": "One answer can take several: each call of the model counts, and so does each web search and each recording.",
+        "fr": "Une réponse peut en prendre plusieurs : chaque appel au modèle compte, de même que chaque recherche sur le web et chaque enregistrement vocal.",
+        "de": "Eine Antwort kann mehrere brauchen: Jeder Aufruf des Modells zählt, ebenso jede Websuche und jede Sprachaufnahme.",
+        "es": "Una respuesta puede gastar varias: cuenta cada llamada al modelo, y también cada búsqueda en la web y cada grabación de voz.",
+        "it": "Una risposta può richiederne più di una: conta ogni chiamata al modello, e così ogni ricerca sul web e ogni registrazione vocale.",
+        "tr": "Bir yanıt birden çok istek tutabilir: Modele yapılan her çağrı, her web araması ve her ses kaydı bir istek sayılır.",
+        "ar": "قد تستهلك الإجابة الواحدة عدة طلبات: يُحتسب كل استدعاء للنموذج، وكذلك كل بحث في الويب وكل تسجيل صوتي."
       }
     },
     {
@@ -399,13 +408,13 @@
         "ar": "عند التفعيل: تجيب المحادثة أيضًا عن الأسئلة حول Whispmind نفسه («كيف أضيف تذكيرًا؟»)."
       },
       "notice": {
-        "en": "A list of the app's features and parts of its help then go with each question.",
-        "fr": "Une liste des fonctions de l'application et des parties de son aide partent alors avec chaque question.",
-        "de": "Mit jeder Frage gehen dann eine Liste der Funktionen der App und Teile ihrer Hilfe mit.",
-        "es": "Con cada pregunta se envían entonces una lista de las funciones de la aplicación y partes de su ayuda.",
-        "it": "Con ogni domanda vengono allora inviati un elenco delle funzioni dell'app e parti della sua guida.",
-        "tr": "O zaman her soruyla birlikte uygulamanın özelliklerinin bir listesi ve yardımından bölümler gönderilir.",
-        "ar": "تُرسل عندئذ مع كل سؤال قائمة بميزات التطبيق وأجزاء من دليله."
+        "en": "A list of the app's features then goes with each question, and so do the parts of its help that fit it.",
+        "fr": "Une liste des fonctions de l'application part alors avec chaque question, avec les parties de son aide qui y répondent.",
+        "de": "Mit jeder Frage geht dann eine Liste der Funktionen der App mit, dazu die Teile ihrer Hilfe, die zur Frage passen.",
+        "es": "Con cada pregunta se envía entonces una lista de las funciones de la aplicación, con las partes de su ayuda que le corresponden.",
+        "it": "Con ogni domanda viene allora inviato un elenco delle funzioni dell'app, con le parti della sua guida che le corrispondono.",
+        "tr": "O zaman her soruyla birlikte uygulamanın özelliklerinin bir listesi ve yardımının soruya uyan bölümleri gönderilir.",
+        "ar": "تُرسل عندئذ مع كل سؤال قائمة بميزات التطبيق وأجزاء دليله التي تناسب السؤال."
       }
     },
     {
@@ -428,7 +437,7 @@
         "es": "Activado: las conversaciones de cada persona se guardan en la base de datos de Whispmind hasta que las elimine, y solo ella puede leerlas. Una conversación sobre una página se oculta mientras la persona no pueda leer la página. Desactivado: no se guarda ninguna conversación nueva; las ya guardadas siguen siendo legibles para su autor, que puede eliminarlas.",
         "it": "Attivato: le conversazioni di ciascuno vengono conservate nel database di Whispmind finché la persona non le elimina, e solo lei può leggerle. Una conversazione su una pagina è nascosta finché la persona non può leggere la pagina. Disattivato: nessuna nuova conversazione viene conservata; quelle già conservate restano leggibili dal loro autore, che può eliminarle.",
         "tr": "Açıkken: Her kişinin sohbetleri, kendisi silene kadar Whispmind'ın veritabanında saklanır ve onları yalnızca kendisi okuyabilir. Bir sayfayla ilgili sohbet, kişi sayfayı okuyamadığı sürece gizlenir. Kapalıyken: Yeni sohbet saklanmaz; saklanmış olanlar sahiplerince okunabilir ve silinebilir.",
-        "ar": "عند التفعيل: تُحفظ محادثات كل شخص في قاعدة بيانات Whispmind حتى يحذفها، ولا يمكن لأحد غيره قراءتها. تُخفى المحادثة عن صفحة ما دام لا يمكنه قراءة الصفحة. عند التعطيل: لا تُحفظ محادثات جديدة؛ وتبقى المحفوظة متاحة لأصحابها للقراءة والحذف."
+        "ar": "عند التفعيل: تُحفظ محادثات كل شخص في قاعدة بيانات Whispmind حتى يحذفها، ولا يمكن لأحد غيره قراءتها. تُخفى أي محادثة تدور حول صفحة ما دام صاحبها لا يمكنه قراءة الصفحة. عند التعطيل: لا تُحفظ محادثات جديدة؛ وتبقى المحفوظة متاحة لأصحابها للقراءة والحذف."
       },
       "notice": ""
     },
@@ -489,13 +498,13 @@
       "type": "select",
       "default": "none",
       "help": {
-        "en": "The service the chat and routines search the web with, once administrators allow the web. The chat asks the person first, unless their question names the web or they chose “Always allow”; a routine searches when its author turned that on. The server reads the pages found.",
-        "fr": "Le service de recherche du chat et des routines, si les administrateurs permettent le web. Le chat demande d'abord, sauf si la question nomme le web ou si la personne a choisi « Toujours autoriser » ; une routine cherche si son auteur l'a activé. Le serveur lit les pages trouvées.",
-        "de": "Der Dienst, mit dem der Chat und Routinen im Web suchen, wenn Administratoren das Web erlauben. Der Chat fragt vorher, außer die Frage nennt das Web oder die Person hat „Immer erlauben“ gewählt; eine Routine sucht, wenn es in ihr eingeschaltet ist. Die gefundenen Seiten liest der Server.",
-        "es": "El servicio de búsqueda del chat y de las rutinas, si los administradores permiten la web. El chat pregunta antes, salvo que la pregunta nombre la web o que la persona haya elegido «Permitir siempre»; una rutina busca si su autor lo ha activado. El servidor lee las páginas encontradas.",
-        "it": "Il servizio di ricerca della chat e delle routine, se gli amministratori consentono il web. La chat chiede prima, a meno che la domanda nomini il web o che la persona abbia scelto «Consenti sempre»; una routine cerca se il suo autore lo ha attivato. Il server legge le pagine trovate.",
-        "tr": "Yöneticiler webe izin verdiğinde sohbetin ve rutinlerin arama yaptığı hizmet. Sohbet önce kişiye sorar; soru webi anıyorsa veya “Her zaman izin ver” seçildiyse sormaz. Rutin, yazarı bunu açtıysa arar. Bulunan sayfaları sunucu okur.",
-        "ar": "الخدمة التي تبحث بها المحادثة والروتينات في الويب، حين يسمح المسؤولون بالويب. تسأل المحادثة الشخص أولًا، إلا إن ذكر سؤاله الويب أو اختار «السماح دائمًا»؛ ويبحث الروتين إن فعّل منشئه ذلك. الخادم هو الذي يقرأ الصفحات التي يُعثر عليها."
+        "en": "The service the chat and routines search the web with, once the web is allowed in Administration › AI. The chat asks the person first, unless their question names the web or they chose “Always allow”; a routine searches when its author turned that on. The server reads the pages found.",
+        "fr": "Le service de recherche du chat et des routines, si le web est autorisé dans Administration › IA. Le chat demande d'abord, sauf si la question nomme le web ou si la personne a choisi « Toujours autoriser » ; une routine cherche si son auteur l'a activé. Le serveur lit les pages trouvées.",
+        "de": "Der Dienst, mit dem der Chat und Routinen im Web suchen, wenn das Web in Administration › KI erlaubt ist. Der Chat fragt vorher, außer die Frage nennt das Web oder die Person hat „Immer erlauben“ gewählt; eine Routine sucht, wenn es in ihr eingeschaltet ist. Die gefundenen Seiten liest der Server.",
+        "es": "El servicio de búsqueda del chat y de las rutinas, si la web está permitida en Administración › IA. El chat pregunta antes, salvo que la pregunta nombre la web o que la persona haya elegido «Permitir siempre»; una rutina busca si su autor lo ha activado. El servidor lee las páginas encontradas.",
+        "it": "Il servizio di ricerca della chat e delle routine, se il web è consentito in Amministrazione › IA. La chat chiede prima, a meno che la domanda nomini il web o che la persona abbia scelto «Consenti sempre»; una routine cerca se il suo autore lo ha attivato. Il server legge le pagine trovate.",
+        "tr": "Yönetim › Yapay zekâ bölümünde webe izin verildiğinde sohbetin ve rutinlerin arama yaptığı hizmet. Sohbet önce kişiye sorar; soru webi anıyorsa veya “Her zaman izin ver” seçildiyse sormaz. Rutin, yazarı bunu açtıysa arar. Bulunan sayfaları sunucu okur.",
+        "ar": "الخدمة التي تبحث بها المحادثة والروتينات في الويب، حين يُسمح بالويب في الإدارة › الذكاء الاصطناعي. تسأل المحادثة الشخص أولًا، إلا إن ذكر سؤاله الويب أو اختار «السماح دائمًا»؛ ويبحث الروتين إن فعّل منشئه ذلك. الخادم هو الذي يقرأ الصفحات التي يُعثر عليها."
       },
       "options": [
         {
@@ -864,11 +873,11 @@
       "type": "boolean",
       "default": false,
       "help": {
-        "en": "For when no service above understands speech, or none of its models answers. Firefox has no speech recognition. In the Android app it is free of charge and works without HTTPS too. Each person is told once, before the first use, who may process what is said.",
-        "fr": "Pour quand aucun service ci-dessus ne comprend la parole, ou qu'aucun de ses modèles ne répond. Firefox n'a pas de reconnaissance vocale. Dans l'application Android, elle est gratuite et fonctionne même sans HTTPS. Chacun apprend une fois, avant le premier usage, qui peut traiter ce qui est dit.",
-        "de": "Für den Fall, dass oben kein Dienst Gesprochenes versteht oder keines seiner Modelle antwortet. Firefox hat keine Spracherkennung. In der Android-App ist sie kostenlos und geht auch ohne HTTPS. Jede Person erfährt einmal, vor der ersten Nutzung, wer das Gesagte verarbeiten kann.",
-        "es": "Para cuando ningún servicio de arriba entiende el habla o ninguno de sus modelos responde. Firefox no tiene reconocimiento de voz. En la aplicación de Android es gratis y funciona también sin HTTPS. A cada persona se le dice una vez, antes del primer uso, quién puede procesar lo que se dice.",
-        "it": "Per quando nessun servizio sopra capisce il parlato o nessuno dei suoi modelli risponde. Firefox non ha un riconoscimento vocale. Nell'app per Android è gratis e funziona anche senza HTTPS. A ognuno viene detto una volta, prima del primo uso, chi può elaborare ciò che viene detto.",
+        "en": "It steps in when no service above understands speech, or none of its models answers. Firefox has no speech recognition. In the Android app it is free of charge and works without HTTPS too. Each person is told once, before the first use, who may process what is said.",
+        "fr": "Elle prend le relais quand aucun service ci-dessus ne comprend la parole, ou qu'aucun de ses modèles ne répond. Firefox n'a pas de reconnaissance vocale. Dans l'application Android, elle est gratuite et fonctionne même sans HTTPS. Chacun apprend une fois, avant le premier usage, qui peut traiter ce qui est dit.",
+        "de": "Sie springt ein, wenn oben kein Dienst Gesprochenes versteht oder keines seiner Modelle antwortet. Firefox hat keine Spracherkennung. In der Android-App ist sie kostenlos und geht auch ohne HTTPS. Jede Person erfährt einmal, vor der ersten Nutzung, wer das Gesagte verarbeiten kann.",
+        "es": "Se usa cuando ningún servicio de arriba entiende el habla o ninguno de sus modelos responde. Firefox no tiene reconocimiento de voz. En la aplicación de Android es gratis y funciona también sin HTTPS. A cada persona se le dice una vez, antes del primer uso, quién puede procesar lo que se dice.",
+        "it": "Si usa quando nessun servizio sopra capisce il parlato o nessuno dei suoi modelli risponde. Firefox non ha un riconoscimento vocale. Nell'app per Android è gratis e funziona anche senza HTTPS. A ognuno viene detto una volta, prima del primo uso, chi può elaborare ciò che viene detto.",
         "tr": "Yukarıdaki hiçbir hizmet konuşmayı anlamadığında veya modellerinden hiçbiri yanıt vermediğinde kullanılır. Firefox'ta konuşma tanıma yoktur. Android uygulamasında ücretsizdir ve HTTPS olmadan da çalışır. Söylenenleri kimin işleyebileceği her kişiye ilk kullanımdan önce bir kez bildirilir.",
         "ar": "تُستخدم حين لا تفهم الكلام أي خدمة أعلاه، أو حين لا يجيب أي من نماذجها. ليس في Firefox تعرّف على الكلام. في تطبيق Android تكون الميزة مجانية وتعمل دون HTTPS أيضًا. يُبلَّغ كل شخص مرة واحدة، قبل أول استخدام، بمن قد يعالج ما يُقال."
       },
@@ -898,19 +907,19 @@
         "en": "Names of people, places or products that are otherwise written wrongly, separated by commas, 600 characters at most. The device's recognition takes such names from Android 13 on, a browser's takes none. Only what stands here is handed on, never titles or texts of pages.",
         "fr": "Noms de personnes, de lieux ou de produits qui sinon sont mal écrits, séparés par des virgules, 600 caractères au plus. La reconnaissance de l'appareil accepte ces noms à partir d'Android 13, celle d'un navigateur n'en accepte pas. Seul ce qui est écrit ici est transmis, jamais des titres ou des textes de pages.",
         "de": "Namen von Personen, Orten oder Produkten, die sonst falsch geschrieben werden, durch Kommas getrennt, höchstens 600 Zeichen. Die Spracherkennung des Geräts nimmt solche Namen ab Android 13 an, die eines Browsers nie. Weitergegeben wird nur, was hier steht, nie Titel oder Texte von Seiten.",
-        "es": "Nombres de personas, lugares o productos que si no se escriben mal, separados por comas, 600 caracteres como máximo. El reconocimiento del dispositivo admite estos nombres desde Android 13; el de un navegador, nunca. Solo se transmite lo que está escrito aquí, nunca títulos ni textos de páginas.",
+        "es": "Nombres de personas, lugares o productos que de otro modo se escriben mal, separados por comas, 600 caracteres como máximo. El reconocimiento del dispositivo admite estos nombres desde Android 13; el de un navegador, nunca. Solo se transmite lo que está escrito aquí, nunca títulos ni textos de páginas.",
         "it": "Nomi di persone, luoghi o prodotti che altrimenti vengono scritti male, separati da virgole, al massimo 600 caratteri. Il riconoscimento del dispositivo accetta questi nomi da Android 13, quello di un browser mai. Viene trasmesso solo ciò che è scritto qui, mai titoli o testi di pagine.",
         "tr": "Aksi hâlde yanlış yazılan kişi, yer veya ürün adları, virgülle ayrılmış, en fazla 600 karakter. Cihazın konuşma tanıması bu adları Android 13'ten itibaren kabul eder, tarayıcınınki hiç kabul etmez. Yalnızca burada yazanlar iletilir, sayfaların başlıkları veya metinleri asla iletilmez.",
         "ar": "أسماء أشخاص أو أماكن أو منتجات تُكتب خطأً بدون ذلك، مفصولة بفواصل، 600 حرف كحد أقصى. تقبل ميزة التعرّف على الكلام في الجهاز هذه الأسماء بدءًا من Android 13، ولا تقبلها ميزة المتصفح أبدًا. لا يُنقل إلا ما كُتب هنا، ولا تُنقل أبدًا عناوين الصفحات أو نصوصها."
       },
       "notice": {
-        "en": "They go with each recording to the speech service, and to the device's recognition in the Android app.",
-        "fr": "Ils vont avec chaque enregistrement au service vocal et, dans l'application Android, à la reconnaissance de l'appareil.",
-        "de": "Sie gehen mit jeder Aufnahme an den Sprachdienst und in der Android-App an die Spracherkennung des Geräts.",
-        "es": "Van con cada grabación al servicio de voz y, en la aplicación de Android, al reconocimiento del dispositivo.",
-        "it": "Vanno con ogni registrazione al servizio vocale e, nell'app per Android, al riconoscimento del dispositivo.",
-        "tr": "Her kayıtla birlikte konuşma hizmetine ve Android uygulamasında cihazın konuşma tanımasına gider.",
-        "ar": "تُرسل مع كل تسجيل إلى خدمة الكلام، وفي تطبيق Android إلى ميزة التعرّف على الكلام في الجهاز."
+        "en": "They go with each recording to the speech service, and to the device's recognition in the Android app. Where that one is allowed, everybody who may use the assistant can read them.",
+        "fr": "Ils vont avec chaque enregistrement au service vocal et, dans l'application Android, à la reconnaissance de l'appareil. Si celle-ci est autorisée, tous ceux qui peuvent utiliser l'assistant peuvent les lire.",
+        "de": "Sie gehen mit jeder Aufnahme an den Sprachdienst und in der Android-App an die Spracherkennung des Geräts. Ist diese erlaubt, können alle sie lesen, die den Assistenten nutzen dürfen.",
+        "es": "Van con cada grabación al servicio de voz y, en la aplicación de Android, al reconocimiento del dispositivo. Si este está permitido, pueden leerlos todas las personas que pueden usar el asistente.",
+        "it": "Vanno con ogni registrazione al servizio vocale e, nell'app per Android, al riconoscimento del dispositivo. Se questo è consentito, può leggerli chiunque possa usare l'assistente.",
+        "tr": "Her kayıtla birlikte konuşma hizmetine ve Android uygulamasında cihazın konuşma tanımasına gider. Buna izin verildiyse asistanı kullanabilen herkes bunları okuyabilir.",
+        "ar": "تُرسل مع كل تسجيل إلى خدمة الكلام، وفي تطبيق Android إلى ميزة التعرّف على الكلام في الجهاز. وإن كانت هذه الميزة مسموحًا بها، أمكن لكل من يحق له استخدام المساعد قراءتها."
       }
     },
     {
@@ -982,22 +991,22 @@
         }
       ],
       "help": {
-        "en": "Finds passages that say the same thing in other words.",
-        "fr": "Trouve les passages qui disent la même chose avec d'autres mots.",
-        "de": "Findet Abschnitte, die dasselbe mit anderen Worten sagen.",
-        "es": "Encuentra pasajes que dicen lo mismo con otras palabras.",
-        "it": "Trova i passaggi che dicono la stessa cosa con altre parole.",
-        "tr": "Aynı şeyi başka sözcüklerle söyleyen bölümleri bulur.",
-        "ar": "يعثر على مقاطع تقول الشيء نفسه بكلمات أخرى."
+        "en": "The assistant then also finds passages that say the same thing in other words, as long as \"Questions on everything one can read\" is on.",
+        "fr": "L'assistant trouve alors aussi les passages qui disent la même chose avec d'autres mots, tant que « Questions sur tout ce qu'on peut lire » est activé.",
+        "de": "Der Assistent findet dann auch Abschnitte, die dasselbe mit anderen Worten sagen, solange „Fragen zu allem, was man lesen darf“ eingeschaltet ist.",
+        "es": "El asistente encuentra entonces también pasajes que dicen lo mismo con otras palabras, siempre que «Preguntas sobre todo lo que se puede leer» esté activado.",
+        "it": "L'assistente trova allora anche i passaggi che dicono la stessa cosa con altre parole, purché «Domande su tutto ciò che si può leggere» sia attivato.",
+        "tr": "“Okunabilen her şeyle ilgili sorular” açıkken asistan, aynı şeyi başka sözcüklerle söyleyen bölümleri de bulur.",
+        "ar": "يعثر المساعد عندئذ أيضًا على مقاطع تقول الشيء نفسه بكلمات أخرى، ما دام «أسئلة عن كل ما يمكن قراءته» مفعّلًا."
       },
       "notice": {
-        "en": "The text of every page is sent to this service to be indexed (all of it, in the background): with a service outside your network, only choose it if that is acceptable. Ollama keeps everything at home.",
-        "fr": "Le texte de toutes les pages est envoyé à ce service pour être indexé (en entier, en arrière-plan) : avec un service hors de votre réseau, ne le choisissez que si c'est acceptable. Ollama garde tout chez vous.",
-        "de": "Der Text aller Seiten wird zur Indexierung an diesen Dienst gesendet (vollständig, im Hintergrund): Wähle einen Dienst außerhalb deines Netzwerks nur, wenn das vertretbar ist. Ollama behält alles bei dir.",
-        "es": "El texto de todas las páginas se envía a este servicio para indexarlo (entero, en segundo plano): con un servicio fuera de tu red, elígelo solo si es aceptable. Ollama lo guarda todo en casa.",
-        "it": "Il testo di tutte le pagine viene inviato a questo servizio per l'indicizzazione (per intero, in background): con un servizio fuori dalla propria rete, sceglierlo solo se è accettabile. Ollama tiene tutto in casa.",
-        "tr": "Her sayfanın metni dizine eklenmek üzere bu hizmete gönderilir (hepsi, arka planda): Ağınızın dışındaki bir hizmeti yalnızca bu sizin için uygunsa seçin. Ollama her şeyi evde tutar.",
-        "ar": "يُرسل نص كل صفحة إلى هذه الخدمة لفهرسته (كله، في الخلفية): فلا تختر خدمة خارج شبكتك إلا إن كان ذلك مقبولًا. مع Ollama يبقى كل شيء لديك."
+        "en": "The text of every page is sent to this service to be indexed (all of it, in the background): with a service outside your network, only choose it if that is acceptable. A paid service bills this too, and it counts toward no limit. Ollama keeps everything at home.",
+        "fr": "Le texte de toutes les pages est envoyé à ce service pour être indexé (en entier, en arrière-plan) : avec un service hors de votre réseau, ne le choisissez que si c'est acceptable. Un service payant facture aussi cela, qui ne compte dans aucune limite. Ollama garde tout chez vous.",
+        "de": "Der Text aller Seiten wird zur Indexierung an diesen Dienst gesendet (vollständig, im Hintergrund): Wähle einen Dienst außerhalb deines Netzwerks nur, wenn das vertretbar ist. Ein bezahlter Dienst berechnet auch das, und es zählt zu keinem Limit. Ollama behält alles bei dir.",
+        "es": "El texto de todas las páginas se envía a este servicio para indexarlo (entero, en segundo plano): con un servicio fuera de tu red, elígelo solo si es aceptable. Un servicio de pago también factura esto, que no cuenta para ningún límite. Ollama lo guarda todo en casa.",
+        "it": "Il testo di tutte le pagine viene inviato a questo servizio per l'indicizzazione (per intero, in background): con un servizio fuori dalla propria rete, sceglierlo solo se è accettabile. Un servizio a pagamento fattura anche questo, che non conta per nessun limite. Ollama tiene tutto in casa.",
+        "tr": "Her sayfanın metni dizine eklenmek üzere bu hizmete gönderilir (hepsi, arka planda): Ağınızın dışındaki bir hizmeti yalnızca bu sizin için uygunsa seçin. Ücretli bir hizmet bunu da faturalandırır ve bu hiçbir sınıra dahil edilmez. Ollama her şeyi evde tutar.",
+        "ar": "يُرسل نص كل صفحة إلى هذه الخدمة لفهرسته (كله، في الخلفية): فلا تختر خدمة خارج شبكتك إلا إن كان ذلك مقبولًا. تحاسبك الخدمة المدفوعة على ذلك أيضًا، ولا يُحتسب ضمن أي حد. مع Ollama يبقى كل شيء لديك."
       }
     },
     {
@@ -1183,13 +1192,13 @@
         }
       ],
       "help": {
-        "en": "How much the model thinks before it answers an entry of the menu of a selection (summarise, translate…). Service default: nothing is sent, the service decides. Off: no thinking where the service has such a value, else the least (with Claude, Low: some models refuse thinking turned off). A level the service lacks becomes the nearest one below. With Claude, choose Low to keep the speed of earlier versions.",
-        "fr": "Combien le modèle réfléchit avant de répondre à une entrée du menu d'une sélection (résumer, traduire…). Par défaut du service : rien n'est envoyé, le service décide. Désactivé : aucune réflexion là où le service a cette valeur, sinon le moins possible (avec Claude, Faible : certains modèles refusent la réflexion désactivée). Un niveau que le service n'a pas devient le plus proche en dessous. Avec Claude, choisissez Faible pour garder la vitesse des versions précédentes.",
-        "de": "Wie viel das Modell nachdenkt, bevor es auf einen Eintrag im Menü einer Auswahl antwortet (zusammenfassen, übersetzen…). Standard des Dienstes: Es wird nichts gesendet, der Dienst entscheidet. Aus: kein Nachdenken, wo der Dienst diesen Wert kennt, sonst so wenig wie möglich (mit Claude Niedrig: Manche Modelle lehnen ausgeschaltetes Nachdenken ab). Eine Stufe, die der Dienst nicht hat, wird zur nächstniedrigeren. Wähle mit Claude Niedrig, um die Geschwindigkeit früherer Versionen zu behalten.",
-        "es": "Cuánto piensa el modelo antes de responder a una entrada del menú de una selección (resumir, traducir…). Predeterminado del servicio: no se envía nada, el servicio decide. Desactivado: sin razonamiento donde el servicio tiene ese valor, si no el mínimo (con Claude, Bajo: algunos modelos rechazan el razonamiento desactivado). Un nivel que el servicio no tiene pasa al más cercano por debajo. Con Claude, elige Bajo para mantener la velocidad de las versiones anteriores.",
-        "it": "Quanto il modello ragiona prima di rispondere a una voce del menu di una selezione (riassumere, tradurre…). Predefinito del servizio: non viene inviato nulla, decide il servizio. Disattivato: nessun ragionamento dove il servizio ha questo valore, altrimenti il minimo (con Claude, Basso: alcuni modelli rifiutano il ragionamento disattivato). Un livello che il servizio non ha diventa il più vicino inferiore. Con Claude, scegliere Basso per mantenere la velocità delle versioni precedenti.",
-        "tr": "Modelin, bir seçimin menüsündeki bir öğeyi (özetle, çevir…) yanıtlamadan önce ne kadar düşündüğü. Hizmetin varsayılanı: Hiçbir şey gönderilmez, hizmet karar verir. Kapalı: Hizmette böyle bir değer varsa düşünme olmaz, yoksa en azı kullanılır (Claude'da Düşük: Bazı modeller düşünmenin kapatılmasını reddeder). Hizmette bulunmayan bir düzey, altındaki en yakın düzey olur. Claude ile önceki sürümlerin hızını korumak için Düşük'ü seçin.",
-        "ar": "مقدار تفكير النموذج قبل أن يجيب عن بند من قائمة النص المحدد (تلخيص، ترجمة…). الافتراضي لدى الخدمة: لا يُرسل شيء، والخدمة هي التي تقرر. غير مفعّل: لا تفكير إن كان لدى الخدمة قيمة كهذه، وإلا فالأقل (مع Claude: منخفض، لأن بعض النماذج ترفض إيقاف التفكير). المستوى غير الموجود لدى الخدمة يصبح أقرب مستوى دونه. مع Claude اختر «منخفض» للحفاظ على سرعة الإصدارات السابقة."
+        "en": "How much the model thinks before it answers an entry of the menu of a selection (summarise, translate…). Service default: nothing is sent, the service decides. Off: no thinking where the service has such a value, else the least (with Claude, Low: some models refuse thinking turned off). A level the service lacks becomes the nearest one it has. With Claude, choose Low to keep the speed of earlier versions.",
+        "fr": "Combien le modèle réfléchit avant de répondre à une entrée du menu d'une sélection (résumer, traduire…). Par défaut du service : rien n'est envoyé, le service décide. Désactivé : aucune réflexion là où le service a cette valeur, sinon le moins possible (avec Claude, Faible : certains modèles refusent la réflexion désactivée). Un niveau que le service n'a pas devient le plus proche qu'il ait. Avec Claude, choisissez Faible pour garder la vitesse des versions précédentes.",
+        "de": "Wie viel das Modell nachdenkt, bevor es auf einen Eintrag im Menü einer Auswahl antwortet (zusammenfassen, übersetzen…). Standard des Dienstes: Es wird nichts gesendet, der Dienst entscheidet. Aus: kein Nachdenken, wo der Dienst diesen Wert kennt, sonst so wenig wie möglich (mit Claude Niedrig: Manche Modelle lehnen ausgeschaltetes Nachdenken ab). Eine Stufe, die der Dienst nicht hat, wird zur nächstgelegenen. Wähle mit Claude Niedrig, um die Geschwindigkeit früherer Versionen zu behalten.",
+        "es": "Cuánto piensa el modelo antes de responder a una entrada del menú de una selección (resumir, traducir…). Predeterminado del servicio: no se envía nada, el servicio decide. Desactivado: sin razonamiento donde el servicio tiene ese valor, si no el mínimo (con Claude, Bajo: algunos modelos rechazan el razonamiento desactivado). Un nivel que el servicio no tiene pasa al más cercano que tenga. Con Claude, elige Bajo para mantener la velocidad de las versiones anteriores.",
+        "it": "Quanto il modello ragiona prima di rispondere a una voce del menu di una selezione (riassumere, tradurre…). Predefinito del servizio: non viene inviato nulla, decide il servizio. Disattivato: nessun ragionamento dove il servizio ha questo valore, altrimenti il minimo (con Claude, Basso: alcuni modelli rifiutano il ragionamento disattivato). Un livello che il servizio non ha diventa il più vicino che ha. Con Claude, scegliere Basso per mantenere la velocità delle versioni precedenti.",
+        "tr": "Modelin, bir seçimin menüsündeki bir öğeyi (özetle, çevir…) yanıtlamadan önce ne kadar düşündüğü. Hizmetin varsayılanı: Hiçbir şey gönderilmez, hizmet karar verir. Kapalı: Hizmette böyle bir değer varsa düşünme olmaz, yoksa en azı kullanılır (Claude'da Düşük: Bazı modeller düşünmenin kapatılmasını reddeder). Hizmette bulunmayan bir düzey, hizmetteki en yakın düzey olur. Claude ile önceki sürümlerin hızını korumak için Düşük'ü seçin.",
+        "ar": "مقدار تفكير النموذج قبل أن يجيب عن بند من قائمة النص المحدد (تلخيص، ترجمة…). الافتراضي لدى الخدمة: لا يُرسل شيء، والخدمة هي التي تقرر. غير مفعّل: لا تفكير إن كان لدى الخدمة قيمة كهذه، وإلا فالأقل (مع Claude: منخفض، لأن بعض النماذج ترفض إيقاف التفكير). المستوى غير الموجود لدى الخدمة يصبح أقرب مستوى لديها. مع Claude اختر «منخفض» للحفاظ على سرعة الإصدارات السابقة."
       },
       "notice": {
         "en": "A higher effort is slower and costs more.",
@@ -1292,8 +1301,8 @@
         "en": "How much the model thinks before it answers in the chat. A higher effort answers hard questions better and looks things up in more rounds. In a conversation, a person may choose Fast (Low), Thorough (High) or Maximum, up to the highest effort allowed below; guests always get the one set here.",
         "fr": "Combien le modèle réfléchit avant de répondre dans le chat. Un effort plus élevé répond mieux aux questions difficiles et laisse une réponse chercher en plus de tours. Dans une conversation, chacun peut choisir Rapide (Faible), Approfondi (Élevé) ou Maximum, jusqu'à l'effort le plus élevé permis ci-dessous ; les invités ont toujours celui qui est réglé ici.",
         "de": "Wie viel das Modell nachdenkt, bevor es im Chat antwortet. Ein höherer Aufwand beantwortet schwere Fragen besser und lässt eine Antwort in mehr Runden nachsehen. In einem Chat kann jede Person Schnell (Niedrig), Gründlich (Hoch) oder Maximal wählen, bis zum höchsten unten erlaubten Aufwand; Gäste bekommen immer den hier eingestellten.",
-        "es": "Cuánto piensa el modelo antes de responder en el chat. Un esfuerzo más alto responde mejor a preguntas difíciles y deja que una respuesta consulte en más rondas. En una conversación, cada persona puede elegir Rápido (Bajo), A fondo (Alto) o Máximo, hasta el esfuerzo más alto permitido abajo; los invitados siempre tienen el que se elige aquí.",
-        "it": "Quanto il modello ragiona prima di rispondere nella chat. Un impegno più alto risponde meglio alle domande difficili e lascia che una risposta consulti in più giri. In una conversazione ognuno può scegliere Veloce (Basso), A fondo (Alto) o Massimo, fino all'impegno più alto consentito sotto; gli ospiti hanno sempre quello scelto qui.",
+        "es": "Cuánto piensa el modelo antes de responder en el chat. Un esfuerzo más alto responde mejor a preguntas difíciles y permite más rondas de búsqueda para una respuesta. En una conversación, cada persona puede elegir Rápido (Bajo), A fondo (Alto) o Máximo, hasta el esfuerzo más alto permitido abajo; los invitados siempre tienen el que se elige aquí.",
+        "it": "Quanto il modello ragiona prima di rispondere nella chat. Un impegno più alto risponde meglio alle domande difficili e consente più giri di ricerca per una risposta. In una conversazione ognuno può scegliere Veloce (Basso), A fondo (Alto) o Massimo, fino all'impegno più alto consentito sotto; gli ospiti hanno sempre quello scelto qui.",
         "tr": "Modelin sohbette yanıt vermeden önce ne kadar düşündüğü. Daha yüksek bir düzey zor soruları daha iyi yanıtlar ve bir yanıtın daha çok turda araştırma yapmasını sağlar. Bir sohbette kişi, aşağıda izin verilen en yüksek düzeye kadar Hızlı (Düşük), Ayrıntılı (Yüksek) veya En yüksek seçebilir; misafirler her zaman burada seçilen düzeyi kullanır.",
         "ar": "مقدار تفكير النموذج قبل أن يجيب في المحادثة. الجهد الأعلى يجيب عن الأسئلة الصعبة بشكل أفضل ويتيح للإجابة البحث في جولات أكثر. يمكن للشخص في المحادثة أن يختار «سريع» (منخفض) أو «متعمّق» (عالٍ) أو «أقصى»، حتى أعلى جهد مسموح به أدناه؛ أما الضيوف فلهم دائمًا المستوى المختار هنا."
       },
@@ -1398,8 +1407,8 @@
         "en": "How much the model thinks in AI runs, the tasks it works through in several steps in the background. AI runs come from routines, once administrators allow them; the chat starts none, as it looks things up by itself. A higher effort also gives a run more time. An effort chosen for one run goes up to the highest effort allowed below, or up to the one set here when that is higher.",
         "fr": "Combien le modèle réfléchit dans les exécutions d'IA, les tâches qu'il traite en plusieurs étapes en arrière-plan. Les exécutions d'IA viennent des routines, une fois permises par les administrateurs ; le chat n'en lance pas, il cherche lui-même. Un effort plus élevé donne aussi plus de temps à une exécution. L'effort choisi pour une exécution va jusqu'au plus élevé permis ci-dessous, ou jusqu'à celui qui est réglé ici s'il est plus élevé.",
         "de": "Wie viel das Modell bei KI-Ausführungen nachdenkt, den Aufgaben, die es im Hintergrund in mehreren Schritten bearbeitet. KI-Ausführungen kommen von Routinen, sobald Administratoren sie erlauben; der Chat startet keine, er sieht selbst nach. Ein höherer Aufwand gibt einer Ausführung auch mehr Zeit. Der für eine Ausführung gewählte Aufwand reicht bis zum höchsten unten erlaubten oder bis zum hier eingestellten, wenn der höher ist.",
-        "es": "Cuánto piensa el modelo en las ejecuciones de IA, las tareas que trabaja en varios pasos en segundo plano. Las ejecuciones de IA vienen de las rutinas, cuando los administradores las permiten; el chat no inicia ninguna, consulta por sí mismo. Un esfuerzo más alto también da más tiempo a una ejecución. El esfuerzo elegido para una ejecución llega hasta el más alto permitido abajo, o hasta el que se elige aquí si es más alto.",
-        "it": "Quanto il modello ragiona nelle esecuzioni di IA, i compiti che elabora in più passaggi in background. Le esecuzioni di IA vengono dalle routine, una volta consentite dagli amministratori; la chat non ne avvia, consulta da sé. Un impegno più alto dà anche più tempo a un'esecuzione. L'impegno scelto per un'esecuzione arriva fino al più alto consentito sotto, o fino a quello scelto qui se è più alto.",
+        "es": "Cuánto piensa el modelo en las ejecuciones de IA, las tareas que trabaja en varios pasos en segundo plano. Las ejecuciones de IA vienen de las rutinas, cuando los administradores las permiten; el chat no inicia ninguna, busca por sí mismo. Un esfuerzo más alto también da más tiempo a una ejecución. El esfuerzo elegido para una ejecución llega hasta el más alto permitido abajo, o hasta el que se elige aquí si es más alto.",
+        "it": "Quanto il modello ragiona nelle esecuzioni di IA, i compiti che elabora in più passaggi in background. Le esecuzioni di IA vengono dalle routine, una volta consentite dagli amministratori; la chat non ne avvia, cerca da sé. Un impegno più alto dà anche più tempo a un'esecuzione. L'impegno scelto per un'esecuzione arriva fino al più alto consentito sotto, o fino a quello scelto qui se è più alto.",
         "tr": "Modelin yapay zekâ çalıştırmalarında, yani arka planda birkaç adımda ele aldığı işlerde ne kadar düşündüğü. Yöneticiler izin verdiğinde yapay zekâ çalıştırmalarını rutinler başlatır; sohbet kendisi araştırma yaptığı için çalıştırma başlatmaz. Daha yüksek bir düzey çalıştırmaya daha çok süre de verir. Tek bir çalıştırma için seçilen düzey, aşağıda izin verilen en yüksek düzeye ya da daha yüksekse burada seçilen düzeye kadar çıkar.",
         "ar": "مقدار تفكير النموذج في عمليات تشغيل الذكاء الاصطناعي، وهي مهام ينجزها على خطوات في الخلفية. تبدأ الروتينات عمليات تشغيل الذكاء الاصطناعي حين يسمح المسؤولون بذلك؛ ولا تبدأ المحادثة أيًا منها لأنها تبحث بنفسها. الجهد الأعلى يمنح التشغيل وقتًا أطول أيضًا. يصل الجهد المختار لتشغيل واحد حتى أعلى جهد مسموح به أدناه، أو حتى المستوى المختار هنا إن كان أعلى."
       },

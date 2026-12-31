@@ -146,6 +146,8 @@ describe("AI assistant plugin: what it says of itself to administrators", () => 
     // The search service is the chat's and the routines', and the chat asks first.
     expect(help("webService").en).toContain("The service the chat and routines search the web with");
     expect(help("webService").en).toContain("The chat asks the person first");
+    // The administrator who reads this is who allows the web: it says where.
+    expect(help("webService").en).toContain("once the web is allowed in Administration › AI.");
     expect(help("webService").en).toContain("Each search of the chat counts as one request of the day.");
     // Each of them says it in every language: none is left as it was.
     for (const key of ["effortChat", "effortRuns", "webService"]) {

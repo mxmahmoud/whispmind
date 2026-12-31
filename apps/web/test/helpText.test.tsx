@@ -71,14 +71,16 @@ describe("the settings of the plugins that come along", () => {
     const must: Record<string, string[]> = {
       provider: ["goes to this service"],
       apiKey: ["deletes it"],
-      address: ["Empty: OpenAI itself", "http://nas.local:11434", "http://192.168.1.20:1234/v1"],
+      // With another service chosen, an empty address doesn't stand for OpenAI: it is only for these two.
+      address: ["Only for Ollama (empty: http://localhost:11434)", "(empty: OpenAI itself)", "http://nas.local:11434", "http://192.168.1.20:1234/v1"],
+      dailyLimit: ["each call of the model counts", "each web search", "each recording"],
       tokenPriceIn: ["to administrators only"],
       allowGuests: ["not people invited from outside"],
       askWorkspace: ["is sent to the model"],
-      appHelp: ["go with each question"],
+      appHelp: ["goes with each question", "the parts of its help that fit it"],
       keepChats: ["only they can read them"],
       chatRetentionDays: ["is deleted"],
-      webService: ["never the text of a page", "counts as one request", "Never for guests", "Check its terms"],
+      webService: ["allowed in Administration › AI", "never the text of a page", "counts as one request", "Never for guests", "Check its terms"],
       webAddress: ["“json” in the list search.formats"],
       webKey: ["deletes it"],
       voiceAddress: ["What a person says goes to this service", "counts as one request", "https://openrouter.ai/api/v1"],
@@ -89,8 +91,8 @@ describe("the settings of the plugins that come along", () => {
       voiceSpeechModel: ["up to 5 separated by commas", "goes to the speech service", "4,000 characters count as one request"],
       voiceName: ["one for each in the same order"],
       voiceBrowser: ["as Chrome does with Google", "its maker or Google may process"],
-      voiceWords: ["separated by commas", "go with each recording to the speech service"],
-      embeddings: ["The text of every page is sent to this service"],
+      voiceWords: ["separated by commas", "go with each recording to the speech service", "everybody who may use the assistant can read them"],
+      embeddings: ["The text of every page is sent to this service", "counts toward no limit"],
       embeddingModel: ["indexes everything again"],
       embeddingKey: ["deletes it"],
       effortQuick: ["costs more"],
@@ -101,6 +103,19 @@ describe("the settings of the plugins that come along", () => {
     expect(Object.entries(must).flatMap(([key, parts]) => parts.filter((part) => !seen[key]!.includes(part)).map((part) => `${key}: ${part}`))).toEqual([]);
     // One that is split has been looked at: its `notice` is empty where there is nothing to point out.
     expect(assistant.filter((s) => splitHelp(localizeSetting(s).help ?? "").more && s.notice === undefined).map((s) => s.key)).toEqual([]);
+  });
+
+  it("name another setting or a choice as it is called there, in every language", () => {
+    const text = (key: string) => assistant.map(localizeSetting).find((s) => s.key === key)!;
+    for (const locale of LOCALES) {
+      setLocaleResolver(() => locale);
+      const compatible = text("provider").options!.find((o) => o.value === "openai")!.label;
+      expect(text("address").help, locale).toContain(compatible);
+      expect(text("effortStyle").help, locale).toContain(compatible);
+      // The search by meaning is the assistant's, and does nothing without the questions on everything.
+      expect(splitHelp(text("embeddings").help!).line, locale).toContain(text("askWorkspace").label);
+    }
+    setLocaleResolver(() => "en");
   });
 
   it("stand under headings in the assistant, with what is needed first at the top", () => {
