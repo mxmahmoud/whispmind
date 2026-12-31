@@ -2628,7 +2628,7 @@ describe("the microphone and the speech service", () => {
       await c.speak(1000);
       await c.pass(5000);
     }
-    expect([c.state(), c.seen.value, c.seen.problems.slice(1)]).toEqual(["on", "One. Two. … Four.", ["A part of what you said is missing where “…” stands. The speech service can't be reached."]]);
+    expect([c.state(), c.seen.value, c.seen.problems.slice(1)]).toEqual(["on", "One. Two. … Four.", ["Part of what you said is missing where you see “…”. The speech service can't be reached."]]);
     await c.press();
     await c.pass(10);
     expect([c.state(), c.seen.value, c.seen.problems.length]).toEqual(["off", "One. Two. … Four.", 2]);

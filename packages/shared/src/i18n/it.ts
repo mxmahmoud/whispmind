@@ -686,7 +686,7 @@ export const it: Catalogue = {
   "ai.voice.stopReading": "Interrompi la lettura",
   "ai.voice.table": { one: "una tabella con una riga", other: "una tabella con {count} righe" },
   "ai.voice.talk": "Parla",
-  "ai.voice.tap": "Tocca un punto qualsiasi qui per parlare.",
+  "ai.voice.tap": "Tocca qui in un punto qualsiasi per parlare.",
   "ai.voice.there": "Di' «aggiungilo lo stesso» se lo vuoi due volte.",
   "ai.voice.thinking": "Sta pensando",
   "ai.voice.undo": "Di' «annulla» per tornare indietro.",

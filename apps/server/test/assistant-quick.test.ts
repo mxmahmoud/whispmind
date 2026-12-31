@@ -778,7 +778,7 @@ describe("AI assistant: an answer that looks things up", () => {
     const [chatId, onPage] = [await newChat({ scope: "all" }), await newChat({ scope: "page", pageId: page })];
     const long = `${"word ".repeat(1_600)}end`;
     const messages = [{ role: "user", content: long }];
-    const said = "Une question compte au plus 8 000 caractères. Raccourcissez-la ou envoyez-la en plusieurs fois.";
+    const said = "Une question ne peut pas dépasser 8 000 caractères. Raccourcissez-la ou envoyez-la en plusieurs fois.";
     for (const way of [{ way: "quick" }, {}])
       for (const [path, body] of [["/ask", { chatId, question: long }], ["/ask", { messages }], ["/chat", { chatId: onPage, question: long }], ["/chat", { pageId: page, title: "Hall", text: "Oak.", messages }], ["/runs", { chatId, question: long }]] as const) {
         const res = await boris.post(`${A}${path}`, { ...way, ...body });

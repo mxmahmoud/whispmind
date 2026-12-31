@@ -2425,7 +2425,7 @@ export const ar: Catalogue = {
   "error.aiProposalOverwrites": "يستبدل هذا التغيير خلايا أو يفرغها. راجعه قبل تطبيقه.",
   "error.aiProposalPartly": "الصفوف المضافة: {done} من {total}. ثم توقف: {reason}",
   "error.aiProposalRights": "لم يعد بإمكانك سوى القراءة هنا، لذا لا يمكن تطبيق التغيير.",
-  "error.aiQuestionLong": "لا يزيد السؤال على {max} حرف. اختصره أو أرسله على أجزاء.",
+  "error.aiQuestionLong": "لا يمكن أن يزيد السؤال على {max} حرف. اختصره أو أرسله على أجزاء.",
   "error.aiRunBusy": "هناك تشغيل جارٍ في هذه المحادثة. انتظر انتهاءه أو أوقفه.",
   "error.aiRunsOpen": "الحد الأقصى لعمليات التشغيل المتزامنة هو {max}. انتظر انتهاء إحداها أو أوقفها.",
   "error.aiRunsPerDay": "الحد الأقصى لعمليات التشغيل خلال 24 ساعة هو {max}. حاول مرة أخرى لاحقًا.",
