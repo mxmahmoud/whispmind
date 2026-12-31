@@ -1722,7 +1722,7 @@ function buildServer(
     {
       title: "Check off to-dos",
       description:
-        "Checks to-dos of list_todos (or unchecks them), in their pages, where people see it at once, or marks reminders as done. One that repeats comes back on its next day, which the answer gives (backOn). One whose text changed meanwhile is refused, and the others are done. For tasks that are rows of a database, use update_database_row.",
+        "Checks to-dos of list_todos (or unchecks them), in their pages, where people see it at once, or marks reminders as done. One that repeats is open again from its next day on (backOn), when somebody next opens its page in the app. One whose text changed meanwhile is refused, and the others are done. For tasks that are rows of a database, use update_database_row.",
       inputSchema: {
         todos: z
           .array(
