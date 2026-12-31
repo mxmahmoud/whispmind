@@ -47,8 +47,9 @@ export function createFollower<M extends Followed>() {
   let paused: Place | null = null;
   /** The answer found. */
   let found: Place | null = null;
-  /** Whether it waited for a yes or a no when it was last looked at. */
+  /** Whether it waited for a yes or a no when it was last looked at, and whether it had failed. */
   let waited = false;
+  let failed = false;
   /** How often an answer was seen to go on after it had waited. */
   let part = 0;
   /** The newest answer of the conversation, if it waited for a yes or a no when it was last looked at, whoever had asked. */
@@ -80,7 +81,7 @@ export function createFollower<M extends Followed>() {
     asked(messages: M[]) {
       said = true;
       found = null;
-      waited = false;
+      waited = failed = false;
       known = new Set(messages.flatMap((m) => (answers(m) && m.askId ? [m.askId] : [])));
       from = messages.length;
       paused = waitingIn(messages);
@@ -88,7 +89,7 @@ export function createFollower<M extends Followed>() {
 
     /**
      * The answer to what was said last, as the conversation has it now; null while there is none. `part` grows each time an
-     * answer goes on after it had waited for a yes or a no: what it says then is another text, to be read from its beginning.
+     * answer goes on after it had waited for a yes or a no, or is written anew after it had failed: what it says then is another text, to be read from its beginning.
      * An answer to a typed question is followed too, from when its card is pressed.
      */
     of(messages: M[]): { message: M; part: number } | null {
@@ -110,15 +111,17 @@ export function createFollower<M extends Followed>() {
       const on = pressed(messages);
       if (on) {
         found = on;
-        waited = false;
+        waited = failed = false;
         part++;
       }
       if (!found) return null;
       const message = at(messages, found);
       if (!message) return null;
       const waits = !!message.consent;
-      if (waited && !waits && goesOn(message)) part++;
+      // The question was asked again after it had failed: it is written anew in its place.
+      if ((waited && !waits && goesOn(message)) || (failed && message.pending)) part++;
       waited = waits;
+      failed = !message.pending && !!message.error;
       return { message, part };
     },
   };

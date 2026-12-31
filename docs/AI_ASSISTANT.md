@@ -572,43 +572,74 @@ recognition, the chat has two more buttons beside the question field:
   it also ends after a longer pause; held down, only when you let go. One command lasts a minute at most, and two minutes
   without a word end it.
 
-The voice chat always says what it is doing: **Listening**, **Thinking**, **Speaking**, or **Microphone off**. Its large
-button does the next thing:
+The voice chat always says what it is doing: **Listening**, **Thinking**, **Speaking**, **Paused** or **Microphone
+off**. Its large button does the next thing:
 
 - while it listens, it sends what you said without waiting for the pause, also a yes or a no;
-- while the assistant thinks or looks something up, it stops the answer and listens to you again, also while the voice
-  only says that it is looking something up;
-- while it reads the answer, it stops the reading. An answer still being written is then written to its end and only
-  shown, and a second press stops it too;
+- while the assistant thinks, looks something up or speaks, the voice is silent at once and you are listened to. The
+  work goes on. A press anywhere in the window, beside its buttons, does the same;
 - while it asks whether it may look something up on the web, it skips the question and listens for your answer;
-- with the microphone off, it turns it on again.
+- when it is paused, it listens again.
+
+**You can always go on talking.** While an answer is worked on, the window shows for how long, "Working on it · 0:42",
+and what you say meanwhile isn't lost: the voice says "Okay, right after this.", and the words stand in the window, with
+**Discard** beside them. When the work is over, the voice says in a sentence what came of it, and then sends all that you
+said as one question. An answer whose reading you stopped is written to its end and can be read above; only what it
+changed is still said.
+
+**Cancel** beside the time ends the work, and so does "Cancel" said as the whole message, in any language of the app
+("Abbrechen", "Annuler", "Cancelar", "Annulla", "İptal", "إلغاء" and a few more). Nothing else ends it: "Cancel the
+appointment on Monday" is a task. "Stop" said right after you stopped the reading is about the reading alone. What was
+changed before stays, and the voice tells you so.
+
+What you say during the work was said before you knew the answer. So a "yes" is never taken for the answer to a question
+that comes up later, and "undo", "add it anyway" or "apply it" don't touch a change that you haven't heard of: the voice
+asks you to say it again.
+
+**The microphone button** beside the large one turns the microphone off, for a noise, a conversation in the room or a
+chance word. It is let go of at once, so that the sign of the browser or of the phone goes out, and the window says
+**Microphone off**. The assistant goes on reading and working, and what waits is still dealt with; a press while it reads
+makes it silent. Nothing but this button turns the microphone on again. Half a sentence that was heard isn't sent: it
+stays in the window with **Send** and **Discard**. (A speech service only understands whole turns: there, it is
+forgotten.) What you had said to its end is sent as usual. **M** on the keyboard does the same while the voice window has
+the focus. Each voice chat begins with the microphone on.
 
 With the browser's or the device's recognition, your words appear as you say them; with a speech service, once you
-pause. One turn lasts a minute at most. After two minutes without a word, or when something fails, the microphone is
-turned off, and the button turns it on again. When the connection breaks, the voice says so in a sentence, and later
-what came of your question. A question that was refused is in the field when the voice chat ends, to be sent again. The
-screen stays on while the voice chat listens, thinks, looks something up or speaks, where the browser can keep it on: a
-phone that turns its screen off hides the page, which ends the voice chat. The answer that was being worked on stands in
-the conversation afterwards, and isn't read aloud. With the microphone off, the screen goes off as it always does.
+pause. One turn lasts a minute at most. After two minutes without a word, or when the microphone fails, the voice chat is
+paused, and the large button goes on; while an answer is worked on, that time doesn't count. When the connection breaks,
+the voice says so in a sentence, and later what came of your question. When an answer fails, that is said too, and you are
+listened to again. A question that was refused, as the conversation is full, say, is in the field when the voice chat
+ends, to be sent again, and so is what you said and never sent. The screen stays on during a voice chat, where the browser
+can keep it on, unless it is paused: a phone that turns its screen off hides the page, which ends the voice chat. The
+answer that was being worked on stands in the conversation afterwards, and isn't read aloud.
 
-Escape, **End voice chat**, closing the chat, opening the history, hiding the tab and signing out all stop the microphone
-and the voice at once. So does going to another page while you ask about **This page**, as the chat closes then. With
-**Everything** the chat stays open from page to page, and the voice chat in it goes on: you can look at what it talks
-about, and end it in the panel. An answer being written goes on in the chat, as usual.
+Escape, **End voice chat** (the cross), closing the chat, opening the history, hiding the tab and signing out all stop
+the microphone and the voice at once. So does going to another page while you ask about **This page**, as the chat closes
+then. With **Everything** the chat stays open from page to page, and the voice chat in it goes on: you can look at what it
+talks about, and end it in the panel. An answer being written goes on in the chat, as usual.
 
 Everything you say is an ordinary question of the conversation, and counts as one. The answer is kept short, one to
 three sentences, and offers to go on when there is more to say. It is worked out at the effort **Fast**, unless you
-chose an effort for the conversation. What you ask for is changed as it would be if you had typed it: the voice says
-"Done." as soon as the change is made, and how to take it back, "Say “undo” to take it back.", once the answer is over.
-It also reads the line under the cards that says when some changes were left out, and names what is there already: say
-"add it anyway" if you want it twice. "Undo that" and its like, in all languages of the app ("geri al", "تراجع"),
-undo what the last answer changed. A change that waits still waits for **Apply**: no word presses that button, and the
-voice tells you so.
+chose an effort in this very conversation, as each new one begins at **Standard**; the window says which one is used.
+What you ask for is changed as it would be if you had typed it: the voice says "Done." as soon as the change is made, and
+how to take it back, "Say “undo” to take it back.", once the answer is over. It also reads the line under the cards that
+says when some changes were left out, and names what is there already: say "add it anyway" if you want it twice. "Undo
+that" and its like, in all languages of the app ("geri al", "تراجع"), undo what the last answer changed. A change that
+waits still waits for **Apply**: no word presses that button, and the voice tells you so, with the reason once in a voice
+chat. Where an answer has no words of its own, the voice names up to three of its changes and says how many more there
+are.
 
-**While it looks something up**, the voice says so, in sentences of its own that are read among those of the answer
-and never cut one off: "I'm looking it up on the web." before the first search or web page of an answer; "Still
-thinking." when it has thought for six seconds without a word; "One more moment." when it works on and nothing was said
-for eight seconds, and again after twice as long each time.
+**While it works**, the voice says what it does, in sentences of its own that are read among those of the answer and
+never cut one off, each once for an answer: "I'm looking it up on the web." before the first search or web page; "I'm
+going through your pages." or "Still thinking." when nothing was said for six seconds; "I'm writing it down now." when
+what it changes takes longer than three. After 20 seconds it says "This is taking a little longer. You can go on talking,
+and I'll let you know." Then it listens, and says nothing more until the answer is there. With the recognition of the
+browser or of the phone, which hears in short sessions, it listens for one session, and then waits for a press.
+
+**How fast it speaks** is set under **Speed** in the voice window, from 0.75 to 1.75 times as fast. It is kept on the
+device, counts from the next sentence, and holds for every voice there: that of the browser, that of a speech service
+(whose sound is played faster or slower in the same pitch; the service isn't told), and answers read aloud at a press. The
+Android app's own voice follows with version 6.5.0 of the app.
 
 **The web, aloud.** When an answer stops to ask whether it may look something up on the web, the voice asks what the
 card asks: "Shall I search the web for «swimming pool opening hours»? Say yes or no. Yes counts for this conversation."

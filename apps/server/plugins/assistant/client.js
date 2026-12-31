@@ -4224,14 +4224,15 @@ export async function activate(whispmind) {
     /**
      * Sends a question. `spoken`: asked by voice, and answered in few words. `askId`: that of the question, when it is
      * asked again; `answerOf`: the question whose answer it goes on with, when that one is no longer asked or failed.
-     * Says whether it was taken, once the answer is over.
+     * `typed`: the text field is what it came from, or goes back to when it is refused. Says whether it was taken, once the answer is
+     * over.
      */
-    const ask = async (question, spoken = false, askId = undefined, answerOf = undefined) => {
+    const ask = async (question, spoken = false, askId = undefined, answerOf = undefined, typed = !spoken) => {
       const q = question.trim();
       if (!q || blocked) return false;
       markAsked();
       // What was said was never in the text box: what stands there stays, such as a question that was refused before.
-      if (!spoken) setDraft("");
+      if (typed) setDraft("");
       setToCheck(false);
       stick.current = true;
       const result = await engine.send(S, q, {
@@ -4239,17 +4240,18 @@ export async function activate(whispmind) {
         ...ofPage(),
         ...(quickOn ? { way: "quick", spoken, openPageId: ctx.pageId, ...(answerOf ? { answerOf } : {}) } : {}),
       });
-      if (result.restore && !spoken) setDraft((now) => now || q);
+      if (result.restore && typed) setDraft((now) => now || q);
       return result.ok;
     };
     /**
      * Sends what is typed, suggested or said. While the assistant waits to hear whether it may look something up on the
      * web, a yes or a no is the answer to that, in whatever language it is said: it is sent as a press on the card would
      * be, and no question is added to the conversation. What is said with it goes along, unless the app knows that it was
-     * nothing more than the yes or the no. A yes by words counts for the conversation, never for good.
+     * nothing more than the yes or the no. A yes by words counts for the conversation, never for good. `early`: it was said before
+     * the assistant had asked, and is no answer to that, whatever its words are.
      */
-    const submit = async (question, spoken = false) => {
-      const said = answerIn(question);
+    const submit = async (question, spoken = false, early = false) => {
+      const said = early ? null : answerIn(question);
       if (!said) return ask(question, spoken);
       const words = question.trim();
       if (!spoken) setDraft("");
@@ -4262,11 +4264,13 @@ export async function activate(whispmind) {
       const q = [...S.messages].reverse().find((m) => m.role === "user")?.content;
       const failed = S.messages[S.messages.length - 1];
       if (!q) return;
+      // Asked by voice, it is answered in few words again, at the effort of a spoken one.
+      const spoken = failed.spoken === true;
       // It had changed something: under its own id the server would only give the same answer again, so it is asked anew,
       // as one that goes on with that.
-      if (failed.answer) void ask(q, false, undefined, changedUnder(failed));
+      if (failed.answer) void ask(q, spoken, undefined, changedUnder(failed), true);
       // The same question: should the server have done it after all, it isn't done twice.
-      else void ask(q, false, failed.askId, failed.answerOf);
+      else void ask(q, spoken, failed.askId, failed.answerOf, true);
     };
     /** Asks the question of an answer anew, one of whose lookups failed for the moment. What that one changed is found under its id, and not made twice. */
     const lookAgain = () => {
@@ -4316,6 +4320,10 @@ export async function activate(whispmind) {
     const efforts = Array.isArray(info?.efforts) ? info.efforts.filter((e) => EFFORT_NAMES[e]) : [];
     // An answer that looks things up is given the effort of the chat; the quick answer of an older server had one of its own.
     const level = S.effort !== "default" ? EFFORT_NAMES[S.effort] : LEVEL_NAMES[quickOn && !info.loop ? info.effort?.fast : info?.effort?.chat] ?? T.effortDefault;
+    // A spoken question is answered fast, unless another effort was chosen here, or thinking is turned off for the chat.
+    const spokenLevel = S.effort !== "default" ? EFFORT_NAMES[S.effort] : info?.effort?.chat === "off" ? T.levelOff : T.effortFast;
+    /** Words that were said and not taken: in the text field, as typed ones stay there, to be sent again. */
+    const toField = (words) => setDraft((now) => (now.includes(words) ? now : [now, words].filter(Boolean).join("\n")));
     const ws = info?.workspace;
     // What an answer looks up goes to the AI service like the rest; the words of a web search go to the search service.
     const searches = info?.loop?.web && info.loop.search && info.loop.searchHost ? ` ${fill(T.searchSent, { host: info.loop.searchHost })}` : "";
@@ -4535,13 +4543,16 @@ export async function activate(whispmind) {
             messages: S.messages,
             // No card stands beside the conversation any more: what the assistant asks is in its message.
             asks: false,
-            ready: () => true,
-            onAsk: async (question) => {
-              const taken = await submit(question, true);
-              // Said, and not taken: in the text field, as a typed one stays there, to be sent again.
-              if (!taken) setDraft((now) => (now.includes(question) ? now : [now, question].filter(Boolean).join("\n")));
-              return taken;
+            effort: info.thinking ? fill(T.effortNote, { level: spokenLevel }) : undefined,
+            free: () => !S.running && !S.loading && !S.busy,
+            onAsk: async (question, early) => {
+              if (await submit(question, true, early)) return true;
+              // Something is still written in this conversation, here or in another window: the voice chat has the words wait.
+              if (S.running || S.loading || S.busy || S.notice?.kind === "busy") return { busy: true };
+              toField(question);
+              return { why: S.notice?.text ?? (engine.isFull(S) ? fill(T.chatFull, { max: (info.chats?.maxMessages ?? 200).toLocaleString(whispmind.locale) }) : engine.isReadOnly(S) ? T.readOnly : undefined) };
             },
+            onLeft: toField,
             onStop: () => engine.stop(S),
             onEnd: () => setTalking(false),
           }),

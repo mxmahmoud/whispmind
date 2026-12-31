@@ -43,10 +43,16 @@ export interface Turn {
 }
 
 export interface Ear {
+  /**
+   * The microphone stays open without a sign of it, for as long as one likes. Without this, it hears in short sessions, each of which
+   * a phone may begin with a sound.
+   */
+  steady?: boolean;
   /** Asks for the microphone. Rejects with an EarError. */
   open: () => Promise<void>;
-  listen: (events: EarEvents) => Turn;
-  /** Lets go of the microphone at once; `open` asks for it again. */
+  /** `once`: a session in which nobody speaks ends the turn, with no words, and no other is begun. */
+  listen: (events: EarEvents, how?: { once?: boolean }) => Turn;
+  /** Lets go of the microphone at once; `open` asks for it again. What was said to its end before is still understood. */
   rest: () => void;
   /** Lets go of it for good. */
   close: () => void;
@@ -100,6 +106,8 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS, 
   let source: MediaStreamAudioSourceNode | null = null;
   let analyser: AnalyserNode | null = null;
   let turn: Turn | null = null;
+  /** Forgets the turn that is heard now; null once it is said to its end. */
+  let unheard: (() => void) | null = null;
   let closed = false;
   /** Between two turns the microphone stays given, but hears nothing: asking anew each time would ask the person too. */
   const hearing = (on: boolean) => stream?.getAudioTracks().forEach((track) => (track.enabled = on));
@@ -145,6 +153,7 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS, 
     const finish = () => {
       if (state !== "hearing") return;
       state = "ending";
+      unheard = null;
       window.clearInterval(timer);
       events.over?.();
       const type = recorder.mimeType.split(";")[0] || "audio/webm";
@@ -197,12 +206,13 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS, 
       spoke ||= loudest > SOFT;
       finish();
     };
+    unheard = drop;
     return (turn = { text, finish: pressed, drop });
   }
 
   const rest = () => {
-    turn?.drop();
-    turn = null;
+    unheard?.();
+    unheard = null;
     source?.disconnect();
     source = null;
     stream?.getTracks().forEach((track) => track.stop());
@@ -210,6 +220,7 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS, 
   };
 
   return {
+    steady: true,
     async open() {
       if (!canAskMicrophone()) throw new EarError("insecure");
       if (!canRecord()) throw new EarError("browser");
@@ -232,6 +243,7 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS, 
     rest,
     close() {
       closed = true;
+      turn?.drop();
       rest();
     },
   };
@@ -299,9 +311,11 @@ export function recognitionEar({
   language = voiceLanguage(),
 }: TurnEnd & { seconds: number; by?: Recognizer; language?: string }): Ear {
   let turn: Turn | null = null;
+  /** Forgets the turn that is heard now; null once it is said to its end. */
+  let unheard: (() => void) | null = null;
   let closed = false;
 
-  function listen(events: EarEvents): Turn {
+  function listen(events: EarEvents, { once = false }: { once?: boolean } = {}): Turn {
     turn?.drop();
     let recognizer: Recognition | null = null;
     let state: "hearing" | "ending" | "gone" = "hearing";
@@ -338,6 +352,7 @@ export function recognitionEar({
     const finish = () => {
       if (state !== "hearing") return;
       state = "ending";
+      unheard = null;
       window.clearTimeout(idle);
       window.clearTimeout(quiet);
       events.over?.();
@@ -378,6 +393,7 @@ export function recognitionEar({
           events.over?.();
           return done();
         }
+        if (!before && once) return done();
         sooner = Date.now() - startedAt < TOO_SOON.ms ? sooner + 1 : 0;
         if (sooner >= TOO_SOON.times) return fail(by.trouble(""));
         start();
@@ -391,12 +407,13 @@ export function recognitionEar({
     // Over all its sessions: a browser ends each one after some silence, and it is begun again.
     const idle = window.setTimeout(() => fail("idle"), IDLE_MS);
     start();
+    unheard = leave;
     return (turn = { text, finish, drop: leave });
   }
 
   const rest = () => {
-    turn?.drop();
-    turn = null;
+    unheard?.();
+    unheard = null;
   };
 
   return {
@@ -408,6 +425,7 @@ export function recognitionEar({
     rest,
     close() {
       closed = true;
+      turn?.drop();
       rest();
     },
   };

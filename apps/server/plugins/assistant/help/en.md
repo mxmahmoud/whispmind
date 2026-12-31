@@ -405,7 +405,7 @@ Keywords: calendar, calendars, google, caldav, ics, ical, webcal, sync, synced, 
 ## The AI assistant
 
 Titles: L'assistant IA | Der KI-Assistent | El asistente de IA | L'assistente IA | Yapay zekâ asistanı | مساعد الذكاء الاصطناعي
-Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summarise, summarize, translate, voice, talk, speak, voice command, dictate, dictation, read aloud, microphone | ia, assistant, modèle d'IA, résumer, traduire, vocal, voix, parler, commande vocale, dicter, dictée, lire à voix haute, microphone | KI, KI-Assistent, Assistent, Assistenten, Modell, zusammenfassen, übersetzen, Sprachchat, Sprachbefehl, sprechen, vorlesen, diktieren, Mikrofon | ia, asistente, modelo de IA, resumir, traducir, voz, hablar, comando de voz, dictar, dictado, leer en voz alta, micrófono | ia, assistente, modello di IA, riassumere, tradurre, vocale, voce, parlare, comando vocale, dettare, dettatura, leggere ad alta voce, microfono | yapay zekâ, yapay zeka, asistan, asistanı, model, özetle, özetlemek, çevir, çevirmek, çeviri, sesli sohbet, sesli komut, konuş, konuşmak, sesli oku, dikte, mikrofon | ذكاء اصطناعي, مساعد, المساعد, موديل, تلخيص, ألخص, ترجمة, أترجم, محادثة صوتية, أمر صوتي, أتحدث, قراءة بصوت عال, إملاء, ميكروفون
+Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summarise, summarize, translate, voice, talk | ia, assistant, modèle d'IA, résumer, traduire, vocal, voix | KI, KI-Assistent, Assistent, Assistenten, Modell, zusammenfassen, übersetzen, Sprachchat | ia, asistente, modelo de IA, resumir, traducir, voz | ia, assistente, modello di IA, riassumere, tradurre, vocale, voce | yapay zekâ, yapay zeka, asistan, asistanı, model, özetle, özetlemek, çevir, çevirmek, çeviri, sesli sohbet | ذكاء اصطناعي, مساعد, المساعد, موديل, تلخيص, ألخص, ترجمة, أترجم, محادثة صوتية
 
 - When an administrator turns it on, select text and open "✨ AI" to summarise, translate, improve or continue it, or
   ask about it; the answer goes into the page only with a click.
@@ -418,16 +418,26 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
   it changed can be undone for 30 days: press "Undo", or say or type "undo that".
 - Nothing goes to the model without a click, or a routine someone set up. Pages and databases you can't read are never used
   for you.
-- "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud, in the
-  language set under "Listening in". "Voice command" (the microphone) writes what you say in the field: press to
-  speak and again to stop, or hold it down; look the text over, then press "Send". Escape stops both. They are there
-  once an administrator sets up a service that understands speech, or allows the browser's or the device's speech
-  recognition. They need HTTPS, but not in the Android app.
-- The loudspeaker beside "Copy" reads any answer aloud, and stops it.
 - Administrators choose the service (Anthropic, OpenAI or a compatible server, Mistral, Ollama), the requests per day
   for each person and for the whole server, the thinking effort of each use, and whether guests may use it
   (Administration › Plugins › AI assistant). For the voice, one speech service can understand and another read aloud;
   "Try the speech service" there tests them.
+
+## Talking with the assistant
+
+Titles: Parler avec l'assistant | Mit dem Assistenten sprechen | Hablar con el asistente | Parlare con l'assistente | Asistanla konuşmak | التحدث مع المساعد
+Keywords: voice, voice chat, voice command, talk, speak, speech, dictate, dictation, read aloud, microphone, mute, interrupt, loudspeaker | vocal, voix, chat vocal, commande vocale, parler, dicter, dictée, lire à voix haute, microphone, couper, interrompre | Sprachchat, Sprachbefehl, Stimme, sprechen, reden, vorlesen, diktieren, Mikrofon, stummschalten, unterbrechen | voz, chat de voz, comando de voz, hablar, dictar, dictado, leer en voz alta, micrófono, silenciar, interrumpir | vocale, voce, chat vocale, comando vocale, parlare, dettare, dettatura, leggere ad alta voce, microfono, silenziare, interrompere | sesli sohbet, sesli komut, ses, konuş, konuşmak, sesli oku, dikte, mikrofon, sustur | محادثة صوتية, أمر صوتي, صوت, أتحدث, قراءة بصوت عال, إملاء, ميكروفون, كتم, مقاطعة
+
+- "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud.
+- Tap its window to interrupt: the voice is silent, you are listened to, and the work goes on. What you say then is dealt
+  with right after. "Cancel", pressed or said, ends the work.
+- The microphone button beside the large one turns the microphone off until you press it again, or M on the keyboard.
+- "Listening in" sets the language, "Speed" how fast it speaks. Both are kept on the device.
+- "Voice command" (the microphone beside the field) writes what you say in the field: press to speak and again to stop, or
+  hold it down; look the text over, then press "Send".
+- Escape stops both. They are there once an administrator sets up a service that understands speech, or allows the
+  browser's or the device's speech recognition. They need HTTPS, but not in the Android app.
+- The loudspeaker beside "Copy" reads any answer aloud, and stops it.
 
 ## What the AI assistant changes at once
 
