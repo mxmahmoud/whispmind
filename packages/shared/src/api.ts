@@ -62,6 +62,9 @@ export const AGENT_ACTIONS = [
   "comment.resolve",
   "comment.update",
   "comment.delete",
+  "task.check",
+  "reminder.add",
+  "reminder.done",
   "recurrence.set",
   "recurrence.remove",
 ] as const;

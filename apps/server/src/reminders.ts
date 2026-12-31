@@ -3,7 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
 import { generateVAPIDKeys, sendNotification } from "web-push";
-import { appName, atLeast, iconText, REMINDER_TEXT_MAX, tIn, type EmailKind, type Locale, type Reminder } from "@whispmind/shared";
+import { appName, atLeast, DAY_REMINDER_HOUR, iconText, REMINDER_TEXT_MAX, tIn, zonedInstant, type EmailKind, type Locale, type Reminder } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, pushSubscriptions, reminders, users } from "./db/schema.js";
 import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
@@ -115,6 +115,12 @@ export function syncReminders(db: Db, pageId: string, content: ProseMirrorNode |
 
 type ReminderRow = typeof reminders.$inferSelect;
 
+/** The moment of a day, or of a day and a time, on the clock of a zone. A day alone is at the hour of the app's own reminders. */
+export function remindsAt(date: string, zone: string): Date {
+  const [y, m, d, hh = DAY_REMINDER_HOUR, mm = 0] = date.split(/[-T:]/).map(Number) as [number, number, number, number?, number?];
+  return zonedInstant(y, m, d, hh, mm, zone);
+}
+
 /** When a reminder goes off: its time, or the end of its "Later" when that is after. */
 export const goesOffAt = (r: Pick<ReminderRow, "remindAt" | "snoozedUntil">): number =>
   Math.max(r.remindAt.getTime(), r.snoozedUntil?.getTime() ?? 0);
@@ -158,15 +164,15 @@ export const reminderNotice = (r: ReminderRow, page: { title: string; icon: stri
 /** Whether a reminder went off while its person might not use the server (tick), by the notes of `quietEntries`. Put off or moved since, it goes off again. */
 export const wentQuietly = (r: Pick<ReminderRow, "id" | "notifiedAt">, quiet: ReadonlySet<string>): boolean => !!r.notifiedAt && quiet.has(r.id);
 
-/** A user's reminders still to deal with, on pages they can still open, soonest first. */
-export function listReminders(db: Db, userId: string, now = new Date()): Reminder[] {
+/** A user's reminders still to deal with, on pages they can still open (of one space, if one is given), soonest first. */
+export function listReminders(db: Db, userId: string, now = new Date(), workspaceId?: string): Reminder[] {
   const reader = pageReader(db, userId);
   const quiet = quietEntries(db);
   return db
     .select({ r: reminders, title: pages.title, icon: pages.icon })
     .from(reminders)
     .innerJoin(pages, eq(pages.id, reminders.pageId))
-    .where(and(eq(reminders.userId, userId), isNull(reminders.dismissedAt)))
+    .where(and(eq(reminders.userId, userId), isNull(reminders.dismissedAt), workspaceId ? eq(pages.workspaceId, workspaceId) : undefined))
     .all()
     .filter(({ r }) => atLeast(reader.role(r.pageId), "viewer"))
     .sort((a, b) => goesOffAt(a.r) - goesOffAt(b.r))

@@ -11,7 +11,7 @@ import { fileStore } from "./files.js";
 const run = promisify(execFile);
 
 /** Text kept per file, enough for search. */
-const MAX_TEXT = 200_000;
+export const MAX_TEXT = 200_000;
 /** Pages of a scanned PDF that go through OCR. */
 const MAX_OCR_PAGES = 20;
 const STEP_TIMEOUT = 120_000;

@@ -133,7 +133,8 @@ export function tokenScopeById(db: Db, id: string): TokenScope | null {
   return row ? scopeOf(row) : null;
 }
 
-// What a token can do: work with pages, databases, files, comments, recurring templates, daily notes, templates and search. Not: the account, sharing, public links,
+// What a token can do: work with pages, databases, files, comments, to-dos, recurring templates, daily notes, templates and search, and
+// set reminders for its own person, whom alone they tell. Not: the account, sharing, public links,
 // deleting pages for good on their own routes, administration, other tokens. A sync push does delete pages for good, with any
 // token that may write in the space: the desktop app needs it, and the activity log names them (routes/sync.ts). A file
 // nothing uses any more can be deleted through its page (DELETE /api/pages/:id/attachments/:attachmentId); not with the app's
@@ -149,7 +150,7 @@ const ALLOWED: [methods: string, path: RegExp][] = [
   ["GET", /^\/api\/workspaces$/],
   ["GET", /^\/api\/workspaces\/[^/]+\/(pages|trash)$/],
   ["GET", /^\/api\/search$/],
-  ["GET", /^\/api\/attachments\/[^/]+$/],
+  ["GET", /^\/api\/attachments\/[^/]+(\/text)?$/],
   ["GET POST", /^\/api\/pages\/[^/]+\/attachments$/],
   ["DELETE", /^\/api\/pages\/[^/]+\/attachments\/[^/]+$/],
   ["POST", /^\/api\/pages\/[^/]+\/upload-urls$/],
@@ -169,6 +170,12 @@ const ALLOWED: [methods: string, path: RegExp][] = [
   ["POST", /^\/api\/comments\/threads\/[^/]+\/(replies|resolve)$/],
   // A comment by its id; "notifications" (the user's own, from every space) stays out of a token's reach.
   ["PATCH DELETE", /^\/api\/comments\/(?!notifications$)[^/]+$/],
+  ["GET", /^\/api\/tasks$/],
+  ["POST", /^\/api\/tasks\/check$/],
+  // The person's own reminders: those there are, a new one, and done. Changing, deleting and putting off stay in the app, and so
+  // do the devices that get them.
+  ["GET POST", /^\/api\/reminders$/],
+  ["POST", /^\/api\/reminders\/[^/]+\/dismiss$/],
   ["GET PUT DELETE", /^\/api\/pages\/[^/]+\/recurrence$/],
   ["PUT DELETE", /^\/api\/automations\/[^/]+$/],
   ["POST", /^\/api\/automations\/[^/]+\/enabled$/],
@@ -244,6 +251,9 @@ const ACTIONS: Record<string, AgentAction> = {
   "POST /api/comments/threads/:threadId/resolve": "comment.resolve",
   "PATCH /api/comments/:id": "comment.update",
   "DELETE /api/comments/:id": "comment.delete",
+  "POST /api/tasks/check": "task.check",
+  "POST /api/reminders": "reminder.add",
+  "POST /api/reminders/:id/dismiss": "reminder.done",
   "PUT /api/pages/:id/recurrence": "recurrence.set",
   "DELETE /api/pages/:id/recurrence": "recurrence.remove",
   "POST /api/databases": "database.create",

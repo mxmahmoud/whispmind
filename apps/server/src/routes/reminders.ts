@@ -34,7 +34,7 @@ export const reminderRoutes: FastifyPluginAsync = async (app) => {
   };
   const followsPage = () => new HttpError(409, "reminder_follows_page", t("reminders.followsPage"));
 
-  app.get("/", async (req) => ({ reminders: listReminders(db, requireUser(req).id) }));
+  app.get<{ Querystring: { workspaceId?: string } }>("/", async (req) => ({ reminders: listReminders(db, requireUser(req).id, new Date(), req.query.workspaceId || undefined) }));
 
   // For the Android app, which has no push service: it asks now and then, and sets its own alarms for the reminders.
   app.get("/device", async (req) => deviceNotices(db, requireUser(req)));
@@ -74,6 +74,7 @@ export const reminderRoutes: FastifyPluginAsync = async (app) => {
       })
       .returning()
       .get();
+    req.changedPage = pageId;
     const page = db.select({ title: pages.title, icon: pages.icon }).from(pages).where(eq(pages.id, pageId)).get()!;
     return { reminder: reminderOut(row, page) };
   });
@@ -133,16 +134,19 @@ export const reminderRoutes: FastifyPluginAsync = async (app) => {
     return { reminder: reminderOut(row, { title, icon }, now) };
   });
 
-  // Done: it leaves the list. Changing the date in the page brings it back.
+  // Done: it leaves the list. Changing the date in the page brings it back. One's own is done with also when its page can't be opened
+  // any more, but not with a token, which knows only those of the pages it reaches.
   app.post<{ Params: { id: string } }>("/:id/dismiss", async (req) => {
     const user = requireUser(req);
+    if (req.tokenScope) ownReminder(user.id, req.params.id);
     const done = db
       .update(reminders)
       .set({ dismissedAt: new Date() })
       .where(and(eq(reminders.id, req.params.id), eq(reminders.userId, user.id)))
-      .returning({ id: reminders.id })
+      .returning({ pageId: reminders.pageId })
       .get();
     if (!done) throw notFound();
+    req.changedPage = done.pageId;
     return { ok: true };
   });
 

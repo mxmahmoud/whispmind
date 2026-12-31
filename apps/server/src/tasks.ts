@@ -192,12 +192,13 @@ const MAX_DONE = 100;
  * Every to-do of the pages the user can read, outside the trash and templates: those still to do, and those checked
  * in the last days. Filters: a space, only those mentioning the user, only those with a date, only those planned
  * (isPlannedTask). The last one leaves those checked lately as they are: a box ticked by mistake is found there.
- * `soonest` puts them by date instead of by page, so that no page changed long ago hides what is overdue.
+ * `soonest` puts them by date instead of by page, so that no page changed long ago hides what is overdue. `from` and `to` (days)
+ * keep those with a date from the one to the other.
  */
 export function listTasks(
   db: Db,
   userId: string,
-  filters: { workspaceId?: string; mine?: boolean; dated?: boolean; planned?: boolean; soonest?: boolean } = {},
+  filters: { workspaceId?: string; pageId?: string; mine?: boolean; dated?: boolean; planned?: boolean; soonest?: boolean; from?: string; to?: string } = {},
   now = new Date(),
 ): TasksResponse {
   // Pages changed since the last reading first: the list is always up to date.
@@ -265,6 +266,9 @@ export function listTasks(
       if (seen.has(id)) continue;
       seen.add(id);
       if (filters.workspaceId && r.workspaceId !== filters.workspaceId) continue;
+      if (filters.pageId && r.task.pageId !== filters.pageId) continue;
+      const day = r.task.date?.slice(0, 10) ?? "";
+      if ((filters.from && day < filters.from) || (filters.to && (!day || day > filters.to))) continue;
       const mentionsMe = (r.task.mentions ?? []).some((m) => m === userId || (m.startsWith("group:") && myGroups.has(m.slice(6))));
       if (filters.mine && !mentionsMe) continue;
       if (filters.dated && !r.task.date) continue;
@@ -315,22 +319,21 @@ function yTaskItems(doc: Y.Doc): Y.XmlElement[] {
 
 /**
  * Checks or unchecks a to-do in its page's document. A repeating to-do checked gets the day it unchecks, as in the
- * editor (after today, or after its date when that is later). Returns false when the to-do isn't there any more.
+ * editor (after today, or after its date when that is later). Returns that day, null when it has none, and undefined when the
+ * to-do isn't there any more.
  */
-export function setTaskChecked(doc: Y.Doc, task: FoundTask, checked: boolean, today = dayString(new Date())): boolean {
+export function setTaskChecked(doc: Y.Doc, task: FoundTask, checked: boolean, today = dayString(new Date())): string | null | undefined {
   const el = yTaskItems(doc)[task.position];
-  if (!el) return false;
+  if (!el) return undefined;
+  const rule = checked ? parseTaskRepeat(el.getAttribute("repeat")) : null;
+  const day = task.date?.slice(0, 10);
+  const repeatAt = rule && nextTaskDay(rule, day && day > today ? day : today);
   doc.transact(() => {
     el.setAttribute("checked", checked as unknown as string);
-    const rule = parseTaskRepeat(el.getAttribute("repeat"));
-    if (checked && rule) {
-      const day = task.date?.slice(0, 10);
-      el.setAttribute("repeatAt", nextTaskDay(rule, day && day > today ? day : today));
-    } else if (el.getAttribute("repeatAt") !== undefined) {
-      el.removeAttribute("repeatAt");
-    }
+    if (repeatAt) el.setAttribute("repeatAt", repeatAt);
+    else if (el.getAttribute("repeatAt") !== undefined) el.removeAttribute("repeatAt");
   });
-  return true;
+  return repeatAt;
 }
 
 /** Notes at once in the list that a to-do was checked from it (the page's content is saved a moment later). */
