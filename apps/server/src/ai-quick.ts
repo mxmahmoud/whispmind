@@ -2881,7 +2881,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // Asked to be told something, nothing of others has to be left out, and next to nothing where nothing is applied without a press
     // anyway. A reminder is applied without one, whoever presses for the rest: the words of others must not be what makes it wait.
     const all = !reminds && toKnow;
-    const askEach = !reminds && !applies;
+    // Said aloud, a word makes it then, which isn't enough for what rests on something from outside: a spoken note is given no more than one made at once.
+    const askEach = !reminds && !applies && input.spoken !== true;
     /** Something is to be done, and at once: what only may be about a text from outside isn't given it, and can look it up. */
     const quiet = !all && !askEach;
     /** Something is to be done, and it asks to be told something as well: "What is on tomorrow? And add milk to the list." */
@@ -2939,10 +2940,13 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       ofOpen && (all || !ownFits) && (!quiet || pointing || fitted.has(id)) && !!parentId && (parentId === current ? openIsBase || !!input.page : !!input.page && onPage.includes(parentId));
     /** Whether the message names a database: by its whole title, or by a word of it, which one of their own that has it too means as well. */
     const isNamed = (id: string) => (named.includes(id) && holdsName(askedFor, fold(known.get(id)?.title ?? ""))) || (byName.includes(id) && !(quiet && ownNamed && !hasOwnNames(id)));
-    /** Whether the message holds a title, or nearly all of its words: one word that both have says nothing, nor does a title of one word (`short`) for a request. */
+    /**
+     * Whether the message holds a title, or nearly all of its words: one word that both have says nothing, nor does a title of one word (`short`) for a request. To a
+     * note, of up to three words each has to be there: "The garden gate is stuck in winter" isn't about "Garden in winter: new plants".
+     */
     const holdsTitle = (title: string, short = !quiet): boolean => {
       const [name, long, hit] = [fold(title), wordsOf(title).length, wordsHit(title, words)];
-      return (name.length >= 3 && (short || long > 1) && askedFor.includes(name) && holdsName(askedFor, name)) || (hit > 1 && hit * 3 >= long * 2);
+      return (name.length >= 3 && (short || long > 1) && askedFor.includes(name) && holdsName(askedFor, name)) || (hit > 1 && (quiet && long < 4 ? hit === long : hit * 3 >= long * 2));
     };
     const isMeant = (id: string): boolean => {
       const [page] = readable.chain(id);

@@ -2106,11 +2106,12 @@ could, not by guessing at authors:
 - **Texts from outside (`outside`) are given in the first call only when the message is about them**, whether it asks or orders,
   and whether changes are made at once or not. It is when it
   - names their database (of a request, only the rows that fit it as well), or links to the page;
-  - holds the whole title of the row or page, or nearly all of its words: one word that both have isn't enough;
+  - holds the whole title of the row or page, or nearly all of its words: one word that both have isn't enough, and for a
+    note, all words of a title of up to three count;
   - asks about a day, about reminders, or for what is ahead ("what is coming up?"), and by "when", about the rows that fit it;
   - is about the open page: the question was asked about that page, is asked while it is open, or says "here" or "this page".
 
-  A request whose changes are made at once is given less, as each such text makes them wait:
+  A request whose changes are made at once, or by a word as it was spoken, is given less, as each such text makes them wait:
   - no row or page for a title of a single word, nor any row of a calendar or a form;
   - where it names a database of the person's own, no other one for a word of its name, and no row or page elsewhere for its title;
   - not the open page for the word "here", for its title, or because the last answer wrote to it: it can be written to unread (below), but

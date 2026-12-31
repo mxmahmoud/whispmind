@@ -5394,6 +5394,19 @@ describe("an answer that says what is true", () => {
     expect(told(await quick("Add milk to the shopping list"))).toEqual([]);
   });
 
+  it("gives a note no text from outside for two words of three that it shares, nor a spoken one where each change is asked about: a word has to be enough for it", async () => {
+    noteOutside(app.db, [await newRow(await database("News"), { title: "Garden in winter: plants" })], "routine");
+    const note = "The garden gate is stuck in winter";
+    for (const applies of [true, false]) {
+      await atOnce(applies);
+      const got = await talk(note, [jot(`Garden gate is stuck in winter ${applies}`, "Down it goes.")], { ...chat, openPageId: notes });
+      expect([applies, states(got)]).toEqual([applies, [applies ? ["applied", []] : ["open", ["off"]]]]);
+      if (!applies) expect(got.changes[0]!.byWord).toBe(true);
+    }
+    // Asked about it, or named in full, it is given.
+    for (const about of ["What about the garden in winter", "Note down the plants for the garden in winter"]) expect((await quick(about, chat)).messages.at(-1)!.content, about).toContain("Garden in winter: plants");
+  });
+
   it("adds that nothing is done yet to words that say so of a change that waits, and nothing to other words", async () => {
     const done = "I've put the milk on your list.";
     const written = (said: string, ...names: string[]) => (seen: Seen, act: string) => `${said}\n<${act}>${JSON.stringify(add(...names)(seen))}`;
