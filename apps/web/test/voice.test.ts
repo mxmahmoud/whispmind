@@ -26,7 +26,7 @@ import { stretched } from "../src/ai/voice/stretch";
 import { canVoice, makeEar, whereTo, type VoiceInfo, type VoiceRequest } from "../src/ai/voice/means";
 import { ListenButton, useCanRead } from "../src/ai/voice/ListenButton";
 import { createFollower } from "../src/ai/voice/follow";
-import { CommandLine, DictateButton, dictation, HOLD_MS, type CommandState } from "../src/ai/voice/VoiceButtons";
+import { COMMAND_MOST, COMMAND_PAUSE, CommandLine, DictateButton, dictation, HOLD_MS, type CommandState } from "../src/ai/voice/VoiceButtons";
 import { afterwards, ofChanges, searchWords, VoiceChat, type VoiceMessage } from "../src/ai/voice/VoiceChat";
 import { voiceStatus, type VoiceSetup } from "../src/ai/voice/VoiceStatus";
 import { VoiceTry } from "../src/ai/voice/VoiceTry";
@@ -2364,8 +2364,8 @@ describe("the microphone and the speech service", () => {
     const { createRoot } = await import("react-dom/client");
     const box = doc.body.appendChild(doc.createElement("div"));
     const root = createRoot(box as unknown as Element);
-    const seen = { value: "", problems: [] as (string | null)[], states: [] as CommandState[], levels: [] as number[], said: 0 };
-    const request = vi.fn(async (..._: unknown[]) => new Response(JSON.stringify({ text: "Move the dentist to Friday" })));
+    const seen = { value: "", problems: [] as (string | null)[], states: [] as CommandState[], levels: [] as number[], ending: [] as (number | null)[], said: 0 };
+    const request = vi.fn(async (..._: unknown[]): Promise<Response> => new Response(JSON.stringify({ text: "Move the dentist to Friday" })));
     const draw = () =>
       root.render(
         React.createElement(DictateButton, {
@@ -2379,6 +2379,7 @@ describe("the microphone and the speech service", () => {
           },
           onProblem: (problem) => seen.problems.push(problem),
           onState: (state) => seen.states.push(state),
+          onEnding: (seconds) => seen.ending.push(seconds),
           onLevel: (value) => seen.levels.push(value),
           onSaid: () => seen.said++,
           ...over,
@@ -2393,17 +2394,34 @@ describe("the microphone and the speech service", () => {
       up: () => act(async () => void (propsOf(button()).onPointerUp({}), pressNode(button()), await settle())),
     };
     const state = () => button().getAttribute("data-voice-dictate");
-    return { seen, request, button, pass, finger, state, leave: () => act(async () => root.unmount()) };
+    const discard = () => box.querySelector("[data-voice-discard]");
+    /** A press, as with a mouse: down, up and its click. */
+    const press = async () => (await finger.down(), await finger.up());
+    /** Somebody speaks for so long, and is silent again. */
+    const speak = async (ms: number) => {
+      level = 0.2;
+      await pass(ms);
+      level = 0.001;
+    };
+    const write = (value: string) => act(async () => void ((seen.value = value), draw()));
+    return { doc, seen, request, button, discard, pass, finger, press, speak, write, state, leave: () => act(async () => root.unmount()) };
   }
+  /** What the speech service understands of each recording, one after the other. */
+  const understands = (c: Awaited<ReturnType<typeof command>>, ...texts: (string | Promise<string> | Error)[]) =>
+    c.request.mockImplementation(async () => {
+      const next = await texts.shift();
+      if (next instanceof Error) throw next;
+      return new Response(JSON.stringify({ text: next ?? "" }));
+    });
 
   it("pressed once hears a command, pressed again puts it in the field to be looked over, and sends nothing", async () => {
     const c = await command();
-    expect([c.button().getAttribute("aria-label"), c.button().getAttribute("aria-pressed")]).toEqual(["Voice command", "false"]);
+    expect([c.button().getAttribute("aria-label"), c.discard()]).toEqual(["Voice command", null]);
     await c.finger.down();
     await c.pass(80);
     await c.finger.up();
     // The click that ends the first press doesn't end the command.
-    expect([c.state(), c.button().getAttribute("aria-label")]).toEqual(["on", "End the voice command"]);
+    expect([c.state(), c.button().getAttribute("aria-label"), c.discard()!.getAttribute("aria-label")]).toEqual(["on", "Done", "Discard"]);
     level = 0.2;
     await c.pass(1000);
     expect(Math.max(...c.seen.levels)).toBeGreaterThan(0.5);
@@ -2435,18 +2453,197 @@ describe("the microphone and the speech service", () => {
     await c.leave();
   });
 
-  it("ends a command that was pressed once after a longer pause", async () => {
+  it("goes on over a pause for thought, writes meanwhile what was said, and ends only after half a minute without a word", async () => {
     const c = await command();
-    await c.finger.down();
-    await c.finger.up();
-    level = 0.2;
-    await c.pass(500);
-    level = 0.001;
+    // Nobody touches the screen while they think: it stays on, as a phone that turns it off hides the page.
+    const release = vi.fn(async () => {});
+    Object.assign(navigator, { wakeLock: { request: async () => ({ release }) } });
+    understands(c, "Move the dentist to Friday.", "And call Anna.");
+    await c.press();
+    await c.speak(2000);
+    await c.pass(10_000);
+    // What was said stands there while the person thinks, and nothing counts down yet.
+    expect([c.state(), c.seen.value, c.request.mock.calls.length, c.seen.ending]).toEqual(["on", "Move the dentist to Friday.", 1, []]);
+    await c.speak(1500);
+    await c.pass(21_000);
+    expect([c.state(), c.seen.value, c.seen.ending]).toEqual(["on", "Move the dentist to Friday. And call Anna.", [10]]);
+    await c.pass(3000);
+    expect(c.seen.ending).toEqual([10, 9, 8, 7]);
+    // Speaking ends the countdown.
+    understands(c, "Before noon.");
+    await c.speak(1000);
+    expect(c.seen.ending.slice(4)).toEqual([null]);
+    await c.pass(COMMAND_PAUSE - 1000);
+    expect([c.state(), release.mock.calls.length]).toEqual(["on", 0]);
     await c.pass(2000);
-    expect(c.state()).toBe("on");
+    expect(release).toHaveBeenCalledTimes(1);
+    expect([c.state(), c.seen.said, c.seen.value]).toEqual(["off", 1, "Move the dentist to Friday. And call Anna. Before noon."]);
+    // Three recordings with words, and not one with nothing but silence.
+    expect([c.request.mock.calls.length, c.seen.ending.at(-1), c.seen.problems]).toEqual([3, null, [null]]);
+    expect(tracks[0]!.stop).toHaveBeenCalled();
+    await c.leave();
+  });
+
+  it("is done at a press, and discarded at another one: the field is then as it was, but for what was typed since", async () => {
+    const c = await command();
+    await c.write("Ask Alex:");
+    understands(c, "when is the move", "and who helps");
+    await c.press();
+    await c.speak(1000);
+    await c.pass(5000);
+    expect(c.seen.value).toBe("Ask Alex: when is the move");
+    await c.speak(1000);
+    await act(async () => void (c.discard()!.focus(), pressNode(c.discard()!), await settle()));
+    // The one that was just recorded is sent nowhere.
+    expect([c.state(), c.seen.value, c.seen.said, c.request.mock.calls.length, c.discard(), c.doc.activeElement === c.button()]).toEqual(["off", "Ask Alex:", 0, 1, null, true]);
+    await c.pass(5000);
+    expect(c.seen.value).toBe("Ask Alex:");
+    // Typed meanwhile: that is the person's own, and stays.
+    understands(c, "when is the move", "and who helps");
+    await c.press();
+    await c.speak(1000);
+    await c.pass(5000);
+    await c.write("Please ask Alex: when is the move");
+    await c.speak(1000);
+    await c.pass(5000);
+    expect(c.seen.value).toBe("Please ask Alex: when is the move and who helps");
+    await act(async () => void (pressNode(c.discard()!), await settle()));
+    expect(c.seen.value).toBe("Please ask Alex: when is the move");
+    // Another language on the way is still the same command.
+    await c.write("Ask Alex:");
+    understands(c, "when is the move");
+    await c.press();
+    await c.speak(1000);
+    await c.pass(5000);
+    microphone(["en"]);
+    await act(async () => void (setVoiceLanguage("fr"), await settle()));
+    await act(async () => void (pressNode(c.discard()!), await settle()));
+    expect([c.state(), c.seen.value]).toEqual(["off", "Ask Alex:"]);
+    await c.leave();
+  });
+
+  it("sends a long recording in parts, each once somebody breathes, and writes them in their order whichever is understood last", async () => {
+    const c = await command();
+    let second = (_: string) => {};
+    understands(c, "One.", new Promise<string>((resolve) => (second = resolve)), "Three.", "Four.");
+    await c.press();
+    // Not cut before it is long enough.
+    await c.speak(20_000);
     await c.pass(1000);
-    expect(c.state()).toBe("off");
-    expect(c.seen.said).toBe(1);
+    await c.speak(7000);
+    await c.pass(1000);
+    expect(c.request).toHaveBeenCalledTimes(0);
+    await c.speak(2000);
+    await c.pass(1000);
+    expect([c.request.mock.calls.length, c.seen.value]).toEqual([1, "One."]);
+    // Who doesn't breathe is cut off before it is too long for the server.
+    await c.speak(51_000);
+    expect(c.request).toHaveBeenCalledTimes(2);
+    await c.pass(4000);
+    expect([c.request.mock.calls.length, c.seen.value]).toEqual([3, "One."]);
+    await c.speak(1000);
+    await c.press();
+    await c.pass(10);
+    expect([c.state(), c.request.mock.calls.length, c.seen.value]).toEqual(["writing", 4, "One."]);
+    await act(async () => void (second("Two."), await settle()));
+    expect([c.state(), c.seen.value, c.seen.said]).toEqual(["off", "One. Two. Three. Four.", 1]);
+    // Each part is a recording of its own.
+    const sent = await Promise.all(c.request.mock.calls.map((call) => ((call[1] as { body: Blob }).body).text()));
+    expect(new Set(sent).size).toBe(4);
+    await c.leave();
+  });
+
+  it("tries a part that failed once more, then says where it is missing, and keeps the others", async () => {
+    const c = await command();
+    const away = new Error("The speech service can't be reached.");
+    understands(c, "One.", away, "Two.", away, away, "Four.");
+    await c.press();
+    for (let i = 0; i < 2; i++) {
+      await c.speak(1000);
+      await c.pass(5000);
+    }
+    expect([c.seen.value, c.seen.problems]).toEqual(["One. Two.", [null]]);
+    for (let i = 0; i < 2; i++) {
+      await c.speak(1000);
+      await c.pass(5000);
+    }
+    expect([c.state(), c.seen.value, c.seen.problems.slice(1)]).toEqual(["on", "One. Two. … Four.", ["A part of what you said is missing where “…” stands. The speech service can't be reached."]]);
+    await c.press();
+    await c.pass(10);
+    expect([c.state(), c.seen.value, c.seen.problems.length]).toEqual(["off", "One. Two. … Four.", 2]);
+    // Nothing of it understood: that is all there is to say.
+    await c.write("");
+    understands(c, away, away);
+    await c.press();
+    await c.speak(1000);
+    await c.press();
+    await c.pass(2000);
+    expect([c.state(), c.seen.value, c.seen.problems.at(-1), c.seen.said]).toEqual(["off", "", away.message, 1]);
+    // Without a connection it ends: nothing more of it would be understood.
+    understands(c, "One.", away, away);
+    await c.press();
+    await c.speak(1000);
+    await c.pass(5000);
+    Object.assign(navigator, { onLine: false });
+    await c.speak(1000);
+    await c.pass(5000);
+    expect([c.state(), c.seen.value, c.seen.said]).toEqual(["off", "One. …", 2]);
+    await c.leave();
+  });
+
+  it("ends when the tab is hidden, and still writes what was said until then", async () => {
+    const c = await command();
+    const page = c.doc as unknown as { visibilityState: string; addEventListener: (what: string, on: () => void) => void };
+    let hides = () => {};
+    page.addEventListener = (what, on) => void (what === "visibilitychange" && (hides = on));
+    let give = (_: string) => {};
+    understands(c, "One.", new Promise<string>((resolve) => (give = resolve)));
+    await c.press();
+    await c.speak(1000);
+    await c.pass(5000);
+    await c.speak(1000);
+    page.visibilityState = "hidden";
+    await act(async () => void (hides(), await settle()));
+    expect(tracks[0]!.stop).toHaveBeenCalled();
+    expect(c.state()).toBe("writing");
+    await act(async () => void (give("Two."), await settle()));
+    expect([c.state(), c.seen.value]).toEqual(["off", "One. Two."]);
+    // Nothing was said: nothing is sent, and nothing is said about it.
+    page.visibilityState = "visible";
+    await c.press();
+    await c.pass(1000);
+    page.visibilityState = "hidden";
+    await act(async () => void (hides(), await settle()));
+    expect([c.state(), c.request.mock.calls.length, c.seen.problems.at(-1)]).toEqual(["off", 2, null]);
+    await c.leave();
+  });
+
+  it("ends after a quarter of an hour, and says so", async () => {
+    const c = await command();
+    await c.press();
+    for (let at = 0; at < COMMAND_MOST - 60_000; at += 20_000) {
+      await c.speak(5000);
+      await c.pass(15_000);
+    }
+    expect(c.state()).toBe("on");
+    for (let i = 0; i < 4; i++) {
+      await c.speak(5000);
+      await c.pass(15_000);
+    }
+    expect([c.state(), c.seen.problems.at(-1), c.seen.said]).toEqual(["off", "A voice command lasts 15 minutes at most, so the microphone was turned off.", 1]);
+    await c.leave();
+  });
+
+  it("goes on where the page can't tell speech from silence, until the person is done", async () => {
+    const c = await command();
+    running = false;
+    level = 0;
+    await c.press();
+    await c.pass(120_000);
+    expect([c.state(), c.request.mock.calls.length, c.seen.ending]).toEqual(["on", 2, []]);
+    await c.press();
+    await c.pass(10);
+    expect([c.state(), c.request.mock.calls.length]).toEqual(["off", 3]);
     await c.leave();
   });
 
@@ -2454,17 +2651,17 @@ describe("the microphone and the speech service", () => {
     const c = await command();
     await c.finger.down();
     level = 0.2;
-    await c.pass(500);
-    level = 0.001;
-    await c.pass(6000);
-    expect(c.state()).toBe("on");
-    level = 0.2;
-    await c.pass(500);
+    understands(c, "Move the dentist", "to Friday");
+    await c.speak(500);
+    await c.pass(2 * COMMAND_PAUSE);
+    // The hand says when it is over: nothing counts down.
+    expect([c.state(), c.seen.ending]).toEqual(["on", []]);
+    await c.speak(500);
     await c.finger.up();
     await c.pass(10);
     expect(c.state()).toBe("off");
     expect(c.seen.value).toBe("Move the dentist to Friday");
-    expect(c.request).toHaveBeenCalledTimes(1);
+    expect(c.request).toHaveBeenCalledTimes(2);
 
     // Let go of while the browser still asked for the microphone: it goes on as if pressed once.
     let give = () => {};
@@ -2492,7 +2689,9 @@ describe("the microphone and the speech service", () => {
     await c.finger.down();
     await c.finger.up();
     expect(c.state()).toBe("on");
-    await c.pass(IDLE_MS + 100);
+    await c.pass(COMMAND_PAUSE - 1000);
+    expect([c.state(), c.seen.ending.at(-1)]).toEqual(["on", 1]);
+    await c.pass(1100);
     expect(c.state()).toBe("off");
     expect(c.seen.problems.slice(2)).toEqual([null, expect.stringContaining("turned off")]);
     expect(c.seen.said).toBe(0);
@@ -2501,11 +2700,14 @@ describe("the microphone and the speech service", () => {
   });
 
   it("says above the field to speak now, with the level, and afterwards to look the text over", () => {
-    const line = (state: CommandState, said = false, listen: "service" | "browser" = "service") =>
-      renderToStaticMarkup(React.createElement(CommandLine, { voice: { listen, speak: "device", host: null, seconds: 60 }, state, said, meter: null }));
+    const line = (state: CommandState, said = false, listen: "service" | "browser" = "service", ending: number | null = null) =>
+      renderToStaticMarkup(React.createElement(CommandLine, { voice: { listen, speak: "device", host: null, seconds: 60 }, state, ending, said, meter: null }));
     expect(line("on")).toMatch(/role="status".*Speak now.*data-voice-level/);
     // The browser's own recognition doesn't tell how loud it is: no bar that never moves.
     expect(line("on", false, "browser")).not.toContain("data-voice-level");
+    // As nobody speaks: the seconds are seen, and a screen reader says it once and not each second.
+    expect(line("on", false, "service", 7)).toMatch(/<span class="sr-only">Ends in 10 s<\/span><span aria-hidden="true"[^>]*>Ends in 7 s<\/span>/);
+    expect(line("on", false, "service", 7)).not.toContain("Speak now");
     expect(line("writing")).toContain("Turning it into text");
     expect(line("off", true)).toContain("Look the text over, then press Send.");
     // The line is there for screen readers before anything comes into it.
@@ -3619,6 +3821,33 @@ describe("the browser's own recognition", () => {
     void left;
   });
 
+  it("begins again each time the browser ends it, and hears one command to its end: no word is lost, and none comes twice", async () => {
+    browser("Mozilla/5.0 (Linux; Android 15)");
+    const ear = recognitionEar({ seconds: 60, holds: true });
+    await ear.open();
+    const heard: string[] = [];
+    const speaking = vi.fn();
+    const over = vi.fn();
+    const turn = ear.listen({ heard: (text) => heard.push(text), speaking, over });
+    const words = ["Move", "the dentist", "to Friday", "and call", "Anna", "about the", "garden", "fence"];
+    // The browser ends eight sessions, some of them in a moment. Between two words, the person thinks for long.
+    for (const [i, word] of words.entries()) {
+      if (i % 2) await vi.advanceTimersByTimeAsync(9000);
+      made.at(-1)!.hear(word);
+      made.at(-1)!.onend!();
+      if (i % 3) continue;
+      await vi.advanceTimersByTimeAsync(5000);
+      made.at(-1)!.onerror!({ error: "no-speech" });
+      made.at(-1)!.onend!();
+    }
+    await vi.advanceTimersByTimeAsync(IDLE_MS + 60_000);
+    expect([over.mock.calls.length, speaking.mock.calls.length, heard.at(-1)]).toEqual([0, 8, "Move the dentist to Friday and call Anna about the garden fence"]);
+    turn.finish();
+    expect(await turn.text).toBe(heard.at(-1));
+    ear.close();
+    expect(made.at(-1)!.onresult).toBeNull();
+  });
+
   it("is offered only where the browser has it", () => {
     const voice = { listen: "browser", speak: "device", host: null, seconds: 60 } as const;
     browser();
@@ -4049,7 +4278,7 @@ describe("an answer read aloud at a press", () => {
 describe("what a command writes", () => {
   it("writes after what is in the field, and keeps what is typed meanwhile", () => {
     let field = "Ask Alex:";
-    const put = dictation(
+    const { put, forget } = dictation(
       () => field,
       (value) => (field = value),
     );
@@ -4060,6 +4289,8 @@ describe("what a command writes", () => {
     field = "Please ask Alex: when is the move";
     put("when is the move and who helps");
     expect(field).toBe("Please ask Alex: when is the move and who helps");
+    forget();
+    expect(field).toBe("Please ask Alex: when is the move");
   });
 });
 

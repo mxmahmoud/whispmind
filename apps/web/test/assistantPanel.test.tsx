@@ -1150,7 +1150,18 @@ describe("the assistant's chat panel", () => {
       expect(stands()).toBe(true);
       await act(async () => p.drawn.dictate.onState("starting"));
       expect(stands()).toBe(false);
+      // While it is spoken there is more to come: nothing is sent, by the button or by Enter, and the last words are in sight.
+      Object.assign(p.field(), { scrollTop: 0, scrollHeight: 400 });
+      await act(async () => p.drawn.dictate.onState("on"));
+      expect((p.field() as unknown as { scrollTop: number }).scrollTop).toBe(p.doc.activeElement === p.field() ? 0 : 400);
+      expect(p.sendButton()!.isOff).toBe(true);
+      await p.send();
+      await act(async () => propsOf(p.field()).onKeyDown({ key: "Enter", preventDefault: () => {}, nativeEvent: {} }));
+      expect(p.sent).toEqual([]);
+      await act(async () => p.drawn.dictate.onEnding(7));
+      expect(p.drawn.line).toMatchObject({ state: "on", ending: 7 });
       await act(async () => {
+        p.drawn.dictate.onEnding(null);
         p.drawn.dictate.onSaid();
         p.drawn.dictate.onState("off");
       });

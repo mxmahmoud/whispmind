@@ -3089,6 +3089,10 @@ button.ai-source { border: 0; background: transparent; font: inherit; font-size:
 .ai-chat-form textarea:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ai-chat-form { container-type: inline-size; }
 .ai-chat-form > .ai-btn { min-height: 38px; }
+/* While a command is spoken the field has a line of its own: a long text is read as it comes. The buttons stay where they were. */
+.ai-spoken { flex-wrap: wrap; }
+.ai-spoken textarea { order: -1; flex-basis: 100%; }
+.ai-spoken [data-voice-discard] { margin-inline-start: auto; }
 .ai-voice { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 38px; height: 38px; white-space: nowrap; }
 /* Where the words would leave the field no room, the microphone says it, and the name is still read out. */
 @container (max-width: 339px) { .ai-voice span { display: none; } }
@@ -4170,6 +4174,7 @@ export async function activate(whispmind) {
     const [voiceProblem, setVoiceProblem] = React.useState(null);
     // What the voice command is doing, and whether what was said waits in the field to be looked over.
     const [command, setCommand] = React.useState("off");
+    const [ending, setEnding] = React.useState(null);
     const [toCheck, setToCheck] = React.useState(false);
     const [said, setSaid] = React.useState(0);
     const meter = React.useRef(null);
@@ -4180,6 +4185,10 @@ export async function activate(whispmind) {
       box.current.setSelectionRange(box.current.value.length, box.current.value.length);
       box.current.scrollTop = box.current.scrollHeight;
     }, [said]);
+    React.useEffect(() => {
+      // While a command is spoken, the last words are in sight, unless somebody writes in the field.
+      if (command !== "off" && box.current && document.activeElement !== box.current) box.current.scrollTop = box.current.scrollHeight;
+    }, [draft, command]);
     const [settingsOpen, setSettingsOpen] = React.useState(false);
     const settingsId = React.useId();
     // Another conversation, or the history in its place: the microphone doesn't come along.
@@ -4216,7 +4225,8 @@ export async function activate(whispmind) {
       if (!box.current) return;
       box.current.style.height = "auto";
       if (draft) box.current.style.height = `${box.current.scrollHeight}px`;
-    }, [draft, view]);
+      // `command`: the field is wider while one is spoken.
+    }, [draft, view, command === "off"]);
 
     const full = engine.isFull(S);
     const readOnly = engine.isReadOnly(S);
@@ -4566,15 +4576,15 @@ export async function activate(whispmind) {
             onEnd: () => setTalking(false),
           }),
         !talking && scopeRow && h("div", { className: "ai-chat-scope" }, scopeRow),
-        !talking && voice?.CommandLine && h(voice.CommandLine, { voice: info.voice, state: command, said: toCheck && !!draft.trim(), meter }),
+        !talking && voice?.CommandLine && h(voice.CommandLine, { voice: info.voice, state: command, ending, said: toCheck && !!draft.trim(), meter }),
         !talking &&
         h(
           "form",
           {
-            className: "ai-chat-form",
+            className: `ai-chat-form${command === "off" ? "" : " ai-spoken"}`,
             onSubmit: (e) => {
               e.preventDefault();
-              void submit(draft);
+              if (command === "off") void submit(draft);
             },
           },
           folded &&
@@ -4610,7 +4620,7 @@ export async function activate(whispmind) {
             onKeyDown: (e) => {
               if (e.key === "Enter" && !e.shiftKey && !forInputMethod(e)) {
                 e.preventDefault();
-                void submit(draft);
+                if (command === "off") void submit(draft);
               }
             },
           }),
@@ -4626,6 +4636,7 @@ export async function activate(whispmind) {
                 setCommand(state);
                 if (state === "starting") setToCheck(false);
               },
+              onEnding: setEnding,
               onLevel: (level) => meter.current?.style.setProperty("--voice-level", level.toFixed(2)),
               // Nothing is sent by itself: the field gets the cursor, and Send stands out.
               onSaid: () => {
@@ -4659,7 +4670,8 @@ export async function activate(whispmind) {
                     setTalking(true);
                   },
                 })
-              : h("button", { type: "submit", className: `ai-btn ai-primary${toCheck && toSend && command === "off" ? " ai-ready" : ""}`, disabled: !toSend }, T.send),
+              : // Not while a command is spoken: more words are on their way to the field.
+                h("button", { type: "submit", className: `ai-btn ai-primary${toCheck && toSend && command === "off" ? " ai-ready" : ""}`, disabled: !toSend || command !== "off" }, T.send),
         ),
         // The voice chat says itself where what is said goes.
         !talking && (!folded || noteOpen) && h("div", { className: "ai-note", id: noteId }, h("span", null, note)),

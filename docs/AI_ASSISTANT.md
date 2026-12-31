@@ -565,12 +565,19 @@ recognition, the chat has two more buttons beside the question field:
   and sends what you said once you pause for about a second and a half. The answer is written in the chat as always and
   read aloud, sentence by sentence, while the rest is still being written. Then it listens again, until you press **End
   voice chat**.
-- **Voice command** (the microphone) writes what you say in the field, after what is there. Press it to speak and press it
-  again to stop, or hold it down while you speak. The line above the field says **Speak now** and shows how loud you are;
-  the browser's own recognition doesn't tell that. Afterwards the text stands in the field with the cursor at its end, and
-  **Send** stands out: look it over, correct it, or say more with another press. Nothing is sent by itself. Pressed once,
-  it also ends after a longer pause; held down, only when you let go. One command lasts a minute at most, and two minutes
-  without a word end it.
+- **Voice command** (the microphone) writes what you say in the field, after what is there. Press it to speak, and take
+  your time: a pause for thought doesn't end it. Press it again when you are done (it is a tick then, **Done**), or press
+  the cross beside it, **Discard**, and the field is as it was before. Held down while you speak, it ends when you let go.
+  Afterwards the text stands in the field with the cursor at its end, and **Send** stands out: look it over, correct it,
+  or say more with another press. Nothing is sent by itself.
+
+The line above the field says **Speak now** and shows how loud you are; the browser's own recognition doesn't tell that.
+After 20 seconds without a word it says **Ends in 10 s** and counts down, until you speak again or the command ends. The
+words appear in the field while you speak. With a speech service they come part by part: once you pause for three seconds,
+or at the next breath when a part is half a minute long. No silence is sent. A part that can't be turned into text is
+tried once more; then "…" stands in its place, and a line says why. A command lasts 15 minutes at most, and the screen
+stays on meanwhile, where the browser can keep it on. When the tab is hidden or the connection is lost, it ends, and what
+was understood of it stands in the field. Escape ends it at once: words that weren't in the field yet are forgotten.
 
 The voice chat always says what it is doing: **Listening**, **Thinking**, **Speaking**, **Paused** or **Microphone
 off**. Its large button does the next thing:
@@ -703,9 +710,9 @@ The order is: the speech service, then the device's recognition in the Android a
 itself, as text, then goes to the model as a typed one does.
 
 **Limits.** The rights are those of the chat, guests included. Each recording counts as one request of the day, besides
-the question it becomes, and so does each 4,000 characters read by the speech service. A recording is refused above 60
-seconds or 5 MB, or when it isn't WebM, Ogg, MP4 or WAV. One person can make at most 40 requests a minute to the speech
-services, both together.
+the question it becomes, and so does each 4,000 characters read by the speech service. A long voice command is several
+recordings, one for each of its parts. A recording is refused above 60 seconds or 5 MB, or when it isn't WebM, Ogg, MP4
+or WAV. One person can make at most 40 requests a minute to the speech services, both together.
 
 The plugin's settings say in one line whether the voice chat works, and what is missing when it doesn't. They also say
 when nothing can read answers aloud on the device you are using, and which service reads aloud when it is another one.

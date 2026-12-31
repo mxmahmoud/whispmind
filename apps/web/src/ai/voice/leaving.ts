@@ -12,9 +12,10 @@ export function endVoice() {
 /**
  * Calls `stop` when the person presses Escape, hides the tab, leaves the page or signs out. `busy` says that the app is
  * asking for the microphone, which may cover it for a moment on a phone. Escape ends only this, and not what is around it
- * (`within`); pressed in something else, such as a dialog, it closes that as well. Returns how to stop listening.
+ * (`within`); pressed in something else, such as a dialog, it closes that as well. `hides`: what is done in its place when the tab
+ * is hidden, as the page goes on. Returns how to stop listening.
  */
-export function watchLeaving(stop: () => void, { busy, within }: { busy: () => boolean; within: () => Element | null }): () => void {
+export function watchLeaving(stop: () => void, { busy, within, hides = stop }: { busy: () => boolean; within: () => Element | null; hides?: () => void }): () => void {
   const key = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || forInputMethod(e)) return;
     const at = e.target as Node | null;
@@ -25,7 +26,7 @@ export function watchLeaving(stop: () => void, { busy, within }: { busy: () => b
     stop();
   };
   const hidden = () => {
-    if (document.visibilityState === "hidden" && !busy()) stop();
+    if (document.visibilityState === "hidden" && !busy()) hides();
   };
   running.add(stop);
   window.addEventListener("keydown", key, true);

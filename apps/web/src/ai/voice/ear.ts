@@ -26,8 +26,12 @@ export interface EarEvents {
   level?: (value: number) => void;
   /** Somebody has begun to speak. */
   speech?: () => void;
-  /** What was understood so far, while they still speak (not known of a speech service). */
+  /** They speak just now: told again and again while they do. */
+  speaking?: () => void;
+  /** What was understood so far, while they still speak (of a speech service only with `holds`, part by part). */
   heard?: (text: string) => void;
+  /** With `holds`: the speech service couldn't turn a part into text, not at a second try either. In the text, "…" stands for it. */
+  missing?: (error: unknown) => void;
   /** They have finished: the microphone hears nothing more, and the text is on its way. */
   over?: () => void;
 }
@@ -60,10 +64,11 @@ export interface Ear {
 
 /** What ends a turn besides a press. */
 export interface TurnEnd {
-  /** Silence this long, once something was said (ms). */
-  pauseMs?: number;
-  /** While it says true (a button is held down), no pause ends the turn. */
-  holds?: () => boolean;
+  /**
+   * Nothing does: no pause, no silence and no length, until `finish` is called. A speech service, which takes a recording of a minute
+   * or so, gets it in parts.
+   */
+  holds?: boolean;
 }
 
 /** Whether the browser can make a recording, which a speech service needs. */
@@ -85,6 +90,19 @@ const FRESH_MS = 8_000;
 /** A soft voice that was not told from the room is sent all the same when the person ends the turn; silence is not. */
 const SOFT = 0.006;
 
+/**
+ * A long recording is cut where somebody breathes once a part is this long, and anywhere once it is that long (ms). A silence ends a
+ * part before that: it is never sent, and what was said until then is understood while the person thinks.
+ */
+const PART_MS = 30_000;
+const PART_MOST_MS = 50_000;
+const BREATH_MS = 600;
+const SILENCE_MS = 3000;
+/** A part that wasn't understood is sent once more after this long (ms). */
+const AGAIN_MS = 1000;
+/** Stands in the text for a part that is missing. */
+const GAP = "…";
+
 const troubleOf = (e: unknown): EarTrouble => {
   const name = e instanceof Error || e instanceof DOMException ? e.name : "";
   // The web view of the app for Linux refuses without a question: there is no setting to look for.
@@ -101,7 +119,7 @@ export interface RecorderEarOptions extends TurnEnd {
   seconds: number;
 }
 
-export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS, holds = () => false }: RecorderEarOptions): Ear {
+export function recorderEar({ context, transcribe, seconds, holds = false }: RecorderEarOptions): Ear {
   let stream: MediaStream | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
   let analyser: AnalyserNode | null = null;
@@ -115,7 +133,7 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS, 
   function listen(events: EarEvents): Turn {
     turn?.drop();
     const asked = new AbortController();
-    const pause = createPause(pauseMs);
+    const pause = createPause(holds ? BREATH_MS : PAUSE_MS);
     const samples = new Float32Array(analyser!.fftSize);
     const began = Date.now();
     let recorder: MediaRecorder;
@@ -126,6 +144,43 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS, 
     let state: "hearing" | "ending" | "gone" = "hearing";
     let settle: { resolve: (text: string) => void; reject: (e: unknown) => void };
     const text = new Promise<string>((resolve, reject) => (settle = { resolve, reject }));
+    /** With `holds`: when somebody was last heard, and the parts sent, as text; undefined: not known yet; null: it can't be had. */
+    let heardAt = 0;
+    const parts: (string | null | undefined)[] = [];
+    let whole = false;
+    let why: unknown;
+
+    /** What is understood from the beginning on: a part whose turn hasn't come waits for those before it. */
+    const understood = () => {
+      const next = parts.indexOf(undefined);
+      const known = next < 0 ? parts : parts.slice(0, next);
+      return known.some((part) => part) ? known.map((part) => part ?? GAP).filter(Boolean).join(" ") : "";
+    };
+    const conclude = () => {
+      if (!whole || parts.includes(undefined)) return;
+      if (parts.length && parts.every((part) => part === null)) settle.reject(why);
+      else settle.resolve(understood());
+    };
+    const send = async (recording: Blob) => {
+      if (!recording.size) return;
+      const n = parts.push(undefined) - 1;
+      const understand = () => transcribe(recording, asked.signal);
+      try {
+        const said = await understand().catch(async () => {
+          await new Promise((resolve) => window.setTimeout(resolve, AGAIN_MS));
+          return state === "gone" ? "" : understand();
+        });
+        parts[n] = said.trim();
+      } catch (e) {
+        parts[n] = null;
+        why = e;
+      }
+      if (state === "gone") return;
+      if (parts[n] === null) events.missing?.(why);
+      const so = understood();
+      if (so) events.heard?.(so);
+      conclude();
+    };
 
     const record = () => {
       const type = FORMATS.find((f) => MediaRecorder.isTypeSupported(f));
@@ -135,6 +190,16 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS, 
       since = Date.now();
       loudest = 0;
       recorder.start();
+    };
+    const typeOf = () => recorder.mimeType.split(";")[0] || "audio/webm";
+    /** Sends what was recorded so far. The next part is recorded from before this one ends, so that no word falls between two. */
+    const cut = () => {
+      const [last, mine, type] = [recorder, chunks, typeOf()];
+      record();
+      last.onstop = () => state !== "gone" && void send(new Blob(mine, { type }));
+      last.stop();
+      spoke = false;
+      pause.again();
     };
     const quiet = () => {
       window.clearInterval(timer);
@@ -156,11 +221,16 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS, 
       unheard = null;
       window.clearInterval(timer);
       events.over?.();
-      const type = recorder.mimeType.split(";")[0] || "audio/webm";
+      const type = typeOf();
       recorder.onstop = () => {
         hearing(false);
         const recording = new Blob(chunks, { type });
         chunks = [];
+        if (holds) {
+          if (spoke) void send(recording);
+          whole = true;
+          return conclude();
+        }
         if (!spoke || !recording.size) return settle.resolve("");
         transcribe(recording, asked.signal).then(settle.resolve, (e: unknown) => state !== "gone" && settle.reject(e));
       };
@@ -175,19 +245,27 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS, 
       loudest = Math.max(loudest, deaf ? 1 : level);
       events.level?.(Math.min(1, level * 6));
       const now = Date.now();
-      const is = pause.hear(level, now);
+      // Nobody is taken to be silent who can't be heard here.
+      const is = holds && deaf ? "speaking" : pause.hear(level, now);
       if (is !== "quiet" && !spoke) {
         spoke = true;
         events.speech?.();
       }
+      if (is === "speaking") {
+        heardAt = now;
+        events.speaking?.();
+      }
       // The microphone was taken away: pulled out, or refused in the middle.
       if (stream!.getAudioTracks().some((track) => track.readyState === "ended")) {
-        if (spoke) return finish();
+        if (spoke || parts.length) return finish();
         drop();
         return settle.reject(new EarError(now - began < 1000 ? "busy" : "none"));
       }
-      if ((is === "over" && !holds()) || (spoke && now - since >= seconds * 1000)) return finish();
-      if (!spoke && now - began >= IDLE_MS) {
+      if (holds) {
+        const long = now - since;
+        if (spoke && (now - heardAt >= SILENCE_MS || (long >= PART_MS && is === "over") || long >= Math.min(PART_MOST_MS, seconds * 1000))) return cut();
+      } else if (is === "over" || (spoke && now - since >= seconds * 1000)) return finish();
+      if (!spoke && !holds && now - began >= IDLE_MS) {
         drop();
         return settle.reject(new EarError("idle"));
       }
@@ -203,7 +281,8 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS, 
     record();
     const timer = window.setInterval(look, LOOK_MS);
     const pressed = () => {
-      spoke ||= loudest > SOFT;
+      // Not after a part that was told from the room: what comes behind that is silence.
+      spoke ||= !parts.length && loudest > SOFT;
       finish();
     };
     unheard = drop;
@@ -304,8 +383,7 @@ const TOO_SOON = { ms: 1000, times: 3 };
 
 /** `language`: the one it listens in, in two letters, as it is when the ear is made: another language needs another ear. */
 export function recognitionEar({
-  pauseMs = PAUSE_MS,
-  holds = () => false,
+  holds = false,
   seconds,
   by = browserRecognizer,
   language = voiceLanguage(),
@@ -324,6 +402,7 @@ export function recognitionEar({
     let now = "";
     let startedAt = 0;
     let sooner = 0;
+    let spoke = false;
     let quiet: number | undefined;
     let longest: number | undefined;
     let settle: { resolve: (text: string) => void; reject: (e: unknown) => void };
@@ -370,14 +449,17 @@ export function recognitionEar({
         now = Array.from(e.results, (result) => result[0]?.transcript ?? "").join(" ");
         const what = all();
         if (!what || state !== "hearing") return;
-        if (longest === undefined) {
+        if (!spoke) {
+          spoke = true;
           window.clearTimeout(idle);
           events.speech?.();
-          longest = window.setTimeout(finish, seconds * 1000);
+          if (!holds) longest = window.setTimeout(finish, seconds * 1000);
         }
+        if (now.trim()) events.speaking?.();
         events.heard?.(what);
+        if (holds) return;
         window.clearTimeout(quiet);
-        quiet = window.setTimeout(() => holds() || finish(), pauseMs);
+        quiet = window.setTimeout(finish, PAUSE_MS);
       };
       r.onlevel = (level) => state === "hearing" && events.level?.(level);
       r.onerror = ({ error }) => {
@@ -387,14 +469,16 @@ export function recognitionEar({
       };
       r.onend = () => {
         if (state === "ending") return done();
+        // One that has understood something works, however short it was.
+        const worked = !!now.trim();
         before = all();
         now = "";
-        if (before && !r.continuous && !holds()) {
+        if (before && !r.continuous && !holds) {
           events.over?.();
           return done();
         }
         if (!before && once) return done();
-        sooner = Date.now() - startedAt < TOO_SOON.ms ? sooner + 1 : 0;
+        sooner = !worked && Date.now() - startedAt < TOO_SOON.ms ? sooner + 1 : 0;
         if (sooner >= TOO_SOON.times) return fail(by.trouble(""));
         start();
       };
@@ -405,7 +489,7 @@ export function recognitionEar({
       }
     };
     // Over all its sessions: a browser ends each one after some silence, and it is begun again.
-    const idle = window.setTimeout(() => fail("idle"), IDLE_MS);
+    const idle = holds ? undefined : window.setTimeout(() => fail("idle"), IDLE_MS);
     start();
     unheard = leave;
     return (turn = { text, finish, drop: leave });

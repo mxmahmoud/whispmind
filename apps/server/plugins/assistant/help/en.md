@@ -433,8 +433,9 @@ Keywords: voice, voice chat, voice command, talk, speak, speech, dictate, dictat
   with right after. "Cancel", pressed or said, ends the work.
 - The microphone button beside the large one turns the microphone off until you press it again, or M on the keyboard.
 - "Listening in" sets the language, "Speed" how fast it speaks. Both are kept on the device.
-- "Voice command" (the microphone beside the field) writes what you say in the field: press to speak and again to stop, or
-  hold it down; look the text over, then press "Send".
+- "Voice command" (the microphone beside the field) writes what you say in the field: press to speak and again when you are
+  done, or hold it down. A pause for thought doesn't end it, only half a minute without a word; the cross discards it. Look
+  the text over, then press "Send".
 - Escape stops both. They are there once an administrator sets up a service that understands speech, or allows the
   browser's or the device's speech recognition. They need HTTPS, but not in the Android app.
 - The loudspeaker beside "Copy" reads any answer aloud, and stops it.
