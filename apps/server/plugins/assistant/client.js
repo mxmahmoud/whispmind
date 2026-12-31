@@ -2133,6 +2133,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     web: null,
     notice: null,
     controller: null,
+    making: null,
     // Stops the answer whose connection broke, while it is asked what became of it (see `findOut`).
     halt: null,
     // The look at the conversation that is to come, while another window writes in it.
@@ -2685,6 +2686,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     // One that never arrived is only here: asked again, it takes its own place.
     const before = last?.unsent && last.askId === askId ? S.messages.slice(0, -2) : S.messages;
     let created = false;
+    const c = new AbortController();
     const fail = (e) => {
       S.notice = noticeOf(e);
       if (S.notice.kind === "full") S.full = true;
@@ -2697,14 +2699,21 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       return { ok: false, restore: true };
     };
     if (kept && !S.chatId) {
+      // Stopped meanwhile, the question is never sent.
+      S.making = c;
       try {
         await create(S, data);
         created = true;
       } catch (e) {
         return settle(S, fail(e));
+      } finally {
+        S.making = null;
+      }
+      if (c.signal.aborted) {
+        discard(S);
+        return settle(S, { ok: false, restore: true });
       }
     }
-    const c = new AbortController();
     S.controller = c;
     const history = [...answered(before), { role: "user", content: q }];
     // The time the question was sent is the browser's own: the wait is told from the first second, whatever the server
@@ -2883,7 +2892,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       if (S.halt) return S.halt();
       const { askId } = S.messages[S.messages.length - 1] ?? {};
       if (S.controller && askId) void halt({ askId });
-      S.controller?.abort();
+      (S.making ?? S.controller)?.abort();
     },
     /** Stops the answer being written in a conversation that this chat isn't reading: another window's, or its own since the connection broke. */
     async stopThere(S) {

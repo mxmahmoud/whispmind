@@ -97,6 +97,8 @@ export interface VoiceKept {
   waiting: string[];
   /** It was said why a suggested change waits. */
   toldWhy: boolean;
+  /** The assistant has asked for a yes or a no, and waits for it. */
+  asking: boolean;
 }
 
 export interface VoiceChatOptions {
@@ -129,7 +131,7 @@ export interface VoiceChatOptions {
   onSpeech?: () => void;
   /** Whether the app is on screen: asking for the microphone may cover it for a moment. */
   onScreen?: () => Promise<boolean>;
-  /** Told at its end what was said and never sent. */
+  /** Told what was said and never sent: at its end, or once it is known that it wasn't taken. */
   onLeft?: (words: string) => void;
   /** Told once when it is over, whoever ended it. */
   onOver?: () => void;
@@ -232,7 +234,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
    * answer to that. An answer that goes on shows its changes once more, and they are not said twice.
    */
   let toldMade = new Set<string>();
-  let asking = false;
+  let asking = kept?.asking ?? false;
   let unvoiced = false;
   let toldBefore = new Set<string>();
   /** It goes on after it had asked, and "Okay" waits until it shows that it does. */
@@ -247,6 +249,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
   /** All that was given to the voice is said, and since when. */
   let still = true;
   let quietAt = 0;
+  /** What is being said is a sentence of its own, and nothing of the answer. */
+  let apart = false;
   /** Waits to say what goes on (see `goesOn`). */
   let quiet: ReturnType<typeof setTimeout> | undefined;
   /** Waits whether an answer is shown at all (see NOTHING_MS). */
@@ -320,14 +324,15 @@ export function createVoiceChat(options: VoiceChatOptions) {
    * it is decided whether it may be opened: never while the person has turned it off. What is being said is cut off.
    */
   async function hear(): Promise<void> {
-    // What was just said is still being understood: it goes on from there.
-    if (is("over") || (turn && finished)) return;
+    // Somebody is speaking, or what they said is still being understood: it goes on from there.
+    if (is("over") || (turn && (spoke || finished))) return;
     // An answer that is worked on goes on to its end in the language it was asked in.
     if (!work && options.another?.()) return;
     deaf();
     hush();
     const mine = wish;
-    if (shown.muted) {
+    // Nor while it can't be had: the answer that is worked on is told all the same.
+    if (shown.muted || (work && broken)) {
       show(work ? { state: "thinking" } : { state: "muted", heard: "" });
       return goesOn();
     }
@@ -398,13 +403,11 @@ export function createVoiceChat(options: VoiceChatOptions) {
   }
 
   function nobodySpoke() {
-    if (untold) return tell(latest!);
-    if (!work) return next();
-    if (ear.steady) return void hear();
+    if (untold || !work || ear.steady) return onward();
     // A recognition ends after some silence, and a phone may begin each one with a sound: during the work it isn't begun again and
     // again, but at a press.
     wants = false;
-    show({ state: "thinking" });
+    if (still) show({ state: "thinking" });
     goesOn();
   }
 
@@ -447,7 +450,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     const end = cancelWords(text);
     if (end) {
       // "Stop", said to a voice that read aloud, is about the reading.
-      if (work && (end === "cancel" || (end === "stop" && !silenced))) return cancel();
+      if (work && !cancelled && (end === "cancel" || (end === "stop" && !silenced))) return cancel();
       silenced ||= end === "quiet" || !work;
       return onward();
     }
@@ -455,7 +458,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     // A yes to nothing.
     if (yes === "yes") return onward();
     if (yes || actsOnAnswer(text)) {
-      if (work) return remark([words("ai.voice.stillAtIt")]);
+      if (work && !cancelled) return remark([words("ai.voice.stillAtIt")]);
       if (!yes) repeat = text;
       return onward();
     }
@@ -468,7 +471,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
   /** Says something of its own while an answer is worked on, and listens again after it. */
   function remark(sentences: string[]) {
     wants = true;
-    say(sentences);
+    say(sentences, true);
   }
   /** Goes on after something was said to which there is nothing to say. */
   function onward() {
@@ -515,12 +518,19 @@ export function createVoiceChat(options: VoiceChatOptions) {
     anew();
     wants = goesOnListening;
     const mine = ++round;
-    show({ state: "thinking", heard: question, note: null, held: "", since: Date.now() });
+    show({ state: "thinking", heard: question, note: null, since: Date.now() });
     goesOn();
     const asked = options.ask(question, before).catch(() => false);
     if (goesOnListening) void hear();
     const taken = await asked;
+    // Ended before it was known that the words have to wait: nobody else has them.
+    if (is("over")) return void (typeof taken === "object" && taken.busy && options.onLeft?.(question));
     if (mine !== round || !work) return;
+    if (taken !== true && cancelled) {
+      // It was never sent: there is no answer to wait for.
+      answered();
+      return still ? void next() : voice().end();
+    }
     if (taken !== true) return refused(question, before, taken || {});
     // Taken, and over by now, and the conversation never showed an answer to it: nobody is kept waiting for one.
     if (seen) return;
@@ -539,7 +549,11 @@ export function createVoiceChat(options: VoiceChatOptions) {
   /** The conversation didn't take it, and says why. */
   function refused(question: string, before: boolean, { busy, why }: Refusal) {
     answered();
+    // Who is just speaking isn't cut off.
+    const speaks = !!turn && (spoke || finished);
     if (!busy) {
+      // What they say goes the same way, and then it is said why.
+      if (speaks) return;
       // It has what was said in its text field, to be sent again.
       if (!why) return pause();
       rests = true;
@@ -547,10 +561,15 @@ export function createVoiceChat(options: VoiceChatOptions) {
       return voice().end();
     }
     if (!before && (actsOnAnswer(question) || consentWords(question))) {
+      if (speaks) return void (repeat = actsOnAnswer(question) ? question : null);
       say([words("ai.voice.stillAtIt")]);
       return voice().end();
     }
     show({ waiting: [question, ...shown.waiting] });
+    if (!before && !speaks) {
+      say([words("ai.voice.later")]);
+      return voice().end();
+    }
     // It said that it was free: asked again in a while, and not at once.
     if (options.free?.() ?? true) later(FREE_TRIES - 1, NOTHING_MS);
     else next();
@@ -574,10 +593,10 @@ export function createVoiceChat(options: VoiceChatOptions) {
         agrees = false;
         if (does && doesAt <= longAt) {
           told.add(does);
-          return say([words(does === "writes" ? "ai.voice.writes" : does === "own" ? "ai.voice.looks" : "ai.voice.stillThinking")]);
+          return say([words(does === "writes" ? "ai.voice.writes" : does === "own" ? "ai.voice.looks" : "ai.voice.stillThinking")], true);
         }
         told.add("long");
-        if (shown.muted || broken) say([words("ai.voice.longer")]);
+        if (shown.muted || broken) say([words("ai.voice.longer")], true);
         else remark([words("ai.voice.longerTalk")]);
       },
       Math.max(0, Math.min(doesAt, longAt) - Date.now()),
@@ -596,10 +615,11 @@ export function createVoiceChat(options: VoiceChatOptions) {
       },
       onQuiet: () => {
         still = true;
+        apart = false;
         quietAt = Date.now();
         if (waitedEnough && !seen) return nobodyAnswers();
-        // In the middle of its text there is more to read in a moment.
-        if (work && wants && !(sent && writing)) return void hear();
+        // In the middle of its text there is more to read in a moment. Not once it said that it takes longer, and that they can talk.
+        if (work && wants && (!reads() || told.has("long"))) return void hear();
         between();
         goesOn();
       },
@@ -612,19 +632,25 @@ export function createVoiceChat(options: VoiceChatOptions) {
       onFallback: (e) => show({ note: failedText(e, options.describe) }),
       onSilent: (failed) => show({ note: silentText(failed, options.describe) }),
     }));
-  /** Whether nothing of the answer itself was given to the voice yet: what it says is about it. */
-  const aside = () => !sent && work;
+  /** Whether it says nothing of the answer itself: what it says is about it. */
+  const aside = () => work && (!sent || apart);
+  /** Whether its text is read as it is written, and is in the middle of it. */
+  const reads = () => sent > 0 && writing && !silenced && !shown.waiting.length;
   /**
    * Nothing is being said, and the answer isn't over: it is thought about again, or looked up. In the middle of its text it is still
    * being read: a press between two sentences does what it does during one.
    */
   function between() {
-    if (still && is("speaking") && work && !(sent && writing)) show({ state: "thinking" });
+    if (still && is("speaking") && work && !reads()) show({ state: "thinking" });
   }
-  /** Gives the voice sentences of the answer, or about it. Nobody is listened to while it speaks: it would hear itself. */
-  function say(sentences: string[]) {
+  /**
+   * Gives the voice sentences of the answer, or about it (`own`). Nobody is listened to while it speaks, also when they were about to
+   * be: it would hear itself.
+   */
+  function say(sentences: string[], own = false) {
     clearTimeout(quiet);
-    if (turn ? !finished : opening) deaf();
+    if (!turn || !finished) deaf();
+    apart = own && (still || apart);
     if (sentences.length) still = false;
     if (!is("speaking")) show({ state: "thinking" });
     if (shown.aside !== aside()) show({ aside: aside() });
@@ -674,8 +700,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
   const failedAtOnce = (a: VoiceAnswer) => a.failed && !a.text && !a.broke;
   /** Whether there is anything to say of an answer that is there, or to do after it. */
   function news(a: VoiceAnswer): boolean {
-    if (shown.waiting.length) return true;
-    if (!silenced) return true;
+    if (shown.waiting.length || repeat || !silenced) return true;
     const made = (a.made ?? []).some((sentence) => !toldMade.has(sentence));
     return cancelled ? made : !!a.consent || made || !!a.after?.length || failedAtOnce(a) || a.changes > 0;
   }
@@ -714,7 +739,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     }
     if (a.lost && !a.done) {
       // Said once, as one more sentence of what is read: the answer may still come, and is then read after it.
-      if (!told.has("lost")) say([words("ai.voice.lost")]);
+      if (!told.has("lost")) say([words("ai.voice.lost")], true);
       told.add("lost");
       writing = false;
       return between();
@@ -828,7 +853,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
     hush();
     show({ since: null });
     options.stopAnswer();
-    remark([words("ai.voice.cancelled")]);
+    // Who is just saying something isn't cut off: the window shows that it stops.
+    if (turn && spoke && !finished) wants = true;
+    else remark([words("ai.voice.cancelled")]);
   }
 
   return {
@@ -840,7 +867,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     /** Whether an answer is worked on or read, or it asks for a yes or a no. */
     answering: () => work || untold || ((is("thinking") || is("speaking")) && !turn),
     /** What is handed on to the chat that takes the place of this one. */
-    kept: (): VoiceKept => ({ muted: shown.muted, held: shown.held, waiting: shown.waiting, toldWhy }),
+    kept: (): VoiceKept => ({ muted: shown.muted, held: shown.held, waiting: shown.waiting, toldWhy, asking }),
 
     /** Asks for the microphone and begins to listen; also after it was refused, or let go of. */
     async start() {
@@ -884,9 +911,10 @@ export function createVoiceChat(options: VoiceChatOptions) {
         const hearing = turn && !finished;
         const { heard, held } = shown;
         const waits = is("listening") || is("starting") || is("paused");
-        if (hearing || opening) deaf();
+        // Also who was about to be listened to isn't any more.
+        if (!turn || !finished) deaf();
         letGo();
-        show({ muted: true, note: null, ...(hearing ? { heard: "", held: heard || held } : {}), ...(waits ? { state: work || untold ? "thinking" : "muted" } : {}) });
+        show({ muted: true, note: null, ...(hearing ? { heard: "", held: [held, heard].filter(Boolean).join(" ") } : {}), ...(waits ? { state: work || untold ? "thinking" : "muted" } : {}) });
         if (untold && hearing) tell(latest!);
         else goesOn();
         return;
@@ -894,8 +922,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
       broken = null;
       show({ muted: false, problem: null, note: null });
       wants = work;
-      // It listens as soon as nothing is said any more.
-      if (still) void hear();
+      // It listens as soon as nothing is said any more; what still waits, as it was refused before, is sent first.
+      if (still) void (work ? hear() : next());
     },
     /** Sends what was heard and not sent when the microphone was turned off, or forgets it. */
     release(send: boolean) {
@@ -903,6 +931,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
       if (!held) return;
       show({ held: "" });
       if (!send) return;
+      // What they are saying, or have just said, isn't dropped for it: both are sent together.
+      if (turn && (spoke || finished) && !(work && cancelWords(held))) return show({ waiting: [...shown.waiting, held] });
       if (work || untold) return meanwhile(held);
       hush();
       options.onSpeech?.();
@@ -942,7 +972,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
      * one. What it shows now says what became of the question, and the microphone rests until the person goes on.
      */
     gone() {
-      if (!work) return;
+      if (!work && !untold) return;
       if (turn) answered();
       else pause();
     },

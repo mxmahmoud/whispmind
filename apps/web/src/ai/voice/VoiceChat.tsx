@@ -405,6 +405,11 @@ export function VoiceChat(props: VoiceChatProps) {
     e.stopPropagation();
     chat?.mute();
   };
+  /** These go away when they are pressed: the focus stays in here, where M is heard. */
+  const pressed = (what: () => void) => () => {
+    what();
+    button.current?.focus({ preventScroll: true });
+  };
   const microphone = t(muted ? "ai.voice.unmute" : "ai.voice.mute");
   return (
     <div
@@ -425,22 +430,22 @@ export function VoiceChat(props: VoiceChatProps) {
       </p>
       {held && (
         <Words data-voice-held label={t("ai.voice.held")} text={held}>
-          <button type="button" onClick={() => chat?.release(true)} className={SMALL}>
+          <button type="button" onClick={pressed(() => chat?.release(true))} className={SMALL}>
             {t("ai.voice.send")}
           </button>
-          <button type="button" onClick={() => chat?.release(false)} className={SMALL}>
+          <button type="button" onClick={pressed(() => chat?.release(false))} className={SMALL}>
             {t("ai.voice.forget")}
           </button>
         </Words>
       )}
       {waiting.length > 0 && (
         <Words data-voice-waiting label={t("ai.voice.next")} text={waiting.join(" ")}>
-          <button type="button" onClick={() => chat?.forget()} className={SMALL}>
+          <button type="button" onClick={pressed(() => chat?.forget())} className={SMALL}>
             {t("ai.voice.forget")}
           </button>
         </Words>
       )}
-      {since !== null && <Working since={since} onCancel={() => chat?.cancel()} />}
+      {since !== null && <Working since={since} onCancel={pressed(() => chat?.cancel())} />}
       {problem && (
         <p role="alert" className="text-center text-red-700 dark:text-red-400">
           {problem}
@@ -452,7 +457,7 @@ export function VoiceChat(props: VoiceChatProps) {
       </p>
       <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-3">
         <div className="min-w-0 text-end">
-          <p role="status" className="font-medium">
+          <p role="status" className={`font-medium ${state === "muted" ? "text-red-700 dark:text-red-400" : ""}`}>
             {WORDS[state]()}
           </p>
           {/* Always there, also empty: a screen reader tells what comes into a line it knows. */}
@@ -477,12 +482,12 @@ export function VoiceChat(props: VoiceChatProps) {
           <Icon size={26} aria-hidden="true" />
         </button>
         <div className="flex items-center gap-2">
+          {/* Its name says what a press does, and the line beside it how it is: "Unmute, pressed" could be heard as either. */}
           <button
             type="button"
             aria-label={microphone}
             title={`${microphone} (M)`}
             aria-keyshortcuts="M"
-            aria-pressed={muted}
             onClick={() => chat?.mute()}
             data-voice-mute
             className={`${ROUND} shrink-0 ${

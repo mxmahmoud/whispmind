@@ -600,7 +600,7 @@ asks you to say it again.
 chance word. It is let go of at once, so that the sign of the browser or of the phone goes out, and the window says
 **Microphone off**. The assistant goes on reading and working, and what waits is still dealt with; a press while it reads
 makes it silent. Nothing but this button turns the microphone on again. Half a sentence that was heard isn't sent: it
-stays in the window with **Send** and **Discard**. (A speech service only understands whole turns: there, it is
+stays in the window until you press **Send** or **Discard** beside it. (A speech service only understands whole turns: there, it is
 forgotten.) What you had said to its end is sent as usual. **M** on the keyboard does the same while the voice window has
 the focus. Each voice chat begins with the microphone on.
 

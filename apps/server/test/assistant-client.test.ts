@@ -498,6 +498,25 @@ describe("a conversation kept on the server", () => {
     expect(E.messages[1]).toMatchObject({ content: "", error: "No answer." });
   });
 
+  it("sends no question that is stopped while its conversation is still being made, and leaves no empty one", async () => {
+    let made = (_: unknown) => {};
+    const { engine, calls, streams } = engineWith({
+      api: (path) => (path === "/chats" ? new Promise((resolve) => (made = resolve)) : null),
+      stream: () => answer(head({ chat: { id: "c1", title: "Q" }, sources: [], help: [] }), "A"),
+    });
+    const S = engine.session("page:p1", "page", "p1");
+    const sent = engine.send(S, "Move all appointments to Friday", page);
+    engine.stop(S);
+    made({ chat: { id: "c1", title: "" } });
+    expect(await sent).toEqual({ ok: false, restore: true });
+    expect([streams, S.running, S.messages, S.chatId]).toEqual([[], false, [], null]);
+    expect(calls.map((c) => [c.path, c.init.method])).toEqual([["/chats", "POST"], ["/chats/c1", "DELETE"]]);
+    // The next one is a question like any other.
+    const next = engine.send(S, "Q", page);
+    made({ chat: { id: "c1", title: "" } });
+    expect(await next).toEqual({ ok: true });
+  });
+
   it("keeps a stopped answer shown as stopped, and asks again once the server has kept it", async () => {
     let attempts = 0;
     const { engine, streams } = engineWith({
