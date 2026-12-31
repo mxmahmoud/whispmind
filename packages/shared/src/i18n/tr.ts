@@ -548,6 +548,10 @@ export const tr: Catalogue = {
   "ai.notice.workspace_unavailable": "Sayfalarda arama yapılamadı veya sayfalar okunamadı.",
   "ai.origin.automation": "Rutin",
   "ai.origin.chat": "Sohbet",
+  "ai.quick.brokeOff": {
+    one: "Yanıt yarıda kesildi: bir değişiklik burada, başkaları eksik olabilir. Kalanını sonra isteyin.",
+    other: "Yanıt yarıda kesildi: {count} değişiklik burada, başkaları eksik olabilir. Kalanını sonra isteyin.",
+  },
   "ai.quick.forDay": "Şöyle anladım: {days}.",
   "ai.quick.newNotMade": "Yeni değişiklik yapılmadı: tekrar isteyin.",
   "ai.quick.noAnswer": "Bunu tek bir yanıtın sınırları içinde çözemedim. Tekrar sorun veya tek seferde daha az şey isteyin.",
@@ -555,6 +559,8 @@ export const tr: Catalogue = {
   "ai.quick.nothingChanged": "Hiçbir şey değiştirilmedi.",
   "ai.quick.nothingToRedo": "Burada yinelenecek bir şey yok.",
   "ai.quick.nothingToUndo": "Burada geri alınacak bir şey yok.",
+  "ai.quick.nothingYet": "Bu sohbette şimdiye kadar hiçbir şey değiştirilmedi.",
+  "ai.quick.notYet": "Henüz yapılmadı: onayınızı bekliyor.",
   "ai.quick.pressRedo": "Yeniden yapmak için o değişiklikte “Yinele”ye basın.",
   "ai.quick.pressUndo": "Geri almak için o değişiklikte “Geri al”a basın.",
   "ai.quick.redone": "Değişiklik yeniden yapıldı.",
@@ -564,13 +570,21 @@ export const tr: Catalogue = {
     other: "O saatler için zaten hatırlatıcılar vardı: {items}. İkinci kez kurulmadılar.",
   },
   "ai.quick.someLeft": {
-    one: "{count} değişiklik daha atlandı: kullanılamıyordu veya çok fazla değişiklik vardı. Tekrar isteyin.",
-    other: "{count} değişiklik daha atlandı: kullanılamıyorlardı veya sayıları çok fazlaydı. Tekrar isteyin.",
+    one: "{count} değişiklik daha kullanılamadığı için atlandı. Başka sözlerle tekrar isteyin.",
+    other: "{count} değişiklik daha kullanılamadığı için atlandı. Başka sözlerle tekrar isteyin.",
   },
   "ai.quick.stands": { one: "{items} sayfada zaten var, bu yüzden ikinci kez eklenmedi.", other: "{items} sayfada zaten var, bu yüzden ikinci kez eklenmedi." },
+  "ai.quick.stillWaits": {
+    one: "Henüz yapılmadı: önceki bir yanıttaki bir değişiklik hâlâ onayınızı bekliyor.",
+    other: "Henüz yapılmadı: önceki yanıtlardaki {count} değişiklik hâlâ onayınızı bekliyor.",
+  },
   "ai.quick.there": {
     one: "{items} zaten vardı ve tamamlandı olarak işaretli değildi; bu yüzden size sormadan ikinci kez eklenmedi.",
     other: "{items} zaten vardı ve tamamlandı olarak işaretli değildi; bu yüzden size sormadan ikinci kez eklenmedi.",
+  },
+  "ai.quick.tooMany": {
+    one: "{count} değişiklik daha atlandı: bir yanıtta en fazla {most} değişiklik olabilir. Kalanını sonra isteyin.",
+    other: "{count} değişiklik daha atlandı: bir yanıtta en fazla {most} değişiklik olabilir. Kalanını sonra isteyin.",
   },
   "ai.quick.unclear":
     "Bundan bir değişiklik çıkaramadım, bu yüzden hiçbir şey değiştirilmedi. Kaydın veya veritabanının adını da vererek başka sözlerle söyleyin.",
@@ -762,6 +776,7 @@ export const tr: Catalogue = {
   "ai.waiting.rate_limited": "Yapay zekâ hizmeti şimdilik yeni istek kabul etmiyor. Çalıştırma kendiliğinden devam edecek.",
   "ai.waiting.timeout": "Yapay zekâ hizmetinin yanıt vermesi çok uzun sürdü. Çalıştırma kendiliğinden yeniden deneyecek.",
   "ai.waiting.too_fast": "Bir dakikada çok fazla yapay zekâ isteği gönderildi. Çalıştırma kendiliğinden devam edecek.",
+  "ai.waits.broke": "Değişiklikler yazılırken yanıt yarıda kesildi.",
   "ai.waits.free": "Artık önünde bir engel yok.",
   "ai.waits.many": "Tek seferde çok şeyi değiştiriyor ({rows} satırdan veya {changes} değişiklikten fazla).",
   "ai.waits.off": "Her değişiklikten önce size soruluyor.",

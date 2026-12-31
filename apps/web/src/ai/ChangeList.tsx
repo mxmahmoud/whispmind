@@ -33,8 +33,8 @@ export function keepFocus(holder: HTMLElement | null) {
 
 // --- What is ticked ------------------------------------------------------------------------------------------------------------------
 
-/** Why a change may wait and still be ticked from the start: neither says anything of what it holds. */
-const CALM: readonly AiWaitReason[] = ["off", "many"];
+/** Why a change may wait and still be ticked from the start: none of these says anything of what it holds. */
+const CALM: readonly AiWaitReason[] = ["off", "many", "broke"];
 
 /** Whether a text of it may be somebody else's: its beginning stands in the list, and the person ticks it themselves. */
 const mayBeOthers = ({ proposal: { waits }, web }: AiProposalPreview) => web || waits.includes("outside") || waits.includes("untrusted");

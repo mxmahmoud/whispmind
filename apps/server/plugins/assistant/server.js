@@ -625,6 +625,9 @@ export const FIRST_MS = 60_000;
  */
 const AGAIN_AFTER = 1500;
 const AGAIN_WITHIN = 3000;
+/** So is one whose connection breaks before it has said anything (ms, BROKEN); not one that can't be reached at all, or says nothing for long. */
+const AGAIN_BROKEN = 300;
+const BROKEN = /ECONNRESET|EPIPE|socket hang up|other side closed/i;
 
 /** Calls of work in steps one person may make in a minute, counted apart from the PER_MINUTE of the menu and chat. */
 export const RUN_PER_MINUTE = 30;
@@ -1437,8 +1440,8 @@ export function activate(whispmind) {
    * in a paragraph of its own.
    *
    * A chat that says so (`v2`) is told of everything as it happens, between the pieces of the text: what is looked up (`tools`)
-   * before it is, and each result (`tool`) as it comes; that a reply is writing changes (`changing`), and what became of them
-   * the moment they are made; at the end the text as it is kept, if that is another than was written (`final`), the sources, and
+   * before it is, and each result (`tool`) as it comes; that a reply is writing changes (`changing`), and from the second one on how many of
+   * them are written (`count`); and what became of them the moment they are made; at the end the text as it is kept, if that is another than was written (`final`), the sources, and
    * how long the lookups took (`timing`: such an answer always ends with it, and one that broke off never does). There the
    * app's own words that end an answer are a part of its text, whatever was announced before. Such an answer may also stop
    * before it uses the web, to have the person asked whether it may (`consent`, then `timing`): see below. Any other chat reads no text
@@ -1464,6 +1467,9 @@ export function activate(whispmind) {
    * begun, and nothing more is sent. The person stops it by leaving; so does the time the whole answer may take (`deadline`),
    * whatever is being looked up then, and the answer ends by saying so. While something is waited for, the stream is never
    * silent for long: THINK_MARK is sent whenever nothing was for THINK_EVERY.
+   *
+   * A reply that breaks off while it writes changes is no lost one: those that came whole are kept (`turn.broke`), and wait for a press, and
+   * the answer ends with the core's words on that. One whose connection breaks before its first word is asked for again as an empty one is.
    *
    * What the conversation keeps is copied into `state.kept` as soon as the core says it, before anything else is sent: an answer
    * that fails, is cut or is left later may have changed something by then, and its message says so. `state.stream` is the
@@ -1623,6 +1629,7 @@ export function activate(whispmind) {
         let began = false;
         let held = "";
         let announced = false;
+        let counted = 0;
         // The text of a later reply goes on in a paragraph of its own.
         const show = (written) => {
           if (!written) return "";
@@ -1669,13 +1676,30 @@ export function activate(whispmind) {
               announced = true;
               yield out(line({ type: "changing", ...(turn.unsure ? { unsure: true } : {}) }));
             }
+            // A long list takes its time: how far it is, and nothing of what it holds.
+            if (v2 && reader.written() > Math.max(1, counted)) {
+              counted = reader.written();
+              yield out(line({ type: "changing", count: counted }));
+            }
           }
         }
         // A reply that broke off, like one that writes changes, has said what it wrote.
         const rest = take(reader.end().text) + (failed || reader.changing() ? flush(true) : "");
-        if (failed) {
-          yield out(rest + owed() + failed);
-          return;
+        // Nothing of the reply came before the connection broke: it is asked for once more, if the core has not done so before.
+        const silent = !!failed && !rest && !began && !reader.changing() && state.stream.silent?.() === true;
+        if (failed && !silent) {
+          if (rest) yield out(rest);
+          // Not where the model declined: then nothing of what it wrote stands.
+          const saved = failed.startsWith(ERROR_MARK + DROP_MARK) ? false : yield* until(turn.broke(emit));
+          if (!saved) {
+            yield out(owed() + failed);
+            return;
+          }
+          whispmind.log.info(`an answer broke off, and the changes that came whole are kept: ${failed.slice(1)}`);
+          pending = turn.finish().then(ended);
+          end = yield* until(pending);
+          pending = null;
+          break;
         }
         if (rest) yield out(rest);
         round = [];
@@ -1694,6 +1718,10 @@ export function activate(whispmind) {
         // The person left while something was looked up: the model isn't asked again.
         if (signal.aborted && !overtime) return;
         if (step === "again") continue;
+        if (silent) {
+          yield out(owed() + failed);
+          return;
+        }
         // The answer ends with this reply: what was held back of it is its text. Not where it stops to ask: those words
         // belong to no answer.
         const tail = asks ? "" : flush(true);
@@ -1769,6 +1797,8 @@ export function activate(whispmind) {
         throw e;
       }
     };
+    // Whose words the first message holds is known before anything is read: an answer that is stopped in its first reply is kept with that.
+    if (!turn.said) Object.assign(kept, turn.given);
     const state = { stream: turn.said ? null : await whileHere(signal, call, one), kept, told: false, done: false, final: undefined };
     const answer = quickAnswer({
       turn,
@@ -2518,10 +2548,12 @@ export function activate(whispmind) {
       throw e;
     }
     const { stream, format } = reply;
-    const said = closing(answer(stream, format, late, head, deadline, count), stream);
+    let silent = false;
+    const said = closing(answer(stream, format, late, head, deadline, count, () => (silent = true)), stream);
     /** Left before anything of it was read, the answer never ran, and told nothing. */
     const leaving = (end) => end.finally(() => count(null));
-    return { ...said, return: (value) => leaving(said.return(value)), throw: (error) => leaving(said.throw(error)) };
+    // `silent`: whether the connection broke before a word of the answer came.
+    return { ...said, silent: () => silent, return: (value) => leaving(said.return(value)), throw: (error) => leaving(said.throw(error)) };
   }
 
   /**
@@ -2538,8 +2570,8 @@ export function activate(whispmind) {
    * kind when the service can't be reached or refuses it. A refusal that names the fields of the effort is asked again
    * once without them, one that names the larger limit of the highest effort once with the usual one; both are
    * remembered. The service has `firstMs` to begin its answer (else the error is of the kind "timeout"); `signal` stops
-   * the request and the stream. With `again`, a service that is busy for a moment is asked once more after a short wait
-   * (see AGAIN_AFTER): the request stays one. A run doesn't ask for it: it tries its whole step again later.
+   * the request and the stream. With `again`, a service that is busy for a moment, or whose connection breaks before it says anything, is asked
+   * once more after a short wait (see AGAIN_AFTER and AGAIN_BROKEN): the request stays one. A run doesn't ask for it: it tries its whole step again later.
    */
   async function open(system, messages, user, { level, firstMs, idleMs, signal, again = false }) {
     const { admin, detailed } = wording(user);
@@ -2562,6 +2594,12 @@ export function activate(whispmind) {
         });
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
+        if (again && BROKEN.test(`${e?.code ?? ""} ${why}`) && !signal?.aborted) {
+          again = false;
+          await new Promise((resolve) => setTimeout(resolve, AGAIN_BROKEN));
+          if (signal?.aborted) throw signal.reason;
+          continue;
+        }
         throw typed(502, "unreachable", detailed(text("unreachable"), why), why === "timeout" ? "timeout" : "down");
       }
       if (res.ok) break;
@@ -2608,9 +2646,10 @@ const BEAT = Symbol("beat");
  * words `late` gives (declined, cut, noRoom, slow, unfinished, broken(detail), failed(detail)). The answer is cut past
  * MAX_ANSWER characters and at the deadline (a time in ms), whatever the service does. Until its first character,
  * THINK_MARK is sent at the first sign that the model thinks, and every THINK_EVERY. `onUsage` is told once, when the answer
- * ends in whatever way, what tokens the service counted ({ in, out, cached }, as far as it said), or null.
+ * ends in whatever way, what tokens the service counted ({ in, out, cached }, as far as it said), or null. `onSilent` is told when the
+ * connection breaks before the first character.
  */
-export async function* answer(stream, format, late, head, deadline, onUsage = () => {}) {
+export async function* answer(stream, format, late, head, deadline, onUsage = () => {}, onSilent = () => {}) {
   let length = 0;
   let usage = null;
   let overtime = false;
@@ -2684,6 +2723,7 @@ export async function* answer(stream, format, late, head, deadline, onUsage = ()
     }
     if (overtime) yield ERROR_MARK + late.slow;
   } catch (e) {
+    if (!overtime && length === 0 && e?.message !== "timeout") onSilent();
     yield ERROR_MARK + (overtime ? late.slow : late.broken(e instanceof Error ? e.message : String(e)));
   } finally {
     clearTimeout(timer);

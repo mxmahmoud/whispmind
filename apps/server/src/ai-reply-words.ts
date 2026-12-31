@@ -1,0 +1,144 @@
+import { fold } from "./ai-changes.js";
+
+/**
+ * What a reply of the chat's model says of its own work, in the app's languages: that it changes something now, that it has changed something, or
+ * that it goes and looks something up. The server knows what really came of the reply, and where that is another thing it asks the model once
+ * more, or says what is true (ai-quick.ts). These are lists of plain ways to say so, as `fold` writes them, and in doubt a reply says none of it.
+ */
+
+/** What may stand before the words of a reply that says what it does. */
+const REPLY_LEAD =
+  "ok|okay|sure|all ?right|got it|of course|great|gut|alles klar|klar|gerne?|verstanden|in ordnung|mache? ich|bien sur|d['’]accord|entendu|compris|tres bien|vale|claro|de acuerdo|entendido|muy bien|" +
+  "va bene|certo|d['’]accordo|capito|ricevuto|tamam|tabii|peki|anladim|حسنا|طيب|تمام|بالتاكيد|بالطبع|فهمت";
+/** With one of these words further on: "trage es … ein". */
+const WITH = (words: string) => `(?= .*(?<!\\p{L})(?:${words})(?!\\p{L}))`;
+/**
+ * A reply that begins by saying that it writes something into their pages now, or takes something out of them: "Ich trage es ein", "I'll add it
+ * to your notes". Not what it says that it has done, which may be so since an answer before this one. Nor a verb that may mean another thing
+ * where it stands alone: "ich schreibe dir einen Vorschlag", "ich halte das für gut", "creo que sí".
+ */
+const WRITES_NOW = new RegExp(
+  `^(?:(?:${REPLY_LEAD})[ ,.!:;،-]+)*(?:` +
+    [
+      `i(?:['’]ll| will|['’]m| am)(?: (?:now|just|also|going to))* (?:add|adding|note|noting|jot|jotting|save|saving|delete|deleting|remove|removing|move|moving|rename|renaming|create|creating|put(?:ting)?${WITH("on|in|into|under|down")}|writ(?:e|ing)${WITH("down")})`,
+      `ich (?:notiere|vermerke|erganze|losche|entferne|verschiebe|speichere|streiche|hake|trage${WITH("ein")}|fuge${WITH("hinzu|ein|an")}|lege${WITH("an|ab")}|nehme${WITH("auf")}|halte${WITH("fest")}|setze${WITH("auf")}|` +
+        `schreibe?${WITH("auf|dazu|ins|(?:in|auf) (?:die|das|den|deinen?|ihren?)")}|erstelle${WITH("seiten?|eintrage?|aufgaben?|listen?")})`,
+      `j(?:e |['’])(?:vais )?(?:l['’]|les? |la |vous l['’]|te l['’])?(?:(?:ajoute|note|enregistre|supprime|deplace)r?|inscri(?:s|re)|mets${WITH("dans|sur|a|au")}|cree${WITH("pages?|entrees?|taches?|listes?")}|ecris${WITH("dans|sur")})`,
+      `(?:(?:te |se )?l[oa]s? |voy a )*(?:anoto|apunto|anado|agrego|guardo|elimino|borro|muevo|(?:anot|apunt|agreg|guard|elimin|borr)ar(?:l[oa]s?)?|anadir(?:l[oa]s?)?|pongo${WITH("en|a")})`,
+      `(?:(?:te |ve |glie)?l[oaie] |l['’]|sto )*(?:aggiungo|annoto|segno|inserisco|salvo|elimino|cancello|sposto|aggiungendo|annotando|inserendo|metto${WITH("in|ne\\p{L}+|su\\p{L}+")}|scrivo${WITH("ne\\p{L}+|su\\p{L}+")})`,
+      // "Creo" is Spanish and Italian.
+      "creo(?= (?:l[aoe]s?|i|gli|un[ao]?|diez|dieci) )",
+      // In Turkish the verb ends the sentence.
+      "[^.!?]*(?<!\\p{L})(?:ekliyorum|not (?:aliyorum|ediyorum)|kaydediyorum|olusturuyorum|siliyorum|tasiyorum|cikariyorum|isaretliyorum)(?= *(?:[.!…]|$))",
+      "(?:سوف |س)?(?:اضيف|ادون|اسجل|احفظ|احذف|انقل|انشي|اكتب(?=(?:ها|ه)?(?: ذلك| هذا)? (?:في|علي) ))(?:ها|ه|هم)?",
+    ].join("|") +
+    ")(?!\\p{L})",
+  "u",
+);
+/** A word that turns it round: "I'm adding nothing", "ich trage das nicht ein". The "not" of Turkish is a note. */
+const TURNED = /(?<!\p{L})(?:not(?! (?:(?:al|ed)iyorum|aldim|ettim|dustum|alindi|edildi))|nothing|nichts?|keine?[nmrs]?|pas|rien|aucune?|no|nada|ningun\p{L}*|non|niente|nessun\p{L}*|degil|hicbir|لا|لم|لن|ليس\p{L}*)(?!\p{L})/u;
+/** Whether a reply says in so many words that it changes something now. Without a change in it nothing of that is so: what somebody dictated would be lost, and nobody told. */
+export function saysItWrites(reply: string): boolean {
+  const text = fold(reply).replace(/\s+/g, " ").trim();
+  return WRITES_NOW.test(text) && !TURNED.test(text);
+}
+
+/** What a list, a page or an entry may be called behind "created": a text of an answer is none. */
+const THINGS = {
+  en: "pages?|entr(?:y|ies)|rows?|tasks?|appointments?|reminders?|lists?",
+  de: "seiten?|eintrage?|aufgaben?|termine?|listen?|erinnerung(?:en)?",
+  fr: "pages?|entrees?|taches?|rendez-vous|rappels?|listes?",
+  es: "paginas?|entradas?|tareas?|citas?|recordatorios?|listas?",
+  it: "pagin[ae]|voc[ei]|attivita|appuntament[oi]|promemoria|list[ae]",
+};
+/** What the assistant says that it has done itself: "I've added it", "Das habe ich notiert", "L'ho aggiunto". */
+const HAS_DONE = new RegExp(
+  "(?<!\\p{L})(?:" +
+    [
+      `i(?:['’]ve| have)(?: (?:now|just|already|also|all))* (?:added|noted|saved|deleted|moved|renamed|entered|recorded|scheduled|jotted|ticked|created${WITH(THINGS.en)}|put${WITH("on|in|into|onto|down")}|written${WITH("down|in|into|on")}|removed${WITH("from")}|set${WITH("reminders?")})`,
+      `i (?:(?:now|just|already|also) )*(?:added|saved|deleted|moved|renamed|entered|recorded|scheduled|jotted|noted (?:it|them|this|that)(?= *(?:[.!,;]|$| down| in| on)))`,
+      // A comma ends the clause: "ich habe drei Termine, die du eingetragen hast".
+      "(?:ich habe?|habe? ich|(?:ich )?hab['’]s)[^,;:]* (?:notiert|vermerkt|erganzt|geloscht|verschoben|gespeichert|abgehakt|eingetragen|hinzugefugt|angelegt|festgehalten|(?:auf|dazu|rein)geschrieben|eingefugt|umbenannt|gestrichen|nachgetragen|aufgenommen|ubernommen|erledigt|" +
+        `(?:${THINGS.de})[^,;:]* (?:erstellt|gesetzt)|(?:aus|von|vom) [^,;:]*entfernt|(?:in|auf|unter|zu) (?:die|das|de[nmr]|deine?[mnr]?|ihre?[mnr]?) [^,;:]*(?:geschrieben|gesetzt|gelegt|gestellt))`,
+      `(?:j['’]ai|je (?:vous |te )?(?:l['’]|les )ai|je vous ai|je t['’]ai)(?: (?:bien|deja|tout|aussi))* (?:ajoute|note|enregistre|supprime|deplace|inscrit|coche|renomme|consigne|programme|(?:mis|ecrit)${WITH("dans|sur|a|au")}|cree${WITH(THINGS.fr)}|retire${WITH("de|des|du")})e?s?`,
+      `(?:(?:te |se )?l[oa]s? )?he (?:(?:ya|tambien) )?(?:anadido|apuntado|anotado|agregado|guardado|eliminado|borrado|movido|registrado|programado|renombrado|marcado|(?:puesto|escrito)${WITH("en|a")}|creado${WITH(THINGS.es)}|quitado${WITH("de")})`,
+      `(?:(?:te |ve )?(?:l['’]|l[oaie] |li ))?ho (?:(?:gia|appena|anche|tutto) )*(?:aggiunt|annotat|segnat|inserit|salvat|eliminat|cancellat|spostat|registrat|rinominat|programmat|(?:mess|scritt)(?=[oaie] .*(?<!\\p{L})(?:in|ne\\p{L}+|su\\p{L}*)(?!\\p{L}))|creat(?=[oaie] .*(?<!\\p{L})(?:${THINGS.it})(?!\\p{L}))|tolt(?=[oaie] .*(?<!\\p{L})da\\p{L}*))[oaie]`,
+      "(?:ekledim|not (?:aldim|ettim|dustum)|kaydettim|sildim|tasidim|isaretledim|olusturdum|(?:liste|not|sayfa)\\p{L}* yazdim)",
+      // The same form is "you have added": not where that is told of something ("the tasks that you added").
+      "(?<!(?:التي|الذي|اللي|ما|عندما) )و?(?:اضفت|دونت|سجلت|حفظت|حذفت|نقلت|انشات|كتبت(?=(?:ها|ه|هما|هم)? (?:في|علي) )|وضعت(?=(?:ها|ه|هما|هم)? (?:في|علي) ))(?:ها|ه|هما|هم)?",
+    ].join("|") +
+    ")(?!\\p{L})",
+  "u",
+);
+/** The same without saying who: "Noted.", "Erledigt.", "It's on your list now". An entry of theirs may be called done in the same words. */
+const IS_DONE = new RegExp(
+  `^(?:(?:${REPLY_LEAD})[ ,.!:;،-]+)*(?:` +
+    [
+      "(?:(?:it|that)(?:['’]s| is) |all )?(?:now |all )?(?:done|noted|added|saved|deleted)(?= *(?:[.!]|$))",
+      "(?:it|that|they)(?:['’]s|['’]re| is| are) (?:now (?:on|in) |(?:on|in) (?:your|the) [^.!]{0,40}now(?= *(?:[.!]|$)))",
+      "(?:(?:das|es|alles|beides|ist|sind|jetzt|schon) )*(?:notiert|vermerkt|eingetragen|erledigt|gespeichert|hinzugefugt|gemacht|geloscht|verschoben|aufgeschrieben|abgehakt|angelegt)(?= *(?:[.!]|$))",
+      "(?:es|das|sie|alles|beides) (?:steht|stehen|ist|sind) (?:jetzt|nun) (?:auf|in) ",
+      "(?:(?:voila,? )?(?:c['’]est|tout est) |bien )?(?:fait|note|ajoute|enregistre|inscrit)(?= *(?:[.!]|$))",
+      "(?:ya esta(?: (?:hecho|anotado|apuntado|anadido|guardado|listo))?|hecho|listo|anotado|apuntado|anadido|agregado|guardado)(?= *(?:[.!]|$))",
+      "(?:e )?(?:fatto|annotato|aggiunto|segnato|salvato|inserito)(?= *(?:[.!]|$))",
+      "(?:tamamlandi|yapildi|oldu)(?= *(?:[.!]|$))|[^.!]*(?<!\\p{L})(?:eklendi|kaydedildi|not (?:alindi|edildi)|silindi|tasindi)(?= *(?:[.!]|$))",
+      "تمت? (?:ال)?(?:اضاف|تسجيل|تدوين|حفظ|حذف|نقل|انشاء)\\p{L}*|تم(?: ذلك)?(?= *(?:[.!]|$))",
+    ].join("|") +
+    ")",
+  "u",
+);
+/** The sentences of a folded text, each with the mark that ends it. */
+const sentencesOf = (text: string): string[] => (text.match(/[^.!?…\u061F]+[.!?…\u061F]*/gu) ?? []).map((one) => one.trim()).filter(Boolean);
+/**
+ * Whether a reply says in so many words that something is changed already: that the assistant did it (`itself`) or, else, also that it is done.
+ * A question says nothing of the kind ("shall I say that I have added it?").
+ */
+export const saysItDid = (reply: string, itself = false): boolean =>
+  sentencesOf(fold(reply)).some((one) => !/[?\u061F]$/.test(one) && !TURNED.test(one) && (HAS_DONE.test(one) || (!itself && IS_DONE.test(one))));
+
+/** What may stand before the words that announce something: that it comes first, and that they wait a moment. */
+const WAIT_A_MOMENT =
+  "(?:(?:one|just a|just one|give me a|einen|einen kleinen|un|un petit|bir) )?(?:moment|second|sec|sekunde|augenblick|instant|momento|segundo|attimo|dakika|saniye)|hold on|warte(?: kurz| mal)?|لحظه|ثانيه";
+const COMES_FIRST = "first|now|zuerst|erst|jetzt|nun|dann|d['’]abord|tout d['’]abord|maintenant|primero|ahora|prima|adesso|ora|once|simdi|اولا|الان";
+const KINDLY = "please|bitte|s['’]il (?:te|vous) plait|por favor|per favore|lutfen|من فضلك";
+/** A little word between "I" and what it does. */
+const SOON = "(?:(?:just|quickly|first|now|also|mal|kurz|erst|zuerst|gleich|eben|schnell|jetzt|nun|vite|juste|d['’]abord|maintenant|primero|ahora|solo|prima|ora|subito|solo) )*";
+/** Where a German verb ends its clause: "ich schaue nach, was …". Else "an" and "nach" are words of a place or a time. */
+const CLAUSE_ENDS = "(?= *(?:[,.!…]|$| und ))";
+/** A sentence that says that the assistant goes and looks: "Let me check your notes", "Ich schaue mir zuerst die Notiz an". Not what it sees there. */
+const LOOKS_NOW = new RegExp(
+  `^(?:(?:${REPLY_LEAD}|${WAIT_A_MOMENT}|${COMES_FIRST}|${KINDLY})[ ,.!:;،…-]+)*(?:(?:${WAIT_A_MOMENT})(?:,? (?:${KINDLY}))?(?= *[.!…]*$)|(?:` +
+    [
+      `(?:let me|i(?:['’]ll| will|['’]m going to| am going to)) ${SOON}(?:check|look(?! forward| like| after)|search|read|go through|find out|(?:take|have) a (?:quick |closer )?look|see(?= (?:what|whether|if|which|when|where)))`,
+      `let me ${SOON}see`,
+      `i(?:['’]m| am) ${SOON}(?:checking|looking(?! forward| like| after)|searching|reading|going through)`,
+      `(?:ich (?:schaue?|sehe?|gucke?)|(?:schaue?|sehe?|gucke?) ich)(?:[^,;:]*)? (?:nach|an|durch|rein|hinein)${CLAUSE_ENDS}`,
+      `ich (?:schaue?|gucke?) (?:mal|kurz|gleich|eben|schnell)(?: (?:mal|kurz|gleich|eben|schnell))*${CLAUSE_ENDS}`,
+      "(?:ich (?:suche|prufe|uberprufe|durchsuche|kontrolliere)|(?:suche|prufe|uberprufe|durchsuche|kontrolliere) ich)",
+      "ich lese (?:mir|es|sie|das|die|den|deine[nr]?|kurz|erst|zuerst|gleich|jetzt|nun|mal)",
+      "ich werfe [^,;:]*blick",
+      "(?:lass mich|ich werde|ich muss)[^,;:]* (?:nachsehen|nachschauen|nachlesen|schauen|prufen|suchen|sehen|lesen|ansehen|anschauen|durchsehen|durchgehen)",
+      `je vais ${SOON}(?:l[ae] |les |l['’]|y )?(?:regarder|verifier|chercher|consulter|lire|relire|parcourir|jeter un)`,
+      "je (?:l[ae] |les )?(?:regarde|verifie|cherche|consulte|parcours)",
+      `laissez?[- ]moi ${SOON}(?:regarder|verifier|chercher|consulter|voir|lire)`,
+      `(?:voy a|dejame|dejeme|permiteme) ${SOON}(?:(?:mirar|buscar|revisar|comprobar|consultar|leer)(?:l[oa]s?)?|ver|echar un)`,
+      "(?:l[oa]s? )?(?:miro|reviso|compruebo|busco|consulto)",
+      `(?:fammi|lasciami|vado a|mi faccia) ${SOON}(?:guardare|controllare|cercare|verificare|vedere|leggere|dare un)`,
+      "(?:l[oaie] |li )?(?:controllo|guardo|cerco|verifico)|do un['’]occhiata",
+      `[^.!]*(?<!\\p{L})(?:bakiyorum|bakayim|bakacagim|kontrol (?:ediyorum|edeyim|edecegim)|ariyorum|arayayim|inceliyorum|okuyorum)(?= *(?:[.!…]|$))`,
+      "(?:(?:دعني|اسمح لي(?: ان)?|سوف) |س)(?:اتحقق|ابحث|انظر|اراجع|اطلع|القي نظره|اتفقد|اقرا|اري)",
+    ].join("|") +
+    ")(?!\\p{L}))",
+  "u",
+);
+/** It would only do so once something else is so: "I'll look it up if you like". */
+const ON_CONDITION =
+  /(?<!\p{L})(?:(?:if|once|when) you|as soon as|unless|(?:wenn|falls|sobald) (?:du|sie)|si (?:tu|vous)|des que|quand (?:tu|vous)|si (?:quieres|me|lo)|cuando me|en cuanto|se (?:vuoi|vuole|mi)|quando mi|non appena|istersen(?:iz)?|اذا|عندما)(?!\p{L})/u;
+/**
+ * Whether a reply ends by saying that it goes and looks something up. Without asking for that it is no answer: nothing comes after it. Not
+ * where what it found stands behind the words ("Ich schaue nach: um neun").
+ */
+export function announcesLookup(reply: string): boolean {
+  const last = sentencesOf(fold(reply)).at(-1) ?? "";
+  return LOOKS_NOW.test(last) && !/[?\u061F]$/.test(last) && !/:\s*\S/.test(last) && !TURNED.test(last) && !ON_CONDITION.test(last);
+}

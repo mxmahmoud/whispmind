@@ -199,6 +199,9 @@ describe("the answer of a chat that looks things up by itself", () => {
     // The change list of a turn is being written until it has come; lookups may follow it.
     const at = (end: string) => chatAnswer(raw.slice(0, raw.indexOf(end) + end.length), true);
     expect(at(event({ type: "changing" }))).toMatchObject({ changing: true, written: true, phase: null });
+    // Of a long list, how many are written by now: the newest number counts.
+    expect(chatAnswer(loop + event({ type: "changing" }) + event({ type: "changing", count: 2 }) + event({ type: "changing", count: 7 }), true)).toMatchObject({ changing: true, many: 7 });
+    expect(chatAnswer(loop + event({ type: "changing" }) + event({ type: "changing", count: "7" }), true)).not.toHaveProperty("many");
     expect(at(event({ type: "changes", answer: "a1", changes }))).toMatchObject({ answer: "a1", written: true });
     expect(at(event({ type: "changes", answer: "a1", changes })).changing).toBeUndefined();
     expect(at(tools)).toMatchObject({ answer: "a1", phase: "looking" });

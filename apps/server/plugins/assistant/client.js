@@ -138,6 +138,7 @@ export const TEXTS = {
     gone: "No longer available to you",
     loading: "Loading…",
     changing: "Preparing the change…",
+    changingMany: "Preparing the changes, {n} so far…",
     settings: "Settings",
     connectionLost: "The connection broke. Checking whether it was done…",
     nothingDone: "The connection broke before the answer was there. Nothing was changed.",
@@ -354,6 +355,7 @@ export const TEXTS = {
     gone: "Vous n'y avez plus accès",
     loading: "Chargement…",
     changing: "Préparation de la modification…",
+    changingMany: "Préparation des modifications, {n} jusqu'ici…",
     settings: "Réglages",
     connectionLost: "La connexion a été coupée. Vérification de ce qui a été fait…",
     nothingDone: "La connexion a été coupée avant l'arrivée de la réponse. Rien n'a été modifié.",
@@ -570,6 +572,7 @@ export const TEXTS = {
     gone: "Für dich nicht mehr verfügbar",
     loading: "Wird geladen…",
     changing: "Bereitet die Änderung vor…",
+    changingMany: "Bereitet die Änderungen vor, bisher {n}…",
     settings: "Einstellungen",
     connectionLost: "Die Verbindung wurde unterbrochen. Es wird geprüft, ob es geklappt hat…",
     nothingDone: "Die Verbindung wurde unterbrochen, bevor die Antwort da war. Es wurde nichts geändert.",
@@ -786,6 +789,7 @@ export const TEXTS = {
     gone: "Ya no está disponible para ti",
     loading: "Cargando…",
     changing: "Preparando el cambio…",
+    changingMany: "Preparando los cambios, {n} hasta ahora…",
     settings: "Ajustes",
     connectionLost: "Se ha cortado la conexión. Comprobando si se hizo…",
     nothingDone: "Se cortó la conexión antes de que llegara la respuesta. No se ha cambiado nada.",
@@ -1002,6 +1006,7 @@ export const TEXTS = {
     gone: "Non più disponibile per te",
     loading: "Caricamento…",
     changing: "Preparazione della modifica…",
+    changingMany: "Preparazione delle modifiche, {n} finora…",
     settings: "Impostazioni",
     connectionLost: "La connessione si è interrotta. Verifico se è stato fatto…",
     nothingDone: "La connessione si è interrotta prima che arrivasse la risposta. Non è stato modificato nulla.",
@@ -1218,6 +1223,7 @@ export const TEXTS = {
     gone: "Artık erişiminiz yok",
     loading: "Yükleniyor…",
     changing: "Değişiklik hazırlanıyor…",
+    changingMany: "Değişiklikler hazırlanıyor, şimdiye kadar {n}…",
     settings: "Ayarlar",
     connectionLost: "Bağlantı koptu. İşlemin yapılıp yapılmadığı kontrol ediliyor…",
     nothingDone: "Bağlantı, yanıt gelmeden koptu. Hiçbir şey değiştirilmedi.",
@@ -1434,6 +1440,7 @@ export const TEXTS = {
     gone: "لم يعد متاحًا لك",
     loading: "جارٍ التحميل…",
     changing: "جارٍ تحضير التغيير…",
+    changingMany: "جارٍ تحضير التغييرات، {n} حتى الآن…",
     settings: "الإعدادات",
     connectionLost: "انقطع الاتصال. جارٍ التحقق مما إذا كان قد نُفّذ…",
     nothingDone: "انقطع الاتصال قبل وصول الإجابة. لم يتغيّر شيء.",
@@ -1645,8 +1652,8 @@ const isRunning = (row) => row.state === "running";
  * Besides what `quickAnswer` tells: `activity`, the rows of what was looked into (see `rowOf`); `consent`, the question
  * the answer stopped with; `ms`, how long the lookups took; and `phase`, what is going on where the text ends:
  * "thinking" before anything came, "looking" while a lookup runs, "writing" once all are over and no text has come
- * since, null while text comes or nothing more will. `written` says that the changes, the sources or the end have come:
- * never a lookup, after which the text goes on. `whole` says that the end has come.
+ * since, null while text comes or nothing more will. `many`: how many changes of a longer list are written by now. `written` says
+ * that the changes, the sources or the end have come: never a lookup, after which the text goes on. `whole` says that the end has come.
  */
 const loopAnswer = (sent) => {
   const body = sent.split(THINK_MARK).join("");
@@ -1705,6 +1712,7 @@ const loopAnswer = (sent) => {
       now.written = true;
     } else if (event.type === "changing") {
       now.changing = true;
+      if (Number.isInteger(event.count) && event.count > 1) now.many = event.count;
       if (event.unsure === true) now.unsure = true;
       now.written = true;
     } else if (event.type === "unsaid" && typeof event.text === "string") {
@@ -2613,7 +2621,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         if (now.sources?.length) fields.sources = now.sources;
         if (now.help?.length) fields.help = now.help;
         // What an answer that looks things up is doing changes back and forth; any other is thought about until something of it comes.
-        if (now.v === 2) Object.assign(fields, { phase: now.phase, activity: now.activity, changing: !!now.changing });
+        if (now.v === 2) Object.assign(fields, { phase: now.phase, activity: now.activity, changing: !!now.changing, many: now.many ?? 0 });
         else fields.phase = now.text || now.written || now.error ? null : "thinking";
         return fields;
       };
@@ -3972,7 +3980,7 @@ export async function activate(whispmind) {
       !!m.content && waiting,
       m.lost && h("div", { className: "ai-state", role: "status", "data-assistant-lost": "" }, m.there ? T.stillWriting : T.connectionLost),
       m.stopping && h("div", { className: "ai-state", role: "status", "data-assistant-stopping": "" }, m.away ? T.stoppingLater : T.stopping),
-      m.pending && m.changing && !quiet && (m.v === 2 || (!m.changes && !m.steps && !m.asks)) && h("div", { className: "ai-state" }, T.changing),
+      m.pending && m.changing && !quiet && (m.v === 2 || (!m.changes && !m.steps && !m.asks)) && h("div", { className: "ai-state" }, m.many ? fill(T.changingMany, { n: m.many }) : T.changing),
       // While the assistant asks something itself, the cards ask nothing beside it: one question at a time.
       m.answer && !moved && ai?.ChangeCards && h(ai.ChangeCards, { answer: m.answer, changes: m.changes, ...(asks ? { asking: true } : {}) }),
       // The server's own words, as text: that some of the changes were left out, or what an undo came to.

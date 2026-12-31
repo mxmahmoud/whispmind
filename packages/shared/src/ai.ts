@@ -51,11 +51,12 @@ export const AI_QUICK = "quick";
  * - others: it would tell somebody else, start a routine that does more than write in the row, or reach a synced calendar;
  * - untrusted: somebody else can read what it writes, or a text was read for the answer that stands where somebody else may write, in a
  *   space its author doesn't trust (AiRunProposalView.trust);
+ * - broke: the reply broke off while the changes of the answer were being written, so that more of them may be missing;
  * - outside: a text from outside (a calendar, a form's answers, a guest, an imported file, the web) was read for the answer. Trusting a
  *   space doesn't change that, so "untrusted" isn't said beside it;
  * - problem: it can't be applied as things are.
  */
-export const AI_WAIT_REASONS = ["off", "there", "many", "trash", "template", "shared", "others", "untrusted", "outside", "problem"] as const;
+export const AI_WAIT_REASONS = ["off", "there", "many", "broke", "trash", "template", "shared", "others", "untrusted", "outside", "problem"] as const;
 export type AiWaitReason = (typeof AI_WAIT_REASONS)[number];
 
 /**
@@ -119,6 +120,8 @@ export const AI_QUICK_LIMITS = {
   /** Rows, and changes, of one answer that are applied at once. */
   rows: 20,
   changes: 5,
+  /** The changes that one answer keeps: with more than those above, all of them wait for a press. */
+  kept: 30,
   /** Days before and after today whose rows it is given, and how many rows. */
   daysBack: 14,
   daysAhead: 60,
