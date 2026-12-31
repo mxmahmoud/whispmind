@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { taskDateGroup, type TaskEntry, type TasksResponse } from "@whispmind/shared";
 import { pages, pageTasks } from "../src/db/schema.js";
 import { readContent, writeContent, type ProseMirrorNode } from "../src/collab.js";
-import { findTasks } from "../src/tasks.js";
+import { createTaskIndexer, findTasks } from "../src/tasks.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -41,6 +41,20 @@ const tasksOf = async (c: Client, query = ""): Promise<TasksResponse> => {
 };
 const check = (c: Client, task: TaskEntry, checked = true) =>
   c.post("/api/tasks/check", { pageId: task.pageId, key: task.key, text: task.text, date: task.date, checked, today: "2026-11-15" });
+
+it("a repeating to-do is open again on its day also when an older version wrote it down", async () => {
+  const page = await boris.createPage(ws, "Garden");
+  await writeContent(app.collab, app.db, page, doc(list(todo(true, [text("Water")], { repeat: "1d", repeatAt: "2026-11-15" }))), null);
+  expect((await tasksOf(boris, "?today=2026-11-15")).tasks).toHaveLength(1);
+  // As 6.5.0 writes the row, which knows no such day, when somebody goes back to it for a while.
+  app.db.update(pageTasks).set({ repeatAt: null }).run();
+  expect((await tasksOf(boris, "?today=2026-11-15")).tasks).toHaveLength(0);
+  // The next start of this version.
+  const indexer = createTaskIndexer(app.db);
+  indexer.wake();
+  await vi.waitFor(async () => expect((await tasksOf(boris, "?today=2026-11-15")).tasks.map((task) => task.text)).toEqual(["Water"]));
+  indexer.stop();
+});
 
 describe("finding to-dos", () => {
   it("reads each to-do's own line, date, mentions and repeat, nested ones after their parent", () => {

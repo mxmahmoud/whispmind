@@ -162,11 +162,18 @@ export function refreshPageTasks(db: Db, max = 500): number {
 export function createTaskIndexer(db: Db, log?: { error: (obj: unknown, msg?: string) => void }) {
   let timer: NodeJS.Timeout | null = null;
   let stopped = false;
+  let started = false;
   const run = () => {
     timer = null;
     if (stopped) return;
     let more = false;
     try {
+      // An older version that ran on this data in between wrote them without the day a repeating one is open again: their pages are read again.
+      if (!started)
+        db.$client
+          .prepare(`INSERT OR IGNORE INTO page_tasks_stale (page_id) SELECT DISTINCT page_id FROM page_tasks WHERE checked = 1 AND repeat IS NOT NULL AND repeat_at IS NULL`)
+          .run();
+      started = true;
       more = refreshPageTasks(db, 200) === 200;
     } catch (err) {
       log?.error({ err }, "tasks index");
