@@ -325,13 +325,14 @@ describe("databases and access", () => {
     const page = await boris.createPage(await boris.personalWorkspace(), "Compta");
     const inline = await createDb(boris, "Factures", page);
     const separate = await createDb(boris, "Secret", page);
+    const elsewhere = await createDb(boris, "Ailleurs", await boris.createPage(await boris.personalWorkspace(), "Autre page"));
     const tag = inline.properties[1];
     const row = (await boris.post(`/api/databases/${inline.id}/rows`, { values: { [inline.properties[0].id]: "F1" } })).json().row;
     await boris.post(`/api/databases/${inline.id}/properties`, { name: "Responsable", type: "person" });
-    // Content as the editor stores it: the page embeds the first database, and only links to the second.
+    // Content as the editor stores it: the page embeds the first database, one of another page, and one that is gone.
     app.db
       .update(pages)
-      .set({ contentJson: { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: inline.id } }, { type: "databaseBlock", attrs: { pageId: "autre" } }] } })
+      .set({ contentJson: { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: inline.id } }, { type: "databaseBlock", attrs: { pageId: elsewhere.id } }, { type: "databaseBlock", attrs: { pageId: "gone" } }] } })
       .where(eq(pages.id, page))
       .run();
     // Without subpages: only what is part of the page itself is published.
