@@ -84,7 +84,7 @@ import {
 } from "./ai-look.js";
 import { applyProposal, changesOf, currentChange, dismissProposal, isSoAlready, previewOf, proposalCheck, proposalView, remindsAt, undoAnswer, type AtOnce, type Change, type CurrentChange } from "./ai-proposals.js";
 import { scopeOfSources } from "./ai-recipes.js";
-import { announcesLookup, saysItDid, saysItWrites } from "./ai-reply-words.js";
+import { announcesLookup, asksIfDone, saysItDid, saysItWrites, thingsAsked, wantsText } from "./ai-reply-words.js";
 import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
 import type { AiMessage } from "./ai-types.js";
 import { databaseOfRow, NO_CONVERSATION, undoView } from "./ai-undo.js";
@@ -2185,6 +2185,11 @@ const NOT_RUN = {
   noTime: "There was no time left to look this up.",
 } as const;
 
+/** What the model is told when it says yes to a question whether it did something, and no change of the conversation has the words of it. */
+const NOT_FOUND =
+  "You said that it is done, but no change of this conversation has the words of their question. Look at the changes above that are made and that wait: when one of them is what they mean, " +
+  "say in which words it stands there; when none is, say plainly that it isn't done, and offer to do it.";
+
 /** The most characters of a reply that only says what is to change: a longer one is a text of its own, such as a draft. */
 const SAID_ALONE = 300;
 
@@ -2714,20 +2719,18 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     ];
   };
 
-  /** The words of the message that this line, of a change of an earlier answer, holds as well, and those of the line that the message holds. */
-  const wordsShared = (line: string): { asked: number; there: number } => {
-    const [asked, there] = [wordsOf(question), wordsOf(line)];
-    const alike = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
-    return { asked: asked.filter((w) => there.some((one) => alike(w, one))).length, there: there.filter((w) => asked.some((one) => alike(w, one))).length };
+  /** How many of these words of the message this line, of a change of an earlier answer, holds as well. */
+  const wordsShared = (line: string, asked = wordsOf(question)): number => {
+    const there = wordsOf(line);
+    return asked.filter((w) => there.some((one) => w === one || (Math.min(w.length, one.length) >= 4 && (w.startsWith(one) || one.startsWith(w))))).length;
   };
-  const mentions = (line: string): boolean => wordsShared(line).asked > 0;
-  /** Whether such a line says most of what the message says, or the other way round. */
+  const mentions = (line: string): boolean => wordsShared(line) > 0;
+  /** Whether such a line holds all that the message says. One word more may be all that is new: "a lamp for the bath" after "a lamp for the hall". */
   const isAbout = (line: string): boolean => {
-    const { asked: hit, there: covered } = wordsShared(line);
+    const asked = wordsOf(question).length;
     // "Room 5" isn't "room 4".
     const [numbers, others]: string[][] = [askedFor.match(/\d+/g) ?? [], fold(line).match(/\d+/g) ?? []];
-    if (numbers.length && others.length && !numbers.some((n) => others.includes(n))) return false;
-    return hit * 2 > wordsOf(question).length || (covered > 1 && covered * 2 > wordsOf(line).length);
+    return asked > 0 && wordsShared(line) === asked && numbers.every((n) => others.includes(n));
   };
   /**
    * Whether a reply that wrote no change may well say that something is changed, as an earlier answer of the conversation did it. To a question only
@@ -3578,15 +3581,19 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // It only says that it goes and looks, and asks for nothing: nobody would hear of it again.
     const announced = nothing && !lost && short && announcesLookup(shown);
     // It says that something is changed, wrote no change, and the app knows of none that it could mean. What stands on lines of its own or, typed,
-    // in quotation marks is a draft: it tells of that ("I've moved the comma: “…”").
-    const isDraft = shown.trim().includes("\n") || (input.spoken !== true && /["“”„«»]/.test(shown));
-    const claims = nothing && !lost && short && acts && !answer && !madeBefore && !closing && !isDraft && saysItDid(shown, asksToKnow(question)) && !mayBeTrue(shown);
+    // in quotation marks is a draft: it tells of that ("I've moved the comma: “…”"). So is what they asked for as a text.
+    const isDraft = shown.trim().includes("\n") || (input.spoken !== true && /["“”„«»]/.test(shown)) || wantsText(question);
+    const [ifDone, itself] = [asksIfDone(question), asksToKnow(question) && !asksIfDone(question)];
+    const claims = nothing && !lost && short && acts && !answer && !madeBefore && !closing && !isDraft && saysItDid(shown, itself, ifDone || (input.spoken === true && !itself)) && !mayBeTrue(shown);
     // Asked for a change, or saying itself that it writes one, it wrote a few words, and no change with them: they sound as if it were done, or
     // shown. It is told so once, and what it writes then counts. Not where it asks back, nor where it knows already that its changes came to nothing.
     const spoke = reminded || short;
+    // It says yes to "did you note the cellar?", and nothing that this conversation changed has the word: it may stand there in other words, or not at all.
+    const things = thingsAsked(question);
+    const unsureOf = nothing && short && acts && !answer && !closing && ifDone && saysItDid(shown) && !claims && !!earlierSays.made.length && things.length > 0 && ![...earlierSays.made, ...earlierSays.open].some((line) => wordsShared(line, things) > 0);
     saidSo ||= short && (claims || saysItWrites(shown)) && !asksToKnow(question);
     const unwritten = nothing && !lost && spoke && (claims || !/[?\uFF1F\u061F]/.test(shown)) && !answer && !madeBefore && !closing && acts && (reminds || saidSo || asksForChange(question, namesTheirs));
-    if (((announced && !sentToLook) || (unwritten && !reminded)) && replies < callsMost && !signal.aborted) {
+    if (((announced && !sentToLook) || ((unwritten || unsureOf) && !reminded)) && replies < callsMost && !signal.aborted) {
       const looksFirst = announced && !sentToLook;
       if (looksFirst) sentToLook = true;
       else reminded = true;
@@ -3597,7 +3604,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       } else texts.push(shown);
       const again = reading.object() ? replyGiven(shown, reading.object()!) : cut(shown, SAID_ALONE);
       boundsNow(again);
-      goOn(again, [looksFirst ? noLookup() : noChange(), ...(passing ? [] : ["What you wrote is shown to them already: don't write it again."])], passing);
+      goOn(again, [looksFirst ? noLookup() : unsureOf ? NOT_FOUND : noChange(), ...(passing ? [] : ["What you wrote is shown to them already: don't write it again."])], passing);
       return went("again");
     }
     if ((unwritten || claims) && !signal.aborted) closing = claims ? trueInstead() : t("ai.quick.nothingChanged");

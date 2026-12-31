@@ -5266,8 +5266,15 @@ describe("an answer that says what is true", () => {
       const got = await talk(question, [reply], more);
       expect([got.steps, got.end.text], question).toEqual([["end"], ""]);
     }
+    // A text that they asked for may say so of something else.
+    for (const [question, reply] of [["Translate: Der Termin wurde verschoben", "The appointment has been moved."], ["Write me a message that the key is noted", "The key is noted."], ["Formuliere das kürzer: Die Datei habe ich hinzugefügt", "Ich habe die Datei hinzugefügt."]] as const)
+      expect((await talk(question, [reply], more)).steps, question).toEqual(["end"]);
+    // Typed, a sentence about the thing itself is more likely one.
+    expect((await talk("The meeting is on Friday now", ["The meeting has been moved to Friday."], { ...more, spoken: false })).steps).toEqual(["end"]);
     // What it changed is the draft that it writes, and not a page of theirs.
     expect((await talk("Move the comma in that sentence", ["I've moved the comma: “First the lamp, then the key.”"], { ...more, spoken: false })).steps).toEqual(["end"]);
+    // What is new may be a single word, and be claimed in words that name nobody.
+    for (const reply of ["I've noted it.", "The lamp is noted.", "That is now in your notes.", "It goes into your notes."]) expect((await talk("Room five needs a new lamp in the bath", [reply, "Noted."], more)).end.text, reply).toBe(say("ai.quick.nothingChanged"));
     // A number tells two rooms apart, whatever else is the same.
     expect((await talk("New lamp for room 7", ["I've noted it.", "Noted."], more)).end.text).toBe(say("ai.quick.nothingChanged"));
   });
@@ -5288,6 +5295,11 @@ describe("an answer that says what is true", () => {
     expect([spoken.steps, spoken.end.text]).toEqual([["end"], say("ai.quick.stillWaits", { count: 2 })]);
     expect((await talk("Did you note the key", ["Yes, I've noted it."], chat)).end.text).toBe("");
     expect(say("ai.quick.stillWaits", { count: 2 })).toContain("2 changes from earlier answers still wait");
+    // Asked whether something was done that no change has a word of, the model has to look once more, whoever is said to have done it.
+    const asked = await talk("Did you note the attic window?", ["Yes, it's noted.", "No, the window isn't noted yet. Shall I?"], chat);
+    expect([asked.steps, asked.end.text]).toEqual([["again", "end"], ""]);
+    expect(said(asked.turn)[1]).toMatch(/^You said that it is done, but no change of this conversation has the words of their question\./);
+    expect((await talk("Did you note everything on the list?", ["Yes, it's all noted."], chat)).steps).toEqual(["end"]);
     // An answer that says how it is needs nothing beside it.
     expect((await talk("Did you note the milk?", ["It waits for your press."], chat)).end.text).toBe("");
     // Told only to go ahead, the model has nothing to write: it is told where the changes are.

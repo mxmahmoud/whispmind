@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { announcesLookup, saysItDid } from "../src/ai-reply-words.js";
+import { announcesLookup, asksIfDone, saysItDid, saysItWrites, thingsAsked, wantsText } from "../src/ai-reply-words.js";
 
 describe("what a reply says of its own work", () => {
   it("is that the assistant has changed something, in the app's languages", () => {
@@ -15,6 +15,9 @@ describe("what a reply says of its own work", () => {
       expect(saysItDid(reply, true), reply).toBe(true);
     for (const reply of [
       "Noted.", "Done.", "It's done!", "Okay, added.", "It's on your list now.", "It is now in your notes.", "Notiert.", "Ist eingetragen.", "Alles klar, erledigt.", "Das steht jetzt in deinen Notizen.", "C'est noté.", "Bien noté !", "Hecho.", "Ya está anotado.", "Fatto.", "Listeye eklendi.", "Tamamlandı.", "تمت الإضافة.", "تم.",
+      // Wherever it stands, and whatever it is said of.
+      "Yes, it's noted.", "Ja, ist notiert.", "Oui, c'est noté.", "Sí, ya está anotado.", "Sì, fatto.", "Evet, eklendi.", "نعم، تمت الإضافة.", "The towels are noted.", "The key has been added.", "The lamp is now in your notes.", "Die Handtücher sind notiert.", "Der Schlüssel wurde ergänzt.", "Die Lampe steht jetzt in deinen Notizen.", "La clé a été ajoutée.", "Les serviettes sont bien notées.",
+      "La llave ya está anotada.", "Las toallas se han añadido.", "La chiave è stata aggiunta.", "Gli asciugamani sono ora nelle tue note.", "Havlular listeye eklendi.", "حسنا، تمت إضافة الملاحظة.",
     ]) {
       expect(saysItDid(reply), reply).toBe(true);
       // Nobody is named who did it: the rent may be done as well.
@@ -22,14 +25,38 @@ describe("what a reply says of its own work", () => {
     }
   });
 
+  it("is less sure where nobody is named who did it: it may be a text that was asked for", () => {
+    for (const reply of ["The meeting has been moved.", "Der Termin wurde verschoben.", "La clé est notée."]) expect([saysItDid(reply), saysItDid(reply, false, false)], reply).toEqual([true, false]);
+    for (const reply of ["Your note has been saved.", "Die Notiz ist gespeichert.", "La note est bien enregistrée.", "The lamp is now in your notes.", "Die Lampe steht jetzt auf der Liste."]) expect(saysItDid(reply, false, false), reply).toBe(true);
+  });
+
   it("is none of that in what they did, what isn't so, what is asked, and what is only told", () => {
     for (const reply of [
       "Milk is on the list.", "I'll add it to your notes.", "I haven't added anything.", "I have not noted it.", "Shall I say that I've added it?", "I've found three rows.", "I have two ideas for you.", "The rent is done.", "The tasks you've added are these.", "I put it simply: two are left.", "It is done by hand.",
       "Ich trage es ein.", "Ich habe nichts eingetragen.", "Ich habe drei Termine gefunden, die du eingetragen hast.", "Du hast es notiert.", "Die Miete ist erledigt.", "Ich habe dir einen Entwurf geschrieben.", "Hast du es schon notiert?", "Morgen steht der Zahnarzt an.",
+      "The key isn't noted yet.", "The shop is in the old street.", "Der Schlüssel ist noch nicht eingetragen.", "Das wird für Freitag eingetragen.", "La clé n'est pas encore notée.", "La chiave non è stata aggiunta.",
       "J'ai trouvé trois lignes.", "Je n'ai rien noté.", "Vous l'avez ajouté hier.", "J'ai écrit un poème pour vous.", "He encontrado tres citas.", "No he añadido nada.", "Creo que sí.", "Ho trovato tre voci.", "Non ho aggiunto niente.", "Ho scritto una poesia.",
       "Üç görev var.", "Eklemedim.", "Senin eklediğin görevler bunlar.", "لديك مهمتان.", "لم أضف شيئا.", "المهام التي أضفتها هي هذه.",
     ])
       expect(saysItDid(reply), reply).toBe(false);
+  });
+
+  it("is that something goes into their notes or lists now", () => {
+    for (const reply of ["The key goes into your notes.", "Milk goes on the shopping list.", "Kommt in die Notizen.", "Die Lampe kommt noch auf deine Liste.", "Ça va dans vos notes.", "Va a tus notas.", "Va nelle tue note.", "Notlarına ekleniyor.", "ستضاف إلى ملاحظاتك."]) expect(saysItWrites(reply), reply).toBe(true);
+    for (const reply of ["The plumber comes in the morning.", "Der Lieferant kommt am Montag auf den Hof.", "Das kommt nicht in die Notizen.", "Ça va bien.", "Va bene.", "Vale."]) expect(saysItWrites(reply), reply).toBe(false);
+  });
+
+  it("answers a question whether something was done, which names what it is about or not", () => {
+    for (const [question, ...things] of [
+      ["Did you note the milk?", "milk"], ["Hast du den Keller schon notiert", "keller"], ["Und hast du die Lampe eingetragen?", "lampe"], ["As-tu noté la clé ?", "cle"], ["¿Has apuntado la llave?", "llave"], ["Hai annotato la chiave?", "chiave"], ["Sütü not aldın mı?", "sutu"], ["هل دونت المفتاح؟", "المفتاح"],
+      ["Did you get all that?"], ["Have you written everything down?"], ["Hast du alles aufgeschrieben?"], ["Hast du das notiert"], ["As-tu tout noté ?"], ["¿Has anotado todo?"], ["Hai segnato tutto?"], ["Hepsini ekledin mi?"], ["هل كتبت كل شيء؟"],
+    ] as string[][]) {
+      expect(asksIfDone(question!), question).toBe(true);
+      expect(thingsAsked(question!), question).toEqual(things);
+    }
+    for (const message of ["Translate this: it is moved", "Übersetze das ins Englische", "Schreib mir eine kurze Nachricht an den Maler", "Écris-moi un petit mail", "Traduce esto", "Scrivimi una lettera", "Bunu İngilizceye çevir", "Bana bir mesaj yaz", "ترجم هذا"]) expect(wantsText(message), message).toBe(true);
+    for (const message of ["Den Maler per Mail fragen", "The letter box is broken", "Schreib auf dass der Keller feucht ist", "Bir mesaj geldi"]) expect(wantsText(message), message).toBe(false);
+    for (const question of ["What is on tomorrow?", "Hast mich verstanden", "Is the milk on the list?", "Note the milk", "Hallo"]) expect(asksIfDone(question), question).toBe(false);
   });
 
   it("is that it goes and looks something up, where nothing stands behind it", () => {
