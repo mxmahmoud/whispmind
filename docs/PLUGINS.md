@@ -97,6 +97,9 @@ my_plugin/
   form then shows only the first sentence, and the rest behind the help sign (ⓘ) after the label, with its web addresses as
   links. So let the first sentence say what the setting is. Nothing to point out: `"notice": ""`. It came with version 6.6.0:
   an older server ignores it and shows `help` alone.
+- `section` (up to 60 characters, optional): a heading the settings form shows above this setting, for it and those after it,
+  up to the next one with a `section`. For a plugin with many settings: what is needed first stands first, and what most
+  people never change last. It came with version 6.7.0: an older server ignores it.
 - `guests`: `true` lets guests (people invited from outside on a page) call the plugin's routes. Without it, Whispmind
   refuses them (`403`, `guest_forbidden`) every route that isn't `{ public: true }`. With it, the plugin's own checks
   still decide (`pages.role`, `user.role === "guest"`, a setting…). Either way, guests load the list of plugins, their
@@ -107,7 +110,7 @@ my_plugin/
 
 ### Translations
 
-Every text of the manifest (`name`, `description`, block `title`, `description` and `keywords`, setting `label`,
+Every text of the manifest (`name`, `description`, block `title`, `description` and `keywords`, setting `section`, `label`,
 `help`, `notice` and option `label`) can be a plain string or one string per language:
 
 ```json

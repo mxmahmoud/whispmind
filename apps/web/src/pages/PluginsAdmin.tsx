@@ -358,6 +358,11 @@ function PluginRow({
           >
             {p.settings.map((s) => (
               <Fragment key={s.key}>
+                {s.section && (
+                  <h3 dir={dirFor(s.section)} className="border-t border-neutral-200 pt-4 text-base font-semibold not-first:mt-6 first:border-t-0 first:pt-0 dark:border-neutral-800">
+                    {s.section}
+                  </h3>
+                )}
                 <SettingField
                   setting={s}
                   current={p.values[s.key]}

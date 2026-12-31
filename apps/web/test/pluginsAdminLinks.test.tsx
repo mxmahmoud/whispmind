@@ -149,6 +149,18 @@ describe("the long help of a plugin's setting", () => {
   });
 });
 
+describe("the settings of a plugin with many of them", () => {
+  it("stand under headings, each above the first of its settings", async () => {
+    const setting = (key: string, section?: string) => ({ key, label: `The ${key}`, type: "text", section });
+    server.plugins = [{ id: "atlas", name: "Atlas", description: "", version: "1.0.0", builtin: true, enabled: true, values: {}, settings: [setting("url", "Service"), setting("key"), setting("color", "Looks")] }];
+    const page = await draw("/admin/plugins");
+    await page.press("atlas");
+    const form = page.row("atlas")!.querySelector("form")!;
+    expect(form.querySelectorAll("h3").map((h) => h.textContent)).toEqual(["Service", "Looks"]);
+    expect(inSight(form)).toMatch(/^ServiceThe urlThe keyLooksThe color/);
+  });
+});
+
 describe("the links between the plugins and Administration › AI", () => {
   it("links the assistant's row to Administration › AI", async () => {
     await draw("/admin/plugins");
