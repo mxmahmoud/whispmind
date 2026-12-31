@@ -1177,6 +1177,39 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("keeps the end of the conversation in view when what stands below it grows, unless somebody reads further up", async () => {
+    try {
+      let grew = () => {};
+      const watched: unknown[] = [];
+      vi.stubGlobal("ResizeObserver", class {
+        constructor(told: () => void) {
+          grew = told;
+        }
+        observe(el: unknown) {
+          watched.push(el);
+        }
+        disconnect() {
+          watched.length = 0;
+        }
+      });
+      const p = await drawnPanel();
+      const list = p.box.querySelector(".ai-chat-list")!;
+      expect(watched).toEqual([list]);
+      const to = vi.fn();
+      Object.assign(list, { scrollTo: to, scrollHeight: 900, scrollTop: 500, clientHeight: 400 });
+      grew();
+      expect(to.mock.calls).toEqual([[{ top: 900 }]]);
+      Object.assign(list, { scrollTop: 100 });
+      await act(async () => propsOf(list).onScroll({ currentTarget: list }));
+      grew();
+      expect(to).toHaveBeenCalledTimes(1);
+      await p.leave();
+      expect(watched).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps the button behind the microphone while a command is spoken, or Discard would come to where a second press is to end it", async () => {
     try {
       const p = await drawnPanel();

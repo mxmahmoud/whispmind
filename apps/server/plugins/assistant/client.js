@@ -4223,6 +4223,13 @@ export async function activate(whispmind) {
     };
     // The newest text is in view, unless the reader has scrolled up to read.
     React.useEffect(toEnd);
+    // Also when what stands below takes some of its room, as the voice chat does with words that wait: nothing is drawn anew for that here.
+    React.useEffect(() => {
+      if (typeof ResizeObserver === "undefined" || !list.current) return;
+      const watch = new ResizeObserver(toEnd);
+      watch.observe(list.current);
+      return () => watch.disconnect();
+    }, []);
     React.useEffect(() => {
       if (view === "chat") box.current?.focus({ preventScroll: true });
     }, [view, S]);
