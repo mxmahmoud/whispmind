@@ -80,10 +80,14 @@ function keptOf(p: Pick<ProposalRow, "undo" | "decidedAt">, now = Date.now()): K
   return keptSchema.safeParse(p.undo).data ?? null;
 }
 
+/** All that is kept of a change that was taken back once its time is over: that it was, for good. Without it, it would pass for made again. */
+const TAKEN_BACK = { state: "final" } as const;
+const wasTakenBack = ({ undo }: Pick<ProposalRow, "undo">): boolean => undo?.state === "undone" || undo?.state === "final";
+
 /** Whether a change can be undone or made again, and what stayed the last time, as its owner sees it. */
 export function undoView(p: Pick<ProposalRow, "undo" | "decidedAt">): { undo: AiUndoState | null; left: string[] } {
   const kept = keptOf(p);
-  if (!kept) return { undo: null, left: [] };
+  if (!kept) return { undo: wasTakenBack(p) ? TAKEN_BACK.state : null, left: [] };
   return { undo: kept.state === "working" ? (kept.from ?? null) : kept.state, left: kept.left };
 }
 
@@ -479,9 +483,12 @@ export function resumeUndo(db: Db) {
 /** Clears what is kept to undo changes made too long ago, and the quick answers of conversations that nobody keeps. */
 export function forgetOldUndo(db: Db, now = Date.now()) {
   const before = new Date(now - AI_UNDO_DAYS * DAY);
+  const over = and(isNotNull(aiRunProposals.undo), lt(aiRunProposals.decidedAt, before));
+  const back = sql`coalesce(json_extract(${aiRunProposals.undo}, '$.state'), '') in ('undone', 'final')`;
+  db.update(aiRunProposals).set({ undo: null }).where(and(over, sql`not ${back}`)).run();
   db.update(aiRunProposals)
-    .set({ undo: null })
-    .where(and(isNotNull(aiRunProposals.undo), lt(aiRunProposals.decidedAt, before)))
+    .set({ undo: TAKEN_BACK })
+    .where(and(over, back, sql`json_extract(${aiRunProposals.undo}, '$.made') is not null`))
     .run();
   forgetMade(db, before);
   db.delete(aiRuns)

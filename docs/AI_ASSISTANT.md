@@ -1943,6 +1943,7 @@ could, not by guessing at authors:
 
 Every change that was applied, of an answer of the chat or of a run, can be undone for 30 days, and then made again once. What it
 takes for that is kept with the change (`ai-undo.ts`), goes with its conversation and its account, and is cleared after that time.
+Only that a change was taken back is still known then (`final`), or it would pass for one that is made.
 
 | Change | Undone |
 | --- | --- |
@@ -2056,7 +2057,7 @@ the chat are kept like those of a run, under the `answer` of its message: its id
 | `POST /api/ai/runs/:id/proposals/:pid/dismiss` | the owner | Dismisses it. |
 | `POST /api/ai/runs/:id/apply` | the owner, in the app | Applies several of a run or of an answer of the chat, in their order. Body: `{ proposals: [{ id, revision }] }`, at most 200, each with the revision of what was looked at. Answers `{ changes, left }`: all the changes as `GET …/changes` gives them, and those that stayed open with their `reason`, as they have changed since or can't be made. What was decided before is passed over. 404 when one of them isn't of this run; nothing is applied then. |
 | `POST /api/ai/runs/:id/dismiss` | the owner, in the app | Dismisses several: `{ ids }`. Answers `{ changes }`. |
-| `POST /api/ai/runs/:id/proposals/:pid/undo`, `…/redo` | the owner, in the app | Takes an applied change back, or makes it again. Answers with the suggestion: `undo` is `ready`, `undone`, `redone`, `final` (nothing is left to make again) or null (nothing to undo), `left` names what stayed, and `stays` lists the pages and rows among it that others added to (`added`, `pages`, `more`, `mayTrash`, `revision`). |
+| `POST /api/ai/runs/:id/proposals/:pid/undo`, `…/redo` | the owner, in the app | Takes an applied change back, or makes it again. Answers with the suggestion: `undo` is `ready`, `undone`, `redone`, `final` (taken back for good: nothing is left to make again, or its time is over) or null (nothing to undo), `left` names what stayed, and `stays` lists the pages and rows among it that others added to (`added`, `pages`, `more`, `mayTrash`, `revision`). |
 | `POST /api/ai/runs/:id/proposals/:pid/trash` | the owner, in the app | Moves pages or rows to the trash that an undo left, all the same. Body: `{ pages: [{ id, revision }] }`, as `stays` gave them. |
 | `POST /api/ai/runs/:id/undo`, `…/redo` | the owner, in the app | The same for all the changes of a run or of an answer of the chat, the last one first (redo: the first one first): `{ changes, left }`. |
 | `GET /api/ai/runs/:id/changes` | the owner | All the changes of a run or of an answer of the chat, as previews. Of an applied one, `changes` say what it did. |

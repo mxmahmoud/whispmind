@@ -217,7 +217,7 @@ export const AI_ACTIVITY_MAX = 30;
  * - ready: it can;
  * - undone: it was, and can be made again;
  * - redone: it was made again: that was the last time;
- * - final: it was taken back, and can't be made again (nothing of it is left to put back).
+ * - final: it was taken back, and can't be made again (nothing of it is left to put back, or its time is over).
  */
 export const AI_UNDO_STATES = ["ready", "undone", "redone", "final"] as const;
 export type AiUndoState = (typeof AI_UNDO_STATES)[number];

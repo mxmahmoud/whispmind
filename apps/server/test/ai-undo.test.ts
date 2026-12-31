@@ -801,6 +801,26 @@ describe("how long it is kept", () => {
     app.db.delete(users).where(eq(users.id, aliceId)).run();
     expect(stored(hers)).toBeUndefined();
   });
+
+  it("is still said of what was taken back once that is over: it never passes for made again", async () => {
+    const base = await database("Tasks");
+    const add = (title: string): [string, Record<string, unknown>] => ["add_database_row", { databaseId: base.id, rows: [{ values: { [base.ids.title!]: title } }] }];
+    const [stays, back, again] = [await one(...add("A")), await one(...add("B")), await one(...add("C"))];
+    await undo(back);
+    await undo(again);
+    ok(await boris.post(`${again.url}/redo`));
+    const now = async (of: Suggested) => (ok(await boris.get(`/api/ai/runs/${of.runId}/changes`)).json() as { changes: AiProposalPreview[] }).changes[0]!.proposal.undo;
+    const all = async () => [await now(stays), await now(back), await now(again)];
+    expect(await all()).toEqual(["ready", "undone", "redone"]);
+    app.db.update(aiRunProposals).set({ decidedAt: new Date(Date.now() - 31 * DAY) }).run();
+    expect(await all()).toEqual([null, "final", null]);
+    // What it took is cleared all the same, and nothing brings it back.
+    forgetOldUndo(app.db);
+    expect([stored(stays).undo, stored(back).undo, stored(again).undo]).toEqual([null, { state: "final" }, null]);
+    expect(await all()).toEqual([null, "final", null]);
+    expect(code(await boris.post(`${back.url}/redo`))).toEqual([409, "proposal_undone"]);
+    expect(await titles(base)).toEqual(["A", "C"]);
+  });
 });
 
 describe("finding the blocks that were added", () => {
