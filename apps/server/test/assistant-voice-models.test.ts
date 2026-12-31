@@ -301,8 +301,10 @@ describe("the limit of the free models", () => {
     expect(over.json().details.retryAfter).toBeGreaterThan(30);
     await read();
     expect(models()).toEqual([HEYGEN]);
-    // The only model of its row is asked every time.
-    expect([(await say()).statusCode, models()]).toEqual([502, [HEARS]]);
+    // The only model of its row is asked every time. It is said as well when the limit is over: the recording is sent again then.
+    const alone = await say();
+    expect([alone.statusCode, alone.json().details, models()]).toEqual([502, { kind: "rate_limited", retryAfter: expect.any(Number), device: true }, [HEARS]]);
+    expect(alone.json().details.retryAfter).toBeGreaterThan(30);
 
     clock();
     vi.setSystemTime(Date.UTC(2027, 0, 5, 18));

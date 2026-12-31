@@ -2326,7 +2326,9 @@ export function activate(whispmind) {
       const device = { device: true };
       if (e.same) throw e.failures[0].error;
       const ended = several ? e.failures.find(({ error }) => error.failure.stops) : e.failures[0];
-      if (ended) throw Object.assign(ended.error, { details: { ...ended.error.details, ...device } });
+      // Of the only one, too, it is said when a limit is over: the browser keeps a recording for so long.
+      const wait = e.limited && e.waitMs > 0 ? { retryAfter: Math.ceil(e.waitMs / 1000) } : {};
+      if (ended) throw Object.assign(ended.error, { details: { ...wait, ...ended.error.details, ...device } });
       // The service's own words for each of them, for whoever may see them (`detailed`).
       const each = e.failures.map(({ model, error }) => `${model}: ${error.failure.detail ?? error.message}`).join("; ");
       if (e.limited) throw typed(502, "provider_rate_limited", detailed(text("rateLimited"), each), "rate_limited", e.waitMs, device);
