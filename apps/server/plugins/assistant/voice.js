@@ -416,8 +416,8 @@ export function refusalOf(status, raw, kind, { model = "", headers = {}, now = D
 const REFUSES = [400, 422];
 
 /**
- * How a model is asked once more that refused what it was asked for: { voice, format } for one that reads, `now` being how it was asked,
- * or null when there is no other way. The browser gets sound it can play from each of them (see samplesOf).
+ * How a model that reads is asked once more, as it refused what it was asked for (the second value): { voice, format }, or null when
+ * there is no other way. The browser gets sound it can play from each of them (see samplesOf).
  */
 export function otherWay({ status, about }, { voice, format, shared }) {
   if (!REFUSES.includes(status)) return null;
