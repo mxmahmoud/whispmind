@@ -2157,6 +2157,7 @@ export const tr: Catalogue = {
   "error.alreadySetup": "Bu sunucu zaten kurulmuş.",
   "error.badContent": "İçerik reddedildi: {reason}.",
   "error.badCover": "Bu kapak görseli bu sayfanın dosyalarından biri değil.",
+  "error.ambiguousPerson": "Adı “{name}” olan birden fazla kişi var.",
   "error.attachmentInUse": {
     one: "Bu dosya hâlâ {count} sayfada kullanılıyor: {pages}. Önce oradan kaldırın.",
     other: "Bu dosya hâlâ {count} sayfada kullanılıyor: {pages}. Önce oralardan kaldırın.",
@@ -2303,6 +2304,7 @@ export const tr: Catalogue = {
   "error.unknownFile": "Bilinmeyen dosya: önce bu satıra yükleyin.",
   "error.unknownOption": "“{name}” için bilinmeyen seçenek.",
   "error.unknownPerson": "“{name}” için bilinmeyen kişi.",
+  "error.unknownPersonName": "“{name}” adlı bir kullanıcı yok.",
   "error.unknownProperty": "Bilinmeyen sütun.",
   "error.unknownRow": "“{name}” için bilinmeyen satır.",
   "error.unknownSetting": "Bilinmeyen ayar: {key}.",

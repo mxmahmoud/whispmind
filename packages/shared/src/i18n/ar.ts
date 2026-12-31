@@ -2444,6 +2444,7 @@ export const ar: Catalogue = {
   "error.alreadySetup": "سبق إعداد هذا الخادم.",
   "error.badContent": "رُفض المحتوى: {reason}.",
   "error.badCover": "صورة الغلاف هذه ليست من ملفات هذه الصفحة.",
+  "error.ambiguousPerson": "هناك أكثر من شخص باسم «{name}».",
   "error.attachmentInUse": {
     zero: "لم يعد هذا الملف مستخدمًا في أي صفحة: {pages}.",
     one: "لا يزال هذا الملف مستخدمًا في صفحة واحدة: {pages}. أزله منها أولًا.",
@@ -2589,6 +2590,7 @@ export const ar: Catalogue = {
   "error.unknownFile": "ملف غير معروف: ارفعه إلى هذا الصف أولًا.",
   "error.unknownOption": "خيار غير معروف للعمود «{name}».",
   "error.unknownPerson": "شخص غير معروف في العمود «{name}».",
+  "error.unknownPersonName": "لا يوجد مستخدم باسم «{name}».",
   "error.unknownProperty": "عمود غير معروف.",
   "error.unknownRow": "صف غير معروف في العمود «{name}».",
   "error.unknownSetting": "إعداد غير معروف: {key}.",

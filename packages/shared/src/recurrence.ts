@@ -9,10 +9,8 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const recurrenceInput = z.object({
   frequency: z.enum(["daily", "weekly", "monthly"]),
   interval: z.number().int().min(1).max(52).default(1),
-  /** weekly: the days, 0 = Sunday … 6 = Saturday. */
-  weekdays: z.array(z.number().int().min(0).max(6)).max(7).default([]),
-  /** monthly: the day of the month; the last day for short months. */
-  monthDay: z.number().int().min(1).max(31).default(1),
+  weekdays: z.array(z.number().int().min(0).max(6)).max(7).default([]).describe("Only with frequency weekly: 0 = Sunday to 6 = Saturday."),
+  monthDay: z.number().int().min(1).max(31).default(1).describe("Only with frequency monthly; the last day for short months."),
   time: z
     .string()
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/)

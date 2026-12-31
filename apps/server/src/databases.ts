@@ -957,6 +957,20 @@ function fileEntries(db: DbLike, rowId: string | null, raw: unknown): unknown {
   return raw.map(item => (typeof item === "string" ? { id: item, name: cutFileName(names.get(item) ?? "") } : item));
 }
 
+/** How many names a refusal lists, of columns and of choices. */
+const NAMES_LISTED = 30;
+
+/** A column that isn't there, with those that are: the caller reads the database, and can so put its request right. */
+export const unknownColumn = (properties: readonly DatabaseProperty[], name: string) =>
+  new HttpError(400, "unknown_property", t("error.unknownColumnName", { name: name.slice(0, 100) }), {
+    columns: properties.slice(0, 3 * NAMES_LISTED).map((p) => p.name),
+    total: properties.length,
+  });
+
+/** A choice that isn't one of the column's, with those it has. */
+const unknownOption = ({ name, config: { options = [] } }: DatabaseProperty) =>
+  new HttpError(400, "unknown_option", t("error.unknownOption", { name }), { column: name, options: options.slice(0, NAMES_LISTED).map((o) => o.name), total: options.length });
+
 /**
  * Checks values sent for a row and returns those to store. Throws 400 on anything invalid:
  * unknown or computed column, wrong type, unknown option, unknown person, file of another page.
@@ -967,10 +981,10 @@ export function validateValues(db: DbLike, properties: DatabaseProperty[], rowId
   let title: string | undefined;
   for (const [propId, raw] of Object.entries(input)) {
     const prop = byId.get(propId);
-    if (!prop) throw new HttpError(400, "unknown_property", t("error.unknownProperty"));
+    if (!prop) throw unknownColumn(properties.filter((p) => !COMPUTED_TYPES.includes(p.type)), propId);
     if (COMPUTED_TYPES.includes(prop.type)) throw new HttpError(400, "computed_property", t("error.computedProperty", { name: prop.name }));
     const parsed = valueSchema(prop.type).safeParse(prop.type === "file" ? fileEntries(db, rowId, raw) : raw);
-    if (!parsed.success) throw new HttpError(400, "invalid_value", t("error.invalidValue", { name: prop.name }));
+    if (!parsed.success) throw new HttpError(400, "invalid_value", t("error.invalidValue", { name: prop.name }), { column: prop.name, type: prop.type });
     let value = parsed.data;
     if (typeof value === "string" && value === "" && prop.type !== "title") value = null;
     if (Array.isArray(value) && value.length === 0) value = null;
@@ -980,11 +994,11 @@ export function validateValues(db: DbLike, properties: DatabaseProperty[], rowId
       continue;
     }
     if (isSingleOption(prop.type) && value !== null && !(prop.config.options ?? []).some((o) => o.id === value)) {
-      throw new HttpError(400, "unknown_option", t("error.unknownOption", { name: prop.name }));
+      throw unknownOption(prop);
     }
     if (prop.type === "multi_select" && value !== null) {
       const ids = new Set((prop.config.options ?? []).map((o) => o.id));
-      if ((value as string[]).some((v) => !ids.has(v))) throw new HttpError(400, "unknown_option", t("error.unknownOption", { name: prop.name }));
+      if ((value as string[]).some((v) => !ids.has(v))) throw unknownOption(prop);
       value = [...new Set(value as string[])];
     }
     if (prop.type === "person" && value !== null) {

@@ -22,6 +22,7 @@ import { t } from "@whispmind/shared";
 import { homePageOf } from "../home.js";
 import { findGroup, groupMemberIds, memberCounts, requireGroup } from "../groups.js";
 import { audit, personTarget } from "../audit.js";
+import { peopleInReach } from "../users.js";
 
 const spaceTarget = (w: { id: string; name: string }) => ({ type: "workspace" as const, id: w.id, label: w.name });
 
@@ -82,7 +83,8 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
       .get()?.n ?? 0;
 
   // Only workspaces the user is a member of (by themselves or through a group) are ever listed.
-  app.get("/", async (req) => {
+  // With `members=true`, also who is in each, by id and name.
+  app.get<{ Querystring: { members?: string } }>("/", async (req) => {
     const user = requireUser(req);
     const rows = db
       .selectDistinct({ id: workspaces.id, name: workspaces.name, kind: workspaces.kind, createdAt: workspaces.createdAt })
@@ -99,6 +101,10 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
         const role = getWorkspaceRole(db, user.id, id);
         return role ? [{ id, name, kind, role }] : [];
       });
+    if (req.query.members === "true") {
+      const people = peopleInReach(db, user.id);
+      return { workspaces: result.map((w) => ({ ...w, members: people.filter((p) => p.spaces.includes(w.id)).map(({ id, name }) => ({ id, name })) })) };
+    }
     return { workspaces: result };
   });
 
