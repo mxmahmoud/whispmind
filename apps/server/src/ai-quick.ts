@@ -85,7 +85,7 @@ import {
 import { applyProposal, askedOf, changesOf, currentChange, dismissProposal, isSoAlready, noteSpokenOf, previewOf, proposalCheck, proposalView, undoAnswer, type AtOnce, type CurrentChange, type SpokenOf } from "./ai-proposals.js";
 import { remindsAt } from "./reminders.js";
 import { scopeOfSources } from "./ai-recipes.js";
-import { announcesLookup, asksIfDone, namesNothing, saysItDid, saysItWrites, thingsAsked, wantsText } from "./ai-reply-words.js";
+import { announcesLookup, asksIfDone, namesNothing, saysItDid, saysItWrites, saysNoted, thingsAsked, wantsText } from "./ai-reply-words.js";
 import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
 import type { AiMessage } from "./ai-types.js";
 import { databaseOfRow, NO_CONVERSATION, undoView } from "./ai-undo.js";
@@ -2946,7 +2946,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
      */
     const holdsTitle = (title: string, short = !quiet): boolean => {
       const [name, long, hit] = [fold(title), wordsOf(title).length, wordsHit(title, words)];
-      return (name.length >= 3 && (short || long > 1) && askedFor.includes(name) && holdsName(askedFor, name)) || (hit > 1 && (quiet && long < 4 ? hit === long : hit * 3 >= long * 2));
+      return (name.length >= 3 && (short || long > 1) && askedFor.includes(name) && holdsName(askedFor, name)) || (hit > 1 && (!all && long < 4 ? hit === long : hit * 3 >= long * 2));
     };
     const isMeant = (id: string): boolean => {
       const [page] = readable.chain(id);
@@ -3705,7 +3705,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // in quotation marks is a draft: it tells of that ("I've moved the comma: “…”"). So is what they asked for as a text.
     const isDraft = shown.trim().includes("\n") || (input.spoken !== true && /["“”„«»]/.test(shown)) || wantsText(question);
     const [ifDone, itself] = [asksIfDone(question), asksToKnow(question) && !asksIfDone(question)];
-    const claims = nothing && !lost && short && acts && !answer && !madeBefore && !closing && !isDraft && saysItDid(shown, itself, ifDone || (input.spoken === true && !itself)) && !mayBeTrue(shown);
+    // "The lawn is noted" says so of what they said. Typed, it does where it has a word of theirs and speaks of noting: else it may be a text of its own.
+    const ofTheirs = input.spoken === true || (saysNoted(shown) && wordsHit(shown, wordsOf(question)) > 0);
+    const claims = nothing && !lost && short && acts && !answer && !madeBefore && !closing && !isDraft && saysItDid(shown, itself, ifDone || (!itself && ofTheirs)) && !mayBeTrue(shown);
     // Asked for a change, or saying itself that it writes one, it wrote a few words, and no change with them: they sound as if it were done, or
     // shown. It is told so once, and what it writes then counts. Not where it asks back, nor where it knows already that its changes came to nothing.
     const spoke = reminded || short;
@@ -3729,8 +3731,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       return went("again");
     }
     if ((unwritten || claims) && !signal.aborted) closing = claims ? trueInstead() : t("ai.quick.nothingChanged");
-    // It insists on what the app knows not to be so: nothing but the truth is left of a few such words, and a voice hasn't said them yet.
-    if (claims && !signal.aborted && shown.length <= CLAIM_ALONE && !asksToKnow(question)) takeBack(emit);
+    // It insists on what the app knows not to be so: aloud, nothing but the truth is left of a few such words, which the voice hasn't said yet. Typed, they
+    // may be a text that was asked for in words nobody foresaw, and stay above it.
+    if (claims && !signal.aborted && input.spoken === true && shown.length <= CLAIM_ALONE && !asksToKnow(question)) takeBack(emit);
     // Asked once more, it still says so: nobody but the person can tell whether it is there in other words.
     else if (unsureOf && reminded && !signal.aborted) closing = t("ai.quick.notAmong");
     // Told to answer with what it has, it is given no more.

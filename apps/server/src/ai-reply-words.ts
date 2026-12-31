@@ -179,6 +179,11 @@ const sentencesOf = (text: string): string[] =>
 export const saysItDid = (reply: string, itself = false, whoever = !itself): boolean =>
   sentencesOf(fold(reply)).some((one) => !/[?\u061F]$/.test(one) && !TURNED.test(one) && (HAS_DONE.test(one) || (!itself && (IS_DONE.test(one) || NOW_THERE.test(one))) || ((whoever || (!itself && THE_NOTE.test(one))) && WAS_DONE.test(one))));
 
+/** Whether a reply speaks of something put down in writing, and not only of a change of any kind: hardly a text that somebody asked for. */
+const NOTED =
+  /(?<!\p{L})(?:noted|recorded|(?:jotted|written) down|notiert|vermerkt|eingetragen|aufgeschrieben|festgehalten|(?:est|sont|ete) (?:bien )?(?:notee?s?|inscrite?s?|enregistree?s?)|(?:anotad|apuntad|registrad)[oa]s?|(?:annotat|segnat|registrat)[oaie]|not (?:alindi|edildi)|(?:ال)?(?:تدوين|تسجيل)\p{L}*)(?!\p{L})/u;
+export const saysNoted = (reply: string): boolean => NOTED.test(fold(reply));
+
 /** A message that asks for a text: a translation, another wording, a mail. What the reply says then is that text, and no word of what was done. */
 const TEXT_WANTED = new RegExp(
   "(?<!\\p{L})(?:translate|rephrase|reword|draft (?:me |us )?(?:an?|the) |ubersetz(?:e|en|t)?|formulier(?:e|en)?|entwirf|umformulier(?:e|en)|traduis|traduisez|traduire|reformule[rz]?|redige[rz]?|traduce|traduzca|traducir|redacta|reformula|traduci|traduca|tradurre|riformula|" +

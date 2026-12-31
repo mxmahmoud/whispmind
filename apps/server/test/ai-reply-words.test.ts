@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { announcesLookup, asksIfDone, namesNothing, saysItDid, saysItWrites, thingsAsked, wantsText } from "../src/ai-reply-words.js";
+import { announcesLookup, asksIfDone, namesNothing, saysItDid, saysItWrites, saysNoted, thingsAsked, wantsText } from "../src/ai-reply-words.js";
 
 describe("what a reply says of its own work", () => {
   it("is that the assistant has changed something, in the app's languages", () => {
@@ -57,6 +57,11 @@ describe("what a reply says of its own work", () => {
     for (const message of ["Translate this: it is moved", "Übersetze das ins Englische", "Schreib mir eine kurze Nachricht an den Maler", "Écris-moi un petit mail", "Traduce esto", "Scrivimi una lettera", "Bunu İngilizceye çevir", "Bana bir mesaj yaz", "ترجم هذا"]) expect(wantsText(message), message).toBe(true);
     for (const message of ["Den Maler per Mail fragen", "The letter box is broken", "Schreib auf dass der Keller feucht ist", "Bir mesaj geldi"]) expect(wantsText(message), message).toBe(false);
     for (const question of ["What is on tomorrow?", "Hast mich verstanden", "Is the milk on the list?", "Note the milk", "Hallo"]) expect(asksIfDone(question), question).toBe(false);
+  });
+
+  it("speaks of noting, and not of any change", () => {
+    for (const reply of ["The lawn is noted.", "Der Rasen ist notiert.", "La pelouse est notée.", "El césped está anotado.", "Il prato è annotato.", "Çimler not edildi.", "تم تدوين الملاحظة."]) expect([saysItDid(reply, false, true), saysNoted(reply)], reply).toEqual([true, true]);
+    for (const reply of ["The meeting has been moved to Friday.", "Der Termin wurde verschoben.", "La note est longue.", "Milk is on the list."]) expect(saysNoted(reply), reply).toBe(false);
   });
 
   it("knows thanks and a goodbye from a note", () => {

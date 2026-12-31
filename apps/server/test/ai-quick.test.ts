@@ -5449,6 +5449,9 @@ describe("an answer that says what is true", () => {
       expect((await talk(question, [reply], more)).steps, question).toEqual(["end"]);
     // Typed, a sentence about the thing itself is more likely one.
     expect((await talk("The meeting is on Friday now", ["The meeting has been moved to Friday."], { ...more, spoken: false })).steps).toEqual(["end"]);
+    // Not where it speaks of noting what they wrote: then the note is missing.
+    const typed = await talk("The lawn has to be mown", ["The lawn is noted.", "The lawn is noted."], { ...more, spoken: false });
+    expect([typed.steps, typed.end.text]).toEqual([["again", "end"], say("ai.quick.nothingChanged")]);
     // What it changed is the draft that it writes, and not a page of theirs.
     expect((await talk("Move the comma in that sentence", ["I've moved the comma: “First the lamp, then the key.”"], { ...more, spoken: false })).steps).toEqual(["end"]);
     // What is new may be a single word, and be claimed in words that name nobody.
