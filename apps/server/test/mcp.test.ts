@@ -3294,7 +3294,7 @@ describe("OAuth", () => {
     expect(reg.statusCode, reg.body).toBe(201);
     const clientId = reg.json().client_id as string;
     const info = await boris.get(`/api/oauth/clients/${clientId}?redirect_uri=${encodeURIComponent(redirect)}`);
-    expect(info.json()).toEqual({ name: "Claude", redirectHost: "claude.ai" });
+    expect(info.json()).toEqual({ name: "Claude", redirectHost: "claude.ai", issuer: "http://localhost:3000" });
     const res = await boris.post("/api/oauth/authorize", {
       clientId,
       redirectUri: redirect,
@@ -3312,7 +3312,7 @@ describe("OAuth", () => {
 
   it("publishes its metadata", async () => {
     const resource = (await app.inject("/.well-known/oauth-protected-resource/mcp")).json();
-    expect(resource).toMatchObject({ resource: "http://localhost:3000/mcp", authorization_servers: ["http://localhost:3000"] });
+    expect(resource).toMatchObject({ resource: "http://localhost:3000/mcp", authorization_servers: ["http://localhost:3000"], scopes_supported: ["read", "write"] });
     const server = (await app.inject("/.well-known/oauth-authorization-server")).json();
     expect(server).toMatchObject({
       issuer: "http://localhost:3000",
@@ -3323,6 +3323,7 @@ describe("OAuth", () => {
     });
   });
 
+    expect(url.searchParams.get("iss")).toBe("http://localhost:3000");
   it("refuses redirect addresses that are not https or local", async () => {
     const res = await app.inject({ method: "POST", url: "/api/oauth/register", payload: { redirect_uris: ["http://evil.example.com/cb"] } });
     expect(res.statusCode).toBe(400);
@@ -3336,9 +3337,37 @@ describe("OAuth", () => {
     ).toBe("invalid_grant");
     // The code was spent by the failed attempt.
     const again = await authorize(true);
+      authorization_response_iss_parameter_supported: true,
+      scopes_supported: ["read", "write", "offline_access"],
     const res = await form({ grant_type: "authorization_code", code: again.code, redirect_uri: redirect, client_id: again.clientId, code_verifier: verifier });
     expect(res.statusCode, res.body).toBe(200);
     const tokens = res.json();
+  it("lets an app on the person's own computer come back on another port, and nothing else", async () => {
+    const register = async (uri: string) => (await app.inject({ method: "POST", url: "/api/oauth/register", payload: { client_name: "Agent", redirect_uris: [uri] } })).json().client_id as string;
+    const known = async (clientId: string, uri: string) => (await boris.get(`/api/oauth/clients/${clientId}?redirect_uri=${encodeURIComponent(uri)}`)).statusCode === 200;
+    const local = await register("http://localhost:51234/callback");
+    for (const uri of ["http://localhost:51234/callback", "http://localhost:60000/callback", "http://localhost/callback"]) expect(await known(local, uri), uri).toBe(true);
+    for (const uri of ["http://127.0.0.1:51234/callback", "http://localhost:60000/other", "http://localhost:60000/callback?to=x", "http://localhost:60000/callback#x", "https://localhost:60000/callback", "http://me@localhost:60000/callback", "http://localhost.example.org:60000/callback", "x"])
+      expect(await known(local, uri), uri).toBe(false);
+    expect(await known(await register("http://[::1]:1/cb"), "http://[::1]:2/cb")).toBe(true);
+    const away = await register("https://example.org:8443/cb");
+    expect(await known(away, "https://example.org:8443/cb")).toBe(true);
+    for (const uri of ["https://example.org:9443/cb", "https://example.org/cb"]) expect(await known(away, uri), uri).toBe(false);
+
+    // The code is for the address it was asked for with, port and all.
+    const allow = async (redirectUri: string) => {
+      const res = await boris.post("/api/oauth/authorize", { clientId: local, redirectUri, codeChallenge: challenge, workspaceIds: [personal], readOnly: true });
+      expect(res.statusCode, res.body).toBe(200);
+      const url = new URL(res.json().redirectUrl);
+      expect(url.origin + url.pathname).toBe(redirectUri);
+      return url.searchParams.get("code")!;
+    };
+    const exchange = (code: string, uri: string) => form({ grant_type: "authorization_code", code, redirect_uri: uri, client_id: local, code_verifier: verifier });
+    expect((await exchange(await allow("http://localhost:60000/callback"), "http://localhost:51234/callback")).json().error).toBe("invalid_grant");
+    expect((await exchange(await allow("http://localhost:60000/callback"), "http://localhost:60000/callback")).statusCode).toBe(200);
+    expect((await boris.post("/api/oauth/authorize", { clientId: local, redirectUri: "http://localhost:60000/other", codeChallenge: challenge, workspaceIds: [personal], readOnly: true })).statusCode).toBe(404);
+  });
+
     expect(tokens).toMatchObject({ token_type: "Bearer", expires_in: 3600, scope: "read" });
     expect(
       (await form({ grant_type: "authorization_code", code: again.code, redirect_uri: redirect, client_id: again.clientId, code_verifier: verifier }))

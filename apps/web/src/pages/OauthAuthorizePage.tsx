@@ -7,10 +7,11 @@ import { useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { AuthCard, Button, ErrorText } from "../components/ui";
 
-/** Sends the user back to the app with an OAuth error. */
-function sendBack(redirectUri: string, error: string, state: string | null) {
+/** Sends the user back to the app with an OAuth error, and says which server it is from, as the metadata promise. */
+function sendBack(redirectUri: string, error: string, state: string | null, issuer: string) {
   const url = new URL(redirectUri);
   url.searchParams.set("error", error);
+  url.searchParams.set("iss", issuer);
   if (state) url.searchParams.set("state", state);
   window.location.assign(url.toString());
 }
@@ -29,7 +30,7 @@ export function OauthAuthorizePage() {
   const client = useQuery({
     queryKey: ["oauth-client", clientId, redirectUri],
     queryFn: () =>
-      api<{ name: string; redirectHost: string }>(`/oauth/clients/${encodeURIComponent(clientId)}?redirect_uri=${encodeURIComponent(redirectUri)}`),
+      api<{ name: string; redirectHost: string; issuer: string }>(`/oauth/clients/${encodeURIComponent(clientId)}?redirect_uri=${encodeURIComponent(redirectUri)}`),
     enabled: !!clientId && !!redirectUri,
     retry: false,
   });
@@ -44,10 +45,10 @@ export function OauthAuthorizePage() {
     if (workspaces.data && spaces === null) setSpaces(workspaces.data.map((w) => w.id));
   }, [workspaces.data, spaces]);
   // A known app with a bad request is told so: its address being registered, it may be sent back.
-  const known = !!client.data;
+  const issuer = client.data?.issuer;
   useEffect(() => {
-    if (known && !valid) sendBack(redirectUri, "invalid_request", state);
-  }, [known, valid, redirectUri, state]);
+    if (issuer && !valid) sendBack(redirectUri, "invalid_request", state, issuer);
+  }, [issuer, valid, redirectUri, state]);
 
   if (client.isLoading) return <AuthCard title={appName()}>{t("common.loading")}</AuthCard>;
   if (!client.data) {
@@ -111,7 +112,7 @@ export function OauthAuthorizePage() {
           <Button type="submit" disabled={busy} className="flex-1">
             {t("oauth.allow")}
           </Button>
-          <Button type="button" variant="ghost" onClick={() => sendBack(redirectUri, "access_denied", state)}>
+          <Button type="button" variant="ghost" onClick={() => sendBack(redirectUri, "access_denied", state, client.data.issuer)}>
             {t("oauth.deny")}
           </Button>
         </div>

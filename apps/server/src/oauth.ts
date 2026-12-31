@@ -28,10 +28,27 @@ export function allowedRedirect(uri: string): boolean {
     const url = new URL(uri);
     if (url.hash) return false;
     if (url.protocol === "https:") return true;
-    return url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    return onOwnComputer(url);
   } catch {
     return false;
   }
+}
+
+const onOwnComputer = (url: URL) => url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+
+/**
+ * Whether an app may be sent back to this address: exactly one that it registered. On the user's own computer, where an app listens
+ * on whatever port is free at the time, the port may be another one (RFC 8252, 7.3), and nothing else.
+ */
+export function registeredRedirect(registered: readonly string[], uri: string): boolean {
+  if (registered.includes(uri)) return true;
+  if (!allowedRedirect(uri)) return false;
+  const withoutPort = (address: string) => {
+    const url = new URL(address);
+    url.port = "";
+    return url.href;
+  };
+  return onOwnComputer(new URL(uri)) && registered.some((one) => allowedRedirect(one) && withoutPort(one) === withoutPort(uri));
 }
 
 /** Dynamic client registration (RFC 7591): apps such as Claude's connectors register themselves before connecting. */
