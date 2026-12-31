@@ -817,7 +817,7 @@ const asksByWord = (text: string): boolean =>
  * A verb before its subject asks a question in English, German and French, also without the mark, which a question said aloud doesn't
  * have. Not in Spanish or Italian, where a statement starts the same way ("tengo", "devo").
  */
-const VERBS_FIRST = "do i|did i|am i|have i|is there|are there|habe? ich|bin ich|muss ich|gibt es|ai-je|suis-je|dois-je|est-ce que?|y a[ -]t[ -]il";
+const VERBS_FIRST = "do i|did i|am i|have i|(?:did|have) you|is there|are there|habe? ich|hast du|haben sie|bin ich|muss ich|gibt es|ai-je|as-tu|avez-vous|suis-je|dois-je|est-ce que?|y a[ -]t[ -]il";
 const VERB_FIRST = new RegExp(`^(?:${VERBS_FIRST})(?=[\\s'’]|$)`);
 
 /** Whether somebody asks to be told something, rather than for something to be done. In doubt they don't. */
@@ -2654,15 +2654,20 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     ];
   };
 
-  /** Whether this line, of a change of an earlier answer, says most of what the message says, or the other way round. */
-  const isAbout = (line: string): boolean => {
+  /** The words of the message that this line, of a change of an earlier answer, holds as well, and those of the line that the message holds. */
+  const wordsShared = (line: string): { asked: number; there: number } => {
     const [asked, there] = [wordsOf(question), wordsOf(line)];
     const alike = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
-    const [hit, covered] = [asked.filter((w) => there.some((one) => alike(w, one))).length, there.filter((w) => asked.some((one) => alike(w, one))).length];
+    return { asked: asked.filter((w) => there.some((one) => alike(w, one))).length, there: there.filter((w) => asked.some((one) => alike(w, one))).length };
+  };
+  const mentions = (line: string): boolean => wordsShared(line).asked > 0;
+  /** Whether such a line says most of what the message says, or the other way round. */
+  const isAbout = (line: string): boolean => {
+    const { asked: hit, there: covered } = wordsShared(line);
     // "Room 5" isn't "room 4".
     const [numbers, others]: string[][] = [askedFor.match(/\d+/g) ?? [], fold(line).match(/\d+/g) ?? []];
     if (numbers.length && others.length && !numbers.some((n) => others.includes(n))) return false;
-    return hit * 2 > asked.length || (covered > 1 && covered * 2 > there.length);
+    return hit * 2 > wordsOf(question).length || (covered > 1 && covered * 2 > wordsOf(line).length);
   };
   /**
    * Whether a reply that wrote no change may well say that something is changed, as an earlier answer of the conversation did it. To a question only
@@ -2672,11 +2677,11 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     if (!earlierSays.made.length) return false;
     if (earlierSays.made.some(isAbout)) return true;
     // "Thanks", "that's all": nothing of its own is in it that could be missing.
-    return asksToKnow(question) ? !earlierSays.open.some(isAbout) : wordsOf(question).length < 2 && !wordsHit(reply, wordsOf(question));
+    return asksToKnow(question) ? earlierSays.made.some(mentions) || !earlierSays.open.some(mentions) : wordsOf(question).length < 2 && !wordsHit(reply, wordsOf(question));
   };
   /** What is true where a reply says that something is changed, and it isn't. */
   const trueInstead = (): string => {
-    const waits = earlierSays.open.some(isAbout) || !earlierSays.made.length ? earlierSays.waiting : 0;
+    const waits = earlierSays.open.some(mentions) || !earlierSays.made.length ? earlierSays.waiting : 0;
     return waits ? t("ai.quick.stillWaits", { count: waits }) : t(earlierSays.ever || !asksToKnow(question) ? "ai.quick.nothingChanged" : "ai.quick.nothingYet");
   };
 
@@ -3102,7 +3107,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // Only what makes nothing more wait: where it holds words of others that this answer isn't given anyway, it is left unsaid.
     const openBefore = acts && !done.length ? changesBefore(app, userId, conversation, answerId, "open") : [];
     const madeUntilNow = acts && !done.length ? changesBefore(app, userId, conversation, answerId, "applied") : [];
-    const linesHeld = ({ arguments: args, change }: EarlierChange) => [...linesOf(String(args.markdown ?? "")), changeTitles(change)];
+    // By what they add, and not by where: "did you note it?" has a word of every page of notes.
+    const linesHeld = ({ arguments: args, change }: EarlierChange) => [...linesOf(String(args.markdown ?? "")), changeTitles({ ...change, place: null }) || (change.place?.title ?? "")];
     earlierSays.made = madeUntilNow.flatMap(linesHeld);
     earlierSays.open = openBefore.flatMap(linesHeld);
     earlierSays.waiting = openBefore.length;
@@ -3751,10 +3757,11 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     }
     tellBefore((event) => made.push(event));
     const written = texts.filter(Boolean).join("\n\n");
-    // Its changes are known now, and its words were written before. An older browser takes no text after them.
+    // Its changes are known now, and its words were written before. An older browser takes no text after them. Whoever reads the answer has the line
+    // above its cards, which says how things are.
     const changes = input.v === 2 && !asks && (answer ?? madeBefore) ? answerChanges(app, userId, (answer ?? madeBefore)!) : [];
     const waits = changes.length > 0 && changes.every((change) => change.proposal.status !== "applied");
-    closing = [closing, daysMeant(changes, written), waits && saysItDid(written) ? t("ai.quick.notYet") : ""].filter(Boolean).join(" ");
+    closing = [closing, daysMeant(changes, written), input.spoken === true && waits && saysItDid(written) ? t("ai.quick.notYet") : ""].filter(Boolean).join(" ");
     // It only went on asking for more, to the last, or wrote what the app can't read: there is no word of an answer, and nothing was
     // changed that would speak for it.
     const unanswered = (wanting || wordless || corrected) && !texts.filter((one) => !leads.has(one)).join("").trim() && !answer && !madeBefore;

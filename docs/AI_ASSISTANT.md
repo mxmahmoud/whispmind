@@ -409,11 +409,11 @@ connection was lost, what came whole isn't lost: these changes wait for you, wha
 tells you: "The reply broke off: 13 changes are here, and more may be missing. Ask for the rest."
 
 **"Done" is only said when it is.** The assistant knows, before it writes, whether a change will be made at once or wait
-for you, and is told to word it so. The app doesn't rely on that. When the assistant says that something is done and it
-waits for you, the app adds "It isn't done yet: it waits for you." When it says so without having written a change, it
-is asked for the change once more, and if none comes, the app says that nothing was changed. "Did you note the milk?" is
-answered by what the app knows of this conversation: when the note still waits further up, it says so. The voice reads
-these sentences aloud.
+for you, and is told to word it so. The app doesn't rely on that. The line above the cards says how things are, whatever
+the assistant wrote, and in the voice chat the app adds "It isn't done yet: it waits for you." to words that claim more.
+When the assistant says that something is done without having written a change, it is asked for the change once more,
+and if none comes, the app says that nothing was changed. "Did you note the milk?" is answered by what the app knows of
+this conversation: when the note still waits further up, it says so. The voice reads these sentences aloud.
 
 <a id="several-changes-at-one-press"></a>
 
@@ -1894,13 +1894,13 @@ result, the lines around the texts included:
   change it ends with the error, as any reply does. A reply that the model declined, or that somebody stopped, keeps
   nothing.
 - **What a reply claims is checked** (`ai-reply-words.ts`), by closed lists of ways to say it in the app's languages.
-  With the question, and again after a lookup that changes it, the model is told whether a change written now is made
-  at once or waits. Words that say that something is done are compared with what the server knows. With changes of this
-  answer that all wait, the server adds that it isn't done yet. Without a change in the reply, they may be true of an
-  earlier answer: of a note, when a change that was made in this conversation holds most of its words (and the same
-  number, where both have one); of a question, unless what it asks about is known to wait, or nothing was made at all.
-  Otherwise a note is asked for once more, as above, and the answer ends with what is true: how many changes of earlier
-  answers wait, or that nothing was changed. What is compared is told to no model.
+  With the question, and again after a lookup that changes it, the model is told whether a change written now is made at
+  once or waits. Words that say that something is done are compared with what the server knows. With changes of this
+  answer that all wait, the server adds to a spoken answer that it isn't done yet. Without a change in the reply, they
+  may be true of an earlier answer: of a note, when a change that was made in this conversation holds most of its words
+  (and the same number, where both have one); of a question, unless what it asks about is known to wait, or nothing was
+  made at all. Otherwise a note is asked for once more, as above, and the answer ends with what is true: how many
+  changes of earlier answers wait, or that nothing was changed. What is compared is told to no model.
 - **Words that only announce a lookup** are no answer: the model is told once that nothing was looked up, and called
   again. The second time the answer ends with the server's sentence that nothing came of it. For a spoken question the
   model is told to write nothing before its lookups.

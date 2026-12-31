@@ -5121,6 +5121,8 @@ describe("an answer that says what is true", () => {
     const waits = await talk("Milk is missing", [written(done, "Milk")], chat);
     expect([states(waits), waits.end.text]).toEqual([[["open", ["off"]]], say("ai.quick.notYet")]);
     expect((await talk("Bread is missing", [written("Bread is to go on your list.", "Bread")], chat)).end.text).toBe("");
+    // Whoever reads it has the line above the cards, which says how things are.
+    expect((await talk("Rice is missing", [written(done, "Rice")], { ...chat, spoken: false })).end.text).toBe("");
     // An older browser takes no text behind the changes: the cards say it there.
     expect((await talk("Eggs are missing", [written(done, "Eggs")], { chatId: "chat-old" })).end.text).toBe("");
     // Made at once, the same words are true.
@@ -5161,6 +5163,13 @@ describe("an answer that says what is true", () => {
     await talk("So are eggs", [add("Eggs")], chat);
     const waits = await talk("Did you note the milk?", ["Yes, I've added it to the list."], chat);
     expect([waits.steps, waits.end.text]).toEqual([["end"], say("ai.quick.stillWaits", { count: 2 })]);
+    // Spoken without a mark, and with something else that was made meanwhile.
+    await atOnce(true);
+    await talk("The cellar key is missing", [jot("Cellar key is missing", "The key goes into your notes.")], { ...chat, openPageId: notes });
+    await atOnce(false);
+    const spoken = await talk("Did you note that thing with the milk", ["Yes, I've noted it."], chat);
+    expect([spoken.steps, spoken.end.text]).toEqual([["end"], say("ai.quick.stillWaits", { count: 2 })]);
+    expect((await talk("Did you note the key", ["Yes, I've noted it."], chat)).end.text).toBe("");
     expect(say("ai.quick.stillWaits", { count: 2 })).toContain("2 changes from earlier answers still wait");
     // An answer that says how it is needs nothing beside it.
     expect((await talk("Did you note the milk?", ["It waits for your press."], chat)).end.text).toBe("");
