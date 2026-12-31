@@ -44,7 +44,7 @@ export function changesNothing({ proposal, changes }: Pick<AiProposalPreview, "p
 export const isBack = ({ undo }: Pick<AiRunProposalView, "undo">): boolean => undo === "undone" || undo === "final";
 
 /** What became of the changes of an answer, by what they are now, whatever its words say of them: the line above them. */
-export function stateText(proposals: readonly Pick<AiRunProposalView, "status" | "undo">[]): string {
+export function stateText(proposals: readonly Pick<AiRunProposalView, "status" | "undo" | "replaced">[]): string {
   const all = proposals.length;
   const count = proposals.filter((p) => p.status === "open").length;
   const done = proposals.filter((p) => p.status === "applied" && !isBack(p)).length;
@@ -53,7 +53,7 @@ export function stateText(proposals: readonly Pick<AiRunProposalView, "status" |
   if (proposals.some((p) => p.status === "applying")) return t("ai.changes.status.applying");
   if (done === all) return t("ai.changes.state.done");
   if (!done && proposals.every((p) => p.status === "applied")) return t("ai.changes.undone");
-  if (proposals.every((p) => p.status === "dismissed")) return t("ai.changes.status.dismissed");
+  if (proposals.every((p) => p.status === "dismissed")) return t(proposals.every((p) => p.replaced) ? "ai.changes.status.replaced" : "ai.changes.status.dismissed");
   return t("ai.changes.state.mixed", { done, left: all - done });
 }
 

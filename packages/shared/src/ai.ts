@@ -61,11 +61,11 @@ export type AiWaitReason = (typeof AI_WAIT_REASONS)[number];
 
 /**
  * Why a word of the person's isn't enough to apply a change of a quick answer, and it takes a press: as for AiWaitReason, but for that they
- * are asked each time or that there are many, which a word settles; "untrusted" also where somebody else can read what it writes in a space
+ * are asked each time, that there are many or that the reply broke off, which a word settles; "untrusted" also where somebody else can read what it writes in a space
  * they trust.
  * - replaces: a value that is there now would be lost.
  */
-export type AiPressReason = Exclude<AiWaitReason, "off" | "many"> | "replaces";
+export type AiPressReason = Exclude<AiWaitReason, "off" | "many" | "broke"> | "replaces";
 
 /** A space that would have to be trusted for a change not to wait. */
 export interface AiTrustSpace {
@@ -688,6 +688,8 @@ export interface AiRunProposalView {
   /** Null when all the model wrote is in it. */
   leftOut: AiLeftOut | null;
   status: AiProposalStatus;
+  /** Dismissed by the app, as a later answer of the conversation has a newer change in place of it. */
+  replaced?: true;
   /** What applying it made or changed, while its owner can open it: the id of a page, a row or, for several rows, their database (all at /page/:id). */
   appliedRef: string | null;
   /** Rows added before one was refused (they are the first of the suggestion's rows); 0 for anything else. */

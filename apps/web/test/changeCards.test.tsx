@@ -1210,6 +1210,9 @@ describe("the line above the changes of an answer", () => {
     expect(line(["applied", "undone"], ["applied", "final"])).toBe("Undone");
     expect(line(["applied", "undone"], ["applied", "redone"])).toBe("1 applied, 1 not");
     expect(line(["applied", "ready"], ["failed"], ["dismissed"])).toBe("1 applied, 2 not");
+    // Closed by the app, as a newer one has taken their place: nobody dismissed them.
+    const closed = { status: "dismissed", undo: null, replaced: true } as const;
+    expect([stateText([closed, closed]), stateText([closed, { status: "dismissed", undo: null }])]).toEqual(["Replaced by a newer suggestion", "Dismissed"]);
   });
 });
 

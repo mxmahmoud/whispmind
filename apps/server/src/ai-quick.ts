@@ -82,7 +82,8 @@ import {
   type LookResult,
   type LookSource,
 } from "./ai-look.js";
-import { applyProposal, changesOf, currentChange, dismissProposal, isSoAlready, previewOf, proposalCheck, proposalView, remindsAt, undoAnswer, type AtOnce, type Change, type CurrentChange } from "./ai-proposals.js";
+import { applyProposal, askedOf, changesOf, currentChange, dismissProposal, isSoAlready, previewOf, proposalCheck, proposalView, undoAnswer, type AtOnce, type CurrentChange } from "./ai-proposals.js";
+import { remindsAt } from "./reminders.js";
 import { scopeOfSources } from "./ai-recipes.js";
 import { announcesLookup, asksIfDone, saysItDid, saysItWrites, thingsAsked, wantsText } from "./ai-reply-words.js";
 import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
@@ -99,7 +100,6 @@ import type { Db } from "./db/index.js";
 import { aiRunProposals, aiRuns, pages, users, workspaces } from "./db/schema.js";
 import { HttpError, notFound } from "./http.js";
 import { withLocale } from "./i18n.js";
-import { findInbox } from "./inbox.js";
 import { readSentMarkdown } from "./markdown-in.js";
 import { getChain, getPageRole, isTrashed, memberWorkspaceIds, pageReader, type ChainEntry } from "./permissions.js";
 import { goesOff, listReminders } from "./reminders.js";
@@ -4058,20 +4058,3 @@ const wordsHit = (title: string, words: readonly string[]): number =>
 const databasesNamed = (names: readonly { id: string; title: string }[], words: readonly string[]): string[] =>
   names.filter((d) => wordsHit(d.title, words) > 0).map((d) => d.id);
 
-/** What the rules of ai-waits.ts look at in a change. */
-function askedOf(tool: ChatTool, change: Change | null, targetId: string | null, db: Db, userId: string): AskedChange {
-  const args = (change?.args ?? {}) as { rows?: { values: Record<string, unknown> }[]; values?: Record<string, unknown>; databaseId?: string; parentId?: string };
-  const isSpace = tool === "use_template" || (tool === "create_page" && !args.parentId);
-  const columns = args.rows ? args.rows.flatMap((row) => Object.keys(row.values)) : Object.keys(args.values ?? {});
-  const chain = targetId && !isSpace ? getChain(db, targetId) : [];
-  return {
-    tool,
-    // The note of a reminder goes to their inbox, which others may read: a new one, made for it, is theirs alone.
-    placeId: tool === "add_reminder" ? findInbox(db, userId) : isSpace ? null : targetId,
-    spaceId: isSpace ? targetId : null,
-    databaseId: tool === "add_database_row" || tool === "update_database_row" ? (args.databaseId ?? null) : null,
-    columns: [...new Set(columns)],
-    rows: args.rows?.length ?? (tool === "update_database_row" || tool === "trash_row" ? 1 : 0),
-    possible: !!change && !isTrashed(chain),
-  };
-}

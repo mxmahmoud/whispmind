@@ -4717,6 +4717,9 @@ describe("a newer change", () => {
     expect(await now(first)).toEqual([["open"]]);
     const second = await answer("No, in the high street, on Friday", set({ Place: "High street", When: shiftDate(today(), 3) }), chat);
     expect([states(second), await now(first)]).toEqual([[["open", ["off"]]], [["dismissed", second.answer]]]);
+    // Its card says so, and not that they dismissed it.
+    const shown = (await boris.get(`/api/ai/runs/${first.answer}/changes`)).json().changes as AiProposalPreview[];
+    expect(shown.map(({ proposal }) => [proposal.status, proposal.replaced])).toEqual([["dismissed", true]]);
     // It is closed for good, and what it wrote stands nowhere.
     expect((await boris.post(`/api/ai/runs/${first.answer}/proposals/${first.changes[0]!.proposal.id}/apply`, {})).statusCode).toBe(409);
     expect((await rowsOf(base))[0]!.values[base.ids.Place!]).toBeFalsy();

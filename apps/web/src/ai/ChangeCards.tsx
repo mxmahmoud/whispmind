@@ -123,7 +123,7 @@ function ChangeCard({ answer, change, left }: { answer: string; change: AiPropos
       <LeftOut left={proposal.leftOut} />
       <WentAlong proposal={proposal} />
       {status === "applying" && <p className={`text-xs ${FAINT}`}>{t("ai.changes.status.applying")}</p>}
-      {status === "dismissed" && <p className={`text-xs ${FAINT}`}>{t("ai.changes.status.dismissed")}</p>}
+      {status === "dismissed" && <p className={`text-xs ${FAINT}`}>{t(proposal.replaced ? "ai.changes.status.replaced" : "ai.changes.status.dismissed")}</p>}
       {status === "failed" && (
         <p className={`text-xs break-words ${RED}`}>
           {t("ai.changes.status.failed")}

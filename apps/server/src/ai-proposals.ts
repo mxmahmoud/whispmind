@@ -8,7 +8,6 @@ import {
   AI_UNDO_DAYS,
   atLeast,
   currentLocale,
-  DAY_REMINDER_HOUR,
   DEFAULT_LOCALE,
   hasOptions,
   isLocale,
@@ -17,7 +16,6 @@ import {
   t,
   tIn,
   valueSchema,
-  zonedInstant,
   type AiCellEffect,
   type AiChangeLeft,
   type AiPressReason,
@@ -57,6 +55,7 @@ import { originHeader } from "./origin.js";
 import { countBelow } from "./pages.js";
 import { CAN_CREATE_ROOT_PAGES, getChain, getPageRole, getWorkspaceRole, isTrashed, pageReader, requirePageRole, roleFromChain } from "./permissions.js";
 import { getInstanceSettings } from "./settings.js";
+import { remindsAt } from "./reminders.js";
 
 /**
  * Changes an AI run suggested (rows of ai_run_proposals): what its owner looks at, and what applying one does. The
@@ -116,14 +115,6 @@ function callsOf(change: Change): Record<string, unknown>[] {
     return [args];
   }
   return [change.args];
-}
-
-/** When a reminder goes off: at its time in that zone; for a day alone, at the hour of the app's own reminders. */
-export function remindsAt(date: string, zone: string): Date {
-  const [day = "", time = `${DAY_REMINDER_HOUR}:00`] = date.split("T");
-  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
-  const [hh, mm] = time.split(":").map(Number) as [number, number];
-  return zonedInstant(y, m, d, hh, mm, zone);
 }
 
 /** The tools of the list, making their requests with `call`: those of the MCP server, one of them in its own way, and the two that it doesn't have. */
@@ -697,7 +688,7 @@ function pressReasons(db: Db, userId: string, result: unknown, { id, tool, targe
   const asked = { ...askedOf(tool, now.change, targetId, db, userId), there: !!why[id]?.includes("there") };
   const read = { outside: outside !== false || web === true || !Array.isArray(known), others: untrusted(others, trustedSpaces(db, userId)) };
   const waits = waitOf(db, { userId, applies: true, ...read, trusted: new Set(), changes: [asked] }, asked, written);
-  const reasons = waits.why.filter((one) => one !== "off" && one !== "many");
+  const reasons = waits.why.filter((one) => one !== "off" && one !== "many" && one !== "broke");
   return now.overwrites ? [...reasons, "replaces"] : reasons;
 }
 type Suggestion = Pick<typeof aiRunProposals.$inferSelect, "id" | "tool" | "targetId">;
@@ -786,6 +777,8 @@ export interface Waiting {
   places: Record<string, string[]>;
   /** The first pages from outside that the answer was given, where that was kept (OUTSIDE_SHOWN at most). */
   outsideFrom: string[];
+  /** The changes that were closed as a later answer has a newer one in place of them, by their ids (ai-quick.ts). */
+  replacedBy: Readonly<Record<string, unknown>>;
 }
 
 /** The most pages from outside that are named beside a change. */
@@ -793,13 +786,14 @@ const OUTSIDE_SHOWN = 3;
 
 /** Why each change of a quick answer waited when it was made, as the answer's result keeps it. */
 export function waitsIn(result: unknown): Waiting {
-  const { waits, others, places, outsideFrom } = (result ?? {}) as { waits?: unknown; others?: unknown; places?: unknown; outsideFrom?: unknown };
+  const { waits, others, places, outsideFrom, replacedBy } = (result ?? {}) as { waits?: unknown; others?: unknown; places?: unknown; outsideFrom?: unknown; replacedBy?: unknown };
   const ids = (list: unknown) => (Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : []);
   return {
     why: waits && typeof waits === "object" ? (waits as Waiting["why"]) : {},
     others: ids(others),
     places: places && typeof places === "object" ? (places as Waiting["places"]) : {},
     outsideFrom: ids(outsideFrom).slice(0, OUTSIDE_SHOWN),
+    replacedBy: replacedBy && typeof replacedBy === "object" ? (replacedBy as Waiting["replacedBy"]) : {},
   };
 }
 
@@ -954,6 +948,7 @@ export function proposalView(app: FastifyInstance, userId: string, p: typeof aiR
     summary: p.summary,
     leftOut: leftOut ?? null,
     status,
+    ...(status === "dismissed" && p.id in waiting.replacedBy ? { replaced: true as const } : {}),
     // Only while it can be opened: not once it is in the trash, deleted, or no longer shared with them.
     appliedRef: p.appliedRef && placeOf(db, userId, p.appliedRef) ? p.appliedRef : null,
     added: added ?? 0,
