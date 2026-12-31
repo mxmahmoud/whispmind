@@ -409,7 +409,8 @@ function ListedChange({
   const Sign = made ? Check : (SIGNS[proposal.tool] ?? Plus);
   const problem = gone ? t("error.aiProposalGone") : change.problem;
   return (
-    <li className="flex items-start gap-1 py-1 pe-1" data-ai-change={proposal.status}>
+    // What the keyboard comes to scrolls clear of the buttons, which stand over the end of the list.
+    <li className="flex items-start gap-1 py-1 pe-1 [&_a]:scroll-mb-24 [&_button]:scroll-mb-24 [&_input]:scroll-mb-24" data-ai-change={proposal.status}>
       <label className="flex shrink-0 p-2 touch:p-3.5">
         <input
           type="checkbox"
