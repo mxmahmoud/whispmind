@@ -78,9 +78,13 @@ export function PageLink({ href, children }: { href: string; children: ReactNode
   );
 }
 
-/** The change in one line, with a link to its place or to what was made. `id`: for what is named by it. */
+/**
+ * The change in one line, with a link to its place or to what was made. `id`: for what is named by it. The name reads by itself: one of
+ * somebody else may hold signs that turn the words after it round, such as how many pages go to the trash with it.
+ */
 export function Line({ change, id }: { change: AiProposalPreview; id?: string }) {
-  const { before, link, href, after } = changeLine(change);
+  const { before, link: name, href, after } = changeLine(change);
+  const link = <bdi>{name}</bdi>;
   return (
     <p id={id} className="min-w-0 flex-1 font-medium break-words" data-ai-change-line>
       {before}

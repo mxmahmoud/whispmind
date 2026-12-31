@@ -352,7 +352,7 @@ describe("the changes under a quick answer", () => {
     expect(was.textContent).toBe("9:00");
     expect(is.textContent).toBe("9:00 →  becomes 15:00");
     // Each reads by itself: between two Latin values, the arrow of an interface from right to left would point at the old one.
-    expect(box.all().flatMap((n) => (n.nodeName === "BDI" ? [n.textContent] : []))).toEqual(["9:00", "15:00"]);
+    expect(is.all().flatMap((n) => (n.nodeName === "BDI" ? [n.textContent] : []))).toEqual(["9:00", "15:00"]);
     expect(box.querySelector("[data-ai-left]")!.textContent).toBe("This stayed as it was: Time, Room.");
   });
 
@@ -782,6 +782,8 @@ describe("several changes of an answer that wait", () => {
       "Move to the trash: Old list 2 (with 1 page below)",
       "Move to the trash: Old list 3",
     ]);
+    // A name of somebody else can't turn the words behind it round.
+    expect(box.querySelectorAll("[data-ai-change-line]").map((n) => n.querySelector("bdi")?.textContent)).toEqual(["Old list 1", "Old list 2", "Old list 3"]);
     expect(applies().textContent).toBe("Move 3 items to the trash (with 2 pages below)");
     await tick("t2");
     expect(applies().textContent).toBe("Move 2 items to the trash (with 3 pages below)");
