@@ -48,7 +48,16 @@ function edit(doc: Node, editable = true) {
   return {
     editor,
     /** The classes of the lines, in order. */
-    lines: () => drawn().flatMap((one) => (one.type.attrs?.class ? [one.type.attrs.class.replaceAll("trashed-line", "").trim() || "shown"] : [])),
+    lines: () => drawn().flatMap((one) => (one.type.attrs?.class?.startsWith("trashed-line") ? [one.type.attrs.class.replaceAll("trashed-line", "").trim() || "shown"] : [])),
+    /** What is left without a line where they aren't drawn, by the first text or link in it: on paper, or for this person. */
+    without: (out: "" | "-out") =>
+      drawn().flatMap(({ from, to, type: { attrs } }) => {
+        const what = /^trashed-(part|blank)(-out)?$/.exec(attrs?.class ?? "");
+        if (!what || (what[2] ?? "") !== out) return [];
+        const node = editor.state.doc.nodeAt(from)!;
+        expect(to).toBe(from + node.nodeSize);
+        return [`${what[1]} ${node.type.name}`];
+      }),
     /** What the links are told, in order. */
     links: () => drawn().flatMap((one) => ((one.spec as TrashedLinkSpec).ownLine === undefined ? [] : [one.spec as TrashedLinkSpec])),
     says: () => editor.state.doc.content.content.map((block) => block.type.name + ":" + block.textContent + (block.childCount && block.firstChild!.type === schema.nodes.pageLink ? `@${block.firstChild!.attrs.pageId as string}` : "")),
@@ -165,6 +174,38 @@ describe("lines that lead to pages in the trash", () => {
     const { editor, lines } = edit(schema.node("doc", null, [p(link("a")), p(link("b")), p(link("c"))]));
     await told(editor, { a: "unknown", b: "unknown", c: "unknown" });
     expect(lines()).toEqual([]);
+  });
+});
+
+describe("what holds nothing but such lines", () => {
+  const li2 = (...blocks: Node[]) => schema.node("taskItem", null, blocks);
+  const quote = (...blocks: Node[]) => schema.node("blockquote", null, blocks);
+
+  it("goes with them where it is the part of a list, however deep, and keeps an empty line elsewhere, for readers and on paper", async () => {
+    const doc = schema.node("doc", null, [
+      ul(li(p(link("a"))), li(p("Kept"))),
+      ul(li(p(link("a")), ul(li(p(link("b")))))),
+      schema.node("taskList", null, [li2(p(link("a"))), li2(p("Kept"))]),
+      ul(li(p(link("a")), ul(li(p("Kept"))))),
+      quote(p(link("a")), p(link("b"))),
+      quote(p("Kept"), p(link("a"))),
+      quote(ul(li(p(link("a"))))),
+      p(link("a")),
+      ul(li(p("See ", link("a")))),
+    ]);
+    const all = ["part listItem", "part bulletList", "part listItem", "part bulletList", "part listItem", "part taskItem", "blank paragraph", "blank paragraph", "blank bulletList", "part bulletList", "part listItem"];
+    const reader = edit(doc, false);
+    expect(reader.without("-out")).toEqual([]);
+    await told(reader.editor, { a: page("a", false), b: "deleted" });
+    expect([reader.without("-out").sort(), reader.without("").sort()]).toEqual([[...all].sort(), [...all].sort()]);
+    // Whoever writes here sees each of the lines. On paper they aren't there for them either.
+    const writer = edit(doc);
+    await told(writer.editor, { a: page("a"), b: "deleted" });
+    expect([writer.without("-out"), writer.without("").sort()]).toEqual([[], [...all].sort()]);
+    // One that a reader may restore stays, and its item with it.
+    const some = edit(doc, false);
+    await told(some.editor, { a: page("a"), b: page("b", false) });
+    expect(some.without("-out").sort()).toEqual(["part bulletList", "part listItem"]);
   });
 });
 

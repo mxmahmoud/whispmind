@@ -91,8 +91,9 @@ export function GoneInText({ gone, onRemove }: { gone: Gone; onRemove?: () => vo
     <span className="in-trash text-neutral-500 dark:text-neutral-400" data-in-trash={gone.restoreId}>
       <bdi>
         <s className="in-trash-name">{pageTitle(gone.title)}</s>
-      </bdi>{" "}
+      </bdi>
       <span className="text-[0.85em]" data-print-hide>
+        {" "}
         {t("trash.note")}
       </span>
       {gone.mayRestore && <RestoreButton page={gone} iconOnly="always" />}

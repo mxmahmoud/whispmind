@@ -91,10 +91,34 @@ export function trashedRuns(doc: Node, gone: Known["gone"]): TrashedLine[][] {
 
 const mayRestore = (gone: Gone) => typeof gone === "object" && gone.mayRestore;
 
+/** The parts of lists, which go once nothing is left in them. In every other block an empty line stays: so it is in what the server exports (dead-lines.ts). */
+const LIST_PARTS = new Set(["bulletList", "orderedList", "taskList", "listItem", "taskItem"]);
+const ITEMS = new Set(["listItem", "taskItem"]);
+
+/** Where these lines aren't drawn (`lines`: their places): the parts of lists that hold nothing else, and what stays in a block as its empty line. */
+function emptied(doc: Node, lines: ReadonlySet<number>, mark: (node: Node, pos: number, what: "part" | "blank") => void) {
+  if (!lines.size) return;
+  const goes = (node: Node, pos: number): boolean => {
+    if (node.isTextblock || !node.childCount) return lines.has(pos);
+    const out: boolean[] = [];
+    node.forEach((child, offset) => out.push(goes(child, pos + 1 + offset)));
+    const all = !out.includes(false);
+    if (all && LIST_PARTS.has(node.type.name)) {
+      mark(node, pos, "part");
+      return true;
+    }
+    if (all || (out[0] && ITEMS.has(node.type.name))) mark(node.firstChild!, pos + 1, "blank");
+    return false;
+  };
+  doc.forEach((node, pos) => void goes(node, pos));
+}
+
 /** How the lines are drawn: not at all where this person can do nothing about them, and as one from FOLDED_FROM on, until somebody opens them. */
 function draw(state: EditorState, { gone, open }: Known, editable: boolean): Decoration[] {
   const decorations: Decoration[] = [];
   const own = new Set<number>();
+  /** Those that this person doesn't see. */
+  const unseen = new Set<number>();
   for (const run of trashedRuns(state.doc, gone)) {
     const shown = run.filter((line) => editable || mayRestore(line.gone));
     const folds = shown.length >= FOLDED_FROM && typeof shown[0]!.gone === "object" ? shown.length : 0;
@@ -105,6 +129,7 @@ function draw(state: EditorState, { gone, open }: Known, editable: boolean): Dec
     for (const line of run) {
       own.add(line.from);
       const at = shown.indexOf(line);
+      if (at < 0) unseen.add(line.from);
       const drawn = at < 0 ? " trashed-line-out" : at > 0 && folds ? (isOpen ? " trashed-line-opened" : " trashed-line-folded") : "";
       decorations.push(Decoration.node(line.from, line.to, { class: `trashed-line${drawn}` }));
       const spec: TrashedLinkSpec = { ownLine: true, folds: at === 0 ? folds : 0, open: isOpen, restorable: at === 0 && folds > 0 && shown.every(({ gone }) => mayRestore(gone)), among: folds > 0, editable };
@@ -112,6 +137,10 @@ function draw(state: EditorState, { gone, open }: Known, editable: boolean): Dec
         if (node.type.name === "pageLink") decorations.push(Decoration.node(pos, pos + node.nodeSize, {}, spec));
       });
     }
+  }
+  // None of them is drawn on paper.
+  for (const [lines, out] of [[own, ""], [unseen, "-out"]] as const) {
+    emptied(state.doc, lines, (node, pos, what) => decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: `trashed-${what}${out}` })));
   }
   // Links within a text only have to know whether they can be taken out.
   state.doc.descendants((node, pos) => {
