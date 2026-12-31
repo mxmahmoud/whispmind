@@ -213,6 +213,9 @@ der Rückkehr alle offenen Tabs neu.
   zuerst. Bei jeder sagt eine Zeile, was sie ist. Was an welchen Dienst geht, was als Anfrage zählt oder Geld kostet
   und was genau so einzutragen ist, bleibt sichtbar; der Rest steht hinter dem ⓘ. So ist es auch in Administration › KI
   und im KI-Teil von „Mein Konto“ ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Plugins: Der Button, der die Einstellungen speichert, bleibt am Rand des Fensters sichtbar, solange es etwas zu
+  speichern gibt, und dort steht dann auch, dass gespeichert wurde. In einem langen Formular war er ganz am Ende
+  ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
 - Seitenleiste: Der Button zum Schließen (**«**) ist oben in der Leiste immer zu sehen, auch auf dem Tablet, und groß
   genug für einen Finger. Danach holt **☰** in der Ecke des Fensters sie zurück, auch wenn die Tabs der geöffneten
   Seiten eingeschaltet sind. `Strg+\` (`⌘\` auf dem Mac) kann beides (docs/EDITOR.md,

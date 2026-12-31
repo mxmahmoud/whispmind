@@ -212,6 +212,9 @@ abiertas.
   modelo. Una línea dice qué es cada uno. Qué va a qué servicio, qué cuenta como solicitud o cuesta dinero y qué hay
   que escribir exactamente sigue a la vista; el resto está detrás del ⓘ. Así es también en Administración › IA y en la
   parte de IA de Mi cuenta ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Plugins: el botón que guarda los ajustes queda a la vista en el borde de la ventana mientras haya algo que guardar, y
+  ahí se indica después que se ha guardado. En un formulario largo estaba al final del todo
+  ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
 - Barra lateral: el botón que la cierra (**«**) está siempre a la vista en la parte superior de la barra, también en
   una tableta, y es lo bastante grande para el dedo. Después, **☰**, en la esquina de la ventana, la trae de vuelta,
   también con las pestañas de las páginas abiertas activadas; `Ctrl+\` (`⌘\` en un Mac) hace ambas cosas

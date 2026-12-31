@@ -207,6 +207,8 @@ alanda yalnızca bir ad bırakın: 6.5.0 hepsini tek bir ad sanır. Geri döndü
   olduğunu bir satır söylüyor. Neyin hangi hizmete gittiği, neyin istek sayıldığı veya para tuttuğu ve neyin tam olarak
   nasıl yazılacağı görünür kalıyor; gerisi ⓘ simgesinin arkasında. Yönetim › Yapay zekâ ve Hesabım'ın yapay zekâ bölümü
   de böyle ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Eklentiler: Ayarları kaydeden düğme, kaydedilecek bir şey olduğu sürece pencerenin kenarında görünür kalır ve
+  kaydedildiği de orada yazar. Uzun bir formda en sondaydı ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
 - Kenar çubuğu: Onu kapatan düğme (**«**) artık tablette de çubuğun üst kısmında her zaman görünüyor ve parmakla
   basılacak kadar büyük. Sonra pencerenin köşesindeki **☰** onu geri getiriyor, açık sayfaların sekmeleri gösterilirken
   de. `Ctrl+\` (Mac'te `⌘\`) ikisini de yapıyor (docs/EDITOR.md,

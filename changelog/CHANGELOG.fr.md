@@ -219,6 +219,9 @@ nom. Rechargez alors tous les onglets ouverts.
   Une ligne dit ce qu'est chacun. Ce qui part et vers quel service, ce qui compte comme une demande ou coûte de
   l'argent et ce qu'il faut saisir exactement restent visibles ; le reste est derrière le ⓘ. Il en va de même dans
   Administration › IA et dans la partie IA de Mon compte ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Plugins : le bouton qui enregistre les réglages reste visible au bord de la fenêtre tant qu'il y a quelque chose à
+  enregistrer, et indique ensuite que c'est fait. Dans un long formulaire, il était tout à la fin
+  ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
 - Barre latérale : le bouton qui la ferme (**«**) est toujours visible en haut de la barre, sur tablette aussi, et
   assez grand pour un doigt. Ensuite, **☰** dans le coin de la fenêtre la fait revenir, même quand les onglets des
   pages ouvertes sont affichés ; `Ctrl+\` (`⌘\` sur Mac) fait les deux (docs/EDITOR.md,

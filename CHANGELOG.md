@@ -208,6 +208,9 @@ takes them for a single name. Reload all open tabs then.
   says what each one is. What goes to which service, what counts as a request or costs something, and what has to be
   typed exactly stays in sight; the rest is behind the ⓘ. So it is in Administration › AI and in the AI part of My
   account, too ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Plugins: the button that saves the settings stays at the edge of the window while there is something to save, and
+  says there that it was saved. In a long form it was at the very end
+  ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
 - Sidebar: the button that puts it away (**«**) is always in sight at its top, on a tablet too, and large enough for a
   finger. Then **☰** in the corner of the window brings it back, also with the tabs of open pages on; `Ctrl+\` (`⌘\` on
   a Mac) does both (docs/EDITOR.md, [#115](https://github.com/mxmahmoud/whispmind/issues/115)).

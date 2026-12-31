@@ -210,6 +210,9 @@ prima di tornare: la 6.5.0 li prende per un unico nome. Ricarica allora tutte le
   modello. Una riga dice che cos'è ciascuna. Che cosa va a quale servizio, che cosa conta come richiesta o costa e che
   cosa va scritto esattamente resta in vista; il resto è dietro la ⓘ. Così è anche in Amministrazione › IA e nella
   parte IA di Il mio account ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Plugin: il pulsante che salva le impostazioni resta in vista al bordo della finestra finché c'è qualcosa da salvare,
+  e lì si legge poi che è stato salvato. In un modulo lungo era proprio in fondo
+  ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
 - Barra laterale: il pulsante che la chiude (**«**) è sempre visibile in cima alla barra, anche su tablet, ed è
   abbastanza grande per un dito. Dopo, **☰** nell'angolo della finestra la fa tornare, anche con le schede delle pagine
   aperte attive; `Ctrl+\` (`⌘\` su Mac) fa entrambe le cose (docs/EDITOR.md,
