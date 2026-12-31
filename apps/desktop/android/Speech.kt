@@ -37,7 +37,8 @@ import org.json.JSONObject
 // A page asks in small JSON messages (apps/web/src/ai/voice/phone.ts), each with a number that its answers carry:
 //   can {lang}         what the phone can do in a language, and where what is said would go; asks the person nothing
 //   open {lang}        the same, once the person has given the app the microphone: Android asks them here, at a press
-//   listen {lang, by}  hears one sentence or so; `stop` ends it with the words so far, `drop` forgets it
+//   listen {lang, by, words}  hears one sentence or so, by the names and words that administrators typed for it, if any; `stop`
+//                      ends it with the words so far, `drop` forgets it
 //   read {lang, text, rate}  reads a text aloud, after those before it, `rate` times as fast as Android's settings
 //                      have it (left out: just so); `silence` ends all reading
 // It can do nothing else here. No sound is kept and nothing is logged.
@@ -98,7 +99,7 @@ internal class Speech private constructor(private val activity: WryActivity) : W
     when (asked.optString("do")) {
       "can" -> tell(lang, reply)
       "open" -> open(lang, reply)
-      "listen" -> listen(lang, asked.optString("by") == ON_PHONE, reply)
+      "listen" -> listen(lang, asked.optString("by") == ON_PHONE, wordsIn(asked), reply)
       "stop" -> turn?.takeIf { it.reply.id == reply.id }?.finish()
       "drop" -> turn?.takeIf { it.reply.id == reply.id }?.drop()
       "read" -> read(lang, asked.optString("text"), asked.optDouble("rate", 1.0), reply)
@@ -208,14 +209,21 @@ internal class Speech private constructor(private val activity: WryActivity) : W
     return "$lang-${own?.country ?: ULocale.addLikelySubtags(ULocale(lang)).country}"
   }
 
-  private fun request(tag: String) =
+  private fun wordsIn(asked: JSONObject): ArrayList<String> {
+    val words = asked.optJSONArray("words") ?: return arrayListOf()
+    return (0 until minOf(words.length(), MOST_WORDS)).map { words.optString(it).take(LONGEST_WORD) }.filterTo(arrayListOf()) { it.isNotBlank() }
+  }
+
+  private fun request(tag: String, words: ArrayList<String> = arrayListOf()) =
     Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
       .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
       .putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
       .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
       .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+      // Known from Android 13 on. A recognition that makes nothing of them passes them over.
+      .apply { if (Build.VERSION.SDK_INT >= 33 && words.isNotEmpty()) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, words) }
 
-  private fun listen(lang: String, onPhone: Boolean, reply: Reply) {
+  private fun listen(lang: String, onPhone: Boolean, words: ArrayList<String>, reply: Reply) {
     turn?.drop()
     // It would hear the phone's own voice.
     silence()
@@ -226,14 +234,14 @@ internal class Speech private constructor(private val activity: WryActivity) : W
       by == null -> reply.fail("absent")
       !onScreen() -> reply.fail("busy")
       else -> {
-        turn = Turn(reply, by)
+        turn = Turn(reply, by, words)
         turn?.begin()
       }
     }
   }
 
   /** From the page's `listen` to the words, or to what went wrong. */
-  private inner class Turn(val reply: Reply, private val by: Hearer) : RecognitionListener {
+  private inner class Turn(val reply: Reply, private val by: Hearer, private val words: ArrayList<String>) : RecognitionListener {
     private var recognizer: SpeechRecognizer? = null
     private var ready = false
     private var triedAgain = false
@@ -246,7 +254,7 @@ internal class Speech private constructor(private val activity: WryActivity) : W
           else SpeechRecognizer.createSpeechRecognizer(activity)
         recognizer = new
         new.setRecognitionListener(this)
-        new.startListening(request(by.tag))
+        new.startListening(request(by.tag, words))
       } catch (_: RuntimeException) {
         // The service went away, or a maker's own rules keep the app from it.
         over("busy")
@@ -425,6 +433,9 @@ internal class Speech private constructor(private val activity: WryActivity) : W
     /** How long the recognition on the phone may take to say which languages it has (ms). */
     private const val PATIENCE_MS = 3000L
     private const val AGAIN_MS = 300L
+    /** The most words that a recognition is given to go by, and the most characters of one. */
+    private const val MOST_WORDS = 300
+    private const val LONGEST_WORD = 100
 
     /**
      * To be called before the web view loads its first page. Null for a web view that is too old for it: the web app

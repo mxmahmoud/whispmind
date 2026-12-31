@@ -21,6 +21,8 @@ export interface VoiceInfo {
   speakHost?: string;
   /** The longest turn. */
   seconds: number;
+  /** Names and words that administrators typed for the phone's recognition to go by. A speech service is given them by the server. */
+  words?: string[];
 }
 
 /** Calls a route of the plugin (`whispmind.fetch`). */
@@ -69,7 +71,7 @@ export function makeEar(voice: VoiceInfo, request: VoiceRequest, end: TurnEnd = 
     // What the person knows to hear them is the phone itself, until they were told of its maker's service: in another
     // language that service may take the phone's place, and is then asked about first.
     const knows = told("phone").includes(keptFor() ?? "") ? phoneSpeech(language)?.listen : "device";
-    return recognitionEar({ ...end, seconds: voice.seconds, language, by: phoneRecognizer(language, knows, () => agreed(voice)) });
+    return recognitionEar({ ...end, seconds: voice.seconds, language, by: phoneRecognizer(language, knows, () => agreed(voice), voice.words) });
   }
   if (by === "browser") return recognitionEar({ ...end, seconds: voice.seconds, language: heardAs(language) });
   return recorderEar({

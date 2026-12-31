@@ -1264,6 +1264,28 @@
       }
     },
     {
+      "key": "voiceWords",
+      "label": {
+        "en": "Names and words the speech recognition should know",
+        "fr": "Noms et mots que la reconnaissance vocale doit connaître",
+        "de": "Namen und Wörter, die die Spracherkennung kennen soll",
+        "es": "Nombres y palabras que el reconocimiento de voz debe conocer",
+        "it": "Nomi e parole che il riconoscimento vocale deve conoscere",
+        "tr": "Konuşma tanımanın bilmesi gereken adlar ve sözcükler",
+        "ar": "أسماء وكلمات ينبغي أن يعرفها التعرّف على الكلام"
+      },
+      "type": "text",
+      "help": {
+        "en": "Separated by commas, 600 characters at most: names of people, places or products that are otherwise written wrongly. They go with each recording to the speech service, and to the device's recognition in the Android app (Android 13 or later); a browser's recognition takes none. Only what stands here is handed on, never titles or texts of pages.",
+        "fr": "Séparés par des virgules, 600 caractères au plus : noms de personnes, de lieux ou de produits qui sinon sont mal écrits. Ils accompagnent chaque enregistrement envoyé au service vocal et vont à la reconnaissance de l'appareil dans l'application Android (Android 13 ou plus récent) ; celle d'un navigateur n'en accepte pas. Seul ce qui est écrit ici est transmis, jamais des titres ou des textes de pages.",
+        "de": "Durch Kommas getrennt, höchstens 600 Zeichen: Namen von Personen, Orten oder Produkten, die sonst falsch geschrieben werden. Sie gehen mit jeder Aufnahme an den Sprachdienst und in der Android-App an die Spracherkennung des Geräts (ab Android 13); die eines Browsers nimmt keine an. Weitergegeben wird nur, was hier steht, nie Titel oder Texte von Seiten.",
+        "es": "Separados por comas, 600 caracteres como máximo: nombres de personas, lugares o productos que si no se escriben mal. Van con cada grabación al servicio de voz y, en la aplicación de Android, al reconocimiento del dispositivo (Android 13 o posterior); el de un navegador no los admite. Solo se transmite lo que está escrito aquí, nunca títulos ni textos de páginas.",
+        "it": "Separati da virgole, al massimo 600 caratteri: nomi di persone, luoghi o prodotti che altrimenti vengono scritti male. Vanno con ogni registrazione al servizio vocale e, nell'app per Android, al riconoscimento del dispositivo (Android 13 o successivo); quello di un browser non ne accetta. Viene trasmesso solo ciò che è scritto qui, mai titoli o testi di pagine.",
+        "tr": "Virgülle ayrılmış, en fazla 600 karakter: Aksi hâlde yanlış yazılan kişi, yer veya ürün adları. Her kayıtla birlikte konuşma hizmetine ve Android uygulamasında cihazın konuşma tanımasına gider (Android 13 veya üstü); tarayıcınınki bunları almaz. Yalnızca burada yazanlar iletilir, sayfaların başlıkları veya metinleri asla iletilmez.",
+        "ar": "مفصولة بفواصل، 600 حرف كحد أقصى: أسماء أشخاص أو أماكن أو منتجات تُكتب خطأً بدون ذلك. تُرسل مع كل تسجيل إلى خدمة الكلام، وفي تطبيق Android إلى ميزة التعرّف على الكلام في الجهاز (Android 13 أو أحدث)؛ أما ميزة المتصفح فلا تقبلها. لا يُنقل إلا ما كُتب هنا، ولا تُنقل أبدًا عناوين الصفحات أو نصوصها."
+      }
+    },
+    {
       "key": "keepChats",
       "label": {
         "en": "Keep conversations",

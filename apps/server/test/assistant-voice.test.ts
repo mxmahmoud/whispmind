@@ -8,7 +8,7 @@ import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 // @ts-expect-error plain JavaScript plugin
 import { createBudget, SPEECH_PER_REQUEST, VOICE_PER_MINUTE } from "../plugins/assistant/server.js";
 // @ts-expect-error plain JavaScript plugin
-import { MAX_AUDIO, MAX_SPEECH, modelNames, readingService, recordingOf, speechService, tooLong } from "../plugins/assistant/voice.js";
+import { MAX_AUDIO, MAX_SPEECH, modelNames, readingService, recordingOf, speechService, speechWords, tooLong } from "../plugins/assistant/voice.js";
 
 /** What is said to the assistant: who may use the speech service, what is taken, where it goes, and that nothing stays. */
 
@@ -244,6 +244,72 @@ describe("what is said, as text", () => {
     const away = await say(member);
     expect(away.statusCode).toBe(502);
     expect(away.json()).toMatchObject({ error: "unreachable", message: "Der Sprachdienst ist nicht erreichbar." });
+  });
+
+  describe("with names and words to go by", () => {
+    const NAMES = "OpenRouter, Müller\n Gasthof  Sonne;OpenRouter, ,";
+    /** The fields of the last request, but for the recording. */
+    const sent = async () => {
+      const { headers, body } = received.at(-1)!;
+      const mark = /boundary=(\S+)$/.exec(headers["content-type"]!)![1]!;
+      const form = await new Response(new Uint8Array(body), { headers: { "content-type": `multipart/form-data; boundary=${mark}` } }).formData();
+      return Object.fromEntries([...form.entries()].filter(([name]) => name !== "file"));
+    };
+
+    it("takes them from the setting, each once and no more than a model reads", () => {
+      expect(speechWords({ voiceWords: NAMES })).toEqual(["OpenRouter", "Müller", "Gasthof Sonne"]);
+      for (const voiceWords of [undefined, null, "", " , ;\n", 7]) expect(speechWords({ voiceWords })).toEqual([]);
+      const many = speechWords({ voiceWords: Array.from({ length: 200 }, (_, i) => `word${i}`).join(",") });
+      expect(many.join(", ").length).toBeGreaterThan(580);
+      expect(many.join(", ").length).toBeLessThanOrEqual(600);
+      expect(speechWords({ voiceWords: "x".repeat(601) })).toEqual([]);
+    });
+
+    it("hands them to the speech service with each recording, and nothing of anybody's pages", async () => {
+      await boris.createPage(await boris.personalWorkspace(), "A secret title");
+      await enable({ voiceWords: NAMES });
+      expect((await say(boris)).json()).toEqual({ text: "What is left to do?" });
+      expect(await sent()).toEqual({ model: "whisper-1", language: "fr", response_format: "json", prompt: "OpenRouter, Müller, Gasthof Sonne" });
+      expect(received.at(-1)!.body.toString()).not.toContain("secret title");
+      // The browser gets them only for the phone's own recognition, where that is allowed.
+      expect(await voiceOf(boris)).not.toHaveProperty("words");
+      await enable({ voiceWords: NAMES, voiceBrowser: true });
+      expect((await voiceOf(await alice())).words).toEqual(["OpenRouter", "Müller", "Gasthof Sonne"]);
+      await enable({ voiceWords: null });
+      await say(boris);
+      expect(await sent()).not.toHaveProperty("prompt");
+      expect(await voiceOf(boris)).not.toHaveProperty("words");
+    });
+
+    it("asks a service that refuses them once more without, and never again with them", async () => {
+      for (const status of [400, 422]) {
+        await enable({ voiceWords: `${NAMES}, ${status}` });
+        received = [];
+        reply = (req, res) => (received.at(-1)!.body.includes('name="prompt"') ? json({ error: { message: "prompt is not supported" } }, status) : json({ text: "Milk" }))(req, res);
+        const used = (await boris.get(`${A}/info`)).json().used as number;
+        expect((await say(boris)).json()).toEqual({ text: "Milk" });
+        expect((await say(boris)).json()).toEqual({ text: "Milk" });
+        expect([status, received.map((r) => r.body.includes('name="prompt"'))]).toEqual([status, [true, false, false]]);
+        // Each recording counts once.
+        expect((await boris.get(`${A}/info`)).json().used).toBe(used + 2);
+      }
+    });
+
+    it("says what is wrong when it isn't the words, and goes on handing them over", async () => {
+      await enable({ voiceWords: NAMES });
+      reply = json({ error: { message: "no such format" } }, 400);
+      const res = await say(boris);
+      expect([res.statusCode, res.json().message]).toEqual([502, expect.stringContaining("no such format")]);
+      expect(received).toHaveLength(2);
+      reply = json({ text: "Milk" });
+      await say(boris);
+      expect(await sent()).toHaveProperty("prompt");
+      // A model that heard nothing may say them back.
+      reply = json({ text: "OpenRouter, Müller, Gasthof Sonne." });
+      expect((await say(boris)).json()).toEqual({ text: "" });
+      reply = json({ text: "OpenRouter" });
+      expect((await say(boris)).json()).toEqual({ text: "OpenRouter" });
+    });
   });
 
   it("is written nowhere: not in the database, the files or the log", async () => {

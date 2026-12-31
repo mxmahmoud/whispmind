@@ -26,6 +26,7 @@ import {
   soundOf,
   speakRequest,
   speechService,
+  speechWords,
   tooLong,
   VOICE_MS,
 } from "./voice.js";
@@ -838,6 +839,9 @@ export function activate(whispmind) {
   const hearing = speechService(s, { base, apiKey });
   const canHear = !!hearing && !hearing.problem;
   const browserHears = s.voiceBrowser === true;
+  /** What either may go by, and whether the service takes it: one that refused it isn't given it again until the plugin restarts. */
+  const words = speechWords(s);
+  let takesWords = words.length > 0;
   const reading = readingService(s, { base, apiKey });
   const canRead = !!reading && !reading.problem && !!reading.speak;
   /** What is wrong with the service that only reads aloud, if there is one. */
@@ -1012,7 +1016,7 @@ export function activate(whispmind) {
     // How speech becomes text ("service": the speech service, "browser": its own recognition; null: no voice chat nor
     // dictation) and who reads aloud ("service", or "device": a voice of the device), with where the sound goes, and in
     // `speakHost` where the text to read aloud goes when that is elsewhere. `own`, beside a service: their own recognition
-    // may be used too, where a page can't record for the service.
+    // may be used too, where a page can't record for the service. `words`: what the phone's may go by, as administrators typed it.
     voice: {
       listen: canHear ? "service" : browserHears ? "browser" : null,
       speak: canRead ? "service" : "device",
@@ -1020,6 +1024,7 @@ export function activate(whispmind) {
       ...(canRead && !(canHear && hearing.host === reading.host) ? { speakHost: reading.host } : {}),
       seconds: MAX_VOICE_SECONDS,
       ...(canHear && browserHears ? { own: true } : {}),
+      ...(browserHears && words.length ? { words } : {}),
       ...(user.role === "admin"
         ? {
             ...(hearing?.problem ? { problem: hearing.problem } : {}),
@@ -2203,8 +2208,8 @@ export function activate(whispmind) {
     if (!configured) throw fail(409, "not_configured", "notConfigured");
   };
   /**
-   * Asks a speech service, for `use(answer)`; throws a readable error when it can't be reached or refuses. Null when what is
-   * asked for is `optional` and the service doesn't have it.
+   * Asks a speech service, for `use(answer)`; throws a readable error when it can't be reached or refuses. Null when it answers with
+   * one of the `optional` states, as it doesn't have what is asked for.
    */
   async function askSpeech(user, service, model, { url, optional, ...sent }, use) {
     const { detailed } = wording(user);
@@ -2222,7 +2227,7 @@ export function activate(whispmind) {
         throw typed(502, "unreachable", detailed(text("voiceAway"), why), "down");
       }
       if (res.ok && !res.interrupted) return await use(res);
-      if (optional && [404, 405, 501].includes(res.status)) return null;
+      if (optional?.includes(res.status)) return null;
       const raw = res.stream ? await readAll(res.stream, 64 * 1024) : res.body.toString("utf8");
       const detail = errorDetail(raw, res.status, [service.key]);
       const kind = errorKind(res.status, raw, res.headers);
@@ -2243,12 +2248,20 @@ export function activate(whispmind) {
     if (body.length > MAX_AUDIO) throw fail(413, "too_large", "voiceLarge", { max: MAX_AUDIO / 1_000_000 });
     if (tooLong(recording, body.length)) throw fail(400, "too_long", "voiceLong", { max: MAX_VOICE_SECONDS });
     const giveBack = reserve(user.id, "voice");
-    try {
-      return await askSpeech(user, hearing, hearing.listen, listenRequest(hearing, recording, body, languageOf(query?.lang, whispmind.locale())), (res) => {
-        const said = heardText(res.body.toString("utf8"));
+    const language = languageOf(query?.lang, whispmind.locale());
+    const heard = (by) =>
+      askSpeech(user, hearing, hearing.listen, listenRequest(hearing, recording, body, language, by), (res) => {
+        const said = heardText(res.body.toString("utf8"), by);
         if (said === null) throw badVoice();
         return { text: said.slice(0, MAX_MESSAGE) };
       });
+    try {
+      const guided = takesWords ? await heard(words) : null;
+      if (guided) return guided;
+      const plain = await heard([]);
+      // Understood without them: it was the words that it refused.
+      takesWords = false;
+      return plain;
     } catch (e) {
       giveBack();
       throw e;

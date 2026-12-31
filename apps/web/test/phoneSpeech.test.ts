@@ -156,6 +156,22 @@ describe("whether the phone is used", () => {
     expect(canVoice(null)).toBe(false);
   });
 
+  it("is given the names and words that administrators typed, to go by", async () => {
+    const app = phone();
+    const { canVoice, makeEar } = await page();
+    canVoice(browser);
+    app.can("device", true);
+    for (const words of [["OpenRouter", "Müller"], [], undefined]) {
+      const ear = makeEar({ ...browser, words }, nobody);
+      const opening = ear.open();
+      app.opened("device", true);
+      await opening;
+      ear.listen({});
+      expect(app.latest("listen")).toEqual({ id: expect.any(Number), do: "listen", lang: "en", by: "device", ...(words?.length ? { words } : {}) });
+      ear.close();
+    }
+  });
+
   it("comes after the speech service and before the browser, and in the service's place where a page gets no microphone", async () => {
     const app = phone();
     const { hearer, whereTo, makeEar } = await page();

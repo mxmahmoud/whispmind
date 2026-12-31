@@ -30,6 +30,19 @@ const DEFAULT_VOICE = "alloy";
 
 const typed = (value) => (typeof value === "string" ? value.trim() : "");
 
+/** The most characters of the words that whatever turns speech into text is given to go by: a model reads no more than that of them. */
+const MAX_WORDS = 600;
+
+/**
+ * The names and words that administrators typed for whatever turns speech into text, so that it writes them right: separated by commas,
+ * semicolons or line breaks, each once, as many as fit. Nothing else is ever among them, such as the title of a page.
+ */
+export function speechWords(settings) {
+  const words = [...new Set(typed(settings.voiceWords).split(/[,;\r\n]+/).map((word) => word.replace(/\s+/g, " ").trim()))].filter(Boolean);
+  let room = MAX_WORDS;
+  return words.filter((word) => (room -= word.length + 2) >= -2);
+}
+
 /**
  * The service at an address of the settings: { host, problem, base, key, listen, speak, voice }, or null when none is given.
  * `problem` is a code that says why it can't be used as it is set up. Without a key of its own it gets the one of `others`
@@ -237,8 +250,11 @@ const SPOKEN = /^(?:en|fr|de|es|it|tr|ar)$/;
  */
 export const languageOf = (said, account) => (typeof said === "string" && SPOKEN.test(said) ? said : account);
 
-/** The request that turns a recording into text, in the language the person speaks (see languageOf). */
-export function listenRequest(service, recording, data, language) {
+/**
+ * The request that turns a recording into text, in the language the person speaks (see languageOf). `words`: what it may go by, as the
+ * API's `prompt`, which not every service takes: refused for that, it is no failure (`optional`).
+ */
+export function listenRequest(service, recording, data, language, words = []) {
   const mark = `whispmind-${randomBytes(12).toString("hex")}`;
   const field = (name, value) => `--${mark}\r\ncontent-disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
   // Typed by an administrator: a line break in it would begin another field.
@@ -247,20 +263,24 @@ export function listenRequest(service, recording, data, language) {
     field("model", model) +
     field("language", language) +
     field("response_format", "json") +
+    (words.length ? field("prompt", words.join(", ")) : "") +
     `--${mark}\r\ncontent-disposition: form-data; name="file"; filename="${recording.name}"\r\ncontent-type: ${recording.mime}\r\n\r\n`;
   return {
     url: `${service.base}/audio/transcriptions`,
     headers: { ...auth(service), accept: "application/json", "content-type": `multipart/form-data; boundary=${mark}` },
     body: Buffer.concat([Buffer.from(head), data, Buffer.from(`\r\n--${mark}--\r\n`)]),
     maxBytes: MAX_TEXT_ANSWER,
+    ...(words.length ? { optional: [400, 422] } : {}),
   };
 }
 
-/** What the service understood, or null when its answer isn't one. */
-export function heardText(raw) {
+/** What the service understood, or null when its answer isn't one. Of a recording without speech, a model may say back the `words` it was given. */
+export function heardText(raw, words = []) {
   try {
     const text = JSON.parse(raw)?.text;
-    return typeof text === "string" ? text.replace(/\s+/g, " ").trim() : null;
+    if (typeof text !== "string") return null;
+    const said = text.replace(/\s+/g, " ").trim();
+    return words.length > 1 && said.replace(/\.$/, "") === words.join(", ") ? "" : said;
   } catch {
     return null;
   }
@@ -276,14 +296,14 @@ export function speakRequest(service, text) {
   };
 }
 
-/** The request for the list of a service's models. Not every service has one (`optional`). */
+/** The request for the list of a service's models. Not every service has one: what it says then is no failure (`optional`). */
 export const modelsRequest = (service) => ({
   url: `${service.base}/models`,
   method: "GET",
   headers: { ...auth(service), accept: "application/json" },
   timeoutMs: LIST_MS,
   maxBytes: MAX_LIST,
-  optional: true,
+  optional: [404, 405, 501],
 });
 
 /** The names in that list, in order; none when the answer isn't one. */
