@@ -214,8 +214,12 @@ const turn = await whispmind.ai.quick(user.id, { question, history, askId, v: 2,
 let end = turn.said; // "undo that" needs no model
 while (!end) {
   const reader = turn.reader(); // one for each reply
-  for await (const piece of callTheModel(turn.system, turn.messages)) send(reader.push(piece));
+  const whole = await callTheModel(turn.system, turn.messages, (piece) => send(reader.push(piece)));
   send(reader.end().text);
+  if (!whole) { // it broke off: were changes written to their end?
+    if (await turn.broke(sendEvent)) end = await turn.finish();
+    break;
+  }
   const { step, kept } = await turn.next(sendEvent, signal);
   keep(kept); // before anything else: a change may be made already
   if (step === "again") continue;
@@ -261,11 +265,17 @@ while (!end) {
   until `next` has come back. `signal` stops the lookups when the person leaves; the answer is
   then over. `note` is the text of this reply when none of it was sent to the person yet: if the reply looks something
   up, that text is a passing note (`tools.note`) and not a part of the answer.
-- **`kept`** is what the conversation must keep of the answer, whatever happens next: the id of its changes
-  (`answer`), its `sources`, what it looked up (`activity`), `web: true` once anything of the web was read, and what it
-  read that isn't the person's own (`outside`, `others`). Copy it after every `next`: an answer that fails or is left
-  later may have changed something by then. Give `web`, `outside` and `others` back with the answer in the `history` of
-  later questions: what is changed after an answer that read the web waits to be confirmed.
+- **`broke(emit)`** is for a reply that ended before its end, as it was too long, say: it keeps the changes that were
+  written to their end, all of them to wait for a press, hands `emit` the `changes` event and resolves with `true`.
+  `finish` then ends the answer, with a sentence of the server's on that. With `false` there was nothing to keep, and
+  the answer failed. While a reply is read, `reader.written()` says how many of its changes are written. Both came with
+  version 6.6.0.
+- **`kept`** is what the conversation must keep of the answer, whatever happens next: the id of its changes (`answer`),
+  its `sources`, what it looked up (`activity`), `web: true` once anything of the web was read, and what it read that
+  isn't the person's own (`outside`, `others`). Copy it after every `next`: an answer that fails or is left later may
+  have changed something by then. `given` of what `ai.quick` resolves with holds the last two before the first reply,
+  for an answer that is stopped in it. Give `web`, `outside` and `others` back with the answer in the `history` of later
+  questions: what is changed after an answer that read the web waits to be confirmed.
 - **`finish()`** resolves with `text` (a sentence of the server's that ends the answer, mostly empty), the `events` that
   were not handed to `emit` (`sources`, `undone`, `asks`, `timing`, and `final` with the whole text when the core took
   something out of it: a link to an address that is neither a source nor the person's own, an image, a number that

@@ -396,9 +396,24 @@ is over has no such line: its card says it.
 - **What waits for you**, with **Apply** and **Dismiss**, and why it waits. **Preview**, or **Details** once it is done, shows
   all of a new page, of a longer text or of several rows. If something changed since the card was shown, it isn't applied:
   the card shows it as it is now, and you press again. [Several that wait](#several-changes-at-one-press) stand in one list.
-- **What was left out**: when the assistant asked for more changes than could be used (a row that isn't in what it was
-  given, a value that a column doesn't take, or more than ten changes at a time), a line under the cards says how many
-  are missing. Look at the cards, and ask again for what isn't there.
+- **What was left out**: a line under the cards says how many changes of the assistant's couldn't be used (a row that
+  isn't in what it was given, a value that a column doesn't take), and how many were too many.
+
+<a id="many-changes-in-one-answer"></a>
+
+**Up to 30 changes in one answer.** "Make a page for each of the twenty rooms" is one request. While a longer list is
+being written, the chat shows how far it is: "Preparing the changes, 12 so far…". More than five changes, or 20 rows,
+wait for you in one list. When you ask for more than 30, the first 30 are there and the line below says how many are
+missing: say "and the rest", and only those come. When the reply breaks off on the way, as it got too long or the
+connection was lost, what came whole isn't lost: these changes wait for you, whatever your settings say, and the answer
+tells you: "The reply broke off: 13 changes are here, and more may be missing. Ask for the rest."
+
+**"Done" is only said when it is.** The assistant knows, before it writes, whether a change will be made at once or wait
+for you, and is told to word it so. The app doesn't rely on that. When the assistant says that something is done and it
+waits for you, the app adds "It isn't done yet: it waits for you." When it says so without having written a change, it
+is asked for the change once more, and if none comes, the app says that nothing was changed. "Did you note the milk?" is
+answered by what the app knows of this conversation: when the note still waits further up, it says so. The voice reads
+these sentences aloud.
 
 <a id="several-changes-at-one-press"></a>
 
@@ -488,6 +503,11 @@ pages and databases. It makes a page, a row or a heading of its own only when yo
   it is added a second time.
 - **A page that counts as from outside** takes further notes, too: the assistant is told only that there is such a page, and
   neither its title nor its text. It is the app that compares the lines. So the note doesn't wait for that.
+
+**"Tomorrow" shortly after midnight.** Until 5 in the morning, by the clock of your device, "tomorrow" and "tomorrow
+morning" mean the day that is about to begin, and "the day after tomorrow" the one after it. The answer names the
+weekday and the date. When it doesn't, and a change was written for such a day, the app adds it: "I took that as
+Thursday, January 14." If you get up at half past four and mean the next day, you notice it by that.
 
 **Reminders.** "Remind me on Friday at 8 to call the plumber" sets a reminder for you, and for nobody else. The app adds
 a note with these words to your inbox and reminds you of it at that time, on the devices that get your notifications; it
@@ -710,6 +730,11 @@ device, counts from the next sentence, and holds for every voice there: that of 
 (whose sound is played faster or slower in the same pitch; the service isn't told), and answers read aloud at a press. The
 Android app's own voice follows with version 6.5.0 of the app.
 
+**Misheard words.** The assistant is told that your question was spoken, and that a word in it, a name above all, may
+stand for one that only sounds alike. Where a word makes no sense, it takes the likeliest one among the names in your
+pages and in the conversation. When it had to guess, or writes down an unusual name, it says how it understood it, so
+that you can put it right.
+
 **The web, aloud.** When an answer stops to ask whether it may look something up on the web, the voice asks what the
 card asks: "Shall I search the web for «swimming pool opening hours»? Say yes or no. Yes counts for this conversation."
 when there is one search of at most 60 characters, else "Shall I look this up on the web? Say yes or no. Yes counts for
@@ -810,12 +835,18 @@ One answer is bounded, so that neither a question nor a text that the assistant 
 | What all the lookups of an answer may bring | 40,000 characters; with Ollama or a model on your own network 16,000, what goes with the question included; less when the [context window](#how-much-context-a-model-of-your-own-has) that is set holds less |
 | What one lookup may bring | 14,000 characters for a search of your pages, 20,000 for a page or row, 10,000 for a database or for days, 8,000 for the help, 6,000 for each web page that a search reads, 8,000 for a web page read by itself. Of a page, row or web page read by itself, about 400 of these are the lines around its text |
 | Web searches | 4 |
+| Changes kept of one answer | [30](#many-changes-in-one-answer); with more than 5, or more than 20 rows, all of them wait for you |
 | Web pages read | 8, those that a search reads by itself included; a page counts once its site was asked for it |
 | The whole answer | the longest time for an answer of the settings: 300 seconds unless changed, more at a higher effort |
 
-When the AI service sends an empty reply, as services do now and then, the server asks once more by itself, once in an
-answer. That request comes on top of the number above, and counts as one of the day. If nothing comes then either, the chat
-says that the model gave no answer.
+When the AI service sends an empty reply, or the connection to it breaks before a word came, as happens now and then,
+the server asks once more by itself, once in an answer. That request comes on top of the number above, and counts as one
+of the day. If nothing comes then either, the chat says why. "Try again" is enough then: the assistant is told which
+question had no answer.
+
+A reply that only says that it looks something up ("Let me check your notes first") and asks for nothing would leave you
+waiting. The assistant is asked to go on, once in an answer, and this counts as one of the requests above. The words are
+shown as a passing note.
 
 When a bound is reached, the assistant is told to answer with what it has, and nothing more is looked up. What it asks
 for twice in one answer is looked up once, unless there was no time or room for it the first time, or it broke off.
@@ -981,15 +1012,19 @@ bad weather, and can it search the web?"), the section that fits each part best 
 features goes with every question. The model is told not to claim what neither the list nor the help says, and to say
 that the help doesn't tell rather than that Whispmind can't do something.
 
+The help is written in English, but the assistant names buttons, menus and settings as you see them: the app writes the
+name in the language of your interface behind each English one before the model reads the help. So a question in German
+about "apply at once" is answered with **Änderungen des Assistenten sofort übernehmen**, if you use the app in German.
+
 ## Conversations
 
 Conversations can be kept on the server, as records of the assistant plugin in the database (one record for each
 conversation and one for each message). Only the person who had a conversation can see it; administrators get no screen
 for them. A conversation is about a page or about everything.
 
-- A question and its answer are kept as soon as the answer ends, also when it is stopped or the service fails (the error
-  is kept as the answer and is not sent to the model again; of an answer that changed something and then broke off, the
-  model is told so).
+- A question and its answer are kept as soon as the answer ends, also when it is stopped or the service fails. The error
+  is kept as the answer, and isn't sent to the model again: it is told that no answer came to this question, or that the
+  answer broke off after what it had written or changed. A question that you ask again in the same words is given once.
 - The model gets the last 20 questions of the conversation and their answers with each new question, 12,000 characters at
   most: the last four of each cut to 1,500 characters, those before them to 400 (the last two of 700 each for Ollama or a
   model on your own network; ten questions where conversations aren't kept). A question is given all of these. When you ask for something to be done,
@@ -1379,7 +1414,8 @@ are not reachable with API tokens):
     asked for, and of which only what the search said was given, is among the `sources` and `results`, not among the
     `pages`. `code` says why a lookup gave nothing: `web_off`, `no_service`, `failed`, `nothing`, `limit`, `refused` or
     `unknown`.
-  - `changing { unsure? }`: the reply being read is writing changes; `changes` ends that. `unsure`: something like them
+  - `changing { unsure?, count? }`: the reply being read is writing changes; `changes` ends that. It comes again with
+    each further change of a list, from the second on: `count` is how many are written. `unsure`: something like them
     waits, is set or is so already, so the text before them may be taken back: the voice chat waits with it until then.
     `unsaid { text }`: it is taken back, as nothing came of these changes. `text` is what stands of the answer without it,
     and what is written afterwards goes on from there. `changes { answer, changes, note? }`:
@@ -1843,21 +1879,45 @@ result, the lines around the texts included:
   writes something now ("I'll add it to your notes") and the message asks nothing: "the heating is cold", spoken as a
   note, would be lost without a word. When it writes none then either, the answer ends with the server's "Nothing was
   changed."
-- **What it couldn't use is counted.** An answer keeps at most 10 changes, the first ones that can be used. When the
-  model wrote more (a ref that isn't listed, values that fit no column, an eleventh change, changes in a later reply),
-  their number goes with the changes as a note, is kept with the answer and with its result (`leftOut`), and is said
-  again when the question is sent again under the same `askId`. The same change written twice counts once, also in a
-  later reply. Nothing of a change that was left out is repeated: the note is the server's sentence with a number. An
-  answer that is made again from its changes, as the server was stopped before it was kept, gets its note from that
-  number (`ai.noteOf` for a plugin).
-- **It knows what became of its changes.** The model is told of the changes under earlier answers of the conversation, of all
-  kinds, each by its titles or its first lines: those that wait (30 at most, 2,000 characters), each with a name (C1), and
-  the last 15 that were made and weren't undone (1,500 characters; 800 and 500 for a model on your own network). These texts
-  stand between the tags of the answer. Where one would make this answer's changes wait for whose words it is, only the number
-  is said, in the server's words. What is in the trash by now is told by its number too, if this conversation moved it there. What
-  routines suggest is no part of it.
+- **What it couldn't use is counted.** An answer keeps at most 30 changes (`kept` of `AI_QUICK_LIMITS`), the first ones
+  that can be used. What the model wrote besides goes with them as a note of two numbers: what couldn't be used (a ref
+  that isn't listed, values that fit no column, changes in a later reply) and what was more than an answer keeps. Both
+  are kept with the answer and with its result (`leftOut` and `tooMany`), and said again when the question is sent again
+  under the same `askId`. The next message tells the model the same, for it to write only what is missing when it is
+  asked for the rest. The same change written twice counts once, also in a later reply. Nothing of a change that was
+  left out is repeated: the note is the server's sentence with a number. An answer that is made again from its changes,
+  as the server was stopped before it was kept, gets its note from that number (`ai.noteOf` for a plugin).
+- **A list that breaks off is kept as far as it came.** When a reply ends within its changes (at the length limit of the
+  service, by its time, or as the connection breaks), those whose objects are closed are read (`cutList` in
+  `ai-json.ts`) and kept (`broke` of a turn). All of them wait, whatever the settings say: `broke` is among their
+  `waits`, and in the result. The answer ends with the server's sentence, and is none that failed. Without a whole
+  change it ends with the error, as any reply does. A reply that the model declined, or that somebody stopped, keeps
+  nothing.
+- **What a reply claims is checked** (`ai-reply-words.ts`), by closed lists of ways to say it in the app's languages.
+  With the question, and again after a lookup that changes it, the model is told whether a change written now is made
+  at once or waits. Words that say that something is done are compared with what the server knows. With changes of this
+  answer that all wait, the server adds that it isn't done yet. Without a change in the reply, they may be true of an
+  earlier answer: of a note, when a change that was made in this conversation holds most of its words (and the same
+  number, where both have one); of a question, unless what it asks about is known to wait, or nothing was made at all.
+  Otherwise a note is asked for once more, as above, and the answer ends with what is true: how many changes of earlier
+  answers wait, or that nothing was changed. What is compared is told to no model.
+- **Words that only announce a lookup** are no answer: the model is told once that nothing was looked up, and called
+  again. The second time the answer ends with the server's sentence that nothing came of it. For a spoken question the
+  model is told to write nothing before its lookups.
+- **The first hours of a day.** Between 0:00 and 4:59 in the person's time zone the model is told which day "tomorrow"
+  is, and the list of days ahead calls none so. A question that is answered later, on another day or once the night is
+  over, is told of with that.
+- **Names in the help** (`ai-help-names.ts`): behind each text in quotation marks, and each part of a path ("My account
+  › AI"), that is exactly an English text of the app stands the same text in the person's language. The few names that
+  the plugin itself shows are put there by the plugin.
+- **It knows what became of its changes.** The model is told of the changes under earlier answers of the conversation,
+  of all kinds, each by its titles or its first lines: those that wait (60 at most, 2,500 characters), each with a name
+  (C1), and the last 30 that were made and weren't undone (2,000 characters; 800 and 500 for a model on your own
+  network). These texts stand between the tags of the answer. Where one would make this answer's changes wait for whose
+  words it is, only the number is said, in the server's words. What is in the trash by now is told by its number too, if
+  this conversation moved it there. What routines suggest is no part of it.
 - **What waits already is left out.** What the model writes again all the same is compared by the server when the changes are
-  kept, with every open change of the conversation that a press can still make (30 at most): one that was applied in part, refused or
+  kept, with every open change of the conversation that a press can still make (60 at most): one that was applied in part, refused or
   dismissed doesn't count. It is left out only where the new one would wait for a press, too: with changes made at once by now,
   "add them" adds them. The titles are kept with the answer (`waiting` in its result) and named in its note. An answer of which nothing is
   left keeps no changes, and ends with that sentence. In a conversation that isn't kept, each answer notes the one before it
@@ -1933,6 +1993,7 @@ neither an API token nor a plugin can turn it on). It holds for what they ask fo
 cells of a row, a new page, and text at the end of a page. A change waits for a press all the same when
 
 - the answer changes more than 20 rows, or makes more than 5 changes;
+- the reply broke off while it wrote them (`broke`), so that more of them may be missing;
 - something goes to the trash, or a template is used;
 - a public link or a guest reaches the place;
 - somebody else would be told, or a routine would start that does more than tell the person or fill in cells of the same row.
@@ -2143,9 +2204,9 @@ earlier version worked out in steps, which never wrote anything itself.
 | `trash_row` | A row or a page moved to the trash (never a database). It isn't a tool of the MCP server. |
 
 - The list is closed: no suggestion can share, delete for good or administer anything, whatever is stored.
-- An answer keeps at most 10 changes, the first ones that can be used. What was left out is said: under the answer for
-  whole changes, and with a change for rows past the 20th or without a value that fits, and for the columns whose
-  values don't fit.
+- An answer worked out in steps keeps at most 10 changes, and one of the chat 30, the first ones that can be used. What
+  was left out is said: under the answer for whole changes, and with a change for rows past the 20th or without a value
+  that fits, and for the columns whose values don't fit.
 - Templates, and the pages, rows and databases in them, are not suggested as places for changes. A question about a page
   in a template may still lead to changes of what is in that template.
 - Each suggestion names the page, row (with its database), database or space it goes to. A row also has its date
