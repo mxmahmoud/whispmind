@@ -387,11 +387,14 @@ describe("what a quick question sends", () => {
     expect(one).not.toContain("Results of what you asked for:");
   });
 
-  it("tells the model that the help is English, and to name buttons as it has them, wherever the help can reach it", async () => {
+  it("tells the model that the help is English, and to name buttons as the person's app shows them, wherever the help can reach it", async () => {
     const english = "The help is written in English. In an answer in another language, give the names of buttons, menus and settings as the help has them, and don't pass off a translation of your own as what the app shows.";
     // After what the plugin that brings the help says of it.
     const { system } = await app.aiRuns.quick(borisId, { question: "Wie teile ich eine Seite?", tz: ZONE, help: { on: true, system: " The help says more." } }, "de");
-    expect(system).toContain(` The help says more.\n${english}`);
+    expect(system).toContain(
+      " The help says more.\nThe help is written in English. Behind the name of a button, a menu or a setting stands in brackets how this person's app shows it, in German: give that name, and not the English one. " +
+        "A name with nothing behind it is given as the help has it: don't pass off a translation of your own as what the app shows.",
+    );
     // Also where nothing can be looked up: its sections may come with the question.
     expect((await quick("How do I share a page?", { help: { on: true }, turns: 1 })).system).toContain(english);
     // Without the help, nothing is said of it.

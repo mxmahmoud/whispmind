@@ -4,6 +4,7 @@ import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, isCalendarDay, namesFi
 import { changeTargets, describeTargets, fold, type ChangeTarget, type ChangeTool } from "./ai-changes.js";
 import { above, databasesOn, isSample, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, type DatabaseNames, type NearLeft, type NearRow } from "./ai-databases.js";
 import { aiFence } from "./ai-fence.js";
+import { inPersonsLanguage } from "./ai-help-names.js";
 import { linkKey } from "./ai-links.js";
 import type { QuickLookup } from "./ai-quick.js";
 import { AI_PASSING_ERRORS, providerErrorOf, type AiPassage, type AiProvider } from "./ai-types.js";
@@ -1065,7 +1066,7 @@ export async function help(ctx: LookContext, words: string): Promise<LookResult>
     if (left < 500 || shown.length >= 10) break;
     const title = String(section.title ?? "");
     const n = ctx.state.sources.number({ type: "help", id: section.id, title });
-    const block = aiFence.block(ctx.tag, cut(section.text, left - 200), { n, kind: "help", title: titleGiven(title) });
+    const block = aiFence.block(ctx.tag, cut(inPersonsLanguage(section.text, ctx.locale), left - 200), { n, kind: "help", title: titleGiven(title) });
     blocks.push(block);
     shown.push({ n, title: titleShown(title) });
     left -= block.length + 2;

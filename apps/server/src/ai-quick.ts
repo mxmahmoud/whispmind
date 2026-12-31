@@ -52,6 +52,7 @@ import { endOfPage, fitNote, linesOf, notesIn, type FittedNote, type PageEnd } f
 import { mayBeAbout, pointsBack, speaksOfSomething } from "./ai-back-words.js";
 import { databasesOn, openTitles, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, titleKeys } from "./ai-databases.js";
 import { aiFence, UNTRUSTED } from "./ai-fence.js";
+import { inPersonsLanguage } from "./ai-help-names.js";
 import { firstObject } from "./ai-json.js";
 import {
   addressesAsked,
@@ -1232,7 +1233,13 @@ function systemText(opts: {
     ...(opts.help ? [opts.help] : []),
     // The app speaks several languages and its help one: a name that the model translates itself may be none that the person finds.
     ...(opts.helpOn
-      ? ["The help is written in English. In an answer in another language, give the names of buttons, menus and settings as the help has them, and don't pass off a translation of your own as what the app shows."]
+      ? [
+          "The help is written in English. " +
+            (opts.locale === "en"
+              ? "In an answer in another language, give the names of buttons, menus and settings as the help has them, and don't"
+              : `Behind the name of a button, a menu or a setting stands in brackets how this person's app shows it, in ${LANGUAGES[opts.locale]}: give that name, and not the English one. A name with nothing behind it is given as the help has it: don't`) +
+            " pass off a translation of your own as what the app shows.",
+        ]
       : []),
   ].join("\n") + aboutPrompt(opts.about).trimEnd();
 }
@@ -2464,7 +2471,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   /** The characters that a call has for the question and all that goes with it or is looked up, beside the rules and the conversation. */
   const others = [input.help?.system, input.about, ...history.map((turn) => turn.content)].reduce((n, text) => n + (text?.length ?? 0), RULES_ROOM);
   const fits = input.callChars ? input.callChars - others : Infinity;
-  const sizes = sized(input.small ? SMALL_ROOM : ROOM, fits - question.length - (input.help?.text?.length ?? 0));
+  /** The passages of the help that go with the question, with the names that the person's app shows. */
+  const helpText = inPersonsLanguage(input.help?.text ?? "", locale);
+  const sizes = sized(input.small ? SMALL_ROOM : ROOM, fits - question.length - helpText.length);
   // A short message goes on from the turn before ("the later one", "make it 3 pm"): the words of their question before it, which are
   // their own, and the rows that the last answer changed or made, tell what it is about.
   const askedBefore = question.length < FOLLOW_UP.characters ? [...earlier].reverse().find((turn) => turn.role === "user")?.content : undefined;
@@ -3082,7 +3091,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         : [];
     const asked = `${question}${answered ? `\n\nAsked whether the web may be used for this, they answered: ${answered}` : ""}`;
     const written = (look: boolean, handles: readonly string[] = []) =>
-      [...parts.flatMap((part) => (typeof part === "string" ? [part] : part(look))), ...handles, ...(input.help?.text ? [input.help.text] : []), ...already, ...twice, ...fromBefore, ...textsAlone, clock(now, zone), ...askedOn(now), asked].join("\n\n");
+      [...parts.flatMap((part) => (typeof part === "string" ? [part] : part(look))), ...handles, ...(helpText ? [helpText] : []), ...already, ...twice, ...fromBefore, ...textsAlone, clock(now, zone), ...askedOn(now), asked].join("\n\n");
     const mayLook = callsMost > 1 && lookMost > 0;
     let message = written(mayLook);
     // A small model reads slowly: what it is given at first and what is looked up for it share one room.

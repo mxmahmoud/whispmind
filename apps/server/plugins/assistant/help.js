@@ -4,6 +4,7 @@
 // index of the pages: it holds nobody's notes, so it needs no rights check, and its passages are never mixed with theirs.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
+import { TEXTS } from "./client.js";
 import { fold, likeness, searchTerms, stem, words } from "./knowledge.js";
 
 /** The help sheet shipped with the plugin. */
@@ -171,6 +172,15 @@ export function parseHelp(markdown) {
   return { features, sections };
 }
 
+/**
+ * A passage with the names that the chat itself shows ("New conversation") in the person's language behind the English ones. Those of the app are
+ * put there by the core, which has its texts.
+ */
+const withNames = (text, language) => {
+  const own = new Map(language === "en" ? [] : Object.entries(TEXTS.en).flatMap(([key, name]) => (typeof name === "string" && typeof TEXTS[language]?.[key] === "string" ? [[name, TEXTS[language][key]]] : [])));
+  return text.replace(/"([^"]{1,60})"/g, (all, name) => (own.has(name) ? `${all} ("${own.get(name)}")` : all));
+};
+
 /** An id for a section, from its title: "Views, filters and sorting" → "views-filters-and-sorting". */
 const slug = (title) =>
   title
@@ -209,7 +219,7 @@ export function createHelp({ features, sections }) {
     const text = String(question ?? "");
     const first = words(text)[0];
     const asksApp = text.split(/[.,;:!?،؛؟\n]+/).some((one) => ASKS_APP.test(spoken(one)));
-    const given = ({ id, title, titles, text: said }, clear) => ({ id, title: titles[language] ?? title, text: said, clear });
+    const given = ({ id, title, titles, text: said }, clear) => ({ id, title: titles[language] ?? title, text: withNames(said, language), clear });
     const asked = [
       ...new Set(
         searchTerms(text)
