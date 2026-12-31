@@ -406,7 +406,7 @@ export const es: Catalogue = {
   "ai.changes.state.done": "Hecho",
   "ai.changes.state.mixed": "Aplicados: {done}, no aplicados: {left}",
   "ai.changes.state.open": { one: "Aún sin hacer: {count} cambio espera tu confirmación", other: "Aún sin hacer: {count} cambios esperan tu confirmación" },
-  "ai.changes.state.some": { one: "Hechos: {done}. {count} cambio aún espera tu confirmación", other: "Hechos: {done}. {count} cambios aún esperan tu confirmación" },
+  "ai.changes.state.some": { one: "Hechos: {done}; {count} cambio aún espera tu confirmación", other: "Hechos: {done}; {count} cambios aún esperan tu confirmación" },
   "ai.changes.status.applied": "Aplicado",
   "ai.changes.status.applying": "Aplicando…",
   "ai.changes.status.dismissed": "Descartado",

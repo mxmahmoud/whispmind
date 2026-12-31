@@ -167,7 +167,7 @@ let qc: QueryClient;
 let box: FakeNode;
 let leave = async () => {};
 /** The changes as the server has them, and what it is asked. */
-let server: { changes: AiProposalPreview[]; refuse: Record<string, Response>; lose: "nothing" | "reply" | "all"; spaces: AiSpaceTrust[]; me: Partial<PublicUser>; runs: AiOwnRun[]; marks: Record<string, number> };
+let server: { changes: AiProposalPreview[]; refuse: Record<string, Response>; lose: "nothing" | "reply" | "all"; spaces: AiSpaceTrust[]; me: Partial<PublicUser>; runs: AiOwnRun[]; marks: Record<string, number>; fails: string[] };
 let asked: { path: string; body?: unknown }[];
 let clock: number;
 
@@ -178,7 +178,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const kept = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
-  server = { changes: [], refuse: {}, lose: "nothing", spaces: [], me: { id: "u1", applyAiChanges: false }, runs: [], marks: {} };
+  server = { changes: [], refuse: {}, lose: "nothing", spaces: [], me: { id: "u1", applyAiChanges: false }, runs: [], marks: {}, fails: [] };
   asked = [];
   questions.length = 0;
   clock = 1_900_000_000_000;
@@ -220,6 +220,7 @@ beforeEach(() => {
         const shown = proposals?.find((p) => p.id === id);
         if (one.proposal.status !== "open" || (!shown && !ids?.includes(id))) continue;
         if (shown && shown.revision !== one.revision) left.push({ id, reason: "Something has changed here." });
+        else if (shown && server.fails.includes(id)) set(id, { status: "failed", error: "You may not write here.", waits: [] });
         else set(id, what === "apply" ? { status: "applied", undo: "ready", waits: [] } : { status: "dismissed", waits: [] });
       }
       return Response.json({ changes: server.changes, ...(proposals ? { left } : {}) });
@@ -873,6 +874,19 @@ describe("several changes of an answer that wait", () => {
     expect([isTicked("n1"), isTicked("p1")]).toEqual([false, false]);
   });
 
+  it("keep out what the person took the tick from, whatever becomes of it since", async () => {
+    await cards(ten(newPage));
+    await tick("n4");
+    server.changes = server.changes.map((c) => (["n4", "n5"].includes(c.proposal.id) ? { ...c, revision: "r-new" } : c));
+    await React.act(async () => void qc.invalidateQueries({ queryKey: aiRunKey("a1") }));
+    await settled();
+    expect([isTicked("n4"), isTicked("n5")]).toEqual([false, true]);
+    expect(applies().textContent).toBe("Apply 9 of 10");
+    await pressIt(applies());
+    expect(sent().body.proposals!.map((p) => p.id)).not.toContain("n4");
+    expect(server.changes.filter((c) => c.proposal.status === "open").map((c) => c.proposal.id)).toEqual(["n4"]);
+  });
+
   it("can't take one that can't be made, which says why", async () => {
     const locked = newPage(2, { waits: ["many", "problem"] }, { problem: "The page is locked." });
     await cards([newPage(1), locked, newPage(3)]);
@@ -959,6 +973,53 @@ describe("several changes of an answer that wait", () => {
     expect(state()).toBe("3 done, 1 still waits for you");
   });
 
+  it("are applied below the setting only as the list has them ticked at that moment, and what became of them is said as it is", async () => {
+    server.changes = [1, 2, 3, 4].map((n) => newPage(n, { waits: ["off"] }));
+    await draw(
+      <>
+        <ApplyAtOnce />
+        <ChangeCards answer="a1" />
+      </>,
+    );
+    const still = () => box.querySelector("[data-ai-still-waiting]")!;
+    await tick("n1");
+    await React.act(async () => propsOf(box.querySelector("[data-ai-at-once]")!).onChange({ target: { checked: true } }));
+    await settled();
+    // The one that isn't ticked waits as well.
+    expect(still().textContent).toBe("4 suggestions still waitApply 3 of 4");
+    // Another one is taken out after the setting was turned on.
+    await tick("n2");
+    expect(still().textContent).toBe("4 suggestions still waitApply 2 of 4");
+    // One of the two has changed since it was shown.
+    server.changes = server.changes.map((c) => (c.proposal.id === "n4" ? { ...c, revision: "r-new" } : c));
+    await pressIt(still().querySelector("button")!);
+    expect(sent().body.proposals!.map((p) => p.id)).toEqual(["n3", "n4"]);
+    expect(state()).toBe("1 done, 3 still wait for you");
+    expect(["n1", "n2", "n4"].map(isTicked)).toEqual([false, false, false]);
+    expect(still().textContent).toBe("3 suggestions still wait");
+    // Those that are ticked again: one of them can't be made, and nothing says that all is done.
+    server.fails = ["n2"];
+    await tickAll();
+    expect(still().textContent).toBe("3 suggestions still waitApply all (3)");
+    await pressIt(still().querySelector("button")!);
+    expect(still().textContent).toBe("3 applied, 1 not");
+    expect(state()).toBe("3 applied, 1 not");
+    expect(box.textContent).toContain("You may not write here.");
+  });
+
+  it("need no number on the button below the setting when there is only one", async () => {
+    server.changes = [newPage(1, { waits: ["off"] })];
+    await draw(
+      <>
+        <ApplyAtOnce />
+        <ChangeCards answer="a1" />
+      </>,
+    );
+    await React.act(async () => propsOf(box.querySelector("[data-ai-at-once]")!).onChange({ target: { checked: true } }));
+    await settled();
+    expect(box.querySelector("[data-ai-still-waiting]")!.textContent).toBe("1 suggestion still waitsApply");
+  });
+
   it("have the same button elsewhere on the screen, which goes by the ticks of the list", async () => {
     server.changes = ten(newPage);
     await draw(
@@ -972,10 +1033,14 @@ describe("several changes of an answer that wait", () => {
     const other = () => box.querySelector("aside")!.querySelector("button");
     await tick("n1");
     expect(other()!.textContent).toBe("Apply 9 of 10");
+    server.changes = server.changes.map((c) => (c.proposal.id === "n2" ? { ...c, revision: "r-new" } : c));
     await pressIt(other()!);
     expect(sent().body.proposals!.map((p) => p.id)).not.toContain("n1");
-    expect(state()).toBe("9 done, 1 still waits for you");
-    await click("Dismiss");
+    expect(state()).toBe("8 done, 2 still wait for you");
+    // What has changed since is looked at first, wherever the button was.
+    expect([isTicked("n1"), isTicked("n2")]).toEqual([false, false]);
+    expect(other()!.hasAttribute("disabled")).toBe(true);
+    await pressIt(dismisses());
     expect(other()).toBeNull();
   });
 
@@ -999,6 +1064,20 @@ describe("several changes of an answer that wait", () => {
     }
     locale = "en";
     expect(seen.size).toBe(LOCALES.length);
+  });
+});
+
+describe("the line above the changes of an answer", () => {
+  const line = (...all: [AiRunProposalView["status"], AiRunProposalView["undo"]?][]) => stateText(all.map(([status, undo = null]) => ({ status, undo })));
+  it("says how things are now, whatever was done before", () => {
+    expect(line(["open"], ["open"])).toBe("Not done yet: 2 changes wait for you");
+    // Pressed for in another tab: it waits for nobody any more, and isn't made yet.
+    expect(line(["applying"], ["applied", "ready"])).toBe("Applying…");
+    expect(line(["open"], ["applying"], ["applied", "ready"])).toBe("1 done, 1 still waits for you");
+    expect(line(["applied", "ready"], ["applied", "redone"])).toBe("Done");
+    expect(line(["applied", "undone"], ["applied", "final"])).toBe("Undone");
+    expect(line(["applied", "undone"], ["applied", "redone"])).toBe("1 applied, 1 not");
+    expect(line(["applied", "ready"], ["failed"], ["dismissed"])).toBe("1 applied, 2 not");
   });
 });
 

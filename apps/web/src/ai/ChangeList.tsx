@@ -1,5 +1,5 @@
 import { Fragment, useId, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Bell, Check, Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import { AI_QUICK_LIMITS, t, type AiChangeLeft, type AiProposalPreview, type AiRunProposalView, type AiWaitReason } from "@whispmind/shared";
 import { Button, ErrorText } from "../components/ui";
@@ -50,24 +50,40 @@ function startsTicked(c: AiProposalPreview, all: readonly AiProposalPreview[]): 
   return c.proposal.waits.every((why) => may.includes(why));
 }
 
-/** What the person ticked and unticked themselves, by change and what it was then: a change that is another one since starts anew. */
-type Ticks = Readonly<Record<string, boolean>>;
-const ticksKey = (answer: string) => ["ai-ticks", answer] as const;
-const tickOf = (c: AiProposalPreview) => `${c.proposal.id} ${c.revision}`;
+/**
+ * What the person ticked and unticked themselves, by change. A tick they set is for the change as it was then (`revision`): one that is
+ * another one since starts anew. One they took away stays away, whatever becomes of the change.
+ */
+type Ticks = Readonly<Record<string, { on: boolean; revision: string }>>;
+const ticksOf = (answer: string) => ({ queryKey: ["ai-ticks", answer] as const, queryFn: (): Ticks => ({}), enabled: false, initialData: {} as Ticks });
 
-const isTicked = (c: AiProposalPreview, all: readonly AiProposalPreview[], ticks: Ticks): boolean => canBeMade(c) && (ticks[tickOf(c)] ?? startsTicked(c, all));
+const setTicks = (qc: QueryClient, answer: string, which: readonly AiProposalPreview[], on: boolean) =>
+  void qc.setQueryData<Ticks>(ticksOf(answer).queryKey, (was) => ({ ...was, ...Object.fromEntries(which.map((c) => [c.proposal.id, { on, revision: c.revision }])) }));
 
-/** The ticked changes of an answer, for what stands elsewhere on the screen. */
-export const tickedOf = (qc: QueryClient, answer: string, all: readonly AiProposalPreview[]): AiProposalPreview[] =>
-  all.filter((c) => isTicked(c, all, qc.getQueryData<Ticks>(ticksKey(answer)) ?? {}));
+/** What stayed open at a press loses its tick: the person looks at it again before the next one. */
+export const untickLeft = (qc: QueryClient, answer: string, now: readonly AiProposalPreview[], left: readonly AiChangeLeft[]) =>
+  setTicks(qc, answer, now.filter((c) => left.some((one) => one.id === c.proposal.id)), false);
 
-/** The ticks of an answer, the same wherever they are asked for. `none`: nothing is known of what its changes rest on, so none is ticked at first. */
+/** `none`: nothing is known of what the changes rest on, so none is ticked at first. */
+function isTicked(c: AiProposalPreview, all: readonly AiProposalPreview[], ticks: Ticks, none = false): boolean {
+  if (!canBeMade(c)) return false;
+  const own = ticks[c.proposal.id];
+  return own && (!own.on || own.revision === c.revision) ? own.on : !none && startsTicked(c, all);
+}
+
+/** Which changes of these answers are ticked, for what stands elsewhere on the screen: always as the lists have it. */
+export function useTickedOf(answers: readonly string[]): (answer: string, all: readonly AiProposalPreview[]) => AiProposalPreview[] {
+  const read = useQueries({ queries: answers.map(ticksOf) });
+  return (answer, all) => all.filter((c) => isTicked(c, all, read[answers.indexOf(answer)]?.data ?? {}));
+}
+
+/** The ticks of an answer, the same wherever they are asked for. `none`: see isTicked. */
 function useTicks(answer: string, all: readonly AiProposalPreview[], none = false) {
   const qc = useQueryClient();
-  const { data: ticks = {} } = useQuery<Ticks>({ queryKey: ticksKey(answer), queryFn: () => ({}), enabled: false, initialData: {} });
+  const { data: ticks } = useQuery(ticksOf(answer));
   return {
-    ticked: (c: AiProposalPreview) => (none ? canBeMade(c) && !!ticks[tickOf(c)] : isTicked(c, all, ticks)),
-    tick: (which: readonly AiProposalPreview[], on: boolean) => qc.setQueryData<Ticks>(ticksKey(answer), (was) => ({ ...was, ...Object.fromEntries(which.map((c) => [tickOf(c), on])) })),
+    ticked: (c: AiProposalPreview) => isTicked(c, all, ticks, none),
+    tick: (which: readonly AiProposalPreview[], on: boolean) => setTicks(qc, answer, which, on),
   };
 }
 
@@ -107,7 +123,7 @@ export function useDecide(answer: string, { proposal, revision }: AiProposalPrev
 }
 
 /** Applies or dismisses several changes of an answer at one press, as they are shown. `then`: what became of them is known. */
-function useDecideSome(answer: string, statuses: string, then: (now: readonly AiProposalPreview[], left: readonly AiChangeLeft[]) => void) {
+function useDecideSome(answer: string, statuses: string, then?: () => void) {
   const qc = useQueryClient();
   const { put, refresh } = useNewState(answer);
   /** Those being decided: they stay where they are until all of them are. */
@@ -125,8 +141,9 @@ function useDecideSome(answer: string, statuses: string, then: (now: readonly Ai
       qc.setQueryData(changesKey(answer), now.changes);
       put(now.changes.map((c) => c.proposal));
       setLeft(now.left ?? []);
+      untickLeft(qc, answer, now.changes, now.left ?? []);
       over();
-      then(now.changes, now.left ?? []);
+      then?.();
     },
     onError: (e) => {
       if (!check(e)) over();
@@ -136,7 +153,7 @@ function useDecideSome(answer: string, statuses: string, then: (now: readonly Ai
   const { lost, check } = useLostAnswer(answer, () => {
     decide.reset();
     over();
-    then([], []);
+    then?.();
   });
   useErrorOf(statuses, decide);
   return {
@@ -170,9 +187,7 @@ export function useSeveral(answer: string, proposals: readonly AiRunProposalView
   const ticks = useTicks(answer, changes, none);
   const [pressed, setPressed] = useState(false);
   const [unfolded, setUnfolded] = useState(false);
-  const some = useDecideSome(answer, proposals.map((p) => p.status).join(), (now, left) => {
-    // What has changed since it was shown is looked at again before the next press.
-    ticks.tick(now.filter((c) => left.some((one) => one.id === c.proposal.id)), false);
+  const some = useDecideSome(answer, proposals.map((p) => p.status).join(), () => {
     setPressed(true);
     focus();
   });
@@ -211,11 +226,11 @@ export function ChangeState({ proposals, busy }: { proposals: readonly AiRunProp
 /** What went wrong at a press for several, or that it is being found out. */
 export const SomeError = ({ some }: { some: Several["some"] }) => (some.lost ? <Checking /> : <ErrorText error={some.error} />);
 
-/** What the button for the ticked ones does, with their number, and how many of them go to the trash. */
-function applyText(ticked: readonly AiProposalPreview[], open: number): string {
+/** What the button for the ticked ones does, with their number, and how many of them go to the trash. `open`: how many there are to tick. */
+export function applyText(ticked: readonly AiProposalPreview[], open: number): string {
   const count = ticked.length;
   const trash = ticked.filter(isTrash).length;
-  if (!count) return t("ai.changes.apply");
+  if (!count || (open === 1 && !trash)) return t("ai.changes.apply");
   if (trash === count) return t("ai.changes.applyTrash", { count });
   if (trash) return t("ai.changes.applyMixed", { count, trash });
   return count === open ? t("ai.changes.applyAll", { count }) : t("ai.changes.applySome", { count, total: open });
@@ -247,7 +262,7 @@ export function ApplyAll({ answer, changes: given, className }: { answer: string
   const { data } = useQuery({ queryKey: changesKey(answer), queryFn: () => aiRunsApi.changes(answer), placeholderData: given });
   const changes = (data === undefined ? given : data) ?? [];
   const { ticked } = useTicks(answer, changes);
-  const some = useDecideSome(answer, changes.map((c) => c.proposal.status).join(), () => {});
+  const some = useDecideSome(answer, changes.map((c) => c.proposal.status).join());
   const open = changes.filter(isOpen);
   if (!open.length) return <SomeError some={some} />;
   return (

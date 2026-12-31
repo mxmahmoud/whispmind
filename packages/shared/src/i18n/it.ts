@@ -411,8 +411,8 @@ export const it: Catalogue = {
   "ai.changes.state.mixed": "Applicate: {done}, non applicate: {left}",
   "ai.changes.state.open": { one: "Non ancora fatto: {count} modifica attende la tua conferma", other: "Non ancora fatto: {count} modifiche attendono la tua conferma" },
   "ai.changes.state.some": {
-    one: "Fatte: {done}. {count} modifica attende ancora la tua conferma",
-    other: "Fatte: {done}. {count} modifiche attendono ancora la tua conferma",
+    one: "Fatte: {done}; {count} modifica attende ancora la tua conferma",
+    other: "Fatte: {done}; {count} modifiche attendono ancora la tua conferma",
   },
   "ai.changes.status.applied": "Applicata",
   "ai.changes.status.applying": "Applicazione…",

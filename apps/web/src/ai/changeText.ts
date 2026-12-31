@@ -46,9 +46,11 @@ export const isBack = ({ undo }: Pick<AiRunProposalView, "undo">): boolean => un
 /** What became of the changes of an answer, by what they are now, whatever its words say of them: the line above them. */
 export function stateText(proposals: readonly Pick<AiRunProposalView, "status" | "undo">[]): string {
   const all = proposals.length;
-  const count = proposals.filter((p) => p.status === "open" || p.status === "applying").length;
+  const count = proposals.filter((p) => p.status === "open").length;
   const done = proposals.filter((p) => p.status === "applied" && !isBack(p)).length;
   if (count) return done ? t("ai.changes.state.some", { done, count }) : t("ai.changes.state.open", { count });
+  // Pressed for already, in another tab: neither made nor waiting.
+  if (proposals.some((p) => p.status === "applying")) return t("ai.changes.status.applying");
   if (done === all) return t("ai.changes.state.done");
   if (!done && proposals.every((p) => p.status === "applied")) return t("ai.changes.undone");
   if (proposals.every((p) => p.status === "dismissed")) return t("ai.changes.status.dismissed");

@@ -417,8 +417,8 @@ export const fr: Messages = {
   "ai.changes.state.mixed": "Appliquées : {done}, non appliquées : {left}",
   "ai.changes.state.open": { one: "Pas encore fait : {count} modification attend votre accord", other: "Pas encore fait : {count} modifications attendent votre accord" },
   "ai.changes.state.some": {
-    one: "Faites : {done}. {count} modification attend encore votre accord",
-    other: "Faites : {done}. {count} modifications attendent encore votre accord",
+    one: "Faites : {done} ; {count} modification attend encore votre accord",
+    other: "Faites : {done} ; {count} modifications attendent encore votre accord",
   },
   "ai.changes.status.applied": "Appliquée",
   "ai.changes.status.applying": "Application…",

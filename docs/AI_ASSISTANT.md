@@ -406,9 +406,11 @@ all of that change, where you can also apply or dismiss it alone.
 - **Ticked from the start** is what only adds something. You tick yourself what replaces a value (the line shows the old one
   and the new one), what goes to the trash, what is there already, and what others would be told of or could see. Where
   something from outside was read, or a text of others in a space you don't trust, nothing is ticked and the first lines of
-  each text stand in the list; **Select all** ticks everything at once.
-- **When you ask only to delete something**, all of it is ticked, and the button is red and says how many go: "Move 10
-  items to the trash". Every title stands in the list, which can't be folded. That is the question before deleting.
+  each text stand in the list; **Select all** ticks everything at once. A tick you take away stays away, also when something
+  changes there before you press.
+- **When you ask only to delete something**, all of it is ticked, unless one of these other reasons holds. The button is red
+  and says how many go: "Move 10 items to the trash". Every title stands in the list, which can't be folded. That is the
+  question before deleting.
 - **What has changed meanwhile** stays open, without its tick and with the reason, and so does what can't be made any more.
   The others are made all the same.
 - **Afterwards** one line is left, "9 applied, 1 not", with **Undo all**. **Show all** lists them, each with its own **Undo**.
@@ -462,7 +464,7 @@ for in the chat is done without it, but only where nobody but you can read it, o
 the first change that waits, with the settings button at the top of the chat, or in **My account › AI**; only you can.
 **Yes, make them at once** under a change makes that one too, and in a list those that are ticked and wait for nothing else.
 The tick in the settings makes nothing by itself: when suggestions on the screen waited only for it, "3 suggestions still
-wait" stands below it, with a button that applies them.
+wait" stands below it, with a button that applies those that are ticked in the lists.
 Once it is on, the spaces in which others can read or write too, or once could write, stand below it, each with a tick:
 trust a space, and neither what is written there nor who reads there makes your changes wait. Under a change that waits
 for that reason, the chat offers the same with **Trust** and the name of the space. Some changes wait all the same, and

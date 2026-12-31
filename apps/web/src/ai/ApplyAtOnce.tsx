@@ -6,8 +6,8 @@ import { api } from "../lib/api";
 import { AI_RUNS_KEY } from "../lib/live";
 import { useSession } from "../lib/session";
 import { aiRunsApi } from "./api";
-import { canBeMade, tickedOf } from "./ChangeList";
-import { addsAgain } from "./changeText";
+import { applyText, canBeMade, untickLeft, useTickedOf } from "./ChangeList";
+import { addsAgain, stateText } from "./changeText";
 import { changesKey, SMALL } from "./UndoChange";
 
 /** Whether the person has what they ask for changed at once; kept on the server, and only changed by them, in the app. */
@@ -94,35 +94,45 @@ type Waited = { answer: string; ids: string[] };
 function waitedOnScreen(qc: QueryClient): Waited[] {
   return qc.getQueriesData<AiProposalPreview[]>({ queryKey: ["ai-run"], type: "active" }).flatMap(([key, changes]) => {
     if (key[2] !== "changes" || !changes) return [];
-    const answer = String(key[1]);
-    const ids = tickedOf(qc, answer, changes).flatMap(({ proposal: p }) => (p.waits.length && p.waits.every((why) => why === "off") ? [p.id] : []));
-    return ids.length ? [{ answer, ids }] : [];
+    const ids = changes.flatMap((c) => (canBeMade(c) && c.proposal.waits.length && c.proposal.waits.every((why) => why === "off") ? [c.proposal.id] : []));
+    return ids.length ? [{ answer: String(key[1]), ids }] : [];
   });
 }
 
-/** Once the setting was turned on beside the conversation: how many of those are still open, and one press for them. The tick itself applies nothing. */
+/**
+ * Once the setting was turned on beside the conversation: how many of those are still open, and one press for them that are ticked, as the
+ * lists have it at that moment. The tick of the setting itself applies nothing.
+ */
 function StillWaiting({ waited }: { waited: readonly Waited[] }) {
   const qc = useQueryClient();
   const read = useQueries({ queries: waited.map(({ answer }) => ({ queryKey: changesKey(answer), queryFn: () => aiRunsApi.changes(answer) })) });
-  const open = waited.flatMap(({ answer, ids }, i) => {
-    const changes = (read[i]?.data ?? []).filter((c) => ids.includes(c.proposal.id) && canBeMade(c));
-    return changes.length ? [{ answer, changes }] : [];
+  const tickedOf = useTickedOf(waited.map(({ answer }) => answer));
+  const those = waited.map(({ answer, ids }, i) => {
+    const all = read[i]?.data ?? [];
+    const isOne = (c: AiProposalPreview) => ids.includes(c.proposal.id);
+    return { answer, changes: all.filter(isOne), ticked: tickedOf(answer, all).filter(isOne) };
   });
-  const count = open.reduce((n, one) => n + one.changes.length, 0);
+  const proposals = those.flatMap(({ changes }) => changes.map((c) => c.proposal));
+  const count = proposals.filter((p) => p.status === "open").length;
+  const ticked = those.flatMap((one) => one.ticked);
   const apply = useMutation({
-    mutationFn: async (all: typeof open) => {
-      for (const { answer, changes } of all) await aiRunsApi.applySome(answer, changes);
+    mutationFn: async (all: typeof those) => {
+      for (const { answer, ticked: shown } of all) {
+        if (!shown.length) continue;
+        const { changes, left } = await aiRunsApi.applySome(answer, shown);
+        untickLeft(qc, answer, changes, left);
+      }
     },
     onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ["ai-run"] }), qc.invalidateQueries({ queryKey: AI_RUNS_KEY })]),
   });
   return (
     <div className="ms-6 mt-2 space-y-1.5 empty:hidden" data-ai-still-waiting>
       <p role="status" className="empty:hidden">
-        {count ? t("ai.changes.stillWait", { count }) : apply.isSuccess && t("ai.changes.state.done")}
+        {count ? t("ai.changes.stillWait", { count }) : apply.isSuccess && proposals.length > 0 && stateText(proposals)}
       </p>
-      {count > 0 && (
-        <Button type="button" className={SMALL} aria-disabled={apply.isPending || undefined} onClick={() => !apply.isPending && apply.mutate(open)}>
-          {t("ai.changes.applyAll", { count })}
+      {ticked.length > 0 && (
+        <Button type="button" className={SMALL} aria-disabled={apply.isPending || undefined} onClick={() => !apply.isPending && apply.mutate(those)}>
+          {applyText(ticked, count)}
         </Button>
       )}
       <ErrorText error={apply.error} />
