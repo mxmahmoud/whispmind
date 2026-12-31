@@ -2161,6 +2161,7 @@ export const it: Catalogue = {
   "error.importBindingsChanged": "Il numero di collegamenti da rimuovere è cambiato. Controllalo e riprova.",
   "error.internal": "Errore interno del server.",
   "error.invalidField": "{field}: {message}",
+  "error.invalidFilter": "Questo filtro non è adatto alla colonna «{name}».",
   "error.invalidInput": "Dati non validi.",
   "error.invalidInvitation": "Invito non valido o scaduto.",
   "error.invalidValue": "Valore non valido per «{name}».",

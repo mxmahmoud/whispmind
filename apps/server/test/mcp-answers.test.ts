@@ -156,6 +156,47 @@ describe("refusals", () => {
     expect(await refused(tool("add_database_row", { databaseId: many.id, values: { Room: "R99" } }))).toMatch(/"R29"\] and 10 more\.$/);
   });
 
+  it("come for a filter that can't be applied, in place of every row there is", async () => {
+    const tool = await agent();
+    const { id: databaseId } = await tasks(tool);
+    ok(await boris.post(`/api/databases/${databaseId}/properties`, { name: "Twice", type: "formula", config: { expression: 'prop("Hours") * 2' } }));
+    const soon = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const add = (values: object) => tool("add_database_row", { databaseId, values });
+    // Of a formula nobody knows yet whether it gives a number: no row has a value.
+    expect((await tool("query_database", { databaseId, filters: [{ column: "Twice", operator: "gt", value: 3 }] })).total).toBe(0);
+    await add({ Nom: "Sweep", Who: ["me"], Kind: "Roof", Due: { start: soon } });
+    await add({ Nom: "Fill up", Kind: "Boiler", Due: { start: "2020-01-01" } });
+    const query = (column: string, operator: string, value?: unknown) => tool("query_database", { databaseId, filters: [{ column, operator, value }] });
+    const no = (column: string, operator: string, value?: unknown) => refused(query(column, operator, value));
+    // The value isn't in the form that the comparison takes.
+    for (const value of ["this week", "this_week", "next", soon]) expect(await no("Due", "within", value)).toContain('“Due”. within takes a period in this form: this:week');
+    for (const value of [soon, `${soon} to ${soon}`, `${soon}/next week`]) expect(await no("Due", "between", value)).toContain("2026-11-01/2026-11-30");
+    for (const value of ["next week", "2027-02-31", 5]) expect(await no("Due", "on_or_before", value)).toContain("today, tomorrow");
+    expect(await no("Hours", "gt", "3 h")).toContain("gt takes a number");
+    for (const [column, operator] of [["Due", "before"], ["Nom", "is"], ["Who", "contains"], ["Kind", "is"]] as const) expect(await no(column, operator)).toContain(`${operator} takes a value`);
+    // The comparison isn't one of the column's.
+    expect(await no("Due", "lte", soon)).toContain("Its operators are is, before, after, on_or_before,");
+    expect(await no("Kind", "contains", "Roof")).toContain("Its operators are is, is_not, is_empty, is_not_empty, not contains.");
+    expect(await no("Who", "is", "me")).toContain("Its operators are contains, not_contains");
+    // A choice there isn't: "none are to do" would be the wrong answer.
+    expect(await no("Kind", "is", "Garage")).toContain('The choices are ["Boiler","Roof"].');
+    for (const value of [true, ["Roof"]]) expect(await no("Kind", "is", value)).toMatch(/takes one text or number .*filters\[0\]\.value/);
+    expect(await refused(tool("aggregate_database", { databaseId, groupBy: "Kind", filters: [{ column: "Due", operator: "within", value: "this week" }] }))).toContain("this:week");
+    // What can be applied is.
+    const names = async (column: string, operator: string, value?: unknown) => (await query(column, operator, value)).rows.map((r: { title: string }) => r.title);
+    for (const [operator, value] of [["within", "next:2:day"], ["between", "today/one_week_from_now"], ["is", "tomorrow"], ["on_or_after", `${soon}T08:00:00Z`]]) expect(await names("Due", operator!, value), operator).toEqual(["Sweep"]);
+    expect([await names("Kind", "is", "roof"), await names("Who", "contains", "me"), await names("Hours", "is_empty")]).toEqual([["Sweep"], ["Sweep"], ["Sweep", "Fill up"]]);
+    await add({ Nom: "Paint", Hours: 4 });
+    expect(await names("Twice", "gt", 3)).toEqual(["Paint"]);
+    expect(await no("Twice", "contains", "3")).toContain("Its operators are eq,");
+    // A view that somebody is still setting up shows its rows, as in the app.
+    const { views } = ok(await boris.get(`/api/databases/${databaseId}`)).database;
+    const { properties } = await tool("get_database_schema", { databaseId });
+    const due = properties.find((p: { name: string }) => p.name === "Due").id;
+    ok(await boris.patch(`/api/databases/${databaseId}/views/${views[0].id}`, { config: { filters: [{ propertyId: due, operator: "before", value: null }] } }));
+    expect((await tool("query_database", { databaseId, viewId: views[0].id })).total).toBe(3);
+  });
+
   it("give the reason of a bulk item in words, once for each", async () => {
     const tool = await agent();
     const { id: databaseId } = await tasks(tool);

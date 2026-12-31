@@ -2232,6 +2232,7 @@ export const de: Catalogue = {
   "error.importBindingsChanged": "Die Anzahl der Elemente, die wieder importiert werden können, hat sich geändert. Prüfe sie und versuche es erneut.",
   "error.internal": "Interner Serverfehler.",
   "error.invalidField": "{field}: {message}",
+  "error.invalidFilter": "Dieser Filter passt nicht zur Spalte „{name}“.",
   "error.invalidInput": "Ungültige Daten.",
   "error.invalidInvitation": "Ungültige oder abgelaufene Einladung.",
   "error.invalidValue": "Ungültiger Wert für „{name}“.",

@@ -2195,6 +2195,7 @@ export const fr: Messages = {
   "error.importBindingsChanged": "Le nombre d'éléments supprimés à réimporter a changé. Vérifiez-le et réessayez.",
   "error.internal": "Erreur interne du serveur.",
   "error.invalidField": "{field} : {message}",
+  "error.invalidFilter": "Ce filtre ne convient pas à la colonne « {name} ».",
   "error.invalidInput": "Données invalides.",
   "error.invalidInvitation": "Invitation invalide ou expirée.",
   "error.invalidValue": "Valeur invalide pour « {name} ».",

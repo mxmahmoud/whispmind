@@ -2138,6 +2138,7 @@ export const en = {
   "error.importBindingsChanged": "The number of releasable bindings changed. Review it and try again.",
   "error.internal": "Internal server error.",
   "error.invalidField": "{field}: {message}",
+  "error.invalidFilter": "This filter doesn't fit the column “{name}”.",
   "error.invalidInput": "Invalid data.",
   "error.invalidInvitation": "Invalid or expired invitation.",
   "error.invalidValue": "Invalid value for “{name}”.",

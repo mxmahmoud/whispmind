@@ -968,7 +968,7 @@ export const unknownColumn = (properties: readonly DatabaseProperty[], name: str
   });
 
 /** A choice that isn't one of the column's, with those it has. */
-const unknownOption = ({ name, config: { options = [] } }: DatabaseProperty) =>
+export const unknownOption = ({ name, config: { options = [] } }: DatabaseProperty) =>
   new HttpError(400, "unknown_option", t("error.unknownOption", { name }), { column: name, options: options.slice(0, NAMES_LISTED).map((o) => o.name), total: options.length });
 
 /**

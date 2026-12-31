@@ -2238,6 +2238,7 @@ export const tr: Catalogue = {
   "error.importBindingsChanged": "Serbest bırakılabilecek eşleştirmelerin sayısı değişti. Kontrol edip tekrar deneyin.",
   "error.internal": "Sunucuda bir hata oluştu.",
   "error.invalidField": "{field}: {message}",
+  "error.invalidFilter": "Bu filtre “{name}” sütununa uygun değil.",
   "error.invalidInput": "Geçersiz veri.",
   "error.invalidInvitation": "Davet geçersiz veya süresi dolmuş.",
   "error.invalidValue": "“{name}” için geçersiz değer.",

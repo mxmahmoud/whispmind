@@ -700,6 +700,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         sorts,
       },
       reader: { id: user.id, canRead },
+      asked: !!input.filters,
     });
     // Before anything is counted, so that the total, the groups and the calculations are those of the rows found. It looks in
     // every column, also those left out with `columns`: they shorten the answer, and whoever may open the database may read all.

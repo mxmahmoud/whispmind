@@ -2568,6 +2568,7 @@ export const ar: Catalogue = {
   "error.importBindingsChanged": "تغيّر عدد الارتباطات التي يمكن فكها. راجعه وحاول مرة أخرى.",
   "error.internal": "خطأ داخلي في الخادم.",
   "error.invalidField": "{field}: {message}",
+  "error.invalidFilter": "هذا الفلتر لا يناسب العمود «{name}».",
   "error.invalidInput": "بيانات غير صالحة.",
   "error.invalidInvitation": "دعوة غير صالحة أو منتهية الصلاحية.",
   "error.invalidValue": "قيمة غير صالحة للعمود «{name}».",

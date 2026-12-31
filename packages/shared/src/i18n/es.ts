@@ -2184,6 +2184,7 @@ export const es: Catalogue = {
   "error.importBindingsChanged": "El número de elementos que se pueden volver a importar ha cambiado. Revísalo e inténtalo de nuevo.",
   "error.internal": "Error interno del servidor.",
   "error.invalidField": "{field}: {message}",
+  "error.invalidFilter": "Este filtro no es válido para la columna «{name}».",
   "error.invalidInput": "Datos no válidos.",
   "error.invalidInvitation": "Invitación no válida o caducada.",
   "error.invalidValue": "Valor no válido para «{name}».",

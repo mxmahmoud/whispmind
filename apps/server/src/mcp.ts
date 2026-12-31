@@ -112,6 +112,15 @@ const CELL_FORMS: Partial<Record<PropertyType, string>> = {
   file: "a list of ids of files attached to the row",
 };
 
+/** What the value of a filter looks like (checkCondition), for an agent whose filter was refused. */
+const FILTER_FORMS = {
+  value: "a value (is_empty and is_not_empty find what has none)",
+  number: "a number",
+  day: "a day: 2026-11-15, today, tomorrow, yesterday, one_week_ago, one_week_from_now, one_month_ago or one_month_from_now",
+  range: "two days with a slash between them, as in 2026-11-01/2026-11-30",
+  period: "a period in this form: this:week, this:month, past:7:day, next:2:week",
+};
+
 /** Whether a rewrite was refused for a list of to-dos (rewriteBlocks). */
 const losesTodos = (details: unknown): boolean => !!(details as { blocks?: { type: string }[] } | undefined)?.blocks?.some((block) => block.type === "taskList");
 
@@ -125,10 +134,13 @@ const listed = (names: readonly string[], total = names.length) => `${JSON.strin
  */
 const refusalText = ({ message, status, code, details }: ApiError) => {
   const { columns, options, total, type, people } = (details ?? {}) as { columns?: string[]; options?: string[]; total?: number; type?: PropertyType; people?: unknown };
+  const { operator, operators, takes } = (details ?? {}) as { operator?: string; operators?: string[]; takes?: keyof typeof FILTER_FORMS };
   if (status === 404 && code === "not_found") return "Not found: it doesn't exist, or this connection doesn't reach its space (whoami lists them).";
   if (code === "unknown_property" && columns) return `${message} The columns are ${listed(columns, total)}.`;
   if (code === "unknown_option" && options) return `${message} The choices are ${listed(options, total)}.`;
   if (code === "invalid_value" && type && CELL_FORMS[type]) return `${message} It takes ${CELL_FORMS[type]}; null empties it.`;
+  if (code === "invalid_filter" && operators) return `${message} Its operators are ${operators.join(", ")}, not ${operator}.`;
+  if (code === "invalid_filter" && takes) return `${message} ${operator} takes ${FILTER_FORMS[takes]}.`;
   if (code === "ambiguous_person" && people) return `${message} Give the id of the one that is meant: ${JSON.stringify(people)} (spaces are those they are in).`;
   if (code === "unknown_user") return `${message} list_spaces with includeMembers says who is in the spaces this connection reaches.`;
   if (status === 429 && details && typeof details === "object" && "remindersPerMinute" in details)
@@ -424,7 +436,7 @@ const filterSchema = z.object({
       "text: contains, not_contains, is, is_not, starts_with, ends_with; number: eq, neq, gt, lt, gte, lte; date: is, before, after, on_or_before, on_or_after, between, within; checkbox: checked, unchecked; select: is, is_not; multi-select, person: contains, not_contains; relation: contains, not_contains (title text), contains_id, not_contains_id (exact native row ID); any: is_empty, is_not_empty.",
     ),
   value: z
-    .unknown()
+    .union([z.string().max(500), z.number(), z.null()], "A filter takes one text or number as its value. For several, give a filter for each, with filterMode or; checked and unchecked take none.")
     .optional()
     .describe(
       "Text, number, option name, a date (2026-11-15, today, tomorrow, one_week_ago…), between: 2026-11-01/2026-11-30; within (relative to today): this:week, this:month, past:7:day, next:2:week…; person: an exact name, a user id or me; relation contains_id / not_contains_id: one authorized live target row UUID, never a title or display ID.",
