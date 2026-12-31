@@ -1784,8 +1784,10 @@ result, the lines around the texts included:
   without their objects, and that texts from outside are no reason to leave a change out. When the question surely asks
   for a change (a verb such as "add" where a request has it, and a thing of the person's: a list, a calendar, a title)
   and the reply is a few words with no change, no lookup and no question, the model is told once that nothing was
-  changed, and is called again: that counts as a call of the answer. When it writes none then either, the answer ends
-  with the server's "Nothing was changed."
+  changed, and is called again: that counts as a call of the answer. So it is when the reply begins by saying that it
+  writes something now ("I'll add it to your notes") and the message asks nothing: "the heating is cold", spoken as a
+  note, would be lost without a word. When it writes none then either, the answer ends with the server's "Nothing was
+  changed."
 - **What it couldn't use is counted.** An answer keeps at most 10 changes, the first ones that can be used. When the
   model wrote more (a ref that isn't listed, values that fit no column, an eleventh change, changes in a later reply),
   their number goes with the changes as a note, is kept with the answer and with its result (`leftOut`), and is said

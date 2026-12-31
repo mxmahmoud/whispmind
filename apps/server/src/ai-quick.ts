@@ -888,6 +888,43 @@ export function asksForChange(question: string, names = false): boolean {
   return !asksToKnow(question) && (CHANGE_ASKED.test(text) || CHANGE_TURKISH.test(text) || CHANGE_ARABIC.test(text)) && (names || PLACE_NAMED.test(text));
 }
 
+/** What may stand before the words of a reply that says what it does. */
+const REPLY_LEAD =
+  "ok|okay|sure|all ?right|got it|of course|great|gut|alles klar|klar|gerne?|verstanden|in ordnung|mache? ich|bien sur|d['’]accord|entendu|compris|tres bien|vale|claro|de acuerdo|entendido|muy bien|" +
+  "va bene|certo|d['’]accordo|capito|ricevuto|tamam|tabii|peki|anladim|حسنا|طيب|تمام|بالتاكيد|بالطبع|فهمت";
+/** With one of these words further on: "trage es … ein". */
+const WITH = (words: string) => `(?= .*(?<!\\p{L})(?:${words})(?!\\p{L}))`;
+/**
+ * A reply that begins by saying that it writes something into their pages now, or takes something out of them: "Ich trage es ein", "I'll add it
+ * to your notes". Not what it says that it has done, which may be so since an answer before this one. Nor a verb that may mean another thing
+ * where it stands alone: "ich schreibe dir einen Vorschlag", "ich halte das für gut", "creo que sí".
+ */
+const WRITES_NOW = new RegExp(
+  `^(?:(?:${REPLY_LEAD})[ ,.!:;،-]+)*(?:` +
+    [
+      `i(?:['’]ll| will|['’]m| am)(?: (?:now|just|also|going to))* (?:add|adding|note|noting|jot|jotting|save|saving|delete|deleting|remove|removing|move|moving|rename|renaming|create|creating|put(?:ting)?${WITH("on|in|into|under|down")}|writ(?:e|ing)${WITH("down")})`,
+      `ich (?:notiere|vermerke|erganze|losche|entferne|verschiebe|speichere|streiche|hake|trage${WITH("ein")}|fuge${WITH("hinzu|ein|an")}|lege${WITH("an|ab")}|nehme${WITH("auf")}|halte${WITH("fest")}|setze${WITH("auf")}|` +
+        `schreibe?${WITH("auf|dazu|ins|(?:in|auf) (?:die|das|den|deinen?|ihren?)")}|erstelle${WITH("seiten?|eintrage?|aufgaben?|listen?")})`,
+      `j(?:e |['’])(?:vais )?(?:l['’]|les? |la |vous l['’]|te l['’])?(?:(?:ajoute|note|enregistre|supprime|deplace)r?|inscri(?:s|re)|mets${WITH("dans|sur|a|au")}|cree${WITH("pages?|entrees?|taches?|listes?")}|ecris${WITH("dans|sur")})`,
+      `(?:(?:te |se )?l[oa]s? |voy a )*(?:anoto|apunto|anado|agrego|guardo|elimino|borro|muevo|(?:anot|apunt|agreg|guard|elimin|borr)ar(?:l[oa]s?)?|anadir(?:l[oa]s?)?|pongo${WITH("en|a")})`,
+      `(?:(?:te |ve |glie)?l[oaie] |l['’]|sto )*(?:aggiungo|annoto|segno|inserisco|salvo|elimino|cancello|sposto|aggiungendo|annotando|inserendo|metto${WITH("in|ne\\p{L}+|su\\p{L}+")}|scrivo${WITH("ne\\p{L}+|su\\p{L}+")})`,
+      // "Creo" is Spanish and Italian.
+      "creo(?= (?:l[aoe]s?|i|gli|un[ao]?|diez|dieci) )",
+      // In Turkish the verb ends the sentence.
+      "[^.!?]*(?<!\\p{L})(?:ekliyorum|not (?:aliyorum|ediyorum)|kaydediyorum|olusturuyorum|siliyorum|tasiyorum|cikariyorum|isaretliyorum)(?= *(?:[.!…]|$))",
+      "(?:سوف |س)?(?:اضيف|ادون|اسجل|احفظ|احذف|انقل|انشي|اكتب(?=(?:ها|ه)?(?: ذلك| هذا)? (?:في|علي) ))(?:ها|ه|هم)?",
+    ].join("|") +
+    ")(?!\\p{L})",
+  "u",
+);
+/** A word that turns it round: "I'm adding nothing", "ich trage das nicht ein". The "not" of Turkish is a note. */
+const TURNED = /(?<!\p{L})(?:not(?! (?:al|ed)iyorum)|nothing|nichts?|keine?[nmrs]?|pas|rien|aucune?|no|nada|ningun\p{L}*|non|niente|nessun\p{L}*|degil|hicbir|لا|لم|لن|ليس\p{L}*)(?!\p{L})/u;
+/** Whether a reply says in so many words that it changes something now. Without a change in it nothing of that is so: what somebody dictated would be lost, and nobody told. */
+export function saysItWrites(reply: string): boolean {
+  const text = fold(reply).replace(/\s+/g, " ").trim();
+  return WRITES_NOW.test(text) && !TURNED.test(text);
+}
+
 /**
  * Words that ask to be reminded, in the app's languages, wherever they stand: "add milk, and remind me at eight". Not where somebody
  * says that they remember, or can't ("ich erinnere mich", "je n'arrive pas à me rappeler").
@@ -2288,6 +2325,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
    */
   let namesTheirs = false;
   let reminded = false;
+  /** Whether a reply without a change said that it writes one now, to a message that asks nothing: "the heating is cold", spoken as a note. */
+  let saidSo = false;
   /** What the person is asked before the answer goes on, once it has stopped for that. */
   let paused: AiWebConsent | null = null;
   /**
@@ -3027,10 +3066,11 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       goOn(again, [noForm()], passing);
       return went("again");
     }
-    // Asked for a change, it wrote a few words, and no change with them: they sound as if it were done, or shown. It is told so once,
-    // and what it writes then counts. Not where it asks back, nor where it knows already that its changes came to nothing.
+    // Asked for a change, or saying itself that it writes one, it wrote a few words, and no change with them: they sound as if it were done, or
+    // shown. It is told so once, and what it writes then counts. Not where it asks back, nor where it knows already that its changes came to nothing.
     const spoke = reminded ? true : !!shown.trim() && shown.length <= SAID_ALONE;
-    const unwritten = nothing && !lost && spoke && !/[?\uFF1F\u061F]/.test(shown) && !answer && !madeBefore && !closing && acts && (reminds || asksForChange(question, namesTheirs));
+    saidSo ||= shown.length <= SAID_ALONE && saysItWrites(shown) && !asksToKnow(question);
+    const unwritten = nothing && !lost && spoke && !/[?\uFF1F\u061F]/.test(shown) && !answer && !madeBefore && !closing && acts && (reminds || saidSo || asksForChange(question, namesTheirs));
     if (unwritten && !reminded && replies < callsMost && !signal.aborted) {
       reminded = true;
       if (passing) {

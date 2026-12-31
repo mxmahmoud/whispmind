@@ -8,7 +8,7 @@ import { AI_ACTIVITY_MAX, AI_LOOK_LIMITS, AI_QUICK, LOCALES, shiftDate, tIn, zon
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { changeTargets, isChangeTool } from "../src/ai-changes.js";
 import { answerTargets } from "../src/ai-look.js";
-import { answerNote, asksForChange, asksForReminder, asksOfDays, asksOfReminders, asksToKnow, keepChanges, quickReader, type QuickEnd, type QuickEvent, type QuickKept, type QuickQuestion, type QuickTurn } from "../src/ai-quick.js";
+import { answerNote, asksForChange, asksForReminder, asksOfDays, asksOfReminders, asksToKnow, keepChanges, quickReader, saysItWrites, type QuickEnd, type QuickEvent, type QuickKept, type QuickQuestion, type QuickTurn } from "../src/ai-quick.js";
 import type { AiPassage, AiProvider, AiRetrieveRequest } from "../src/ai-types.js";
 import { undoWords } from "../src/ai-undo-words.js";
 import { noteOutside } from "../src/ai-outside.js";
@@ -3073,6 +3073,38 @@ describe("changes of an answer that looks things up", () => {
       expect([got.steps, got.end.text], other).toEqual([["end"], ""]);
     }
     expect(await titles(list)).toEqual([]);
+  });
+
+  it("that the model says it writes, to a note that asks for nothing, are asked for as well, or the note would be lost without a word", async () => {
+    const note = "The hedge in front of the house has grown too high";
+    const more = () => ({ v: 2 as const, askId: randomUUID(), spoken: true });
+    const got = await talk(note, ["I'll add it to the shopping list.", both], more());
+    expect([got.steps, await titles(list)]).toEqual([["again", "end"], ["Milk", "Eggs"]]);
+    const twice = await talk(note, ["I'm adding it to your list.", "It is on it now.", "Never asked."], more());
+    expect([twice.steps, twice.end.text]).toEqual([["again", "end"], tIn("en", "ai.quick.nothingChanged")]);
+    // Where it says nothing of the kind, or they asked to be told something, the answer stands.
+    for (const [question, reply] of [[note, "Then it has to be cut."], [note, "I'm not adding that: there is no list for it."], ["Thanks", "I have added it to your list."], ["What are you doing?", "I'm adding up the numbers."]] as const)
+      expect((await talk(question, [reply], more())).steps, reply).toEqual(["end"]);
+  });
+
+  it("are missing in a reply that says in the app's languages that it writes something now", () => {
+    for (const reply of [
+      "I'll add it to your notes.", "Okay, I'm noting that.", "Sure! I will put it on the list.", "I'm just writing it down.", "I'll create the ten pages.",
+      "Ich trage es in deine Notizen ein.", "Alles klar, ich schreibe es auf.", "Ich füge die Punkte hinzu.", "Gut. Ich notiere das.", "Ich lösche die zehn Zimmerseiten.", "Ich lege die Seiten an.", "Ich schreibe das in deine Notizen.",
+      "J'ajoute cela à vos notes.", "D'accord, je le note.", "Je vais l'ajouter à la liste.", "Je mets cela dans vos notes.", "Je crée les dix pages.",
+      "Lo anoto en tus notas.", "Vale, lo añado a la lista.", "Voy a apuntarlo.", "Lo pongo en tus notas.", "Creo las diez páginas.",
+      "Lo aggiungo alle tue note.", "Va bene, l'aggiungo.", "Lo scrivo nelle tue note.", "Sto aggiungendo i punti.", "Creo le dieci pagine.",
+      "Bunu notlarına ekliyorum.", "Tamam, not alıyorum.", "On sayfayı siliyorum.",
+      "أضيف ذلك إلى ملاحظاتك.", "حسنا، سأضيفه إلى القائمة.", "أكتب ذلك في ملاحظاتك.", "أحذف الصفحات العشر.",
+    ])
+      expect(saysItWrites(reply), reply).toBe(true);
+    for (const reply of [
+      "Milk is on the list.", "I'll be brief: two tasks are left.", "I'm writing a poem for you.", "I can't add that.", "I'm not adding anything.", "I have added it.", "You're welcome.",
+      "Ich schreibe dir einen Vorschlag.", "Ich halte das für eine gute Idee.", "Ich trage das nicht ein.", "Ich habe es eingetragen.", "Gern geschehen.", "Ich setze voraus, dass es regnet.", "Morgen kommt der Maler.", "Ich lege Wert darauf.",
+      "Je pense que oui.", "Je ne l'ajoute pas.", "J'ai ajouté la note.", "Creo que sí.", "No lo anoto.", "Lo he anotado.", "Credo di sì.", "Non lo aggiungo.", "L'ho aggiunto.",
+      "Eklemiyorum.", "Listeye ekledim.", "İki görev var.", "لا أضيف شيئا.", "لديك مهمتان.", "أكتب لك قصيدة.",
+    ])
+      expect(saysItWrites(reply), reply).toBe(false);
   });
 
   it("are read where one stands without the list around it, and said to be lost where several do", async () => {
