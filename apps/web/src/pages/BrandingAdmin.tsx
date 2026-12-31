@@ -5,6 +5,7 @@ import { APP_NAME_MAX, DEFAULT_APP_NAME, LOGO_MAX_BYTES, t, type Branding, type 
 import { api } from "../lib/api";
 import { BrandLogo, useBranding, useSetBranding } from "../lib/branding";
 import { pickFiles } from "../editor/upload";
+import { WithHelp } from "../components/HelpSign";
 import { Button, ErrorText } from "../components/ui";
 
 const settingsKey = ["admin", "settings"];
@@ -69,7 +70,9 @@ export function BrandingAdmin() {
 
   return (
     <section data-branding-admin>
-      <h2 className="mb-1 text-lg font-semibold">{t("branding.title")}</h2>
+      <WithHelp about={t("branding.title")} more={t("branding.introMore")} className="mb-1">
+        <h2 className="text-lg font-semibold">{t("branding.title")}</h2>
+      </WithHelp>
       <p className="mb-4 text-sm text-neutral-500">{t("branding.intro")}</p>
       <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_16rem]">
         <div className="space-y-5">

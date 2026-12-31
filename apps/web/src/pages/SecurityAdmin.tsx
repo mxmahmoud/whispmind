@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { FILE_IMPORT_MB_MAX, t, type InstanceSettings } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { CheckSetting, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText } from "../components/ui";
 import { checkForUpdate, readUpdate, UpdateState, useUpdateStatus } from "../components/UpdateNotice";
 import { hostList, imageImportsChange } from "../lib/imageImportHosts";
@@ -47,42 +48,35 @@ export function SecurityAdmin() {
   return (
     <section data-security-admin>
       <h2 className="mb-3 text-lg font-semibold">{t("admin.security")}</h2>
-      <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-0.5" checked={s.webhooks} onChange={(e) => void save({ webhooks: e.target.checked })} data-webhooks-setting />
-        <span>
-          <span className="block font-medium">{t("admin.webhooks")}</span>
-          <span className="block text-neutral-500">{t("admin.webhooksHelp")}</span>
-        </span>
-      </label>
-      <label className={`mt-4 flex items-start gap-2 text-sm ${s.webhooks ? "" : "opacity-60"}`}>
-        <input
-          type="checkbox"
-          className="mt-0.5"
-          checked={s.webhookPrivateNetworks}
-          disabled={!s.webhooks}
-          onChange={(e) => void save({ webhookPrivateNetworks: e.target.checked })}
-        />
-        <span>
-          <span className="block font-medium">{t("admin.webhookPrivate")}</span>
-          <span className="block text-neutral-500">{t("admin.webhookPrivateHelp")}</span>
-        </span>
-      </label>
-      <label className="mt-4 flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="mt-0.5"
-          checked={s.imageImports}
-          onChange={(e) => {
-            const change = imageImportsChange(e.target.checked, hosts);
-            void save(change).then((ok) => ok && change.imageImportHosts && setHosts(null));
-          }}
-          data-image-imports-setting
-        />
-        <span>
-          <span className="block font-medium">{t("admin.imageImports")}</span>
-          <span className="block text-neutral-500">{t("admin.imageImportsHelp")}</span>
-        </span>
-      </label>
+      <CheckSetting
+        label={t("admin.webhooks")}
+        help={t("admin.webhooksHelp")}
+        more={t("admin.webhooksMore")}
+        checked={s.webhooks}
+        onChange={(e) => void save({ webhooks: e.target.checked })}
+        data-webhooks-setting
+      />
+      <CheckSetting
+        className={`mt-4 ${s.webhooks ? "" : "opacity-60"}`}
+        label={t("admin.webhookPrivate")}
+        help={t("admin.webhookPrivateHelp")}
+        more={t("admin.webhookPrivateMore")}
+        checked={s.webhookPrivateNetworks}
+        disabled={!s.webhooks}
+        onChange={(e) => void save({ webhookPrivateNetworks: e.target.checked })}
+      />
+      <CheckSetting
+        className="mt-4"
+        label={t("admin.imageImports")}
+        help={t("admin.imageImportsHelp")}
+        more={t("admin.imageImportsMore")}
+        checked={s.imageImports}
+        onChange={(e) => {
+          const change = imageImportsChange(e.target.checked, hosts);
+          void save(change).then((ok) => ok && change.imageImportHosts && setHosts(null));
+        }}
+        data-image-imports-setting
+      />
       {/* Shown while imports are off too, so that the hosts can be listed before they are turned on. */}
       <form
         className="mt-2 ms-6 text-sm"
@@ -109,29 +103,26 @@ export function SecurityAdmin() {
           {t("common.save")}
         </Button>
       </form>
-      <label className="mt-4 flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-0.5" checked={s.weather} onChange={(e) => void save({ weather: e.target.checked })} data-weather-setting />
-        <span>
-          <span className="block font-medium">{t("admin.weather")}</span>
-          <span className="block text-neutral-500">{t("admin.weatherHelp")}</span>
-        </span>
-      </label>
+      <CheckSetting
+        className="mt-4"
+        label={t("admin.weather")}
+        help={t("admin.weatherHelp")}
+        checked={s.weather}
+        onChange={(e) => void save({ weather: e.target.checked })}
+        data-weather-setting
+      />
       {update && (
         <div className="mt-4 text-sm">
-          <label className="flex items-start gap-2">
-            <input
-              type="checkbox"
-              className="mt-0.5"
-              checked={update.fixed ? update.checking : s.updateCheck}
-              disabled={update.fixed !== null}
-              onChange={(e) => void save({ updateCheck: e.target.checked })}
-              data-update-check-setting
-            />
-            <span className="min-w-0">
-              <span className="block font-medium">{t("admin.updateCheck")}</span>
-              <span className="block text-neutral-500 [overflow-wrap:anywhere]">{t("admin.updateCheckHelp", { address: update.address })}</span>
-            </span>
-          </label>
+          <CheckSetting
+            className="[overflow-wrap:anywhere]"
+            label={t("admin.updateCheck")}
+            help={t("admin.updateCheckHelp", { address: update.address })}
+            more={t("admin.updateCheckMore")}
+            checked={update.fixed ? update.checking : s.updateCheck}
+            disabled={update.fixed !== null}
+            onChange={(e) => void save({ updateCheck: e.target.checked })}
+            data-update-check-setting
+          />
           {update.fixed && <p className="ms-[21px] mt-1">{t(update.fixed === "on" ? "admin.updateCheckOn" : "admin.updateCheckOff")}</p>}
           {/* What came of it, where it was turned on. */}
           <p className="ms-[21px] mt-1 flex flex-col text-neutral-500 empty:hidden" role="status">
@@ -139,19 +130,15 @@ export function SecurityAdmin() {
           </p>
         </div>
       )}
-      <label className="mt-4 flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="mt-0.5"
-          checked={s.deleteUnusedFiles}
-          onChange={(e) => void save({ deleteUnusedFiles: e.target.checked })}
-          data-delete-unused-files-setting
-        />
-        <span>
-          <span className="block font-medium">{t("admin.deleteUnusedFiles")}</span>
-          <span className="block text-neutral-500">{t("admin.deleteUnusedFilesHelp")}</span>
-        </span>
-      </label>
+      <CheckSetting
+        className="mt-4"
+        label={t("admin.deleteUnusedFiles")}
+        help={t("admin.deleteUnusedFilesHelp")}
+        more={t("admin.deleteUnusedFilesMore")}
+        checked={s.deleteUnusedFiles}
+        onChange={(e) => void save({ deleteUnusedFiles: e.target.checked })}
+        data-delete-unused-files-setting
+      />
       <form
         className="mt-4 text-sm"
         onSubmit={(e) => {
@@ -161,10 +148,15 @@ export function SecurityAdmin() {
         }}
         data-import-max-setting
       >
+        <WithHelp about={t("admin.importMax")} more={t("admin.importMaxMore")}>
+          <label htmlFor="import-max" className="font-medium">
+            {t("admin.importMax")}
+          </label>
+        </WithHelp>
         <label className="block">
-          <span className="block font-medium">{t("admin.importMax")}</span>
           <span className="mb-1 block text-neutral-500">{t("admin.importMaxHelp", { max: defaults.data?.importMaxMb ?? 500 })}</span>
           <input
+            id="import-max"
             type="number"
             min={1}
             max={FILE_IMPORT_MB_MAX}

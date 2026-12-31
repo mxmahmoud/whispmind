@@ -114,8 +114,8 @@ export const de: Catalogue = {
   "activity.title": "Was Apps geändert haben",
   "admin.admin": "Admin",
   "admin.backup": "Sicherung",
-  "admin.backupHelp":
-    "Lädt ganz Whispmind als ZIP-Datei herunter: die Datenbank (Konten, Seiten, Datenbanken), angehängte Dateien, Profilbilder und Plugins. Zum Wiederherstellen stoppst du den Container und ersetzt den Ordner <b>/data</b> durch den Inhalt der ZIP-Datei.",
+  "admin.backupHelp": "Lädt ganz Whispmind als ZIP-Datei herunter: die Datenbank (Konten, Seiten, Datenbanken), angehängte Dateien, Profilbilder und Plugins.",
+  "admin.backupMore": "Zum Wiederherstellen stoppst du den Container und ersetzt den Ordner <b>/data</b> durch den Inhalt der ZIP-Datei.",
   "admin.backupFilesInBucket":
     "Angehängte Dateien liegen in <b>{bucket}</b>: Sicherungen enthalten alles andere und einen Hinweis, wo die Dateien sind. Sichere den Bucket separat, dort wo er liegt (Versionierung, Replikation).",
   "admin.createLink": "Link erstellen",
@@ -157,30 +157,37 @@ export const de: Catalogue = {
   "admin.users": "Benutzer",
   "admin.version": "Whispmind-Version {version}",
   "admin.webhooks": "Webhooks in Buttons und Routinen erlauben",
-  "admin.webhooksHelp":
-    "Ein: Bei einem Webhook-Schritt in einem Button oder einer Routine ruft der Server die dort eingetragene Adresse auf. Aus: Der Server ruft keine Webhooks auf. Die Schritte davor laufen noch, dann bricht der Button oder die Routine mit einem Fehler ab.",
+  "admin.webhooksHelp": "Ein: Bei einem Webhook-Schritt in einem Button oder einer Routine ruft der Server die dort eingetragene Adresse auf.",
+  "admin.webhooksMore": "Aus: Der Server ruft keine Webhooks auf. Die Schritte davor laufen noch, dann bricht der Button oder die Routine mit einem Fehler ab.",
   "admin.webhookPrivate": "Webhooks ins lokale Netzwerk erlauben",
   "admin.webhookPrivateHelp":
-    "Aus: Webhooks erreichen nur Adressen im Internet. Schalte es ein, um Home Assistant, n8n oder einen anderen Dienst in deinem Heim- oder Firmennetz aufzurufen. Dann kann aber jeder, der eine Seite bearbeiten darf, den Server diese Adressen aufrufen lassen. Lass es aus, wenn Personen ein Konto haben, denen du nicht ganz vertraust.",
+    "Dann kann jeder, der eine Seite bearbeiten darf, den Server dort Adressen aufrufen lassen. Lass es aus, wenn Personen ein Konto haben, denen du nicht ganz vertraust.",
+  "admin.webhookPrivateMore":
+    "Aus: Webhooks erreichen nur Adressen im Internet. Schalte es ein, um Home Assistant, n8n oder einen anderen Dienst in deinem Heim- oder Firmennetz aufzurufen.",
   "admin.weather": "Wetter-Widget",
   "admin.weatherHelp":
     "Seiten können das Wetter für einen Ort anzeigen. Der Server holt dafür die Vorhersagen von Open-Meteo (open-meteo.com) und fragt dort auch nach, wenn jemand einen Ort sucht. Die Browser selbst verbinden sich nie mit Open-Meteo. Aus: Das Widget meldet, dass das Wetter ausgeschaltet ist.",
   "admin.updateCheck": "Administratoren Bescheid geben, wenn es eine neue Version gibt",
   "admin.updateCheckHelp":
-    "Der Server fragt dann {address} nach der neuesten Version, einmal sofort und danach zweimal am Tag, und schickt nichts über sich mit. Gibt es eine, steht es hier als Hinweis. Installiert wird nichts von selbst: Du aktualisierst, wann du willst.",
+    "Der Server fragt dann {address} nach der neuesten Version, einmal sofort und danach zweimal am Tag, und schickt nichts über sich mit.",
+  "admin.updateCheckMore": "Gibt es eine, steht es hier als Hinweis. Installiert wird nichts von selbst: Du aktualisierst, wann du willst.",
   "admin.updateCheckOn": "Eingeschaltet, weil auf dem Server UPDATE_CHECK_URL gesetzt ist.",
   "admin.updateCheckOff": "Ausgeschaltet, weil auf dem Server UPDATE_CHECK=false gesetzt ist.",
   "admin.imageImports": "Import von Bildern über Webadressen erlauben",
   "admin.imageImportsHelp":
-    "Ein: Wer eine Datenbank bearbeiten darf, kann Bilder über ihre Webadresse importieren, auch mit einem API-Token oder über einen per MCP verbundenen Agenten. Der Server lädt sie herunter und hängt sie als Dateien oder Titelbild an Datenbankzeilen an (bis zu 100 auf einmal; nur öffentliche Adressen auf den üblichen Ports, wie bei einem Titelbild aus einem Link). So kann aber auch jeder, der eine Datenbank bearbeiten darf, den Server Adressen abrufen lassen. Lass es aus, wenn Personen ein Konto haben, denen du nicht ganz vertraust. Aus: Der Server lehnt ab und lädt nichts herunter.",
+    "Jeder, der eine Datenbank bearbeiten darf, kann dann den Server Adressen abrufen lassen. Lass es aus, wenn Personen ein Konto haben, denen du nicht ganz vertraust.",
+  "admin.imageImportsMore":
+    "Ein: Wer eine Datenbank bearbeiten darf, kann Bilder über ihre Webadresse importieren, auch mit einem API-Token oder über einen per MCP verbundenen Agenten. Der Server lädt sie herunter und hängt sie als Dateien oder Titelbild an Datenbankzeilen an (bis zu 100 auf einmal; nur öffentliche Adressen auf den üblichen Ports, wie bei einem Titelbild aus einem Link). Aus: Der Server lehnt ab und lädt nichts herunter.",
   "admin.imageImportHosts": "Erlaubte Hosts für Bilder",
   "admin.imageImportHostsHelp":
     "Ein Hostname pro Zeile; ein Name erlaubt auch seine Subdomains (example.org erlaubt images.example.org). Leer: jeder öffentliche Host.",
   "admin.importMax": "Größter Import aus Dateien, in MB",
-  "admin.importMaxHelp":
-    "So viel darf man auf einmal senden, wenn man Dateien importiert, zum Beispiel den Export aus einer anderen App. Leer: {max} MB. Während des Imports braucht der Server ein Mehrfaches davon an freiem Speicherplatz. Ein Proxy vor dem Server hat eine eigene Grenze, die mindestens so hoch sein muss.",
+  "admin.importMaxHelp": "So viel darf man auf einmal senden, wenn man Dateien importiert, zum Beispiel den Export aus einer anderen App. Leer: {max} MB.",
+  "admin.importMaxMore":
+    "Während des Imports braucht der Server ein Mehrfaches davon an freiem Speicherplatz. Ein Proxy vor dem Server hat eine eigene Grenze, die mindestens so hoch sein muss.",
   "admin.deleteUnusedFiles": "Nicht mehr verwendete Dateien löschen",
-  "admin.deleteUnusedFilesHelp":
+  "admin.deleteUnusedFilesHelp": "Der Server löscht sie dann nach 7 Tagen endgültig.",
+  "admin.deleteUnusedFilesMore":
     "Ein: Der Server sucht alle 6 Stunden nach angehängten Dateien, die nirgends mehr vorkommen (gelöschte Blöcke, geleerte Zellen, ersetzte Titelbilder, hochgeladene, aber nie eingefügte Bilder). Werden sie nach 7 Tagen immer noch nicht verwendet, löscht er sie. Dateien, die noch in einer älteren Version einer Seite, im Papierkorb, in einer Vorlage oder in einem Kommentar vorkommen, bleiben. Aus: Dateien bleiben, bis jemand „Datei löschen“ wählt.",
   "ai.about.help": "Was der Assistent immer über dich wissen soll: was du magst und was nicht, was du isst, für wen du planst und was er nie vorschlagen soll.",
   "ai.about.left": { one: "Noch {count} Zeichen", other: "Noch {count} Zeichen" },
@@ -1309,8 +1316,9 @@ export const de: Catalogue = {
   "board.new": "Neu",
   "board.noGroup":
     "Das Board sortiert Zeilen nach einer Eigenschaft in Spalten. Füge eine Spalte vom Typ „Auswahl“ hinzu (zum Beispiel für einen Status) oder wähle über „Spalten“ eine Eigenschaft.",
-  "branding.intro":
-    "Gib der App deinen eigenen Namen und dein Logo. Sie erscheinen dann statt der von Whispmind in der Seitenleiste, auf der Anmeldeseite, im Browser-Tab, in der installierten App und in E-Mails.",
+  "branding.intro": "Gib der App deinen eigenen Namen und dein Logo.",
+  "branding.introMore":
+    "Sie erscheinen statt der von Whispmind in der Seitenleiste, auf der Anmeldeseite, im Browser-Tab, in der installierten App und in E-Mails.",
   "branding.logo": "Logo",
   "branding.logoHelp": "PNG, JPEG, WebP, GIF oder SVG, höchstens 1 MB. Ein quadratisches Bild wirkt am besten: Es ist auch das Symbol im Browser-Tab.",
   "branding.name": "Name",
@@ -1746,8 +1754,8 @@ export const de: Catalogue = {
   "fonts.uploadHelp":
     "WOFF2, WOFF, TTF oder OTF, bis 5 MB, eine Datei pro Schriftart (eine variable Schrift enthält alle Stärken). Prüfe, ob die Lizenz die Nutzung auf einer Website erlaubt.",
   "gallery.adminImport": "Vorlagendatei importieren",
-  "gallery.adminIntro":
-    "Die Galerie erscheint auf jeder leeren Seite und in der Befehlspalette. Sie enthält die mitgelieferten Vorlagen, die unten mit dem ganzen Server geteilten und die aus den eigenen Bereichen.",
+  "gallery.adminIntro": "Die Galerie erscheint auf jeder leeren Seite und in der Befehlspalette.",
+  "gallery.adminIntroMore": "Sie enthält die mitgelieferten Vorlagen, die unten mit dem ganzen Server geteilten und die aus den eigenen Bereichen.",
   "gallery.adminTitle": "Vorlagengalerie",
   "gallery.automationsPaused": { one: "{count} Routine hinzugefügt. Sie ist noch pausiert.", other: "{count} Routinen hinzugefügt. Sie sind noch pausiert." },
   "gallery.automationsPausedHelp": "Prüfe jede Routine und schalte sie dann in den Routinen ihrer Datenbank ein.",
@@ -1805,8 +1813,8 @@ export const de: Catalogue = {
   },
   "gallery.rows": { one: "{count} Zeile", other: "{count} Zeilen" },
   "gallery.search": "Vorlagen suchen",
-  "gallery.serverHelp":
-    "So teilst du eine Vorlage mit allen: Öffne ihre Seite und wähle im Banner „Mit dem ganzen Server teilen“. Teilst du sie noch einmal, wird die Kopie aktualisiert. Du kannst hier auch Vorlagendateien importieren.",
+  "gallery.serverHelp": "So teilst du eine Vorlage mit allen: Öffne ihre Seite und wähle im Banner „Mit dem ganzen Server teilen“.",
+  "gallery.serverMore": "Teilst du sie noch einmal, wird die Kopie aktualisiert. Du kannst hier auch Vorlagendateien importieren.",
   "gallery.serverNone": "Noch keine Vorlagen mit dem ganzen Server geteilt.",
   "gallery.serverTemplates": "Vorlagen auf diesem Server",
   "gallery.share": "Mit dem ganzen Server teilen",
@@ -2087,7 +2095,8 @@ export const de: Catalogue = {
   "cover.tooLarge": "Das Bild ist zu groß (höchstens {max} MB).",
   "cover.upload": "Bild hochladen",
   "coverAdmin.help":
-    "Fotodatenbanken, in denen man nach Titelbildern suchen kann. Die Suche läuft über den Server, die Schlüssel gelangen nie in den Browser. Ausgewählte Fotos werden mit dem Namen des Fotografen in die Dateien der Seite kopiert (außer bei Unsplash: Dort müssen die Fotos von den eigenen Servern geladen werden).",
+    "Fotodatenbanken, in denen man nach Titelbildern suchen kann. Die Suche läuft über den Server, die Schlüssel gelangen nie in den Browser. Fotos von Unsplash werden von dessen eigenen Servern geladen.",
+  "coverAdmin.helpMore": "Andere Fotos werden mit dem Namen des Fotografen in die Dateien der Seite kopiert.",
   "coverAdmin.keyHelp": "Kostenloser Schlüssel von {name}, erhältlich auf",
   "coverAdmin.keyKeep": "Schlüssel gespeichert (einen neuen eingeben, um ihn zu ersetzen)",
   "coverAdmin.keyMissing": "Kein Schlüssel",
@@ -4293,7 +4302,9 @@ export const de: Catalogue = {
   "sso.label": "Beschriftung des Buttons",
   "sso.linkByEmail": "Vorhandene Konten über ihre E-Mail-Adresse verknüpfen",
   "sso.linkByEmailHelp":
-    "Ein: Wer sich zum ersten Mal per SSO anmeldet, erhält das vorhandene Konto mit derselben Adresse, auch bei Administratoren. Lass es nur eingeschaltet, wenn dein Anbieter Adressen prüft oder selbst vergibt (Entra ID mit einem Mandanten, Google, ein selbst betriebenes Keycloak). Schalte es aus, wenn man beim Anbieter eine beliebige Adresse wählen kann: Man könnte sonst das Konto eines anderen übernehmen. Adressen, die der Anbieter als nicht bestätigt markiert, werden immer abgelehnt.",
+    "Ein: Wer sich zum ersten Mal per SSO anmeldet, erhält das vorhandene Konto mit derselben Adresse, auch bei Administratoren. Schalte es aus, wenn man beim Anbieter eine beliebige Adresse wählen kann: Man könnte sonst das Konto eines anderen übernehmen.",
+  "sso.linkByEmailMore":
+    "Lass es nur eingeschaltet, wenn dein Anbieter Adressen prüft oder selbst vergibt (Entra ID mit einem Mandanten, Google, ein selbst betriebenes Keycloak). Adressen, die der Anbieter als nicht bestätigt markiert, werden immer abgelehnt.",
   "sso.off": "Single Sign-on ist nicht eingerichtet.",
   "sso.offStatus": "Ausgeschaltet",
   "sso.on": "Eingeschaltet, mit {label}",
@@ -4306,7 +4317,8 @@ export const de: Catalogue = {
   "sso.redirectUriHelp": "Gib diese Adresse beim Anbieter an (in Entra ID: Authentifizierung > Web > Umleitungs-URIs).",
   "sso.saved": "SSO-Einstellungen gespeichert.",
   "sso.scimHelp":
-    "Der Anbieter erstellt Konten, hält Namen und Adressen aktuell und deaktiviert die Konten ausgeschiedener Personen, alles innerhalb weniger Minuten. In Entra ID: Unternehmensanwendungen > deine App > Bereitstellung > Automatisch.",
+    "Der Anbieter erstellt Konten, hält Namen und Adressen aktuell und deaktiviert die Konten ausgeschiedener Personen, alles innerhalb weniger Minuten.",
+  "sso.scimMore": "In Entra ID: Unternehmensanwendungen > deine App > Bereitstellung > Automatisch.",
   "sso.scimNewToken": "Neues Token",
   "sso.scimOn": "SCIM ist eingeschaltet",
   "sso.scimTitle": "Automatische Bereitstellung (SCIM)",

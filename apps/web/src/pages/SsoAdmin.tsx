@@ -4,6 +4,7 @@ import { Check, Copy } from "lucide-react";
 import { t, type SsoSettings, type SsoSignup } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { copyText } from "../lib/browser";
+import { CheckSetting, WithHelp } from "../components/HelpSign";
 import { Button, Select } from "../components/ui";
 
 const key = ["admin", "sso"];
@@ -275,37 +276,23 @@ export function SsoAdmin() {
             />,
             t("sso.sessionHoursHelp"),
           )}
-          <label className="flex items-start gap-2 pt-6 text-sm">
-            <input
-              type="checkbox"
-              className="mt-0.5"
-              checked={form.passwordLogin}
-              onChange={(e) => set({ passwordLogin: e.target.checked })}
-            />
-            <span>
-              <span className="block font-medium">
-                {t("sso.passwordLogin")}
-              </span>
-              <span className="block text-xs text-neutral-500">
-                {t("sso.passwordLoginHelp")}
-              </span>
-            </span>
-          </label>
-        </div>
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={form.linkByEmail}
-            onChange={(e) => set({ linkByEmail: e.target.checked })}
+          <CheckSetting
+            small
+            className="pt-6"
+            label={t("sso.passwordLogin")}
+            help={t("sso.passwordLoginHelp")}
+            checked={form.passwordLogin}
+            onChange={(e) => set({ passwordLogin: e.target.checked })}
           />
-          <span>
-            <span className="block font-medium">{t("sso.linkByEmail")}</span>
-            <span className="block text-xs text-neutral-500">
-              {t("sso.linkByEmailHelp")}
-            </span>
-          </span>
-        </label>
+        </div>
+        <CheckSetting
+          small
+          label={t("sso.linkByEmail")}
+          help={t("sso.linkByEmailHelp")}
+          more={t("sso.linkByEmailMore")}
+          checked={form.linkByEmail}
+          onChange={(e) => set({ linkByEmail: e.target.checked })}
+        />
         {error && (
           <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
         )}
@@ -344,7 +331,9 @@ export function SsoAdmin() {
           className="mt-6 space-y-3 border-t border-neutral-200 pt-4 dark:border-neutral-800"
           data-scim
         >
-          <h3 className="font-semibold">{t("sso.scimTitle")}</h3>
+          <WithHelp about={t("sso.scimTitle")} more={t("sso.scimMore")}>
+            <h3 className="font-semibold">{t("sso.scimTitle")}</h3>
+          </WithHelp>
           <p className="text-sm text-neutral-500">{t("sso.scimHelp")}</p>
           <CopyRow label={t("sso.scimUrl")} value={s.scim.url} />
           {scimToken && (

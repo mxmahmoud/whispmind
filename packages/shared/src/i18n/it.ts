@@ -112,8 +112,8 @@ export const it: Catalogue = {
   "activity.title": "Cosa hanno modificato le app",
   "admin.admin": "Admin",
   "admin.backup": "Backup",
-  "admin.backupHelp":
-    "Scarica tutto Whispmind in un file .zip: il database (account, pagine, database), i file allegati, le foto profilo e i plugin. Per ripristinare, ferma il container ed estrai lo zip al posto della cartella <b>/data</b>.",
+  "admin.backupHelp": "Scarica tutto Whispmind in un file .zip: il database (account, pagine, database), i file allegati, le foto profilo e i plugin.",
+  "admin.backupMore": "Per ripristinare, ferma il container ed estrai lo zip al posto della cartella <b>/data</b>.",
   "admin.backupFilesInBucket":
     "I file allegati sono conservati in <b>{bucket}</b>: i backup contengono tutto il resto e una nota che dice dove sono i file. Fai il backup del bucket dal suo lato (versionamento, replica).",
   "admin.createLink": "Crea link",
@@ -155,30 +155,37 @@ export const it: Catalogue = {
   "admin.users": "Utenti",
   "admin.version": "Whispmind versione {version}",
   "admin.webhooks": "Consenti a pulsanti e routine di chiamare webhook",
-  "admin.webhooksHelp":
-    "Se attivato, i passaggi webhook di pulsanti e routine fanno chiamare al server l'indirizzo che contengono. Se disattivato, il server non chiama nessun indirizzo: un pulsante o una routine che arriva a un passaggio webhook si ferma lì con un errore, dopo i passaggi precedenti.",
+  "admin.webhooksHelp": "Se attivato, i passaggi webhook di pulsanti e routine fanno chiamare al server l'indirizzo che contengono.",
+  "admin.webhooksMore":
+    "Se disattivato, il server non chiama nessun indirizzo: un pulsante o una routine che arriva a un passaggio webhook si ferma lì con un errore, dopo i passaggi precedenti.",
   "admin.webhookPrivate": "Consenti ai webhook dei pulsanti di chiamare la rete locale",
   "admin.webhookPrivateHelp":
-    "Se disattivato, un webhook raggiunge solo internet. Attivalo per chiamare Home Assistant, n8n o un altro servizio della rete di casa o aziendale. Chiunque possa modificare una pagina potrà allora far chiamare questi indirizzi al server: lascialo disattivato se hanno un account persone di cui non ti fidi del tutto.",
+    "Chiunque possa modificare una pagina potrà allora far chiamare al server gli indirizzi di quella rete: lascialo disattivato se hanno un account persone di cui non ti fidi del tutto.",
+  "admin.webhookPrivateMore":
+    "Se disattivato, un webhook raggiunge solo internet. Attivalo per chiamare Home Assistant, n8n o un altro servizio della rete di casa o aziendale.",
   "admin.weather": "Widget meteo",
   "admin.weatherHelp":
     "Le pagine possono mostrare il meteo di un luogo. Il server chiede allora a Open-Meteo (open-meteo.com) le previsioni dei luoghi mostrati, e i nomi dei luoghi quando qualcuno ne cerca uno; i browser non lo contattano mai. Disattivato, il widget indica che il meteo è disattivato.",
   "admin.updateCheck": "Avvisa gli amministratori quando esce una nuova versione",
-  "admin.updateCheckHelp":
-    "Il server chiede allora a {address} qual è l'ultima versione, subito e poi due volte al giorno, senza inviare nulla su di sé. Se ce n'è una nuova, qui compare un avviso. Nulla si installa da solo: aggiorni quando vuoi.",
+  "admin.updateCheckHelp": "Il server chiede allora a {address} qual è l'ultima versione, subito e poi due volte al giorno, senza inviare nulla su di sé.",
+  "admin.updateCheckMore": "Se ce n'è una nuova, qui compare un avviso. Nulla si installa da solo: aggiorni quando vuoi.",
   "admin.updateCheckOn": "Attivo perché sul server è impostato UPDATE_CHECK_URL.",
   "admin.updateCheckOff": "Disattivato perché sul server è impostato UPDATE_CHECK=false.",
   "admin.imageImports": "Consenti a editor e agenti di importare immagini da indirizzi",
   "admin.imageImportsHelp":
-    "Se attivato, il server scarica le immagini di cui gli editor, i loro token API o gli agenti collegati via MCP indicano l'indirizzo, e le allega alle righe dei database, tra i loro file o come copertina (fino a 100 alla volta; solo indirizzi pubblici sulle porte usuali, come per una copertina copiata da un link). Chiunque possa modificare un database potrà allora far chiamare indirizzi al server: lascialo disattivato se hanno un account persone di cui non ti fidi del tutto. Se disattivato, il server rifiuta e non scarica nulla.",
+    "Chiunque possa modificare un database potrà allora far chiamare indirizzi al server: lascialo disattivato se hanno un account persone di cui non ti fidi del tutto.",
+  "admin.imageImportsMore":
+    "Se attivato, il server scarica le immagini di cui gli editor, i loro token API o gli agenti collegati via MCP indicano l'indirizzo, e le allega alle righe dei database, tra i loro file o come copertina (fino a 100 alla volta; solo indirizzi pubblici sulle porte usuali, come per una copertina copiata da un link). Se disattivato, il server rifiuta e non scarica nulla.",
   "admin.imageImportHosts": "Host da cui possono provenire le immagini",
   "admin.imageImportHostsHelp":
     "Un nome host per riga; un nome consente anche i suoi sottodomini (example.org consente images.example.org). Vuoto: qualsiasi host pubblico.",
   "admin.importMax": "Dimensione massima di un'importazione da file, in MB",
-  "admin.importMaxHelp":
-    "Quanto si può inviare in una volta importando dei file, per esempio l'esportazione di un altro strumento. Vuoto: {max} MB. Mentre è in corso, un'importazione richiede sul server uno spazio libero pari a più volte la sua dimensione. Un proxy davanti al server ha un limite proprio, che deve essere almeno altrettanto alto.",
+  "admin.importMaxHelp": "Quanto si può inviare in una volta importando dei file, per esempio l'esportazione di un altro strumento. Vuoto: {max} MB.",
+  "admin.importMaxMore":
+    "Mentre è in corso, un'importazione richiede sul server uno spazio libero pari a più volte la sua dimensione. Un proxy davanti al server ha un limite proprio, che deve essere almeno altrettanto alto.",
   "admin.deleteUnusedFiles": "Elimina i file allegati non più usati",
-  "admin.deleteUnusedFilesHelp":
+  "admin.deleteUnusedFilesHelp": "Il server li elimina allora definitivamente dopo 7 giorni.",
+  "admin.deleteUnusedFilesMore":
     "Se attivato, il server cerca ogni 6 ore i file allegati che non compaiono più da nessuna parte (blocchi eliminati, celle svuotate, copertine sostituite, immagini trascinate ma mai inserite) ed elimina quelli ancora inutilizzati 7 giorni dopo, a meno che non siano ancora in una versione precedente di una pagina, in una pagina nel cestino, in un modello o in un commento. Se disattivato, restano finché qualcuno non sceglie Elimina file.",
   "ai.about.help": "Ciò che l'assistente deve sempre sapere di te: cosa ti piace e cosa no, cosa mangi, per chi organizzi, cosa non deve mai proporre.",
   "ai.about.left": { one: "{count} carattere rimasto", other: "{count} caratteri rimasti" },
@@ -1261,8 +1268,9 @@ export const it: Catalogue = {
   "board.new": "Nuovo",
   "board.noGroup":
     "La bacheca ordina le righe in colonne in base a una proprietà. Aggiungi una colonna «Selezione» (uno stato, per esempio) o scegli una proprietà con il pulsante «Colonne».",
-  "branding.intro":
-    "Dai all'app il tuo nome e il tuo logo: sostituiscono quelli di Whispmind nella barra laterale, nella pagina di accesso, nella scheda del browser, nell'app installata e nelle email.",
+  "branding.intro": "Dai all'app il tuo nome e il tuo logo.",
+  "branding.introMore":
+    "Sostituiscono quelli di Whispmind nella barra laterale, nella pagina di accesso, nella scheda del browser, nell'app installata e nelle email.",
   "branding.logo": "Logo",
   "branding.logoHelp": "PNG, JPEG, WebP, GIF o SVG, al massimo 1 MB. Un'immagine quadrata rende meglio: è anche l'icona della scheda del browser.",
   "branding.name": "Nome",
@@ -1687,8 +1695,8 @@ export const it: Catalogue = {
   "fonts.uploadHelp":
     "WOFF2, WOFF, TTF o OTF, fino a 5 MB, un file per carattere (un carattere variabile contiene tutti i pesi). Verifica che la licenza ne consenta l'uso su un sito web.",
   "gallery.adminImport": "Importa un file di modello",
-  "gallery.adminIntro":
-    "La galleria propone modelli su ogni pagina vuota e dalla tavolozza dei comandi: i modelli pronti, quelli condivisi con tutto il server qui sotto e le pagine modello degli spazi di ciascuno.",
+  "gallery.adminIntro": "La galleria propone modelli su ogni pagina vuota e dalla tavolozza dei comandi.",
+  "gallery.adminIntroMore": "Contiene i modelli pronti, quelli condivisi con tutto il server qui sotto e le pagine modello degli spazi di ciascuno.",
   "gallery.adminTitle": "Galleria di modelli",
   "gallery.automationsPaused": { one: "È stata aggiunta {count} routine, in pausa.", other: "Sono state aggiunte {count} routine, in pausa." },
   "gallery.automationsPausedHelp": "Controlla cosa fa ciascuna, poi attivala nelle routine del suo database.",
@@ -1742,8 +1750,8 @@ export const it: Catalogue = {
   },
   "gallery.rows": { one: "{count} riga", other: "{count} righe" },
   "gallery.search": "Cerca un modello",
-  "gallery.serverHelp":
-    "Per condividere un modello con tutti, apri la sua pagina e scegli «Condividi con tutto il server» nel suo banner; condividerlo di nuovo aggiorna la copia. Qui si possono importare anche file di modello.",
+  "gallery.serverHelp": "Per condividere un modello con tutti, apri la sua pagina e scegli «Condividi con tutto il server» nel suo banner.",
+  "gallery.serverMore": "Condividerlo di nuovo aggiorna la copia. Qui si possono importare anche file di modello.",
   "gallery.serverNone": "Ancora nessun modello condiviso con tutto il server.",
   "gallery.serverTemplates": "Modelli del server",
   "gallery.share": "Condividi con tutto il server",
@@ -2022,7 +2030,8 @@ export const it: Catalogue = {
   "cover.tooLarge": "L'immagine è troppo grande (massimo {max} MB).",
   "cover.upload": "Carica un'immagine",
   "coverAdmin.help":
-    "Archivi di immagini in cui cercare quando si sceglie la copertina di una pagina. Le ricerche passano dal server: le chiavi non arrivano mai ai browser. Le foto scelte vengono copiate nei file della pagina (tranne Unsplash, le cui regole chiedono di mostrare le foto dai suoi server), con il credito del fotografo.",
+    "Archivi di immagini in cui cercare quando si sceglie la copertina di una pagina. Le ricerche passano dal server: le chiavi non arrivano mai ai browser. Le foto di Unsplash vengono mostrate dai suoi server.",
+  "coverAdmin.helpMore": "Le altre foto vengono copiate nei file della pagina, con il credito del fotografo.",
   "coverAdmin.keyHelp": "Una chiave gratuita di {name}, da creare su",
   "coverAdmin.keyKeep": "Chiave salvata (inseriscine un'altra per sostituirla)",
   "coverAdmin.keyMissing": "Nessuna chiave",
@@ -4180,7 +4189,9 @@ export const it: Catalogue = {
   "sso.label": "Nome del pulsante",
   "sso.linkByEmail": "Collega gli account esistenti tramite il loro indirizzo email",
   "sso.linkByEmailHelp":
-    "Attivo: chi accede con SSO per la prima volta ottiene l'account esistente con lo stesso indirizzo, amministratori compresi. Lascialo attivo solo se il tuo provider verifica gli indirizzi o li assegna lui stesso (Entra ID con un solo tenant, Google, un Keycloak gestito da te). Disattivalo se le persone possono scegliere qualsiasi indirizzo presso il provider: potrebbero prendersi l'account di qualcun altro. Gli indirizzi che il provider segna come non verificati vengono sempre rifiutati.",
+    "Attivo: chi accede con SSO per la prima volta ottiene l'account esistente con lo stesso indirizzo, amministratori compresi. Disattivalo se le persone possono scegliere qualsiasi indirizzo presso il provider: potrebbero prendersi l'account di qualcun altro.",
+  "sso.linkByEmailMore":
+    "Lascialo attivo solo se il tuo provider verifica gli indirizzi o li assegna lui stesso (Entra ID con un solo tenant, Google, un Keycloak gestito da te). Gli indirizzi che il provider segna come non verificati vengono sempre rifiutati.",
   "sso.off": "Il single sign-on non è configurato.",
   "sso.offStatus": "Disattivato",
   "sso.on": "Attivo, con {label}",
@@ -4192,8 +4203,8 @@ export const it: Catalogue = {
   "sso.redirectUri": "URI di reindirizzamento",
   "sso.redirectUriHelp": "Fornisci questo indirizzo al provider (in Entra ID: Autenticazione > Web > URI di reindirizzamento).",
   "sso.saved": "SSO salvato.",
-  "sso.scimHelp":
-    "Il provider crea gli account, mantiene aggiornati nomi e indirizzi e disattiva chi se ne va, nel giro di pochi minuti. In Entra ID: Applicazioni aziendali > la tua app > Provisioning > Automatico.",
+  "sso.scimHelp": "Il provider crea gli account, mantiene aggiornati nomi e indirizzi e disattiva chi se ne va, nel giro di pochi minuti.",
+  "sso.scimMore": "In Entra ID: Applicazioni aziendali > la tua app > Provisioning > Automatico.",
   "sso.scimNewToken": "Nuovo token",
   "sso.scimOn": "SCIM è attivo",
   "sso.scimTitle": "Provisioning automatico (SCIM)",

@@ -112,7 +112,8 @@ export const fr: Messages = {
   "admin.admin": "Admin",
   "admin.backup": "Sauvegarde",
   "admin.backupHelp":
-    "Télécharge tout Whispmind dans un fichier .zip : la base de données (comptes, pages, bases), les fichiers joints, les photos de profil et les plugins. Pour restaurer, décompressez-le dans le dossier <b>/data</b> à la place de l'ancien, conteneur arrêté.",
+    "Télécharge tout Whispmind dans un fichier .zip : la base de données (comptes, pages, bases), les fichiers joints, les photos de profil et les plugins.",
+  "admin.backupMore": "Pour restaurer, décompressez-le dans le dossier <b>/data</b> à la place de l'ancien, conteneur arrêté.",
   "admin.createLink": "Créer le lien",
   "admin.disable": "Désactiver",
   "admin.downloadBackup": "Télécharger une sauvegarde",
@@ -154,30 +155,38 @@ export const fr: Messages = {
   "admin.users": "Utilisateurs",
   "admin.version": "Version de Whispmind : {version}",
   "admin.webhooks": "Autoriser les boutons et les routines à appeler des webhooks",
-  "admin.webhooksHelp":
-    "Activé : le serveur peut appeler l'adresse écrite dans une étape webhook d'un bouton ou d'une routine. Désactivé : il n'en appelle aucune, et un bouton ou une routine qui arrive à une étape webhook s'arrête là avec une erreur, après les étapes qui la précèdent.",
+  "admin.webhooksHelp": "Activé : le serveur peut appeler l'adresse écrite dans une étape webhook d'un bouton ou d'une routine.",
+  "admin.webhooksMore":
+    "Désactivé : il n'en appelle aucune, et un bouton ou une routine qui arrive à une étape webhook s'arrête là avec une erreur, après les étapes qui la précèdent.",
   "admin.webhookPrivate": "Autoriser les webhooks des boutons vers le réseau local",
   "admin.webhookPrivateHelp":
-    "Désactivé : un webhook n'atteint qu'internet. Activez-le pour appeler Home Assistant, n8n ou un autre service de votre réseau domestique ou d'entreprise. Toute personne pouvant modifier une page peut alors faire appeler ces adresses par le serveur : laissez désactivé si des personnes en qui vous n'avez pas toute confiance ont un compte.",
+    "Toute personne pouvant modifier une page peut alors y faire appeler des adresses par le serveur : laissez désactivé si des personnes en qui vous n'avez pas toute confiance ont un compte.",
+  "admin.webhookPrivateMore":
+    "Désactivé : un webhook n'atteint qu'internet. Activez-le pour appeler Home Assistant, n8n ou un autre service de votre réseau domestique ou d'entreprise.",
   "admin.weather": "Widget météo",
   "admin.weatherHelp":
     "Les pages peuvent afficher la météo d'un lieu. Le serveur demande alors à Open-Meteo (open-meteo.com) les prévisions des lieux affichés, et les noms de lieux quand quelqu'un en cherche un ; les navigateurs ne le contactent jamais. Désactivé : le widget indique que la météo est désactivée.",
   "admin.updateCheck": "Prévenir les administrateurs quand une nouvelle version est disponible",
   "admin.updateCheckHelp":
-    "Le serveur demande alors à {address} quelle est la dernière version, tout de suite puis deux fois par jour, sans rien envoyer sur lui-même. S'il y en a une nouvelle, un avis s'affiche ici. Rien ne s'installe tout seul : vous mettez à jour quand vous voulez.",
+    "Le serveur demande alors à {address} quelle est la dernière version, tout de suite puis deux fois par jour, sans rien envoyer sur lui-même.",
+  "admin.updateCheckMore": "S'il y en a une nouvelle, un avis s'affiche ici. Rien ne s'installe tout seul : vous mettez à jour quand vous voulez.",
   "admin.updateCheckOn": "Activé, car UPDATE_CHECK_URL est défini sur le serveur.",
   "admin.updateCheckOff": "Désactivé, car UPDATE_CHECK=false est défini sur le serveur.",
   "admin.imageImports": "Autoriser les éditeurs et les agents à importer des images depuis des adresses",
   "admin.imageImportsHelp":
-    "Activé : le serveur télécharge les images dont les éditeurs, leurs jetons d'API ou les agents connectés en MCP donnent l'adresse, et les joint aux lignes des bases de données, dans leurs fichiers ou comme couverture (jusqu'à 100 à la fois ; adresses publiques sur les ports habituels uniquement, comme pour une couverture copiée depuis un lien). Toute personne pouvant modifier une base de données peut alors faire appeler des adresses par le serveur : laissez désactivé si des personnes en qui vous n'avez pas toute confiance ont un compte. Désactivé : le serveur refuse et ne télécharge rien.",
+    "Toute personne pouvant modifier une base de données peut alors faire appeler des adresses par le serveur : laissez désactivé si des personnes en qui vous n'avez pas toute confiance ont un compte.",
+  "admin.imageImportsMore":
+    "Activé : le serveur télécharge les images dont les éditeurs, leurs jetons d'API ou les agents connectés en MCP donnent l'adresse, et les joint aux lignes des bases de données, dans leurs fichiers ou comme couverture (jusqu'à 100 à la fois ; adresses publiques sur les ports habituels uniquement, comme pour une couverture copiée depuis un lien). Désactivé : le serveur refuse et ne télécharge rien.",
   "admin.imageImportHosts": "Hôtes d'où les images peuvent venir",
   "admin.imageImportHostsHelp":
     "Un nom d'hôte par ligne ; un nom autorise aussi ses sous-domaines (example.org autorise images.example.org). Vide : tout hôte public.",
   "admin.importMax": "Taille maximale d'un import de fichiers, en Mo",
-  "admin.importMaxHelp":
-    "Ce que l'on peut envoyer en une fois en important des fichiers, par exemple l'export d'un autre outil. Vide : {max} Mo. Pendant l'import, il faut sur le serveur un espace libre de plusieurs fois cette taille. Un proxy placé devant le serveur a sa propre limite, qui doit être au moins aussi élevée.",
+  "admin.importMaxHelp": "Ce que l'on peut envoyer en une fois en important des fichiers, par exemple l'export d'un autre outil. Vide : {max} Mo.",
+  "admin.importMaxMore":
+    "Pendant l'import, il faut sur le serveur un espace libre de plusieurs fois cette taille. Un proxy placé devant le serveur a sa propre limite, qui doit être au moins aussi élevée.",
   "admin.deleteUnusedFiles": "Supprimer les fichiers joints que plus rien n'utilise",
-  "admin.deleteUnusedFilesHelp":
+  "admin.deleteUnusedFilesHelp": "Le serveur les supprime alors définitivement au bout de 7 jours.",
+  "admin.deleteUnusedFilesMore":
     "Activé : le serveur cherche toutes les 6 heures les fichiers joints que plus rien n'affiche (blocs supprimés, cellules vidées, couvertures remplacées, images déposées sans être placées) et supprime ceux toujours inutilisés 7 jours plus tard, sauf si une ancienne version d'une page, une page de la corbeille, un modèle ou un commentaire les affiche encore. Désactivé : ils restent jusqu'à ce que quelqu'un choisisse Supprimer le fichier.",
   "ai.about.help":
     "Ce que l'assistant doit toujours savoir sur vous : ce que vous aimez ou non, ce que vous mangez, pour qui vous organisez des choses, ce qu'il ne doit jamais proposer.",
@@ -1292,8 +1301,9 @@ export const fr: Messages = {
   "board.new": "Nouvelle",
   "board.noGroup":
     "Le Kanban range les lignes en colonnes selon une propriété. Ajoutez une colonne « Sélection » (par exemple un statut), ou choisissez une propriété avec le bouton « Colonnes ».",
-  "branding.intro":
-    "Donnez à l'application votre propre nom et votre logo : ils remplacent ceux de Whispmind dans la barre latérale, sur la page de connexion, dans l'onglet du navigateur, sur l'application installée et dans les e-mails.",
+  "branding.intro": "Donnez à l'application votre propre nom et votre logo.",
+  "branding.introMore":
+    "Ils remplacent ceux de Whispmind dans la barre latérale, sur la page de connexion, dans l'onglet du navigateur, sur l'application installée et dans les e-mails.",
   "branding.logo": "Logo",
   "branding.logoHelp": "PNG, JPEG, WebP, GIF ou SVG, 1 Mo maximum. Une image carrée rend le mieux : elle sert aussi d'icône à l'onglet du navigateur.",
   "branding.name": "Nom",
@@ -1720,8 +1730,9 @@ export const fr: Messages = {
   "fonts.uploadHelp":
     "WOFF2, WOFF, TTF ou OTF, 5 Mo maximum, un fichier par police (une police variable contient toutes les graisses). Vérifiez que sa licence permet de l'utiliser sur un site web.",
   "gallery.adminImport": "Importer un fichier de modèle",
-  "gallery.adminIntro":
-    "La galerie propose des modèles sur chaque page vide et depuis la palette de commandes : les modèles prêts à l'emploi, ceux partagés avec tout le serveur ci-dessous, et les pages modèles des espaces de chacun.",
+  "gallery.adminIntro": "La galerie propose des modèles sur chaque page vide et depuis la palette de commandes.",
+  "gallery.adminIntroMore":
+    "On y trouve les modèles prêts à l'emploi, ceux partagés avec tout le serveur ci-dessous, et les pages modèles des espaces de chacun.",
   "gallery.adminTitle": "Galerie de modèles",
   "gallery.automationsPaused": { one: "{count} routine a été ajoutée, en pause.", other: "{count} routines ont été ajoutées, en pause." },
   "gallery.automationsPausedHelp": "Vérifiez ce que fait chacune, puis activez-la dans les routines de sa base de données.",
@@ -1775,8 +1786,8 @@ export const fr: Messages = {
   },
   "gallery.rows": { one: "{count} ligne", other: "{count} lignes" },
   "gallery.search": "Rechercher un modèle",
-  "gallery.serverHelp":
-    "Pour partager un modèle avec tout le monde, ouvrez sa page et choisissez « Partager avec tout le serveur » dans son bandeau ; le partager à nouveau met la copie à jour. Les fichiers de modèle s'importent aussi ici.",
+  "gallery.serverHelp": "Pour partager un modèle avec tout le monde, ouvrez sa page et choisissez « Partager avec tout le serveur » dans son bandeau.",
+  "gallery.serverMore": "Le partager à nouveau met la copie à jour. Les fichiers de modèle s'importent aussi ici.",
   "gallery.serverNone": "Aucun modèle partagé avec tout le serveur pour l'instant.",
   "gallery.serverTemplates": "Modèles du serveur",
   "gallery.share": "Partager avec tout le serveur",
@@ -2053,7 +2064,8 @@ export const fr: Messages = {
   "cover.tooLarge": "L'image est trop lourde ({max} Mo maximum).",
   "cover.upload": "Importer une image",
   "coverAdmin.help":
-    "Les banques d'images proposées quand on choisit la couverture d'une page. Les recherches passent par le serveur : les clés ne sont jamais envoyées aux navigateurs. Les photos choisies sont copiées dans les fichiers de la page (sauf Unsplash, dont les règles imposent d'afficher les photos depuis ses serveurs), avec le crédit du photographe.",
+    "Les banques d'images proposées quand on choisit la couverture d'une page. Les recherches passent par le serveur : les clés ne sont jamais envoyées aux navigateurs. Les photos d'Unsplash s'affichent depuis ses propres serveurs.",
+  "coverAdmin.helpMore": "Les autres photos sont copiées dans les fichiers de la page, avec le crédit du photographe.",
   "coverAdmin.keyHelp": "Une clé gratuite de {name}, à créer sur",
   "coverAdmin.keyKeep": "Clé enregistrée (saisissez-en une autre pour la remplacer)",
   "coverAdmin.keyMissing": "Aucune clé",
@@ -4227,7 +4239,9 @@ export const fr: Messages = {
   "sso.label": "Nom du bouton",
   "sso.linkByEmail": "Rattacher les comptes existants par leur adresse e-mail",
   "sso.linkByEmailHelp":
-    "Activé : une personne qui se connecte en SSO pour la première fois récupère le compte existant qui a la même adresse, administrateurs compris. À garder seulement si votre fournisseur vérifie les adresses ou les attribue lui-même (Entra ID mono-locataire, Google, un Keycloak que vous gérez). Désactivez-le si les gens peuvent choisir n'importe quelle adresse chez le fournisseur : ils pourraient prendre le compte de quelqu'un d'autre. Les adresses que le fournisseur signale comme non vérifiées sont toujours refusées.",
+    "Activé : une personne qui se connecte en SSO pour la première fois récupère le compte existant qui a la même adresse, administrateurs compris. Désactivez-le si les gens peuvent choisir n'importe quelle adresse chez le fournisseur : ils pourraient prendre le compte de quelqu'un d'autre.",
+  "sso.linkByEmailMore":
+    "À garder seulement si votre fournisseur vérifie les adresses ou les attribue lui-même (Entra ID mono-locataire, Google, un Keycloak que vous gérez). Les adresses que le fournisseur signale comme non vérifiées sont toujours refusées.",
   "sso.off": "L'authentification unique n'est pas configurée.",
   "sso.offStatus": "Désactivée",
   "sso.on": "Activée, avec {label}",
@@ -4239,8 +4253,8 @@ export const fr: Messages = {
   "sso.redirectUri": "URI de redirection",
   "sso.redirectUriHelp": "Indiquez cette adresse au fournisseur (dans Entra ID : Authentification > Web > URI de redirection).",
   "sso.saved": "SSO enregistré.",
-  "sso.scimHelp":
-    "Le fournisseur crée les comptes, tient à jour noms et adresses et désactive les personnes qui partent, en quelques minutes. Dans Entra ID : Applications d'entreprise > votre application > Provisionnement > Automatique.",
+  "sso.scimHelp": "Le fournisseur crée les comptes, tient à jour noms et adresses et désactive les personnes qui partent, en quelques minutes.",
+  "sso.scimMore": "Dans Entra ID : Applications d'entreprise > votre application > Provisionnement > Automatique.",
   "sso.scimNewToken": "Nouveau jeton",
   "sso.scimOn": "SCIM activé",
   "sso.scimTitle": "Provisionnement automatique (SCIM)",

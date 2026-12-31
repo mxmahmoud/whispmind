@@ -115,7 +115,8 @@ export const tr: Catalogue = {
   "admin.admin": "Yönetici",
   "admin.backup": "Yedek",
   "admin.backupHelp":
-    "Whispmind'ın tamamını tek bir .zip dosyası olarak indirir: veritabanı (hesaplar, sayfalar, veritabanları), ekli dosyalar, profil fotoğrafları ve eklentiler. Geri yüklemek için kapsayıcıyı durdurun ve arşivi <b>/data</b> klasörünün yerine çıkarın.",
+    "Whispmind'ın tamamını tek bir .zip dosyası olarak indirir: veritabanı (hesaplar, sayfalar, veritabanları), ekli dosyalar, profil fotoğrafları ve eklentiler.",
+  "admin.backupMore": "Geri yüklemek için kapsayıcıyı durdurun ve arşivi <b>/data</b> klasörünün yerine çıkarın.",
   "admin.backupFilesInBucket":
     "Ekli dosyalar <b>{bucket}</b> içinde tutulur: yedekler diğer her şeyi ve dosyaların nerede olduğunu belirten bir notu içerir. Bucket'ı kendi tarafında yedekleyin (sürümleme, çoğaltma).",
   "admin.createLink": "Bağlantı oluştur",
@@ -157,30 +158,37 @@ export const tr: Catalogue = {
   "admin.users": "Kullanıcılar",
   "admin.version": "Whispmind sürümü: {version}",
   "admin.webhooks": "Düğmeler ve rutinler webhook çağırabilsin",
-  "admin.webhooksHelp":
-    "Açıkken, bir düğmenin veya rutinin webhook adımında sunucu, adımda yazılı adresi çağırır. Kapalıyken sunucu hiçbir adresi çağırmaz: webhook adımına gelen düğme veya rutin, önceki adımları tamamladıktan sonra orada hata vererek durur.",
+  "admin.webhooksHelp": "Açıkken, bir düğmenin veya rutinin webhook adımında sunucu, adımda yazılı adresi çağırır.",
+  "admin.webhooksMore":
+    "Kapalıyken sunucu hiçbir adresi çağırmaz: webhook adımına gelen düğme veya rutin, önceki adımları tamamladıktan sonra orada hata vererek durur.",
   "admin.webhookPrivate": "Düğme webhook'ları yerel ağı çağırabilsin",
   "admin.webhookPrivateHelp":
-    "Kapalıyken webhook yalnızca internete erişir. Home Assistant, n8n veya ev ya da şirket ağınızdaki başka bir hizmeti çağırmak için açın. Açıkken, bir sayfayı düzenleyebilen herkes sunucuya bu adresleri çağırtabilir: tam olarak güvenmediğiniz kişilerin hesabı varsa kapalı bırakın.",
+    "Açıkken, bir sayfayı düzenleyebilen herkes sunucuya bu ağdaki adresleri çağırtabilir: tam olarak güvenmediğiniz kişilerin hesabı varsa kapalı bırakın.",
+  "admin.webhookPrivateMore":
+    "Kapalıyken webhook yalnızca internete erişir. Home Assistant, n8n veya ev ya da şirket ağınızdaki başka bir hizmeti çağırmak için açın.",
   "admin.weather": "Hava durumu widget'ı",
   "admin.weatherHelp":
     "Sayfalar bir yerin hava durumunu gösterebilir. Bunun için sunucu, sayfalarda gösterilen yerlerin tahminlerini ve biri yer aradığında yer adlarını Open-Meteo'dan (open-meteo.com) alır; tarayıcılar bu hizmete hiç bağlanmaz. Kapalıyken widget hava durumunun kapalı olduğunu belirtir.",
   "admin.updateCheck": "Yeni bir sürüm çıktığında yöneticilere haber ver",
-  "admin.updateCheckHelp":
-    "Sunucu en yeni sürümü {address} adresine sorar: önce hemen, sonra günde iki kez. Kendisi hakkında hiçbir şey göndermez. Yeni bir sürüm varsa burada bir bildirim görünür. Hiçbir şey kendiliğinden kurulmaz: istediğiniz zaman güncellersiniz.",
+  "admin.updateCheckHelp": "Sunucu en yeni sürümü {address} adresine sorar: önce hemen, sonra günde iki kez. Kendisi hakkında hiçbir şey göndermez.",
+  "admin.updateCheckMore": "Yeni bir sürüm varsa burada bir bildirim görünür. Hiçbir şey kendiliğinden kurulmaz: istediğiniz zaman güncellersiniz.",
   "admin.updateCheckOn": "Sunucuda UPDATE_CHECK_URL ayarlı olduğu için açık.",
   "admin.updateCheckOff": "Sunucuda UPDATE_CHECK=false ayarlı olduğu için kapalı.",
   "admin.imageImports": "Düzenleyenler ve ajanlar web adreslerinden görsel içe aktarabilsin",
   "admin.imageImportsHelp":
-    "Açıkken sunucu; düzenleyenlerin, onların API jetonlarının veya MCP ile bağlanan ajanların adresini verdiği görselleri indirir ve dosya ya da kapak olarak veritabanı satırlarına ekler (bir seferde en fazla 100; bağlantıdan kopyalanan kapaklarda olduğu gibi yalnızca standart bağlantı noktalarındaki herkese açık adresler). Açıkken, bir veritabanını düzenleyebilen herkes sunucuyu istediği adrese bağlandırabilir: tam olarak güvenmediğiniz kişilerin hesabı varsa kapalı bırakın. Kapalıyken sunucu isteği reddeder ve hiçbir şey indirmez.",
+    "Açıkken, bir veritabanını düzenleyebilen herkes sunucuyu istediği adrese bağlandırabilir: tam olarak güvenmediğiniz kişilerin hesabı varsa kapalı bırakın.",
+  "admin.imageImportsMore":
+    "Açıkken sunucu; düzenleyenlerin, onların API jetonlarının veya MCP ile bağlanan ajanların adresini verdiği görselleri indirir ve dosya ya da kapak olarak veritabanı satırlarına ekler (bir seferde en fazla 100; bağlantıdan kopyalanan kapaklarda olduğu gibi yalnızca standart bağlantı noktalarındaki herkese açık adresler). Kapalıyken sunucu isteği reddeder ve hiçbir şey indirmez.",
   "admin.imageImportHosts": "Görsel alınabilecek sunucular",
   "admin.imageImportHostsHelp":
     "Her satıra bir sunucu adı; bir ad alt alan adlarını da kapsar (example.org, images.example.org adresine de izin verir). Boşsa herkese açık her sunucu.",
   "admin.importMax": "Dosyalardan içe aktarma için en büyük boyut (MB)",
-  "admin.importMaxHelp":
-    "Dosya içe aktarırken (örneğin başka bir araçtan alınan dışa aktarımı) bir seferde ne kadar gönderilebileceği. Boş: {max} MB. İçe aktarma sürerken sunucuda bunun birkaç katı boş alan gerekir. Sunucunun önündeki bir proxy'nin kendi sınırı vardır; o da en az bu kadar yüksek olmalıdır.",
+  "admin.importMaxHelp": "Dosya içe aktarırken (örneğin başka bir araçtan alınan dışa aktarımı) bir seferde ne kadar gönderilebileceği. Boş: {max} MB.",
+  "admin.importMaxMore":
+    "İçe aktarma sürerken sunucuda bunun birkaç katı boş alan gerekir. Sunucunun önündeki bir proxy'nin kendi sınırı vardır; o da en az bu kadar yüksek olmalıdır.",
   "admin.deleteUnusedFiles": "Artık kullanılmayan ekli dosyaları sil",
-  "admin.deleteUnusedFilesHelp":
+  "admin.deleteUnusedFilesHelp": "Sunucu bu dosyaları 7 gün sonra kalıcı olarak siler.",
+  "admin.deleteUnusedFilesMore":
     "Açıkken sunucu 6 saatte bir, artık hiçbir yerde gösterilmeyen ekli dosyaları arar (silinen bloklar, boşaltılan hücreler, değiştirilen kapaklar, sayfaya yerleştirilmeden kalan görseller) ve 7 gün sonra hâlâ kullanılmayanları siler; bir sayfanın eski sürümünde, çöp kutusundaki bir sayfada, bir şablonda veya bir yorumda hâlâ görünen dosyalar silinmez. Kapalıyken dosyalar, biri “Dosyayı sil” komutunu kullanana kadar kalır.",
   "ai.about.help":
     "Asistanın sizin hakkınızda her zaman bilmesi gerekenler: neleri sevip sevmediğiniz, neler yediğiniz, kimler için plan yaptığınız, neyi asla önermemesi gerektiği.",
@@ -1320,8 +1328,9 @@ export const tr: Catalogue = {
   "board.new": "Yeni",
   "board.noGroup":
     "Pano, satırları bir özelliğe göre sütunlara ayırır. Bir “Tek seçim” sütunu (örneğin durum) ekleyin veya “Sütunlar” düğmesiyle bir özellik seçin.",
-  "branding.intro":
-    "Uygulamaya kendi adınızı ve logonuzu verin: kenar çubuğunda, oturum açma sayfasında, tarayıcı sekmesinde, kurulu uygulamada ve e-postalarda Whispmind'ınkilerin yerini alır.",
+  "branding.intro": "Uygulamaya kendi adınızı ve logonuzu verin.",
+  "branding.introMore":
+    "Adınız ve logonuz; kenar çubuğunda, oturum açma sayfasında, tarayıcı sekmesinde, kurulu uygulamada ve e-postalarda Whispmind'ınkilerin yerini alır.",
   "branding.logo": "Logo",
   "branding.logoHelp": "PNG, JPEG, WebP, GIF veya SVG, en fazla 1 MB. Kare bir görsel en iyi sonucu verir: tarayıcı sekmesinin simgesi de odur.",
   "branding.name": "Ad",
@@ -1755,8 +1764,8 @@ export const tr: Catalogue = {
   "fonts.uploadHelp":
     "WOFF2, WOFF, TTF veya OTF, en fazla 5 MB, her yazı tipi için bir dosya (değişken yazı tipi tüm kalınlıkları içerir). Lisansının web sitesinde kullanıma izin verdiğini kontrol edin.",
   "gallery.adminImport": "Şablon dosyası içe aktar",
-  "gallery.adminIntro":
-    "Galeri her boş sayfada ve komut paletinde şablon sunar: hazır şablonlar, aşağıda tüm sunucuyla paylaşılanlar ve her kişinin alanlarındaki şablon sayfaları.",
+  "gallery.adminIntro": "Galeri her boş sayfada ve komut paletinde şablon sunar.",
+  "gallery.adminIntroMore": "Hazır şablonları, aşağıda tüm sunucuyla paylaşılanları ve her kişinin alanlarındaki şablon sayfalarını içerir.",
   "gallery.adminTitle": "Şablon galerisi",
   "gallery.automationsPaused": { one: "{count} rutin duraklatılmış olarak eklendi.", other: "{count} rutin duraklatılmış olarak eklendi." },
   "gallery.automationsPausedHelp": "Her birinin ne yaptığını kontrol edip veritabanının rutinlerinden açın.",
@@ -1813,8 +1822,8 @@ export const tr: Catalogue = {
   },
   "gallery.rows": { one: "{count} satır", other: "{count} satır" },
   "gallery.search": "Şablon ara",
-  "gallery.serverHelp":
-    "Bir şablonu herkesle paylaşmak için sayfasını açın ve üstteki şeritten “Tüm sunucuyla paylaş” seçeneğini seçin; yeniden paylaşmak kopyayı günceller. Şablon dosyaları buradan da içe aktarılabilir.",
+  "gallery.serverHelp": "Bir şablonu herkesle paylaşmak için sayfasını açın ve üstteki şeritten “Tüm sunucuyla paylaş” seçeneğini seçin.",
+  "gallery.serverMore": "Yeniden paylaşmak kopyayı günceller. Şablon dosyaları buradan da içe aktarılabilir.",
   "gallery.serverNone": "Henüz tüm sunucuyla paylaşılan şablon yok.",
   "gallery.serverTemplates": "Sunucunun şablonları",
   "gallery.share": "Tüm sunucuyla paylaş",
@@ -2091,7 +2100,8 @@ export const tr: Catalogue = {
   "cover.tooLarge": "Görsel çok büyük (en fazla {max} MB).",
   "cover.upload": "Görsel yükle",
   "coverAdmin.help":
-    "Sayfa kapağı seçerken arama yapılabilen fotoğraf kitaplıkları. Aramalar sunucu üzerinden yapılır: anahtarlar tarayıcılara hiç ulaşmaz. Seçilen fotoğraflar, fotoğrafçının adıyla birlikte sayfanın dosyalarına kopyalanır (Unsplash hariç; onun kuralları fotoğrafların kendi sunucularından gösterilmesini ister).",
+    "Sayfa kapağı seçerken arama yapılabilen fotoğraf kitaplıkları. Aramalar sunucu üzerinden yapılır: anahtarlar tarayıcılara hiç ulaşmaz. Unsplash fotoğrafları Unsplash'ın kendi sunucularından gösterilir.",
+  "coverAdmin.helpMore": "Diğer fotoğraflar, fotoğrafçının adıyla birlikte sayfanın dosyalarına kopyalanır.",
   "coverAdmin.keyHelp": "{name} için ücretsiz bir anahtar; şu adreste oluşturulur:",
   "coverAdmin.keyKeep": "Anahtar kayıtlı (değiştirmek için yenisini yazın)",
   "coverAdmin.keyMissing": "Anahtar yok",
@@ -4293,7 +4303,9 @@ export const tr: Catalogue = {
   "sso.label": "Düğmenin adı",
   "sso.linkByEmail": "Mevcut hesapları e-posta adreslerine göre bağla",
   "sso.linkByEmailHelp":
-    "Açıkken SSO ile ilk kez oturum açan kişi, yöneticiler dahil, aynı adresli mevcut hesabı alır. Yalnızca sağlayıcınız adresleri doğruluyorsa veya kendisi veriyorsa açık tutun (tek kiracılı Entra ID, Google, kendi işlettiğiniz bir Keycloak). Sağlayıcıda herkes istediği adresi seçebiliyorsa kapatın: aksi hâlde başkasının hesabı ele geçirilebilir. Sağlayıcının doğrulanmamış olarak işaretlediği adresler her zaman reddedilir.",
+    "Açıkken SSO ile ilk kez oturum açan kişi, yöneticiler dahil, aynı adresli mevcut hesabı alır. Sağlayıcıda herkes istediği adresi seçebiliyorsa kapatın: aksi hâlde başkasının hesabı ele geçirilebilir.",
+  "sso.linkByEmailMore":
+    "Yalnızca sağlayıcınız adresleri doğruluyorsa veya kendisi veriyorsa açık tutun (tek kiracılı Entra ID, Google, kendi işlettiğiniz bir Keycloak). Sağlayıcının doğrulanmamış olarak işaretlediği adresler her zaman reddedilir.",
   "sso.off": "Tek oturum açma kurulu değil.",
   "sso.offStatus": "Kapalı",
   "sso.on": "Açık, {label} ile",
@@ -4305,8 +4317,8 @@ export const tr: Catalogue = {
   "sso.redirectUri": "Yönlendirme URI'si",
   "sso.redirectUriHelp": "Bu adresi sağlayıcıya verin (Entra ID'de: Kimlik doğrulama > Web > Yönlendirme URI'leri).",
   "sso.saved": "SSO kaydedildi.",
-  "sso.scimHelp":
-    "Sağlayıcı hesapları oluşturur, ad ve adresleri güncel tutar ve ayrılan kişileri dakikalar içinde devre dışı bırakır. Entra ID'de: Kurumsal uygulamalar > uygulamanız > Sağlama > Otomatik.",
+  "sso.scimHelp": "Sağlayıcı hesapları oluşturur, ad ve adresleri güncel tutar ve ayrılan kişileri dakikalar içinde devre dışı bırakır.",
+  "sso.scimMore": "Entra ID'de: Kurumsal uygulamalar > uygulamanız > Sağlama > Otomatik.",
   "sso.scimNewToken": "Yeni jeton",
   "sso.scimOn": "SCIM açık",
   "sso.scimTitle": "Otomatik hesap sağlama (SCIM)",

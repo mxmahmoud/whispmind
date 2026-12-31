@@ -110,8 +110,8 @@ export const en = {
   "activity.title": "What apps changed",
   "admin.admin": "Admin",
   "admin.backup": "Backup",
-  "admin.backupHelp":
-    "Downloads all of Whispmind in a .zip file: the database (accounts, pages, databases), attached files, profile pictures and plugins. To restore, stop the container and unzip it in place of the <b>/data</b> folder.",
+  "admin.backupHelp": "Downloads all of Whispmind in a .zip file: the database (accounts, pages, databases), attached files, profile pictures and plugins.",
+  "admin.backupMore": "To restore, stop the container and unzip it in place of the <b>/data</b> folder.",
   "admin.backupFilesInBucket":
     "Attached files are kept in <b>{bucket}</b>: backups hold everything else and a note saying where the files are. Back up the bucket on its side (versioning, replication).",
   "admin.createLink": "Create link",
@@ -153,29 +153,35 @@ export const en = {
   "admin.users": "Users",
   "admin.version": "Whispmind version {version}",
   "admin.webhooks": "Let buttons and routines call webhooks",
-  "admin.webhooksHelp":
-    "On, a webhook step of a button or a routine makes the server call the address written in it. Off, the server calls none: a button or routine that reaches a webhook step stops there with an error, after the steps before it.",
+  "admin.webhooksHelp": "On, a webhook step of a button or a routine makes the server call the address written in it.",
+  "admin.webhooksMore": "Off, the server calls none: a button or routine that reaches a webhook step stops there with an error, after the steps before it.",
   "admin.webhookPrivate": "Let button webhooks call the local network",
   "admin.webhookPrivateHelp":
-    "Off, a webhook only reaches the internet. Turn it on to call Home Assistant, n8n or another service of your home or company network. Anyone who can edit a page can then make the server call these addresses: leave it off if people you don't fully trust have an account.",
+    "Anyone who can edit a page can then make the server call addresses there: leave it off if people you don't fully trust have an account.",
+  "admin.webhookPrivateMore":
+    "Off, a webhook only reaches the internet. Turn it on to call Home Assistant, n8n or another service of your home or company network.",
   "admin.weather": "Weather widget",
   "admin.weatherHelp":
     "Pages may show the weather of a place. The server then asks Open-Meteo (open-meteo.com) for the forecasts of the places pages show, and for place names when someone looks for one; browsers never contact it. Off, the widget says the weather is off.",
   "admin.updateCheck": "Tell administrators when a new version is out",
-  "admin.updateCheckHelp":
-    "The server asks {address} for the newest version, at once and then twice a day, and sends nothing about itself. A notice here says when there is one. Nothing is installed by itself: you update when you like.",
+  "admin.updateCheckHelp": "The server asks {address} for the newest version, at once and then twice a day, and sends nothing about itself.",
+  "admin.updateCheckMore": "A notice here says when there is one. Nothing is installed by itself: you update when you like.",
   "admin.updateCheckOn": "This is on because UPDATE_CHECK_URL is set on the server.",
   "admin.updateCheckOff": "This is off because UPDATE_CHECK=false is set on the server.",
   "admin.imageImports": "Let editors and agents import images from addresses",
   "admin.imageImportsHelp":
-    "On, the server downloads the images whose address editors, their API tokens or agents connected over MCP give, and attaches them to database rows, in their files or as their covers (up to 100 at a time; public addresses on the usual ports only, as for a cover copied from a link). Anyone who can edit a database can then make the server fetch addresses: leave it off if people you don't fully trust have an account. Off, the server refuses and downloads nothing.",
+    "Anyone who can edit a database can then make the server fetch addresses: leave it off if people you don't fully trust have an account.",
+  "admin.imageImportsMore":
+    "On, the server downloads the images whose address editors, their API tokens or agents connected over MCP give, and attaches them to database rows, in their files or as their covers (up to 100 at a time; public addresses on the usual ports only, as for a cover copied from a link). Off, the server refuses and downloads nothing.",
   "admin.imageImportHosts": "Hosts images may come from",
   "admin.imageImportHostsHelp": "One host name per line; a name also allows its subdomains (example.org allows images.example.org). Empty: any public host.",
   "admin.importMax": "Largest import from files, in MB",
-  "admin.importMaxHelp":
-    "How much people may send at once when they import files, such as the export of another tool. Empty: {max} MB. While it runs, an import needs several times its size as free space on the server. A proxy in front of the server has a limit of its own, which has to be at least as high.",
+  "admin.importMaxHelp": "How much people may send at once when they import files, such as the export of another tool. Empty: {max} MB.",
+  "admin.importMaxMore":
+    "While it runs, an import needs several times its size as free space on the server. A proxy in front of the server has a limit of its own, which has to be at least as high.",
   "admin.deleteUnusedFiles": "Delete attached files nothing uses any more",
-  "admin.deleteUnusedFilesHelp":
+  "admin.deleteUnusedFilesHelp": "The server then deletes them for good after 7 days.",
+  "admin.deleteUnusedFilesMore":
     "On, the server looks every 6 hours for attached files that nothing shows any more (blocks deleted, cells emptied, covers replaced, images dropped before they were placed) and deletes those still unused 7 days later, unless an older version of a page, a page in the trash, a template or a comment still shows them. Off, they stay until someone chooses Delete file.",
   "ai.about.help": "What the assistant should always know about you: what you like and don't like, what you eat, who you plan for, what it should never suggest.",
   "ai.about.left": { one: "{count} character left", other: "{count} characters left" },
@@ -1245,8 +1251,8 @@ export const en = {
   "board.new": "New",
   "board.noGroup":
     "The board sorts rows into columns by a property. Add a “Select” column (a status, for example), or choose a property with the “Columns” button.",
-  "branding.intro":
-    "Give the app your own name and logo: they replace Whispmind's in the sidebar, on the sign-in page, in the browser tab, on the installed app and in e-mails.",
+  "branding.intro": "Give the app your own name and logo.",
+  "branding.introMore": "They replace Whispmind's in the sidebar, on the sign-in page, in the browser tab, on the installed app and in e-mails.",
   "branding.logo": "Logo",
   "branding.logoHelp": "PNG, JPEG, WebP, GIF or SVG, up to 1 MB. A square image works best: it is also the browser tab's icon.",
   "branding.name": "Name",
@@ -1668,8 +1674,8 @@ export const en = {
   "fonts.uploadHelp":
     "WOFF2, WOFF, TTF or OTF, up to 5 MB, one file per font (a variable font holds every weight). Check that its licence allows use on a website.",
   "gallery.adminImport": "Import a template file",
-  "gallery.adminIntro":
-    "The gallery offers templates on every empty page and from the command palette: the ready-made ones, those shared with the whole server below, and the template pages of each person's spaces.",
+  "gallery.adminIntro": "The gallery offers templates on every empty page and from the command palette.",
+  "gallery.adminIntroMore": "It holds the ready-made ones, those shared with the whole server below, and the template pages of each person's spaces.",
   "gallery.adminTitle": "Template gallery",
   "gallery.automationsPaused": { one: "{count} routine was added, paused.", other: "{count} routines were added, paused." },
   "gallery.automationsPausedHelp": "Check what each one does, then turn it on in the routines of its database.",
@@ -1723,8 +1729,8 @@ export const en = {
   },
   "gallery.rows": { one: "{count} row", other: "{count} rows" },
   "gallery.search": "Search templates",
-  "gallery.serverHelp":
-    "To share a template with everyone, open its page and choose “Share with the whole server” in its banner; sharing it again updates the copy. Template files can be imported here too.",
+  "gallery.serverHelp": "To share a template with everyone, open its page and choose “Share with the whole server” in its banner.",
+  "gallery.serverMore": "Sharing it again updates the copy. Template files can be imported here too.",
   "gallery.serverNone": "No template shared with the whole server yet.",
   "gallery.serverTemplates": "Templates of the server",
   "gallery.share": "Share with the whole server",
@@ -1999,7 +2005,8 @@ export const en = {
   "cover.tooLarge": "The image is too large (max {max} MB).",
   "cover.upload": "Upload an image",
   "coverAdmin.help":
-    "Photo libraries people can search when they choose a page cover. Searches go through the server: keys never reach browsers. Chosen photos are copied into the page's files (except Unsplash, whose rules ask to show its photos from its own servers), with the photographer's credit.",
+    "Photo libraries people can search when they choose a page cover. Searches go through the server: keys never reach browsers. Photos from Unsplash are shown from its own servers.",
+  "coverAdmin.helpMore": "Other photos are copied into the page's files, with the photographer's credit.",
   "coverAdmin.keyHelp": "A free key from {name}, created on",
   "coverAdmin.keyKeep": "Key saved (type a new one to replace it)",
   "coverAdmin.keyMissing": "No key",
@@ -4115,7 +4122,9 @@ export const en = {
   "sso.label": "Button name",
   "sso.linkByEmail": "Link existing accounts by their e-mail address",
   "sso.linkByEmailHelp":
-    "On: someone who signs in with SSO for the first time gets the existing account with the same address, administrators included. Keep it on only if your provider checks addresses or hands them out itself (Entra ID with one tenant, Google, a Keycloak you run). Turn it off if people can pick any address at the provider: they could take someone else's account. Addresses the provider marks as not verified are always refused.",
+    "On: someone who signs in with SSO for the first time gets the existing account with the same address, administrators included. Turn it off if people can pick any address at the provider: they could take someone else's account.",
+  "sso.linkByEmailMore":
+    "Keep it on only if your provider checks addresses or hands them out itself (Entra ID with one tenant, Google, a Keycloak you run). Addresses the provider marks as not verified are always refused.",
   "sso.off": "Single sign-on isn't set up.",
   "sso.offStatus": "Off",
   "sso.on": "On, with {label}",
@@ -4126,8 +4135,8 @@ export const en = {
   "sso.redirectUri": "Redirect URI",
   "sso.redirectUriHelp": "Give this address to the provider (in Entra ID: Authentication > Web > Redirect URIs).",
   "sso.saved": "SSO saved.",
-  "sso.scimHelp":
-    "The provider creates accounts, keeps names and addresses up to date and disables people who leave, within minutes. In Entra ID: Enterprise applications > your app > Provisioning > Automatic.",
+  "sso.scimHelp": "The provider creates accounts, keeps names and addresses up to date and disables people who leave, within minutes.",
+  "sso.scimMore": "In Entra ID: Enterprise applications > your app > Provisioning > Automatic.",
   "sso.scimNewToken": "New token",
   "sso.scimOn": "SCIM is on",
   "sso.scimTitle": "Automatic provisioning (SCIM)",
