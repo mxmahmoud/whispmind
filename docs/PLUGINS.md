@@ -573,6 +573,10 @@ dark themes included):
     or said. It never stands for "always", which takes a press.
   - `plainConsent(message)`: whether a message is a yes or a no and nothing more. Where `consentWords` says `"yes"` and
     this is false, as in those versions, hand the person's words on with their yes (`said` of `whispmind.ai.quick`).
+  - `useByWord(messages)`, a hook for the text field of such a chat (`messages`: `{ role, pending, answer, changes }`, the newest
+    last): `takes(words)` says whether what is typed applies what the newest answer suggests ("apply all"), `apply()` does it
+    where a word is enough, and `note` says what stayed open and why, until that is decided. No model is asked. The voice chat
+    does the same with what is said, by itself.
   - `EffortPicker`, and `voice`: the voice chat, the voice command and reading aloud.
   - `RunCard`, `{ runId, onRetry, actions, onWorking }`: the steps of an AI run (work done in steps on the server,
     started with `whispmind.ai.runs.start` on the plugin's server side), then its answer, sources, notices and suggested
@@ -596,7 +600,7 @@ asked while an alert is on screen opens once the alert is closed.
 
 Pieces are added over time: a plugin that is also meant for older versions of Whispmind asks first whether one is there
 (`whispmind.ui.focusOnOpen?.()`). `ui.focusOnOpen` and `ui.keepEditorUnfocused` came with version 6.3.4,
-`ui.ai.consentWords`, `ui.ai.plainConsent` and the `asking` of `ChangeCards` with 6.3.6.
+`ui.ai.consentWords`, `ui.ai.plainConsent` and the `asking` of `ChangeCards` with 6.3.6, `ui.ai.useByWord` with 6.6.0.
 
 The **Nextcloud** plugin uses the first three: [`apps/server/plugins/nextcloud`](../apps/server/plugins/nextcloud). The
 **CalDAV calendar** plugin asks with `ui.confirm` before disconnecting: [`apps/server/plugins/caldav`](../apps/server/plugins/caldav).

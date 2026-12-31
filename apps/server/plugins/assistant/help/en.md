@@ -430,7 +430,8 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
 Titles: Parler avec l'assistant | Mit dem Assistenten sprechen | Hablar con el asistente | Parlare con l'assistente | Asistanla konuşmak | التحدث مع المساعد
 Keywords: voice, voice chat, voice command, talk, speak, speech, dictate, dictation, read aloud, microphone, mute, interrupt, loudspeaker | vocal, voix, chat vocal, commande vocale, parler, dicter, dictée, lire à voix haute, microphone, couper, interrompre | Sprachchat, Sprachbefehl, Stimme, sprechen, reden, vorlesen, diktieren, Mikrofon, stummschalten, unterbrechen | voz, chat de voz, comando de voz, hablar, dictar, dictado, leer en voz alta, micrófono, silenciar, interrumpir | vocale, voce, chat vocale, comando vocale, parlare, dettare, dettatura, leggere ad alta voce, microfono, silenziare, interrompere | sesli sohbet, sesli komut, ses, konuş, konuşmak, sesli oku, dikte, mikrofon, sustur | محادثة صوتية, أمر صوتي, صوت, أتحدث, قراءة بصوت عال, إملاء, ميكروفون, كتم, مقاطعة
 
-- "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud.
+- "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud. When a
+  suggested change waits, it asks "Shall I do it like that?": say "yes", or "undo" afterwards.
 - Tap its window to interrupt: the voice is silent, you are listened to, and the work goes on. What you say then is dealt
   with right after. "Cancel", pressed or said, ends the work.
 - The microphone button beside the large one turns the microphone off until you press it again, or M on the keyboard.
@@ -462,6 +463,8 @@ Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, 
   are ticked. What replaces a value, goes to the trash or rests on something from outside isn't ticked at first; when you
   asked only to delete, all is ticked and the button says how many go, with the pages below them. "Undo all" takes them
   back. The line above says whether something is done yet.
+- Say or type "Apply" as the whole message, and what waits under the newest answer is applied: only what adds something, is
+  read by nobody else and rests on nothing from outside. For the rest the app says why it takes your press.
 - What is there already and not done isn't added a second time by itself: the card says "Already in …". Press "Add
   again", or say "add it anyway". "Already so" means that nothing had to be changed.
 - "Stop" ends an answer; what it changed before stays, with "Undo".

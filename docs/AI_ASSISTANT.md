@@ -51,6 +51,7 @@ In **Administration › Plugins › AI assistant**:
 | Reading aloud: model | Empty by default: a voice of the person's device reads the answers. With a model (`tts-1`…), the speech service for reading aloud does, or the first speech service when that one has no address. |
 | Reading aloud: voice | The name of a voice of that model, `alloy` when empty. |
 | Use the browser's or the device's speech recognition | Off by default. For the voice chat and the voice command where no speech service understands speech. The browser's maker may process what is said on its own servers, as Chrome does with Google. In the Android app it is the device's recognition, which needs no HTTPS and costs nothing; on a page without HTTPS it also stands in for a speech service. |
+| Names and words the speech recognition should know | Empty by default. Separated by commas, 600 characters at most: names of people, places or products that are otherwise written wrongly ("OpenRouter, Müller, Gasthof Sonne"). They go with each recording to the speech service (as `prompt`), and to the device's recognition in the Android app, on Android 13 or later; a browser's recognition takes none. A service that refuses them is asked without them, until the settings change. Only what stands here is handed on, never titles or texts of pages. |
 | Keep conversations | On by default: conversations with the assistant can be kept on the server and picked up again (see [Conversations](#conversations)). Off: no new conversation is kept and none of those kept can be asked in; their authors can still read and delete them. |
 | Delete conversations after (days) | 0 (the default): conversations are kept until their author deletes them. Otherwise a conversation nothing was written in for so many days is deleted (checked every hour). |
 | Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: finds passages that say the same thing in other words. |
@@ -408,19 +409,36 @@ all of that change, where you can also apply or dismiss it alone.
 
 - **Ticked from the start** is what only adds something. You tick yourself what replaces a value (the line shows the old one
   and the new one), what goes to the trash, what is there already, and what others would be told of or could see. Where
-  something from outside was read, or a text of others in a space you don't trust, nothing is ticked and the first lines of
-  each text stand in the list; **Select all** ticks everything at once. A tick you take away stays away, also when something
-  changes there before you press.
+  something from outside was read, or others can read or write in a space you don't trust, nothing is ticked, the list says
+  why, and the first lines of each text stand in it; **Select all** ticks everything at once, and **Trust** below the list
+  trusts that space, as the settings do. A tick you take away stays away, also when something changes there before you press.
 - **When you ask only to delete something**, all of it is ticked, unless one of these other reasons holds. The button is red
   and says how many go: "Move 10 items to the trash". Every title stands in the list, which can't be folded. That is the
   question before deleting.
 - **A page takes all below it along** to the trash. Its line says so, "(with 3 pages below)", and so does the button, which counts
   each page once, also when one that is ticked is below another. Rows and databases count as pages, and what is in the trash
-  already doesn't.
+  already doesn't. When you move only the upper page there, the line of the one below it says that it went along, and counts
+  as done. Undo brings both back, and the lower one waits for you again.
 - **What has changed meanwhile** stays open, without its tick and with the reason, and so does what can't be made any more.
   The others are made all the same.
 - **Afterwards** one line is left, "9 applied, 1 not", with **Undo all**. **Show all** lists them, each with its own **Undo**.
   What couldn't be made, or stayed when it was taken back, is always in sight.
+
+<a id="apply-by-a-word"></a>
+
+**"Apply", said or typed.** Write "Apply", "Yes, apply it" or "Apply all" in the chat, or say it in the [voice
+chat](#talking-with-the-assistant), as the whole message and in any language of the app ("Übernehmen", "Appliquer", "Aplicar",
+"Applica", "Uygula", "تطبيق" and other ways to say it). The app itself then applies what waits under the newest answer, at once and
+without asking the model. "Apply the paint on Monday" is a task.
+
+- **A word is enough** for what only adds something, when nobody but you can read it there, and when it waits only because you are
+  asked before each change or because there are many. What you have unticked in the list stays as it is.
+- **Everything else takes your press**: what goes to the trash, replaces a value, uses a template, is there already, would tell
+  others or can be read by them, also in a space you trust, and what rests on something from outside, on the web or on the
+  words of people you don't trust. A microphone may hear somebody else in the room, or a radio. The app says how many are done,
+  and why the others wait: "One change waits for your press: Something from outside was read for it."
+- **Only what you have seen counts**: the changes of the newest answer, as they stood there when you began to write or to speak.
+  What has changed since stays open.
 
 **What is there already isn't added a second time by itself.** Ask for milk and bread while milk is on the list and not
 ticked off, and the bread is added; for the milk, a card says **Already in Shopping: Milk**, with **Add again** if you
@@ -440,7 +458,7 @@ and the day. A row that says more than the one that waits, a time or an amount, 
 have put something right: dismiss the older one then. So does one you want once more ("another bread"), and one whose
 card you have dismissed. A change of cells is left out when the last card that waits for that row holds the same. So is
 a new page, a text for a page or a deletion that is written once more just as it waits, as a model easily does when you
-say "go ahead": no word applies a change, and a press on the first list does.
+say "go ahead": the first list is still there, for a press or an ["apply"](#apply-by-a-word).
 
 When nothing at all comes of a message, as everything waits already, is set already or was so already, the few words that
 the assistant wrote before it are taken back. Only what the app says stays in the chat, and the voice says nothing else:
@@ -611,7 +629,7 @@ changed before stays, and the voice tells you so.
 
 What you say during the work was said before you knew the answer. So a "yes" is never taken for the answer to a question
 that comes up later, and "undo", "add it anyway" or "apply it" don't touch a change that you haven't heard of: the voice
-asks you to say it again.
+asks you to say it again. Two sentences or more that wait stand below each other in the window.
 
 **The microphone button** beside the large one turns the microphone off, for a noise, a conversation in the room or a
 chance word. It is let go of at once, so that the sign of the browser or of the phone goes out, and the window says
@@ -643,10 +661,16 @@ isn't known, so in an old conversation spoken questions are answered at **Fast**
 What you ask for is changed as it would be if you had typed it: the voice says "Done." as soon as the change is made, and
 how to take it back, "Say “undo” to take it back.", once the answer is over. It also reads the line under the cards that
 says when some changes were left out, and names what is there already: say "add it anyway" if you want it twice. "Undo
-that" and its like, in all languages of the app ("geri al", "تراجع"), undo what the last answer changed. A change that
-waits still waits for **Apply**: no word presses that button, and the voice tells you so, with the reason once in a voice
-chat. Where an answer has no words of its own, the voice names up to three of its changes and says how many more there
-are.
+that" and its like, in all languages of the app ("geri al", "تراجع"), undo what the last answer changed. Where an answer has no
+words of its own, the voice names up to three of its changes and says how many more there are.
+
+**When a change waits for you**, and [a word is enough](#apply-by-a-word) for it, the voice ends with a question: "There is a
+suggested change. Shall I do it like that?" Say "yes", or "apply it", and it is made: "Done. Say “undo” to take it back." A plain
+"yes" counts only right after that question, once the voice has asked it to its end; "apply it" counts without it. "No" leaves the
+change as it is, on the screen. For a change that takes your press, the voice says that it waits for that, and an "apply it" is
+answered with the reason. Where an answer also asks whether it may look something up on the web, "yes" belongs to that question.
+The voice doesn't take its own last words for yours: "apply it", heard within a second or so after a sentence that ended with
+just that, is passed over.
 
 **While it works**, the voice says what it does, in sentences of its own that are read among those of the answer and
 never cut one off, each once for an answer: "I'm looking it up on the web." before the first search or web page; "I'm
@@ -711,7 +735,7 @@ today](DESKTOP.md#what-it-does-today).
 
 | | With a speech service | With the browser's recognition | With the device's, in the Android app |
 |---|---|---|---|
-| What you say | The recording goes from the browser to your Whispmind server, and from there to the speech service, with the language that is listened in. Whispmind keeps it in memory only, until the service has answered: it is never written to a file, the database or a log. | Goes to the browser, whose maker may process it on its own servers, as Chrome does with Google. Whispmind only gets the text. You are told so once, before the first use on a device. | Stays on the device where its own recognition has your language. Else it goes to the device's recognition service, often Google's, whose maker may process it on its own servers; you are told so once, before the first use. Whispmind only gets the text. |
+| What you say | The recording goes from the browser to your Whispmind server, and from there to the speech service, with the language that is listened in and the names and words that administrators typed for it. Whispmind keeps it in memory only, until the service has answered: it is never written to a file, the database or a log. | Goes to the browser, whose maker may process it on its own servers, as Chrome does with Google. Whispmind only gets the text. You are told so once, before the first use on a device. | Stays on the device where its own recognition has your language. Else it goes to the device's recognition service, often Google's, whose maker may process it on its own servers; you are told so once, before the first use. Whispmind only gets the text. |
 | The answer read aloud | Its sentences go to the speech service if a model that reads aloud is set, and the sound comes back the same way. Else nothing leaves the device. | Nothing leaves the device, unless a service for reading aloud is set up. | Nothing leaves the device, unless a service for reading aloud is set up. |
 
 An administrator may have one service understand what you say and another one read aloud. The first then gets your
@@ -1225,8 +1249,9 @@ English; null when all is well) and `reason`, the same as `{ code, detail }`: a 
 
 For the voice, `GET /info` gives `voice`: `listen` (`service`, `browser`, or null when there is neither), `speak` (`service`
 or `device`), `host` (of the speech service that understands, else null), `speakHost` (of the one that reads aloud, only when
-that is another one), `seconds` (the longest turn) and, beside a service, `own: true` when the browser's or the device's
-recognition may be used as well (`browser` stands for both). Administrators also get `problem` when the speech service can't
+that is another one), `seconds` (the longest turn), `words` (the names and words that administrators typed, for the device's
+recognition, where that may be used) and, beside a service, `own: true` when the browser's or the device's recognition may be
+used as well (`browser` stands for both). Administrators also get `problem` when the speech service can't
 be used as it is set up (`bad_address`, `password_address`, `no_key`), `speakProblem` when the one with an address of its own
 for reading aloud can't (the same, or `no_model`), and `models`: `listen` and `speak`, the model set for each use (`""`: none),
 and `voice`, the one that reads; null where there is no service to ask. Two routes ask the speech services, with the limits
@@ -1236,7 +1261,9 @@ above; without the service for it each answers 404 `not_enabled`:
   `audio/wav`) → `{ text }`, `""` when nothing was understood. The kind and the length are read from the recording.
   `?lang=` says which language was spoken, as one of `en`, `fr`, `de`, `es`, `it`, `tr`, `ar` written exactly so;
   anything else, and none, is the language of the account. Errors: 415 `bad_recording`, 413 `too_large`, 400 `too_long`.
-  It asks the service's `POST {address}/audio/transcriptions`.
+  It asks the service's `POST {address}/audio/transcriptions`, with the names and words of the settings as `prompt`. When the
+  service answers that with 400 or 422, it is asked once more without them; if it takes the recording then, they are left out
+  until the plugin restarts.
 - `POST /voice/speech { text }` (1,000 characters at most) → the sound as it comes, as `application/octet-stream`. It asks
   `POST {address}/audio/speech` of the service that reads aloud.
 
@@ -1881,6 +1908,13 @@ that nobody else can read what the change writes: the card then speaks only of w
 right before each change is made, as writing an answer can take minutes, and once more in the transaction that writes it: if it
 has to wait after all, nothing is written and the change is open again. Runs of routines never make changes this way.
 
+A change that waits can be applied by a press, or [by a word](#apply-by-a-word) in the chat. The app knows the word, from a closed
+list of whole messages (`applyWords` in `voice-words.ts`), and never asks a model whether something was one. The server
+decides whether it is enough (`pressReasons` in `ai-proposals.ts`), by the same rules as above, asked again as things are and once
+more as it is written, with three differences: that the person is asked each time, or that there are many, doesn't count; a
+space where others read counts also when it is trusted; and a value that would be replaced takes a press. The route refuses
+what the server or a plugin asks for in somebody's name.
+
 **Who can read what a change writes** (`ai-waits.ts`) is a second bar beside whose words were read, and doesn't rest on them: a
 text that is written to have a private note copied has a writer who means to read the copy. It goes by the function that says
 for all of the app who may open a page (`readersOf` in `permissions.ts`): members of the space with any role, people and groups
@@ -2124,10 +2158,10 @@ the chat are kept like those of a run, under the `answer` of its message: its id
 | `GET /api/ai/runs/:id` | the owner | A run with its steps, its answer and the changes it suggests, also while `aiRuns` is off (`runsOn` is then false, and the suggestions can only be read). Each suggestion has `place` (the page, row, database or space it goes to, by name, a row with its `date` when it has one; null when that is gone or out of the owner's reach), `leftOut` (`rows` and `columns` that aren't in it, or null) and `added` (rows added before one was refused). Reading a finished run marks it seen. |
 | `POST /api/ai/runs/:id/cancel` | the owner | Stops a run that isn't over. |
 | `DELETE /api/ai/runs/:id`, `DELETE /api/ai/runs` | the owner | Deletes a run, or all of them (`origin` and `originId` narrow it), with their answers. A run at work is stopped first. |
-| `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place` (null when it is gone), `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `problem` (why it can't be applied as things are, or null) and `revision`. |
+| `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place` (null when it is gone), `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `byWord` (`true` when a word in the chat is enough to apply it), `problem` (why it can't be applied as things are, or null) and `revision`. |
 | `POST /api/ai/runs/:id/proposals/:pid/apply` | the owner, in the app | Applies it once. Body: `{ revision }`, that of the preview looked at. Answers 200 with the suggestion as it is afterwards; when it was refused, its status is `failed` and `error` says why. |
 | `POST /api/ai/runs/:id/proposals/:pid/dismiss` | the owner | Dismisses it. |
-| `POST /api/ai/runs/:id/apply` | the owner, in the app | Applies several of a run or of an answer of the chat, in their order. Body: `{ proposals: [{ id, revision }] }`, at most 200, each with the revision of what was looked at. Answers `{ changes, left }`: all the changes as `GET …/changes` gives them, and those that stayed open with their `reason`, as they have changed since or can't be made. What was decided before is passed over. 404 when one of them isn't of this run; nothing is applied then. |
+| `POST /api/ai/runs/:id/apply` | the owner, in the app | Applies several of a run or of an answer of the chat, in their order. Body: `{ proposals: [{ id, revision }] }`, at most 200, each with the revision of what was looked at. Answers `{ changes, left }`: all the changes as `GET …/changes` gives them, and those that stayed open with their `reason`, as they have changed since or can't be made. What was decided before is passed over. 404 when one of them isn't of this run; nothing is applied then. With `byWords: true`, the person said or typed it and pressed nothing: only what [a word is enough for](#apply-by-a-word) is applied, of the newest answer of the conversation that has changes, and `press` of the others in `left` says why they take a press: a reason as in `waits`, or `replaces`. |
 | `POST /api/ai/runs/:id/dismiss` | the owner, in the app | Dismisses several: `{ ids }`. Answers `{ changes }`. |
 | `POST /api/ai/runs/:id/proposals/:pid/undo`, `…/redo` | the owner, in the app | Takes an applied change back, or makes it again. Answers with the suggestion: `undo` is `ready`, `undone`, `redone`, `final` (taken back for good: nothing is left to make again, or its time is over) or null (nothing to undo), `left` names what stayed, and `stays` lists the pages and rows among it that others added to (`added`, `pages`, `more`, `mayTrash`, `revision`). |
 | `POST /api/ai/runs/:id/proposals/:pid/trash` | the owner, in the app | Moves pages or rows to the trash that an undo left, all the same. Body: `{ pages: [{ id, revision }] }`, as `stays` gave them. |
