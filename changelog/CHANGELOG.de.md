@@ -3,6 +3,178 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
+## [6.5.0] - 2026-12-31
+
+In Whispmind 6.5.0 geht es ums Sprechen mit dem Assistenten. Ein Sprachbefehl wartet, während du nachdenkst: Eine Pause
+beendet ihn nicht mehr, und er darf eine Viertelstunde dauern. Im Sprachchat kannst du jederzeit dazwischengehen,
+während die Arbeit weiterläuft, das Mikrofon ausschalten und wählen, wie schnell die Stimme spricht. Schlägt der
+Assistent mehrere Änderungen vor, macht ein einziger Klick sie alle, und deine Notizen warten nicht mehr auf einen
+Klick, nur weil irgendeine Tabelle Zeilen aus dem Web enthält. Der Papierkorb sagt, was Sache ist: Ein Link zu einer
+Seite im Papierkorb zeigt das an und hat **Wiederherstellen** daneben, wo es bisher hieß, du hättest keinen Zugriff.
+Die Nummer 6.5.0 ist Whispminds eigene, für eine Version mit größeren neuen Funktionen: Die neueste Nootion-Version
+darin ist weiterhin 6.4.0.
+
+Was vor dem Update zu wissen ist: Sichere den Datenordner, wie vor jedem Update. Es gibt keine Migrationen, und niemand
+muss sich neu anmelden. Lade nach dem Update alle offenen Tabs neu. Die Apps von 6.4.3 funktionieren mit dem neuen
+Server weiter; die eigene Stimme der Android-App spricht ab Version 6.5.0 der App so schnell, wie du es wählst. Eine
+Seite, die schon vor dem Update als „von außen“ gekennzeichnet war, behält diese Kennzeichnung, und Änderungen, die
+darauf beruhen, warten weiter auf dich. Stammt der Text von dir, entferne sie mit **Als eigenen Text behandeln…** im
+Menü **⋯** der Seite. In Unterhaltungen von vor dem Update werden gesprochene Fragen mit dem Denkaufwand „Schnell“
+beantwortet, bis du dort wieder einen anderen wählst. Für eine Frage, die weder eine Tabelle noch einen Tag nennt, muss
+der Assistent vielleicht einmal mehr nachschlagen, und das zählt als Anfrage.
+
+Wenn du Skripte oder Plugins schreibst: Eine Frage an den Assistenten mit mehr als 8.000 Zeichen, oder mehr als 2.000
+bei einer markierten Stelle, wird abgelehnt (400 `too_long`); bisher wurde ihr Ende abgeschnitten. Eine gesprochene
+Frage wird mit dem Aufwand „Schnell“ beantwortet, außer wenn `effortChosen: true` neben ihrem `effort` steht oder bei
+der Unterhaltung gespeichert ist. `POST /api/ai/runs/:id/apply` und `/dismiss` entscheiden über mehrere vorgeschlagene
+Änderungen auf einmal, für die angemeldete Person und nicht mit einem API-Token (docs/AI_ASSISTANT.md).
+
+Zurück zu 6.4.3 geht, und du brauchst diese Sicherung dafür nicht. Links zu Seiten im Papierkorb zeigen dort wieder
+„Kein Zugriff auf diese Seite“. Lade nach der Rückkehr alle offenen Tabs neu.
+
+### Added
+
+- Sprachbefehl: Er wartet, während du nachdenkst. Einmal gedrückt, hört er zu, bis du auf das Häkchen drückst oder eine
+  halbe Minute lang kein Wort gefallen ist; die letzten zehn Sekunden werden über dem Feld heruntergezählt. Die Wörter
+  erscheinen im Feld, während du sprichst, bis zu 15 Minuten lang, und ein Kreuz verwirft sie. Mit einem Sprachdienst
+  wird eine lange Aufnahme in Teilen gesendet, und wo ein Teil nicht verstanden wurde, steht „…“ (docs/AI_ASSISTANT.md,
+  [#84](https://github.com/mxmahmoud/whispmind/issues/84)).
+- Sprachchat: Du kannst ihn jederzeit unterbrechen, und die Arbeit läuft weiter. Drückst du auf den großen Button oder
+  irgendwo ins Fenster, verstummt die Stimme, und er hört sofort zu. Was du sagst, während an einer Antwort gearbeitet
+  wird, kommt gleich danach dran. Nur „Abbrechen“, gedrückt oder für sich allein gesagt, beendet die Arbeit
+  (docs/AI_ASSISTANT.md, [#66](https://github.com/mxmahmoud/whispmind/issues/66)).
+- Sprachchat: Ein Button schaltet das Mikrofon aus, die Taste M ebenso. Bis du es wieder einschaltest, wird nichts
+  gehört oder gesendet, und der Assistent liest und arbeitet weiter. Ein halber Satz bleibt im Fenster stehen, und du
+  kannst ihn senden oder verwerfen. Mit einem Sprachdienst geht das nicht, und das Fenster sagt, dass er nicht gesendet
+  wurde ([#67](https://github.com/mxmahmoud/whispmind/issues/67)).
+- Sprachchat: Wähle, wie schnell die Stimme spricht, von 0,75-mal bis 1,75-mal so schnell. Das wird auf dem Gerät
+  gespeichert und gilt dort für jede Stimme ([#68](https://github.com/mxmahmoud/whispmind/issues/68)).
+- Sprachchat: Das Fenster zeigt, wie lange schon an einer Antwort gearbeitet wird, was noch wartet, und den Denkaufwand
+  ([#66](https://github.com/mxmahmoud/whispmind/issues/66), [#69](https://github.com/mxmahmoud/whispmind/issues/69)).
+- Assistent: Mehrere Änderungen, die warten, stehen in einer Liste, und ein Klick macht sie: **Alle übernehmen (10)**,
+  oder **9 von 10 übernehmen**, wenn du ein Häkchen wegnimmst. Angehakt ist anfangs, was nur etwas hinzufügt. Was einen
+  Wert ersetzt, in den Papierkorb geht oder auf etwas von außen beruht, hakst du selbst an. Bittest du nur ums Löschen,
+  ist alles angehakt, und auf dem Button steht, wie viele Einträge in den Papierkorb gehen (docs/AI_ASSISTANT.md,
+  [#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+- Assistent: Bei einer Änderung, die eine Seite in den Papierkorb verschiebt, steht, wie viele Unterseiten mitgehen,
+  ebenso auf dem Button für mehrere. Sind eine Seite und eine darunter beide angehakt, gehen beide, und **Alles
+  rückgängig machen** bringt jede wieder an ihren Platz (docs/AI_ASSISTANT.md,
+  [#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+- Assistent: Eine Zeile über den Änderungen sagt, ob sie gemacht sind oder auf dich warten, was auch immer die Antwort
+  sagt ([#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+- Assistent: Bei jeder Änderung, die wartet, steht, warum, und was dafür von außen gelesen wurde. Hast du sie
+  übernommen, kannst du dort sagen, dass ein solcher Text von dir ist
+  ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Papierkorb: Hake mehrere Einträge an, oder alle eines Bereichs, und stelle sie zusammen wieder her oder lösche sie
+  zusammen endgültig. Vor dem Löschen wird einmal gefragt, mit der Anzahl. Was nicht ging, bleibt angehakt, und der
+  Grund steht dabei (docs/EDITOR.md, [#71](https://github.com/mxmahmoud/whispmind/issues/71)).
+- Papierkorb: Drei oder mehr Zeilen, die in einer Seite direkt untereinander stehen und zu Seiten im Papierkorb führen,
+  werden als eine gezeigt: „10 Seiten im Papierkorb“. Sie lässt sich aufklappen und hat **Alle wiederherstellen** und
+  **Zeilen entfernen** (docs/EDITOR.md, [#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+
+### Changed
+
+- Assistent: Texte von außen liest er nur, wenn du danach fragst. Zeilen, die eine Routine aus dem Web geholt hat, ein
+  abonnierter Kalender, die Antworten auf ein Formular und importierte Seiten liegen ihm vor, wenn deine Nachricht ihre
+  Tabelle oder ihren Titel nennt, wenn sie nach einem Tag oder nach dem fragt, was ansteht, oder wenn es um die offene
+  Seite geht. Sonst erfährt er, wie viele weggelassen wurden, und schlägt sie nach, wenn er sie braucht
+  (docs/AI_ASSISTANT.md, [#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistent: Jede neue Unterhaltung beginnt mit dem Denkaufwand „Standard“, und eine gesprochene Frage wird mit
+  „Schnell“ beantwortet, außer du hast in genau dieser Unterhaltung einen anderen Aufwand gewählt. Bisher machte
+  „Maximal“, einmal gewählt, von da an jede gesprochene Antwort langsam
+  ([#69](https://github.com/mxmahmoud/whispmind/issues/69)).
+- Assistent: **Ja, ab jetzt sofort** macht auch die Änderungen, unter denen es steht. Schaltest du diese Einstellung
+  neben einer Unterhaltung ein, steht dort, wie viele Vorschläge noch warten, mit einem Button, der die angehakten
+  übernimmt ([#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+- Sprachchat: Bei langer Arbeit sagt die Stimme einmal, was sie tut, und nach 20 Sekunden, dass es länger dauert und du
+  weitersprechen kannst. Dann hört sie zu. Hat eine Antwort keine eigenen Worte, nennt die Stimme bis zu drei der
+  vorgeschlagenen Änderungen ([#66](https://github.com/mxmahmoud/whispmind/issues/66)).
+- Sprachbefehl: Während du sprichst, hat das Feld eine eigene Zeile, und **Senden** wartet, bis der Befehl zu Ende ist.
+  War das Feld leer, behält der ausgegraute Button **Sprachchat** so lange seinen Platz, damit dir kein Button unter
+  dem Finger wegrutscht ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
+- Papierkorb: Ein Link zu einer Seite im Papierkorb zeigt ihren Namen durchgestrichen und **Wiederherstellen**, wo
+  bisher „Kein Zugriff auf diese Seite“ stand. So ist es auch bei Datenbanken, verknüpften Ansichten, synchronisierten
+  Blöcken, Diagrammen, Kalendern und den anderen Widgets, und bei der Seite selbst unter ihrer Adresse. Am Text deiner
+  Seiten ändert sich nichts: Ist eine Seite wiederhergestellt, funktionieren alle Links zu ihr wieder, in jedem offenen
+  Tab (docs/EDITOR.md, [#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Papierkorb: Wer eine Seite nicht wiederherstellen und in der Seite mit dem Link nicht schreiben kann, sieht solche
+  Zeilen nicht. Auch öffentliche Seiten, Exporte und Ausdrucke lassen sie weg und behalten in einem Satz den Namen.
+  Eine öffentliche Seite nennt nie eine Seite, die schon im Papierkorb lag, als ihr Link erstellt wurde
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Links zu einer Seite, die nicht mit dir geteilt ist oder gelöscht wurde, zeigen „Gelöscht oder nicht mit dir geteilt“
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Projekt: Die Pipelines auf GitHub behalten keine Aufzeichnungen über gebaute Images mehr, und Installationsdateien
+  eine Woche statt 90 Tage ([#112](https://github.com/mxmahmoud/whispmind/issues/112)).
+
+### Fixed
+
+- Assistent: Mit **Änderungen des Assistenten sofort übernehmen** warteten Notizen auf einen Klick, sobald irgendeine
+  Tabelle Zeilen aus dem Web enthielt, und die Seite, in die sie kamen, zählte von da an als „von außen“. Eine Seite,
+  die schon so gekennzeichnet ist, nimmt Notizen sofort an, solange sie offen ist
+  ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistent: Eine Notiz wartet nicht mehr, weil eines ihrer Wörter der Titel einer importierten Seite ist, etwa
+  „Heizung“ in „Die Heizung im Frühstücksraum ist kalt“, oder weil sie nur wie eine Frage beginnt: „Wie gesagt, morgen
+  kommt der Maler“ ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistent: Ein Link zu einer Seite im Papierkorb oder zu einer endgültig gelöschten ließ jede Änderung einer Antwort
+  warten. Der Assistent bekommt ihren Titel nicht mehr ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistent: „Schreib das auf“ nach einer Antwort über etwas von außen wurde ausgeführt, ohne dass er wusste, was „das“
+  war. Jetzt weiß er es, und die Änderung wartet auf dich ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistent: Schickt der KI-Dienst eine leere Antwort, ist die Sache damit nicht mehr zu Ende. Der Server fragt von
+  selbst noch einmal, und das zählt als eine weitere Anfrage des Tages
+  ([#70](https://github.com/mxmahmoud/whispmind/issues/70)).
+- Assistent: Eine Notiz ging ohne ein Wort verloren, wenn das KI-Modell nur sagte, dass es sie aufschreibt. Jetzt wird
+  es noch einmal gefragt, und kommt dann nichts, sagt die Antwort, dass nichts geändert wurde. Sagt es, dass es etwas
+  schon geschrieben hat, wird das noch nicht geprüft ([#75](https://github.com/mxmahmoud/whispmind/issues/75)).
+- Assistent: Sagst du „mach ruhig“, während neue Seiten, ein Text für eine Seite oder Löschungen auf deinen Klick
+  warten, werden genau dieselben nicht mehr ein zweites Mal vorgeschlagen. Die Antwort sagt, dass sie schon warten.
+  Bisher konnte eine Seite dadurch doppelt entstehen.
+- Assistent: Eine Notiz, die in eine offene Seite mit einer Liste am Ende kommt, steht direkt unter dem letzten
+  Eintrag. Bisher kam zwischen die Notizen eine leere Zeile.
+- Assistent: Eine Änderung, die du vor mehr als 30 Tagen rückgängig gemacht hast, wird weiter so angezeigt, und der
+  Assistent hält sie nicht mehr für gemacht ([#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+- Assistent: Hast du eine Änderung aus einer älteren Antwort übernommen, wurde ihre Seite als „von außen“
+  gekennzeichnet, wenn etwas, das für die Antwort gelesen worden war, seitdem so gekennzeichnet wurde. Jetzt zählt nur,
+  was der Antwort selbst vorlag ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistent: Die Karte einer Änderung verlinkt nicht mehr auf eine Seite, die im Papierkorb ist oder nicht mehr mit dir
+  geteilt wird.
+- Assistent: Ließ sich etwas nicht rückgängig machen, nannte die Antwort die Seite. Kam deren Titel von außen, bekam
+  der Assistent ihn mit der nächsten Nachricht so, als wären es deine eigenen Worte. Eine solche Antwort zählt jetzt
+  als „von außen“.
+- Assistent: Wurde eine vorgeschlagene Änderung gerade übernommen, als der Server angehalten wurde, etwa für ein
+  Update, endete sie als fehlgeschlagen mit „Interner Serverfehler“. Sie bleibt jetzt offen, und die App zeigt, was
+  gemacht wurde, sobald der Server wieder da ist.
+- Assistent: Eine Frage mit mehr als 8.000 Zeichen verlor ohne ein Wort ihr Ende. Sie wird nicht mehr gesendet: Sie
+  bleibt im Feld, und im Chat steht, warum. Eine Frage zu einer markierten Stelle wurde ebenso bei 2.000 Zeichen
+  abgeschnitten. Sie wird jetzt abgelehnt, und der Grund steht dabei
+  ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
+- Assistent: **Stoppen** wurde ignoriert, wenn man es drückte, während eine neue Unterhaltung noch angelegt wurde, und
+  die Frage wurde trotzdem beantwortet.
+- Sprachchat: Eine Antwort, die ohne ein Wort fehlschlug, beendete das Zuhören. Die Stimme sagt es jetzt und hört
+  wieder zu ([#66](https://github.com/mxmahmoud/whispmind/issues/66)).
+- Sprachchat: Ein „Ja“, das fiel, bevor der Assistent gefragt hat, ob er etwas im Web nachsehen soll, gilt nie als
+  Antwort darauf ([#66](https://github.com/mxmahmoud/whispmind/issues/66)).
+- Sprachchat: **Erneut versuchen** unter einer gesprochenen Frage stellt sie wieder als gesprochene, und die Antwort
+  wird vorgelesen, auch wenn die vorige schon etwas geändert hatte.
+- Sprachchat: Das Ende der Unterhaltung bleibt zu sehen, wenn das Fenster des Sprachchats größer wird.
+- Sprachbefehl: Was du gesagt hattest, ging verloren, wenn der Tab in den Hintergrund kam, während ein Sprachdienst es
+  noch verstehen musste ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
+- Papierkorb: Lässt sich etwas nicht wiederherstellen oder löschen, steht dabei, warum; bisher passierte einfach nichts
+  ([#71](https://github.com/mxmahmoud/whispmind/issues/71)).
+- Papierkorb: Wird eine Unterseite endgültig gelöscht, verschwindet auch ihre Zeile aus der Seite, in der sie war
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Gäste: Die offenen Tabs von Gästen und von anderen, mit denen nur einzelne Seiten eines Bereichs geteilt sind,
+  bekamen die IDs anderer Seiten dieses Bereichs, nie die Titel, wenn diese umbenannt wurden. Jetzt erfahren sie nur
+  noch von dem, was mit ihnen geteilt ist.
+- Seiten: Verschiebst du eine Unterseite, deren Link mit **/page** entstanden ist, kommt dieser Link mit
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Seiten: „Zuletzt besucht“ stimmt auch, nachdem eine Seite gelöscht oder wiederhergestellt wurde
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Seiten: Die Zeile, die sagt, warum eine Datenbank, eine verknüpfte Ansicht, ein Widget oder ein Kalender nicht
+  angezeigt werden kann, kommt und geht nicht mehr alle paar Sekunden
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Seiten: Auf dem Handy hat eine Seite, die nicht angezeigt werden kann, den Button für das Menü
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+
 ## [6.4.3] - 2026-12-30
 
 Whispmind 6.4.3 nimmt große Importe an. Administratoren legen fest, wie viel man auf einmal senden darf, und der Export
