@@ -2470,6 +2470,23 @@ describe("the microphone and the speech service", () => {
     await v.leave();
   });
 
+  it("takes no yes for the answer to a card that came up only while it was being said", async () => {
+    const v = await talk();
+    expect(v.state()).toBe("listening");
+    v.c.words = "Yes";
+    level = 0.2;
+    await v.pass(500);
+    // An answer that this voice chat hadn't asked for: one that was looked up again by a press, say.
+    await v.shows([asks, pool({ consent })]);
+    await act(async () => void (pressNode(v.large()), await vi.advanceTimersByTimeAsync(10)));
+    level = 0.001;
+    expect(v.c.asked).toEqual(["Yes (said before)"]);
+    await v.pass(NOTHING_MS);
+    await v.say("Yes");
+    expect(v.c.asked.slice(1)).toEqual(["Yes"]);
+    await v.leave();
+  });
+
   it("says that it is done when the changes come, while the answer still looks something up, and stops that answer at a press", async () => {
     const v = await talk();
     const milk = { proposal: { id: "p1", status: "applied", undo: "ready" }, changes: [] } as unknown as NonNullable<VoiceMessage["changes"]>[number];

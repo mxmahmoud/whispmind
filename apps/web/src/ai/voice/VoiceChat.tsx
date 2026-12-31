@@ -154,8 +154,13 @@ function useAnswer(m: VoiceMessage | undefined, language: Locale | undefined): V
   };
 }
 
+/** What the newest answer waits to be allowed: the question it is about, by its id. Null where it waits for nothing. */
+const askedIn = (messages: VoiceMessage[]): string | null => {
+  const consent = messages.filter((m) => m.role === "assistant").at(-1)?.consent;
+  return consent ? (consent.of ?? "") : null;
+};
 /** Whether the newest answer waits to be allowed to look something up. */
-const waitsIn = (messages: VoiceMessage[]) => !!messages.filter((m) => m.role === "assistant").at(-1)?.consent;
+const waitsIn = (messages: VoiceMessage[]) => askedIn(messages) !== null;
 
 const AT_FIRST: VoiceShown = { state: "starting", heard: "", problem: null, note: null, aside: false, since: null, waiting: [], muted: false, held: "" };
 const nothing = () => () => {};
@@ -243,6 +248,8 @@ export function VoiceChat(props: VoiceChatProps) {
   /** How often the answer went on, as the voice was last told, and whether there was an answer then. */
   const part = useRef(0);
   const had = useRef(false);
+  /** What the assistant asked when the person began to speak: only to that can they have said yes or no. */
+  const knew = useRef<string | null>(null);
   /** What was said is a no to the answer that waits, which then goes on without the web. */
   const without = useRef(false);
   /** The chat, and the language it speaks: another one chosen meanwhile holds from when it listens next. */
@@ -288,8 +295,10 @@ export function VoiceChat(props: VoiceChatProps) {
           change();
           return true;
         },
-        ask: (question, early) => {
+        onSpeech: () => void (knew.current = askedIn(now.current.messages)),
+        ask: (question, before) => {
           const { messages } = now.current;
+          const early = before || (waitsIn(messages) && askedIn(messages) !== knew.current);
           without.current = !early && waitsIn(messages) && consentWords(question) === "no";
           follow.current!.asked(messages);
           had.current = false;

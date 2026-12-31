@@ -125,6 +125,8 @@ export interface VoiceChatOptions {
   describe: (error: unknown) => string;
   /** How loud the person is, many times a second. */
   onLevel?: (level: number) => void;
+  /** They begin to say what `ask` gets then: what they know now is what they speak of. */
+  onSpeech?: () => void;
   /** Whether the app is on screen: asking for the microphone may cover it for a moment. */
   onScreen?: () => Promise<boolean>;
   /** Told at its end what was said and never sent. */
@@ -353,8 +355,10 @@ export function createVoiceChat(options: VoiceChatOptions) {
     const during = work;
     /** They speak: what they say was meant for what they knew when they began. */
     const begins = () => {
-      if (!spoke) early = work || (during && Date.now() - overAt < LATE_MS);
+      if (spoke) return;
       spoke = true;
+      early = work || (during && Date.now() - overAt < LATE_MS);
+      options.onSpeech?.();
     };
     const mine = (turn = ear.listen(
       {
@@ -897,6 +901,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
       if (!send) return;
       if (work || untold) return meanwhile(held);
       hush();
+      options.onSpeech?.();
       fresh(held);
     },
     /** Forgets what waits for the end of the answer. */
