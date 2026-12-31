@@ -43,14 +43,14 @@ In **Administration › Plugins › AI assistant**:
 | Address of the web search | SearXNG only: its address (`https://search.example.org`), with its path if it has one, or the address of its search page. Parameters are kept (`https://search.example.org/search?engines=wikipedia`). An address with a user name and password in it is refused. |
 | The web search may be on the local network | Off by default. On: the address above may be this server or its local network. It holds for this address only: pages on the local network are never read, even when a search finds them. |
 | API key for the web search | Brave Search: the key of your account there. DeepSeek Search: empty if the assistant's model is at `api.deepseek.com`, whose key is then used; else the key of your account there. SearXNG: empty, unless its address asks for a key (sent as `Authorization: Bearer …`). Kept encrypted and never shown again. Changing the service or the address of the web search deletes it, unless a new one is typed in the same save. |
-| Speech service: address | Empty by default. The address of a service with OpenAI's audio API, for the [voice chat](#talking-with-the-assistant): `https://api.openai.com/v1`, or a server of your own (`http://192.168.1.20:8000/v1`), which may be on your local network. An address with a user name and password in it is refused. |
+| Speech service: address | Empty by default. The address of a service with OpenAI's audio API, for the [voice chat](#talking-with-the-assistant): `https://api.openai.com/v1`, `https://openrouter.ai/api/v1` ([an example](#an-example-openrouter)), or a server of your own (`http://192.168.1.20:8000/v1`), which may be on your local network. An address with a user name and password in it is refused. |
 | Speech service: API key | Empty if the service is at the same address as the model, whose key is then used, or asks for none; else its key, sent as `Authorization: Bearer …`. Kept encrypted and never shown again. Changing the address of the speech service deletes it, unless a new one is typed in the same save. |
-| Speech service: model that understands speech | Empty for `whisper-1`. Otherwise the name your service gives it, such as `gpt-4o-mini-transcribe`. |
+| Speech service: model that understands speech | Empty for `whisper-1`. Otherwise the name your service gives it, such as `gpt-4o-mini-transcribe`. Several names, separated by commas, are [asked in turn](#several-models-in-turn), five at most. |
 | Speech service for reading aloud: address | Empty by default: the speech service above reads aloud too. The address of another service of the same kind, when that one is to read aloud. It works without a service above as well: the browser's or the device's recognition then listens, if it is allowed below. An address with a user name and password in it is refused. |
 | Speech service for reading aloud: API key | The key for the address just above. Empty if the speech service or the model is at the same address, whose key is then used, or if the service asks for none. Without an address of its own for reading aloud, this key is sent nowhere. Kept encrypted and never shown again. Changing the address for reading aloud deletes it, unless a new one is typed in the same save. |
-| Reading aloud: model | Empty by default: a voice of the person's device reads the answers. With a model (`tts-1`…), the speech service for reading aloud does, or the first speech service when that one has no address. |
-| Reading aloud: voice | The name of a voice of that model, `alloy` when empty. |
-| Use the browser's or the device's speech recognition | Off by default. For the voice chat and the voice command where no speech service understands speech. The browser's maker may process what is said on its own servers, as Chrome does with Google. In the Android app it is the device's recognition, which needs no HTTPS and costs nothing; on a page without HTTPS it also stands in for a speech service. |
+| Reading aloud: model | Empty by default: a voice of the person's device reads the answers. With a model (`tts-1`…), the speech service for reading aloud does, or the first speech service when that one has no address. Several names, separated by commas, are [asked in turn](#several-models-in-turn), five at most. The model finds the language in the text by itself. |
+| Reading aloud: voice | The name of a voice of that model, `alloy` when empty. With several models one for each, in the same order and separated by commas; `-` or nothing at a place: that model is told no voice. A single voice counts for all of them, and is left out where a model doesn't know it. |
+| Use the browser's or the device's speech recognition | Off by default. For the voice chat and the voice command where no speech service understands speech, or none of its models answers just now. The browser's maker may process what is said on its own servers, as Chrome does with Google. In the Android app it is the device's recognition, which needs no HTTPS and costs nothing; on a page without HTTPS it also stands in for a speech service. |
 | Names and words the speech recognition should know | Empty by default. Separated by commas, 600 characters at most: names of people, places or products that are otherwise written wrongly ("OpenRouter, Mia Berger"). They go with each recording to the speech service (as `prompt`), and to the device's recognition in the Android app, on Android 13 or later; a browser's recognition takes none. A service that refuses them is asked without them, until the settings change. Only what stands here is handed on, never titles or texts of pages. Where the device's recognition may be used, everybody who may use the assistant can read them, as their app hands them over. |
 | Keep conversations | On by default: conversations with the assistant can be kept on the server and picked up again (see [Conversations](#conversations)). Off: no new conversation is kept and none of those kept can be asked in; their authors can still read and delete them. |
 | Delete conversations after (days) | 0 (the default): conversations are kept until their author deletes them. Otherwise a conversation nothing was written in for so many days is deleted (checked every hour). |
@@ -826,19 +826,78 @@ when nothing can read answers aloud on the device you are using, and which servi
 For administrators, in the plugin's settings. The service and the model that understands speech, and those that read
 aloud, can be changed apart from each other. A change holds from the moment it is saved.
 
-- **Show the service's models**, below the two fields for a model, asks the service for its list (`GET {address}/models`)
-  and offers the names to choose from. The list holds all its models, also those for other uses. Nothing is asked before
-  the press. Any other name can still be typed. A service without such a list isn't wrong for that; but if the try fails
-  too, check the address, which often ends in `/v1`.
-- **Try the speech service** has a sentence read aloud, gives that very sound to the service that understands speech, and
-  shows what was understood of it. Beside each step stand the model, the voice, the service and the time in seconds, from
-  the browser's question to the whole answer. Where no service reads aloud, say a sentence yourself; the browser gives the
-  microphone for that only over HTTPS or on the very computer. Where none understands speech, the sentence is only read.
-  A try ends a voice chat or a voice command under way, and closing the plugin's settings ends the try.
+- **Show the service's models**, below the two fields for a model, asks the service for its list (`GET
+  {address}/models`) and offers the names to add, one after the other. Below it stand those in the field, in the order
+  they are asked, each with a cross to take it out and, where the service names the voices of a model, a choice among
+  them; it goes into the field for the voice, at the place of that model. The list holds all models of the service, also
+  those for other uses; for OpenRouter only those for this use, with those that cost nothing first. Nothing is asked
+  before the press. Any other name can still be typed. A service without such a list isn't wrong for that; but if the
+  try fails too, check the address, which often ends in `/v1`.
+- **Try the speech service** has a sentence read aloud, gives that very sound to the service that understands speech,
+  and shows what was understood of it. Beside each step stand the model that answered, its voice, the service and the
+  time in seconds, from the browser's question to the whole answer. When it wasn't the first one, that is said. Where no
+  service reads aloud, say a sentence yourself; the browser gives the microphone for that only over HTTPS or on the very
+  computer. Where none understands speech, the sentence is only read. A try ends a voice chat or a voice command under
+  way, and closing the plugin's settings ends the try.
 - To compare two services, try one, save the settings of the other and try again: the last five tries stay below the
   button until you leave the page. They are kept nowhere else.
 - Both use the settings as they are saved, so a key only goes to the address it was typed for. A try counts in the
   [limits](#talking-with-the-assistant) like any use of the voice, and when a step fails, the reason stands in its place.
+- Below a field stands which of its models failed within the last day, when, why, and when it is asked again. The same is in
+  the server's log, when it is news. Neither holds a word of what was said or read.
+
+#### Several models in turn
+
+A free model may be busy, or gone tomorrow. So the two settings for a model take up to five names, separated by commas. The
+first is the usual one. The next one is asked when a model refuses, is gone or overloaded, answers with something that isn't
+text or sound, breaks off, or doesn't begin in time. An empty text is an answer: nothing was said. A second try is no second
+request of the person.
+
+| | Time to answer |
+|---|---|
+| Understanding, before the last model | 5 seconds, and 0.2 for each second of the recording |
+| Beginning to read, before the last model | 4 seconds, and 8 thousandths for each character |
+| The last model | 20 seconds more |
+| A model that is the only one | 60 seconds |
+
+- **A model that failed is left out** for as long as the service says, else for 30 seconds, then twice as long each time, up to
+  ten minutes; for ten minutes at once when the service doesn't have the model or its voice, or the account no credit. So the
+  next sentence doesn't wait for it. When all are left out, the one whose time is over soonest is asked all the same, unless
+  a limit is the reason.
+- **A limit that all free models share** (OpenRouter's, for names that end in `:free`) leaves out every one of them, for
+  understanding and for reading, until the time the service gives. One that costs something goes on.
+- **A key that is refused** ends the row at once, and so does a service that can't be reached. So does a recording that two
+  models refuse as such: then it is the recording, and no other one is sent it.
+- **An answer keeps its voice** as long as it can: once another model has read a piece of it, that one is asked first for the
+  rest.
+- **When none answers**, a voice of the person's device reads.
+
+Sound is asked for as MP3. A model that makes only bare samples (PCM) is asked for those, and the browser gets them as a WAV
+file; what a model takes is remembered until the settings change.
+
+#### An example: OpenRouter
+
+As of the end of 2026, [OpenRouter](https://openrouter.ai) has models that cost nothing for both uses. An account and a key are
+needed all the same.
+
+| Setting | Value |
+|---|---|
+| Speech service: address | `https://openrouter.ai/api/v1` |
+| Speech service: API key | the key of the account |
+| Speech service: model that understands speech | `fish-audio/transcribe-2-pro:free` |
+| Reading aloud: model | `heygen/heygen-voice-1-turbo:free, fish-audio/s2.1-pro-free:free, fish-audio/s3-pro:free` |
+| Reading aloud: voice | `nadine, <ID of a voice>, <ID of a voice>` |
+
+- HeyGen's voices are `nadine`, `tabitha`, `bram`, `gareth`, `noelle`, `meredith`, `sabrina`, `lucian`, `weston` and `vincent`.
+  Fish Audio's models take the ID of a voice from [fish.audio](https://fish.audio), 32 digits and letters. Without one (`-`),
+  they read each piece in another voice.
+- The free models share one limit, whatever they are used for, the chat's model included: 20 requests a minute, and a number a
+  day that depends on the account. An answer read aloud takes several, each recording one. When the limit is reached, the
+  device takes over. A model that costs a little at the end of the row goes on instead, such as
+  `openai/whisper-large-v3-turbo` for understanding.
+- What is said goes to OpenRouter, and from there to the provider of the model; so does the text of the answers that are read
+  aloud. Look up there what each of them does with it, before others use it.
+- A free model may be gone tomorrow, or cost something. Below the field stands when one fails.
 
 ### Limits of one answer, and of a person
 
@@ -1328,28 +1387,44 @@ Administrators also get `web` from `GET /info`: null without a web search servic
 English; null when all is well) and `reason`, the same as `{ code, detail }`: a code the app translates, such as
 `no_address`, `key`, `quota`, `unreachable` or `timeout`, and sometimes a `detail`, such as `HTTP 503`.
 
-For the voice, `GET /info` gives `voice`: `listen` (`service`, `browser`, or null when there is neither), `speak` (`service`
-or `device`), `host` (of the speech service that understands, else null), `speakHost` (of the one that reads aloud, only when
-that is another one), `seconds` (the longest turn), `words` (the names and words that administrators typed, for the device's
-recognition, where that may be used) and, beside a service, `own: true` when the browser's or the device's recognition may be
-used as well (`browser` stands for both). Administrators also get `problem` when the speech service can't
-be used as it is set up (`bad_address`, `password_address`, `no_key`), `speakProblem` when the one with an address of its own
-for reading aloud can't (the same, or `no_model`), and `models`: `listen` and `speak`, the model set for each use (`""`: none),
-and `voice`, the one that reads; null where there is no service to ask. Two routes ask the speech services, with the limits
-above; without the service for it each answers 404 `not_enabled`:
+For the voice, `GET /info` gives `voice`: `listen` (`service`, `browser`, or null when there is neither), `speak`
+(`service` or `device`), `host` (of the speech service that understands, else null), `speakHost` (of the one that reads
+aloud, only when that is another one), `seconds` (the longest turn), `words` (the names and words that administrators
+typed, for the device's recognition, where that may be used) and, beside a service, `auto: true` (told no language, it
+finds out by itself which one is spoken) and `own: true` when the browser's or the device's recognition may be used as
+well (`browser` stands for both). Administrators also get `problem` when the speech service can't be used as it is set
+up (`bad_address`, `password_address`, `no_key`), `speakProblem` when the one with an address of its own for reading
+aloud can't (the same, or `no_model`), and `models`: `listen` and `speak`, the first model set for each use (`""`:
+none), and `voice`, the one that reads; null where there is no service to ask. `rows` has all of them, as `{ listen,
+speak }`, each `[{ model, voice?, failed? }]` in the order they are asked. `failed` is `{ at, why, status?, until?,
+over? }` when one failed within the last day: `why` is `key`, `quota`, `free_minute` or `free_day` (the limit all free
+models share), `limit`, `gone` (the service doesn't have the model), `voice` (nor its voice), `slow`, `down`, `away`
+(the service can't be reached), `odd` (an answer that isn't text or sound) or `refused`; `until` is when it is asked
+again, `over: true` that it has answered since (both times in milliseconds). Two routes ask the speech services, with
+the limits above; without the service for it each answers 404 `not_enabled`:
 
 - `POST /voice/text`, the recording itself as the body (`content-type: audio/webm`, `audio/ogg`, `audio/mp4` or
-  `audio/wav`) → `{ text }`, `""` when nothing was understood. The kind and the length are read from the recording.
-  `?lang=` says which language was spoken, as one of `en`, `fr`, `de`, `es`, `it`, `tr`, `ar` written exactly so;
-  anything else, and none, is the language of the account. Errors: 415 `bad_recording`, 413 `too_large`, 400 `too_long`.
-  It asks the service's `POST {address}/audio/transcriptions`, with the names and words of the settings as `prompt`. When the
-  service answers that with 400 or 422, it is asked once more without them; if it takes the recording then, they are left out
-  until the plugin restarts.
-- `POST /voice/speech { text }` (1,000 characters at most) → the sound as it comes, as `application/octet-stream`. It asks
-  `POST {address}/audio/speech` of the service that reads aloud.
+  `audio/wav`) → `{ text, model, language? }`: `""` when nothing was understood, and the model that answered. Marks a
+  model writes into the text (`<|speaker:0|>`) are taken out. The kind and the length are read from the recording.
+  `?lang=` says which language was spoken, as one of `en`, `fr`, `de`, `es`, `it`, `tr`, `ar` written exactly so, or
+  `auto`: the model is told none, and `language` says which one it was, one of these or `other`; it is missing when that
+  isn't sure. It is what the service names (asked for as `verbose_json`), else what the text shows. Any other value of
+  `lang`, and none, is the language of the account. Errors: 415 `bad_recording`, 413 `too_large`, 400 `too_long`. It
+  asks the service's `POST {address}/audio/transcriptions`, with the names and words of the settings as `prompt`. When a
+  model answers that with 400 or 422, it is asked once more without them; if it takes the recording then, they are left
+  out for it until the plugin restarts.
+- `POST /voice/speech { text, model? }` (1,000 characters at most) → the sound, as `application/octet-stream`, always of
+  a kind that browsers decode, with the model that read in the header `x-voice-model` (through `encodeURIComponent`).
+  Given back as `model` with the next piece of the same answer, that model is asked first. It asks `POST
+  {address}/audio/speech` of the service that reads aloud.
 
-`GET /voice/models?for=listen|speak`, for administrators only, → `{ models }`: the names in the service's `GET
-{address}/models`, in order. Empty when the service has no such list. It counts in no limit.
+When no model answers, the error (502) has `details.device: true`: the service can't do it now, and the browser goes on
+with what the device has. `details.retryAfter` (seconds) says when one of them may be asked again. Without `device`, it
+was this one recording or text that they refused.
+
+`GET /voice/models?for=listen|speak`, for administrators only, → `{ models, list, fits? }`: the names in the service's
+`GET {address}/models`, those that cost nothing first, and `list`, the same as `[{ name, free?, voices? }]`. `fits:
+true`: only models for this use (OpenRouter). Empty when the service has no such list. It counts in no limit.
 
 Conversations kept on the server have their own routes under `/api/plugins/assistant` (session only; plugin routes
 are not reachable with API tokens):
