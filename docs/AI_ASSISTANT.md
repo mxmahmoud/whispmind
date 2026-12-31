@@ -51,7 +51,7 @@ In **Administration › Plugins › AI assistant**:
 | Reading aloud: model | Empty by default: a voice of the person's device reads the answers. With a model (`tts-1`…), the speech service for reading aloud does, or the first speech service when that one has no address. |
 | Reading aloud: voice | The name of a voice of that model, `alloy` when empty. |
 | Use the browser's or the device's speech recognition | Off by default. For the voice chat and the voice command where no speech service understands speech. The browser's maker may process what is said on its own servers, as Chrome does with Google. In the Android app it is the device's recognition, which needs no HTTPS and costs nothing; on a page without HTTPS it also stands in for a speech service. |
-| Names and words the speech recognition should know | Empty by default. Separated by commas, 600 characters at most: names of people, places or products that are otherwise written wrongly ("OpenRouter, Müller, Gasthof Sonne"). They go with each recording to the speech service (as `prompt`), and to the device's recognition in the Android app, on Android 13 or later; a browser's recognition takes none. A service that refuses them is asked without them, until the settings change. Only what stands here is handed on, never titles or texts of pages. |
+| Names and words the speech recognition should know | Empty by default. Separated by commas, 600 characters at most: names of people, places or products that are otherwise written wrongly ("OpenRouter, Müller, Gasthof Sonne"). They go with each recording to the speech service (as `prompt`), and to the device's recognition in the Android app, on Android 13 or later; a browser's recognition takes none. A service that refuses them is asked without them, until the settings change. Only what stands here is handed on, never titles or texts of pages. Where the device's recognition may be used, everybody who may use the assistant can read them, as their app hands them over. |
 | Keep conversations | On by default: conversations with the assistant can be kept on the server and picked up again (see [Conversations](#conversations)). Off: no new conversation is kept and none of those kept can be asked in; their authors can still read and delete them. |
 | Delete conversations after (days) | 0 (the default): conversations are kept until their author deletes them. Otherwise a conversation nothing was written in for so many days is deleted (checked every hour). |
 | Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: finds passages that say the same thing in other words. |
@@ -666,9 +666,10 @@ words of its own, the voice names up to three of its changes and says how many m
 
 **When a change waits for you**, and [a word is enough](#apply-by-a-word) for it, the voice ends with a question: "There is a
 suggested change. Shall I do it like that?" Say "yes", or "apply it", and it is made: "Done. Say “undo” to take it back." A plain
-"yes" counts only right after that question, once the voice has asked it to its end; "apply it" counts without it. "No" leaves the
-change as it is, on the screen. For a change that takes your press, the voice says that it waits for that, and an "apply it" is
-answered with the reason. Where an answer also asks whether it may look something up on the web, "yes" belongs to that question.
+"yes" counts only right after that question, once the voice has asked it to its end; "apply it" counts without it. "No" or "cancel"
+leaves the change as it is, on the screen. For a change that takes your press, the voice says that it waits for that, and an "apply it" is
+answered with the reason. Where an answer also asks whether it may look something up on the web, "yes" belongs to that question,
+and after an "apply it" the voice asks it once more.
 The voice doesn't take its own last words for yours: "apply it", heard within a second or so after a sentence that ended with
 just that, is passed over.
 
@@ -735,7 +736,7 @@ today](DESKTOP.md#what-it-does-today).
 
 | | With a speech service | With the browser's recognition | With the device's, in the Android app |
 |---|---|---|---|
-| What you say | The recording goes from the browser to your Whispmind server, and from there to the speech service, with the language that is listened in and the names and words that administrators typed for it. Whispmind keeps it in memory only, until the service has answered: it is never written to a file, the database or a log. | Goes to the browser, whose maker may process it on its own servers, as Chrome does with Google. Whispmind only gets the text. You are told so once, before the first use on a device. | Stays on the device where its own recognition has your language. Else it goes to the device's recognition service, often Google's, whose maker may process it on its own servers; you are told so once, before the first use. Whispmind only gets the text. |
+| What you say | The recording goes from the browser to your Whispmind server, and from there to the speech service, with the language that is listened in and the names and words that administrators typed for it. Whispmind keeps it in memory only, until the service has answered: it is never written to a file, the database or a log. | Goes to the browser, whose maker may process it on its own servers, as Chrome does with Google. Whispmind only gets the text. You are told so once, before the first use on a device. | Stays on the device where its own recognition has your language. Else it goes to the device's recognition service, often Google's, whose maker may process it on its own servers; you are told so once, before the first use. The names and words that administrators typed go along. Whispmind only gets the text. |
 | The answer read aloud | Its sentences go to the speech service if a model that reads aloud is set, and the sound comes back the same way. Else nothing leaves the device. | Nothing leaves the device, unless a service for reading aloud is set up. | Nothing leaves the device, unless a service for reading aloud is set up. |
 
 An administrator may have one service understand what you say and another one read aloud. The first then gets your
