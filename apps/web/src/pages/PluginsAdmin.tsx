@@ -368,9 +368,8 @@ function PluginRow({
                   current={p.values[s.key]}
                   value={values[s.key]}
                   droppedBy={dropping(s)}
-                  // The assistant's say all over their help what goes to which service and what counts: whole, until that is their `notice`.
-                  // So is the help of a plugin somebody added, until its author gives a `notice`: nobody else knows whether it warns of something.
-                  whole={p.id === "assistant" || (!p.builtin && s.notice === undefined)}
+                  // Of a plugin somebody added, until its author gives a `notice`: nobody else knows whether the help warns of something.
+                  whole={!p.builtin && s.notice === undefined}
                   onChange={(v) => change(s.key, v)}
                 />
                 {below?.({ at: s.key, label: s.label, shown: open, typed: values, onChoose: (v, key = s.key) => change(key, v) })}

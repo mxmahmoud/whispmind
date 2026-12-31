@@ -41,22 +41,79 @@ describe("a help text in one piece", () => {
 
 describe("the settings of the plugins that come along", () => {
   const manifests = readdirSync(PLUGINS).map((id) => pluginManifestSchema.parse(JSON.parse(readFileSync(new URL(`${id}/manifest.json`, PLUGINS), "utf8"))));
-  // The assistant's are shown whole (PluginsAdmin.tsx).
-  const settings = manifests.filter((m) => m.id !== "assistant").flatMap((m) => m.settings.map((s) => [`${m.id}.${s.key}`, s] as const));
+  const settings = manifests.flatMap((m) => m.settings.map((s) => [`${m.id}.${s.key}`, s] as const));
+  const assistant = manifests.find((m) => m.id === "assistant")!.settings;
 
   it.each(LOCALES)("are split between two sentences in %s", (locale) => {
     setLocaleResolver(() => locale);
     const split = settings.map(([name, s]) => ({ name, ...splitHelp(localizeSetting(s).help ?? "") })).filter(({ more }) => more);
-    expect(split.map(({ name }) => name)).toEqual(expect.arrayContaining(["caldav.url", "caldav.allowPrivate"]));
+    expect(split.map(({ name }) => name)).toEqual(expect.arrayContaining(["assistant.voiceSpeechModel", "assistant.webService", "caldav.url", "caldav.allowPrivate"]));
     expect(split.filter(({ line, more }) => !/[.!?؟]$/.test(line) || line.length < 30 || !/[.!?؟]$/.test(more!))).toEqual([]);
     setLocaleResolver(() => "en");
+    // A help that is short in English and whole there may be longer elsewhere: nothing of it may go behind the sign then.
+    const inEnglish = settings.filter(([, s]) => splitHelp(localizeSetting(s).help ?? "").more).map(([name]) => name);
+    expect(split.map(({ name }) => name).filter((name) => !inEnglish.includes(name))).toEqual([]);
   });
 
   it("say what an administrator must know in a part that stays in sight", () => {
     setLocaleResolver(() => "en");
     const behind = settings.map(([name, s]) => [name, splitHelp(localizeSetting(s).help ?? "").more ?? ""] as const);
-    expect(behind.filter(([, more]) => /leave it off|trust|guests|deletes|anyone|sent to|costs?\b/i.test(more))).toEqual([]);
-    const notices = settings.filter(([, s]) => s.notice).map(([name]) => name);
+    // That guests get the effort that is set, and choose none, is no warning.
+    const warns = /leave it off|trust|guests(?! always get)|deletes|is deleted|anyone|sent to|costs?\b|counts? (?:as one request|toward)|its terms|Google may/i;
+    expect(behind.filter(([, more]) => warns.test(more))).toEqual([]);
+    const notices = settings.filter(([name, s]) => s.notice && !name.startsWith("assistant.")).map(([name]) => name);
     expect(notices.sort()).toEqual(["caldav.allowPrivate", "embed.allowPrivateNetworks", "qa.adoToken"]);
+  });
+
+  it("say so of each of the assistant's: what goes to which service, what counts or costs, and what is typed exactly", () => {
+    setLocaleResolver(() => "en");
+    const seen = Object.fromEntries(assistant.map(localizeSetting).map((s) => [s.key, [splitHelp(s.help ?? "").line, s.notice].join(" ")]));
+    const must: Record<string, string[]> = {
+      provider: ["goes to this service"],
+      apiKey: ["deletes it"],
+      address: ["Empty: OpenAI itself", "http://nas.local:11434", "http://192.168.1.20:1234/v1"],
+      tokenPriceIn: ["to administrators only"],
+      allowGuests: ["not people invited from outside"],
+      askWorkspace: ["is sent to the model"],
+      appHelp: ["go with each question"],
+      keepChats: ["only they can read them"],
+      chatRetentionDays: ["is deleted"],
+      webService: ["never the text of a page", "counts as one request", "Never for guests", "Check its terms"],
+      webAddress: ["“json” in the list search.formats"],
+      webKey: ["deletes it"],
+      voiceAddress: ["What a person says goes to this service", "counts as one request", "https://openrouter.ai/api/v1"],
+      voiceKey: ["deletes it"],
+      voiceModel: ["up to 5 separated by commas", "whisper-1"],
+      voiceSpeechAddress: ["gets the text of the answers"],
+      voiceSpeechKey: ["deletes it"],
+      voiceSpeechModel: ["up to 5 separated by commas", "goes to the speech service", "4,000 characters count as one request"],
+      voiceName: ["one for each in the same order"],
+      voiceBrowser: ["as Chrome does with Google", "its maker or Google may process"],
+      voiceWords: ["separated by commas", "go with each recording to the speech service"],
+      embeddings: ["The text of every page is sent to this service"],
+      embeddingModel: ["indexes everything again"],
+      embeddingKey: ["deletes it"],
+      effortQuick: ["costs more"],
+      effortChat: ["costs more", "counts as one request"],
+      effortRuns: ["costs more", "counts as one request"],
+      contextTokens: ["leaves out the start of a longer message"],
+    };
+    expect(Object.entries(must).flatMap(([key, parts]) => parts.filter((part) => !seen[key]!.includes(part)).map((part) => `${key}: ${part}`))).toEqual([]);
+    // One that is split has been looked at: its `notice` is empty where there is nothing to point out.
+    expect(assistant.filter((s) => splitHelp(localizeSetting(s).help ?? "").more && s.notice === undefined).map((s) => s.key)).toEqual([]);
+  });
+
+  it("stand under headings in the assistant, with what is needed first at the top", () => {
+    setLocaleResolver(() => "en");
+    const sections: Record<string, string[]> = {};
+    let under = "";
+    for (const s of assistant.map(localizeSetting)) (sections[(under = s.section ?? under)] ??= []).push(s.key);
+    expect(Object.keys(sections)).toEqual(["Service and model", "Access, limits and prices", "Chat", "Web", "Speaking and reading aloud", "Search in the pages", "Answers: effort and length"]);
+    expect(sections["Service and model"]).toEqual(["provider", "apiKey", "model", "address"]);
+    // Each other section has the settings of one kind, by their names.
+    expect(sections["Speaking and reading aloud"]!.every((key) => key.startsWith("voice"))).toBe(true);
+    expect(sections.Web!.every((key) => key.startsWith("web"))).toBe(true);
+    expect(sections["Search in the pages"]!.every((key) => key.startsWith("embedding"))).toBe(true);
+    for (const s of assistant.filter((one) => one.section)) expect(Object.keys(s.section as object).sort()).toEqual([...LOCALES].sort());
   });
 });
