@@ -23,7 +23,7 @@ import {
 import { api } from "../lib/api";
 import { GoneLine } from "../components/InTrash";
 import { sendOrQueue } from "../lib/offline";
-import { inTrash } from "../lib/queries";
+import { inTrash, useLastErrors } from "../lib/queries";
 import { goneOf } from "../lib/trash";
 import { pageTitle } from "../lib/tree";
 import { CalendarGrid, moveDate, placeRow, type CalendarEntry, type CalendarMode } from "./Calendar";
@@ -43,6 +43,7 @@ export interface Loaded {
 
 /** Databases of calendar sources, as the reader sees them. `trashed`: those in the trash. `hidden` counts the others they can't open. */
 export function useSourceDatabases(sources: CalendarSource[], token: string | null) {
+  const withLastError = useLastErrors();
   const queries = useQueries({
     queries: sources.map((s) => ({
       queryKey: token ? ["public", token, "database", s.databaseId] : dbKey(s.databaseId),
@@ -51,7 +52,7 @@ export function useSourceDatabases(sources: CalendarSource[], token: string | nu
       retry: false,
       refetchInterval: () => (document.visibilityState === "visible" && !token ? 5000 : false),
     })),
-  });
+  }).map((query, i) => withLastError(sources[i]!.databaseId, query));
   const trashed = sources.flatMap((source, i) => {
     const page = inTrash(queries[i]?.error);
     return page ? [{ source, page }] : [];

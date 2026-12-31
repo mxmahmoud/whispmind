@@ -1,4 +1,5 @@
-import { useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
+import { useQuery, useQueryClient, type Query, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { IN_TRASH, READ_AGAIN_HEADER, t, type GroupSummary, type InTrash, type PageDetail, type PageSummary, type SearchResult, type UserDirectoryEntry, type WorkspaceSummary } from "@whispmind/shared";
 import { api, ApiError, isOfflineError } from "./api";
 import { useOfflineQueue, withQueuedPage, withQueuedPages } from "./offline";
@@ -92,6 +93,26 @@ export async function pagesChanged(qc: QueryClient, id?: string) {
 /** What the server says of a page that can't be read as it is in the trash; null for any other answer. */
 export const inTrash = (error: unknown): InTrash | null => (error instanceof ApiError && error.code === IN_TRASH ? (error.details as InTrash) : null);
 
+/**
+ * For what stands in the place of something that can't be read. A query that never had an answer forgets why as soon as it asks again, and
+ * what is drawn because of it would go and come back each time, every few seconds for a database. The function that this gives returns a
+ * query with its last error until there is an answer. `id`: what the query reads, as one place may show several, or another one later.
+ */
+export function useLastErrors() {
+  const last = useRef(new Map<string, Error>());
+  return <Q extends UseQueryResult<unknown>>(id: string, query: Q): Q => {
+    if (!query.isPending) {
+      if (query.error) last.current.set(id, query.error);
+      else last.current.delete(id);
+      return query;
+    }
+    const error = last.current.get(id);
+    // On top of the query and not a copy: it notes what is read of it, to draw again only for that.
+    const known = { error: { value: error }, status: { value: "error" }, isError: { value: true }, isPending: { value: false }, isLoading: { value: false } };
+    return error ? (Object.create(query, known) as Q) : query;
+  };
+}
+
 /** Whether what a query reads comes and goes with one of these pages (null: any): it is that page, one below it, or a block that lives in it. */
 function goesWith({ queryKey: [kind, id], state }: Query, pageIds: ReadonlySet<string> | null): boolean {
   if (kind !== "page" && kind !== "database" && kind !== "database-row" && kind !== "synced-block") return false;
@@ -137,6 +158,7 @@ export function useLinkedPage(id: string) {
   const qc = useQueryClient();
   const { pending } = useOfflineQueue();
   const own = usePage(id, false);
+  const withLastError = useLastErrors();
   const linked = useQuery({
     queryKey: [...keys.page(id), "linked"],
     queryFn: async () => {
@@ -152,7 +174,7 @@ export function useLinkedPage(id: string) {
     select: pending ? withQueuedPage : undefined,
     enabled: !!id,
   });
-  return { data: own.dataUpdatedAt > linked.dataUpdatedAt ? own.data : linked.data, error: linked.error };
+  return { data: own.dataUpdatedAt > linked.dataUpdatedAt ? own.data : linked.data, error: withLastError(id, linked).error };
 }
 
 /**

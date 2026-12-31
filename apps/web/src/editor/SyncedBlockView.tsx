@@ -11,7 +11,7 @@ import { atLeast, t, type ClientPluginInfo, type PageSummary, type SyncedBlockIn
 import { api } from "../lib/api";
 import { failureText, saysGone, useAskAgain, useLiveDocument } from "../lib/liveDocument";
 import { useSession } from "../lib/session";
-import { keys, searchRowsToMention, useRefreshPages } from "../lib/queries";
+import { keys, searchRowsToMention, useLastErrors, useRefreshPages } from "../lib/queries";
 import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
 import { useIsTouch } from "../lib/mobile";
@@ -95,10 +95,12 @@ function SyncedContent({
   onUnsync: () => void;
   onRemove: () => void;
 }) {
-  const info = useQuery({
+  const withLastError = useLastErrors();
+  const read = useQuery({
     queryKey: syncedKey(id),
     queryFn: async () => (await api<{ block: SyncedBlockInfo }>(`/synced-blocks/${id}`)).block,
   });
+  const info = withLastError(id, read);
   // Only the server can say that there is no such block, or none for this person. After any other failure the block stays as
   // it is, and is asked for again: by its editor's connection, or here where it was never read.
   const gone = info.isError && saysGone(info.error);

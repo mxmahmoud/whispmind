@@ -150,6 +150,33 @@ describe("a link to a page", () => {
     expect(parts()).toEqual(["🌱", "Garden"]);
   });
 
+  it("goes on saying so while the page is asked for again, until there is an answer", async () => {
+    const trashed = () => new ApiError(404, IN_TRASH, "no", { kind: "page", title: "Garden", icon: null, restoreId: "b", mayRestore: true });
+    server.answer = () => Promise.reject(trashed());
+    const line = { spec: { ownLine: true, folds: 0, open: true, among: false, editable: true } };
+    await draw(link(undefined, { decorations: [line] }));
+    const [said, button] = [doc.body.textContent, doc.body.querySelector("button")];
+    expect(said).toContain(t("trash.inTrash"));
+    let answer!: (page: object) => void;
+    let refuse!: (error: Error) => void;
+    const askedAgain = async () => {
+      server.answer = () => new Promise((resolve, reject) => ([answer, refuse] = [resolve, reject]));
+      act(() => void client.invalidateQueries({ queryKey: keys.page("b") }));
+      await settled();
+    };
+    await askedAgain();
+    expect(server.asked).toEqual([LOOK, LOOK]);
+    // Not a link for a moment, which would open the lines that are drawn as one, and the button stays under the finger.
+    expect(doc.body.textContent).toBe(said);
+    expect(doc.body.querySelector("button")).toBe(button);
+    await act(async () => refuse(trashed()));
+    await askedAgain();
+    expect(doc.body.textContent).toBe(said);
+    await act(async () => answer({ page: { id: "b", title: "Garden", icon: "🌱" } }));
+    await settled();
+    expect(parts()).toEqual(["🌱", "Garden"]);
+  });
+
   it("offers in a sentence only what the person may do, and leaves readers the name alone", async () => {
     const trashed = (mayRestore: boolean) => () => Promise.reject(new ApiError(404, IN_TRASH, "no", { kind: "page", title: "Garden", icon: null, restoreId: "b", mayRestore }));
     const within = (editable: boolean) => ({ decorations: [{ spec: { ownLine: false, folds: 0, open: true, among: false, editable } }] });
