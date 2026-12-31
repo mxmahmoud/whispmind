@@ -7,6 +7,8 @@ import { pages, pageVisits, users, workspaceMembers, workspaces } from "./db/sch
 import { encodeContent, setProsemirrorJSON, type ProseMirrorNode } from "./collab.js";
 import { getPageRole } from "./permissions.js";
 import { getPageMeta, toSummary } from "./pages.js";
+import { findInbox } from "./inbox.js";
+import { findJournal } from "./journal.js";
 
 /** Widgets of a new home page; users then arrange it like any page. */
 const DEFAULT_HOME: ProseMirrorNode = {
@@ -74,6 +76,15 @@ export function usableAsStart(db: Db, userId: string, pageId: string): boolean {
 export function startPageOf(db: Db, userId: string): string | null {
   const id = db.select({ startPageId: users.startPageId }).from(users).where(eq(users.id, userId)).get()?.startPageId ?? null;
   return id && usableAsStart(db, userId, id) ? id : null;
+}
+
+/**
+ * The pages of a person that have a part of their own in the app, as far as the request reaches them. Looking makes none of them, as
+ * opening the home page or the inbox does.
+ */
+export function placesOf(db: Db, userId: string): { home?: string; start?: string; inbox?: string; journal?: string } {
+  const readable = (id: string | null) => (id && getPageRole(db, userId, id) ? id : undefined);
+  return { home: readable(homePageOf(db, userId)), start: startPageOf(db, userId) ?? undefined, inbox: findInbox(db, userId) ?? undefined, journal: findJournal(db, userId) ?? undefined };
 }
 
 /** Chooses the page to open at start; null goes back to the personal home. The caller has checked the page with usableAsStart. */

@@ -79,6 +79,10 @@ export interface PageDetail extends PageSummary {
   journalDate: string | null;
   /** The reader's own journal, the page their daily notes live under. */
   journal: boolean;
+  /** A public link leads to the page, its own or one of a page above. Left out when none does. */
+  public?: true;
+  /** The pages that link to it: only when they are asked for (`backlinks=true`). */
+  backlinks?: Backlink[];
 }
 
 /**
@@ -313,6 +317,11 @@ export interface SearchResult {
   match?: "title" | "content" | "cells";
   /** When the page last changed (ISO). */
   updatedAt?: string;
+  /** Who changed it last, where that is known. */
+  updatedBy?: { id: string; name: string };
+  workspaceId?: string;
+  /** Rows: their database, when the user can see it. */
+  databaseId?: string;
 }
 
 /** What a search can be narrowed to: pages, databases, database rows, attached files. */

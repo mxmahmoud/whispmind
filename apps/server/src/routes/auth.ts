@@ -18,6 +18,7 @@ import { guestsAllowed, guestsOff, isGuest } from "../guests.js";
 import { passwordAllowed, ssoOnlyMessage } from "./sso.js";
 import { startTwoFactorChallenge } from "./two-factor.js";
 import { audit } from "../audit.js";
+import { placesOf } from "../home.js";
 
 /** Wrong passwords allowed for one account before it has to wait. */
 const LOGIN_FAILURES_MAX = 20;
@@ -80,7 +81,8 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
-  app.get("/me", async (req, reply) => {
+  // With `places=true`, also the ids of their home page, start page, inbox and journal.
+  app.get<{ Querystring: { places?: string } }>("/me", async (req, reply) => {
     const user = requireUser(req);
     // The app says when its person has just opened it: it asks this at other times too, by itself. Where single sign-on
     // has become the only way in, sign-ins from before end when they were going to.
@@ -88,7 +90,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       noteAppOpened(app, reply, req.sessionToken);
       if (passwordAllowed(app, user.role)) keepSignedIn(app, reply, req.sessionToken);
     }
-    return { user: toPublicUser(user) };
+    return { user: toPublicUser(user), ...(req.query.places === "true" ? { places: placesOf(app.db, user.id) } : {}) };
   });
 
   app.patch("/me", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
