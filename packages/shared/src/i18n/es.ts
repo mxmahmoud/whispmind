@@ -683,6 +683,7 @@ export const es: Catalogue = {
   "ai.voice.hint": "Di algo. Se envía cuando haces una pausa.",
   "ai.voice.language": "Escucha en:",
   "ai.voice.later": "De acuerdo, justo después.",
+  "ai.voice.left": { one: "Queda otro cambio pendiente.", other: "Quedan otros {count} cambios pendientes." },
   "ai.voice.link": "un enlace",
   "ai.voice.listen": "Leer en voz alta",
   "ai.voice.listening": "Escuchando",

@@ -36,7 +36,7 @@ export interface VoiceMessage extends Followed {
   unsure?: boolean;
   /** The id its changes are kept under. */
   answer?: string;
-  /** Without any, the changes of earlier answers that it says wait. */
+  /** The changes of earlier answers that it says wait, or that it is the rest of. */
   speaksOf?: readonly { answer: string; change: string }[];
   /** The connection broke, and what became of the question is being asked; `broke` stays. */
   lost?: boolean;
@@ -125,15 +125,17 @@ export interface VoiceChatProps {
   effort?: string;
 }
 
-/** A message as the answer the voice reads; null while there is none. */
-function useAnswer(m: VoiceMessage | undefined, language: Locale | undefined): VoiceAnswer | null {
+/** A message as the answer the voice reads; null while there is none. `before`: changes of an answer before it that wait too, and that it is the rest of. */
+function useAnswer(m: VoiceMessage | undefined, before: readonly AiProposalPreview[], language: Locale | undefined): VoiceAnswer | null {
   // Asked for after a broken connection, an answer comes without its changes: they are read as its cards read them.
   const without = m?.answer && !m.pending && !m.changes ? m.answer : null;
   const read = useQuery({ queryKey: changesKey(without ?? ""), queryFn: () => aiRunsApi.changes(without!), enabled: !!without });
   if (!m) return null;
   const whole = without && read.data ? { ...m, changes: read.data } : m;
   // Those that would add something a second time, and those that can't be made, are told of by themselves (ofChanges).
-  const waiting = whole.changes?.filter((c) => c.proposal.status === "open" && !addsAgain(c.proposal) && !cantBeMade(c)) ?? [];
+  const waits = (c: AiProposalPreview) => c.proposal.status === "open" && !addsAgain(c.proposal) && !cantBeMade(c);
+  const waiting = whole.changes?.filter(waits) ?? [];
+  const all = [...waiting, ...before.filter(waits)];
   const running = (m.activity ?? []).filter((row) => row.state === "running");
   const text = sayable(m);
   return {
@@ -148,8 +150,8 @@ function useAnswer(m: VoiceMessage | undefined, language: Locale | undefined): V
     failed: !!m.error,
     lost: m.lost,
     broke: m.broke,
-    changes: waiting.length,
-    byWord: waiting.some((c) => c.byWord),
+    changes: all.length,
+    byWord: all.some((c) => c.byWord),
     waits: text.trim() ? [] : waiting.slice(0, NAMED).map((c) => `${changeText(c, language)}.`),
     made: ofChanges(whole, language),
     undo: whole.changes?.some(canBeUndone) ? spoken("ai.voice.undo", undefined, language) : undefined,
@@ -326,8 +328,9 @@ export function VoiceChat(props: VoiceChatProps) {
           const { current: shown } = meant;
           if (!shown || shown.answer !== onScreenNow.current?.answer || !(now.current.free?.() ?? true)) return null;
           if (agreed && shown.answer !== follow.current!.of(now.current.messages)?.message.answer) return null;
-          const doing = applyByWord(qc.current, shown, { language, agreed });
-          return doing && doing.then(({ said, undo }) => [...said, ...(undo ? [spoken("ai.voice.undo", undefined, language)] : [])]);
+          const doing = applyByWord(qc.current, shown, { language, agreed, aloud: true });
+          // How to take it back comes last, or not before they are asked for one more yes.
+          return doing && doing.then(({ said, undo, more = [] }) => [...said, ...(undo && more.length < 2 ? [spoken("ai.voice.undo", undefined, language)] : []), ...more]);
         },
         ask: (question, before) => {
           const { messages } = now.current;
@@ -395,7 +398,9 @@ export function VoiceChat(props: VoiceChatProps) {
 
   // Looked for each time it is drawn: what is found stays found, so that looking twice changes nothing.
   const found = follow.current.of(props.messages);
-  const answer = useAnswer(found?.message, language);
+  const { answer: own } = found?.message ?? {};
+  const before = own && onScreenNow.current?.answer === own ? onScreenNow.current.of.flatMap(({ answer, changes }) => (answer === own ? [] : changes)) : [];
+  const answer = useAnswer(found?.message, before, language);
   // While the microphone is asked for, or the language, there is nothing to press.
   const off = state === "starting" || (choose && state === "paused");
   const said = JSON.stringify([answer, found?.part]);

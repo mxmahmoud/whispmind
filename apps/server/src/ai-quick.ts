@@ -82,7 +82,7 @@ import {
   type LookResult,
   type LookSource,
 } from "./ai-look.js";
-import { applyProposal, askedOf, changesOf, currentChange, dismissProposal, isSoAlready, previewOf, proposalCheck, proposalView, undoAnswer, type AtOnce, type CurrentChange } from "./ai-proposals.js";
+import { applyProposal, askedOf, changesOf, currentChange, dismissProposal, isSoAlready, noteSpokenOf, previewOf, proposalCheck, proposalView, undoAnswer, type AtOnce, type CurrentChange, type SpokenOf } from "./ai-proposals.js";
 import { remindsAt } from "./reminders.js";
 import { scopeOfSources } from "./ai-recipes.js";
 import { announcesLookup, asksIfDone, namesNothing, saysItDid, saysItWrites, thingsAsked, wantsText } from "./ai-reply-words.js";
@@ -340,12 +340,6 @@ export type QuickEvent =
   | { type: "final"; text: string }
   /** `ms`: the time the lookups took; `turns`: how often the model was called. */
   | { type: "timing"; ms: number; turns: number };
-
-/** A change of an earlier answer, by the id that one keeps its changes under and its own. */
-export interface SpokenOf {
-  answer: string;
-  change: string;
-}
 
 /**
  * What the conversation keeps of an answer, whatever becomes of it afterwards. `note` stands under its changes: that some of those the
@@ -1289,16 +1283,6 @@ function lastAnswerOf(db: Db, userId: string, input: Pick<QuickQuestion, "chatId
   return run?.id ?? null;
 }
 
-/** Notes with earlier answers which of their changes a new one says wait: "apply it", said to that one, is a word about these (applyAnswer). */
-function noteSpokenOf(db: Db, userId: string, changes: readonly SpokenOf[]) {
-  const at = Date.now();
-  for (const id of new Set(changes.map(({ answer }) => answer))) {
-    const result = resultOf(db, userId, id);
-    const those = changes.flatMap(({ answer, change }) => (answer === id ? [change] : []));
-    if (result) db.update(aiRuns).set({ result: { ...result, spokenOf: { at, changes: those } } }).where(eq(aiRuns.id, id)).run();
-  }
-}
-
 /** What is taken back or made again: the changes of an answer or, where a word applied some of an older one, those alone (`only`, by their ids). */
 interface Done {
   answer: string;
@@ -1306,8 +1290,8 @@ interface Done {
 }
 
 /**
- * What "undo that" is about, or "make it again": the last answer with changes. Where an answer after it spoke of what waited under older ones,
- * and that was applied since, it is that, and nothing else of these older ones: the rest was pressed for, or made, at another time.
+ * What "undo that" is about, or "make it again": the last answer with changes. Where they were told since of what waited under older ones, and that was
+ * applied later than those of the last answer, it is that, and nothing else of these older ones: the rest was pressed for, or made, at another time.
  */
 function lastDone(db: Db, userId: string, conversation: Conversation, way: "undo" | "redo"): Done[] {
   const last = lastAnswerOf(db, userId, { chatId: conversation.chatId, lastAnswer: conversation.last });
@@ -1317,11 +1301,16 @@ function lastDone(db: Db, userId: string, conversation: Conversation, way: "undo
     .select({ id: aiRuns.id, at: spoken, proposal: aiRunProposals })
     .from(aiRuns)
     .innerJoin(aiRunProposals, eq(aiRunProposals.runId, aiRuns.id))
-    .where(and(ofConversation(db, userId, conversation), sql`${spoken} > (SELECT l.created_at FROM ai_runs l WHERE l.id = ${last})`))
+    .where(and(ofConversation(db, userId, conversation), sql`${spoken} >= (SELECT l.created_at FROM ai_runs l WHERE l.id = ${last})`))
     .all();
-  const newest = Math.max(...rows.map(({ at }) => at!));
-  const since = rows.filter(({ at, proposal }) => at === newest && proposal.decidedAt !== null && proposal.decidedAt.getTime() >= newest && undoView(proposal).undo === (way === "undo" ? "ready" : "undone"));
-  if (!since.length) return [{ answer: last }];
+  const own = db.select().from(aiRunProposals).where(eq(aiRunProposals.runId, last)).all();
+  const decided = ({ decidedAt }: typeof aiRunProposals.$inferSelect) => decidedAt?.getTime() ?? 0;
+  const isTurnable = (one: typeof aiRunProposals.$inferSelect) => undoView(one).undo === (way === "undo" ? "ready" : "undone");
+  const those = rows.filter(({ at, proposal }) => decided(proposal) >= at! && isTurnable(proposal));
+  const newest = those.reduce<(typeof those)[number] | null>((one, other) => (one && decided(one.proposal) >= decided(other.proposal) ? one : other), null);
+  if (!newest || own.some((one) => isTurnable(one) && decided(one) > decided(newest.proposal))) return [{ answer: last }];
+  // Told of at the same moment, they were meant by the same word.
+  const since = those.filter(({ at }) => at === newest.at);
   return [...new Set(since.map(({ id }) => id))].map((answer) => ({ answer, only: new Set(since.flatMap(({ id, proposal }) => (id === answer ? [proposal.id] : []))) }));
 }
 
@@ -2752,6 +2741,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
    * never told. `ever`: whether any was made in this conversation, be it undone since.
    */
   const earlierSays = { made: [] as string[], open: [] as string[], waiting: [] as SpokenOf[], ever: false };
+  /** What came whole of the changes of the last answer, whose reply broke off, and still waited as this one began. */
+  let brokenOff: SpokenOf[] = [];
   /** The app's own sentence that something waits under earlier answers, and what that is. */
   let elsewhere: { said: string; changes: SpokenOf[] } | null = null;
   /** The changes of the answer once some were kept: the id they are kept under, and the note under them. */
@@ -3348,6 +3339,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     };
     // "And the rest": what is missing of the last answer is known to nobody else, as its text may speak of all of it.
     const { leftOut: unusable = 0, tooMany = 0, broke = false } = lastResult ?? {};
+    if (broke) brokenOff = openBefore.filter((one) => one.answer === last).map(spokenOf);
     const missed = [
       ...(broke ? ["the reply broke off while you wrote them, so that more may be missing"] : []),
       ...(tooMany ? [`${tooMany} ${tooMany === 1 ? "was" : "were"} left out, as one answer keeps ${AI_QUICK_LIMITS.kept} at most`] : []),
@@ -3960,9 +3952,13 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // above its cards, which says how things are.
     const changes = input.v === 2 && !asks && (answer ?? madeBefore) ? answerChanges(app, userId, (answer ?? madeBefore)!) : [];
     const waits = changes.length > 0 && changes.every((change) => change.proposal.status !== "applied");
-    const speaksOf = elsewhere && elsewhere.said === closing && !asks && !answer && !madeBefore ? elsewhere.changes : [];
-    if (speaksOf.length) noteSpokenOf(db, userId, speaksOf);
-    closing = [closing, daysMeant(changes, written), input.spoken === true && waits && saysItDid(written) ? t("ai.quick.notYet") : ""].filter(Boolean).join(" ");
+    // "And the rest": the part before it still waits, and a yes to this answer is meant for the whole. The voice counts it with the others.
+    const before = answer && !asks ? brokenOff.filter((one) => answerChanges(app, userId, one.answer).some(({ proposal }) => proposal.id === one.change && proposal.status === "open")) : [];
+    const speaksOf = elsewhere && elsewhere.said === closing && !asks && !answer && !madeBefore ? elsewhere.changes : before;
+    if (speaksOf.length) noteSpokenOf(db, speaksOf);
+    closing = [closing, daysMeant(changes, written), input.spoken === true && waits && saysItDid(written) ? t("ai.quick.notYet") : "", before.length && input.spoken !== true ? t("ai.quick.stillWaits", { count: before.length }) : ""]
+      .filter(Boolean)
+      .join(" ");
     // It only went on asking for more, to the last, or wrote what the app can't read: there is no word of an answer, and nothing was
     // changed that would speak for it.
     const unanswered = (wanting || wordless || corrected) && !texts.filter((one) => !leads.has(one)).join("").trim() && !answer && !madeBefore;

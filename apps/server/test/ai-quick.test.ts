@@ -4797,6 +4797,31 @@ describe("a newer change", () => {
     expect([await byWord(glazier), await byWord(mason)]).toEqual([1, 1]);
   });
 
+  it("further up is told of with what a word made, and then one more word is about that", async () => {
+    const name = await titleColumn(base);
+    const add = (title: string) => (seen: Seen) => ({ changes: [change("add_database_row", { database: seen.ref("Appointments"), rows: [{ values: { [name]: title } }] })] });
+    const byWord = async (got: Answered) => ok(await boris.post(`/api/ai/runs/${got.answer}/apply`, { proposals: got.changes.map((c) => ({ id: c.proposal.id, revision: c.revision })), byWords: true })).json() as { left: unknown[]; above?: unknown };
+    const [tiler, roofer, mason] = [await answer("The tiler belongs into my appointments", add("Tiler"), chat), await answer("The roofer, too", add("Roofer"), chat), await answer("And the mason", add("Mason"), chat)];
+    // Another conversation has nothing to do with it, and what was dismissed doesn't wait.
+    await answer("The cook belongs into my appointments", add("Cook"), { chatId: "chat-2" });
+    const dismissed = await answer("And the gardener", add("Gardener"), chat);
+    ok(await boris.post(`/api/ai/runs/${dismissed.answer}/proposals/${dismissed.changes[0]!.proposal.id}/dismiss`));
+    const glazier = await answer("And the glazier", add("Glazier"), chat);
+    // Not before they were told of.
+    expect((await byWord(tiler)).left).toHaveLength(1);
+    const above = [tiler, roofer, mason].map((one) => ({ answer: one.answer, change: one.changes[0]!.proposal.id }));
+    expect(await byWord(glazier)).toMatchObject({ left: [], above });
+    expect(await titles(base)).toEqual(["Dentist", "Glazier"]);
+    for (const one of [tiler, roofer, mason]) expect(Object.keys(await byWord(one))).toEqual(["changes", "left"]);
+    expect(await titles(base)).toEqual(["Dentist", "Glazier", "Tiler", "Roofer", "Mason"]);
+    // "Undo that" is about these three, and not about the one before.
+    expect((await quick("Undo that", chat)).said?.text).toBe(tIn("en", "ai.quick.undone"));
+    expect(await titles(base)).toEqual(["Dentist", "Glazier"]);
+    // At a press nothing is told, and nothing is named.
+    const pressed = ok(await boris.post(`/api/ai/runs/${glazier.answer}/apply`, { proposals: glazier.changes.map((c) => ({ id: c.proposal.id, revision: c.revision })) })).json() as object;
+    expect(Object.keys(pressed)).toEqual(["changes", "left"]);
+  });
+
   it("further up is made by a word only where all of it was named, and \"undo that\" takes back nothing but that", async () => {
     const name = await titleColumn(base);
     const add = (...titles: string[]) => (seen: Seen) => ({ changes: titles.map((one) => change("add_database_row", { database: seen.ref("Appointments"), rows: [{ values: { [name]: one } }] })) });

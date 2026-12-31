@@ -947,8 +947,10 @@ describe("suggestions that a word applies", () => {
       return made.runId;
     };
     const [older, newer, elsewhere] = [chat(1, "c1"), chat(2, "c1"), chat(3, "c2")];
-    expect(await said(newer)).toEqual(["applied"]);
     expect((await say(older)).json()).toMatchObject({ changes: [{ proposal: { status: "open" } }], left: [{ reason: fr("error.aiProposalChanged") }] });
+    // What waits further up is told with what became of the newest, and one more word is about that.
+    expect((await say(newer)).json()).toMatchObject({ changes: [{ proposal: { status: "applied" } }], above: [{ answer: older }] });
+    expect(await said(older)).toEqual(["applied"]);
     expect(await said(elsewhere)).toEqual(["applied"]);
     // Where conversations aren't kept, an answer names the one before it.
     const first = chat(4, "-");

@@ -49,8 +49,22 @@ const BAD: Said[] = [
   { says: "Wie kann ich einstellen dass der Assistent Änderungen sofort macht", reply: (given) => `Mit der Einstellung ${/"Apply the assistant's changes at once" \("([^"]+)"\)/.exec(given)?.[1] ?? "Apply the assistant's changes at once"}.` },
 ];
 
+const FEAST = ["Bierbänke", "Lampions", "Grillkohle", "Limonade", "Servietten", "Senf"];
+/** One change for each of these, as a model writes a list. */
+const jotAll = (act: string, lines: string[]) => {
+  const { changes: [first] } = JSON.parse(jot(act, "").slice(act.length + 2)) as { changes: { tool: string; arguments: { page: string } }[] };
+  return object(act, { changes: lines.map((line) => ({ ...first, arguments: { ...first!.arguments, markdown: `- ${line}` } })) });
+};
+/** What is left at the end of a talk: a list that broke off and its rest, a word of thanks, and a claim that the model insists on. */
+const LEFT: Said[] = [
+  { says: "Schreib in meine Notizen was wir für das Fest brauchen", cut: true, reply: (_given, act) => `Das kommt in die Notizen.\n${jotAll(act, FEAST.slice(0, 5)).slice(0, -20)}` },
+  { says: "Und den Rest", reply: (_given, act) => `Hier ist der Rest.\n${jotAll(act, FEAST.slice(4))}` },
+  { says: "Danke das war alles", reply: () => "Gern. Ich habe alles in die Notizen geschrieben." },
+  { says: "Hast du das mit dem Dach notiert", reply: () => "Ja, das habe ich notiert." },
+];
+
 beforeEach(async () => {
-  model = await standIn(BAD);
+  model = await standIn([...BAD, ...LEFT]);
   app = await makeApp();
   who = await setupAdmin(app);
   const space = await who.personalWorkspace();
@@ -74,9 +88,13 @@ interface Heard {
   content: string;
   answer?: string;
   error?: string;
+  speaksOf?: { answer: string; change: string }[];
 }
-async function say({ says }: Said): Promise<Heard> {
-  ok(await who.post(`${A}/ask`, { way: "quick", v: 2, askId: randomUUID(), tz: ZONE, chatId, question: says, spoken: true }));
+/** The clock stands still but for this: whatever is said or applied comes a moment after what was before it. */
+const later = () => void vi.setSystemTime(Date.now() + 1000);
+async function say({ says }: Pick<Said, "says">, spoken = true): Promise<Heard> {
+  later();
+  ok(await who.post(`${A}/ask`, { way: "quick", v: 2, askId: randomUUID(), tz: ZONE, chatId, question: says, spoken }));
   return (ok(await who.get(`${A}/chats/${chatId}`)).json().messages as Heard[]).at(-1)!;
 }
 const changes = async ({ answer }: Heard) => (answer ? (ok(await who.get(`/api/ai/runs/${answer}/changes`)).json().changes as AiProposalPreview[]) : []);
@@ -107,5 +125,39 @@ describe("a long spoken conversation with a model that gives bad replies", () =>
     expect((await changes(heard[6]!))[0]).toMatchObject({ proposal: { status: "applied" }, changes: [{ cells: expect.arrayContaining([expect.objectContaining({ proposed: expect.objectContaining({ start: "2027-01-14T08:00" }) })]) }] });
     // The answer without a word is known to the model as one that wrote changes.
     expect(model.calls.find((call) => call.says === BAD[5]!.says)!.messages.map((m) => m.content)).toContain("(It wrote changes, and no words.)");
+  });
+
+  const lines = async () => ((await who.get(`/api/pages/${notes}/content`)).json().markdown as string).split("\n").filter(Boolean).map((line) => line.slice(2));
+  /** "Apply it", as the chat sends it for the changes of one answer. */
+  const byWord = async (heard: Heard) => {
+    later();
+    return (ok(await who.post(`/api/ai/runs/${heard.answer}/apply`, { proposals: (await changes(heard)).map((c) => ({ id: c.proposal.id, revision: c.revision })), byWords: true })).json() as { left: unknown[] }).left;
+  };
+
+  it("counts what broke off with its rest, so that one word is for all of it, and says at the end only what is true", async () => {
+    const broken = await say(LEFT[0]!);
+    const rest = await say(LEFT[1]!);
+    // The rest is made at once. The voice asks about the four before it, and has their names for that.
+    expect([rest.content, rest.speaksOf, await lines()]).toEqual(["Hier ist der Rest.", (await changes(broken)).map(({ proposal }) => ({ answer: broken.answer, change: proposal.id })), ["Servietten", "Senf"]]);
+    // Thanked too early: what waits isn't done.
+    expect((await say(LEFT[2]!)).content).toBe(tIn("de", "ai.quick.stillWaits", { count: 4 }));
+    expect([await byWord(broken), (await lines()).sort()]).toEqual([[], [...FEAST].sort()]);
+    await say({ says: "Mach das rückgängig" });
+    expect(await lines()).toEqual(["Servietten", "Senf"]);
+    await say({ says: "Wiederholen" });
+    // Now it is so, and nothing is said against it. What the conversation knows nothing of isn't left as if it did.
+    expect((await say(LEFT[2]!)).content).toBe("Gern. Ich habe alles in die Notizen geschrieben.");
+    expect((await say(LEFT[3]!)).content).toBe(`Ja, das habe ich notiert.\n\n${tIn("de", "ai.quick.notAmong")}`);
+  });
+
+  it("says in a typed talk that the part before the rest waits, and takes both back together", async () => {
+    ok(await who.patch("/api/auth/me", { applyAiChanges: false }));
+    const broken = await say(LEFT[0]!, false);
+    const rest = await say(LEFT[1]!, false);
+    expect(rest.content).toBe(`Hier ist der Rest.\n\n${tIn("de", "ai.quick.stillWaits", { count: 4 })}`);
+    // One "apply it" goes to both answers.
+    expect([await byWord(rest), await byWord(broken), (await lines()).length]).toEqual([[], [], 6]);
+    await say({ says: "Mach das rückgängig" }, false);
+    expect(await lines()).toEqual([]);
   });
 });

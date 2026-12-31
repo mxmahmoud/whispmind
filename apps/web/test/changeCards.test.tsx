@@ -1004,6 +1004,36 @@ describe("several changes of an answer that wait", () => {
       expect(note()).toBe("");
     });
 
+    it("tells what still waits further up, and makes that at the same word once more", async () => {
+      const cards: Record<string, AiProposalPreview[]> = { a1: [newPage(1)], a2: [newPage(2)], a3: [newPage(3)] };
+      const Talk = () => {
+        const talk = Object.entries(cards).flatMap(([answer, changes]) => [{ role: "user" }, { role: "assistant", content: "A page.", answer, changes }]);
+        typed = useByWord(talk);
+        return (
+          <>
+            {Object.keys(cards).map((answer) => (
+              <ChangeCards key={answer} answer={answer} changes={cards[answer]!} />
+            ))}
+            <p data-note>{typed.note}</p>
+          </>
+        );
+      };
+      const sent: [string, string[]][] = [];
+      const spies = [vi.spyOn(aiRunsApi, "changes").mockImplementation(async (answer) => cards[answer]!), vi.spyOn(aiRunsApi, "applySome").mockImplementation(async (answer, shown) => {
+        sent.push([answer, shown.map((c) => c.proposal.id)]);
+        const changes = (cards[answer] = shown.map((c) => ({ ...c, proposal: { ...c.proposal, status: "applied" as const, undo: "ready" as const, waits: [] } })));
+        return { changes, left: [], ...(answer === "a3" ? { above: [{ answer: "a1", change: "n1" }, { answer: "a2", change: "n2" }] } : {}) };
+      })];
+      await draw(<Talk />);
+      await enter("Apply");
+      expect([sent, note()]).toEqual([[["a3", ["n3"]]], "One change is done. 2 more changes still wait."]);
+      expect(typed.takes("Apply")).toBe(true);
+      await enter("Apply");
+      expect([sent.slice(1), note()]).toEqual([[["a1", ["n1"]], ["a2", ["n2"]]], "Done."]);
+      expect(typed.takes("Apply")).toBe(false);
+      for (const spy of spies) spy.mockRestore();
+    });
+
     it("says what went wrong", async () => {
       await chat([newPage(1), newPage(2)]);
       server.refuse["/ai/runs/a1/apply"] = Response.json({ error: "internal", message: "The server failed." }, { status: 500 });

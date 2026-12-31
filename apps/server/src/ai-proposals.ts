@@ -595,6 +595,37 @@ export async function applyProposal(
 
 const resultOf = (db: Db, runId: string) => db.select({ result: aiRuns.result }).from(aiRuns).where(eq(aiRuns.id, runId)).get()?.result as Parameters<typeof readsOutside>[1];
 
+/** A change of an earlier answer, by the id that one keeps its changes under and its own. */
+export interface SpokenOf {
+  answer: string;
+  change: string;
+}
+
+/** Notes with earlier answers which of their changes the person was told wait, and when: "apply it", said to that, is a word about these (applyAnswer). */
+export function noteSpokenOf(db: Db, changes: readonly SpokenOf[], at = Date.now()) {
+  for (const id of new Set(changes.map(({ answer }) => answer))) {
+    const result = resultOf(db, id);
+    const those = changes.flatMap(({ answer, change }) => (answer === id ? [change] : []));
+    if (result) db.update(aiRuns).set({ result: { ...result, spokenOf: { at, changes: those } } }).where(eq(aiRuns.id, id)).run();
+  }
+}
+
+/** The answers before one that are looked at for what still waits under them, the newest first. */
+const ANSWERS_ABOVE = 20;
+/** What still waits, and can be made, under the answers before this one in its conversation; `named`: when they were told of it since this one came, or 0. */
+function waitingAbove(app: FastifyInstance, userId: string, runId: string): (SpokenOf & { named: number })[] {
+  const above = app.db.all<{ id: string; since: number | null }>(
+    sql`SELECT r.id, json_extract(r.result, '$.spokenOf.at') >= this.created_at AS since FROM ai_runs r JOIN ai_runs this ON this.id = ${runId} WHERE r.user_id = ${userId} AND r.origin = 'chat' AND r.rowid < this.rowid
+        AND r.origin_id = this.origin_id AND r.origin_id <> ${NO_CONVERSATION} AND EXISTS (SELECT 1 FROM ai_run_proposals p WHERE p.run_id = r.id AND p.status = 'open')
+        ORDER BY r.rowid DESC LIMIT ${ANSWERS_ABOVE}`,
+  );
+  return above.reverse().flatMap(({ id, since }) => {
+    const result = resultOf(app.db, id) as { spokenOf?: { at: number; changes: string[] } } | undefined;
+    const waits = changesOf(app, userId, id, result).filter(({ proposal, problem }) => proposal.status === "open" && !problem);
+    return waits.map(({ proposal }) => ({ answer: id, change: proposal.id, named: since && result?.spokenOf?.changes.includes(proposal.id) ? result.spokenOf.at : 0 }));
+  });
+}
+
 /** Dismisses an open suggestion for its owner. */
 export function dismissProposal(app: FastifyInstance, userId: string, proposal: typeof aiRunProposals.$inferSelect): typeof aiRunProposals.$inferSelect {
   const row = app.db
@@ -615,7 +646,8 @@ export function dismissProposal(app: FastifyInstance, userId: string, proposal: 
  * meanwhile is passed over. When the server stops, those that aren't made yet stay open as well.
  *
  * `byWords`: the person said so in the chat, and pressed nothing. What a word isn't enough for (pressReasons) stays open, and so does all of
- * an answer that has a newer one in its conversation, but for what one after that has said waits here (`spokenOf`: ai-quick.ts).
+ * an answer that has a newer one in its conversation, but for what the person was told since waits here (`noteSpokenOf`). `above`: what still waits under
+ * the answers before it then. They are told of it with what came of their word, so that one more word is about that.
  */
 export async function applyAnswer(
   app: FastifyInstance,
@@ -624,7 +656,7 @@ export async function applyAnswer(
   asked: readonly { id: string; revision: string }[],
   req: FastifyRequest | null = null,
   byWords = false,
-): Promise<{ changes: AiProposalPreview[]; left: AiChangeLeft[] }> {
+): Promise<{ changes: AiProposalPreview[]; left: AiChangeLeft[]; above?: SpokenOf[] }> {
   const { db } = app;
   const left: AiChangeLeft[] = [];
   const chosen = chosenOf(db, run.id, asked);
@@ -632,6 +664,10 @@ export async function applyAnswer(
   const counted = new Map(chosen.flatMap((p) => (p.tool === "trash_row" ? [[p.id, currentChange(app, user.id, proposalRun(run.result), p).revision]] : [])));
   const { at = 0, changes: named = [] } = (run.result as { spokenOf?: { at: number; changes: string[] } } | null)?.spokenOf ?? {};
   const [older, since] = [byWords && hasNewer(db, user.id, run.id), byWords && hasNewer(db, user.id, run.id, at)];
+  const above = byWords && !older ? waitingAbove(app, user.id, run.id) : [];
+  // Told with this answer of what waits further up, they mean that by the same word, and "undo that" is about both.
+  const told = Math.max(0, ...above.map(({ named }) => named));
+  if (told) noteSpokenOf(db, chosen.map(({ id }) => ({ answer: run.id, change: id })), told);
   for (const proposal of lowestFirst(db, chosen)) {
     // Those before it took their time: it may have been decided in another tab meanwhile.
     if (!isStillOpen(db, proposal.id) || wentAlong(db, user.id, proposal)) continue;
@@ -654,7 +690,8 @@ export async function applyAnswer(
       if (!(err instanceof HttpError && err.code === "proposal_decided")) throw err;
     }
   }
-  return { changes: changesOf(app, user.id, run.id, run.result), left };
+  noteSpokenOf(db, above.filter(({ named }) => !named));
+  return { changes: changesOf(app, user.id, run.id, run.result), left, ...(above.length ? { above: above.map(({ answer, change }) => ({ answer, change })) } : {}) };
 }
 
 /** What the rules of ai-waits.ts look at in a change. */

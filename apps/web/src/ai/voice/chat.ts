@@ -862,7 +862,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
     const others = a.changes - named.length;
     const count = { count: a.changes };
     const asks = !!a.byWord && !!options.apply && !more;
-    const waits = asks ? [...(toldWhy && a.changes < 2 ? [] : [words("ai.voice.suggested", count)]), words("ai.voice.shallI")] : [words(toldWhy ? "ai.voice.waits" : "ai.voice.changes", count)];
+    // Beside something that was made just now, it is what is left.
+    const many = words(a.undo ? "ai.voice.left" : "ai.voice.suggested", count);
+    const waits = asks ? [...(toldWhy && a.changes < 2 && !a.undo ? [] : [many]), words("ai.voice.shallI")] : [words(toldWhy ? "ai.voice.waits" : "ai.voice.changes", count)];
     toldWhy = true;
     return [...failed, ...named, ...(named.length && others > 0 ? [words("ai.voice.more", { count: others })] : []), ...waits];
   }

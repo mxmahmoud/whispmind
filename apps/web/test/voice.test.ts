@@ -3348,12 +3348,12 @@ describe("the microphone and the speech service", () => {
         ...over,
       }) as unknown as AiProposalPreview;
     const made = (c: AiProposalPreview): AiProposalPreview => ({ ...c, proposal: { ...c.proposal, status: "applied", undo: "ready", waits: [] } });
-    /** The server: what each request asked for, and what it leaves open and why. */
-    const server = (left: { id: string; reason: string; press?: AiPressReason[] }[] = []) => {
-      const sent: unknown[] = [];
+    /** The server: what each request asked for, what it leaves open and why, and what still waits under the answers before. */
+    const server = (left: { id: string; reason: string; press?: AiPressReason[] }[] = [], above: Record<string, { answer: string; change: string }[]> = {}) => {
+      const sent: [answer: string, those: string[][], byWords: boolean | undefined][] = [];
       vi.spyOn(aiRunsApi, "applySome").mockImplementation(async (answer, shown, byWords) => {
         sent.push([answer, shown.map((c) => [c.proposal.id, c.revision]), byWords]);
-        return { changes: shown.map((c) => (left.some((one) => one.id === c.proposal.id) ? c : made(c))), left };
+        return { changes: shown.map((c) => (left.some((one) => one.id === c.proposal.id) ? c : made(c))), left, ...(above[answer] ? { above: above[answer] } : {}) };
       });
       return sent;
     };
@@ -3402,6 +3402,71 @@ describe("the microphone and the speech service", () => {
       expect(sent).toEqual([["c1", [["p1", "r-p1"]], true], ["c2", [["p3", "r-p3"]], true]]);
       expect([v.c.asked, v.spoken.slice(1)]).toEqual([["Milk and eggs are missing"], ["Done.", "Say “undo” to take it back."]]);
       await v.leave();
+    });
+
+    /** Three answers, each with a change that waits; the person has said nothing to the first two. */
+    const three = [asks, pool({ askId: "a1", content: "Milk.", answer: "c1", changes: [row("p1"), row("p2")] }), asks, pool({ askId: "a2", content: "Eggs.", answer: "c2", changes: [row("p3", { byWord: undefined })] }), asks];
+    const above = [{ answer: "c1", change: "p1" }, { answer: "c1", change: "p2" }, { answer: "c2", change: "p3" }];
+    const third = async (v: Awaited<ReturnType<typeof talk>>, more: Partial<VoiceMessage> = {}) => {
+      await v.shows(three.slice(0, -1));
+      v.c.onAsk = () => ((v.c.messages = [...three, pool({ askId: "a3", pending: true })]), true);
+      await v.say("And bread");
+      await v.shows([...three, pool({ askId: "a3", content: "Bread.", answer: "c3", changes: [row("p4")], ...more })]);
+      await v.pass(2000);
+    };
+
+    it("tells what still waits under earlier answers, once, and makes that at one more yes", async () => {
+      const sent = server([], { c3: above });
+      const v = await talk();
+      await third(v);
+      const from = v.spoken.length;
+      await v.say("Yes");
+      await v.pass(100);
+      expect([sent.map(([answer]) => answer), v.spoken.slice(from)]).toEqual([["c3"], ["One change is done.", "3 more changes still wait.", "Shall I do it like that?"]]);
+      expect(v.box.querySelector("[data-voice-hint]")!.textContent).toBe("Say yes or no.");
+      await v.pass(2000);
+      await v.say("Yes");
+      await v.pass(100);
+      expect(sent.slice(1)).toEqual([["c1", [["p1", "r-p1"], ["p2", "r-p2"]], true], ["c2", [["p3", "r-p3"]], true]]);
+      expect([v.spoken.slice(from + 3), v.c.asked]).toEqual([["Done.", "Say “undo” to take it back."], ["And bread"]]);
+      await v.leave();
+      // Left alone the first time, they aren't named after each word. "Apply it" with nothing new left is about them.
+      const w = await talk();
+      await third(w);
+      await w.say("Apply it");
+      await w.pass(2000);
+      await w.say("No");
+      const bread = [...w.c.messages.slice(0, -1), pool({ askId: "a3", content: "Bread.", answer: "c3", changes: [made(row("p4"))] })];
+      w.c.onAsk = () => ((w.c.messages = [...bread, asks, pool({ askId: "a4", pending: true })]), true);
+      await w.say("And salt");
+      await w.shows([...bread, asks, pool({ askId: "a4", content: "Salt.", answer: "c4", changes: [row("p5")] })]);
+      const said = w.spoken.length;
+      server([], { c4: above });
+      await w.pass(2000);
+      await w.say("Yes");
+      await w.pass(2000);
+      expect(w.spoken.slice(said)).toEqual(["Done.", "Say “undo” to take it back."]);
+      await w.say("Apply it");
+      await w.pass(100);
+      expect(w.spoken.slice(said + 2)).toEqual(["3 more changes still wait.", "Shall I do it like that?"]);
+      await w.leave();
+    });
+
+    it("asks about what broke off together with its rest, and one yes makes both", async () => {
+      const sent = server();
+      const v = await talk();
+      await third(v, { content: "Here is the rest.", speaksOf: above.slice(0, 2) });
+      expect(v.spoken).toEqual(["Here is the rest.", "There are 3 suggested changes.", "Shall I do it like that?"]);
+      await v.say("Yes");
+      await v.pass(100);
+      expect(sent.map(([answer, all]) => [answer, all.map(([id]) => id)])).toEqual([["c3", ["p4"]], ["c1", ["p1", "p2"]]]);
+      expect(v.spoken.slice(3)).toEqual(["Done.", "Say “undo” to take it back."]);
+      await v.leave();
+      // The rest was made at once: what is left is asked about.
+      const w = await talk();
+      await third(w, { content: "Here is the rest.", changes: [made(row("p4"))], speaksOf: above.slice(0, 2) });
+      expect(w.spoken).toEqual(["Here is the rest.", "Done.", "Say “undo” to take it back.", "2 more changes still wait.", "Shall I do it like that?"]);
+      await w.leave();
     });
 
     it("says how many are done, and why the others take a press", async () => {

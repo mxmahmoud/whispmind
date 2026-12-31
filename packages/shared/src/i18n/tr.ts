@@ -714,6 +714,7 @@ export const tr: Catalogue = {
   "ai.voice.hint": "Bir şey söyleyin. Duraksadığınızda gönderilir.",
   "ai.voice.language": "Dinleme dili:",
   "ai.voice.later": "Tamam, bundan hemen sonra.",
+  "ai.voice.left": { one: "Bekleyen bir değişiklik daha var.", other: "Bekleyen {count} değişiklik daha var." },
   "ai.voice.link": "bir bağlantı",
   "ai.voice.listen": "Sesli oku",
   "ai.voice.listening": "Dinliyor",

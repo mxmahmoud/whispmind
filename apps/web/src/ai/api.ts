@@ -63,10 +63,10 @@ export const aiRunsApi = {
     api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(runId)}/proposals/${id(proposalId)}/dismiss`, { method: "POST" }),
   /**
    * Applies several at one press, as they are on screen. What has changed since, or can't be made, stays open: `left` says why. `byWords`: the
-   * person said so, and pressed nothing.
+   * person said so, and pressed nothing; `above`: what still waits under earlier answers then, for them to be told and to say it once more.
    */
   applySome: (answer: string, shown: readonly AiProposalPreview[], byWords = false) =>
-    api<{ changes: AiProposalPreview[]; left: AiChangeLeft[] }>(`/ai/runs/${id(answer)}/apply`, {
+    api<{ changes: AiProposalPreview[]; left: AiChangeLeft[]; above?: { answer: string; change: string }[] }>(`/ai/runs/${id(answer)}/apply`, {
       method: "POST",
       body: { proposals: shown.map((c) => ({ id: c.proposal.id, revision: c.revision })), ...(byWords ? { byWords } : {}) },
     }),

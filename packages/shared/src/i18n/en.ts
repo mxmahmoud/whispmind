@@ -658,6 +658,7 @@ export const en = {
   "ai.voice.hint": "Say something. It is sent when you pause.",
   "ai.voice.language": "Listening in:",
   "ai.voice.later": "Okay, right after this.",
+  "ai.voice.left": { one: "One more change still waits.", other: "{count} more changes still wait." },
   "ai.voice.link": "a link",
   "ai.voice.listen": "Read aloud",
   "ai.voice.listening": "Listening",

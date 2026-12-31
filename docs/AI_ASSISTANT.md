@@ -407,7 +407,8 @@ being written, the chat shows how far it is: "Preparing the changes, 12 so far�
 wait for you in one list. When you ask for more than 30, the first 30 are there and the line below says how many are
 missing: say "and the rest", and only those come. When the reply breaks off on the way, as it got too long or the
 connection was lost, what came whole isn't lost: these changes wait for you, whatever your settings say, and the answer
-tells you: "The reply broke off: 13 changes are here, and more may be missing. Ask for the rest."
+tells you: "The reply broke off: 13 changes are here, and more may be missing. Ask for the rest." When the rest has come,
+one "Apply", or one "yes" to the voice, is for both parts.
 
 **"Done" is only said when it is.** The assistant knows, before it writes, whether a change will be made at once or wait
 for you, and is told to word it so. The app doesn't rely on that. The line above the cards says how things are, whatever
@@ -460,6 +461,8 @@ without asking the model. "Apply the paint on Monday" is a task.
   one, the word is about what it names, and nothing else that waits there. Where a card holds more than that, such as three rows of
   which only one was named, it takes your press. "Undo that" then takes back what the word applied, and nothing you pressed for
   before.
+- **What you have left open before** isn't passed over in silence: "One change is done. 3 more changes still wait." The voice asks
+  whether to do these as well, and a "yes" is enough. In the text field, write "Apply" once more. You are told of the same ones once.
 
 **What is there already isn't added a second time by itself.** Ask for milk and bread while milk is on the list and not
 ticked off, and the bread is added; for the milk, a card says **Already in Shopping: Milk**, with **Add again** if you
@@ -1957,6 +1960,8 @@ result, the lines around the texts included:
   answers hold which these are and when that was (`spokenOf`). It names none where one of them holds more rows, lines or cells than were written
   again: the person was told of these alone. By `byWords` these can be applied from then on although there is a newer answer
   with changes, until the next one comes; "undo that" is about them once they were applied since, and about no other change of their answers.
+  The same goes for what came whole of a reply that broke off, which the answer after it names beside its own changes, and for
+  what still waits further up when a word applies the newest answer: the route gives it as `above`, and the app tells of it.
 - **The last places of the conversation can always be written to**, as long as the person may edit them: the last three pages
   that its texts went to; the page it had made last, unless several were made at once; and the last three of the databases of its
   rows and the pages its new pages are below. One line names them by their refs, the pages of the notes before the others, and
@@ -2300,7 +2305,7 @@ the chat are kept like those of a run, under the `answer` of its message: its id
 | `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place` (null when it is gone), `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `byWord` (`true` when a word in the chat is enough to apply it), `problem` (why it can't be applied as things are, or null) and `revision`. |
 | `POST /api/ai/runs/:id/proposals/:pid/apply` | the owner, in the app | Applies it once. Body: `{ revision }`, that of the preview looked at. Answers 200 with the suggestion as it is afterwards; when it was refused, its status is `failed` and `error` says why. |
 | `POST /api/ai/runs/:id/proposals/:pid/dismiss` | the owner | Dismisses it. |
-| `POST /api/ai/runs/:id/apply` | the owner, in the app | Applies several of a run or of an answer of the chat, in their order. Body: `{ proposals: [{ id, revision }] }`, at most 200, each with the revision of what was looked at. Answers `{ changes, left }`: all the changes as `GET …/changes` gives them, and those that stayed open with their `reason`, as they have changed since or can't be made. What was decided before is passed over. 404 when one of them isn't of this run; nothing is applied then. With `byWords: true`, the person said or typed it and pressed nothing: only what [a word is enough for](#apply-by-a-word) is applied, of the newest answer of the conversation that has changes or of what an answer after it says waits, and `press` of the others in `left` says why they take a press: a reason as in `waits`, or `replaces`. |
+| `POST /api/ai/runs/:id/apply` | the owner, in the app | Applies several of a run or of an answer of the chat, in their order. Body: `{ proposals: [{ id, revision }] }`, at most 200, each with the revision of what was looked at. Answers `{ changes, left }`: all the changes as `GET …/changes` gives them, and those that stayed open with their `reason`, as they have changed since or can't be made. What was decided before is passed over. 404 when one of them isn't of this run; nothing is applied then. With `byWords: true`, the person said or typed it and pressed nothing: only what [a word is enough for](#apply-by-a-word) is applied, of the newest answer of the conversation that has changes or of what an answer after it says waits, and `press` of the others in `left` says why they take a press: a reason as in `waits`, or `replaces`. `above` then holds what still waits under the answers before it, as `[{ answer, change }]`: it counts as named from then on. |
 | `POST /api/ai/runs/:id/dismiss` | the owner, in the app | Dismisses several: `{ ids }`. Answers `{ changes }`. |
 | `POST /api/ai/runs/:id/proposals/:pid/undo`, `…/redo` | the owner, in the app | Takes an applied change back, or makes it again. Answers with the suggestion: `undo` is `ready`, `undone`, `redone`, `final` (taken back for good: nothing is left to make again, or its time is over) or null (nothing to undo), `left` names what stayed, and `stays` lists the pages and rows among it that others added to (`added`, `pages`, `more`, `mayTrash`, `revision`). |
 | `POST /api/ai/runs/:id/proposals/:pid/trash` | the owner, in the app | Moves pages or rows to the trash that an undo left, all the same. Body: `{ pages: [{ id, revision }] }`, as `stays` gave them. |

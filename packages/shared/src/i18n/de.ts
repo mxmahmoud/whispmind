@@ -713,6 +713,7 @@ export const de: Catalogue = {
   "ai.voice.hint": "Sag etwas. Es wird gesendet, sobald du eine Pause machst.",
   "ai.voice.language": "Sprache:",
   "ai.voice.later": "Okay, gleich danach.",
+  "ai.voice.left": { one: "Eine weitere Änderung wartet noch.", other: "{count} weitere Änderungen warten noch." },
   "ai.voice.link": "ein Link",
   "ai.voice.listen": "Vorlesen",
   "ai.voice.listening": "Hört zu",

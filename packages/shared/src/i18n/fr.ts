@@ -684,6 +684,7 @@ export const fr: Messages = {
   "ai.voice.hint": "Parlez. Votre message est envoyé dès que vous faites une pause.",
   "ai.voice.language": "Écoute en :",
   "ai.voice.later": "D'accord, juste après.",
+  "ai.voice.left": { one: "Une autre modification attend encore.", other: "{count} autres modifications attendent encore." },
   "ai.voice.link": "un lien",
   "ai.voice.listen": "Lire à voix haute",
   "ai.voice.listening": "Écoute",
