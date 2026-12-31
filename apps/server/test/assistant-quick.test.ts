@@ -812,6 +812,39 @@ describe("AI assistant: an answer that looks things up", () => {
     expect([received.length, ...new Set(received.map((call) => call.body.reasoning_effort))]).toEqual([5, "medium"]);
   });
 
+  it("asks the model once more by itself when its reply is empty, typed or spoken, and counts both calls", async () => {
+    await enable();
+    const list = await shopping();
+    const used = async () => (await boris.get(`${A}/info`)).json().used as number;
+    // As a service answers that only thought: a stream with an end and no text.
+    const nothing = (res: http.ServerResponse) => write(res, "");
+    for (const more of [{}, { spoken: true }, { v: 2, askId: "empty-reply-1" }]) {
+      received = [];
+      const before = await used();
+      reply = (res) => (received.length === 1 ? nothing(res) : write(res, "Nothing is planned."));
+      const raw = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", ...more, messages: [{ role: "user", content: "What is on tomorrow?" }] })).body;
+      expect(follow(raw), JSON.stringify(more)).toMatchObject({ text: "Nothing is planned.", error: null });
+      expect([received.length, (await used()) - before]).toEqual([2, 2]);
+      // The same as before, with a line of the app's behind it: a message without a text is sent to no service.
+      const [first, second] = received.map((call) => call.messages);
+      expect(second).toEqual([...first!.slice(0, -1), { role: "user", content: `${first!.at(-1)!.content}\n\n(From the app: your last reply was empty. Write the answer now.)` }]);
+      expect(received[1]!.system).toBe(received[0]!.system);
+    }
+    // Empty once more, it ends as before: with the error that says so, after two calls.
+    received = [];
+    reply = nothing;
+    expect((await quick({ messages: [{ role: "user", content: "What is on tomorrow?" }] })).error).toMatch(/réponse/);
+    expect(received).toHaveLength(2);
+    // After a lookup, too, and what the answer changes then is made once.
+    received = [];
+    reply = (res, seen) => {
+      if (received.length === 1) return write(res, `<${seen.act}>{"tools":[{"table":"Shopping"}]}`);
+      return received.length === 2 ? nothing(res) : saying("Milk goes on the list.", (now) => adding(list, "Milk")({ ...now, ref: () => "D1" }))(res, seen);
+    };
+    expect(await quick({ messages: [{ role: "user", content: "Add milk to the shopping list" }] })).toMatchObject({ text: "Milk goes on the list.", error: null, events: expect.arrayContaining([expect.objectContaining({ type: "changes" })]) });
+    expect(received).toHaveLength(3);
+  });
+
   it("counts each later call of the model as a request of the day, unless the service didn't take it, and never breaks an answer off for it", async () => {
     await enable({ dailyLimit: 2 });
     await shopping();

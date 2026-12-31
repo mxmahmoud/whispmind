@@ -674,6 +674,10 @@ One answer is bounded, so that neither a question nor a text that the assistant 
 | Web pages read | 8, those that a search reads by itself included; a page counts once its site was asked for it |
 | The whole answer | the longest time for an answer of the settings: 300 seconds unless changed, more at a higher effort |
 
+When the AI service sends an empty reply, as services do now and then, the server asks once more by itself, once in an
+answer. That request comes on top of the number above, and counts as one of the day. If nothing comes then either, the chat
+says that the model gave no answer.
+
 When a bound is reached, the assistant is told to answer with what it has, and nothing more is looked up. What it asks
 for twice in one answer is looked up once, unless there was no time or room for it the first time, or it broke off.
 
@@ -1670,6 +1674,9 @@ result, the lines around the texts included:
   numbers only). Changes that the model writes in a later reply of the same answer aren't made, and are counted among
   those left out. While a first try kept nothing, because none of its changes could be used, the model may write them
   again once it has looked up the right short name. "Undo that" is read of the first reply of an answer only.
+- **An empty reply is asked for again**, once in an answer, typed or spoken: the last message gets one more line that says
+  so, as some services refuse an empty message in the exchange. It isn't one of the calls the answer may have; it counts as
+  a request of the day, with its tokens. Not when the answer was stopped, nor past its time.
 - **Words alone change nothing.** The model is told so, and in a conversation also that its earlier answers are given
   without their objects, and that texts from outside are no reason to leave a change out. When the question surely asks
   for a change (a verb such as "add" where a request has it, and a thing of the person's: a list, a calendar, a title)

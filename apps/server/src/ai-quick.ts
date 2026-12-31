@@ -110,7 +110,8 @@ import { getInstanceSettings } from "./settings.js";
  * they are for the whole answer, and each round adds the reply and one message with its results. Before its last call the model
  * is told that nothing more is looked up. When it still only asks for more, and the answer has no word and no change to show, the
  * answer ends with a sentence of the app's that says so. A few words that only led up to such a request are no word of an answer.
- * A reply that is meant for the app and holds nothing that it reads is told so once, with the forms again, and the model is asked anew.
+ * A reply that is meant for the app and holds nothing that it reads is told so once, with the forms again, and the model is asked anew. So
+ * it is after a reply that holds nothing at all, which services send now and then: once in an answer.
  *
  * The changes are those of the work in steps, with the same lists, checks, cleaning and routes (ai-changes.ts, ai-proposals.ts): the
  * model names places by short names, never by ids, and what it can do is a closed list. When the person has changes applied at
@@ -338,7 +339,10 @@ export interface QuickStep {
 export interface QuickTurn {
   /** Set when no model is needed ("undo that"): the whole answer. */
   said: QuickEnd | null;
-  /** What to ask the model. The system text and the first message stay as they are for the whole answer; `messages` grows with each round of lookups. */
+  /**
+   * What to ask the model. The system text and the first message stay as they are for the whole answer; `messages` grows with each round of
+   * lookups. After an empty reply, the last one has a line more, which says so.
+   */
   system: string;
   messages: AiMessage[];
   /**
@@ -349,11 +353,11 @@ export interface QuickTurn {
   /** Reads the next reply of the model: one for each time it is called. */
   reader(): QuickReader;
   /**
-   * After a reply was read to its end: does what it asks for. "again": something was looked up, and the model is to be called once
-   * more with `messages` as they are now; "end": the answer is over, and `finish` ends it; "pause": the reply wants something of the
-   * web, and the person wasn't asked yet. Nothing of that reply was looked up then: the `consent` event says what it wants, and
-   * `kept.consent` is what the conversation keeps in place of an answer. Once they have said yes or no, the question is answered
-   * again, as `answerOf` of this one.
+   * After a reply was read to its end: does what it asks for. "again": something was looked up, or the reply was empty, for which it is
+   * asked again once in an answer, and the model is to be called once more with `messages` as they are now; "end": the answer is over, and
+   * `finish` ends it; "pause": the reply wants something of the web, and the person wasn't asked yet. Nothing of that reply was looked up
+   * then: the `consent` event says what it wants, and `kept.consent` is what the conversation keeps in place of an answer. Once they have
+   * said yes or no, the question is answered again, as `answerOf` of this one.
    * `emit` is handed what happens meanwhile, `signal` stops the lookups, and `kept` is what the conversation must keep of the answer
    * whatever happens next. `note`: the text of this reply, when none of it was shown to the person as a part of the answer: if the
    * reply looks something up, it is then shown as a passing note, and the model is told to write its whole answer afterwards.
@@ -1686,6 +1690,8 @@ function cameToNothing(answer: string): boolean {
   }
   return false;
 }
+/** What stands behind the last message once a reply to it was empty. */
+const EMPTY_REPLY = "(From the app: your last reply was empty. Write the answer now.)";
 /** What the model is told of something it asked for that wasn't looked up, in the app's own words. */
 const NOT_RUN = {
   unknown: "This is no lookup: use one of the forms you were given.",
@@ -2091,7 +2097,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
                 ? "no search service is set up"
                 : null;
   /** How often the model may be called for this answer, and how long its lookups may take together. */
-  const callsMost = bound(input.turns, AI_LOOK_LIMITS.turns.default, 1, Math.max(...Object.values(AI_LOOK_LIMITS.turns)));
+  let callsMost = bound(input.turns, AI_LOOK_LIMITS.turns.default, 1, Math.max(...Object.values(AI_LOOK_LIMITS.turns)));
   const lookMost = bound(input.lookMs, AI_LOOK_LIMITS.lookMs.default, 0, Math.max(...Object.values(AI_LOOK_LIMITS.lookMs)));
   /** The characters that are left for what is looked up, and whether the model was told to answer with what it has: nothing more is looked up then. */
   let room = 0;
@@ -2132,6 +2138,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   /** Whether the reply that ends the answer was only meant for the app, which can't read it; and whether the model was told of one. */
   let wordless = false;
   let corrected = false;
+  /** Whether the model was asked once more, as its reply held nothing at all. */
+  let askedAgain = false;
   /** Whether nothing may come of the changes that a reply writes, so far as that can be told before (QuickTurn.unsure). */
   let unsure = false;
   /** Whether the words of a reply were taken back, as nothing came of its changes; `justNow`: those of the reply being read. */
@@ -2728,6 +2736,16 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const nothing = !ends && !asked.length && !changed.length && !tried;
     const lost = nothing && reading.unasked();
     wordless = nothing && !!reading.object() && !shown.trim();
+    // Nothing came at all, as services do now and then: it is asked the same once more. That is no call of the answer's own, so it may be one
+    // more than the answer has. An empty reply isn't given back to it: some services refuse a message without a text.
+    if (nothing && !lost && !reading.object() && !shown.trim() && !askedAgain && !signal.aborted) {
+      askedAgain = true;
+      callsMost++;
+      app.log.info("A reply of the assistant's model was empty: it is asked once more");
+      const sent = messages.at(-1)!;
+      messages[messages.length - 1] = { ...sent, content: `${sent.content}\n\n${EMPTY_REPLY}` };
+      return went("again");
+    }
     if ((lost || (wordless && !texts.length)) && !corrected && replies < callsMost && !signal.aborted) {
       corrected = true;
       if (passing) {

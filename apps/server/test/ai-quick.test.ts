@@ -1312,6 +1312,28 @@ describe("what an answer looks up", () => {
     expect([worded.steps, worded.end.text]).toEqual([["end"], ""]);
   });
 
+  it("asks the model once more when a reply holds nothing at all, also after the last call it may have, but not when it was stopped", async () => {
+    await planner();
+    const EMPTY = "(From the app: your last reply was empty. Write the answer now.)";
+    const got = await talk("When does the pool open?", ["", "At nine."], { v: 2 });
+    expect([got.steps, got.shown, got.end.text]).toEqual([["again", "end"], ["", "At nine."], ""]);
+    // Nothing is added but a line at the end of what it was sent: no empty message of its own.
+    expect(got.turn.messages).toHaveLength(1);
+    expect(got.turn.messages[0]!.content.endsWith(`When does the pool open?\n\n${EMPTY}`)).toBe(true);
+    expect(got.end.events.at(-1)).toMatchObject({ type: "timing", turns: 2 });
+    // Once in an answer; spaces are nothing either, and thoughts alone.
+    expect((await talk("When does the pool open?", [" \n", "", "Never asked."])).steps).toEqual(["again", "end"]);
+    expect((await talk("When does the pool open?", ["<think>Hm.</think>", "At nine."])).steps).toEqual(["again", "end"]);
+    // It is no call of the answer's own: what it may look up stays the same, and one with a single call is asked again as well.
+    expect((await talk("When does the pool open?", ["", "At nine."], { turns: 1 })).steps).toEqual(["again", "end"]);
+    const looked = await talk("When does the pool open?", [looking({ table: "Appointments" }), "", looking({ days: { from: today(), to: today() } }), "At nine."], { turns: 3 });
+    expect(looked.steps).toEqual(["again", "again", "again", "end"]);
+    expect(looked.turn.messages[2]!.content.endsWith(EMPTY)).toBe(true);
+    const stop = new AbortController();
+    stop.abort();
+    expect((await replying(await quick("When does the pool open?"), ["", "Never asked."], { signal: stop.signal })).steps).toEqual(["end"]);
+  });
+
   it("tells the model when it asked for lookups without the mark, and runs nothing of them", async () => {
     await planner();
     for (const lost of ['Let me look.\n<act>{"tools":[{"table":"Appointments"}]}', 'Let me look.\n{"tools":[{"table":"Appointments"}]}']) {
