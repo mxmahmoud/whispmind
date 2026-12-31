@@ -1283,15 +1283,15 @@ function buildServer(
       const listed = asked.slice(0, THREADS_LISTED).flatMap(({ id: threadId, quote, pdf, resolvedAt, resolvedByName, comments }) => {
         if (room <= 0) return [];
         // The newest of a thread, as many as there is room for.
-        const from = comments.findLastIndex((c) => (room -= c.body.length) <= 0);
-        const shown = comments.slice(Math.max(0, from));
+        let from = comments.length;
+        while (from > 0 && room > 0) room -= comments[--from]!.body.length;
         return {
           threadId,
           ...(quote ? { quote } : {}),
           ...(pdf ? { file: { attachmentId: pdf.attachmentId, filename: pdf.filename, page: pdf.page } } : {}),
           ...(resolvedAt ? { resolved: true, resolvedBy: resolvedByName } : {}),
           ...(from > 0 ? { earlier: from } : {}),
-          comments: shown.map((c) => ({ author: c.authorName, ...(c.agent ? { via: c.agent } : {}), at: c.createdAt, ...(c.editedAt ? { editedAt: c.editedAt } : {}), text: commentPlainText(c.body, (person) => people[person]) })),
+          comments: comments.slice(from).map((c) => ({ author: c.authorName, ...(c.agent ? { via: c.agent } : {}), at: c.createdAt, ...(c.editedAt ? { editedAt: c.editedAt } : {}), text: commentPlainText(c.body, (person) => people[person]) })),
         };
       });
       return json({
