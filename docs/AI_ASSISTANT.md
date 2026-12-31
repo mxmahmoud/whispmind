@@ -437,8 +437,8 @@ without asking the model. "Apply the paint on Monday" is a task.
   others or can be read by them, also in a space you trust, and what rests on something from outside, on the web or on the
   words of people you don't trust. A microphone may hear somebody else in the room, or a radio. The app says how many are done,
   and why the others wait: "One change waits for your press: Something from outside was read for it."
-- **Only what you have seen counts**: the changes of the newest answer, as they stood there when you began to write or to speak.
-  What has changed since stays open.
+- **Only what you have seen counts**: the changes of the newest answer, as they stand there when you send the word, or stood when
+  you began to speak. What has changed since stays open.
 
 **What is there already isn't added a second time by itself.** Ask for milk and bread while milk is on the list and not
 ticked off, and the bread is added; for the milk, a card says **Already in Shopping: Milk**, with **Add again** if you

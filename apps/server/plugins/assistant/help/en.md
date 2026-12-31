@@ -461,10 +461,9 @@ Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, 
   page's ⋯ menu.
 - Several changes that wait stand in one list with a box each: "Apply all" makes them at one press, "Apply 9 of 10" those that
   are ticked. What replaces a value, goes to the trash or rests on something from outside isn't ticked at first; when you
-  asked only to delete, all is ticked and the button says how many go, with the pages below them. "Undo all" takes them
-  back. The line above says whether something is done yet.
-- Say or type "Apply" as the whole message, and what waits under the newest answer is applied: only what adds something, is
-  read by nobody else and rests on nothing from outside. For the rest the app says why it takes your press.
+  asked only to delete, all is ticked and the button says how many go. "Undo all" takes them back.
+- Say or type "Apply" to have what waits under the newest answer applied: enough for what only adds something, isn't read by
+  others and rests on nothing from outside.
 - What is there already and not done isn't added a second time by itself: the card says "Already in …". Press "Add
   again", or say "add it anyway". "Already so" means that nothing had to be changed.
 - "Stop" ends an answer; what it changed before stays, with "Undo".
