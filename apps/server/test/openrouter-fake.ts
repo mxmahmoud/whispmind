@@ -107,7 +107,7 @@ export async function openRouter({ port = 0, host = "127.0.0.1" } = {}) {
       }
       if (path === "/models") return json(res, { data: LISTS[(searchParams.get("output_modalities") ?? "text") as keyof typeof LISTS] ?? [] });
       const other = instead.get(sent.model ?? "");
-      if (other) return other(res, sent);
+      if (typeof other === "function") return other(res, sent);
       if (limited(res, sent.model ?? "")) return;
       if (path === "/audio/speech") return speak(res, sent);
       if (path === "/audio/transcriptions") return hear(res, sent);
