@@ -825,7 +825,8 @@ function ImportSection() {
   return (
     <Section
       title={t("account.import")}
-      more={(["account.importFiles", "account.importNotion", "account.importCsv", "account.importBackup"] as const).map((k) => (
+      // The two ways that have no box of their own below.
+      more={(["account.importCsv", "account.importBackup"] as const).map((k) => (
         <span key={k} className="mb-1.5 block last:mb-0">
           <Rich text={t(k)} />
         </span>

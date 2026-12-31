@@ -53,13 +53,13 @@
       },
       "type": "text",
       "help": {
-        "en": "To have everyone use the same CalDAV server, e.g. http://radicale:5232 or https://cloud.example.org/remote.php/dav. It may be on the local network. Empty: each person types the address of their own server. See https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
-        "fr": "Pour que tout le monde utilise le même serveur CalDAV, par exemple http://radicale:5232 ou https://cloud.exemple.fr/remote.php/dav. Il peut être sur le réseau local. Vide : chacun indique l'adresse de son propre serveur. Voir https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
-        "de": "Damit alle denselben CalDAV-Server verwenden, z. B. http://radicale:5232 oder https://cloud.example.org/remote.php/dav. Er darf im lokalen Netzwerk liegen. Leer: Jede Person gibt die Adresse ihres eigenen Servers ein. Siehe https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
-        "es": "Para que todos usen el mismo servidor CalDAV, p. ej. http://radicale:5232 o https://cloud.example.org/remote.php/dav. Puede estar en la red local. Vacío: cada persona escribe la dirección de su propio servidor. Consulta https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
-        "it": "Perché tutti usino lo stesso server CalDAV, ad es. http://radicale:5232 o https://cloud.example.org/remote.php/dav. Può essere nella rete locale. Vuoto: ognuno inserisce l'indirizzo del proprio server. Vedi https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
-        "tr": "Herkesin aynı CalDAV sunucusunu kullanması için, örneğin http://radicale:5232 veya https://cloud.example.org/remote.php/dav. Yerel ağda olabilir. Boş: Herkes kendi sunucusunun adresini yazar. Bkz. https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
-        "ar": "ليستخدم الجميع خادم CalDAV نفسه، مثل http://radicale:5232 أو https://cloud.example.org/remote.php/dav. يمكن أن يكون على الشبكة المحلية. فارغ: يكتب كل شخص عنوان خادمه. انظر https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md."
+        "en": "To have everyone use the same CalDAV server, e.g. http://radicale:5232 or https://cloud.example.org/remote.php/dav. The server may be on the local network. Empty: each person types the address of their own server. See https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
+        "fr": "Pour que tout le monde utilise le même serveur CalDAV, par exemple http://radicale:5232 ou https://cloud.exemple.fr/remote.php/dav. Le serveur peut être sur le réseau local. Vide : chacun indique l'adresse de son propre serveur. Voir https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
+        "de": "Damit alle denselben CalDAV-Server verwenden, z. B. http://radicale:5232 oder https://cloud.example.org/remote.php/dav. Der Server darf im lokalen Netzwerk liegen. Leer: Jede Person gibt die Adresse ihres eigenen Servers ein. Siehe https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
+        "es": "Para que todos usen el mismo servidor CalDAV, p. ej. http://radicale:5232 o https://cloud.example.org/remote.php/dav. El servidor puede estar en la red local. Vacío: cada persona escribe la dirección de su propio servidor. Consulta https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
+        "it": "Perché tutti usino lo stesso server CalDAV, ad es. http://radicale:5232 o https://cloud.example.org/remote.php/dav. Il server può essere nella rete locale. Vuoto: ognuno inserisce l'indirizzo del proprio server. Vedi https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
+        "tr": "Herkesin aynı CalDAV sunucusunu kullanması için, örneğin http://radicale:5232 veya https://cloud.example.org/remote.php/dav. Sunucu yerel ağda olabilir. Boş: Herkes kendi sunucusunun adresini yazar. Bkz. https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md.",
+        "ar": "ليستخدم الجميع خادم CalDAV نفسه، مثل http://radicale:5232 أو https://cloud.example.org/remote.php/dav. يمكن أن يكون الخادم على الشبكة المحلية. فارغ: يكتب كل شخص عنوان خادمه. انظر https://github.com/mxmahmoud/whispmind/blob/main/docs/CALDAV.md."
       }
     },
     {
@@ -76,7 +76,7 @@
       "type": "boolean",
       "default": false,
       "help": {
-        "en": "Lets people type a local address (192.168.…, a Docker name…). It holds for the server's address when the address above is empty, and for calendar addresses (.ics links) always.",
+        "en": "Lets people type a local address (192.168.…, a Docker name…). This applies to the server's address when the address above is empty, and to calendar addresses (.ics links) always.",
         "fr": "Permet d'indiquer une adresse locale (192.168.…, un nom Docker…). Cela vaut pour l'adresse du serveur quand l'adresse du dessus est vide, et toujours pour les adresses d'agenda (liens .ics).",
         "de": "Erlaubt, eine lokale Adresse einzugeben (192.168.…, ein Docker-Name…). Das gilt für die Serveradresse, wenn die Adresse oben leer ist, und für Kalenderadressen (.ics-Links) immer.",
         "es": "Permite escribir una dirección local (192.168.…, un nombre de Docker…). Vale para la dirección del servidor cuando la de arriba está vacía, y siempre para las direcciones de calendario (enlaces .ics).",

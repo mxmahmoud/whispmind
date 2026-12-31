@@ -39,10 +39,7 @@ export const de: Catalogue = {
     "<b>Ein ganzer Whispmind-Server</b>: Die Sicherung des Administrators wird wiederhergestellt, indem man sie in den Datenordner kopiert (siehe Installationsanleitung).",
   "account.importCsv":
     "<b>CSV- oder JSON-Dateien</b> (Excel, Google Sheets, Airtable…): Öffne eine Datenbank, dann <b>•••</b> › <b>Importieren</b>. Fehlende Spalten werden erstellt.",
-  "account.importFiles":
-    "<b>Aus Dateien</b>: Markdown-, HTML-, Word-, Text- oder CSV-Dateien, auch als ZIP-Datei (zum Beispiel ein Ordner mit Notizen oder ein Export aus einer anderen App), siehe unten.",
   "account.importIntro": "Hol deine Notizen und Tabellen nach Whispmind.",
-  "account.importNotion": "<b>Aus Notion</b>: ganze Arbeitsbereiche mit ihren Datenbanken, über die API von Notion (unten).",
   "account.language": "Sprache",
   "account.nav.address": "E-Mail-Adresse",
   "account.nav.api": "API-Tokens",
@@ -171,7 +168,7 @@ export const de: Catalogue = {
   "admin.updateCheck": "Administratoren Bescheid geben, wenn es eine neue Version gibt",
   "admin.updateCheckHelp":
     "Der Server fragt dann {address} nach der neuesten Version, einmal sofort und danach zweimal am Tag, und schickt nichts über sich mit.",
-  "admin.updateCheckMore": "Gibt es eine, steht es hier als Hinweis. Installiert wird nichts von selbst: Du aktualisierst, wann du willst.",
+  "admin.updateCheckMore": "Gibt es eine neue Version, steht es hier als Hinweis. Installiert wird nichts von selbst: Du aktualisierst, wann du willst.",
   "admin.updateCheckOn": "Eingeschaltet, weil auf dem Server UPDATE_CHECK_URL gesetzt ist.",
   "admin.updateCheckOff": "Ausgeschaltet, weil auf dem Server UPDATE_CHECK=false gesetzt ist.",
   "admin.imageImports": "Import von Bildern über Webadressen erlauben",
@@ -185,7 +182,7 @@ export const de: Catalogue = {
   "admin.importMax": "Größter Import aus Dateien, in MB",
   "admin.importMaxHelp": "So viel darf man auf einmal senden, wenn man Dateien importiert, zum Beispiel den Export aus einer anderen App. Leer: {max} MB.",
   "admin.importMaxMore":
-    "Während des Imports braucht der Server ein Mehrfaches davon an freiem Speicherplatz. Ein Proxy vor dem Server hat eine eigene Grenze, die mindestens so hoch sein muss.",
+    "Solange ein Import läuft, braucht der Server ein Mehrfaches der gesendeten Datenmenge an freiem Speicherplatz. Ein Proxy vor dem Server hat eine eigene Grenze, die mindestens so hoch sein muss.",
   "admin.deleteUnusedFiles": "Nicht mehr verwendete Dateien löschen",
   "admin.deleteUnusedFilesHelp": "Der Server löscht sie dann nach 7 Tagen endgültig.",
   "admin.deleteUnusedFilesMore":
@@ -1319,7 +1316,7 @@ export const de: Catalogue = {
     "Das Board sortiert Zeilen nach einer Eigenschaft in Spalten. Füge eine Spalte vom Typ „Auswahl“ hinzu (zum Beispiel für einen Status) oder wähle über „Spalten“ eine Eigenschaft.",
   "branding.intro": "Gib der App deinen eigenen Namen und dein Logo.",
   "branding.introMore":
-    "Sie erscheinen statt der von Whispmind in der Seitenleiste, auf der Anmeldeseite, im Browser-Tab, in der installierten App und in E-Mails.",
+    "Dein Name und dein Logo ersetzen die von Whispmind in der Seitenleiste, auf der Anmeldeseite, im Browser-Tab, in der installierten App und in E-Mails.",
   "branding.logo": "Logo",
   "branding.logoHelp": "PNG, JPEG, WebP, GIF oder SVG, höchstens 1 MB. Ein quadratisches Bild wirkt am besten: Es ist auch das Symbol im Browser-Tab.",
   "branding.name": "Name",
@@ -1756,7 +1753,7 @@ export const de: Catalogue = {
     "WOFF2, WOFF, TTF oder OTF, bis 5 MB, eine Datei pro Schriftart (eine variable Schrift enthält alle Stärken). Prüfe, ob die Lizenz die Nutzung auf einer Website erlaubt.",
   "gallery.adminImport": "Vorlagendatei importieren",
   "gallery.adminIntro": "Die Galerie erscheint auf jeder leeren Seite und in der Befehlspalette.",
-  "gallery.adminIntroMore": "Sie enthält die mitgelieferten Vorlagen, die unten mit dem ganzen Server geteilten und die aus den eigenen Bereichen.",
+  "gallery.adminIntroMore": "Die Galerie enthält die mitgelieferten Vorlagen, die unten mit dem ganzen Server geteilten und die aus den eigenen Bereichen.",
   "gallery.adminTitle": "Vorlagengalerie",
   "gallery.automationsPaused": { one: "{count} Routine hinzugefügt. Sie ist noch pausiert.", other: "{count} Routinen hinzugefügt. Sie sind noch pausiert." },
   "gallery.automationsPausedHelp": "Prüfe jede Routine und schalte sie dann in den Routinen ihrer Datenbank ein.",
@@ -1815,7 +1812,7 @@ export const de: Catalogue = {
   "gallery.rows": { one: "{count} Zeile", other: "{count} Zeilen" },
   "gallery.search": "Vorlagen suchen",
   "gallery.serverHelp": "So teilst du eine Vorlage mit allen: Öffne ihre Seite und wähle im Banner „Mit dem ganzen Server teilen“.",
-  "gallery.serverMore": "Teilst du sie noch einmal, wird die Kopie aktualisiert. Du kannst hier auch Vorlagendateien importieren.",
+  "gallery.serverMore": "Teilst du eine Vorlage noch einmal, wird die Kopie aktualisiert. Du kannst hier auch Vorlagendateien importieren.",
   "gallery.serverNone": "Noch keine Vorlagen mit dem ganzen Server geteilt.",
   "gallery.serverTemplates": "Vorlagen auf diesem Server",
   "gallery.share": "Mit dem ganzen Server teilen",
@@ -2097,7 +2094,7 @@ export const de: Catalogue = {
   "cover.upload": "Bild hochladen",
   "coverAdmin.help":
     "Fotodatenbanken, in denen man nach Titelbildern suchen kann. Die Suche läuft über den Server, die Schlüssel gelangen nie in den Browser. Fotos von Unsplash werden von dessen eigenen Servern geladen.",
-  "coverAdmin.helpMore": "Andere Fotos werden mit dem Namen des Fotografen in die Dateien der Seite kopiert.",
+  "coverAdmin.helpMore": "Alle Fotos außer denen von Unsplash werden mit dem Namen des Fotografen in die Dateien der Seite kopiert.",
   "coverAdmin.keyHelp": "Kostenloser Schlüssel von {name}, erhältlich auf",
   "coverAdmin.keyKeep": "Schlüssel gespeichert (einen neuen eingeben, um ihn zu ersetzen)",
   "coverAdmin.keyMissing": "Kein Schlüssel",
@@ -3299,7 +3296,7 @@ export const de: Catalogue = {
   "plugins.folderDesktop": "Du öffnest ihn im Menü „Whispmind“ › „Plugin-Ordner öffnen“.",
   "plugins.help":
     "Plugins fügen Blöcke, Formelfunktionen oder Verbindungen zu anderen Diensten hinzu. Installiere nur Plugins, denen du vertraust: Ihr Code läuft auf deinem Server.",
-  "plugins.helpMore": "Um eines zu installieren, lade unten seine ZIP-Datei hoch oder kopiere seinen Ordner in den Plugin-Ordner.",
+  "plugins.helpMore": "Um ein Plugin zu installieren, lade unten seine ZIP-Datei hoch oder kopiere seinen Ordner in den Plugin-Ordner.",
   "plugins.install": "Plugin installieren (.zip)",
   "plugins.installError.builtin": "„{id}“ gehört zu Whispmind und kann nicht durch ein Archiv ersetzt werden.",
   "plugins.installError.builtinUninstall": "Plugins, die zu Whispmind gehören, lassen sich nicht deinstallieren. Du kannst sie aber ausschalten.",
@@ -4384,8 +4381,8 @@ export const de: Catalogue = {
   "sync.error.server_refused": "Der Server hat die Verbindung abgelehnt: Verknüpfe ihn erneut, um dich wieder anzumelden.",
   "sync.error.unreachable": "Der Server ist gerade nicht erreichbar.",
   "sync.held": { one: "Der Text von {count} Seite wartet auf diesem Computer, bis der Server aktualisiert ist, weil der Server nicht alle ihre Blöcke kennt: {titles}", other: "Der Text von {count} Seiten wartet auf diesem Computer, bis der Server aktualisiert ist, weil der Server nicht alle ihre Blöcke kennt: {titles}" },
-  "sync.intro": "Deine Bereiche von einem Whispmind-Server auf diesem Computer.",
-  "sync.introMore": "Du kannst sie auch offline nutzen, und Änderungen auf beiden Seiten werden zusammengeführt, sobald der Server erreichbar ist.",
+  "sync.intro":
+    "Deine Bereiche von einem Whispmind-Server auf diesem Computer: Du kannst sie auch offline nutzen, und Änderungen auf beiden Seiten werden zusammengeführt, sobald der Server erreichbar ist.",
   "sync.lastSync": "Synchronisiert {when}",
   "sync.link": "Verknüpfen",
   "sync.linkHelp": "Du meldest dich auf dem Server an, erlaubst diesem Computer den Zugriff und wählst die Bereiche, die du hier haben möchtest.",
@@ -4446,7 +4443,7 @@ export const de: Catalogue = {
   "tabs.duplicate": "Tab duplizieren",
   "tabs.help": "Eine Tableiste oben, wie im Browser, um zwischen Seiten hin und her zu wechseln.",
   "tabs.helpMore":
-    "Strg+Klick oder Mittelklick auf einen Link öffnet ihn in einem neuen Tab. Per Rechtsklick heftest du einen Tab an, durch Ziehen änderst du die Reihenfolge. Wird auf diesem Gerät gespeichert.",
+    "Strg+Klick oder Mittelklick auf einen Link öffnet ihn in einem neuen Tab. Per Rechtsklick heftest du einen Tab an, durch Ziehen änderst du die Reihenfolge. Die Einstellung und die Tabs werden auf diesem Gerät gespeichert.",
   "tabs.label": "Geöffnete Seiten",
   "tabs.new": "Neuer Tab",
   "tabs.open": "In neuem Tab öffnen",

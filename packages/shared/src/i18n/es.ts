@@ -39,10 +39,7 @@ export const es: Catalogue = {
     "<b>Un servidor Whispmind completo</b>: la copia de seguridad del administrador se restaura copiándola en la carpeta de datos (consulta la guía de despliegue).",
   "account.importCsv":
     "<b>Archivos CSV o JSON</b> (Excel, Google Sheets, Airtable…): abre una base de datos y luego <b>•••</b> › <b>Importar</b>. Las columnas que faltan se crean.",
-  "account.importFiles":
-    "<b>Desde archivos</b>: archivos Markdown, HTML, Word, texto o CSV, o un zip con ellos (una carpeta de notas, una exportación de otra herramienta), abajo.",
   "account.importIntro": "Trae tus notas y tablas a Whispmind.",
-  "account.importNotion": "<b>Desde Notion</b>: espacios de trabajo completos con sus bases de datos, mediante la API de Notion (abajo).",
   "account.language": "Idioma",
   "account.nav.address": "Correo electrónico",
   "account.nav.api": "Tokens de API",
@@ -70,7 +67,7 @@ export const es: Catalogue = {
   "account.nameNewPagesMore": "El comando /page también abre la subpágina que crea.",
   "account.fullWidthPages": "Crear las páginas nuevas a ancho completo",
   "account.fullWidthPagesHelp": "Las páginas, bases de datos y filas que creas ocupan todo el ancho de la ventana.",
-  "account.fullWidthPagesMore": "Las que salen de una plantilla conservan el ancho de esta. Cada página puede cambiarlo con Ancho completo en su menú.",
+  "account.fullWidthPagesMore": "Las páginas que salen de una plantilla conservan el ancho de esta. Cada página puede cambiarlo con Ancho completo en su menú.",
   "account.newPassword": "Nueva contraseña",
   "account.otherDevices": "Se cerrará la sesión en los demás dispositivos conectados a esta cuenta.",
   "account.pageProperties": "Propiedades de las páginas de base de datos",
@@ -115,7 +112,7 @@ export const es: Catalogue = {
   "admin.backup": "Copia de seguridad",
   "admin.backupHelp":
     "Descarga todo Whispmind en un archivo .zip: la base de datos (cuentas, páginas, bases de datos), los archivos adjuntos, las fotos de perfil y los plugins.",
-  "admin.backupMore": "Para restaurar, detén el contenedor y descomprímelo en lugar de la carpeta <b>/data</b>.",
+  "admin.backupMore": "Para restaurar una copia de seguridad, detén el contenedor y descomprime el archivo en lugar de la carpeta <b>/data</b>.",
   "admin.backupFilesInBucket":
     "Los archivos adjuntos se guardan en <b>{bucket}</b>: las copias de seguridad contienen todo lo demás y una nota que indica dónde están los archivos. Haz la copia del bucket por su lado (versionado, replicación).",
   "admin.createLink": "Crear enlace",
@@ -159,7 +156,7 @@ export const es: Catalogue = {
   "admin.webhooks": "Permitir que los botones y las rutinas llamen a webhooks",
   "admin.webhooksHelp": "Activado, un paso webhook de un botón o de una rutina hace que el servidor llame a la dirección escrita en él.",
   "admin.webhooksMore":
-    "Desactivado, el servidor no llama a ninguna: un botón o una rutina que llega a un paso webhook se detiene ahí con un error, después de los pasos anteriores.",
+    "Desactivado, el servidor no llama a ninguna dirección: un botón o una rutina que llega a un paso webhook se detiene ahí con un error, después de los pasos anteriores.",
   "admin.webhookPrivate": "Permitir que los webhooks de botones llamen a la red local",
   "admin.webhookPrivateHelp":
     "Cualquiera que pueda editar una página podrá entonces hacer que el servidor llame a direcciones de esa red: déjalo desactivado si tienen cuenta personas en las que no confías del todo.",
@@ -171,7 +168,7 @@ export const es: Catalogue = {
   "admin.updateCheck": "Avisar a los administradores cuando haya una versión nueva",
   "admin.updateCheckHelp":
     "El servidor pregunta entonces a {address} cuál es la última versión, ahora mismo y luego dos veces al día, sin enviar nada sobre sí mismo.",
-  "admin.updateCheckMore": "Si hay una nueva, aparece un aviso aquí. Nada se instala solo: actualizas cuando quieras.",
+  "admin.updateCheckMore": "Si hay una versión nueva, aparece un aviso aquí. Nada se instala solo: actualizas cuando quieras.",
   "admin.updateCheckOn": "Activado porque UPDATE_CHECK_URL está definido en el servidor.",
   "admin.updateCheckOff": "Desactivado porque UPDATE_CHECK=false está definido en el servidor.",
   "admin.imageImports": "Permitir que los editores y los agentes importen imágenes desde direcciones",
@@ -1089,7 +1086,7 @@ export const es: Catalogue = {
   "automation.aiRowUrlNone": "Ninguna columna",
   "automation.aiRowsDatabase": "Añadir las filas a",
   "automation.aiRowsHint": "La IA rellena las demás columnas. Las filas que la base de datos ya tiene se omiten.",
-  "automation.aiRowsMore": "Los pasos siguientes pueden usar cuántas se añadieron y sus nombres.",
+  "automation.aiRowsMore": "Los pasos siguientes pueden usar cuántas filas se añadieron y sus nombres.",
   "automation.aiRowsValues": "Tus propios valores, iguales en todas las filas",
   "automation.aiRunHide": "Ocultar la ejecución de IA",
   "automation.aiRunRows": { one: "La IA preparó {count} fila.", other: "La IA preparó {count} filas." },
@@ -1300,7 +1297,7 @@ export const es: Catalogue = {
     "El tablero ordena las filas en columnas según una columna. Añade una columna «Selección» (un estado, por ejemplo) o elige una columna con el botón «Columnas».",
   "branding.intro": "Dale a la aplicación un nombre y un logotipo propios.",
   "branding.introMore":
-    "Sustituyen a los de Whispmind en la barra lateral, en la página de inicio de sesión, en la pestaña del navegador, en la aplicación instalada y en los correos.",
+    "Tu nombre y tu logotipo sustituyen a los de Whispmind en la barra lateral, en la página de inicio de sesión, en la pestaña del navegador, en la aplicación instalada y en los correos.",
   "branding.logo": "Logotipo",
   "branding.logoHelp": "PNG, JPEG, WebP, GIF o SVG, de 1 MB como máximo. Una imagen cuadrada queda mejor: también es el icono de la pestaña del navegador.",
   "branding.name": "Nombre",
@@ -1727,7 +1724,7 @@ export const es: Catalogue = {
     "WOFF2, WOFF, TTF u OTF, hasta 5 MB, un archivo por fuente (una fuente variable contiene todos los pesos). Comprueba que su licencia permite usarla en un sitio web.",
   "gallery.adminImport": "Importar un archivo de plantilla",
   "gallery.adminIntro": "La galería ofrece plantillas en cada página vacía y desde la paleta de comandos.",
-  "gallery.adminIntroMore": "Contiene las listas para usar, las compartidas con todo el servidor aquí abajo y las de los espacios de cada persona.",
+  "gallery.adminIntroMore": "La galería contiene las plantillas listas para usar, las compartidas con todo el servidor aquí abajo y las de los espacios de cada persona.",
   "gallery.adminTitle": "Galería de plantillas",
   "gallery.automationsPaused": { one: "Se añadió {count} rutina, en pausa.", other: "Se añadieron {count} rutinas, en pausa." },
   "gallery.automationsPausedHelp": "Revisa qué hace cada una y luego actívala en las rutinas de su base de datos.",
@@ -1782,7 +1779,7 @@ export const es: Catalogue = {
   "gallery.rows": { one: "{count} fila", other: "{count} filas" },
   "gallery.search": "Buscar plantillas",
   "gallery.serverHelp": "Para compartir una plantilla con todos, abre su página y elige «Compartir con todo el servidor» en su banner.",
-  "gallery.serverMore": "Volver a compartirla actualiza la copia. Aquí también se pueden importar archivos de plantilla.",
+  "gallery.serverMore": "Volver a compartir una plantilla actualiza la copia. Aquí también se pueden importar archivos de plantilla.",
   "gallery.serverNone": "Todavía no hay plantillas compartidas con todo el servidor.",
   "gallery.serverTemplates": "Plantillas del servidor",
   "gallery.share": "Compartir con todo el servidor",
@@ -2060,7 +2057,7 @@ export const es: Catalogue = {
   "cover.upload": "Subir una imagen",
   "coverAdmin.help":
     "Bancos de imágenes que se pueden buscar al elegir la portada de una página. Las búsquedas pasan por el servidor: las claves nunca llegan a los navegadores. Las fotos de Unsplash se muestran desde sus propios servidores.",
-  "coverAdmin.helpMore": "Las demás fotos se copian en los archivos de la página, con el crédito del fotógrafo.",
+  "coverAdmin.helpMore": "Todas las fotos, salvo las de Unsplash, se copian en los archivos de la página, con el crédito del fotógrafo.",
   "coverAdmin.keyHelp": "Una clave gratuita de {name}, creada en",
   "coverAdmin.keyKeep": "Clave guardada (escribe otra para reemplazarla)",
   "coverAdmin.keyMissing": "Sin clave",
@@ -3237,7 +3234,7 @@ export const es: Catalogue = {
   "plugins.folderDesktop": "El menú Whispmind › Abrir la carpeta de plugins la abre.",
   "plugins.help":
     "Los plugins añaden bloques, funciones de fórmula o conexiones con otros servicios. Instala solo plugins de confianza: su código se ejecuta en tu servidor.",
-  "plugins.helpMore": "Para instalar uno, sube su .zip abajo o copia su carpeta en la carpeta de plugins.",
+  "plugins.helpMore": "Para instalar un plugin, sube su .zip abajo o copia su carpeta en la carpeta de plugins.",
   "plugins.install": "Instalar un plugin (.zip)",
   "plugins.installError.builtin": "«{id}» viene con Whispmind: un archivo no puede reemplazarlo.",
   "plugins.installError.builtinUninstall": "Los plugins que vienen con Whispmind no se pueden desinstalar: desactívalos en su lugar.",
@@ -4295,8 +4292,8 @@ export const es: Catalogue = {
   "sync.error.server_refused": "El servidor rechazó la conexión: vuelve a vincularlo para iniciar sesión otra vez.",
   "sync.error.unreachable": "No se puede conectar con el servidor en este momento.",
   "sync.held": { one: "El texto de {count} página espera en este ordenador hasta que se actualice el servidor, porque el servidor no conoce todos sus bloques: {titles}", other: "El texto de {count} páginas espera en este ordenador hasta que se actualice el servidor, porque el servidor no conoce todos sus bloques: {titles}" },
-  "sync.intro": "Tus espacios de un servidor Whispmind, en este ordenador.",
-  "sync.introMore": "Funcionan sin conexión y los cambios hechos en cualquiera de los lados se fusionan cuando se puede conectar con el servidor.",
+  "sync.intro":
+    "Tus espacios de un servidor Whispmind, en este ordenador: funcionan sin conexión y los cambios hechos en cualquiera de los lados se fusionan cuando se puede conectar con el servidor.",
   "sync.lastSync": "Sincronizado {when}",
   "sync.link": "Vincular",
   "sync.linkHelp": "Iniciarás sesión en el servidor, autorizarás este ordenador y elegirás los espacios que quieres tener aquí.",
@@ -4357,7 +4354,7 @@ export const es: Catalogue = {
   "tabs.duplicate": "Duplicar pestaña",
   "tabs.help": "Una barra de pestañas arriba, como en un navegador, para ir y venir entre páginas.",
   "tabs.helpMore":
-    "Ctrl+clic o clic central en un enlace lo abre en una pestaña nueva; clic derecho en una pestaña para fijarla; arrastra las pestañas para reordenarlas. Se recuerda en este dispositivo.",
+    "Ctrl+clic o clic central en un enlace lo abre en una pestaña nueva; clic derecho en una pestaña para fijarla; arrastra las pestañas para reordenarlas. El ajuste y las pestañas se recuerdan en este dispositivo.",
   "tabs.label": "Páginas abiertas",
   "tabs.new": "Pestaña nueva",
   "tabs.open": "Abrir en una pestaña nueva",

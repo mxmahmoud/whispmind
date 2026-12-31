@@ -39,10 +39,7 @@ export const tr: Catalogue = {
     "<b>Bir Whispmind sunucusunun tamamı</b>: yöneticinin aldığı yedek, veri klasörüne kopyalanarak geri yüklenir (dağıtım kılavuzuna bakın).",
   "account.importCsv":
     "<b>CSV veya JSON dosyaları</b> (Excel, Google E-Tablolar, Airtable…): bir veritabanı açın, ardından <b>•••</b> › <b>İçe aktar</b>. Eksik sütunlar oluşturulur.",
-  "account.importFiles":
-    "<b>Dosyalardan</b>: Markdown, HTML, Word, metin veya CSV dosyalarını ya da bunları içeren bir zip dosyasını (bir not klasörü, başka bir araçtan dışa aktarılanlar) aşağıdan yükleyin.",
   "account.importIntro": "Notlarınızı ve tablolarınızı Whispmind'a taşıyın.",
-  "account.importNotion": "<b>Notion'dan</b>: çalışma alanlarının tamamı, veritabanlarıyla birlikte, Notion API'si üzerinden (aşağıda).",
   "account.language": "Dil",
   "account.nav.address": "E-posta adresi",
   "account.nav.api": "API jetonları",
@@ -185,7 +182,7 @@ export const tr: Catalogue = {
   "admin.importMax": "Dosyalardan içe aktarma için en büyük boyut (MB)",
   "admin.importMaxHelp": "Dosya içe aktarırken (örneğin başka bir araçtan alınan dışa aktarımı) bir seferde ne kadar gönderilebileceği. Boş: {max} MB.",
   "admin.importMaxMore":
-    "İçe aktarma sürerken sunucuda bunun birkaç katı boş alan gerekir. Sunucunun önündeki bir proxy'nin kendi sınırı vardır; o da en az bu kadar yüksek olmalıdır.",
+    "İçe aktarma sürerken sunucuda, gönderilen dosyaların boyutunun birkaç katı boş alan gerekir. Sunucunun önündeki bir proxy'nin kendi sınırı vardır; o da en az bu kadar yüksek olmalıdır.",
   "admin.deleteUnusedFiles": "Artık kullanılmayan ekli dosyaları sil",
   "admin.deleteUnusedFilesHelp": "Sunucu bu dosyaları 7 gün sonra kalıcı olarak siler.",
   "admin.deleteUnusedFilesMore":
@@ -1765,7 +1762,7 @@ export const tr: Catalogue = {
     "WOFF2, WOFF, TTF veya OTF, en fazla 5 MB, her yazı tipi için bir dosya (değişken yazı tipi tüm kalınlıkları içerir). Lisansının web sitesinde kullanıma izin verdiğini kontrol edin.",
   "gallery.adminImport": "Şablon dosyası içe aktar",
   "gallery.adminIntro": "Galeri her boş sayfada ve komut paletinde şablon sunar.",
-  "gallery.adminIntroMore": "Hazır şablonları, aşağıda tüm sunucuyla paylaşılanları ve her kişinin alanlarındaki şablon sayfalarını içerir.",
+  "gallery.adminIntroMore": "Galeri; hazır şablonları, aşağıda tüm sunucuyla paylaşılanları ve her kişinin alanlarındaki şablon sayfalarını içerir.",
   "gallery.adminTitle": "Şablon galerisi",
   "gallery.automationsPaused": { one: "{count} rutin duraklatılmış olarak eklendi.", other: "{count} rutin duraklatılmış olarak eklendi." },
   "gallery.automationsPausedHelp": "Her birinin ne yaptığını kontrol edip veritabanının rutinlerinden açın.",
@@ -1823,7 +1820,7 @@ export const tr: Catalogue = {
   "gallery.rows": { one: "{count} satır", other: "{count} satır" },
   "gallery.search": "Şablon ara",
   "gallery.serverHelp": "Bir şablonu herkesle paylaşmak için sayfasını açın ve üstteki şeritten “Tüm sunucuyla paylaş” seçeneğini seçin.",
-  "gallery.serverMore": "Yeniden paylaşmak kopyayı günceller. Şablon dosyaları buradan da içe aktarılabilir.",
+  "gallery.serverMore": "Bir şablonu yeniden paylaşmak kopyayı günceller. Şablon dosyaları buradan da içe aktarılabilir.",
   "gallery.serverNone": "Henüz tüm sunucuyla paylaşılan şablon yok.",
   "gallery.serverTemplates": "Sunucunun şablonları",
   "gallery.share": "Tüm sunucuyla paylaş",
@@ -2101,7 +2098,7 @@ export const tr: Catalogue = {
   "cover.upload": "Görsel yükle",
   "coverAdmin.help":
     "Sayfa kapağı seçerken arama yapılabilen fotoğraf kitaplıkları. Aramalar sunucu üzerinden yapılır: anahtarlar tarayıcılara hiç ulaşmaz. Unsplash fotoğrafları Unsplash'ın kendi sunucularından gösterilir.",
-  "coverAdmin.helpMore": "Diğer fotoğraflar, fotoğrafçının adıyla birlikte sayfanın dosyalarına kopyalanır.",
+  "coverAdmin.helpMore": "Unsplash dışındaki tüm fotoğraflar, fotoğrafçının adıyla birlikte sayfanın dosyalarına kopyalanır.",
   "coverAdmin.keyHelp": "{name} için ücretsiz bir anahtar; şu adreste oluşturulur:",
   "coverAdmin.keyKeep": "Anahtar kayıtlı (değiştirmek için yenisini yazın)",
   "coverAdmin.keyMissing": "Anahtar yok",
@@ -4382,8 +4379,8 @@ export const tr: Catalogue = {
     one: "{count} sayfanın metni, sunucu güncellenene kadar bu bilgisayarda bekliyor, çünkü sunucu bloklarının tümünü tanımıyor: {titles}",
     other: "{count} sayfanın metni, sunucu güncellenene kadar bu bilgisayarda bekliyor, çünkü sunucu bloklarının tümünü tanımıyor: {titles}",
   },
-  "sync.intro": "Bir Whispmind sunucusundaki alanlarınız bu bilgisayarda.",
-  "sync.introMore": "Bağlantı olmadan da çalışır; iki tarafta yapılan değişiklikler, sunucuya ulaşılabildiğinde birleştirilir.",
+  "sync.intro":
+    "Bir Whispmind sunucusundaki alanlarınız bu bilgisayarda: bağlantı olmadan da çalışır; iki tarafta yapılan değişiklikler, sunucuya ulaşılabildiğinde birleştirilir.",
   "sync.lastSync": "Son senkronizasyon: {when}",
   "sync.link": "Bağla",
   "sync.linkHelp": "Sunucuda oturum açacak, bu bilgisayara izin verecek ve buraya getirilecek alanları seçeceksiniz.",
@@ -4445,7 +4442,7 @@ export const tr: Catalogue = {
   "tabs.duplicate": "Sekmeyi çoğalt",
   "tabs.help": "Sayfalar arasında gidip gelmek için, web tarayıcısındaki gibi üstte bir sekme çubuğu.",
   "tabs.helpMore":
-    "Bir bağlantıyı yeni sekmede açmak için Ctrl+tıklayın veya orta tuşla tıklayın; sabitlemek için sekmeye sağ tıklayın; sıralamak için sekmeleri sürükleyin. Bu cihazda hatırlanır.",
+    "Bir bağlantıyı yeni sekmede açmak için Ctrl+tıklayın veya orta tuşla tıklayın; sabitlemek için sekmeye sağ tıklayın; sıralamak için sekmeleri sürükleyin. Ayar ve sekmeler bu cihazda hatırlanır.",
   "tabs.label": "Açık sayfalar",
   "tabs.new": "Yeni sekme",
   "tabs.open": "Yeni sekmede aç",

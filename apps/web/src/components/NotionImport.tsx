@@ -79,7 +79,16 @@ export function NotionImport() {
   return (
     <div id="notion" className="space-y-6 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
       <div>
-        <WithHelp about={t("notion.title")} more={t("notion.introMore")} className="mb-1">
+        <WithHelp
+          about={t("notion.title")}
+          more={
+            <>
+              <span className="mb-1.5 block">{t("notion.introMore")}</span>
+              {t("notion.limitsMore")}
+            </>
+          }
+          className="mb-1"
+        >
           <h3 className="font-semibold">{t("notion.title")}</h3>
         </WithHelp>
         <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("notion.intro")}</p>
@@ -211,9 +220,7 @@ export function NotionImport() {
 
           {job && !start.isPending && <JobView job={job} />}
 
-          <p className="border-t border-neutral-200 pt-6 text-sm text-neutral-500 dark:border-neutral-800">
-            <LineWithHelp about={t("notion.title")} text={t("notion.limits")} more={t("notion.limitsMore")} />
-          </p>
+          <p className="border-t border-neutral-200 pt-6 text-sm text-neutral-500 dark:border-neutral-800">{t("notion.limits")}</p>
         </>
       )}
     </div>

@@ -6,9 +6,11 @@ import { en } from "../../../packages/shared/src/i18n/en";
 // Which texts wait behind the help sign, and which must not (the rule is written down in src/components/HelpSign.tsx).
 
 const SRC = new URL("../src/", import.meta.url);
-const sources = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+const files = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+  .map((name) => name.replaceAll("\\", "/"))
   .filter((name) => /\.tsx?$/.test(name))
-  .map((name) => readFileSync(new URL(name.replaceAll("\\", "/"), SRC), "utf8"));
+  .map((name) => [name, readFileSync(new URL(name, SRC), "utf8")] as const);
+const sources = files.map(([, source]) => source);
 
 /** What is between the brace at `from` and the one that closes it. */
 function braces(source: string, from: number): string {
@@ -19,25 +21,37 @@ function braces(source: string, from: number): string {
   throw new Error("a brace is not closed");
 }
 
-/** Every text that the sources name behind a sign: in `more`, in the `help` of BehindInfo and in a sign of its own. */
-const behind = new Set(
-  sources
-    .flatMap((source) => [
-      ...[...source.matchAll(/\bmore=\{/g)].map((m) => braces(source, m.index + m[0].length - 1)),
-      ...[...source.matchAll(/<BehindInfo\b[^>]*?\bhelp=\{/g)].map((m) => braces(source, m.index + m[0].length - 1)),
-      ...[...source.matchAll(/<HelpSign about=(?:\{[^\n]*?\}|"[^"]*")>(.*?)<\/HelpSign>/gs)].map((m) => m[1]!),
-    ])
-    .flatMap((part) => [...part.matchAll(/"([\w.]+)"/g)].map((m) => m[1]!))
-    .filter((key) => key in en),
+/** What the sources put behind a sign: in `more`, in the `help` of BehindInfo and in a sign of its own. */
+const parts = files.flatMap(([name, source]) =>
+  [
+    ...[...source.matchAll(/\bmore=\{/g)].map((m) => braces(source, m.index + m[0].length - 1)),
+    ...[...source.matchAll(/<BehindInfo\b[^>]*?\bhelp=\{/g)].map((m) => braces(source, m.index + m[0].length - 1)),
+    ...[...source.matchAll(/<HelpSign about=(?:\{[^\n]*?\}|"[^"]*")>(.*?)<\/HelpSign>/gs)].map((m) => m[1]!),
+  ].map((part) => ({ name, part, keys: [...part.matchAll(/"([\w.]+)"/g)].map((m) => m[1]!).filter((key) => key in en) })),
 );
+const behind = new Set(parts.flatMap(({ keys }) => keys));
+
+/** Where what is behind it is not named on the spot, and what it is: look at the texts themselves, there. */
+const FROM_ELSEWHERE = [
+  "buttons/AiStepEditor.tsx: resultHint[output.kind]", // how the next steps use the result: aiTextHint, aiFieldsHint, aiRowsHint
+  "buttons/StepParts.tsx: help", // of BehindInfo itself
+  "buttons/StepsEditor.tsx: rule", // which addresses a webhook may call; that webhooks are off is in sight beside it
+  "components/HelpSign.tsx: more",
+  "pages/AccountPage.tsx: k", // the two ways to import, both in BEHIND
+  "pages/AccountPage.tsx: more", // of a section, which names it
+  "pages/PluginsAdmin.tsx: linked(more)", // of a plugin's setting: see helpText.test.tsx and pluginsAdminLinks.test.tsx
+  "pages/PluginsAdmin.tsx: more && linked(more)",
+  "routines/sections/When.tsx: text", // calendarHint and dateHint, on a phone
+  // No help: something else that is called so there.
+  "components/NotionImport.tsx: n - details.length",
+  "database/ViewBar.tsx: folded || undefined",
+];
 
 /** What may wait there. A text added here must be none of those below: look at it before you add it. */
 const BEHIND = [
   "account.fullWidthPagesMore",
   "account.importBackup",
   "account.importCsv",
-  "account.importFiles",
-  "account.importNotion",
   "account.nameNewPagesMore",
   "admin.backupMore",
   "admin.deleteUnusedFilesMore",
@@ -66,14 +80,13 @@ const BEHIND = [
   "reminders.notifyAppExpectMore",
   "sso.linkByEmailMore",
   "sso.scimMore",
-  "sync.introMore",
   "tabs.helpMore",
   "themes.helpMore",
 ];
 
 /** What has to stay in sight, and why. */
 const IN_SIGHT = {
-  "goes to another service": ["admin.weatherHelp", "admin.updateCheckHelp", "ai.about.sent", "ai.admin.webHelp", "ai.voice.consent", "ai.voice.consentPhone", "automation.aiCost", "coverAdmin.help", "coverAdmin.openverseHelp"],
+  "goes to another service": ["admin.weatherHelp", "admin.updateCheckHelp", "ai.about.sent", "ai.admin.webHelp", "ai.voice.consent", "ai.voice.consentPhone", "automation.aiCost", "coverAdmin.help", "coverAdmin.openverseHelp", "sync.intro"],
   "lets people make the server do something, or takes trust": ["admin.imageImportsHelp", "admin.webhookPrivateHelp", "ownWords.tickHelp", "plugins.help", "sso.linkByEmailHelp"],
   "who can see or do it": ["button.notifyHint", "button.publicLinkHint", "button.publicRunsAs", "dbForm.adminEnableHelp", "devices.intro", "group.adminHelp", "guest.adminHelp", "guest.inviteHelp", "share.publicHelp", "site.adminEnableHelp", "site.enableHelp", "tokens.intro"],
   "can't be undone": ["account.deleteAccountHelp", "account.emptySpaceHelp", "admin.deleteUnusedFilesHelp", "backup.help", "ownWords.means", "plugins.passwordDropped", "twoFactor.recoveryHelp"],
@@ -89,6 +102,23 @@ describe("the texts behind the help sign", () => {
     expect([...behind].sort()).toEqual([...BEHIND].sort());
   });
 
+  it("are all named on the spot, but for those that come from elsewhere", () => {
+    const unnamed = parts.flatMap(({ name, part, keys }) => {
+      const passed = [...part.matchAll(/\bt\((\w[^)]*)\)/g)].map((m) => m[1]!);
+      return (passed.length || keys.length ? passed : [part.replace(/^\{|\}$/g, "").trim()]).map((what) => `${name}: ${what}`);
+    });
+    expect([...new Set(unnamed)].sort()).toEqual([...FROM_ELSEWHERE].sort());
+  });
+
+  it("are each about something else, so that no two signs of a page have the same name", () => {
+    const twice = files.flatMap(([name, source]) => {
+      const about = [...source.matchAll(/\babout=\{t\("([\w.]+)"\)\}/g)].map((m) => m[1]!);
+      return about.filter((key, i) => about.indexOf(key) !== i).map((key) => `${name}: ${key}`);
+    });
+    // On the page My account, and in a dialog over another page.
+    expect(twice).toEqual(["components/FileImport.tsx: fileImport.title"]);
+  });
+
   it.each(Object.entries(IN_SIGHT))("have none among them that %s", (_, keys) => {
     expect(keys.filter((key) => behind.has(key))).toEqual([]);
     // Renamed or dropped, it would guard nothing.
@@ -99,6 +129,12 @@ describe("the texts behind the help sign", () => {
     setLocaleResolver(() => "en");
     const warns = /\b(anyone|everybody|everyone|trust|for good|can't be undone|is sent|are sent|costs?|someone else)\b/i;
     expect(BEHIND.filter((key) => warns.test(t(key as MessageKey)))).toEqual([]);
+  });
+
+  it("don't begin with a word for something that only the line before them names", () => {
+    setLocaleResolver(() => "en");
+    const loose = /^(it|they|those|these|others?|sharing it|to install one)\b|\b(calls none|there is one)\b/i;
+    expect(BEHIND.filter((key) => loose.test(t(key as MessageKey)))).toEqual([]);
   });
 
   it.each(LOCALES)("are whole sentences in %s, and so is what stays before them", (locale) => {

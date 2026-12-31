@@ -38,10 +38,7 @@ export const fr: Messages = {
     "<b>Un serveur Whispmind entier</b> : la sauvegarde de l'administrateur se restaure en la copiant dans le dossier de données (voir le guide d'installation).",
   "account.importCsv":
     "<b>Fichiers CSV ou JSON</b> (Excel, Google Sheets, Airtable…) : ouvrez une base, puis <b>•••</b> › <b>Importer</b>. Les colonnes manquantes sont créées.",
-  "account.importFiles":
-    "<b>Depuis des fichiers</b> : Markdown, HTML, Word, texte ou CSV, ou un zip qui les contient (un dossier de notes, un export d'un autre outil), ci-dessous.",
-  "account.importIntro": "Pour faire venir vos notes et vos tableaux dans Whispmind.",
-  "account.importNotion": "<b>Depuis Notion</b> : des espaces entiers avec leurs bases, via l'API de Notion (ci-dessous).",
+  "account.importIntro": "Faites venir vos notes et vos tableaux dans Whispmind.",
   "account.language": "Langue",
   "account.nav.address": "Adresse e-mail",
   "account.nav.api": "Jetons d'API",
@@ -70,7 +67,7 @@ export const fr: Messages = {
   "account.fullWidthPages": "Créer les nouvelles pages en pleine largeur",
   "account.fullWidthPagesHelp": "Les pages, bases de données et lignes que vous créez occupent toute la largeur de la fenêtre.",
   "account.fullWidthPagesMore":
-    "Celles créées à partir d'un modèle gardent la largeur de celui-ci. Chaque page reste réglable avec Pleine largeur dans son menu.",
+    "Les pages créées à partir d'un modèle gardent la largeur de celui-ci. Chaque page reste réglable avec Pleine largeur dans son menu.",
   "account.newPassword": "Nouveau mot de passe",
   "account.otherDevices": "Les autres appareils connectés à ce compte seront déconnectés.",
   "account.pageProperties": "Propriétés des pages de base de données",
@@ -116,7 +113,7 @@ export const fr: Messages = {
   "admin.backup": "Sauvegarde",
   "admin.backupHelp":
     "Télécharge tout Whispmind dans un fichier .zip : la base de données (comptes, pages, bases), les fichiers joints, les photos de profil et les plugins.",
-  "admin.backupMore": "Pour restaurer, décompressez-le dans le dossier <b>/data</b> à la place de l'ancien, conteneur arrêté.",
+  "admin.backupMore": "Pour restaurer une sauvegarde, arrêtez le conteneur et décompressez le fichier .zip à la place du dossier <b>/data</b>.",
   "admin.createLink": "Créer le lien",
   "admin.disable": "Désactiver",
   "admin.downloadBackup": "Télécharger une sauvegarde",
@@ -160,7 +157,7 @@ export const fr: Messages = {
   "admin.webhooks": "Autoriser les boutons et les routines à appeler des webhooks",
   "admin.webhooksHelp": "Activé : le serveur peut appeler l'adresse écrite dans une étape webhook d'un bouton ou d'une routine.",
   "admin.webhooksMore":
-    "Désactivé : il n'en appelle aucune, et un bouton ou une routine qui arrive à une étape webhook s'arrête là avec une erreur, après les étapes qui la précèdent.",
+    "Désactivé : le serveur n'appelle aucune adresse, et un bouton ou une routine qui arrive à une étape webhook s'arrête là avec une erreur, après les étapes qui la précèdent.",
   "admin.webhookPrivate": "Autoriser les webhooks des boutons vers le réseau local",
   "admin.webhookPrivateHelp":
     "Toute personne pouvant modifier une page peut alors y faire appeler des adresses par le serveur : laissez désactivé si des personnes en qui vous n'avez pas toute confiance ont un compte.",
@@ -172,7 +169,7 @@ export const fr: Messages = {
   "admin.updateCheck": "Prévenir les administrateurs quand une nouvelle version est disponible",
   "admin.updateCheckHelp":
     "Le serveur demande alors à {address} quelle est la dernière version, tout de suite puis deux fois par jour, sans rien envoyer sur lui-même.",
-  "admin.updateCheckMore": "S'il y en a une nouvelle, un avis s'affiche ici. Rien ne s'installe tout seul : vous mettez à jour quand vous voulez.",
+  "admin.updateCheckMore": "S'il y a une nouvelle version, un avis s'affiche ici. Rien ne s'installe tout seul : vous mettez à jour quand vous voulez.",
   "admin.updateCheckOn": "Activé, car UPDATE_CHECK_URL est défini sur le serveur.",
   "admin.updateCheckOff": "Désactivé, car UPDATE_CHECK=false est défini sur le serveur.",
   "admin.imageImports": "Autoriser les éditeurs et les agents à importer des images depuis des adresses",
@@ -186,7 +183,7 @@ export const fr: Messages = {
   "admin.importMax": "Taille maximale d'un import de fichiers, en Mo",
   "admin.importMaxHelp": "Ce que l'on peut envoyer en une fois en important des fichiers, par exemple l'export d'un autre outil. Vide : {max} Mo.",
   "admin.importMaxMore":
-    "Pendant l'import, il faut sur le serveur un espace libre de plusieurs fois cette taille. Un proxy placé devant le serveur a sa propre limite, qui doit être au moins aussi élevée.",
+    "Pendant un import, il faut sur le serveur un espace libre de plusieurs fois la taille des fichiers envoyés. Un proxy placé devant le serveur a sa propre limite, qui doit être au moins aussi élevée.",
   "admin.deleteUnusedFiles": "Supprimer les fichiers joints que plus rien n'utilise",
   "admin.deleteUnusedFilesHelp": "Le serveur les supprime alors définitivement au bout de 7 jours.",
   "admin.deleteUnusedFilesMore":
@@ -1309,7 +1306,7 @@ export const fr: Messages = {
     "Le Kanban range les lignes en colonnes selon une propriété. Ajoutez une colonne « Sélection » (par exemple un statut), ou choisissez une propriété avec le bouton « Colonnes ».",
   "branding.intro": "Donnez à l'application votre propre nom et votre logo.",
   "branding.introMore":
-    "Ils remplacent ceux de Whispmind dans la barre latérale, sur la page de connexion, dans l'onglet du navigateur, sur l'application installée et dans les e-mails.",
+    "Votre nom et votre logo remplacent ceux de Whispmind dans la barre latérale, sur la page de connexion, dans l'onglet du navigateur, sur l'application installée et dans les e-mails.",
   "branding.logo": "Logo",
   "branding.logoHelp": "PNG, JPEG, WebP, GIF ou SVG, 1 Mo maximum. Une image carrée rend le mieux : elle sert aussi d'icône à l'onglet du navigateur.",
   "branding.name": "Nom",
@@ -1738,7 +1735,7 @@ export const fr: Messages = {
   "gallery.adminImport": "Importer un fichier de modèle",
   "gallery.adminIntro": "La galerie propose des modèles sur chaque page vide et depuis la palette de commandes.",
   "gallery.adminIntroMore":
-    "On y trouve les modèles prêts à l'emploi, ceux partagés avec tout le serveur ci-dessous, et les pages modèles des espaces de chacun.",
+    "La galerie contient les modèles prêts à l'emploi, ceux partagés avec tout le serveur ci-dessous, et les pages modèles des espaces de chacun.",
   "gallery.adminTitle": "Galerie de modèles",
   "gallery.automationsPaused": { one: "{count} routine a été ajoutée, en pause.", other: "{count} routines ont été ajoutées, en pause." },
   "gallery.automationsPausedHelp": "Vérifiez ce que fait chacune, puis activez-la dans les routines de sa base de données.",
@@ -1793,7 +1790,7 @@ export const fr: Messages = {
   "gallery.rows": { one: "{count} ligne", other: "{count} lignes" },
   "gallery.search": "Rechercher un modèle",
   "gallery.serverHelp": "Pour partager un modèle avec tout le monde, ouvrez sa page et choisissez « Partager avec tout le serveur » dans son bandeau.",
-  "gallery.serverMore": "Le partager à nouveau met la copie à jour. Les fichiers de modèle s'importent aussi ici.",
+  "gallery.serverMore": "Partager un modèle à nouveau met la copie à jour. Les fichiers de modèle s'importent aussi ici.",
   "gallery.serverNone": "Aucun modèle partagé avec tout le serveur pour l'instant.",
   "gallery.serverTemplates": "Modèles du serveur",
   "gallery.share": "Partager avec tout le serveur",
@@ -2071,7 +2068,7 @@ export const fr: Messages = {
   "cover.upload": "Importer une image",
   "coverAdmin.help":
     "Les banques d'images proposées quand on choisit la couverture d'une page. Les recherches passent par le serveur : les clés ne sont jamais envoyées aux navigateurs. Les photos d'Unsplash s'affichent depuis ses propres serveurs.",
-  "coverAdmin.helpMore": "Les autres photos sont copiées dans les fichiers de la page, avec le crédit du photographe.",
+  "coverAdmin.helpMore": "Toutes les photos, sauf celles d'Unsplash, sont copiées dans les fichiers de la page, avec le crédit du photographe.",
   "coverAdmin.keyHelp": "Une clé gratuite de {name}, à créer sur",
   "coverAdmin.keyKeep": "Clé enregistrée (saisissez-en une autre pour la remplacer)",
   "coverAdmin.keyMissing": "Aucune clé",
@@ -3257,7 +3254,7 @@ export const fr: Messages = {
   "plugins.folderDesktop": "Le menu Whispmind › Ouvrir le dossier des plugins l'ouvre.",
   "plugins.help":
     "Les plugins ajoutent des blocs, des fonctions de formule ou des connexions à d'autres services. N'installez que des plugins de confiance : leur code s'exécute sur votre serveur.",
-  "plugins.helpMore": "Pour en installer un, envoyez son .zip ci-dessous, ou copiez son dossier dans le dossier des plugins.",
+  "plugins.helpMore": "Pour installer un plugin, envoyez son .zip ci-dessous, ou copiez son dossier dans le dossier des plugins.",
   "plugins.install": "Installer un plugin (.zip)",
   "plugins.installError.builtin": "« {id} » est livré avec Whispmind : une archive ne peut pas le remplacer.",
   "plugins.installError.builtinUninstall": "Les plugins livrés avec Whispmind ne se désinstallent pas : désactivez-les plutôt.",
@@ -4324,8 +4321,8 @@ export const fr: Messages = {
   "sync.error.server_refused": "Le serveur a refusé l'accès : connectez-le à nouveau.",
   "sync.error.unreachable": "Le serveur est injoignable pour l'instant.",
   "sync.held": { one: "Le texte de {count} page attend sur cet ordinateur que le serveur soit mis à jour, car le serveur ne connaît pas tous ses blocs : {titles}", other: "Le texte de {count} pages attend sur cet ordinateur que le serveur soit mis à jour, car le serveur ne connaît pas tous leurs blocs : {titles}" },
-  "sync.intro": "Vos espaces d'un serveur Whispmind, sur cet ordinateur.",
-  "sync.introMore": "Ils fonctionnent sans connexion, et les modifications faites de chaque côté sont fusionnées dès que le serveur est joignable.",
+  "sync.intro":
+    "Vos espaces d'un serveur Whispmind, sur cet ordinateur : ils fonctionnent sans connexion, et les modifications faites de chaque côté sont fusionnées dès que le serveur est joignable.",
   "sync.lastSync": "Synchronisé {when}",
   "sync.link": "Connecter",
   "sync.linkHelp": "Vous vous connecterez au serveur pour autoriser cet ordinateur et choisir les espaces à synchroniser.",
@@ -4386,7 +4383,7 @@ export const fr: Messages = {
   "tabs.duplicate": "Dupliquer l'onglet",
   "tabs.help": "Une barre d'onglets en haut, comme dans un navigateur, pour passer d'une page à l'autre.",
   "tabs.helpMore":
-    "Ctrl+clic ou clic molette sur un lien l'ouvre dans un nouvel onglet ; clic droit sur un onglet pour l'épingler ; glissez les onglets pour les réordonner. Mémorisé sur cet appareil.",
+    "Ctrl+clic ou clic molette sur un lien l'ouvre dans un nouvel onglet ; clic droit sur un onglet pour l'épingler ; glissez les onglets pour les réordonner. Le réglage et les onglets sont mémorisés sur cet appareil.",
   "tabs.label": "Pages ouvertes",
   "tabs.new": "Nouvel onglet",
   "tabs.open": "Ouvrir dans un nouvel onglet",
