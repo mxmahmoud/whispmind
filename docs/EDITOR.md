@@ -604,8 +604,8 @@ the page, a sign while you are offline or changes wait to be sent, the comments 
 in that menu, with its words: sharing, the star of the favorites and the history at its top, *Move to trash* at its end, and
 below that whether the page is locked, what you may do with it and when it was last edited.
 
-The sidebar can make room, on a tablet as on a computer: **«** at its top (or Ctrl+\, ⌘\ on a Mac) puts it away, and **☰** in
-the same corner of the window brings it back. With a mouse on **☰** it only shows until you leave it.
+The sidebar can make room, on a tablet as on a computer: **«** at its top (or `Ctrl+\`, `⌘\` on a Mac) puts it away, and **☰**
+in the same corner of the window brings it back. With a mouse on **☰** it only shows until you leave it.
 
 ## Locking a page or a database
 
