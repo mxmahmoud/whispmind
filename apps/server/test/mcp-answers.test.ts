@@ -174,6 +174,21 @@ describe("refusals", () => {
     expect(said).toContain("whoami lists them");
   });
 
+  it("come instead of an empty answer when the place to look in isn't there or out of reach", async () => {
+    await boris.createPage(personal, "Diary");
+    const tool = await agent([hotel]);
+    for (const spaceId of ["Hotel", personal]) {
+      const [found, todos] = [await refused(tool("search", { query: "diary", spaceId })), await refused(tool("list_todos", { spaceId }))];
+      expect(found).toContain(`no space with the id "${spaceId}". It reaches [{"id":"${hotel}","name":"Hotel"}]`);
+      expect(todos).toBe(found);
+    }
+    expect(await refused(tool("search", { databaseId: randomUUID() }))).toContain("Not found");
+    expect(await refused(tool("list_todos", { pageId: randomUUID() }))).toContain("Not found");
+    // In reach, and nothing there: that is the answer.
+    expect(await tool("search", { query: "diary", spaceId: hotel })).toEqual([]);
+    expect(await tool("list_todos", { spaceId: hotel, pageId: await boris.createPage(hotel, "Work") })).toEqual({ total: 0, todos: [] });
+  });
+
   it("say what to do with a row instead of moving it, and which options weren't taken", async () => {
     const tool = await agent();
     const { id: databaseId } = await tasks(tool);

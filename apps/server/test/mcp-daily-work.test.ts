@@ -6,9 +6,9 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { AgentActivity } from "@whispmind/shared";
+import { CUSTOM_REMINDERS_MAX, type AgentActivity } from "@whispmind/shared";
 import { writeContent, type ProseMirrorNode } from "../src/collab.js";
-import { attachments, users } from "../src/db/schema.js";
+import { attachments, reminders, users } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 /** What an assistant is asked for every day: to-dos, reminders, files and comments. */
@@ -160,8 +160,6 @@ describe("to-dos", () => {
   });
 });
 
-describe("reminders", () => {
-  const at = "2099-01-15T09:00";
 describe("to-dos in unusual places and times", () => {
   it("are found on a page also when they are in a synced block made there", async () => {
     const page = await boris.createPage(hotel, "Work");
@@ -189,6 +187,15 @@ describe("to-dos in unusual places and times", () => {
   });
 });
 
+describe("reminders", () => {
+  const at = "2099-01-15T09:00";
+
+  it("say in English when there are too many", async () => {
+    const pageId = await boris.createPage(hotel, "Rules");
+    const row = { pageId, userId: await boris.id(), source: "custom" as const, date: at, remindAt: new Date(at), text: "x" };
+    app.db.insert(reminders).values(Array.from({ length: CUSTOM_REMINDERS_MAX }, () => ({ ...row, id: randomUUID(), mentionId: randomUUID() }))).run();
+    expect(await refused((await agent())("add_reminder", { text: "One more", at, timeZone: "Europe/Vienna", pageId }))).toContain("as many open reminders as there may be");
+  });
 
   it("are set on the person's clock, listed with the to-dos and marked as done", async () => {
     const tool = await agent();
@@ -337,6 +344,7 @@ describe("comments", () => {
   it("are answered under the name of the connection, and resolved", async () => {
     const page = await boris.createPage(hotel, "Rules");
     const { thread } = ok(await mia.post(`/api/pages/${page}/comments`, { body: "Is ten right?" }));
+    ok(await mia.post("/api/reminders/push-subscriptions", { endpoint: "https://push.example.com/mia", keys: { p256dh: "k", auth: "a" } }));
     const tool = await agent();
     const answer = await tool("add_comment", { threadId: thread.id, text: "Changed to eleven, see Pool." });
     expect(answer).toMatchObject({ threadId: thread.id, pageId: page, comments: 2, url: expect.stringContaining(`/page/${page}?comment=${thread.id}`) });
@@ -345,7 +353,6 @@ describe("comments", () => {
     // Whoever is in the thread hears of the answer.
     expect(ok(await mia.get("/api/comments/notifications")).notifications).toMatchObject([{ kind: "reply", actorName: "Boris (via Agent)" }]);
     expect(pushes).toMatchObject([{ title: expect.stringMatching(/^Boris \(via Agent\) /), body: "Changed to eleven, see Pool." }]);
-    ok(await mia.post("/api/reminders/push-subscriptions", { endpoint: "https://push.example.com/mia", keys: { p256dh: "k", auth: "a" } }));
     await tool("resolve_comment", { threadId: thread.id });
     expect((await threads())[0].resolvedByName).toBe("Boris");
     expect((await tool("read_page", { pageId: page })).openComments).toBe(0);
@@ -375,4 +382,43 @@ describe("comments", () => {
     expect(await refused(tool("add_comment", { threadId, text: "20" }))).toMatch(/Retry after \d+ s/);
     for (let i = 0; i < 25; i++) ok(await boris.post(`/api/comments/threads/${threadId}/replies`, { body: "me" }));
   });
+});
+
+it("gives one answer for what is out of reach, in the trash and not there at all", async () => {
+  const words = "Between us";
+  /** A page with all that the tools ask about, and the ids of it. */
+  const full = async (space: string) => {
+    const above = await boris.createPage(space, words);
+    const pageId = await boris.createPage(space, words, above);
+    await write(pageId, todo([text(words)]));
+    const attachmentId = randomUUID();
+    app.db.insert(attachments).values({ id: attachmentId, pageId, filename: `${words}.pdf`, mimeType: "application/pdf", size: 10, text: words, textStatus: "done" }).run();
+    const threadId = ok(await boris.post(`/api/pages/${pageId}/comments`, { body: words })).thread.id as string;
+    const reminder = ok(await boris.post("/api/reminders", { text: words, date: "2099-01-01", remindAt: "2099-01-01T08:00:00.000Z", pageId })).reminder.id as string;
+    return { above, pageId, attachmentId, threadId, reminder };
+  };
+  const [elsewhere, trashed] = [await full(personal), await full(hotel)];
+  ok(await boris.delete(`/api/pages/${trashed.above}`));
+  const none = { pageId: randomUUID(), attachmentId: randomUUID(), threadId: randomUUID(), reminder: randomUUID() };
+  const asked: [string, (ids: typeof none) => Record<string, unknown>][] = [
+    ["read_page", ({ pageId }) => ({ pageId, include: ["backlinks"] })],
+    ["list_comments", ({ pageId }) => ({ pageId })],
+    ["list_todos", ({ pageId }) => ({ pageId })],
+    ["read_attachment", ({ attachmentId }) => ({ attachmentId })],
+    ["download_attachment", ({ attachmentId }) => ({ attachmentId })],
+    ["add_comment", ({ pageId }) => ({ pageId, text: "x" })],
+    ["add_comment", ({ threadId }) => ({ threadId, text: "x" })],
+    ["resolve_comment", ({ threadId }) => ({ threadId })],
+    ["add_reminder", ({ pageId }) => ({ pageId, text: "x", at: "2099-01-01", timeZone: "Europe/Vienna" })],
+    ["check_todo", ({ pageId }) => ({ today: "2027-01-01", todos: [{ pageId, key: "i:0", text: words }] })],
+    ["check_todo", ({ pageId, reminder }) => ({ today: "2027-01-01", todos: [{ pageId, key: `r:${reminder}`, text: words }] })],
+    ["create_page", ({ pageId }) => ({ parentId: pageId, title: "x" })],
+    ["trash_page", ({ pageId }) => ({ pageId })],
+  ];
+  for (const owner of [boris, mia]) {
+    const call = await toolsOf(await newToken([hotel], false, owner));
+    for (const [name, args] of asked)
+      for (const ids of [elsewhere, trashed, none]) expect(await call(name, args(ids)), name).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/^Not found: [^:]*whoami lists them\)\.$/) }] });
+    expect((await call("list_todos")).content[0]!.text).not.toContain(words);
+  }
 });

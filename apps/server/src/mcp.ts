@@ -131,6 +131,7 @@ const refusalText = ({ message, status, code, details }: ApiError) => {
   if (code === "invalid_value" && type && CELL_FORMS[type]) return `${message} It takes ${CELL_FORMS[type]}; null empties it.`;
   if (code === "ambiguous_person" && people) return `${message} Give the id of the one that is meant: ${JSON.stringify(people)} (spaces are those they are in).`;
   if (code === "unknown_user") return `${message} list_spaces with includeMembers says who is in the spaces this connection reaches.`;
+  if (code === "too_many_reminders") return "Nothing was set: the person has as many open reminders as there may be. Marking some as done makes room (list_todos has them, check_todo does it): ask which.";
   if (code === "row_move") return `${message} It stays in its database: a status such as Archived, with a view that filters it out, puts it aside. For another database, copy it there with add_database_row and move the old one to the trash.`;
   if (code === "too_many_blocks") return `${message} Nothing was written. append_to_page adds a part.`;
   if (code === "task_changed") return "This to-do isn't there any more as it was given: its page changed. Nothing was checked. list_todos with its pageId says how it is now.";
@@ -265,7 +266,6 @@ interface ExactRowAnswer {
 const includeFileProperties = z.boolean().optional().describe("Return exact ordered file membership by native property ID, including empty cells; null means membership is not safe to reuse.");
 const includeRowRevision = z.boolean().optional().describe("Return an opaque revision for guarded bulk updates; omit to preserve the default projection.");
 
-/**
 /** The names that an object takes, for a refusal of one it doesn't. */
 const namesOf = (shape: object): z.core.$ZodErrorMap => (issue) => {
   if (issue.code !== "unrecognized_keys") return undefined;
@@ -276,6 +276,7 @@ const namesOf = (shape: object): z.core.$ZodErrorMap => (issue) => {
 /** What `only` made of a schema: those of the whole server are asked for with every request. */
 const strictly = new WeakMap<object, z.ZodType>();
 
+/**
  * What a tool takes, refusing a name it doesn't know, with those it knows: left out in silence, a filter that was misspelt would widen a
  * search, a routine whose days were would run on others, and the agent would take the answer for what it asked. It goes for the entries of
  * lists and for settings within others, too, which the app's own schemas pass over.
@@ -617,7 +618,7 @@ function attachmentTransfer(app: FastifyInstance, req: FastifyRequest) {
       headers: { authorization, range: "bytes=" + offset + "-" + (offset + length - 1) },
     });
     if (res.statusCode >= 300 && res.statusCode < 400) throw new ApiError("Storage redirects are not followed by MCP; use the authorized REST download.");
-    if (res.statusCode !== 206) throw new ApiError("Attachment range unavailable (HTTP " + res.statusCode + ").");
+    if (res.statusCode !== 206) throw new ApiError("Attachment range unavailable (HTTP " + res.statusCode + ").", res.statusCode, res.statusCode === 404 ? "not_found" : undefined);
     const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(String(res.headers["content-range"] ?? ""));
     const bytes = res.rawPayload;
     if (!range || Number(range[1]) !== offset || bytes.length > length || Number(range[2]) - offset + 1 !== bytes.length || Number(range[3]) <= Number(range[2])) throw new ApiError("Invalid attachment range response.");
@@ -696,7 +697,7 @@ function buildServer(
     config: { title: string; description: string; inputSchema: A; annotations: Marks },
     run: (args: z.infer<z.ZodObject<A>>, signal?: AbortSignal) => Promise<CallToolResult>,
   ) => {
-    const inputSchema = only(config.inputSchema);
+    const inputSchema = only(z.object(config.inputSchema));
     collect?.(name, { schema: inputSchema, run: (args) => run(args as z.infer<z.ZodObject<A>>) });
     server.registerTool(name, { ...config, inputSchema }, (async (args: z.infer<z.ZodObject<A>>, extra?: { signal?: AbortSignal }) => {
       try {
@@ -741,6 +742,7 @@ function buildServer(
       };
       for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
       const { results } = await call<{ results: SearchResult[] }>("GET", `/search?${params}`);
+      if (!results.length) await inReach(filters.workspaceId, filters.databaseId);
       return json(results.map(({ workspaceId, snippet, ...found }) => ({ ...found, spaceId: workspaceId, snippet: snippet.replace(/[\u0001\u0002]/g, "**"), url: urlOf(found.id) })));
     },
   );
@@ -755,6 +757,18 @@ function buildServer(
       role: w.role,
       ...(w.members ? { memberCount: w.members.length, members: w.members.slice(0, MEMBERS_LISTED) } : {}),
     }));
+  };
+  /**
+   * Refuses a space or page that a filter names and the connection doesn't reach, or that isn't there. Asked when nothing was found: an
+   * agent would take that for the answer.
+   */
+  const inReach = async (spaceId?: string, pageId?: string) => {
+    if (spaceId) {
+      const there = await spaces();
+      if (!there.some((space) => space.id === spaceId))
+        throw new ApiError(`This connection reaches no space with the id "${spaceId.slice(0, 100)}". It reaches ${JSON.stringify(there.map(({ id, name }) => ({ id, name })))}.`);
+    }
+    if (pageId) await call("GET", `/pages/${encodeURIComponent(pageId)}`);
   };
 
   tool(
@@ -1224,6 +1238,7 @@ function buildServer(
           });
       const all = [...open.sort(tasksByDate).map(({ item }) => item), ...(includeDone ? done.filter((task) => inPeriod(task.date)).map(todo) : [])];
       const withoutDate = period ? tasks.filter((task) => !task.date).length : 0;
+      if (!all.length && !withoutDate) await inReach(spaceId, pageId);
       // The server's own list ends with those without a date: as long as it holds one of them, nothing with a date is missing.
       const more = truncated && !withoutDate;
       return json({
