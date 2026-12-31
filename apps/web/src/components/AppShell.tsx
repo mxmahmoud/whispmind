@@ -161,11 +161,12 @@ export function AppShell() {
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-2 rounded-md px-2 py-1.5 text-sm ${isActive ? "bg-neutral-200/70 font-medium dark:bg-neutral-800" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"}`;
 
+  const branded = branding.customName || branding.logoUrl;
   const sidebar = (
     <>
       {/* The instance's own name and logo, once administrators set them ("Administration › Branding"). */}
-      {(branding.customName || branding.logoUrl) && (
-        <Link to="/" className="mx-2 mt-3 flex items-center gap-2 rounded-md px-2 py-1" data-sidebar-brand>
+      {branded && (
+        <Link to="/" className="mx-2 mt-3 flex items-center gap-2 rounded-md px-2 py-1 md:me-(--beside-toggle)" data-sidebar-brand>
           <BrandLogo className="h-7 w-7 shrink-0 rounded" />
           <span className="min-w-0 leading-tight">
             <span dir={dirFor(branding.name)} className="block truncate text-[15px] font-bold tracking-tight">{branding.name}</span>
@@ -179,7 +180,7 @@ export function AppShell() {
       <Link
         to="/account"
         title={t("account.title")}
-        className="m-2 flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
+        className={`m-2 flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 ${branded ? "" : "md:me-(--beside-toggle)"}`}
       >
         <Avatar name={user?.name ?? ""} url={user?.avatarUrl} size={26} />
         <span dir={dirFor(user?.name)} className="truncate text-sm font-semibold">{user?.name}</span>

@@ -14,6 +14,7 @@ const server = vi.hoisted(() => ({
   role: "member",
   /** Draws the sidebar too. */
   sidebar: false,
+  branding: {} as { name?: string; customName?: boolean },
   whatsNew: null as Promise<unknown> | null,
   posts: [] as string[],
 }));
@@ -41,7 +42,7 @@ vi.mock("../src/lib/reminders", async (original) => ({
   useReminders: () => ({ data: [] }),
 }));
 vi.mock("../src/comments/queries", () => ({ useCommentNotifications: () => ({ data: [] }) }));
-vi.mock("../src/lib/branding", () => ({ BrandLogo: () => null, useBranding: () => ({}) }));
+vi.mock("../src/lib/branding", () => ({ BrandLogo: () => null, useBranding: () => server.branding }));
 vi.mock("../src/lib/live", () => ({ useLiveEvents: () => {} }));
 vi.mock("../src/lib/offline", () => ({ clearOfflineData: async () => {} }));
 vi.mock("../src/plugins/registry", () => ({ usePlugins: () => {} }));
@@ -116,6 +117,7 @@ beforeEach(() => {
   setup();
   server.role = "member";
   server.sidebar = false;
+  server.branding = {};
   server.whatsNew = Promise.resolve({ version: "9.0.0", releases: [] });
   server.posts.length = 0;
   vi.stubGlobal("navigator", { platform: "Linux" });
@@ -254,6 +256,19 @@ describe("an address that asks for something", () => {
     await at("/library?search=cake&panel=x");
     expect([dialogs(), address(), askedPanel()]).toEqual([[false, false], "/library?search=cake&panel=x", null]);
   });
+});
+
+it("leaves room in the first line of the sidebar for the button that puts it away, and only there", async () => {
+  const room = () => doc.body.querySelectorAll("a").filter((a) => a.getAttribute("class")?.includes("--beside-toggle")).map((a) => a.getAttribute("href"));
+  server.sidebar = true;
+  await openShell();
+  expect(room()).toEqual(["/account"]);
+  // The server's own name, above the person's.
+  await teardown();
+  setup();
+  server.branding = { name: "Lakeside hotel", customName: true };
+  await openShell();
+  expect(room()).toEqual(["/"]);
 });
 
 describe("the way to the list of servers, in the sidebar", () => {

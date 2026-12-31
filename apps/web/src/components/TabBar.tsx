@@ -30,6 +30,7 @@ import type { LeftAs } from "../lib/scrollMemory";
 import { adminTarget } from "../admin/sections";
 import { Popover } from "../database/Popover";
 import { toElement, type MenuAnchor } from "./PageMenu";
+import { MenuButton } from "./SidebarLayout";
 import { DRAG_TYPE, FAVORITE_TYPE } from "./PageTree";
 import { dirFor, inlineKey, inlineSign, isRtl } from "../lib/direction";
 
@@ -258,6 +259,7 @@ export function TabBar() {
       onDrop={(e) => onDrop(e, null, true)}
       onDoubleClick={(e) => e.target === e.currentTarget && show((s) => open(s, "/", { current: here() }))}
     >
+      <MenuButton inTabBar className="shrink-0" />
       <div ref={strip} className="thin-scroll flex min-w-0 items-center gap-1 overflow-x-auto py-1">
         {tabs.map((tab, i) => (
           <TabItem
