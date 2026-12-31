@@ -136,7 +136,7 @@ A refusal says what would be right: the columns of the database for one that isn
 
 People are taken by their exact name (in capitals or not), by id, or as `me`: in the cells of a person column, in the filters of `query_database` and `aggregate_database` and as `authorId` of `search`. A name is looked for among the people of the spaces that the connection reaches, those that `list_spaces` lists with `includeMembers`; nobody else is told of, and no e-mail address. A name that several of them have is refused with their ids. Putting somebody into a cell tells nobody.
 
-Every tool states all four marks of the protocol. `readOnlyHint` is on the tools of a read-only connection and on `list_trash`. `destructiveHint` is on what overwrites or removes something, changing the cells of a row included: clients may ask you before such a call, and most let you allow a tool for good.
+Every tool states all four marks of the protocol. `readOnlyHint` is on the tools of a read-only connection and on `list_trash`. `destructiveHint` is on what removes or moves something, rewrites the content of a page or a part of it, changes the cells of a row or a column that is there, or merges choices: clients may ask you before such a call, and most let you allow a tool for good. Changing the title or look of a page, a view, a widget or an automation has no such mark.
 
 ### Addresses and places
 
