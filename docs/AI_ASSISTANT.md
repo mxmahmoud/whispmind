@@ -220,8 +220,10 @@ shopping list" are all asked the same way.
 
 With each question the assistant is given what such a question mostly needs: the date and the time, the page you have
 open, the rows of your databases that are near in time or not done, the rows whose title fits your words, and the
-places it may change (see [What is sent, and where](#what-is-sent-and-where)). Most questions are answered from that, in
-one request to the AI service. When something is missing, the assistant looks it up by itself:
+places it may change (see [What is sent, and where](#what-is-sent-and-where)). What came from outside, such as rows that a
+routine brings from the web, is among these only when your message is about it (see [What the assistant
+changes](#what-the-assistant-changes)). Most questions are answered from that, in one request to the AI service. When
+something is missing, the assistant looks it up by itself:
 
 - **your pages and rows**, searched by the words it chooses, and by meaning where that is set up;
 - **one page or row**, read in full as it is at that moment;
@@ -380,7 +382,8 @@ The chat also makes what you ask for: "Move the dentist to Friday at 3", "Add mi
 and one with an end its length, also when you name a new time, unless you say otherwise.
 
 Under the answer stands a short card for each change, and above the cards one line that says how things are now, whatever
-the assistant wrote: "Not done yet: 2 changes wait for you", or "Done". It changes with every press.
+the assistant wrote: "Not done yet: 2 changes wait for you", or "Done". It changes with every press. A single change that
+is over has no such line: its card says it.
 
 - **What was done**, in one line with a link to its place ("Added to Shopping: milk, bread"), and for cells the value
   before and the one after. **Undo** takes it back; then the same button is **Redo**, once. With several changes,
@@ -931,8 +934,10 @@ for them. A conversation is about a page or about everything.
   is kept as the answer and is not sent to the model again; of an answer that changed something and then broke off, the
   model is told so).
 - The model gets the last 8 messages of the conversation with each new question, each cut to 1,500 characters (4 of
-  700 for Ollama or a model on your own network). An answer that looked something up on the web is given again as it
-  stands, so that "write that down" knows what is meant; what is changed after it waits for your press.
+  700 for Ollama or a model on your own network). A question is given all of these. When you ask for something to be done,
+  an answer that rests on the web or on another text from outside is given again only where your message may be about it,
+  such as "write that down", and what is changed after it waits for your press. In place of one that is left out, the
+  model is told so.
 - An answer that waits for your yes or no to the web is kept as that: its card is there when the conversation is opened
   again, on any device. It can be answered for 12 hours, and until another question follows.
 - One answer at a time in a conversation; at most 200 messages in one, and 500 conversations per person. When the
@@ -987,9 +992,13 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   How much that can be is said under [Limits of one answer, and of a person](#limits-of-one-answer-and-of-a-person).
   Each of these requests holds the ones before it again: the question, what went with it, and what was looked up so
   far.
-- With changes made at once, the first request of an answer leaves out what others wrote as long as something of your
-  own fits the question. What is looked up leaves nothing out; instead, the changes written after it wait wherever it
-  brought a text that isn't your own. See [How the chat answers](#how-the-chat-answers).
+- What came from outside (the web, a calendar, the answers to a form, a guest's text, an imported file) is in the first
+  request of an answer only when your message is about it; else the model is told how much was left out. With changes made
+  at once, what other members wrote is left out as well, as long as something of your own fits what you ask for. What is
+  looked up leaves nothing out; instead, the changes written after it wait wherever it brought a text that isn't your own.
+  The title of a page that is in the trash or deleted for good is sent in neither, also where a link still holds it. See
+  [What the assistant changes](#what-the-assistant-changes) and [Changes that are made at
+  once](#changes-that-are-made-at-once).
 - With **Help about Whispmind** on, each question of the chat also carries a short list of the app's features and, when
   the question is clearly about the app, up to two sections of the built-in help (the same for everyone, never anyone's
   pages); the assistant can look into the help for more.
@@ -1105,9 +1114,9 @@ text can be read without your having chosen it. This is what stands between it a
   alone there: who does isn't known on your computer, nor what guests, calendars, forms and imports brought in. So once
   you trust such a space, these texts count as trusted there, too. What stands in it goes on counting as theirs after
   **Stop syncing**.
-- **Bounds.** One answer asks the AI service 8 times at most, runs 4 lookups at a time, makes 4 web searches of 120
-  characters each and reads 8 web pages; one person makes 60 web searches an hour. A text that takes the assistant in
-  can use up these, and no more.
+- **Bounds.** One answer asks the AI service 8 times at most, and once more after an empty reply, runs 4 lookups at a
+  time, makes 4 web searches of 120 characters each and reads 8 web pages; one person makes 60 web searches an hour. A
+  text that takes the assistant in can use up these, and no more.
 - **The answer itself.** It is shown as formatted text: nothing in it runs, no image of it is loaded, and a link to
   another site asks before it opens, with the whole address in sight. While an answer is being written, such a link
   doesn't open at all. Before an answer is kept, links in it become plain text unless they lead to something the answer

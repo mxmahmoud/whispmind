@@ -23,7 +23,9 @@ Keywords: subpage, sidebar, trash, restore, delete, favorite, favourite, icon, e
   renamed by typing in its title, at its top.
 - Pages form a tree in the sidebar: any page can hold subpages, and pages are dragged in the sidebar to reorder or
   nest them. "Move to…" in a page's menu moves it, with its subpages, to another space.
-- A deleted page goes to the trash, where it can be restored, or deleted for good.
+- A deleted page goes to the "Trash" at the bottom of the sidebar, where it can be restored, or deleted for good, several
+  at once with their boxes. A link to it shows its name struck through, with "Restore"; once restored, all links to it work
+  again. "Deleted or not shared with you" says that there is no page here for you.
 - A page has an optional icon and cover image (uploaded, linked, or found in free photo libraries), and a "Full width"
   option; "Start new pages full width" in My account › Appearance sets it for all you create. Favorites are listed at
   the top of the sidebar.

@@ -166,7 +166,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 ### Pages and editor
 
 - Page tree (subpages, drag and drop, icons), cover images (uploaded, linked or found in free photo libraries),
-  trash with restore (also several entries at once), favorites at the top of the sidebar.
+  trash with restore (also several entries at once), where links to a page in it say so, favorites at the top of the
+  sidebar.
 - Pages are private by default: share a page with a user (inherited by subpages), or through a revocable read-only public link, optionally protected by a password and an end date.
   A public page and its subpages can be published as a mini-site, with a search, its own colour and a domain of
   its own. See [docs/EDITOR.md](docs/EDITOR.md#mini-sites).
@@ -339,9 +340,10 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
     (Ollama). The chat has one way to ask: the assistant looks up what an answer needs by itself, in the pages and
     databases one can read (the answer cites the pages, rights checked) and in the help of the app, and shows what it
     looks up. An answer goes on when one leaves, and is there when one comes back. When an administrator allows it, the
-    chat also sets reminders and makes the changes one asks for, which wait for Apply or are made at once with Undo, as
-    each person chooses; it looks things up on the web, once the person has said yes; and routines can give the AI a
-    task. One can also talk with it. Two clips show it: [asking and deleting](README.md#ask-your-own-pages) and
+    chat also sets reminders and makes the changes one asks for, which wait for Apply (several at one press) or are
+    made at once with Undo, as each person chooses; it looks things up on the web, once the person has said yes; and
+    routines can give the AI a task. One can also talk with it, interrupt it while it works, and dictate into the field of
+    the chat. Two clips show it: [asking and deleting](README.md#ask-your-own-pages) and
     [talking](README.md#or-just-say-it). Under "About me" each person can write once what they like, for the assistant to go by. Nothing is sent
     without a click, except by routines that someone set up with the AI and by the search by meaning, which indexes the
     pages, once an administrator allows them. Administrators see how many tokens each person uses, and about what they
