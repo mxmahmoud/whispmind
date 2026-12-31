@@ -48,7 +48,7 @@ type Suggested = { id: string; runId: string; url: string };
 function suggestAll(changes: [tool: string, args: Record<string, unknown>][], result: (ids: string[]) => object = () => ({}), userId = borisId): { runId: string; ids: string[] } {
   const runId = randomUUID();
   const ids = changes.map(() => randomUUID());
-  app.db.insert(aiRuns).values({ id: runId, userId, origin: "chat", originId: `chat-${runId}`, recipe: "quick", input: {}, status: "done", result: { sources: [], notices: [], web: false, outside: false, ...result(ids) } }).run();
+  app.db.insert(aiRuns).values({ id: runId, userId, origin: "chat", originId: `chat-${runId}`, recipe: "quick", input: {}, status: "done", result: { sources: [], notices: [], web: false, outside: false, others: [], ...result(ids) } }).run();
   app.db.insert(aiRunProposals).values(changes.map(([tool, args], seq) => ({ id: ids[seq]!, runId, seq, tool, targetId: (args.rowId ?? args.pageId ?? args.databaseId ?? args.parentId ?? args.spaceId) as string, arguments: args, summary: "" }))).run();
   return { runId, ids };
 }
@@ -936,6 +936,8 @@ describe("suggestions that a word applies", () => {
     expect(await rests({ web: true })).toEqual([["outside"]]);
     // Work in steps doesn't say what it was given.
     expect(await rests({ outside: undefined })).toEqual([["outside"]]);
+    // Nor does an answer from before version 6.4.0 say whose words it was given.
+    expect(await rests({ others: undefined })).toEqual([["outside"]]);
   });
 
   it("are those of the newest answer of the conversation, as they were shown", async () => {

@@ -691,11 +691,11 @@ export function askedOf(tool: ChatTool, change: Change | null, targetId: string 
  */
 function pressReasons(db: Db, userId: string, result: unknown, { id, tool, targetId }: Suggestion, now: CurrentChange, written: readonly string[] = []): AiPressReason[] {
   if (!isChatTool(tool)) return ["problem"];
-  // Only an answer of the chat knows what it was given (`outside`).
-  const { outside, web } = (result ?? {}) as { outside?: unknown; web?: unknown };
+  // Only an answer of the chat knows what it was given (`outside`), and since version 6.4.0 also whose words these were (`others`).
+  const { outside, web, others: known } = (result ?? {}) as { outside?: unknown; web?: unknown; others?: unknown };
   const { why, others } = waitsIn(result);
   const asked = { ...askedOf(tool, now.change, targetId, db, userId), there: !!why[id]?.includes("there") };
-  const read = { outside: outside !== false || web === true, others: untrusted(others, trustedSpaces(db, userId)) };
+  const read = { outside: outside !== false || web === true || !Array.isArray(known), others: untrusted(others, trustedSpaces(db, userId)) };
   const waits = waitOf(db, { userId, applies: true, ...read, trusted: new Set(), changes: [asked] }, asked, written);
   const reasons = waits.why.filter((one) => one !== "off" && one !== "many");
   return now.overwrites ? [...reasons, "replaces"] : reasons;
