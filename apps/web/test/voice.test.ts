@@ -1235,6 +1235,17 @@ describe("the voice chat", () => {
       }
     });
 
+    it("says how many there are each time it asks about several, as a yes is one to all of them", async () => {
+      const s = waiting();
+      await suggested(s);
+      s.mouth().onDone();
+      await s.say("And the oil");
+      s.clear();
+      s.answer({ text: "I'll add the oil.", done: true, changes: 12, byWord: true });
+      expect(s.log).toEqual(["read I'll add the oil.", says("ai.voice.suggested", { count: 12 }), asks, "end of text"]);
+      s.chat.end();
+    });
+
     it("takes a yes for one only once the voice has asked, and to its end; an \"apply it\" needs no question", async () => {
       // Interrupted before it had asked.
       const s = waiting();

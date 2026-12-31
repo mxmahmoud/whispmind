@@ -852,7 +852,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
 
   /**
    * What to say at the end of an answer: what failed, and what waits, with the question whether to apply it where a word is enough. That it
-   * takes a press otherwise is said once in a voice chat. `more`: the next question follows at once, and nobody can answer this one.
+   * takes a press otherwise is said once in a voice chat. How many there are is said before each such question, where it is more than one: a yes
+   * is one to all of them. `more`: the next question follows at once, and nobody can answer this one.
    */
   function ofEnd(a: VoiceAnswer, more = false): string[] {
     const failed = a.after?.length ? a.after : failedAtOnce(a) ? [words("ai.voice.failedAnswer")] : [];
@@ -861,7 +862,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     const others = a.changes - named.length;
     const count = { count: a.changes };
     const asks = !!a.byWord && !!options.apply && !more;
-    const waits = asks ? [...(toldWhy ? [] : [words("ai.voice.suggested", count)]), words("ai.voice.shallI")] : [words(toldWhy ? "ai.voice.waits" : "ai.voice.changes", count)];
+    const waits = asks ? [...(toldWhy && a.changes < 2 ? [] : [words("ai.voice.suggested", count)]), words("ai.voice.shallI")] : [words(toldWhy ? "ai.voice.waits" : "ai.voice.changes", count)];
     toldWhy = true;
     return [...failed, ...named, ...(named.length && others > 0 ? [words("ai.voice.more", { count: others })] : []), ...waits];
   }
