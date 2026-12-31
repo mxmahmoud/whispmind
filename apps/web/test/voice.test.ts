@@ -1263,6 +1263,31 @@ describe("the voice chat", () => {
       s.clear();
       await s.say("Yes, but on Friday");
       expect(s.log).toEqual(["ask Yes, but on Friday"]);
+      // One word may turn it down and take back: which one, says whether something was made beside it.
+      s.answer({ text: "I'll add the oil.", done: true, changes: 1, byWord: true });
+      s.mouth().onDone();
+      s.clear();
+      await s.say("Annulla");
+      expect(s.log[0]).toBe(says("ai.voice.wont"));
+      s.mouth().onDone();
+      await s.say("And the sugar");
+      s.answer({ text: "I'll add the sugar.", done: true, changes: 1, byWord: true, made: ["Done."], undo });
+      s.mouth().onDone();
+      s.clear();
+      await s.say("Annulla");
+      expect(s.log).toEqual(["ask Annulla"]);
+      s.chat.end();
+    });
+
+    it("takes no yes for one to a question that the device had no voice for", async () => {
+      const s = waiting();
+      await suggested(s);
+      s.mouth().onSilent();
+      s.mouth().onDone();
+      expect([s.state(), s.chat.shown().offers]).toEqual(["listening", false]);
+      s.clear();
+      await s.say("Yes");
+      expect(s.log).toEqual(["ask Yes"]);
       s.chat.end();
     });
 

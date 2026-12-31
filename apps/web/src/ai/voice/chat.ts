@@ -464,7 +464,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
     const plainly = applyWords(text);
     const applied = plainly || (offer && agreeWords(text)) ? options.apply?.(!plainly) : null;
     if (applied) return void act(text, applied);
-    if (offer && consentWords(text) === "no") {
+    // "Annulla" is how one turns it down, and also how one takes back what was made beside it, where the voice has just said so.
+    if (offer && consentWords(text) === "no" && !(latest?.undo && actsOnAnswer(text))) {
       say([words("ai.voice.wont")]);
       return voice().end();
     }
@@ -679,7 +680,11 @@ export function createVoiceChat(options: VoiceChatOptions) {
         else next();
       },
       onFallback: (e) => show({ note: failedText(e, options.describe) }),
-      onSilent: (failed) => show({ note: silentText(failed, options.describe) }),
+      onSilent: (failed) => {
+        // Nobody has heard a question.
+        last = "";
+        show({ note: silentText(failed, options.describe) });
+      },
     }));
   /** Whether it says nothing of the answer itself: what it says is about it. */
   const aside = () => work && (!sent || apart);

@@ -254,7 +254,7 @@ const ROUND = "flex h-11 min-w-11 items-center justify-center gap-2 rounded-full
 export function VoiceChat(props: VoiceChatProps) {
   const now = useRef(props);
   now.current = props;
-  const qc = useQueryClient();
+  const qc = useRef(useQueryClient());
   /** The changes of the newest answer, as the cards show them, and as they did when the person began to speak: only of those can they have spoken. */
   const onScreenNow = useRef<OnScreen | null>(null);
   onScreenNow.current = useOnScreen(props.messages);
@@ -324,7 +324,7 @@ export function VoiceChat(props: VoiceChatProps) {
           const { current: shown } = meant;
           if (!shown || shown.answer !== onScreenNow.current?.answer || !(now.current.free?.() ?? true)) return null;
           if (agreed && shown.answer !== follow.current!.of(now.current.messages)?.message.answer) return null;
-          const doing = applyByWord(qc, shown, language);
+          const doing = applyByWord(qc.current, shown, language);
           return doing && doing.then(({ said, undo }) => [...said, ...(undo ? [spoken("ai.voice.undo", undefined, language)] : [])]);
         },
         ask: (question, before) => {
