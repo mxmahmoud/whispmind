@@ -645,6 +645,8 @@ export const en = {
   "ai.voice.sentTo": "What you say is sent to {host} to become text. No recording is kept here.",
   "ai.voice.speakNow": "Speak now",
   "ai.voice.speaking": "Speaking",
+  "ai.voice.speed": "Speed:",
+  "ai.voice.speedNormal": "Normal",
   "ai.voice.starting": "Asking for the microphone",
   "ai.voice.stillThinking": "Still thinking.",
   "ai.voice.stopAnswer": "Stop the answer",

@@ -817,6 +817,8 @@ export const ar: Catalogue = {
   "ai.voice.sentTo": "يُرسل ما تقوله إلى {host} لتحويله إلى نص. ولا يُحفظ أي تسجيل هنا.",
   "ai.voice.speakNow": "تحدث الآن",
   "ai.voice.speaking": "أتحدث",
+  "ai.voice.speed": "السرعة:",
+  "ai.voice.speedNormal": "عادية",
   "ai.voice.starting": "طلب استخدام الميكروفون",
   "ai.voice.stillThinking": "ما زلت أفكّر.",
   "ai.voice.stopAnswer": "إيقاف الإجابة",

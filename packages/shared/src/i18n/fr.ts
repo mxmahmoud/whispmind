@@ -671,6 +671,8 @@ export const fr: Messages = {
   "ai.voice.sentTo": "Ce que vous dites est envoyé à {host} pour être transcrit. Aucun enregistrement n'est conservé ici.",
   "ai.voice.speakNow": "Parlez maintenant",
   "ai.voice.speaking": "Lecture",
+  "ai.voice.speed": "Vitesse :",
+  "ai.voice.speedNormal": "Normale",
   "ai.voice.starting": "Demande d'accès au microphone",
   "ai.voice.stillThinking": "Je réfléchis encore.",
   "ai.voice.stopAnswer": "Arrêter la réponse",

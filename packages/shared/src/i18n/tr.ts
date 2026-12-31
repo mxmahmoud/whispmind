@@ -696,6 +696,8 @@ export const tr: Catalogue = {
   "ai.voice.sentTo": "Söyledikleriniz metne dönüştürülmek üzere {host} adresine gönderilir. Burada kayıt saklanmaz.",
   "ai.voice.speakNow": "Şimdi konuşun",
   "ai.voice.speaking": "Sesli okuyor",
+  "ai.voice.speed": "Hız:",
+  "ai.voice.speedNormal": "Normal",
   "ai.voice.starting": "Mikrofon izni isteniyor",
   "ai.voice.stillThinking": "Hâlâ düşünüyorum.",
   "ai.voice.stopAnswer": "Yanıtı durdur",

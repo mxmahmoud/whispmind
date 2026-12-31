@@ -692,6 +692,8 @@ export const de: Catalogue = {
   "ai.voice.sentTo": "Was du sagst, geht an {host} und wird dort in Text umgewandelt. Hier wird keine Aufnahme gespeichert.",
   "ai.voice.speakNow": "Sprich jetzt",
   "ai.voice.speaking": "Liest vor",
+  "ai.voice.speed": "Tempo:",
+  "ai.voice.speedNormal": "Normal",
   "ai.voice.starting": "Mikrofon wird gestartet",
   "ai.voice.stillThinking": "Ich denke noch nach.",
   "ai.voice.stopAnswer": "Antwort stoppen",

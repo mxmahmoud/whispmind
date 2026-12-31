@@ -658,6 +658,8 @@ export const es: Catalogue = {
   "ai.voice.sentTo": "Lo que dices se envía a {host} para convertirse en texto. Aquí no se guarda ninguna grabación.",
   "ai.voice.speakNow": "Habla ahora",
   "ai.voice.speaking": "Leyendo",
+  "ai.voice.speed": "Velocidad:",
+  "ai.voice.speedNormal": "Normal",
   "ai.voice.starting": "Pidiendo el micrófono",
   "ai.voice.stillThinking": "Sigo pensando.",
   "ai.voice.stopAnswer": "Detener la respuesta",

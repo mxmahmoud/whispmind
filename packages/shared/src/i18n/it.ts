@@ -657,6 +657,8 @@ export const it: Catalogue = {
   "ai.voice.sentTo": "Ciò che dici viene inviato a {host} per la trascrizione. Qui non viene conservata nessuna registrazione.",
   "ai.voice.speakNow": "Parla ora",
   "ai.voice.speaking": "Lettura in corso",
+  "ai.voice.speed": "Velocità:",
+  "ai.voice.speedNormal": "Normale",
   "ai.voice.starting": "Attivazione del microfono",
   "ai.voice.stillThinking": "Ci sto ancora pensando.",
   "ai.voice.stopAnswer": "Interrompi la risposta",

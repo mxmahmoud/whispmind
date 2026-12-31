@@ -6,6 +6,8 @@
 import { t } from "@whispmind/shared";
 import { voiceLanguage } from "./language";
 import { phoneRead, phoneSilence, phoneSpeech } from "./phone";
+import { onVoiceSpeed, voiceSpeed } from "./speed";
+import { atSpeed } from "./stretch";
 
 /** The first piece asked of the service is short, so that the reading begins soon; the next ones are longer (characters). */
 const FIRST = 200;
@@ -80,6 +82,7 @@ const reader = (voice: SpeechSynthesisVoice): Reader => ({
       speaking = new SpeechSynthesisUtterance(text);
       speaking.voice = voice;
       speaking.lang = voice.lang;
+      speaking.rate = voiceSpeed();
       speaking.onend = speaking.onerror = () => resolve(true);
       window.speechSynthesis.speak(speaking);
     }),
@@ -87,7 +90,7 @@ const reader = (voice: SpeechSynthesisVoice): Reader => ({
 });
 
 async function findReader(language: string): Promise<Reader | null> {
-  if (phoneSpeech(language)?.read) return { read: (text) => phoneRead(text, language), stop: phoneSilence };
+  if (phoneSpeech(language)?.read) return { read: (text) => phoneRead(text, language, voiceSpeed()), stop: phoneSilence };
   const synthesis = window.speechSynthesis;
   if (!synthesis || typeof SpeechSynthesisUtterance === "undefined") return null;
   if (!synthesis.getVoices().length) {
@@ -121,7 +124,8 @@ export function createMouth(options: MouthOptions): Mouth {
   let by: Reader | null = null;
   /** The piece asked of the service before it is needed, so that there is no gap between two. */
   let ahead: { text: string; sound: Promise<AudioBuffer> } | null = null;
-  let playing: AudioBufferSourceNode | null = null;
+  /** Ends the sound that is played now. */
+  let still: (() => void) | null = null;
 
   /** Whether something is being read: `onStart` said so, and `onQuiet` hasn't since. */
   let aloud = false;
@@ -156,11 +160,41 @@ export function createMouth(options: MouthOptions): Mouth {
   const play = (sound: AudioBuffer) =>
     new Promise<void>((resolve) => {
       const context = options.context();
-      playing = context.createBufferSource();
-      playing.buffer = sound;
-      playing.connect(context.destination);
-      playing.onended = () => resolve();
-      playing.start();
+      /** How much of the sound was heard (seconds). */
+      let heard = 0;
+      let cut: () => void;
+      const from = () => {
+        const speed = voiceSpeed();
+        const began = context.currentTime;
+        const playing = context.createBufferSource();
+        playing.buffer = atSpeed(context, sound, speed, heard);
+        playing.connect(context.destination);
+        playing.onended = () => {
+          unwatch();
+          still = null;
+          resolve();
+        };
+        playing.start();
+        cut = () => {
+          playing.onended = null;
+          try {
+            playing.stop();
+          } catch {
+            // Not begun yet, or over.
+          }
+          heard += (context.currentTime - began) * speed;
+        };
+      };
+      // Another speed was chosen: a piece may be half a minute long, so it goes on at that one from where it is.
+      const unwatch = onVoiceSpeed(() => {
+        cut();
+        from();
+      });
+      still = () => {
+        unwatch();
+        cut();
+      };
+      from();
     });
 
   /** Reads one piece after the other until there is none. */
@@ -233,14 +267,7 @@ export function createMouth(options: MouthOptions): Mouth {
       stopped = true;
       queue.length = 0;
       asked.abort();
-      if (playing) {
-        playing.onended = null;
-        try {
-          playing.stop();
-        } catch {
-          // Not begun yet, or over.
-        }
-      }
+      still?.();
       by?.stop();
     },
   };

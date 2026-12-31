@@ -404,6 +404,11 @@ describe("the files of the Android app", () => {
     expect(refused).toBeGreaterThan(set!);
     expect(spoken).toBeGreaterThan(refused!);
     expect(text.match(/\.speak\(/g)).toHaveLength(1);
+    // How fast is said before each text, measured by what the person set in Android, and kept within reason whatever the page asks for.
+    const rate = read.indexOf("voices?.setSpeechRate((ownRate() * rate.coerceIn(0.5, 2.0)).toFloat())");
+    expect(rate).toBeGreaterThan(refused!);
+    expect(spoken).toBeGreaterThan(rate);
+    expect(text).toContain('read(lang, asked.optString("text"), asked.optDouble("rate", 1.0), reply)');
     // The next engine was told nothing of the voice of the one before.
     const dropped = /\n {2}private fun dropVoices\(\) \{\n([\s\S]*?)\n {2}\}\n/.exec(text)![1]!;
     for (const what of ["voices?.shutdown()", "voices = null", "voiceFor.clear()", "reader = null"]) expect(dropped).toContain(what);

@@ -505,9 +505,12 @@ describe("reading aloud with the phone", () => {
     await settle();
     expect(app.latest("read")).toEqual({ id: expect.any(Number), do: "read", lang: "it", text: "Uno." });
     expect([texts(), log]).toEqual([["Uno."], ["start"]]);
+    // Another speed is named to it from the next sentence on. An app that knows of none reads as it always did.
+    storage["whispmind-voice-speed"] = "1.3";
     app.answer("read", "read");
     await settle();
     expect(texts()).toEqual(["Uno.", "Due."]);
+    expect(app.latest("read")).toEqual({ id: expect.any(Number), do: "read", lang: "it", text: "Due.", rate: 1.3 });
     // One it can't read holds up nothing.
     app.answer("read", "error", { why: "busy" });
     await settle();

@@ -180,9 +180,9 @@ const reading = new Map<number, () => void>();
 
 /**
  * Reads a text with the phone's own voice, after those before it. Settles once it is read, or can't be, or is stopped; false: the
- * phone has no such voice any more.
+ * phone has no such voice any more. `speed`: 1 is as fast as it is set in Android; an older app takes no notice of any other.
  */
-export const phoneRead = (text: string, lang: string = voiceLanguage()): Promise<boolean> =>
+export const phoneRead = (text: string, lang: string = voiceLanguage(), speed = 1): Promise<boolean> =>
   new Promise((resolve) => {
     const over = ({ id, why }: Pick<Answer, "id" | "why">) => {
       asked.delete(id);
@@ -191,7 +191,7 @@ export const phoneRead = (text: string, lang: string = voiceLanguage()): Promise
       if (why === "absent") look("can", lang);
       resolve(why !== "absent");
     };
-    const id = ask({ do: "read", lang, text }, over);
+    const id = ask({ do: "read", lang, text, ...(speed === 1 ? {} : { rate: speed }) }, over);
     reading.set(id, () => over({ id }));
   });
 

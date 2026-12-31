@@ -13,6 +13,7 @@ import { LanguageChoice, LanguageQuestion } from "./LanguageChoice";
 import { onScreen, watchLeaving } from "./leaving";
 import { makeEar, makeMouth, whereTo, type VoiceInfo, type VoiceRequest } from "./means";
 import { sleepSound } from "./sound";
+import { SpeedChoice } from "./SpeedChoice";
 
 /** A message of the conversation, as the chat has it. */
 export interface VoiceMessage extends Followed {
@@ -349,7 +350,10 @@ export function VoiceChat(props: VoiceChatProps) {
         </p>
       )}
       {note && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{note}</p>}
-      <LanguageChoice className="justify-center" />
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+        <LanguageChoice />
+        <SpeedChoice />
+      </div>
       {sent && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{sent}</p>}
     </div>
   );

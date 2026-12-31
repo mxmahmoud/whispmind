@@ -604,7 +604,8 @@ with a certificate of your own.
   so; it goes on with the service only once you have been told.
 - Reading aloud needs no switch. Where no speech service reads aloud, the app reads with a voice of the device for its
   language, and only with one that needs no network. When that voice is gone, the answer is only shown. Voices are chosen
-  and added in Android's settings for text-to-speech.
+  and added in Android's settings for text-to-speech. It reads as fast as these settings say, times the **Speed** chosen
+  in the voice window; an app from before 6.5.0 takes no notice of that choice.
 - Some devices play a short sound each time they begin to listen. It is Android's, not the app's.
 - A device without a recognition service (some come without Google's apps) has none to lend: the buttons then appear only
   with a speech service that understands speech. An app from before 6.2.3 lends nothing either, and neither does an older
