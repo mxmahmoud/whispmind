@@ -63,20 +63,20 @@ describe("words that act on the newest answer", () => {
 
 describe("words that apply what the assistant suggested", () => {
   const APPLIES = {
-    en: ["Apply", "Apply it.", "Apply them all, please", "Yes, apply it", "Okay, apply everything", "You can apply that now", "Accept the changes", "I confirm", "Can you apply it?"],
-    de: ["Übernehmen", "Ja, übernehmen", "Alles übernehmen!", "Bitte alles übernehmen", "Übernimm alle", "Übernimm es so", "Du kannst das so übernehmen", "Das kannst du gerne übernehmen", "Kannst du das übernehmen?", "Gut, übernimm die Änderungen", "Bestätigen"],
-    fr: ["Appliquer", "Applique-les", "Oui, applique tout", "Vous pouvez tout appliquer", "Peux-tu l'appliquer ?", "D'accord, appliquez les modifications", "Je valide"],
-    es: ["Aplicar", "Sí, aplícalo", "Aplícalos todos", "Aplica los cambios, por favor", "Puedes aplicarlo", "¿Puedes aplicarlo?", "Confirmo"],
-    it: ["Applica", "Sì, applicale", "Applica tutto", "Va bene, applica le modifiche", "Puoi applicarle", "Puoi applicarlo?", "Confermo"],
-    tr: ["Uygula", "Evet, uygula", "Hepsini uygula", "Tamam, değişiklikleri uygula", "Bunu uygulayabilirsin", "Uygular mısın?", "Onaylıyorum"],
-    ar: ["تطبيق", "نعم، طبّقها", "طبّق الكل", "حسنًا، طبق التغييرات من فضلك", "يمكنك اعتماد ذلك", "يمكنك تطبيقها", "هل يمكنك تطبيقها؟", "أؤكد ذلك"],
+    en: ["Apply", "Apply it.", "Apply them all, please", "Yes, apply it", "Okay, apply everything", "You can apply that now", "Accept the changes", "I confirm", "Can you apply it?", "Apply changes", "Accept all changes", "Apply both", "Just apply it, thanks", "Go ahead and apply them"],
+    de: ["Übernehmen", "Ja, übernehmen", "Alles übernehmen!", "Bitte alles übernehmen", "Übernimm alle", "Übernimm es so", "Du kannst das so übernehmen", "Das kannst du gerne übernehmen", "Kannst du das übernehmen?", "Gut, übernimm die Änderungen", "Bestätigen", "Änderungen anwenden", "Alle bestätigen", "Dann übernimm das mal", "Übernehmen, danke", "Kannst du das alles übernehmen?"],
+    fr: ["Appliquer", "Applique-les", "Oui, applique tout", "Vous pouvez tout appliquer", "Peux-tu l'appliquer ?", "D'accord, appliquez les modifications", "Je valide", "Appliquer les modifications", "Accepter la modification", "Vas-y, applique"],
+    es: ["Aplicar", "Sí, aplícalo", "Aplícalos todos", "Aplica los cambios, por favor", "Puedes aplicarlo", "¿Puedes aplicarlo?", "Confirmo", "Aplicar los cambios", "Aplíquelo", "si, aplícalo", "si aplicalo"],
+    it: ["Applica", "Sì, applicale", "Applica tutto", "Va bene, applica le modifiche", "Puoi applicarle", "Puoi applicarlo?", "Confermo", "Applicare le modifiche", "Conferma la modifica", "Applica pure"],
+    tr: ["Uygula", "Evet, uygula", "Hepsini uygula", "Tamam, değişiklikleri uygula", "Bunu uygulayabilirsin", "Uygular mısın?", "Onaylıyorum", "Değişiklikleri kabul et", "İkisini de uygula", "Bunu uygulayabilir misin?"],
+    ar: ["تطبيق", "نعم، طبّقها", "طبّق الكل", "حسنًا، طبق التغييرات من فضلك", "يمكنك اعتماد ذلك", "يمكنك تطبيقها", "هل يمكنك تطبيقها؟", "أؤكد ذلك", "تطبيق التغييرات", "اقبل جميع التغييرات", "طبّقيها"],
   };
   const TASKS = {
-    en: ["Apply for the job by Friday", "Apply?", "Don't apply it", "No, apply it to the other list", "Apply the paint on Monday", "Accept the invitation from Anna", "Confirm the booking", "Yes", "Do it"],
-    de: ["Übernimm den Termin in den Kalender", "Übernimm Milch in die Liste", "Nicht übernehmen", "Übernehmen?", "Nein, übernehmen", "Übernimm es, aber ohne den Salat", "Bestätige den Termin am Montag", "Wer kann das übernehmen?", "Ja", "Mach das"],
-    fr: ["Applique la peinture lundi", "N'applique pas", "Ne les applique pas", "Appliquer ?", "Valide le rendez-vous de lundi", "Oui"],
-    es: ["Aplica la pintura el lunes", "No lo apliques", "No aplicar", "¿Aplicar?", "Acepta la invitación", "Sí"],
-    it: ["Applica la vernice lunedì", "Non applicare", "Applica?", "Conferma l'appuntamento", "Sì"],
+    en: ["Apply for the job by Friday", "Apply?", "Don't apply it", "No, apply it to the other list", "Apply the paint on Monday", "Accept the invitation from Anna", "Confirm the booking", "Yes", "Do it", "Apply nothing", "Apply them later"],
+    de: ["Übernimm den Termin in den Kalender", "Übernimm Milch in die Liste", "Nicht übernehmen", "Übernehmen?", "Nein, übernehmen", "Übernimm es, aber ohne den Salat", "Bestätige den Termin am Montag", "Wer kann das übernehmen?", "Ja", "Mach das", "Übernimm nicht alle", "Nichts übernehmen", "Alle Termine bestätigen"],
+    fr: ["Applique la peinture lundi", "N'applique pas", "Ne les applique pas", "Appliquer ?", "Valide le rendez-vous de lundi", "Oui", "Si tu peux l'appliquer", "Si vous pouvez l'appliquer"],
+    es: ["Aplica la pintura el lunes", "No lo apliques", "No aplicar", "¿Aplicar?", "Acepta la invitación", "Sí", "Si puedes aplicarlo", "Vale, si puedes aplicarlo", "si aplica", "Si lo confirmo"],
+    it: ["Applica la vernice lunedì", "Non applicare", "Applica?", "Conferma l'appuntamento", "Sì", "Si puoi applicarlo", "Si applica", "Si accetta"],
     tr: ["Uygulama", "Uygulama listesine ekle", "Bunu uygulama", "Uygula?", "Boyayı pazartesi uygula", "Evet"],
     ar: ["طبق الطلاء يوم الاثنين", "لا تطبق", "تطبيق؟", "أكد الموعد", "نعم"],
   };
@@ -93,8 +93,13 @@ describe("words that apply what the assistant suggested", () => {
 
   it("may be a plain yes where the app has just asked, and nothing that says more or means something else", () => {
     const yes = ["Yes", "Yes, please", "Sure, go ahead", "Okay", "Do that", "Ja", "Ja, bitte", "Ja, mach das so", "Klar", "Gerne", "Passt so", "Oui", "D'accord", "Vas-y", "Oui, faites-le", "Sí", "Vale, hazlo", "Claro que sí", "Sì", "Va bene", "Certo, fallo", "Evet", "Tamam, yap", "Olur", "نعم", "أجل", "حسنًا، افعل ذلك", "تمام"];
+    // What people say to that very question, and a yes with a thanks.
+    yes.push("Yes, do it like that", "Yes, thanks", "Yes, that's fine", "Both of them", "Sounds great", "Ja, so machen", "Ja, das passt so", "Ja, danke", "Ja, ist gut so", "Ja, kannst du machen", "Das kannst du so machen", "Klingt gut", "Ja, beide", "Ja, trag das ein");
+    yes.push("Oui, comme ça", "Oui, merci", "Oui, tu peux le faire", "Oui, les deux", "Sí, así", "Sí, gracias", "Puedes hacerlo", "Acepto", "Sì, fai così", "Sì, grazie", "Puoi farlo", "Tutte", "Evet, böyle yap", "Evet, teşekkürler", "Böyle olsun", "Kabul", "نعم، هكذا", "نعم، شكرًا", "أوافق", "نعم، نفّذها");
     for (const words of yes) expect([words, agreeWords(words), applyWords(words)]).toEqual([words, true, false]);
     const other = ["Yes?", "No", "Nein, mach das", "Nein", "Yes, but on Friday", "Ja, aber erst morgen", "Search the web", "Such danach", "Google it", "Not now", "Oui, mais demain", "Sí, pero mañana", "Hayır", "أجّل", "لا", "Milk", "Undo", "Cancel"];
+    // Enough, no need, "if you can", and the end of the question itself.
+    other.push("Gut jetzt", "¡Ya vale!", "Vale ya", "Gut, danke", "Passt, danke", "Fine, thanks", "That's fine", "C'est bon", "Va bene così", "Schon gut", "Si puedes", "Si puoi farlo", "Do it like that", "So machen", "Así", "Mach das nicht", "Böyle yapma", "Ja, such im Internet", "Yes, look it up");
     for (const words of other) expect([words, agreeWords(words)]).toEqual([words, false]);
   });
 
