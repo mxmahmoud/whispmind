@@ -32,7 +32,7 @@ import type { Db, DbLike } from "../db/index.js";
 
 const EXCERPT = 200;
 
-/** Comments and answers that an app or agent writes in a minute, at most: an answer tells everybody in the thread. */
+/** Comments and answers that an app or agent writes or changes in a minute, at most: an answer tells everybody in the thread, and a change whoever it mentions now. */
 const AGENT_COMMENTS = 20;
 /** Whose text a comment is, beside its author's: the app or agent it was written with. */
 const writtenWith = () => ({ agent: currentTokenScope()?.name ?? null });
@@ -152,11 +152,12 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
     return { comment, thread };
   }
 
-  app.patch<{ Params: { id: string } }>("/comments/:id", async (req) => {
+  app.patch<{ Params: { id: string } }>("/comments/:id", async (req, reply) => {
     const user = requireUser(req);
     const { comment, thread } = ownComment(user.id, req.params.id);
     req.changedPage = thread.pageId;
     const { body } = parseBody(commentBodyInput, req.body);
+    pace(req, reply);
     db.update(comments).set({ body, editedAt: new Date(), ...writtenWith() }).where(eq(comments.id, comment.id)).run();
     // Only the people newly mentioned hear about it.
     await notify(comment.id, user.id, body, thread.id, { reply: false, skip: commentMentions(comment.body) });

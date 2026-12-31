@@ -186,6 +186,19 @@ describe("mentions of people in pages", () => {
     await write(...ofAlice(0, 41), mention("e1", eveId, "Eve"));
     await settle();
     expect(told().slice(31)).toEqual([aliceId]);
+
+    // But not without an end: over all saves and pages, one person hears so much of one writer in an hour. Somebody else is still heard.
+    const other = await boris.createPage(ws, "Plans");
+    await boris.put(`/api/pages/${other}/shares`, { userId: aliceId, role: "viewer" });
+    await boris.put(`/api/pages/${other}/shares`, { userId: eveId, role: "editor" });
+    const add = (who: Client, from: number, to: number) => who.post(`/api/pages/${other}/content`, { content: { type: "doc", content: [{ type: "paragraph", content: ofAlice(from, to) }] } });
+    for (let i = 1; i < 8; i++) expect((await add(boris, i * 100, i * 100 + 30)).statusCode).toBe(200);
+    await settle();
+    expect(told().filter((id) => id === aliceId)).toHaveLength(120);
+    expect(app.db.select().from(pageMentions).all().filter((m) => m.userId === aliceId)).toHaveLength(41 + 7 * 30);
+    await add(eve, 900, 901);
+    await settle();
+    expect(told().filter((id) => id === aliceId)).toHaveLength(121);
   });
 });
 

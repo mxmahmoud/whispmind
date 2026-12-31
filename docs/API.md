@@ -231,7 +231,8 @@ are `{ "type": "text", "text": "…" }` in a paragraph.
 
 A date with a reminder keeps it only if the reminder is yours, except in a block that is
 [sent back as it was read](#rewriting-without-losing-blocks). A person is
-`{ "type": "userMention", "attrs": { "id", "userId", "name" } }`: they are told once per `id`, the mention being yours.
+`{ "type": "userMention", "attrs": { "id", "userId", "name" } }`: they are told once per `id`, the mention being yours. All
+stand in their Notifications; of those of one save at most 30, and of yours in an hour at most 120, are sent to them besides.
 Restoring a version works the same way in the blocks that it brings back: their mentions that nobody was told of are yours,
 and no reminder of somebody else comes back with them.
 
@@ -863,7 +864,7 @@ them in is gone.
 Threads of comments on a page (not on databases), about a passage or the whole page. A comment's `body` is plain
 text where `<@userId>` mentions someone (ids from `GET /api/users`). `agent` is the name of the token its text was written
 with, null for one written in the app, which shows it as *via* that name. Reading needs access to the page; writing needs at
-least the "commenter" role. With a token, at most 20 threads and answers a minute (429).
+least the "commenter" role. With a token, at most 20 threads, answers and changes to comments a minute (429).
 
 | Request | What it does |
 | --- | --- |
