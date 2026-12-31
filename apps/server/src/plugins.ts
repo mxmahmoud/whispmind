@@ -165,6 +165,7 @@ export class PluginStream {
   constructor(
     readonly data: Readable,
     readonly contentType: string,
+    readonly headers: Record<string, string> = {},
   ) {}
 }
 
@@ -278,8 +279,9 @@ export interface ServerPluginApi {
   /**
    * Return this from a route to send text as it is written (each chunk reaches the browser at once), from a stream
    * or an async generator of strings. When the browser goes away, the stream is destroyed (the generator returns).
+   * `headers`: more to say with it, under names of the plugin's own that begin with "x-"; others are left out.
    */
-  stream: (data: Readable | AsyncIterable<string | Buffer>, contentType?: string) => PluginStream;
+  stream: (data: Readable | Iterable<string | Buffer> | AsyncIterable<string | Buffer>, contentType?: string, headers?: Record<string, string>) => PluginStream;
   /** Page blocks (as in the editor) from Markdown: headings, lists, to-dos, quotes, code, tables, links… */
   markdown: (text: string) => ProseMirrorNode[];
   /** Address of Whispmind as people open it (APP_URL), without a trailing slash. */
@@ -964,8 +966,8 @@ export class PluginManager {
       attachments: { create: (input) => this.createAttachment(input) },
       binary: (data, contentType) => new PluginBinary(data, contentType),
       redirect: (url) => new PluginRedirect(url),
-      stream: (data, contentType = "text/plain; charset=utf-8") =>
-        new PluginStream(data instanceof Readable ? data : Readable.from(data, { objectMode: false }), contentType),
+      stream: (data, contentType = "text/plain; charset=utf-8", headers) =>
+        new PluginStream(data instanceof Readable ? data : Readable.from(data, { objectMode: false }), contentType, headers),
       markdown: (text) => parseMarkdown(String(text ?? "")).content ?? [],
       appUrl: this.opts.appUrl,
       net: { request: outboundRequest, isPrivateAddress },
@@ -1475,6 +1477,7 @@ export class PluginManager {
       // They left before there was anything to send: nobody will read it, and nothing else would end it.
       if (gone.signal.aborted) stream.destroy();
       return reply
+        .headers(Object.fromEntries(Object.entries(result.headers).filter(([name]) => /^x-/i.test(name))))
         .header("content-type", result.contentType)
         .header("cache-control", "no-store")
         .header("x-accel-buffering", "no")
