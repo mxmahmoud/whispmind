@@ -1,5 +1,5 @@
 import { foldText } from "./fold.js";
-import { phrases, phrasesIn, type SpokenIn } from "./phrases.js";
+import { lookedUpIn, phrases, phrasesIn, type SpokenIn } from "./phrases.js";
 import { MORE_CONSENT, moreAsks, moreDoubt, moreLanguageOf, moreRefuses, surelyMeant } from "./web-consent-tr-ar.js";
 
 /**
@@ -221,10 +221,11 @@ const agrees = (message: string, words: string[], language?: SpokenIn): boolean 
  * Whether a message says yes or no to "Look this up on the web?". Both are messages made wholly of words that say so: a yes with
  * what is known to go with one ("yes, look it up online please"), a no with politeness. Anything else is null: a new question,
  * after which the assistant asks again. Only the person allows the web, so what could be a doubt, a limit or a condition is no yes.
- * `language`: the one it was heard in, where that was found out. A word of another one that merely looks like a yes is none then.
+ * `spokenIn`: the language it was heard in, where that was found out. A word of another one that merely looks like a yes is none then.
  */
-export function consentWords(message: string, language?: SpokenIn): "yes" | "no" | null {
+export function consentWords(message: string, spokenIn?: SpokenIn): "yes" | "no" | null {
   if (message.length > LONGEST || ASKS.test(message)) return null;
+  const language = lookedUpIn(message, spokenIn);
   const words = UNREAD.test(message) ? [] : spelled(message).map(plain);
   const said = agrees(message, words, language) ? "yes" : madeOf(words, phrasesIn(NO, language)) ? "no" : onlyMoreWords(message, language);
   return said === "yes" && DOUBTS.test(message) ? null : said;

@@ -1,6 +1,6 @@
 import { foldText } from "./fold.js";
 import type { Locale } from "./i18n/index.js";
-import { phrases, phrasesIn, type SpokenIn } from "./phrases.js";
+import { lookedUpIn, phrases, phrasesIn, type SpokenIn } from "./phrases.js";
 
 /** Without accents, in small letters, with one space between words. */
 const fold = (text: string) => foldText(text).replace(/\s+/g, " ").trim();
@@ -75,6 +75,7 @@ export function undoWords(message: string, language?: SpokenIn): "undo" | "redo"
     .trim();
   const rest = text.replace(BEFORE, "");
   if (message.includes("?") && !WOULD_YOU.test(rest)) return null;
-  const [undo, redo] = [phrasesIn(UNDO, language), phrasesIn(REDO, language)];
+  const from = lookedUpIn(message, language);
+  const [undo, redo] = [phrasesIn(UNDO, from), phrasesIn(REDO, from)];
   return undo.has(text) || undo.has(rest) ? "undo" : redo.has(text) || redo.has(rest) ? "redo" : null;
 }

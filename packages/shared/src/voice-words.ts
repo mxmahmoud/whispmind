@@ -1,6 +1,6 @@
 import { foldText } from "./fold.js";
 import type { Locale } from "./i18n/index.js";
-import { phrases, phrasesIn, type Phrases, type SpokenIn } from "./phrases.js";
+import { lookedUpIn, phrases, phrasesIn, type Phrases, type SpokenIn } from "./phrases.js";
 import { undoWords } from "./undo-words.js";
 import { consentWords } from "./web-consent.js";
 
@@ -82,7 +82,7 @@ const QUIET = list({
 const LONGEST = 80;
 const asks = (message: string) => /[?؟]/.test(message);
 const said = (message: string, entries: Phrases, language?: SpokenIn) => {
-  const words = phrasesIn(entries, language);
+  const words = phrasesIn(entries, lookedUpIn(message, language));
   const all = bare(message);
   return words.has(all) || words.has(all.replace(BEFORE, ""));
 };
@@ -245,7 +245,8 @@ const PLAIN_YES = /^(?:yes|yeah|yep|ja|jo|jep|oui|ouais|si|evet|نعم|اجل|ا
 const MEANS_ELSE = /(?<!\p{L})(?:si\s+(?!\p{L}+l[aeio]s?(?!\p{L}))\p{L}|gut jetzt|vale ya|ya (?:vale|est[aá]))/iu;
 /** "أجّل" is "put it off", and "أجل" a yes: only the sign on the letter tells them apart, where it is written. */
 const PUTS_OFF = /ج[\u064b-\u0650]*\u0651/;
-const agreed = (message: string, entries: Phrases, language?: SpokenIn) => {
+const agreed = (message: string, entries: Phrases, spokenIn?: SpokenIn) => {
+  const language = lookedUpIn(message, spokenIn);
   if (PUTS_OFF.test(message) || MEANS_ELSE.test(message.normalize("NFC"))) return false;
   const words = phrasesIn(entries, language);
   const all = meant(message);

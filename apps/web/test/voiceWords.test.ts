@@ -157,6 +157,9 @@ describe("words that apply what the assistant suggested", () => {
       }
       // Dutch, Portuguese: the app knows no yes of them.
       for (const words of ["Ja", "Ja, doe maar", "Sim", "Ok", "Stop", "Nee"]) expect([words, says(words, "other"), actsOnAnswer(words, "other")]).toEqual([words, nothing, false]);
+      // Where nobody could tell, it is taken for the language of before, which doesn't write that letter: Turkish, Portuguese, Hungarian.
+      for (const [words, before] of [["Süre.", "en"], ["Já.", "de"], ["Jó.", "de"], ["Dür", "fr"], ["Pára", "it"]] as const) expect([words, says(words, before)]).toEqual([words, nothing]);
+      expect([says("Sí", "es"), says("Sì", "it"), says("Tabii, olur", "tr"), says("ÜBERNEHMEN", "de"), says("Ok", "ar")].map(([yes]) => yes)).toEqual([true, true, true, true, true]);
       // Words of two languages are a yes in neither.
       expect(agreeWords("Ja, do it", "de")).toBe(false);
     });
