@@ -41,7 +41,7 @@ export const de: Catalogue = {
     "<b>CSV- oder JSON-Dateien</b> (Excel, Google Sheets, Airtable…): Öffne eine Datenbank, dann <b>•••</b> › <b>Importieren</b>. Fehlende Spalten werden erstellt.",
   "account.importFiles":
     "<b>Aus Dateien</b>: Markdown-, HTML-, Word-, Text- oder CSV-Dateien, auch als ZIP-Datei (zum Beispiel ein Ordner mit Notizen oder ein Export aus einer anderen App), siehe unten.",
-  "account.importIntro": "Hol deine Notizen und Tabellen nach Whispmind:",
+  "account.importIntro": "Hol deine Notizen und Tabellen nach Whispmind.",
   "account.importNotion": "<b>Aus Notion</b>: ganze Arbeitsbereiche mit ihren Datenbanken, über die API von Notion (unten).",
   "account.language": "Sprache",
   "account.nav.address": "E-Mail-Adresse",
@@ -66,11 +66,12 @@ export const de: Catalogue = {
   "account.nav.themes": "Farbdesigns",
   "account.nav.twoFactor": "Zwei-Faktor",
   "account.nameNewPages": "Neue Seiten gleich beim Erstellen benennen",
-  "account.nameNewPagesHelp":
-    "Neue Seiten öffnen sich sofort und der Titel ist schon markiert: Tippe einfach den Namen ein. Auch der Befehl /page öffnet die neue Unterseite dann gleich.",
+  "account.nameNewPagesHelp": "Neue Seiten öffnen sich sofort und der Titel ist schon markiert: Tippe einfach den Namen ein.",
+  "account.nameNewPagesMore": "Auch der Befehl /page öffnet die neue Unterseite gleich.",
   "account.fullWidthPages": "Neue Seiten in voller Breite erstellen",
-  "account.fullWidthPagesHelp":
-    "Seiten, Datenbanken und Zeilen, die du erstellst, nutzen die ganze Fensterbreite. Was du aus einer Vorlage erstellst, behält deren Breite. Du kannst das für jede Seite in ihrem Menü mit „Volle Breite“ ändern.",
+  "account.fullWidthPagesHelp": "Seiten, Datenbanken und Zeilen, die du erstellst, nutzen die ganze Fensterbreite.",
+  "account.fullWidthPagesMore":
+    "Was du aus einer Vorlage erstellst, behält deren Breite. Du kannst das für jede Seite in ihrem Menü mit „Volle Breite“ ändern.",
   "account.newPassword": "Neues Passwort",
   "account.otherDevices": "Andere Geräte, die mit diesem Konto angemeldet sind, werden abgemeldet.",
   "account.pageProperties": "Eigenschaften von Datenbankseiten",
@@ -2697,8 +2698,8 @@ export const de: Catalogue = {
   "graph.depth": "Tiefe",
   "graph.depthLevel": { one: "{count} Link entfernt", other: "{count} Links entfernt" },
   "graph.empty": "Keine Seite passt zu diesen Filtern.",
-  "graph.help":
-    "Jeder Punkt ist eine Seite, die Linien sind Links und Erwähnungen (gepunktet: Unterseiten). Zeig auf einen Punkt, um seine Links zu sehen, oder klicke darauf, um die Seite zu öffnen. Scrolle zum Zoomen und ziehe zum Verschieben.",
+  "graph.help": "Jeder Punkt ist eine Seite, die Linien sind Links und Erwähnungen (gepunktet: Unterseiten).",
+  "graph.helpMore": "Zeig auf einen Punkt, um seine Links zu sehen, oder klicke darauf, um die Seite zu öffnen. Scrolle zum Zoomen und ziehe zum Verschieben.",
   "graph.local": "Lokaler Graph",
   "graph.localHide": "„Lokaler Graph“ im Seitenmenü ausblenden",
   "graph.localHint": "Mit einem Rechtsklick auf einen Punkt siehst du nur die Seiten in seiner Umgebung.",
@@ -3198,8 +3199,8 @@ export const de: Catalogue = {
   "passkeys.exists": "Dieser Passkey ist bereits in deinem Konto.",
   "passkeys.expired": "Das hat zu lange gedauert. Versuche es erneut.",
   "passkeys.failed": "Der Passkey konnte nicht geprüft werden. Versuche es erneut.",
-  "passkeys.intro":
-    "Melde dich an, ohne etwas einzutippen: mit Fingerabdruck, Gesicht, der Bildschirmsperre deines Handys oder einem Sicherheitsschlüssel. Ein Passkey ersetzt Passwort und Code. Dein Passwort funktioniert weiterhin.",
+  "passkeys.intro": "Melde dich an, ohne etwas einzutippen: mit Fingerabdruck, Gesicht, der Bildschirmsperre deines Handys oder einem Sicherheitsschlüssel.",
+  "passkeys.introMore": "Ein Passkey ersetzt Passwort und Code. Dein Passwort funktioniert weiterhin.",
   "passkeys.lastUsed": "zuletzt verwendet am {date}",
   "passkeys.name": "Name des Passkeys",
   "passkeys.namePlaceholder": "z. B. Arbeitslaptop",
@@ -3474,8 +3475,9 @@ export const de: Catalogue = {
   "reminders.nextWeek": "Nächste Woche, 09:00",
   "reminders.notifyActive": "Benachrichtigungen sind für dieses Gerät eingeschaltet.",
   "reminders.notifyAppDenied": "Whispmind darf unter Android keine Benachrichtigungen anzeigen. Erlaube sie in den Android-Einstellungen.",
-  "reminders.notifyAppExpect":
-    "Erinnerungen kommen pünktlich, auch ohne Verbindung. Erwähnungen, Antworten und Nachrichten von Routinen kommen meist innerhalb einer Viertelstunde, oder später, wenn du das Gerät länger nicht benutzt.",
+  "reminders.notifyAppExpect": "Erinnerungen kommen pünktlich, auch ohne Verbindung.",
+  "reminders.notifyAppExpectMore":
+    "Erwähnungen, Antworten und Nachrichten von Routinen kommen meist innerhalb einer Viertelstunde, oder später, wenn du das Gerät länger nicht benutzt.",
   "reminders.notifyAppHeld":
     "Manche Geräte beenden Apps im Hintergrund, um Akku zu sparen. Wenn keine Benachrichtigungen kommen, öffne die Android-Einstellungen für Whispmind und erlaube unter „Akku“ die Nutzung im Hintergrund.",
   "reminders.notifyAppOld": "Diese Version der Whispmind-App kann noch keine Benachrichtigungen anzeigen. Aktualisiere die App, um sie zu erhalten.",
@@ -4374,8 +4376,8 @@ export const de: Catalogue = {
   "sync.error.server_refused": "Der Server hat die Verbindung abgelehnt: Verknüpfe ihn erneut, um dich wieder anzumelden.",
   "sync.error.unreachable": "Der Server ist gerade nicht erreichbar.",
   "sync.held": { one: "Der Text von {count} Seite wartet auf diesem Computer, bis der Server aktualisiert ist, weil der Server nicht alle ihre Blöcke kennt: {titles}", other: "Der Text von {count} Seiten wartet auf diesem Computer, bis der Server aktualisiert ist, weil der Server nicht alle ihre Blöcke kennt: {titles}" },
-  "sync.intro":
-    "Deine Bereiche von einem Whispmind-Server auf diesem Computer: Du kannst sie auch offline nutzen, und Änderungen auf beiden Seiten werden zusammengeführt, sobald der Server erreichbar ist.",
+  "sync.intro": "Deine Bereiche von einem Whispmind-Server auf diesem Computer.",
+  "sync.introMore": "Du kannst sie auch offline nutzen, und Änderungen auf beiden Seiten werden zusammengeführt, sobald der Server erreichbar ist.",
   "sync.lastSync": "Synchronisiert {when}",
   "sync.link": "Verknüpfen",
   "sync.linkHelp": "Du meldest dich auf dem Server an, erlaubst diesem Computer den Zugriff und wählst die Bereiche, die du hier haben möchtest.",
@@ -4434,8 +4436,9 @@ export const de: Catalogue = {
   "tabs.closeOthers": "Andere Tabs schließen",
   "tabs.closeRight": "Tabs rechts schließen",
   "tabs.duplicate": "Tab duplizieren",
-  "tabs.help":
-    "Eine Tableiste oben, wie im Browser, um zwischen Seiten hin und her zu wechseln. Strg+Klick oder Mittelklick auf einen Link öffnet ihn in einem neuen Tab. Per Rechtsklick heftest du einen Tab an, durch Ziehen änderst du die Reihenfolge. Wird auf diesem Gerät gespeichert.",
+  "tabs.help": "Eine Tableiste oben, wie im Browser, um zwischen Seiten hin und her zu wechseln.",
+  "tabs.helpMore":
+    "Strg+Klick oder Mittelklick auf einen Link öffnet ihn in einem neuen Tab. Per Rechtsklick heftest du einen Tab an, durch Ziehen änderst du die Reihenfolge. Wird auf diesem Gerät gespeichert.",
   "tabs.label": "Geöffnete Seiten",
   "tabs.new": "Neuer Tab",
   "tabs.open": "In neuem Tab öffnen",
@@ -4520,8 +4523,8 @@ export const de: Catalogue = {
   "themes.edit": "Bearbeiten",
   "themes.editTitle": "Design bearbeiten",
   "themes.export": "Als Datei exportieren",
-  "themes.help":
-    "Stelle eigene Farben zusammen: Hintergrund, Text und Akzentfarbe. Designs werden in deinem Konto gespeichert. Auf jedem Gerät wählst du, welches gilt, und du kannst sie als Datei teilen.",
+  "themes.help": "Stelle eigene Farben zusammen: Hintergrund, Text und Akzentfarbe.",
+  "themes.helpMore": "Designs werden in deinem Konto gespeichert. Auf jedem Gerät wählst du, welches gilt, und du kannst sie als Datei teilen.",
   "themes.import": "Design importieren",
   "themes.imported": { one: "Design importiert und angewendet.", other: "{count} Designs importiert." },
   "themes.inUse":
@@ -4563,8 +4566,7 @@ export const de: Catalogue = {
   "tokens.expired": "abgelaufen",
   "tokens.expires": "Läuft ab",
   "tokens.expiresOn": "läuft am {date} ab",
-  "tokens.intro":
-    "Mit persönlichen Tokens können Skripte und andere Apps Whispmind in deinem Namen nutzen, beschränkt auf die Bereiche, die du wählst. In der API-Dokumentation steht, was sie können.",
+  "tokens.intro": "Mit persönlichen Tokens können Skripte und andere Apps Whispmind in deinem Namen nutzen, beschränkt auf die Bereiche, die du wählst.",
   "tokens.lastUsed": "Zuletzt verwendet am {date}",
   "tokens.name": "Name",
   "tokens.namePlaceholder": "z. B. Home Assistant",

@@ -6,6 +6,7 @@ import { CheckCircle2, CloudOff, Link2, RefreshCw, Unlink } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useRefreshPages } from "../lib/queries";
 import { pageTitle } from "../lib/tree";
+import { WithHelp } from "../components/HelpSign";
 import { Button, ErrorText, Field } from "../components/ui";
 import { useIsDesktopLocal } from "../components/UpdateNotice";
 import { askConfirm } from "../lib/confirm";
@@ -106,7 +107,9 @@ export function SyncPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-12">
-      <h1 className="mb-2 text-2xl font-bold">{t("sync.title")}</h1>
+      <WithHelp about={t("sync.title")} more={t("sync.introMore")} className="mb-2">
+        <h1 className="text-2xl font-bold">{t("sync.title")}</h1>
+      </WithHelp>
       <p className="mb-6 text-sm text-neutral-500">{t("sync.intro")}</p>
 
       {(linked || returned) && (

@@ -46,6 +46,7 @@ import { useDailyNotes } from "../components/Journal";
 import { useLocalGraph } from "../lib/localGraph";
 import { pickFiles } from "../editor/upload";
 import { Avatar } from "../components/Avatar";
+import { CheckSetting, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText, Field, LanguageSelect, Rich, Select, SourceCodeLink } from "../components/ui";
 import { setLocale } from "../lib/i18n";
 import { NotionImport } from "../components/NotionImport";
@@ -132,12 +133,12 @@ export function AccountPage() {
             <SignInsPanel />
           </Section>
           <TwoFactorSection />
-          <Section title={t("passkeys.title")} id="passkeys">
+          <Section title={t("passkeys.title")} more={t("passkeys.introMore")} id="passkeys">
             <PasskeysPanel />
           </Section>
           <LanguageSection user={user} />
           <ThemeSection />
-          <Section title={t("themes.title")} id="themes">
+          <Section title={t("themes.title")} more={t("themes.helpMore")} id="themes">
             <ColorThemes />
           </Section>
           <EmailPrefsSection />
@@ -188,14 +189,16 @@ export function AccountPage() {
   );
 }
 
-/** One section of the page, as a card that the menu on the left scrolls to. */
-function Section({ title, children, id }: { title: string; children: ReactNode; id: string }) {
+/** One section of the page, as a card that the menu on the left scrolls to. `more`: what waits behind the help sign beside its title. */
+function Section({ title, more, children, id }: { title: string; more?: ReactNode; children: ReactNode; id: string }) {
   return (
     <SectionCard id={id}>
       <section aria-labelledby={`${id}-title`}>
-        <h2 id={`${id}-title`} className="mb-3 text-lg font-semibold">
-          {title}
-        </h2>
+        <WithHelp about={title} more={more} className="mb-3">
+          <h2 id={`${id}-title`} className="text-lg font-semibold">
+            {title}
+          </h2>
+        </WithHelp>
         {children}
       </section>
     </SectionCard>
@@ -660,105 +663,87 @@ function ThemeSection() {
       </div>
       <p className="mt-2 text-xs text-neutral-500">{colorTheme ? <Rich text={t("themes.inUse", { name: colorTheme.name })} /> : t("account.themeHelp")}</p>
       {/* The tab bar is only on wide screens. */}
-      <label className="mt-5 hidden items-start gap-2 text-sm md:flex">
-        <input
-          type="checkbox"
-          className="mt-0.5 h-4 w-4 accent-blue-600"
-          checked={tabs.enabled}
-          onChange={(e) => setTabsEnabled(e.target.checked)}
-          data-tabs-setting
+      <CheckSetting
+        small
+        plain
+        className="mt-5 max-md:hidden"
+        label={t("tabs.setting")}
+        help={t("tabs.help")}
+        more={t("tabs.helpMore")}
+        checked={tabs.enabled}
+        onChange={(e) => setTabsEnabled(e.target.checked)}
+        data-tabs-setting
+      />
+      {user?.role !== "guest" && (
+        <CheckSetting
+          small
+          plain
+          className="mt-4"
+          label={t("journal.setting")}
+          help={t("journal.settingHelp")}
+          checked={dailyNotes.enabled}
+          onChange={(e) => void dailyNotes.setEnabled(e.target.checked)}
+          data-daily-notes-setting
         />
-        <span>
-          {t("tabs.setting")}
-          <span className="mt-0.5 block text-xs text-neutral-500">{t("tabs.help")}</span>
-        </span>
-      </label>
-      {user?.role !== "guest" && (
-        <label className="mt-4 flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 h-4 w-4 accent-blue-600"
-            checked={dailyNotes.enabled}
-            onChange={(e) => void dailyNotes.setEnabled(e.target.checked)}
-            data-daily-notes-setting
-          />
-          <span>
-            {t("journal.setting")}
-            <span className="mt-0.5 block text-xs text-neutral-500">{t("journal.settingHelp")}</span>
-          </span>
-        </label>
       )}
       {user?.role !== "guest" && (
-        <label className="mt-4 flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 h-4 w-4 accent-blue-600"
-            checked={localGraph.enabled}
-            onChange={(e) => void localGraph.setEnabled(e.target.checked)}
-            data-local-graph-setting
-          />
-          <span>
-            {t("graph.localSetting")}
-            <span className="mt-0.5 block text-xs text-neutral-500">{t("graph.localSettingHelp")}</span>
-          </span>
-        </label>
-      )}
-      <label className="mt-4 flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="mt-0.5 h-4 w-4 accent-blue-600"
-          checked={nameNewPages.enabled}
-          onChange={(e) => void nameNewPages.setEnabled(e.target.checked)}
-          data-name-new-pages-setting
+        <CheckSetting
+          small
+          plain
+          className="mt-4"
+          label={t("graph.localSetting")}
+          help={t("graph.localSettingHelp")}
+          checked={localGraph.enabled}
+          onChange={(e) => void localGraph.setEnabled(e.target.checked)}
+          data-local-graph-setting
         />
-        <span>
-          {t("account.nameNewPages")}
-          <span className="mt-0.5 block text-xs text-neutral-500">{t("account.nameNewPagesHelp")}</span>
-        </span>
-      </label>
-      {user?.role !== "guest" && (
-        <label className="mt-4 flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 h-4 w-4 accent-blue-600"
-            checked={user?.fullWidthPages === true}
-            onChange={(e) => void setFullWidthPages(e.target.checked)}
-            data-full-width-pages-setting
-          />
-          <span>
-            {t("account.fullWidthPages")}
-            <span className="mt-0.5 block text-xs text-neutral-500">{t("account.fullWidthPagesHelp")}</span>
-          </span>
-        </label>
       )}
+      <CheckSetting
+        small
+        plain
+        className="mt-4"
+        label={t("account.nameNewPages")}
+        help={t("account.nameNewPagesHelp")}
+        more={t("account.nameNewPagesMore")}
+        checked={nameNewPages.enabled}
+        onChange={(e) => void nameNewPages.setEnabled(e.target.checked)}
+        data-name-new-pages-setting
+      />
       {user?.role !== "guest" && (
-        <label className="mt-4 flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 h-4 w-4 accent-blue-600"
-            checked={user?.blockRestore !== false}
-            onChange={(e) => void setBlockRestore(e.target.checked)}
-            data-block-restore-setting
-          />
-          <span>
-            {t("history.blockRestoreSetting")}
-            <span className="mt-0.5 block text-xs text-neutral-500">{t("history.blockRestoreSettingHelp")}</span>
-          </span>
-        </label>
-      )}
-      <label className="mt-4 flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="mt-0.5 h-4 w-4 accent-blue-600"
-          checked={user?.pdfPreview !== false}
-          onChange={(e) => void setPdfPreview(e.target.checked)}
-          data-pdf-preview-setting
+        <CheckSetting
+          small
+          plain
+          className="mt-4"
+          label={t("account.fullWidthPages")}
+          help={t("account.fullWidthPagesHelp")}
+          more={t("account.fullWidthPagesMore")}
+          checked={user?.fullWidthPages === true}
+          onChange={(e) => void setFullWidthPages(e.target.checked)}
+          data-full-width-pages-setting
         />
-        <span>
-          {t("pdf.previewSetting")}
-          <span className="mt-0.5 block text-xs text-neutral-500">{t("pdf.previewSettingHelp")}</span>
-        </span>
-      </label>
+      )}
+      {user?.role !== "guest" && (
+        <CheckSetting
+          small
+          plain
+          className="mt-4"
+          label={t("history.blockRestoreSetting")}
+          help={t("history.blockRestoreSettingHelp")}
+          checked={user?.blockRestore !== false}
+          onChange={(e) => void setBlockRestore(e.target.checked)}
+          data-block-restore-setting
+        />
+      )}
+      <CheckSetting
+        small
+        plain
+        className="mt-4"
+        label={t("pdf.previewSetting")}
+        help={t("pdf.previewSettingHelp")}
+        checked={user?.pdfPreview !== false}
+        onChange={(e) => void setPdfPreview(e.target.checked)}
+        data-pdf-preview-setting
+      />
       <div className="mt-4 text-sm" data-page-properties-setting>
         <span id="page-properties-label">{t("account.pageProperties")}</span>
         <span className="mt-0.5 block text-xs text-neutral-500">{t("account.pagePropertiesHelp")}</span>
@@ -838,15 +823,16 @@ function DemoSection() {
 
 function ImportSection() {
   return (
-    <Section title={t("account.import")} id="import">
-      <p className="mb-2 text-sm text-neutral-600 dark:text-neutral-400">{t("account.importIntro")}</p>
-      <ul className="mb-5 list-disc space-y-1 ps-5 text-sm text-neutral-600 dark:text-neutral-400">
-        {(["account.importFiles", "account.importNotion", "account.importCsv", "account.importBackup"] as const).map((k) => (
-          <li key={k}>
-            <Rich text={t(k)} />
-          </li>
-        ))}
-      </ul>
+    <Section
+      title={t("account.import")}
+      more={(["account.importFiles", "account.importNotion", "account.importCsv", "account.importBackup"] as const).map((k) => (
+        <span key={k} className="mb-1.5 block last:mb-0">
+          <Rich text={t(k)} />
+        </span>
+      ))}
+      id="import"
+    >
+      <p className="mb-5 text-sm text-neutral-600 dark:text-neutral-400">{t("account.importIntro")}</p>
       <div className="space-y-6">
         <FileImportSection />
         <NotionImport />

@@ -40,7 +40,7 @@ export const fr: Messages = {
     "<b>Fichiers CSV ou JSON</b> (Excel, Google Sheets, Airtable…) : ouvrez une base, puis <b>•••</b> › <b>Importer</b>. Les colonnes manquantes sont créées.",
   "account.importFiles":
     "<b>Depuis des fichiers</b> : Markdown, HTML, Word, texte ou CSV, ou un zip qui les contient (un dossier de notes, un export d'un autre outil), ci-dessous.",
-  "account.importIntro": "Pour faire venir vos notes et vos tableaux dans Whispmind :",
+  "account.importIntro": "Pour faire venir vos notes et vos tableaux dans Whispmind.",
   "account.importNotion": "<b>Depuis Notion</b> : des espaces entiers avec leurs bases, via l'API de Notion (ci-dessous).",
   "account.language": "Langue",
   "account.nav.address": "Adresse e-mail",
@@ -65,9 +65,12 @@ export const fr: Messages = {
   "account.nav.themes": "Thèmes",
   "account.nav.twoFactor": "Double facteur",
   "account.nameNewPages": "Nommer une page dès sa création",
-  "account.nameNewPagesHelp": "Une nouvelle page s'ouvre aussitôt, le curseur dans son titre et son texte sélectionné : il suffit de taper son nom. La commande /page ouvre aussi la sous-page qu'elle crée.",
+  "account.nameNewPagesHelp": "Une nouvelle page s'ouvre aussitôt, le curseur dans son titre et son texte sélectionné : il suffit de taper son nom.",
+  "account.nameNewPagesMore": "La commande /page ouvre aussi la sous-page qu'elle crée.",
   "account.fullWidthPages": "Créer les nouvelles pages en pleine largeur",
-  "account.fullWidthPagesHelp": "Les pages, bases de données et lignes que vous créez occupent toute la largeur de la fenêtre. Celles créées à partir d'un modèle gardent la largeur de celui-ci. Chaque page reste réglable avec Pleine largeur dans son menu.",
+  "account.fullWidthPagesHelp": "Les pages, bases de données et lignes que vous créez occupent toute la largeur de la fenêtre.",
+  "account.fullWidthPagesMore":
+    "Celles créées à partir d'un modèle gardent la largeur de celui-ci. Chaque page reste réglable avec Pleine largeur dans son menu.",
   "account.newPassword": "Nouveau mot de passe",
   "account.otherDevices": "Les autres appareils connectés à ce compte seront déconnectés.",
   "account.pageProperties": "Propriétés des pages de base de données",
@@ -2663,8 +2666,8 @@ export const fr: Messages = {
   "graph.depth": "Profondeur",
   "graph.depthLevel": { one: "Jusqu'à {count} lien", other: "Jusqu'à {count} liens" },
   "graph.empty": "Aucune page ne correspond à ces filtres.",
-  "graph.help":
-    "Chaque point est une page ; les traits sont les liens et mentions entre pages (en pointillés : les sous-pages). Survolez un point pour voir ses liens, cliquez pour ouvrir la page, faites défiler pour zoomer et glissez pour vous déplacer.",
+  "graph.help": "Chaque point est une page ; les traits sont les liens et mentions entre pages (en pointillés : les sous-pages).",
+  "graph.helpMore": "Survolez un point pour voir ses liens, cliquez pour ouvrir la page, faites défiler pour zoomer et glissez pour vous déplacer.",
   "graph.local": "Graphe local",
   "graph.localHide": "Masquer « Graphe local » dans les menus des pages",
   "graph.localHint": "Clic droit sur un point : seulement les pages autour de lui.",
@@ -3156,8 +3159,8 @@ export const fr: Messages = {
   "passkeys.exists": "Cette clé d'accès est déjà dans votre compte.",
   "passkeys.expired": "Le délai est dépassé. Réessayez.",
   "passkeys.failed": "La clé d'accès n'a pas pu être vérifiée. Réessayez.",
-  "passkeys.intro":
-    "Connectez-vous sans rien taper, avec votre empreinte, votre visage, le verrouillage de votre téléphone ou une clé de sécurité. Une clé d'accès remplace à elle seule le mot de passe et le code. Votre mot de passe fonctionne toujours.",
+  "passkeys.intro": "Connectez-vous sans rien taper, avec votre empreinte, votre visage, le verrouillage de votre téléphone ou une clé de sécurité.",
+  "passkeys.introMore": "Une clé d'accès remplace à elle seule le mot de passe et le code. Votre mot de passe fonctionne toujours.",
   "passkeys.lastUsed": "utilisée le {date}",
   "passkeys.name": "Nom de la clé d'accès",
   "passkeys.namePlaceholder": "ex. Portable du bureau",
@@ -3426,7 +3429,9 @@ export const fr: Messages = {
   "reminders.nextWeek": "La semaine prochaine, 09:00",
   "reminders.notifyActive": "Les notifications sont activées sur cet appareil.",
   "reminders.notifyAppDenied": "Android n'autorise pas Whispmind à afficher des notifications. Autorisez-les dans les paramètres d'Android.",
-  "reminders.notifyAppExpect": "Les rappels arrivent à l'heure, même sans connexion. Les mentions, les réponses et les messages des routines arrivent en un quart d'heure environ, ou plus tard tant que l'appareil reste inutilisé.",
+  "reminders.notifyAppExpect": "Les rappels arrivent à l'heure, même sans connexion.",
+  "reminders.notifyAppExpectMore":
+    "Les mentions, les réponses et les messages des routines arrivent en un quart d'heure environ, ou plus tard tant que l'appareil reste inutilisé.",
   "reminders.notifyAppHeld":
     "Pour économiser la batterie, certains appareils arrêtent les applications en arrière-plan. Si les notifications n'arrivent pas, ouvrez les paramètres d'Android pour Whispmind et autorisez, sous « Batterie », l'activité en arrière-plan.",
   "reminders.notifyAppOld": "Cette version de l'application Whispmind ne peut pas encore afficher de notifications. Mettez l'application à jour pour les recevoir.",
@@ -4310,8 +4315,8 @@ export const fr: Messages = {
   "sync.error.server_refused": "Le serveur a refusé l'accès : connectez-le à nouveau.",
   "sync.error.unreachable": "Le serveur est injoignable pour l'instant.",
   "sync.held": { one: "Le texte de {count} page attend sur cet ordinateur que le serveur soit mis à jour, car le serveur ne connaît pas tous ses blocs : {titles}", other: "Le texte de {count} pages attend sur cet ordinateur que le serveur soit mis à jour, car le serveur ne connaît pas tous leurs blocs : {titles}" },
-  "sync.intro":
-    "Vos espaces d'un serveur Whispmind, sur cet ordinateur : ils fonctionnent sans connexion, et les modifications faites de chaque côté sont fusionnées dès que le serveur est joignable.",
+  "sync.intro": "Vos espaces d'un serveur Whispmind, sur cet ordinateur.",
+  "sync.introMore": "Ils fonctionnent sans connexion, et les modifications faites de chaque côté sont fusionnées dès que le serveur est joignable.",
   "sync.lastSync": "Synchronisé {when}",
   "sync.link": "Connecter",
   "sync.linkHelp": "Vous vous connecterez au serveur pour autoriser cet ordinateur et choisir les espaces à synchroniser.",
@@ -4370,8 +4375,9 @@ export const fr: Messages = {
   "tabs.closeOthers": "Fermer les autres onglets",
   "tabs.closeRight": "Fermer les onglets à droite",
   "tabs.duplicate": "Dupliquer l'onglet",
-  "tabs.help":
-    "Une barre d'onglets en haut, comme dans un navigateur, pour passer d'une page à l'autre. Ctrl+clic ou clic molette sur un lien l'ouvre dans un nouvel onglet ; clic droit sur un onglet pour l'épingler ; glissez les onglets pour les réordonner. Mémorisé sur cet appareil.",
+  "tabs.help": "Une barre d'onglets en haut, comme dans un navigateur, pour passer d'une page à l'autre.",
+  "tabs.helpMore":
+    "Ctrl+clic ou clic molette sur un lien l'ouvre dans un nouvel onglet ; clic droit sur un onglet pour l'épingler ; glissez les onglets pour les réordonner. Mémorisé sur cet appareil.",
   "tabs.label": "Pages ouvertes",
   "tabs.new": "Nouvel onglet",
   "tabs.open": "Ouvrir dans un nouvel onglet",
@@ -4456,8 +4462,8 @@ export const fr: Messages = {
   "themes.edit": "Modifier",
   "themes.editTitle": "Modifier le thème",
   "themes.export": "Exporter en fichier",
-  "themes.help":
-    "Créez vos propres couleurs : un fond, le texte et une couleur d'accentuation. Les thèmes sont enregistrés sur votre compte, celui utilisé se choisit sur chaque appareil, et vous pouvez les partager en fichier.",
+  "themes.help": "Créez vos propres couleurs : un fond, le texte et une couleur d'accentuation.",
+  "themes.helpMore": "Les thèmes sont enregistrés sur votre compte, celui utilisé se choisit sur chaque appareil, et vous pouvez les partager en fichier.",
   "themes.import": "Importer un thème",
   "themes.imported": { one: "Thème importé et appliqué.", other: "{count} thèmes importés." },
   "themes.inUse":
@@ -4500,8 +4506,7 @@ export const fr: Messages = {
   "tokens.expired": "expiré",
   "tokens.expires": "Expiration",
   "tokens.expiresOn": "expire le {date}",
-  "tokens.intro":
-    "Les jetons personnels permettent à des scripts et à d'autres applications d'utiliser Whispmind en votre nom, dans les espaces choisis. La documentation de l'API décrit ce qu'ils permettent.",
+  "tokens.intro": "Les jetons personnels permettent à des scripts et à d'autres applications d'utiliser Whispmind en votre nom, dans les espaces choisis.",
   "tokens.lastUsed": "Dernière utilisation : {date}",
   "tokens.name": "Nom",
   "tokens.namePlaceholder": "par ex. Home Assistant",

@@ -41,7 +41,7 @@ export const tr: Catalogue = {
     "<b>CSV veya JSON dosyaları</b> (Excel, Google E-Tablolar, Airtable…): bir veritabanı açın, ardından <b>•••</b> › <b>İçe aktar</b>. Eksik sütunlar oluşturulur.",
   "account.importFiles":
     "<b>Dosyalardan</b>: Markdown, HTML, Word, metin veya CSV dosyalarını ya da bunları içeren bir zip dosyasını (bir not klasörü, başka bir araçtan dışa aktarılanlar) aşağıdan yükleyin.",
-  "account.importIntro": "Notlarınızı ve tablolarınızı Whispmind'a taşıyın:",
+  "account.importIntro": "Notlarınızı ve tablolarınızı Whispmind'a taşıyın.",
   "account.importNotion": "<b>Notion'dan</b>: çalışma alanlarının tamamı, veritabanlarıyla birlikte, Notion API'si üzerinden (aşağıda).",
   "account.language": "Dil",
   "account.nav.address": "E-posta adresi",
@@ -66,11 +66,11 @@ export const tr: Catalogue = {
   "account.nav.themes": "Renk temaları",
   "account.nav.twoFactor": "İki adımlı doğrulama",
   "account.nameNewPages": "Sayfayı oluşturur oluşturmaz adlandır",
-  "account.nameNewPagesHelp":
-    "Yeni sayfa hemen açılır, imleç başlıkta ve metin seçili durur: adını yazmanız yeterli. /page komutu da oluşturduğu alt sayfayı açar.",
+  "account.nameNewPagesHelp": "Yeni sayfa hemen açılır, imleç başlıkta ve metin seçili durur: adını yazmanız yeterli.",
+  "account.nameNewPagesMore": "/page komutu da oluşturduğu alt sayfayı açar.",
   "account.fullWidthPages": "Yeni sayfaları tam genişlikte başlat",
-  "account.fullWidthPagesHelp":
-    "Oluşturduğunuz sayfalar, veritabanları ve satırlar pencerenin tüm genişliğini kullanır. Şablondan oluşturulanlar şablonun genişliğini korur. Her sayfada bunu sayfa menüsündeki Tam genişlik ile değiştirebilirsiniz.",
+  "account.fullWidthPagesHelp": "Oluşturduğunuz sayfalar, veritabanları ve satırlar pencerenin tüm genişliğini kullanır.",
+  "account.fullWidthPagesMore": "Şablondan oluşturulanlar şablonun genişliğini korur. Her sayfada bunu sayfa menüsündeki Tam genişlik ile değiştirebilirsiniz.",
   "account.newPassword": "Yeni parola",
   "account.otherDevices": "Bu hesapta oturum açık olan diğer cihazlarda oturum kapatılır.",
   "account.pageProperties": "Veritabanı sayfalarının özellikleri",
@@ -2701,8 +2701,8 @@ export const tr: Catalogue = {
   "graph.depth": "Derinlik",
   "graph.depthLevel": { one: "{count} bağlantı uzakta", other: "{count} bağlantı uzakta" },
   "graph.empty": "Bu filtrelere uyan sayfa yok.",
-  "graph.help":
-    "Her nokta bir sayfayı, çizgiler ise sayfalar arasındaki bağlantıları ve bahsetmeleri gösterir (noktalı çizgiler alt sayfalardır). Bir sayfanın bağlantılarını görmek için noktasının üzerine gelin, açmak için tıklayın. Kaydırarak yakınlaştırın, sürükleyerek gezinin.",
+  "graph.help": "Her nokta bir sayfayı, çizgiler ise sayfalar arasındaki bağlantıları ve bahsetmeleri gösterir (noktalı çizgiler alt sayfalardır).",
+  "graph.helpMore": "Bir sayfanın bağlantılarını görmek için noktasının üzerine gelin, açmak için tıklayın. Kaydırarak yakınlaştırın, sürükleyerek gezinin.",
   "graph.local": "Yerel bağlantı haritası",
   "graph.localHide": "“Yerel bağlantı haritası” seçeneğini sayfa menülerinde gizle",
   "graph.localHint": "Yalnızca çevresindeki sayfaları görmek için bir noktaya sağ tıklayın.",
@@ -3197,8 +3197,8 @@ export const tr: Catalogue = {
   "passkeys.exists": "Bu geçiş anahtarı hesabınızda zaten var.",
   "passkeys.expired": "İşlem çok uzun sürdü. Tekrar deneyin.",
   "passkeys.failed": "Geçiş anahtarı doğrulanamadı. Tekrar deneyin.",
-  "passkeys.intro":
-    "Parmak iziniz, yüzünüz, telefonunuzun ekran kilidi veya bir güvenlik anahtarıyla hiçbir şey yazmadan oturum açın. Geçiş anahtarı tek başına iki adımın yerine geçer: parola da kod da gerekmez. Parolanız yine geçerlidir.",
+  "passkeys.intro": "Parmak iziniz, yüzünüz, telefonunuzun ekran kilidi veya bir güvenlik anahtarıyla hiçbir şey yazmadan oturum açın.",
+  "passkeys.introMore": "Geçiş anahtarı tek başına iki adımın yerine geçer: parola da kod da gerekmez. Parolanız yine geçerlidir.",
   "passkeys.lastUsed": "son kullanım: {date}",
   "passkeys.name": "Geçiş anahtarının adı",
   "passkeys.namePlaceholder": "ör. İş bilgisayarı",
@@ -3470,8 +3470,9 @@ export const tr: Catalogue = {
   "reminders.nextWeek": "Gelecek hafta, 09:00",
   "reminders.notifyActive": "Bu cihazda bildirimler açık.",
   "reminders.notifyAppDenied": "Android, Whispmind'ın bildirim göstermesine izin vermiyor. Android ayarlarından bildirimlere izin verin.",
-  "reminders.notifyAppExpect":
-    "Hatırlatıcılar, bağlantı olmasa da zamanında gelir. Bahsetmeler, yanıtlar ve rutinlerden gelen mesajlar yaklaşık çeyrek saat içinde, cihaz kullanılmadan dururken daha geç gelir.",
+  "reminders.notifyAppExpect": "Hatırlatıcılar, bağlantı olmasa da zamanında gelir.",
+  "reminders.notifyAppExpectMore":
+    "Bahsetmeler, yanıtlar ve rutinlerden gelen mesajlar yaklaşık çeyrek saat içinde, cihaz kullanılmadan dururken daha geç gelir.",
   "reminders.notifyAppHeld":
     "Bazı cihazlar pil tasarrufu için arka plandaki uygulamaları durdurur. Bildirimler gelmiyorsa Whispmind için Android ayarlarını açın ve Pil bölümünden arka planda çalışmasına izin verin.",
   "reminders.notifyAppOld": "Whispmind uygulamasının bu sürümü henüz bildirim gösteremiyor. Bildirim almak için uygulamayı güncelleyin.",
@@ -4377,8 +4378,8 @@ export const tr: Catalogue = {
     one: "{count} sayfanın metni, sunucu güncellenene kadar bu bilgisayarda bekliyor, çünkü sunucu bloklarının tümünü tanımıyor: {titles}",
     other: "{count} sayfanın metni, sunucu güncellenene kadar bu bilgisayarda bekliyor, çünkü sunucu bloklarının tümünü tanımıyor: {titles}",
   },
-  "sync.intro":
-    "Bir Whispmind sunucusundaki alanlarınız bu bilgisayarda: bağlantı olmadan da çalışır; iki tarafta yapılan değişiklikler, sunucuya ulaşılabildiğinde birleştirilir.",
+  "sync.intro": "Bir Whispmind sunucusundaki alanlarınız bu bilgisayarda.",
+  "sync.introMore": "Bağlantı olmadan da çalışır; iki tarafta yapılan değişiklikler, sunucuya ulaşılabildiğinde birleştirilir.",
   "sync.lastSync": "Son senkronizasyon: {when}",
   "sync.link": "Bağla",
   "sync.linkHelp": "Sunucuda oturum açacak, bu bilgisayara izin verecek ve buraya getirilecek alanları seçeceksiniz.",
@@ -4438,8 +4439,9 @@ export const tr: Catalogue = {
   "tabs.closeOthers": "Diğer sekmeleri kapat",
   "tabs.closeRight": "Sağdaki sekmeleri kapat",
   "tabs.duplicate": "Sekmeyi çoğalt",
-  "tabs.help":
-    "Sayfalar arasında gidip gelmek için, web tarayıcısındaki gibi üstte bir sekme çubuğu. Bir bağlantıyı yeni sekmede açmak için Ctrl+tıklayın veya orta tuşla tıklayın; sabitlemek için sekmeye sağ tıklayın; sıralamak için sekmeleri sürükleyin. Bu cihazda hatırlanır.",
+  "tabs.help": "Sayfalar arasında gidip gelmek için, web tarayıcısındaki gibi üstte bir sekme çubuğu.",
+  "tabs.helpMore":
+    "Bir bağlantıyı yeni sekmede açmak için Ctrl+tıklayın veya orta tuşla tıklayın; sabitlemek için sekmeye sağ tıklayın; sıralamak için sekmeleri sürükleyin. Bu cihazda hatırlanır.",
   "tabs.label": "Açık sayfalar",
   "tabs.new": "Yeni sekme",
   "tabs.open": "Yeni sekmede aç",
@@ -4524,8 +4526,8 @@ export const tr: Catalogue = {
   "themes.edit": "Düzenle",
   "themes.editTitle": "Temayı düzenle",
   "themes.export": "Dosyaya aktar",
-  "themes.help":
-    "Kendi renklerinizi oluşturun: arka plan, metin ve vurgu rengi. Temalar hesabınıza kaydedilir, kullanılacak olan her cihazda ayrı seçilir; temaları dosya olarak paylaşabilirsiniz.",
+  "themes.help": "Kendi renklerinizi oluşturun: arka plan, metin ve vurgu rengi.",
+  "themes.helpMore": "Temalar hesabınıza kaydedilir, kullanılacak olan her cihazda ayrı seçilir; temaları dosya olarak paylaşabilirsiniz.",
   "themes.import": "Tema içe aktar",
   "themes.imported": { one: "Tema içe aktarıldı ve uygulandı.", other: "{count} tema içe aktarıldı." },
   "themes.inUse":
@@ -4568,8 +4570,7 @@ export const tr: Catalogue = {
   "tokens.expired": "süresi doldu",
   "tokens.expires": "Süre bitimi",
   "tokens.expiresOn": "{date} tarihinde süresi doluyor",
-  "tokens.intro":
-    "Kişisel jetonlar, betiklerin ve diğer uygulamaların Whispmind'ı sizin adınıza, yalnızca seçtiğiniz alanlarda kullanmasını sağlar. Neler yapabildiklerini API belgelerinde görebilirsiniz.",
+  "tokens.intro": "Kişisel jetonlar, betiklerin ve diğer uygulamaların Whispmind'ı sizin adınıza, yalnızca seçtiğiniz alanlarda kullanmasını sağlar.",
   "tokens.lastUsed": "Son kullanım: {date}",
   "tokens.name": "Ad",
   "tokens.namePlaceholder": "ör. Home Assistant",
