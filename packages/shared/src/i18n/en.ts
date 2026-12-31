@@ -161,6 +161,11 @@ export const en = {
   "admin.weather": "Weather widget",
   "admin.weatherHelp":
     "Pages may show the weather of a place. The server then asks Open-Meteo (open-meteo.com) for the forecasts of the places pages show, and for place names when someone looks for one; browsers never contact it. Off, the widget says the weather is off.",
+  "admin.updateCheck": "Tell administrators when a new version is out",
+  "admin.updateCheckHelp":
+    "The server asks {address} for the newest version, now and then twice a day, and sends nothing about itself. A notice here says when there is one. Nothing is installed by itself: you update when you like.",
+  "admin.updateCheckOn": "This is on because UPDATE_CHECK_URL is set on the server.",
+  "admin.updateCheckOff": "This is off because UPDATE_CHECK=false is set on the server.",
   "admin.imageImports": "Let editors and agents import images from addresses",
   "admin.imageImportsHelp":
     "On, the server downloads the images whose address editors, their API tokens or agents connected over MCP give, and attaches them to database rows, in their files or as their covers (up to 100 at a time; public addresses on the usual ports only, as for a cover copied from a link). Anyone who can edit a database can then make the server fetch addresses: leave it off if people you don't fully trust have an account. Off, the server refuses and downloads nothing.",
@@ -4541,13 +4546,16 @@ export const en = {
   "type.unique_id": "ID",
   "type.url": "Link (URL)",
   "update.available": "Whispmind {version} is available",
+  "update.byHand": "Nothing is installed by itself. Make a backup; then, with Docker Compose, run this where docker-compose.yml is:",
+  "update.byHandDesktop": "Nothing is installed by itself. Download the new version and install it over this one: what you wrote stays.",
+  "update.change": "Change",
   "update.checkNow": "Check now",
   "update.checkedAt": "checked {date}",
   "update.current": "You are running version {version}.",
   "update.dismiss": "Don't show again for this version",
+  "update.failed": "The last look for a new version failed. Does the server reach {address}?",
   "update.how": "How to update",
-  "update.off":
-    "Update check off. To turn it on, set UPDATE_CHECK_URL on the server (for example to https://api.github.com/repos/mxmahmoud/whispmind/releases/latest), without UPDATE_CHECK=false, and restart it.",
+  "update.off": "Nobody is told here when a new version is out.",
   "update.showAgain": "Show the warning again",
   "update.upToDate": "Up to date",
   "update.whatsNew": "What's new",

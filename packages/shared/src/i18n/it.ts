@@ -163,6 +163,11 @@ export const it: Catalogue = {
   "admin.weather": "Widget meteo",
   "admin.weatherHelp":
     "Le pagine possono mostrare il meteo di un luogo. Il server chiede allora a Open-Meteo (open-meteo.com) le previsioni dei luoghi mostrati, e i nomi dei luoghi quando qualcuno ne cerca uno; i browser non lo contattano mai. Disattivato, il widget indica che il meteo è disattivato.",
+  "admin.updateCheck": "Avvisa gli amministratori quando esce una nuova versione",
+  "admin.updateCheckHelp":
+    "Il server chiede allora a {address} qual è l'ultima versione, subito e poi due volte al giorno, senza inviare nulla su di sé. Se ce n'è una nuova, qui compare un avviso. Nulla si installa da solo: aggiorni quando vuoi.",
+  "admin.updateCheckOn": "Attivo perché sul server è impostato UPDATE_CHECK_URL.",
+  "admin.updateCheckOff": "Disattivato perché sul server è impostato UPDATE_CHECK=false.",
   "admin.imageImports": "Consenti a editor e agenti di importare immagini da indirizzi",
   "admin.imageImportsHelp":
     "Se attivato, il server scarica le immagini di cui gli editor, i loro token API o gli agenti collegati via MCP indicano l'indirizzo, e le allega alle righe dei database, tra i loro file o come copertina (fino a 100 alla volta; solo indirizzi pubblici sulle porte usuali, come per una copertina copiata da un link). Chiunque possa modificare un database potrà allora far chiamare indirizzi al server: lascialo disattivato se hanno un account persone di cui non ti fidi del tutto. Se disattivato, il server rifiuta e non scarica nulla.",
@@ -4613,13 +4618,16 @@ export const it: Catalogue = {
   "type.unique_id": "ID",
   "type.url": "Link (URL)",
   "update.available": "Whispmind {version} è disponibile",
+  "update.byHand": "Nulla si installa da solo. Fai un backup e poi, con Docker Compose, esegui questo dove si trova docker-compose.yml:",
+  "update.byHandDesktop": "Nulla si installa da solo. Scarica la nuova versione e installala sopra questa: quello che hai scritto resta.",
+  "update.change": "Modifica",
   "update.checkNow": "Controlla ora",
   "update.checkedAt": "controllato il {date}",
   "update.current": "Stai usando la versione {version}.",
   "update.dismiss": "Non mostrare più per questa versione",
+  "update.failed": "L'ultima ricerca di una nuova versione non è riuscita. Il server riesce a raggiungere {address}?",
   "update.how": "Come aggiornare",
-  "update.off":
-    "Controllo aggiornamenti disattivato. Per attivarlo, imposta UPDATE_CHECK_URL sul server (per esempio https://api.github.com/repos/mxmahmoud/whispmind/releases/latest), senza UPDATE_CHECK=false, e riavvialo.",
+  "update.off": "Qui non vengono segnalate le nuove versioni.",
   "update.showAgain": "Mostra di nuovo l'avviso",
   "update.upToDate": "Aggiornato",
   "update.whatsNew": "Novità",

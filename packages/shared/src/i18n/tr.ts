@@ -165,6 +165,11 @@ export const tr: Catalogue = {
   "admin.weather": "Hava durumu widget'ı",
   "admin.weatherHelp":
     "Sayfalar bir yerin hava durumunu gösterebilir. Bunun için sunucu, sayfalarda gösterilen yerlerin tahminlerini ve biri yer aradığında yer adlarını Open-Meteo'dan (open-meteo.com) alır; tarayıcılar bu hizmete hiç bağlanmaz. Kapalıyken widget hava durumunun kapalı olduğunu belirtir.",
+  "admin.updateCheck": "Yeni bir sürüm çıktığında yöneticilere haber ver",
+  "admin.updateCheckHelp":
+    "Sunucu en yeni sürümü {address} adresine sorar: önce hemen, sonra günde iki kez. Kendisi hakkında hiçbir şey göndermez. Yeni bir sürüm varsa burada bir bildirim görünür. Hiçbir şey kendiliğinden kurulmaz: istediğiniz zaman güncellersiniz.",
+  "admin.updateCheckOn": "Sunucuda UPDATE_CHECK_URL ayarlı olduğu için açık.",
+  "admin.updateCheckOff": "Sunucuda UPDATE_CHECK=false ayarlı olduğu için kapalı.",
   "admin.imageImports": "Düzenleyenler ve ajanlar web adreslerinden görsel içe aktarabilsin",
   "admin.imageImportsHelp":
     "Açıkken sunucu; düzenleyenlerin, onların API jetonlarının veya MCP ile bağlanan ajanların adresini verdiği görselleri indirir ve dosya ya da kapak olarak veritabanı satırlarına ekler (bir seferde en fazla 100; bağlantıdan kopyalanan kapaklarda olduğu gibi yalnızca standart bağlantı noktalarındaki herkese açık adresler). Açıkken, bir veritabanını düzenleyebilen herkes sunucuyu istediği adrese bağlandırabilir: tam olarak güvenmediğiniz kişilerin hesabı varsa kapalı bırakın. Kapalıyken sunucu isteği reddeder ve hiçbir şey indirmez.",
@@ -4733,13 +4738,17 @@ export const tr: Catalogue = {
   "type.unique_id": "ID",
   "type.url": "Bağlantı (URL)",
   "update.available": "Whispmind {version} sürümü çıktı",
+  "update.byHand":
+    "Hiçbir şey kendiliğinden kurulmaz. Önce yedek alın; ardından Docker Compose ile, docker-compose.yml dosyasının bulunduğu yerde şunu çalıştırın:",
+  "update.byHandDesktop": "Hiçbir şey kendiliğinden kurulmaz. Yeni sürümü indirip bunun üzerine kurun: yazdıklarınız kalır.",
+  "update.change": "Değiştir",
   "update.checkNow": "Şimdi denetle",
   "update.checkedAt": "son denetim: {date}",
   "update.current": "Kullandığınız sürüm: {version}.",
   "update.dismiss": "Bu sürüm için bir daha gösterme",
+  "update.failed": "Yeni sürüm için yapılan son denetim başarısız oldu. Sunucu {address} adresine ulaşabiliyor mu?",
   "update.how": "Nasıl güncellenir",
-  "update.off":
-    "Güncelleme denetimi kapalı. Açmak için sunucuda UPDATE_CHECK_URL değişkenini ayarlayın (örneğin https://api.github.com/repos/mxmahmoud/whispmind/releases/latest), UPDATE_CHECK=false olmasın ve sunucuyu yeniden başlatın.",
+  "update.off": "Yeni sürümler burada bildirilmiyor.",
   "update.showAgain": "Uyarıyı yeniden göster",
   "update.upToDate": "Güncel",
   "update.whatsNew": "Yenilikler",

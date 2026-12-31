@@ -20,6 +20,10 @@ services:
       # Random string of at least 16 characters, generated once and kept. Required: Docker refuses to start without it.
       APP_SECRET: "${APP_SECRET:?Set APP_SECRET in a .env file next to docker-compose.yml (see .env.example)}"
       TZ: "${TZ:-Europe/Paris}"
+      # Whether administrators are told of new versions is a switch in Administration › Security, off at first. Set in
+      # .env, these decide in its place: UPDATE_CHECK=false for never, UPDATE_CHECK_URL for always, asking that address.
+      UPDATE_CHECK: "${UPDATE_CHECK:-}"
+      UPDATE_CHECK_URL: "${UPDATE_CHECK_URL:-}"
     volumes:
       # All data (database, attached files) in a named Docker volume.
       # For a host folder instead: - /path/to/whispmind-data:/data (the folder must belong to UID 1000).

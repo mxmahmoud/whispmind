@@ -1,14 +1,22 @@
 import type { FastifyPluginAsync } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import type { UpdateStatus } from "@whispmind/shared";
+import { RELEASES_URL, type UpdateStatus } from "@whispmind/shared";
 import { users } from "../db/schema.js";
 import { parseBody, requireAdmin } from "../http.js";
 import { currentVersion, isNewer } from "../updates.js";
 
 /** Whether a newer Whispmind is out, for administrators; each can stop being told about a given version. */
 export const updateRoutes: FastifyPluginAsync = async (app) => {
-  const { db, updates } = app;
+  const { db, updates, config } = app;
+
+  /** The address that is asked, without what may be secret in it. */
+  const address = (() => {
+    const url = config.updateCheckUrl ?? RELEASES_URL;
+    if (!URL.canParse(url)) return url;
+    const { origin, pathname } = new URL(url);
+    return origin + pathname;
+  })();
 
   const status = (dismissed: string | null): UpdateStatus => {
     const current = currentVersion();
@@ -17,7 +25,10 @@ export const updateRoutes: FastifyPluginAsync = async (app) => {
     return {
       current,
       checking: updates.enabled(),
+      fixed: config.updateCheck ?? null,
+      address,
       checkedAt: updates.checkedAt()?.toISOString() ?? null,
+      failed: updates.failed(),
       latest,
       available,
       dismissed: available && dismissed === latest.version,

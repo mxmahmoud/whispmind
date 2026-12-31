@@ -101,9 +101,9 @@ docker compose pull && docker compose up -d
 ```
 
 Database migrations run by themselves at startup. Back up the data folder before a major update and read the
-[changelog](../../CHANGELOG.md). To have administrators see a notice in Administration when a new release is out, set
-`UPDATE_CHECK_URL` (off by default: the server contacts no one to look for updates); see the
-[deployment reference](../../docs/DEPLOYMENT.md#environment-variables).
+[changelog](../../CHANGELOG.md). To have administrators see a notice in Administration when a new release is out, turn
+that on in Administration › Security (off by default: the server contacts no one to look for updates); see the
+[deployment reference](../../docs/DEPLOYMENT.md#being-told-of-new-versions).
 
 ## Coming from Nootion
 

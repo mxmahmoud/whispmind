@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { FILE_IMPORT_MB_MAX, t, type InstanceSettings } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { Button, ErrorText } from "../components/ui";
+import { checkForUpdate, readUpdate, useUpdateStatus } from "../components/UpdateNotice";
 import { hostList, imageImportsChange } from "../lib/imageImportHosts";
 
 const key = ["admin", "settings"];
@@ -20,6 +21,7 @@ export function SecurityAdmin() {
   const defaults = useQuery({ queryKey: ["admin", "settings-defaults"], queryFn: async () => (await api<{ defaults: { importMaxMb: number } }>("/admin/settings")).defaults });
   /** The size being typed; null while it is the one saved. */
   const [importMax, setImportMax] = useState<string | null>(null);
+  const update = useUpdateStatus(true).data;
   const s = settings.data;
   if (!s) return null;
 
@@ -33,6 +35,8 @@ export function SecurityAdmin() {
       await qc.invalidateQueries({ queryKey: ["webhook-policy"] });
       await qc.invalidateQueries({ queryKey: ["weather"] });
       setSaved(true);
+      // The server asks at once: what comes of it is shown here. That it can't be reached isn't an error of the setting.
+      if (patch.updateCheck !== undefined) void (patch.updateCheck ? checkForUpdate(qc) : readUpdate(qc)).catch(() => {});
       return true;
     } catch (e) {
       setError(e);
@@ -112,6 +116,23 @@ export function SecurityAdmin() {
           <span className="block text-neutral-500">{t("admin.weatherHelp")}</span>
         </span>
       </label>
+      {update && (
+        <label className="mt-4 flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={update.fixed ? update.checking : s.updateCheck}
+            disabled={update.fixed !== null}
+            onChange={(e) => void save({ updateCheck: e.target.checked })}
+            data-update-check-setting
+          />
+          <span className="min-w-0">
+            <span className="block font-medium">{t("admin.updateCheck")}</span>
+            <span className="block text-neutral-500 [overflow-wrap:anywhere]">{t("admin.updateCheckHelp", { address: update.address })}</span>
+            {update.fixed && <span className="mt-1 block">{t(update.fixed === "on" ? "admin.updateCheckOn" : "admin.updateCheckOff")}</span>}
+          </span>
+        </label>
+      )}
       <label className="mt-4 flex items-start gap-2 text-sm">
         <input
           type="checkbox"

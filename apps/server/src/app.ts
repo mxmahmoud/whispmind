@@ -30,7 +30,7 @@ import { findSessionUser, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/s
 import { HttpError, notFound, routedPath, unauthorized } from "./http.js";
 import { guestForbidden, guestPluginForbidden, guestRefused, guestsAllowed, isGuest } from "./guests.js";
 import { withRequestLocale } from "./i18n.js";
-import { t } from "@whispmind/shared";
+import { RELEASES_URL, t } from "@whispmind/shared";
 import type { UserRow } from "./users.js";
 import { setupRoutes } from "./routes/setup.js";
 import { desktopRoutes } from "./routes/desktop.js";
@@ -113,7 +113,7 @@ import { brandingRoutes } from "./routes/branding.js";
 import { fontRoutes } from "./routes/fonts.js";
 import { themeRoutes } from "./routes/themes.js";
 import { galleryRoutes } from "./routes/gallery.js";
-import { getInstanceSettings, loadAppName } from "./settings.js";
+import { getInstanceSettings, loadAppName, watchInstanceSettings } from "./settings.js";
 import { brandIndexHtml, brandManifest, getBranding, logoType } from "./branding.js";
 import { domainUrl, previewTags, siteForHost, sitePageHtml } from "./sites.js";
 import { agentAction, findTokenUser, recordActivity, tokenRefusal, withTokenScope, type TokenScope } from "./api-tokens.js";
@@ -295,11 +295,16 @@ export async function buildApp(opts: {
   app.decorate("weather", createWeather({ endpoints: opts.weatherEndpoints, allowPrivate: allowTestOrigin, log: app.log }));
   // Single sign-on, once administrators set a provider.
   app.decorate("sso", createSso({ db: opts.db, appSecret: opts.config.appSecret, appUrl: opts.config.appUrl }));
-  // Tells administrators when a newer Whispmind is out (only when UPDATE_CHECK_URL is set).
-  const updates = createUpdates({ enabled: opts.config.updateCheck ?? false, url: opts.config.updateCheckUrl ?? "", log: app.log });
+  // Tells administrators when a newer Whispmind is out, once they turn that on, or where the environment does.
+  const { updateCheck, updateCheckUrl = RELEASES_URL } = opts.config;
+  const updates = createUpdates({ enabled: () => (updateCheck ? updateCheck === "on" : getInstanceSettings(opts.db).updateCheck), url: updateCheckUrl, log: app.log });
   app.decorate("updates", updates);
+  const unwatchUpdates = watchInstanceSettings(opts.db, updates.follow);
   app.addHook("onReady", async () => updates.start());
-  app.addHook("onClose", async () => updates.stop());
+  app.addHook("onClose", async () => {
+    unwatchUpdates();
+    updates.stop();
+  });
   app.addHook("onClose", async () => mailer.idle());
   const notifier = createNotifier(opts.db, {
     dataDir: opts.config.dataDir,

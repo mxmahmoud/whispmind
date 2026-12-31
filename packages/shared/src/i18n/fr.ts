@@ -162,6 +162,11 @@ export const fr: Messages = {
   "admin.weather": "Widget météo",
   "admin.weatherHelp":
     "Les pages peuvent afficher la météo d'un lieu. Le serveur demande alors à Open-Meteo (open-meteo.com) les prévisions des lieux affichés, et les noms de lieux quand quelqu'un en cherche un ; les navigateurs ne le contactent jamais. Désactivé : le widget indique que la météo est désactivée.",
+  "admin.updateCheck": "Prévenir les administrateurs quand une nouvelle version est disponible",
+  "admin.updateCheckHelp":
+    "Le serveur demande alors à {address} quelle est la dernière version, tout de suite puis deux fois par jour, sans rien envoyer sur lui-même. S'il y en a une nouvelle, un avis s'affiche ici. Rien ne s'installe tout seul : vous mettez à jour quand vous voulez.",
+  "admin.updateCheckOn": "Activé, car UPDATE_CHECK_URL est défini sur le serveur.",
+  "admin.updateCheckOff": "Désactivé, car UPDATE_CHECK=false est défini sur le serveur.",
   "admin.imageImports": "Autoriser les éditeurs et les agents à importer des images depuis des adresses",
   "admin.imageImportsHelp":
     "Activé : le serveur télécharge les images dont les éditeurs, leurs jetons d'API ou les agents connectés en MCP donnent l'adresse, et les joint aux lignes des bases de données, dans leurs fichiers ou comme couverture (jusqu'à 100 à la fois ; adresses publiques sur les ports habituels uniquement, comme pour une couverture copiée depuis un lien). Toute personne pouvant modifier une base de données peut alors faire appeler des adresses par le serveur : laissez désactivé si des personnes en qui vous n'avez pas toute confiance ont un compte. Désactivé : le serveur refuse et ne télécharge rien.",
@@ -4662,13 +4667,16 @@ export const fr: Messages = {
   "type.unique_id": "ID",
   "type.url": "Lien (URL)",
   "update.available": "Whispmind {version} est disponible",
+  "update.byHand": "Rien ne s'installe tout seul. Faites une sauvegarde puis, avec Docker Compose, lancez cette commande là où se trouve docker-compose.yml :",
+  "update.byHandDesktop": "Rien ne s'installe tout seul. Téléchargez la nouvelle version et installez-la par-dessus celle-ci : ce que vous avez écrit reste.",
+  "update.change": "Modifier",
   "update.checkNow": "Vérifier maintenant",
   "update.checkedAt": "vérifié le {date}",
   "update.current": "Vous utilisez la version {version}.",
   "update.dismiss": "Ne plus afficher pour cette version",
+  "update.failed": "La dernière recherche d'une nouvelle version a échoué. Le serveur peut-il joindre {address} ?",
   "update.how": "Comment mettre à jour",
-  "update.off":
-    "Vérification des mises à jour désactivée. Pour l'activer, définissez UPDATE_CHECK_URL sur le serveur (par exemple https://api.github.com/repos/mxmahmoud/whispmind/releases/latest), sans UPDATE_CHECK=false, puis redémarrez-le.",
+  "update.off": "Les nouvelles versions ne sont pas signalées ici.",
   "update.showAgain": "Afficher de nouveau l'alerte",
   "update.upToDate": "À jour",
   "update.whatsNew": "Voir les nouveautés",

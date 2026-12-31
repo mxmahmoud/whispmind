@@ -165,6 +165,11 @@ export const de: Catalogue = {
   "admin.weather": "Wetter-Widget",
   "admin.weatherHelp":
     "Seiten können das Wetter für einen Ort anzeigen. Der Server holt dafür die Vorhersagen von Open-Meteo (open-meteo.com) und fragt dort auch nach, wenn jemand einen Ort sucht. Die Browser selbst verbinden sich nie mit Open-Meteo. Aus: Das Widget meldet, dass das Wetter ausgeschaltet ist.",
+  "admin.updateCheck": "Administratoren Bescheid geben, wenn es eine neue Version gibt",
+  "admin.updateCheckHelp":
+    "Der Server fragt dann {address} nach der neuesten Version, einmal sofort und danach zweimal am Tag, und schickt nichts über sich mit. Gibt es eine, steht es hier als Hinweis. Installiert wird nichts von selbst: Du aktualisierst, wann du willst.",
+  "admin.updateCheckOn": "Eingeschaltet, weil auf dem Server UPDATE_CHECK_URL gesetzt ist.",
+  "admin.updateCheckOff": "Ausgeschaltet, weil auf dem Server UPDATE_CHECK=false gesetzt ist.",
   "admin.imageImports": "Import von Bildern über Webadressen erlauben",
   "admin.imageImportsHelp":
     "Ein: Wer eine Datenbank bearbeiten darf, kann Bilder über ihre Webadresse importieren, auch mit einem API-Token oder über einen per MCP verbundenen Agenten. Der Server lädt sie herunter und hängt sie als Dateien oder Titelbild an Datenbankzeilen an (bis zu 100 auf einmal; nur öffentliche Adressen auf den üblichen Ports, wie bei einem Titelbild aus einem Link). So kann aber auch jeder, der eine Datenbank bearbeiten darf, den Server Adressen abrufen lassen. Lass es aus, wenn Personen ein Konto haben, denen du nicht ganz vertraust. Aus: Der Server lehnt ab und lädt nichts herunter.",
@@ -4728,13 +4733,17 @@ export const de: Catalogue = {
   "type.unique_id": "ID",
   "type.url": "Link (URL)",
   "update.available": "Whispmind {version} ist verfügbar",
+  "update.byHand":
+    "Nichts wird von selbst installiert. Mach zuerst eine Sicherung und führe dann mit Docker Compose dort, wo docker-compose.yml liegt, diesen Befehl aus:",
+  "update.byHandDesktop": "Nichts wird von selbst installiert. Lade die neue Version herunter und installiere sie über diese: Was du geschrieben hast, bleibt.",
+  "update.change": "Ändern",
   "update.checkNow": "Jetzt prüfen",
   "update.checkedAt": "geprüft am {date}",
   "update.current": "Du verwendest Version {version}.",
   "update.dismiss": "Für diese Version nicht mehr anzeigen",
+  "update.failed": "Die letzte Suche nach einer neuen Version ist fehlgeschlagen. Erreicht der Server {address}?",
   "update.how": "So aktualisierst du",
-  "update.off":
-    "Update-Prüfung ausgeschaltet. Zum Einschalten setze UPDATE_CHECK_URL auf dem Server (zum Beispiel auf https://api.github.com/repos/mxmahmoud/whispmind/releases/latest), ohne UPDATE_CHECK=false, und starte ihn neu.",
+  "update.off": "Neue Versionen werden hier nicht gemeldet.",
   "update.showAgain": "Hinweis wieder anzeigen",
   "update.upToDate": "Aktuell",
   "update.whatsNew": "Neuigkeiten",

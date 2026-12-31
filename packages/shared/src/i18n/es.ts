@@ -162,6 +162,11 @@ export const es: Catalogue = {
   "admin.weather": "Widget del tiempo",
   "admin.weatherHelp":
     "Las páginas pueden mostrar el tiempo de un lugar. El servidor consulta entonces a Open-Meteo (open-meteo.com) las previsiones de los lugares mostrados, y los nombres de lugares cuando alguien busca uno; los navegadores nunca lo contactan. Desactivado, el widget indica que el tiempo está desactivado.",
+  "admin.updateCheck": "Avisar a los administradores cuando haya una versión nueva",
+  "admin.updateCheckHelp":
+    "El servidor pregunta entonces a {address} cuál es la última versión, ahora mismo y luego dos veces al día, sin enviar nada sobre sí mismo. Si hay una nueva, aparece un aviso aquí. Nada se instala solo: actualizas cuando quieras.",
+  "admin.updateCheckOn": "Activado porque UPDATE_CHECK_URL está definido en el servidor.",
+  "admin.updateCheckOff": "Desactivado porque UPDATE_CHECK=false está definido en el servidor.",
   "admin.imageImports": "Permitir que los editores y los agentes importen imágenes desde direcciones",
   "admin.imageImportsHelp":
     "Activado, el servidor descarga las imágenes cuya dirección dan los editores, sus tokens de API o los agentes conectados por MCP, y las adjunta a filas de bases de datos, en sus archivos o como portada (hasta 100 a la vez; solo direcciones públicas en los puertos habituales, como una portada copiada de un enlace). Cualquiera que pueda editar una base de datos podrá entonces hacer que el servidor llame a direcciones: déjalo desactivado si tienen cuenta personas en las que no confías del todo. Desactivado, el servidor lo rechaza y no descarga nada.",
@@ -4635,13 +4640,16 @@ export const es: Catalogue = {
   "type.unique_id": "ID",
   "type.url": "Enlace (URL)",
   "update.available": "Whispmind {version} está disponible",
+  "update.byHand": "Nada se instala solo. Haz una copia de seguridad y después, con Docker Compose, ejecuta esto donde está docker-compose.yml:",
+  "update.byHandDesktop": "Nada se instala solo. Descarga la versión nueva e instálala encima de esta: lo que has escrito se conserva.",
+  "update.change": "Cambiar",
   "update.checkNow": "Comprobar ahora",
   "update.checkedAt": "comprobado el {date}",
   "update.current": "Usas la versión {version}.",
   "update.dismiss": "No volver a mostrar para esta versión",
+  "update.failed": "La última búsqueda de una versión nueva ha fallado. ¿Puede el servidor conectar con {address}?",
   "update.how": "Cómo actualizar",
-  "update.off":
-    "Comprobación de actualizaciones desactivada. Para activarla, define UPDATE_CHECK_URL en el servidor (por ejemplo, https://api.github.com/repos/mxmahmoud/whispmind/releases/latest), sin UPDATE_CHECK=false, y reinícialo.",
+  "update.off": "Aquí no se avisa de las versiones nuevas.",
   "update.showAgain": "Volver a mostrar el aviso",
   "update.upToDate": "Actualizado",
   "update.whatsNew": "Novedades",

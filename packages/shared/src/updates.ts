@@ -2,9 +2,15 @@
 export interface UpdateStatus {
   /** The running version, e.g. "3.1.0", or "3.1.0-dev" outside a release image. */
   current: string;
-  /** False when the server doesn't look: no UPDATE_CHECK_URL is set (the default), or UPDATE_CHECK=false. */
+  /** Whether the server looks: by the setting (updateCheck, off at first), unless the environment decides (`fixed`). */
   checking: boolean;
+  /** UPDATE_CHECK_URL is set on the server ("on"), or UPDATE_CHECK=false ("off"): the setting counts for nothing then. */
+  fixed: "on" | "off" | null;
+  /** The address that is asked, or would be. */
+  address: string;
   checkedAt: string | null;
+  /** The last time it was asked, nothing came of it. */
+  failed: boolean;
   latest: { version: string; url: string; publishedAt: string | null } | null;
   available: boolean;
   /** The administrator asked not to be told about this version again. */
