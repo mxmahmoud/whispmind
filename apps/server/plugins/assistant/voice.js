@@ -35,10 +35,10 @@ const MAX_WORDS = 600;
 
 /**
  * The names and words that administrators typed for whatever turns speech into text, so that it writes them right: separated by commas,
- * semicolons or line breaks, each once, as many as fit. Nothing else is ever among them, such as the title of a page.
+ * semicolons (the Arabic ones too) or line breaks, each once, as many as fit. Nothing else is ever among them, such as the title of a page.
  */
 export function speechWords(settings) {
-  const words = [...new Set(typed(settings.voiceWords).split(/[,;\r\n]+/).map((word) => word.replace(/\s+/g, " ").trim()))].filter(Boolean);
+  const words = [...new Set(typed(settings.voiceWords).split(/[,;،؛\r\n]+/).map((word) => word.replace(/\s+/g, " ").trim()))].filter(Boolean);
   let room = MAX_WORDS;
   return words.filter((word) => (room -= word.length + 2) >= -2);
 }

@@ -258,6 +258,8 @@ describe("what is said, as text", () => {
 
     it("takes them from the setting, each once and no more than a model reads", () => {
       expect(speechWords({ voiceWords: NAMES })).toEqual(["OpenRouter", "Müller", "Gasthof Sonne"]);
+      // As they are separated in Arabic.
+      expect(speechWords({ voiceWords: "نزل الشمس، ليلى؛ OpenRouter" })).toEqual(["نزل الشمس", "ليلى", "OpenRouter"]);
       for (const voiceWords of [undefined, null, "", " , ;\n", 7]) expect(speechWords({ voiceWords })).toEqual([]);
       const many = speechWords({ voiceWords: Array.from({ length: 200 }, (_, i) => `word${i}`).join(",") });
       expect(many.join(", ").length).toBeGreaterThan(580);
