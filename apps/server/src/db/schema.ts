@@ -451,8 +451,10 @@ export const uploadTickets = sqliteTable(
     consumedAt: integer("consumed_at", { mode: "timestamp_ms" }),
     insertIntoPage: integer("insert_into_page", { mode: "boolean" }).notNull().default(false),
     createdAt: createdAt(),
+    // The token the address was asked for with: it is held to what that may reach, and ends with it.
+    tokenId: text("token_id").references(() => apiTokens.id, { onDelete: "cascade" }),
   },
-  (t) => [index("upload_tickets_user_idx").on(t.userId), index("upload_tickets_page_idx").on(t.pageId)],
+  (t) => [index("upload_tickets_user_idx").on(t.userId), index("upload_tickets_page_idx").on(t.pageId), index("upload_tickets_token_idx").on(t.tokenId)],
 );
 
 /**

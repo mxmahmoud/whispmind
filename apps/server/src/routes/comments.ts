@@ -125,6 +125,7 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
   app.patch<{ Params: { id: string } }>("/comments/:id", async (req) => {
     const user = requireUser(req);
     const { comment, thread } = ownComment(user.id, req.params.id);
+    req.changedPage = thread.pageId;
     const { body } = parseBody(commentBodyInput, req.body);
     db.update(comments).set({ body, editedAt: new Date() }).where(eq(comments.id, comment.id)).run();
     // Only the people newly mentioned hear about it.
@@ -136,6 +137,7 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
   app.delete<{ Params: { id: string } }>("/comments/:id", async (req) => {
     const user = requireUser(req);
     const { comment, thread } = ownComment(user.id, req.params.id);
+    req.changedPage = thread.pageId;
     db.delete(comments).where(eq(comments.id, comment.id)).run();
     const left = db.select({ id: comments.id }).from(comments).where(eq(comments.threadId, thread.id)).get();
     if (!left) db.delete(commentThreads).where(eq(commentThreads.id, thread.id)).run();

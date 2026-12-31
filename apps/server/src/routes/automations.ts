@@ -441,6 +441,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
   app.put<{ Params: { id: string } }>("/automations/:id", async (req) => {
     const user = requireUser(req);
     const { row: current } = own(user, req.params.id, "edit");
+    req.changedPage = current.databaseId;
     const parsed = parseBody(automationSaveInput, req.body);
     const kept = parsed.conditions === undefined;
     const takesOver = current.createdBy !== user.id;
@@ -518,6 +519,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const found = own(user, req.params.id, "pause");
     const current = found.row;
+    req.changedPage = current.databaseId;
     const { enabled } = parseBody(automationSaveInput.pick({ enabled: true }).required(), req.body);
     const turnsOn = enabled && !current.enabled;
     // Who may turn such steps on at all is read from their types as stored, and said first, as when they are saved.
@@ -635,6 +637,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
 
   app.delete<{ Params: { id: string } }>("/automations/:id", async (req) => {
     const { row: current } = own(requireUser(req), req.params.id, "delete");
+    req.changedPage = current.databaseId;
     db.delete(automations).where(eq(automations.id, current.id)).run();
     // With the AI runs of its AI step: those not over are stopped.
     app.aiRuns.forget("automation", current.id);

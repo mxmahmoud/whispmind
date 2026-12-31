@@ -152,6 +152,8 @@ declare module "fastify" {
     /** Set by a route as soon as it has made pages go: everybody's editors are closed after its answer, also if that is an error. */
     pagesGone: boolean;
   }
+    /** The page or database that the request changed, for the activity of an app or agent, where neither its address nor its answer names it. */
+    changedPage: string | null;
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -266,6 +268,7 @@ export async function buildApp(opts: {
   loadAppName(opts.db);
   app.decorate("config", opts.config);
   // Attached files: the data folder, or a bucket when FILES_S3_BUCKET is set.
+  app.decorateRequest("changedPage", null);
   configureFileStore(opts.config.dataDir, opts.config.files ?? null);
   const collab = createCollab(opts.db, app.log);
   app.decorate("collab", collab);
@@ -501,9 +504,9 @@ export async function buildApp(opts: {
     if (!action) return payload;
     const params = req.params as { id?: string; rowId?: string; pageId?: string };
     // The page changed, or the one made (named in the answer).
-    let pageId = params.rowId ?? params.pageId ?? params.id ?? null;
+    let pageId = req.changedPage ?? params.rowId ?? params.pageId ?? params.id ?? null;
     // A comment thread names its page in the answer.
-    if (action.startsWith("comment.") && !params.pageId && typeof payload === "string") {
+    if (action.startsWith("comment.") && !req.changedPage && !params.pageId && typeof payload === "string") {
       try {
         pageId = (JSON.parse(payload) as { thread?: { pageId?: string } }).thread?.pageId ?? null;
       } catch {

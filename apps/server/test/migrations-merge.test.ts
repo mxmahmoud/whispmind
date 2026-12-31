@@ -331,8 +331,8 @@ it("upgrades a database from upstream develop: runs the fork's migrations, recor
       VALUES ('h', 'a', 2, '[{"x":0.1,"y":0.2,"w":0.3,"h":0.02}]', 'Synthetic words', 'green', 'th', 'u');
   `);
   // Drizzle's own migrator runs only the migrations dated after upstream's newest (0072 onward), never the fork's
-  // older ones such as bulk_row_receipts.
-  migrate(db, { migrationsFolder: migrations });
+  // older ones such as bulk_row_receipts. So it can't go on to 0094, which adds a column to a table of one of those.
+  migrate(db, { migrationsFolder: folderWith(upTo("0093_ai_run_tokens")) });
   expect(tables(db.$client)).not.toContain("bulk_row_receipts");
 
   applyMigrations(db, migrations);
