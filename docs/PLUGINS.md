@@ -99,7 +99,7 @@ my_plugin/
   an older server ignores it and shows `help` alone.
 - `section` (up to 60 characters, optional): a heading the settings form shows above this setting, for it and those after it,
   up to the next one with a `section`. For a plugin with many settings: what is needed first stands first, and what most
-  people never change last. It came with version 6.7.0: an older server ignores it.
+  people never change last. It came with version 6.6.0: an older server ignores it.
 - `guests`: `true` lets guests (people invited from outside on a page) call the plugin's routes. Without it, Whispmind
   refuses them (`403`, `guest_forbidden`) every route that isn't `{ public: true }`. With it, the plugin's own checks
   still decide (`pages.role`, `user.role === "guest"`, a setting…). Either way, guests load the list of plugins, their
