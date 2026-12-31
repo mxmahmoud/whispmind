@@ -54,15 +54,23 @@ export function HelpSign({ about, children }: { about: string; children: ReactNo
     closeOpen = close;
     // In the browser's top layer nothing around it can cut it off, cover it or make it pale. Older browsers show it where it is.
     box.showPopover?.();
-    /** Under the sign, or over it where there is more room, and never out of the window. */
+    /** Under the sign, or over it where there is more room, and never out of the window: it scrolls only where neither is enough. */
     const place = () => {
       const r = by.getBoundingClientRect();
-      box.style.maxHeight = `${Math.min(320, Math.max(r.top, window.innerHeight - r.bottom) - 12)}px`;
+      box.style.maxHeight = `${Math.max(r.top, window.innerHeight - r.bottom) - 12}px`;
       box.style.top = `${panelTop(r, box.offsetHeight, window.innerHeight)}px`;
       box.style.left = `${panelLeft(r, box.offsetWidth, window.innerWidth, "start", isRtl())}px`;
     };
     place();
     const onKey = (e: KeyboardEvent) => {
+      // The focus stays on the sign, so that the arrow keys would scroll the page and never a text longer than the window.
+      const step = e.key === "ArrowDown" ? 40 : e.key === "ArrowUp" ? -40 : 0;
+      if (step && root.current?.contains(document.activeElement)) {
+        const before = box.scrollTop;
+        box.scrollTop += step;
+        if (box.scrollTop !== before) e.preventDefault();
+        return;
+      }
       if (e.key !== "Escape" || forInputMethod(e)) return;
       // Only the text closes, not the dialog or the panel around it.
       e.preventDefault();
@@ -106,7 +114,8 @@ export function HelpSign({ about, children }: { about: string; children: ReactNo
   return (
     <span
       ref={root}
-      className="inline-flex shrink-0 align-middle"
+      // Positioned, so that no part of the sign lies under the line below it: a press there would turn the setting.
+      className="relative inline-flex shrink-0 align-middle print:hidden"
       onPointerEnter={(e) => rest(e, true)}
       onPointerLeave={(e) => rest(e, false)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && show(null)}
@@ -178,7 +187,7 @@ export function CheckSetting({
   plain,
   className = "",
   ...input
-}: Omit<ComponentProps<"input">, "type" | "id"> & { label: string; help: ReactNode; more?: ReactNode; small?: boolean; plain?: boolean }) {
+}: Omit<ComponentProps<"input">, "type" | "id"> & { label: string; help?: ReactNode; more?: ReactNode; small?: boolean; plain?: boolean }) {
   const id = useId();
   return (
     <div className={`flex items-start gap-2 text-sm ${className}`}>
@@ -186,7 +195,7 @@ export function CheckSetting({
         id={id}
         type="checkbox"
         aria-labelledby={`${id}-name`}
-        aria-describedby={`${id}-help`}
+        aria-describedby={help ? `${id}-help` : undefined}
         className={small ? "mt-0.5 h-4 w-4 shrink-0 accent-blue-600" : "mt-0.5 shrink-0"}
         {...input}
       />
@@ -196,9 +205,11 @@ export function CheckSetting({
             {label}
           </label>
         </WithHelp>
-        <label id={`${id}-help`} htmlFor={id} className={`block text-neutral-500 ${small ? "mt-0.5 text-xs" : ""}`}>
-          {help}
-        </label>
+        {help && (
+          <label id={`${id}-help`} htmlFor={id} className={`block text-neutral-500 ${small ? "mt-0.5 text-xs" : ""}`}>
+            {help}
+          </label>
+        )}
       </div>
     </div>
   );

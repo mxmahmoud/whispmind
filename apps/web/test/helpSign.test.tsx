@@ -111,6 +111,8 @@ describe("the help sign", () => {
   it("is large enough for a mouse and for a finger", async () => {
     await does(() => root.render(two));
     expect(sign().getAttribute("class")!.split(" ")).toEqual(expect.arrayContaining(["size-6", "touch:size-10"]));
+    // It reaches over the line below, which would take the press otherwise, and turn the setting.
+    expect(sign().parentNode!.getAttribute("class")!.split(" ")).toContain("relative");
   });
 
   it("opens when the mouse has rested on it, and lets the mouse go into the text", async () => {
@@ -228,17 +230,37 @@ describe("the help sign", () => {
   it("stands under the sign, or over it where there is more room, and never leaves the window", async () => {
     await does(() => root.render(two));
     await does(() => press(sign()));
-    expect(place()).toEqual({ left: 100, top: 228, most: 320 });
+    expect(place()).toEqual({ left: 100, top: 228, most: 800 - 224 - 12 });
     // At the lower end of a phone, near its right edge.
     Object.assign(window, { innerWidth: PHONE.width, innerHeight: PHONE.height });
     at = { left: 320, right: 344, top: 580, bottom: 604 };
     await does(() => void window.dispatchEvent(new Event("resize")));
-    expect(place()).toEqual({ left: PHONE.width - 320 - 8, top: 580 - 90 - 4, most: 320 });
+    expect(place()).toEqual({ left: PHONE.width - 320 - 8, top: 580 - 90 - 4, most: 580 - 12 });
     // In a low window it is no higher than the room there is.
     Object.assign(window, { innerHeight: 300 });
     at = { left: 20, right: 44, top: 60, bottom: 84 };
     await does(() => void window.dispatchEvent(new Event("resize")));
     expect(place()).toEqual({ left: 20, top: 88, most: 300 - 84 - 12 });
+  });
+
+  it("scrolls with the arrow keys where the window is too low for it, and leaves them to the page otherwise", async () => {
+    await does(() => root.render(two));
+    await tab();
+    // As a browser does, it stops at the end.
+    let top = 0;
+    Object.defineProperty(text(), "scrollTop", { configurable: true, get: () => top, set: (to: number) => void (top = Math.max(0, Math.min(60, to))) });
+    expect([(await key("ArrowDown")).defaultPrevented, top]).toEqual([true, 40]);
+    expect([(await key("ArrowDown")).defaultPrevented, top]).toEqual([true, 60]);
+    expect([(await key("ArrowDown")).defaultPrevented, top]).toEqual([false, 60]);
+    expect([(await key("ArrowUp")).defaultPrevented, top]).toEqual([true, 20]);
+    expect(open()).toBe(true);
+    // Open under the mouse, with the keyboard elsewhere: the keys are not its own.
+    await blur(elsewhere());
+    elsewhere().focus();
+    await enter();
+    await wait(500);
+    expect(open()).toBe(true);
+    expect([(await key("ArrowUp")).defaultPrevented, top]).toEqual([false, 20]);
   });
 
   it("begins at the right where lines run to the left", async () => {
@@ -302,5 +324,11 @@ describe("what it stands beside", () => {
     expect([box.getAttribute("aria-labelledby"), box.getAttribute("aria-describedby")]).toEqual(labels.map((l) => l.getAttribute("id")));
     expect(sign().closest("label")).toBeNull();
     expect(inSight(page.body)).toBe("WebhooksOn, the server calls them.");
+  });
+
+  it("is a setting with its name alone, where nothing is said of it", async () => {
+    await does(() => root.render(<CheckSetting label="Webhooks" data-setting />));
+    expect(page.body.querySelectorAll("label").map((l) => l.textContent)).toEqual(["Webhooks"]);
+    expect(page.body.querySelector("[data-setting]")!.hasAttribute("aria-describedby")).toBe(false);
   });
 });
