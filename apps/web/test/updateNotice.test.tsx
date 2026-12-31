@@ -33,7 +33,11 @@ describe("the switch for new versions, in Administration › Security", () => {
     const html = render(SecurityAdmin, {});
     expect(switchIn(html)).not.toMatch(/checked|disabled/);
     expect(html).toContain(t("admin.updateCheckHelp", { address: RELEASES_URL }));
-    expect(switchIn(render(SecurityAdmin, { checking: true }, { updateCheck: true }))).toContain("checked");
+    const on = render(SecurityAdmin, { ...newer, checkedAt: "2027-01-02T08:00:00.000Z" }, { updateCheck: true });
+    expect(switchIn(on)).toContain("checked");
+    // What came of it stands beside it, as the notice may be out of sight.
+    expect(on).toContain(t("update.available", { version: "3.2.0" }));
+    expect(html).not.toContain(t("update.available", { version: "3.2.0" }));
   });
 
   it("says when the environment decides, and can't be changed then", () => {

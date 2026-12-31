@@ -57,7 +57,7 @@ export function UpdateBanner() {
     );
   return (
     <div
-      className="flex flex-wrap items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-800 dark:bg-amber-950/60"
+      className="mb-4 flex flex-wrap items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-800 dark:bg-amber-950/60"
       data-update-banner
       role="status"
     >
@@ -109,6 +109,36 @@ export function UpdateBanner() {
   );
 }
 
+/** What came of the last look for a new version, in words. */
+export function UpdateState({ status: s }: { status: UpdateStatus }) {
+  const when = s.checkedAt
+    ? new Intl.DateTimeFormat(intlLocale(), {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(new Date(s.checkedAt))
+    : null;
+  return (
+    <>
+      <span>
+        {s.available && s.latest ? (
+          <a
+            href={s.latest.url}
+            target="_blank"
+            rel="noreferrer"
+            className="text-amber-700 underline dark:text-amber-400"
+          >
+            {t("update.available", { version: s.latest.version })}
+          </a>
+        ) : s.latest ? (
+          t("update.upToDate")
+        ) : null}
+        {when && <> · {t("update.checkedAt", { date: when })}</>}
+      </span>
+      {s.failed && <span className="min-w-0 text-amber-700 [overflow-wrap:anywhere] dark:text-amber-400">{t("update.failed", { address: s.address })}</span>}
+    </>
+  );
+}
+
 /** The version line at the bottom of the administration page, with "Check now". */
 export function VersionLine() {
   const status = useUpdateStatus(true);
@@ -123,12 +153,6 @@ export function VersionLine() {
       setChecking(false);
     }
   };
-  const when = s?.checkedAt
-    ? new Intl.DateTimeFormat(intlLocale(), {
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(new Date(s.checkedAt))
-    : null;
   return (
     <div
       className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500"
@@ -139,21 +163,7 @@ export function VersionLine() {
       </span>
       {s?.checking && (
         <>
-          <span>
-            {s.available && s.latest ? (
-              <a
-                href={s.latest.url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-amber-700 underline dark:text-amber-400"
-              >
-                {t("update.available", { version: s.latest.version })}
-              </a>
-            ) : s.latest ? (
-              t("update.upToDate")
-            ) : null}
-            {when && <> · {t("update.checkedAt", { date: when })}</>}
-          </span>
+          <UpdateState status={s} />
           <button
             type="button"
             onClick={() => void check()}
@@ -163,7 +173,6 @@ export function VersionLine() {
             <RefreshCw size={11} className={checking ? "animate-spin" : ""} />{" "}
             {t("update.checkNow")}
           </button>
-          {s.failed && <span className="min-w-0 text-amber-700 [overflow-wrap:anywhere] dark:text-amber-400">{t("update.failed", { address: s.address })}</span>}
           {s.dismissed && (
             <button
               type="button"
