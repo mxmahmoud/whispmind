@@ -103,6 +103,8 @@ erişiminiz yok” der. Geri döndükten sonra açık olan tüm sekmeleri yenile
   ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
 - Proje: GitHub'daki iş akışları artık imaj derlemelerinin kaydını tutmuyor, kurulum dosyalarını da 90 gün yerine bir
   hafta saklıyor ([#112](https://github.com/mxmahmoud/whispmind/issues/112)).
+- Bağımlılıklar: GHSA-ph72-6qx5-m2gq ve GHSA-w4g8-mp59-hhc3 için glob 15.0.14.
+  Burada dışarıdan ona ulaşan bir şey yoktu.
 
 ### Fixed
 

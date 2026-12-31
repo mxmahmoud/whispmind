@@ -105,6 +105,8 @@ hai accesso a questa pagina». Ricarica allora tutte le schede aperte.
   ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
 - Progetto: le pipeline su GitHub non conservano più registri della creazione delle immagini, e tengono i file di
   installazione una settimana invece di 90 giorni ([#112](https://github.com/mxmahmoud/whispmind/issues/112)).
+- Dipendenze: glob 15.0.14, per GHSA-ph72-6qx5-m2gq e GHSA-w4g8-mp59-hhc3.
+  Qui nulla dall'esterno lo raggiungeva.
 
 ### Fixed
 

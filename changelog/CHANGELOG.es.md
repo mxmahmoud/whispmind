@@ -103,6 +103,8 @@ allí «Sin acceso a esta página». Recarga entonces todas las pestañas abiert
   ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
 - Proyecto: los pipelines de GitHub ya no guardan registros de la construcción de las imágenes, y conservan los
   instaladores una semana en lugar de 90 días ([#112](https://github.com/mxmahmoud/whispmind/issues/112)).
+- Dependencias: glob 15.0.14, por GHSA-ph72-6qx5-m2gq y GHSA-w4g8-mp59-hhc3.
+  Aquí no le llegaba nada de fuera.
 
 ### Fixed
 

@@ -105,6 +105,8 @@ Zurück zu 6.4.3 geht, und du brauchst diese Sicherung dafür nicht. Links zu Se
   ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
 - Projekt: Die Pipelines auf GitHub behalten keine Aufzeichnungen über gebaute Images mehr, und Installationsdateien
   eine Woche statt 90 Tage ([#112](https://github.com/mxmahmoud/whispmind/issues/112)).
+- Abhängigkeiten: glob 15.0.14, wegen GHSA-ph72-6qx5-m2gq und GHSA-w4g8-mp59-hhc3.
+  Hier kam nichts von außen dorthin.
 
 ### Fixed
 

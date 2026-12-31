@@ -90,6 +90,8 @@
   ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
 - المشروع: لم تعد مسارات البناء على GitHub تحتفظ بسجلات بناء صور Docker، وتحتفظ بملفات التثبيت أسبوعًا بدلًا من 90
   يومًا ([#112](https://github.com/mxmahmoud/whispmind/issues/112)).
+- الاعتماديات: glob 15.0.14 بسبب GHSA-ph72-6qx5-m2gq وGHSA-w4g8-mp59-hhc3.
+  ولم يكن يصل إليه هنا شيء من الخارج.
 
 ### Fixed
 

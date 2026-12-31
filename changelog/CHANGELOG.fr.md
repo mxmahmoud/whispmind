@@ -108,6 +108,8 @@ corbeille y affichent de nouveau « Pas d'accès à cette page ». Rechargez a
   avec vous » ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
 - Projet : les pipelines sur GitHub ne gardent plus de trace de la construction des images, et gardent les fichiers
   d'installation une semaine au lieu de 90 jours ([#112](https://github.com/mxmahmoud/whispmind/issues/112)).
+- Dépendances : glob 15.0.14, pour GHSA-ph72-6qx5-m2gq et GHSA-w4g8-mp59-hhc3.
+  Rien ne l'atteignait ici de l'extérieur.
 
 ### Fixed
 

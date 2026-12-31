@@ -106,6 +106,8 @@ this page" again. Reload all open tabs then.
   ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
 - Project: the pipelines on GitHub keep no records of image builds any more, and installers for a week instead of 90
   days ([#112](https://github.com/mxmahmoud/whispmind/issues/112)).
+- Dependencies: glob 15.0.14, for GHSA-ph72-6qx5-m2gq and GHSA-w4g8-mp59-hhc3.
+  Nothing from outside reached it here.
 
 ### Fixed
 
