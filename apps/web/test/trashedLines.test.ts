@@ -12,7 +12,7 @@ import type { InTrash } from "@whispmind/shared";
 const { mouse } = vi.hoisted(() => ({ mouse: { used: true } }));
 vi.mock("../src/lib/mobile", () => ({ focusOnOpen: () => mouse.used }));
 
-import { openLines, removeLines, runAt, tellGone, TrashedLines, trashedRuns, type TrashedLinkSpec } from "../src/editor/trashedLines";
+import { drawnAlike, linkSpecOf, openLines, removeLines, runAt, tellGone, TrashedLines, trashedRuns, type TrashedLinkSpec } from "../src/editor/trashedLines";
 
 const PageLink = TiptapNode.create({
   name: "pageLink",
@@ -101,6 +101,41 @@ describe("lines that lead to pages in the trash", () => {
     expect(editor.sent).toBe(1);
     await told(editor, { a, b });
     expect(editor.sent).toBe(1);
+  });
+
+  it("are told of less often once there are many, as each time all are looked at", async () => {
+    const ids = Array.from({ length: 1000 }, (_, i) => `p${i}`);
+    const { editor, links } = edit(schema.node("doc", null, ids.map((id) => p(link(id)))));
+    vi.useFakeTimers();
+    try {
+      // Each answer of the server comes by itself.
+      for (const id of ids) {
+        await told(editor, { [id]: page(id) });
+        await vi.advanceTimersByTimeAsync(5);
+      }
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(editor.sent).toBeLessThan(80);
+      expect(links()[0]!.folds).toBe(1000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("have a link drawn again only when it is to be drawn otherwise, and not with each letter that is typed", async () => {
+    const doc = schema.node("doc", null, [p(link("a")), p(link("b")), p(link("c")), p("Below")]);
+    const { editor, links } = edit(doc);
+    await told(editor, { a: page("a"), b: page("b"), c: page("c") });
+    const before = links();
+    editor.view.dispatch(editor.state.tr.insertText("!", doc.content.size - 1));
+    const typed = links();
+    expect(typed[0]).not.toBe(before[0]);
+    expect(typed.map((spec, i) => drawnAlike(before[i], spec))).toEqual([true, true, true]);
+    // The first of them says how many they are, and whether all can be brought back.
+    await told(editor, { b: page("b", false) });
+    expect([before[0]!.restorable, links()[0]!.restorable]).toEqual([true, false]);
+    expect(links().map((spec, i) => drawnAlike(before[i], spec))).toEqual([false, true, true]);
+    expect([drawnAlike(undefined, undefined), drawnAlike(before[0], undefined), drawnAlike(undefined, before[0])]).toEqual([true, false, false]);
+    expect([linkSpecOf([{ spec: {} }]), linkSpecOf([{ spec: {} }, { spec: before[0] }])]).toEqual([undefined, before[0]]);
   });
 
   it("open while the cursor stands in one that nobody would see", async () => {

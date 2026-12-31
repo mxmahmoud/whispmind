@@ -40,10 +40,21 @@ export interface TrashedLinkSpec {
   /** On the first of the lines that are drawn as one: how many these are. */
   folds: number;
   open: boolean;
+  /** With `folds`: this person may restore all of them. */
+  restorable: boolean;
   /** It is one of those that are drawn as one. */
   among: boolean;
   /** Whether this person may write here now. */
   editable: boolean;
+}
+
+/** What a link was told by its decoration, if there is one. */
+export const linkSpecOf = (decorations: readonly unknown[]): TrashedLinkSpec | undefined =>
+  decorations.map((one) => (one as { spec: Partial<TrashedLinkSpec> }).spec).find((spec): spec is TrashedLinkSpec => spec.ownLine !== undefined);
+/** Whether two of these have a link draw itself in the same way. All are made anew with each letter that is typed. */
+export function drawnAlike(one: TrashedLinkSpec | undefined, other: TrashedLinkSpec | undefined): boolean {
+  if (!one || !other) return one === other;
+  return (Object.keys(one) as (keyof TrashedLinkSpec)[]).every((key) => one[key] === other[key]);
 }
 
 /** A paragraph with only a link to a page, and maybe the space that "/page" leaves beside it: which page. */
@@ -96,7 +107,7 @@ function draw(state: EditorState, { gone, open }: Known, editable: boolean): Dec
       const at = shown.indexOf(line);
       const drawn = at < 0 ? " trashed-line-out" : at > 0 && folds ? (isOpen ? " trashed-line-opened" : " trashed-line-folded") : "";
       decorations.push(Decoration.node(line.from, line.to, { class: `trashed-line${drawn}` }));
-      const spec: TrashedLinkSpec = { ownLine: true, folds: at === 0 ? folds : 0, open: isOpen, among: folds > 0, editable };
+      const spec: TrashedLinkSpec = { ownLine: true, folds: at === 0 ? folds : 0, open: isOpen, restorable: at === 0 && folds > 0 && shown.every(({ gone }) => mayRestore(gone)), among: folds > 0, editable };
       state.doc.nodesBetween(line.from, line.to, (node, pos) => {
         if (node.type.name === "pageLink") decorations.push(Decoration.node(pos, pos + node.nodeSize, {}, spec));
       });
@@ -106,7 +117,7 @@ function draw(state: EditorState, { gone, open }: Known, editable: boolean): Dec
   state.doc.descendants((node, pos) => {
     if (node.isTextblock) return !own.has(pos);
     if (node.type.name !== "pageLink" || !gone.has(node.attrs.pageId as string)) return true;
-    const spec: TrashedLinkSpec = { ownLine: false, folds: 0, open: true, among: false, editable };
+    const spec: TrashedLinkSpec = { ownLine: false, folds: 0, open: true, restorable: false, among: false, editable };
     decorations.push(Decoration.node(pos, pos + node.nodeSize, {}, spec));
     return false;
   });
@@ -163,22 +174,28 @@ const change = (editor: Editor, what: Change) => editor.view.dispatch(editor.sta
 
 /** What links have learned of their pages since the last time it was told, by their editor. */
 const waiting = new WeakMap<Editor, Map<string, Gone | null>>();
+/** From so many links on that lead nowhere, the next ones are told of together after a while: one ms for each of these, and no more than that. */
+const MANY = 50;
+const MOST_MS = 1000;
 /**
  * A link tells what the server said of its page (null: it is there). Told a moment later and all together: a link that draws itself may do
- * so while the editor is at work.
+ * so while the editor is at work. Each time all lines are looked at anew, so on a page with thousands of such links that comes less often.
  */
 export function tellGone(editor: Editor, pageId: string, gone: Gone | null) {
   const soon = waiting.get(editor);
   if (soon) return void soon.set(pageId, gone);
   waiting.set(editor, new Map([[pageId, gone]]));
-  queueMicrotask(() => {
+  const tell = () => {
     const told = waiting.get(editor)!;
     waiting.delete(editor);
     if (editor.isDestroyed) return;
     const known = trashedLinesKey.getState(editor.state);
     const news = [...told].filter(([id, why]) => (known?.gone.get(id) ?? null) !== why);
     if (known && news.length) change(editor, { tell: new Map(news) });
-  });
+  };
+  const many = trashedLinesKey.getState(editor.state)?.gone.size ?? 0;
+  if (many < MANY) queueMicrotask(tell);
+  else setTimeout(tell, Math.min(many, MOST_MS));
 }
 
 export const openLines = (editor: Editor, lines: readonly TrashedLine[], open: boolean) => change(editor, { open, pages: lines.map(({ pageId }) => pageId) });

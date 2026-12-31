@@ -8,7 +8,7 @@ import { useLinkedPage } from "../lib/queries";
 import { pageTitle } from "../lib/tree";
 import { goneOf, useRestore, type Gone } from "../lib/trash";
 import { pageIcon } from "../lib/icons";
-import { openLines, removeLines, runAt, tellGone, type TrashedLinkSpec } from "./trashedLines";
+import { linkSpecOf, openLines, removeLines, runAt, tellGone, type TrashedLinkSpec } from "./trashedLines";
 
 /**
  * A link to a page, with the page's icon and title as they are now. Its parts are those of the HTML in nodes.ts. While the page is in the
@@ -35,7 +35,7 @@ export function PageLinkView({ node, editor, decorations, deleteNode, getPos }: 
         </Link>
       </NodeViewWrapper>
     );
-  const spec = decorations.map((one) => (one as unknown as { spec: Partial<TrashedLinkSpec> }).spec).find((one) => one.ownLine !== undefined);
+  const spec = linkSpecOf(decorations);
   const lines = () => runAt(editor.state, getPos() ?? -1);
   if (!spec?.ownLine)
     return (
@@ -46,7 +46,7 @@ export function PageLinkView({ node, editor, decorations, deleteNode, getPos }: 
   const removeThis = () => removeLines(editor, lines().filter(({ from, to }) => from < getPos()! && getPos()! < to));
   return (
     <NodeViewWrapper as="span" className="page-link-gone page-link-gone-line" contentEditable={false}>
-      {!!spec.folds && <FoldedLines spec={spec as TrashedLinkSpec} lines={lines} onOpen={(open) => openLines(editor, lines(), open)} onRemove={() => removeLines(editor, lines())} />}
+      {!!spec.folds && <FoldedLines spec={spec} lines={lines} onOpen={(open) => openLines(editor, lines(), open)} onRemove={() => removeLines(editor, lines())} />}
       {(!spec.folds || spec.open) && (
         <GoneLine gone={gone} deleted={t("trash.pageDeleted")} onRemove={spec.editable ? removeThis : undefined} removeLabel={t("trash.removeLine")} among={spec.among} className={spec.folds ? "ps-5" : ""} />
       )}
@@ -57,7 +57,8 @@ export function PageLinkView({ node, editor, decorations, deleteNode, getPos }: 
 /** "10 pages in the trash", in the place of as many lines or, once opened, above them. */
 function FoldedLines({ spec, lines, onOpen, onRemove }: { spec: TrashedLinkSpec; lines: () => ReturnType<typeof runAt>; onOpen: (open: boolean) => void; onRemove: () => void }) {
   const { restore, busy } = useRestore();
-  const pages = lines().flatMap(({ gone }) => (typeof gone === "object" ? [gone] : []));
+  // As they are at the press: this is drawn again only when what it shows of them changes.
+  const all = () => lines().flatMap(({ gone }) => (typeof gone === "object" ? [gone.restoreId] : []));
   return (
     <span className="in-trash flex max-w-full flex-wrap items-center gap-x-1.5 text-sm text-neutral-500 dark:text-neutral-400" data-trashed-lines={spec.folds}>
       <button
@@ -72,9 +73,7 @@ function FoldedLines({ spec, lines, onOpen, onRemove }: { spec: TrashedLinkSpec;
       </button>
       {/* On a phone there is only room for them below, once the lines are opened. */}
       <span className={`flex flex-wrap items-center text-xs ${spec.open ? "max-sm:basis-full" : "max-sm:hidden"}`}>
-        {pages.length > 0 && pages.every(({ mayRestore }) => mayRestore) && (
-          <QuietButton disabled={busy} label={t("trash.restoreAll")} icon={<RotateCcw size={13} />} onClick={() => void restore(pages.map(({ restoreId }) => restoreId))} />
-        )}
+        {spec.restorable && <QuietButton disabled={busy} label={t("trash.restoreAll")} icon={<RotateCcw size={13} />} onClick={() => void restore(all())} />}
         {spec.editable && <QuietButton label={t("trash.removeLines")} onClick={onRemove} />}
       </span>
     </span>
