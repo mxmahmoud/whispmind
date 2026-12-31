@@ -174,6 +174,17 @@ describe("what of an answer is read aloud", () => {
     expect(sentencesToRead("| Task. | Due. |", false)).toEqual([]);
   });
 
+  it("takes a German date for no end of a sentence, and a number at the end for one", () => {
+    const answer = "Verstanden habe ich: Freitag, 1. Januar. Der Maler streicht den 2. Stock. Neu ist Zimmer 4. Licht fehlt noch. Es sind 3. Mehr nicht.";
+    const each = ["Verstanden habe ich: Freitag, 1. Januar.", "Der Maler streicht den 2. Stock.", "Neu ist Zimmer 4.", "Licht fehlt noch.", "Es sind 3.", "Mehr nicht."];
+    expect(sentencesToRead(answer, true, "de")).toEqual(each);
+    // Nor for half of one while it is written.
+    for (let i = 1; i <= answer.length; i++) {
+      const now = sentencesToRead(answer.slice(0, i), false, "de");
+      expect(now, answer.slice(0, i)).toEqual(each.slice(0, now.length));
+    }
+  });
+
   it("cuts a sentence without an end where a voice may breathe", () => {
     const long = sentencesToRead(`${"one two three, ".repeat(100)}end`, true);
     expect(long.length).toBeGreaterThan(3);
@@ -1456,6 +1467,20 @@ describe("the voice chat", () => {
     s.clear();
     await s.say("Undo that.");
     expect(s.log).toEqual(["ask Undo that."]);
+    s.chat.end();
+  });
+
+  it("says what became of the changes before what the app says after them, and not in the middle of that", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("Milk and bread for the list");
+    s.clear();
+    const text = "I'll put them on the list.";
+    s.answer({ text, written: true });
+    s.answer({ text: `${text}\n\nMilk is there already. I didn't add it again.`, written: true, made: ["Done."] });
+    expect(s.log).toEqual([`read ${text}`, "read Done.", "read Milk is there already."]);
+    s.answer({ text: `${text}\n\nMilk is there already. I didn't add it again.`, written: true, done: true, made: ["Done."], undo });
+    expect(s.log.slice(3)).toEqual(["read I didn't add it again.", `read ${undo}`, "end of text"]);
     s.chat.end();
   });
 

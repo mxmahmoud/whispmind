@@ -64,12 +64,31 @@ function parts(sentence: string): string[] {
   return out;
 }
 
+/**
+ * German writes an ordinal with a point: what ends in "Freitag, 1." goes on with "Januar", and "im 2." with "Stock". Behind "Zimmer 4." another
+ * sentence begins, and joined to that one a voice would read the number as an ordinal.
+ */
+const MONTHS = "januar jänner februar märz april mai juni juli august september oktober november dezember jan feb apr aug sep sept okt nov dez".split(" ");
+const NUMBER_LAST = /(?<![\p{L}\p{N}.,])\d{1,2}\.\s*$/u;
+const ORDINAL_LAST = /(?<!\p{L})(?:am|im|vom|zum|zur|der|die|das|den|dem|des)\s\d{1,2}\.\s*$/iu;
+/** Whether a sentence goes on behind such a number. Of a word that is still being written it is enough that it may become a month. */
+function goesOn(sentence: string, next: string): boolean {
+  if (ORDINAL_LAST.test(sentence)) return true;
+  const [, word, rest] = /^\s*(\p{L}*)(.*)$/su.exec(next)!;
+  return NUMBER_LAST.test(sentence) && MONTHS.some((month) => (rest ? month === word!.toLowerCase() : month.startsWith(word!.toLowerCase())));
+}
+
 /** The sentences of a text; a line of its own (an entry of a list) is one, also without a full stop. */
 function sentences(text: string, language: Locale): string[] {
   const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(language, { granularity: "sentence" }) : null;
   // The addresses first: they have dots and question marks of their own.
   return withoutAddresses(text, language).split("\n").flatMap((line) => {
-    const all = segmenter ? [...segmenter.segment(line)].map((s) => s.segment) : (line.match(/[^.!?…]+(?:[.!?…]+(?=\s|$)|$)/g) ?? []);
+    const cut = segmenter ? [...segmenter.segment(line)].map((s) => s.segment) : (line.match(/[^.!?…]+(?:[.!?…]+(?=\s|$)|$)/g) ?? []);
+    const all: string[] = [];
+    for (const one of cut) {
+      if (language === "de" && all.length && goesOn(all.at(-1)!, one)) all.push(all.pop()! + one);
+      else all.push(one);
+    }
     return all.map(clean).filter((s) => /[\p{L}\p{N}]/u.test(s)).flatMap(parts);
   });
 }

@@ -813,7 +813,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
     }
     // What became of its changes is said as soon as it is known, and not at the end: the answer may go on for a while to
     // look something up, or be stopped, or break off, and what was changed stays changed.
-    more.push(...ofMade(a));
+    // When they come, that is behind what was written before them and before what the app says after them, and not in the middle of that.
+    const before = toldMade.size || wholeAt < 0 ? ready.length : sentencesToRead(a.text.slice(0, wholeAt), true, language).length;
+    more.splice(Math.max(0, more.length - Math.max(0, ready.length - before)), 0, ...ofMade(a));
     // Before the first search or page of the web, once for an answer, and after what it wrote before it.
     if (a.web && !told.has("web")) {
       more.push(words("ai.voice.looksUp"));
