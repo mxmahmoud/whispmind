@@ -12,24 +12,33 @@ import { loadHelp } from "./help.js";
 import { createMeter, KEPT_DAYS, priceOf, today } from "./usage.js";
 import { createSearch } from "./web.js";
 import {
-  heardText,
+  heardIn,
   isSound,
   languageOf,
+  listenMs,
   listenRequest,
   MAX_AUDIO,
   MAX_SECONDS as MAX_VOICE_SECONDS,
   MAX_SPEECH,
-  modelNames,
+  modelList,
   modelsRequest,
+  otherWay,
+  plainer,
   readingService,
   recordingOf,
+  refusalOf,
+  samplesOf,
   soundOf,
+  speakMs,
   speakRequest,
   speechService,
   speechWords,
   tooLong,
   VOICE_MS,
+  wavOf,
+  wholeSound,
 } from "./voice.js";
+import { askInTurn, createRests, NoneAnswered } from "./voice-models.js";
 import {
   chosenLevel,
   choices,
@@ -127,6 +136,7 @@ const TEXTS = {
     voiceAway: "The speech service can't be reached.",
     voiceSlow: "The speech service took too long to answer.",
     voiceBad: "The answer of the speech service can't be used.",
+    voiceNone: "None of the models of the speech service answers at the moment.",
     admins: "Only an administrator can do this.",
     ownSession: "Only the person themselves can allow the web, from the app they are signed in to.",
     webGuests: "Looking things up on the web isn't open to guests.",
@@ -170,6 +180,7 @@ const TEXTS = {
     voiceAway: "Le service vocal est injoignable.",
     voiceSlow: "Le service vocal a mis trop de temps à répondre.",
     voiceBad: "La réponse du service vocal est inutilisable.",
+    voiceNone: "Aucun des modèles du service vocal ne répond pour le moment.",
     admins: "Seul un administrateur peut faire cela.",
     ownSession: "Seule la personne elle-même peut autoriser le web, depuis l'application où elle est connectée.",
     webGuests: "La recherche sur le web n'est pas ouverte aux invités.",
@@ -215,6 +226,7 @@ const TEXTS = {
     voiceAway: "Der Sprachdienst ist nicht erreichbar.",
     voiceSlow: "Der Sprachdienst hat zu lange für die Antwort gebraucht.",
     voiceBad: "Die Antwort des Sprachdienstes ist nicht verwendbar.",
+    voiceNone: "Gerade antwortet keines der Modelle des Sprachdienstes.",
     admins: "Das kann nur ein Administrator.",
     ownSession: "Nur die Person selbst kann das Web erlauben, in der App, in der sie angemeldet ist.",
     webGuests: "Gäste können die Websuche nicht nutzen.",
@@ -258,6 +270,7 @@ const TEXTS = {
     voiceAway: "No se puede acceder al servicio de voz.",
     voiceSlow: "El servicio de voz tardó demasiado en responder.",
     voiceBad: "La respuesta del servicio de voz no se puede usar.",
+    voiceNone: "En este momento no responde ningún modelo del servicio de voz.",
     admins: "Solo un administrador puede hacerlo.",
     ownSession: "Solo la propia persona puede permitir la web, desde la aplicación en la que ha iniciado sesión.",
     webGuests: "Buscar en la web no está disponible para los invitados.",
@@ -301,6 +314,7 @@ const TEXTS = {
     voiceAway: "Il servizio vocale non è raggiungibile.",
     voiceSlow: "Il servizio vocale ha impiegato troppo tempo a rispondere.",
     voiceBad: "La risposta del servizio vocale non è utilizzabile.",
+    voiceNone: "Al momento nessun modello del servizio vocale risponde.",
     admins: "Solo un amministratore può farlo.",
     ownSession: "Solo la persona stessa può consentire il web, dall'app in cui ha effettuato l'accesso.",
     webGuests: "La ricerca sul web non è disponibile per gli ospiti.",
@@ -344,6 +358,7 @@ const TEXTS = {
     voiceAway: "Konuşma hizmetine ulaşılamıyor.",
     voiceSlow: "Konuşma hizmetinin yanıt vermesi çok uzun sürdü.",
     voiceBad: "Konuşma hizmetinin yanıtı kullanılamıyor.",
+    voiceNone: "Konuşma hizmetinin modellerinden hiçbiri şu anda yanıt vermiyor.",
     admins: "Bunu yalnızca bir yönetici yapabilir.",
     ownSession: "Webe yalnızca kişinin kendisi, oturum açtığı uygulamadan izin verebilir.",
     webGuests: "Web araması misafirlere açık değil.",
@@ -387,6 +402,7 @@ const TEXTS = {
     voiceAway: "يتعذّر الوصول إلى خدمة الكلام.",
     voiceSlow: "استغرقت خدمة الكلام وقتًا طويلًا للرد.",
     voiceBad: "لا يمكن استخدام ردّ خدمة الكلام.",
+    voiceNone: "لا يستجيب أي نموذج من نماذج خدمة الكلام حاليًا.",
     admins: "لا يمكن أن يفعل ذلك إلا مسؤول.",
     ownSession: "لا يمكن أن يسمح بالويب إلا الشخص نفسه، من التطبيق الذي سجّل دخوله فيه.",
     webGuests: "البحث في الويب غير متاح للضيوف.",
@@ -842,11 +858,22 @@ export function activate(whispmind) {
   const hearing = speechService(s, { base, apiKey });
   const canHear = !!hearing && !hearing.problem;
   const browserHears = s.voiceBrowser === true;
-  /** What either may go by, and whether the service takes it: one that refused it isn't given it again until the plugin restarts. */
+  /** What either may go by. */
   const words = speechWords(s);
-  let takesWords = words.length > 0;
   const reading = readingService(s, { base, apiKey });
   const canRead = !!reading && !reading.problem && !!reading.speak;
+  /** Which of their models failed lately, and are left out for a while. */
+  const rests = createRests();
+  /** How each model takes what it is asked, by its use and name: one that refused something isn't asked for it again until the plugin restarts. */
+  const ways = new Map();
+  /** The models of a use for administrators, in the order they are asked, and why one of them failed lately. */
+  const rowOf = (service, row) =>
+    row.map(({ model, voice }) => {
+      const failed = rests.lately(service, model);
+      // The only one is asked every time.
+      if (row.length === 1) delete failed?.until;
+      return { model, ...(voice === undefined ? {} : { voice }), ...(failed ? { failed } : {}) };
+    });
   /** What is wrong with the service that only reads aloud, if there is one. */
   const readingProblem = reading?.own ? (reading.problem ?? (reading.speak ? null : "no_model")) : null;
   if (hearing?.problem) whispmind.log.warn(`speech service: ${hearing.problem}`);
@@ -1019,24 +1046,28 @@ export function activate(whispmind) {
     // How speech becomes text ("service": the speech service, "browser": its own recognition; null: no voice chat nor
     // dictation) and who reads aloud ("service", or "device": a voice of the device), with where the sound goes, and in
     // `speakHost` where the text to read aloud goes when that is elsewhere. `own`, beside a service: their own recognition
-    // may be used too, where a page can't record for the service. `words`: what the phone's may go by, as administrators typed it.
+    // may be used too, where a page can't record for the service, or none of its models answers. `auto`: the service finds out the
+    // language by itself, if it is asked to. `words`: what the phone's may go by, as administrators typed it.
     voice: {
       listen: canHear ? "service" : browserHears ? "browser" : null,
       speak: canRead ? "service" : "device",
       host: canHear ? hearing.host : null,
       ...(canRead && !(canHear && hearing.host === reading.host) ? { speakHost: reading.host } : {}),
       seconds: MAX_VOICE_SECONDS,
+      ...(canHear ? { auto: true } : {}),
       ...(canHear && browserHears ? { own: true } : {}),
       ...(browserHears && words.length ? { words } : {}),
       ...(user.role === "admin"
         ? {
             ...(hearing?.problem ? { problem: hearing.problem } : {}),
             ...(readingProblem ? { speakProblem: readingProblem } : {}),
-            // The model set for each use, "" for none, and the voice that reads; null where there is no service that could be asked.
+            // The first model set for each use, "" for none, and the voice that reads; null where there is no service that could be asked.
             models: {
               listen: canHear ? hearing.listen : null,
               ...(reading && !reading.problem ? { speak: reading.speak, voice: reading.voice } : { speak: null, voice: null }),
             },
+            // All of them, with what went wrong lately.
+            rows: { listen: canHear ? rowOf(hearing, hearing.listens) : [], speak: canRead ? rowOf(reading, reading.speaks) : [] },
           }
         : {}),
     },
@@ -2237,11 +2268,16 @@ export function activate(whispmind) {
     if (!there) throw fail(404, "not_enabled", "voiceOff");
     if (!configured) throw fail(409, "not_configured", "notConfigured");
   };
+  /** Errors that say of the service itself that it isn't there: another of its models can't be reached either. */
+  const NOT_THERE = /^(?:ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|EHOSTDOWN|ENETUNREACH|ERR_TLS.*|CERT_.*|DEPTH_ZERO.*|SELF_SIGNED.*|UNABLE_TO_.*)$/;
+  /** A readable error with why the model failed, for the next one to be asked (see askInTurn and refusalOf). */
+  const failing = (error, failure) => Object.assign(error, { failure });
+  const badVoice = () => failing(typed(502, "provider_error", text("voiceBad"), "refused"), { why: "odd" });
   /**
-   * Asks a speech service, for `use(answer)`; throws a readable error when it can't be reached or refuses. Null when it answers with
-   * one of the `optional` states, as it doesn't have what is asked for.
+   * Asks a model of a speech service, for `use(answer)`; throws a readable error with `failure` when it can't be reached or refuses. Null when
+   * it answers with one of the `optional` states, as it doesn't have what is asked for. `signal` ends the request.
    */
-  async function askSpeech(user, service, model, { url, optional, ...sent }, use) {
+  async function askSpeech(user, service, model, { url, optional, signal, ...sent }, use) {
     const { detailed } = wording(user);
     const call = new AbortController();
     calls.add(call);
@@ -2250,28 +2286,117 @@ export function activate(whispmind) {
       try {
         // As the model's, only the address the administrator typed may be on the local network. It is never left for
         // another one: a redirection counts as a refusal.
-        res = await whispmind.net.request(url, { method: "POST", timeoutMs: VOICE_MS, idleMs: VOICE_MS, ...sent, allowPrivate: true, signal: call.signal });
+        const ends = signal ? AbortSignal.any([call.signal, signal]) : call.signal;
+        res = await whispmind.net.request(url, { method: "POST", timeoutMs: VOICE_MS, idleMs: VOICE_MS, ...sent, allowPrivate: true, signal: ends });
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
-        if (why === "timeout") throw typed(502, "provider_slow", text("voiceSlow"), "timeout");
-        throw typed(502, "unreachable", detailed(text("voiceAway"), why), "down");
+        if (why === "timeout") throw failing(typed(502, "provider_slow", text("voiceSlow"), "timeout"), { why: "slow" });
+        const failure = NOT_THERE.test(e?.code ?? "") ? { why: "away", stops: true } : { why: "down" };
+        throw failing(typed(502, "unreachable", detailed(text("voiceAway"), why), "down"), failure);
       }
       if (res.ok && !res.interrupted) return await use(res);
       if (optional?.includes(res.status)) return null;
       const raw = res.stream ? await readAll(res.stream, 64 * 1024) : res.body.toString("utf8");
       const detail = errorDetail(raw, res.status, [service.key]);
       const kind = errorKind(res.status, raw, res.headers);
-      if (!kind) throw typed(502, "provider_error", text("refused", { detail: user.role === "admin" ? detail : `HTTP ${res.status}` }), "refused");
-      throw typed(502, kind.code, detailed(text(kind.text, { model }), detail), kind.kind, kind.retryAfterMs);
+      const failure = res.ok ? { why: "down" } : refusalOf(res.status, raw, kind, { model, headers: res.headers });
+      if (!kind) throw failing(typed(502, "provider_error", text("refused", { detail: user.role === "admin" ? detail : `HTTP ${res.status}` }), "refused"), failure);
+      throw failing(typed(502, kind.code, detailed(text(kind.text, { model }), detail), kind.kind, kind.retryAfterMs), failure);
+    } catch (e) {
+      // The plugin stops: no other model is asked.
+      throw call.signal.aborted ? call.signal.reason : e;
     } finally {
       calls.delete(call);
     }
   }
-  const badVoice = () => typed(502, "provider_error", text("voiceBad"), "refused");
+  /**
+   * Asks the models of a use in turn, with `ask(one, { signal, … })` for each, and gives { value, model } of the one that answered. None
+   * did: the error says why, with `device: true` when the service can't do it now, whatever is said or read next: the browser then goes
+   * on with what the device has. Without that, it was this one recording or text. `signal`: the person's connection.
+   */
+  async function askRow(user, service, row, { first, signal, ask }) {
+    const several = row.length > 1;
+    const told = (model, { why, status }) => whispmind.log.warn(`speech service: ${model}: ${why}${status ? ` (HTTP ${status})` : ""}`);
+    try {
+      return await whileHere(signal, (signal) => askInTurn({ rests, service, row, first, signal, told, ask: (one, { last }) => ask(one, { several, last, signal }) }));
+    } catch (e) {
+      if (!(e instanceof NoneAnswered)) throw e;
+      const { detailed } = wording(user);
+      const device = { device: true };
+      if (e.same) throw e.failures[0].error;
+      const ended = several ? e.failures.find(({ error }) => error.failure.stops) : e.failures[0];
+      if (ended) throw Object.assign(ended.error, { details: { ...ended.error.details, ...device } });
+      const each = e.failures.map(({ model, error }) => `${model}: ${error.message}`).join(" ");
+      if (e.limited) throw typed(502, "provider_rate_limited", detailed(text("rateLimited"), each), "rate_limited", e.waitMs, device);
+      throw typed(502, "provider_down", detailed(text("voiceNone"), each), "down", e.waitMs, device);
+    }
+  }
+
+  /** A recording as text by one model, asked again without what it doesn't take: { text, language }. */
+  async function hearWith(user, model, { recording, data, language }, sent) {
+    const known = `listen ${model}`;
+    const takes = ways.get(known) ?? { words: words.length > 0, names: true, broke: false };
+    let way = { words: takes.words, names: takes.names && !language };
+    for (;;) {
+      const by = way.words ? words : [];
+      try {
+        const heard = await askSpeech(user, hearing, model, { ...listenRequest(hearing, model, recording, data, { language, words: by, names: way.names }), ...sent }, (res) => {
+          const said = heardIn(res.body.toString("utf8"), by);
+          if (!said) throw badVoice();
+          return said;
+        });
+        // Understood without them: it was them that it refused. One that broke on the longer answer is asked for it once more.
+        const names = language ? takes.names : way.names || (!!way.broke && !takes.broke);
+        ways.set(known, { words: way.words, names, broke: language ? takes.broke : !!way.broke });
+        return heard;
+      } catch (e) {
+        const other = e?.failure && plainer(e.failure, way);
+        if (!other) throw e;
+        way = other;
+      }
+    }
+  }
+
+  /**
+   * A text read aloud by one model, as something to stream: asked again for another format, or without a voice, where it doesn't take what it
+   * was asked for. `whole`: the sound is waited for to its end, as another model can still read what this one breaks off.
+   */
+  async function readWith(user, { model, voice, shared }, said, { whole, ...sent }) {
+    const known = `speak ${model}`;
+    let way = ways.get(known) ?? { voice, format: "mp3" };
+    for (;;) {
+      try {
+        const sound = await askSpeech(user, reading, model, { ...speakRequest(reading, said, { model, ...way }), ...sent }, async (res) => {
+          if (!isSound(res.headers)) {
+            res.stream.destroy();
+            throw badVoice();
+          }
+          const samples = samplesOf(res.headers, way.format);
+          if (!samples && !whole) return closing(soundOf(res.stream), res.stream);
+          let data;
+          try {
+            data = await wholeSound(res.stream);
+          } catch (e) {
+            const slow = e?.message === "timeout";
+            throw failing(typed(502, slow ? "provider_slow" : "unreachable", text(slow ? "voiceSlow" : "voiceAway"), slow ? "timeout" : "down"), { why: slow ? "slow" : "down" });
+          }
+          if (!data.length) throw badVoice();
+          return [samples ? wavOf(data, samples) : data];
+        });
+        ways.set(known, way);
+        return sound;
+      } catch (e) {
+        const other = e?.failure && otherWay(e.failure, { ...way, shared });
+        if (!other) throw e;
+        way = other;
+      }
+    }
+  }
 
   // What was said in one turn, as text. The recording is the body itself; it is handed on, and kept nowhere. `lang` says
-  // which language was spoken, where that isn't the account's: somebody may read English and speak German.
-  whispmind.route("POST", "/voice/text", async ({ user, body, query }) => {
+  // which language was spoken, where that isn't the account's: somebody may read English and speak German. With "auto" the
+  // service finds it out, and the answer says which one it was, when that is known.
+  whispmind.route("POST", "/voice/text", async ({ user, body, query, signal }) => {
     checkVoice(user, canHear);
     const recording = recordingOf(body);
     if (!recording) throw fail(415, "bad_recording", "voiceKind");
@@ -2279,53 +2404,51 @@ export function activate(whispmind) {
     if (tooLong(recording, body.length)) throw fail(400, "too_long", "voiceLong", { max: MAX_VOICE_SECONDS });
     const giveBack = reserve(user.id, "voice");
     const language = languageOf(query?.lang, whispmind.locale());
-    const heard = (by) =>
-      askSpeech(user, hearing, hearing.listen, listenRequest(hearing, recording, body, language, by), (res) => {
-        const said = heardText(res.body.toString("utf8"), by);
-        if (said === null) throw badVoice();
-        return { text: said.slice(0, MAX_MESSAGE) };
-      });
     try {
-      const guided = takesWords ? await heard(words) : null;
-      if (guided) return guided;
-      const plain = await heard([]);
-      // Understood without them: it was the words that it refused.
-      takesWords = false;
-      return plain;
+      const { value, model } = await askRow(user, hearing, hearing.listens, {
+        signal,
+        ask: (one, { signal, ...place }) => hearWith(user, one.model, { recording, data: body, language }, { signal, timeoutMs: listenMs(recording.seconds, place) }),
+      });
+      return { text: value.text.slice(0, MAX_MESSAGE), model, ...(!language && value.language ? { language: value.language } : {}) };
     } catch (e) {
-      giveBack();
+      if (!e?.counts) giveBack();
       throw e;
     }
   });
 
   // A piece of an answer read aloud, as it is spoken. What it is called never comes from the service: a page it sent
-  // instead would be one of this address.
-  whispmind.route("POST", "/voice/speech", async ({ user, body }) => {
+  // instead would be one of this address. `model`: the one that read the piece before, as the header of its sound said, for
+  // the answer to go on in that voice.
+  whispmind.route("POST", "/voice/speech", async ({ user, body, signal }) => {
     checkVoice(user, canRead);
     const said = body && typeof body.text === "string" ? body.text.trim() : "";
     if (!said || said.length > MAX_SPEECH) throw fail(400, "bad_text", "voiceText");
     const giveBack = granted(budget.read(user.id, said.length));
     try {
-      return await askSpeech(user, reading, reading.speak, speakRequest(reading, said), (res) => {
-        if (!isSound(res.headers)) {
-          res.stream.destroy();
-          throw badVoice();
-        }
-        return whispmind.stream(closing(soundOf(res.stream), res.stream), "application/octet-stream");
+      const { value, model } = await askRow(user, reading, reading.speaks, {
+        first: body.model,
+        signal,
+        ask: (one, { signal, ...place }) => {
+          const timeoutMs = speakMs(said.length, place);
+          return readWith(user, one, said, { signal, timeoutMs, idleMs: timeoutMs, whole: place.several });
+        },
       });
+      return whispmind.stream(value, "application/octet-stream", { "x-voice-model": encodeURIComponent(model) });
     } catch (e) {
-      giveBack();
+      if (!e?.counts) giveBack();
       throw e;
     }
   });
 
-  // The names of the models a speech service has, for an administrator to choose from in the settings: asked only at their
-  // press, of the service as it is saved. One without such a list, or with another kind of answer, has no names to offer.
+  // The models a speech service has, for an administrator to choose from in the settings: asked only at their press, of the
+  // service as it is saved. One without such a list, or with another kind of answer, has none to offer. `models`: only the names.
   whispmind.route("GET", "/voice/models", async ({ user, query }) => {
     if (user.role !== "admin") throw fail(403, "forbidden", "admins");
-    const service = query.for === "speak" ? reading : hearing;
+    const use = query.for === "speak" ? "speak" : "listen";
+    const service = use === "speak" ? reading : hearing;
     if (!service || service.problem) throw fail(404, "not_enabled", "voiceOff");
-    return { models: (await askSpeech(user, service, "", modelsRequest(service), (res) => modelNames(res.body.toString("utf8")))) ?? [] };
+    const list = (await askSpeech(user, service, "", modelsRequest(service, use), (res) => modelList(res.body.toString("utf8"), use))) ?? [];
+    return { models: list.map((m) => m.name), list };
   });
 
   // The answer as page blocks, when it is accepted.
