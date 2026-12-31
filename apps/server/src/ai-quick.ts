@@ -1623,7 +1623,7 @@ function lastPlacesOf(db: Db, userId: string, conversation: Conversation, answer
 const notesMade = (db: Db, userId: string, conversation: Conversation, answer: string, pageId: string): ReadonlySet<string> =>
   new Set(
     storedBefore(db, userId, conversation, answer, ["applied"], ["append_to_page"]).flatMap(({ proposal }) =>
-      proposal.targetId === pageId && !isTakenBack(undoView(proposal).undo) ? notesIn(String((proposal.arguments as { markdown?: unknown }).markdown)) : [],
+      proposal.targetId === pageId && !isTakenBack(undoView(proposal).undo) ? notesIn(String((proposal.arguments as { markdown?: unknown }).markdown), isOnlyDay) : [],
     ),
   );
 
@@ -2059,6 +2059,9 @@ function saysAllOf(db: Db, userId: string, zone: string, old: EarlierChange, wri
   return withoutWaiting(db, userId, zone, alike, [old], new Set(), () => true, (draft) => ({ markdown: String(draft.arguments.markdown), there: [], waiting: [] })).rows.reduce((n, one) => n + one, 0) >= rows.length;
 }
 
+/** What notes are called: a heading that says no more than this says nothing. */
+const NOTES_NAMED = /^(?:notes?|notiz(?:en)?|notas?|appunt[oi]|not(?:lar)?(?:im|um)?|(?:ال)?ملاحظ\p{L}+)$/u;
+
 /** Fits the notes of an answer to the pages they are added to (ai-additions.ts): the lines of the notes before count for those after them. */
 function notesFitted(app: FastifyInstance, userId: string, conversation: Conversation, answer: string, question: string, open: readonly EarlierChange[]): (draft: ChangeDraft, waits: boolean) => FittedNote {
   const { db } = app;
@@ -2068,7 +2071,7 @@ function notesFitted(app: FastifyInstance, userId: string, conversation: Convers
     const id = String(targetId);
     let page = known.get(id);
     if (!page) {
-      const held = new Set(open.flatMap((one) => (one.tool === "append_to_page" && one.targetId === id ? notesIn(String(one.arguments.markdown)) : [])));
+      const held = new Set(open.flatMap((one) => (one.tool === "append_to_page" && one.targetId === id ? notesIn(String(one.arguments.markdown), isOnlyDay) : [])));
       page = { end: endOf(app, id), made: notesMade(db, userId, conversation, answer, id), held, now: new Set(), title: wordsOf(getChain(db, id)[0]?.title ?? "") };
       known.set(id, page);
     }
@@ -2076,12 +2079,14 @@ function notesFitted(app: FastifyInstance, userId: string, conversation: Convers
     const fits = fitNote(markdown, {
       end,
       message: question,
-      namesPlace: (word) => title.includes(word) || PLACE_NAMED.test(word),
+      namesDays: DAYS_MEANT.test(fold(question)),
+      isDay: isOnlyDay,
+      namesPlace: (word) => title.includes(word) || PLACE_NAMED.test(word) || NOTES_NAMED.test(word),
       isThere: (note) => !again && (end.items.has(note) || (made.has(note) && end.lines.has(note))),
       isWaiting: (note) => !again && waits && held.has(note),
       isTwice: (note) => !again && now.has(note),
     });
-    for (const note of notesIn(fits.markdown)) now.add(note);
+    for (const note of notesIn(fits.markdown, isOnlyDay)) now.add(note);
     return fits;
   };
 }
