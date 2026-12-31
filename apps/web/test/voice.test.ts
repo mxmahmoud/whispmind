@@ -13,6 +13,7 @@ vi.hoisted(() => {
 });
 
 import { aiRunsApi } from "../src/ai/api";
+import { changesKey } from "../src/ai/UndoChange";
 import { keepAwake } from "../src/ai/voice/awake";
 import { createVoiceChat, LONG_MS, NOTHING_MS, THINKS_MS, WRITES_MS, type Refusal, type VoiceAnswer, type VoiceChatOptions } from "../src/ai/voice/chat";
 import { EarError, IDLE_MS, recognitionEar, recorderEar, type EarEvents, type Turn } from "../src/ai/voice/ear";
@@ -1277,6 +1278,16 @@ describe("the voice chat", () => {
       await s.say("Annulla");
       expect(s.log).toEqual(["ask Annulla"]);
       s.chat.end();
+      // What ends the work elsewhere is a no here.
+      for (const words of ["Mach das nicht", "Doch nicht", "Never mind", "Stop"]) {
+        const other = waiting();
+        await suggested(other);
+        other.mouth().onDone();
+        other.clear();
+        await other.say(words);
+        expect([words, other.log]).toEqual([words, [says("ai.voice.wont"), "end of text"]]);
+        other.chat.end();
+      }
     });
 
     it("takes no yes for one to a question that the device had no voice for", async () => {
@@ -1347,8 +1358,10 @@ describe("the voice chat", () => {
       s.clear();
       await s.say("Apply it");
       expect(s.log).toEqual(["apply"]);
-      made(["Done."]);
+      made(["Done.", undo]);
       await settle();
+      // The other question is still open: the last thing they hear is what a yes is one to.
+      expect(s.log.slice(1)).toEqual(["read Done.", `read ${undo}`, says("ai.voice.askWebFor", { words: "pool" }), "end of text"]);
       s.mouth().onDone();
       s.clear();
       await s.say("Yes");
@@ -3376,6 +3389,28 @@ describe("the microphone and the speech service", () => {
       await w.pass(2000);
       await w.say("Yes");
       expect([sent.length, w.c.asked.slice(1)]).toEqual([1, ["Yes"]]);
+      await w.leave();
+    });
+
+    it("says of nothing that it is done where the answer asks for something else, and all it changed was made before", async () => {
+      const sent = server();
+      const v = await talk();
+      const all = [made(row("p1"))];
+      await noted(v, all, { content: "Milk is on the list. Shall I confirm the delivery, too?" });
+      await v.pass(2000);
+      await v.say("Confirm");
+      await v.pass(100);
+      expect([sent.length, v.c.asked.slice(1)]).toEqual([0, ["Confirm"]]);
+      expect(v.spoken.slice(-1)).not.toEqual(["Done."]);
+      await v.leave();
+      // A yes to the voice's own question is no other one's, also when the card was pressed in between.
+      const w = await talk();
+      await noted(w, [row("p1")], { content: "Milk and eggs. Anything else?" });
+      w.client.setQueryData(changesKey("c1"), [made(row("p1"))]);
+      await w.pass(2000);
+      await w.say("Yes");
+      await w.pass(100);
+      expect([sent.length, w.c.asked.length, w.spoken.at(-1)]).toEqual([0, 1, "Done."]);
       await w.leave();
     });
 

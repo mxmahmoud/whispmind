@@ -324,7 +324,7 @@ export function VoiceChat(props: VoiceChatProps) {
           const { current: shown } = meant;
           if (!shown || shown.answer !== onScreenNow.current?.answer || !(now.current.free?.() ?? true)) return null;
           if (agreed && shown.answer !== follow.current!.of(now.current.messages)?.message.answer) return null;
-          const doing = applyByWord(qc.current, shown, language);
+          const doing = applyByWord(qc.current, shown, { language, agreed });
           return doing && doing.then(({ said, undo }) => [...said, ...(undo ? [spoken("ai.voice.undo", undefined, language)] : [])]);
         },
         ask: (question, before) => {

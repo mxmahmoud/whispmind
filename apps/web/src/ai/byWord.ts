@@ -14,6 +14,7 @@ import { changesKey, newState } from "./UndoChange";
 /** What is read of a message of the conversation. */
 interface Message {
   role: string;
+  content?: string;
   pending?: boolean;
   /** The id its changes are kept under. */
   answer?: string;
@@ -24,6 +25,8 @@ interface Message {
 export interface OnScreen {
   answer: string;
   changes: readonly AiProposalPreview[];
+  /** Its own words ask something. */
+  asks: boolean;
 }
 
 /** Those of the newest message, as the cards show them now; null when it is no answer, is still written, or changes nothing. */
@@ -33,7 +36,7 @@ export function useOnScreen(messages: readonly Message[]): OnScreen | null {
   // The cards read them, and this only looks at what they have.
   const { data } = useQuery({ queryKey: changesKey(answer ?? ""), queryFn: () => aiRunsApi.changes(answer!), enabled: false });
   const changes = data === undefined ? m?.changes : data;
-  return answer && changes?.length ? { answer, changes } : null;
+  return answer && changes?.length ? { answer, changes, asks: /[?؟]/.test(m!.content ?? "") } : null;
 }
 
 const isOpen = (c: AiProposalPreview) => c.proposal.status === "open";
@@ -84,14 +87,15 @@ function outcome(asked: ReadonlySet<string>, now: readonly AiProposalPreview[], 
 
 /**
  * Applies what of these changes a word is enough for, as they were on the screen when it was said. One whose tick the person took away stays
- * as it is. Null where nothing waits and not all is made: the words are about something else then. `language`: of the sentences, when that
- * isn't the interface's.
+ * as it is. Null where nothing waits, unless all is made and the answer asks nothing: a "confirm" is about what it asks then, and nobody is
+ * told that this is done. `language`: of the sentences, when that isn't the interface's. `agreed`: the app has asked itself, and it is a yes
+ * to that.
  */
-export function applyByWord(qc: QueryClient, shown: OnScreen | null, language?: Locale): Promise<ByWord> | null {
+export function applyByWord(qc: QueryClient, shown: OnScreen | null, { language, agreed = false }: { language?: Locale; agreed?: boolean } = {}): Promise<ByWord> | null {
   if (!shown) return null;
   const { answer, changes } = shown;
   const open = changes.filter(isOpen);
-  if (!open.length && !changes.every(isMade)) return null;
+  if (!open.length && (!changes.every(isMade) || (shown.asks && !agreed))) return null;
   const asked = open.filter((c) => !isUnticked(qc, answer, c));
   const say = (key: MessageKey, params?: Record<string, string | number>) => (language ? tIn(language, key, params) : t(key, params));
   if (!open.length) return Promise.resolve({ said: [say("ai.voice.made")], stays: false, undo: false });

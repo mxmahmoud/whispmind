@@ -465,7 +465,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     const applied = plainly || (offer && agreeWords(text)) ? options.apply?.(!plainly) : null;
     if (applied) return void act(text, applied);
     // "Annulla" is how one turns it down, and also how one takes back what was made beside it, where the voice has just said so.
-    if (offer && consentWords(text) === "no" && !(latest?.undo && actsOnAnswer(text))) {
+    if (offer && (consentWords(text) === "no" || cancelWords(text)) && !(latest?.undo && actsOnAnswer(text))) {
       say([words("ai.voice.wont")]);
       return voice().end();
     }
@@ -486,7 +486,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
     const said = await doing;
     // They went on meanwhile: what came of it stands in the conversation.
     if (mine !== round || is("over") || is("paused") || (turn && (spoke || finished))) return;
-    say(said);
+    // What the assistant asks about the web is still open, and a yes is one to that: they hear it once more.
+    say(asking && latest?.consent ? [...said, webQuestion(latest.consent)] : said);
     voice().end();
   }
 
@@ -753,6 +754,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     tell(a);
   }
 
+  const webQuestion = (about: NonNullable<VoiceAnswer["consent"]>) => (about.words ? words("ai.voice.askWebFor", { words: about.words }) : words("ai.voice.askWeb"));
   const failedAtOnce = (a: VoiceAnswer) => a.failed && !a.text && !a.broke;
   /** Whether there is anything to say of an answer that is there, or to do after it. */
   function news(a: VoiceAnswer): boolean {
@@ -782,7 +784,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
       asking = true;
       repeat = null;
       // What it changed before it stopped is said first, if it wasn't yet: the question is about something else.
-      say([...ofMade(a), a.consent.words ? words("ai.voice.askWebFor", { words: a.consent.words }) : words("ai.voice.askWeb")]);
+      say([...ofMade(a), webQuestion(a.consent)]);
       return voice().end();
     }
     // The person has stopped the reading, or has said what comes next: they hear what came of it, and not all of it.
