@@ -52,7 +52,9 @@ this page" again. Reload all open tabs then.
   after it. Only "Cancel", pressed or said on its own, ends the work (docs/AI_ASSISTANT.md,
   [#66](https://github.com/mxmahmoud/whispmind/issues/66)).
 - Voice chat: a button turns the microphone off, and so does M on the keyboard. Nothing is heard or sent until you turn
-  it on again, and the assistant goes on reading and working ([#67](https://github.com/mxmahmoud/whispmind/issues/67)).
+  it on again, and the assistant goes on reading and working. Half a sentence stays in the window, to send or to
+  discard; with a speech service it can't be kept, and the window says that it wasn't sent
+  ([#67](https://github.com/mxmahmoud/whispmind/issues/67)).
 - Voice chat: choose how fast the voice speaks, from 0.75 to 1.75 times as fast. It is kept on the device, and counts
   for every voice there ([#68](https://github.com/mxmahmoud/whispmind/issues/68)).
 - Voice chat: the window shows for how long an answer has been worked on, what waits, and the thinking effort
@@ -62,7 +64,8 @@ this page" again. Reload all open tabs then.
   or rests on something from outside you tick yourself. When you ask only to delete, all of it is ticked, and the
   button says how many go (docs/AI_ASSISTANT.md, [#65](https://github.com/mxmahmoud/whispmind/issues/65)).
 - Assistant: a change that moves a page to the trash says how many pages below go with it, and so does the button for
-  several (docs/AI_ASSISTANT.md, [#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+  several. When a page and one below it are both ticked, both go, and **Undo all** puts each back where it was
+  (docs/AI_ASSISTANT.md, [#65](https://github.com/mxmahmoud/whispmind/issues/65)).
 - Assistant: a line above the changes says whether they are made or wait for you, whatever the answer says
   ([#65](https://github.com/mxmahmoud/whispmind/issues/65)).
 - Assistant: every change that waits says why, and names what was read from outside. Once you have applied it, you can
@@ -89,15 +92,16 @@ this page" again. Reload all open tabs then.
 - Voice chat: during long work the voice says once what it does, and after 20 seconds that it takes longer and that you
   can go on talking. Then it listens. Where an answer has no words of its own, the voice names up to three of the
   suggested changes ([#66](https://github.com/mxmahmoud/whispmind/issues/66)).
-- Voice command: while you speak, the field has a line of its own, and **Send** waits until the command is over
-  ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
+- Voice command: while you speak, the field has a line of its own, and **Send** waits until the command is over. When
+  the field was empty, the greyed **Voice chat** button keeps its place until then, so that no button moves under your
+  finger ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
 - Trash: a link to a page in it shows the name struck through and **Restore**, in place of "No access to this page". So
   do databases, linked views, synced blocks, charts, calendars and the other widgets, and the page itself at its
   address. The text of your pages isn't changed: once a page is restored, all links to it work again, in every open tab
   (docs/EDITOR.md, [#72](https://github.com/mxmahmoud/whispmind/issues/72)).
 - Trash: whoever can neither restore a page nor write in the one that links to it doesn't see such lines. Public pages,
-  exports and paper leave them out as well, and keep the name in a sentence
-  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+  exports and paper leave them out as well, and keep the name in a sentence. A public page never names a page that was
+  in the trash already when its link was made ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
 - Links to a page that isn't shared with you, or was deleted, say "Deleted or not shared with you"
   ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
 - Project: the pipelines on GitHub keep no records of image builds any more, and installers for a week instead of 90
@@ -118,27 +122,45 @@ this page" again. Reload all open tabs then.
   ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
 - Assistant: an empty reply of the AI service no longer ends the answer. The server asks once more by itself, which
   counts as one more request of the day ([#70](https://github.com/mxmahmoud/whispmind/issues/70)).
+- Assistant: a note was lost without a word when the AI model only said that it was writing it down. The model is asked
+  once more now, and if nothing comes of it, the answer says that nothing was changed. When it says that it has written
+  something already, that isn't checked yet ([#75](https://github.com/mxmahmoud/whispmind/issues/75)).
+- Assistant: when you say "go ahead" while new pages, a text for a page or deletions wait for your press, the very same
+  ones are no longer suggested a second time. The answer says that they wait already. Before, a page could be made
+  twice.
+- Assistant: a note added to an open page that ends with a list stands right below its last entry. Before, an empty
+  line came between the notes.
 - Assistant: a change that you undid more than 30 days ago is still shown as undone, and the assistant no longer takes
   it for made ([#65](https://github.com/mxmahmoud/whispmind/issues/65)).
 - Assistant: when you applied a change of an older answer, its page was marked as from outside if something the answer
   had read was marked since. Only what the answer itself was given counts now
   ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
 - Assistant: the card of a change no longer links to a page that is in the trash or no longer shared with you.
+- Assistant: when an undo was refused, the answer named the page. If that title came from outside, the assistant was
+  given it with the next message as if it were your own words. Such an answer counts as from outside now.
+- Assistant: a suggested change that was being applied just as the server was stopped, as for an update, ended as
+  failed with "Internal server error". It stays open now, and the app shows what was done once the server is back.
 - Assistant: a question of more than 8,000 characters lost its end without a word. It is no longer sent: it stays in
-  the field, and the chat says why ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
+  the field, and the chat says why. A question about a selected passage was cut at 2,000 characters in the same way. It
+  is refused now, with the reason ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
 - Assistant: **Stop**, pressed while a new conversation was still being created, was ignored, and the question was
   answered all the same.
 - Voice chat: an answer that failed without a word ended the listening. The voice says so now, and listens again
   ([#66](https://github.com/mxmahmoud/whispmind/issues/66)).
 - Voice chat: a "yes" said before the assistant asked whether it may look something up on the web is never taken for
   the answer to that ([#66](https://github.com/mxmahmoud/whispmind/issues/66)).
-- Voice chat: **Try again** under a spoken question asks it as a spoken one again, and the answer is read aloud.
+- Voice chat: **Try again** under a spoken question asks it as a spoken one again, and the answer is read aloud, also
+  when the one before it had already changed something.
+- Voice chat: the end of the conversation stays in view when the window of the voice chat grows.
 - Voice command: what you had said was lost when the tab was hidden while a speech service still had to understand it
   ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
 - Trash: when something can't be restored or deleted, it says why; before, nothing happened
   ([#71](https://github.com/mxmahmoud/whispmind/issues/71)).
 - Trash: a subpage that is deleted for good takes its line out of the page it was in
   ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Guests: the open tabs of guests, and of others whom only some pages of a space are shared with, were told the ids,
+  never the titles, of other pages in that space when these were renamed. They hear only of what is shared with them
+  now.
 - Pages: moving a subpage whose link was made with **/page** takes that link along
   ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
 - Pages: "Recently visited" is up to date after a page was deleted or restored
