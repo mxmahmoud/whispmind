@@ -667,7 +667,7 @@ export interface AiRunProposalView {
   /** Null when all the model wrote is in it. */
   leftOut: AiLeftOut | null;
   status: AiProposalStatus;
-  /** What applying it made or changed: the id of a page, a row or, for several rows, their database (all open at /page/:id). */
+  /** What applying it made or changed, while its owner can open it: the id of a page, a row or, for several rows, their database (all at /page/:id). */
   appliedRef: string | null;
   /** Rows added before one was refused (they are the first of the suggestion's rows); 0 for anything else. */
   added: number;
@@ -682,6 +682,11 @@ export interface AiRunProposalView {
   trust: AiTrustSpace[];
   /** With "untrusted": nobody else can read what it writes, and it waits only for what was read for it. */
   onlyRead?: true;
+  /**
+   * With "outside", also once it is applied: the first pages from outside that were read for it, as far as its owner can read them. Their
+   * names are outside texts as well: to show to the person, and not to be given to a model.
+   */
+  outsideRead?: AiProposalPlace[];
   /** Whether it can be taken back; null when there is nothing to take back (any more: AI_UNDO_DAYS). */
   undo: AiUndoState | null;
   /** What stayed when it was taken back or made again, since somebody has changed it: names, to show as plain text. */

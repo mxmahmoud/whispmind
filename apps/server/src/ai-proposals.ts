@@ -553,10 +553,11 @@ export async function applyProposal(
     return proposal;
   }
   // What was read for it from outside, or of the words of others, may stand there now, also after a look or while their space was
-  // trusted: it causes no change without one later either, as long as that isn't trusted.
+  // trusted: it causes no change without one later either, as long as that isn't trusted. An answer of the chat knows itself whether it
+  // was given such a text. Only of a run are the sources looked at, as they are now.
   if (applied.wrote.length) {
     const read = resultOf(db, proposal.runId);
-    if (readsOutside(db, read)) noteOutside(db, applied.wrote, "answer");
+    if (typeof read?.outside === "boolean" ? read.outside || read.web === true : readsOutside(db, read)) noteOutside(db, applied.wrote, "answer");
     for (const id of applied.wrote) noteRead(db, user.id, id, waitsIn(read).others);
   }
   const error = applied.error === null ? null : applied.done ? t("error.aiProposalPartly", { done: applied.done, total: applied.total, reason: applied.error }) : applied.error;
@@ -683,21 +684,46 @@ export interface Waiting {
   others: string[];
   /** By the change's id: the spaces in which others can read what it writes. */
   places: Record<string, string[]>;
+  /** The first pages from outside that the answer was given, where that was kept (OUTSIDE_SHOWN at most). */
+  outsideFrom: string[];
 }
+
+/** The most pages from outside that are named beside a change. */
+const OUTSIDE_SHOWN = 3;
 
 /** Why each change of a quick answer waited when it was made, as the answer's result keeps it. */
 export function waitsIn(result: unknown): Waiting {
-  const { waits, others, places } = (result ?? {}) as { waits?: unknown; others?: unknown; places?: unknown };
+  const { waits, others, places, outsideFrom } = (result ?? {}) as { waits?: unknown; others?: unknown; places?: unknown; outsideFrom?: unknown };
+  const ids = (list: unknown) => (Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : []);
   return {
     why: waits && typeof waits === "object" ? (waits as Waiting["why"]) : {},
-    others: Array.isArray(others) ? others.filter((id): id is string => typeof id === "string") : [],
+    others: ids(others),
     places: places && typeof places === "object" ? (places as Waiting["places"]) : {},
+    outsideFrom: ids(outsideFrom).slice(0, OUTSIDE_SHOWN),
   };
 }
 
-/** Why an open change waits, as things are now: a space trusted since is no reason any more. */
+/**
+ * What was read from outside for a change that waits for it, or did until it was applied, by name: only pages that this person can read as
+ * things are now. These names are for the person alone, and never for a model.
+ */
+function outsideRead(db: Db, userId: string, p: { id: string; status: string }, { why, outsideFrom }: Waiting): Pick<AiRunProposalView, "outsideRead"> {
+  if (!["open", "applied"].includes(p.status) || !why[p.id]?.includes("outside")) return {};
+  const read = outsideFrom.flatMap((id) => placeOf(db, userId, id) ?? []);
+  return read.length ? { outsideRead: read } : {};
+}
+
+/** Whether the person's changes are applied at once by now, by the same rule as when they are made (ai-quick.ts). */
+function appliesNow(db: Db, userId: string): boolean {
+  const { aiRuns, aiRunGuests } = getInstanceSettings(db);
+  const them = db.select({ role: users.role, applies: users.applyAiChanges }).from(users).where(eq(users.id, userId)).get();
+  return aiRuns && !!them?.applies && (them.role !== "guest" || aiRunGuests);
+}
+
+/** Why an open change waits, as things are now: that they are asked first, or a space trusted since, is no reason any more. */
 function waitingNow(db: Db, userId: string, p: { id: string; status: string }, { why, others, places }: Waiting): Pick<AiRunProposalView, "waits" | "trust" | "onlyRead"> {
-  const waits = p.status === "open" ? (why[p.id] ?? []) : [];
+  const kept = p.status === "open" ? (why[p.id] ?? []) : [];
+  const waits = kept.includes("off") && appliesNow(db, userId) ? kept.filter((reason) => reason !== "off") : kept;
   if (!waits.includes("untrusted")) return { waits, trust: [] };
   const trusted = trustedSpaces(db, userId);
   const readers = untrusted(places[p.id] ?? [], trusted);
@@ -805,12 +831,14 @@ export function proposalView(app: FastifyInstance, userId: string, p: typeof aiR
     summary: p.summary,
     leftOut: leftOut ?? null,
     status: p.status,
-    appliedRef: p.appliedRef,
+    // Only while it can be opened: not once it is in the trash, deleted, or no longer shared with them.
+    appliedRef: p.appliedRef && placeOf(db, userId, p.appliedRef) ? p.appliedRef : null,
     added: added ?? 0,
     error: p.error,
     createdAt: p.createdAt.toISOString(),
     decidedAt: p.decidedAt?.toISOString() ?? null,
     ...waitingNow(db, userId, p, waiting),
+    ...outsideRead(db, userId, p, waiting),
     ...undoView(p),
     stays: heldView(app, userId, p),
   };
