@@ -194,8 +194,9 @@ export function useByWord(messages: readonly Message[]) {
     takes: (words: string): boolean => applyWords(words) && !!shown && (shown.changes.some(isOpen) || !!toldAbove(qc, shown)),
     apply: async (): Promise<void> => {
       const { said, stays, more = [] } = (await applyByWord(qc, shown)) ?? { said: [], stays: false };
-      // Its cards stand further up, where nobody sees that they are done.
-      const above = !messages.at(-1)?.answer || !shown?.changes.some(isOpen);
+      // Cards further up are out of sight: nobody sees that they are done.
+      const here = messages.at(-1)?.answer;
+      const above = !shown?.changes.some(isOpen) || shown.of.some(({ answer, changes }) => answer !== here && changes.some(isOpen));
       setTold(shown && (stays || above || more.length > 0) ? { of: standing(qc, shown), text: [...said, ...more].join(" ") } : null);
     },
     /** To be shown beside the field: what stayed open and why, or that all is done where that is out of sight. */

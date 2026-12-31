@@ -1006,8 +1006,12 @@ describe("several changes of an answer that wait", () => {
 
     it("tells what still waits further up, and makes that at the same word once more", async () => {
       const cards: Record<string, AiProposalPreview[]> = { a1: [newPage(1)], a2: [newPage(2)], a3: [newPage(3)] };
+      const rest: { speaksOf?: { answer: string; change: string }[] } = {};
+      let again = () => {};
       const Talk = () => {
-        const talk = Object.entries(cards).flatMap(([answer, changes]) => [{ role: "user" }, { role: "assistant", content: "A page.", answer, changes }]);
+        const [, setTimes] = React.useState(0);
+        again = () => setTimes((n) => n + 1);
+        const talk = Object.entries(cards).flatMap(([answer, changes]) => [{ role: "user" }, { role: "assistant", content: "A page.", answer, changes, ...(answer === "a3" ? rest : {}) }]);
         typed = useByWord(talk);
         return (
           <>
@@ -1031,6 +1035,14 @@ describe("several changes of an answer that wait", () => {
       await enter("Apply");
       expect([sent.slice(1), note()]).toEqual([[["a1", ["n1"]], ["a2", ["n2"]]], "Done."]);
       expect(typed.takes("Apply")).toBe(false);
+      // The rest of a list that broke off is made, and the part before it waits: one word is for that, and says that it is done, as those cards are out of sight.
+      sent.length = 0;
+      Object.assign(cards, { a1: [newPage(1)], a2: [] });
+      rest.speaksOf = [{ answer: "a1", change: "n1" }];
+      for (const [answer, changes] of Object.entries(cards)) qc.setQueryData([...aiRunKey(answer), "changes"], changes);
+      await React.act(async () => again());
+      await enter("Apply");
+      expect([sent, note()]).toEqual([[["a1", ["n1"]]], "Done."]);
       for (const spy of spies) spy.mockRestore();
     });
 
