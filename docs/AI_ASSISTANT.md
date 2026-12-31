@@ -1954,8 +1954,10 @@ could, not by guessing at authors:
 
   In place of one that is left out stands a sentence of the server's, with what became of its changes in numbers.
 - **Where it came from**: `outsideFrom` of an answer (in its result in `ai_runs`, and in the message of the conversation) names up
-  to three pages, rows or databases that `outside` came of, by the id of what is noted. It is for the person's card, and is in no
-  message to a model.
+  to three pages, rows or databases that `outside` came of, by the id of what is noted, or of the page itself where the person can't
+  read that one. It is for the person's card, and is in no message to a model.
+- **What the app itself names**: its own sentences may hold the title of a page or row that no model was given, as when an undo is
+  refused or a change waits already. Such an answer counts as given that text, since the conversation is read again.
 - The name of a space is a text of whoever may write there, and counts like any other once it is given. When something is to be
   done, it is given only of a space that the message names, that holds the open page, or of which something else is given: the
   spaces of others are else left out of the list of places, also where nothing of the person's own fits the message, and the

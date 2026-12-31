@@ -93,7 +93,7 @@ work again, in every page and in every open tab, exactly where they stood.
 
 - Whoever can neither restore the page nor write in the one that links to it doesn't see such lines, and reads only the
   name in a sentence. So do the visitors of a [public page](#public-links-password-and-end-date), and exports and paper leave
-  the lines out as well.
+  the lines out as well. A page that was in the trash already when its public link was made is never named there.
 - **Trash**, at the bottom of the sidebar, lists what you may restore, by space. Tick several entries, or **Select all** of
   a space, and restore or delete them together from the bar below. Deleting for good asks once, with the number. What couldn't
   be done stays ticked, with the reason below its name: for example a row whose unique value another row has by now.

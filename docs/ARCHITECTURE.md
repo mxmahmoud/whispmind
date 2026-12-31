@@ -64,7 +64,8 @@ A page that can't be opened answers 404, whatever the reason. The three routes w
 `not_found`. No text is changed when a page goes to the trash or comes back: links are only drawn otherwise in the
 meantime (`editor/trashedLines.ts`, `components/InTrash.tsx`), and `dead-lines.ts` leaves lines out of public pages and
 exports. The event `trash` tells open tabs which pages went or came, all of them at once, and each tab reads again what shows
-one of these or a page below it. Only a page deleted for good takes its line out of the page it was in. The app restores and
+one of these or a page below it. Somebody whom only some pages of a space are shared with hears of these alone, as with the
+event `page`, and is never given the id of a page above theirs that isn't shared with them. Only a page deleted for good takes its line out of the page it was in. The app restores and
 deletes for good with `POST /api/trash/restore` and `/api/trash/delete` (`{ "ids": [ … ] }`, up to 500), which check each entry
 by itself and answer `{ "done", "failed": [{ "id", "reason" }] }`; tokens can't use them. `trash.test.ts` covers it.
 
