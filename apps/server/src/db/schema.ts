@@ -1629,6 +1629,8 @@ export const pageTasks = sqliteTable(
     // The people it mentions.
     mentions: text("mentions", { mode: "json" }).$type<string[]>().notNull().default([]),
     repeat: text("repeat"),
+    // Checked, the day from which it is to be done again.
+    repeatAt: text("repeat_at"),
     // When it was seen checked (null when it was already checked when first seen).
     checkedAt: integer("checked_at", { mode: "timestamp_ms" }),
   },

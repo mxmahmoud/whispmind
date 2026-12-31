@@ -1203,13 +1203,14 @@ function buildServer(
         dueFrom: day.optional().describe("Only those with a date from this day on, YYYY-MM-DD."),
         dueTo: day.optional().describe("Only those with a date up to this day, YYYY-MM-DD."),
         includeDone: z.boolean().optional().describe(`Also the to-dos checked in the last ${TASKS_DONE_DAYS} days, after the open ones.`),
+        today: day.optional().describe("The day it is for the person, YYYY-MM-DD, on which repeating ones may be open again. Without it, the server's day."),
         limit: z.number().int().min(1).max(500).default(100),
       },
       annotations: read,
     },
-    async ({ spaceId, pageId, mine, dueFrom, dueTo, includeDone, limit }) => {
+    async ({ spaceId, pageId, mine, dueFrom, dueTo, includeDone, today, limit }) => {
       const params = new URLSearchParams({ soonest: "true" });
-      for (const [key, value] of Object.entries({ workspaceId: spaceId, pageId, mine: mine && "true" })) if (value) params.set(key, value);
+      for (const [key, value] of Object.entries({ workspaceId: spaceId, pageId, mine: mine && "true", today })) if (value) params.set(key, value);
       const { tasks, done, truncated } = await call<TasksResponse>("GET", `/tasks?${params}`);
       const { reminders } = await call<{ reminders: Reminder[] }>("GET", `/reminders${spaceId ? `?workspaceId=${encodeURIComponent(spaceId)}` : ""}`);
       const period = !!(dueFrom || dueTo);
@@ -1768,7 +1769,7 @@ function buildServer(
     {
       title: "Check off to-dos",
       description:
-        "Checks to-dos of list_todos (or unchecks them), in their pages, where people see it at once, or marks reminders as done. One that repeats is open again from its next day on (backOn), when somebody next opens its page in the app. One whose text changed meanwhile is refused, and the others are done. For tasks that are rows of a database, use update_database_row.",
+        "Checks to-dos of list_todos (or unchecks them), in their pages, where people see it at once, or marks reminders as done. One that repeats is open again from its next day on (backOn). One whose text changed meanwhile is refused, and the others are done. For tasks that are rows of a database, use update_database_row.",
       inputSchema: {
         todos: z
           .array(

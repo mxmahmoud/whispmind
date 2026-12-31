@@ -53,6 +53,9 @@ export function taskHref(task: Pick<TaskEntry, "pageId" | "key">): string {
   return `/page/${task.pageId}${task.key.startsWith("b:") ? `#block-${task.key.slice(2)}` : `#task-${task.key.slice(2)}`}`;
 }
 
+/** The day it is for the person ("YYYY-MM-DD") as the app sends it with the list; elsewhere it is `today` in the address. */
+export const TODAY_HEADER = "x-whispmind-today";
+
 /** How many days "Done lately" goes back. */
 export const TASKS_DONE_DAYS = 7;
 

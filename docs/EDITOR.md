@@ -201,7 +201,8 @@ list* in the "/" menu); database rows keep their own filtered views.
   this device, holds for the **Tasks** widget too, and a line says how many others are still to do, with *Show all*. A
   to-do written under a planned one is only listed if it is planned itself. *Done lately* lists everything as before.
 - **Check a box** in the list and it is checked in its page, for everyone who has it open, and kept in the page's
-  history. A repeating to-do behaves as in its page: it unchecks by itself on its next day, with its date moved.
+  history. A repeating to-do is there again on its next day, with its date moved, also when nobody has opened its page
+  since; the page itself follows once somebody does.
 - **Click the text** to open the page at that to-do: the page scrolls to it and shows it for a moment.
 - **Done lately**, at the bottom, lists what was checked in the last 7 days, here or in the pages: uncheck one to put
   it back on the list.

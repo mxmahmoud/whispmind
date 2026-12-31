@@ -127,8 +127,11 @@ describe("to-dos", () => {
     const content = JSON.stringify(ok(await boris.get(`/api/pages/${page}/content`)).content);
     expect(content).toContain('"date":"2026-12-30"');
     expect(content).toContain('"repeatAt":"2027-01-04"');
-    expect((await tool("list_todos")).todos.map((t: { text: string }) => t.text)).toEqual(["Fix the lift today"]);
-    const after = await tool("list_todos", { includeDone: true });
+    const today = "2027-01-01";
+    expect((await tool("list_todos", { today })).todos.map((t: { text: string }) => t.text)).toEqual(["Fix the lift today"]);
+    // On its day it is there again, though nobody has opened its page.
+    expect((await tool("list_todos", { today: "2027-01-04" })).todos.map((t: { text: string }) => t.text)).toEqual(["Water the plants", "Fix the lift today"]);
+    const after = await tool("list_todos", { includeDone: true, today });
     expect(after.todos.slice(1)).toMatchObject([{ checked: true, checkedAt: expect.any(String) }, { checked: true }]);
     expect((await activity()).filter((a) => a.action === "task.check").map((a) => a.pageId)).toEqual([page, page]);
     expect((await tool("list_page_versions", { pageId: page })).versions[0]).toMatchObject({ agent: "Agent" });

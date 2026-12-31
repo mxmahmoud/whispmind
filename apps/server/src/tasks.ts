@@ -1,6 +1,6 @@
 import * as Y from "yjs";
-import { and, eq, gte, or, sql, type SQL } from "drizzle-orm";
-import { atLeast, dayString, isPlannedTask, nextTaskDay, parseTaskRepeat, TASKS_DONE_DAYS, tasksByDate, type PageRole, type TaskEntry, type TasksResponse } from "@whispmind/shared";
+import { and, eq, gt, gte, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { atLeast, dayString, isCalendarDay, isPlannedTask, nextTaskDay, parseTaskRepeat, TASKS_DONE_DAYS, tasksByDate, type PageRole, type TaskEntry, type TasksResponse } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, pageTasks } from "./db/schema.js";
 import { CONTENT_FIELD, prosemirrorToText, type ProseMirrorNode } from "./collab.js";
@@ -15,6 +15,8 @@ export interface FoundTask {
   date: string | null;
   mentions: string[];
   repeat: string | null;
+  /** Of a repeating one that is checked: the day from which it is to be done again. */
+  repeatAt: string | null;
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
@@ -47,20 +49,32 @@ export function findTasks(content: ProseMirrorNode | null | undefined): FoundTas
             .slice(0, TEXT_MAX)
         : "";
       const repeat = parseTaskRepeat(node.attrs?.repeat) ? String(node.attrs!.repeat) : null;
+      const checked = isChecked(node.attrs?.checked);
+      const back = node.attrs?.repeatAt;
       out.push({
         position: out.length,
         blockId: typeof node.attrs?.blockId === "string" && node.attrs.blockId ? node.attrs.blockId : null,
         text,
-        checked: isChecked(node.attrs?.checked),
+        checked,
         date,
         mentions,
         repeat,
+        repeatAt: checked && typeof back === "string" && isCalendarDay(back) ? back : null,
       });
     }
     for (const c of node.content ?? []) walk(c);
   };
   if (content) walk(content);
   return out;
+}
+
+/**
+ * A to-do as it stands on a day: a repeating one that was checked is open again from its next day on, and has that day as its date. Its page
+ * says so only once somebody opens it there, which writes it (resetDueTasks in the editor).
+ */
+export function taskOn<T extends Pick<FoundTask, "checked" | "date" | "repeat" | "repeatAt">>(task: T, today: string): T {
+  if (!task.checked || !task.repeatAt || task.repeatAt > today) return task;
+  return { ...task, checked: false, repeatAt: null, date: task.repeat && task.date ? task.repeatAt + task.date.slice(10) : task.date };
 }
 
 /** The key the list gives a to-do: its block id when no other to-do of the page has the same, else its rank. */
@@ -192,14 +206,16 @@ const MAX_DONE = 100;
  * Every to-do of the pages the user can read, outside the trash and templates: those still to do, and those checked
  * in the last days. Filters: a space, a page, only those mentioning the user, only those with a date, only those planned
  * (isPlannedTask). The last one leaves those checked lately as they are: a box ticked by mistake is found there.
- * `soonest` puts them by date instead of by page, so that no page changed long ago hides what is overdue.
+ * `soonest` puts them by date instead of by page, so that no page changed long ago hides what is overdue. `today`: the day it is for
+ * the person (the server's, when it isn't known), on which repeating ones may be open again (taskOn).
  */
 export function listTasks(
   db: Db,
   userId: string,
-  filters: { workspaceId?: string; pageId?: string; mine?: boolean; dated?: boolean; planned?: boolean; soonest?: boolean } = {},
+  filters: { workspaceId?: string; pageId?: string; mine?: boolean; dated?: boolean; planned?: boolean; soonest?: boolean; today?: string } = {},
   now = new Date(),
 ): TasksResponse {
+  const { today = dayString(now) } = filters;
   // Pages changed since the last reading first: the list is always up to date.
   while (refreshPageTasks(db, 500) === 500);
 
@@ -236,8 +252,9 @@ export function listTasks(
     }
     return out;
   };
-  const open = read(eq(pageTasks.checked, false));
-  const done = read(and(eq(pageTasks.checked, true), gte(pageTasks.checkedAt, since)));
+  const again = read(and(eq(pageTasks.checked, true), lte(pageTasks.repeatAt, today))).map((r) => ({ ...r, task: { ...taskOn(r.task, today), checkedAt: null } }));
+  const open = [...read(eq(pageTasks.checked, false)), ...again];
+  const done = read(and(eq(pageTasks.checked, true), gte(pageTasks.checkedAt, since), or(isNull(pageTasks.repeatAt), gt(pageTasks.repeatAt, today))));
 
   // Who may read and edit each page, worked out once per page.
   const reader = pageReader(db, userId);
@@ -315,18 +332,30 @@ function yTaskItems(doc: Y.Doc): Y.XmlElement[] {
   return out;
 }
 
+/** The date in a to-do's own line that counts as its (see findTasks). */
+function yTaskDate(item: Y.XmlElement): Y.XmlElement | undefined {
+  const line = item.toArray()[0];
+  if (!(line instanceof Y.XmlElement) || line.nodeName === "taskList") return undefined;
+  return line.toArray().find((c): c is Y.XmlElement => c instanceof Y.XmlElement && c.nodeName === "dateMention" && DATE.test(String(c.getAttribute("date"))));
+}
+
 /**
- * Checks or unchecks a to-do in its page's document. A repeating to-do checked gets the day it unchecks, as in the
- * editor (after today, or after its date when that is later). Returns that day, null when it has none, and undefined when the
- * to-do isn't there any more.
+ * Checks or unchecks a to-do in its page's document, `task` being what the page holds. A repeating to-do checked gets the day it
+ * unchecks, as in the editor (after today, or after its date when that is later). One that is open again since its last time (taskOn)
+ * gets the date of this time with it; its reminder is left as it is, as there is nothing to remind of any more. Returns that day, null when
+ * it has none, and undefined when the to-do isn't there any more.
  */
-export function setTaskChecked(doc: Y.Doc, task: FoundTask, checked: boolean, today = dayString(new Date())): string | null | undefined {
-  const el = yTaskItems(doc)[task.position];
+export function setTaskChecked(doc: Y.Doc, stored: FoundTask, checked: boolean, today = dayString(new Date())): string | null | undefined {
+  const el = yTaskItems(doc)[stored.position];
   if (!el) return undefined;
+  const task = taskOn(stored, today);
+  // Open by now without a word in its page, which the editor writes there.
+  if (task !== stored && !checked) return null;
   const rule = checked ? parseTaskRepeat(el.getAttribute("repeat")) : null;
   const day = task.date?.slice(0, 10);
   const repeatAt = rule && nextTaskDay(rule, day && day > today ? day : today);
   doc.transact(() => {
+    if (task.date && task.date !== stored.date) yTaskDate(el)?.setAttribute("date", task.date);
     el.setAttribute("checked", checked as unknown as string);
     if (repeatAt) el.setAttribute("repeatAt", repeatAt);
     else if (el.getAttribute("repeatAt") !== undefined) el.removeAttribute("repeatAt");
@@ -334,10 +363,10 @@ export function setTaskChecked(doc: Y.Doc, task: FoundTask, checked: boolean, to
   return repeatAt;
 }
 
-/** Notes at once in the list that a to-do was checked from it (the page's content is saved a moment later). */
-export function noteTaskChecked(db: Db, pageId: string, position: number, checked: boolean, now = new Date()) {
+/** Notes at once in the list that a to-do was checked from it (the page's content is saved a moment later): `task` as it stood, `repeatAt` as it was set. */
+export function noteTaskChecked(db: Db, pageId: string, task: FoundTask, checked: boolean, repeatAt: string | null = null, now = new Date()) {
   db.update(pageTasks)
-    .set({ checked, checkedAt: checked ? now : null })
-    .where(and(eq(pageTasks.pageId, pageId), eq(pageTasks.position, position)))
+    .set({ checked, date: task.date, repeatAt, checkedAt: checked ? now : null })
+    .where(and(eq(pageTasks.pageId, pageId), eq(pageTasks.position, task.position)))
     .run();
 }
