@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # No record of each image build is kept with the run: anybody could download them, and nobody needs them.
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
+
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -117,6 +121,7 @@ jobs:
           name: sbom
           path: sbom.cdx.json
           if-no-files-found: warn
+          retention-days: 30
 
   workflow-audit:
     name: Workflow audit

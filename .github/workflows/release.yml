@@ -21,6 +21,8 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  # No record of each image build is kept with the run: anybody could download them, and nobody needs them.
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
 
 jobs:
   test:
