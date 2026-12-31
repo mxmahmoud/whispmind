@@ -17,10 +17,10 @@ changes ported later from these sources, listed below. How far each source has b
 reviewed and not taken, or not yet, with the reason. Whispmind follows the original project's version numbers: each of
 its releases carries the number of the original's latest release it holds and includes Whispmind's own changes since
 its previous release; a release with only Whispmind's own changes, between two of the original's releases, takes the
-next patch number, and so does one that holds a release of the original whose number Whispmind already used; Whispmind
-returns to the original's numbers with the original's next release that is higher (see
-[CONTRIBUTING.md](../../CONTRIBUTING.md#releases)). Its first release, 6.1.0, holds the original's releases up to
-6.1.0.
+next patch number, or the next minor number when it brings larger new functions; one that holds a release of the
+original whose number Whispmind already used takes the next free patch number; Whispmind returns to the original's
+numbers with the original's next release that is higher (see [CONTRIBUTING.md](../../CONTRIBUTING.md#releases)). Its
+first release, 6.1.0, holds the original's releases up to 6.1.0.
 
 | Source | Upstream commits | What was ported |
 | --- | --- | --- |

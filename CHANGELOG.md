@@ -10,7 +10,139 @@ from.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers follow Nootion's, which use
 [Semantic Versioning](https://semver.org/): a release carries the number of Nootion's latest release it holds; one with
 only Whispmind's own changes, or holding a release of Nootion whose number Whispmind already used, takes the next free
-patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
+patch number. One with larger new functions of Whispmind's own may take the next minor number (see
+[CONTRIBUTING.md](CONTRIBUTING.md#releases)).
+
+## [6.5.0] - 2026-12-31
+
+Whispmind 6.5.0 is about talking with the assistant. A voice command waits while you think: a pause no longer ends it,
+and it may last a quarter of an hour. In a voice chat you can interrupt at any time while the work goes on, turn the
+microphone off, and choose how fast the voice speaks. When the assistant suggests several changes, one press makes them
+all, and your notes no longer wait for a press only because some table holds rows from the web. The trash tells the
+truth: a link to a page in it says so and has **Restore** beside it, where it used to say that you had no access. The
+number 6.5.0 is Whispmind's own, for a release with larger new functions: the latest release of Nootion in it is still
+6.4.0.
+
+What to know before upgrading: make a backup of the data folder, as before every update. There are no migrations, and
+nobody has to sign in again. After the update, reload all open tabs. The apps of 6.4.3 go on working with the new
+server; the Android app's own voice takes the speed you choose from version 6.5.0 of the app on. A page that was marked
+as from outside before the update keeps its mark, and changes that rest on it go on waiting for you: if the words are
+your own, take the mark off with **No longer count as from outside…** in the page's **⋯** menu. An older conversation
+keeps its thinking effort: where that is "Maximum", choose "Standard" there for quick spoken answers. A question to the
+assistant that names no table and no day may take one lookup more, which counts as a request.
+
+If you write scripts or plugins: a spoken question sent to the assistant is answered at the effort "Fast" unless
+`effortChosen: true` goes with its `effort`. `POST /api/ai/runs/:id/apply` and `/dismiss` decide on several suggested
+changes at once, for the person signed in and not with an API token (docs/AI_ASSISTANT.md).
+
+Going back to 6.4.3 works, and you don't need that backup for it. Links to pages in the trash then say "No access to
+this page" again. Reload all open tabs then.
+
+### Added
+
+- Voice command: it waits while you think. Pressed once, it listens until you press the tick, or until half a minute
+  has passed without a word; the last ten seconds are counted down above the field. The words appear in the field while
+  you speak, for up to 15 minutes, and a cross discards them. With a speech service, a long recording is sent in parts,
+  and "…" stands where one couldn't be understood (docs/AI_ASSISTANT.md,
+  [#84](https://github.com/mxmahmoud/whispmind/issues/84)).
+- Voice chat: you can interrupt it at any time, and the work goes on. A press on the large button, or anywhere in the
+  window, makes the voice silent, and it listens at once. What you say while an answer is worked on is dealt with right
+  after it. Only "Cancel", pressed or said on its own, ends the work (docs/AI_ASSISTANT.md,
+  [#66](https://github.com/mxmahmoud/whispmind/issues/66)).
+- Voice chat: a button turns the microphone off, and so does M on the keyboard. Nothing is heard or sent until you turn
+  it on again, and the assistant goes on reading and working ([#67](https://github.com/mxmahmoud/whispmind/issues/67)).
+- Voice chat: choose how fast the voice speaks, from 0.75 to 1.75 times as fast. It is kept on the device, and counts
+  for every voice there ([#68](https://github.com/mxmahmoud/whispmind/issues/68)).
+- Voice chat: the window shows for how long an answer has been worked on, what waits, and the thinking effort
+  ([#66](https://github.com/mxmahmoud/whispmind/issues/66), [#69](https://github.com/mxmahmoud/whispmind/issues/69)).
+- Assistant: several changes that wait stand in one list, and one press makes them: **Apply all (10)**, or **Apply 9 of
+  10** when you take a tick away. What only adds something is ticked at first. What replaces a value, goes to the trash
+  or rests on something from outside you tick yourself. When you ask only to delete, all of it is ticked, and the
+  button says how many go (docs/AI_ASSISTANT.md, [#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+- Assistant: a line above the changes says whether they are made or wait for you, whatever the answer says
+  ([#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+- Assistant: every change that waits says why, and names what was read from outside. Once you have applied it, you can
+  say there that such a text is your own ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Trash: tick several entries, or all of a space, and restore them or delete them for good together. Deleting asks
+  once, with the number. What couldn't be done stays ticked and says why (docs/EDITOR.md,
+  [#71](https://github.com/mxmahmoud/whispmind/issues/71)).
+- Trash: in a page, three or more lines right after each other that lead to pages in the trash are shown as one, "10
+  pages in the trash". It opens, and has **Restore all** and **Remove lines** (docs/EDITOR.md,
+  [#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+
+### Changed
+
+- Assistant: it reads texts from outside only when you ask about them. Rows that a routine brought from the web, a
+  followed calendar, the answers to a form and imported pages are given to it when your message names their table or
+  title, asks about a day or what is coming up, or is about the open page. Otherwise it is told how many were left out,
+  and looks them up when it needs them (docs/AI_ASSISTANT.md, [#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistant: each new conversation begins at the thinking effort "Standard", and a spoken question is answered at
+  "Fast" unless you chose another effort in that very conversation. Before, "Maximum", chosen once, made every spoken
+  answer slow from then on ([#69](https://github.com/mxmahmoud/whispmind/issues/69)).
+- Assistant: **Yes, make them at once** makes the changes it stands under, too. When you turn that setting on beside a
+  conversation, it says how many suggestions still wait, with a button that applies the ticked ones
+  ([#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+- Voice chat: during long work the voice says once what it does, and after 20 seconds that it takes longer and that you
+  can go on talking. Then it listens. Where an answer has no words of its own, the voice names up to three of the
+  suggested changes ([#66](https://github.com/mxmahmoud/whispmind/issues/66)).
+- Voice command: while you speak, the field has a line of its own, and **Send** waits until the command is over
+  ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
+- Trash: a link to a page in it shows the name struck through and **Restore**, in place of "No access to this page". So
+  do databases, linked views, synced blocks, charts, calendars and the other widgets, and the page itself at its
+  address. The text of your pages isn't changed: once a page is restored, all links to it work again, in every open tab
+  (docs/EDITOR.md, [#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Trash: whoever can neither restore a page nor write in the one that links to it doesn't see such lines. Public pages,
+  exports and paper leave them out as well, and keep the name in a sentence
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Links to a page that isn't shared with you, or was deleted, say "Deleted or not shared with you"
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Project: the pipelines on GitHub keep no records of image builds any more, and installers for a week instead of 90
+  days ([#112](https://github.com/mxmahmoud/whispmind/issues/112)).
+
+### Fixed
+
+- Assistant: with **Apply the assistant's changes at once**, notes waited for a press as soon as some table held rows
+  from the web, and the page they went to counted as from outside from then on. A page that is marked already takes
+  notes at once while it is open ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistant: a note no longer waits because one of its words is the title of an imported page, such as "Heating" in
+  "The heating in the breakfast room is cold", or because it only begins like a question: "When the guests arrive
+  tomorrow, put flowers in room four" ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistant: a link to a page in the trash, or to one deleted for good, made every change of an answer wait. The
+  assistant is no longer given its title ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistant: "Write that down", after an answer about something from outside, was carried out without knowing what
+  "that" was. The assistant knows it now, and the change waits for you
+  ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistant: an empty reply of the AI service no longer ends the answer. The server asks once more by itself, which
+  counts as one more request of the day ([#70](https://github.com/mxmahmoud/whispmind/issues/70)).
+- Assistant: a change that you undid more than 30 days ago is still shown as undone, and the assistant no longer takes
+  it for made ([#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+- Assistant: when you applied a change of an older answer, its page was marked as from outside if something the answer
+  had read was marked since. Only what the answer itself was given counts now
+  ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistant: the card of a change no longer links to a page that is in the trash or no longer shared with you.
+- Assistant: a question of more than 8,000 characters lost its end without a word. It stays in the field now, and the
+  chat says why ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
+- Assistant: **Stop**, pressed while a new conversation was still being created, was ignored, and the question was
+  answered all the same.
+- Voice chat: an answer that failed without a word ended the listening. The voice says so now, and listens again
+  ([#66](https://github.com/mxmahmoud/whispmind/issues/66)).
+- Voice chat: a "yes" said before the assistant asked whether it may look something up on the web is never taken for
+  the answer to that ([#66](https://github.com/mxmahmoud/whispmind/issues/66)).
+- Voice chat: **Try again** under a spoken question asks it as a spoken one again.
+- Voice command: what you had said was lost when the tab was hidden while a speech service still had to understand it
+  ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
+- Trash: when something can't be restored or deleted, it says why; before, nothing happened
+  ([#71](https://github.com/mxmahmoud/whispmind/issues/71)).
+- Trash: a subpage that is deleted for good takes its line out of the page it was in
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Pages: moving a subpage whose link was made with **/page** takes that link along
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Pages: "Recently visited" is up to date after a page was deleted or restored
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Pages: the line that says why a database, a linked view, a widget or a calendar can't be shown no longer comes and
+  goes every few seconds ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Pages: on a phone, a page that can't be shown has the button for the menu
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
 
 ## [6.4.3] - 2026-12-30
 
