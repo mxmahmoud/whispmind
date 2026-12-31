@@ -442,7 +442,7 @@ export const es: Catalogue = {
   "ai.changes.undoAll": "Deshacer todo",
   "ai.changes.undone": "Deshecho",
   "ai.changes.web": "Basado en contenido de la web: revísalo con especial cuidado.",
-  "ai.changes.wentAlong": "Fue a la papelera con la página de arriba, «{title}».",
+  "ai.changes.wentAlong": "Fue a la papelera con la página superior, «{title}».",
   "ai.changes.would.add_database_row": "Añadir a {place}: {items}",
   "ai.changes.would.add_reminder": "Recordarte el {when}: {items}",
   "ai.changes.would.append_to_page": "Añadir al final de {place}",

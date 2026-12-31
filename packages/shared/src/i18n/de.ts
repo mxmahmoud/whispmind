@@ -463,7 +463,7 @@ export const de: Catalogue = {
   "ai.changes.undoAll": "Alles rückgängig machen",
   "ai.changes.undone": "Rückgängig gemacht",
   "ai.changes.web": "Beruht auf Inhalten aus dem Web. Sieh es dir besonders genau an.",
-  "ai.changes.wentAlong": "Kam mit der Seite darüber in den Papierkorb: „{title}“.",
+  "ai.changes.wentAlong": "Kam zusammen mit der übergeordneten Seite „{title}“ in den Papierkorb.",
   "ai.changes.would.add_database_row": "Zu {place} hinzufügen: {items}",
   "ai.changes.would.add_reminder": "Dich am {when} erinnern: {items}",
   "ai.changes.would.append_to_page": "Am Ende von {place} ergänzen",
