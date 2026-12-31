@@ -35,12 +35,12 @@ An app connected with OAuth is also disconnected once it has made no request and
 has to be allowed again (see [MCP.md](MCP.md#connecting-claude)); personal tokens are not.
 
 A token can't change your account, see or end your sign-ins (`/api/auth/sessions`), change other tokens, sharing or
-public links (a database's public form is one), delete pages for good on their own routes (the trash keeps what they
-delete), press a button (`POST /api/buttons/run` answers 403 `token_not_allowed`), use the plugins' routes
-(`/api/plugins/…`, the AI assistant included), start or read AI runs, apply the changes they suggest, or use the
-administration. It can delete an attachment no page uses any more; that one is gone for good. The desktop app's sync
-push is the exception for pages: every token that may write in a space can delete its pages for good with
-`POST /api/sync/:space/push`, also pages that were never in the trash, and the activity log names each one.
+public links (a database's public form is one; whether a page is public can be read), delete pages for good on their own
+routes (the trash keeps what they delete), press a button (`POST /api/buttons/run` answers 403 `token_not_allowed`), use
+the plugins' routes (`/api/plugins/…`, the AI assistant included), start or read AI runs, apply the changes they
+suggest, or use the administration. It can delete an attachment no page uses any more; that one is gone for good. The
+desktop app's sync push is the exception for pages: every token that may write in a space can delete its pages for good
+with `POST /api/sync/:space/push`, also pages that were never in the trash, and the activity log names each one.
 
 Your own sign-ins need a native session, as the app has: a token answers `403 token_not_allowed`, and a plugin acting for
 somebody `403 forbidden`. `GET /api/auth/sessions` answers `{ "signIns": [{ "id", "device", "createdAt", "lastOpenedAt",
@@ -90,7 +90,9 @@ curl https://whispmind.example.com/api/auth/me -H "Authorization: Bearer nt_…"
 ```
 
 Answers are JSON. Errors have an HTTP status and a body like `{ "error": "token_read_only", "message": "This API
-token is read-only." }` (the message is in your interface language):
+token is read-only." }` (the message is in your interface language). Some come with `details` for a program to go on
+with: the refusal of a cell has the `columns` there are (`unknown_property`), the column's `options` (`unknown_option`; at
+most 30 names, and `total`) or its `type` (`invalid_value`):
 
 | Status | `error` | Meaning |
 | --- | --- | --- |
@@ -111,11 +113,11 @@ Ids are UUIDs except opaque server-issued bulk operation identities. Dates are I
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/auth/me` | The token's user. |
+| `GET /api/auth/me` | The token's user. With `?places=true`, also `places`: the ids of their `home` page, the page the app opens with (`start`, if they chose one), their `inbox` and their `journal`, each only if there is one that the token reaches. Asking makes none of them. |
 | `GET /api/users` | The people you work with (`id`, `name`, `email`), for person columns and mentions: those who share a space or a page with you. Administrators get everyone. |
-| `GET /api/workspaces` | The token's spaces, with your role in each (`viewer` with a read-only token). |
+| `GET /api/workspaces` | The token's spaces, with your role in each (`viewer` with a read-only token). With `?members=true`, each also has `members`: who is in it, by `id` and `name`, those of its groups included. |
 | `GET /api/workspaces/:id/pages` | Every page and database of a space (`id`, `parentId`, `kind`, `title`, `icon`, `position`…), with its settings: `fullWidth`, `compact`, `locked`, `font` (null for the server's default) and `description` (a database's, otherwise empty). `parentId` is null at the top of the space, also for a page that an earlier version left below a page of another space. Database rows are not listed: query their database. |
-| `GET /api/pages/:id` | A page's details: title, icon, cover, `kind` (`page`, `database` or `row`), your role, breadcrumb. |
+| `GET /api/pages/:id` | A page's details: title, icon, cover, `kind` (`page`, `database` or `row`), its space and parent, your role, breadcrumb. `"public": true` when a public link leads to it, its own or one of a page above (which, and its address, isn't told). With `?backlinks=true`, also `backlinks`, as the request for them below gives them. |
 | `POST /api/pages` | Creates a page: `{ "workspaceId", "parentId": null, "title", "icon"?, "fullWidth"?, "markdown"? }` (or `content`, see below). Without `fullWidth`, the token's user decides with their setting **Start new pages full width**, as for databases, rows and notes made with a token. A subpage gets a link at the end of its parent, unless `"linkInParent": false`. |
 | `PATCH /api/pages/:id` | Changes `title`, `icon`, `cover` (`https://…` image, `/api/attachments/:id` image of this page (PNG, JPEG, GIF, WebP or AVIF), or `gradient:<name>`) and its `coverCredit`, `coverPosition`, `fullWidth`, `compact` (icon and title in one line, less space, denser widgets), `description` (of a database: the few lines under its title, up to 2000 characters; another page answers `400`), `locked` (a token that may write sets the lock and takes it off, too). While a page is locked, changes to its content, title, icon or cover (and, for a database, to its description, columns, views and templates) answer `423 Locked`. `font` (`sans`, `serif`, `mono`, `null` for the server's default, or the id of a font listed by `GET /api/fonts`) is taken too, locked or not; a font id the server does not have answers `400 bad_font`. So is `propertiesDisplay`, for a database row: how its properties are listed for everyone who opens it (`shown`, `collapsed`, `hidden`, or `null` for each reader's own choice); another page answers `400 not_a_row`. |
 | `POST /api/pages/:id/move` | Moves it: `{ "parentId": "…" or null, "index"?, "workspaceId"? }`. `index` is its place among the other pages there that `GET /api/workspaces/:id/pages` lists, 0 for the first; without it, it goes last. A line holding only a link to it moves with it, from the old parent to the end of the new one. With `workspaceId`, it goes to another space with all its subpages (owners and editors of both spaces only; `parentId` must then be a page of that space, or null). Pages of other spaces that an earlier version left below it go to the top of their own space; only rows and synced blocks of the space it goes to stay, as its own again. The answer holds `moved`, how many pages changed their space, and `"public": true` when a public link leads to the page at its new place. |
@@ -282,7 +284,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `PUT /api/databases/:id/unique-constraints` | `{ "constraints": [{ "propertyIds": [1–3 ids], "caseInsensitive"?, "trim"? }] }` replaces the database's unique constraints (at most 5; text, number, select, URL, email or phone columns). `409 unique_duplicates` with `details: { groups, total }` while rows already share a value. The database read returns `uniqueConstraints`. A row write (`POST`/`PATCH …/rows`, bulk included) that repeats a value answers `409 unique_violation`. The message, in the caller's language, names the columns and the row that already has the value. `details` holds `{ constraintId, propertyIds, row }`, where `row` is `{ id, title }`, or null when the caller can't read that row. |
 | `POST /api/databases/:id/properties/:propId/restore` | Puts back the latest snapshot (type, options, cells, and the view conditions the conversion adapted that nobody changed since). `409` when the type or options changed since (a new order of the same options does not count), or rows were filled in after the conversion (`{ "confirm": true }` clears them). |
 | `POST /api/databases/:id/properties/:propId/merge-options` | `{ "from": [option], "into": option }` on a select or multi-select, each option an id or a name (case and accents ignored; a name shared by several options is refused, an unknown one is refused with the available options): moves the cells, removes the merged options and rewrites the views' filters, conditions and collapsed groups that named them, the conditions of its form, and what automations say of them: the `to` of the trigger, the conditions, `each` and `marks`; rows that wait for an OK get the target too. `409` while a formula or rollup reads the property and rows use a merged option. |
-| `DELETE /api/databases/:id/properties/:propId` | Removes a property (REST; not exposed by MCP). |
+| `DELETE /api/databases/:id/properties/:propId` | Removes a property and its values in every row. The tool `delete_database_property` does it with checks before. |
 | `PUT /api/databases/:id/structure` | Enables/disables native subitems or dependencies. |
 | `POST /api/databases/:id/templates` | Creates an empty row template. |
 | `PUT /api/databases/:id/default-template` | Sets/clears the default row template. |
@@ -290,7 +292,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `PATCH /api/databases/:id/views/:viewId` | Updates native view settings. Use `configPatch` for an atomic shallow merge or legacy `config` for replacement (mutually exclusive). `markImportReviewed: true` (alone or with other settings, applied last) confirms an imported view's current settings and clears its import warning (`importState` reads `converted`); nothing happens for a view that was not imported. Linked views take the same flag on `PATCH /api/pages/:id/linked-database-views/tabs`. |
 | `GET /api/databases/:id/views/:viewId/rows/:rowId/preview?revision=…` | Streams the current selected original raster using fresh private session-scoped database evidence. Not available to API tokens or public pages. |
 | `GET /api/databases/:id/views/:viewId/bodies?rows=a,b` | Bodies of 1 to 10 rows for a list or gallery view whose `bodyPreview` is set: `{ "rows": { "<id>": { "content", "truncated" } \| null } }`, editor JSON read live, cut to `bodyPreviewBlocks` for excerpts, synced blocks inlined only when readable. Missing, trashed, unreadable and other databases' rows answer `null`. |
-| `DELETE /api/databases/:id/views/:viewId` | Removes a native view (REST only). |
+| `DELETE /api/databases/:id/views/:viewId` | Removes a native view (the tool `delete_database_view`, which keeps the last one). |
 | `GET /api/databases/:id/export` | Exports authorized database/view rows (CSV, or JSON with `format=json`). With `format=whispmind`, a lossless zip that can be imported again (below). |
 | `POST /api/databases/:id/export-urls` | A short-lived, single-use download address for the lossless zip (below). |
 | `POST /api/databases/import` | Imports a lossless zip as a new database (below); `?dryRun=true` only reports. |
@@ -328,7 +330,7 @@ Rows and relation targets the caller cannot read are left out, and so is what do
 | `date` | `{ "start": "2026-11-15", "end": null }`; with a time: `{ "start": "2026-11-15T09:00" }` |
 | `select`, `status` | `"Done"` (option name or id) |
 | `multi_select` | `["Urgent", "Home"]` |
-| `person` | `["<user id>"]` |
+| `person` | `["<user id>"]`, or the exact name of somebody in a space you both are in (within the token's spaces), in capitals or not, or `"me"`; one person may be given without the list. A name that several have answers `400 ambiguous_person` with those `people` in `details`. |
 | `relation` | `["<row id>"]` |
 | `file` | `[{ "id": "<attachment id>", "name": "bill.pdf" }]` |
 | `created_time`, `last_edited_time`, `created_by`, `last_edited_by`, `unique_id`, `rollup`, `formula` | Read only. |
@@ -387,7 +389,7 @@ Operators, by column type:
 | checkbox | `checked`, `unchecked` | none |
 | select, status | `is`, `is_not` | option name or id |
 | multi_select | `contains`, `not_contains` | option name or id |
-| person, created_by, last_edited_by | `contains`, `not_contains` | user id, or `me` for you |
+| person, created_by, last_edited_by | `contains`, `not_contains` | user id, exact name as in a cell, or `me` for you; a name nobody has answers `400 unknown_user` |
 | relation, file | `contains`, `not_contains` | text found in a linked row's title or a file's name |
 | relation only | `contains_id`, `not_contains_id` | exact native target row UUID |
 | all | `is_empty`, `is_not_empty` | none |
@@ -440,7 +442,7 @@ Additive migrations 0051/0052 preserve legacy receipts. New absent UUIDs are irr
 | --- | --- |
 | `GET /api/pages/:id/attachments` | Lists the page's attachments, oldest first: `{ "attachments": [{ "id", "filename", "mimeType", "size", "url", "createdAt" }] }`. Needs read access. |
 | `POST /api/pages/:id/attachments` | Uploads a file (`multipart/form-data`, field `file`): `{ "attachment": { "id", "filename", "url" }, "sha256" }`. The name is kept without a folder path, control characters or the marks that change the reading order of text, and the answer gives it as kept; a name with nothing left becomes `file`. It is not shown in the page until its `url` is put in the content (`![photo](/api/attachments/…)`), a cover or a file column; `?insert=true` appends it to the end of the page instead: an image (PNG, JPEG, GIF, WebP, AVIF) as an image block, a video (MP4, WebM) or a sound in a player, any other file as a file block (not for databases, 400). A file is told by its type or, sent without one, as `curl -F` sends most and Python's `requests` all, by the end of its name. A file that nothing shows is deleted on its own about 7 days after it was uploaded, unless an administrator turned that off (see [EDITOR.md](EDITOR.md#deleting-a-file)); until then it is listed among the page's attachments. A locked page refuses it (423). |
-| `POST /api/pages/:id/upload-urls` | Issues a single-use upload address for an editor of the page (optional `expiresInSeconds`, 30–900, default 300; optional `insertIntoPage`, fixed at issuance, appends the uploaded file to the end of the page in the same block as `?insert=true` does): `{ "url", "method", "field", "maxBytes", "expiresAt" }`. `POST` one file to `url` (`multipart/form-data`, field `file`) with no other credential: the answer is the same, and so is the rule above for a file that nothing shows. The address works once, and the server accepts 30 uploads a minute per client address (`UPLOAD_RATE_LIMIT`); each person may hold 20 unused addresses (`UPLOAD_URLS_MAX`); unknown, expired and used addresses, and ones whose issuer lost edit access, all answer 404. It is meant for command-line clients: a cross-origin browser request is refused. Read-only tokens cannot issue one. |
+| `POST /api/pages/:id/upload-urls` | Issues a single-use upload address for an editor of the page (optional `expiresInSeconds`, 30–900, default 300; optional `insertIntoPage`, fixed at issuance, appends the uploaded file to the end of the page in the same block as `?insert=true` does): `{ "url", "method", "field", "maxBytes", "expiresAt" }`. `POST` one file to `url` (`multipart/form-data`, field `file`) with no other credential: the answer is the same, and so is the rule above for a file that nothing shows. The address works once, and the server accepts 30 uploads a minute per client address (`UPLOAD_RATE_LIMIT`); each person may hold 20 unused addresses (`UPLOAD_URLS_MAX`); unknown, expired and used addresses, and ones whose issuer lost edit access, all answer 404. One asked for with a token reaches no more than the token does and ends when that is revoked; the file, and the version of the page it makes, carry the token's name. It is meant for command-line clients: a cross-origin browser request is refused. Read-only tokens cannot issue one. |
 | `GET /api/attachments/:id` | Downloads it (`?download` to save it under its name). With `FILES_S3_REDIRECT`, the answer is a redirect to the bucket, unless `?noredirect` asks Whispmind to send the file itself, as the PDF viewer does. |
 | `DELETE /api/pages/:id/attachments/:attachmentId` | Deletes an attachment of the page for good, with its file: `{ "ok": true, "deleted": { "id", "filename" } }`. Needs edit access; a locked page refuses it (423). While anything still uses it, it answers `409 attachment_in_use`: a page, trashed ones included (its cover or icon, its content, what is being typed right now included, a file cell), a mini-site, a template, a comment…, naming the pages you can see. Saved versions are not checked. In the desktop app, a space kept in sync with a server refuses it (`409 file_space_synced`). Guests are refused (403). 30 a minute per token, or per person in the app (`429`). |
 | `DELETE /api/attachments/:id` | What **Delete file** does in the app: deletes the file for good, its row (with its PDF highlights) and stored file (an editor of its page; `423` while the page is locked). `?page=<id>`: the page you delete it from (an editor of it too, unlocked), whose blocks and file cells showing it go with it. Answers `{ "deleted": true, "blocks", "cells" }`, or `409 file_in_use` while anything else still shows it, with `"pages": [{ "id", "title", "trashed" }]` (those you can see) and `"elsewhere"` (other uses, counted). Older versions of pages don't count. Refused to guests (403) and to API tokens (403 `token_not_allowed`: use the request above); `409 file_space_synced` as above; 30 a minute per person. When a row's file cell loses the file, its automations run as for any change of the cell. Files nothing has shown for 7 days are deleted on their own, unless an administrator turned that off (see [EDITOR.md](EDITOR.md#deleting-a-file)). |
@@ -935,7 +937,9 @@ their names. With `?database=<id>` it answers the `views` of that database, its 
 ## Search
 
 `GET /api/search?q=words&limit=20` searches titles, content, the values of database rows and attached files (PDFs,
-scans) of the token's spaces: `{ "results": [{ "id", "title", "kind", "path", "snippet", "match"?, "updatedAt", "file"? }] }`.
+scans) of the token's spaces: `{ "results": [{ "id", "title", "kind", "path", "workspaceId", "databaseId"?, "snippet", "match"?,
+"updatedAt", "updatedBy"?, "file"? }] }`. `databaseId` is the database of a row, `updatedBy` (`id`, `name`) who changed the
+page last. In a `snippet`, the characters U+0001 and U+0002 stand before and after a word that was found.
 A row is found by its cells as well as its title: searching `dupont` finds the invoice whose "Customer" is Dupont, with
 the snippet `Customer: Dupont · Status: Paid` and `"match": "cells"`. Text, number, select, status, person, link,
 e-mail, phone, file and ID columns are searched; computed ones (formulas, rollups) are not.
@@ -947,7 +951,7 @@ Filters, as more parameters (each optional; with filters and no `q`, the most re
 | `workspaceId` | pages of this space                                                   |
 | `kind`        | `page`, `database`, `row` (database rows) or `file` (attached files)   |
 | `databaseId`  | rows of this database (use the authorized database list)        |
-| `authorId`    | pages created (files: added) by this person                           |
+| `authorId`    | pages created (files: added) by this person: an id, an exact name (as in a person cell) or `me` |
 | `editedSince` | pages changed since a number of days (`7d`) or a date (`2026-01-31`)  |
 
 Saved searches (native session), the user's own: `GET /api/search/saved`, `POST /api/search/saved` with

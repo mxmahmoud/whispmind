@@ -22,8 +22,8 @@ Claude's custom connectors work on claude.ai and in the desktop and mobile apps.
    `/oauth/…`, `/api/…` and `/.well-known/…`, which it does when it forwards everything to Whispmind.
 2. In Claude, open **Settings › Connectors**, choose **Add custom connector**, give it a name and paste the server's
    address. No client id or secret is needed.
-3. Claude opens a Whispmind page (sign in if asked). Choose the spaces Claude may reach and whether it may only read or
-   also write, then **Allow**.
+3. Claude opens a Whispmind page (sign in if asked). Choose the spaces Claude may reach. **Read only** is chosen at first:
+   choose **Read and write** if Claude should write, too. Then **Allow**.
 
 The connection then shows in **My account › API tokens** as a *connected app*. Revoke it there to disconnect Claude at
 once. Signing in again from Claude asks you again.
@@ -57,10 +57,10 @@ Agents that only know OAuth connect as Claude does above.
 
 | Tool | What it does |
 | --- | --- |
-| `search` | Searches titles, content, values of database rows and attached files (PDFs, scans); filters: space, kind, database, author, edited since. |
-| `whoami` | The user it acts as (id, name, role), the spaces it reaches and whether it may only read. The id fills a person column or the author filter of `search`; the e-mail address is not told. |
-| `list_spaces`, `list_pages` | The spaces it can reach, and the tree of pages and databases of one, with `fullWidth`, `compact` and `locked` where a page has them. |
-| `read_page` | A page as Markdown (or as the editor's JSON, with `format: "json"`), with its place in the tree, its `font` (when it chose one), its settings where they are on (`fullWidth`, `compact`, `locked`, `template`) and the blocks its Markdown says nothing of (`hiddenBlocks`); for a database row, its cell values and its `icon` (when it has one) too. |
+| `search` | Searches titles, content, values of database rows and attached files (PDFs, scans); filters: space, kind, database, author, edited since. Each result has its address, its space, for a row its database, and who changed it last. |
+| `whoami` | The user it acts as (id, name, role), the spaces it reaches, whether it may only read, and the ids of the person's home page, start page, inbox and journal (`places`). The e-mail address is not told. |
+| `list_spaces`, `list_pages` | The spaces it can reach, with `includeMembers` also who is in them, by id and name; and the tree of pages and databases of one, with `fullWidth`, `compact` and `locked` where a page has them. |
+| `read_page` | A page as Markdown (or as the editor's JSON, with `format: "json"`), with its place in the tree, its address, whether it is public, how many pages link to it (`include: ["backlinks"]` lists them), its `icon` and `font` (when it has one), its settings where they are on (`fullWidth`, `compact`, `locked`, `template`) and the blocks its Markdown says nothing of (`hiddenBlocks`); for a database row, its cell values too. |
 | `list_databases`, `get_database` | Databases and a database's columns, select options, views, description and page settings. Use list_databases for fresh bulk contract discovery. |
 | `issue_bulk_operation_ids` | Issue bounded, nonrenewable V2 operation identities for newly intended bulk writes. |
 | `get_bulk_receipts` | Read-only status of your own bulk operations by identity, without reserving them. |
@@ -114,12 +114,31 @@ Agents that only know OAuth connect as Claude does above.
 | `add_database_rows`, `update_database_rows` | Bounded sequential creation or guarded patch of rows in one database; durable operation receipts. |
 | `upsert_database_rows` | Creates or updates up to 100 rows matched on one unique constraint; per item `created`, `updated`, `unchanged` or `rejected`. |
 
-With read-only access, an agent only gets the reading tools. It acts as you: it can't reach what you can't, and its
-changes show at once to people who have the page open. It can't delete pages for good, change sharing, public
-links, your account or the administration; deleting a database property or option is permanent and needs explicit
-confirmation when values would be lost; deleting an attachment is permanent and refused while a page uses it.
+With read-only access, an agent only gets the reading tools, but for `list_trash`: the trash names what may be restored,
+which it can't do. It acts as you: it can't reach what you can't, and its changes show at once to people who have the page
+open. It can't delete pages for good, change sharing, public links, your account or the administration; deleting a database
+property or option is permanent and needs explicit confirmation when values would be lost; deleting an attachment is
+permanent and refused while a page uses it. There is no tool for comments, for the to-dos of all pages, reminders,
+notifications, repeating templates, CSV files or pressing a button. Over REST, the same token can read and write comments,
+set repeating templates and read or import CSV files (see [API.md](API.md)).
 
 The runtime tool catalogue (`tools/list`) and its input schemas are the authority for parameters, limits, allowed types and defaults. The sections below describe behavior that is not apparent from the schema. See [API.md](API.md) for native routes and [source](../apps/server/src/mcp.ts) for the definitions.
+
+### Arguments, refusals and people
+
+A tool refuses an argument it doesn't know, and says which it knows: nothing is done, rather than something else than was asked. That holds for the entries of its lists, too. Ids are named alike in all tools (`spaceId`, `pageId`, `databaseId`…). `search` also takes the names it had at first, `space_id`, `database_id`, `author_id` and `edited_since`.
+
+A refusal says what would be right: the columns of the database for one that isn't there, the choices of the column (the first 30) for an unknown one, the form of a value that doesn't fit. In the bulk tools, a rejected item has the reason in words as `message`, once for each reason. What doesn't exist and what the connection doesn't reach get the same answer. A row can't be moved to another database: copy it there and move the old one to the trash.
+
+People are taken by their exact name (in capitals or not), by id, or as `me`: in the cells of a person column, in the filters of `query_database` and `aggregate_database` and as `authorId` of `search`. A name is looked for among the people of the spaces that the connection reaches, those that `list_spaces` lists with `includeMembers`; nobody else is told of, and no e-mail address. A name that several of them have is refused with their ids. Putting somebody into a cell tells nobody.
+
+Every tool states all four marks of the protocol. `readOnlyHint` is on the tools of a read-only connection and on `list_trash`. `destructiveHint` is on what overwrites or removes something, changing the cells of a row included: clients may ask you before such a call, and most let you allow a tool for good.
+
+### Addresses and places
+
+Answers give the address of a page as `url`: `APP_URL/page/` followed by its id. `list_pages` and `query_database` say so once, in their description. It opens for whoever is signed in and may read the page. `create_page` and `create_database` need no `spaceId` when they get a `parentId`. `public: true` in `read_page`, `get_database` and `move_page` means that a public link leads to the page, its own or one of a page above it: whoever has that link reads what is added. No tool makes, shows or changes such a link.
+
+`places` in `whoami` has the ids of the person's own pages: `home`, `start` (the page the app opens with, if they chose one), `inbox` and `journal`, each if there is one and the connection reaches it. Asking makes none of them. `linkedFrom` in `read_page` counts the pages that link to a page, the one above it included when that shows a link to it; `include: ["backlinks"]` lists up to 100 of them with the words around the link. `trash_page` answers how many pages link to what went.
 
 ### Page content and history
 
@@ -163,7 +182,7 @@ Read stable property IDs using `get_database_schema`. Property creation supports
 
 How the properties of a row opened as a page are listed (see [Databases](DATABASES.md#hiding-the-properties-of-a-rows-page)): `config.pageVisibility` on `create_database_property` and `update_database_property` is `always` (the default, stored as no setting), `hideEmpty` (listed only when the row has a value) or `hide` (under "N more properties"), for every row of the database; `get_database_schema` returns it. It applies to any type but the title, a relation included. An update that sets only it sends it on its own, and the server merges it into the property's settings as they are then; with other settings, those are written as described above. Like the other settings, it needs the right to change the database's columns, and a locked database refuses it. `update_page` `propertiesDisplay` sets, for one row and everyone who opens it, `shown` (every property listed), `collapsed` (one line that opens the list) or `hidden`; `null` goes back to each reader's own choice from Appearance, a personal setting that tools do not change. `read_page` of a row returns it (`null` when the row has none). Other pages refuse it. As in the app, it can be changed on a locked row: it is not content.
 
-`create_database_property` and `update_database_property` take `config.default` for text, number, currency, percent, select, multi_select, status, checkbox, url, email, phone, person and date columns. The value is a cell value (an option ID for a select or status, a list of option IDs for a multi-select), `{"kind":"creator"}` for a person column, or `{"kind":"today","plusDays":0-365}` for a date column. `null` removes it. The server checks it as in the app: a default that doesn't fit the column, or one on a column in a unique constraint, is refused (see [Default values](DATABASES.md#default-values)).
+`create_database_property` and `update_database_property` take `config.default` for text, number, currency, percent, select, multi_select, status, checkbox, url, email, phone, person and date columns. The value is a cell value (an option ID for a select or status, a list of option IDs for a multi-select), `{"kind":"creator"}` for a person column, or `{"kind":"today","plusDays":0-365}` for a date column. `null` removes it. The server checks it as in the app: a default that doesn't fit the column, or one on a column in a unique constraint, is refused (see [Default values](DATABASES.md#default-values)). `add_database_row` takes `today`, the day it is for the person, from which such a date counts: the server doesn't know their time zone.
 
 `set_database_unique_constraints` replaces a database's unique constraints (an empty list removes them): at most 5, each of 1 to 3 properties of type text, number, select, URL, email or phone that are unique together; `caseInsensitive` and `trim` (both default true) apply to text, URL, email and phone values, select values are compared by option. Empty values are never compared, and a combination with an empty column is not compared. It is refused while rows already share a value that a new constraint forbids, and then lists the groups (row IDs and titles, at most 100 groups; `details.groups` over REST). `get_database_schema` returns `uniqueConstraints`. Once set, a write that repeats a value is refused with `unique_violation`, naming the columns and the row that already has it, followed by the ids as JSON (`constraintId`, `propertyIds`, and `row` with its id and title, or null if the caller can't read that row): single row writes, rows written by buttons, automations and recurring rows, and each item of a bulk call, where only that item is `rejected` with code `unique_violation` and the others carry on; a later item of a batch that repeats an earlier one is rejected. The check and the write run in the same synchronous step, so two parallel writers cannot both succeed. A duplicated row leaves the constrained cells empty. A property a constraint reads cannot be deleted or retyped, and a type conversion or option merge that would leave two rows with the same value is refused (a dry run reports why). A row restored from the trash is checked too: the restore is refused while another row holds its value. Not covered: offline desktop sync and a re-import into an existing database write rows without this check. Cost: a write to a database with constraints reads the constrained cells of its rows (about 6 ms more on 10,000 rows); databases without constraints pay nothing.
 
@@ -288,17 +307,25 @@ Linked blocks and widgets append by default or use a guarded root index or uniqu
 
 - Every version of a page written by an agent is kept in the page's **history**, marked *via Claude* (the token's
   name).
-- **My account › API tokens** lists what apps and agents changed, latest first (the last 1000 changes): which page
-  they created, completed, rewrote, which rows they added or changed.
+- **My account › API tokens** lists what apps and agents changed, latest first (the last 1,000 changes): which page
+  they created, completed, rewrote, which rows they added or changed, notes for the inbox, automations and files, also
+  those sent to an address from `create_upload_url`. Such an address ends when you revoke the token.
 
 ## For developers
 
 The server speaks MCP's Streamable HTTP transport, without sessions: `POST /mcp` with a JSON-RPC message and an
-`Authorization: Bearer` header. Without a valid token it answers `401` with a `WWW-Authenticate` header pointing to
+`Authorization: Bearer` header. It gives its name (that of the instance), its address, an icon that anyone may load, and
+instructions of less than 4,000 characters, whose first paragraph stands alone. The `Origin` header isn't checked: only the
+token in the header counts, no cookie and no network address, so that a web page somebody opens can do nothing here.
+
+Without a valid token it answers `401` with a `WWW-Authenticate` header that names the scope `read` and points to
 `/.well-known/oauth-protected-resource/mcp`, from which clients discover the OAuth server
 (`/.well-known/oauth-authorization-server`): registration at `/api/oauth/register`, consent page at
 `/oauth/authorize`, tokens at `/api/oauth/token` (`authorization_code` with S256 PKCE, `refresh_token`), revocation at
-`/api/oauth/revoke`. Redirect addresses must be `https://…` or on `localhost`. A `refresh_token` request for a
+`/api/oauth/revoke`. Every answer to the app names this server as `iss`, refusals and errors included (RFC 9207). Redirect
+addresses must be `https://…` or `http://` on `localhost`, `127.0.0.1` or `[::1]`, and exactly one of those registered; on the
+person's own computer the port may be another one (RFC 8252). The consent page starts with **Read and write** only for an
+app that asks for the scope `write`; the person decides. A refresh token is always given (`offline_access`). A `refresh_token` request for a
 connection that made no request and no renewal for 90 days answers `400` with `invalid_grant` and removes the
 connection. The registration is kept for at least a day more; after that `/oauth/authorize` may no longer know the
 `client_id`, and the client registers again.
@@ -321,7 +348,7 @@ Send each tool call as a request of its own. A list of messages in one request m
 `{ "error": "too_many_messages", "maxMessages": 10, "maxToolCalls": 1 }`, and nothing is done.
 
 The tools call the [REST API](API.md) as the token's user, so they follow the same permissions and the same rate
-limit (300 requests a minute per token by default, `API_RATE_LIMIT`). The limit counts the native requests a tool makes: most tools make one to three, and a bulk call makes one per attempted item. Agents sharing one connection share its budget. A refused request answers `429` with a `Retry-After` header; tool errors repeat it as "Retry after N s." and bulk results as `retryAfterSeconds` on the first `rate_limited` item (later items were not attempted). Tool error messages are in English, whatever the user's interface language; names the server gives by default keep it.
+limit (300 requests a minute per token by default, `API_RATE_LIMIT`). The limit counts the native requests a tool makes: most tools make one to three, and a bulk call makes one per attempted item. Agents sharing one connection share its budget. The requests to `/mcp` itself, lists of the tools included, are counted apart, with the same limit. A refused request answers `429` with a `Retry-After` header; tool errors repeat it as "Retry after N s." and bulk results as `retryAfterSeconds` on the first `rate_limited` item (later items were not attempted). Tool error messages are in English, whatever the user's interface language; names the server gives by default keep it.
 
 For gallery views, `update_database_view` and linked view settings accept `previewPropertyId` as an optional file property ID, or `null` to restore the legacy preview (the row cover, else the first image of its body; never text). Omitted settings are preserved; file previews render only in authenticated online native UI sessions. No new MCP tool or attachment access is granted. They also accept `imageFit`: `auto` (the default) shows the whole image only when it is oriented differently from the frame (a portrait image in a landscape frame, or the reverse) and otherwise fills it, so mixed galleries need no per-row setting; `cover` always fills the frame and may crop; `contain` always shows the whole image. `previewAspect` sets the frame: `auto` (the default) takes the orientation most of the view's first loaded images have, the same for every card (landscape until they load, or the frame the view had last time on that device); `landscape` (16:9) and `portrait` (5:7) fix it. Imported galleries map the source's fit-image setting to `imageFit: "contain"` and leave its default fill to `auto`.
 
