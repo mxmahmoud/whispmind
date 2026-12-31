@@ -3525,6 +3525,13 @@ describe("reminders", () => {
   });
 
   it("wait when the words of others were read, whoever is trusted with the rest", async () => {
+    // What was undone for good counts as little as what can be made again.
+    for (const undone of ["undone", "final"]) {
+      app.db.$client.prepare("UPDATE ai_run_proposals SET undo = json_set(undo, '$.state', ?) WHERE id = ?").run(undone, first.changes[1]!.proposal.id);
+      expect(answers(await answer("The dentist is in the main street", {}, { chatId, history }))[0], undone).toContain("2 changes: 1 waiting for the person's press, 1 not made.");
+    }
+    // Something new that ends with such a phrase speaks of itself.
+    expect(answers(await answer("The dentist moved to the station, write that down", {}, { chatId, history }))[0]).toContain("is left out here");
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     ok(await boris.put(`/api/workspaces/${team}/members`, { userId: await alice.id(), role: "editor" }));
     const page = await alice.createPage(team, "Notes");
@@ -3649,6 +3656,7 @@ describe("reminders", () => {
     const guest = await answer("Remind me at eight", remind(soon()), {}, "g");
     expect(guest.turn.system).toContain("- add_database_row");
     expect(guest.turn.system).not.toContain("add_reminder");
+    await settings({ aiRuns: false });
     expect(guest.changes).toEqual([]);
     expect(isChangeTool("add_reminder")).toBe(false);
   });

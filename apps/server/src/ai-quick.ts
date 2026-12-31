@@ -1412,6 +1412,9 @@ function changesBefore(
   app: FastifyInstance,
   userId: string,
   { chatId, last }: { chatId: string | null; last?: string | null },
+/** Whether an applied change was undone, be it for good. */
+const isTakenBack = (undo: AiProposalPreview["proposal"]["undo"]): boolean => undo === "undone" || undo === "final";
+
   answer: string,
   status: "open" | "applied",
   most = EARLIER_READ,
@@ -1440,7 +1443,7 @@ function changesBefore(
     .reverse()
     .flatMap(({ proposal, result }) => {
       const change = previewOf(app, userId, result, proposal);
-      if (status === "open" ? change.problem || isSoAlready(change.changes) : change.proposal.undo === "undone") return [];
+      if (status === "open" ? change.problem || isSoAlready(change.changes) : isTakenBack(change.proposal.undo)) return [];
       return [{ tool: proposal.tool, targetId: proposal.targetId, arguments: proposal.arguments as Record<string, unknown>, change, read: (result ?? {}) as ReadResult }];
     });
 }
@@ -1836,7 +1839,7 @@ function changesSaid(made: ChangesKept, written: number): string[] {
 function changeState(change: AiProposalPreview | undefined): string {
   if (!change) return "left out (the conversation is gone)";
   const { status, waits, undo } = change.proposal;
-  if (undo === "undone") return "made, and undone since";
+  if (isTakenBack(undo)) return "made, and undone since";
   if (status === "applied") return isSoAlready(change.changes) ? "nothing to do, it is so already" : "made";
   if (status === "failed") return "could not be made (the app refused it as things are)";
   if (status === "dismissed") return "left out (the person dismissed it)";
@@ -2263,7 +2266,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const becameOf = (earlier: string | null | undefined): string => {
     const all = typeof earlier === "string" ? answerChanges(app, userId, earlier).map(({ proposal }) => proposal) : [];
     if (!all.length) return "";
-    const made = all.filter(({ status, undo }) => status === "applied" && undo !== "undone").length;
+    const made = all.filter(({ status, undo }) => status === "applied" && !isTakenBack(undo)).length;
     const waiting = all.filter(({ status }) => status === "open").length;
     const others = all.length - made - waiting;
     const each = [...(made ? [`${made} made`] : []), ...(waiting ? [`${waiting} waiting for the person's press`] : []), ...(others ? [`${others} not made`] : [])];
