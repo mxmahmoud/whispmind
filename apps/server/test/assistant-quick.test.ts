@@ -772,6 +772,28 @@ describe("AI assistant: an answer that looks things up", () => {
     expect((await quick({ chatId, question: "And what is on it now?" })).text).toBe("It is a database.\nI will read it.\n\nNothing is on it yet.");
   });
 
+  it("refuses a question that is too long, whoever asks it and however, and cuts none", async () => {
+    await enable();
+    const page = await boris.createPage(await boris.personalWorkspace(), "Hall");
+    const [chatId, onPage] = [await newChat({ scope: "all" }), await newChat({ scope: "page", pageId: page })];
+    const long = `${"word ".repeat(1_600)}end`;
+    const messages = [{ role: "user", content: long }];
+    const said = "Une question compte au plus 8 000 caractères. Raccourcissez-la ou envoyez-la en plusieurs fois.";
+    for (const way of [{ way: "quick" }, {}])
+      for (const [path, body] of [["/ask", { chatId, question: long }], ["/ask", { messages }], ["/chat", { chatId: onPage, question: long }], ["/chat", { pageId: page, title: "Hall", text: "Oak.", messages }], ["/runs", { chatId, question: long }]] as const) {
+        const res = await boris.post(`${A}${path}`, { ...way, ...body });
+        expect([path, res.statusCode, res.json().error, res.json().message.replace(/\s/g, " ")]).toEqual([path, 400, "too_long", said]);
+      }
+    const passage = await boris.post(`${A}/run`, { action: "ask", pageId: page, text: "Oak.", question: "why ".repeat(501) });
+    expect([passage.statusCode, passage.json().error]).toEqual([400, "too_long"]);
+    // Nothing was kept, counted or asked of the model.
+    expect([await messagesOf(chatId), await messagesOf(onPage), received]).toEqual([[], [], []]);
+    expect((await boris.get(`${A}/info`)).json().used).toBe(0);
+    // An earlier message may be longer: of the conversation, the model is given what there is room for.
+    ok(await boris.post(`${A}/ask`, { way: "quick", messages: [{ role: "user", content: "Tell me of the hall." }, { role: "assistant", content: long }, { role: "user", content: "x".repeat(8_000) }] }));
+    expect(received).toHaveLength(1);
+  });
+
   it("asks the model as often as the effort allows, at the effort of the conversation, or fast for a spoken question", async () => {
     await enable({ effortStyle: "openai", effortChat: "medium", effortMax: "max", allowGuests: true });
     await shopping();

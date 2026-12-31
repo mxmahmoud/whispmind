@@ -2101,6 +2101,7 @@ export const fr: Messages = {
   "error.aiProposalOverwrites": "Cette modification remplace ou vide des cellules : regardez-la avant de l'appliquer.",
   "error.aiProposalPartly": "Lignes ajoutées : {done} sur {total}. L'ajout s'est ensuite arrêté : {reason}",
   "error.aiProposalRights": "Vous ne pouvez plus que lire cet élément : la modification ne peut pas être appliquée.",
+  "error.aiQuestionLong": "Une question compte au plus {max} caractères. Raccourcissez-la ou envoyez-la en plusieurs fois.",
   "error.aiRunBusy": "Une exécution est déjà en cours dans cette conversation : attendez qu'elle se termine, ou arrêtez-la.",
   "error.aiRunsOpen": "{max} exécutions au plus peuvent tourner en même temps : attendez qu'une se termine, ou arrêtez-en une.",
   "error.aiRunsPerDay": "{max} exécutions au plus peuvent être lancées en 24 heures. Réessayez plus tard.",

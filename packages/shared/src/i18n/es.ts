@@ -2081,6 +2081,7 @@ export const es: Catalogue = {
   "error.aiProposalOverwrites": "Este cambio sustituye o vacía celdas: míralo antes de aplicarlo.",
   "error.aiProposalPartly": "Filas añadidas: {done} de {total}. Después se detuvo: {reason}",
   "error.aiProposalRights": "Ahora solo puedes leer esto, así que el cambio no se puede aplicar.",
+  "error.aiQuestionLong": "Una pregunta tiene como máximo {max} caracteres. Acórtala o envíala por partes.",
   "error.aiRunBusy": "Ya hay una ejecución en curso en este chat: espera a que termine o detenla.",
   "error.aiRunsOpen": "Como máximo {max} ejecuciones pueden estar en curso a la vez: espera a que termine una o detén una.",
   "error.aiRunsPerDay": "Como máximo se pueden lanzar {max} ejecuciones en 24 horas. Vuelve a intentarlo más tarde.",

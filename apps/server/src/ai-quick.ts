@@ -9,6 +9,7 @@ import {
   AI_QUICK,
   AI_QUICK_LIMITS,
   dayIn,
+  intlLocale,
   isTimeZone,
   LOCALES,
   listText,
@@ -204,6 +205,7 @@ const FOLLOW_UP = { characters: 120, rows: 6 };
 /** Databases looked at for what is near, and listed as places. */
 const DATABASES = 40;
 const PLACES = 8;
+/** Characters of a question: a longer one is refused. */
 const MAX_QUESTION = 8_000;
 
 /** An earlier turn of the conversation. Of an answer: what it was given to read, as far as it is known. */
@@ -2076,7 +2078,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     return { acts, applies: acts && them.applies, trusted: trustedSpaces(db, userId) };
   };
   const { acts, applies, trusted } = rules();
-  const question = input.question.trim().slice(0, MAX_QUESTION);
+  const question = input.question.trim();
+  if (question.length > MAX_QUESTION) throw new HttpError(400, "too_long", tIn(locale, "error.aiQuestionLong", { max: MAX_QUESTION.toLocaleString(intlLocale(locale)) }));
   /** What they said when they were asked whether the web may be used, on one line. */
   const answered = typeof input.said === "string" ? cut(plain(input.said).replace(/\s+/g, " ").trim(), SAID_MAX) : "";
   const chatId = input.chatId && idOf.safeParse(input.chatId).success ? input.chatId : null;

@@ -324,6 +324,12 @@ describe("what a quick question sends", () => {
     expect((await quick("Hello")).system).toContain("in Markdown");
   });
 
+  it("refuses a question that is too long, in the person's language, and cuts none", async () => {
+    expect(seenIn(await quick("x".repeat(8_000))).text).toContain("x".repeat(8_000));
+    const refused = await app.aiRuns.quick(borisId, { question: `${"x".repeat(8_000)}y` }, "de").catch((e: unknown) => e);
+    expect(refused).toMatchObject({ statusCode: 400, code: "too_long", message: "Eine Frage hat höchstens 8.000 Zeichen. Kürze sie oder sende sie in Teilen." });
+  });
+
   it("tells the model how long to write, how to name its sources, and that only the question asks for changes", async () => {
     await planner();
     const { system } = await quick("What is on tomorrow?");

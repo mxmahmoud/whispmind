@@ -2130,6 +2130,7 @@ export const de: Catalogue = {
   "error.aiProposalOverwrites": "Diese Änderung überschreibt oder leert Zellen. Sieh sie dir an, bevor du sie übernimmst.",
   "error.aiProposalPartly": "{done} von {total} Zeilen hinzugefügt, dann ging es nicht weiter: {reason}",
   "error.aiProposalRights": "Du hast hier nur noch Leserechte. Die Änderung kann deshalb nicht übernommen werden.",
+  "error.aiQuestionLong": "Eine Frage hat höchstens {max} Zeichen. Kürze sie oder sende sie in Teilen.",
   "error.aiRunBusy": "In diesem Chat arbeitet der Assistent schon. Warte, bis er fertig ist, oder stoppe ihn.",
   "error.aiRunsOpen": "Höchstens {max} KI-Ausführungen können gleichzeitig laufen. Warte, bis eine fertig ist, oder stoppe eine.",
   "error.aiRunsPerDay": "In 24 Stunden kannst du höchstens {max} KI-Ausführungen starten. Versuche es später erneut.",

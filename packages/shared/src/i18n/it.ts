@@ -2070,6 +2070,7 @@ export const it: Catalogue = {
   "error.aiProposalOverwrites": "Questa modifica sostituisce o svuota delle celle: guardala prima di applicarla.",
   "error.aiProposalPartly": "Righe aggiunte: {done} su {total}. Poi si è interrotto: {reason}",
   "error.aiProposalRights": "Ora puoi solo leggere questo elemento, quindi la modifica non può essere applicata.",
+  "error.aiQuestionLong": "Una domanda può avere al massimo {max} caratteri. Accorciala o inviala in più parti.",
   "error.aiRunBusy": "In questa chat c'è già un'esecuzione in corso: attendi che finisca, oppure fermala.",
   "error.aiRunsOpen": "Al massimo {max} esecuzioni possono essere in corso insieme: attendi che una finisca, oppure fermane una.",
   "error.aiRunsPerDay": "Si possono avviare al massimo {max} esecuzioni in 24 ore. Riprova più tardi.",

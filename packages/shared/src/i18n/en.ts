@@ -2047,6 +2047,7 @@ export const en = {
   "error.aiProposalOverwrites": "This change replaces or empties cells: look at it before you apply it.",
   "error.aiProposalPartly": "Rows added: {done} of {total}. Then it stopped: {reason}",
   "error.aiProposalRights": "You can only read this now, so the change can't be applied.",
+  "error.aiQuestionLong": "A question holds at most {max} characters. Shorten it, or send it in parts.",
   "error.aiRunBusy": "A run is already at work in this conversation: wait for it to end, or stop it.",
   "error.aiRunsOpen": "At most {max} runs can work at the same time: wait for one to end, or stop it.",
   "error.aiRunsPerDay": "At most {max} runs can be started in 24 hours. Try again later.",

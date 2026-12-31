@@ -1905,7 +1905,7 @@ const refusePage = (res) => {
 /** An id for a question, by which the server works it once, however often it is sent. (Only pages over HTTPS have randomUUID.) */
 const newAskId = () =>
   typeof crypto.randomUUID === "function" ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-/** The longest question (characters): the server leaves out what comes after that (server.js, MAX_MESSAGE). */
+/** The longest question (characters): the server refuses a longer one (server.js, MAX_MESSAGE). */
 const MAX_QUESTION = 8000;
 /** Characters of what was said with a yes or a no that the server takes. */
 const MAX_WORDS = 300;

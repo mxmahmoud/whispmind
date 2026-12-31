@@ -2136,6 +2136,7 @@ export const tr: Catalogue = {
   "error.aiProposalOverwrites": "Bu değişiklik hücrelerin yerine yenisini yazıyor veya onları boşaltıyor: uygulamadan önce bakın.",
   "error.aiProposalPartly": "Eklenen satır: {done}/{total}. Sonra işlem durdu: {reason}",
   "error.aiProposalRights": "Burada artık yalnızca okuma izniniz var, bu yüzden değişiklik uygulanamıyor.",
+  "error.aiQuestionLong": "Bir soru en fazla {max} karakter olabilir. Kısaltın veya parça parça gönderin.",
   "error.aiRunBusy": "Bu sohbette zaten bir çalıştırma sürüyor: bitmesini bekleyin veya durdurun.",
   "error.aiRunsOpen": "Aynı anda en fazla {max} çalıştırma sürebilir: birinin bitmesini bekleyin veya birini durdurun.",
   "error.aiRunsPerDay": "24 saat içinde en fazla {max} çalıştırma başlatılabilir. Daha sonra tekrar deneyin.",

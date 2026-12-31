@@ -1281,8 +1281,9 @@ are not reachable with API tokens):
 - `DELETE /chats/:id` → `{ ok: true }`; `DELETE /chats` → `{ deleted }` (hidden conversations too). Their runs go with
   them, and an answer that goes on by itself in one of them (`stays`) is stopped.
 - `POST /chat { chatId, question, title, text, effort? }` and `POST /ask { chatId, question, effort? }` ask in a kept
-  conversation. The answer starts with `\u0002` + JSON `{ chat, sources, help }` + a new line. Errors: 409
-  `chat_busy`, `chat_full`, `chat_storage_full`; 404 `not_enabled` when conversations aren't kept.
+  conversation. A question holds 8,000 characters at most (one about a passage, `/run`, 2,000): a longer one is refused
+  with 400 `too_long`, and nothing is kept of it. The answer starts with `\u0002` + JSON `{ chat, sources, help }` + a new
+  line. Errors: 409 `chat_busy`, `chat_full`, `chat_storage_full`; 404 `not_enabled` when conversations aren't kept.
 - With `way: "quick"`, both give an answer as [How the chat answers](#how-the-chat-answers) describes, also without a
   `chatId`. They then take `v: 2` (the browser reads the stream of version 2: `askId` is then required), `spoken` (asked
   by voice: a short answer without lists), `effortChosen` (`true` when the `effort` was chosen in this very conversation:
