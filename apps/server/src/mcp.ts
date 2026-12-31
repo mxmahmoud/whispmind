@@ -1742,13 +1742,13 @@ function buildServer(
       inputSchema: {
         text: z.string().trim().min(1).max(REMINDER_TEXT_MAX).describe("What to remind them of."),
         at: z.string().regex(/^\d{4}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d)?$/).describe("The day and time on the person's clock, 2027-01-15T09:00. A day alone means 09:00."),
-        timeZone: z.string().min(1).max(64).describe("The person's IANA time zone, Europe/Vienna: the server doesn't know it."),
+        timeZone: z.string().min(1).max(64).describe("The person's IANA time zone, Europe/Berlin: the server doesn't know it."),
         pageId: z.string().min(1).optional().describe("The page it is about, if there is one."),
       },
       annotations: write,
     },
     async ({ text: what, at, timeZone, pageId }) => {
-      if (!isTimeZone(timeZone)) throw new ApiError(`There is no time zone "${timeZone}". Give an IANA name, such as Europe/Vienna.`);
+      if (!isTimeZone(timeZone)) throw new ApiError(`There is no time zone "${timeZone}". Give an IANA name, such as Europe/Berlin.`);
       const moment = remindsAt(at, timeZone);
       if (dayIn(moment, timeZone) !== at.slice(0, 10)) throw new ApiError(`There is no day ${at.slice(0, 10)}.`);
       const now = new Date();

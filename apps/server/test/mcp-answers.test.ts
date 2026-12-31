@@ -88,7 +88,7 @@ describe("arguments", () => {
     const { id } = await tasks(tool);
     expect(await refused(tool("query_database", { databaseId: id, filters: [{ property: "Kind", column: "Kind", operator: "is", value: "Roof" }] }))).toMatch(/Unknown argument property \(known here: column, operator, value\).*filters/);
     expect(await refused(tool("create_database", { spaceId: hotel, title: "x", columns: [{ name: "a", type: "select", choices: ["b"] }] }))).toContain("Unknown argument choices");
-    const schedule = { type: "schedule", frequency: "weekly", time: "09:00", timeZone: "Europe/Vienna", startDate: "2027-01-04" };
+    const schedule = { type: "schedule", frequency: "weekly", time: "09:00", timeZone: "Europe/Berlin", startDate: "2027-01-04" };
     const steps = [{ type: "add_row", databaseId: id, values: {} }];
     expect(await refused(tool("create_database_automation", { databaseId: id, trigger: { ...schedule, days: [1] }, steps }))).toMatch(/Unknown argument days \(known here: .*weekdays/);
     expect(await refused(tool("create_database_automation", { databaseId: id, trigger: schedule, steps: [{ ...steps[0], row: {} }] }))).toContain("Unknown argument row");
@@ -102,7 +102,7 @@ describe("arguments", () => {
     const { properties } = await tool("get_database_schema", { databaseId });
     const idOf = (name: string) => properties.find((p: { name: string }) => p.name === name).id as string;
     const steps = [{ type: "add_row", databaseId, values: {} }];
-    const schedule = { type: "schedule", frequency: "daily", time: "09:00", timeZone: "Europe/Vienna", startDate: "2027-01-04" };
+    const schedule = { type: "schedule", frequency: "daily", time: "09:00", timeZone: "Europe/Berlin", startDate: "2027-01-04" };
     const routine = (trigger: object, conditions?: object[]) => refused(tool("create_database_automation", { databaseId, trigger, steps, conditions }));
     // Passed over, this one would run at ten every day.
     expect(await routine({ ...schedule, alsoAt: [{ time: "10:00", days: [1] }] })).toMatch(/Unknown argument days \(known here: time, frequency, weekdays, monthDay\) at trigger\.alsoAt/);

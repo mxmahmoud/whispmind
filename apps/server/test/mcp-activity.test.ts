@@ -144,7 +144,7 @@ it("holds a line for each change that a tool makes", async () => {
   await change("import_database", { attachmentId: uploaded.attachment.id, spaceId: space });
 
   // To-dos, reminders and comments.
-  const { pageId: about } = await change("add_reminder", { text: "Call the plumber", at: "2099-01-15T09:00", timeZone: "Europe/Vienna" });
+  const { pageId: about } = await change("add_reminder", { text: "Call the plumber", at: "2099-01-15T09:00", timeZone: "Europe/Berlin" });
   expect((await activity())[0]).toMatchObject({ action: "reminder.add", pageId: about });
   await change("append_to_page", { pageId: page, markdown: "- [ ] Clean the pool" }, page);
   for (const { pageId, key, text } of (await call("list_todos", { dueTo: "2099-12-31" })).todos.concat((await call("list_todos", { pageId: page })).todos)) await change("check_todo", { today: "2027-01-04", todos: [{ pageId, key, text }] }, pageId);

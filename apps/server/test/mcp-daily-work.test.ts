@@ -194,18 +194,18 @@ describe("reminders", () => {
     const pageId = await boris.createPage(hotel, "Rules");
     const row = { pageId, userId: await boris.id(), source: "custom" as const, date: at, remindAt: new Date(at), text: "x" };
     app.db.insert(reminders).values(Array.from({ length: CUSTOM_REMINDERS_MAX }, () => ({ ...row, id: randomUUID(), mentionId: randomUUID() }))).run();
-    expect(await refused((await agent())("add_reminder", { text: "One more", at, timeZone: "Europe/Vienna", pageId }))).toContain("as many open reminders as there may be");
+    expect(await refused((await agent())("add_reminder", { text: "One more", at, timeZone: "Europe/Berlin", pageId }))).toContain("as many open reminders as there may be");
   });
 
   it("are set on the person's clock, listed with the to-dos and marked as done", async () => {
     const tool = await agent();
-    const made = await tool("add_reminder", { text: "Call the bank", at, timeZone: "Europe/Vienna" });
+    const made = await tool("add_reminder", { text: "Call the bank", at, timeZone: "Europe/Berlin" });
     expect(made).toMatchObject({ page: "Call the bank", date: at, remindAt: "2099-01-15T08:00:00.000Z", url: expect.stringContaining(`/page/${made.pageId}`) });
     const inbox = app.db.select({ id: users.inboxPageId }).from(users).where(eq(users.id, await boris.id())).get()!.id;
     expect((await tool("read_page", { pageId: made.pageId })).parentId).toBe(inbox);
     const rules = await boris.createPage(hotel, "Rules");
     // A day alone: at the hour of the app's own reminders, in summer time too.
-    const about = await tool("add_reminder", { text: "Hang them up", at: "2098-07-01", timeZone: "Europe/Vienna", pageId: rules });
+    const about = await tool("add_reminder", { text: "Hang them up", at: "2098-07-01", timeZone: "Europe/Berlin", pageId: rules });
     expect(about).toMatchObject({ pageId: rules, remindAt: "2098-07-01T07:00:00.000Z" });
     expect((await activity()).slice(0, 2).map((a) => [a.action, a.pageId])).toEqual([["reminder.add", rules], ["reminder.add", made.pageId]]);
     expect(ok(await boris.get("/api/reminders")).reminders).toHaveLength(2);
@@ -239,10 +239,10 @@ describe("reminders", () => {
 
   it("are refused with a reason for a time that is over, a zone or day there isn't, and an inbox out of reach", async () => {
     const tool = await agent();
-    const set = (args: object, by = tool) => refused(by("add_reminder", { text: "x", at, timeZone: "Europe/Vienna", ...args }));
+    const set = (args: object, by = tool) => refused(by("add_reminder", { text: "x", at, timeZone: "Europe/Berlin", ...args }));
     expect(await set({ at: "2020-01-01T09:00" })).toMatch(/That time is over: it is \d{4}-\d\d-\d\dT\d\d:\d\d in Europe\/Vienna/);
     expect(await set({ at: "2099-02-30T09:00" })).toContain("no day 2099-02-30");
-    expect(await set({ timeZone: "Vienna" })).toContain("Europe/Vienna");
+    expect(await set({ timeZone: "Vienna" })).toContain("Europe/Berlin");
     expect(await set({ at: "tomorrow" })).not.toBe("not refused");
     const narrow = await agent([hotel]);
     expect(await set({}, narrow)).toContain("pageId of a page it reaches");
@@ -409,7 +409,7 @@ it("gives one answer for what is out of reach, in the trash and not there at all
     ["add_comment", ({ pageId }) => ({ pageId, text: "x" })],
     ["add_comment", ({ threadId }) => ({ threadId, text: "x" })],
     ["resolve_comment", ({ threadId }) => ({ threadId })],
-    ["add_reminder", ({ pageId }) => ({ pageId, text: "x", at: "2099-01-01", timeZone: "Europe/Vienna" })],
+    ["add_reminder", ({ pageId }) => ({ pageId, text: "x", at: "2099-01-01", timeZone: "Europe/Berlin" })],
     ["check_todo", ({ pageId }) => ({ today: "2027-01-01", todos: [{ pageId, key: "i:0", text: words }] })],
     ["check_todo", ({ pageId, reminder }) => ({ today: "2027-01-01", todos: [{ pageId, key: `r:${reminder}`, text: words }] })],
     ["create_page", ({ pageId }) => ({ parentId: pageId, title: "x" })],
