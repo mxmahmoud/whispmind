@@ -9,7 +9,7 @@ import type { QuickLookup } from "./ai-quick.js";
 import { AI_PASSING_ERRORS, providerErrorOf, type AiPassage, type AiProvider } from "./ai-types.js";
 import { databaseOfRow } from "./ai-undo.js";
 import { pageFetcher, searchQuery, thinPage, webAddress, WebFetchError, webFile, webHostAllowed, webLine, type WebHostRules, type WebPage } from "./ai-web.js";
-import { askingWords, giveText, giveWords, nothingGiven, spacesNamed, withoutNames, type GivenWords, type Places, type Words } from "./ai-words.js";
+import { askingWords, giveWords, nothingGiven, spacesNamed, withoutNames, type GivenWords, type Places, type Words } from "./ai-words.js";
 import { peopleNames } from "./buttons.js";
 import { prosemirrorToText, readContent } from "./collab.js";
 import { listProperties } from "./databases.js";
@@ -687,7 +687,8 @@ function fitted(blocks: readonly string[], room: number): string | null {
 
 /**
  * Asks of each page, row and account that a text shows whether it may be given, as the readers of pages and rows do, and says yes to
- * all of them: a lookup leaves out nothing but what the person may not read. Each one that is asked about is noted as given.
+ * all of them: a lookup leaves out nothing but what the person may not read, and the titles of pages that are gone or in the trash. Each
+ * other one that is asked about is noted as given.
  */
 const noting = (ctx: LookContext, on = "") =>
   askingWords(
@@ -865,9 +866,9 @@ export function read(ctx: LookContext, asked: { ref: string } | { n: number }): 
 
   const noted = noting(ctx, id);
   const readable = canReadSynced(db, userId);
+  giveWords(state.given, ctx.places.page(id));
   // As it is now, with what is being typed. A block that it shares with other pages is the text of that block.
-  const content = inlineSyncedBlocks(db, readContent(app.collab, db, id), (block) => readable(block) && noted(block));
-  giveText(ctx.places, state.given, id, content);
+  const content = withoutNames(inlineSyncedBlocks(db, readContent(app.collab, db, id), (block) => readable(block) && noted(block)), noted);
   for (const one of peopleIn(db, id)) giveWords(state.given, ctx.places.mentioned(one, id));
   const body = toModelMarkdown(content);
   // The values of a row as they are now: `cells` holds words for the search, without dates, checkboxes and relations.

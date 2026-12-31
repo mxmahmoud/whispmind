@@ -5,7 +5,7 @@ import type { Db } from "./db/index.js";
 import { aiTrustedSpaces, carriedWords, databaseProperties, syncLinks, workspaces } from "./db/schema.js";
 import { notFound } from "./http.js";
 import { noteOutside, outsideFacts } from "./ai-outside.js";
-import { memberWorkspaceIds, pageReader, type PageReader } from "./permissions.js";
+import { isTrashed, memberWorkspaceIds, pageReader, type PageReader } from "./permissions.js";
 
 /**
  * Whose words a text is that an answer was given to read: it decides whether a change of that answer may be made without a look
@@ -23,7 +23,8 @@ import { memberWorkspaceIds, pageReader, type PageReader } from "./permissions.j
  * The title of a page, the path to it, the names of a database, its columns and options, and what a column is for are texts of that place;
  * the name of a space is one of that space; the name of a person is their own text. Only the names of a database that a calendar or a public
  * form writes rows into aren't theirs: neither can write any. A link keeps the title of a page that was deleted for good, and a mention the name of an
- * account that was: whose words they are can't be told any more, so they count as a stranger's.
+ * account that was: whose words they are can't be told any more, so they count as a stranger's. The title of a page that is gone, or in the trash,
+ * isn't given to an answer at all (askingWords): it leads nowhere, and what isn't given holds nothing up.
  *
  * A space that the desktop app keeps in step with a server counts as one that others write in, also once it no longer does: who they are
  * isn't known on this side, nor whether a guest is among them, nor what came from outside. So a title or a name that stands in it of what
@@ -57,6 +58,8 @@ export interface Places {
   person(id: string): Words;
   /** The same where the text of a page (`on`) holds the name, which stays when the account is gone: a stranger's then. */
   mentioned(id: string, on: string): Words;
+  /** Whether a page that a text names (`on`: the page of that text) is in the trash or gone for good. Not where it may only be on another computer. */
+  lost(id: string, on?: string): boolean;
 }
 
 export function placesOf(db: Db, userId: string, reader: PageReader = pageReader(db, userId)): Places {
@@ -134,7 +137,8 @@ export function placesOf(db: Db, userId: string, reader: PageReader = pageReader
     return { ...MINE, others: [common.find((one) => trusted.has(one)) ?? common[0] ?? NO_SPACE] };
   });
   const mentioned = (id: string, on: string): Words => (roles.get(id) ? person(id) : gone(on));
-  return { page, names, space, person, mentioned };
+  const lost = (id: string, on = ""): boolean => page(id, on) === GONE || isTrashed(reader.chain(id));
+  return { page, names, space, person, mentioned, lost };
 }
 
 /** The spaces that the desktop app keeps in step with a server. */
@@ -233,7 +237,7 @@ export function giveDatabase(db: Db, places: Places, given: GivenWords, database
   for (const { id } of people) if (typeof id === "string") giveWords(given, places.person(id));
 }
 
-/** Adds whose words the text of a page shows: its own, and the titles and names of what it links to and mentions. */
+/** Adds whose words the text of a page shows as it stands: its own, and the titles and names of what it links to and mentions, whatever became of that. */
 export function giveText(places: Places, given: GivenWords, pageId: string, content: ProseMirrorNode) {
   giveWords(given, places.page(pageId));
   const named = namedIn(content);
@@ -242,14 +246,16 @@ export function giveText(places: Places, given: GivenWords, pageId: string, cont
 }
 
 /**
- * Asks of each page, row and account that a text would show whether it may be given, by `give`, which gets whose words it is. `on`: the page
- * whose text it is.
+ * Asks of each page, row and account that a text would show whether it may be given, by `give`, which gets whose words it is and, of a page or
+ * row, its id. `on`: the page whose text it is. The title of a page that is in the trash or gone may never be: `give` isn't asked, and nothing is noted.
  */
-export const askingWords = (places: Places, give: (words: Words) => boolean, on = "") =>
-  Object.assign((id: string) => give(places.page(id, on)), {
-    among: (_databaseId: string, rowIds: readonly string[]) => rowIds.filter((id) => give(places.page(id))),
+export const askingWords = (places: Places, give: (words: Words, pageId?: string) => boolean, on = "") => {
+  const may = (id: string, on = "") => !places.lost(id, on) && give(places.page(id, on), id);
+  return Object.assign((id: string) => may(id, on), {
+    among: (_databaseId: string, rowIds: readonly string[]) => rowIds.filter((id) => may(id)),
     person: (id: string) => give(places.mentioned(id, on)),
   });
+};
 
 /** Those of these spaces that aren't trusted. */
 export const untrusted = (others: Iterable<string>, trusted: ReadonlySet<string>): string[] => [...others].filter((id) => !trusted.has(id));

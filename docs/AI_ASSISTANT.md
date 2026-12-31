@@ -1014,10 +1014,11 @@ text can be read without your having chosen it. This is what stands between it a
 - What comes from outside makes changes wait whatever you trust: a page a guest may write in or once could, the answers
   of a public form, a calendar kept in step or followed by its address, an imported file, the web, and what a routine or
   the assistant itself copied from one of these. The titles of such pages, the path to them and the names of guests
-  count as well. So does the title that a link still shows of a page deleted for good, and the name in a mention whose
-  account was deleted, your own pages included: nobody can tell any more who wrote them. When you ask for something to be
-  done, the first request of an answer isn't given these titles and names, and the change doesn't wait for them. Only a
-  person can say that such a text is their own (see
+  count as well. So does the name in a mention whose account was deleted, your own pages included: nobody can tell any
+  more who wrote it. When you ask for something to be done, the first request of an answer isn't given these titles and
+  names, and the change doesn't wait for them. The title that a link still shows of a page in the trash, or deleted for
+  good, is given to no answer of the chat, looked up or not: "…" stands in its place, and nothing waits for it. Only a
+  person can say that a text from outside is their own (see
   [What you wrote yourself, elsewhere](#texts-of-your-own-that-count-as-from-outside)).
 - In the desktop app, a space synced from a server counts as one that others read and write in, also when it is yours
   alone there: who does isn't known on your computer, nor what guests, calendars, forms and imports brought in. So once
@@ -1797,7 +1798,7 @@ could, not by guessing at authors:
 | Words that a routine or a copy brought from such a place (below) | `untrusted`, unless the person trusts the space they come from |
 | A page that a guest may write in or once could, itself or through a page above; rows of a database with a public form | `outside` |
 | What is noted as having come from outside (below), and all that is below it | `outside` |
-| The title that a link holds of a page deleted for good, the name that a mention holds of a deleted account | `outside` |
+| The name that a mention holds of a deleted account; to work in steps and to routines also the title that a link holds of a page deleted for good | `outside` |
 
 - Titles, paths, the names of databases, columns and options, the descriptions of columns, the name of a space and the names of
   people in person columns are texts like any other. The names of a database that a calendar or a form fills are those of the
@@ -1822,8 +1823,10 @@ could, not by guessing at authors:
   spaces of others are else left out of the list of places, also where nothing of the person's own fits the message, and the
   model is told to ask for the name. So "milk on the list" doesn't wait because of the mere name of a club's space.
 - A title or a name that is left out of the first call stands as "…" in the text of the page that shows it. What is looked up
-  leaves none out: such a title or name is given, and counts. When it can't be told where a passage stands in its page,
-  because the page has changed meanwhile, say, it counts as outside.
+  leaves none out but the titles of pages that are in the trash or deleted for good: such a title or name is given, and counts.
+  Those two are given to no answer of the chat, and count for nothing. In a space that the desktop app keeps in step, the title
+  of a page that isn't there is given: the page may just not be on that computer. When it can't be told where a passage stands
+  in its page, because the page has changed meanwhile, say, it counts as outside.
 - **Who could write once** (tables `past_space_writers` and `past_page_writers`, written by triggers): whoever leaves a space or
   a group, gives up a share, deletes their account or is given a role that may only read or comment goes on counting where they
   could write, as a member or as a guest. Else somebody could write a text, step down, and have it pass for the words of who
