@@ -394,6 +394,20 @@ describe("comments", () => {
     expect(await refused((await agent([personal]))("list_comments", { pageId: page }))).toContain("Not found");
   });
 
+  it("are given as far as there is room for them, the newest of a long thread", async () => {
+    const page = await boris.createPage(hotel, "Long talks");
+    const say = async (letter: string, threadId?: string) => ok(await mia.post(threadId ? `/api/comments/threads/${threadId}/replies` : `/api/pages/${page}/comments`, { body: letter.repeat(9_000) })).thread.id as string;
+    const first = await say("a");
+    for (let i = 0; i < 6; i++) await say("b", first);
+    const second = await say("c");
+    for (let i = 0; i < 8; i++) await say("d", second);
+    await say("e");
+    const { open, threads, cut } = await (await agent([hotel], true))("list_comments", { pageId: page });
+    const listed = (threads as { threadId: string; earlier?: number; comments: { text: string }[] }[]).map((t) => [t.threadId, t.earlier, t.comments.map((c) => c.text[0]).join("")]);
+    expect(listed).toEqual([[first, undefined, "abbbbbb"], [second, 4, "ddddd"]]);
+    expect([open, cut]).toEqual([3, "Only the first 2 of 3 threads are listed."]);
+  });
+
   it("are answered under the name of the connection, and resolved", async () => {
     const page = await boris.createPage(hotel, "Rules");
     const { thread } = ok(await mia.post(`/api/pages/${page}/comments`, { body: "Is ten right?" }));

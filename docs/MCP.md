@@ -173,7 +173,7 @@ With `format: "json"`, `read_page` gives the content as the editor's JSON: the o
 
 ### Comments
 
-`read_page` says how many comment threads on a page are open (`openComments`). `list_comments` gives them: the passage each is about as it was when the thread began (`quote`; without one it is about the whole page), the file and page for a highlight in a PDF, and what was said, by whom and when, with the people mentioned as `@Name`. `includeResolved` adds the resolved ones, and `resolved` counts them. At most 100 threads are listed.
+`read_page` says how many comment threads on a page are open (`openComments`). `list_comments` gives them: the passage each is about as it was when the thread began (`quote`; without one it is about the whole page), the file and page for a highlight in a PDF, and what was said, by whom and when, with the people mentioned as `@Name`. `includeResolved` adds the resolved ones, and `resolved` counts them. At most 100 threads are listed, and about 100,000 characters: of a thread with no room for all of it the newest comments, with the number of those left out in `earlier`.
 
 `add_comment` answers a thread (`threadId`) or starts one about the whole page (`pageId`), as plain text; to write about a passage, quote it. It needs the right to comment, as in the app. The comment stands under the person's name with *via* and the name of the connection beside it, and so does the notification of an answer. An answer opens a resolved thread again and tells the others who wrote in it, as an answer in the app does. Nobody else is told: a mention (`<@id>`) is refused. A token writes at most 20 comments a minute. `resolve_comment` marks a thread as resolved or opens it again, and tells nobody.
 
