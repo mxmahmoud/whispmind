@@ -290,6 +290,33 @@ describe("a try of the speech services", () => {
     expect([playing[1]!.stopped, page.attempt()!.getAttribute("data-voice-try")]).toEqual([true, "off"]);
   });
 
+  it("leaves the language to the service where \"Automatic\" is chosen, and says which one it found", async () => {
+    const kept: Record<string, string> = {};
+    vi.stubGlobal("localStorage", { getItem: (key: string) => kept[key] ?? null, setItem: (key: string, value: string) => void (kept[key] = value), removeItem: () => {} });
+    // A service that can't find it out has nothing to choose here.
+    const older = await draw();
+    expect(older.attempt()!.querySelector("select")).toBeNull();
+    await act(async () => root?.unmount());
+    client.clear();
+    server.voice = { ...server.voice, auto: true };
+    const page = await draw();
+    const choice = () => page.attempt()!.querySelector("select")!;
+    expect(choice().querySelectorAll("option")[0]!.textContent).toBe("Automatic");
+    await page.press("Try the speech service");
+    await does(() => playing.at(-1)!.onended!());
+    // Not chosen: as before, and nothing is said of a language.
+    expect([sent.at(-1)!.path, page.lines()[0]!.includes("Language found")]).toEqual(["/api/plugins/assistant/voice/text", false]);
+
+    await does(() => propsOf(choice()).onChange({ target: { value: "auto" } }));
+    expect([kept["whispmind-voice-language"], page.attempt()!.textContent.includes("This is your own choice for speaking, on this device only.")]).toEqual(["auto", true]);
+    for (const [language, words] of [["en", "Language found: English"], ["other", "Language found: one that the app doesn't speak"], [undefined, "Language found: not sure"]] as const) {
+      answers["/api/plugins/assistant/voice/text?lang=auto"] = () => Response.json({ text: "On Tuesday.", language });
+      await page.press("Try the speech service");
+      await does(() => playing.at(-1)!.onended!());
+      expect(page.lines()[0]).toMatch(new RegExp(`“On Tuesday\\.”${words}$`));
+    }
+  });
+
   it("says which of several models answered, and in whose place, and has the list of failures read again", async () => {
     server.voice = {
       ...server.voice,

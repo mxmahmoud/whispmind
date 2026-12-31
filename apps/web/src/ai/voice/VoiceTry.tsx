@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AudioLines, Send, Square } from "lucide-react";
-import { listText, numberFormat, t } from "@whispmind/shared";
+import { isLocale, listText, LOCALE_NAMES, numberFormat, t } from "@whispmind/shared";
 import { Button } from "../../components/ui";
+import { AUTO, choseAuto, useVoiceLanguage } from "./language";
+import { LanguageChoice } from "./LanguageChoice";
 import { endVoice, onScreen, watchLeaving } from "./leaving";
 import { nowReading } from "./ListenButton";
 import { makeEar, readerHost, type VoiceRequest } from "./means";
@@ -22,6 +24,8 @@ interface Step {
   /** Not known of one that failed, or wasn't asked. */
   seconds?: number;
   text?: string;
+  /** With "Automatic": the language that was found, in words. */
+  language?: string;
   problem?: string;
   /** Why it wasn't asked. */
   skipped?: string;
@@ -43,6 +47,13 @@ const SAYS: Record<Exclude<State, "off">, () => string> = {
 };
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** What the service says of the language: one of the app's, "other" for any else, or nothing where that isn't sure. */
+const foundIn = (language: string | undefined) => (isLocale(language) ? LOCALE_NAMES[language] : t(language ? "ai.admin.voiceTryOther" : "ai.admin.voiceTryUnsure"));
+interface Heard {
+  text: string;
+  model?: string;
+  language?: string;
+}
 const named = (...parts: (string | null | undefined)[]) => listText(parts.filter((part): part is string => !!part));
 
 /**
@@ -58,8 +69,12 @@ export function VoiceTry({ voice, request, unsaved, shown, onTried }: { voice: V
   /** What a press does to the try under way, and what ends it at once. */
   const under = useRef<{ press: () => void; stop: () => void } | null>(null);
   useEffect(() => () => under.current?.stop(), [shown]);
+  // Drawn again when another language is chosen here.
+  useVoiceLanguage();
   const reads = voice.speak === "service";
   const hears = voice.listen === "service";
+  // The service itself, and not what may stand in for it.
+  const alone = { ...voice, own: false };
   if (!reads && !hears) return null;
   const sentence = t("ai.admin.voiceTrySentence");
 
@@ -102,6 +117,8 @@ export function VoiceTry({ voice, request, unsaved, shown, onTried }: { voice: V
       return answered(speak, voice.models?.speak, model, model && speak.length ? voiceOf : speak.length > 1 ? null : voice.models?.voice, readerHost(voice));
     };
     const listener = (model?: string | null) => answered(listen, voice.models?.listen, model, voice.host);
+    const auto = !!voice.auto && choseAuto();
+    const understood = ({ text, model, language }: Heard) => ({ ...listener(model), text, ...(auto && text ? { language: foundIn(language) } : {}) });
 
     const readAndHear = async () => {
       show("asking");
@@ -145,8 +162,10 @@ export function VoiceTry({ voice, request, unsaved, shown, onTried }: { voice: V
         // Silent again, and the text isn't there yet: it says what it waits for.
         void played.then(() => waits && show("writing"));
         try {
-          const { text, model } = await readable((await request("/voice/text", { method: "POST", body: recording, signal })).json() as Promise<{ text: string; model?: string }>);
-          put({ heard: { ...listener(model), seconds: took(since), text } });
+          // The sentence is in the language of the account: that needn't be the one chosen to speak in.
+          const res = await request(`/voice/text${auto ? `?lang=${AUTO}` : ""}`, { method: "POST", body: recording, signal });
+          const heard = await readable(res.json() as Promise<Heard>);
+          put({ heard: { ...understood(heard), seconds: took(since) } });
         } catch (e) {
           put({ heard: { ...listener(), problem: reason(e) } });
         }
@@ -157,13 +176,12 @@ export function VoiceTry({ voice, request, unsaved, shown, onTried }: { voice: V
 
     const sayAndHear = async () => {
       let sent = 0;
-      let model: string | undefined;
-      // The service itself, and not the phone that may stand in for it.
-      const ear = makeEar({ ...voice, own: false }, async (path, init) => {
+      let heard = null as Partial<Heard> | null;
+      const ear = makeEar(alone, async (path, init) => {
         sent = Date.now();
         const res = await request(path, init);
         // What hears only hands on the text.
-        model = ((await res.clone().json().catch(() => null)) as { model?: string } | null)?.model;
+        heard = (await res.clone().json().catch(() => null)) as Partial<Heard> | null;
         return res;
       });
       signal.addEventListener("abort", ear.close);
@@ -181,7 +199,7 @@ export function VoiceTry({ voice, request, unsaved, shown, onTried }: { voice: V
         const text = await turn.text;
         // Silence is sent nowhere.
         if (!sent) return setProblem(t("ai.admin.voiceTryNothing"));
-        put({ heard: { ...listener(model), seconds: (Date.now() - sent) / 1000, text } });
+        put({ heard: { ...understood({ ...heard, text }), seconds: (Date.now() - sent) / 1000 } });
       } catch (e) {
         if (signal.aborted) return;
         if (sent) put({ heard: { ...listener(), problem: reason(e) } });
@@ -214,6 +232,12 @@ export function VoiceTry({ voice, request, unsaved, shown, onTried }: { voice: V
       <p className="mt-2 text-xs text-neutral-500">
         {unsaved ? t("ai.admin.voiceTrySave") : !reads ? t("ai.admin.voiceTrySay") : t(hears ? "ai.admin.voiceTryBoth" : "ai.admin.voiceTryReads", { sentence })}
       </p>
+      {hears && voice.auto && (
+        <div className="mt-2">
+          <LanguageChoice auto />
+          <p className="mt-1 text-xs text-neutral-500">{t("ai.admin.voiceTryOwn")}</p>
+        </div>
+      )}
       {problem && (
         <p role="alert" className="mt-2 text-red-600 dark:text-red-400">
           {problem}
@@ -247,6 +271,7 @@ function StepLine({ label, step }: { label: string; step: Step }) {
       ) : (
         step.text !== undefined && <p className="[overflow-wrap:anywhere]">{step.text ? t("ai.admin.voiceTryText", { text: step.text }) : t("ai.admin.voiceTryNothing")}</p>
       )}
+      {step.language && <p>{t("ai.admin.voiceTryLanguage", { language: step.language })}</p>}
     </div>
   );
 }
