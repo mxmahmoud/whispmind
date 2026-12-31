@@ -4,7 +4,7 @@ import { and, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { AI_QUICK, AI_UNDO_DAYS, AI_UNDO_STATES, t, type AiStays, type AiUndoState, type CellValue, type DatabaseProperty, type DateValue } from "@whispmind/shared";
 import { forgetMade, noteMade, plainBlock, staysOf, titleIn } from "./ai-made.js";
-import { blockNames, readContent, readDoc, type ProseMirrorNode } from "./collab.js";
+import { blockNames, endsWithBlankLine, readContent, readDoc, type ProseMirrorNode } from "./collab.js";
 import { listProperties, toRow } from "./databases.js";
 import type { Db, DbLike } from "./db/index.js";
 import { aiRunProposals, aiRuns, pages } from "./db/schema.js";
@@ -141,10 +141,13 @@ export function watchChange(app: FastifyInstance, userId: string, coming: Coming
       case "append": {
         if (!coming.blocks) return null;
         const blocks = (readContent(app.collab, db, coming.pageId).content ?? []) as unknown as Record<string, unknown>[];
-        const at = Math.max(0, blocks.length - coming.blocks);
-        const names = blockNames(readDoc(app.collab, db, coming.pageId));
+        const doc = readDoc(app.collab, db, coming.pageId);
+        const names = blockNames(doc);
+        // They stand before the empty line at its end.
+        const end = blocks.length > coming.blocks && endsWithBlankLine(doc) ? blocks.length - 1 : blocks.length;
+        const at = Math.max(0, end - coming.blocks);
         const above = at ? { block: blocks[at - 1]!, name: names[at - 1] ?? null } : null;
-        return keep({ kind: "blocks", pageId: coming.pageId, title: titleNow(db, coming.pageId), at, blocks: blocks.slice(at), names: names.slice(at), above });
+        return keep({ kind: "blocks", pageId: coming.pageId, title: titleNow(db, coming.pageId), at, blocks: blocks.slice(at, end), names: names.slice(at, end), above });
       }
       case "trash":
         return keep({ kind: "trash", id: coming.id, title: titleNow(db, coming.id) });
@@ -356,7 +359,7 @@ async function makeAgain(app: FastifyInstance, userId: string, call: Call, made:
     case "blocks": {
       const content = made.blocks.filter((_, i) => back.includes(i));
       try {
-        await call("POST", `/pages/${at(made.pageId)}/content`, { content: { type: "doc", content } });
+        await call("POST", `/pages/${at(made.pageId)}/content`, { content: { type: "doc", content }, beforeBlankLine: true });
         return { back: [...back], left: [] };
       } catch (err) {
         if (!(err instanceof ApiError)) throw err;

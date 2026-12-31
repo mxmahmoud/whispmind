@@ -829,6 +829,12 @@ function isBlankLine(node: unknown): boolean {
     node.toArray().every((child) => child instanceof Y.XmlText && child.length === 0);
 }
 
+/** Whether a page ends with an empty line below its other blocks: the one people type on, which the editor puts there. */
+export function endsWithBlankLine(d: Y.Doc): boolean {
+  const fragment = d.getXmlFragment(CONTENT_FIELD);
+  return fragment.length > 1 && isBlankLine(fragment.get(fragment.length - 1));
+}
+
 export interface AppendOptions {
   /**
    * They go as if someone had written them there: before the empty line kept at the end of a page (the one people type on), and in place

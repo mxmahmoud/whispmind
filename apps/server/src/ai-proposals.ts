@@ -125,8 +125,18 @@ export function remindsAt(date: string, zone: string): Date {
   return zonedInstant(y, m, d, hh, mm, zone);
 }
 
-/** The tools of the list, making their requests with `call`: those of the MCP server, and the two that it doesn't have. */
+/** The tools of the list, making their requests with `call`: those of the MCP server, one of them in its own way, and the two that it doesn't have. */
 function toolsWith(call: Call): ReadonlyMap<string, CollectedTool> {
+  // As if the person had written it there. Behind the empty line that the editor keeps at the end of a page, each note spoken into a list
+  // would stand apart from the one before it.
+  const appendToPage: CollectedTool = {
+    schema: KEPT.append_to_page,
+    run: async (args) => {
+      const { pageId, markdown } = KEPT.append_to_page.parse(args);
+      await call("POST", `/pages/${encodeURIComponent(pageId)}/content`, { markdown, beforeBlankLine: true });
+      return { content: [{ type: "text", text: JSON.stringify({ ok: true }) }] };
+    },
+  };
   const schema = z.strictObject({ pageId: id });
   const trashRow: CollectedTool = {
     schema,
@@ -148,7 +158,7 @@ function toolsWith(call: Call): ReadonlyMap<string, CollectedTool> {
       return { content: [{ type: "text", text: JSON.stringify({ id: reminder.pageId }) }] };
     },
   };
-  return new Map([...collectTools(call, CHANGE_TOOLS), ["trash_row", trashRow] as const, ["add_reminder", addReminder] as const]);
+  return new Map([...collectTools(call, CHANGE_TOOLS), ["append_to_page", appendToPage] as const, ["trash_row", trashRow] as const, ["add_reminder", addReminder] as const]);
 }
 
 /** The tools with nobody to act for: they say whether arguments are theirs, and make no request. */
