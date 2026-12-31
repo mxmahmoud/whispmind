@@ -132,7 +132,8 @@ import { getInstanceSettings } from "./settings.js";
  *
  * The same holds for what waits already: where each change waits for a press, a model that is asked for one thing more easily writes the
  * whole list anew. A new row that an open card of the conversation holds is left out of the next one, and so is a change of cells that is
- * the last one waiting for its row: applied one after the other, two such cards would add it twice. And a reminder that is set already,
+ * the last one waiting for its row: applied one after the other, two such cards would add it twice. So is a new page, a text or a deletion
+ * that is written once more just as it waits: "you may go ahead" is no order for a second list. And a reminder that is set already,
  * for the same moment and of the same, isn't set again: that is never what somebody means.
  *
  * When nothing at all came of the changes of a reply for these reasons, or as all was so already, the few words before them are taken back
@@ -1256,19 +1257,22 @@ function noteUnder(result: unknown): { note?: string } {
   return said.length ? { note: said.join(" ") } : {};
 }
 
-/** Undoes the last answer's changes, or makes them again, and says what came of it. */
-async function undoLast(app: FastifyInstance, user: Person, answer: string | null, way: "undo" | "redo"): Promise<{ text: string; events: QuickEvent[] }> {
-  if (!canTurn(app.db, answer, way)) return { text: nothingTo(way), events: [] };
+/**
+ * Undoes the last answer's changes, or makes them again, and says what came of it. `names`: the pages and rows that the text may name by
+ * their titles, which no model was given for it: whoever keeps the text notes whose words these are.
+ */
+async function undoLast(app: FastifyInstance, user: Person, answer: string | null, way: "undo" | "redo"): Promise<{ text: string; events: QuickEvent[]; names: string[] }> {
+  if (!canTurn(app.db, answer, way)) return { text: nothingTo(way), events: [], names: [] };
   try {
     const { changes, left } = await undoAnswer(app, user, answer, way);
     const what = left.slice(0, 5).join(", ");
     const text = left.length ? t(way === "undo" ? "ai.quick.undoneLeft" : "ai.quick.redoneLeft", { what }) : t(way === "undo" ? "ai.quick.undone" : "ai.quick.redone");
-    return { text, events: [{ type: way === "undo" ? "undone" : "redone", answer, changes, left }] };
+    return { text, events: [{ type: way === "undo" ? "undone" : "redone", answer, changes, left }], names: left.length ? touchedBy(app.db, answer) : [] };
   } catch (err) {
     // Refused in words for the person: nothing was taken back. What others added to can still go, once they have seen it.
     if (!(err instanceof HttpError)) throw err;
     const { left = [], stays = [] } = (err.details ?? {}) as { left?: string[]; stays?: unknown[] };
-    return { text: err.message, events: stays.length ? [{ type: "stays", answer, changes: answerChanges(app, user.id, answer), left }] : [] };
+    return { text: err.message, events: stays.length ? [{ type: "stays", answer, changes: answerChanges(app, user.id, answer), left }] : [], names: touchedBy(app.db, answer) };
   }
 }
 
@@ -1330,6 +1334,8 @@ export interface ChangesKept {
   became: ChangeWritten[] | null;
   /** Of each change as it was written, how many of its rows were left out, as they wait under another answer; none where all of it does. */
   waiting?: number[];
+  /** Where all of it waits: the rows that the note names by their titles, which the model may not have been given. */
+  names?: string[];
   /** Then: how many of those that were written now aren't among them, more than were left out before. */
   fresh?: number;
 }
@@ -1364,6 +1370,13 @@ async function draftsOf(app: FastifyInstance, opts: Pick<ChangesWritten, "writte
   return { drafts, became };
 }
 
+/** What a change of anything but new rows is called in a note: by the title of its page or row, or by how its text begins. */
+function nameOfChange(db: Db, { tool, targetId, arguments: args }: Pick<ChangeDraft, "tool" | "targetId" | "arguments">): string {
+  const [begins = ""] = String(args.markdown ?? "").split("\n").map((line) => line.replace(/^\s*(?:(?:[-*+>]|#{1,6}|\d+[.)])\s+)*(?:\[[ xX]\]\s+)?/, "").trim()).filter(Boolean);
+  const name = tool === "add_reminder" ? String(args.text) : tool === "create_page" ? String(args.title) : tool === "append_to_page" ? begins : targetId ? getChain(db, targetId)[0]?.title : "";
+  return cut(name || t("common.untitled"), NAMED_UNDER.characters);
+}
+
 const sameChange = (a: Pick<ChangeDraft, "tool" | "arguments">, b: Pick<ChangeDraft, "tool" | "arguments">): boolean => a.tool === b.tool && JSON.stringify(a.arguments) === JSON.stringify(b.arguments);
 
 /** The rows that a change adds, as its arguments hold them; none for any other change. */
@@ -1391,8 +1404,7 @@ function notAmong(db: Db, answer: string, { drafts, became }: Awaited<ReturnType
     const added = newRowsOf(draft);
     return added
       ? added.rows.every((row) => rowsHad.has(nameOf(added.databaseId, row)) || isElsewhere(Object.values(row.values)))
-      : had.some((kept) => sameChange(kept, draft)) || (draft.tool === "update_database_row" && !!draft.targetId && isElsewhere([getChain(db, draft.targetId)[0]?.title])) ||
-          (draft.tool === "add_reminder" && isElsewhere([draft.arguments.text]));
+      : had.some((kept) => sameChange(kept, draft)) || isElsewhere([nameOfChange(db, draft)]);
   };
   return became.flatMap((one, i) => (one === "double" || (typeof one === "number" && isHad(drafts[one]!)) ? [] : [i]));
 }
@@ -1410,6 +1422,9 @@ interface EarlierChange {
 /** The most answers looked at of a conversation that isn't kept, and the most changes of any. */
 const ANSWERS_BACK = 20;
 const EARLIER_READ = 30;
+/** Those that a model is told of; and with them those that aren't written on a second card either, when they are the very same. */
+const TOLD_TOOLS = ["add_database_row", "update_database_row", "add_reminder"];
+const ONCE_TOOLS = [...TOLD_TOOLS, "create_page", "append_to_page", "trash_row"];
 /** Of those, how many a model is told of, the newest ones that wait and that are made, and the characters of each. */
 const EARLIER_TOLD = { open: 8, applied: 5 };
 const EARLIER_LINE = 400;
@@ -1418,7 +1433,7 @@ const EARLIER_LINE = 400;
 const isTakenBack = (undo: AiProposalPreview["proposal"]["undo"]): boolean => undo === "undone" || undo === "final";
 
 /**
- * The new rows, the changes of cells and the reminders under the other answers of a conversation, the newest last: those that wait for a
+ * The changes by these tools under the other answers of a conversation, the newest last: those that wait for a
  * press ("open"), or those that are made ("applied") and weren't undone. Only what is open and undecided waits: not what was applied,
  * dismissed or refused, nor what a press wouldn't make as things are, or what is so already. Where the conversation isn't kept, its
  * answers are found by the last one, each of which names the one before it.
@@ -1429,6 +1444,7 @@ function changesBefore(
   { chatId, last }: { chatId: string | null; last?: string | null },
   answer: string,
   status: "open" | "applied",
+  tools: readonly string[],
   most = EARLIER_READ,
 ): EarlierChange[] {
   const { db } = app;
@@ -1446,7 +1462,7 @@ function changesBefore(
         chatId ? eq(aiRuns.originId, chatId) : inArray(aiRuns.id, back),
         ne(aiRuns.id, answer),
         eq(aiRunProposals.status, status),
-        inArray(aiRunProposals.tool, ["add_database_row", "update_database_row", "add_reminder"]),
+        inArray(aiRunProposals.tool, [...tools]),
       ),
     )
     .orderBy(desc(aiRuns.createdAt), desc(sql`${aiRuns}.rowid`), desc(aiRunProposals.seq))
@@ -1494,7 +1510,8 @@ const remindersSet = (db: Db, userId: string): ReadonlySet<string> =>
  * Leaves out what waits under another answer already (`waiting`): a new row of the same database with the same title and day, compared as
  * in withoutThere, and a change of cells that the last one waiting for that row holds. Each row that waits stands for one: of three
  * coffees two may wait. What the person asked for once more (`again`) stays, and so does what says more than the one that waits, a
- * time or an amount: that is how a model puts right what it wrote. Only what would wait for a press here as well is left out (`waits`):
+ * time or an amount: that is how a model puts right what it wrote. A new page, a text for a page and what goes to the trash are left out
+ * when the very same waits: told "go ahead", a model writes all of it once more. Only what would wait for a press here as well is left out (`waits`):
  * where it is made at once, "add them" adds them. A row that stands in the database by now is asked about, unless a card asks that already.
  *
  * A reminder is left out whenever the person has the same one for the same moment (`set`: by reminderKey), when it waits, and when it
@@ -1531,7 +1548,12 @@ function withoutWaiting(
     }
     const added = newRowsOf(draft);
     if (!added) {
-      const last = draft.tool === "update_database_row" ? [...waiting].reverse().find((one) => one.tool === draft.tool && one.targetId === draft.targetId) : undefined;
+      if (draft.tool !== "update_database_row") {
+        if (!waiting.some((one) => sameChange(one, draft)) || !waits(draft)) return stays();
+        titles.push(nameOfChange(db, draft));
+        return { at: "waits", rows: 0 };
+      }
+      const last = [...waiting].reverse().find((one) => one.tool === draft.tool && one.targetId === draft.targetId);
       const [cells, before] = [draft.arguments.values, last?.arguments.values] as (Record<string, unknown> | undefined)[];
       // An empty cell says something here: it empties the one of the row.
       if (!cells || !before || !Object.entries(cells).every(([id, value]) => id in before && saysNoMore(value, before[id])) || !waits(draft)) return stays();
@@ -1658,7 +1680,7 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
   const leftOut = read.became.filter((one) => one === "unusable" || one === "many").length;
   const settings = rules();
   const pressed = !settings.applies || given.outside || untrusted(given.others, settings.trusted).length > 0;
-  const waiting = changesBefore(app, userId, { chatId, last }, answer, "open");
+  const waiting = changesBefore(app, userId, { chatId, last }, answer, "open", ONCE_TOOLS);
   /** Whether a change would wait for a press as it was written, beside all the others. */
   let asWritten: AskedChange[] | undefined;
   const wouldWait = (draft: ChangeDraft): boolean => {
@@ -1676,7 +1698,10 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
   const elsewhere = { ...(fresh?.titles.length ? { waiting: fresh.titles } : {}), ...(fresh?.set.length ? { set: fresh.set } : {}) };
   const rowsWaiting = read.became.map((one) => (typeof one === "number" ? (fresh?.rows[one] ?? 0) : 0));
   // All of it waits or is set already: no card more, and nothing to keep.
-  if (!drafts.length) return { answer, changes: [], ...noteUnder({ ...elsewhere, leftOut }), became, waiting: rowsWaiting };
+  if (!drafts.length) {
+    const names = read.drafts.flatMap((draft, i) => (fresh?.at[i] === "waits" && ["update_database_row", "trash_row"].includes(draft.tool) && draft.targetId ? [draft.targetId] : []));
+    return { answer, changes: [], ...noteUnder({ ...elsewhere, leftOut }), became, waiting: rowsWaiting, names };
+  }
 
   const looks: CurrentChange[] = drafts.map((draft) => currentChange(app, userId, run, draft));
   // One that writes only what its row holds is over: "tick off the milk" when it is ticked. Not after another change of the same row.
@@ -2090,6 +2115,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const answerId = asking ? answerIdOf(userId, asking) : randomUUID();
 
   const nothingKept = (): QuickKept => ({ outside: false, others: [] });
+  /** Notes whose words the titles are that the app's own words name: the text is a part of the conversation from then on. */
+  const giveNamed = (to: GivenWords, ids: readonly string[], at = placesOf(db, userId)) => {
+    for (const id of ids) if (getChain(db, id).length) giveWords(to, at.page(id));
+  };
   const nothingAsked = {
     system: "",
     messages: [],
@@ -2105,8 +2134,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const word = undoWords(question);
   // To make something again is asked in words that may mean another thing: only when there is something.
   if (word && acts && (word === "undo" || canTurn(db, last, "redo"))) {
-    const { text, events } = await as(() => undoLast(app, person, last, word));
-    return { ...nothingAsked, said: { text, events, kept: nothingKept() } };
+    const { text, events, names } = await as(() => undoLast(app, person, last, word));
+    const named = nothingGiven();
+    if (names.length) giveNamed(named, names);
+    return { ...nothingAsked, said: { text, events, kept: { outside: named.outside, others: [...named.others], ...(named.from?.size ? { outsideFrom: [...named.from] } : {}) } } };
   }
 
   const everything = input.everything !== false;
@@ -2647,9 +2678,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // What waits under the answers before this one: a model that doesn't know it takes it for made, or writes it again beside what is new.
     // Only what makes nothing more wait: where it holds words of others that this answer isn't given anyway, it is left unsaid.
     const conversation = { chatId, last };
-    const openBefore = acts && !done.length ? changesBefore(app, userId, conversation, answerId, "open") : [];
+    const openBefore = acts && !done.length ? changesBefore(app, userId, conversation, answerId, "open", ONCE_TOOLS) : [];
     // What is made is of use only where something is to be done: told of it, a model doesn't write it once more beside what is new.
-    const appliedBefore = acts && !done.length && !toKnow ? changesBefore(app, userId, conversation, answerId, "applied", EARLIER_TOLD.applied) : [];
+    const appliedBefore = acts && !done.length && !toKnow ? changesBefore(app, userId, conversation, answerId, "applied", TOLD_TOOLS, EARLIER_TOLD.applied) : [];
     const mayTell = ({ change, targetId, read }: EarlierChange): boolean => {
       const place = targetId ?? change.proposal.appliedRef;
       return isGivenAnyway({ outside: read.outside || read.web, others: read.others }) && (!place || isGivenAnyway(places.page(place)));
@@ -2660,7 +2691,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       const what = first?.kind === "reminder" ? `the reminder for ${weekday(first.date.slice(0, 10), "short")} ${first.date.replace("T", " ")}:` : cells.length ? `the cells ${cells.join(", ")}` : "new rows:";
       return cut(`- ${what} ${changeTitles(change)}`, EARLIER_LINE);
     };
-    const waitStill = openBefore.filter((one) => !waiting.some((other) => other.proposal.id === one.change.proposal.id) && mayTell(one)).slice(-EARLIER_TOLD.open);
+    const waitStill = openBefore.filter((one) => TOLD_TOOLS.includes(one.tool) && !waiting.some((other) => other.proposal.id === one.change.proposal.id) && mayTell(one)).slice(-EARLIER_TOLD.open);
     const areMade = appliedBefore.filter(mayTell);
     const fromBefore = [
       ...(waitStill.length
@@ -2901,6 +2932,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       else {
         const done = await undoLast(app, person, last, way);
         turned.push(...done.events);
+        giveNamed(given, done.names, places);
         closing = done.text + beside;
       }
       return { over: true, changed: [] };
@@ -2936,6 +2968,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     if (!made.changes.length && made.note) {
       takeBack(emit);
       closing = made.note;
+      giveNamed(given, made.names ?? [], places);
       return { over: false, changed: changesSaid(made, written.length) };
     }
     closing = "";

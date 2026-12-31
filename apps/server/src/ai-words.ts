@@ -37,7 +37,10 @@ export interface Words {
   strangers: boolean;
   /** The spaces whose others may have written it, or NO_SPACE for one this person couldn't trust; none for the person's own words. */
   others: readonly string[];
-  /** Of a page from outside: what is noted so, that page or the nearest one above it; the page itself where a guest writes in its whole space. */
+  /**
+   * Of a page from outside: what is noted so, that page or the nearest one above it; the page itself where a guest writes in its whole
+   * space, or where the person can't read that one. Absent where they can read neither.
+   */
   from?: string;
 }
 
@@ -115,10 +118,12 @@ export function placesOf(db: Db, userId: string, reader: PageReader = pageReader
     const isFilled = (one: (typeof chain)[number]) => (rows || one !== first) && facts.strangers(one);
     const marked = chain.find((one) => own(one.id).outside || isFilled(one));
     const outside = above.outside || !!marked;
+    const roles = outside ? reader.roles(chain) : [];
+    const from = [marked, first].find((one) => one && roles[chain.indexOf(one)]);
     return {
       outside,
       strangers: chain.some(isFilled),
-      ...(outside ? { from: (marked ?? first).id } : {}),
+      ...(from ? { from: from.id } : {}),
       others: [...new Set([...above.others, ...(chain.some((one) => own(one.id).shared) ? [first.workspaceId] : []), ...chain.flatMap((one) => own(one.id).carried)])],
     };
   };
