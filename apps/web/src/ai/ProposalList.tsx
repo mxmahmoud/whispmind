@@ -6,7 +6,7 @@ import { isOfflineError } from "../lib/api";
 import { aiRunKey } from "../lib/live";
 import { aiRunsApi, asksToLookAgain, unlessDecided } from "./api";
 import { ChangeList, ChangeState, keepFocus, SomeError, useSeveral } from "./ChangeList";
-import { AMBER, changeName, FAINT, LeftOut, PageLink, Place, ProposalPreviewBody, RED } from "./ChangeParts";
+import { AMBER, changeName, FAINT, LeftOut, PageLink, Place, ProposalPreviewBody, RED, WentAlong } from "./ChangeParts";
 import { withBelow } from "./changeText";
 import { Sheet } from "./Sheet";
 import { changesKey, Checking, UndoAll, UndoChange, useLostAnswer } from "./UndoChange";
@@ -248,6 +248,7 @@ export function ProposalItem({
       {gone && <p className={RED}>{t("error.aiProposalGone")}</p>}
       {proposal.summary && <p className="break-words text-neutral-600 dark:text-neutral-400">{proposal.summary}</p>}
       <LeftOut left={proposal.leftOut} />
+      <WentAlong proposal={proposal} />
       {!open && (
         <p className={`text-xs break-words ${status === "failed" ? RED : FAINT}`}>
           {t(`ai.changes.status.${status}`)}

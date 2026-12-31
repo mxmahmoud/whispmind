@@ -294,11 +294,13 @@ export function ChangeList({ answer, several, focus, unsaid = false }: { answer:
   const able = framed.filter(canBeMade);
   const all = able.length > 0 && chosen.length === able.length;
   // Said once where it holds for all of them, or is only that the person is asked first; else beside its line, but for the trash, which that names.
-  const reasons = new Map(framed.map((c) => [c.proposal.id, unsaid || !isOpen(c) ? [] : reasonsOf(c)]));
+  const reasons = new Map(framed.map((c) => [c.proposal.id, unsaid || !isOpen(c) ? [] : reasonsOf(c, true)]));
   const asking = framed.filter(isOpen).map((c) => reasons.get(c.proposal.id)!);
   const common = [...new Set(asking.flat())].filter((one) => one === t("ai.waits.off") || asking.every((said) => said.includes(one)));
   const aside = (c: AiProposalPreview) => reasons.get(c.proposal.id)!.filter((one) => !common.includes(one) && one !== t("ai.waits.trash"));
   const lost = chosen.reduce((n, c) => n + c.overwrites, 0);
+  /** None was ticked from the start, for a reason that stands there and says nothing of ticks. */
+  const none = !unsaid && framed.filter(isOpen).every(mayBeOthers);
   return (
     <div role="group" aria-label={t("ai.changes.title", { count: framed.length })} className="rounded-md border border-neutral-200 dark:border-neutral-700" data-ai-change-list>
       <div className="space-y-1 px-2 pb-1.5">
@@ -317,7 +319,7 @@ export function ChangeList({ answer, several, focus, unsaid = false }: { answer:
         </label>
         {common.length > 0 && (
           <p id={why} className={`text-xs break-words ${AMBER}`} data-ai-waits>
-            {t("ai.waits.why")} {common.join(" ")}
+            {[t("ai.waits.why"), ...common, ...(none ? [t("ai.changes.noneTicked")] : [])].join(" ")}
           </p>
         )}
         <OutsideRead places={framed.find((c) => isOpen(c) && c.proposal.outsideRead)?.proposal.outsideRead} />

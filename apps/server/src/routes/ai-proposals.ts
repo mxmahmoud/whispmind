@@ -17,6 +17,7 @@ import {
   undoAnswer,
   undoProposal,
   waitsIn,
+  wentAlong,
 } from "../ai-proposals.js";
 import { resumeUndo } from "../ai-undo.js";
 import { aiRunProposals, aiRuns } from "../db/schema.js";
@@ -100,6 +101,8 @@ export const aiProposalRoutes: FastifyPluginAsync = async (app) => {
     if (isInternal(req.headers)) throw forbidden();
     const { revision } = parseBody(applyInput, req.body ?? {});
     if (proposal.status !== "open") throw decided();
+    // There already, with a page above it.
+    if (wentAlong(db, user.id, proposal)) return { proposal: proposalView(app, user.id, proposal, waitsIn(result)) };
     const now = currentChange(app, user.id, proposalRun(result), proposal);
     if (revision !== undefined && revision !== now.revision) throw new HttpError(409, "proposal_changed", t("error.aiProposalChanged"));
     // What replaces or empties a cell isn't applied unseen: the line of a suggestion is a model's, and may not say so.

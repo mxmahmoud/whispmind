@@ -171,13 +171,14 @@ export function ApplyAtOnce() {
 
 /**
  * Under changes that wait because others can read or write in a space: offers to trust it, with what that means. Not for one that is
- * there already, which would be asked about all the same.
+ * there already, which would be asked about all the same. While they are asked each time it makes a difference only in a list (`listed`),
+ * where nothing is ticked because of it.
  */
-export function TrustOffer({ changes, onTrusted }: { changes: readonly AiProposalPreview[]; onTrusted: () => void }) {
+export function TrustOffer({ changes, listed = false, onTrusted }: { changes: readonly AiProposalPreview[]; listed?: boolean; onTrusted: () => void }) {
   const plain = useId();
   const save = useTrust();
   const spaces = new Map(
-    changes.flatMap(({ proposal: p }) => (p.status === "open" && p.waits.includes("untrusted") && !p.waits.includes("off") && !addsAgain(p) ? p.trust.map((s) => [s.id, s.name] as const) : [])),
+    changes.flatMap(({ proposal: p }) => (p.status === "open" && p.waits.includes("untrusted") && (listed || !p.waits.includes("off")) && !addsAgain(p) ? p.trust.map((s) => [s.id, s.name] as const) : [])),
   );
   if (!spaces.size) return <ErrorText error={save.error} />;
   return (

@@ -658,6 +658,8 @@ export interface AiGoesAlong {
   pages: number;
   /** The ids of the pages above it that the person can read: together with one of these it is counted once. */
   above: string[];
+  /** It went there with this page above it, by its title, before anybody decided on it. Absent when the person can't read that one. */
+  went?: string;
 }
 
 /** A change a run suggests, as its owner sees it in the run (what exactly it would write comes with its preview). */

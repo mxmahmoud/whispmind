@@ -882,6 +882,43 @@ describe("several changes of an answer that wait", () => {
     expect(applies().textContent).toBe("Apply all (2)");
   });
 
+  it("say why nothing is ticked where others may have a hand in it, also while each change is asked about, and offer to trust the space", async () => {
+    const hotel = [{ id: "w9", name: "Hotel team" }];
+    const theirs = (n: number) => toTrash(n, { waits: ["off", "trash", "untrusted"], trust: hotel });
+    await cards([theirs(1), theirs(2)]);
+    expect([isTicked("t1"), isTicked("t2"), applies().hasAttribute("disabled")]).toEqual([false, false, true]);
+    expect(box.querySelectorAll("[data-ai-waits]").map((n) => n.textContent)).toEqual([`Waits for your press. ${t("ai.waits.trash")} ${t("ai.waits.untrusted")} So nothing is ticked at first: tick what you want.`]);
+    // Once it is trusted, as in the settings, the list starts as any of one's own.
+    server.changes = [toTrash(1, { waits: ["off", "trash"] }), toTrash(2, { waits: ["off", "trash"] })];
+    await click("Trust Hotel team");
+    expect(asked.at(-1)).toEqual({ path: "/ai/spaces/w9", body: { trusted: true } });
+    expect(applies().textContent).toBe("Move 2 items to the trash");
+    expect(box.querySelector("[data-ai-trust-offer]")).toBeNull();
+    await leave();
+    // One alone has its button all the same: whom they trust makes no difference there while they are asked each time.
+    await cards([theirs(1)]);
+    expect([box.querySelector("[data-ai-waits]")!.textContent, box.querySelector("[data-ai-trust-offer]")]).toEqual([`Waits for your press. ${t("ai.waits.trash")}`, null]);
+    await leave();
+    // Something is ticked: then nothing has to be said of it.
+    await cards([theirs(1), newPage(1, { waits: ["off"] })]);
+    expect(box.textContent).not.toContain("So nothing is ticked");
+  });
+
+  it("count what went to the trash with a page above it as done, and say so", async () => {
+    await cards([toTrash(1, { along: { pages: 1, above: [] } }), toTrash(2, { along: { pages: 0, above: ["x1"] } })]);
+    // Applied alone, as the server then has it.
+    server.changes = [server.changes[0]!, { ...toTrash(2, { status: "applied", waits: [], along: { pages: 0, above: ["x1"], went: "Old list 1" } }), place: null, problem: "gone" }];
+    await pressIt(box.querySelectorAll("[data-ai-preview]")[0]!);
+    await click("Apply");
+    expect(state()).toBe("Done");
+    expect(box.querySelectorAll("[data-ai-change]").map((n) => n.getAttribute("data-ai-change"))).toEqual(["applied", "applied"]);
+    expect(box.querySelectorAll("[data-ai-went-along]").map((n) => n.textContent)).toEqual(["It went to the trash with the page above it, “Old list 1”."]);
+    expect(box.textContent).not.toContain("gone");
+    await leave();
+    await draw(<ProposalList runId="a1" proposals={[server.changes[1]!.proposal]} />);
+    expect(box.querySelector("[data-ai-went-along]")!.textContent).toContain("Old list 1");
+  });
+
   it("leave open what has changed since, unticked and with the reason, while the others are made", async () => {
     await cards(ten(newPage));
     server.changes = server.changes.map((c) => (["n3", "n7"].includes(c.proposal.id) ? { ...c, revision: "r-new" } : c));

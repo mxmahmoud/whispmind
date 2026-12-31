@@ -751,6 +751,33 @@ describe("several suggestions at one press", () => {
     expect((await changesOf(runId, alice))[0]!.proposal).not.toHaveProperty("along");
   });
 
+  it("count as done what went to the trash with a page above it, until that page is back", async () => {
+    const hotel = await boris.createPage(team, "Hotel");
+    const rooms = await boris.createPage(team, "Rooms", hotel);
+    const { runId, ids } = suggestAll([["trash_row", { pageId: hotel }], ["trash_row", { pageId: rooms }]]);
+    const [first, second] = await changesOf(runId);
+    expect(second!.proposal.along).toEqual({ pages: 0, above: [hotel] });
+    expect((await boris.post(`/api/ai/runs/${runId}/proposals/${ids[0]}/apply`, { revision: first!.revision })).json().proposal.status).toBe("applied");
+    const went = async () => (await changesOf(runId))[1]!.proposal;
+    expect(await went()).toMatchObject({ status: "applied", waits: [], undo: null, along: { pages: 0, above: [hotel], went: "Hotel" } });
+    // From a screen that still showed it as open, alone or with others: it is there, and nothing went wrong.
+    const alone = await boris.post(`/api/ai/runs/${runId}/proposals/${ids[1]}/apply`, { revision: second!.revision });
+    expect([alone.statusCode, alone.json().proposal.status]).toEqual([200, "applied"]);
+    expect((await press(runId, [{ id: ids[1]!, revision: second!.revision }])).json().left).toEqual([]);
+    // Taken back, that page brings it along, and it waits again.
+    expect((await boris.post(`/api/ai/runs/${runId}/proposals/${ids[0]}/undo`)).statusCode).toBe(200);
+    expect(await went()).toMatchObject({ status: "open", along: { pages: 0, above: [hotel] } });
+    expect((await went()).along).not.toHaveProperty("went");
+
+    // Of a page above it that they can't read, they learn nothing: it is gone.
+    await share(rooms, "editor");
+    const hers = suggestAll([["trash_row", { pageId: rooms }]], undefined, aliceId);
+    await boris.delete(`/api/pages/${hotel}`);
+    const [seen] = await changesOf(hers.runId, alice);
+    expect([seen!.proposal.status, seen!.problem]).toEqual(["open", fr("error.aiProposalGone")]);
+    expect(seen!.proposal.along).toEqual({ pages: 0, above: [] });
+  });
+
   it("are dismissed together, but for those that are decided", async () => {
     const { runId, ids } = suggestAll([1, 2, 3, 4].map((n) => ["create_page", { spaceId: team, title: `Room ${n}` }]));
     await boris.post(`/api/ai/runs/${runId}/proposals/${ids[0]}/apply`);

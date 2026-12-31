@@ -636,7 +636,7 @@ export async function applyAnswer(
   const counted = new Map(chosen.flatMap((p) => (p.tool === "trash_row" ? [[p.id, currentChange(app, user.id, proposalRun(run.result), p).revision]] : [])));
   for (const proposal of lowestFirst(db, chosen)) {
     // Those before it took their time: it may have been decided in another tab meanwhile.
-    if (!isStillOpen(db, proposal.id)) continue;
+    if (!isStillOpen(db, proposal.id) || wentAlong(db, user.id, proposal)) continue;
     // As things are now: a change before it may have changed them.
     const now = currentChange(app, user.id, proposalRun(run.result), proposal);
     const reason = now.problem ?? (asked.find((one) => one.id === proposal.id)!.revision === (counted.get(proposal.id) ?? now.revision) ? null : t("error.aiProposalChanged"));
@@ -755,14 +755,23 @@ function outsideRead(db: Db, userId: string, p: { id: string; status: string }, 
 }
 
 /** What goes to the trash with a page or a row, or went there: only for who can read it. */
-function goesAlong(db: Db, userId: string, p: { tool: string; targetId: string | null }): Pick<AiRunProposalView, "along"> {
+function goesAlong(db: Db, userId: string, p: { tool: string; targetId: string | null; status: string }): Pick<AiRunProposalView, "along"> {
   if (p.tool !== "trash_row" || p.targetId === null) return {};
   const reader = pageReader(db, userId);
   const chain = reader.chain(p.targetId);
   const roles = reader.roles(chain);
   if (!roles[0]) return {};
-  return { along: { pages: countBelow(db, p.targetId), above: chain.flatMap((page, i) => (i && roles[i] ? [page.id] : [])) } };
+  // Of a page above it that they can't read, nothing is said: it is only gone.
+  const first = p.status === "open" ? chain.findIndex((page) => page.deletedAt !== null) : -1;
+  const went = first > 0 && roles[first] ? { went: chain[first]!.title } : {};
+  return { along: { pages: countBelow(db, p.targetId), above: chain.flatMap((page, i) => (i && roles[i] ? [page.id] : [])), ...went } };
 }
+
+/**
+ * Whether what an open suggestion would move to the trash went there with a page above it: it counts as done. Nothing is noted of it, so
+ * that it is open again once that page is back.
+ */
+export const wentAlong = (db: Db, userId: string, p: { tool: string; targetId: string | null; status: string }): boolean => goesAlong(db, userId, p).along?.went !== undefined;
 
 /** Whether the person's changes are applied at once by now, by the same rule as when they are made (ai-quick.ts). */
 function appliesNow(db: Db, userId: string): boolean {
@@ -873,6 +882,8 @@ function asMade(change: AiProposalPreview["changes"][number], written: ReturnTyp
 export function proposalView(app: FastifyInstance, userId: string, p: typeof aiRunProposals.$inferSelect, waiting: Waiting = waitsIn(null)): AiRunProposalView {
   const { db } = app;
   const { leftOut, added } = z.object(BESIDE).safeParse(p.arguments).data ?? {};
+  const along = goesAlong(db, userId, p);
+  const status = along.along?.went === undefined ? p.status : "applied";
   return {
     id: p.id,
     seq: p.seq,
@@ -881,16 +892,16 @@ export function proposalView(app: FastifyInstance, userId: string, p: typeof aiR
     place: p.targetId === null ? null : placeOf(db, userId, p.targetId),
     summary: p.summary,
     leftOut: leftOut ?? null,
-    status: p.status,
+    status,
     // Only while it can be opened: not once it is in the trash, deleted, or no longer shared with them.
     appliedRef: p.appliedRef && placeOf(db, userId, p.appliedRef) ? p.appliedRef : null,
     added: added ?? 0,
     error: p.error,
     createdAt: p.createdAt.toISOString(),
     decidedAt: p.decidedAt?.toISOString() ?? null,
-    ...waitingNow(db, userId, p, waiting),
+    ...waitingNow(db, userId, { id: p.id, status }, waiting),
     ...outsideRead(db, userId, p, waiting),
-    ...goesAlong(db, userId, p),
+    ...along,
     ...undoView(p),
     stays: heldView(app, userId, p),
   };

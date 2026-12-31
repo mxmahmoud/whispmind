@@ -8,7 +8,7 @@ import { OwnWordsOffer } from "../components/OwnWords";
 import { aiRunsApi, asksToLookAgain } from "./api";
 import { AtOnceOffer, TrustOffer } from "./ApplyAtOnce";
 import { canBeMade, ChangeList, ChangeState, DANGER, keepFocus, pressText, SomeError, useDecide, useSeveral } from "./ChangeList";
-import { AMBER, Cells, changeName, FAINT, isGone, LeftOut, Line, OutsideRead, ProposalPreviewBody, reasonsOf, RED } from "./ChangeParts";
+import { AMBER, Cells, changeName, FAINT, isGone, LeftOut, Line, OutsideRead, ProposalPreviewBody, reasonsOf, RED, WentAlong } from "./ChangeParts";
 import { isBack } from "./changeText";
 import { Sheet } from "./Sheet";
 import { changesKey, Checking, SMALL, UndoAll, UndoChange } from "./UndoChange";
@@ -62,7 +62,7 @@ export function ChangeCards({ answer, changes: given, asking = false }: ChangeCa
       {!more && undoAll}
       {!framed.length && <SomeError some={some} />}
       {!asking && <AtOnceOffer changes={changes} onTurnedOn={() => some.press(true, onlyAsked)} />}
-      {!asking && <TrustOffer changes={changes} onTrusted={focus} />}
+      {!asking && <TrustOffer changes={changes} listed={framed.length > 0} onTrusted={focus} />}
       {!asking && <OwnWordsOffer pages={outsideOf(changes.filter((c) => wereOpen.current.has(c.proposal.id)))} onTaken={focus} />}
     </section>
   );
@@ -121,6 +121,7 @@ function ChangeCard({ answer, change, left }: { answer: string; change: AiPropos
         </div>
       )}
       <LeftOut left={proposal.leftOut} />
+      <WentAlong proposal={proposal} />
       {status === "applying" && <p className={`text-xs ${FAINT}`}>{t("ai.changes.status.applying")}</p>}
       {status === "dismissed" && <p className={`text-xs ${FAINT}`}>{t("ai.changes.status.dismissed")}</p>}
       {status === "failed" && (
