@@ -5151,7 +5151,7 @@ describe("asking and telling", () => {
       "Was steht morgen an? Und trag den Zahnarzt ein.",
       "What I wanted to note: new tires in spring", "When you have time add milk to the list", "Add milk to the list, ok?", "What is on tomorrow? Add milk to the list.",
       "Quand tu auras fini, ajoute du lait", "Ajoute du lait, d'accord ?", "Cuando puedas, añade leche a la lista", "Como te decía, apunta leche", "Quando puoi, aggiungi il latte", "Come dicevo, segna il latte",
-      "ما أردت تدوينه: تبديل الإطارات",
+      "ما أردت تدوينه: تبديل الإطارات", "ما زال ينقص تراب للأحواض في الحديقة", "وما زلت أحتاج إلى الصابون",
       "When the guests arrive tomorrow put flowers in room four", "Quand les invités arrivent demain ajoute des serviettes", "Cuando lleguen los huéspedes añade toallas a la lista", "Quando arriva l'idraulico domani segna la perdita",
       "Was mir noch einfällt morgen Glühbirnen kaufen", "Wie gesagt morgen kommt der Maler", "Wo wir gerade dabei sind morgen kommt der Gärtner", "Que je n'oublie pas demain le plombier", "Que no se me olvide mañana comprar sal", "Como dije mañana hay que pintar",
       "Come dicevo domani si dipinge la camera", "Che non mi dimentichi domani il sale",
@@ -5435,6 +5435,15 @@ describe("the first hours of a day", () => {
     const asked = async (iso: string) => unfenced(seenIn(await quick("What is on tomorrow?", { askedAt: Date.parse(iso) })).text).filter((line) => line.startsWith("They asked this"));
     expect(await asked("2027-01-14T00:10:00Z")).toHaveLength(1);
     expect(await asked("2027-01-14T06:30:00Z")).toEqual([]);
+
+    // Midnight passes while it is answered: "tomorrow" is the same day before and after it.
+    vi.setSystemTime(new Date("2027-01-13T22:59:30Z"));
+    const turn = await quick("What is on tomorrow?", { v: 2 });
+    expect(seenIn(turn).text).toContain("Thu 2027-01-14 (tomorrow)");
+    vi.setSystemTime(new Date("2027-01-13T23:01:00Z"));
+    await replying(turn, [looking({ find: "x" })]);
+    expect(results(turn)).toContain("by tomorrow, or tomorrow morning, they mean Thursday 2027-01-14");
+    expect(results(turn)).toContain("They asked this on Wednesday 13 January (2027-01-13) at 23:59: today and tomorrow in it are meant from then.");
   });
 
   it("have the answer name the day of a change, where the model doesn't", async () => {

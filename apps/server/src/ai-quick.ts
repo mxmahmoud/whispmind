@@ -777,12 +777,12 @@ const ASKING =
   /^(?:what|when|where|who|whom|whose|which|why|how|was|wann|wo|wer|wem|wen|wessen|welche[rsnm]?|warum|wieso|wie|wieviele?|woher|wohin|que|quoi|quand|ou|qui|quel(?:le)?s?|pourquoi|combien|comment|qu|cuando|donde|quien(?:es)?|cual(?:es)?|cuant[oa]s?|como|che|cosa|quando|dove|chi|quale|quali|quant[oaie]|perche|come|cos)(?=[\s'’]|$)/;
 /**
  * The same in Turkish, where they may stand anywhere ("yarın hangi toplantılar var", "toplantı saat kaçta"), and in Arabic, where some
- * are also other words: "من فضلك" is "please". Folded, as all of these are. Turkish "ne" alone isn't taken: it is "not" in French.
+ * are also other words: "من فضلك" is "please", and "ما زال" is "still". Folded, as all of these are. Turkish "ne" alone isn't taken: it is "not" in French.
  */
 const ASKING_TURKISH =
   /(?<![\p{L}\p{N}])(?:ne (?:zaman|kadar|var|yok|oldu|olacak|yap\p{L}*|demek|diyor|yaz\p{L}*)|neler|nedir|nere(?:de|ye|den)|nerde|hangi(?:si|leri)?|neden|nicin|niye|nasil|kac(?:ta|inci|i|a)?|kimler|kimin|kimdir|kim var)(?![\p{L}\p{N}])/u;
 const ASKING_ARABIC =
-  /^و?(?:[بل]?ماذا|ما|متي|امتي|اين|وين|من(?= (?:هو|هي|هم|قال|كتب|س?ي\p{L}+)(?!\p{L}))|مين|لماذا|ليش|ليه|كيف|كم|اي|ايه|ايش|شو|هل(?! (?:يمكنك|تستطيع|بامكانك|لك|ممكن)))(?![\p{L}\p{N}])/u;
+  /^و?(?:[بل]?ماذا|ما(?! (?:زال|زالت|زلت|زلنا|زالوا|عاد|عادت|عدت|عدنا)(?!\p{L}))|متي|امتي|اين|وين|من(?= (?:هو|هي|هم|قال|كتب|س?ي\p{L}+)(?!\p{L}))|مين|لماذا|ليش|ليه|كيف|كم|اي|ايه|ايش|شو|هل(?! (?:يمكنك|تستطيع|بامكانك|لك|ممكن)))(?![\p{L}\p{N}])/u;
 /** Words that ask politely for something to be done, also with a question mark: the formal ones, and those with the person before the verb. */
 const ASKING_FOR =
   /^(?:can|could|would|will|please|kannst|konntest|wurdest|magst|bitte|(?:konnen|konnten|wurden) sie|peux|pourrais|pouvez|pourriez|veux|(?:est-ce que )?(?:tu (?:peux|pourrais)|vous (?:pouvez|pourriez))|puedes|podrias|puede|podria|quieres|me (?:puedes|podrias|puede|podria)|puoi|potresti|puo|potrebbe|vuoi|mi (?:puoi|potresti|puo|potrebbe))\b/;
