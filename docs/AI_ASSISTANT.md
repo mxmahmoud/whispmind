@@ -536,8 +536,9 @@ assistant set them, you did, or they stand on a date in a page, with the time on
 counts them as well. A guest is told of their own on the pages that are shared with them.
 
 At first every change but a reminder waits for your press, or for a [word](#apply-by-a-word) where that is enough. With
-**Apply the assistant's changes at once**, what you ask for in the chat is done without either, but only where nobody but you can read it, or in a space you trust. Turn it on under
-the first change that waits, with the settings button at the top of the chat, or in **My account › AI**; only you can.
+**Apply the assistant's changes at once**, what you ask for in the chat is done without either, but only where nobody but
+you can read it, or in a space you trust. Turn it on under the first change that waits, with the settings button at the
+top of the chat, or in **My account › AI**; only you can.
 **Yes, make them at once** under a change makes that one too, and in a list those that are ticked and wait for nothing else.
 The tick in the settings makes nothing by itself: when suggestions on the screen waited only for it, "3 suggestions still
 wait" stands below it, with a button that applies those that are ticked in the lists.
