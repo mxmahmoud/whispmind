@@ -98,8 +98,9 @@ work again, in every page and in every open tab, exactly where they stood.
   a space, and restore or delete them together from the bar below. Deleting for good asks once, with the number. What couldn't
   be done stays ticked, with the reason below its name: for example a row whose unique value another row has by now.
 - When a subpage is deleted for good, its line goes from the page it was in, unless that page is locked. Other pages then say
-  **Deleted page**, with a button to remove it. Whoever couldn't read the page isn't told that there was one: they see
-  "Deleted or not shared with you", as for every page that isn't shared with them.
+  **Deleted page** to the members of the space it was in, with a button to remove it for whoever may write there. Nobody
+  else is told that there was one, not even somebody it was shared with, as that isn't known any more: they see "Deleted
+  or not shared with you", as for every page that isn't shared with them.
 
 ## Moving a block by its handle
 
