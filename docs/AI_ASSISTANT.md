@@ -51,7 +51,7 @@ In **Administration › Plugins › AI assistant**:
 | Reading aloud: model | Empty by default: a voice of the person's device reads the answers. With a model (`tts-1`…), the speech service for reading aloud does, or the first speech service when that one has no address. |
 | Reading aloud: voice | The name of a voice of that model, `alloy` when empty. |
 | Use the browser's or the device's speech recognition | Off by default. For the voice chat and the voice command where no speech service understands speech. The browser's maker may process what is said on its own servers, as Chrome does with Google. In the Android app it is the device's recognition, which needs no HTTPS and costs nothing; on a page without HTTPS it also stands in for a speech service. |
-| Names and words the speech recognition should know | Empty by default. Separated by commas, 600 characters at most: names of people, places or products that are otherwise written wrongly ("OpenRouter, Müller, Gasthof Sonne"). They go with each recording to the speech service (as `prompt`), and to the device's recognition in the Android app, on Android 13 or later; a browser's recognition takes none. A service that refuses them is asked without them, until the settings change. Only what stands here is handed on, never titles or texts of pages. Where the device's recognition may be used, everybody who may use the assistant can read them, as their app hands them over. |
+| Names and words the speech recognition should know | Empty by default. Separated by commas, 600 characters at most: names of people, places or products that are otherwise written wrongly ("OpenRouter, Mia Berger"). They go with each recording to the speech service (as `prompt`), and to the device's recognition in the Android app, on Android 13 or later; a browser's recognition takes none. A service that refuses them is asked without them, until the settings change. Only what stands here is handed on, never titles or texts of pages. Where the device's recognition may be used, everybody who may use the assistant can read them, as their app hands them over. |
 | Keep conversations | On by default: conversations with the assistant can be kept on the server and picked up again (see [Conversations](#conversations)). Off: no new conversation is kept and none of those kept can be asked in; their authors can still read and delete them. |
 | Delete conversations after (days) | 0 (the default): conversations are kept until their author deletes them. Otherwise a conversation nothing was written in for so many days is deleted (checked every hour). |
 | Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: finds passages that say the same thing in other words. |
@@ -395,7 +395,8 @@ is over has no such line: its card says it.
   undo, and it asks for no press. A row is named with its date, so that two rows of the same name can be told apart.
 - **What waits for you**, with **Apply** and **Dismiss**, and why it waits. **Preview**, or **Details** once it is done, shows
   all of a new page, of a longer text or of several rows. If something changed since the card was shown, it isn't applied:
-  the card shows it as it is now, and you press again. [Several that wait](#several-changes-at-one-press) stand in one list.
+  the card shows it as it is now, and you press again. [Several that wait](#several-changes-at-one-press) stand in one list,
+  and for some of them it is enough [to say "Apply"](#apply-by-a-word).
 - **What was left out**: a line under the cards says how many changes of the assistant's couldn't be used (a row that
   isn't in what it was given, a value that a column doesn't take), and how many were too many.
 
@@ -534,8 +535,8 @@ another reminder.
 assistant set them, you did, or they stand on a date in a page, with the time on your clock. "What is on tomorrow?"
 counts them as well. A guest is told of their own on the pages that are shared with them.
 
-At first every change but a reminder waits for your press. With **Apply the assistant's changes at once**, what you ask
-for in the chat is done without it, but only where nobody but you can read it, or in a space you trust. Turn it on under
+At first every change but a reminder waits for your press, or for a [word](#apply-by-a-word) where that is enough. With
+**Apply the assistant's changes at once**, what you ask for in the chat is done without either, but only where nobody but you can read it, or in a space you trust. Turn it on under
 the first change that waits, with the settings button at the top of the chat, or in **My account › AI**; only you can.
 **Yes, make them at once** under a change makes that one too, and in a list those that are ticked and wait for nothing else.
 The tick in the settings makes nothing by itself: when suggestions on the screen waited only for it, "3 suggestions still

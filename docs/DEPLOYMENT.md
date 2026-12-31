@@ -57,7 +57,7 @@ Coming from Nootion? Whispmind starts on its data folder as it is: see [Upgradin
 | `TRUST_PROXY` | no | Which reverse proxies are believed about the visitor's address (`X-Forwarded-For`, `X-Forwarded-Proto`). Default: proxies on the server itself or its private network (10.x, 172.16–31.x, 192.168.x, fc00::/7). `true` trusts any, `false` none, or give a list of addresses and ranges (`203.0.113.4, 198.51.100.0/24`). See [Securing your instance](#securing-your-instance). |
 | `CONTENT_SECURITY_POLICY` | no | `off` to stop sending the Content-Security-Policy with the interface (only needed for a hand-installed plugin that loads scripts from another site). |
 | `PLUGIN_INSTALL` | no | `off` to stop administrators from installing, updating and uninstalling plugins (.zip) from Administration › Plugins. Plugins then go in `/data/plugins` by hand. |
-| `API_RATE_LIMIT` | no | Requests a personal API token can make per minute (default `300`). See [API.md](API.md). |
+| `API_RATE_LIMIT` | no | Requests a personal API token can make per minute (default `300`). The requests of an AI agent to `/mcp` are counted apart, up to the same number. See [API.md](API.md) and [MCP.md](MCP.md). |
 | `UPLOAD_URLS_MAX` | no | Unused single-use upload addresses one person may hold at once (default `20`, 1–1000). Raise it for clients that send many files in parallel. A wrong value stops the server at start. |
 | `UPLOAD_RATE_LIMIT` | no | Uploads per minute accepted on single-use addresses, per client address (default `30`, 1–10000). A wrong value stops the server at start. |
 | `FILES_S3_BUCKET` … | no | Keeps attached files in an S3-compatible bucket instead of `/data/uploads`. See [Attached files in S3-compatible storage](#attached-files-in-s3-compatible-storage). |

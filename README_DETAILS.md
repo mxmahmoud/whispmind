@@ -318,7 +318,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 - REST API with personal tokens (per space, read-only or read and write): pages as Markdown, database queries,
   rows, files, search. See [docs/API.md](docs/API.md).
 - Built-in MCP server: connect Claude (as a custom connector) or another AI agent to search, read and write your
-  pages and databases, within the spaces you choose, with every change it makes logged. See [docs/MCP.md](docs/MCP.md).
+  pages and databases, tick off to-dos, read attached files, answer comments and set reminders for you, within the
+  spaces you choose, with every change it makes logged. See [docs/MCP.md](docs/MCP.md).
 - Plugins: editor blocks, database column types, API routes, scheduled tasks and formula functions, turned on and
   set up in the administration. Install one by sending its .zip in Administration › Plugins, with no restart, or copy
   its folder into the plugins folder and click "Look for new plugins" (the desktop app opens that folder from its
@@ -340,8 +341,9 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
     (Ollama). The chat has one way to ask: the assistant looks up what an answer needs by itself, in the pages and
     databases one can read (the answer cites the pages, rights checked) and in the help of the app, and shows what it
     looks up. An answer goes on when one leaves, and is there when one comes back. When an administrator allows it, the
-    chat also sets reminders and makes the changes one asks for, which wait for Apply (several at one press) or are
-    made at once with Undo, as each person chooses; it looks things up on the web, once the person has said yes; and
+    chat also sets reminders and makes the changes one asks for, which wait for Apply (several at one press, and said or
+    typed for what only adds something) or are made at once with Undo, as each person chooses; notes go to the page that
+    the earlier ones of the conversation went to; it looks things up on the web, once the person has said yes; and
     routines can give the AI a task. One can also talk with it, interrupt it while it works, and dictate into the field of
     the chat. Two clips show it: [asking and deleting](README.md#ask-your-own-pages) and
     [talking](README.md#or-just-say-it). Under "About me" each person can write once what they like, for the assistant to go by. Nothing is sent

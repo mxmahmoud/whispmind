@@ -80,8 +80,9 @@ Turn a list into a form and share its link. Every answer becomes a new row, righ
 
 The assistant answers from what you may read and names the page. What it needs for an answer it looks up by itself: in
 your pages and, once you say yes, on the web. It can also make changes: they wait until you press Apply, or are made at
-once with an Undo beside them, as you choose. Several that wait stand in one list, and one press applies them. Deleting
-always asks first: the list names all that would go, it goes to the trash, and Undo brings it back.
+once with an Undo beside them, as you choose. Several that wait stand in one list, and one press applies them. For what
+only adds something where nobody else reads, it is enough to say or type "Apply". Deleting always asks first: the list
+names all that would go, it goes to the trash, and Undo brings it back.
 [More about the assistant](docs/AI_ASSISTANT.md)
 
 <p align="center">
@@ -96,8 +97,9 @@ always asks first: the list names all that would go, it goes to the trash, and U
 
 In the voice chat you speak, and the answer is read aloud and written down. "Add batteries to the shopping list" is done
 while your hands are full, and "Undo" takes it back. "Remind me tomorrow at 8 to call the plumber" sets a reminder, and
-you can lock the phone while it works: the answer waits for you. Tap to interrupt the voice, turn the microphone off
-with a button, and choose how fast it speaks. The clip is silent here; the
+you can lock the phone while it works: the answer waits for you. Notes you dictate one after the other go to the same
+page. Tap to interrupt the voice, turn the microphone off with a button, and choose how fast it speaks. The clip is
+silent here; the
 [website](https://mxmahmoud.github.io/whispmind/#voice) has it with sound.
 [More about talking with the assistant](docs/AI_ASSISTANT.md#talking-with-the-assistant)
 

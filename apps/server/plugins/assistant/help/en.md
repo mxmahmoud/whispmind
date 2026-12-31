@@ -418,6 +418,10 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
 - It also does what you ask for: add rows, change cells, write a page or add text to one, move something to the trash.
   It shows each change, to be applied with a click, or makes the small ones right away if you turn that on. Anything
   it changed can be undone for 30 days: press "Undo", or say or type "undo that".
+- Notes you give in one conversation go to the page that the first ones went to, as items of the list it ends in. A line
+  that stands there already isn't added twice; say "add it anyway" if you want it.
+- An answer holds up to 30 changes; ask for the rest when there are more. A newer suggestion closes the older one that it
+  replaces. Until 5 in the morning, tomorrow is the day about to begin.
 - Nothing goes to the model without a click, or a routine someone set up. Pages and databases you can't read are never used
   for you.
 - Administrators choose the service (Anthropic, OpenAI or a compatible server, Mistral, Ollama), the requests per day
@@ -528,8 +532,9 @@ Keywords: api, token, tokens, mcp, agent, agents, integration, plugin, plugins, 
 
 - My account › API tokens: personal tokens, per space, read-only or read and write, for the REST API: pages as
   Markdown, database queries, rows, files, search.
-- The built-in MCP server connects Claude or another AI agent to search, read and write your pages and databases
-  within the spaces you choose; every change it makes is logged.
+- The built-in MCP server connects Claude or another AI agent to search, read and write your pages and databases, tick
+  off to-dos, read attached files, answer comments and remind you, within the spaces you choose; every change it makes
+  is logged. An app gets "Read only" unless you choose "Read and write" when you allow it.
 - Plugins add blocks, column types, routes, scheduled tasks and formula functions. Administrators turn them on in
   Administration › Plugins and install new ones from a .zip. Built in: Embeds, Nextcloud, Google Calendar, CalDAV
   calendar, Ratings, Test management, Map, AI assistant.

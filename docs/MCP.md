@@ -1,7 +1,8 @@
 # Connecting AI agents (MCP)
 
 Whispmind has a built-in [MCP](https://modelcontextprotocol.io) server, so that Claude or another AI assistant can
-search, read and write your pages and databases, as you, within the spaces you choose.
+search, read and write your pages and databases, tick off your to-dos, read attached files, answer comments and remind
+you, all of it as you and within the spaces you choose.
 
 - [Connecting Claude (claude.ai, desktop and mobile apps)](#connecting-claude)
 - [Connecting Claude Code or another agent](#connecting-claude-code-or-another-agent)
